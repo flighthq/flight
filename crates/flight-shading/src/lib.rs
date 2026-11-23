@@ -108,3 +108,4 @@ pub use contract::parse_vertex_displace_modifier_source;
 pub use contract::register_built_in_modifiers;
 pub use contract::register_modifier;
 pub use contract::resolve_modifier;
+pub use contract::shaded_material_kind;

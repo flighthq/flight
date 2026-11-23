@@ -63,6 +63,12 @@ pub fn initialize_shaded_material(out: &mut ShadedMaterial) {
     return;
 }
 
+/// Returns the kind used by shaded materials.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn shaded_material_kind() -> &'static str {
+    return SHADED_MATERIAL_KIND;
+}
+
 impl Default for ShadedMaterial {
     fn default() -> Self {
         return Self {

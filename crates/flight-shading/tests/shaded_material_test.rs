@@ -221,3 +221,12 @@ mod shaded_material_family {
         assert_eq!(stream.kind_at(0), None);
     }
 }
+
+mod shaded_material_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_shaded_material_kind() {
+        assert_eq!(shaded_material_kind(), "ShadedMaterial");
+    }
+}
