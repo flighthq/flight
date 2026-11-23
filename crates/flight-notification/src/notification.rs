@@ -48,6 +48,12 @@ pub fn create_notification_resource() -> Notification {
     return out;
 }
 
+/// Creates a schedule at time zero with no repeat interval. Set the time before scheduling.
+// flight-lint: allow(conform-extra) supplies an owned native carrier for the borrowed schedule
+pub fn create_notification_schedule() -> NotificationSchedule {
+    return NotificationSchedule::default();
+}
+
 /// Allocates a pending scheduled-notification resource with an empty id, an empty request and a
 /// schedule at 0 with no repeat; a provider assigns them after create (D23 B).
 // flight-lint: allow(conform-params) D23 (B) zero-field create (Principal 21f7557f, foreman-a8ca6cf2): assign id, request and schedule after create

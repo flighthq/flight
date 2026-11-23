@@ -473,6 +473,17 @@ mod create_notification_resource {
     }
 }
 
+mod create_notification_schedule {
+    use flight_notification::contract::create_notification_schedule;
+
+    #[test]
+    fn creates_a_schedule_at_zero_with_no_repeat_interval() {
+        let schedule = create_notification_schedule();
+        assert_eq!(schedule.at, 0.0);
+        assert!(schedule.repeat.is_none());
+    }
+}
+
 mod create_scheduled_notification_resource {
     use super::*;
 
