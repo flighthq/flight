@@ -196,11 +196,13 @@ fn generate_typed_js(
     };
     match haxe_js_typed::generate(&api, out_dir, &rust) {
         Ok(output) => eprintln!(
-            "wrote JavaScript externs from the typed TypeScript API for {} packages and {} types ({} shared with the Rust-derived externs; facades withheld: {})",
+            "wrote JavaScript externs from the typed TypeScript API for {} packages and {} types ({} shared with the Rust-derived externs, {} Rust-derived replaced by their TypeScript shape, {} facades withheld; generic shapes kept as Rust-derived: {})",
             output.modules.len(),
             output.types.len(),
             output.shared_types.len(),
-            output.withheld_facades.join(", ")
+            output.refined.len(),
+            output.withheld_facades.len(),
+            output.generic_kept.join(", ")
         ),
         Err(errors) => {
             for error in &errors {

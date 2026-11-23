@@ -29,6 +29,8 @@ pub enum Ty {
     Void,
     Literal(Literal),
     Array(Box<Ty>),
+    /// `readonly T[]`: `haxe.ds.ReadOnlyArray<T>`, which refuses writes as TypeScript does.
+    ReadonlyArray(Box<Ty>),
     Tuple(Vec<Ty>),
     Union(Vec<Ty>),
     Intersection(Vec<Ty>),
@@ -152,7 +154,11 @@ pub struct TypedApi {
 
 /// What generation wrote, for the summary line and the output checks.
 pub struct TypedOutput {
+    /// Rust-derived types kept although their typed declaration differs, because it is generic.
+    pub generic_kept: Vec<String>,
     pub modules: Vec<String>,
+    /// Rust-derived types whose JavaScript declaration the typed one replaced.
+    pub refined: Vec<String>,
     pub shared_types: Vec<String>,
     pub types: Vec<String>,
     pub withheld_facades: Vec<String>,
@@ -164,6 +170,46 @@ pub struct RustNames<'a> {
     pub facades: &'a BTreeSet<String>,
     pub modules: &'a BTreeSet<String>,
     pub types: &'a BTreeSet<String>,
+}
+
+/// What a Rust-derived JavaScript declaration exposes, read back from the file the Rust-derived output
+/// wrote, so a typed declaration of the same name is reused only when it says the same thing.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RustShape {
+    /// `public var <field>(get, set)` accessors of an `abstract <Name>(Dynamic)`.
+    pub fields: BTreeSet<String>,
+    /// `public static inline var <Variant>:<Name> = <n>` of an `abstract <Name>(Int)` facade.
+    pub int_variants: Vec<String>,
+}
+
+/// Reads a Rust-derived declaration's shape from its generated Haxe source.
+pub fn read_rust_shape(source: &str) -> RustShape {
+    let mut shape = RustShape::default();
+    for line in source.lines().map(str::trim) {
+        if let Some(rest) = line.strip_prefix("public var ")
+            && let Some(name) = rest.split('(').next()
+            && rest.contains("(get, set)")
+        {
+            shape.fields.insert(name.to_string());
+        }
+        if let Some(rest) = line.strip_prefix("public static inline var ")
+            && let Some(name) = rest.split(':').next()
+        {
+            shape.int_variants.push(name.to_string());
+        }
+    }
+    return shape;
+}
+
+// Whether a typed declaration says what the Rust-derived declaration of its name says: a record with
+// exactly the Rust fields. Anything else (more fields, fewer, or a non-record such as an array alias)
+// is a different JavaScript shape.
+fn is_rust_compatible(decl: &TypeDecl, shape: &RustShape) -> bool {
+    let TypeDecl::Record { members, .. } = decl else {
+        return false;
+    };
+    let names: BTreeSet<String> = members.iter().map(|member| member.name.clone()).collect();
+    return names == shape.fields;
 }
 
 pub fn load_typed_api(path: &Path) -> Result<TypedApi, String> {
@@ -221,8 +267,44 @@ pub fn generate(
     out_dir: &Path,
     rust: &RustNames<'_>,
 ) -> Result<TypedOutput, Vec<String>> {
-    let plan = plan(api, rust)?;
     let js_dir = out_dir.join("flight").join("_js");
+    // The Rust-derived declarations and facades a typed declaration shares a name with, as written.
+    let mut shapes = BTreeMap::new();
+    let mut facade_sources = BTreeMap::new();
+    for package in api.packages.iter().chain(&api.supporting) {
+        for decl in &package.types {
+            let name = decl.name();
+            if rust.types.contains(name)
+                && let Ok(source) = std::fs::read_to_string(js_dir.join(format!("{name}.hx")))
+            {
+                shapes.insert(name.to_string(), read_rust_shape(&source));
+            }
+            if rust.facades.contains(name)
+                && let Ok(source) =
+                    std::fs::read_to_string(out_dir.join("flight").join(format!("{name}.hx")))
+            {
+                facade_sources.insert(name.to_string(), source);
+            }
+        }
+    }
+    let mut plan = plan(api, rust, &shapes)?;
+    // A withheld Rust enum facade whose JavaScript representation differs (an Int abstract where
+    // JavaScript holds strings) selects the typed declaration on JavaScript and stays as written on
+    // every other target; the typed variants keep the facade's spelling so source written against it
+    // compiles on both.
+    let mut conditional_facades = BTreeMap::new();
+    for (name, source) in &facade_sources {
+        let Some(decl) = plan.declared.get(name) else {
+            continue;
+        };
+        let shape = read_rust_shape(source);
+        if shape.int_variants.is_empty() || !is_string_enum(decl.decl) {
+            continue;
+        }
+        plan.variant_spellings
+            .insert(name.clone(), shape.int_variants.clone());
+        conditional_facades.insert(name.clone(), js_conditional_facade(name, source));
+    }
     let write = |path: PathBuf, content: String| write_if_changed(&path, &content);
     std::fs::create_dir_all(js_dir.join("_fn")).unwrap();
     for (name, decl) in &plan.declared {
@@ -230,7 +312,12 @@ pub fn generate(
             js_dir.join(format!("{name}.hx")),
             emit_type_decl(decl.decl, &plan),
         );
-        if !plan.withheld.contains(name) {
+        if let Some(facade) = conditional_facades.get(name) {
+            write(
+                out_dir.join("flight").join(format!("{name}.hx")),
+                facade.clone(),
+            );
+        } else if !plan.withheld.contains(name) {
             write(
                 out_dir.join("flight").join(format!("{name}.hx")),
                 emit_type_facade(name, decl.decl.type_parameters(), &decl.package),
@@ -248,7 +335,9 @@ pub fn generate(
         );
     }
     return Ok(TypedOutput {
+        generic_kept: plan.generic_kept.iter().cloned().collect(),
         modules: plan.modules.clone(),
+        refined: plan.refined.iter().cloned().collect(),
         shared_types: plan.shared.iter().cloned().collect(),
         types: plan.declared.keys().cloned().collect(),
         withheld_facades: plan.withheld.iter().cloned().collect(),
@@ -262,7 +351,12 @@ struct DeclaredType<'a> {
 
 struct Plan<'a> {
     declared: BTreeMap<String, DeclaredType<'a>>,
+    // Rust-derived types whose differing typed declaration is generic, kept as Rust wrote them.
+    generic_kept: BTreeSet<String>,
     modules: Vec<String>,
+    refined: BTreeSet<String>,
+    // A string enum's variant spellings taken from the Rust facade of its name, case-insensitively.
+    variant_spellings: BTreeMap<String, Vec<String>>,
     rust_types: &'a BTreeSet<String>,
     shared: BTreeSet<String>,
     withheld: BTreeSet<String>,
@@ -271,11 +365,19 @@ struct Plan<'a> {
 // Names every module and type, and refuses output that would collide with itself or with the
 // Rust-derived externs: two typed packages declaring one type name, a module named like a type, or a
 // module the Rust-derived externs already write.
-fn plan<'a>(api: &'a TypedApi, rust: &RustNames<'a>) -> Result<Plan<'a>, Vec<String>> {
+fn plan<'a>(
+    api: &'a TypedApi,
+    rust: &RustNames<'a>,
+    shapes: &BTreeMap<String, RustShape>,
+) -> Result<Plan<'a>, Vec<String>> {
     let rust_types = rust.types;
     let mut errors = Vec::new();
     let mut declared: BTreeMap<String, DeclaredType<'a>> = BTreeMap::new();
     let mut shared = BTreeSet::new();
+    // Rust-derived `flight._js` types whose JavaScript shape the typed declaration replaces; their
+    // Rust-derived facades already select a backend per target and stay as written.
+    let mut refined = BTreeSet::new();
+    let mut generic_kept = BTreeSet::new();
     for package in api.packages.iter().chain(&api.supporting) {
         for decl in &package.types {
             let name = decl.name();
@@ -287,8 +389,26 @@ fn plan<'a>(api: &'a TypedApi, rust: &RustNames<'a>) -> Result<Plan<'a>, Vec<Str
                 continue;
             }
             if rust_types.contains(name) {
-                shared.insert(name.to_string());
-                continue;
+                match shapes.get(name) {
+                    // Rust-derived references name the type without type arguments, so a generic
+                    // typed declaration cannot take its place: the Rust declaration is kept and the
+                    // name is reported, never silently reused.
+                    Some(shape)
+                        if !is_rust_compatible(decl, shape)
+                            && !decl.type_parameters().is_empty() =>
+                    {
+                        generic_kept.insert(name.to_string());
+                        shared.insert(name.to_string());
+                        continue;
+                    }
+                    Some(shape) if !is_rust_compatible(decl, shape) => {
+                        refined.insert(name.to_string());
+                    }
+                    _ => {
+                        shared.insert(name.to_string());
+                        continue;
+                    }
+                }
             }
             if let Some(existing) = declared.get(name) {
                 errors.push(format!(
@@ -341,10 +461,14 @@ fn plan<'a>(api: &'a TypedApi, rust: &RustNames<'a>) -> Result<Plan<'a>, Vec<Str
     }
     let withheld: BTreeSet<String> = declared
         .keys()
-        .filter(|name| rust.facades.contains(*name))
+        .filter(|name| rust.facades.contains(*name) || refined.contains(*name))
         .cloned()
         .collect();
-    let mut known: BTreeSet<String> = rust_types.clone();
+    let mut known: BTreeSet<String> = rust_types
+        .iter()
+        .filter(|name| !refined.contains(*name))
+        .cloned()
+        .collect();
     known.extend(rust.facades.iter().cloned());
     known.extend(declared.keys().cloned());
     let mut modules = Vec::new();
@@ -392,9 +516,12 @@ fn plan<'a>(api: &'a TypedApi, rust: &RustNames<'a>) -> Result<Plan<'a>, Vec<Str
     }
     return Ok(Plan {
         declared,
+        generic_kept,
         modules,
+        refined,
         rust_types,
         shared,
+        variant_spellings: BTreeMap::new(),
         withheld,
     });
 }
@@ -402,7 +529,7 @@ fn plan<'a>(api: &'a TypedApi, rust: &RustNames<'a>) -> Result<Plan<'a>, Vec<Str
 // Every `(package, name)` reference to a package-owned type inside `ty`.
 fn collect_package_refs(ty: &Ty, out: &mut BTreeSet<(String, String)>) {
     match ty {
-        Ty::Array(inner) | Ty::Promise(inner) | Ty::Record(inner) => {
+        Ty::Array(inner) | Ty::ReadonlyArray(inner) | Ty::Promise(inner) | Ty::Record(inner) => {
             collect_package_refs(inner, out)
         }
         Ty::Tuple(parts) | Ty::Union(parts) | Ty::Intersection(parts) => {
@@ -544,6 +671,31 @@ fn js_only_facade(body: &str, name: &str, package: &str) -> String {
     );
 }
 
+fn is_string_enum(decl: &TypeDecl) -> bool {
+    let TypeDecl::Alias {
+        ty: Ty::Union(parts),
+        ..
+    } = decl
+    else {
+        return false;
+    };
+    return parts
+        .iter()
+        .all(|part| matches!(part, Ty::Literal(Literal::String(_))));
+}
+
+// The Rust-derived facade wrapped so JavaScript sees the typed declaration and every other target the
+// Rust facade, byte for byte.
+fn js_conditional_facade(name: &str, rust_facade: &str) -> String {
+    let body = rust_facade
+        .strip_prefix("package flight;\n\n")
+        .unwrap_or(rust_facade)
+        .trim_end();
+    return format!(
+        "package flight;\n\n#if (js && flight_esm)\n\ntypedef {name} = {PKG}.{name};\n\n#elseif js\n\n#error \"flight.{name} on js requires flight_esm.\"\n\n#else\n\n{body}\n\n#end\n"
+    );
+}
+
 fn emit_type_decl(decl: &TypeDecl, plan: &Plan<'_>) -> String {
     let scope = Scope::with(decl.type_parameters());
     let params = generic_clause(decl.type_parameters());
@@ -558,7 +710,7 @@ fn emit_type_decl(decl: &TypeDecl, plan: &Plan<'_>) -> String {
             .unwrap();
         }
         TypeDecl::Alias { name, ty, .. } => {
-            if let Some(body) = enum_abstract(name, ty) {
+            if let Some(body) = enum_abstract(name, ty, plan.variant_spellings.get(name.as_str())) {
                 out.push_str(&body);
             } else {
                 let ty = map_type(ty, plan, &scope, Position::Value);
@@ -571,7 +723,7 @@ fn emit_type_decl(decl: &TypeDecl, plan: &Plan<'_>) -> String {
 
 // A named union of string or integer literals is an `enum abstract`, as the Rust-derived externs give
 // a Rust enum; its values convert to the underlying String or Int, which is what JavaScript holds.
-fn enum_abstract(name: &str, ty: &Ty) -> Option<String> {
+fn enum_abstract(name: &str, ty: &Ty, spellings: Option<&Vec<String>>) -> Option<String> {
     let Ty::Union(parts) = ty else {
         return None;
     };
@@ -591,7 +743,16 @@ fn enum_abstract(name: &str, ty: &Ty) -> Option<String> {
     if integers.is_empty() {
         writeln!(out, "enum abstract {name}(String) to String {{").unwrap();
         for value in &strings {
-            let variant = unique(&mut used, enum_variant_name(value));
+            let derived = enum_variant_name(value);
+            let spelled = spellings
+                .and_then(|names| {
+                    names
+                        .iter()
+                        .find(|name| name.eq_ignore_ascii_case(&derived))
+                })
+                .cloned()
+                .unwrap_or(derived);
+            let variant = unique(&mut used, spelled);
             writeln!(out, "\tvar {variant} = \"{}\";", escape_string(value)).unwrap();
         }
     } else if strings.is_empty() {
@@ -675,6 +836,10 @@ fn map_type(ty: &Ty, plan: &Plan<'_>, scope: &Scope, position: Position) -> Stri
         Ty::Number | Ty::Literal(Literal::Number(_)) => "Float".to_string(),
         Ty::String | Ty::Literal(Literal::String(_)) => "String".to_string(),
         Ty::Array(element) => format!("Array<{}>", map_type(element, plan, scope, Position::Value)),
+        Ty::ReadonlyArray(element) => format!(
+            "haxe.ds.ReadOnlyArray<{}>",
+            map_type(element, plan, scope, Position::Value)
+        ),
         Ty::Tuple(elements) => {
             let mapped: BTreeSet<String> = elements
                 .iter()
@@ -810,12 +975,20 @@ fn map_function(signatures: &[Signature], plan: &Plan<'_>, scope: &Scope) -> Str
             format!(
                 "{optional}{}:{}",
                 haxe_identifier(&parameter.name),
-                map_type(&parameter.ty, plan, &scope, Position::Value)
+                grouped(map_type(&parameter.ty, plan, &scope, Position::Value))
             )
         })
         .collect();
-    let returns = map_type(&signature.returns, plan, &scope, Position::Return);
+    let returns = grouped(map_type(&signature.returns, plan, &scope, Position::Return));
     return format!("({}) -> {returns}", params.join(", "));
+}
+
+// A function type nested as a parameter or return type is parenthesized, as Haxe parses it.
+fn grouped(ty: String) -> String {
+    if ty.starts_with('(') && ty.contains(") -> ") {
+        return format!("({ty})");
+    }
+    return ty;
 }
 
 fn map_reference(
@@ -1105,9 +1278,16 @@ pub fn parse_type(json: &Json) -> Result<Ty, String> {
             Some(Json::String(value)) => Ty::Literal(Literal::String(value.clone())),
             _ => return Err("literal without a value".to_string()),
         },
-        "array" => Ty::Array(Box::new(parse_type(
-            json.get("element").ok_or("array without `element`")?,
-        )?)),
+        "array" => {
+            let element = Box::new(parse_type(
+                json.get("element").ok_or("array without `element`")?,
+            )?);
+            if json.get("readonly") == Some(&Json::Bool(true)) {
+                Ty::ReadonlyArray(element)
+            } else {
+                Ty::Array(element)
+            }
+        }
         "tuple" => Ty::Tuple(parse_types(json, "elements")?),
         "union" => Ty::Union(parse_types(json, "types")?),
         "intersection" => Ty::Intersection(parse_types(json, "types")?),
@@ -1199,7 +1379,7 @@ mod tests {
             modules: &none,
             types: &types,
         };
-        let plan = plan(api, &rust).unwrap();
+        let plan = plan(api, &rust, &BTreeMap::new()).unwrap();
         return run(&plan);
     }
 
@@ -1386,7 +1566,7 @@ mod tests {
                 modules: &none,
                 types: &none,
             };
-            let errors = plan(&api, &rust).err().unwrap();
+            let errors = plan(&api, &rust, &BTreeMap::new()).err().unwrap();
             assert_eq!(
                 errors,
                 vec![
@@ -1399,9 +1579,38 @@ mod tests {
                 types: vec![record("Effect", vec![member("kind", false, Ty::String)])],
                 values: Vec::new(),
             });
-            let plan = plan(&api, &rust).unwrap();
+            let plan = plan(&api, &rust, &BTreeMap::new()).unwrap();
             assert_eq!(plan.declared["Effect"].package, "@flighthq/effects");
             assert_eq!(plan.declared["Node2D"].package, "@flighthq/scene2d");
+        }
+
+        // Reuse is structural: a Rust-derived declaration with other fields, or a non-record typed
+        // declaration of its name, is replaced on JavaScript and its per-target facade kept.
+        #[test]
+        fn reuses_only_a_rust_shape_with_exactly_the_typed_fields() {
+            let api = sample();
+            let (types, none) = (names(&["SampleOptions", "SampleMode"]), BTreeSet::new());
+            let rust = RustNames {
+                facades: &none,
+                modules: &none,
+                types: &types,
+            };
+            let same = read_rust_shape(
+                "abstract SampleOptions(Dynamic) {\n\tpublic var width(get, set):Float;\n}\n",
+            );
+            let narrower = read_rust_shape("abstract SampleOptions(Dynamic) {\n}\n");
+            let shapes = BTreeMap::from([
+                ("SampleOptions".to_string(), same),
+                ("SampleMode".to_string(), RustShape::default()),
+            ]);
+            let reused = plan(&api, &rust, &shapes).unwrap();
+            assert!(reused.shared.contains("SampleOptions"));
+            assert_eq!(reused.refined, names(&["SampleMode"]));
+            assert!(reused.withheld.contains("SampleMode"));
+            let shapes = BTreeMap::from([("SampleOptions".to_string(), narrower)]);
+            let refined = plan(&api, &rust, &shapes).unwrap();
+            assert!(refined.refined.contains("SampleOptions"));
+            assert!(refined.declared.contains_key("SampleOptions"));
         }
 
         #[test]
@@ -1413,7 +1622,7 @@ mod tests {
                 modules: &none,
                 types: &types,
             };
-            let plan = plan(&api, &rust).unwrap();
+            let plan = plan(&api, &rust, &BTreeMap::new()).unwrap();
             assert!(!plan.declared.contains_key("SampleOptions"));
             assert!(plan.shared.contains("SampleOptions"));
         }
@@ -1429,7 +1638,7 @@ mod tests {
                 modules: &none,
                 types: &none,
             };
-            let plan = plan(&api, &rust).unwrap();
+            let plan = plan(&api, &rust, &BTreeMap::new()).unwrap();
             assert!(plan.declared.contains_key("SampleMode"));
             assert_eq!(plan.withheld, names(&["SampleMode"]));
         }
@@ -1446,7 +1655,7 @@ mod tests {
                 modules: &modules,
                 types: &none,
             };
-            let errors = plan(&api, &rust).err().unwrap();
+            let errors = plan(&api, &rust, &BTreeMap::new()).err().unwrap();
             assert!(errors.iter().any(|error| error.contains(
                 "type SampleOptions is declared by both @flighthq/sample-web and @flighthq/sample-dom"
             )));

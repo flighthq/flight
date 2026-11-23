@@ -34,7 +34,7 @@ export const TYPED_API_EXCLUDED: Readonly<Record<string, string>> = {
 export type TypedApiType =
   | { k: 'any' | 'boolean' | 'never' | 'null' | 'number' | 'string' | 'undefined' | 'unknown' | 'void' }
   | { k: 'literal'; value: boolean | number | string }
-  | { k: 'array'; element: TypedApiType }
+  | { k: 'array'; element: TypedApiType; readonly?: true }
   | { k: 'tuple'; elements: TypedApiType[] }
   | { k: 'union'; types: TypedApiType[] }
   | { k: 'intersection'; types: TypedApiType[] }
@@ -267,22 +267,28 @@ function collectParameter(parameter: MorphSymbol, at: Node, context: TypeContext
 }
 
 function collectMembers(type: Type, at: Node, context: TypeContext, seen: Set<Type>): TypedApiMember[] {
-  return type
-    .getProperties()
-    .map((property) => {
-      const declaration = property.getValueDeclaration() ?? property.getDeclarations()[0] ?? at;
-      const optional = (property.getFlags() & SymbolFlags.Optional) !== 0;
-      const memberType = typeTree(property.getTypeAtLocation(declaration), declaration, context, seen);
-      const readonly =
-        (Node.isPropertySignature(declaration) || Node.isPropertyDeclaration(declaration)) && declaration.isReadonly();
-      return {
-        name: property.getName(),
-        optional,
-        readonly,
-        type: optional ? withoutUndefined(memberType) : memberType,
-      };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    type
+      .getProperties()
+      // A unique-symbol key (`[EntityRuntimeKey]`) is reachable through that symbol only; no property
+      // name, and so no extern field, can address it.
+      .filter((property) => !property.getName().startsWith('__@'))
+      .map((property) => {
+        const declaration = property.getValueDeclaration() ?? property.getDeclarations()[0] ?? at;
+        const optional = (property.getFlags() & SymbolFlags.Optional) !== 0;
+        const memberType = typeTree(property.getTypeAtLocation(declaration), declaration, context, seen);
+        const readonly =
+          (Node.isPropertySignature(declaration) || Node.isPropertyDeclaration(declaration)) &&
+          declaration.isReadonly();
+        return {
+          name: property.getName(),
+          optional,
+          readonly,
+          type: optional ? withoutUndefined(memberType) : memberType,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name))
+  );
 }
 
 // A reference to a named declared type stays a reference; everything structural is spelled out.
@@ -312,7 +318,12 @@ function expandedTypeTree(type: Type, at: Node, context: TypeContext, seen: Set<
   }
   if (type.isTuple())
     return { k: 'tuple', elements: type.getTupleElements().map((e) => typeTree(e, at, context, seen)) };
-  const arrayElement = type.getArrayElementType() ?? readonlyArrayElement(type);
+  // `readonly T[]` keeps its readonly semantics: a caller may not write through it.
+  const readonlyElement = readonlyArrayElement(type);
+  if (readonlyElement !== undefined) {
+    return { k: 'array', element: typeTree(readonlyElement, at, context, seen), readonly: true };
+  }
+  const arrayElement = type.getArrayElementType();
   if (arrayElement !== undefined) return { k: 'array', element: typeTree(arrayElement, at, context, seen) };
   const symbolName = type.getSymbol()?.getName();
   if (symbolName === 'Promise' && type.getTypeArguments().length === 1) {

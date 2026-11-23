@@ -29,10 +29,12 @@ class WebHostDomRender {
 		var labelKind:String = label.kind;
 
 		var state = Scene2dDom.createDomRenderState(container);
-		Render.registerNodeRenderer(state, rootKind, Scene2dDom.domScene2DRenderer);
+		// TypeScript checks renderer methods bivariantly, so a Node2D renderer registers where any node's
+		// renderer is taken; Haxe function types are contravariant, so the narrowing is an explicit cast.
+		Render.registerNodeRenderer(state, rootKind, cast Scene2dDom.domScene2DRenderer);
 		var unbound = renderFrame(state, root, container);
 
-		Render.registerNodeRenderer(state, labelKind, Scene2dDom.domNativeTextRenderer);
+		Render.registerNodeRenderer(state, labelKind, cast Scene2dDom.domNativeTextRenderer);
 		var bound = renderFrame(state, root, container);
 
 		js.Browser.console.log("FLIGHT_RESULT " + haxe.Json.stringify({

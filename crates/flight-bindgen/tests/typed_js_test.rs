@@ -124,20 +124,11 @@ fn typed_files(api: &serde_json::Value) -> BTreeSet<String> {
         out.insert(format!("flight/{module}.hx"));
     }
     let rust_types = rust_derived_types();
-    for package in api["packages"].as_array().unwrap() {
-        for ty in package["types"].as_array().unwrap() {
-            let name = ty["name"].as_str().unwrap();
-            if !rust_types.contains(name) {
-                out.insert(format!("flight/_js/{name}.hx"));
-                if !WITHHELD_FACADES.contains(&name) {
-                    out.insert(format!("flight/{name}.hx"));
-                }
-            }
-        }
-    }
-    // A supporting type keeps its facade unless the Rust-derived output already writes one, which is
-    // then left as written: any facade at that path without the JavaScript-only marker is Rust-derived.
-    for package in api["supporting"].as_array().unwrap() {
+    // A typed type keeps a JavaScript-only facade unless the Rust-derived output already writes one,
+    // which is then left as written (or wrapped per target): any facade at that path without the
+    // JavaScript-only marker is Rust-derived.
+    let packages = api["packages"].as_array().unwrap();
+    for package in packages.iter().chain(api["supporting"].as_array().unwrap()) {
         for ty in package["types"].as_array().unwrap() {
             let name = ty["name"].as_str().unwrap();
             if !rust_types.contains(name) {
@@ -336,8 +327,14 @@ mod output {
     fn withholds_exactly_the_facades_rust_enums_already_write() {
         for name in WITHHELD_FACADES {
             let facade = read(&js_output().join(format!("flight/{name}.hx")));
+            // JavaScript selects the typed string enum; every other target keeps the Rust facade.
+            let (js, native) = facade.split_once("#else\n").unwrap();
             assert!(
-                facade.contains(&format!("abstract {name}(Int) from Int to Int {{")),
+                js.contains(&format!("typedef {name} = flight._js.{name};")),
+                "{name}"
+            );
+            assert!(
+                native.contains(&format!("abstract {name}(Int) from Int to Int {{")),
                 "{name}"
             );
             let declaration = read(&js_output().join(format!("flight/_js/{name}.hx")));
@@ -355,9 +352,52 @@ mod output {
                     continue;
                 }
                 let facade = read(&js_output().join(format!("flight/{name}.hx")));
-                assert!(facade.contains("is JavaScript-only:"), "{name}");
+                // A refined Rust type keeps its per-target facade; every other typed type is JS-only.
+                assert!(
+                    facade.contains("is JavaScript-only:")
+                        || facade.contains(&format!("typedef {name} = flight._hl.{name};")),
+                    "{name}"
+                );
             }
         }
+    }
+
+    // A same-named Rust-derived declaration is reused only when it has the TypeScript shape; otherwise
+    // the JavaScript declaration carries every TypeScript field and keeps its semantics, and the string
+    // enums keep the Rust facade's variant spelling so cross-target source compiles on both.
+    #[test]
+    fn keeps_every_typescript_field_where_the_rust_shape_differs() {
+        let descriptor = read(&js_output().join("flight/_js/RenderTargetDescriptor.hx"));
+        for field in [
+            "width",
+            "height",
+            "format",
+            "colorAttachments",
+            "colorFormats",
+            "sampleCount",
+            "depth",
+            "colorSpace",
+        ] {
+            assert!(descriptor.contains(&format!("{field}:")), "{field}");
+        }
+        assert!(descriptor.starts_with("package flight._js;\n\ntypedef RenderTargetDescriptor"));
+        let list = read(&js_output().join("flight/_js/Scene3DRenderList.hx"));
+        assert!(list.contains("typedef Scene3DRenderList"));
+        assert!(list.matches(':').count() >= 6, "{list}");
+        let catalog = read(&js_output().join("flight/_js/SceneCoverageCatalog.hx"));
+        assert!(
+            catalog.contains(
+                "typedef SceneCoverageCatalog = haxe.ds.ReadOnlyArray<flight._js.CatalogEntry>;"
+            ),
+            "{catalog}"
+        );
+        // The per-target facade the Rust-derived output wrote stays exactly as written.
+        let facade = read(&js_output().join("flight/RenderTargetDescriptor.hx"));
+        assert!(
+            facade.contains("typedef RenderTargetDescriptor = flight._hl.RenderTargetDescriptor;")
+        );
+        let format = read(&js_output().join("flight/_js/RenderTargetFormat.hx"));
+        assert!(format.contains("\tvar Rgba16F = \"rgba16f\";"), "{format}");
     }
 
     // A native build never sees the typed externs: the hl and cpp generators write none of their names.
