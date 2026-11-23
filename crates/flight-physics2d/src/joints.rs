@@ -33,6 +33,60 @@ pub const PHYSICS2D_WHEEL_JOINT_KIND: &str = "Wheel";
 /// The kind of a weld joint (TS `Physics2DWeldJointKind`).
 pub const PHYSICS2D_WELD_JOINT_KIND: &str = "Weld";
 
+/// Returns the kind used by distance joints.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_distance_joint_kind() -> &'static str {
+    return PHYSICS2D_DISTANCE_JOINT_KIND;
+}
+
+/// Returns the kind used by gear joints.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_gear_joint_kind() -> &'static str {
+    return PHYSICS2D_GEAR_JOINT_KIND;
+}
+
+/// Returns the kind used by mouse joints.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_mouse_joint_kind() -> &'static str {
+    return PHYSICS2D_MOUSE_JOINT_KIND;
+}
+
+/// Returns the kind used by prismatic joints.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_prismatic_joint_kind() -> &'static str {
+    return PHYSICS2D_PRISMATIC_JOINT_KIND;
+}
+
+/// Returns the kind used by pulley joints.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_pulley_joint_kind() -> &'static str {
+    return PHYSICS2D_PULLEY_JOINT_KIND;
+}
+
+/// Returns the kind used by revolute joints.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_revolute_joint_kind() -> &'static str {
+    return PHYSICS2D_REVOLUTE_JOINT_KIND;
+}
+
+/// Returns the kind used by rope joints.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_rope_joint_kind() -> &'static str {
+    return PHYSICS2D_ROPE_JOINT_KIND;
+}
+
+/// Returns the kind used by weld joints.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_weld_joint_kind() -> &'static str {
+    return PHYSICS2D_WELD_JOINT_KIND;
+}
+
+/// Returns the kind used by wheel joints.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_wheel_joint_kind() -> &'static str {
+    return PHYSICS2D_WHEEL_JOINT_KIND;
+}
+
 const BAUMGARTE: f64 = 0.2;
 const DEFAULT_MOUSE_FREQUENCY_HZ: f64 = 5.0;
 const EPSILON: f64 = 1e-9;

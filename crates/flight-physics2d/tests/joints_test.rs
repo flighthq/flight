@@ -642,6 +642,15 @@ mod joints_built_without_their_impulse_accumulators {
     }
 }
 
+mod physics2d_distance_joint_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_joint_kind() {
+        assert_eq!(physics2d_distance_joint_kind(), "Distance");
+    }
+}
+
 mod physics2d_distance_joint_solver {
     use super::*;
 
@@ -786,6 +795,15 @@ mod physics2d_distance_joint_solver {
     }
 }
 
+mod physics2d_gear_joint_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_joint_kind() {
+        assert_eq!(physics2d_gear_joint_kind(), "Gear");
+    }
+}
+
 mod physics2d_gear_joint_solver {
     use super::*;
 
@@ -904,6 +922,15 @@ mod physics2d_gear_joint_solver {
         assert!(close(joint.ratio, 0.5, 12));
         assert!(close(joint.constant, 3.0, 12));
         assert!(close(joint.impulse0, 6.0, 12));
+    }
+}
+
+mod physics2d_mouse_joint_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_joint_kind() {
+        assert_eq!(physics2d_mouse_joint_kind(), "Mouse");
     }
 }
 
@@ -1189,6 +1216,15 @@ mod physics2d_mouse_joint_solver {
         assert_eq!(joint.read().unwrap().body_b, index_of(&dragged));
         run(&mut world, 60);
         assert!(dragged.read().unwrap().x > 3.0);
+    }
+}
+
+mod physics2d_prismatic_joint_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_joint_kind() {
+        assert_eq!(physics2d_prismatic_joint_kind(), "Prismatic");
     }
 }
 
@@ -1525,6 +1561,15 @@ mod physics2d_prismatic_joint_solver {
     }
 }
 
+mod physics2d_pulley_joint_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_joint_kind() {
+        assert_eq!(physics2d_pulley_joint_kind(), "Pulley");
+    }
+}
+
 mod physics2d_pulley_joint_solver {
     use super::*;
 
@@ -1613,6 +1658,15 @@ mod physics2d_pulley_joint_solver {
         assert!(close(joint.ratio, 0.5, 12));
         assert!(close(joint.constant, 3.0, 12));
         assert!(close(joint.impulse0, 6.0, 12));
+    }
+}
+
+mod physics2d_revolute_joint_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_joint_kind() {
+        assert_eq!(physics2d_revolute_joint_kind(), "Revolute");
     }
 }
 
@@ -2064,6 +2118,15 @@ mod physics2d_revolute_joint_solver_motor_and_limits {
     }
 }
 
+mod physics2d_rope_joint_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_joint_kind() {
+        assert_eq!(physics2d_rope_joint_kind(), "Rope");
+    }
+}
+
 mod physics2d_rope_joint_solver {
     use super::*;
 
@@ -2090,6 +2153,15 @@ mod physics2d_rope_joint_solver {
         run(&mut world, 300);
         assert!(gap() < 3.2);
         assert!(gap() > 2.8);
+    }
+}
+
+mod physics2d_weld_joint_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_joint_kind() {
+        assert_eq!(physics2d_weld_joint_kind(), "Weld");
     }
 }
 
@@ -2121,6 +2193,15 @@ mod physics2d_weld_joint_solver {
         let welded = welded.read().unwrap();
         assert!(welded.angle.abs() < 0.2);
         assert!((welded.y - 5.0).abs() < 0.3);
+    }
+}
+
+mod physics2d_wheel_joint_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_joint_kind() {
+        assert_eq!(physics2d_wheel_joint_kind(), "Wheel");
     }
 }
 
