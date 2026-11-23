@@ -1,4 +1,6 @@
-use flight_entity::allocate_entity;
+use std::sync::{Arc, PoisonError, RwLock};
+
+use flight_entity::{Ref, allocate_entity};
 use flight_node::{NodeRef, get_node_local_bounds_rectangle};
 use flight_path::Path;
 
@@ -21,7 +23,10 @@ mod sugar_tests {
         begin_lasso_selection_core(&mut b, 1.0, 2.0);
         a.add_point(3.0, 4.0);
         add_lasso_selection_point_core(&mut b, 3.0, 4.0);
-        assert_eq!(a.path(), get_lasso_selection_path_core(&b));
+        assert_eq!(
+            *a.path().read().unwrap(),
+            *get_lasso_selection_path_core(&b).read().unwrap()
+        );
     }
 
     #[test]
@@ -30,7 +35,10 @@ mod sugar_tests {
         let mut b = create_lasso_selection_core();
         a.begin(1.0, 2.0);
         begin_lasso_selection_core(&mut b, 1.0, 2.0);
-        assert_eq!(a.path(), get_lasso_selection_path_core(&b));
+        assert_eq!(
+            *a.path().read().unwrap(),
+            *get_lasso_selection_path_core(&b).read().unwrap()
+        );
     }
 
     #[test]
@@ -39,9 +47,9 @@ mod sugar_tests {
         let mut b = create_lasso_selection_core();
         a.begin(1.0, 2.0);
         begin_lasso_selection_core(&mut b, 1.0, 2.0);
-        let method = a.end().clone();
-        let free = end_lasso_selection_core(&mut b).clone();
-        assert_eq!(method, free);
+        let method = a.end();
+        let free = end_lasso_selection_core(&mut b);
+        assert_eq!(*method.read().unwrap(), *free.read().unwrap());
     }
 
     #[test]
@@ -57,13 +65,19 @@ mod sugar_tests {
     fn lasso_selection_new_matches_create_lasso_selection() {
         let a = LassoSelection::new();
         let b = create_lasso_selection_core();
-        assert_eq!(a.path(), get_lasso_selection_path_core(&b));
+        assert_eq!(
+            *a.path().read().unwrap(),
+            *get_lasso_selection_path_core(&b).read().unwrap()
+        );
     }
 
     #[test]
     fn lasso_selection_path_matches_get_lasso_selection_path() {
         let selection = LassoSelection::new();
-        assert_eq!(selection.path(), get_lasso_selection_path_core(&selection));
+        assert!(Arc::ptr_eq(
+            &selection.path(),
+            &get_lasso_selection_path_core(&selection)
+        ));
     }
 }
 
@@ -78,7 +92,7 @@ pub(crate) fn create_lasso_selection_core() -> LassoSelection {
 pub(crate) fn initialize_lasso_selection_core(out: &mut LassoSelection) {
     out.state = LassoSelectionRuntime {
         active: false,
-        path: create_lasso_path(),
+        path: Arc::new(RwLock::new(create_lasso_path())),
     };
 }
 
@@ -86,7 +100,7 @@ pub(crate) fn add_lasso_selection_point_core(selection: &mut LassoSelection, x: 
     if !selection.state.active {
         return;
     }
-    append_lasso_line_to(&mut selection.state.path, x, y);
+    append_lasso_line_to(&mut write_lasso_path(selection), x, y);
 }
 
 pub(crate) fn begin_lasso_selection_core(
@@ -95,16 +109,17 @@ pub(crate) fn begin_lasso_selection_core(
     start_y: f64,
 ) {
     selection.state.active = true;
-    clear_lasso_path(&mut selection.state.path);
-    append_lasso_move_to(&mut selection.state.path, start_x, start_y);
+    let mut path = write_lasso_path(selection);
+    clear_lasso_path(&mut path);
+    append_lasso_move_to(&mut path, start_x, start_y);
 }
 
-pub(crate) fn end_lasso_selection_core(selection: &mut LassoSelection) -> &Path {
+pub(crate) fn end_lasso_selection_core(selection: &mut LassoSelection) -> Ref<Path> {
     if selection.state.active {
-        append_lasso_close(&mut selection.state.path);
+        append_lasso_close(&mut write_lasso_path(selection));
     }
     selection.state.active = false;
-    return &selection.state.path;
+    return selection.state.path.clone();
 }
 
 // flight-lint: allow(conform-params) D24 (Principal 21f7557f): the matches fill a caller-owned out, cleared first
@@ -114,7 +129,12 @@ pub(crate) fn find_nodes_in_lasso_selection_into(
     candidates: &[NodeRef],
 ) {
     out.clear();
-    if selection.state.path.data.len() < 6 {
+    let path = selection
+        .state
+        .path
+        .read()
+        .unwrap_or_else(PoisonError::into_inner);
+    if path.data.len() < 6 {
         return;
     }
 
@@ -122,14 +142,14 @@ pub(crate) fn find_nodes_in_lasso_selection_into(
         let bounds = get_node_local_bounds_rectangle(candidate);
         let center_x = (bounds.x + bounds.width / 2.0) as f64;
         let center_y = (bounds.y + bounds.height / 2.0) as f64;
-        if is_point_in_polygon(&selection.state.path.data, center_x, center_y) {
+        if is_point_in_polygon(&path.data, center_x, center_y) {
             out.push(candidate.clone());
         }
     }
 }
 
-pub(crate) fn get_lasso_selection_path_core(selection: &LassoSelection) -> &Path {
-    return &selection.state.path;
+pub(crate) fn get_lasso_selection_path_core(selection: &LassoSelection) -> Ref<Path> {
+    return selection.state.path.clone();
 }
 
 fn is_point_in_polygon(points: &[f64], x: f64, y: f64) -> bool {
@@ -170,6 +190,14 @@ fn is_point_on_segment(x: f64, y: f64, start_x: f64, start_y: f64, end_x: f64, e
         && y <= start_y.max(end_y);
 }
 
+fn write_lasso_path(selection: &LassoSelection) -> std::sync::RwLockWriteGuard<'_, Path> {
+    return selection
+        .state
+        .path
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
+}
+
 impl LassoSelection {
     pub fn new() -> Self {
         return create_lasso_selection_core();
@@ -183,7 +211,7 @@ impl LassoSelection {
         begin_lasso_selection_core(self, start_x, start_y);
     }
 
-    pub fn end(&mut self) -> &Path {
+    pub fn end(&mut self) -> Ref<Path> {
         return end_lasso_selection_core(self);
     }
 
@@ -191,7 +219,7 @@ impl LassoSelection {
         find_nodes_in_lasso_selection_into(out, self, candidates);
     }
 
-    pub fn path(&self) -> &Path {
+    pub fn path(&self) -> Ref<Path> {
         return get_lasso_selection_path_core(self);
     }
 }

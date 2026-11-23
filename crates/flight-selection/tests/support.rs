@@ -179,8 +179,8 @@ pub fn same_nodes(a: &[NodeRef], b: &[NodeRef]) -> bool {
     return a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Arc::ptr_eq(a, b));
 }
 
-pub fn same_path(a: *const flight_path::Path, b: &flight_path::Path) -> bool {
-    return std::ptr::eq(a, b as *const flight_path::Path);
+pub fn same_path(a: &flight_entity::Ref<Path>, b: &flight_entity::Ref<Path>) -> bool {
+    return std::sync::Arc::ptr_eq(a, b);
 }
 
 pub fn has_even_odd_winding(path: &Path) -> bool {

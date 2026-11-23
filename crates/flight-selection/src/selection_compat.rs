@@ -10,6 +10,7 @@
 //! flight-compiler: contract isNodeSelected removeNodeFromSelection selectAllNodes selectNode toggleNodeSelection
 //! flight-compiler: contract updateMarqueeSelection
 
+use flight_entity::Ref;
 use flight_geometry::Rectangle;
 use flight_node::NodeRef;
 use flight_path::Path;
@@ -78,11 +79,11 @@ pub fn begin_lasso_selection(selection: &mut LassoSelection, start_x: f64, start
     begin_lasso_selection_core(selection, start_x, start_y);
 }
 
-pub fn end_lasso_selection(selection: &mut LassoSelection) -> &Path {
+pub fn end_lasso_selection(selection: &mut LassoSelection) -> Ref<Path> {
     return end_lasso_selection_core(selection);
 }
 
-pub fn get_lasso_selection_path(selection: &LassoSelection) -> &Path {
+pub fn get_lasso_selection_path(selection: &LassoSelection) -> Ref<Path> {
     return get_lasso_selection_path_core(selection);
 }
 

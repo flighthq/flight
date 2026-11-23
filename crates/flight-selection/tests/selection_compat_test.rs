@@ -34,7 +34,7 @@ mod add_lasso_selection_point {
         add_lasso_selection_point(&mut lasso, 5.0, 6.0);
 
         assert_eq!(
-            get_lasso_selection_path(&lasso).data,
+            get_lasso_selection_path(&lasso).read().unwrap().data,
             vec![1.0, 2.0, 3.0, 4.0]
         );
     }
@@ -225,10 +225,13 @@ mod begin_lasso_selection {
 
         begin_lasso_selection(&mut lasso, 10.0, 11.0);
 
-        assert!(crate::has_only_move_command(get_lasso_selection_path(
-            &lasso
-        )));
-        assert_eq!(get_lasso_selection_path(&lasso).data, vec![10.0, 11.0]);
+        assert!(crate::has_only_move_command(
+            &get_lasso_selection_path(&lasso).read().unwrap()
+        ));
+        assert_eq!(
+            get_lasso_selection_path(&lasso).read().unwrap().data,
+            vec![10.0, 11.0]
+        );
     }
 }
 
@@ -268,11 +271,12 @@ mod create_lasso_selection {
     #[test]
     fn creates_an_empty_even_odd_path() {
         let lasso = create_lasso_selection();
-        let path = get_lasso_selection_path(&lasso);
+        let shared = get_lasso_selection_path(&lasso);
+        let path = shared.read().unwrap();
 
         assert!(path.commands.is_empty());
         assert!(path.data.is_empty());
-        assert!(crate::has_even_odd_winding(path));
+        assert!(crate::has_even_odd_winding(&path));
     }
 }
 
@@ -332,12 +336,15 @@ mod end_lasso_selection {
         begin_lasso_selection(&mut lasso, 1.0, 2.0);
         add_lasso_selection_point(&mut lasso, 3.0, 4.0);
 
-        let returned = end_lasso_selection(&mut lasso) as *const _;
+        let returned = end_lasso_selection(&mut lasso);
         end_lasso_selection(&mut lasso);
 
-        assert!(crate::same_path(returned, get_lasso_selection_path(&lasso)));
+        assert!(crate::same_path(
+            &returned,
+            &get_lasso_selection_path(&lasso)
+        ));
         assert!(crate::has_move_line_close_commands(
-            get_lasso_selection_path(&lasso)
+            &get_lasso_selection_path(&lasso).read().unwrap()
         ));
     }
 }
@@ -575,11 +582,14 @@ mod get_lasso_selection_path {
     #[test]
     fn exposes_the_same_path_throughout_a_gesture() {
         let mut lasso = create_lasso_selection();
-        let original = get_lasso_selection_path(&lasso) as *const _;
+        let original = get_lasso_selection_path(&lasso);
 
         begin_lasso_selection(&mut lasso, 1.0, 2.0);
 
-        assert!(crate::same_path(original, get_lasso_selection_path(&lasso)));
+        assert!(crate::same_path(
+            &original,
+            &get_lasso_selection_path(&lasso)
+        ));
     }
 }
 
@@ -813,10 +823,11 @@ mod initialize_lasso_selection {
         begin_lasso_selection(&mut lasso, 1.0, 2.0);
         initialize_lasso_selection(&mut lasso);
 
-        let path = get_lasso_selection_path(&lasso);
+        let shared = get_lasso_selection_path(&lasso);
+        let path = shared.read().unwrap();
         assert!(path.commands.is_empty());
         assert!(path.data.is_empty());
-        assert!(crate::has_even_odd_winding(path));
+        assert!(crate::has_even_odd_winding(&path));
     }
 }
 

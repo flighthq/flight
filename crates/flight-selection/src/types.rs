@@ -19,7 +19,8 @@ pub struct LassoSelection {
 /// The private lasso gesture runtime tier (TS `LassoSelectionRuntime`).
 pub struct LassoSelectionRuntime {
     pub active: bool,
-    pub path: Path,
+    /// The gesture's one path, shared: every read returns this same path (TS object identity).
+    pub path: Ref<Path>,
 }
 
 /// Opaque rubber-band gesture state (TS `MarqueeSelection`).
@@ -80,7 +81,7 @@ impl Default for LassoSelectionRuntime {
     fn default() -> Self {
         return LassoSelectionRuntime {
             active: false,
-            path: Path::default(),
+            path: std::sync::Arc::new(std::sync::RwLock::new(Path::default())),
         };
     }
 }
