@@ -663,18 +663,6 @@ pub fn initialize_tray_create_success_result(out: &mut TrayCreateResult, tray: R
     out.outcome = TrayCreateOutcome::Created(TrayCreated { tray });
 }
 
-/// Returns a retained handle to the created tray, or `None` for every non-created outcome.
-// flight-lint: allow(conform-extra) native consumers need a typed projection of the TrayCreateResult created-arm payload
-pub fn get_tray_create_result_tray(result: &TrayCreateResult) -> Option<Ref<TrayIcon>> {
-    return match &result.outcome {
-        TrayCreateOutcome::Created(TrayCreated { tray }) => Some(tray.clone()),
-        TrayCreateOutcome::Cancelled
-        | TrayCreateOutcome::RuntimeApiUnavailable(_)
-        | TrayCreateOutcome::InvalidIcon(_)
-        | TrayCreateOutcome::TrayCreateFailed(_) => None,
-    };
-}
-
 fn attach_tray_event<E: 'static>(
     get_signal: &(dyn Fn(&Ref<TrayIcon>) -> Option<Signal<E>> + Send + Sync),
     tray: &Ref<TrayIcon>,
