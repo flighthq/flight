@@ -14,6 +14,8 @@ mod flight_bitmapfont_formats_bitmap_font_json_test;
 mod flight_bitmapfont_formats_bitmap_font_record_test;
 #[path = "bitmap_font_xml_test.rs"]
 mod flight_bitmapfont_formats_bitmap_font_xml_test;
+#[path = "bitmapfont_format_requirements_test.rs"]
+mod flight_bitmapfont_formats_bitmapfont_format_requirements_test;
 #[path = "explain_bitmap_font_parse_test.rs"]
 mod flight_bitmapfont_formats_explain_bitmap_font_parse_test;
 #[path = "types_test.rs"]
