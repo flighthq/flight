@@ -232,6 +232,7 @@ pub use contract::get_physics2d_abi_set_collider_command_byte_length;
 pub use contract::get_physics2d_abi_world_status;
 pub use contract::physics2d_abi_body_type;
 pub use contract::physics2d_abi_body_value_stride;
+pub use contract::physics2d_abi_capability;
 pub use contract::physics2d_abi_command_header_byte_length;
 pub use contract::physics2d_abi_command_magic;
 pub use contract::physics2d_abi_command_record_header_byte_length;

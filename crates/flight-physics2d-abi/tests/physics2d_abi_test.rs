@@ -420,6 +420,15 @@ mod physics2d_abi_body_value_stride {
     }
 }
 
+mod physics2d_abi_capability {
+    use flight_physics2d_abi::physics2d_abi_capability;
+
+    #[test]
+    fn returns_the_four_backend_capability_bits_in_wire_order() {
+        assert_eq!(physics2d_abi_capability(), (1, 2, 4, 8));
+    }
+}
+
 mod physics2d_abi_command_header_byte_length {
     use flight_physics2d_abi::physics2d_abi_command_header_byte_length;
 

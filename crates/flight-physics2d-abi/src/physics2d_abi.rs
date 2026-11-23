@@ -9,6 +9,8 @@ use flight_entity::{Uint32Array, allocate_entity};
 use crate::physics2d_abi_layout::{
     PHYSICS2D_ABI_BODY_TYPE_DYNAMIC, PHYSICS2D_ABI_BODY_TYPE_KINEMATIC,
     PHYSICS2D_ABI_BODY_TYPE_STATIC, PHYSICS2D_ABI_BODY_VALUE_STRIDE,
+    PHYSICS2D_ABI_CAPABILITY_CONTACT_HOOKS, PHYSICS2D_ABI_CAPABILITY_PERSISTENT_WORLDS,
+    PHYSICS2D_ABI_CAPABILITY_QUERIES, PHYSICS2D_ABI_CAPABILITY_SELECTIVE_READBACK,
     PHYSICS2D_ABI_COMMAND_HEADER_BYTE_LENGTH, PHYSICS2D_ABI_COMMAND_MAGIC,
     PHYSICS2D_ABI_COMMAND_RECORD_HEADER_BYTE_LENGTH, PHYSICS2D_ABI_CONTACT_FLAG_ENABLED,
     PHYSICS2D_ABI_CONTACT_FLAG_SENSOR, PHYSICS2D_ABI_CONTACT_FLAG_TOUCHING,
@@ -81,6 +83,18 @@ pub fn physics2d_abi_body_type() -> (u32, u32, u32) {
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_abi_body_value_stride() -> usize {
     return PHYSICS2D_ABI_BODY_VALUE_STRIDE;
+}
+
+/// Returns capability bits for contact hooks, persistent worlds, queries, and selective readback
+/// in that order.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
+pub fn physics2d_abi_capability() -> (u32, u32, u32, u32) {
+    return (
+        PHYSICS2D_ABI_CAPABILITY_CONTACT_HOOKS,
+        PHYSICS2D_ABI_CAPABILITY_PERSISTENT_WORLDS,
+        PHYSICS2D_ABI_CAPABILITY_QUERIES,
+        PHYSICS2D_ABI_CAPABILITY_SELECTIVE_READBACK,
+    );
 }
 
 /// Returns the size in bytes of the command stream header.
