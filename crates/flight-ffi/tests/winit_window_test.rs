@@ -1,9 +1,11 @@
 //! The winit C consumer needs its own X11 server and an installed software adapter.
 
 #[cfg(target_os = "linux")]
-use super::{Library, find_software_vulkan_icd, z_compile_and_link};
+use super::{Library, find_software_vulkan_icd, run, z_compile_and_link};
 #[cfg(target_os = "linux")]
 use std::os::unix::fs::DirBuilderExt;
+#[cfg(target_os = "linux")]
+use std::path::Path;
 #[cfg(target_os = "linux")]
 use std::process::Command;
 
@@ -30,6 +32,37 @@ fn winit_lent_carriers_make_the_window_sequence_reachable() {
             "{function} is not reachable with host-winit",
         );
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn winit_window_consumer_compiles_as_strict_c() {
+    let compiler = cc::Build::new()
+        .cargo_metadata(false)
+        .target(env!("FLIGHT_FFI_TARGET"))
+        .host(env!("FLIGHT_FFI_HOST"))
+        .opt_level(0)
+        .debug(false)
+        .out_dir(env!("OUT_DIR"))
+        .get_compiler();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/c_consumer/winit_window.c");
+    run(
+        compiler
+            .to_command()
+            .args([
+                "-std=c11",
+                "-Wall",
+                "-Wextra",
+                "-Wpedantic",
+                "-Werror",
+                "-DFLIGHT_HOST_WINIT=1",
+                "-fsyntax-only",
+                "-I",
+                env!("OUT_DIR"),
+            ])
+            .arg(source),
+        "compile the winit C consumer against the generated header",
+    );
 }
 
 #[cfg(target_os = "linux")]

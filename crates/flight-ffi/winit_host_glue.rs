@@ -328,7 +328,18 @@ pub unsafe extern "C" fn flight_create_winit_host_surface(
 pub unsafe extern "C" fn flight_destroy_winit_host(host: *mut FfiWinitHostHandle) -> bool {
     return ffi_winit_operation(|| {
         let FfiWinitHostEntry { host, lent, target } = ffi_take_winit_host(host.addr())?;
-        drop(target);
+        if let Some((
+            _,
+            FfiWinitCarrier::RenderTarget(flight_sdk::WgpuRenderTarget::Screen(screen)),
+        )) = target.into_inner()
+            && let Ok(screen) = std::sync::Arc::try_unwrap(screen)
+        {
+            flight_sdk::destroy_wgpu_screen_render_target(
+                &mut screen
+                    .into_inner()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+            );
+        }
         drop(lent);
         return flight_host_winit::destroy_winit_host(host.into_inner()).ok();
     })

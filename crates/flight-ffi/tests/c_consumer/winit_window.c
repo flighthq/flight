@@ -26,6 +26,15 @@ struct input_observation {
   bool reentry_refused;
 };
 
+struct window_carriers {
+  FlightWinitHost *host;
+  void *wgpu;
+  void *device;
+  void *surface;
+  void *target;
+  void *state;
+};
+
 static void pointer_moved(void *opaque, void *event) {
   struct input_observation *input = opaque;
   if (flight_get_input_pointer_data_x(event) == 24.0 &&
@@ -42,11 +51,17 @@ static void render_tick(void *opaque) {
 }
 
 static int verify_foreign_thread(void *opaque) {
-  FlightWinitHost *host = opaque;
-  return flight_get_winit_host_wgpu_device(host) == NULL &&
-                 flight_pump_winit_host(host, NULL) == 2u && !flight_destroy_winit_host(host)
-             ? 0
-             : 1;
+  const struct window_carriers *window = opaque;
+  CHECK(flight_get_winit_host_wgpu_device(window->host) == NULL);
+  CHECK(flight_create_winit_host_surface(window->host) == NULL);
+  CHECK(flight_create_winit_host_render_target(window->host) == NULL);
+  CHECK(flight_create_wgpu_render_state(window->device, NULL) == NULL);
+  CHECK(flight_create_wgpu_screen_render_target(window->wgpu, window->device, window->surface,
+                                                NULL) == NULL);
+  CHECK(flight_begin_wgpu_render_pass(window->state, window->target, NULL) == NULL);
+  CHECK(flight_pump_winit_host(window->host, NULL) == 2u);
+  CHECK(!flight_destroy_winit_host(window->host));
+  return 0;
 }
 
 static bool presents_red_pixel(void) {
@@ -73,17 +88,26 @@ int main(void) {
   void *device = flight_get_winit_host_wgpu_device(host);
   void *wgpu = flight_get_winit_host_wgpu_capability(host);
   void *surface = flight_create_winit_host_surface(host);
-  void *target = flight_create_winit_host_render_target(host);
   void *app_cap = flight_get_winit_host_app_loop_capability(host);
   void *lifecycle = flight_get_winit_host_lifecycle_capability(host);
   void *ingress = flight_get_winit_host_input_ingress_capability(host);
   void *source = flight_get_winit_host_input_source(host);
-  CHECK(device && wgpu && surface && target && app_cap && lifecycle && ingress && source);
+  CHECK(device && wgpu && surface && app_cap && lifecycle && ingress && source);
+  void *screen = flight_create_wgpu_screen_render_target(wgpu, device, surface, NULL);
+  CHECK(screen);
+  flight_destroy_wgpu_screen_render_target(screen);
+  flight_free_wgpu_screen_render_target(screen);
+
+  void *target = flight_create_winit_host_render_target(host);
+  CHECK(target);
   CHECK(target == flight_create_winit_host_render_target(host));
 
+  void *state = flight_create_wgpu_render_state(device, NULL);
+  CHECK(state);
+  struct window_carriers window = {host, wgpu, device, surface, target, state};
   thrd_t thread;
   int denied = 1;
-  CHECK(thrd_create(&thread, verify_foreign_thread, host) == thrd_success);
+  CHECK(thrd_create(&thread, verify_foreign_thread, &window) == thrd_success);
   CHECK(thrd_join(thread, &denied) == thrd_success && denied == 0);
 
   void *app = flight_create_app_loop();
@@ -99,13 +123,12 @@ int main(void) {
   flight_attach_pointer_input(ingress, input_manager, source, NULL);
   flight_start_app_loop(app_cap, lifecycle, app, NULL);
 
-  void *state = flight_create_wgpu_render_state(device, NULL);
   void *proxies = flight_create_wgpu_scene_2d_render_proxies();
   FlightNode *root = flight_create_scene2d_from_svg_document(
       "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='48'>"
       "<rect x='2' y='2' width='28' height='24' fill='#ff0000'/></svg>",
       NULL, NULL);
-  CHECK(state && proxies && root);
+  CHECK(proxies && root);
   flight_register_wgpu_standard_material(state);
   flight_register_standard_wgpu_texture_resolvers(state);
   flight_register_wgpu_scene2d_render_preset(state);
@@ -137,17 +160,38 @@ int main(void) {
   CHECK(input.moved && input.reentry_refused);
 
   flight_stop_app_loop(app);
+  CHECK(!flight_get_app_loop_is_running(app));
+  CHECK(flight_prepare_wgpu_scene_2d_render(state, proxies, root));
+  FlightWgpuRenderPassHandle *open_pass = flight_begin_wgpu_render_pass(state, target, NULL);
+  CHECK(open_pass);
+  CHECK(flight_render_wgpu_scene2d(open_pass, proxies, root, NULL));
+  CHECK(flight_destroy_winit_host(host));
+  CHECK(flight_end_wgpu_render_pass(open_pass));
+  flight_free_wgpu_render_pass_handle(open_pass);
+
+  CHECK(!flight_destroy_winit_host(host));
+  CHECK(flight_pump_winit_host(host, NULL) == 2u);
+  CHECK(flight_get_winit_host_wgpu_capability(host) == NULL);
+  CHECK(flight_get_winit_host_wgpu_device(host) == NULL);
+  CHECK(flight_create_winit_host_surface(host) == NULL);
+  CHECK(flight_create_winit_host_render_target(host) == NULL);
+  CHECK(flight_get_winit_host_app_loop_capability(host) == NULL);
+  CHECK(flight_get_winit_host_lifecycle_capability(host) == NULL);
+  CHECK(flight_get_winit_host_input_ingress_capability(host) == NULL);
+  CHECK(flight_get_winit_host_input_source(host) == NULL);
+  CHECK(flight_create_wgpu_screen_render_target(wgpu, device, surface, NULL) == NULL);
+  CHECK(flight_create_wgpu_render_state(device, NULL) == NULL);
+  CHECK(flight_begin_wgpu_render_pass(state, target, NULL) == NULL);
+  CHECK(!flight_is_app_active(lifecycle));
+  flight_start_app_loop(app_cap, lifecycle, app, NULL);
+  CHECK(!flight_get_app_loop_is_running(app));
+  flight_attach_pointer_input(ingress, input_manager, source, NULL);
   flight_detach_pointer_input(input_manager, source);
+
   flight_free_signal_connection(pointer_connection);
   flight_free_signal_connection(tick_connection);
   flight_free_input_manager_ref(input_manager);
   flight_free_app_loop_ref(app);
-  CHECK(flight_destroy_winit_host(host));
-  CHECK(!flight_destroy_winit_host(host));
-  CHECK(flight_pump_winit_host(host, NULL) == 2u);
-  CHECK(flight_get_winit_host_wgpu_device(host) == NULL);
-  CHECK(flight_create_wgpu_render_state(device, NULL) == NULL);
-  CHECK(flight_begin_wgpu_render_pass(state, target, NULL) == NULL);
   flight_destroy_wgpu_render_state(state, proxies);
   flight_free_wgpu_scene_2d_render_proxies(proxies);
   flight_free_wgpu_render_state(state);

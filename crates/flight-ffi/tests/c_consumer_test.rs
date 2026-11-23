@@ -13,6 +13,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[cfg(feature = "host-winit")]
+#[path = "winit_window_test.rs"]
+mod winit_window_test;
+
 #[test]
 fn thin_node_pointer_is_rejected_by_typed_flight_node_parameters() {
     if env!("FLIGHT_FFI_TARGET") != env!("FLIGHT_FFI_HOST") {
@@ -645,11 +649,17 @@ fn build_static_library(library: Library) -> PathBuf {
         .args(["build", "--package", "flight-ffi", "--lib"])
         .arg("--message-format=json-render-diagnostics")
         .current_dir(env!("CARGO_MANIFEST_DIR"));
-    if library != Library::Default {
-        let (feature, directory) = match library {
-            Library::HostHeadless => ("host-headless", "flight-ffi-host-headless"),
-            _ => ("stand-in-wgpu-host", "flight-ffi-stand-in-wgpu-host"),
-        };
+    let isolated_build = match library {
+        Library::Default => None,
+        Library::HostHeadless => Some(("host-headless", "flight-ffi-host-headless")),
+        Library::StandInWgpuHost => Some(("stand-in-wgpu-host", "flight-ffi-stand-in-wgpu-host")),
+        #[cfg(feature = "host-winit")]
+        Library::HostWinit => {
+            command.args(["--locked", "--features", "host-winit"]);
+            None
+        }
+    };
+    if let Some((feature, directory)) = isolated_build {
         let profile_dir = Path::new(env!("OUT_DIR"))
             .ancestors()
             .find(|dir| dir.file_name().is_some_and(|name| name == "build"))
@@ -962,6 +972,8 @@ fn z_write_census_includes(work_dir: &Path, through_hashlink: bool) -> Vec<Strin
 enum Library {
     Default,
     HostHeadless,
+    #[cfg(feature = "host-winit")]
+    HostWinit,
     StandInWgpuHost,
 }
 
