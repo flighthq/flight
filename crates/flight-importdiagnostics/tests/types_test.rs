@@ -26,6 +26,22 @@ mod get_import_diagnostic_severity_string {
     }
 }
 
+#[test]
+fn native_severity_projection_preserves_exact_labels_and_ordinals() {
+    for (ordinal, label) in ["Drop", "Recover", "Reject", "Skip"]
+        .into_iter()
+        .enumerate()
+    {
+        let severity = flight_importdiagnostics::import_diagnostic_severity(label).unwrap();
+        assert_eq!(get_import_diagnostic_severity_string(severity), label);
+        assert_eq!(severity as usize, ordinal);
+    }
+    assert_eq!(
+        flight_importdiagnostics::import_diagnostic_severity("drop"),
+        None
+    );
+}
+
 mod parse_import_diagnostic_severity {
     use super::*;
 

@@ -9,12 +9,13 @@ mod format_import_diagnostic {
 
     #[test]
     fn omits_the_detail_section_when_there_is_no_detail() {
-        let line = format_import_diagnostic(&ImportDiagnostic {
-            detail: None,
-            kind: "md2.bad-magic".to_string(),
-            origin: "parseMd2".to_string(),
-            severity: ImportDiagnosticSeverity::Reject,
-        });
+        let diagnostic = create_import_diagnostic(
+            ImportDiagnosticSeverity::Reject,
+            "md2.bad-magic",
+            "parseMd2",
+        );
+        assert!(diagnostic.detail.is_none());
+        let line = format_import_diagnostic(&diagnostic);
         assert_eq!(line, "Reject parseMd2: md2.bad-magic");
     }
 
