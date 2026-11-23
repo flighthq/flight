@@ -4,7 +4,7 @@
 //! inputs that leave a computation with no answer; the core modules stay message-free.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use flight_log::{LogData, LogLevel, LogStateRef, LogValue, log_once};
 
@@ -12,6 +12,12 @@ use crate::camera::set_camera_3d_view_guard;
 use crate::explain_camera_3d_view::explain_camera_3d_view;
 use crate::types::*;
 use crate::visible_bounds::set_camera_2d_visible_bounds_guard;
+
+/// Creates the caller-owned state that replaces the source module's camera guard slots.
+// flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard slots
+pub fn create_camera_guard_state() -> CameraGuardStateRef {
+    return Arc::new(RwLock::new(CameraGuardState::default()));
+}
 
 /// Reports whether the caller-owned camera guard state is enabled (TS
 /// `areCameraGuardsEnabled`).

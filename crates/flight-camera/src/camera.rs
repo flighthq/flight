@@ -24,6 +24,13 @@ pub fn create_camera_3d() -> Camera3D {
     return out;
 }
 
+/// Returns the camera's active projection. TypeScript reads the public `projection` field directly;
+/// Rust exposes the same field as a borrowed projection for opaque-value consumers.
+// flight-lint: allow(conform-extra) Rust accessor for the public TS Camera3D.projection field
+pub fn get_camera_3d_projection(camera: &Camera3D) -> &Projection {
+    return &camera.projection;
+}
+
 /// Builds a 3D camera under construction (TS `initializeCamera3D`).
 // flight-lint: allow(conform-extra, conform-params) D12/D23: Entity initializer is receiver-only; pinned TS index omits it
 pub fn initialize_camera_3d(out: &mut Camera3D) {

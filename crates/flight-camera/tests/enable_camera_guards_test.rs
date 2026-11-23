@@ -79,6 +79,21 @@ fn camera_3d_with_view(guard: &CameraGuardStateRef, values: [f64; 16]) -> Camera
     return camera;
 }
 
+mod create_camera_guard_state {
+    use super::*;
+
+    #[test]
+    fn creates_distinct_disabled_state_with_no_hooks() {
+        let left = create_camera_guard_state();
+        let right = create_camera_guard_state();
+        assert!(!Arc::ptr_eq(&left, &right));
+        let state = left.read().unwrap();
+        assert!(!state.enabled);
+        assert!(state.view_guard.is_none());
+        assert!(state.visible_bounds_guard.is_none());
+    }
+}
+
 mod are_camera_guards_enabled {
     use super::*;
 

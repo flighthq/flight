@@ -59,6 +59,18 @@ mod create_camera_3d {
     }
 }
 
+mod get_camera_3d_projection {
+    use super::*;
+
+    #[test]
+    fn borrows_the_cameras_exact_projection_field() {
+        let camera = camera_with(Projection::Perspective(fixed_projection()), 0.1, 100.0);
+        let projection = get_camera_3d_projection(&camera);
+        assert!(std::ptr::eq(projection, &camera.projection));
+        assert!(matches!(projection, Projection::Perspective(_)));
+    }
+}
+
 mod get_camera_3d_inverse_view_projection_matrix4 {
     use super::*;
 
