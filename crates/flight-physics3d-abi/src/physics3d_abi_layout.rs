@@ -441,6 +441,19 @@ pub fn physics3d_abi_body_value_stride() -> usize {
     return PHYSICS3D_ABI_BODY_VALUE_STRIDE;
 }
 
+/// Returns the value of an exact `Physics3DAbiCapability` key (`ContactHooks`, `PersistentWorlds`,
+/// `Queries`, `SelectiveReadback`), or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiCapability value namespace to native callers
+pub fn physics3d_abi_capability(label: &str) -> Option<u32> {
+    return match label {
+        "ContactHooks" => Some(PHYSICS3D_ABI_CAPABILITY_CONTACT_HOOKS),
+        "PersistentWorlds" => Some(PHYSICS3D_ABI_CAPABILITY_PERSISTENT_WORLDS),
+        "Queries" => Some(PHYSICS3D_ABI_CAPABILITY_QUERIES),
+        "SelectiveReadback" => Some(PHYSICS3D_ABI_CAPABILITY_SELECTIVE_READBACK),
+        _ => None,
+    };
+}
+
 /// Returns `PHYSICS3D_ABI_COMMAND_HEADER_BYTE_LENGTH`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_command_header_byte_length() -> usize {

@@ -67,6 +67,30 @@ mod physics3d_abi_body_value_stride {
     }
 }
 
+mod physics3d_abi_capability {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_constant() {
+        for (label, value) in [
+            ("ContactHooks", PHYSICS3D_ABI_CAPABILITY_CONTACT_HOOKS),
+            (
+                "PersistentWorlds",
+                PHYSICS3D_ABI_CAPABILITY_PERSISTENT_WORLDS,
+            ),
+            ("Queries", PHYSICS3D_ABI_CAPABILITY_QUERIES),
+            (
+                "SelectiveReadback",
+                PHYSICS3D_ABI_CAPABILITY_SELECTIVE_READBACK,
+            ),
+        ] {
+            assert_eq!(physics3d_abi_capability(label), Some(value));
+        }
+        assert_eq!(physics3d_abi_capability("queries"), None);
+        assert_eq!(physics3d_abi_capability(""), None);
+    }
+}
+
 mod physics3d_abi_command_header_byte_length {
     use super::*;
 
