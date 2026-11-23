@@ -402,6 +402,15 @@ mod initialize_physics2d_abi {
     }
 }
 
+mod physics2d_abi_body_type {
+    use flight_physics2d_abi::physics2d_abi_body_type;
+
+    #[test]
+    fn returns_dynamic_kinematic_and_static_in_wire_order() {
+        assert_eq!(physics2d_abi_body_type(), (0, 1, 2));
+    }
+}
+
 mod physics2d_abi_body_value_stride {
     use flight_physics2d_abi::physics2d_abi_body_value_stride;
 
