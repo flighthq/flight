@@ -24,6 +24,9 @@ use crate::physics2d_abi_layout::{
     PHYSICS2D_ABI_JOINT_FLAG_LINEAR_COORDINATE_B, PHYSICS2D_ABI_JOINT_KIND_VALUE_COUNT,
     PHYSICS2D_ABI_JOINT_VALUE_STRIDE, PHYSICS2D_ABI_MAX_CONTACT_POINTS,
     PHYSICS2D_ABI_QUERY_VALUE_STRIDE, PHYSICS2D_ABI_SHAPE_HEADER_BYTE_LENGTH,
+    PHYSICS2D_ABI_SHAPE_KIND_AABB, PHYSICS2D_ABI_SHAPE_KIND_CAPSULE,
+    PHYSICS2D_ABI_SHAPE_KIND_CIRCLE, PHYSICS2D_ABI_SHAPE_KIND_OBB, PHYSICS2D_ABI_SHAPE_KIND_POINT,
+    PHYSICS2D_ABI_SHAPE_KIND_POLYGON, PHYSICS2D_ABI_SHAPE_KIND_SEGMENT,
     PHYSICS2D_ABI_SOLVER_CONFIG_FLAG_ALLOW_SLEEPING,
     PHYSICS2D_ABI_SOLVER_CONFIG_FLAG_CONTINUOUS_COLLISION,
     PHYSICS2D_ABI_SOLVER_CONFIG_FLAG_WARM_STARTING, PHYSICS2D_ABI_VERSION,
@@ -208,6 +211,20 @@ pub fn physics2d_abi_query_value_stride() -> usize {
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_abi_shape_header_byte_length() -> usize {
     return PHYSICS2D_ABI_SHAPE_HEADER_BYTE_LENGTH;
+}
+
+/// Returns wire shape discriminants in circle, AABB, OBB, capsule, polygon, segment, and point order.
+// flight-lint: allow(contract-vocabulary, conform-extra) projects all seven source constants as native scalar outputs
+pub fn physics2d_abi_shape_kind() -> (u32, u32, u32, u32, u32, u32, u32) {
+    return (
+        PHYSICS2D_ABI_SHAPE_KIND_CIRCLE,
+        PHYSICS2D_ABI_SHAPE_KIND_AABB,
+        PHYSICS2D_ABI_SHAPE_KIND_OBB,
+        PHYSICS2D_ABI_SHAPE_KIND_CAPSULE,
+        PHYSICS2D_ABI_SHAPE_KIND_POLYGON,
+        PHYSICS2D_ABI_SHAPE_KIND_SEGMENT,
+        PHYSICS2D_ABI_SHAPE_KIND_POINT,
+    );
 }
 
 /// Returns the solver configuration bits in allow sleeping, continuous collision, warm starting order.

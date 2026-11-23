@@ -247,6 +247,7 @@ pub use contract::physics2d_abi_joint_value_stride;
 pub use contract::physics2d_abi_max_contact_points;
 pub use contract::physics2d_abi_query_value_stride;
 pub use contract::physics2d_abi_shape_header_byte_length;
+pub use contract::physics2d_abi_shape_kind;
 pub use contract::physics2d_abi_solver_config_flag;
 pub use contract::physics2d_abi_version;
 pub use contract::query_physics2d_abi_point;

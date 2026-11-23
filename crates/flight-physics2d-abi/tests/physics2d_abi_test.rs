@@ -555,6 +555,15 @@ mod physics2d_abi_shape_header_byte_length {
     }
 }
 
+mod physics2d_abi_shape_kind {
+    use flight_physics2d_abi::physics2d_abi_shape_kind;
+
+    #[test]
+    fn returns_the_seven_shape_discriminants_in_wire_order() {
+        assert_eq!(physics2d_abi_shape_kind(), (1, 2, 3, 4, 5, 6, 7));
+    }
+}
+
 mod physics2d_abi_solver_config_flag {
     use flight_physics2d_abi::physics2d_abi_solver_config_flag;
 
