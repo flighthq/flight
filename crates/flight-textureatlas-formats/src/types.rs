@@ -303,6 +303,36 @@ pub fn parse_texture_atlas_frame_tag_direction(
     };
 }
 
+/// Returns the Aseprite texture atlas format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native kind
+pub fn texture_atlas_format_kind_aseprite() -> TextureAtlasFormatKind {
+    return TEXTURE_ATLAS_FORMAT_KIND_ASEPRITE.to_string();
+}
+
+/// Returns the Cocos property list texture atlas format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native kind
+pub fn texture_atlas_format_kind_cocos_plist() -> TextureAtlasFormatKind {
+    return TEXTURE_ATLAS_FORMAT_KIND_COCOS_PLIST.to_string();
+}
+
+/// Returns the LibGDX atlas texture atlas format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native kind
+pub fn texture_atlas_format_kind_libgdx_atlas() -> TextureAtlasFormatKind {
+    return TEXTURE_ATLAS_FORMAT_KIND_LIBGDX_ATLAS.to_string();
+}
+
+/// Returns the Starling texture atlas format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native kind
+pub fn texture_atlas_format_kind_starling() -> TextureAtlasFormatKind {
+    return TEXTURE_ATLAS_FORMAT_KIND_STARLING.to_string();
+}
+
+/// Returns the TexturePacker texture atlas format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native kind
+pub fn texture_atlas_format_kind_texture_packer() -> TextureAtlasFormatKind {
+    return TEXTURE_ATLAS_FORMAT_KIND_TEXTURE_PACKER.to_string();
+}
+
 impl fmt::Debug for TextureAtlasFormatEntry {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         return formatter

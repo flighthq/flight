@@ -52,3 +52,48 @@ mod parse_texture_atlas_frame_tag_direction {
         assert_eq!(parse_texture_atlas_frame_tag_direction("Forward"), None);
     }
 }
+
+mod texture_atlas_format_kind_aseprite {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_format_kind() {
+        assert_eq!(texture_atlas_format_kind_aseprite(), "aseprite");
+    }
+}
+
+mod texture_atlas_format_kind_cocos_plist {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_format_kind() {
+        assert_eq!(texture_atlas_format_kind_cocos_plist(), "cocosPlist");
+    }
+}
+
+mod texture_atlas_format_kind_libgdx_atlas {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_format_kind() {
+        assert_eq!(texture_atlas_format_kind_libgdx_atlas(), "libgdxAtlas");
+    }
+}
+
+mod texture_atlas_format_kind_starling {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_format_kind() {
+        assert_eq!(texture_atlas_format_kind_starling(), "starling");
+    }
+}
+
+mod texture_atlas_format_kind_texture_packer {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_format_kind() {
+        assert_eq!(texture_atlas_format_kind_texture_packer(), "texturePacker");
+    }
+}
