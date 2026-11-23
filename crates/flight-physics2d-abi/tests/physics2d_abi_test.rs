@@ -402,6 +402,15 @@ mod initialize_physics2d_abi {
     }
 }
 
+mod physics2d_abi_body_flag {
+    use flight_physics2d_abi::physics2d_abi_body_flag;
+
+    #[test]
+    fn returns_the_body_type_mask_and_four_flag_bits_in_wire_order() {
+        assert_eq!(physics2d_abi_body_flag(), (3, 4, 8, 16, 32));
+    }
+}
+
 mod physics2d_abi_body_type {
     use flight_physics2d_abi::physics2d_abi_body_type;
 
