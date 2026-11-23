@@ -70,6 +70,24 @@ mod clear_spatial_index_2d {
     }
 }
 
+mod create_spatial_aabb_2d {
+    use super::*;
+    use flight_spatial::contract::create_spatial_aabb_2d;
+
+    #[test]
+    fn creates_bounds_at_the_origin() {
+        assert_eq!(
+            create_spatial_aabb_2d(),
+            SpatialAabb2D {
+                min_x: 0.0,
+                min_y: 0.0,
+                max_x: 0.0,
+                max_y: 0.0,
+            }
+        );
+    }
+}
+
 mod create_spatial_index_2d {
     use super::*;
 

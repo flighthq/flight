@@ -47,6 +47,12 @@ pub struct SpatialIndex2D {
 
 pub const DEFAULT_SPATIAL_CELL_SIZE: f64 = 128.0;
 
+/// Creates bounds at the origin. Callers can set the four coordinates before querying.
+// flight-lint: allow(conform-extra) supplies an owned native carrier for borrowed spatial bounds
+pub fn create_spatial_aabb_2d() -> SpatialAabb2D {
+    return SpatialAabb2D::default();
+}
+
 pub fn create_spatial_index_2d(backend: Option<SpatialIndexBackend2D>) -> SpatialIndex2D {
     let mut out: SpatialIndex2D = allocate_entity();
     initialize_spatial_index_2d(&mut out, backend);
