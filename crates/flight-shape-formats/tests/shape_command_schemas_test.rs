@@ -129,4 +129,24 @@ mod default_shape_command_schemas {
             vec!["controlX", "controlY", "x", "y"]
         );
     }
+
+    #[test]
+    fn serializes_every_schema_and_argument_in_table_order() {
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_str(&flight_shape_formats::default_shape_command_schemas()).unwrap();
+        let table = &*DEFAULT_SHAPE_COMMAND_SCHEMAS;
+        assert_eq!(rows.len(), table.key_order.len());
+        for (row, key) in rows.iter().zip(&table.key_order) {
+            let schema = &table.entries[key];
+            assert_eq!(row["key"].as_str(), Some(key.as_str()));
+            assert_eq!(row["requiredArgumentCount"], schema.required_argument_count);
+            let arguments = row["arguments"].as_array().unwrap();
+            assert_eq!(arguments.len(), schema.arguments.len());
+            for (encoded, argument) in arguments.iter().zip(&schema.arguments) {
+                assert_eq!(encoded["name"].as_str(), Some(argument.name.as_str()));
+                let kind = get_shape_command_schema_argument_type_string(argument.r#type);
+                assert_eq!(encoded["type"].as_str(), Some(kind));
+            }
+        }
+    }
 }

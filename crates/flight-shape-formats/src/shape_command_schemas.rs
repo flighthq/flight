@@ -4,15 +4,46 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use flight_registry::contract::{KindMap, with_kind_map_entry};
+use serde_json::{Value, json};
 
 use crate::types::{
     ShapeCommandSchema, ShapeCommandSchemaArgument, ShapeCommandSchemaArgumentType,
+    get_shape_command_schema_argument_type_string,
 };
 
 /// The one immutable runtime schema table for the built-in retained-shape vocabulary (TS
 /// `defaultShapeCommandSchemas`). Callers extend schemas in their own `KindMap` values.
 pub static DEFAULT_SHAPE_COMMAND_SCHEMAS: LazyLock<KindMap<ShapeCommandSchema>> =
     LazyLock::new(create_default_shape_command_schemas);
+
+/// Returns the built-in schemas as an owned JSON array in declaration order.
+// flight-lint: allow(conform-extra) Rust and C expose an owned snapshot of the TypeScript constant
+pub fn default_shape_command_schemas() -> String {
+    let table = &*DEFAULT_SHAPE_COMMAND_SCHEMAS;
+    let schemas = table
+        .key_order
+        .iter()
+        .map(|key| {
+            let schema = &table.entries[key];
+            let arguments: Vec<_> = schema
+                .arguments
+                .iter()
+                .map(|argument| {
+                    return json!({
+                        "name": argument.name,
+                        "type": get_shape_command_schema_argument_type_string(argument.r#type),
+                    });
+                })
+                .collect();
+            return json!({
+                "arguments": arguments,
+                "key": schema.key,
+                "requiredArgumentCount": schema.required_argument_count,
+            });
+        })
+        .collect();
+    return Value::Array(schemas).to_string();
+}
 
 fn create_default_shape_command_schemas() -> KindMap<ShapeCommandSchema> {
     let gradient_arguments = vec![
