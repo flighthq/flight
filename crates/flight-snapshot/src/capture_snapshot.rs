@@ -5,6 +5,7 @@ use crate::types::*;
 
 /// Caller-owned guard state with no guard installed (D5).
 // flight-lint: allow(conform-extra) D5: caller-owned guard state replaces the TS module-level guard slot
+// flight-ffi: root-state-seam
 pub fn create_snapshot_guard_state() -> SnapshotGuardState {
     return SnapshotGuardState {
         capture_guard: None,
