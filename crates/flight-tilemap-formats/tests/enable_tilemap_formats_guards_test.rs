@@ -2,6 +2,7 @@
 
 use std::sync::{Arc, Mutex, RwLock};
 
+use flight_tilemap_formats::contract::create_tiled_guard_state;
 use flight_tilemap_formats::*;
 
 mod disable_tilemap_formats_guards {

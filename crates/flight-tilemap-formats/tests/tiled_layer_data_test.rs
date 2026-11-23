@@ -1,5 +1,6 @@
 //! flight-compiler: target-native
 
+use flight_tilemap_formats::contract::create_tiled_guard_state;
 use flight_tilemap_formats::*;
 
 mod create_tiled_guard_state {
