@@ -202,6 +202,24 @@ mod physics3d_abi_joint_value {
     }
 }
 
+mod physics3d_abi_joint_flag {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_constant() {
+        assert_eq!(
+            physics3d_abi_joint_flag("CollideConnected"),
+            Some(PHYSICS3D_ABI_JOINT_FLAG_COLLIDE_CONNECTED)
+        );
+        assert_eq!(
+            physics3d_abi_joint_flag("Broken"),
+            Some(PHYSICS3D_ABI_JOINT_FLAG_BROKEN)
+        );
+        assert_eq!(physics3d_abi_joint_flag("broken"), None);
+        assert_eq!(physics3d_abi_joint_flag(""), None);
+    }
+}
+
 mod physics3d_abi_joint_value_stride {
     use super::*;
 

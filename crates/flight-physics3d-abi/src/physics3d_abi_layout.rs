@@ -523,6 +523,17 @@ pub fn physics3d_abi_joint_value(label: &str) -> Option<u32> {
     return u32::try_from(index).ok();
 }
 
+/// Returns the value of an exact `Physics3DAbiJointFlag` key (`CollideConnected`, `Broken`), or
+/// `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiJointFlag value namespace to native callers
+pub fn physics3d_abi_joint_flag(label: &str) -> Option<u32> {
+    return match label {
+        "CollideConnected" => Some(PHYSICS3D_ABI_JOINT_FLAG_COLLIDE_CONNECTED),
+        "Broken" => Some(PHYSICS3D_ABI_JOINT_FLAG_BROKEN),
+        _ => None,
+    };
+}
+
 /// Returns `PHYSICS3D_ABI_JOINT_VALUE_STRIDE`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_joint_value_stride() -> usize {
