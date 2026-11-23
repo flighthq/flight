@@ -1,7 +1,7 @@
 //! flight-compiler: rust-only
 
-//! D18 sugar for the motion-path public lane: constructor and receiver methods that delegate to the
-//! free functions. Sugar contains no logic.
+//! D18 sugar for the motion-path public lane: a Rust projection of the public direction field, plus
+//! constructor and receiver methods that delegate to the free functions. Sugar contains no logic.
 
 #![cfg_attr(not(feature = "object-api"), allow(unused_imports))]
 use flight_entity::Ref;
@@ -119,6 +119,13 @@ mod sugar_tests {
         assert_eq!(method_marker.distance, free_marker.distance);
         assert_eq!(method_marker.direction, free_marker.direction);
     }
+}
+
+/// Returns the marker's current direction. TypeScript reads the public `direction` field directly;
+/// Rust exposes the same value as a free-function projection for opaque-value consumers.
+// flight-lint: allow(conform-extra) Rust accessor for the public TS MotionPath.direction field
+pub fn get_motion_path_direction(mp: &MotionPath) -> MotionPathDirection {
+    return mp.direction;
 }
 
 #[cfg(feature = "object-api")]

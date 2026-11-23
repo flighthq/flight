@@ -55,6 +55,25 @@ mod create_motion_path {
     }
 }
 
+mod get_motion_path_direction {
+    use super::*;
+
+    #[test]
+    fn returns_the_markers_current_direction() {
+        let mut marker =
+            create_motion_path(line(), Some(0.0), Some(MotionPathLoopMode::Clamp), None);
+        assert_eq!(
+            get_motion_path_direction(&marker),
+            MotionPathDirection::Forward
+        );
+        set_motion_path_direction(&mut marker, MotionPathDirection::Backward);
+        assert_eq!(
+            get_motion_path_direction(&marker),
+            MotionPathDirection::Backward
+        );
+    }
+}
+
 mod get_motion_path_heading {
     use super::*;
 

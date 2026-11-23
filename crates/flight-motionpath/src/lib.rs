@@ -13,6 +13,7 @@ pub mod contract;
 // Public lane: the functions exported by pinned TS `index.ts`, plus the locally owned types their
 // signatures use. `initialize_motion_path` stays contract-only.
 pub use contract::create_motion_path;
+pub use contract::get_motion_path_direction;
 pub use contract::get_motion_path_heading;
 pub use contract::get_motion_path_position;
 pub use contract::get_motion_path_progress;
