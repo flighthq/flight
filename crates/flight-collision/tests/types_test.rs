@@ -167,3 +167,15 @@ mod get_collision_shape3d_kind {
         );
     }
 }
+
+mod max_collision_contact_points_3d {
+    use super::*;
+
+    #[test]
+    fn returns_the_constant() {
+        assert_eq!(
+            max_collision_contact_points_3d(),
+            MAX_COLLISION_CONTACT_POINTS_3D
+        );
+    }
+}

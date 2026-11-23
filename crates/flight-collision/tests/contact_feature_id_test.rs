@@ -3,6 +3,15 @@
 use flight_collision::contract::*;
 use std::collections::HashMap;
 
+mod feature_index_limit {
+    use super::*;
+
+    #[test]
+    fn returns_the_constant() {
+        assert_eq!(feature_index_limit(), FEATURE_INDEX_LIMIT);
+    }
+}
+
 mod pack_contact_feature_id {
     use super::*;
 

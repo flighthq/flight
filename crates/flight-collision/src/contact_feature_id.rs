@@ -1,6 +1,13 @@
 // flight-lint: allow(contract-vocabulary) D1 range declaration: packed feature ids use 25-bit fields (< 2^53), exact in TS numbers
 pub const FEATURE_INDEX_LIMIT: i64 = 1 << 25;
 
+/// Returns `FEATURE_INDEX_LIMIT`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+// flight-lint: allow(contract-vocabulary) D1 range declaration: the limit is 2^25, exact in TS numbers
+pub fn feature_index_limit() -> i64 {
+    return FEATURE_INDEX_LIMIT;
+}
+
 // flight-lint: allow(contract-vocabulary) D1 range declaration: the packed id is below 2^53 (three 25-bit fields plus flags), exact in TS numbers
 pub fn pack_contact_feature_id(
     reference_is_a: bool,

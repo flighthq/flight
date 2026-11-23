@@ -553,6 +553,12 @@ fn get_derived_cache_value<T: 'static + Send + Clone>(cache: &DerivedCache) -> O
         .cloned();
 }
 
+/// Returns `MAX_COLLISION_CONTACT_POINTS_3D`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn max_collision_contact_points_3d() -> usize {
+    return MAX_COLLISION_CONTACT_POINTS_3D;
+}
+
 fn set_derived_cache_value<T: 'static + Send>(cache: &DerivedCache, value: T) {
     *cache.0.lock().unwrap() = Some(Box::new(value));
 }
