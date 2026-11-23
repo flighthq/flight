@@ -69,3 +69,26 @@ mod parse_clip_region_status {
         assert_eq!(parse_clip_region_status("vendor"), None);
     }
 }
+
+#[test]
+fn native_projections_preserve_the_exact_labels_and_ordinals() {
+    for (ordinal, label) in ["odd-coordinate-count", "too-few-points"]
+        .into_iter()
+        .enumerate()
+    {
+        let reason = flight_clip::clip_region_contours_reason(label).unwrap();
+        assert_eq!(get_clip_region_contours_reason_string(reason), label);
+        assert_eq!(reason as usize, ordinal);
+    }
+    assert_eq!(
+        flight_clip::clip_region_contours_reason("TooFewPoints"),
+        None
+    );
+
+    for (ordinal, label) in ["active", "released"].into_iter().enumerate() {
+        let status = flight_clip::clip_region_status(label).unwrap();
+        assert_eq!(get_clip_region_status_string(status), label);
+        assert_eq!(status as usize, ordinal);
+    }
+    assert_eq!(flight_clip::clip_region_status("Released"), None);
+}
