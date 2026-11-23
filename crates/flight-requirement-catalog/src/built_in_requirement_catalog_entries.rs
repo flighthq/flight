@@ -5,7 +5,20 @@ use std::sync::LazyLock;
 use flight_requirement::contract::parse_requirement_facet;
 use flight_requirement::{Requirement, RequirementFacet};
 
+use crate::requirement_catalog::create_requirement_catalog;
 use crate::types::*;
+
+/// Creates an owned catalog with all built-in rows and backend metadata.
+// flight-lint: allow(conform-extra) exposes the built-in rows as an owned catalog for Rust and C callers
+pub fn create_built_in_requirement_catalog() -> RequirementCatalog {
+    let mut catalog = create_requirement_catalog(
+        &BUILT_IN_REQUIREMENT_CATALOG_ENTRIES,
+        &BUILT_IN_REQUIREMENT_TRANSLATIONS,
+        &BUILT_IN_REQUIREMENT_DISPOSITIONS,
+    );
+    catalog.backends = Some(BUILT_IN_REQUIREMENT_BACKENDS.to_vec());
+    return catalog;
+}
 
 fn parse_backends(source: &str) -> Vec<RequirementBackend> {
     return source

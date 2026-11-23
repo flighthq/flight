@@ -1,7 +1,36 @@
 //! flight-compiler: rust-only
 
+use std::sync::Arc;
+
 use flight_requirement::RequirementFacet;
 use flight_requirement_catalog::*;
+
+#[test]
+fn creates_an_owned_catalog_with_every_built_in_group() {
+    let catalog = create_built_in_requirement_catalog();
+    assert!(
+        catalog
+            .entries
+            .iter()
+            .map(Arc::as_ref)
+            .eq(BUILT_IN_REQUIREMENT_CATALOG_ENTRIES.iter())
+    );
+    assert_eq!(
+        catalog.backends.as_deref(),
+        Some(BUILT_IN_REQUIREMENT_BACKENDS.as_slice())
+    );
+    assert_eq!(
+        catalog.dispositions.as_deref(),
+        Some(BUILT_IN_REQUIREMENT_DISPOSITIONS.as_slice())
+    );
+    assert_eq!(
+        catalog.translations.as_deref(),
+        Some(BUILT_IN_REQUIREMENT_TRANSLATIONS.as_slice())
+    );
+
+    let another = create_built_in_requirement_catalog();
+    assert!(!Arc::ptr_eq(&catalog.entries[0], &another.entries[0]));
+}
 
 #[test]
 fn preserves_every_generated_group_and_its_source_order() {
