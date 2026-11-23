@@ -501,6 +501,15 @@ mod physics2d_abi_contact_value_stride {
     }
 }
 
+mod physics2d_abi_joint_flag {
+    use flight_physics2d_abi::physics2d_abi_joint_flag;
+
+    #[test]
+    fn returns_all_joint_flags_in_wire_order_with_the_shared_bits() {
+        assert_eq!(physics2d_abi_joint_flag(), (1, 2, 4, 8, 16, 4, 8));
+    }
+}
+
 mod physics2d_abi_joint_kind_value_count {
     use flight_physics2d_abi::physics2d_abi_joint_kind_value_count;
 
