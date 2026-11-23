@@ -4,6 +4,12 @@ use crate::collision_support3d::*;
 use crate::gjk3d::*;
 use crate::types::*;
 
+// flight-lint: allow(conform-extra) D5: caller-owned dispatch registry replaces the TS module-level tables
+/// Creates an empty 3D collision registry: no pair tests, supports or guard until registered.
+pub fn create_collision_registry3d() -> CollisionRegistry3D {
+    return CollisionRegistry3D::default();
+}
+
 // flight-lint: allow(conform-params) D5/D9: caller-owned registry stores the optional capturing guard
 pub fn set_collision_test_guard3d(
     registry: &mut CollisionRegistry3D,

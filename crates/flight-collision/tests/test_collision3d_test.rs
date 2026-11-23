@@ -12,6 +12,18 @@ fn sphere(x: f64, radius: f64) -> CollisionShape3D {
     })
 }
 
+mod create_collision_registry3d {
+    use super::*;
+
+    #[test]
+    fn starts_empty() {
+        let registry = create_collision_registry3d();
+        assert!(registry.pair_tests.is_empty() && registry.supports.is_empty());
+        assert!(registry.face_queries.is_empty());
+        assert!(registry.test_guard.is_none());
+    }
+}
+
 mod set_collision_test_guard3d {
     use super::*;
 
