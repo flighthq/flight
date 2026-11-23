@@ -61,6 +61,30 @@ pub const BITMAP_NOISE_CHANNEL_B: u32 = 0x4;
 pub const BITMAP_NOISE_CHANNEL_G: u32 = 0x2;
 pub const BITMAP_NOISE_CHANNEL_R: u32 = 0x1;
 
+/// Returns the alpha noise channel mask, `BITMAP_NOISE_CHANNEL_A`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn bitmap_noise_channel_a() -> u32 {
+    return BITMAP_NOISE_CHANNEL_A;
+}
+
+/// Returns the blue noise channel mask, `BITMAP_NOISE_CHANNEL_B`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn bitmap_noise_channel_b() -> u32 {
+    return BITMAP_NOISE_CHANNEL_B;
+}
+
+/// Returns the green noise channel mask, `BITMAP_NOISE_CHANNEL_G`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn bitmap_noise_channel_g() -> u32 {
+    return BITMAP_NOISE_CHANNEL_G;
+}
+
+/// Returns the red noise channel mask, `BITMAP_NOISE_CHANNEL_R`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn bitmap_noise_channel_r() -> u32 {
+    return BITMAP_NOISE_CHANNEL_R;
+}
+
 /// Fills the `dest` region with uniform random noise in [low, high],
 /// derived deterministically from `seed`.
 // flight-lint: allow(f64) value/Perlin lattice hashing and octave sums in double to reproduce TS noise bytes; f32 sufficiency not yet confirmed (D1)

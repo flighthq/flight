@@ -24,6 +24,42 @@ fn region_at(bmp: Bitmap, x: i32, y: i32, width: i32, height: i32) -> BitmapRegi
     };
 }
 
+mod bitmap_noise_channel_a {
+    use super::*;
+
+    #[test]
+    fn returns_the_channel_mask_constant() {
+        assert_eq!(bitmap_noise_channel_a(), BITMAP_NOISE_CHANNEL_A);
+    }
+}
+
+mod bitmap_noise_channel_b {
+    use super::*;
+
+    #[test]
+    fn returns_the_channel_mask_constant() {
+        assert_eq!(bitmap_noise_channel_b(), BITMAP_NOISE_CHANNEL_B);
+    }
+}
+
+mod bitmap_noise_channel_g {
+    use super::*;
+
+    #[test]
+    fn returns_the_channel_mask_constant() {
+        assert_eq!(bitmap_noise_channel_g(), BITMAP_NOISE_CHANNEL_G);
+    }
+}
+
+mod bitmap_noise_channel_r {
+    use super::*;
+
+    #[test]
+    fn returns_the_channel_mask_constant() {
+        assert_eq!(bitmap_noise_channel_r(), BITMAP_NOISE_CHANNEL_R);
+    }
+}
+
 mod fill_bitmap_noise {
     use super::*;
 

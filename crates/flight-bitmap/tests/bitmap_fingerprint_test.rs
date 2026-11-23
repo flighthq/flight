@@ -12,6 +12,18 @@ mod bitmap_fingerprint_computation_id {
     }
 }
 
+mod bitmap_fingerprint_computation_id_value {
+    use super::*;
+
+    #[test]
+    fn returns_the_computation_identity_constant() {
+        assert_eq!(
+            bitmap_fingerprint_computation_id(),
+            BITMAP_FINGERPRINT_COMPUTATION_ID
+        );
+    }
+}
+
 mod compare_bitmap_fingerprints {
     use super::*;
 

@@ -103,6 +103,12 @@ pub fn initialize_bitmap_fingerprint(out: &mut BitmapFingerprint, grid_size: u32
     out.cells = cells;
 }
 
+/// Returns the identity of the fingerprint computation, `BITMAP_FINGERPRINT_COMPUTATION_ID`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn bitmap_fingerprint_computation_id() -> &'static str {
+    return BITMAP_FINGERPRINT_COMPUTATION_ID;
+}
+
 /// Mean absolute per-channel difference between two fingerprints.
 // flight-lint: allow(f64) pixel-count ratio; counts exceed f32 exact range (2^24) on large bitmaps
 pub fn compare_bitmap_fingerprints(a: &BitmapFingerprint, b: &BitmapFingerprint) -> f64 {
