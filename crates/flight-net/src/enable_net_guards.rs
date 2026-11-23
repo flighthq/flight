@@ -246,6 +246,12 @@ mod message_tests {
     }
 }
 
+// flight-lint: allow(conform-extra) D5: caller-owned net context replaces the TS module-level guard slot and enabled flag
+/// Creates an independent net context: no guard installed, guards disabled. Clones share it.
+pub fn create_net_state() -> NetState {
+    return NetState::default();
+}
+
 // flight-lint: allow(conform-params) D5 caller-owned context replaces the hidden enabled flag
 pub fn are_net_guards_enabled(state: &NetState) -> bool {
     return state.data.read().unwrap().enabled;

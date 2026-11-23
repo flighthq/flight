@@ -31,6 +31,20 @@ mod are_net_guards_enabled {
     }
 }
 
+mod create_net_state {
+    use super::*;
+    #[test]
+    fn starts_disabled_and_independent_of_other_contexts() {
+        let state = create_net_state();
+        assert!(!are_net_guards_enabled(&state));
+        let (log, _) = log_capture();
+        enable_net_guards(&state, &log, Arc::new(|| 0.0));
+        assert!(are_net_guards_enabled(&state));
+        assert!(are_net_guards_enabled(&state.clone()));
+        assert!(!are_net_guards_enabled(&create_net_state()));
+    }
+}
+
 mod disable_net_guards {
     use super::*;
     #[test]
