@@ -2576,6 +2576,9 @@ struct ParsedFn {
     // A non-public zero-argument `create_*` that is the only producer of a carrier public
     // functions borrow: the explicit-state seam Rust adds where TypeScript keeps module state.
     state_seam: bool,
+    // The source explicitly opts a crate-root Rust-only constructor into the state-seam ABI. A
+    // root export is otherwise only discovery and cannot enlarge the public ABI by itself.
+    root_state_seam: bool,
     // An owned canonical-carrier return rewritten to its `Ref` (`Some(optional)`): the call's value
     // is wrapped into a fresh shared handle, so C only ever holds the one carrier.
     canonical_wrap: Option<bool>,
@@ -2739,6 +2742,15 @@ fn collect_pub_fns(src_dir: &Path) -> Vec<ParsedFn> {
             }
             let export_key = public_perimeter::get_export_key(&f.name);
             let internal_sdk_export = ts_exports.internal.contains(&export_key);
+            let rust_only_state_seam = !f.is_async
+                && !ts_exports.public.contains(&export_key)
+                && (exported_names.contains(&f.name) || contract_names.contains(&f.name))
+                && is_state_seam_constructor(&f);
+            let root_state_seam =
+                exported_names.contains(&f.name) && f.root_state_seam && rust_only_state_seam;
+            let contract_state_seam = !exported_names.contains(&f.name)
+                && contract_names.contains(&f.name)
+                && rust_only_state_seam;
             // A TypeScript-root function its crate root does not re-export is still public: the
             // SDK reaches it through the crate's contract module, which the census requires.
             let contract_only = !exported_names.contains(&f.name)
@@ -2751,15 +2763,12 @@ fn collect_pub_fns(src_dir: &Path) -> Vec<ParsedFn> {
             {
                 f.lacks_public_export =
                     internal_sdk_export || !ts_exports.public.contains(&export_key);
+                f.state_seam = root_state_seam;
                 f.sdk_contract_export = ts_exports.sdk_public.contains(&export_key);
                 f.sdk_contract_module =
                     (f.sdk_contract_export || contract_only).then(|| package_module_name(src_dir));
                 fns.push(f);
-            } else if !f.is_async
-                && !ts_exports.public.contains(&export_key)
-                && (exported_names.contains(&f.name) || contract_names.contains(&f.name))
-                && is_state_seam_constructor(&f)
-            {
+            } else if contract_state_seam {
                 f.lacks_public_export = true;
                 f.state_seam = true;
                 f.sdk_contract_module =
@@ -2868,11 +2877,52 @@ fn collect_exported_names(
 }
 
 fn parse_pub_fns(content: &str, out: &mut Vec<ParsedFn>) {
+    let mut root_state_seams = collect_root_state_seam_opt_ins(content);
     for sig in collect_pub_fn_signatures(content) {
-        if let Some(parsed) = parse_fn_signature(&sig) {
+        if let Some(mut parsed) = parse_fn_signature(&sig) {
+            parsed.root_state_seam = root_state_seams.remove(&parsed.name);
             out.push(parsed);
         }
     }
+    assert!(
+        root_state_seams.is_empty(),
+        "every `{ROOT_STATE_SEAM_MARKER}` directive must immediately precede a parsed top-level function: {}",
+        root_state_seams.into_iter().collect::<Vec<_>>().join(", ")
+    );
+}
+
+const ROOT_STATE_SEAM_MARKER: &str = "// flight-ffi: root-state-seam";
+
+// Explicit source opt-ins for crate-root Rust-only state seams. The directive is deliberately
+// adjacent to its function so admission cannot spread to unrelated `create_*` exports merely
+// because their carriers happen to satisfy the same structural ownership test.
+fn collect_root_state_seam_opt_ins(content: &str) -> BTreeSet<String> {
+    let lines: Vec<&str> = content.lines().collect();
+    let mut names = BTreeSet::new();
+    for (index, line) in lines.iter().enumerate() {
+        if line.trim() != ROOT_STATE_SEAM_MARKER {
+            continue;
+        }
+        let declaration = lines
+            .get(index + 1)
+            .unwrap_or_else(|| panic!("`{ROOT_STATE_SEAM_MARKER}` must precede a function"))
+            .trim();
+        let after_pub_fn = declaration
+            .strip_prefix("pub fn ")
+            .or_else(|| declaration.strip_prefix("pub async fn "))
+            .unwrap_or_else(|| {
+                panic!("`{ROOT_STATE_SEAM_MARKER}` must immediately precede a public function")
+            });
+        let name_end = after_pub_fn
+            .find(|c: char| c == '(' || c == '<')
+            .expect("root state-seam function must have parameters");
+        let name = after_pub_fn[..name_end].trim().to_string();
+        assert!(
+            names.insert(name.clone()),
+            "duplicate `{ROOT_STATE_SEAM_MARKER}` directive for {name}"
+        );
+    }
+    return names;
 }
 
 // The source with every comment and the contents of every string and char literal blanked to
@@ -3438,6 +3488,7 @@ fn parse_fn_signature(sig: &str) -> Option<ParsedFn> {
         sdk_contract_module: None,
         lacks_public_export: false,
         state_seam: false,
+        root_state_seam: false,
         canonical_wrap: None,
         value_seam: None,
     })

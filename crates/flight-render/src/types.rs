@@ -311,6 +311,18 @@ pub struct EffectPadding {
     pub top: f64,
 }
 
+/// Creates zero padding for callers to populate field by field.
+// flight-lint: allow(conform-extra) D5: C needs an owner for the source value-object carrier
+// flight-ffi: root-state-seam
+pub fn create_effect_padding() -> EffectPadding {
+    return EffectPadding {
+        bottom: 0.0,
+        left: 0.0,
+        right: 0.0,
+        top: 0.0,
+    };
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CatalogRegistration {
     pub module: String,

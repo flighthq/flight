@@ -14,6 +14,23 @@ fn descriptor(width: f64, height: f64) -> RenderTargetDescriptor {
     return descriptor;
 }
 
+mod create_effect_padding {
+    use super::*;
+
+    #[test]
+    fn creates_zero_padding() {
+        assert_eq!(
+            create_effect_padding(),
+            EffectPadding {
+                bottom: 0.0,
+                left: 0.0,
+                right: 0.0,
+                top: 0.0,
+            }
+        );
+    }
+}
+
 mod create_render_target_descriptor {
     use super::*;
 
