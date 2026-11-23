@@ -402,6 +402,114 @@ mod initialize_physics2d_abi {
     }
 }
 
+mod physics2d_abi_body_value_stride {
+    use flight_physics2d_abi::physics2d_abi_body_value_stride;
+
+    #[test]
+    fn returns_the_wire_layout_value() {
+        assert_eq!(physics2d_abi_body_value_stride(), 17);
+    }
+}
+
+mod physics2d_abi_command_header_byte_length {
+    use flight_physics2d_abi::physics2d_abi_command_header_byte_length;
+
+    #[test]
+    fn returns_the_wire_layout_value() {
+        assert_eq!(physics2d_abi_command_header_byte_length(), 16);
+    }
+}
+
+mod physics2d_abi_command_magic {
+    use flight_physics2d_abi::physics2d_abi_command_magic;
+
+    #[test]
+    fn returns_the_wire_layout_value() {
+        assert_eq!(physics2d_abi_command_magic(), 0x4144_3250);
+    }
+}
+
+mod physics2d_abi_command_record_header_byte_length {
+    use flight_physics2d_abi::physics2d_abi_command_record_header_byte_length;
+
+    #[test]
+    fn returns_the_wire_layout_value() {
+        assert_eq!(physics2d_abi_command_record_header_byte_length(), 16);
+    }
+}
+
+mod physics2d_abi_contact_id_stride {
+    use flight_physics2d_abi::physics2d_abi_contact_id_stride;
+
+    #[test]
+    fn returns_the_wire_layout_value() {
+        assert_eq!(physics2d_abi_contact_id_stride(), 4);
+    }
+}
+
+mod physics2d_abi_contact_point_value_stride {
+    use flight_physics2d_abi::physics2d_abi_contact_point_value_stride;
+
+    #[test]
+    fn returns_the_wire_layout_value() {
+        assert_eq!(physics2d_abi_contact_point_value_stride(), 7);
+    }
+}
+
+mod physics2d_abi_contact_value_stride {
+    use flight_physics2d_abi::physics2d_abi_contact_value_stride;
+
+    #[test]
+    fn returns_the_wire_layout_value() {
+        assert_eq!(physics2d_abi_contact_value_stride(), 4);
+    }
+}
+
+mod physics2d_abi_joint_kind_value_count {
+    use flight_physics2d_abi::physics2d_abi_joint_kind_value_count;
+
+    #[test]
+    fn returns_the_wire_layout_value() {
+        assert_eq!(physics2d_abi_joint_kind_value_count(), 9);
+    }
+}
+
+mod physics2d_abi_joint_value_stride {
+    use flight_physics2d_abi::physics2d_abi_joint_value_stride;
+
+    #[test]
+    fn returns_the_wire_layout_value() {
+        assert_eq!(physics2d_abi_joint_value_stride(), 3);
+    }
+}
+
+mod physics2d_abi_max_contact_points {
+    use flight_physics2d_abi::physics2d_abi_max_contact_points;
+
+    #[test]
+    fn returns_the_wire_layout_value() {
+        assert_eq!(physics2d_abi_max_contact_points(), 2);
+    }
+}
+
+mod physics2d_abi_query_value_stride {
+    use flight_physics2d_abi::physics2d_abi_query_value_stride;
+
+    #[test]
+    fn returns_the_wire_layout_value() {
+        assert_eq!(physics2d_abi_query_value_stride(), 5);
+    }
+}
+
+mod physics2d_abi_shape_header_byte_length {
+    use flight_physics2d_abi::physics2d_abi_shape_header_byte_length;
+
+    #[test]
+    fn returns_the_wire_layout_value() {
+        assert_eq!(physics2d_abi_shape_header_byte_length(), 16);
+    }
+}
+
 mod physics2d_abi_version {
     use flight_physics2d_abi::physics2d_abi_version;
 

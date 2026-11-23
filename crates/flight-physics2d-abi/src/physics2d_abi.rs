@@ -6,7 +6,15 @@
 
 use flight_entity::{Uint32Array, allocate_entity};
 
-use crate::physics2d_abi_layout::PHYSICS2D_ABI_VERSION;
+use crate::physics2d_abi_layout::{
+    PHYSICS2D_ABI_BODY_VALUE_STRIDE, PHYSICS2D_ABI_COMMAND_HEADER_BYTE_LENGTH,
+    PHYSICS2D_ABI_COMMAND_MAGIC, PHYSICS2D_ABI_COMMAND_RECORD_HEADER_BYTE_LENGTH,
+    PHYSICS2D_ABI_CONTACT_ID_STRIDE, PHYSICS2D_ABI_CONTACT_POINT_VALUE_STRIDE,
+    PHYSICS2D_ABI_CONTACT_VALUE_STRIDE, PHYSICS2D_ABI_JOINT_KIND_VALUE_COUNT,
+    PHYSICS2D_ABI_JOINT_VALUE_STRIDE, PHYSICS2D_ABI_MAX_CONTACT_POINTS,
+    PHYSICS2D_ABI_QUERY_VALUE_STRIDE, PHYSICS2D_ABI_SHAPE_HEADER_BYTE_LENGTH,
+    PHYSICS2D_ABI_VERSION,
+};
 use crate::reference_physics2d_abi::initialize_reference_physics2d_abi;
 use crate::types::*;
 
@@ -54,6 +62,78 @@ pub fn get_physics2d_abi_world_status(
     world: Physics2DAbiWorldHandle,
 ) -> Physics2DAbiWorldStatus {
     return (abi.get_world_status)(world);
+}
+
+/// Returns the number of scalar values per body readback record.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_abi_body_value_stride() -> usize {
+    return PHYSICS2D_ABI_BODY_VALUE_STRIDE;
+}
+
+/// Returns the size in bytes of the command stream header.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_abi_command_header_byte_length() -> usize {
+    return PHYSICS2D_ABI_COMMAND_HEADER_BYTE_LENGTH;
+}
+
+/// Returns the little-endian `P2DA` command stream magic.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_abi_command_magic() -> u32 {
+    return PHYSICS2D_ABI_COMMAND_MAGIC;
+}
+
+/// Returns the size in bytes of each command record header.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_abi_command_record_header_byte_length() -> usize {
+    return PHYSICS2D_ABI_COMMAND_RECORD_HEADER_BYTE_LENGTH;
+}
+
+/// Returns the number of ID values per contact readback record.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_abi_contact_id_stride() -> usize {
+    return PHYSICS2D_ABI_CONTACT_ID_STRIDE;
+}
+
+/// Returns the number of scalar values per contact point readback record.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_abi_contact_point_value_stride() -> usize {
+    return PHYSICS2D_ABI_CONTACT_POINT_VALUE_STRIDE;
+}
+
+/// Returns the number of scalar values per contact readback record.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_abi_contact_value_stride() -> usize {
+    return PHYSICS2D_ABI_CONTACT_VALUE_STRIDE;
+}
+
+/// Returns the number of kind-specific scalar slots in a set-joint command.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_abi_joint_kind_value_count() -> usize {
+    return PHYSICS2D_ABI_JOINT_KIND_VALUE_COUNT;
+}
+
+/// Returns the number of scalar values per joint readback record.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_abi_joint_value_stride() -> usize {
+    return PHYSICS2D_ABI_JOINT_VALUE_STRIDE;
+}
+
+/// Returns the maximum number of points per contact.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_abi_max_contact_points() -> usize {
+    return PHYSICS2D_ABI_MAX_CONTACT_POINTS;
+}
+
+/// Returns the number of scalar values per query hit.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_abi_query_value_stride() -> usize {
+    return PHYSICS2D_ABI_QUERY_VALUE_STRIDE;
+}
+
+/// Returns the size in bytes of a packed collision shape header.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_abi_shape_header_byte_length() -> usize {
+    return PHYSICS2D_ABI_SHAPE_HEADER_BYTE_LENGTH;
 }
 
 /// Returns the wire version used by the command stream and backend.
