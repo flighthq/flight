@@ -172,6 +172,30 @@ mod physics3d_abi_contact_id {
     }
 }
 
+mod physics3d_abi_command_record_offset {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_offset() {
+        for (label, offset) in [
+            ("Kind", PHYSICS3D_ABI_COMMAND_RECORD_OFFSET_KIND),
+            (
+                "ByteLength",
+                PHYSICS3D_ABI_COMMAND_RECORD_OFFSET_BYTE_LENGTH,
+            ),
+            ("ObjectId", PHYSICS3D_ABI_COMMAND_RECORD_OFFSET_OBJECT_ID),
+            ("RelatedId", PHYSICS3D_ABI_COMMAND_RECORD_OFFSET_RELATED_ID),
+        ] {
+            assert_eq!(
+                physics3d_abi_command_record_offset(label).map(|value| value as usize),
+                Some(offset)
+            );
+        }
+        assert_eq!(physics3d_abi_command_record_offset("kind"), None);
+        assert_eq!(physics3d_abi_command_record_offset(""), None);
+    }
+}
+
 mod physics3d_abi_contact_flag {
     use super::*;
 

@@ -500,6 +500,20 @@ pub fn physics3d_abi_contact_id(label: &str) -> Option<u32> {
     return u32::try_from(index).ok();
 }
 
+/// Returns the byte offset of an exact `Physics3DAbiCommandRecordOffset` key (`Kind`, `ByteLength`,
+/// `ObjectId`, `RelatedId`), or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiCommandRecordOffset value namespace to native callers
+pub fn physics3d_abi_command_record_offset(label: &str) -> Option<u32> {
+    let offset = match label {
+        "Kind" => PHYSICS3D_ABI_COMMAND_RECORD_OFFSET_KIND,
+        "ByteLength" => PHYSICS3D_ABI_COMMAND_RECORD_OFFSET_BYTE_LENGTH,
+        "ObjectId" => PHYSICS3D_ABI_COMMAND_RECORD_OFFSET_OBJECT_ID,
+        "RelatedId" => PHYSICS3D_ABI_COMMAND_RECORD_OFFSET_RELATED_ID,
+        _ => return None,
+    };
+    return u32::try_from(offset).ok();
+}
+
 /// Returns the value of an exact `Physics3DAbiContactFlag` key (`Enabled`, `Sensor`, `Touching`),
 /// or `None` for an unknown key.
 // flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiContactFlag value namespace to native callers
