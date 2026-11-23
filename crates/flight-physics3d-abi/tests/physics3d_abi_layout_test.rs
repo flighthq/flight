@@ -81,6 +81,27 @@ mod physics3d_abi_command_record_header_byte_length {
     }
 }
 
+mod physics3d_abi_contact_id {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_slot_index() {
+        for (label, index) in [
+            ("BodyA", PHYSICS3D_ABI_CONTACT_ID_BODY_A),
+            ("BodyB", PHYSICS3D_ABI_CONTACT_ID_BODY_B),
+            ("ColliderA", PHYSICS3D_ABI_CONTACT_ID_COLLIDER_A),
+            ("ColliderB", PHYSICS3D_ABI_CONTACT_ID_COLLIDER_B),
+        ] {
+            assert_eq!(
+                physics3d_abi_contact_id(label).map(|value| value as usize),
+                Some(index)
+            );
+        }
+        assert_eq!(physics3d_abi_contact_id("bodyA"), None);
+        assert_eq!(physics3d_abi_contact_id(""), None);
+    }
+}
+
 mod physics3d_abi_contact_id_stride {
     use super::*;
 

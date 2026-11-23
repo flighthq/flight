@@ -445,6 +445,20 @@ pub fn physics3d_abi_command_record_header_byte_length() -> usize {
     return PHYSICS3D_ABI_COMMAND_RECORD_HEADER_BYTE_LENGTH;
 }
 
+/// Returns the slot index of an exact `Physics3DAbiContactId` key (`BodyA`, `BodyB`, `ColliderA`,
+/// `ColliderB`) within a contact's id record, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiContactId value namespace to native callers
+pub fn physics3d_abi_contact_id(label: &str) -> Option<u32> {
+    let index = match label {
+        "BodyA" => PHYSICS3D_ABI_CONTACT_ID_BODY_A,
+        "BodyB" => PHYSICS3D_ABI_CONTACT_ID_BODY_B,
+        "ColliderA" => PHYSICS3D_ABI_CONTACT_ID_COLLIDER_A,
+        "ColliderB" => PHYSICS3D_ABI_CONTACT_ID_COLLIDER_B,
+        _ => return None,
+    };
+    return u32::try_from(index).ok();
+}
+
 /// Returns `PHYSICS3D_ABI_CONTACT_ID_STRIDE`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_contact_id_stride() -> usize {
