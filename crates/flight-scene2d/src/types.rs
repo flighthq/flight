@@ -562,6 +562,30 @@ macro_rules! impl_node2d {
     };
 }
 
+/// Returns the kind used by DisplayObject nodes.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn display_object_kind() -> &'static str {
+    return DISPLAY_OBJECT_KIND;
+}
+
+/// Returns the kind used by HtmlView nodes.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn html_view_kind() -> &'static str {
+    return HTML_VIEW_KIND;
+}
+
+/// Returns the kind used by Scale9Sprite nodes.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn scale9_sprite_kind() -> &'static str {
+    return SCALE9_SPRITE_KIND;
+}
+
+/// Returns the kind used by Sprite nodes.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn sprite_kind() -> &'static str {
+    return SPRITE_KIND;
+}
+
 // flight-lint: allow(sugar-delegates) D16 family composition: the private runtime tier accessors the feature traits and kind constructors use
 impl Node2DFields {
     /// The private 2D runtime tier; read it through `get_node2d_runtime`.

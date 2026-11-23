@@ -16,3 +16,5 @@ mod flight_scene2d_scene2d_test;
 mod flight_scene2d_scene_kind_usage_test;
 #[path = "sprite_test.rs"]
 mod flight_scene2d_sprite_test;
+#[path = "types_test.rs"]
+mod flight_scene2d_types_test;
