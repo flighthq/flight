@@ -234,6 +234,7 @@ pub use contract::execute_physics3d_abi_commands;
 pub use contract::get_physics3d_abi_command_buffer_remaining_byte_length;
 pub use contract::get_physics3d_abi_set_collider_command_byte_length;
 pub use contract::get_physics3d_abi_world_status;
+pub use contract::physics3d_abi_body_type;
 pub use contract::physics3d_abi_body_value_stride;
 pub use contract::physics3d_abi_command_header_byte_length;
 pub use contract::physics3d_abi_command_magic;

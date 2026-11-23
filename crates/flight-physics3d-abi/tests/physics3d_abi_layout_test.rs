@@ -14,6 +14,28 @@ fn assert_dense(indices: &[usize], stride: usize) {
     assert_eq!(indices.iter().max().unwrap() + 1, stride);
 }
 
+mod physics3d_abi_body_type {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_constant() {
+        assert_eq!(
+            physics3d_abi_body_type("Dynamic"),
+            Some(PHYSICS3D_ABI_BODY_TYPE_DYNAMIC)
+        );
+        assert_eq!(
+            physics3d_abi_body_type("Kinematic"),
+            Some(PHYSICS3D_ABI_BODY_TYPE_KINEMATIC)
+        );
+        assert_eq!(
+            physics3d_abi_body_type("Static"),
+            Some(PHYSICS3D_ABI_BODY_TYPE_STATIC)
+        );
+        assert_eq!(physics3d_abi_body_type("dynamic"), None);
+        assert_eq!(physics3d_abi_body_type(""), None);
+    }
+}
+
 mod physics3d_abi_body_value_stride {
     use super::*;
 

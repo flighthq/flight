@@ -409,6 +409,18 @@ pub const PHYSICS3D_ABI_BODY_TYPE_DYNAMIC: u32 = 0;
 pub const PHYSICS3D_ABI_BODY_TYPE_KINEMATIC: u32 = 1;
 pub const PHYSICS3D_ABI_BODY_TYPE_STATIC: u32 = 2;
 
+/// Returns the value of an exact `Physics3DAbiBodyType` key (`Dynamic`, `Kinematic`, `Static`), or
+/// `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiBodyType value namespace to native callers
+pub fn physics3d_abi_body_type(label: &str) -> Option<u32> {
+    return match label {
+        "Dynamic" => Some(PHYSICS3D_ABI_BODY_TYPE_DYNAMIC),
+        "Kinematic" => Some(PHYSICS3D_ABI_BODY_TYPE_KINEMATIC),
+        "Static" => Some(PHYSICS3D_ABI_BODY_TYPE_STATIC),
+        _ => None,
+    };
+}
+
 /// Returns `PHYSICS3D_ABI_BODY_VALUE_STRIDE`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_body_value_stride() -> usize {
