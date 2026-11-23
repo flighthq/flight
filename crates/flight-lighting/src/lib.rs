@@ -35,7 +35,6 @@ pub use contract::create_hemisphere_light;
 pub use contract::create_light_probe;
 pub use contract::create_light_probe_grid;
 pub use contract::create_point_light;
-pub use contract::create_scene_3d_forward_light_selection;
 pub use contract::create_scene_3d_lights;
 pub use contract::create_spot_light;
 pub use contract::evaluate_light_probe_sh;
