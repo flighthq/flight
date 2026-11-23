@@ -153,6 +153,26 @@ mod physics3d_abi_query_value_stride {
     }
 }
 
+mod physics3d_abi_set_body_payload_offset {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_offset() {
+        for (label, offset) in [
+            ("Flags", PHYSICS3D_ABI_SET_BODY_PAYLOAD_OFFSET_FLAGS),
+            ("Reserved", PHYSICS3D_ABI_SET_BODY_PAYLOAD_OFFSET_RESERVED),
+            ("Values", PHYSICS3D_ABI_SET_BODY_PAYLOAD_OFFSET_VALUES),
+        ] {
+            assert_eq!(
+                physics3d_abi_set_body_payload_offset(label).map(|value| value as usize),
+                Some(offset)
+            );
+        }
+        assert_eq!(physics3d_abi_set_body_payload_offset("flags"), None);
+        assert_eq!(physics3d_abi_set_body_payload_offset(""), None);
+    }
+}
+
 mod physics3d_abi_shape_header_byte_length {
     use super::*;
 

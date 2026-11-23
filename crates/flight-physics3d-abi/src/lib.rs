@@ -245,6 +245,7 @@ pub use contract::physics3d_abi_contact_value_stride;
 pub use contract::physics3d_abi_joint_value_stride;
 pub use contract::physics3d_abi_max_contact_points;
 pub use contract::physics3d_abi_query_value_stride;
+pub use contract::physics3d_abi_set_body_payload_offset;
 pub use contract::physics3d_abi_shape_header_byte_length;
 pub use contract::physics3d_abi_version;
 pub use contract::query_physics3d_abi_point;

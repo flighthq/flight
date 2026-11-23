@@ -481,6 +481,19 @@ pub fn physics3d_abi_query_value_stride() -> usize {
     return PHYSICS3D_ABI_QUERY_VALUE_STRIDE;
 }
 
+/// Returns the byte offset of an exact `Physics3DAbiSetBodyPayloadOffset` key (`Flags`, `Reserved`,
+/// `Values`), or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiSetBodyPayloadOffset value namespace to native callers
+pub fn physics3d_abi_set_body_payload_offset(label: &str) -> Option<u32> {
+    let offset = match label {
+        "Flags" => PHYSICS3D_ABI_SET_BODY_PAYLOAD_OFFSET_FLAGS,
+        "Reserved" => PHYSICS3D_ABI_SET_BODY_PAYLOAD_OFFSET_RESERVED,
+        "Values" => PHYSICS3D_ABI_SET_BODY_PAYLOAD_OFFSET_VALUES,
+        _ => return None,
+    };
+    return u32::try_from(offset).ok();
+}
+
 /// Returns `PHYSICS3D_ABI_SHAPE_HEADER_BYTE_LENGTH`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_shape_header_byte_length() -> usize {
