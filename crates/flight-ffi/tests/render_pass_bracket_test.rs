@@ -612,7 +612,8 @@ mod guard_bracket_state_wrappers {
             .collect();
         reported.sort();
         assert_eq!(guarded, reported);
-        assert_eq!(reported.len(), 150);
+        // Every scanned wrapper that takes the state, plus the two renderer-handle registrars below.
+        assert_eq!(reported.len(), 152);
         assert!(reported.contains(&"flight_register_wgpu_node_renderer"));
         assert!(reported.contains(&"flight_register_wgpu_render_preset"));
         assert!(reported.contains(&"flight_destroy_wgpu_scene_2d_render"));
