@@ -32,6 +32,12 @@ pub struct NodeGuardState {
     pub reparent_node_guard: Option<NodeReparentGuard>,
 }
 
+/// Creates the caller-owned state that replaces the source module's node guard slots.
+// flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard slots
+pub fn create_node_guard_state() -> NodeGuardState {
+    return NodeGuardState::default();
+}
+
 /// Adds a child at the top of the child list (TS `addNodeChild`).
 
 pub fn add_node_child(target: &NodeRef, child: &NodeRef) -> NodeRef {

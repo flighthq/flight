@@ -25,10 +25,7 @@ fn fixture() -> GuardFixture {
     );
     return GuardFixture {
         log_state,
-        guards: NodeGuardState {
-            enabled: false,
-            reparent_node_guard: None,
-        },
+        guards: create_node_guard_state(),
         entries,
     };
 }
@@ -52,6 +49,17 @@ fn collapsed_parent(name: &str) -> NodeRef {
     }
     invalidate_node_local_transform(&parent);
     return parent;
+}
+
+mod create_node_guard_state {
+    use super::*;
+
+    #[test]
+    fn creates_disabled_empty_state() {
+        let guards = create_node_guard_state();
+        assert!(!guards.enabled);
+        assert!(guards.reparent_node_guard.is_none());
+    }
 }
 
 mod are_node_guards_enabled {
