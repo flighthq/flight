@@ -39,10 +39,22 @@ pub fn physics2d_distance_joint_kind() -> &'static str {
     return PHYSICS2D_DISTANCE_JOINT_KIND;
 }
 
+/// Returns the shared built-in distance joint solver.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript solver as a native value
+pub fn physics2d_distance_joint_solver() -> Physics2DJointSolverRef {
+    return PHYSICS2D_DISTANCE_JOINT_SOLVER.clone();
+}
+
 /// Returns the kind used by gear joints.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_gear_joint_kind() -> &'static str {
     return PHYSICS2D_GEAR_JOINT_KIND;
+}
+
+/// Returns the shared built-in gear joint solver.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript solver as a native value
+pub fn physics2d_gear_joint_solver() -> Physics2DJointSolverRef {
+    return PHYSICS2D_GEAR_JOINT_SOLVER.clone();
 }
 
 /// Returns the kind used by mouse joints.
@@ -51,10 +63,22 @@ pub fn physics2d_mouse_joint_kind() -> &'static str {
     return PHYSICS2D_MOUSE_JOINT_KIND;
 }
 
+/// Returns the shared built-in mouse joint solver.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript solver as a native value
+pub fn physics2d_mouse_joint_solver() -> Physics2DJointSolverRef {
+    return PHYSICS2D_MOUSE_JOINT_SOLVER.clone();
+}
+
 /// Returns the kind used by prismatic joints.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_prismatic_joint_kind() -> &'static str {
     return PHYSICS2D_PRISMATIC_JOINT_KIND;
+}
+
+/// Returns the shared built-in prismatic joint solver.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript solver as a native value
+pub fn physics2d_prismatic_joint_solver() -> Physics2DJointSolverRef {
+    return PHYSICS2D_PRISMATIC_JOINT_SOLVER.clone();
 }
 
 /// Returns the kind used by pulley joints.
@@ -63,10 +87,22 @@ pub fn physics2d_pulley_joint_kind() -> &'static str {
     return PHYSICS2D_PULLEY_JOINT_KIND;
 }
 
+/// Returns the shared built-in pulley joint solver.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript solver as a native value
+pub fn physics2d_pulley_joint_solver() -> Physics2DJointSolverRef {
+    return PHYSICS2D_PULLEY_JOINT_SOLVER.clone();
+}
+
 /// Returns the kind used by revolute joints.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_revolute_joint_kind() -> &'static str {
     return PHYSICS2D_REVOLUTE_JOINT_KIND;
+}
+
+/// Returns the shared built-in revolute joint solver.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript solver as a native value
+pub fn physics2d_revolute_joint_solver() -> Physics2DJointSolverRef {
+    return PHYSICS2D_REVOLUTE_JOINT_SOLVER.clone();
 }
 
 /// Returns the kind used by rope joints.
@@ -75,16 +111,34 @@ pub fn physics2d_rope_joint_kind() -> &'static str {
     return PHYSICS2D_ROPE_JOINT_KIND;
 }
 
+/// Returns the shared built-in rope joint solver.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript solver as a native value
+pub fn physics2d_rope_joint_solver() -> Physics2DJointSolverRef {
+    return PHYSICS2D_ROPE_JOINT_SOLVER.clone();
+}
+
 /// Returns the kind used by weld joints.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_weld_joint_kind() -> &'static str {
     return PHYSICS2D_WELD_JOINT_KIND;
 }
 
+/// Returns the shared built-in weld joint solver.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript solver as a native value
+pub fn physics2d_weld_joint_solver() -> Physics2DJointSolverRef {
+    return PHYSICS2D_WELD_JOINT_SOLVER.clone();
+}
+
 /// Returns the kind used by wheel joints.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_wheel_joint_kind() -> &'static str {
     return PHYSICS2D_WHEEL_JOINT_KIND;
+}
+
+/// Returns the shared built-in wheel joint solver.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript solver as a native value
+pub fn physics2d_wheel_joint_solver() -> Physics2DJointSolverRef {
+    return PHYSICS2D_WHEEL_JOINT_SOLVER.clone();
 }
 
 const BAUMGARTE: f64 = 0.2;

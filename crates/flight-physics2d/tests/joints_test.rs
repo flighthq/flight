@@ -654,6 +654,12 @@ mod physics2d_distance_joint_kind {
 mod physics2d_distance_joint_solver {
     use super::*;
 
+    #[test]
+    fn returns_the_shared_built_in_solver() {
+        let solver = physics2d_distance_joint_solver();
+        assert!(Arc::ptr_eq(&solver, &PHYSICS2D_DISTANCE_JOINT_SOLVER));
+    }
+
     // A hanging spring whose only dynamic body's mass is set by `density`; everything else is identical
     // between instances, so any difference in how it moves is a difference the mass caused.
     fn spring_world(density: f64) -> (Physics2DWorld, Ref<RigidBody2D>) {
@@ -808,6 +814,12 @@ mod physics2d_gear_joint_solver {
     use super::*;
 
     #[test]
+    fn returns_the_shared_built_in_solver() {
+        let solver = physics2d_gear_joint_solver();
+        assert!(Arc::ptr_eq(&solver, &PHYSICS2D_GEAR_JOINT_SOLVER));
+    }
+
+    #[test]
     fn keeps_two_angular_coordinates_at_their_configured_ratio() {
         let mut world = world(0.0, 0.0);
         register(
@@ -936,6 +948,12 @@ mod physics2d_mouse_joint_kind {
 
 mod physics2d_mouse_joint_solver {
     use super::*;
+
+    #[test]
+    fn returns_the_shared_built_in_solver() {
+        let solver = physics2d_mouse_joint_solver();
+        assert!(Arc::ptr_eq(&solver, &PHYSICS2D_MOUSE_JOINT_SOLVER));
+    }
 
     fn keeps_a_low_frequency_response_directed_toward_the_target_at(frequency_hz: f64) {
         let mut world = world(0.0, 0.0);
@@ -1230,6 +1248,12 @@ mod physics2d_prismatic_joint_kind {
 
 mod physics2d_prismatic_joint_solver {
     use super::*;
+
+    #[test]
+    fn returns_the_shared_built_in_solver() {
+        let solver = physics2d_prismatic_joint_solver();
+        assert!(Arc::ptr_eq(&solver, &PHYSICS2D_PRISMATIC_JOINT_SOLVER));
+    }
 
     // A vertical rail with a stop below it, so a slider falls onto the stop and how far it sinks past is
     // the compliance.
@@ -1574,6 +1598,12 @@ mod physics2d_pulley_joint_solver {
     use super::*;
 
     #[test]
+    fn returns_the_shared_built_in_solver() {
+        let solver = physics2d_pulley_joint_solver();
+        assert!(Arc::ptr_eq(&solver, &PHYSICS2D_PULLEY_JOINT_SOLVER));
+    }
+
+    #[test]
     fn preserves_the_coupled_cable_length_while_transferring_motion_between_its_ends() {
         let mut world = world(0.0, 0.0);
         register(
@@ -1672,6 +1702,12 @@ mod physics2d_revolute_joint_kind {
 
 mod physics2d_revolute_joint_solver {
     use super::*;
+
+    #[test]
+    fn returns_the_shared_built_in_solver() {
+        let solver = physics2d_revolute_joint_solver();
+        assert!(Arc::ptr_eq(&solver, &PHYSICS2D_REVOLUTE_JOINT_SOLVER));
+    }
 
     // A hinged arm whose mass hangs 1.5 to the side, limited below at LIMIT_ANGLE, so gravity drives it
     // into the lower stop and how far past it settles is the compliance under test.
@@ -2131,6 +2167,12 @@ mod physics2d_rope_joint_solver {
     use super::*;
 
     #[test]
+    fn returns_the_shared_built_in_solver() {
+        let solver = physics2d_rope_joint_solver();
+        assert!(Arc::ptr_eq(&solver, &PHYSICS2D_ROPE_JOINT_SOLVER));
+    }
+
+    #[test]
     fn goes_slack_inside_its_length_and_catches_the_body_at_full_extension() {
         let mut world = physics2d_world(None, None, None);
         register(
@@ -2167,6 +2209,12 @@ mod physics2d_weld_joint_kind {
 
 mod physics2d_weld_joint_solver {
     use super::*;
+
+    #[test]
+    fn returns_the_shared_built_in_solver() {
+        let solver = physics2d_weld_joint_solver();
+        assert!(Arc::ptr_eq(&solver, &PHYSICS2D_WELD_JOINT_SOLVER));
+    }
 
     #[test]
     fn locks_the_relative_angle_as_well_as_the_anchor_point() {
@@ -2207,6 +2255,12 @@ mod physics2d_wheel_joint_kind {
 
 mod physics2d_wheel_joint_solver {
     use super::*;
+
+    #[test]
+    fn returns_the_shared_built_in_solver() {
+        let solver = physics2d_wheel_joint_solver();
+        assert!(Arc::ptr_eq(&solver, &PHYSICS2D_WHEEL_JOINT_SOLVER));
+    }
 
     #[test]
     fn locks_lateral_motion_while_preserving_suspension_travel_and_free_rotation() {
