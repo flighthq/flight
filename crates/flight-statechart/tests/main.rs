@@ -28,3 +28,5 @@ mod flight_statechart_statechart_integer_domain_test;
 mod flight_statechart_statechart_signals_test;
 #[path = "statechart_test.rs"]
 mod flight_statechart_statechart_test;
+#[path = "types_test.rs"]
+mod flight_statechart_types_test;

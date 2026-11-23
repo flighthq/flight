@@ -273,6 +273,36 @@ pub fn parse_statechart_transition_status(value: &str) -> Option<StatechartTrans
     };
 }
 
+/// Returns the built-in atomic state kind, `StatechartAtomicStateKind`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn statechart_atomic_state_kind() -> &'static str {
+    return StatechartAtomicStateKind;
+}
+
+/// Returns the value of an exact `StatechartComparison` key, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript StatechartComparison value namespace to native callers
+pub fn statechart_comparison(label: &str) -> Option<u32> {
+    return parse_statechart_comparison(label).map(|value| return value as u32);
+}
+
+/// Returns the value of an exact `StatechartInputKind` key, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript StatechartInputKind value namespace to native callers
+pub fn statechart_input_kind(label: &str) -> Option<u32> {
+    return parse_statechart_input_kind(label).map(|value| return value as u32);
+}
+
+/// Returns the built-in nested state kind, `StatechartNestedStateKind`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn statechart_nested_state_kind() -> &'static str {
+    return StatechartNestedStateKind;
+}
+
+/// Returns the value of an exact `StatechartTransitionStatus` key, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript StatechartTransitionStatus value namespace to native callers
+pub fn statechart_transition_status(label: &str) -> Option<u32> {
+    return parse_statechart_transition_status(label).map(|value| return value as u32);
+}
+
 impl Default for StatechartComparison {
     fn default() -> Self {
         return StatechartComparison::Equal;

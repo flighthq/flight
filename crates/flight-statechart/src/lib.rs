@@ -28,6 +28,11 @@ pub use contract::get_statechart_signals;
 pub use contract::set_statechart_boolean_input;
 pub use contract::set_statechart_number_input;
 pub use contract::set_statechart_region_duration;
+pub use contract::statechart_atomic_state_kind;
+pub use contract::statechart_comparison;
+pub use contract::statechart_input_kind;
+pub use contract::statechart_nested_state_kind;
+pub use contract::statechart_transition_status;
 
 pub use contract::Statechart;
 pub use contract::StatechartAtomicStateKind;
