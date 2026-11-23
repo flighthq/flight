@@ -8,16 +8,26 @@ use flight_texture::RenderTargetColorSpace;
 use crate::support::display_node;
 
 fn descriptor(width: f64, height: f64) -> RenderTargetDescriptor {
-    return RenderTargetDescriptor {
-        width,
-        height,
-        format: None,
-        color_attachments: None,
-        color_formats: None,
-        sample_count: None,
-        depth: None,
-        color_space: None,
-    };
+    let mut descriptor = contract::create_render_target_descriptor();
+    descriptor.width = width;
+    descriptor.height = height;
+    return descriptor;
+}
+
+mod create_render_target_descriptor {
+    use super::*;
+
+    #[test]
+    fn creates_an_empty_options_carrier() {
+        let descriptor = contract::create_render_target_descriptor();
+        assert_eq!((descriptor.width, descriptor.height), (0.0, 0.0));
+        assert!(descriptor.format.is_none());
+        assert!(descriptor.color_attachments.is_none());
+        assert!(descriptor.color_formats.is_none());
+        assert!(descriptor.sample_count.is_none());
+        assert!(descriptor.depth.is_none());
+        assert!(descriptor.color_space.is_none());
+    }
 }
 
 mod compute_render_cache_transform {

@@ -9,6 +9,21 @@ use crate::{
     RenderTargetSize, ResolvedRenderTargetDescriptor,
 };
 
+/// Creates an empty descriptor for callers to populate field by field.
+// flight-lint: allow(conform-extra) D5: C needs an owner for the source options-object carrier
+pub fn create_render_target_descriptor() -> RenderTargetDescriptor {
+    return RenderTargetDescriptor {
+        width: 0.0,
+        height: 0.0,
+        format: None,
+        color_attachments: None,
+        color_formats: None,
+        sample_count: None,
+        depth: None,
+        color_space: None,
+    };
+}
+
 // flight-lint: allow(f64) render-target and scene geometry are spatial JS Number values computed in f64; GPU uniform lanes narrow at their f32 writes (Task Q)
 pub fn compute_render_cache_transform(
     out_cache_transform: &mut Matrix,

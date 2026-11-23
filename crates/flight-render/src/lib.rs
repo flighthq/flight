@@ -32,4 +32,36 @@ mod types;
 
 pub mod contract;
 
-pub use contract::*;
+// Public lane: the pinned TS contract. The empty descriptor constructor is a native carrier seam
+// and stays under `contract`, where the FFI generator can expose it without widening this lane.
+pub use contract::{RenderCacheAdapterSignals, RenderRegistrySignals};
+pub use enable_color_adjustment_guards::*;
+pub use enable_color_adjustments::*;
+pub use enable_scene_render_guards::*;
+pub use explain_scene2d_coverage::*;
+pub use explain_scene2d_pipeline_coverage::*;
+pub use explain_scene2d_render::*;
+pub use explain_scene3d_pipeline_coverage::*;
+pub use image_surface::*;
+pub use merge_render_options::*;
+pub use render_appearance::*;
+pub use render_cache::*;
+pub use render_material::*;
+pub use render_proxy::*;
+pub use render_proxy_adapter::*;
+pub use render_queue::*;
+pub use render_registry_guards::*;
+pub use render_registry_signals::*;
+pub use render_state::*;
+pub use render_target::{
+    compute_render_cache_transform, compute_render_target_size,
+    compute_scene_2d_render_target_transform, explain_render_target_axes,
+    resolve_render_target_descriptor,
+};
+pub use render_texture::*;
+pub use render_transform2d::*;
+pub use render_viewport::*;
+pub use renderer::*;
+pub use scene_render::*;
+pub use scene2d_working_color_space::*;
+pub use types::*;
