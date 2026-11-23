@@ -23,3 +23,5 @@ mod flight_scene_document_scene_document_scene3d_materialization_test;
 mod flight_scene_document_scene_document_strings_test;
 #[path = "scene_document_yaml_subset_test.rs"]
 mod flight_scene_document_scene_document_yaml_subset_test;
+#[path = "types_test.rs"]
+mod flight_scene_document_types_test;

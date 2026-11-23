@@ -440,6 +440,33 @@ pub struct FlightDocumentSchemaRegistry {
     pub shape_command_schemas: KindMap<ShapeCommandSchema>,
 }
 
+/// Creates the caller-owned empty registry used to assemble a document schema set.
+// flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source registry maps
+pub fn create_flight_document_schema_registry() -> FlightDocumentSchemaRegistry {
+    return FlightDocumentSchemaRegistry {
+        interactive_state_extension_schemas: KindMap {
+            entries: std::collections::HashMap::new(),
+            key_order: Vec::new(),
+        },
+        interactive_state_transition_schemas: KindMap {
+            entries: std::collections::HashMap::new(),
+            key_order: Vec::new(),
+        },
+        node_schemas: KindMap {
+            entries: std::collections::HashMap::new(),
+            key_order: Vec::new(),
+        },
+        resource_schemas: KindMap {
+            entries: std::collections::HashMap::new(),
+            key_order: Vec::new(),
+        },
+        shape_command_schemas: KindMap {
+            entries: std::collections::HashMap::new(),
+            key_order: Vec::new(),
+        },
+    };
+}
+
 /// One authored token row (TS `FlightDocumentToken`): kind-tagged, keyed, with its mode values.
 #[derive(Clone, Debug)]
 pub struct FlightDocumentToken {

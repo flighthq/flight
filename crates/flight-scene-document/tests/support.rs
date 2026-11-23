@@ -94,13 +94,7 @@ pub fn text(value: &str) -> FlightDocumentValue {
 }
 
 pub fn empty_schemas() -> FlightDocumentSchemaRegistry {
-    return FlightDocumentSchemaRegistry {
-        interactive_state_extension_schemas: empty_kind_map(),
-        interactive_state_transition_schemas: empty_kind_map(),
-        node_schemas: empty_kind_map(),
-        resource_schemas: empty_kind_map(),
-        shape_command_schemas: empty_kind_map(),
-    };
+    return create_flight_document_schema_registry();
 }
 
 pub fn empty_kind_map<T>() -> flight_registry::KindMap<T> {
