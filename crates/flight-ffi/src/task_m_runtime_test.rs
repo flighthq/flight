@@ -289,7 +289,7 @@ fn write_file_atomic_checks_the_data_tag_and_borrows_each_payload_for_provider_c
             [1_u8, 2].as_ptr(),
             2,
             std::ptr::null(),
-            z_settle_bool,
+            Some(z_settle_bool),
             (&mut bytes_result as *mut AsyncResult).cast(),
         );
     }
@@ -308,7 +308,7 @@ fn write_file_atomic_checks_the_data_tag_and_borrows_each_payload_for_provider_c
             b"hello".as_ptr(),
             5,
             std::ptr::null(),
-            z_settle_bool,
+            Some(z_settle_bool),
             (&mut text_result as *mut AsyncResult).cast(),
         );
     }

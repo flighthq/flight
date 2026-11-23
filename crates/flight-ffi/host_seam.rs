@@ -264,6 +264,14 @@ pub fn guard_lent_carrier_consumers(
         }
         let returns = signature[close + 1..].trim().trim_end_matches('{').trim();
         let failure = match returns.strip_prefix("-> ").map(str::trim) {
+            // An async wrapper completes exactly once: a refused lent argument completes the
+            // callback with the refusal instead of returning silently.
+            None if signature.contains("complete_fn: Option<extern \"C\" fn(") => {
+                format!(
+                    "if let Some(complete_fn) = complete_fn {{ complete_fn(complete_ctx, {}, crate::async_callback::get_ffi_async_refusal_string()); }} return;",
+                    async_completion_empty_value(signature)
+                )
+            }
             None => "return;".to_string(),
             Some("bool") => "return false;".to_string(),
             Some(ty) if ty.starts_with("*mut ") => "return std::ptr::null_mut();".to_string(),
@@ -317,6 +325,24 @@ pub fn guard_lent_carrier_consumers(
     }
     out.push_str(rest);
     return (out, guarded);
+}
+
+// The empty value an async wrapper's completion delivers with an error: the value parameter of
+// `complete_fn: Option<extern "C" fn(ctx, VALUE, error)>`.
+fn async_completion_empty_value(signature: &str) -> &'static str {
+    let value = signature
+        .split_once("complete_fn: Option<extern \"C\" fn(")
+        .and_then(|(_, rest)| rest.split(", ").nth(1))
+        .unwrap_or("");
+    return match value.trim() {
+        ty if ty.starts_with("*mut ") => "std::ptr::null_mut()",
+        ty if ty.starts_with("*const ") => "std::ptr::null()",
+        "bool" => "false",
+        "f32" => "f32::NAN",
+        "f64" => "f64::NAN",
+        "i8" | "i16" | "i32" | "i64" | "isize" => "-1",
+        _ => "0",
+    };
 }
 
 /// Whether the build script for flight-ffi has `feature` enabled.

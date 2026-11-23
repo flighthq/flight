@@ -188,6 +188,142 @@ mod tests {
         return bytes;
     }
 
+    // An `async fn` lowered through owned captures: the future owns every argument, so a caller
+    // may release its own copies as soon as the call returns; the completion runs exactly once.
+    mod flight_write_clipboard_text {
+        use super::*;
+
+        struct BoolCompletion {
+            calls: u32,
+            value: bool,
+            error: *mut std::ffi::c_char,
+        }
+
+        extern "C" fn record_bool(
+            ctx: *mut std::ffi::c_void,
+            value: bool,
+            error: *mut std::ffi::c_char,
+        ) {
+            let completion = unsafe { &mut *(ctx as *mut BoolCompletion) };
+            completion.calls += 1;
+            completion.value = value;
+            completion.error = error;
+        }
+
+        // A text capability whose write is settled later through `slot`, recording what it was given.
+        fn deferred_text_host(
+            written: Arc<Mutex<Vec<String>>>,
+            slot: Arc<Mutex<(Option<u32>, Option<Waker>)>>,
+        ) -> flight_sdk::HostClipboardTextCapability {
+            let unused = || -> flight_sdk::ClipboardBoolFuture { Box::pin(ready(Ok(false))) };
+            return flight_sdk::HostClipboardTextCapability {
+                clear: Arc::new(unused),
+                has_text: Arc::new(unused),
+                read_text: Arc::new(|| {
+                    Box::pin(ready(Err(flight_sdk::FlightError {
+                        kind: flight_sdk::FlightErrorKind::TypeError,
+                        message: "denied".to_string(),
+                    })))
+                }),
+                write_text: Arc::new(move |text| {
+                    written.lock().unwrap().push(text);
+                    let future = Deferred {
+                        slot: Arc::clone(&slot),
+                    };
+                    Box::pin(async move { Ok(future.await == 1) })
+                }),
+            };
+        }
+
+        #[test]
+        fn completes_once_after_the_caller_released_its_arguments() {
+            let written = Arc::new(Mutex::new(Vec::new()));
+            let slot = Arc::new(Mutex::new((None, None)));
+            let host = Box::new(deferred_text_host(Arc::clone(&written), Arc::clone(&slot)));
+            let mut completion = BoolCompletion {
+                calls: 0,
+                value: false,
+                error: std::ptr::null_mut(),
+            };
+            let text = std::ffi::CString::new("copied").unwrap();
+            unsafe {
+                crate::flight_write_clipboard_text(
+                    &*host,
+                    text.as_ptr(),
+                    Some(record_bool),
+                    &mut completion as *mut BoolCompletion as *mut std::ffi::c_void,
+                );
+            }
+            // The pending future owns its own clone of the capability and the text.
+            drop(text);
+            drop(host);
+            assert_eq!(completion.calls, 0);
+            let waker = {
+                let mut slot = slot.lock().unwrap();
+                slot.0 = Some(1);
+                slot.1.take().unwrap()
+            };
+            waker.wake();
+            assert_eq!(completion.calls, 1);
+            assert!(completion.value);
+            assert!(completion.error.is_null());
+            assert_eq!(*written.lock().unwrap(), ["copied"]);
+        }
+
+        #[test]
+        fn refuses_invalid_text_and_a_null_completion_without_calling_the_host() {
+            let written = Arc::new(Mutex::new(Vec::new()));
+            let slot = Arc::new(Mutex::new((None, None)));
+            let host = deferred_text_host(Arc::clone(&written), slot);
+            let mut completion = BoolCompletion {
+                calls: 0,
+                value: true,
+                error: std::ptr::null_mut(),
+            };
+            let invalid: [std::ffi::c_char; 2] = [-1i8 as std::ffi::c_char, 0];
+            unsafe {
+                crate::flight_write_clipboard_text(
+                    &host,
+                    invalid.as_ptr(),
+                    Some(record_bool),
+                    &mut completion as *mut BoolCompletion as *mut std::ffi::c_void,
+                );
+            }
+            assert_eq!(completion.calls, 1);
+            assert!(!completion.value);
+            assert_eq!(take_c_string(completion.error), "invalid argument");
+            let text = std::ffi::CString::new("ignored").unwrap();
+            unsafe {
+                crate::flight_write_clipboard_text(
+                    &host,
+                    text.as_ptr(),
+                    None,
+                    std::ptr::null_mut(),
+                );
+            }
+            assert!(written.lock().unwrap().is_empty());
+        }
+
+        #[test]
+        fn completes_a_rejection_with_its_error_and_no_value() {
+            let host = deferred_text_host(
+                Arc::new(Mutex::new(Vec::new())),
+                Arc::new(Mutex::new((None, None))),
+            );
+            let mut completion = completion();
+            unsafe {
+                crate::flight_read_clipboard_text(
+                    &host,
+                    Some(record_completion::<std::ffi::c_char>),
+                    completion_ctx(&mut completion),
+                );
+            }
+            assert_eq!(completion.calls, 1);
+            assert!(completion.value.is_null());
+            assert_eq!(take_c_string(completion.error), "TypeError: denied");
+        }
+    }
+
     mod flight_read_binary_file {
         use super::*;
 
@@ -200,7 +336,7 @@ mod tests {
                     &host,
                     c"/panic".as_ptr(),
                     std::ptr::null(),
-                    record_completion,
+                    Some(record_completion),
                     completion_ctx(&mut completion),
                 );
             }
@@ -221,7 +357,7 @@ mod tests {
                     &host,
                     c"/missing".as_ptr(),
                     std::ptr::null(),
-                    record_completion,
+                    Some(record_completion),
                     completion_ctx(&mut completion),
                 );
             }
@@ -243,7 +379,7 @@ mod tests {
                     &host,
                     c"/a".as_ptr(),
                     std::ptr::null(),
-                    record_completion,
+                    Some(record_completion),
                     completion_ctx(&mut completion),
                 );
             }
@@ -273,7 +409,7 @@ mod tests {
                     1,
                     3,
                     std::ptr::null(),
-                    record_completion,
+                    Some(record_completion),
                     completion_ctx(&mut completion),
                 );
             }
@@ -308,7 +444,7 @@ mod tests {
                     &handle as *const flight_sdk::Ref<flight_sdk::FileDialogHandle>
                         as *const std::ffi::c_void,
                     std::ptr::null(),
-                    record_completion,
+                    Some(record_completion),
                     completion_ctx(&mut completion),
                 );
             }
@@ -347,7 +483,7 @@ mod tests {
                         as *const std::ffi::c_void,
                     std::ptr::null(),
                     2,
-                    record_completion,
+                    Some(record_completion),
                     completion_ctx(&mut completion),
                 );
             }

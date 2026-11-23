@@ -705,7 +705,17 @@ fn owned_delivery_pointer<'a>(
     match kind {
         OwnershipKind::OwnedReturn => function_return(function).and_then(pointer_type),
         OwnershipKind::OwnedCallback => {
-            let Type::BareFn(callback) = function_named_param(function, "complete_fn")? else {
+            // The completion is a nullable function pointer: `Option<extern "C" fn(..)>`.
+            let mut parameter = function_named_param(function, "complete_fn")?;
+            if let Type::Path(path) = parameter
+                && let Some(segment) = path.path.segments.last()
+                && segment.ident == "Option"
+                && let syn::PathArguments::AngleBracketed(arguments) = &segment.arguments
+                && let Some(syn::GenericArgument::Type(inner)) = arguments.args.first()
+            {
+                parameter = inner;
+            }
+            let Type::BareFn(callback) = parameter else {
                 return None;
             };
             callback

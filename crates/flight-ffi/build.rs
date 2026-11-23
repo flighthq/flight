@@ -136,6 +136,39 @@ fn collect_type_lanes(crates_dir: &Path) -> (BTreeSet<String>, BTreeMap<String, 
 
 // SDK types every definition of which derives `Clone` (or `Copy`): an out-parameter wrapper can
 // snapshot an aliased input of such a type before the call.
+fn collect_result_aliases(crates_dir: &Path) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for dir_name in SCAN_CRATES {
+        let src_dir = crates_dir.join(dir_name).join("src");
+        if !src_dir.exists() {
+            continue;
+        }
+        for path in collect_rust_source_files(&src_dir) {
+            let Ok(content) = fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(file) = syn::parse_file(&content) else {
+                continue;
+            };
+            for item in file.items {
+                let syn::Item::Type(alias) = item else {
+                    continue;
+                };
+                if !matches!(alias.vis, syn::Visibility::Public(_))
+                    || !alias.generics.params.is_empty()
+                {
+                    continue;
+                }
+                let target = normalize_token_type(&alias.ty.to_token_stream().to_string());
+                if target.starts_with("Result<") && target.ends_with("FlightError>") {
+                    out.insert(alias.ident.to_string(), target);
+                }
+            }
+        }
+    }
+    return out;
+}
+
 fn collect_clone_types(crates_dir: &Path) -> BTreeSet<String> {
     return collect_derive_types(crates_dir, &["Clone", "Copy"]);
 }
@@ -183,6 +216,9 @@ fn collect_derive_types(crates_dir: &Path, derives: &[&str]) -> BTreeSet<String>
 }
 
 static CLONE_TYPES: OnceLock<BTreeSet<String>> = OnceLock::new();
+// Scanned crates' `pub type X = Result<T, FlightError>;` aliases: an `async fn` returning `X`
+// settles fallibly with `T`, so its rejection reaches C as the completion error string.
+static RESULT_ALIASES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
 // Plain records: public structs whose every field is public and a scalar or `String`, by name, with
 // their fields in declaration order. C can build one from parallel field arrays.
 static RECORD_TYPES: OnceLock<BTreeMap<String, Vec<(String, String)>>> = OnceLock::new();
@@ -1760,6 +1796,7 @@ fn main() {
     let _ = KNOWN_ENUMS.set(known_enums);
     let _ = TYPE_DEFINITIONS.set(type_definitions);
     let _ = CLONE_TYPES.set(collect_clone_types(crates_dir));
+    let _ = RESULT_ALIASES.set(collect_result_aliases(crates_dir));
     let _ = RECORD_TYPES.set(collect_record_types(crates_dir));
     let (root_type_names, contract_only_type_modules) = collect_type_lanes(crates_dir);
     let _ = ROOT_TYPE_NAMES.set(root_type_names);
@@ -2702,10 +2739,9 @@ fn collect_pub_fns(src_dir: &Path) -> Vec<ParsedFn> {
             let contract_only = !exported_names.contains(&f.name)
                 && ts_exports.public.contains(&export_key)
                 && contract_names.contains(&f.name);
-            if (!f.is_async
-                && (exported_names.contains(&f.name)
-                    || ts_exports.sdk_public.contains(&export_key)
-                    || contract_only))
+            if exported_names.contains(&f.name)
+                || ts_exports.sdk_public.contains(&export_key)
+                || contract_only
                 || internal_sdk_export
             {
                 f.lacks_public_export =
@@ -3381,6 +3417,11 @@ fn parse_fn_signature(sig: &str) -> Option<ParsedFn> {
         }
     } else {
         None
+    };
+    let ret = if is_async {
+        ret.map(|output| format!("{ASYNC_FN_OUTPUT}<{output}>"))
+    } else {
+        ret
     };
 
     Some(ParsedFn {
@@ -5848,14 +5889,21 @@ fn generate_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
     }
 
     let ffi_name = format!("flight_{}", func.name);
-    let mut call = wrap_canonical_call(
-        func,
-        format!(
-            "{function}({args})",
-            function = sdk_function_path(func),
-            args = call_args.join(", ")
-        ),
-    );
+    let mut call = if func.is_async {
+        if !reader_writebacks.is_empty() {
+            return None;
+        }
+        async_fn_call(func, &call_args)?
+    } else {
+        wrap_canonical_call(
+            func,
+            format!(
+                "{function}({args})",
+                function = sdk_function_path(func),
+                args = call_args.join(", ")
+            ),
+        )
+    };
     if !reader_writebacks.is_empty() {
         call = format!(
             "{{\n        let ffi_result = {call};\n{}\n        ffi_result\n    }}",
@@ -6143,14 +6191,21 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
         append_tuple_out_params(&mut ffi_params, &call_wrap);
         append_borrowed_slice_out_param(&mut ffi_params, &call_wrap);
 
-        let call = wrap_canonical_call(
-            func,
-            format!(
-                "{function}({args})",
-                function = sdk_function_path(func),
-                args = call_args.join(", ")
-            ),
-        );
+        let call = if func.is_async {
+            let Some(call) = async_fn_call(func, &call_args) else {
+                continue;
+            };
+            call
+        } else {
+            wrap_canonical_call(
+                func,
+                format!(
+                    "{function}({args})",
+                    function = sdk_function_path(func),
+                    args = call_args.join(", ")
+                ),
+            )
+        };
 
         let preamble = if bindings.is_empty() {
             String::new()
@@ -6272,17 +6327,198 @@ struct HashMapReturnSpec {
     value_ty: String,
 }
 
-fn async_future_output(ty: &str) -> Option<(&str, bool)> {
+fn async_future_output(ty: &str) -> Option<(String, bool)> {
+    // An `async fn`'s declared output: a `Result<T, FlightError>` settles fallibly with T.
+    if let Some(output) = ty
+        .strip_prefix(ASYNC_FN_OUTPUT)
+        .and_then(|rest| rest.strip_prefix('<'))
+        .and_then(|rest| rest.strip_suffix('>'))
+    {
+        let mut resolved = strip_crate_paths(&resolve_type_alias(output.trim()));
+        if let Some(target) = RESULT_ALIASES
+            .get()
+            .and_then(|aliases| aliases.get(&resolved))
+        {
+            resolved = strip_crate_paths(target);
+        }
+        // A unit output has no value carrier for the completion to deliver.
+        if resolved == "()" || resolved.replace(' ', "") == "Result<(),FlightError>" {
+            return None;
+        }
+        if let Some(value) = resolved
+            .strip_prefix("Result<")
+            .and_then(|rest| rest.strip_suffix('>'))
+            .and_then(|rest| rest.trim().strip_suffix("FlightError"))
+            .and_then(|rest| rest.trim_end().strip_suffix(','))
+        {
+            return Some((canonical_async_output(value.trim()).0, true));
+        }
+        // Any other rejection type has no completion error string.
+        if resolved.starts_with("Result<") {
+            return None;
+        }
+        return Some((canonical_async_output(&resolved).0, false));
+    }
     for &(alias, fallible) in ASYNC_FUTURE_ALIASES {
         if let Some(output) = ty
             .strip_prefix(alias)
             .and_then(|rest| rest.strip_prefix('<'))
             .and_then(|rest| rest.strip_suffix('>'))
         {
-            return Some((output.trim(), fallible));
+            return Some((output.trim().to_string(), fallible));
         }
     }
     None
+}
+
+// An `async fn` output naming a canonical carrier settles as its one shared handle: `T` becomes
+// `Ref<T>` and `Option<T>` becomes `Option<Ref<T>>`; the bool says whether the value is wrapped.
+fn canonical_async_output(output: &str) -> (String, Option<bool>) {
+    let (inner, optional) = match output
+        .strip_prefix("Option<")
+        .and_then(|rest| rest.strip_suffix('>'))
+    {
+        Some(inner) => (inner.trim(), true),
+        None => (output.trim(), false),
+    };
+    if !is_canonical_ref_carrier(inner) {
+        return (output.to_string(), None);
+    }
+    if optional {
+        return (format!("Option<Ref<{inner}>>"), Some(true));
+    }
+    return (format!("Ref<{inner}>"), Some(false));
+}
+
+// The call of an `async fn` wrapper: every argument is captured as an owned value first and the
+// future re-borrows the captures, so it reads nothing the caller still owns once the call returns.
+// A canonical-carrier output settles as its one shared handle. None when an argument cannot be
+// captured.
+fn async_fn_call(func: &ParsedFn, call_args: &[String]) -> Option<String> {
+    if call_args.len() != func.params.len() {
+        return None;
+    }
+    let mut captures = Vec::new();
+    let mut passes = Vec::new();
+    for (index, (param, expr)) in func.params.iter().zip(call_args).enumerate() {
+        let Some((capture, pass)) = async_fn_capture(&param.ty, expr, index) else {
+            break;
+        };
+        captures.push(capture);
+        passes.push(pass);
+    }
+    if passes.len() != func.params.len() {
+        return None;
+    }
+    let output = func
+        .ret
+        .as_deref()
+        .and_then(|ret| ret.strip_prefix(ASYNC_FN_OUTPUT))
+        .and_then(|rest| rest.strip_prefix('<'))
+        .and_then(|rest| rest.strip_suffix('>'))
+        .map(|output| {
+            let resolved = strip_crate_paths(&resolve_type_alias(output.trim()));
+            return RESULT_ALIASES
+                .get()
+                .and_then(|aliases| aliases.get(&resolved))
+                .map_or(resolved, |target| strip_crate_paths(target));
+        })
+        .unwrap_or_default();
+    let (ok_output, fallible) = match output
+        .strip_prefix("Result<")
+        .and_then(|rest| rest.strip_suffix('>'))
+        .and_then(|rest| rest.trim().strip_suffix("FlightError"))
+        .and_then(|rest| rest.trim_end().strip_suffix(','))
+    {
+        Some(value) => (value.trim().to_string(), true),
+        None => (output.clone(), false),
+    };
+    let share = "std::sync::Arc::new(std::sync::RwLock::new(value))";
+    let wrap = match canonical_async_output(&ok_output).1 {
+        None => String::new(),
+        Some(false) if fallible => format!(".map(|value| {share})"),
+        Some(true) if fallible => {
+            format!(".map(|value| value.map(|value| {share}))")
+        }
+        Some(false) => String::new(),
+        Some(true) => format!(".map(|value| {share})"),
+    };
+    let settled = match canonical_async_output(&ok_output).1 {
+        Some(false) if !fallible => format!(
+            "{{ let value = {function}({passes}).await; {share} }}",
+            function = sdk_function_path(func),
+            passes = passes.join(", ")
+        ),
+        _ => format!(
+            "{function}({passes}).await{wrap}",
+            function = sdk_function_path(func),
+            passes = passes.join(", ")
+        ),
+    };
+    return Some(format!(
+        "{{ {captures} Box::pin(async move {{ {settled} }}) }}",
+        captures = captures.join(" ")
+    ));
+}
+
+// The marker an `async fn`'s return is parsed into: its future settles through the same completion
+// path as a provider future, with the borrowed arguments captured as owned clones first.
+const ASYNC_FN_OUTPUT: &str = "FfiAsyncFnOutput";
+
+// The owned capture and the borrowed re-pass for one `async fn` argument, so the driven future
+// owns everything it reads and outlives no caller pointer; None for an argument that cannot be
+// captured (a mutable borrow would let the future write after the call returned).
+fn async_fn_capture(ty: &str, expr: &str, index: usize) -> Option<(String, String)> {
+    let ty = strip_crate_paths(&strip_lifetimes(ty.trim()));
+    let name = format!("ffi_async_arg_{index}");
+    if ty.starts_with("&mut ") || ty.starts_with("Option<&mut ") || ty.starts_with("&[&") {
+        return None;
+    }
+    if ty.starts_with("&[") {
+        return Some((
+            format!("let {name} = ({expr}).to_vec();"),
+            format!("&{name}"),
+        ));
+    }
+    if ty == "&str" {
+        return Some((
+            format!("let {name} = ({expr}).to_string();"),
+            format!("&{name}"),
+        ));
+    }
+    if ty == "Option<&str>" {
+        return Some((
+            format!("let {name} = ({expr}).map(str::to_string);"),
+            format!("{name}.as_deref()"),
+        ));
+    }
+    let borrowed = ty
+        .strip_prefix("Option<&")
+        .and_then(|rest| rest.strip_suffix('>'))
+        .or_else(|| ty.strip_prefix('&'));
+    if let Some(inner) = borrowed {
+        let inner = inner.trim();
+        let outer = inner.split('<').next().unwrap_or(inner).trim();
+        let cloneable = matches!(outer, "Ref" | "Arc" | "String" | "Vec" | "Option")
+            || is_scalar(inner)
+            || CLONE_TYPES.get().is_some_and(|types| types.contains(outer));
+        if !cloneable {
+            return None;
+        }
+    }
+    if ty.starts_with('&') {
+        return Some((
+            format!("let {name} = ({expr}).clone();"),
+            format!("&{name}"),
+        ));
+    }
+    if ty.starts_with("Option<&") {
+        return Some((
+            format!("let {name} = ({expr}).cloned();"),
+            format!("{name}.as_ref()"),
+        ));
+    }
+    return Some((format!("let {name} = {expr};"), name));
 }
 
 // Owned carriers only: a borrowed return cannot outlive the settled future, and
@@ -6333,7 +6569,7 @@ fn append_async_callback_params(ffi_params: &mut Vec<String>, call_wrap: &FfiRet
         return;
     };
     ffi_params.push(format!(
-        "complete_fn: extern \"C\" fn(*mut std::ffi::c_void, {}, *mut std::ffi::c_char)",
+        "complete_fn: Option<extern \"C\" fn(*mut std::ffi::c_void, {}, *mut std::ffi::c_char)>",
         spec.value_ty
     ));
     ffi_params.push("complete_ctx: *mut std::ffi::c_void".to_string());
@@ -6425,7 +6661,7 @@ fn generate_async_callback_body(spec: &AsyncCallbackSpec, call: &str, preamble: 
     // provider panicking before it returns a future) completes the callback once, here, and nothing
     // is driven; so the parameter preamble runs inside the same guarded closure as the call.
     format!(
-        "    let future = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {{\n{preamble}    Some({call})\n    }})) {{\n        \
+        "    let Some(complete_fn) = complete_fn else {{\n        return;\n    }};\n    let future = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {{\n{preamble}    Some({call})\n    }})) {{\n        \
                  Ok(Some(future)) => future,\n        \
                  Ok(None) => {{\n            \
                      complete_fn(complete_ctx, {empty}, crate::async_callback::get_ffi_async_refusal_string());\n            \
@@ -7984,6 +8220,17 @@ fn categorize_skip(func: &ParsedFn) -> String {
         if map_return_to_ffi(&resolved).is_none() {
             return format!("unmapped_return({})", ret);
         }
+    }
+    // An `async fn` whose future would have to borrow caller state it cannot own a clone of.
+    if func.is_async
+        && let Some(param) = func
+            .params
+            .iter()
+            .enumerate()
+            .find(|(index, param)| async_fn_capture(&param.ty, "x", *index).is_none())
+            .map(|(_, param)| param)
+    {
+        return format!("async_uncapturable_argument({}: {})", param.name, param.ty);
     }
     format!("unknown({})", func.name)
 }
@@ -11601,8 +11848,13 @@ fn map_return_to_ffi(ty: &str) -> Option<(String, FfiReturn)> {
         ));
     }
 
+    // An `async fn` whose output has no completion lowering stays unlowered.
+    if ty.starts_with(ASYNC_FN_OUTPUT) && async_future_output(ty).is_none() {
+        return None;
+    }
     // Provider future -> void return plus trailing `complete_fn` / `complete_ctx` parameters.
     if let Some((output, fallible)) = async_future_output(ty) {
+        let output = output.as_str();
         let (value_decl, value) = map_return_to_ffi(output)?;
         if !is_async_callback_value(&value) {
             return None;
