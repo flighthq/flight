@@ -18,6 +18,42 @@ pub const CFF_OPERATOR_ROS: usize = 1230;
 pub const CFF_OPERATOR_FD_ARRAY: usize = 1236;
 pub const CFF_OPERATOR_FD_SELECT: usize = 1237;
 
+/// Returns the CFF CharStrings DICT operator key.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn cff_operator_charstrings() -> usize {
+    return CFF_OPERATOR_CHARSTRINGS;
+}
+
+/// Returns the CFF FDArray DICT operator key.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn cff_operator_fd_array() -> usize {
+    return CFF_OPERATOR_FD_ARRAY;
+}
+
+/// Returns the CFF FDSelect DICT operator key.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn cff_operator_fd_select() -> usize {
+    return CFF_OPERATOR_FD_SELECT;
+}
+
+/// Returns the CFF Private DICT operator key.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn cff_operator_private() -> usize {
+    return CFF_OPERATOR_PRIVATE;
+}
+
+/// Returns the CFF ROS DICT operator key.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn cff_operator_ros() -> usize {
+    return CFF_OPERATOR_ROS;
+}
+
+/// Returns the CFF Subrs DICT operator key.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn cff_operator_subrs() -> usize {
+    return CFF_OPERATOR_SUBRS;
+}
+
 pub fn read_cff_dict(
     bytes: &Uint8Array,
     start: usize,
