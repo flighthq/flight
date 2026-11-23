@@ -8,6 +8,8 @@ mod types;
 
 pub mod contract;
 
+pub use contract::capture_parity_tolerance;
+pub use contract::capture_regression_tolerance;
 pub use contract::compare_capture_fingerprints;
 pub use contract::create_capture_baseline;
 pub use contract::evaluate_capture_parity;

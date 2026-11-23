@@ -4,6 +4,18 @@ use flight_bitmap::{compare_bitmap_fingerprints, parse_bitmap_fingerprint};
 
 use crate::types::*;
 
+/// Returns the default tolerance for comparing two live render backends.
+// flight-lint: allow(f64, conform-extra) exposes the canonical parity tolerance as a native double
+pub fn capture_parity_tolerance() -> f64 {
+    return CAPTURE_PARITY_TOLERANCE;
+}
+
+/// Returns the default tolerance for comparing a render against its baseline.
+// flight-lint: allow(f64, conform-extra) exposes the canonical regression tolerance as a native double
+pub fn capture_regression_tolerance() -> f64 {
+    return CAPTURE_REGRESSION_TOLERANCE;
+}
+
 /// The tolerant distance between two coarse render fingerprints in `<gridSize>:<hex>` text form:
 /// the mean absolute per-channel difference (0..255). Returns `f64::INFINITY` when either string
 /// fails to parse, or when the fingerprints use different grid sizes and are not comparable.

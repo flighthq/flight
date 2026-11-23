@@ -9,6 +9,24 @@ const NUDGE_45: &str = "1:2d0000"; // dR = 45 -> distance 15  (== parity toleran
 const NUDGE_48: &str = "1:300000"; // dR = 48 -> distance 16  (>  parity tolerance)
 const WHITE: &str = "1:ffffff"; // distance 255 from black
 
+mod capture_parity_tolerance {
+    use flight_capture::capture_parity_tolerance;
+
+    #[test]
+    fn returns_the_default_parity_tolerance() {
+        assert_eq!(capture_parity_tolerance(), 15.0);
+    }
+}
+
+mod capture_regression_tolerance {
+    use flight_capture::capture_regression_tolerance;
+
+    #[test]
+    fn returns_the_default_regression_tolerance() {
+        assert_eq!(capture_regression_tolerance(), 5.0);
+    }
+}
+
 mod compare_capture_fingerprints {
     use super::*;
 
