@@ -239,6 +239,23 @@ mod clear_media_session_position_state {
     }
 }
 
+mod create_default_media_session_position_state {
+    use super::*;
+    use flight_mediasession::contract::create_default_media_session_position_state;
+
+    #[test]
+    fn starts_at_zero_with_normal_playback_rate() {
+        assert_eq!(
+            create_default_media_session_position_state(),
+            MediaSessionPositionState {
+                duration: 0.0,
+                playback_rate: 1.0,
+                position: 0.0,
+            }
+        );
+    }
+}
+
 mod create_media_session_action_signal {
     use super::*;
 

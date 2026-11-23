@@ -232,6 +232,13 @@ mod sugar_tests {
     }
 }
 
+/// Creates a position payload at the start of playback with normal speed.
+/// Set the media duration before submitting it.
+// flight-lint: allow(conform-extra) supplies an owned native carrier for the borrowed position state
+pub fn create_default_media_session_position_state() -> MediaSessionPositionState {
+    return create_media_session_position_state(0.0, 1.0, 0.0);
+}
+
 /// Allocates an unattached action signal for `Play` with a fresh `on_action`; assign the action
 /// after create (D23 B).
 // flight-lint: allow(conform-params) D23 (B) zero-field create (Principal 21f7557f, foreman-a8ca6cf2): assign the action after create
