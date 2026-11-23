@@ -18,8 +18,9 @@ enum FfiWinitCarrier {
 }
 
 struct FfiWinitHostEntry {
-    host: std::cell::RefCell<flight_host_winit::WinitHost>,
-    lent: [(usize, usize, FfiWinitCarrier); 7],
+    // The resolver test supplies carriers without requiring a native display.
+    host: Option<std::cell::RefCell<flight_host_winit::WinitHost>>,
+    lent: Box<[(usize, usize, FfiWinitCarrier)]>,
     target: std::cell::OnceCell<(usize, FfiWinitCarrier)>,
 }
 
@@ -214,11 +215,11 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
     ];
     let mut carriers = carriers.into_iter();
     let entry = std::rc::Rc::new(FfiWinitHostEntry {
-        host: std::cell::RefCell::new(host),
-        lent: tags.map(|tag| {
+        host: Some(std::cell::RefCell::new(host)),
+        lent: Box::new(tags.map(|tag| {
             let (carrier_token, carrier) = carriers.next().expect("one carrier per tag");
             return (tag, carrier_token, carrier);
-        }),
+        })),
         target: std::cell::OnceCell::new(),
     });
     return FFI_WINIT_HOSTS
@@ -292,7 +293,7 @@ pub unsafe extern "C" fn flight_create_winit_host_render_target(
             return Some(*token);
         }
         let token = ffi_mint_registry_token(FFI_WINIT_RENDER_TARGET_TOKEN_TAG)?;
-        let host = entry.host.try_borrow().ok()?;
+        let host = entry.host.as_ref()?.try_borrow().ok()?;
         let screen = flight_sdk::create_wgpu_screen_render_target(
             flight_host_winit::get_winit_host_wgpu_capability(&host),
             flight_host_winit::get_winit_host_wgpu_device(&host),
@@ -341,7 +342,7 @@ pub unsafe extern "C" fn flight_destroy_winit_host(host: *mut FfiWinitHostHandle
             );
         }
         drop(lent);
-        return flight_host_winit::destroy_winit_host(host.into_inner()).ok();
+        return flight_host_winit::destroy_winit_host(host?.into_inner()).ok();
     })
     .is_some();
 }
@@ -416,7 +417,7 @@ pub unsafe extern "C" fn flight_pump_winit_host(
     use flight_host_winit::{WinitPumpStatus, pump_winit_host};
     let status = ffi_winit_operation(|| {
         let entry = ffi_find_winit_host(host.addr())?;
-        let mut host = entry.host.try_borrow_mut().ok()?;
+        let mut host = entry.host.as_ref()?.try_borrow_mut().ok()?;
         return pump_winit_host(&mut host).ok();
     });
     return match status {

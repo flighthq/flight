@@ -39,5 +39,7 @@ mod signal_connection_runtime_test;
 mod task_k_runtime_test;
 #[cfg(test)]
 mod task_m_runtime_test;
+#[cfg(all(test, feature = "host-headless", feature = "host-winit"))]
+mod winit_lent_carriers_test;
 
 include!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
