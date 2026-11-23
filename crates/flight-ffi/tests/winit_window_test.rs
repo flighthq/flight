@@ -1,7 +1,9 @@
 //! The winit C consumer needs its own X11 server and an installed software adapter.
 
 #[cfg(target_os = "linux")]
-use super::{Library, find_software_vulkan_icd, run, z_compile_and_link};
+use super::{Library, find_software_vulkan_icd, z_compile_and_link};
+#[cfg(target_os = "linux")]
+use std::os::unix::fs::DirBuilderExt;
 #[cfg(target_os = "linux")]
 use std::process::Command;
 
@@ -53,16 +55,52 @@ fn wgpu_window_presents_and_delivers_input_through_c() {
     ) else {
         return;
     };
-    let mut command = Command::new("timeout");
-    command
-        .args(["60s", "xvfb-run", "-a", "-s", "-screen 0 1280x900x24"])
-        .arg(&consumer.executable)
+    let executable = consumer.executable.canonicalize().unwrap();
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let display_dir = executable
+        .parent()
+        .unwrap()
+        .join(format!("x11-{}-{timestamp}", std::process::id()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&display_dir)
+        .unwrap();
+    let output = Command::new("timeout")
+        .args([
+            "-k",
+            "5s",
+            "60s",
+            "xvfb-run",
+            "-a",
+            "-n",
+            "243",
+            "-e",
+            "/dev/stderr",
+            "-s",
+            "-screen 0 1280x900x24 -nolisten tcp -fbdir .",
+        ])
+        .arg(&executable)
+        .current_dir(&display_dir)
         .env("FLIGHT_FFI_PRIVATE_X11", "1")
+        .env("TMPDIR", &display_dir)
         .env("VK_DRIVER_FILES", &icd)
         .env("VK_ICD_FILENAMES", &icd)
+        .env("XDG_RUNTIME_DIR", &display_dir)
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("WAYLAND_SOCKET");
-    let output = run(&mut command, "present a wgpu window from strict C");
+        .env_remove("WAYLAND_SOCKET")
+        .output();
+    std::fs::remove_dir_all(&display_dir).unwrap();
+    let output = output.expect("start private X11 and strict C consumer");
+    assert!(
+        output.status.success(),
+        "wgpu C window failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).lines().last(),
         Some("flight-ffi wgpu window: ok")
