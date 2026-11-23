@@ -1,0 +1,157 @@
+/* Run on a private X11 display. Exercises the same screen target used for real presentation. */
+#define _POSIX_C_SOURCE 200809L
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <threads.h>
+#include <time.h>
+
+#include "flight_ffi.h"
+
+#define TITLE "Flight wgpu C window"
+
+#define CHECK(condition)                                                                          \
+  do {                                                                                            \
+    if (!(condition)) {                                                                           \
+      fprintf(stderr, "check failed at line %d: %s\n", __LINE__, #condition);                    \
+      return 1;                                                                                   \
+    }                                                                                             \
+  } while (0)
+
+struct input_observation {
+  FlightWinitHost *host;
+  bool moved;
+  bool reentry_refused;
+};
+
+static void pointer_moved(void *opaque, void *event) {
+  struct input_observation *input = opaque;
+  if (flight_get_input_pointer_data_x(event) == 24.0 &&
+      flight_get_input_pointer_data_y(event) == 20.0) {
+    input->moved = true;
+    input->reentry_refused = flight_pump_winit_host(input->host, NULL) == 2u &&
+                             !flight_destroy_winit_host(input->host);
+  }
+}
+
+static void render_tick(void *opaque) {
+  unsigned *ticks = opaque;
+  ++*ticks;
+}
+
+static int verify_foreign_thread(void *opaque) {
+  FlightWinitHost *host = opaque;
+  return flight_get_winit_host_wgpu_device(host) == NULL &&
+                 flight_pump_winit_host(host, NULL) == 2u && !flight_destroy_winit_host(host)
+             ? 0
+             : 1;
+}
+
+static bool presents_red_pixel(void) {
+  FILE *pixels = popen(
+      "window=$(xdotool search --onlyvisible --name '^" TITLE "$' | head -1) && "
+      "[ -n \"$window\" ] && "
+      "xwd -silent -id \"$window\" | convert xwd:- -crop 1x1+8+8 -depth 8 rgb:-",
+      "r");
+  if (pixels == NULL) {
+    return false;
+  }
+  unsigned char rgb[3];
+  size_t size = fread(rgb, 1, sizeof rgb, pixels);
+  int status = pclose(pixels);
+  return status == 0 && size == sizeof rgb && rgb[0] == 255u && rgb[1] == 0u && rgb[2] == 0u;
+}
+
+int main(void) {
+  const struct timespec delay = {0, 20000000};
+  CHECK(getenv("FLIGHT_FFI_PRIVATE_X11") != NULL);
+  CHECK(flight_create_winit_host(TITLE, 0u, 48u, true) == NULL);
+  FlightWinitHost *host = flight_create_winit_host(TITLE, 64u, 48u, true);
+  CHECK(host != NULL);
+  void *device = flight_get_winit_host_wgpu_device(host);
+  void *wgpu = flight_get_winit_host_wgpu_capability(host);
+  void *surface = flight_create_winit_host_surface(host);
+  void *target = flight_create_winit_host_render_target(host);
+  void *app_cap = flight_get_winit_host_app_loop_capability(host);
+  void *lifecycle = flight_get_winit_host_lifecycle_capability(host);
+  void *ingress = flight_get_winit_host_input_ingress_capability(host);
+  void *source = flight_get_winit_host_input_source(host);
+  CHECK(device && wgpu && surface && target && app_cap && lifecycle && ingress && source);
+  CHECK(target == flight_create_winit_host_render_target(host));
+
+  thrd_t thread;
+  int denied = 1;
+  CHECK(thrd_create(&thread, verify_foreign_thread, host) == thrd_success);
+  CHECK(thrd_join(thread, &denied) == thrd_success && denied == 0);
+
+  void *app = flight_create_app_loop();
+  void *input_manager = flight_create_input_manager();
+  CHECK(app && input_manager);
+  unsigned ticks = 0;
+  struct input_observation input = {host, false, false};
+  void *tick_connection =
+      flight_connect_app_loop_on_render(app, render_tick, &ticks, NULL, 0, false, NULL);
+  void *pointer_connection = flight_connect_input_manager_on_pointer_move(
+      input_manager, pointer_moved, &input, NULL, 0, false, NULL);
+  CHECK(tick_connection && pointer_connection);
+  flight_attach_pointer_input(ingress, input_manager, source, NULL);
+  flight_start_app_loop(app_cap, lifecycle, app, NULL);
+
+  void *state = flight_create_wgpu_render_state(device, NULL);
+  void *proxies = flight_create_wgpu_scene_2d_render_proxies();
+  FlightNode *root = flight_create_scene2d_from_svg_document(
+      "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='48'>"
+      "<rect x='2' y='2' width='28' height='24' fill='#ff0000'/></svg>",
+      NULL, NULL);
+  CHECK(state && proxies && root);
+  flight_register_wgpu_standard_material(state);
+  flight_register_standard_wgpu_texture_resolvers(state);
+  flight_register_wgpu_scene2d_render_preset(state);
+
+  bool presented = false;
+  for (unsigned attempt = 0; attempt < 20; ++attempt) {
+    CHECK(flight_pump_winit_host(host, NULL) == 0u);
+    CHECK(flight_prepare_wgpu_scene_2d_render(state, proxies, root));
+    FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(state, target, NULL);
+    CHECK(pass);
+    CHECK(flight_render_wgpu_scene2d(pass, proxies, root, NULL));
+    CHECK(flight_end_wgpu_render_pass(pass));
+    flight_free_wgpu_render_pass_handle(pass);
+    flight_submit_wgpu_frame(state);
+    thrd_sleep(&delay, NULL);
+    if (presents_red_pixel()) {
+      presented = true;
+      break;
+    }
+  }
+  CHECK(presented && ticks > 0u);
+
+  CHECK(system("xdotool search --onlyvisible --name '^" TITLE
+               "$' mousemove --window %1 24 20") == 0);
+  for (unsigned attempt = 0; attempt < 20 && !input.moved; ++attempt) {
+    CHECK(flight_pump_winit_host(host, NULL) == 0u);
+    thrd_sleep(&delay, NULL);
+  }
+  CHECK(input.moved && input.reentry_refused);
+
+  flight_stop_app_loop(app);
+  flight_detach_pointer_input(input_manager, source);
+  flight_free_signal_connection(pointer_connection);
+  flight_free_signal_connection(tick_connection);
+  flight_free_input_manager_ref(input_manager);
+  flight_free_app_loop_ref(app);
+  CHECK(flight_destroy_winit_host(host));
+  CHECK(!flight_destroy_winit_host(host));
+  CHECK(flight_pump_winit_host(host, NULL) == 2u);
+  CHECK(flight_get_winit_host_wgpu_device(host) == NULL);
+  CHECK(flight_create_wgpu_render_state(device, NULL) == NULL);
+  CHECK(flight_begin_wgpu_render_pass(state, target, NULL) == NULL);
+  flight_destroy_wgpu_render_state(state, proxies);
+  flight_free_wgpu_scene_2d_render_proxies(proxies);
+  flight_free_wgpu_render_state(state);
+  flight_free_node(root);
+  puts("flight-ffi wgpu window: ok");
+  return 0;
+}

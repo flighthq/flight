@@ -15,8 +15,9 @@ use flight_host_winit::{
 use flight_input::{attach_pointer_input, create_input_manager, detach_pointer_input};
 use flight_render::RenderProxies2D;
 use flight_render_wgpu::{
-    WgpuRenderState, WgpuRenderTarget, create_bitmap_from_wgpu_screen_render_target,
-    create_wgpu_acquisition, create_wgpu_render_state, create_wgpu_screen_render_target,
+    WgpuCanvasContext, WgpuCanvasFrameError, WgpuRenderState, WgpuRenderTarget,
+    create_bitmap_from_wgpu_screen_render_target, create_wgpu_acquisition,
+    create_wgpu_render_state, create_wgpu_screen_render_target,
     enable_wgpu_screen_render_target_capture, register_wgpu_bitmap_texture_resolver,
 };
 use flight_scene2d_wgpu::register_wgpu_scene2d_render_preset;
@@ -117,6 +118,20 @@ fn main() {
         &acquisition.device.handle,
         &get_winit_host_wgpu_device(&host).handle
     ));
+    let context = acquisition
+        .context
+        .handle
+        .downcast_ref::<Arc<dyn WgpuCanvasContext>>()
+        .expect("winit canvas context")
+        .clone();
+    std::thread::spawn(move || {
+        assert!(matches!(
+            context.get_current_texture(),
+            Err(WgpuCanvasFrameError::Timeout)
+        ));
+    })
+    .join()
+    .expect("foreign thread must skip the native frame");
     let mut state = create_wgpu_render_state(get_winit_host_wgpu_device(&host), None);
     register_wgpu_scene2d_render_preset(&mut state);
     register_wgpu_bitmap_texture_resolver(&mut state);

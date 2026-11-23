@@ -138,6 +138,7 @@ struct NativeGpu {
 // loop can still flush the native destruction. Every capability reaches them through `window()` and
 // `surface()` and fails closed once they are empty.
 struct ProviderState {
+    created_thread: ThreadId,
     provider: ProviderRef,
     window: RwLock<Option<Arc<Window>>>,
     window_id: WindowId,
@@ -171,7 +172,6 @@ struct WinitApplication {
 
 /// Owns one event loop, window and the capability records backed by that window.
 pub struct WinitHost {
-    created_thread: ThreadId,
     event_loop: Option<EventLoop<()>>,
     application: WinitApplication,
     window_capabilities: HostWindowCapabilities,
@@ -759,9 +759,11 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
     let native_gpu = create_native_gpu(window.clone())?;
     let size = window.inner_size();
     let window_id = window.id();
+    let created_thread = std::thread::current().id();
     let state = Arc::new_cyclic(|weak: &Weak<ProviderState>| {
         let (gpu, surface) = create_gpu_resources(provider.clone(), native_gpu, weak.clone());
         return ProviderState {
+            created_thread,
             provider: provider.clone(),
             window: RwLock::new(Some(window)),
             window_id,
@@ -809,7 +811,6 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
     }));
 
     return Ok(WinitHost {
-        created_thread: std::thread::current().id(),
         event_loop: Some(event_loop),
         application: WinitApplication {
             state,
@@ -1127,7 +1128,7 @@ pub fn pump_winit_host(host: &mut WinitHost) -> Result<WinitPumpStatus, WinitHos
 }
 
 fn require_creator_thread(host: &WinitHost) -> Result<(), WinitHostFailure> {
-    if host.created_thread != std::thread::current().id() {
+    if host.application.state.created_thread != std::thread::current().id() {
         return Err(failure(
             WinitHostFailureKind::Thread,
             "create, pump, run and destroy must execute on the creating thread",
@@ -1221,7 +1222,10 @@ impl InputAttachments {
 
 impl WgpuCanvasContext for WinitCanvasContext {
     fn configure(&self, configuration: &WgpuCanvasConfiguration) {
-        if let Some(surface) = self.state.upgrade().and_then(|state| state.surface()) {
+        if let Some(surface) = self
+            .creator_thread_state()
+            .and_then(|state| state.surface())
+        {
             configure_wgpu_native_surface(&surface, configuration);
         }
     }
@@ -1229,7 +1233,7 @@ impl WgpuCanvasContext for WinitCanvasContext {
     // A zero live extent (minimized, or a zero backing size) and a released surface both skip the
     // frame: it draws into unpresented scratch storage.
     fn get_current_texture(&self) -> Result<WgpuCanvasFrame, WgpuCanvasFrameError> {
-        let Some(state) = self.state.upgrade() else {
+        let Some(state) = self.creator_thread_state() else {
             return Err(WgpuCanvasFrameError::Timeout);
         };
         if state.physical_width.load(Ordering::Acquire) == 0
@@ -1244,7 +1248,7 @@ impl WgpuCanvasContext for WinitCanvasContext {
     }
 
     fn present(&self, device: &WgpuNativeDevice, frame: WgpuCanvasFrame) {
-        let Some(window) = self.state.upgrade().and_then(|state| state.window()) else {
+        let Some(window) = self.creator_thread_state().and_then(|state| state.window()) else {
             return;
         };
         window.pre_present_notify();
@@ -1252,6 +1256,15 @@ impl WgpuCanvasContext for WinitCanvasContext {
     }
 
     fn unconfigure(&self) {}
+}
+
+impl WinitCanvasContext {
+    fn creator_thread_state(&self) -> Option<Arc<ProviderState>> {
+        return self
+            .state
+            .upgrade()
+            .filter(|state| state.created_thread == std::thread::current().id());
+    }
 }
 
 impl ProviderState {

@@ -1,0 +1,421 @@
+// This file is included in the feature's generated host section.
+// A winit event loop is !Send. Only its creator thread can look up its host
+// and carriers. The shared registry sequence keeps tokens unique across threads.
+pub struct FfiWinitHostHandle {
+    _private: [u8; 0],
+}
+
+#[derive(Clone)]
+enum FfiWinitCarrier {
+    AppLoop(flight_sdk::HostAppLoopCapability),
+    Device(flight_sdk::WgpuDevice),
+    Input(flight_sdk::HostInputIngressCapability),
+    InputSource(flight_sdk::InputIngressSource),
+    Lifecycle(flight_sdk::HostLifecycleCapability),
+    RenderTarget(flight_sdk::WgpuRenderTarget),
+    Surface(flight_sdk::SurfaceRef),
+    Wgpu(flight_sdk::HostWgpuCapability),
+}
+
+struct FfiWinitHostEntry {
+    host: std::cell::RefCell<flight_host_winit::WinitHost>,
+    lent: [(usize, usize, FfiWinitCarrier); 7],
+    target: std::cell::OnceCell<(usize, FfiWinitCarrier)>,
+}
+
+std::thread_local! {
+    static FFI_WINIT_HOSTS: std::cell::RefCell<std::collections::BTreeMap<usize, std::rc::Rc<FfiWinitHostEntry>>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+fn ffi_find_winit_host(token: usize) -> Option<std::rc::Rc<FfiWinitHostEntry>> {
+    if !ffi_is_registry_token(token, FFI_WINIT_HOST_TOKEN_TAG) {
+        return None;
+    }
+    return FFI_WINIT_HOSTS
+        .try_with(|hosts| hosts.try_borrow().ok()?.get(&token).cloned())
+        .ok()
+        .flatten();
+}
+
+fn ffi_get_winit_carrier(host: *mut FfiWinitHostHandle, tag: usize) -> Option<usize> {
+    return ffi_find_winit_host(host.addr())?
+        .lent
+        .iter()
+        .find_map(|(kind, token, _)| (*kind == tag).then_some(*token));
+}
+
+fn ffi_resolve_winit_carrier(token: usize, tag: usize) -> Option<FfiWinitCarrier> {
+    if !ffi_is_registry_token(token, tag) {
+        return None;
+    }
+    return FFI_WINIT_HOSTS
+        .try_with(|hosts| {
+            hosts.try_borrow().ok()?.values().find_map(|entry| {
+                entry
+                    .lent
+                    .iter()
+                    .find_map(|(_, handle, value)| (*handle == token).then(|| value.clone()))
+                    .or_else(|| {
+                        let (handle, value) = entry.target.get()?;
+                        return (*handle == token).then(|| value.clone());
+                    })
+            })
+        })
+        .ok()
+        .flatten();
+}
+
+fn ffi_resolve_winit_lent_app_loop(
+    handle: *const flight_sdk::HostAppLoopCapability,
+) -> Option<flight_sdk::HostAppLoopCapability> {
+    let FfiWinitCarrier::AppLoop(value) =
+        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_APP_LOOP_TOKEN_TAG)?
+    else {
+        return None;
+    };
+    return Some(value);
+}
+
+fn ffi_resolve_winit_lent_capability(
+    handle: *const flight_sdk::HostWgpuCapability,
+) -> Option<flight_sdk::HostWgpuCapability> {
+    let FfiWinitCarrier::Wgpu(value) =
+        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_WGPU_TOKEN_TAG)?
+    else {
+        return None;
+    };
+    return Some(value);
+}
+
+fn ffi_resolve_winit_lent_device(
+    handle: *const flight_sdk::WgpuDevice,
+) -> Option<flight_sdk::WgpuDevice> {
+    let FfiWinitCarrier::Device(value) =
+        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_DEVICE_TOKEN_TAG)?
+    else {
+        return None;
+    };
+    return Some(value);
+}
+
+fn ffi_resolve_winit_lent_input(
+    handle: *const flight_sdk::HostInputIngressCapability,
+) -> Option<flight_sdk::HostInputIngressCapability> {
+    let FfiWinitCarrier::Input(value) =
+        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_INPUT_TOKEN_TAG)?
+    else {
+        return None;
+    };
+    return Some(value);
+}
+
+fn ffi_resolve_winit_lent_input_source(
+    handle: *const flight_sdk::InputIngressSource,
+) -> Option<flight_sdk::InputIngressSource> {
+    let FfiWinitCarrier::InputSource(value) =
+        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_INPUT_SOURCE_TOKEN_TAG)?
+    else {
+        return None;
+    };
+    return Some(value);
+}
+
+fn ffi_resolve_winit_lent_lifecycle(
+    handle: *const flight_sdk::HostLifecycleCapability,
+) -> Option<flight_sdk::HostLifecycleCapability> {
+    let FfiWinitCarrier::Lifecycle(value) =
+        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_LIFECYCLE_TOKEN_TAG)?
+    else {
+        return None;
+    };
+    return Some(value);
+}
+
+fn ffi_resolve_winit_lent_render_target(
+    handle: *const flight_sdk::WgpuRenderTarget,
+) -> Option<flight_sdk::WgpuRenderTarget> {
+    let FfiWinitCarrier::RenderTarget(value) =
+        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_RENDER_TARGET_TOKEN_TAG)?
+    else {
+        return None;
+    };
+    return Some(value);
+}
+
+fn ffi_resolve_winit_lent_surface(
+    handle: *const flight_sdk::SurfaceRef,
+) -> Option<flight_sdk::SurfaceRef> {
+    let FfiWinitCarrier::Surface(value) =
+        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_SURFACE_TOKEN_TAG)?
+    else {
+        return None;
+    };
+    return Some(value);
+}
+
+fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> Option<usize> {
+    use flight_host_winit as winit;
+
+    let token = ffi_mint_registry_token(FFI_WINIT_HOST_TOKEN_TAG)?;
+    let tags = [
+        FFI_WINIT_APP_LOOP_TOKEN_TAG,
+        FFI_WINIT_DEVICE_TOKEN_TAG,
+        FFI_WINIT_INPUT_TOKEN_TAG,
+        FFI_WINIT_INPUT_SOURCE_TOKEN_TAG,
+        FFI_WINIT_LIFECYCLE_TOKEN_TAG,
+        FFI_WINIT_SURFACE_TOKEN_TAG,
+        FFI_WINIT_WGPU_TOKEN_TAG,
+    ];
+    let [
+        Some(app),
+        Some(device),
+        Some(input),
+        Some(source),
+        Some(lifecycle),
+        Some(surface),
+        Some(wgpu),
+    ] = tags.map(ffi_mint_registry_token)
+    else {
+        return None;
+    };
+    let options =
+        winit::create_winit_host_options(title, f64::from(width), f64::from(height), visible);
+    let host = winit::create_winit_host(&options).ok()?;
+    let carriers = [
+        (
+            app,
+            FfiWinitCarrier::AppLoop(winit::get_winit_host_app_loop_capability(&host).clone()),
+        ),
+        (
+            device,
+            FfiWinitCarrier::Device(winit::get_winit_host_wgpu_device(&host).clone()),
+        ),
+        (
+            input,
+            FfiWinitCarrier::Input(winit::get_winit_host_input_ingress_capability(&host).clone()),
+        ),
+        (
+            source,
+            FfiWinitCarrier::InputSource(winit::get_winit_host_input_source(&host).clone()),
+        ),
+        (
+            lifecycle,
+            FfiWinitCarrier::Lifecycle(winit::get_winit_host_lifecycle_capability(&host).clone()),
+        ),
+        (
+            surface,
+            FfiWinitCarrier::Surface(winit::create_winit_host_surface(&host)),
+        ),
+        (
+            wgpu,
+            FfiWinitCarrier::Wgpu(winit::get_winit_host_wgpu_capability(&host).clone()),
+        ),
+    ];
+    let mut carriers = carriers.into_iter();
+    let entry = std::rc::Rc::new(FfiWinitHostEntry {
+        host: std::cell::RefCell::new(host),
+        lent: tags.map(|tag| {
+            let (carrier_token, carrier) = carriers.next().expect("one carrier per tag");
+            return (tag, carrier_token, carrier);
+        }),
+        target: std::cell::OnceCell::new(),
+    });
+    return FFI_WINIT_HOSTS
+        .try_with(|hosts| {
+            hosts.try_borrow_mut().ok()?.insert(token, entry);
+            return Some(token);
+        })
+        .ok()
+        .flatten();
+}
+
+fn ffi_take_winit_host(token: usize) -> Option<FfiWinitHostEntry> {
+    if !ffi_is_registry_token(token, FFI_WINIT_HOST_TOKEN_TAG) {
+        return None;
+    }
+    return FFI_WINIT_HOSTS
+        .try_with(|hosts| {
+            let mut hosts = hosts.try_borrow_mut().ok()?;
+            // A pump or run owns a local reference throughout native dispatch.
+            // A callback on that stack can lend carriers but cannot tear down
+            // the active event loop.
+            if std::rc::Rc::strong_count(hosts.get(&token)?) != 1 {
+                return None;
+            }
+            return std::rc::Rc::try_unwrap(hosts.remove(&token)?).ok();
+        })
+        .ok()
+        .flatten();
+}
+
+fn ffi_winit_operation<T>(call: impl FnOnce() -> Option<T>) -> Option<T> {
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(call))
+        .ok()
+        .flatten();
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Creates a native wgpu window on the OS main thread. title is borrowed UTF-8 and NULL selects Flight. Dimensions are nonzero logical pixels. Returns NULL on invalid options or unavailable window or adapter. This is an opaque creator-thread token. Winit supports one event loop per process."]
+#[doc = "flight-ffi ownership|owned-return|flight_destroy_winit_host|FfiWinitHostHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_winit_host(
+    title: *const std::ffi::c_char,
+    width: u32,
+    height: u32,
+    visible: bool,
+) -> *mut FfiWinitHostHandle {
+    if width == 0 || height == 0 {
+        return std::ptr::null_mut();
+    }
+    return ffi_winit_operation(|| {
+        let title = if title.is_null() {
+            "Flight"
+        } else {
+            unsafe { std::ffi::CStr::from_ptr(title) }.to_str().ok()?
+        };
+        return ffi_open_winit_host(title, width, height, visible);
+    })
+    .map_or(std::ptr::null_mut(), std::ptr::without_provenance_mut);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends one canonical screen render target for the host window. Use it with begin, end and submit to present. Returns NULL if the host is stale or belongs to another thread. Every call on the live host returns the same target token."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_winit_host_render_target(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::WgpuRenderTarget {
+    return ffi_winit_operation(|| {
+        let entry = ffi_find_winit_host(host.addr())?;
+        if let Some((token, _)) = entry.target.get() {
+            return Some(*token);
+        }
+        let token = ffi_mint_registry_token(FFI_WINIT_RENDER_TARGET_TOKEN_TAG)?;
+        let host = entry.host.try_borrow().ok()?;
+        let screen = flight_sdk::create_wgpu_screen_render_target(
+            flight_host_winit::get_winit_host_wgpu_capability(&host),
+            flight_host_winit::get_winit_host_wgpu_device(&host),
+            &flight_host_winit::create_winit_host_surface(&host),
+            None,
+        );
+        let target = flight_sdk::WgpuRenderTarget::Screen(std::sync::Arc::new(
+            std::sync::RwLock::new(screen),
+        ));
+        entry
+            .target
+            .set((token, FfiWinitCarrier::RenderTarget(target)))
+            .ok()?;
+        return Some(token);
+    })
+    .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the canonical window surface. Returns NULL on invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_winit_host_surface(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::SurfaceRef {
+    return ffi_get_winit_carrier(host, FFI_WINIT_SURFACE_TOKEN_TAG)
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Releases the native window and invalidates every lent token before teardown. The device survives while dependent render states or frames hold it. Returns false for an invalid, stale or wrong-thread host, or during a pump callback. After a callback returns the creator can retry. A panic during teardown returns false and the released token stays stale."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_destroy_winit_host(host: *mut FfiWinitHostHandle) -> bool {
+    return ffi_winit_operation(|| {
+        let FfiWinitHostEntry { host, lent, target } = ffi_take_winit_host(host.addr())?;
+        drop(target);
+        drop(lent);
+        return flight_host_winit::destroy_winit_host(host.into_inner()).ok();
+    })
+    .is_some();
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_app_loop_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostAppLoopCapability {
+    return ffi_get_winit_carrier(host, FFI_WINIT_APP_LOOP_TOKEN_TAG)
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_input_ingress_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostInputIngressCapability {
+    return ffi_get_winit_carrier(host, FFI_WINIT_INPUT_TOKEN_TAG)
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_input_source(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::InputIngressSource {
+    return ffi_get_winit_carrier(host, FFI_WINIT_INPUT_SOURCE_TOKEN_TAG)
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_lifecycle_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostLifecycleCapability {
+    return ffi_get_winit_carrier(host, FFI_WINIT_LIFECYCLE_TOKEN_TAG)
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_wgpu_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostWgpuCapability {
+    return ffi_get_winit_carrier(host, FFI_WINIT_WGPU_TOKEN_TAG)
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_wgpu_device(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::WgpuDevice {
+    return ffi_get_winit_carrier(host, FFI_WINIT_DEVICE_TOKEN_TAG)
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Pumps one native event turn without blocking. Returns 0 to continue, 1 on exit, or 2 for an unavailable, stale, wrong-thread or reentrant call. On exit, writes the exit code to the optional writable out_exit_code. Dispatches input and app-frame callbacks on the creator thread."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_pump_winit_host(
+    host: *mut FfiWinitHostHandle,
+    out_exit_code: *mut i32,
+) -> u32 {
+    use flight_host_winit::{WinitPumpStatus, pump_winit_host};
+    let status = ffi_winit_operation(|| {
+        let entry = ffi_find_winit_host(host.addr())?;
+        let mut host = entry.host.try_borrow_mut().ok()?;
+        return pump_winit_host(&mut host).ok();
+    });
+    return match status {
+        Some(WinitPumpStatus::Continue) => 0,
+        Some(WinitPumpStatus::Exit(code)) => {
+            if !out_exit_code.is_null() {
+                unsafe { out_exit_code.write(code) };
+            }
+            1
+        }
+        Some(WinitPumpStatus::Unavailable) | None => 2,
+    };
+}

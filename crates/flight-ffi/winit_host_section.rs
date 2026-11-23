@@ -1,0 +1,223 @@
+use std::collections::BTreeSet;
+
+use crate::host_seam::{HostFeature, HostSection};
+
+pub(crate) const FEATURE: HostFeature = HostFeature {
+    feature: "host-winit",
+    feature_env: "CARGO_FEATURE_HOST_WINIT",
+    crate_dir: "flight-host-winit",
+    guard: "FLIGHT_HOST_WINIT",
+    handle: "FfiWinitHostHandle",
+    c_handle: "FlightWinitHost",
+    lowerings: &[
+        ("create_winit_host", "flight_create_winit_host"),
+        (
+            "create_winit_host_surface",
+            "flight_create_winit_host_surface",
+        ),
+        ("destroy_winit_host", "flight_destroy_winit_host"),
+        (
+            "get_winit_host_app_loop_capability",
+            "flight_get_winit_host_app_loop_capability",
+        ),
+        (
+            "get_winit_host_input_ingress_capability",
+            "flight_get_winit_host_input_ingress_capability",
+        ),
+        (
+            "get_winit_host_input_source",
+            "flight_get_winit_host_input_source",
+        ),
+        (
+            "get_winit_host_lifecycle_capability",
+            "flight_get_winit_host_lifecycle_capability",
+        ),
+        (
+            "get_winit_host_wgpu_capability",
+            "flight_get_winit_host_wgpu_capability",
+        ),
+        (
+            "get_winit_host_wgpu_device",
+            "flight_get_winit_host_wgpu_device",
+        ),
+        ("pump_winit_host", "flight_pump_winit_host"),
+    ],
+};
+
+pub(crate) const LENT_CARRIERS: &[(&str, &str)] = &[
+    (
+        "*const flight_sdk::HostAppLoopCapability",
+        "ffi_resolve_winit_lent_app_loop",
+    ),
+    (
+        "*const flight_sdk::HostInputIngressCapability",
+        "ffi_resolve_winit_lent_input",
+    ),
+    (
+        "*const flight_sdk::HostLifecycleCapability",
+        "ffi_resolve_winit_lent_lifecycle",
+    ),
+    (
+        "*const flight_sdk::HostWgpuCapability",
+        "ffi_resolve_winit_lent_capability",
+    ),
+    (
+        "*const flight_sdk::InputIngressSource",
+        "ffi_resolve_winit_lent_input_source",
+    ),
+    (
+        "*const flight_sdk::SurfaceRef",
+        "ffi_resolve_winit_lent_surface",
+    ),
+    (
+        "*const flight_sdk::WgpuDevice",
+        "ffi_resolve_winit_lent_device",
+    ),
+    (
+        "*const flight_sdk::WgpuRenderTarget",
+        "ffi_resolve_winit_lent_render_target",
+    ),
+];
+
+pub(crate) const TOKEN_NAMES: &[&str] = &[
+    "FFI_WINIT_APP_LOOP_TOKEN_TAG",
+    "FFI_WINIT_DEVICE_TOKEN_TAG",
+    "FFI_WINIT_HOST_TOKEN_TAG",
+    "FFI_WINIT_INPUT_SOURCE_TOKEN_TAG",
+    "FFI_WINIT_INPUT_TOKEN_TAG",
+    "FFI_WINIT_LIFECYCLE_TOKEN_TAG",
+    "FFI_WINIT_RENDER_TARGET_TOKEN_TAG",
+    "FFI_WINIT_SURFACE_TOKEN_TAG",
+    "FFI_WINIT_WGPU_TOKEN_TAG",
+];
+
+const TRANSLATION: &[&str] = &[
+    "build_winit_ime_text_data",
+    "build_winit_keyboard_data",
+    "build_winit_pointer_data",
+    "build_winit_text_data",
+    "build_winit_touch_data",
+    "build_winit_wheel_data",
+    "dispatch_winit_text",
+    "get_winit_key_event_modifiers",
+    "is_winit_committed_key_text",
+    "is_winit_press",
+    "translate_winit_key",
+    "translate_winit_key_code",
+    "translate_winit_key_location",
+    "translate_winit_mouse_button",
+    "translate_winit_named_key",
+    "translate_winit_physical_key",
+    "translate_winit_scroll_delta",
+    "update_winit_pointer_buttons",
+];
+
+const WINDOW_CONTROLS: &[&str] = &[
+    "get_winit_host_native_window",
+    "get_winit_host_screen_capabilities",
+    "get_winit_host_screen_query_capability",
+    "get_winit_host_surface_capabilities",
+    "get_winit_host_surface_display_capability",
+    "get_winit_host_surface_resize_capability",
+    "get_winit_host_window_appearance_capability",
+    "get_winit_host_window_capabilities",
+    "get_winit_host_window_focus_capability",
+    "get_winit_host_window_fullscreen_capability",
+    "get_winit_host_window_geometry_capability",
+    "get_winit_host_window_lifecycle_capability",
+    "get_winit_host_window_size_constraints_capability",
+    "get_winit_host_window_state_capability",
+    "get_winit_host_window_visibility_capability",
+    "get_winit_host_window_z_order_capability",
+];
+
+fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
+    return TRANSLATION
+        .iter()
+        .map(|name| (*name, "native event translation stays under the host pump"))
+        .chain(WINDOW_CONTROLS.iter().map(|name| {
+            (
+                *name,
+                "window controls are outside the C pump/render surface",
+            )
+        }))
+        .chain([
+            (
+                "create_winit_host_options",
+                "plain fields are arguments to flight_create_winit_host",
+            ),
+            (
+                "explain_winit_host_failure",
+                "typed Rust errors are not passed through this section",
+            ),
+            (
+                "explain_winit_pump_status",
+                "the C pump returns a documented status and exit code",
+            ),
+            (
+                "run_winit_host",
+                "C retains control of the event loop through pump",
+            ),
+        ]);
+}
+
+pub(crate) fn check_exports(exports: &BTreeSet<String>) -> Result<(), String> {
+    let expected: BTreeSet<String> = FEATURE
+        .lowerings
+        .iter()
+        .map(|(name, _)| name.to_string())
+        .chain(export_policies().map(|(name, _)| name.to_string()))
+        .collect();
+    let added: Vec<_> = exports.difference(&expected).collect();
+    let removed: Vec<_> = expected.difference(exports).collect();
+    if added.is_empty() && removed.is_empty() {
+        return Ok(());
+    }
+    return Err(format!(
+        "host-winit scan changed: unaccounted {added:?}, missing {removed:?}"
+    ));
+}
+
+pub(crate) fn generate() -> HostSection {
+    let output = include_str!("winit_host_glue.rs").to_string();
+    let parsed = syn::parse_file(&output).expect("winit host glue parses");
+    let surface: Vec<String> = parsed
+        .items
+        .iter()
+        .filter_map(|item| {
+            let syn::Item::Fn(function) = item else {
+                return None;
+            };
+            return matches!(function.vis, syn::Visibility::Public(_))
+                .then(|| function.sig.ident.to_string());
+        })
+        .collect();
+    let expected: BTreeSet<_> = FEATURE
+        .lowerings
+        .iter()
+        .map(|(_, c)| *c)
+        .chain(["flight_create_winit_host_render_target"])
+        .collect();
+    assert_eq!(
+        surface.iter().map(String::as_str).collect::<BTreeSet<_>>(),
+        expected,
+        "winit host section must emit only the named functions",
+    );
+    let report = FEATURE
+        .lowerings
+        .iter()
+        .map(|(rust, c)| format!("host-winit {c} <- {rust}"))
+        .chain(
+            export_policies().map(|(name, reason)| format!("host-winit omitted {name}: {reason}")),
+        )
+        .chain([
+            "host-winit flight_create_winit_host_render_target composes the SDK screen target"
+                .to_string(),
+        ])
+        .collect();
+    return HostSection {
+        output,
+        surface,
+        report,
+    };
+}
