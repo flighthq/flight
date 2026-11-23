@@ -6,8 +6,8 @@ use std::sync::Arc;
 use flight_entity::{allocate_entity, entries, get_entity_id, get_record_value};
 use flight_registry::with_kind_map_entry;
 use flight_scene_document::{
-    FlightDocumentRefusalReason, FlightDocumentToken, FlightDocumentTokenResolverRegistry,
-    FlightDocumentValue,
+    FlightDocumentRefusalReason, FlightDocumentScene, FlightDocumentSceneDimension,
+    FlightDocumentToken, FlightDocumentTokenResolverRegistry, FlightDocumentValue,
 };
 use flight_tokens::contract::*;
 
@@ -57,6 +57,44 @@ fn explain(
         Some(&registry),
     )
     .expect("a refusal");
+}
+
+mod create_flight_document_scene {
+    use super::*;
+
+    #[test]
+    fn creates_a_root_in_the_requested_dimension() {
+        let scene_2d =
+            create_flight_document_scene(FlightDocumentSceneDimension::Scene2D, "Sprite");
+        let FlightDocumentScene::Scene2D(scene_2d) = scene_2d else {
+            panic!("expected a 2D scene");
+        };
+        assert_eq!(scene_2d.scene.kind, "Sprite");
+        assert!(scene_2d.tokens.is_empty());
+
+        let scene_3d = create_flight_document_scene(FlightDocumentSceneDimension::Scene3D, "Mesh");
+        let FlightDocumentScene::Scene3D(scene_3d) = scene_3d else {
+            panic!("expected a 3D scene");
+        };
+        assert_eq!(scene_3d.scene.kind, "Mesh");
+        assert!(scene_3d.tokens.is_empty());
+    }
+}
+
+mod create_flight_document_token_resolution {
+    use super::*;
+
+    #[test]
+    fn creates_an_empty_table_for_the_requested_mode() {
+        let resolution = create_flight_document_token_resolution("dark");
+        let scene = create_flight_document_scene(FlightDocumentSceneDimension::Scene2D, "Sprite");
+        assert_eq!(resolution.mode, "dark");
+        let mut values = Vec::new();
+        entries(&mut values, &resolution.values);
+        assert!(values.is_empty());
+        assert!(explain_flight_document_scene_token_substitution(&scene, &resolution).is_none());
+        assert!(substitute_flight_document_scene_tokens(&scene, &resolution).is_some());
+    }
 }
 
 mod create_flight_document_token_resolver_registry {
@@ -259,6 +297,49 @@ mod initialize_flight_document_token_resolver_registry {
             vec!["Boolean", "Color", "Number", "String"]
         );
         assert_eq!(get_entity_id(&registry), id);
+    }
+}
+
+mod parse_flight_document_scene {
+    use super::*;
+
+    const DOCUMENT: &str = concat!(
+        "flight: 1\ndefaultScene: 0\nscenes:\n",
+        "  - kind: Scene2D\n    scene:\n      kind: Sprite\n",
+        "  - kind: Scene3D\n    scene:\n      kind: Mesh\n      x: \"$offset\"\n",
+        "    tokens:\n      - kind: Number\n        key: offset\n        default: 4\n",
+    );
+
+    #[test]
+    fn loads_the_indexed_scene_with_its_authored_token_references() {
+        let mut scene =
+            create_flight_document_scene(FlightDocumentSceneDimension::Scene2D, "Sprite");
+        assert!(parse_flight_document_scene(&mut scene, DOCUMENT, 1));
+        let registry = create_flight_document_token_resolver_registry();
+        let resolution = resolve_flight_document_scene_tokens(&scene, "dark", Some(&registry))
+            .expect("the authored token resolves");
+        let substituted = substitute_flight_document_scene_tokens(&scene, &resolution)
+            .expect("the authored reference substitutes");
+        let FlightDocumentScene::Scene3D(substituted) = substituted else {
+            panic!("expected the indexed 3D scene");
+        };
+        assert_eq!(substituted.scene.kind, "Mesh");
+        assert!(matches!(
+            get_record_value(&substituted.scene.fields, "x"),
+            Some(FlightDocumentValue::Number(4.0))
+        ));
+    }
+
+    #[test]
+    fn preserves_the_previous_scene_when_text_or_index_is_invalid() {
+        let mut scene =
+            create_flight_document_scene(FlightDocumentSceneDimension::Scene2D, "Group");
+        assert!(!parse_flight_document_scene(&mut scene, "", 0));
+        assert!(!parse_flight_document_scene(&mut scene, DOCUMENT, 2));
+        let FlightDocumentScene::Scene2D(scene) = scene else {
+            panic!("expected the original 2D scene");
+        };
+        assert_eq!(scene.scene.kind, "Group");
     }
 }
 

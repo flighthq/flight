@@ -11,9 +11,11 @@ use flight_entity::{Kind, Record, allocate_entity, get_record_value, set_record_
 use flight_registry::{KindMap, with_kind_map_entry};
 use flight_scene_document::contract::create_flight_document_refusal_explanation;
 use flight_scene_document::{
-    FlightDocumentRefusalExplanation, FlightDocumentRefusalReason, FlightDocumentScene,
-    FlightDocumentToken, FlightDocumentTokenResolution, FlightDocumentTokenResolver,
-    FlightDocumentTokenResolverRegistry, FlightDocumentValue,
+    FlightDocumentNode, FlightDocumentRefusalExplanation, FlightDocumentRefusalReason,
+    FlightDocumentScene, FlightDocumentScene2D, FlightDocumentScene3D,
+    FlightDocumentSceneDimension, FlightDocumentToken, FlightDocumentTokenResolution,
+    FlightDocumentTokenResolver, FlightDocumentTokenResolverRegistry, FlightDocumentValue,
+    parse_flight_document_text,
 };
 
 use crate::flight_document_token_reference::{
@@ -41,6 +43,39 @@ struct SceneTokenResolutionState<'a> {
 struct SceneTokenReadResult {
     refusal: Option<FlightDocumentRefusalExplanation>,
     resolution: Option<FlightDocumentTokenResolution>,
+}
+
+/// Creates an authored scene with one root node and an empty token table.
+// flight-lint: allow(conform-extra) native callers can own a scene for token resolution and substitution
+pub fn create_flight_document_scene(
+    dimension: FlightDocumentSceneDimension,
+    root_kind: &str,
+) -> FlightDocumentScene {
+    let root = FlightDocumentNode {
+        kind: root_kind.to_string(),
+        ..FlightDocumentNode::default()
+    };
+    return match dimension {
+        FlightDocumentSceneDimension::Scene2D => {
+            let mut scene = FlightDocumentScene2D::default();
+            scene.scene = root;
+            FlightDocumentScene::Scene2D(scene)
+        }
+        FlightDocumentSceneDimension::Scene3D => {
+            let mut scene = FlightDocumentScene3D::default();
+            scene.scene = root;
+            FlightDocumentScene::Scene3D(scene)
+        }
+    };
+}
+
+/// Creates an empty table of resolved token values for `mode`.
+// flight-lint: allow(conform-extra) native callers can supply an owned token resolution to substitution
+pub fn create_flight_document_token_resolution(mode: &str) -> FlightDocumentTokenResolution {
+    return FlightDocumentTokenResolution {
+        mode: mode.to_string(),
+        values: Record::default(),
+    };
 }
 
 /// Allocates the registry with the value kinds the SDK itself describes (TS
@@ -95,6 +130,24 @@ pub fn explain_flight_document_scene_token_resolution(
     return read_scene_tokens(scene, mode, resolvers).refusal;
 }
 
+/// Parses `text` and replaces `out` with the scene at the zero-based `scene_index`.
+/// Returns `false` on invalid text or an out-of-range index, preserving `out`.
+// flight-lint: allow(conform-extra) native callers can load an authored token table and its scene into caller-owned storage
+pub fn parse_flight_document_scene(
+    out: &mut FlightDocumentScene,
+    text: &str,
+    scene_index: usize,
+) -> bool {
+    let Some(document) = parse_flight_document_text(text) else {
+        return false;
+    };
+    let Some(scene) = document.scenes.into_iter().nth(scene_index) else {
+        return false;
+    };
+    *out = scene;
+    return true;
+}
+
 fn read_scene_tokens(
     scene: &FlightDocumentScene,
     mode: &str,
@@ -130,8 +183,8 @@ fn read_scene_tokens(
     return SceneTokenReadResult {
         refusal: None,
         resolution: Some(FlightDocumentTokenResolution {
-            mode: mode.to_string(),
             values,
+            ..create_flight_document_token_resolution(mode)
         }),
     };
 }
