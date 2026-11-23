@@ -21,11 +21,7 @@ fn directional_options() -> DirectionalLightOptions {
 }
 
 fn selection() -> Scene3DForwardLightSelection {
-    return Scene3DForwardLightSelection {
-        indices: Vec::new(),
-        point: Vec::new(),
-        spot: Vec::new(),
-    };
+    return create_scene_3d_forward_light_selection();
 }
 
 fn spot_options() -> SpotLightOptions {

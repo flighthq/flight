@@ -13,6 +13,12 @@ struct Selected<T> {
     priority: f64,
 }
 
+/// Creates the caller-owned output reused by `select_scene_3d_forward_lights`.
+// flight-lint: allow(conform-extra) D5: explicit caller-owned selection state replaces the source module scratch arrays
+pub fn create_scene_3d_forward_light_selection() -> Scene3DForwardLightSelection {
+    return Scene3DForwardLightSelection::default();
+}
+
 fn insert_selected<T>(selected: &mut Vec<Selected<T>>, value: Selected<T>) {
     let mut insert_at = selected.len();
     while insert_at > 0 {

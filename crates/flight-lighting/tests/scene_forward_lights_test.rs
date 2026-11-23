@@ -38,6 +38,14 @@ mod select_scene_3d_forward_lights {
     use super::*;
 
     #[test]
+    fn creates_empty_reusable_output_state() {
+        let out = create_scene_3d_forward_light_selection();
+        assert!(out.indices.is_empty());
+        assert!(out.point.is_empty());
+        assert!(out.spot.is_empty());
+    }
+
+    #[test]
     fn applies_independent_family_caps_and_stable_indices() {
         let points: Vec<_> = [8.0, 7.0, 6.0, 5.0, 4.0, 3.0]
             .into_iter()
