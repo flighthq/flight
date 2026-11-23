@@ -21,6 +21,20 @@ fn constant_one(_t: f32) -> f32 {
 mod ease_piecewise {
     use super::*;
 
+    /// flight-compiler: rust-only
+    #[test]
+    fn composes_an_owned_list_and_keeps_the_curves_after_the_list_is_dropped() {
+        let mut segments = create_easing_segments(Arc::new(ease_linear), None);
+        append_easing_segment(&mut segments, Arc::new(ease_in_cubic), Some(3.0));
+
+        let curve = ease_piecewise(&segments);
+        drop(segments);
+
+        assert_approx(curve(0.125), 0.5);
+        assert_approx(curve(0.625), 0.125);
+        assert_approx(curve(1.0), 1.0);
+    }
+
     #[test]
     #[should_panic]
     fn panics_on_an_empty_segments_array() {
