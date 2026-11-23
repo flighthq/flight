@@ -14,6 +14,72 @@ fn region(bmp: Bitmap) -> BitmapRegion {
     };
 }
 
+mod create_bitmap_drop_shadow_options {
+    use super::*;
+
+    #[test]
+    fn starts_with_every_option_absent() {
+        let options = create_bitmap_drop_shadow_options();
+        assert!(
+            options.color.is_none()
+                && options.intensity.is_none()
+                && options.radius_x.is_none()
+                && options.radius_y.is_none()
+                && options.passes.is_none()
+        );
+    }
+}
+
+mod create_bitmap_glow_options {
+    use super::*;
+
+    #[test]
+    fn starts_with_every_option_absent() {
+        let options = create_bitmap_glow_options();
+        assert!(
+            options.color.is_none()
+                && options.intensity.is_none()
+                && options.radius_x.is_none()
+                && options.radius_y.is_none()
+                && options.passes.is_none()
+        );
+    }
+}
+
+mod create_bitmap_inner_glow_options {
+    use super::*;
+
+    #[test]
+    fn starts_with_every_option_absent() {
+        let options = create_bitmap_inner_glow_options();
+        assert!(
+            options.color.is_none()
+                && options.intensity.is_none()
+                && options.radius_x.is_none()
+                && options.radius_y.is_none()
+                && options.passes.is_none()
+        );
+    }
+}
+
+mod create_bitmap_inner_shadow_options {
+    use super::*;
+
+    #[test]
+    fn starts_with_every_option_absent() {
+        let options = create_bitmap_inner_shadow_options();
+        assert!(
+            options.color.is_none()
+                && options.intensity.is_none()
+                && options.offset_x.is_none()
+                && options.offset_y.is_none()
+                && options.radius_x.is_none()
+                && options.radius_y.is_none()
+                && options.passes.is_none()
+        );
+    }
+}
+
 mod drop_shadow_bitmap {
     use super::*;
 

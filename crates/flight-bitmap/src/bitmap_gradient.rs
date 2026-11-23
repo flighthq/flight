@@ -5,6 +5,12 @@ use crate::region_access::*;
 use crate::types::*;
 use flight_entity::Uint8Array;
 
+// flight-lint: allow(conform-extra) D5: Rust callers construct the TS options literal through an explicit empty options value
+/// Creates options with every field absent, so each takes its effect's default until set.
+pub fn create_bitmap_gradient_glow_options() -> BitmapGradientGlowOptions {
+    return BitmapGradientGlowOptions::default();
+}
+
 fn blur_alpha_field(
     field: &mut [u8],
     scratch: &mut [u8],

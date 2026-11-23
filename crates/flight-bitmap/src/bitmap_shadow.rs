@@ -4,6 +4,30 @@ use crate::bitmap_blur::{blur_bitmap_pixels_horizontal, blur_bitmap_pixels_verti
 use crate::region_access::*;
 use crate::types::*;
 
+// flight-lint: allow(conform-extra) D5: Rust callers construct the TS options literal through an explicit empty options value
+/// Creates options with every field absent, so each takes its effect's default until set.
+pub fn create_bitmap_drop_shadow_options() -> BitmapDropShadowOptions {
+    return BitmapDropShadowOptions::default();
+}
+
+// flight-lint: allow(conform-extra) D5: Rust callers construct the TS options literal through an explicit empty options value
+/// Creates options with every field absent, so each takes its effect's default until set.
+pub fn create_bitmap_glow_options() -> BitmapGlowOptions {
+    return BitmapGlowOptions::default();
+}
+
+// flight-lint: allow(conform-extra) D5: Rust callers construct the TS options literal through an explicit empty options value
+/// Creates options with every field absent, so each takes its effect's default until set.
+pub fn create_bitmap_inner_glow_options() -> BitmapInnerGlowOptions {
+    return BitmapInnerGlowOptions::default();
+}
+
+// flight-lint: allow(conform-extra) D5: Rust callers construct the TS options literal through an explicit empty options value
+/// Creates options with every field absent, so each takes its effect's default until set.
+pub fn create_bitmap_inner_shadow_options() -> BitmapInnerShadowOptions {
+    return BitmapInnerShadowOptions::default();
+}
+
 fn apply_blur_passes(
     out: &mut [u8],
     scratch: &mut [u8],

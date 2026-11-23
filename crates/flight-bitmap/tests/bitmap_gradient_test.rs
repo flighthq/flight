@@ -34,6 +34,21 @@ mod build_bitmap_gradient_ramp {
     }
 }
 
+mod create_bitmap_gradient_glow_options {
+    use super::*;
+
+    #[test]
+    fn starts_with_every_option_absent() {
+        let options = create_bitmap_gradient_glow_options();
+        assert!(
+            options.intensity.is_none()
+                && options.radius_x.is_none()
+                && options.radius_y.is_none()
+                && options.passes.is_none()
+        );
+    }
+}
+
 mod gradient_bevel_bitmap {
     use super::*;
 

@@ -14,6 +14,21 @@ fn region(bmp: Bitmap) -> BitmapRegion {
     };
 }
 
+mod create_bitmap_sharpen_options {
+    use super::*;
+
+    #[test]
+    fn starts_with_every_option_absent() {
+        let options = create_bitmap_sharpen_options();
+        assert!(
+            options.amount.is_none()
+                && options.radius_x.is_none()
+                && options.radius_y.is_none()
+                && options.passes.is_none()
+        );
+    }
+}
+
 mod sharpen_bitmap {
     use super::*;
 

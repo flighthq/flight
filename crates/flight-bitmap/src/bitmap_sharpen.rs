@@ -6,6 +6,12 @@ use crate::region_access::*;
 use crate::types::*;
 use flight_entity::Uint8Array;
 
+// flight-lint: allow(conform-extra) D5: Rust callers construct the TS options literal through an explicit empty options value
+/// Creates options with every field absent, so each takes its effect's default until set.
+pub fn create_bitmap_sharpen_options() -> BitmapSharpenOptions {
+    return BitmapSharpenOptions::default();
+}
+
 /// Sharpens `source` into `out` using an unsharp mask.
 // flight-lint: allow(conform-array) pixel ruling (agents/rust/ir-vocabulary.md): no clamped array in the IR; TS Uint8ClampedArray pixel buffers become Uint8Array, stores clamp explicitly
 pub fn sharpen_bitmap(
