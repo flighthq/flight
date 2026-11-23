@@ -50,4 +50,9 @@ pub use sfnt_table_directory::*;
 pub use types::*;
 pub use woff_font::*;
 pub use woff2_font::*;
-pub use woff2_glyf_transform::*;
+pub use woff2_glyf_transform::{
+    Woff2CompositeGlyphMeasure, Woff2Cursor, Woff2ReversedTables, Woff2Triplet,
+    create_woff2_transform_reverser, decode_woff2_triplet, get_woff2_bbox_bitmap_byte_length,
+    has_woff2_glyph_bbox, is_woff2_point_on_curve, measure_woff2_composite_glyph,
+    read_woff2_glyf_streams, read_woff2_short, reverse_woff2_glyf_transform,
+};

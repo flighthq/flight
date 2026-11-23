@@ -65,6 +65,12 @@ pub struct Woff2ReversedTables {
     pub loca: ArrayBufferView,
 }
 
+/// Creates a short-reading cursor at the beginning of a WOFF2 stream.
+// flight-lint: allow(conform-extra) native callers own cursor state for sequential WOFF2 short reads
+pub fn create_woff2_cursor() -> Woff2Cursor {
+    return Woff2Cursor { at: 0 };
+}
+
 pub fn create_woff2_transform_reverser() -> Woff2TransformReverser {
     let reversed: Arc<Mutex<Option<Woff2ReversedTables>>> = Arc::new(Mutex::new(None));
     return Arc::new(
@@ -382,8 +388,8 @@ pub fn reverse_woff2_glyf_transform(streams: &Woff2GlyfStreams) -> Option<Woff2R
     let instruction_guard = instruction_storage.read().unwrap();
     let instruction_bytes = &instruction_guard[streams.instruction_stream.byte_offset
         ..streams.instruction_stream.byte_offset + streams.instruction_stream.byte_length];
-    let mut points = Woff2Cursor { at: 0 };
-    let mut glyph = Woff2Cursor { at: 0 };
+    let mut points = create_woff2_cursor();
+    let mut glyph = create_woff2_cursor();
     let mut composite_at = 0;
     let mut flag_at = 0;
     let mut instruction_at = 0;

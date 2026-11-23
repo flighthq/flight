@@ -4,6 +4,7 @@ use flight_buffer::{
     ArrayBufferView, ArrayBufferViewKind, create_array_buffer_from_bytes, create_array_buffer_view,
     equals_array_buffer, get_array_buffer_storage,
 };
+use flight_font_formats::contract::create_woff2_cursor;
 use flight_font_formats::*;
 use std::collections::HashMap;
 
@@ -71,6 +72,20 @@ fn transformed_parts(parts: &[Vec<u8>; 7], glyph_count: u16, index_format: u16) 
     }
     drop(bytes);
     return view;
+}
+
+mod create_woff2_cursor {
+    use super::*;
+
+    #[test]
+    fn starts_at_zero_and_advances_across_sequential_reads() {
+        let bytes = [200, 253, 0x12, 0x34];
+        let mut cursor = create_woff2_cursor();
+        assert_eq!(cursor.at, 0);
+        assert_eq!(read_woff2_short(&bytes, &mut cursor, bytes.len()), 200);
+        assert_eq!(read_woff2_short(&bytes, &mut cursor, bytes.len()), 0x1234);
+        assert_eq!(cursor.at, bytes.len());
+    }
 }
 
 mod create_woff2_transform_reverser {
