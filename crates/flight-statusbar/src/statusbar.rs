@@ -320,6 +320,12 @@ pub fn create_status_bar_info() -> StatusBarInfo {
     return out;
 }
 
+/// Creates an empty style entry whose fields all fall through to the next entry or baseline.
+// flight-lint: allow(conform-extra) Rust and C callers need an authorable counterpart for the TS StatusBarStyleEntry object literal
+pub fn create_status_bar_style_entry() -> StatusBarStyleEntry {
+    return StatusBarStyleEntry::default();
+}
+
 // flight-lint: allow(conform-extra) D5: explicit caller-owned style-stack state replaces the source module WeakMap and handle counter
 pub fn create_status_bar_style_stacks() -> StatusBarStyleStacks {
     let mut out = StatusBarStyleStacks {

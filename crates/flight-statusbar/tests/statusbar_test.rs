@@ -128,13 +128,9 @@ fn push(
 }
 
 fn style_entry(style: StatusBarStyle) -> StatusBarStyleEntry {
-    return StatusBarStyleEntry {
-        animation: None,
-        color: None,
-        overlays_content: None,
-        style: Some(style),
-        visible: None,
-    };
+    let mut entry = create_status_bar_style_entry();
+    entry.style = Some(style);
+    return entry;
 }
 
 mod attach_status_bar {
@@ -231,6 +227,24 @@ mod create_status_bar_info {
         assert!(!info.overlays_content);
         assert_eq!(info.style, StatusBarStyle::Default);
         assert!(info.visible);
+    }
+}
+
+mod create_status_bar_style_entry {
+    use super::*;
+
+    #[test]
+    fn creates_an_empty_fallthrough_entry() {
+        assert_eq!(
+            create_status_bar_style_entry(),
+            StatusBarStyleEntry {
+                animation: None,
+                color: None,
+                overlays_content: None,
+                style: None,
+                visible: None,
+            }
+        );
     }
 }
 
