@@ -827,6 +827,12 @@ fn is_inside(winding: i32, fill_rule: PathBooleanFillRule) -> bool {
     };
 }
 
+/// Borrows the process-static Martinez path boolean kernel.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn martinez_path_boolean_kernel() -> &'static PathBooleanKernel {
+    return &MARTINEZ_PATH_BOOLEAN_KERNEL;
+}
+
 // flight-lint: allow(f64) Martinez sweep: intersection/orientation predicates and relative vertex snapping over f64 contour coordinates, with tolerances (1e-9 snap, 1e-12 intersection) tuned in double as in TS; f32 sufficiency not measured
 // Pipeline stage 2a: merges coincident sub-segments.
 fn merge_coincident_segments(

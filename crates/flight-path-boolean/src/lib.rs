@@ -41,6 +41,7 @@ pub use contract::get_path_boolean_operation_string;
 pub use contract::get_path_offset_end_string;
 pub use contract::get_path_offset_join_string;
 pub use contract::intersect_paths;
+pub use contract::martinez_path_boolean_kernel;
 pub use contract::offset_path;
 pub use contract::parse_path_boolean_explanation_operation;
 pub use contract::parse_path_boolean_explanation_reason;

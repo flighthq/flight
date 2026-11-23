@@ -756,6 +756,19 @@ mod initialize_martinez_path_boolean_kernel {
     }
 }
 
+mod martinez_path_boolean_kernel {
+    use super::MARTINEZ_PATH_BOOLEAN_KERNEL;
+    use flight_path_boolean::martinez_path_boolean_kernel;
+
+    #[test]
+    fn borrows_the_canonical_process_static_kernel() {
+        assert!(std::ptr::eq(
+            martinez_path_boolean_kernel(),
+            &*MARTINEZ_PATH_BOOLEAN_KERNEL
+        ));
+    }
+}
+
 mod parse_path_boolean_fill_rule {
     use super::*;
 
