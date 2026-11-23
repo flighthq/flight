@@ -408,3 +408,75 @@ pub const PHYSICS3D_ABI_JOINT_FLAG_BROKEN: u32 = 1 << 1;
 pub const PHYSICS3D_ABI_BODY_TYPE_DYNAMIC: u32 = 0;
 pub const PHYSICS3D_ABI_BODY_TYPE_KINEMATIC: u32 = 1;
 pub const PHYSICS3D_ABI_BODY_TYPE_STATIC: u32 = 2;
+
+/// Returns `PHYSICS3D_ABI_BODY_VALUE_STRIDE`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics3d_abi_body_value_stride() -> usize {
+    return PHYSICS3D_ABI_BODY_VALUE_STRIDE;
+}
+
+/// Returns `PHYSICS3D_ABI_COMMAND_HEADER_BYTE_LENGTH`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics3d_abi_command_header_byte_length() -> usize {
+    return PHYSICS3D_ABI_COMMAND_HEADER_BYTE_LENGTH;
+}
+
+/// Returns `PHYSICS3D_ABI_COMMAND_MAGIC`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics3d_abi_command_magic() -> u32 {
+    return PHYSICS3D_ABI_COMMAND_MAGIC;
+}
+
+/// Returns `PHYSICS3D_ABI_COMMAND_RECORD_HEADER_BYTE_LENGTH`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics3d_abi_command_record_header_byte_length() -> usize {
+    return PHYSICS3D_ABI_COMMAND_RECORD_HEADER_BYTE_LENGTH;
+}
+
+/// Returns `PHYSICS3D_ABI_CONTACT_ID_STRIDE`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics3d_abi_contact_id_stride() -> usize {
+    return PHYSICS3D_ABI_CONTACT_ID_STRIDE;
+}
+
+/// Returns `PHYSICS3D_ABI_CONTACT_POINT_VALUE_STRIDE`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics3d_abi_contact_point_value_stride() -> usize {
+    return PHYSICS3D_ABI_CONTACT_POINT_VALUE_STRIDE;
+}
+
+/// Returns `PHYSICS3D_ABI_CONTACT_VALUE_STRIDE`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics3d_abi_contact_value_stride() -> usize {
+    return PHYSICS3D_ABI_CONTACT_VALUE_STRIDE;
+}
+
+/// Returns `PHYSICS3D_ABI_JOINT_VALUE_STRIDE`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics3d_abi_joint_value_stride() -> usize {
+    return PHYSICS3D_ABI_JOINT_VALUE_STRIDE;
+}
+
+/// Returns `PHYSICS3D_ABI_MAX_CONTACT_POINTS`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics3d_abi_max_contact_points() -> usize {
+    return PHYSICS3D_ABI_MAX_CONTACT_POINTS;
+}
+
+/// Returns `PHYSICS3D_ABI_QUERY_VALUE_STRIDE`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics3d_abi_query_value_stride() -> usize {
+    return PHYSICS3D_ABI_QUERY_VALUE_STRIDE;
+}
+
+/// Returns `PHYSICS3D_ABI_SHAPE_HEADER_BYTE_LENGTH`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics3d_abi_shape_header_byte_length() -> usize {
+    return PHYSICS3D_ABI_SHAPE_HEADER_BYTE_LENGTH;
+}
+
+/// Returns `PHYSICS3D_ABI_VERSION`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics3d_abi_version() -> u32 {
+    return PHYSICS3D_ABI_VERSION;
+}

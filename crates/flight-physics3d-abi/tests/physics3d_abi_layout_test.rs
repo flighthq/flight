@@ -14,6 +14,144 @@ fn assert_dense(indices: &[usize], stride: usize) {
     assert_eq!(indices.iter().max().unwrap() + 1, stride);
 }
 
+mod physics3d_abi_body_value_stride {
+    use super::*;
+
+    #[test]
+    fn returns_the_layout_constant() {
+        assert_eq!(
+            physics3d_abi_body_value_stride(),
+            PHYSICS3D_ABI_BODY_VALUE_STRIDE
+        );
+    }
+}
+
+mod physics3d_abi_command_header_byte_length {
+    use super::*;
+
+    #[test]
+    fn returns_the_layout_constant() {
+        assert_eq!(
+            physics3d_abi_command_header_byte_length(),
+            PHYSICS3D_ABI_COMMAND_HEADER_BYTE_LENGTH
+        );
+    }
+}
+
+mod physics3d_abi_command_magic {
+    use super::*;
+
+    #[test]
+    fn returns_the_layout_constant() {
+        assert_eq!(physics3d_abi_command_magic(), PHYSICS3D_ABI_COMMAND_MAGIC);
+    }
+}
+
+mod physics3d_abi_command_record_header_byte_length {
+    use super::*;
+
+    #[test]
+    fn returns_the_layout_constant() {
+        assert_eq!(
+            physics3d_abi_command_record_header_byte_length(),
+            PHYSICS3D_ABI_COMMAND_RECORD_HEADER_BYTE_LENGTH
+        );
+    }
+}
+
+mod physics3d_abi_contact_id_stride {
+    use super::*;
+
+    #[test]
+    fn returns_the_layout_constant() {
+        assert_eq!(
+            physics3d_abi_contact_id_stride(),
+            PHYSICS3D_ABI_CONTACT_ID_STRIDE
+        );
+    }
+}
+
+mod physics3d_abi_contact_point_value_stride {
+    use super::*;
+
+    #[test]
+    fn returns_the_layout_constant() {
+        assert_eq!(
+            physics3d_abi_contact_point_value_stride(),
+            PHYSICS3D_ABI_CONTACT_POINT_VALUE_STRIDE
+        );
+    }
+}
+
+mod physics3d_abi_contact_value_stride {
+    use super::*;
+
+    #[test]
+    fn returns_the_layout_constant() {
+        assert_eq!(
+            physics3d_abi_contact_value_stride(),
+            PHYSICS3D_ABI_CONTACT_VALUE_STRIDE
+        );
+    }
+}
+
+mod physics3d_abi_joint_value_stride {
+    use super::*;
+
+    #[test]
+    fn returns_the_layout_constant() {
+        assert_eq!(
+            physics3d_abi_joint_value_stride(),
+            PHYSICS3D_ABI_JOINT_VALUE_STRIDE
+        );
+    }
+}
+
+mod physics3d_abi_max_contact_points {
+    use super::*;
+
+    #[test]
+    fn returns_the_layout_constant() {
+        assert_eq!(
+            physics3d_abi_max_contact_points(),
+            PHYSICS3D_ABI_MAX_CONTACT_POINTS
+        );
+    }
+}
+
+mod physics3d_abi_query_value_stride {
+    use super::*;
+
+    #[test]
+    fn returns_the_layout_constant() {
+        assert_eq!(
+            physics3d_abi_query_value_stride(),
+            PHYSICS3D_ABI_QUERY_VALUE_STRIDE
+        );
+    }
+}
+
+mod physics3d_abi_shape_header_byte_length {
+    use super::*;
+
+    #[test]
+    fn returns_the_layout_constant() {
+        assert_eq!(
+            physics3d_abi_shape_header_byte_length(),
+            PHYSICS3D_ABI_SHAPE_HEADER_BYTE_LENGTH
+        );
+    }
+}
+
+mod physics3d_abi_version {
+    use super::*;
+
+    #[test]
+    fn returns_the_layout_constant() {
+        assert_eq!(physics3d_abi_version(), PHYSICS3D_ABI_VERSION);
+    }
+}
+
 mod physics3d_abi_wire_layout {
     use super::*;
 
