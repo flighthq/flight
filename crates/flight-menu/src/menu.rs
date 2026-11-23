@@ -107,6 +107,12 @@ mod sugar_tests {
     }
 }
 
+// flight-lint: allow(conform-extra) D5: caller-owned released-provider record replaces the source module-level WeakSet
+/// Creates an empty released-provider record for `destroy_app_menu`: no provider released yet.
+pub fn create_app_menu_destroyed_providers() -> AppMenuDestroyedProviders {
+    return AppMenuDestroyedProviders::default();
+}
+
 /// Builds a menu item template, filling the source defaults (`type` `normal`, `enabled` TRUE) and
 /// normalizing submenu children recursively (TS `createMenuItemTemplate`). This is a deliberate
 /// non-entity descriptor helper: shared plain data with no runtime slot and no entity factory. It
@@ -154,6 +160,12 @@ pub fn create_menu_item_template(
         item.submenu = Some(children);
     }
     return Arc::new(RwLock::new(item));
+}
+
+// flight-lint: allow(conform-extra) D5: caller-owned signal-group slot replaces the source module-level singleton group
+/// Creates an empty menu signal slot for `enable_menu_signals` and `get_menu_signals`: no group yet.
+pub fn create_menu_signals_state() -> MenuSignalsState {
+    return MenuSignalsState::default();
 }
 
 /// Deep-clones a menu descriptor graph (TS `cloneMenuTemplate`). The clone has the same shape and

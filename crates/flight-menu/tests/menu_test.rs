@@ -86,6 +86,18 @@ mod clone_menu_template {
     }
 }
 
+mod create_app_menu_destroyed_providers {
+    use super::*;
+
+    #[test]
+    fn starts_with_no_released_provider() {
+        let mut state = create_app_menu_destroyed_providers();
+        assert!(state.released.is_empty());
+        destroy_app_menu(&mut state, &[]);
+        assert!(state.released.is_empty());
+    }
+}
+
 mod create_menu_item_template {
     use super::*;
 
@@ -133,6 +145,19 @@ mod create_menu_item_template {
         let borrowed = created.read().unwrap();
         assert_eq!(borrowed.type_, Some(MenuItemType::Checkbox));
         assert_eq!(borrowed.enabled, Some(false));
+    }
+}
+
+mod create_menu_signals_state {
+    use super::*;
+
+    #[test]
+    fn starts_without_a_group_and_keeps_the_one_it_enables() {
+        let mut state = create_menu_signals_state();
+        assert!(get_menu_signals(&state).is_none());
+        let enabled = enable_menu_signals(&mut state);
+        assert!(Arc::ptr_eq(&enabled, &get_menu_signals(&state).unwrap()));
+        assert!(get_menu_signals(&create_menu_signals_state()).is_none());
     }
 }
 
