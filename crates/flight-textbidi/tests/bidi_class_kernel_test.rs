@@ -10,10 +10,9 @@ mod compact_bidi_class_kernel {
 
     #[test]
     fn is_the_shared_kernel_the_bidi_operations_are_handed() {
-        assert_eq!(
-            (COMPACT_BIDI_CLASS_KERNEL.get_bidi_class)(0x0061),
-            BidiClass::L
-        ); // 'a'
+        let kernel = flight_textbidi::compact_bidi_class_kernel();
+        assert!(std::ptr::eq(kernel, &*COMPACT_BIDI_CLASS_KERNEL));
+        assert_eq!((kernel.get_bidi_class)(0x0061), BidiClass::L); // 'a'
     }
 }
 

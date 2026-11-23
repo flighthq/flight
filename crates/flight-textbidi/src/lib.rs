@@ -12,6 +12,7 @@ pub mod contract;
 // Rust-only types, constructors, initializers, guard seams, and enum string tables stay available
 // from `contract`.
 pub use contract::COMPACT_BIDI_CLASS_KERNEL;
+pub use contract::compact_bidi_class_kernel;
 pub use contract::disable_text_bidi_guards;
 pub use contract::enable_text_bidi_guards;
 pub use contract::explain_bidi_class_kernel;

@@ -24,6 +24,12 @@ pub fn initialize_compact_bidi_class_kernel(out: &mut BidiClassKernel) {
     out.get_bidi_class = get_compact_bidi_class;
 }
 
+/// Borrows the process-static compact bidi class kernel.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn compact_bidi_class_kernel() -> &'static BidiClassKernel {
+    return &COMPACT_BIDI_CLASS_KERNEL;
+}
+
 pub fn explain_bidi_class_kernel(
     bidi_class_kernel: &BidiClassKernel,
 ) -> BidiClassKernelExplanation {
