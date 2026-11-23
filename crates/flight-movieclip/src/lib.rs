@@ -36,6 +36,7 @@ pub use contract::initialize_movie_clip;
 pub use contract::initialize_movie_clip_data;
 pub use contract::initialize_spritesheet_timeline_source;
 pub use contract::is_movie_clip_playing;
+pub use contract::movie_clip_kind;
 pub use contract::next_frame_movie_clip;
 pub use contract::parse_spritesheet_timeline_source_unsupported_field;
 pub use contract::play_movie_clip;

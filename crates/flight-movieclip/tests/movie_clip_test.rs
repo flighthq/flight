@@ -51,6 +51,15 @@ fn timeline_with(source: TimelineSourceRef, current_frame: Option<i32>) -> Timel
     return t;
 }
 
+mod movie_clip_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_public_node_kind() {
+        assert_eq!(movie_clip_kind(), "MovieClip");
+    }
+}
+
 mod add_movie_clip_frame_script {
     use super::*;
 

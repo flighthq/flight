@@ -18,6 +18,12 @@ use flight_timeline::{TimelineRef, TimelineSignals};
 /// The `MovieClip` node kind (TS `MovieClipKind`).
 pub const MOVIE_CLIP_KIND: &str = "MovieClip";
 
+/// Returns the `MovieClipKind` value.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn movie_clip_kind() -> &'static str {
+    return MOVIE_CLIP_KIND;
+}
+
 /// A MovieClip's per-frame lifecycle signals are exactly its timeline's signals (TS
 /// `MovieClipSignals` alias).
 pub type MovieClipSignals = Ref<TimelineSignals>;
