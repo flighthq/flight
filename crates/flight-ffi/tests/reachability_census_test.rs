@@ -1,11 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-// Each feature set has its own committed baseline: the default one, and one per host feature,
-// whose lent carriers make functions reachable that the default library leaves unreachable.
-#[cfg(not(feature = "host-headless"))]
+// A native host supplies the wgpu carriers. Winit's additional carriers change the hosted
+// baseline by the committed delta below.
+#[cfg(not(any(feature = "host-headless", feature = "host-winit")))]
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
-#[cfg(feature = "host-headless")]
+#[cfg(any(feature = "host-headless", feature = "host-winit"))]
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_headless.tsv");
+#[cfg(feature = "host-winit")]
+const WINIT_BASELINE_DELTA: &str = include_str!("ffi_reachability_baseline_host_winit.delta");
 #[cfg(feature = "host-headless")]
 const DEFAULT_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
 const GENERATED_BASELINE: &str =
@@ -33,10 +35,9 @@ fn preview(rows: &[String]) -> String {
     rows.iter().take(12).cloned().collect::<Vec<_>>().join("\n")
 }
 
-#[test]
-fn committed_reachability_baseline_is_exact_and_byte_identical() {
-    if COMMITTED_BASELINE != GENERATED_BASELINE {
-        let committed = gate_rows(COMMITTED_BASELINE);
+fn assert_baseline(expected: &str) {
+    if expected != GENERATED_BASELINE {
+        let committed = gate_rows(expected);
         let generated = gate_rows(GENERATED_BASELINE);
         let (newly_unreachable, stale) = baseline_drift(&committed, &generated);
         panic!(
@@ -46,6 +47,35 @@ fn committed_reachability_baseline_is_exact_and_byte_identical() {
             preview(&newly_unreachable),
             preview(&stale)
         );
+    }
+}
+
+#[test]
+fn committed_reachability_baseline_is_exact_and_byte_identical() {
+    #[cfg(not(feature = "host-winit"))]
+    assert_baseline(COMMITTED_BASELINE);
+
+    #[cfg(feature = "host-winit")]
+    {
+        let (summary, removals) = WINIT_BASELINE_DELTA.split_once('\n').unwrap();
+        let mut removals: BTreeSet<_> = removals.lines().collect();
+        let mut expected = String::with_capacity(COMMITTED_BASELINE.len());
+        for line in COMMITTED_BASELINE.lines() {
+            let line = if line.starts_with("summary|") {
+                summary
+            } else if removals.remove(line) {
+                continue;
+            } else {
+                line
+            };
+            expected.push_str(line);
+            expected.push('\n');
+        }
+        assert!(
+            removals.is_empty(),
+            "stale Winit baseline delta: {removals:?}"
+        );
+        assert_baseline(&expected);
     }
 }
 
@@ -285,11 +315,12 @@ fn provisional_wgpu_host_carriers_reach_the_declared_render_sequence() {
         "flight_create_wgpu_offscreen_render_state",
     ] {
         // A host feature produces the provisional carriers, so the sequence is reachable outright.
-        let (classification, blocker) = if cfg!(feature = "host-headless") {
-            ("reachable", "-")
-        } else {
-            ("policy-exempt", "provisional_wgpu_host")
-        };
+        let (classification, blocker) =
+            if cfg!(any(feature = "host-headless", feature = "host-winit")) {
+                ("reachable", "-")
+            } else {
+                ("policy-exempt", "provisional_wgpu_host")
+            };
         assert_eq!(
             functions[function].classification, classification,
             "{function} must join the provisional host fixed point"
