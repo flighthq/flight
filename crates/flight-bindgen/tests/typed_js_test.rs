@@ -110,7 +110,7 @@ fn package_names(api: &serde_json::Value, key: &str) -> BTreeSet<String> {
 
 // Typed declarations named like a Rust enum, whose `flight.<Name>` facade the Rust-derived output writes
 // for every target. The Rust enums are integers; the TypeScript types are strings.
-const WITHHELD_FACADES: &[&str] = &["RenderTargetColorSpace", "Scene3DGraphSyncPolicy"];
+const WITHHELD_FACADES: &[&str] = &["RenderTargetColorSpace"];
 
 // Every file the typed externs own: each module and type, beside its `flight.<Name>` facade.
 fn typed_files(api: &serde_json::Value) -> BTreeSet<String> {
@@ -394,7 +394,7 @@ mod output {
             facade.contains("typedef RenderTargetDescriptor = flight._js.RenderTargetDescriptor;")
         );
         let format = read(&js_output().join("flight/_js/RenderTargetFormat.hx"));
-        assert!(format.contains("\tvar Rgba16F = \"rgba16f\";"), "{format}");
+        assert!(format.contains("\tvar Rgba16f = \"rgba16f\";"), "{format}");
     }
 
     // A native build never sees the typed externs: the hl and cpp generators write none of their names.
