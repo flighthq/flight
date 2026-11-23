@@ -1724,6 +1724,7 @@ fn main() {
     boxed_types.insert("FlightNode".to_string());
     boxed_types.insert("FlightNodeArray".to_string());
     let mut vec_ref_handle_specs: BTreeSet<VecRefHandleSpec> = BTreeSet::new();
+    let mut vec_handle_specs: BTreeSet<VecHandleSpec> = BTreeSet::new();
     let mut seen_names: BTreeSet<String> = BTreeSet::new();
     let mut stats_total_fns = 0usize;
     let mut stats_public_fns = 0usize;
@@ -1970,6 +1971,7 @@ fn main() {
                             );
                         }
                         collect_vec_ref_handle_specs(func, &mut vec_ref_handle_specs);
+                        collect_vec_handle_specs(func, &mut vec_handle_specs);
                     } else {
                         let skip_reason = format!("duplicate_ffi_symbol({})", func.name);
                         if !func.lacks_public_export {
@@ -2007,6 +2009,7 @@ fn main() {
                     seen_names.insert(ffi_name.clone());
                     crate_used = true;
                     collect_vec_ref_handle_specs(func, &mut vec_ref_handle_specs);
+                    collect_vec_handle_specs(func, &mut vec_handle_specs);
                     actual_produced_types.extend(owned_producer_types(func));
                     actual_consumed_types.extend(owned_consumed_types(func));
                     stats_generated_sources += 1;
@@ -2334,6 +2337,8 @@ fn main() {
 
     validate_required_vec_ref_handle_specs(&vec_ref_handle_specs);
     all_output.push_str(&generate_vec_ref_handle_support(&vec_ref_handle_specs));
+    validate_required_vec_handle_specs(&vec_handle_specs);
+    all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     all_output.push_str(generate_requirement_list_support());
     all_output.push_str(&generate_import_diagnostic_list_support());
     all_output.push_str(generate_import_diagnostic_append_support());
@@ -8564,10 +8569,32 @@ fn borrowed_return_anchor(function: &ParsedFn) -> String {
         .collect();
     inputs.sort_unstable();
     inputs.dedup();
-    return match inputs.as_slice() {
+    let alive = match inputs.as_slice() {
         [] => "the originating SDK value remains alive".to_string(),
         [input] => format!("the {input} input handle remains alive"),
         _ => format!("the {} input handles remain alive", inputs.join(", ")),
+    };
+    // A borrow into a plain Vec<T> handle's values is invalidated exactly as that handle's _get
+    // result is: by a push or by a consumer that writes the handle.
+    let mut vec_handles: Vec<_> = function
+        .params
+        .iter()
+        .filter(|parameter| {
+            return inputs.contains(&parameter.name.trim_start_matches('_'))
+                && vec_handle_param_spec(&parameter.ty).is_some();
+        })
+        .map(|parameter| return parameter.name.trim_start_matches('_'))
+        .collect();
+    vec_handles.sort_unstable();
+    return match vec_handles.as_slice() {
+        [] => alive,
+        [handle] => format!(
+            "{alive}, and the {handle} Vec handle is not pushed to or passed to a consumer that writes it"
+        ),
+        _ => format!(
+            "{alive}, and the {} Vec handles are not pushed to or passed to a consumer that writes them",
+            vec_handles.join(", ")
+        ),
     };
 }
 
@@ -9123,6 +9150,298 @@ fn collect_vec_ref_handle_specs(func: &ParsedFn, specs: &mut BTreeSet<VecRefHand
             .iter()
             .filter_map(|param| vec_ref_handle_spec(&param.ty)),
     );
+}
+
+// One plain `Vec<T>` handle family: `FfiVecHandle<T>` with its create/push/len/get/free, tagged by
+// the element type so a handle of another family is refused before its values are read.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct VecHandleSpec {
+    slug: String,
+    elem_ty: String,
+    tag: u64,
+    // Whether C can push a copy: only Clone elements get flight_vec_<slug>_push.
+    clone: bool,
+}
+
+// How a consumer parameter holds a plain `Vec<T>` handle's values.
+#[derive(Clone, Copy, PartialEq)]
+enum VecHandleShape {
+    MutVec,
+    Vec,
+    Slice,
+    MutSlice,
+    OptionSlice,
+}
+
+// The element types the plain `Vec<T>` handle family serves: the picking, binpack, textbidi and
+// video list consumers. Every consumer of one of these elements takes its handle, so each element
+// type has one C representation; other element types keep their existing lowering.
+const VEC_HANDLE_ELEMENTS: &[&str] = &[
+    "BidiRun",
+    "PackableRectangle",
+    "Scene3DHit",
+    "UnpackedRectangleExplanation",
+    "VideoResourceUrl",
+    "u8",
+    "usize",
+];
+
+// The plain `Vec<T>` handle family a parameter consumes and how: a `&mut Vec<T>` or `&Vec<T>`, or
+// a `&[T]`, `&mut [T]` or `Option<&[T]>` of a non-scalar element (scalar slices keep their native
+// pointer and length), when the element resolves to a VEC_HANDLE_ELEMENTS type. An admitted
+// element whose ownership the family cannot carry stops generation with the refusal.
+fn vec_handle_param_spec(ty: &str) -> Option<(VecHandleShape, VecHandleSpec)> {
+    let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+    if vec_ref_handle_spec(&ty).is_some() {
+        return None;
+    }
+    let vec = [
+        ("&mut Vec<", VecHandleShape::MutVec),
+        ("&Vec<", VecHandleShape::Vec),
+    ]
+    .into_iter()
+    .find_map(|(prefix, shape)| {
+        return Some((shape, ty.strip_prefix(prefix)?.strip_suffix('>')?.trim()));
+    });
+    let (shape, inner) = match vec {
+        Some(found) => found,
+        None => {
+            let (shape, inner) = [
+                ("&mut [", VecHandleShape::MutSlice),
+                ("Option<&[", VecHandleShape::OptionSlice),
+                ("&[", VecHandleShape::Slice),
+            ]
+            .into_iter()
+            .find_map(|(prefix, shape)| {
+                let rest = ty.strip_prefix(prefix)?;
+                let rest = if shape == VecHandleShape::OptionSlice {
+                    rest.strip_suffix('>')?
+                } else {
+                    rest
+                };
+                return Some((shape, rest.strip_suffix(']')?.trim()));
+            })?;
+            if is_scalar(inner) {
+                return None;
+            }
+            (shape, inner)
+        }
+    };
+    let resolved = resolve_vec_element_alias(inner).ok()?;
+    let bare = resolved.rsplit("::").next().unwrap_or(&resolved);
+    if !VEC_HANDLE_ELEMENTS.contains(&bare) {
+        return None;
+    }
+    let spec = vec_handle_element(inner)
+        .unwrap_or_else(|reason| panic!("VEC_HANDLE_ELEMENTS admits {inner}, but the plain Vec<T> handle family refuses it: {reason}"));
+    return Some((shape, spec));
+}
+
+// A supported plain element, classified by what its alias resolves to so one Rust type has one
+// handle family: a scalar, a known enum, or an SDK value type with no generic, borrowed, shared or
+// string ownership of its own. Anything else is refused with the reason.
+fn vec_handle_element(inner: &str) -> Result<VecHandleSpec, String> {
+    let resolved = resolve_vec_element_alias(inner)?;
+    let resolved = resolved.as_str();
+    let bare = resolved.rsplit("::").next().unwrap_or(resolved);
+    let plain = is_scalar(resolved) || is_known_enum(resolved);
+    if !plain {
+        if matches!(resolved, "String" | "str") {
+            return Err(format!("{inner} elements own text C cannot hold by value"));
+        }
+        if resolved.starts_with("Ref<")
+            || resolved.starts_with("Arc<")
+            || CANONICAL_REF_CARRIERS.contains(&bare)
+        {
+            return Err(format!(
+                "{inner} elements are shared handles, not plain values"
+            ));
+        }
+        if resolved.contains(|c: char| return matches!(c, '<' | '&' | '[' | '('))
+            || resolved.starts_with("dyn ")
+        {
+            return Err(format!(
+                "{inner} elements carry generic, borrowed or trait ownership"
+            ));
+        }
+        if is_ffi_incompatible(resolved) {
+            return Err(format!("{inner} elements have no C carrier"));
+        }
+    }
+    let elem_ty = qualify_type(resolved);
+    let slug = to_snake_case(bare);
+    let clone = plain
+        || CLONE_TYPES
+            .get()
+            .is_some_and(|types| return types.contains(bare));
+    let tag =
+        format!("vec:{elem_ty}")
+            .as_bytes()
+            .iter()
+            .fold(0xcbf29ce484222325_u64, |hash, byte| {
+                return (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3);
+            });
+    return Ok(VecHandleSpec {
+        slug,
+        elem_ty,
+        tag,
+        clone,
+    });
+}
+
+// An element type with every `pub type` alias followed to its target, so `SpatialObjectId` is
+// `u32` and `ModifierKind` is `String`. A generic alias, or a name whose definitions disagree, is
+// refused: the generator does not guess which type a C caller would be holding.
+fn resolve_vec_element_alias(inner: &str) -> Result<String, String> {
+    let mut resolved = strip_crate_paths(&resolve_type_alias(inner))
+        .trim()
+        .to_string();
+    for _ in 0..8 {
+        if resolved.contains('<') || is_scalar(&resolved) {
+            break;
+        }
+        let bare = resolved
+            .rsplit("::")
+            .next()
+            .unwrap_or(&resolved)
+            .to_string();
+        let Some(definitions) = TYPE_DEFINITIONS
+            .get()
+            .and_then(|types| return types.get(&bare))
+        else {
+            break;
+        };
+        let targets: BTreeSet<Option<&str>> = definitions
+            .iter()
+            .map(|(_, definition)| match definition {
+                TypeDefinition::Alias(target) => Some(target.as_str()),
+                TypeDefinition::Nominal { .. } => None,
+                TypeDefinition::GenericAlias => Some(""),
+            })
+            .collect();
+        match targets.into_iter().collect::<Vec<_>>().as_slice() {
+            [None] => break,
+            [Some("")] => return Err(format!("{inner} elements are a generic alias")),
+            [Some(target)] => {
+                resolved = strip_crate_paths(&resolve_type_alias(target))
+                    .trim()
+                    .to_string();
+            }
+            _ => return Err(format!("{inner} names several different types")),
+        }
+    }
+    return Ok(resolved);
+}
+
+fn collect_vec_handle_specs(func: &ParsedFn, specs: &mut BTreeSet<VecHandleSpec>) {
+    specs.extend(
+        func.params
+            .iter()
+            .filter_map(|param| return vec_handle_param_spec(&param.ty))
+            .map(|(_, spec)| return spec),
+    );
+}
+
+// Every VEC_HANDLE_ELEMENTS type is served by a generated consumer, so the allowlist names no
+// dead family, and each family has its own tag.
+fn validate_required_vec_handle_specs(specs: &BTreeSet<VecHandleSpec>) {
+    let served: BTreeSet<&str> = specs
+        .iter()
+        .map(|spec| return spec.elem_ty.rsplit("::").next().unwrap_or(&spec.elem_ty))
+        .collect();
+    let admitted: BTreeSet<&str> = VEC_HANDLE_ELEMENTS.iter().copied().collect();
+    assert_eq!(
+        served, admitted,
+        "plain Vec<T> handle families must be exactly VEC_HANDLE_ELEMENTS"
+    );
+    let tags: BTreeSet<_> = specs.iter().map(|spec| return spec.tag).collect();
+    assert_eq!(
+        tags.len(),
+        specs.len(),
+        "plain Vec<T> handle tags must be unique"
+    );
+}
+
+fn generate_vec_handle_support(specs: &BTreeSet<VecHandleSpec>) -> String {
+    if specs.is_empty() {
+        return String::new();
+    }
+    let mut output = String::from(
+        "// Exact, tagged handle families for caller-owned plain Vec<T> values. A consumer of a\n\
+         // `&mut Vec<T>`, `&Vec<T>` or `&[T]` takes the same handle; a NULL handle or one of another\n\
+         // family returns the consumer's failure value before any value is read.\n\
+         #[repr(C)]\n\
+         pub struct FfiVecHandle<T> {\n\
+             tag: u64,\n\
+             values: Vec<T>,\n\
+         }\n",
+    );
+    for spec in specs {
+        let slug = &spec.slug;
+        let elem_ty = &spec.elem_ty;
+        let tag = spec.tag;
+        let handle_ty = format!("FfiVecHandle<{elem_ty}>");
+        let owned = ownership_doc(
+            "owned-return",
+            &format!("flight_vec_{slug}_free"),
+            &handle_ty,
+        );
+        let push = if spec.clone {
+            format!(
+                r#"#[doc = "flight-ffi contract|Appends a copy of *value, which may be an element of this same handle. Returns false for a NULL value or a NULL or other-family handle."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_{slug}_push(handle: *mut FfiVecHandle<{elem_ty}>, value: *const {elem_ty}) -> bool {{
+    // The value may be an element of this same handle (from _get), so it is copied through a shared
+    // borrow before any mutable borrow of the values exists.
+    if unsafe {{ ffi_vec_{slug}_values_ref(handle) }}.is_none() {{ return false; }}
+    let Some(value) = (unsafe {{ value.as_ref() }}).cloned() else {{ return false; }};
+    let Some(values) = (unsafe {{ ffi_vec_{slug}_values(handle) }}) else {{ return false; }};
+    values.push(value);
+    return true;
+}}
+"#
+            )
+        } else {
+            String::new()
+        };
+        let borrowed = borrowed_ownership_doc(&format!(
+            "the flight_vec_{slug} handle remains alive and is not pushed to or passed to a consumer that writes it"
+        ));
+        writeln!(
+            output,
+            r#"unsafe fn ffi_vec_{slug}_values<'a>(handle: *mut FfiVecHandle<{elem_ty}>) -> Option<&'a mut Vec<{elem_ty}>> {{
+    if handle.is_null() || unsafe {{ (*handle).tag }} != {tag} {{ return None; }}
+    return Some(unsafe {{ &mut (*handle).values }});
+}}
+unsafe fn ffi_vec_{slug}_values_ref<'a>(handle: *const FfiVecHandle<{elem_ty}>) -> Option<&'a Vec<{elem_ty}>> {{
+    if handle.is_null() || unsafe {{ (*handle).tag }} != {tag} {{ return None; }}
+    return Some(unsafe {{ &(*handle).values }});
+}}
+#[doc = "flight-ffi contract|Creates an empty caller-owned Vec<{elem_ty}> handle; release it with flight_vec_{slug}_free."]
+{owned}#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_{slug}_create() -> *mut FfiVecHandle<{elem_ty}> {{
+    return Box::into_raw(Box::new(FfiVecHandle {{ tag: {tag}, values: Vec::new() }}));
+}}
+{push}#[doc = "flight-ffi contract|The number of values; 0 for a NULL or other-family handle."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_{slug}_len(handle: *const FfiVecHandle<{elem_ty}>) -> usize {{
+    return unsafe {{ ffi_vec_{slug}_values_ref(handle) }}.map_or(0, Vec::len);
+}}
+#[doc = "flight-ffi contract|The value at index, borrowed; NULL past the end or for a NULL or other-family handle."]
+{borrowed}#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_{slug}_get(handle: *const FfiVecHandle<{elem_ty}>, index: usize) -> *const {elem_ty} {{
+    return unsafe {{ ffi_vec_{slug}_values_ref(handle) }}.and_then(|values| return values.get(index)).map_or(std::ptr::null(), std::ptr::from_ref);
+}}
+#[doc = "flight-ffi contract|Releases a handle from flight_vec_{slug}_create. NULL and other-family handles are ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_{slug}_free(handle: *mut FfiVecHandle<{elem_ty}>) {{
+    if unsafe {{ ffi_vec_{slug}_values(handle) }}.is_none() {{ return; }}
+    unsafe {{ drop(Box::from_raw(handle)); }}
+}}"#
+        )
+        .unwrap();
+    }
+    return output;
 }
 
 fn validate_required_vec_ref_handle_specs(specs: &BTreeSet<VecRefHandleSpec>) {
@@ -11156,6 +11475,39 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         return Some(mapped);
     }
 
+    // &mut Vec<T>, &Vec<T> and non-scalar &[T], &mut [T] and Option<&[T]> of a VEC_HANDLE_ELEMENTS
+    // element -> the plain Vec<T> handle family, so that element has one C representation.
+    if let Some((shape, spec)) = vec_handle_param_spec(ty) {
+        let clean = get_binding_name(name);
+        let slug = &spec.slug;
+        let (pointer, accessor) = match shape {
+            VecHandleShape::MutVec | VecHandleShape::MutSlice => ("*mut", "values"),
+            _ => ("*const", "values_ref"),
+        };
+        let binding = if shape == VecHandleShape::OptionSlice {
+            format!(
+                "    let {clean}_values = if {name}.is_null() {{ None }} else {{ let Some(values) = (unsafe {{ ffi_vec_{slug}_{accessor}({name}) }}) else {{ {INVALID_NODE_RETURN} }}; Some(values.as_slice()) }};"
+            )
+        } else {
+            format!(
+                "    let Some({clean}_values) = (unsafe {{ ffi_vec_{slug}_{accessor}({name}) }}) else {{ {INVALID_NODE_RETURN} }};"
+            )
+        };
+        let call_expr = match shape {
+            VecHandleShape::Slice => format!("{clean}_values.as_slice()"),
+            VecHandleShape::MutSlice => format!("{clean}_values.as_mut_slice()"),
+            _ => format!("{clean}_values"),
+        };
+        return Some(MappedParam {
+            ffi_params: vec![(
+                name.to_string(),
+                format!("{pointer} FfiVecHandle<{}>", spec.elem_ty),
+            )],
+            bindings: vec![binding],
+            call_expr,
+        });
+    }
+
     // &mut [T] -> (*mut T, usize)
     if let Some(inner) = ty.strip_prefix("&mut [") {
         if let Some(inner) = inner.strip_suffix(']') {
@@ -11262,7 +11614,6 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             }
         }
     }
-
     // &Vec<T> -> *const c_void (opaque handle)
     if let Some(inner) = ty.strip_prefix("&Vec<") {
         if let Some(inner) = inner.strip_suffix('>') {

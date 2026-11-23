@@ -1,0 +1,172 @@
+// The plain Vec<T> handle family: each admitted element type has one tagged FfiVecHandle<T> with
+// an owned create, a copying push, len, a borrowed get and free, and every consumer of that
+// element, as a `&mut Vec<T>`, `&Vec<T>` or struct slice, takes that same handle and refuses a
+// NULL or other-family handle before reading it.
+
+const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
+const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
+
+const FAMILIES: [(&str, &str); 7] = [
+    ("bidi_run", "flight_sdk::textbidi::contract::BidiRun"),
+    ("packable_rectangle", "flight_sdk::PackableRectangle"),
+    ("scene3_dhit", "flight_sdk::Scene3DHit"),
+    ("u8", "u8"),
+    (
+        "unpacked_rectangle_explanation",
+        "flight_sdk::UnpackedRectangleExplanation",
+    ),
+    ("usize", "usize"),
+    ("video_resource_url", "flight_sdk::VideoResourceUrl"),
+];
+
+fn body(name: &str) -> &'static str {
+    return GENERATED
+        .split_once(&format!("pub unsafe extern \"C\" fn {name}("))
+        .unwrap_or_else(|| panic!("{name} is not generated"))
+        .1
+        .split_once("\n}\n")
+        .unwrap()
+        .0;
+}
+
+mod vec_handle_family {
+    use super::*;
+
+    #[test]
+    fn generates_exactly_one_tagged_family_per_admitted_element() {
+        let mut tags = std::collections::BTreeSet::new();
+        for (slug, element) in FAMILIES {
+            let handle = format!("FfiVecHandle<{element}>");
+            assert!(
+                body(&format!("flight_vec_{slug}_create"))
+                    .starts_with(&format!(") -> *mut {handle} {{"))
+            );
+            let push = body(&format!("flight_vec_{slug}_push"));
+            let copied = push
+                .find(").cloned() else")
+                .unwrap_or_else(|| panic!("{slug} push does not copy"));
+            let mutable = push
+                .find(&format!("ffi_vec_{slug}_values(handle)"))
+                .unwrap();
+            assert!(
+                copied < mutable,
+                "{slug} push borrows the values mutably before copying: {push}"
+            );
+            for part in ["len", "get", "free"] {
+                assert!(
+                    HEADER.contains(&format!(" flight_vec_{slug}_{part}(")),
+                    "{slug} {part}"
+                );
+            }
+            let tag = body(&format!("flight_vec_{slug}_create"))
+                .split_once("tag: ")
+                .unwrap()
+                .1
+                .split_once(',')
+                .unwrap()
+                .0;
+            assert!(tags.insert(tag.to_string()), "{slug} shares a tag");
+        }
+        assert!(!GENERATED.contains("fn flight_vec_string_create("));
+        assert!(
+            !GENERATED.contains("fn flight_vec_f32_create("),
+            "only admitted elements get a family"
+        );
+    }
+
+    // A borrow into a handle's values, like _get, is anchored to the handle staying unwritten.
+    #[test]
+    fn anchors_borrowed_returns_into_a_handle_to_the_handle_staying_unwritten() {
+        let selected = GENERATED
+            .split_once("pub unsafe extern \"C\" fn flight_select_video_resource_url(")
+            .unwrap()
+            .0;
+        let doc = selected
+            .rsplit_once("#[doc = \"flight-ffi ownership|")
+            .unwrap()
+            .1;
+        assert!(
+            doc.starts_with("borrowed|the sources input handle remains alive, and the sources Vec handle is not pushed to or passed to a consumer that writes it\"]"),
+            "{doc}"
+        );
+    }
+
+    #[test]
+    fn serves_the_picking_binpack_textbidi_and_video_consumers_through_the_same_handle() {
+        for (wrapper, parameter, handle, accessor) in [
+            (
+                "flight_pick_scene3d_all",
+                "out_array",
+                "*mut FfiVecHandle<flight_sdk::Scene3DHit>",
+                "ffi_vec_scene3_dhit_values(out_array)",
+            ),
+            (
+                "flight_explain_unpacked_rectangles",
+                "out",
+                "*mut FfiVecHandle<flight_sdk::UnpackedRectangleExplanation>",
+                "ffi_vec_unpacked_rectangle_explanation_values(out)",
+            ),
+            (
+                "flight_explain_unpacked_rectangles",
+                "rectangles",
+                "*const FfiVecHandle<flight_sdk::PackableRectangle>",
+                "ffi_vec_packable_rectangle_values_ref(rectangles)",
+            ),
+            (
+                "flight_get_bidi_runs",
+                "out",
+                "*mut FfiVecHandle<flight_sdk::textbidi::contract::BidiRun>",
+                "ffi_vec_bidi_run_values(out)",
+            ),
+            (
+                "flight_reorder_bidi_line",
+                "out",
+                "*mut FfiVecHandle<usize>",
+                "ffi_vec_usize_values(out)",
+            ),
+            (
+                "flight_load_video_resource_from_urls",
+                "sources",
+                "*const FfiVecHandle<flight_sdk::VideoResourceUrl>",
+                "ffi_vec_video_resource_url_values_ref(sources)",
+            ),
+        ] {
+            let body = body(wrapper);
+            assert!(
+                body.contains(&format!("{parameter}: {handle}")),
+                "{wrapper} {parameter}: {body}"
+            );
+            let refusal =
+                format!("let Some({parameter}_values) = (unsafe {{ {accessor} }}) else {{");
+            let refused_at = body
+                .find(&refusal)
+                .unwrap_or_else(|| panic!("{wrapper} reads {parameter} unchecked"));
+            let call = format!("flight_sdk::{}(", wrapper.trim_start_matches("flight_"));
+            let call_at = body
+                .find(&call)
+                .unwrap_or_else(|| panic!("{wrapper} never calls {call}"));
+            assert!(
+                refused_at < call_at,
+                "{wrapper} calls before refusing {parameter}"
+            );
+        }
+    }
+
+    #[test]
+    fn leaves_no_admitted_element_on_an_opaque_or_struct_array_representation() {
+        for (_, element) in FAMILIES {
+            for stale in [
+                format!("as *mut Vec<{element}>)"),
+                format!("as *const Vec<{element}>)"),
+            ] {
+                assert!(!GENERATED.contains(&stale), "{stale}");
+            }
+            if element.starts_with("flight_sdk::") {
+                assert!(
+                    !GENERATED.contains(&format!("_ptr: *const {element}, ")),
+                    "{element} slice"
+                );
+            }
+        }
+    }
+}

@@ -1047,6 +1047,107 @@ fn validate_vec_ref_handles(file: &syn::File) {
     }
 }
 
+// Every plain Vec<T> handle a generated function accepts belongs to one exact family: an owned
+// create, a len and get over the same handle type, an optional push of that exact element, and a
+// free. No consumer takes a handle C has no way to make.
+fn validate_vec_handles(file: &syn::File) {
+    let functions: BTreeMap<_, _> = file
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Fn(function) => Some((function.sig.ident.to_string(), function)),
+            _ => None,
+        })
+        .collect();
+    let mut families = BTreeMap::new();
+    for (name, create) in &functions {
+        let Some(slug) = name
+            .strip_prefix("flight_vec_")
+            .and_then(|rest| rest.strip_suffix("_create"))
+            .filter(|slug| !slug.starts_with("ref_"))
+        else {
+            continue;
+        };
+        let created = function_return(create)
+            .and_then(pointer_type)
+            .unwrap_or_else(|| panic!("{name} must return an exact handle pointer"));
+        assert!(
+            created.mutability.is_some(),
+            "{name} must return an owned mutable handle"
+        );
+        assert!(
+            create.sig.inputs.is_empty(),
+            "{name} must require no existing handle"
+        );
+        let handle_type = type_fingerprint(&created.elem);
+        assert!(
+            handle_type.starts_with("FfiVecHandle<"),
+            "{name} creates {handle_type}"
+        );
+        let root = format!("flight_vec_{slug}");
+        for (part, mutable) in [("len", false), ("get", false), ("free", true)] {
+            let function = functions
+                .get(&format!("{root}_{part}"))
+                .unwrap_or_else(|| panic!("missing {root}_{part}"));
+            let handle = pointer_type(function_param(function, 0))
+                .unwrap_or_else(|| panic!("{root}_{part} must accept a handle pointer"));
+            assert_eq!(
+                type_fingerprint(&handle.elem),
+                handle_type,
+                "{root}_{part} accepts another handle type"
+            );
+            assert_eq!(
+                handle.mutability.is_some(),
+                mutable,
+                "{root}_{part} has the wrong handle mutability"
+            );
+        }
+        if let Some(push) = functions.get(&format!("{root}_push")) {
+            let handle = pointer_type(function_param(push, 0)).expect("push handle");
+            assert_eq!(
+                type_fingerprint(&handle.elem),
+                handle_type,
+                "{root}_push accepts another handle type"
+            );
+            assert!(
+                handle.mutability.is_some(),
+                "{root}_push must take a mutable handle"
+            );
+            let element = handle_type
+                .trim_start_matches("FfiVecHandle<")
+                .trim_end_matches('>');
+            let value = pointer_type(function_param(push, 1)).expect("push value pointer");
+            assert_eq!(
+                type_fingerprint(&value.elem),
+                element,
+                "{root}_push copies another element type"
+            );
+        }
+        assert!(
+            families
+                .insert(handle_type.clone(), slug.to_string())
+                .is_none(),
+            "two families create {handle_type}"
+        );
+    }
+    for (name, function) in &functions {
+        for argument in &function.sig.inputs {
+            let FnArg::Typed(parameter) = argument else {
+                continue;
+            };
+            let Some(handle_type) = pointer_pointee(&parameter.ty).map(type_fingerprint) else {
+                continue;
+            };
+            if handle_type.starts_with("FfiVecHandle<") {
+                assert!(
+                    families.contains_key(&handle_type),
+                    "{name} accepts a plain Vec<T> handle with no exact family: {handle_type}"
+                );
+            }
+        }
+    }
+}
+
 pub fn emit(
     source: &str,
     out: &Path,
@@ -1058,6 +1159,7 @@ pub fn emit(
     validate_import_diagnostic_list(&file);
     validate_vec_result_helpers(&file);
     validate_vec_ref_handles(&file);
+    validate_vec_handles(&file);
     validate_return_ownership(&file);
     let reachability = crate::reachability::generate(
         source,

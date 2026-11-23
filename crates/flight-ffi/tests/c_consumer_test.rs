@@ -139,6 +139,18 @@ fn text_format_fields_and_registry_handles_run_under_sanitizers() {
     }
 }
 
+// A plain Vec<T> handle is filled by a consumer, read, appended to and released from C, and a
+// handle of another family is refused by the consumer and by every accessor without being read.
+#[test]
+fn vec_handles_fill_read_and_refuse_other_families_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("vec_handle.c", "vec_handle", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi vec handle: ok"
+        );
+    }
+}
+
 #[test]
 fn interaction_signal_rejection_links_static_library_and_runs() {
     if let Some(stdout) = z_compile_link_and_run(

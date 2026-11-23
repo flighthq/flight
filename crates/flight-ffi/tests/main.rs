@@ -39,5 +39,7 @@ mod flight_ffi_signal_identity_test;
 mod flight_ffi_signal_ref_connect_test;
 #[path = "task_s_capability_constructor_test.rs"]
 mod flight_ffi_task_s_capability_constructor_test;
+#[path = "vec_handle_test.rs"]
+mod flight_ffi_vec_handle_test;
 #[path = "wgpu_backend_scan_test.rs"]
 mod flight_ffi_wgpu_backend_scan_test;
