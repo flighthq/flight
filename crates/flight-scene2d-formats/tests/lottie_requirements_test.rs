@@ -1,6 +1,8 @@
 //! flight-compiler: target-native
 
-use flight_scene2d_formats::{is_readable_lottie, parse_lottie_requirements};
+use flight_scene2d_formats::{
+    is_readable_lottie, lottie_requirement_key_namespace, parse_lottie_requirements,
+};
 use serde_json::json;
 
 mod is_readable_lottie {
@@ -17,6 +19,15 @@ mod is_readable_lottie {
         assert!(is_readable_lottie(
             r#"{"fr":30,"ip":0,"layers":[],"op":60}"#
         ));
+    }
+}
+
+mod lottie_requirement_key_namespace {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_requirement_key_namespace() {
+        assert_eq!(lottie_requirement_key_namespace(), "lottie");
     }
 }
 

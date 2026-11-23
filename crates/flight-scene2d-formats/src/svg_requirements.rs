@@ -25,3 +25,9 @@ pub fn parse_svg_requirements(source: &str) -> RequirementSet {
         .collect();
     return create_requirement_set(&[RequirementFacet::DocumentFormat], &requirements);
 }
+
+/// Returns the requirement-key namespace for SVG documents.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn svg_requirement_key_namespace() -> &'static str {
+    return SVG_REQUIREMENT_KEY_NAMESPACE;
+}

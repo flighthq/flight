@@ -34,3 +34,12 @@ mod parse_svg_requirements {
         assert_eq!(result.covers, vec![RequirementFacet::DocumentFormat]);
     }
 }
+
+mod svg_requirement_key_namespace {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_requirement_key_namespace() {
+        assert_eq!(svg_requirement_key_namespace(), "svg");
+    }
+}

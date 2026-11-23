@@ -70,6 +70,12 @@ fn rive_family_root_keys() -> HashSet<i32> {
         .collect();
 }
 
+/// Returns the requirement-key namespace for Rive documents.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn rive_requirement_key_namespace() -> &'static str {
+    return RIVE_REQUIREMENT_KEY_NAMESPACE;
+}
+
 // flight-lint: allow(contract-vocabulary) Rive type keys are source-format varuints
 fn unknown_rive_type_name(type_key: u64) -> String {
     return format!("Unknown({type_key})");

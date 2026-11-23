@@ -87,3 +87,12 @@ mod parse_rive_requirements {
         );
     }
 }
+
+mod rive_requirement_key_namespace {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_requirement_key_namespace() {
+        assert_eq!(rive_requirement_key_namespace(), "riv");
+    }
+}
