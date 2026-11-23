@@ -473,6 +473,18 @@ pub fn physics3d_abi_contact_id(label: &str) -> Option<u32> {
     return u32::try_from(index).ok();
 }
 
+/// Returns the value of an exact `Physics3DAbiContactFlag` key (`Enabled`, `Sensor`, `Touching`),
+/// or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiContactFlag value namespace to native callers
+pub fn physics3d_abi_contact_flag(label: &str) -> Option<u32> {
+    return match label {
+        "Enabled" => Some(PHYSICS3D_ABI_CONTACT_FLAG_ENABLED),
+        "Sensor" => Some(PHYSICS3D_ABI_CONTACT_FLAG_SENSOR),
+        "Touching" => Some(PHYSICS3D_ABI_CONTACT_FLAG_TOUCHING),
+        _ => None,
+    };
+}
+
 /// Returns `PHYSICS3D_ABI_CONTACT_ID_STRIDE`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_contact_id_stride() -> usize {

@@ -121,6 +121,28 @@ mod physics3d_abi_contact_id {
     }
 }
 
+mod physics3d_abi_contact_flag {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_constant() {
+        assert_eq!(
+            physics3d_abi_contact_flag("Enabled"),
+            Some(PHYSICS3D_ABI_CONTACT_FLAG_ENABLED)
+        );
+        assert_eq!(
+            physics3d_abi_contact_flag("Sensor"),
+            Some(PHYSICS3D_ABI_CONTACT_FLAG_SENSOR)
+        );
+        assert_eq!(
+            physics3d_abi_contact_flag("Touching"),
+            Some(PHYSICS3D_ABI_CONTACT_FLAG_TOUCHING)
+        );
+        assert_eq!(physics3d_abi_contact_flag("touching"), None);
+        assert_eq!(physics3d_abi_contact_flag(""), None);
+    }
+}
+
 mod physics3d_abi_contact_id_stride {
     use super::*;
 
