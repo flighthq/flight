@@ -89,3 +89,9 @@ pub struct ParticleFormatDescriptor {
 pub struct ParticleImportOptions {
     pub formats: Option<Vec<ParticleFormatDescriptor>>,
 }
+
+/// Returns the requirement-key namespace for particle formats.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn particles_requirement_key_namespace() -> &'static str {
+    return PARTICLES_REQUIREMENT_KEY_NAMESPACE;
+}

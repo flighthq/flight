@@ -26,6 +26,8 @@ mod flight_particles_formats_spine_serialize_test;
 mod flight_particles_formats_starling_pex_parse_test;
 #[path = "starling_pex_serialize_test.rs"]
 mod flight_particles_formats_starling_pex_serialize_test;
+#[path = "types_test.rs"]
+mod flight_particles_formats_types_test;
 #[path = "unity_parse_test.rs"]
 mod flight_particles_formats_unity_parse_test;
 #[path = "unity_serialize_test.rs"]
