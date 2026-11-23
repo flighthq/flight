@@ -7,6 +7,12 @@ use flight_signals::{clear_signal, create_signal};
 
 use crate::types::*;
 
+/// Creates caller-owned state with text-shaper signals disabled.
+// flight-lint: allow(conform-extra) native callers own the state that replaces the TypeScript singleton
+pub fn create_text_shaper_signals_state() -> TextShaperSignalsState {
+    return TextShaperSignalsState::default();
+}
+
 /// The construction initializer of the signals entity: a fresh backend-changed signal.
 pub fn initialize_text_shaper_signals(out: &mut TextShaperSignals) {
     out.on_backend_changed = create_signal();
