@@ -273,6 +273,36 @@ pub struct AnimationTrackValidationDiagnostic {
     pub message: String,
 }
 
+/// Returns the `ANIMATION_INTERPOLATION_CUBIC` value, `AnimationInterpolationCubic` in TypeScript, as its native byte.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn animation_interpolation_cubic() -> u8 {
+    return ANIMATION_INTERPOLATION_CUBIC as u8;
+}
+
+/// Returns the `ANIMATION_INTERPOLATION_LINEAR` value, `AnimationInterpolationLinear` in TypeScript, as its native byte.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn animation_interpolation_linear() -> u8 {
+    return ANIMATION_INTERPOLATION_LINEAR as u8;
+}
+
+/// Returns the `ANIMATION_INTERPOLATION_STEP` value, `AnimationInterpolationStep` in TypeScript, as its native byte.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn animation_interpolation_step() -> u8 {
+    return ANIMATION_INTERPOLATION_STEP as u8;
+}
+
+/// Returns the `ANIMATION_LOOP_MODE_PING_PONG` value, `AnimationLoopModePingPong` in TypeScript, as its native byte.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn animation_loop_mode_ping_pong() -> u8 {
+    return ANIMATION_LOOP_MODE_PING_PONG as u8;
+}
+
+/// Returns the `ANIMATION_LOOP_MODE_REPEAT` value, `AnimationLoopModeRepeat` in TypeScript, as its native byte.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn animation_loop_mode_repeat() -> u8 {
+    return ANIMATION_LOOP_MODE_REPEAT as u8;
+}
+
 // flight-lint: allow(conform-extra) Rust sugar-layer free function backing impl From<usize> for StateRef
 pub fn create_state_ref_from_index(index: usize) -> StateRef {
     return StateRef::Index(index);

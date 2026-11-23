@@ -62,6 +62,11 @@ pub use contract::TargetRef;
 // animation_blend
 pub use contract::accumulate_animation_sample;
 pub use contract::add_animation_sample;
+pub use contract::animation_interpolation_cubic;
+pub use contract::animation_interpolation_linear;
+pub use contract::animation_interpolation_step;
+pub use contract::animation_loop_mode_ping_pong;
+pub use contract::animation_loop_mode_repeat;
 pub use contract::blend_animation_samples;
 pub use contract::create_animation_sample_accumulator;
 pub use contract::finish_animation_sample;
