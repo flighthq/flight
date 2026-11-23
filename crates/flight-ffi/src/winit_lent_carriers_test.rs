@@ -107,6 +107,6 @@ fn headless_and_winit_carriers_resolve_together() {
         assert!(flight_begin_wgpu_render_pass(state, headless_target, null()).is_null());
         flight_destroy_wgpu_render_state(state, proxies);
         flight_free_wgpu_render_state(state);
-        flight_free_wgpu_scene_2d_render_proxies(proxies);
+        flight_free_wgpu_scene_2d_render_proxies(proxies.cast());
     }
 }
