@@ -145,6 +145,23 @@ mod accessibility_state {
     }
 }
 
+mod create_accessibility_node {
+    use super::*;
+
+    #[test]
+    fn creates_the_required_fields_with_every_optional_field_absent() {
+        let node = create_accessibility_node("subject", "button");
+        assert_eq!(node.id, "subject");
+        assert_eq!(node.role, "button");
+        assert!(node.label.is_none());
+        assert!(node.description.is_none());
+        assert!(node.value.is_none());
+        assert!(node.parent_id.is_none());
+        assert!(node.bounds.is_none());
+        assert!(node.states.is_none());
+    }
+}
+
 mod get_accessibility_liveness_string {
     use super::*;
 

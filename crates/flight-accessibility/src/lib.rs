@@ -14,6 +14,7 @@ pub mod contract;
 // signatures use.
 pub use contract::announce_accessibility;
 pub use contract::clear_accessibility_tree;
+pub use contract::create_accessibility_node;
 pub use contract::destroy_accessibility;
 pub use contract::remove_accessibility_node;
 pub use contract::set_accessibility_focus;

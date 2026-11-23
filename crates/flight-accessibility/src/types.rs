@@ -189,6 +189,23 @@ pub struct AccessibilityDescriptor {
     pub tab_focusable: Option<bool>,
 }
 
+/// Creates an accessibility node with its required identity and role. Every optional descriptor,
+/// relationship, geometry and state field starts absent, matching a source object literal that
+/// supplies only `id` and `role`.
+// flight-lint: allow(conform-extra) D5: explicit constructor for the TS AccessibilityNode object literal
+pub fn create_accessibility_node(id: &str, role: &str) -> AccessibilityNode {
+    return AccessibilityNode {
+        id: id.to_string(),
+        role: role.to_string(),
+        label: None,
+        description: None,
+        value: None,
+        parent_id: None,
+        bounds: None,
+        states: None,
+    };
+}
+
 // flight-lint: allow(conform-extra) D9e: Rust canonical string table for the TS `AccessibilityLiveness` literal union; the TS package exports no get_/parse_ free functions
 pub fn get_accessibility_liveness_string(value: AccessibilityLiveness) -> &'static str {
     return match value {
