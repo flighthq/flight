@@ -123,6 +123,42 @@ mod flight_sdl_gl_host_section {
         assert_eq!(crate::count_sdl_gl_objects(), before);
     }
 
+    // The GL presets cross as owned render-state options: each call returns a fresh value that
+    // registers exactly the kinds the Rust preset does, for 2D and 3D, and is released by
+    // flight_free_gl_render_state_options. No display is needed to read them.
+    #[test]
+    fn produces_owned_gl_presets_matching_the_rust_presets() {
+        for (produce, rust) in [
+            (
+                flight_gl_scene2d_render_preset
+                    as unsafe extern "C" fn() -> *mut flight_sdk::GlRenderStateOptions,
+                flight_sdk::gl_scene2d_render_preset as fn() -> flight_sdk::GlRenderStateOptions,
+            ),
+            (
+                flight_gl_scene3d_render_preset,
+                flight_sdk::gl_scene3d_render_preset,
+            ),
+        ] {
+            let first = unsafe { produce() };
+            let second = unsafe { produce() };
+            assert!(!first.is_null() && !second.is_null());
+            assert_ne!(first, second, "each call returns its own owned options");
+            let expected = rust();
+            assert_eq!(preset_kinds(unsafe { &*first }), preset_kinds(&expected));
+            assert!(
+                !preset_kinds(&expected).iter().all(Vec::is_empty),
+                "the preset registers kinds"
+            );
+            unsafe { flight_free_gl_render_state_options(first) };
+            unsafe { flight_free_gl_render_state_options(second) };
+        }
+        assert_ne!(
+            preset_kinds(&flight_sdk::gl_scene2d_render_preset()),
+            preset_kinds(&flight_sdk::gl_scene3d_render_preset())
+        );
+        unsafe { flight_free_gl_render_state_options(std::ptr::null_mut()) };
+    }
+
     fn forged_host() -> *mut FfiSdlGlHostHandle {
         return mint(FFI_SDL_GL_HOST_TOKEN_TAG).cast();
     }
@@ -133,5 +169,27 @@ mod flight_sdl_gl_host_section {
 
     fn other_family_host() -> *mut FfiSdlGlHostHandle {
         return mint(FFI_SDL_GL_RENDER_STATE_TOKEN_TAG).cast();
+    }
+
+    // The node renderer, material renderer and effect kinds a preset registers, each sorted.
+    fn preset_kinds(options: &flight_sdk::GlRenderStateOptions) -> [Vec<String>; 3] {
+        fn kinds<T>(map: &flight_sdk::KindMap<T>) -> Vec<String> {
+            let mut out = Vec::new();
+            flight_sdk::get_kind_map_keys(&mut out, map);
+            let mut out: Vec<String> = out.iter().map(|kind| return kind.to_string()).collect();
+            out.sort();
+            return out;
+        }
+        let nodes = options
+            .render_registries
+            .node_renderers
+            .as_ref()
+            .map(kinds)
+            .unwrap_or_default();
+        return [
+            nodes,
+            kinds(&options.gl_registries.material_renderers),
+            kinds(&options.gl_registries.effects),
+        ];
     }
 }

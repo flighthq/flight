@@ -603,7 +603,26 @@ mod generate_renderer_handles {
             assert_eq!(abstracts, expected, "{prim}");
             checked += 1;
         }
-        assert_eq!(checked, INVENTORY.len() + 6 + 5);
+        // The SDL GL host section adds the GL quad material registry's five handle functions.
+        let host_sdl_quad_material = [
+            "flight_get_gl_quad_material_renderer",
+            "flight_register_gl_quad_material_renderer",
+            "flight_resolve_gl_quad_material_renderer__material_fields",
+            "flight_resolve_gl_quad_material_renderer__shaded_material",
+            "flight_resolve_gl_quad_material_renderer__standard_material",
+        ];
+        let host_sdl_extra = if cfg!(feature = "host-sdl") {
+            for name in host_sdl_quad_material {
+                assert!(
+                    SHIM.contains(&format!(", {name}, ")),
+                    "{name} has no HashLink primitive"
+                );
+            }
+            host_sdl_quad_material.len()
+        } else {
+            0
+        };
+        assert_eq!(checked, INVENTORY.len() + 6 + 5 + host_sdl_extra);
         assert!(
             SHIM.contains("DEFINE_PRIM(_VOID, flight_free_wgpu_quad_material_renderer, _BYTES);")
         );
@@ -770,10 +789,22 @@ mod generate_renderer_handles {
             let kind = body
                 .find(&validate_kind(failure))
                 .unwrap_or_else(|| panic!("{wrapper} skips the kind checks"));
+            // With the SDL GL host section built in, a GL state is a token resolved into
+            // `ffi_gl_state` ahead of every other check, and the body reads that.
+            if cfg!(feature = "host-sdl") && wrapper.contains("_gl_") {
+                let resolve = body
+                    .find("let ffi_gl_state: *mut flight_sdk::GlRenderState = if state.is_null()")
+                    .unwrap_or_else(|| panic!("{wrapper} never resolves its state token: {body}"));
+                assert!(
+                    resolve < body.find(state_check).unwrap(),
+                    "{wrapper} checks its state before resolving the token: {body}"
+                );
+            }
             let read = body
                 .find("&mut *state")
                 .or_else(|| body.find("&*state"))
-                .unwrap();
+                .or_else(|| body.find("&mut *ffi_gl_state"))
+                .unwrap_or_else(|| panic!("{wrapper} never reads its state: {body}"));
             assert!(state < kind && kind < read, "{wrapper}: {body}");
             if let Some(handle) = body.find("let Some(renderer) = ffi_resolve_") {
                 assert!(kind < handle && handle < read, "{wrapper}: {body}");
@@ -787,17 +818,40 @@ mod generate_renderer_handles {
     }
 
     // GL presets are SDK functions returning owned render-state options; the GL scan lowers them
-    // under their own names. No synthetic GL preset producer exists to collide with that.
+    // under their own names, so they exist exactly when the GL crates are scanned (the host-sdl
+    // feature), each returning an owned options pointer the caller frees with
+    // flight_free_gl_render_state_options. No synthetic `flight_get_gl_*` preset producer exists
+    // to collide with them.
     #[test]
     fn leaves_the_gl_preset_functions_to_the_gl_scan() {
         for name in [
             "flight_get_gl_scene2d_render_preset",
             "flight_get_gl_scene3d_render_preset",
-            "flight_gl_scene2d_render_preset",
-            "flight_gl_scene3d_render_preset",
         ] {
             assert!(!GENERATED.contains(&format!("fn {name}(")), "{name}");
         }
+        for name in [
+            "flight_gl_scene2d_render_preset",
+            "flight_gl_scene3d_render_preset",
+        ] {
+            let signature = format!(
+                "pub unsafe extern \"C\" fn {name}() -> *mut flight_sdk::GlRenderStateOptions {{"
+            );
+            assert_eq!(
+                GENERATED.contains(&signature),
+                cfg!(feature = "host-sdl"),
+                "{name}"
+            );
+            assert_eq!(
+                HEADER.contains(&format!(" {name}(void);")),
+                cfg!(feature = "host-sdl"),
+                "{name}"
+            );
+        }
+        assert_eq!(
+            GENERATED.contains("fn flight_free_gl_render_state_options("),
+            cfg!(feature = "host-sdl")
+        );
         let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         for (crate_dir, file, function) in [
             (
