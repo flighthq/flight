@@ -447,6 +447,34 @@ mod physics2d_abi_command_header_byte_length {
     }
 }
 
+mod physics2d_abi_command_kind {
+    use flight_physics2d_abi::physics2d_abi_command_kind;
+
+    #[test]
+    fn returns_the_fourteen_command_discriminants_in_wire_order() {
+        let discriminants = physics2d_abi_command_kind();
+        assert_eq!(
+            [
+                discriminants.0,
+                discriminants.1,
+                discriminants.2,
+                discriminants.3,
+                discriminants.4,
+                discriminants.5,
+                discriminants.6,
+                discriminants.7,
+                discriminants.8,
+                discriminants.9,
+                discriminants.10,
+                discriminants.11,
+                discriminants.12,
+                discriminants.13
+            ],
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        );
+    }
+}
+
 mod physics2d_abi_command_magic {
     use flight_physics2d_abi::physics2d_abi_command_magic;
 
