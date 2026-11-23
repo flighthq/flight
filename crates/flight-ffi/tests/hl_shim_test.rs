@@ -197,8 +197,33 @@ fn random_gaussian_pair_outputs_are_typed_f64_hashlink_references() {
             "DEFINE_PRIM(_BOOL, flight_remove_accessibility_node, _BYTES _BYTES _REF(_I32));",
             "DEFINE_PRIM(_BOOL, flight_set_accessibility_focus, _BYTES _BYTES _REF(_I32));",
             "DEFINE_PRIM(_BOOL, flight_set_accessibility_node, _BYTES _BYTES _REF(_I32));",
+            "DEFINE_PRIM(_VOID, flight_physics2d_abi_body_flag, _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32));",
+            "DEFINE_PRIM(_VOID, flight_physics2d_abi_body_type, _REF(_I32) _REF(_I32) _REF(_I32));",
+            "DEFINE_PRIM(_VOID, flight_physics2d_abi_capability, _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32));",
+            "DEFINE_PRIM(_VOID, flight_physics2d_abi_contact_flag, _REF(_I32) _REF(_I32) _REF(_I32));",
+            "DEFINE_PRIM(_VOID, flight_physics2d_abi_joint_flag, _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32));",
+            "DEFINE_PRIM(_VOID, flight_physics2d_abi_solver_config_flag, _REF(_I32) _REF(_I32) _REF(_I32));",
             "DEFINE_PRIM(_VOID, flight_random_gaussian_pair, _BYTES _BYTES _F64 _F64 _REF(_F64) _REF(_F64));",
         ]
+    );
+}
+
+// A tuple output HashLink cannot reference keeps its exact C scalar pointer: `size_t *` in the
+// header, an opaque `vbyte *` in the shim that is cast to that pointer, never `void *`.
+#[test]
+fn usize_tuple_outputs_are_size_t_pointers_in_c() {
+    let (header, shim) = generated();
+    assert_line(
+        &header,
+        "void flight_physics2d_abi_command_header_offset(size_t * arg0, size_t * arg1, size_t * arg2, size_t * arg3);",
+    );
+    assert_line(
+        &shim,
+        "HL_PRIM void HL_NAME(flight_physics2d_abi_command_header_offset)(vbyte * arg0, vbyte * arg1, vbyte * arg2, vbyte * arg3) { flight_physics2d_abi_command_header_offset((size_t *)arg0, (size_t *)arg1, (size_t *)arg2, (size_t *)arg3); }",
+    );
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_VOID, flight_physics2d_abi_command_header_offset, _BYTES _BYTES _BYTES _BYTES);",
     );
 }
 

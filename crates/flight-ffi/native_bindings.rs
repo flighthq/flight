@@ -381,9 +381,10 @@ fn uses_typed_scalar_pointer(function: &str, parameter: &str) -> bool {
 }
 
 // flight-ffi returns a scalar tuple through trailing `out_0`, `out_1`, ... `*mut scalar` parameters.
-// HashLink passes those as `hl.Ref<T>` (`_REF`), not as `hl.Bytes`, so they need typed pointers.
-// The element set matches flight-bindgen's `tuple_element_storage`; any other element keeps the
-// opaque `_BYTES` carrier, and flight-bindgen declares no Haxe extern for that tuple.
+// C sees each as its exact scalar pointer (`size_t *` for `usize`). HashLink passes the elements
+// it can reference as `hl.Ref<T>` (`_REF`); that element set matches flight-bindgen's
+// `tuple_element_storage`. Any other scalar element keeps the opaque `_BYTES` HashLink carrier,
+// which the shim casts to the exact C pointer, and flight-bindgen declares no Haxe extern for it.
 fn tuple_out_carrier(name: &str, ty: &Type) -> Option<Carrier> {
     let index = name.strip_prefix("out_")?;
     if index.is_empty() || !index.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -408,7 +409,15 @@ fn tuple_out_carrier(name: &str, ty: &Type) -> Option<Carrier> {
         "u8" => ("uint8_t *", "unsigned char *", "_REF(_UI8)"),
         "u16" => ("uint16_t *", "unsigned short *", "_REF(_UI16)"),
         "bool" => ("bool *", "bool *", "_REF(_BOOL)"),
-        _ => return None,
+        _ => {
+            return scalar_pointer_c_type(ty).map(|c| {
+                return Carrier {
+                    c,
+                    hl: "vbyte *".into(),
+                    signature: "_BYTES".into(),
+                };
+            });
+        }
     };
     return Some(Carrier {
         c: c.into(),

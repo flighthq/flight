@@ -420,6 +420,15 @@ mod physics2d_abi_body_type {
     }
 }
 
+mod physics2d_abi_command_header_offset {
+    use flight_physics2d_abi::physics2d_abi_command_header_offset;
+
+    #[test]
+    fn returns_the_command_header_byte_offsets() {
+        assert_eq!(physics2d_abi_command_header_offset(), (0, 4, 8, 12));
+    }
+}
+
 mod physics2d_abi_body_value_stride {
     use flight_physics2d_abi::physics2d_abi_body_value_stride;
 
