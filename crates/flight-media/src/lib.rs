@@ -41,7 +41,6 @@ pub use contract::add_audio_bus_to_mixer;
 pub use contract::clear_audio_channel_loop_region;
 pub use contract::create_audio_bus;
 pub use contract::create_audio_mixer;
-pub use contract::create_video_channel_runtime_state;
 pub use contract::destroy_audio_channel;
 pub use contract::destroy_audio_mixer;
 pub use contract::destroy_video_channel;
