@@ -256,6 +256,13 @@ pub fn create_protocol_url(parts: &ProtocolUrlParts) -> String {
     return url;
 }
 
+// flight-lint: allow(conform-extra) D5: Rust callers construct the TS `Partial<ParsedProtocolUrl>` literal through an explicit empty parts value
+/// Creates empty URL parts for `create_protocol_url`: every field absent, so each takes its source
+/// default until set.
+pub fn create_protocol_url_parts() -> ProtocolUrlParts {
+    return ProtocolUrlParts::default();
+}
+
 pub fn initialize_protocol_handler(out: &mut ProtocolHandler) {
     out.on_open_url = create_signal();
     out.subscription = None;

@@ -242,6 +242,18 @@ mod create_protocol_url {
     }
 }
 
+mod create_protocol_url_parts {
+    use super::*;
+
+    #[test]
+    fn starts_with_every_part_absent() {
+        let parts = create_protocol_url_parts();
+        assert!(parts.scheme.is_none() && parts.host.is_none() && parts.path.is_none());
+        assert!(parts.query.is_none());
+        assert_eq!(create_protocol_url(&parts), "unknown:");
+    }
+}
+
 mod detach_protocol_handler {
     use super::*;
 
