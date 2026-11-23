@@ -3,9 +3,7 @@
 // flight-lint: allow-file(contract-vocabulary) D17: render-wgpu contracts carry native wgpu values and Rust callback/trait-object forms of the TS GPU* and closure types
 //! Offscreen, sampleable render targets (TS `wgpuTextureRenderTarget.ts`).
 
-use std::sync::{Arc, RwLock};
-
-use flight_entity::{EntityRuntimeSlot, Ref};
+use flight_entity::EntityRuntimeSlot;
 use flight_geometry::{Matrix, create_matrix};
 use flight_materials::ColorScaleBias;
 use flight_texture::RenderTargetColorSpace;
@@ -79,14 +77,6 @@ pub fn create_wgpu_texture_render_target(
         sample_count,
         EntityRuntimeSlot::default(),
     );
-}
-
-/// Moves an owned texture target behind the shared handle used by render-target pools and effect
-/// registries. TypeScript targets are already shared references, so this is an identity there.
-pub fn share_wgpu_texture_render_target(
-    target: WgpuTextureRenderTarget,
-) -> Ref<WgpuTextureRenderTarget> {
-    return Arc::new(RwLock::new(target));
 }
 
 /// Reallocates `out` as a texture target (TS `initializeWgpuTextureRenderTarget`), keeping its

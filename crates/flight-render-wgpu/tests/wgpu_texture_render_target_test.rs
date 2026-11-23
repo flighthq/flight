@@ -116,23 +116,6 @@ mod create_wgpu_texture_render_target {
     }
 }
 
-mod share_wgpu_texture_render_target {
-    use super::*;
-
-    #[test]
-    fn moves_an_owned_target_behind_a_shared_handle() {
-        let state = create_wgpu_render_state_for_test(None);
-        let target = create_wgpu_texture_render_target(&state, 32.0, 24.0, None, None, None);
-
-        let shared = share_wgpu_texture_render_target(target);
-        let retained = shared.clone();
-
-        assert!(std::sync::Arc::ptr_eq(&shared, &retained));
-        assert_eq!(shared.read().unwrap().width, 32);
-        assert_eq!(shared.read().unwrap().height, 24);
-    }
-}
-
 mod destroy_wgpu_texture_render_target {
     use super::*;
 
