@@ -103,6 +103,33 @@ mod physics3d_abi_command_header_byte_length {
     }
 }
 
+mod physics3d_abi_command_header_offset {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_offset() {
+        for (label, offset) in [
+            ("Magic", PHYSICS3D_ABI_COMMAND_HEADER_OFFSET_MAGIC),
+            ("Version", PHYSICS3D_ABI_COMMAND_HEADER_OFFSET_VERSION),
+            (
+                "ByteLength",
+                PHYSICS3D_ABI_COMMAND_HEADER_OFFSET_BYTE_LENGTH,
+            ),
+            (
+                "CommandCount",
+                PHYSICS3D_ABI_COMMAND_HEADER_OFFSET_COMMAND_COUNT,
+            ),
+        ] {
+            assert_eq!(
+                physics3d_abi_command_header_offset(label).map(|value| value as usize),
+                Some(offset)
+            );
+        }
+        assert_eq!(physics3d_abi_command_header_offset("magic"), None);
+        assert_eq!(physics3d_abi_command_header_offset(""), None);
+    }
+}
+
 mod physics3d_abi_command_magic {
     use super::*;
 

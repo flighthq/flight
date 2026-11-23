@@ -460,6 +460,20 @@ pub fn physics3d_abi_command_header_byte_length() -> usize {
     return PHYSICS3D_ABI_COMMAND_HEADER_BYTE_LENGTH;
 }
 
+/// Returns the byte offset of an exact `Physics3DAbiCommandHeaderOffset` key (`Magic`, `Version`,
+/// `ByteLength`, `CommandCount`), or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiCommandHeaderOffset value namespace to native callers
+pub fn physics3d_abi_command_header_offset(label: &str) -> Option<u32> {
+    let offset = match label {
+        "Magic" => PHYSICS3D_ABI_COMMAND_HEADER_OFFSET_MAGIC,
+        "Version" => PHYSICS3D_ABI_COMMAND_HEADER_OFFSET_VERSION,
+        "ByteLength" => PHYSICS3D_ABI_COMMAND_HEADER_OFFSET_BYTE_LENGTH,
+        "CommandCount" => PHYSICS3D_ABI_COMMAND_HEADER_OFFSET_COMMAND_COUNT,
+        _ => return None,
+    };
+    return u32::try_from(offset).ok();
+}
+
 /// Returns `PHYSICS3D_ABI_COMMAND_MAGIC`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_command_magic() -> u32 {
