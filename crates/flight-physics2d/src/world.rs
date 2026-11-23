@@ -543,6 +543,12 @@ pub fn is_physics2d_pair_ordered(a: &RigidBody2D, b: &RigidBody2D) -> bool {
 
 /// Removes `body` from `world` with every contact and joint naming it, waking the surviving ends
 /// first (TS `removePhysics2DBody`).
+/// Returns the current serialized Physics2D world version.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_world_version() -> u32 {
+    return PHYSICS2D_WORLD_VERSION;
+}
+
 pub fn remove_physics2d_body(world: &mut Physics2DWorld, body: &Ref<RigidBody2D>) -> bool {
     assert_physics2d_world_not_stepping(world);
     let Some(at) = world.bodies.iter().position(|b| Arc::ptr_eq(b, body)) else {

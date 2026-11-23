@@ -196,6 +196,7 @@ pub use contract::physics2d_revolute_joint_kind;
 pub use contract::physics2d_rope_joint_kind;
 pub use contract::physics2d_weld_joint_kind;
 pub use contract::physics2d_wheel_joint_kind;
+pub use contract::physics2d_world_version;
 pub use contract::query_physics2d_point;
 pub use contract::query_physics2d_ray;
 pub use contract::query_physics2d_ray_closest;

@@ -816,6 +816,15 @@ mod is_physics2d_pair_ordered {
     }
 }
 
+mod physics2d_world_version {
+    use super::*;
+
+    #[test]
+    fn returns_the_current_serialized_world_version() {
+        assert_eq!(physics2d_world_version(), 2);
+    }
+}
+
 mod remove_physics2d_body {
     use super::*;
 
