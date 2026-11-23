@@ -6,6 +6,7 @@
 
 use flight_entity::{Uint32Array, allocate_entity};
 
+use crate::physics2d_abi_layout::PHYSICS2D_ABI_VERSION;
 use crate::reference_physics2d_abi::initialize_reference_physics2d_abi;
 use crate::types::*;
 
@@ -53,6 +54,12 @@ pub fn get_physics2d_abi_world_status(
     world: Physics2DAbiWorldHandle,
 ) -> Physics2DAbiWorldStatus {
     return (abi.get_world_status)(world);
+}
+
+/// Returns the wire version used by the command stream and backend.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn physics2d_abi_version() -> u32 {
+    return PHYSICS2D_ABI_VERSION;
 }
 
 /// Packs the selected bodies (all, in id order, for `None`) into `out` (TS

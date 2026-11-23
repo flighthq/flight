@@ -402,6 +402,15 @@ mod initialize_physics2d_abi {
     }
 }
 
+mod physics2d_abi_version {
+    use flight_physics2d_abi::physics2d_abi_version;
+
+    #[test]
+    fn returns_the_current_wire_version() {
+        assert_eq!(physics2d_abi_version(), 1);
+    }
+}
+
 mod read_physics2d_abi_bodies {
     use super::*;
 

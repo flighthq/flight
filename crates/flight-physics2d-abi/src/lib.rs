@@ -230,6 +230,7 @@ pub use contract::execute_physics2d_abi_commands;
 pub use contract::get_physics2d_abi_command_buffer_remaining_byte_length;
 pub use contract::get_physics2d_abi_set_collider_command_byte_length;
 pub use contract::get_physics2d_abi_world_status;
+pub use contract::physics2d_abi_version;
 pub use contract::query_physics2d_abi_point;
 pub use contract::query_physics2d_abi_ray;
 pub use contract::query_physics2d_abi_ray_closest;
