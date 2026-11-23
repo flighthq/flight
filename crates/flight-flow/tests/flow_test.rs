@@ -4,19 +4,9 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use flight_entity::Ref;
 use flight_flow::contract::*;
-use flight_log::create_log_state;
 
 fn guard_state() -> FlowGuardStateRef {
-    let state = Arc::new(RwLock::new(FlowGuardState {
-        enabled: false,
-        transition_depth: 0,
-        context: Some(FlowGuardContext {
-            log_state: Arc::new(RwLock::new(create_log_state())),
-            clock: Arc::new(|| 0.0),
-        }),
-    }));
-    disable_flow_guards(state.clone());
-    return state;
+    return create_flow_guard_state();
 }
 
 fn state(state: FlowState) -> Ref<FlowState> {
@@ -207,6 +197,26 @@ mod get_flow_stack_depth {
         assert_eq!(get_flow_stack_depth(&stack), 2);
         pop_flow_state(&stack);
         assert_eq!(get_flow_stack_depth(&stack), 1);
+    }
+}
+
+mod get_flow_stack_states {
+    use super::*;
+
+    #[test]
+    fn returns_an_independent_bottom_to_top_snapshot_with_shared_state_identity() {
+        let stack = create_flow_stack();
+        let guards = guard_state();
+        let a = plain("A");
+        let b = plain("B");
+        push_flow_state(&stack, a.clone(), &guards);
+        push_flow_state(&stack, b.clone(), &guards);
+
+        let mut states = get_flow_stack_states(&stack);
+        assert!(Arc::ptr_eq(&states[0], &a));
+        assert!(Arc::ptr_eq(&states[1], &b));
+        states.clear();
+        assert_eq!(get_flow_stack_depth(&stack), 2);
     }
 }
 

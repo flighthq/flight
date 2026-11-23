@@ -1,7 +1,7 @@
 //! flight-compiler: nullable-options
 //! flight-compiler: numeric-union FlowGuardLogLevel
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use flight_entity::Ref;
 use flight_log::{LogDataOrProvider, LogLevel, LogState, log_once};
@@ -20,6 +20,16 @@ type FlowGuardLogData = FlowGuardLogRecord;
 #[repr(u8)]
 pub(crate) enum FlowGuardLogLevel {
     Warn = 2,
+}
+
+/// Creates the caller-owned state that replaces the source module's flow-guard slots.
+// flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard slots
+pub fn create_flow_guard_state() -> FlowGuardStateRef {
+    return Arc::new(RwLock::new(crate::types::FlowGuardState {
+        enabled: false,
+        transition_depth: 0,
+        context: None,
+    }));
 }
 
 // flight-lint: allow(conform-params) D5: caller-owned guard state replaces the hidden module flag

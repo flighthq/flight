@@ -62,6 +62,13 @@ pub fn get_flow_stack_depth(stack: &Ref<FlowStack>) -> usize {
     return stack.read().unwrap().states.len();
 }
 
+/// Returns a bottom-to-top snapshot of the stack's states. The returned vector is independent,
+/// while each state retains its shared identity.
+// flight-lint: allow(conform-extra) Rust and C callers need a projection of the TS FlowStack.states field
+pub fn get_flow_stack_states(stack: &Ref<FlowStack>) -> Vec<Ref<FlowState>> {
+    return stack.read().unwrap().states.clone();
+}
+
 /// Fill `out` (cleared first) with the render-visible states bottom-to-top.
 // D9b: out comes first.
 // flight-lint: allow(conform-params) D9b: out parameter is first

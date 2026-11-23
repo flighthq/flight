@@ -7,16 +7,7 @@ use flight_flow::contract::*;
 use flight_log::{LogState, add_log_sink, create_json_log_formatter, create_log_state};
 
 fn guard_state() -> FlowGuardStateRef {
-    let state = Arc::new(RwLock::new(FlowGuardState {
-        enabled: false,
-        transition_depth: 0,
-        context: Some(FlowGuardContext {
-            log_state: log_state(),
-            clock: Arc::new(|| 0.0),
-        }),
-    }));
-    disable_flow_guards(state.clone());
-    return state;
+    return create_flow_guard_state();
 }
 
 fn log_state() -> Ref<LogState> {
@@ -47,6 +38,21 @@ fn plain(name: &str) -> Ref<FlowState> {
         render_below: None,
         update_below: None,
     }));
+}
+
+mod create_flow_guard_state {
+    use super::*;
+
+    #[test]
+    fn creates_fresh_disabled_transition_state_without_a_log_context() {
+        let guards = create_flow_guard_state();
+        let other = create_flow_guard_state();
+        guards.write().unwrap().transition_depth = 1;
+
+        assert!(!guards.read().unwrap().enabled);
+        assert!(guards.read().unwrap().context.is_none());
+        assert_eq!(other.read().unwrap().transition_depth, 0);
+    }
 }
 
 mod disable_flow_guards {

@@ -9,14 +9,17 @@ mod types;
 
 pub mod contract;
 
-// Public lane: exactly the pinned TS `index.ts` exports. Rust-only callback, shared-handle, and
-// method-sugar types stay available from `contract`; `report_flow_guard` is contract-only too.
+// Public lane: the flow operations plus native constructors and projections for their opaque
+// carriers. Rust-only callback and method-sugar types stay available from `contract`;
+// `report_flow_guard` is contract-only too.
 pub use contract::clear_flow_stack;
+pub use contract::create_flow_guard_state;
 pub use contract::create_flow_stack;
 pub use contract::disable_flow_guards;
 pub use contract::enable_flow_guards;
 pub use contract::get_active_flow_state;
 pub use contract::get_flow_stack_depth;
+pub use contract::get_flow_stack_states;
 pub use contract::get_flow_stack_visible_states;
 pub use contract::pop_flow_state;
 pub use contract::push_flow_state;
