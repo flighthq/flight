@@ -2,6 +2,28 @@
 
 use flight_texture_formats::contract::*;
 
+mod get_texture_container_format {
+    use super::*;
+
+    #[test]
+    fn borrows_the_containers_exact_format_field() {
+        let container = TextureContainer {
+            depth: 1,
+            faces: 1,
+            format: TextureContainerFormat::Bc3,
+            height: 4,
+            layers: 1,
+            levels: Vec::new(),
+            mip_levels: 1,
+            supercompression: TextureContainerSupercompression::None,
+            width: 4,
+        };
+        let format = get_texture_container_format(&container);
+        assert_eq!(*format, TextureContainerFormat::Bc3);
+        assert!(std::ptr::eq(format, &container.format));
+    }
+}
+
 mod get_texture_container_format_string {
     use super::*;
 

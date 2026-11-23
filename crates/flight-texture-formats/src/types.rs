@@ -122,6 +122,13 @@ pub struct TextureContainerLevels {
     pub end_offset: usize,
 }
 
+/// Borrows the container's format. TypeScript reads the public `format` field directly; Rust
+/// exposes the same field as a stable projection for opaque-value consumers.
+// flight-lint: allow(conform-extra) Rust accessor for the public TS TextureContainer.format field
+pub fn get_texture_container_format(container: &TextureContainer) -> &TextureContainerFormat {
+    return &container.format;
+}
+
 // flight-lint: allow(conform-extra) D9 enum-string conversion for the TS TextureContainerFormat string union; @flighthq/types exports the union only
 pub fn get_texture_container_format_string(value: TextureContainerFormat) -> &'static str {
     return match value {
