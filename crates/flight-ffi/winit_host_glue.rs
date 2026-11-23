@@ -258,7 +258,7 @@ fn ffi_winit_operation<T>(call: impl FnOnce() -> Option<T>) -> Option<T> {
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
 #[doc = "flight-ffi contract|Creates a native wgpu window on the OS main thread. title is borrowed UTF-8 and NULL selects Flight. Dimensions are nonzero logical pixels. Returns NULL on invalid options or unavailable window or adapter. This is an opaque creator-thread token. Winit supports one event loop per process."]
-#[doc = "flight-ffi ownership|owned-return|flight_destroy_winit_host|FfiWinitHostHandle"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_winit_host|FfiWinitHostHandle"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_winit_host(
     title: *const std::ffi::c_char,
@@ -345,6 +345,13 @@ pub unsafe extern "C" fn flight_destroy_winit_host(host: *mut FfiWinitHostHandle
         return flight_host_winit::destroy_winit_host(host?.into_inner()).ok();
     })
     .is_some();
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Releases the owned window host on its creator thread outside a pump callback. Use flight_destroy_winit_host to check whether teardown succeeded."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_winit_host(host: *mut FfiWinitHostHandle) {
+    unsafe { flight_destroy_winit_host(host) };
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]

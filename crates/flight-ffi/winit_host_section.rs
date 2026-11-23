@@ -183,7 +183,7 @@ pub(crate) fn check_exports(exports: &BTreeSet<String>) -> Result<(), String> {
 pub(crate) fn generate() -> HostSection {
     let output = include_str!("winit_host_glue.rs").to_string();
     let parsed = syn::parse_file(&output).expect("winit host glue parses");
-    let surface: Vec<String> = parsed
+    let mut surface: Vec<String> = parsed
         .items
         .iter()
         .filter_map(|item| {
@@ -198,13 +198,17 @@ pub(crate) fn generate() -> HostSection {
         .lowerings
         .iter()
         .map(|(_, c)| *c)
-        .chain(["flight_create_winit_host_render_target"])
+        .chain([
+            "flight_create_winit_host_render_target",
+            "flight_free_winit_host",
+        ])
         .collect();
     assert_eq!(
         surface.iter().map(String::as_str).collect::<BTreeSet<_>>(),
         expected,
         "winit host section must emit only the named functions",
     );
+    surface.retain(|name| name != "flight_free_winit_host");
     let report = FEATURE
         .lowerings
         .iter()
