@@ -135,6 +135,22 @@ fn typed_files(api: &serde_json::Value) -> BTreeSet<String> {
             }
         }
     }
+    // A supporting type keeps its facade unless the Rust-derived output already writes one, which is
+    // then left as written: any facade at that path without the JavaScript-only marker is Rust-derived.
+    for package in api["supporting"].as_array().unwrap() {
+        for ty in package["types"].as_array().unwrap() {
+            let name = ty["name"].as_str().unwrap();
+            if !rust_types.contains(name) {
+                out.insert(format!("flight/_js/{name}.hx"));
+                let facade = js_output().join(format!("flight/{name}.hx"));
+                let rust_facade =
+                    facade.exists() && !read(&facade).contains("is JavaScript-only: @flighthq/");
+                if !rust_facade {
+                    out.insert(format!("flight/{name}.hx"));
+                }
+            }
+        }
+    }
     return out;
 }
 
@@ -442,7 +458,7 @@ mod typing {
         );
         assert_eq!(
             declaration(&module("Scene2dDom"), "renderDomScene2D"),
-            "public static function renderDomScene2D(state:flight._js.DomRenderState, source:Dynamic, ?renderTransform:Null<flight._js.Matrix>):Void;"
+            "public static function renderDomScene2D(state:flight._js.DomRenderState, source:flight._js.Node2D, ?renderTransform:Null<flight._js.Matrix>):Void;"
         );
         let node_renderer = read(&js_output().join("flight/_js/NodeRenderer.hx"));
         assert!(node_renderer.contains(

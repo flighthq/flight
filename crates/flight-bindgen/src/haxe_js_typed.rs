@@ -145,6 +145,9 @@ impl Package {
 pub struct TypedApi {
     pub excluded: Vec<(String, String)>,
     pub packages: Vec<Package>,
+    /// Types of other packages the typed packages' public types reach, transitively: declared so the
+    /// externs stay typed through the whole closure. They carry types only, never a module.
+    pub supporting: Vec<Package>,
 }
 
 /// What generation wrote, for the summary line and the output checks.
@@ -176,7 +179,17 @@ pub fn parse_typed_api(json: &Json) -> Result<TypedApi, String> {
         .iter()
         .map(|entry| Ok((string(entry, "name")?, string(entry, "reason")?)))
         .collect::<Result<Vec<_>, String>>()?;
-    let packages = array(json, "packages")?
+    let packages = parse_packages(json, "packages")?;
+    let supporting = parse_packages(json, "supporting")?;
+    return Ok(TypedApi {
+        excluded,
+        packages,
+        supporting,
+    });
+}
+
+fn parse_packages(json: &Json, key: &str) -> Result<Vec<Package>, String> {
+    return array(json, key)?
         .iter()
         .map(|package| {
             let name = string(package, "name")?;
@@ -196,8 +209,7 @@ pub fn parse_typed_api(json: &Json) -> Result<TypedApi, String> {
                 values,
             })
         })
-        .collect::<Result<Vec<_>, String>>()?;
-    return Ok(TypedApi { excluded, packages });
+        .collect::<Result<Vec<_>, String>>();
 }
 
 /// Writes the externs of every typed package into `out_dir`. A typed declaration named like a
@@ -264,7 +276,7 @@ fn plan<'a>(api: &'a TypedApi, rust: &RustNames<'a>) -> Result<Plan<'a>, Vec<Str
     let mut errors = Vec::new();
     let mut declared: BTreeMap<String, DeclaredType<'a>> = BTreeMap::new();
     let mut shared = BTreeSet::new();
-    for package in &api.packages {
+    for package in api.packages.iter().chain(&api.supporting) {
         for decl in &package.types {
             let name = decl.name();
             if !is_haxe_type_name(name) {
@@ -292,6 +304,39 @@ fn plan<'a>(api: &'a TypedApi, rust: &RustNames<'a>) -> Result<Plan<'a>, Vec<Str
                     package: package.name.clone(),
                 },
             );
+        }
+    }
+    // Every package type the closure names is declared or Rust-derived: none is silently `Dynamic`.
+    let mut unresolved = BTreeSet::new();
+    for package in api.packages.iter().chain(&api.supporting) {
+        for decl in &package.types {
+            match decl {
+                TypeDecl::Alias { ty, .. } => collect_package_refs(ty, &mut unresolved),
+                TypeDecl::Record { members, .. } => {
+                    for member in members {
+                        collect_package_refs(&member.ty, &mut unresolved);
+                    }
+                }
+            }
+        }
+        for value in &package.values {
+            match value {
+                Value::Constant { ty, .. } => collect_package_refs(ty, &mut unresolved),
+                Value::Function { signatures, .. } => {
+                    collect_signature_refs(signatures, &mut unresolved);
+                }
+            }
+        }
+    }
+    for (package, name) in unresolved {
+        let resolved = declared
+            .get(&name)
+            .is_some_and(|decl| decl.package == package)
+            || rust_types.contains(&name);
+        if !resolved {
+            errors.push(format!(
+                "{package}: type {name} is referenced but neither declared nor Rust-derived"
+            ));
         }
     }
     let withheld: BTreeSet<String> = declared
@@ -352,6 +397,48 @@ fn plan<'a>(api: &'a TypedApi, rust: &RustNames<'a>) -> Result<Plan<'a>, Vec<Str
         shared,
         withheld,
     });
+}
+
+// Every `(package, name)` reference to a package-owned type inside `ty`.
+fn collect_package_refs(ty: &Ty, out: &mut BTreeSet<(String, String)>) {
+    match ty {
+        Ty::Array(inner) | Ty::Promise(inner) | Ty::Record(inner) => {
+            collect_package_refs(inner, out)
+        }
+        Ty::Tuple(parts) | Ty::Union(parts) | Ty::Intersection(parts) => {
+            for part in parts {
+                collect_package_refs(part, out);
+            }
+        }
+        Ty::Function(signatures) => collect_signature_refs(signatures, out),
+        Ty::Object(members) => {
+            for member in members {
+                collect_package_refs(&member.ty, out);
+            }
+        }
+        Ty::Ref {
+            name,
+            package,
+            args,
+        } => {
+            if let Some(package) = package {
+                out.insert((package.clone(), name.clone()));
+            }
+            for arg in args {
+                collect_package_refs(arg, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_signature_refs(signatures: &[Signature], out: &mut BTreeSet<(String, String)>) {
+    for signature in signatures {
+        for parameter in &signature.parameters {
+            collect_package_refs(&parameter.ty, out);
+        }
+        collect_package_refs(&signature.returns, out);
+    }
 }
 
 fn emit_module(package: &Package, module: &str, plan: &Plan<'_>) -> String {
@@ -1093,6 +1180,11 @@ mod tests {
                 ],
                 values: Vec::new(),
             }],
+            supporting: vec![Package {
+                name: "@flighthq/scene2d".into(),
+                types: vec![record("Node2D", vec![member("x", false, Ty::Number)])],
+                values: Vec::new(),
+            }],
         };
     }
 
@@ -1213,7 +1305,11 @@ mod tests {
                 }),
                 "js.html.CanvasElement"
             );
-            assert_eq!(mapped(&reference("Node2D", "@flighthq/scene2d")), "Dynamic");
+            // A type another package owns is declared from the closure, not erased.
+            assert_eq!(
+                mapped(&reference("Node2D", "@flighthq/scene2d")),
+                "flight._js.Node2D"
+            );
             // A same-named type of another package is not the typed declaration.
             assert_eq!(
                 mapped(&reference("SampleOptions", "@flighthq/other")),
@@ -1271,6 +1367,42 @@ mod tests {
 
     mod plan {
         use super::*;
+
+        // A package type the closure names must be declared or Rust-derived; erasing it to
+        // `Dynamic` would hide its members from the externs and from drift checking.
+        #[test]
+        fn refuses_a_package_reference_the_closure_does_not_declare() {
+            let mut api = sample();
+            api.packages[0].types.push(record(
+                "SampleHost",
+                vec![
+                    member("node", false, reference("Node2D", "@flighthq/scene2d")),
+                    member("effect", false, reference("Effect", "@flighthq/effects")),
+                ],
+            ));
+            let none = BTreeSet::new();
+            let rust = RustNames {
+                facades: &none,
+                modules: &none,
+                types: &none,
+            };
+            let errors = plan(&api, &rust).err().unwrap();
+            assert_eq!(
+                errors,
+                vec![
+                    "@flighthq/effects: type Effect is referenced but neither declared nor Rust-derived"
+                        .to_string()
+                ]
+            );
+            api.supporting.push(Package {
+                name: "@flighthq/effects".into(),
+                types: vec![record("Effect", vec![member("kind", false, Ty::String)])],
+                values: Vec::new(),
+            });
+            let plan = plan(&api, &rust).unwrap();
+            assert_eq!(plan.declared["Effect"].package, "@flighthq/effects");
+            assert_eq!(plan.declared["Node2D"].package, "@flighthq/scene2d");
+        }
 
         #[test]
         fn reuses_a_rust_derived_type_instead_of_declaring_it_again() {

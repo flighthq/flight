@@ -82,6 +82,9 @@ export interface TypedApiPackage {
 export interface TypedApiData {
   excluded: Array<{ name: string; reason: string }>;
   packages: TypedApiPackage[];
+  // The declarations of other packages that the typed packages' public types reach, transitively: the
+  // closure is carried whole so every reachable member is typed and checked for drift.
+  supporting: TypedApiPackage[];
 }
 
 export interface TypedApiPackageSource {
@@ -102,35 +105,47 @@ export function collectTypedApi(
   const files = selected.map((pkg) => project.addSourceFileAtPath(pkg.indexPath));
   const context: TypeContext = { packageNameByDir, packagesDir, referenced: new Map() };
   const collected = selected.map((pkg, index) => collectTypedPackage(pkg.name, files[index], context));
-  addReferencedDeclarations(collected, context);
+  const supporting = addReferencedDeclarations(collected, context);
   return {
     excluded: Object.keys(TYPED_API_EXCLUDED)
       .sort()
       .map((name) => ({ name, reason: TYPED_API_EXCLUDED[name] })),
     packages: collected,
+    supporting,
   };
 }
 
 // A public signature may name a type its package exports only through `./contract`, or not at all
-// (`registerNodeRenderer` takes a `NodeRenderer`). Such a type is declared too, by the package that owns
-// it, so the extern is typed rather than `Dynamic`; its own references are followed the same way.
-function addReferencedDeclarations(packages: TypedApiPackage[], context: TypeContext): void {
+// (`registerNodeRenderer` takes a `NodeRenderer`), or a type another package owns (`Node2D`,
+// `HostClipboardTextCapability`). Every such type is declared too, by the package that owns it, so the
+// extern is typed rather than `Dynamic`; its own references are followed the same way until the closure
+// is complete. A typed package's own references join that package; any other package's join the
+// returned supporting packages, which carry types only.
+function addReferencedDeclarations(packages: TypedApiPackage[], context: TypeContext): TypedApiPackage[] {
   const byName = new Map(packages.map((pkg) => [pkg.name, pkg]));
-  const declared = (pkg: TypedApiPackage, name: string) => pkg.types.some((type) => type.name === name);
+  const supporting = new Map<string, TypedApiPackage>();
+  const ownerOf = (owner: string): TypedApiPackage => {
+    const existing = byName.get(owner) ?? supporting.get(owner);
+    if (existing !== undefined) return existing;
+    const created: TypedApiPackage = { name: owner, types: [], values: [] };
+    supporting.set(owner, created);
+    return created;
+  };
+  const declared = new Set<string>();
+  for (const pkg of packages) for (const type of pkg.types) declared.add(`${pkg.name}\0${type.name}`);
   for (;;) {
-    const pending = [...context.referenced].filter(([key]) => {
-      const [owner, name] = key.split('\0');
-      const pkg = byName.get(owner);
-      return pkg !== undefined && !declared(pkg, name);
-    });
+    const pending = [...context.referenced].filter(([key]) => !declared.has(key));
     if (pending.length === 0) break;
     for (const [key, declaration] of pending) {
+      if (declared.has(key)) continue;
+      declared.add(key);
       const [owner, name] = key.split('\0');
-      const pkg = byName.get(owner)!;
-      if (!declared(pkg, name)) pkg.types.push(collectTypeDeclaration(name, declaration, context));
+      ownerOf(owner).types.push(collectTypeDeclaration(name, declaration, context));
     }
   }
-  for (const pkg of packages) pkg.types.sort((a, b) => a.name.localeCompare(b.name));
+  const all = [...packages, ...supporting.values()];
+  for (const pkg of all) pkg.types.sort((a, b) => a.name.localeCompare(b.name));
+  return [...supporting.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // The interfaces and type aliases a package's public lane exports that the package itself declares: the
@@ -170,8 +185,8 @@ export function findUnclassifiedPackages(
 interface TypeContext {
   packageNameByDir: Map<string, string>;
   packagesDir: string;
-  // Interface and alias declarations of the generated packages that a collected type references, keyed
-  // by `<package>\0<name>`.
+  // Interface and alias declarations of any package that a collected type references, keyed by
+  // `<package>\0<name>`.
   referenced: Map<string, Node>;
 }
 
@@ -208,6 +223,18 @@ function collectValue(name: string, symbol: MorphSymbol, declaration: Node, cont
 }
 
 function collectTypeDeclaration(name: string, declaration: Node, context: TypeContext): TypedApiTypeDeclaration {
+  // A TypeScript enum is the union of its member values, which is what crosses to JavaScript.
+  if (Node.isEnumDeclaration(declaration)) {
+    const values: TypedApiType[] = declaration
+      .getMembers()
+      .map((member) => ({ k: 'literal', value: member.getValue() ?? member.getName() }));
+    return {
+      kind: 'alias',
+      name,
+      type: values.length === 1 ? values[0] : { k: 'union', types: values },
+      typeParameters: [],
+    };
+  }
   const typeParameters =
     Node.isInterfaceDeclaration(declaration) || Node.isTypeAliasDeclaration(declaration)
       ? declaration.getTypeParameters().map((parameter) => parameter.getName())
@@ -337,9 +364,22 @@ function namedReference(type: Type, at: Node, context: TypeContext, seen: Set<Ty
   // Mapped utility types have no Haxe counterpart; their resolved members are spelled out instead.
   if (alias !== undefined && EXPANDED_UTILITY_TYPES.has(name)) return null;
   if (name.startsWith('__') || name === 'Array' || name === 'ReadonlyArray' || name === 'Promise') return null;
-  const declaration = symbol.getDeclarations()[0];
+  // A value and a type may share a name (`const LogLevel = {...}` beside `type LogLevel = ...`): the
+  // type's declaration is the one a reference names.
+  const declarations = symbol.getDeclarations();
+  const declaration =
+    declarations.find((d) => Node.isInterfaceDeclaration(d) || Node.isTypeAliasDeclaration(d)) ??
+    declarations.find((d) => Node.isEnumDeclaration(d)) ??
+    declarations[0];
   if (declaration === undefined) return null;
-  if (!alias && !(Node.isInterfaceDeclaration(declaration) || Node.isClassDeclaration(declaration))) {
+  if (
+    !alias &&
+    !(
+      Node.isInterfaceDeclaration(declaration) ||
+      Node.isClassDeclaration(declaration) ||
+      Node.isEnumDeclaration(declaration)
+    )
+  ) {
     if (!Node.isTypeAliasDeclaration(declaration)) return null;
   }
   const owner = declaringPackage(declaration.getSourceFile().getFilePath(), context);
@@ -347,8 +387,9 @@ function namedReference(type: Type, at: Node, context: TypeContext, seen: Set<Ty
   if (owner === undefined) return null;
   if (
     owner !== null &&
-    TYPED_API_PACKAGES.includes(owner) &&
-    (Node.isInterfaceDeclaration(declaration) || Node.isTypeAliasDeclaration(declaration))
+    (Node.isInterfaceDeclaration(declaration) ||
+      Node.isTypeAliasDeclaration(declaration) ||
+      Node.isEnumDeclaration(declaration))
   ) {
     context.referenced.set(`${owner}\0${name}`, declaration);
   }
@@ -376,7 +417,15 @@ export function formatTypedApi(data: TypedApiData): string {
     lines.push(`    ${JSON.stringify(entry)}${index < data.excluded.length - 1 ? ',' : ''}`);
   });
   lines.push('  ],', '  "packages": [');
-  data.packages.forEach((pkg, packageIndex) => {
+  formatPackages(lines, data.packages);
+  lines.push('  ],', '  "supporting": [');
+  formatPackages(lines, data.supporting);
+  lines.push('  ]', '}', '');
+  return lines.join('\n');
+}
+
+function formatPackages(lines: string[], packages: readonly TypedApiPackage[]): void {
+  packages.forEach((pkg, packageIndex) => {
     lines.push('    {', `      "name": ${JSON.stringify(pkg.name)},`, '      "types": [');
     pkg.types.forEach((type, index) =>
       lines.push(`        ${JSON.stringify(type)}${index < pkg.types.length - 1 ? ',' : ''}`),
@@ -385,10 +434,8 @@ export function formatTypedApi(data: TypedApiData): string {
     pkg.values.forEach((value, index) =>
       lines.push(`        ${JSON.stringify(value)}${index < pkg.values.length - 1 ? ',' : ''}`),
     );
-    lines.push('      ]', `    }${packageIndex < data.packages.length - 1 ? ',' : ''}`);
+    lines.push('      ]', `    }${packageIndex < packages.length - 1 ? ',' : ''}`);
   });
-  lines.push('  ]', '}', '');
-  return lines.join('\n');
 }
 
 function isFunctionVariable(declaration: Node): boolean {
