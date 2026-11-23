@@ -447,6 +447,15 @@ mod physics2d_abi_command_record_header_byte_length {
     }
 }
 
+mod physics2d_abi_contact_flag {
+    use flight_physics2d_abi::physics2d_abi_contact_flag;
+
+    #[test]
+    fn returns_enabled_sensor_and_touching_bits_in_wire_order() {
+        assert_eq!(physics2d_abi_contact_flag(), (1, 2, 4));
+    }
+}
+
 mod physics2d_abi_contact_id_stride {
     use flight_physics2d_abi::physics2d_abi_contact_id_stride;
 
