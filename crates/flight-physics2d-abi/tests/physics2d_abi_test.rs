@@ -538,6 +538,15 @@ mod physics2d_abi_contact_point_value_stride {
     }
 }
 
+mod physics2d_abi_contact_value {
+    use flight_physics2d_abi::physics2d_abi_contact_value;
+
+    #[test]
+    fn returns_the_contact_readback_value_indexes() {
+        assert_eq!(physics2d_abi_contact_value(), (0, 1, 2, 3));
+    }
+}
+
 mod physics2d_abi_contact_value_stride {
     use flight_physics2d_abi::physics2d_abi_contact_value_stride;
 

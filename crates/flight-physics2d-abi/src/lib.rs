@@ -243,6 +243,7 @@ pub use contract::physics2d_abi_command_record_offset;
 pub use contract::physics2d_abi_contact_flag;
 pub use contract::physics2d_abi_contact_id_stride;
 pub use contract::physics2d_abi_contact_point_value_stride;
+pub use contract::physics2d_abi_contact_value;
 pub use contract::physics2d_abi_contact_value_stride;
 pub use contract::physics2d_abi_joint_flag;
 pub use contract::physics2d_abi_joint_kind;

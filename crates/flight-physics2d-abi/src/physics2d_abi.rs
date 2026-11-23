@@ -30,7 +30,9 @@ use crate::physics2d_abi_layout::{
     PHYSICS2D_ABI_COMMAND_RECORD_OFFSET_OBJECT_ID, PHYSICS2D_ABI_COMMAND_RECORD_OFFSET_RELATED_ID,
     PHYSICS2D_ABI_CONTACT_FLAG_ENABLED, PHYSICS2D_ABI_CONTACT_FLAG_SENSOR,
     PHYSICS2D_ABI_CONTACT_FLAG_TOUCHING, PHYSICS2D_ABI_CONTACT_ID_STRIDE,
-    PHYSICS2D_ABI_CONTACT_POINT_VALUE_STRIDE, PHYSICS2D_ABI_CONTACT_VALUE_STRIDE,
+    PHYSICS2D_ABI_CONTACT_POINT_VALUE_STRIDE, PHYSICS2D_ABI_CONTACT_VALUE_FRICTION,
+    PHYSICS2D_ABI_CONTACT_VALUE_NORMAL_X, PHYSICS2D_ABI_CONTACT_VALUE_NORMAL_Y,
+    PHYSICS2D_ABI_CONTACT_VALUE_RESTITUTION, PHYSICS2D_ABI_CONTACT_VALUE_STRIDE,
     PHYSICS2D_ABI_JOINT_FLAG_BROKEN, PHYSICS2D_ABI_JOINT_FLAG_COLLIDE_CONNECTED,
     PHYSICS2D_ABI_JOINT_FLAG_ENABLE_LIMIT, PHYSICS2D_ABI_JOINT_FLAG_ENABLE_LIMIT_SPRING,
     PHYSICS2D_ABI_JOINT_FLAG_ENABLE_MOTOR, PHYSICS2D_ABI_JOINT_FLAG_LINEAR_COORDINATE_A,
@@ -235,6 +237,17 @@ pub fn physics2d_abi_contact_id_stride() -> usize {
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_abi_contact_point_value_stride() -> usize {
     return PHYSICS2D_ABI_CONTACT_POINT_VALUE_STRIDE;
+}
+
+/// Returns the contact readback value indexes: normal x, normal y, friction and restitution.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
+pub fn physics2d_abi_contact_value() -> (usize, usize, usize, usize) {
+    return (
+        PHYSICS2D_ABI_CONTACT_VALUE_NORMAL_X,
+        PHYSICS2D_ABI_CONTACT_VALUE_NORMAL_Y,
+        PHYSICS2D_ABI_CONTACT_VALUE_FRICTION,
+        PHYSICS2D_ABI_CONTACT_VALUE_RESTITUTION,
+    );
 }
 
 /// Returns the number of scalar values per contact readback record.
