@@ -9,6 +9,20 @@ use flight_entity::{
 
 use crate::block_on;
 
+mod clipboard_format_values {
+    use super::*;
+
+    #[test]
+    fn return_the_exact_public_mime_flavors() {
+        assert_eq!(clipboard_format_bookmark(), "text/x-moz-url");
+        assert_eq!(clipboard_format_html(), "text/html");
+        assert_eq!(clipboard_format_image(), "image/png");
+        assert_eq!(clipboard_format_rtf(), "text/rtf");
+        assert_eq!(clipboard_format_text(), "text/plain");
+        assert_eq!(clipboard_format_uri_list(), "text/uri-list");
+    }
+}
+
 struct State {
     bookmark: Option<ClipboardBookmark>,
     custom: Vec<(String, String)>,

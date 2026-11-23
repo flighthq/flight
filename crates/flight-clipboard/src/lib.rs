@@ -62,6 +62,12 @@ pub use contract::HostClipboardChangeSubscriber;
 pub use contract::HostClipboardFormatsCapability;
 pub use contract::HostClipboardImageCapability;
 pub use contract::HostClipboardTextCapability;
+pub use contract::clipboard_format_bookmark;
+pub use contract::clipboard_format_html;
+pub use contract::clipboard_format_image;
+pub use contract::clipboard_format_rtf;
+pub use contract::clipboard_format_text;
+pub use contract::clipboard_format_uri_list;
 
 #[cfg(test)]
 pub(crate) mod test_support {

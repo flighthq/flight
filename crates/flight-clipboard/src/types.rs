@@ -24,6 +24,42 @@ pub const CLIPBOARD_FORMAT_TEXT: &str = "text/plain";
 /// The URI-list MIME flavor (TS `ClipboardFormatUriList`).
 pub const CLIPBOARD_FORMAT_URI_LIST: &str = "text/uri-list";
 
+/// Returns the bookmark pasteboard MIME flavor.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn clipboard_format_bookmark() -> &'static str {
+    return CLIPBOARD_FORMAT_BOOKMARK;
+}
+
+/// Returns the HTML MIME flavor.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn clipboard_format_html() -> &'static str {
+    return CLIPBOARD_FORMAT_HTML;
+}
+
+/// Returns the image MIME flavor used at this boundary.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn clipboard_format_image() -> &'static str {
+    return CLIPBOARD_FORMAT_IMAGE;
+}
+
+/// Returns the RTF MIME flavor.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn clipboard_format_rtf() -> &'static str {
+    return CLIPBOARD_FORMAT_RTF;
+}
+
+/// Returns the plain-text MIME flavor.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn clipboard_format_text() -> &'static str {
+    return CLIPBOARD_FORMAT_TEXT;
+}
+
+/// Returns the URI-list MIME flavor.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn clipboard_format_uri_list() -> &'static str {
+    return CLIPBOARD_FORMAT_URI_LIST;
+}
+
 /// A title/URL pair captured from the clipboard's bookmark format (TS `ClipboardBookmark`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClipboardBookmark {
