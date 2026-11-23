@@ -55,6 +55,51 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_TEXT_FORMAT_TOKEN_TAG",
         tag: 13,
     },
+    TokenFamily {
+        name: "winit host handle",
+        tag_const: "FFI_WINIT_HOST_TOKEN_TAG",
+        tag: 37,
+    },
+    TokenFamily {
+        name: "winit host lent app loop capability",
+        tag_const: "FFI_WINIT_APP_LOOP_TOKEN_TAG",
+        tag: 39,
+    },
+    TokenFamily {
+        name: "winit host lent device",
+        tag_const: "FFI_WINIT_DEVICE_TOKEN_TAG",
+        tag: 41,
+    },
+    TokenFamily {
+        name: "winit host lent input ingress capability",
+        tag_const: "FFI_WINIT_INPUT_TOKEN_TAG",
+        tag: 43,
+    },
+    TokenFamily {
+        name: "winit host lent input source",
+        tag_const: "FFI_WINIT_INPUT_SOURCE_TOKEN_TAG",
+        tag: 45,
+    },
+    TokenFamily {
+        name: "winit host lent lifecycle capability",
+        tag_const: "FFI_WINIT_LIFECYCLE_TOKEN_TAG",
+        tag: 47,
+    },
+    TokenFamily {
+        name: "winit host lent surface",
+        tag_const: "FFI_WINIT_SURFACE_TOKEN_TAG",
+        tag: 49,
+    },
+    TokenFamily {
+        name: "winit host lent wgpu capability",
+        tag_const: "FFI_WINIT_WGPU_TOKEN_TAG",
+        tag: 51,
+    },
+    TokenFamily {
+        name: "winit host lent render target",
+        tag_const: "FFI_WINIT_RENDER_TARGET_TOKEN_TAG",
+        tag: 53,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

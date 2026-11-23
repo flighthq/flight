@@ -2093,7 +2093,8 @@ fn main() {
     // resolves it against the live host before use.
     let mut lent_carrier_consumers = Vec::new();
     if !host_sections.is_empty() {
-        let (guarded, names) = host_seam::guard_lent_carrier_consumers(&all_output);
+        let features: Vec<_> = host_sections.iter().map(|(feature, _)| *feature).collect();
+        let (guarded, names) = host_seam::guard_lent_carrier_consumers(&all_output, &features);
         all_output = guarded;
         lent_carrier_consumers = names;
     }
@@ -3691,16 +3692,11 @@ fn generate_host_sections(
         host_seam::check_host_scan_membership(feature, &exports)
             .unwrap_or_else(|error| panic!("{error}"));
         let mut section = host_seam::generate_host_section(feature);
-        let tags: String = [
-            "FFI_HEADLESS_HOST_TOKEN_TAG",
-            "FFI_HEADLESS_DEVICE_TOKEN_TAG",
-            "FFI_HEADLESS_CAPABILITY_TOKEN_TAG",
-            "FFI_HEADLESS_SURFACE_TOKEN_TAG",
-            "FFI_HEADLESS_RENDER_TARGET_TOKEN_TAG",
-        ]
-        .iter()
-        .map(|name| registry_tokens::family_tag_const(name))
-        .collect();
+        let tags: String = feature
+            .token_names
+            .iter()
+            .map(|name| registry_tokens::family_tag_const(name))
+            .collect();
         section.output = tags + &section.output;
         out.push((feature, section));
     }

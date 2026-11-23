@@ -60,6 +60,7 @@ fn headless_and_winit_carriers_resolve_together() {
         assert!(ffi_resolve_headless_lent_device(winit_device).is_none());
         assert!(ffi_resolve_winit_lent_device(headless_device).is_none());
 
+        let proxies = flight_create_wgpu_scene_2d_render_proxies();
         for (cap, device, surface, target) in [
             (
                 headless_cap,
@@ -82,6 +83,7 @@ fn headless_and_winit_carriers_resolve_together() {
             assert!(flight_end_wgpu_render_pass(pass));
             flight_free_wgpu_render_pass_handle(pass);
             flight_submit_wgpu_frame(state);
+            flight_destroy_wgpu_render_state(state, proxies);
             flight_free_wgpu_render_state(state);
         }
 
@@ -103,6 +105,8 @@ fn headless_and_winit_carriers_resolve_together() {
         flight_destroy_headless_host(headless);
         assert!(flight_create_wgpu_render_state(headless_device, null()).is_null());
         assert!(flight_begin_wgpu_render_pass(state, headless_target, null()).is_null());
+        flight_destroy_wgpu_render_state(state, proxies);
         flight_free_wgpu_render_state(state);
+        flight_free_wgpu_scene_2d_render_proxies(proxies);
     }
 }

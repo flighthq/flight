@@ -173,7 +173,8 @@ mod guard_lent_carrier_consumers {
     // other argument reaches the original body, null check and borrow unchanged.
     #[test]
     fn resolves_token_shaped_carriers_and_keeps_every_other_argument_on_its_own_path() {
-        let (guarded, names) = host_seam::guard_lent_carrier_consumers(CONSUMER);
+        let (guarded, names) =
+            host_seam::guard_lent_carrier_consumers(CONSUMER, &[headless_feature()]);
         assert_eq!(names, ["flight_probe_target"]);
         let resolve = guarded
             .find("let lent_target = if ffi_is_registry_token_shaped(target.addr()) { let Some(lent) = ffi_resolve_headless_lent_render_target(target) else { return false; }; Some(lent) } else { None };")
@@ -191,14 +192,15 @@ mod guard_lent_carrier_consumers {
         let host = CONSUMER.replace("flight_probe_target", "flight_probe_headless_target");
         let plain = CONSUMER.replace("*const flight_sdk::WgpuRenderTarget", "*const u8");
         for source in [host, plain] {
-            let (guarded, names) = host_seam::guard_lent_carrier_consumers(&source);
+            let (guarded, names) =
+                host_seam::guard_lent_carrier_consumers(&source, &[headless_feature()]);
             assert_eq!(guarded, source);
             assert!(names.is_empty());
         }
     }
 }
 
-#[cfg(not(feature = "host-headless"))]
+#[cfg(not(any(feature = "host-headless", feature = "host-winit")))]
 mod default_build_isolation {
     use super::*;
 
@@ -269,6 +271,14 @@ mod headless_build_section {
         let mut consumers: Vec<&str> = STATS
             .lines()
             .filter_map(|line| line.strip_prefix("  host lent carrier consumer: "))
+            .filter(|name| {
+                let signature = format!("pub unsafe extern \"C\" fn {name}(");
+                let body = GENERATED.split_once(&signature).unwrap().1;
+                body.split_once("\n}\n")
+                    .unwrap()
+                    .0
+                    .contains("ffi_resolve_headless_lent_")
+            })
             .collect();
         consumers.sort_unstable();
         assert_eq!(

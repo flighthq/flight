@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::host_seam::{HostFeature, HostSection};
+use super::{HostFeature, HostSection};
 
 pub(crate) const FEATURE: HostFeature = HostFeature {
     feature: "host-winit",
@@ -42,9 +42,11 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
         ),
         ("pump_winit_host", "flight_pump_winit_host"),
     ],
+    lent_carriers: LENT_CARRIERS,
+    token_names: TOKEN_NAMES,
 };
 
-pub(crate) const LENT_CARRIERS: &[(&str, &str)] = &[
+const LENT_CARRIERS: &[(&str, &str)] = &[
     (
         "*const flight_sdk::HostAppLoopCapability",
         "ffi_resolve_winit_lent_app_loop",
@@ -79,7 +81,7 @@ pub(crate) const LENT_CARRIERS: &[(&str, &str)] = &[
     ),
 ];
 
-pub(crate) const TOKEN_NAMES: &[&str] = &[
+const TOKEN_NAMES: &[&str] = &[
     "FFI_WINIT_APP_LOOP_TOKEN_TAG",
     "FFI_WINIT_DEVICE_TOKEN_TAG",
     "FFI_WINIT_HOST_TOKEN_TAG",

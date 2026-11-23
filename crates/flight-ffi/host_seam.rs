@@ -8,6 +8,9 @@
 // and HashLink shim wrap that section in the feature's guard macro, so one header serves every
 // feature combination and a consumer opts into the declarations its library was built with.
 
+#[path = "winit_host_section.rs"]
+mod winit_host_section;
+
 /// A cargo feature of flight-ffi that links and scans one native host crate.
 pub struct HostFeature {
     /// The flight-ffi cargo feature, as Cargo names it to build scripts.
@@ -23,12 +26,18 @@ pub struct HostFeature {
     pub c_handle: &'static str,
     /// Every public function of the host crate and the C function that lowers it.
     pub lowerings: &'static [(&'static str, &'static str)],
+    /// The carrier types this host lends and their registry resolvers.
+    pub lent_carriers: &'static [(&'static str, &'static str)],
+    /// The registry tag constants this host section uses.
+    pub token_names: &'static [&'static str],
 }
 
 /// The section tag a host wrapper carries: `flight-ffi section|<guard>`.
 pub const SECTION_DOC_PREFIX: &str = "flight-ffi section|";
 
-pub const HOST_FEATURES: &[HostFeature] = &[HostFeature {
+pub const HOST_FEATURES: &[HostFeature] = &[HEADLESS_FEATURE, winit_host_section::FEATURE];
+
+const HEADLESS_FEATURE: HostFeature = HostFeature {
     feature: "host-headless",
     feature_env: "CARGO_FEATURE_HOST_HEADLESS",
     crate_dir: "flight-host-headless",
@@ -84,7 +93,15 @@ pub const HOST_FEATURES: &[HostFeature] = &[HostFeature {
             "flight_is_headless_host_software_adapter",
         ),
     ],
-}];
+    lent_carriers: HEADLESS_LENT_CARRIERS,
+    token_names: &[
+        "FFI_HEADLESS_HOST_TOKEN_TAG",
+        "FFI_HEADLESS_DEVICE_TOKEN_TAG",
+        "FFI_HEADLESS_CAPABILITY_TOKEN_TAG",
+        "FFI_HEADLESS_SURFACE_TOKEN_TAG",
+        "FFI_HEADLESS_RENDER_TARGET_TOKEN_TAG",
+    ],
+};
 
 /// The generated wrappers of one enabled host feature, and the names that join the reachability
 /// surface: every lowered crate function and value accessor, not the release functions.
@@ -100,6 +117,9 @@ pub fn check_host_scan_membership(
     feature: &HostFeature,
     exports: &std::collections::BTreeSet<String>,
 ) -> Result<(), String> {
+    if feature.feature == winit_host_section::FEATURE.feature {
+        return winit_host_section::check_exports(exports);
+    }
     let lowered: std::collections::BTreeSet<String> = feature
         .lowerings
         .iter()
@@ -136,6 +156,9 @@ pub fn collect_host_exports(source_files: &[String]) -> std::collections::BTreeS
 
 /// The wrappers for `feature`, each carrying the feature's section tag.
 pub fn generate_host_section(feature: &HostFeature) -> HostSection {
+    if feature.feature == winit_host_section::FEATURE.feature {
+        return winit_host_section::generate();
+    }
     assert_eq!(
         feature.feature, "host-headless",
         "a host feature needs its own lowering"
@@ -175,12 +198,12 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
     };
 }
 
-/// The header contract every SDK wrapper that consumes a headless-lent carrier carries.
-pub const LENT_CARRIER_CONTRACT: &str = "With a host section built in, a device, wgpu capability, surface or render target argument that is a registry token must be one a live host lent of that kind: it is resolved before use, and a forged, stale or other-family token, or one of a destroyed host, returns the failure value without being read. Any other argument keeps the contract of the carrier it points to.";
+/// The header contract every SDK wrapper that consumes a host-lent carrier carries.
+pub const LENT_CARRIER_CONTRACT: &str = "With a host section built in, a registry token must name a carrier of the expected kind lent by a live host. A stale token, a token of another kind or a token used outside its host's thread contract returns the failure value before the carrier is read. Pointer arguments keep their carrier's contract.";
 
 /// The carrier types a headless host lends and the resolver that turns a lent handle back into the
 /// carrier its live host holds.
-pub const LENT_CARRIERS: &[(&str, &str)] = &[
+const HEADLESS_LENT_CARRIERS: &[(&str, &str)] = &[
     (
         "*const flight_sdk::HostWgpuCapability",
         "ffi_resolve_headless_lent_capability",
@@ -199,11 +222,20 @@ pub const LENT_CARRIERS: &[(&str, &str)] = &[
     ),
 ];
 
-/// Rewrites every generated wrapper outside the host section that takes a headless-lent carrier so
+/// Rewrites every generated wrapper outside the host sections that takes a host-lent carrier so
 /// that it resolves each such argument to the carrier its live host holds before anything else
 /// reads it, returning its failure value otherwise, and borrows the resolved clone in place of the
 /// caller's pointer. Returns the rewritten source and the rewritten wrapper names.
-pub fn guard_lent_carrier_consumers(generated: &str) -> (String, Vec<String>) {
+pub fn guard_lent_carrier_consumers(
+    generated: &str,
+    features: &[&HostFeature],
+) -> (String, Vec<String>) {
+    let mut resolvers = std::collections::BTreeMap::<&str, Vec<&str>>::new();
+    for feature in features {
+        for (carrier, resolver) in feature.lent_carriers {
+            resolvers.entry(carrier).or_default().push(resolver);
+        }
+    }
     let mut out = String::with_capacity(generated.len());
     let mut guarded = Vec::new();
     let mut rest = generated;
@@ -221,15 +253,10 @@ pub fn guard_lent_carrier_consumers(generated: &str) -> (String, Vec<String>) {
             continue;
         };
         let name = &signature[marker.len()..open];
-        let lent: Vec<(String, &str)> = signature[open + 1..close]
+        let lent: Vec<_> = signature[open + 1..close]
             .split(", ")
             .filter_map(|param| param.split_once(": "))
-            .filter_map(|(param, ty)| {
-                return LENT_CARRIERS
-                    .iter()
-                    .find(|(carrier, _)| *carrier == ty)
-                    .map(|(_, resolver)| (param.to_string(), *resolver));
-            })
+            .filter_map(|(param, ty)| resolvers.get(ty).map(|resolvers| (param, resolvers)))
             .collect();
         if lent.is_empty() || name.contains("headless") {
             out.push_str(wrapper);
@@ -253,7 +280,12 @@ pub fn guard_lent_carrier_consumers(generated: &str) -> (String, Vec<String>) {
             insert_at += 1;
         }
         let mut body = lines.split_off(insert_at).join("\n");
-        for (param, resolver) in &lent {
+        for (param, resolvers) in lent {
+            let (first, rest) = resolvers.split_first().expect("a carrier has a resolver");
+            let mut resolve = format!("{first}({param})");
+            for resolver in rest {
+                resolve.push_str(&format!(".or_else(|| {resolver}({param}))"));
+            }
             let borrow = format!("unsafe {{ &*{param} }}");
             assert_eq!(
                 body.matches(&borrow).count(),
@@ -265,7 +297,7 @@ pub fn guard_lent_carrier_consumers(generated: &str) -> (String, Vec<String>) {
                 &format!("match &lent_{param} {{ Some(lent) => lent, None => {borrow} }}"),
             );
             lines.push(format!(
-                "    let lent_{param} = if ffi_is_registry_token_shaped({param}.addr()) {{ let Some(lent) = {resolver}({param}) else {{ {failure} }}; Some(lent) }} else {{ None }};"
+                "    let lent_{param} = if ffi_is_registry_token_shaped({param}.addr()) {{ let Some(lent) = {resolve} else {{ {failure} }}; Some(lent) }} else {{ None }};"
             ));
         }
         lines.push(body);

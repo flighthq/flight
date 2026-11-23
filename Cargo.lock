@@ -871,6 +871,7 @@ version = "0.6.0"
 dependencies = [
  "cc",
  "flight-host-headless",
+ "flight-host-winit",
  "flight-sdk",
  "quote",
  "serde_json",
