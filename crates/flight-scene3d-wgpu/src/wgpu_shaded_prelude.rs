@@ -134,6 +134,54 @@ pub static VERTEX_DISPLACE_WGPU_MODIFIER_SNIPPET: WgpuModifierSnippet = WgpuModi
     textures: Some(get_vertex_displace_textures),
 };
 
+/// Returns the process-static animated-normal snippet.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn animated_normal_wgpu_modifier_snippet() -> &'static WgpuModifierSnippet {
+    return &ANIMATED_NORMAL_WGPU_MODIFIER_SNIPPET;
+}
+
+/// Returns the process-static dissolve snippet.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn dissolve_wgpu_modifier_snippet() -> &'static WgpuModifierSnippet {
+    return &DISSOLVE_WGPU_MODIFIER_SNIPPET;
+}
+
+/// Returns the process-static emissive snippet.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn emissive_wgpu_modifier_snippet() -> &'static WgpuModifierSnippet {
+    return &EMISSIVE_WGPU_MODIFIER_SNIPPET;
+}
+
+/// Returns the process-static environment-reflection snippet.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn env_reflect_wgpu_modifier_snippet() -> &'static WgpuModifierSnippet {
+    return &ENV_REFLECT_WGPU_MODIFIER_SNIPPET;
+}
+
+/// Returns the process-static fog snippet.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn fog_wgpu_modifier_snippet() -> &'static WgpuModifierSnippet {
+    return &FOG_WGPU_MODIFIER_SNIPPET;
+}
+
+/// Returns the process-static rim-light snippet.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn rim_wgpu_modifier_snippet() -> &'static WgpuModifierSnippet {
+    return &RIM_WGPU_MODIFIER_SNIPPET;
+}
+
+/// Returns the process-static toon snippet.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn toon_wgpu_modifier_snippet() -> &'static WgpuModifierSnippet {
+    return &TOON_WGPU_MODIFIER_SNIPPET;
+}
+
+/// Returns the process-static vertex-displacement snippet.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn vertex_displace_wgpu_modifier_snippet() -> &'static WgpuModifierSnippet {
+    return &VERTEX_DISPLACE_WGPU_MODIFIER_SNIPPET;
+}
+
 fn create_shaded_binding(
     state: &mut WgpuRenderState,
     layout: &wgpu::BindGroupLayout,

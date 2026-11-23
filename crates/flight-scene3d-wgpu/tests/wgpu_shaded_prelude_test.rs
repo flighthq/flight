@@ -623,6 +623,42 @@ mod register_built_in_wgpu_modifier_snippets {
             ]
         );
     }
+
+    #[test]
+    fn projects_each_process_static_snippet() {
+        assert!(std::ptr::eq(
+            animated_normal_wgpu_modifier_snippet(),
+            &ANIMATED_NORMAL_WGPU_MODIFIER_SNIPPET
+        ));
+        assert!(std::ptr::eq(
+            dissolve_wgpu_modifier_snippet(),
+            &DISSOLVE_WGPU_MODIFIER_SNIPPET
+        ));
+        assert!(std::ptr::eq(
+            emissive_wgpu_modifier_snippet(),
+            &EMISSIVE_WGPU_MODIFIER_SNIPPET
+        ));
+        assert!(std::ptr::eq(
+            env_reflect_wgpu_modifier_snippet(),
+            &ENV_REFLECT_WGPU_MODIFIER_SNIPPET
+        ));
+        assert!(std::ptr::eq(
+            fog_wgpu_modifier_snippet(),
+            &FOG_WGPU_MODIFIER_SNIPPET
+        ));
+        assert!(std::ptr::eq(
+            rim_wgpu_modifier_snippet(),
+            &RIM_WGPU_MODIFIER_SNIPPET
+        ));
+        assert!(std::ptr::eq(
+            toon_wgpu_modifier_snippet(),
+            &TOON_WGPU_MODIFIER_SNIPPET
+        ));
+        assert!(std::ptr::eq(
+            vertex_displace_wgpu_modifier_snippet(),
+            &VERTEX_DISPLACE_WGPU_MODIFIER_SNIPPET
+        ));
+    }
 }
 
 mod shaded_binding_cache {
