@@ -27,6 +27,17 @@ fn clock() -> MovieClipGuardClock {
     return Arc::new(|| 23.0);
 }
 
+mod create_movie_clip_guard_state {
+    use super::*;
+
+    #[test]
+    fn creates_disabled_empty_state() {
+        let guards = create_movie_clip_guard_state();
+        assert!(!guards.movie_clip_guards_enabled);
+        assert!(guards.spritesheet_timeline_source_guard.is_none());
+    }
+}
+
 mod are_movie_clip_guards_enabled {
     use super::*;
 

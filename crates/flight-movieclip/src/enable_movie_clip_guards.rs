@@ -26,6 +26,12 @@ pub struct MovieClipGuardState {
     pub spritesheet_timeline_source_guard: Option<SpritesheetTimelineSourceGuard>,
 }
 
+/// Creates the caller-owned state that replaces the source module's movie-clip guard slots.
+// flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard slots
+pub fn create_movie_clip_guard_state() -> MovieClipGuardState {
+    return MovieClipGuardState::default();
+}
+
 /// Whether the spritesheet adapter diagnostic is installed (TS `areMovieClipGuardsEnabled`).
 // flight-lint: allow(conform-params) D5: caller-owned guard state replaces the hidden module flag
 pub fn are_movie_clip_guards_enabled(guards: &MovieClipGuardState) -> bool {
