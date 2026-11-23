@@ -1766,11 +1766,20 @@ fn main() {
     let _ = CONTRACT_ONLY_TYPE_MODULES.set(contract_only_type_modules);
     let _ = NODE_TYPES.set(collect_node_types(crates_dir));
     let borrow_production = collect_borrow_production(crates_dir);
-    fs::write(
-        out_dir.join("ffi_dual_produced_types.tsv"),
-        generate_dual_produced_report(&borrow_production),
-    )
-    .unwrap();
+    let dual_report = generate_dual_produced_report(&borrow_production);
+    fs::write(out_dir.join("ffi_dual_produced_types.tsv"), &dual_report).unwrap();
+    // A carrier crosses C in one representation: a type with both shared-`Ref` and owned public
+    // producers fails generation until it is canonical or its shared producer has a value seam.
+    let dual_types: Vec<&str> = dual_report
+        .lines()
+        .skip(1)
+        .filter_map(|line| line.split('\t').next())
+        .collect();
+    assert!(
+        dual_types.is_empty(),
+        "carriers produced both as Ref and by value: {}",
+        dual_types.join(", ")
+    );
     let _ = BORROW_PRODUCTION.set(borrow_production);
 
     let mut host_capability_inventory = Vec::new();
@@ -2527,6 +2536,10 @@ struct ParsedFn {
     // An owned canonical-carrier return rewritten to its `Ref` (`Some(optional)`): the call's value
     // is wrapped into a fresh shared handle, so C only ever holds the one carrier.
     canonical_wrap: Option<bool>,
+    // A shared `Ref<T>` return of a plain carrier `T`, bound through the sibling `<name>_value`
+    // constructor (this SDK path) that builds the same configured `T` by value: C owns that one
+    // plain carrier and destroys it explicitly, so `T` never crosses as both a value and a `Ref`.
+    value_seam: Option<String>,
 }
 
 #[derive(Default)]
@@ -2667,7 +2680,20 @@ fn collect_pub_fns(src_dir: &Path) -> Vec<ParsedFn> {
         let content = fs::read_to_string(entry.path()).unwrap();
         let mut all_fns = Vec::new();
         parse_pub_fns(&content, &mut all_fns);
+        let value_seams = find_value_seams(&all_fns);
         for mut f in all_fns {
+            if let Some((value_name, ty)) = value_seams.get(&f.name) {
+                let path = if exported_names.contains(value_name) {
+                    format!("flight_sdk::{value_name}")
+                } else {
+                    format!(
+                        "flight_sdk::{}::contract::{value_name}",
+                        package_module_name(src_dir)
+                    )
+                };
+                f.ret = Some(ty.clone());
+                f.value_seam = Some(path);
+            }
             let export_key = public_perimeter::get_export_key(&f.name);
             let internal_sdk_export = ts_exports.internal.contains(&export_key);
             // A TypeScript-root function its crate root does not re-export is still public: the
@@ -2701,6 +2727,39 @@ fn collect_pub_fns(src_dir: &Path) -> Vec<ParsedFn> {
         }
     }
     fns
+}
+
+// `name -> (name_value, T)` for each `pub fn name(..) -> Ref<T>` of a plain (non-canonical) carrier
+// `T` whose sibling `pub fn name_value(..) -> T` takes the same parameters: the value constructor
+// is the C binding, and the shared form stays Rust's.
+fn find_value_seams(fns: &[ParsedFn]) -> BTreeMap<String, (String, String)> {
+    let mut seams = BTreeMap::new();
+    for shared in fns {
+        let Some(ty) = shared.ret.as_deref().and_then(simple_ref_inner) else {
+            continue;
+        };
+        if is_canonical_ref_carrier(&ty) {
+            continue;
+        }
+        let value_name = format!("{}_value", shared.name);
+        let Some(value) = fns.iter().find(|f| f.name == value_name) else {
+            continue;
+        };
+        let value_ty = value.ret.as_deref().and_then(simple_owned_return);
+        let same_params = value.params.len() == shared.params.len()
+            && value
+                .params
+                .iter()
+                .zip(&shared.params)
+                .all(|(a, b)| a.name == b.name && a.ty == b.ty);
+        assert!(
+            value_ty.as_deref() == Some(ty.as_str()) && same_params,
+            "value seam {value_name} must take {}'s parameters and return {ty} by value",
+            shared.name
+        );
+        seams.insert(shared.name.clone(), (value_name, ty));
+    }
+    return seams;
 }
 
 fn package_module_name(src_dir: &Path) -> String {
@@ -3333,6 +3392,7 @@ fn parse_fn_signature(sig: &str) -> Option<ParsedFn> {
         lacks_public_export: false,
         state_seam: false,
         canonical_wrap: None,
+        value_seam: None,
     })
     .map(normalize_canonical_return)
 }
@@ -5480,6 +5540,9 @@ fn takes_shape_command_argument_cursor(func: &ParsedFn) -> bool {
 }
 
 fn sdk_function_path(func: &ParsedFn) -> String {
+    if let Some(path) = &func.value_seam {
+        return path.clone();
+    }
     return match &func.sdk_contract_module {
         Some(module) => format!("flight_sdk::{module}::contract::{}", func.name),
         None => format!("flight_sdk::{}", func.name),

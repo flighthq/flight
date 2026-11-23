@@ -63,6 +63,20 @@ int main(int argc, char **argv) {
   flight_register_standard_wgpu_texture_resolvers(state);
   flight_register_wgpu_scene2d_render_preset(state);
 
+  /* The render-cache state is one plain carrier the caller owns: built over the owner's device
+   * tier, refused for a NULL owner, independent of the device state it was built from, and never
+   * closed by the owner's teardown, so the caller destroys and frees it after the owner below. */
+  void *device_state = flight_create_wgpu_device_state(device);
+  CHECK(device_state != NULL);
+  CHECK(flight_create_wgpu_cache_state(NULL, device_state, NULL) == NULL);
+  void *cache_state = flight_create_wgpu_cache_state(state, device_state, NULL);
+  flight_free_wgpu_device_state(device_state);
+  CHECK(cache_state != NULL && cache_state != state);
+  flight_enable_wgpu_render_cache(state);
+  flight_register_wgpu_scene2d_render_preset(cache_state);
+  void *cache_proxies = flight_create_wgpu_scene_2d_render_proxies();
+  CHECK(cache_proxies != NULL);
+
   FlightNode *root = flight_create_display_object();
   FlightNode *shapes = flight_create_scene2d_from_svg_document(svg, NULL, NULL);
   free(svg);
@@ -106,6 +120,9 @@ int main(int argc, char **argv) {
   flight_destroy_wgpu_render_state(state, proxies);
   flight_free_wgpu_scene_2d_render_proxies(proxies);
   flight_free_wgpu_render_state(state);
+  flight_destroy_wgpu_render_state(cache_state, cache_proxies);
+  flight_free_wgpu_scene_2d_render_proxies(cache_proxies);
+  flight_free_wgpu_render_state(cache_state);
   flight_free_node(root);
 #ifdef FLIGHT_FFI_DELIBERATE_LEAK
   CHECK(flight_create_display_object() != NULL);

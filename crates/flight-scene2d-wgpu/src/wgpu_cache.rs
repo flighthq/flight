@@ -67,18 +67,11 @@ pub fn create_wgpu_cache_state(
     device_state: &WgpuDeviceState,
     options: Option<&WgpuRenderStateOptions>,
 ) -> Ref<WgpuRenderState> {
-    let cache_state = create_wgpu_offscreen_render_state_from_device_state(device_state, options);
-    *cache_state.apply_blend_mode.write().unwrap() = None;
-    *get_wgpu_render_state_runtime(&cache_state)
-        .apply_blend_mode_parent
-        .write()
-        .unwrap() = Some(WgpuApplyBlendModeParent {
-        apply_blend_mode: owner_state.apply_blend_mode.clone(),
-        parent: get_wgpu_render_state_runtime(owner_state)
-            .apply_blend_mode_parent
-            .clone(),
-    });
-    let cache_state = Arc::new(RwLock::new(cache_state));
+    let cache_state = Arc::new(RwLock::new(create_wgpu_cache_state_value(
+        owner_state,
+        device_state,
+        options,
+    )));
     let teardown_state = cache_state.clone();
     register_wgpu_render_state_teardown(
         owner_state,
@@ -93,6 +86,29 @@ pub fn create_wgpu_cache_state(
             );
         }),
     );
+    return cache_state;
+}
+
+// flight-lint: allow(conform-extra) the by-value construction `create_wgpu_cache_state` shares; a caller that owns the state outright (the C ABI's one plain carrier) destroys it explicitly, and the owner's teardown never holds it
+/// The cache state `create_wgpu_cache_state` builds, by value and not registered with the owner's
+/// teardown: the caller owns it and destroys it with `destroy_wgpu_render_state`. It shares the
+/// owner's device tier and late blend policy exactly as the shared form does.
+pub fn create_wgpu_cache_state_value(
+    owner_state: &mut WgpuRenderState,
+    device_state: &WgpuDeviceState,
+    options: Option<&WgpuRenderStateOptions>,
+) -> WgpuRenderState {
+    let cache_state = create_wgpu_offscreen_render_state_from_device_state(device_state, options);
+    *cache_state.apply_blend_mode.write().unwrap() = None;
+    *get_wgpu_render_state_runtime(&cache_state)
+        .apply_blend_mode_parent
+        .write()
+        .unwrap() = Some(WgpuApplyBlendModeParent {
+        apply_blend_mode: owner_state.apply_blend_mode.clone(),
+        parent: get_wgpu_render_state_runtime(owner_state)
+            .apply_blend_mode_parent
+            .clone(),
+    });
     return cache_state;
 }
 

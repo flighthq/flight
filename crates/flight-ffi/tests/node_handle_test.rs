@@ -430,7 +430,7 @@ fn node_carrier_support_has_no_side_registry_or_leaked_static_state() {
 }
 
 #[test]
-fn ref_only_values_borrow_ref_handles_while_dual_produced_types_stay_pinned() {
+fn ref_only_values_borrow_ref_handles_and_no_carrier_is_dual_produced() {
     let wrappers = generated("ffi_generated.rs");
     for name in ["flight_get_clock_elapsed", "flight_set_clock_elapsed"] {
         let body = wrapper(&wrappers, name);
@@ -454,7 +454,15 @@ fn ref_only_values_borrow_ref_handles_while_dual_produced_types_stay_pinned() {
         original, types,
         "dual-produced report must be deterministic"
     );
-    assert_eq!(original, ["WgpuRenderState"]);
+    assert!(original.is_empty(), "dual-produced carriers: {original:?}");
+
+    // The wgpu cache state reaches C through its value seam as the one plain carrier.
+    let cache = wrapper(&wrappers, "flight_create_wgpu_cache_state");
+    assert!(cache.contains("-> *mut flight_sdk::WgpuRenderState {"));
+    assert!(cache.contains("contract::create_wgpu_cache_state_value("));
+    assert!(cache.contains("ffi_claim_wgpu_render_state(owner_state, true)"));
+    assert!(!wrappers.contains("flight_sdk::Ref<flight_sdk::WgpuRenderState>"));
+    assert!(!wrappers.contains("fn flight_free_wgpu_render_state_ref("));
 }
 
 #[test]
