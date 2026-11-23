@@ -688,6 +688,23 @@ mod get_tray_create_failure_outcome_string {
     }
 }
 
+mod get_tray_create_result_tray {
+    use super::*;
+
+    #[test]
+    fn returns_the_created_handle_and_none_for_a_failure() {
+        let tray = unpublished_tray();
+        let mut created: TrayCreateResult = allocate_entity();
+        initialize_tray_create_success_result(&mut created, tray.clone());
+        let retained = get_tray_create_result_tray(&created).unwrap();
+        assert!(Arc::ptr_eq(&retained, &tray));
+
+        let mut failed: TrayCreateResult = allocate_entity();
+        initialize_tray_create_failed_result(&mut failed, None);
+        assert!(get_tray_create_result_tray(&failed).is_none());
+    }
+}
+
 mod get_tray_icon_bounds {
     use super::*;
 

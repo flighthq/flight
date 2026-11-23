@@ -87,6 +87,7 @@ pub use contract::get_desktop_os_profile_string;
 pub use contract::get_tray_balloon_event_type_string;
 pub use contract::get_tray_balloon_icon_type_string;
 pub use contract::get_tray_create_failure_outcome_string;
+pub use contract::get_tray_create_result_tray;
 pub use contract::get_tray_icon_bounds;
 pub use contract::get_tray_icon_title;
 pub use contract::get_tray_icon_tooltip;
