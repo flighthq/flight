@@ -537,6 +537,15 @@ mod physics2d_abi_shape_header_byte_length {
     }
 }
 
+mod physics2d_abi_solver_config_flag {
+    use flight_physics2d_abi::physics2d_abi_solver_config_flag;
+
+    #[test]
+    fn returns_sleep_collision_and_warm_start_bits_in_wire_order() {
+        assert_eq!(physics2d_abi_solver_config_flag(), (1, 2, 4));
+    }
+}
+
 mod physics2d_abi_version {
     use flight_physics2d_abi::physics2d_abi_version;
 

@@ -18,7 +18,9 @@ use crate::physics2d_abi_layout::{
     PHYSICS2D_ABI_CONTACT_VALUE_STRIDE, PHYSICS2D_ABI_JOINT_KIND_VALUE_COUNT,
     PHYSICS2D_ABI_JOINT_VALUE_STRIDE, PHYSICS2D_ABI_MAX_CONTACT_POINTS,
     PHYSICS2D_ABI_QUERY_VALUE_STRIDE, PHYSICS2D_ABI_SHAPE_HEADER_BYTE_LENGTH,
-    PHYSICS2D_ABI_VERSION,
+    PHYSICS2D_ABI_SOLVER_CONFIG_FLAG_ALLOW_SLEEPING,
+    PHYSICS2D_ABI_SOLVER_CONFIG_FLAG_CONTINUOUS_COLLISION,
+    PHYSICS2D_ABI_SOLVER_CONFIG_FLAG_WARM_STARTING, PHYSICS2D_ABI_VERSION,
 };
 use crate::reference_physics2d_abi::initialize_reference_physics2d_abi;
 use crate::types::*;
@@ -171,6 +173,16 @@ pub fn physics2d_abi_query_value_stride() -> usize {
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_abi_shape_header_byte_length() -> usize {
     return PHYSICS2D_ABI_SHAPE_HEADER_BYTE_LENGTH;
+}
+
+/// Returns the solver configuration bits in allow sleeping, continuous collision, warm starting order.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
+pub fn physics2d_abi_solver_config_flag() -> (u32, u32, u32) {
+    return (
+        PHYSICS2D_ABI_SOLVER_CONFIG_FLAG_ALLOW_SLEEPING,
+        PHYSICS2D_ABI_SOLVER_CONFIG_FLAG_CONTINUOUS_COLLISION,
+        PHYSICS2D_ABI_SOLVER_CONFIG_FLAG_WARM_STARTING,
+    );
 }
 
 /// Returns the wire version used by the command stream and backend.
