@@ -110,11 +110,7 @@ fn package_names(api: &serde_json::Value, key: &str) -> BTreeSet<String> {
 
 // Typed declarations named like a Rust enum, whose `flight.<Name>` facade the Rust-derived output writes
 // for every target. The Rust enums are integers; the TypeScript types are strings.
-const WITHHELD_FACADES: &[&str] = &[
-    "RenderTargetColorSpace",
-    "RenderTargetFormat",
-    "Scene3DGraphSyncPolicy",
-];
+const WITHHELD_FACADES: &[&str] = &["RenderTargetColorSpace", "Scene3DGraphSyncPolicy"];
 
 // Every file the typed externs own: each module and type, beside its `flight.<Name>` facade.
 fn typed_files(api: &serde_json::Value) -> BTreeSet<String> {
@@ -391,10 +387,11 @@ mod output {
             ),
             "{catalog}"
         );
-        // The per-target facade the Rust-derived output wrote stays exactly as written.
+        // The narrowed Rust public lane no longer exports this descriptor, so the typed output
+        // owns its JavaScript-only facade.
         let facade = read(&js_output().join("flight/RenderTargetDescriptor.hx"));
         assert!(
-            facade.contains("typedef RenderTargetDescriptor = flight._hl.RenderTargetDescriptor;")
+            facade.contains("typedef RenderTargetDescriptor = flight._js.RenderTargetDescriptor;")
         );
         let format = read(&js_output().join("flight/_js/RenderTargetFormat.hx"));
         assert!(format.contains("\tvar Rgba16F = \"rgba16f\";"), "{format}");
