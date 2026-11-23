@@ -218,6 +218,45 @@ pub fn create_connectivity() -> Connectivity {
     return out;
 }
 
+/// Creates the failed/unmeasured sentinel used as the caller-owned output of a reachability probe.
+// flight-lint: allow(conform-extra) Rust and C callers need an authorable counterpart for the TS ConnectivityReachability object literal
+pub fn create_connectivity_reachability() -> ConnectivityReachability {
+    return ConnectivityReachability {
+        latency: -1.0,
+        reachable: false,
+    };
+}
+
+/// Creates reachability options without an abort signal. Native callers may add a shared signal
+/// through the Rust contract before dispatch; the C ABI can still author the URL and timeout
+/// independently of the async provider seam.
+// flight-lint: allow(conform-extra) Rust and C callers need an authorable counterpart for the TS ConnectivityReachabilityOptions object literal
+pub fn create_connectivity_reachability_options(
+    url: &str,
+    timeout: Option<f32>,
+) -> ConnectivityReachabilityOptions {
+    return ConnectivityReachabilityOptions {
+        signal: None,
+        timeout,
+        url: url.to_string(),
+    };
+}
+
+/// Creates the unreported snapshot sentinel used by status queries and comparisons.
+// flight-lint: allow(conform-extra) Rust and C callers need an authorable counterpart for the TS ConnectivityStatus object literal
+pub fn create_connectivity_status() -> ConnectivityStatus {
+    return ConnectivityStatus {
+        downlink: -1.0,
+        downlink_max: -1.0,
+        effective_type: String::new(),
+        metered: false,
+        online: None,
+        rtt: -1.0,
+        save_data: false,
+        type_: ConnectivityConnectionType::Unknown,
+    };
+}
+
 /// The construction initializer of `create_connectivity`: five fresh signals and no subscription.
 pub fn initialize_connectivity(out: &mut Connectivity) {
     out.on_change = create_signal();
@@ -299,19 +338,8 @@ pub fn attach_connectivity(
 }
 
 /// The unreported-status sentinel a query writes into (TS package-private `connectivityStatusOut`).
-/// ConnectivityStatus is provider-produced plain data, so this stays private: the public create_*
-/// vocabulary remains entity-only.
 fn connectivity_status_out() -> ConnectivityStatus {
-    return ConnectivityStatus {
-        downlink: -1.0,
-        downlink_max: -1.0,
-        effective_type: String::new(),
-        metered: false,
-        online: None,
-        rtt: -1.0,
-        save_data: false,
-        type_: ConnectivityConnectionType::Unknown,
-    };
+    return create_connectivity_status();
 }
 
 /// Terminal provider teardown. Deliberately separate from per-entity detach: a caller that releases

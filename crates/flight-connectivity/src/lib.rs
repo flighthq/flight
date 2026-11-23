@@ -6,8 +6,9 @@ mod types;
 
 pub mod contract;
 
-// Public lane: the eleven functions the pinned TS `index.ts` names, plus the types their signatures
-// require and the D9e string table. `initialize_connectivity` stays in `contract`.
+// Public lane: the eleven functions the pinned TS `index.ts` names, native constructors for their
+// caller-owned payload carriers, the types their signatures require, and the D9e string table.
+// `initialize_connectivity` stays in `contract`.
 pub use contract::Connectivity;
 pub use contract::ConnectivityChangeListener;
 pub use contract::ConnectivityConnectionType;
@@ -23,6 +24,9 @@ pub use contract::HostConnectivityReachabilityCapability;
 pub use contract::HostConnectivityStatusCapability;
 pub use contract::attach_connectivity;
 pub use contract::create_connectivity;
+pub use contract::create_connectivity_reachability;
+pub use contract::create_connectivity_reachability_options;
+pub use contract::create_connectivity_status;
 pub use contract::destroy_connectivity;
 pub use contract::detach_connectivity;
 pub use contract::detect_connectivity_reachability;

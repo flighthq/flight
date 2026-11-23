@@ -60,16 +60,7 @@ fn get_fake_provider_unsubscribe_call_count(provider: &FakeProvider) -> usize {
 }
 
 fn unreported_status() -> ConnectivityStatus {
-    return ConnectivityStatus {
-        downlink: -1.0,
-        downlink_max: -1.0,
-        effective_type: String::new(),
-        metered: false,
-        online: None,
-        rtt: -1.0,
-        save_data: false,
-        type_: ConnectivityConnectionType::Unknown,
-    };
+    return create_connectivity_status();
 }
 
 fn fake_provider(
@@ -544,6 +535,39 @@ mod detect_connectivity_reachability {
             ConnectivityReachability {
                 latency: -1.0,
                 reachable: false
+            }
+        );
+    }
+}
+
+mod native_payload_carriers {
+    use super::*;
+
+    #[test]
+    fn create_the_contract_sentinels_without_host_capabilities() {
+        assert_eq!(
+            create_connectivity_reachability(),
+            ConnectivityReachability {
+                latency: -1.0,
+                reachable: false,
+            }
+        );
+        let options =
+            create_connectivity_reachability_options("https://example.invalid", Some(250.0));
+        assert_eq!(options.url, "https://example.invalid");
+        assert_eq!(options.timeout, Some(250.0));
+        assert!(options.signal.is_none());
+        assert_eq!(
+            create_connectivity_status(),
+            ConnectivityStatus {
+                downlink: -1.0,
+                downlink_max: -1.0,
+                effective_type: String::new(),
+                metered: false,
+                online: None,
+                rtt: -1.0,
+                save_data: false,
+                type_: ConnectivityConnectionType::Unknown,
             }
         );
     }
