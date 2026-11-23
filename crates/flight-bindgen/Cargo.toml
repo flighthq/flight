@@ -21,6 +21,7 @@ doctest = false
 
 [dependencies]
 flight-compiler = { path = "../flight-compiler" }
+serde_json = "1"
 
 [lints]
 workspace = true

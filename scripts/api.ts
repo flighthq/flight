@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -6,6 +6,7 @@ import pc from 'picocolors';
 import type { FunctionDeclaration } from 'ts-morph';
 import { Node, Project } from 'ts-morph';
 
+import { collectTypedApi, findOwnedTypeExports, findUnclassifiedPackages, formatTypedApi } from './api-typed.ts';
 import { collectEntryPointInventory } from './export-inventory.ts';
 import { collectFastEntryPointInventory } from './fast-export-inventory.ts';
 import { matchesPackageName } from './select.ts';
@@ -13,6 +14,8 @@ import { matchesPackageName } from './select.ts';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
 const packagesDir = join(root, 'packages');
+const cratesDir = join(root, 'crates');
+const typedApiPath = join(cratesDir, 'flight-bindgen', 'typescript_api.json');
 
 const rawArgs = process.argv.slice(2);
 const options = parseArgs(rawArgs);
@@ -374,6 +377,7 @@ function findMatchingParen(source: string, openIndex: number): number {
 interface ParsedArgs {
   json: boolean;
   check: boolean;
+  typedApi: boolean;
   contract: boolean;
   noColor: boolean;
   packageFilters: string[];
@@ -386,6 +390,7 @@ function parseArgs(args: string[]): ParsedArgs {
   const parsed: ParsedArgs = {
     json: false,
     check: false,
+    typedApi: false,
     contract: false,
     noColor: false,
     packageFilters: [],
@@ -403,6 +408,8 @@ function parseArgs(args: string[]): ParsedArgs {
       parsed.check = true;
     } else if (arg === '--contract') {
       parsed.contract = true;
+    } else if (arg === '--typed-api') {
+      parsed.typedApi = true;
     } else if (arg === '--no-color') {
       parsed.noColor = true;
     } else if (arg === '--help' || arg === '-h') {
@@ -462,7 +469,10 @@ function printUsage(): void {
   console.log('');
   console.log('Options:');
   console.log('  --json        output API data as JSON');
-  console.log('  --check       fail on duplicate exported names and accessor-prefix violations');
+  console.log('  --check       fail on duplicate exported names, accessor-prefix violations and stale typed API data');
+  console.log(
+    '  --typed-api   write the typed public API flight-bindgen reads (crates/flight-bindgen/typescript_api.json)',
+  );
   console.log('  --contract    show the full contract surface (public + contract-only) instead of just public');
   console.log('  --no-color    disable colorized output');
   console.log('  --package     only include matching package names');
@@ -546,7 +556,7 @@ const ACCESSOR_ALLOWLIST: ReadonlySet<string> = new Set<string>([
 
 interface ApiCheckIssue {
   message: string;
-  rule: 'accessor' | 'duplicate';
+  rule: 'accessor' | 'duplicate' | 'typed-api';
 }
 
 function collectAccessorIssues(packages: readonly ApiPackage[]): ApiCheckIssue[] {
@@ -673,8 +683,56 @@ function isBooleanShapedType(returnType: string): boolean {
   });
 }
 
-function runApiCheck(packages: readonly ApiPackage[]): never {
-  const issues = [...collectDuplicateNameIssues(packages), ...collectAccessorIssues(packages)];
+// The typed public API flight-bindgen reads must match the packages it was taken from, and every public
+// package with no crate behind it must be classified: generated from TypeScript, or excluded with a reason.
+function collectTypedApiIssues(project: Project, packages: ReadonlyMap<string, PackageInfo>): ApiCheckIssue[] {
+  const issues: ApiCheckIssue[] = [];
+  const crateDirs = new Set(readdirSync(cratesDir));
+  for (const name of findUnclassifiedPackages([...packages.keys()], crateDirs)) {
+    issues.push({
+      message: `${name} has no crate and is neither generated from its TypeScript API nor excluded with a reason in scripts/api-typed.ts`,
+      rule: 'typed-api',
+    });
+  }
+  const typed = collectTypedApi(project, [...packages.values()], packagesDir);
+  for (const pkg of typed.packages) {
+    const info = packages.get(pkg.name);
+    if (info === undefined) continue;
+    const inventory = collectEntryPointInventory(project.addSourceFileAtPath(info.indexPath));
+    const typedValues = new Set(pkg.values.map((value) => value.name));
+    for (const name of inventory.valueNames) {
+      if (!typedValues.has(name)) {
+        issues.push({ message: `${pkg.name} exports ${name} but the typed API omits it`, rule: 'typed-api' });
+      }
+    }
+    for (const name of typedValues) {
+      if (!inventory.valueNames.has(name)) {
+        issues.push({
+          message: `${pkg.name} has typed value ${name} that its public lane does not export`,
+          rule: 'typed-api',
+        });
+      }
+    }
+    const typedTypes = new Set(pkg.types.map((type) => type.name));
+    for (const name of findOwnedTypeExports(project, info.indexPath, info.dir)) {
+      if (!typedTypes.has(name)) {
+        issues.push({ message: `${pkg.name} exports type ${name} but the typed API omits it`, rule: 'typed-api' });
+      }
+    }
+  }
+  const expected = formatTypedApi(typed);
+  const committed = existsSync(typedApiPath) ? readFileSync(typedApiPath, 'utf-8') : '';
+  if (committed !== expected) {
+    issues.push({
+      message: `${relative(root, typedApiPath)} is out of date with the TypeScript packages; run npm run api -- --typed-api`,
+      rule: 'typed-api',
+    });
+  }
+  return issues;
+}
+
+function runApiCheck(packages: readonly ApiPackage[], typedApiIssues: readonly ApiCheckIssue[]): never {
+  const issues = [...collectDuplicateNameIssues(packages), ...collectAccessorIssues(packages), ...typedApiIssues];
   const publicFunctionCount = packages.reduce((sum, pkg) => sum + pkg.functions.length, 0);
   const contractOnlyFunctionCount = packages.reduce((sum, pkg) => sum + pkg.contractOnlyFunctions.length, 0);
 
@@ -704,20 +762,26 @@ if (options.help) {
   process.exit(0);
 }
 
-const checkPackages = options.check ? topoSort(findPackages()) : null;
-if (checkPackages !== null) {
-  // The check gates the whole tree: filters are ignored so a filtered
-  // invocation can never green-light a duplicate hiding elsewhere.
-  const fastApi = collectFastCheckApi(checkPackages);
-  if (fastApi !== null) runApiCheck(fastApi);
-}
-
 const project = new Project({
   tsConfigFilePath: join(root, 'tsconfig.base.json'),
   skipAddingFilesFromTsConfig: true,
 });
 
-if (checkPackages !== null) runApiCheck(collectApi(project, checkPackages));
+if (options.typedApi) {
+  writeFileSync(typedApiPath, formatTypedApi(collectTypedApi(project, [...findPackages().values()], packagesDir)));
+  console.log(`${colors.green('OK')} wrote ${relative(root, typedApiPath)}`);
+  process.exit(0);
+}
+
+const checkPackages = options.check ? topoSort(findPackages()) : null;
+if (checkPackages !== null) {
+  // The check gates the whole tree: filters are ignored so a filtered
+  // invocation can never green-light a duplicate hiding elsewhere.
+  const typedApiIssues = collectTypedApiIssues(project, findPackages());
+  const fastApi = collectFastCheckApi(checkPackages);
+  if (fastApi !== null) runApiCheck(fastApi, typedApiIssues);
+  runApiCheck(collectApi(project, checkPackages), typedApiIssues);
+}
 
 const api = filterApi(collectApi(project, topoSort(findPackages())), options).sort((a, b) =>
   a.name.localeCompare(b.name),

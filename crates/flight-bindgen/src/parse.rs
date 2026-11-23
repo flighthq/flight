@@ -2167,7 +2167,7 @@ pub fn to_pascal_case(s: &str) -> String {
     out
 }
 
-const HAXE_KEYWORDS: &[&str] = &[
+pub(crate) const HAXE_KEYWORDS: &[&str] = &[
     "abstract",
     "break",
     "callback",

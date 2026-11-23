@@ -7,10 +7,12 @@ mod haxe_cpp;
 mod haxe_hl;
 mod haxe_host;
 mod haxe_js;
+mod haxe_js_typed;
 mod offsets;
 mod parse;
 
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -104,15 +106,17 @@ fn main() {
             dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
         }
         "haxe-js" => {
-            haxe_js::generate(&exports, &out_dir, ffi_surface.as_ref());
-            dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
+            let rust_js = haxe_js::generate(&exports, &out_dir, ffi_surface.as_ref());
+            let facades = dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
+            generate_typed_js(&crates_dir, &out_dir, &rust_js, &facades);
         }
         "haxe" => {
             haxe_hl::generate(&exports, &out_dir, &field_offsets, ffi_surface.as_ref());
             haxe_cpp::generate(&exports, &out_dir, ffi_surface.as_ref());
-            haxe_js::generate(&exports, &out_dir, ffi_surface.as_ref());
+            let rust_js = haxe_js::generate(&exports, &out_dir, ffi_surface.as_ref());
             haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, true);
-            dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
+            let facades = dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
+            generate_typed_js(&crates_dir, &out_dir, &rust_js, &facades);
         }
         other => unreachable!("cli accepted unknown target {other}"),
     }
@@ -167,6 +171,43 @@ fn main() {
             "verified {} byte results: triple, subclass and module placement on every native backend",
             byte_results.len()
         );
+    }
+}
+
+// The JavaScript externs of the packages no crate describes, from the typed public API beside this
+// crate. Runs after the Rust-derived JavaScript and dispatch output so it can refuse to overwrite them.
+fn generate_typed_js(
+    crates_dir: &Path,
+    out_dir: &Path,
+    rust_js: &haxe_js::RustJsNames,
+    rust_facades: &BTreeSet<String>,
+) {
+    let path = crates_dir
+        .join("flight-bindgen")
+        .join(haxe_js_typed::TYPED_API_FILE);
+    let api = haxe_js_typed::load_typed_api(&path).unwrap_or_else(|error| {
+        eprintln!("typed JavaScript externs: {error}");
+        std::process::exit(1);
+    });
+    let rust = haxe_js_typed::RustNames {
+        facades: rust_facades,
+        modules: &rust_js.modules,
+        types: &rust_js.types,
+    };
+    match haxe_js_typed::generate(&api, out_dir, &rust) {
+        Ok(output) => eprintln!(
+            "wrote JavaScript externs from the typed TypeScript API for {} packages and {} types ({} shared with the Rust-derived externs; facades withheld: {})",
+            output.modules.len(),
+            output.types.len(),
+            output.shared_types.len(),
+            output.withheld_facades.join(", ")
+        ),
+        Err(errors) => {
+            for error in &errors {
+                eprintln!("typed JavaScript externs: {error}");
+            }
+            std::process::exit(1);
+        }
     }
 }
 

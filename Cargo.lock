@@ -565,6 +565,7 @@ name = "flight-bindgen"
 version = "0.6.0"
 dependencies = [
  "flight-compiler",
+ "serde_json",
 ]
 
 [[package]]

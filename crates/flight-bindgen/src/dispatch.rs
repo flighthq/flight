@@ -18,9 +18,16 @@ use crate::parse::{
     to_camel_case,
 };
 
-pub fn generate(crate_exports: &[CrateExports], out_dir: &Path, ffi_surface: Option<&FfiSurface>) {
+/// Writes the `flight.<Name>` facades and returns every name written, so later output can refuse to
+/// write over one.
+pub fn generate(
+    crate_exports: &[CrateExports],
+    out_dir: &Path,
+    ffi_surface: Option<&FfiSurface>,
+) -> BTreeSet<String> {
     let flight_dir = out_dir.join("flight");
     fs::create_dir_all(&flight_dir).unwrap();
+    let mut written = BTreeSet::new();
 
     let mut all_opaque_types: BTreeSet<String> = BTreeSet::new();
     let mut modules: BTreeMap<String, &[ParsedFn]> = BTreeMap::new();
@@ -56,6 +63,7 @@ pub fn generate(crate_exports: &[CrateExports], out_dir: &Path, ffi_surface: Opt
             &flight_dir.join(format!("{BYTE_RESULT_TYPE}.hx")),
             &emit_type_dispatch(BYTE_RESULT_TYPE),
         );
+        written.insert(BYTE_RESULT_TYPE.to_string());
         total_files += 1;
     }
 
@@ -71,6 +79,7 @@ pub fn generate(crate_exports: &[CrateExports], out_dir: &Path, ffi_surface: Opt
         let output = emit_type_dispatch(ty);
         let path = flight_dir.join(format!("{ty}.hx"));
         write_if_changed(&path, &output);
+        written.insert(ty.clone());
         total_files += 1;
     }
 
@@ -90,6 +99,7 @@ pub fn generate(crate_exports: &[CrateExports], out_dir: &Path, ffi_surface: Opt
             let output = emit_enum_file(parsed_enum);
             let path = flight_dir.join(format!("{}.hx", parsed_enum.name));
             write_if_changed(&path, &output);
+            written.insert(parsed_enum.name.clone());
             emitted_enums.insert(parsed_enum.name.clone());
             total_files += 1;
             enum_count += 1;
@@ -108,6 +118,7 @@ pub fn generate(crate_exports: &[CrateExports], out_dir: &Path, ffi_surface: Opt
         if !output.is_empty() {
             let path = flight_dir.join(format!("{module_name}.hx"));
             write_if_changed(&path, &output);
+            written.insert(module_name.clone());
             total_files += 1;
         }
     }
@@ -116,6 +127,7 @@ pub fn generate(crate_exports: &[CrateExports], out_dir: &Path, ffi_surface: Opt
         "wrote {total_files} dispatch files ({enum_count} enum abstracts) to {}",
         flight_dir.display()
     );
+    return written;
 }
 
 fn emit_type_dispatch(ty: &str) -> String {

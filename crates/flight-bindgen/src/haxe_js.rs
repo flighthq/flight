@@ -111,7 +111,18 @@ pub fn signature(func: &ParsedFn, prefix: &str) -> Option<(Vec<String>, String)>
     Some((params, return_type(func.ret.as_deref(), prefix)?))
 }
 
-pub fn generate(exports: &[CrateExports], out_dir: &Path, ffi_surface: Option<&FfiSurface>) {
+/// The type and module names written into `flight._js`, which the typed TypeScript externs reuse and
+/// must not write again.
+pub struct RustJsNames {
+    pub modules: BTreeSet<String>,
+    pub types: BTreeSet<String>,
+}
+
+pub fn generate(
+    exports: &[CrateExports],
+    out_dir: &Path,
+    ffi_surface: Option<&FfiSurface>,
+) -> RustJsNames {
     let js_dir = out_dir.join("flight").join("_js");
     let fn_dir = js_dir.join("_fn");
     fs::create_dir_all(&fn_dir).unwrap();
@@ -132,6 +143,7 @@ pub fn generate(exports: &[CrateExports], out_dir: &Path, ffi_surface: Option<&F
     }
     let structs = build_struct_map(exports);
     let methods = build_type_methods(exports, &types);
+    let mut modules = BTreeSet::new();
     for ty in &types {
         let content = emit_type(
             ty,
@@ -163,6 +175,7 @@ pub fn generate(exports: &[CrateExports], out_dir: &Path, ffi_surface: Option<&F
         content.push_str("}\n");
         if count > 0 {
             write_if_changed(&fn_dir.join(format!("{module}.hx")), &content);
+            modules.insert(module);
         }
     }
     eprintln!(
@@ -170,6 +183,10 @@ pub fn generate(exports: &[CrateExports], out_dir: &Path, ffi_surface: Option<&F
         exports.len(),
         types.len()
     );
+    if has_byte_results(exports) {
+        types.insert(BYTE_RESULT_TYPE.to_string());
+    }
+    return RustJsNames { modules, types };
 }
 
 fn emit_function(func: &ParsedFn) -> Option<String> {
