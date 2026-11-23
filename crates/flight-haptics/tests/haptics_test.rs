@@ -85,16 +85,6 @@ fn make_host() -> (Calls, HostHapticsCapability) {
     return (calls, host);
 }
 
-fn make_capabilities() -> HapticsCapabilities {
-    return HapticsCapabilities {
-        amplitude_control: false,
-        custom_events: false,
-        intensity: false,
-        patterns: false,
-        supported: false,
-    };
-}
-
 mod cancel_device_vibration {
     use super::*;
 
@@ -113,13 +103,32 @@ mod cancel_device_vibration {
     }
 }
 
+mod create_haptics_capabilities {
+    use super::*;
+
+    #[test]
+    fn starts_with_every_capability_disabled() {
+        let out = create_haptics_capabilities();
+        assert_eq!(
+            out,
+            HapticsCapabilities {
+                amplitude_control: false,
+                custom_events: false,
+                intensity: false,
+                patterns: false,
+                supported: false,
+            }
+        );
+    }
+}
+
 mod get_haptics_capabilities {
     use super::*;
 
     #[test]
     fn fills_and_returns_the_caller_owned_out_parameter() {
         let (_, host) = make_host();
-        let mut out = make_capabilities();
+        let mut out = create_haptics_capabilities();
         get_haptics_capabilities(&mut out, &host);
         assert!(out.supported);
         assert!(out.patterns);
@@ -134,8 +143,8 @@ mod get_haptics_capabilities {
             out.patterns = false;
         });
 
-        let mut supported_out = make_capabilities();
-        let mut unsupported_out = make_capabilities();
+        let mut supported_out = create_haptics_capabilities();
+        let mut unsupported_out = create_haptics_capabilities();
         get_haptics_capabilities(&mut supported_out, &supported);
         get_haptics_capabilities(&mut unsupported_out, &unsupported);
         assert!(supported_out.supported);

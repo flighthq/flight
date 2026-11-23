@@ -4,9 +4,10 @@ mod types;
 
 pub mod contract;
 
-// Public lane: the ten functions exported by the pinned TS `index.ts`, plus the types now owned
-// by haptics after dissolving @flighthq/types. D9 enum string tables stay contract-only.
+// Public lane: the haptics operations, snapshot constructor, and owned types.
+// D9 enum string tables stay contract-only.
 pub use contract::cancel_device_vibration;
+pub use contract::create_haptics_capabilities;
 pub use contract::get_haptics_capabilities;
 pub use contract::is_haptics_supported;
 pub use contract::prepare_haptics;
