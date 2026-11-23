@@ -1,3 +1,4 @@
+pub use super::color_constructors::*;
 pub use super::color_from_kelvin::*;
 pub use super::hsl_color_raw::*;
 pub use super::hsv_color_raw::*;

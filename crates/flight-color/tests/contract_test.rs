@@ -80,4 +80,12 @@ mod contract_re_exports {
         let _s = linear_channel_to_srgb(0.5);
         let _l = srgb_channel_to_linear(0.5);
     }
+
+    /// flight-compiler: rust-only
+    #[test]
+    fn native_constructors_match_the_existing_owned_allocators() {
+        assert_eq!(flight_color::hsl_color(), allocate_hsl_color());
+        assert_eq!(flight_color::hsv_color(), allocate_hsv_color());
+        assert_eq!(flight_color::linear_color(), allocate_linear_color());
+    }
 }
