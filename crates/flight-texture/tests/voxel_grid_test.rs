@@ -3,15 +3,29 @@
 use std::any::Any;
 use std::sync::{Arc, RwLock};
 
-use flight_entity::{Ref, allocate_entity};
+use flight_entity::Ref;
 use flight_texture::contract::*;
+
+mod create_voxel_grid {
+    use super::*;
+
+    #[test]
+    fn creates_an_empty_grid_with_the_voxel_source_kind_and_default_format() {
+        let grid = create_voxel_grid();
+        assert_eq!(grid.kind, VOXEL_GRID_TEXTURE_SOURCE_KIND);
+        assert_eq!(grid.format, PixelFormat::Rgba8Unorm);
+        assert_eq!((grid.width, grid.height, grid.depth), (0, 0, 0));
+        assert_eq!(grid.version, 0);
+        assert!(grid.data.is_empty());
+    }
+}
 
 mod invalidate_voxel_grid {
     use super::*;
 
     #[test]
     fn wraps_the_shared_source_revision_and_preserves_payload() {
-        let mut grid: VoxelGrid = allocate_entity();
+        let mut grid = create_voxel_grid();
         assert_eq!(grid.kind, VOXEL_GRID_TEXTURE_SOURCE_KIND);
         grid.version = u32::MAX;
         grid.depth = 7;
@@ -26,7 +40,7 @@ mod texture_source {
 
     #[test]
     fn recovers_the_same_voxel_grid_and_mutates_its_payload() {
-        let mut grid: VoxelGrid = allocate_entity();
+        let mut grid = create_voxel_grid();
         grid.data = vec![3].into_boxed_slice();
         let shared: Ref<VoxelGrid> = Arc::new(RwLock::new(grid));
         let source: TextureSourceRef = shared.clone();
