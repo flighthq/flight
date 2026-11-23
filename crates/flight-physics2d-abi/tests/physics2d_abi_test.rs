@@ -510,6 +510,15 @@ mod physics2d_abi_joint_flag {
     }
 }
 
+mod physics2d_abi_joint_kind {
+    use flight_physics2d_abi::physics2d_abi_joint_kind;
+
+    #[test]
+    fn returns_the_nine_joint_discriminants_in_wire_order() {
+        assert_eq!(physics2d_abi_joint_kind(), (1, 2, 3, 4, 5, 6, 7, 8, 9));
+    }
+}
+
 mod physics2d_abi_joint_kind_value_count {
     use flight_physics2d_abi::physics2d_abi_joint_kind_value_count;
 
