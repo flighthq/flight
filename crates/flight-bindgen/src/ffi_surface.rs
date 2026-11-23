@@ -6,6 +6,7 @@ use std::path::Path;
 // names: `flight_ffi.h` carries each symbol's C signature and `flight_hl.c` carries the HashLink
 // primitive (`DEFINE_PRIM`) carriers. A callback crosses as a function-pointer + context pair, so
 // its logical arity of one is two physical carriers on both surfaces.
+#[derive(Default)]
 pub struct FfiSurface {
     pub c: BTreeMap<String, FfiSignature>,
     pub hl: BTreeMap<String, FfiSignature>,
@@ -13,6 +14,16 @@ pub struct FfiSurface {
     // with the hand-lowered flight-ffi wrapper. Native backends skip them; JS/ESM never consults
     // this set because it binds the TypeScript SDK, not the C ABI.
     pub native_skips: BTreeSet<String>,
+    // Functions emitted inside one generated host feature guard. The flat C/HL maps above remain
+    // the complete native surface; this index lets bindgen distinguish an enabled host section
+    // from the SDK crates it scans itself.
+    pub host_sections: BTreeMap<String, HostSectionSurface>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HostSectionSurface {
+    pub c: BTreeMap<String, FfiSignature>,
+    pub hl: BTreeMap<String, FfiSignature>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -293,10 +304,28 @@ pub fn load_ffi_surface(ffi_dir: &Path) -> FfiSurface {
         fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("could not read {}: {e}", path.display()))
     };
+    let header = read("flight_ffi.h");
+    let hl_shim = read("flight_hl.c");
+    let mut host_sections: BTreeMap<String, HostSectionSurface> = parse_guarded_ffi_header(&header)
+        .into_iter()
+        .map(|(guard, c)| {
+            (
+                guard,
+                HostSectionSurface {
+                    c,
+                    hl: BTreeMap::new(),
+                },
+            )
+        })
+        .collect();
+    for (guard, hl) in parse_guarded_hl_primitives(&hl_shim) {
+        host_sections.entry(guard).or_default().hl = hl;
+    }
     FfiSurface {
-        c: parse_ffi_header(&read("flight_ffi.h")),
-        hl: parse_hl_primitives(&read("flight_hl.c")),
+        c: parse_ffi_header(&header),
+        hl: parse_hl_primitives(&hl_shim),
         native_skips: BTreeSet::new(),
+        host_sections,
     }
 }
 
@@ -318,31 +347,25 @@ fn normalize_c_type(ty: &str) -> String {
         .to_string()
 }
 
-pub fn parse_ffi_header(text: &str) -> BTreeMap<String, FfiSignature> {
-    let mut out = BTreeMap::new();
-    for line in text.lines() {
-        let line = strip_c_comments(line);
-        let Some(body) = line.trim().strip_suffix(");") else {
-            continue;
-        };
-        let Some(name_start) = body.find("flight_") else {
-            continue;
-        };
-        let Some(open) = body[name_start..].find('(').map(|i| i + name_start) else {
-            continue;
-        };
-        let ret = normalize_c_type(&body[..name_start]);
-        if ret.is_empty() || ret.contains('(') {
-            continue;
-        }
-        let name = body[name_start..open].to_string();
-        let params = split_top_level(&body[open + 1..])
-            .into_iter()
-            .map(|param| c_param_type(&param))
-            .collect();
-        out.insert(name, FfiSignature { ret, params });
+fn parse_ffi_declaration(line: &str) -> Option<(String, FfiSignature)> {
+    let line = strip_c_comments(line);
+    let body = line.trim().strip_suffix(");")?;
+    let name_start = body.find("flight_")?;
+    let open = body[name_start..].find('(')? + name_start;
+    let ret = normalize_c_type(&body[..name_start]);
+    if ret.is_empty() || ret.contains('(') {
+        return None;
     }
-    out
+    let name = body[name_start..open].to_string();
+    let params = split_top_level(&body[open + 1..])
+        .into_iter()
+        .map(|param| c_param_type(&param))
+        .collect();
+    Some((name, FfiSignature { ret, params }))
+}
+
+pub fn parse_ffi_header(text: &str) -> BTreeMap<String, FfiSignature> {
+    return text.lines().filter_map(parse_ffi_declaration).collect();
 }
 
 fn parse_haxe_function_signature(line: &str) -> Option<(Vec<String>, String)> {
@@ -366,34 +389,76 @@ fn parse_haxe_function_signature(line: &str) -> Option<(Vec<String>, String)> {
     Some((params, ret))
 }
 
+fn parse_hl_primitive(line: &str) -> Option<(String, FfiSignature)> {
+    let body = line
+        .trim()
+        .strip_prefix("DEFINE_PRIM(")?
+        .strip_suffix(");")?;
+    let mut parts = body.splitn(3, ',').map(str::trim);
+    let (ret, name, args) = (parts.next()?, parts.next()?, parts.next()?);
+    let params = if args == "_NO_ARG" {
+        Vec::new()
+    } else {
+        args.split_whitespace().map(str::to_string).collect()
+    };
+    Some((
+        name.to_string(),
+        FfiSignature {
+            ret: ret.to_string(),
+            params,
+        },
+    ))
+}
+
 pub fn parse_hl_primitives(text: &str) -> BTreeMap<String, FfiSignature> {
-    let mut out = BTreeMap::new();
+    return text.lines().filter_map(parse_hl_primitive).collect();
+}
+
+fn guarded_declarations(
+    text: &str,
+    parse: fn(&str) -> Option<(String, FfiSignature)>,
+) -> BTreeMap<String, BTreeMap<String, FfiSignature>> {
+    let mut out: BTreeMap<String, BTreeMap<String, FfiSignature>> = BTreeMap::new();
+    let mut guards: Vec<String> = Vec::new();
     for line in text.lines() {
-        let Some(body) = line
-            .trim()
-            .strip_prefix("DEFINE_PRIM(")
-            .and_then(|rest| rest.strip_suffix(");"))
+        let trimmed = line.trim();
+        if let Some(guard) = trimmed
+            .strip_prefix("#ifdef ")
+            .or_else(|| trimmed.strip_prefix("#ifndef "))
+        {
+            guards.push(guard.trim().to_string());
+            continue;
+        }
+        if trimmed.starts_with("#if ") {
+            guards.push(String::new());
+            continue;
+        }
+        if trimmed.starts_with("#endif") {
+            guards.pop();
+            continue;
+        }
+        let Some(guard) = guards
+            .iter()
+            .rev()
+            .find(|guard| guard.starts_with("FLIGHT_HOST_"))
         else {
             continue;
         };
-        let mut parts = body.splitn(3, ',').map(str::trim);
-        let (Some(ret), Some(name), Some(args)) = (parts.next(), parts.next(), parts.next()) else {
-            continue;
-        };
-        let params = if args == "_NO_ARG" {
-            Vec::new()
-        } else {
-            args.split_whitespace().map(str::to_string).collect()
-        };
-        out.insert(
-            name.to_string(),
-            FfiSignature {
-                ret: ret.to_string(),
-                params,
-            },
-        );
+        if let Some((name, signature)) = parse(line) {
+            out.entry(guard.clone())
+                .or_default()
+                .insert(name, signature);
+        }
     }
-    out
+    return out;
+}
+
+pub fn parse_guarded_ffi_header(text: &str) -> BTreeMap<String, BTreeMap<String, FfiSignature>> {
+    return guarded_declarations(text, parse_ffi_declaration);
+}
+
+pub fn parse_guarded_hl_primitives(text: &str) -> BTreeMap<String, BTreeMap<String, FfiSignature>> {
+    return guarded_declarations(text, parse_hl_primitive);
 }
 
 // Reads `@:hlNative("flight", "sym")` / `@:native("sym")` declarations and the Haxe function

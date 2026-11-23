@@ -90,6 +90,7 @@ mod portable_module_tests {
             c: crate::ffi_surface::parse_ffi_header(header),
             hl: crate::ffi_surface::parse_hl_primitives(hl),
             native_skips: BTreeSet::new(),
+            host_sections: BTreeMap::new(),
         };
     }
 

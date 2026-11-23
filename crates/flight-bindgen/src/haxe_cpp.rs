@@ -546,6 +546,7 @@ mod cpp_tuple_tests {
                  DEFINE_PRIM(_F32, flight_get_audio_bus_pan, _BYTES _BYTES);",
             ),
             native_skips: BTreeSet::new(),
+            host_sections: Default::default(),
         };
         let audio_bus = ParsedStruct {
             name: "AudioBus".into(),

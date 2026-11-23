@@ -5,6 +5,7 @@ mod ffi_surface;
 mod haxe_common;
 mod haxe_cpp;
 mod haxe_hl;
+mod haxe_host;
 mod haxe_js;
 mod offsets;
 mod parse;
@@ -94,10 +95,12 @@ fn main() {
     match target {
         "haxe-hl" => {
             haxe_hl::generate(&exports, &out_dir, &field_offsets, ffi_surface.as_ref());
+            haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, false);
             dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
         }
         "haxe-cpp" => {
             haxe_cpp::generate(&exports, &out_dir, ffi_surface.as_ref());
+            haxe_host::generate(&out_dir, ffi_surface.as_ref(), false, true);
             dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
         }
         "haxe-js" => {
@@ -108,6 +111,7 @@ fn main() {
             haxe_hl::generate(&exports, &out_dir, &field_offsets, ffi_surface.as_ref());
             haxe_cpp::generate(&exports, &out_dir, ffi_surface.as_ref());
             haxe_js::generate(&exports, &out_dir, ffi_surface.as_ref());
+            haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, true);
             dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
         }
         other => unreachable!("cli accepted unknown target {other}"),

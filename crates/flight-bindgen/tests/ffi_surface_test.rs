@@ -85,6 +85,7 @@ mod declaration_matches_ffi_surface {
             c: BTreeMap::new(),
             hl: parse_hl_primitives("DEFINE_PRIM(_VOID, flight_set_matrix4, _BYTES _ARR);"),
             native_skips: BTreeSet::new(),
+            host_sections: BTreeMap::new(),
         };
         let hl = "\t@:hlNative(\"flight\", \"flight_set_matrix4\")\n\tprivate static function __flightPacked_setMatrix4(out:flight._hl.Matrix4, values:hl.NativeArray<Float>):Void;";
         assert!(declaration_matches_ffi_surface(&surface, "_hl", hl));
@@ -226,6 +227,7 @@ DEFINE_PRIM(_I32, flight_watch_geolocation_position, _BYTES _BYTES _BYTES _BYTES
             c: parse_ffi_header(header),
             hl: parse_hl_primitives(hl),
             native_skips: BTreeSet::new(),
+            host_sections: BTreeMap::new(),
         };
     }
 
@@ -305,6 +307,57 @@ mod load_ffi_surface {
         assert_eq!(surface.c.len(), 9);
         assert_eq!(surface.hl.len(), 10);
         assert!(surface.native_skips.is_empty());
+        assert!(surface.host_sections.is_empty());
+    }
+}
+
+mod guarded_host_sections {
+    use super::*;
+
+    const GUARDED_HEADER: &str = "\
+void flight_sdk_function(void);
+#ifdef FLIGHT_HOST_HEADLESS
+FlightHeadlessHost * flight_create_headless_host(void * arg0);
+bool flight_visit_headless_host(FlightHeadlessHost * arg0, void (*arg1)(void *, uint32_t), void * arg2);
+#endif /* FLIGHT_HOST_HEADLESS */
+";
+    const GUARDED_HL: &str = "\
+DEFINE_PRIM(_VOID, flight_sdk_function, _NO_ARG);
+#ifdef FLIGHT_HOST_HEADLESS
+DEFINE_PRIM(_BYTES, flight_create_headless_host, _BYTES);
+DEFINE_PRIM(_BOOL, flight_visit_headless_host, _BYTES _BYTES _BYTES);
+#endif /* FLIGHT_HOST_HEADLESS */
+";
+
+    #[test]
+    fn indexes_only_guarded_symbols_and_preserves_callback_context_carriers() {
+        let c = parse_guarded_ffi_header(GUARDED_HEADER);
+        let hl = parse_guarded_hl_primitives(GUARDED_HL);
+        assert_eq!(c.len(), 1);
+        assert_eq!(hl.len(), 1);
+        let c = &c["FLIGHT_HOST_HEADLESS"];
+        let hl = &hl["FLIGHT_HOST_HEADLESS"];
+        assert!(!c.contains_key("flight_sdk_function"));
+        assert_eq!(
+            c["flight_visit_headless_host"].params,
+            ["FlightHeadlessHost *", "fn *", "void *"]
+        );
+        assert_eq!(
+            hl["flight_visit_headless_host"].params,
+            ["_BYTES", "_BYTES", "_BYTES"]
+        );
+    }
+
+    #[test]
+    fn load_pairs_the_c_and_hashlink_views_under_the_feature_guard() {
+        let dir = scratch_dir("guarded-host");
+        fs::write(dir.join("flight_ffi.h"), GUARDED_HEADER).unwrap();
+        fs::write(dir.join("flight_hl.c"), GUARDED_HL).unwrap();
+        let surface = load_ffi_surface(&dir);
+        fs::remove_dir_all(&dir).unwrap();
+        let section = &surface.host_sections["FLIGHT_HOST_HEADLESS"];
+        assert_eq!(section.c.len(), 2);
+        assert_eq!(section.hl.len(), 2);
     }
 }
 
@@ -409,6 +462,7 @@ mod symbol_has_native_node {
             )]),
             hl: BTreeMap::new(),
             native_skips: BTreeSet::new(),
+            host_sections: BTreeMap::new(),
         };
         assert!(symbol_has_native_node(&surface, "flight_make_node"));
         assert!(!symbol_has_native_node(&surface, "flight_missing"));
@@ -474,6 +528,7 @@ mod verify_generated_node_externs {
                  DEFINE_PRIM(_VOID, flight_fill_nodes, _BYTES _BYTES _I32);",
             ),
             native_skips: BTreeSet::new(),
+            host_sections: BTreeMap::new(),
         };
     }
 
@@ -543,6 +598,7 @@ fn fixture_surface() -> FfiSurface {
         c: parse_ffi_header(HEADER),
         hl: parse_hl_primitives(HL_SHIM),
         native_skips: BTreeSet::from(["flight_for_each_path_segment".to_string()]),
+        host_sections: BTreeMap::new(),
     };
 }
 

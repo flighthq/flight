@@ -612,6 +612,7 @@ fn fixture_surface() -> FfiSurface {
         c: parse_ffi_header(&header),
         hl: parse_hl_primitives(&hl),
         native_skips: BTreeSet::new(),
+        host_sections: Default::default(),
     };
 }
 

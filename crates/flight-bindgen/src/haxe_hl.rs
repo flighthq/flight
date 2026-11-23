@@ -817,6 +817,7 @@ mod hl_tuple_tests {
                  DEFINE_PRIM(_F32, flight_get_audio_bus_pan, _BYTES _BYTES);",
             ),
             native_skips: BTreeSet::new(),
+            host_sections: Default::default(),
         };
         let audio_bus = ParsedStruct {
             name: "AudioBus".into(),
@@ -846,6 +847,7 @@ mod hl_tuple_tests {
             c: Default::default(),
             hl: Default::default(),
             native_skips: Default::default(),
+            host_sections: Default::default(),
         };
         for (type_name, fields) in [
             (

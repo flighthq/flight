@@ -675,6 +675,7 @@ mod portable_dispatch_tests {
             ),
             hl: BTreeMap::new(),
             native_skips: BTreeSet::new(),
+            host_sections: BTreeMap::new(),
         };
         generate(&exports, &directory, Some(&ffi_surface));
         let content = fs::read_to_string(directory.join("flight/Math.hx")).unwrap();
@@ -807,6 +808,7 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
                  DEFINE_PRIM(_VOID, flight_watch_audio_volume, _BYTES _BYTES _BYTES);",
             ),
             native_skips: BTreeSet::new(),
+            host_sections: BTreeMap::new(),
         };
         let policy = crate::haxe_common::enforce_native_binding_policy(
             &exports,
@@ -949,6 +951,7 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
             c: crate::ffi_surface::parse_ffi_header(&header),
             hl: crate::ffi_surface::parse_hl_primitives(&hl),
             native_skips: BTreeSet::new(),
+            host_sections: BTreeMap::new(),
         };
     }
 
