@@ -235,6 +235,19 @@ mod wgpu_render_infrastructure {
                 .contains_key(STANDARD_MATERIAL_KIND)
         );
     }
+
+    #[test]
+    fn projects_an_owned_copy_of_the_process_static_registries() {
+        let projected = wgpu_render_infrastructure();
+        assert!(Arc::ptr_eq(
+            &projected.material_renderers,
+            &WGPU_RENDER_INFRASTRUCTURE.material_renderers
+        ));
+        assert_eq!(
+            projected.material_renderers.entries.len(),
+            WGPU_RENDER_INFRASTRUCTURE.material_renderers.entries.len()
+        );
+    }
 }
 
 mod wgpu_scene2d_render_preset {

@@ -51,6 +51,12 @@ pub static WGPU_RENDER_INFRASTRUCTURE: LazyLock<WgpuRenderRegistries> = LazyLock
     return registries;
 });
 
+/// Returns an owned copy of the process-static infrastructure registries.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn wgpu_render_infrastructure() -> WgpuRenderRegistries {
+    return WGPU_RENDER_INFRASTRUCTURE.clone();
+}
+
 /// The complete standard 2D WebGPU configuration: the infrastructure plus every standard node
 /// renderer bound (TS `wgpuScene2DRenderPreset`).
 pub static WGPU_SCENE2D_RENDER_PRESET: LazyLock<WgpuScene2DRenderPreset> = LazyLock::new(|| {
