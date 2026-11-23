@@ -357,5 +357,6 @@ mod woff2_compression {
     #[test]
     fn names_brotli_through_the_canonical_algorithm_type() {
         assert_eq!(WOFF2_COMPRESSION, Compression::Brotli);
+        assert_eq!(woff2_compression(), Compression::Brotli);
     }
 }

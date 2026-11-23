@@ -194,3 +194,9 @@ pub fn read_woff2_table_directory(bytes: &Uint8Array) -> Option<Woff2TableDirect
         total_uncompressed_length,
     });
 }
+
+/// Returns the compression algorithm used by WOFF2.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn woff2_compression() -> Compression {
+    return WOFF2_COMPRESSION;
+}

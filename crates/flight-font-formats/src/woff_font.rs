@@ -139,3 +139,9 @@ pub fn read_woff_font(
     }
     return Some(assemble_sfnt_font(flavor, &unpacked_tables));
 }
+
+/// Returns the compression algorithm used by WOFF.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn woff_compression() -> Compression {
+    return WOFF_COMPRESSION;
+}

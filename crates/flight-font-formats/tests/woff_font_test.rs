@@ -319,5 +319,6 @@ mod woff_compression {
     #[test]
     fn names_deflate_through_the_shared_algorithm_type() {
         assert_eq!(WOFF_COMPRESSION, Compression::Deflate);
+        assert_eq!(woff_compression(), Compression::Deflate);
     }
 }
