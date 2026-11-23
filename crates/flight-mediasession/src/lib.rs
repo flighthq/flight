@@ -6,8 +6,8 @@ mod types;
 
 pub mod contract;
 
-// Public lane: the ten functions the pinned TS `index.ts` names, plus the types their signatures
-// require and the D9e string tables. `initialize_media_session_action_signal` stays in `contract`.
+// The public lane exposes media-session operations, their payloads and constructors, and the D9e
+// string tables. `initialize_media_session_action_signal` stays in `contract`.
 pub use contract::HostMediaSessionActionCapability;
 pub use contract::HostMediaSessionCapabilities;
 pub use contract::HostMediaSessionCapability;
@@ -33,11 +33,14 @@ pub use contract::MediaSessionSetPlaybackStateOutcome;
 pub use contract::MediaSessionSetPlaybackStateReason;
 pub use contract::MediaSessionSetPositionStateOutcome;
 pub use contract::MediaSessionSetPositionStateReason;
+pub use contract::append_media_session_artwork;
 pub use contract::attach_media_session_action;
 pub use contract::clear_media_session_metadata;
 pub use contract::clear_media_session_position_state;
 pub use contract::create_default_media_session_metadata;
 pub use contract::create_media_session_action_signal;
+pub use contract::create_media_session_metadata;
+pub use contract::create_media_session_position_state;
 pub use contract::destroy_media_session;
 pub use contract::detach_media_session_action;
 pub use contract::dispose_media_session_action_signal;

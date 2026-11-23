@@ -1192,12 +1192,20 @@ mod set_media_session_metadata {
 
     #[test]
     fn passes_metadata_to_the_explicit_host_provider_and_returns_its_exact_outcome() {
-        let metadata = MediaSessionMetadata {
-            title: "A".to_string(),
-            artist: "B".to_string(),
-            album: "C".to_string(),
-            artwork: Vec::new(),
-        };
+        let mut metadata = flight_mediasession::create_media_session_metadata("A", "B", "C");
+        assert!(metadata.artwork.is_empty());
+        flight_mediasession::append_media_session_artwork(
+            &mut metadata,
+            "cover-small.png",
+            Some("96x96"),
+            Some("image/png"),
+        );
+        flight_mediasession::append_media_session_artwork(
+            &mut metadata,
+            "cover-large.png",
+            None,
+            None,
+        );
         let received: Arc<Mutex<Option<(usize, MediaSessionMetadata)>>> =
             Arc::new(Mutex::new(None));
         let sink = received.clone();
@@ -1212,7 +1220,26 @@ mod set_media_session_metadata {
         );
         let (address, value) = received.lock().unwrap().clone().unwrap();
         assert_eq!(address, &metadata as *const _ as usize);
-        assert_eq!(value, metadata);
+        assert_eq!(
+            value,
+            MediaSessionMetadata {
+                title: "A".to_string(),
+                artist: "B".to_string(),
+                album: "C".to_string(),
+                artwork: vec![
+                    MediaSessionArtwork {
+                        src: "cover-small.png".to_string(),
+                        sizes: Some("96x96".to_string()),
+                        type_: Some("image/png".to_string()),
+                    },
+                    MediaSessionArtwork {
+                        src: "cover-large.png".to_string(),
+                        sizes: None,
+                        type_: None,
+                    },
+                ],
+            }
+        );
     }
 }
 
@@ -1244,11 +1271,11 @@ mod set_media_session_position_state {
     use super::*;
 
     fn position(duration: f32, playback_rate: f32, position: f32) -> MediaSessionPositionState {
-        return MediaSessionPositionState {
+        return flight_mediasession::create_media_session_position_state(
             duration,
             playback_rate,
             position,
-        };
+        );
     }
 
     #[test]
@@ -1258,6 +1285,9 @@ mod set_media_session_position_state {
         let sink = received.clone();
         let mut backend = command_backend();
         backend.set_position_state = Arc::new(move |s: &MediaSessionPositionState| {
+            assert_eq!(s.duration, 20.0);
+            assert_eq!(s.playback_rate, 1.0);
+            assert_eq!(s.position, 4.0);
             *sink.lock().unwrap() = Some(s as *const _ as usize);
             return ok(MediaSessionSetPositionStateReason::OperationFailed);
         });

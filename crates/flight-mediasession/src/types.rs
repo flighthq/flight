@@ -278,3 +278,47 @@ impl fmt::Debug for MediaSessionActionSignal {
 }
 
 flight_entity::impl_entity!(MediaSessionActionSignal);
+
+/// Appends an artwork entry to the caller's now-playing metadata in provider order.
+// flight-lint: allow(conform-extra) native callers can populate the owned artwork list
+pub fn append_media_session_artwork(
+    metadata: &mut MediaSessionMetadata,
+    src: &str,
+    sizes: Option<&str>,
+    mime_type: Option<&str>,
+) {
+    metadata.artwork.push(MediaSessionArtwork {
+        src: src.to_string(),
+        sizes: sizes.map(str::to_string),
+        type_: mime_type.map(str::to_string),
+    });
+}
+
+/// Creates owned now-playing metadata with an empty artwork list.
+// flight-lint: allow(conform-extra) native callers can create the metadata record
+pub fn create_media_session_metadata(
+    title: &str,
+    artist: &str,
+    album: &str,
+) -> MediaSessionMetadata {
+    return MediaSessionMetadata {
+        title: title.to_string(),
+        artist: artist.to_string(),
+        album: album.to_string(),
+        artwork: Vec::new(),
+    };
+}
+
+/// Creates a position payload for `set_media_session_position_state` to validate and submit.
+// flight-lint: allow(conform-extra) native callers can create the position state record
+pub fn create_media_session_position_state(
+    duration: f32,
+    playback_rate: f32,
+    position: f32,
+) -> MediaSessionPositionState {
+    return MediaSessionPositionState {
+        duration,
+        playback_rate,
+        position,
+    };
+}
