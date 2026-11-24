@@ -96,6 +96,11 @@ export function getParticleEmitterConfigColorEndR(config: Readonly<ParticleEmitt
   return config.colorEndR;
 }
 
+/** Return the configured end-color variance for the blue channel. */
+export function getParticleEmitterConfigColorEndVarianceB(config: Readonly<ParticleEmitterConfig>): number {
+  return config.colorEndVarianceB;
+}
+
 /** Return the X component of the configured emission direction. */
 export function getParticleEmitterConfigDirectionX(config: Readonly<ParticleEmitterConfig>): number {
   return config.directionX;
