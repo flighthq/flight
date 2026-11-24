@@ -130,6 +130,25 @@ pub enum GizmoTransformMode {
     Translate,
 }
 
+// flight-lint: allow(conform-extra) D9e: exact Rust string table for the TS GizmoTransformMode union
+pub fn get_gizmo_transform_mode_string(value: GizmoTransformMode) -> &'static str {
+    return match value {
+        GizmoTransformMode::Rotate => "rotate",
+        GizmoTransformMode::Scale => "scale",
+        GizmoTransformMode::Translate => "translate",
+    };
+}
+
+// flight-lint: allow(conform-extra) D9e: exact Rust parser for the TS GizmoTransformMode union
+pub fn parse_gizmo_transform_mode(value: &str) -> Option<GizmoTransformMode> {
+    return match value {
+        "rotate" => Some(GizmoTransformMode::Rotate),
+        "scale" => Some(GizmoTransformMode::Scale),
+        "translate" => Some(GizmoTransformMode::Translate),
+        _ => None,
+    };
+}
+
 /// Live dependencies and viewport dimensions used to create a gizmo controller (TS
 /// `GizmoCreateOptions`).
 // flight-lint: allow(contract-vocabulary) The source options retain live entity and open callback identities

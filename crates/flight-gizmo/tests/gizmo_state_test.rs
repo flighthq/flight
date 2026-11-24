@@ -208,6 +208,32 @@ mod get_gizmo_space {
     }
 }
 
+mod gizmo_transform_mode_strings {
+    use flight_gizmo::{
+        GizmoTransformMode, get_gizmo_transform_mode_string, parse_gizmo_transform_mode,
+    };
+
+    #[test]
+    fn round_trips_exact_typescript_literals() {
+        for (mode, expected) in [
+            (GizmoTransformMode::Rotate, "rotate"),
+            (GizmoTransformMode::Scale, "scale"),
+            (GizmoTransformMode::Translate, "translate"),
+        ] {
+            let encoded = get_gizmo_transform_mode_string(mode);
+            assert_eq!(encoded, expected);
+            assert_eq!(parse_gizmo_transform_mode(encoded), Some(mode));
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_literals() {
+        for invalid in ["", "none", "Rotate", "SCALE", "translate ", "move"] {
+            assert_eq!(parse_gizmo_transform_mode(invalid), None);
+        }
+    }
+}
+
 mod initialize_gizmo_state {
     use super::*;
 

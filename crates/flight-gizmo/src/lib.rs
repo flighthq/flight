@@ -10,6 +10,7 @@ mod types;
 
 pub mod contract;
 
+pub use crate::contract::{get_gizmo_transform_mode_string, parse_gizmo_transform_mode};
 pub use contract::compute_gizmo_alignment_deltas;
 pub use contract::create_gizmo_state;
 pub use contract::create_node2d_gizmo_features;
