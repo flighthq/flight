@@ -11,3 +11,13 @@ mod awd2_block_header_bytes {
         assert_eq!(awd2_block_header_bytes(), AWD2_BLOCK_HEADER_BYTES);
     }
 }
+
+mod awd2_compression_deflate {
+    use super::*;
+
+    #[test]
+    fn returns_the_deflate_compression_byte() {
+        assert_eq!(awd2_compression_deflate(), 1);
+        assert_eq!(awd2_compression_deflate(), AWD2_COMPRESSION_DEFLATE);
+    }
+}

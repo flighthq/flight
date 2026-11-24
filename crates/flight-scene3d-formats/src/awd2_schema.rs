@@ -96,3 +96,9 @@ pub const AWD2_DATA_FLOAT64: u8 = 8;
 pub fn awd2_block_header_bytes() -> usize {
     return AWD2_BLOCK_HEADER_BYTES;
 }
+
+/// Returns the `AWD2_COMPRESSION_DEFLATE` value: the header compression byte for a deflate body.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn awd2_compression_deflate() -> u8 {
+    return AWD2_COMPRESSION_DEFLATE;
+}
