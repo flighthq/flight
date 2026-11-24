@@ -65,3 +65,5 @@ pub use contract::get_text_line_breaks;
 pub use contract::get_text_metrics;
 pub use contract::is_text_layout_truncated;
 pub use contract::set_text_layout_measure_provider;
+pub use contract::text_bounds_gutter;
+pub use contract::text_layout_gutter;

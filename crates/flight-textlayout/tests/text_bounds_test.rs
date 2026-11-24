@@ -163,5 +163,6 @@ mod text_bounds_gutter {
     #[test]
     fn equals_text_layout_gutter() {
         assert_eq!(TEXT_BOUNDS_GUTTER, TEXT_LAYOUT_GUTTER);
+        assert_eq!(flight_textlayout::text_bounds_gutter(), TEXT_BOUNDS_GUTTER);
     }
 }

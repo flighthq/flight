@@ -398,6 +398,12 @@ fn sum_advances(positions: &[f32]) -> f32 {
     return total;
 }
 
+/// Returns the gutter used when laying out text.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn text_layout_gutter() -> f32 {
+    return TEXT_LAYOUT_GUTTER;
+}
+
 fn write_line_metrics(out: &mut TextLayoutResult, groups: &[TextLayoutGroup]) {
     out.line_ascents.clear();
     out.line_descents.clear();

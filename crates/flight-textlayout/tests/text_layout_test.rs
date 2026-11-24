@@ -687,3 +687,13 @@ mod is_text_layout_truncated {
         assert!(is_text_layout_truncated(&result, &params));
     }
 }
+
+mod text_layout_gutter {
+    use flight_textlayout::{TEXT_LAYOUT_GUTTER, text_layout_gutter};
+
+    #[test]
+    fn returns_the_exact_default_gutter() {
+        assert_eq!(text_layout_gutter(), TEXT_LAYOUT_GUTTER);
+        assert_eq!(text_layout_gutter(), 2.0);
+    }
+}

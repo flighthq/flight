@@ -51,3 +51,9 @@ pub fn compute_text_bounds_width(spec: &TextBoundsSpec, layout: &TextLayoutResul
     }
     return (layout.text_width + TEXT_LAYOUT_GUTTER * 2.0).ceil();
 }
+
+/// Returns the gutter used when measuring text bounds.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn text_bounds_gutter() -> f32 {
+    return TEXT_BOUNDS_GUTTER;
+}
