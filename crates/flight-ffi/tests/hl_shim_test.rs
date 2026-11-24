@@ -200,8 +200,11 @@ fn random_gaussian_pair_outputs_are_typed_f64_hashlink_references() {
             "DEFINE_PRIM(_VOID, flight_physics2d_abi_body_flag, _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32));",
             "DEFINE_PRIM(_VOID, flight_physics2d_abi_body_type, _REF(_I32) _REF(_I32) _REF(_I32));",
             "DEFINE_PRIM(_VOID, flight_physics2d_abi_capability, _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32));",
+            "DEFINE_PRIM(_VOID, flight_physics2d_abi_command_kind, _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32));",
             "DEFINE_PRIM(_VOID, flight_physics2d_abi_contact_flag, _REF(_I32) _REF(_I32) _REF(_I32));",
             "DEFINE_PRIM(_VOID, flight_physics2d_abi_joint_flag, _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32));",
+            "DEFINE_PRIM(_VOID, flight_physics2d_abi_joint_kind, _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32));",
+            "DEFINE_PRIM(_VOID, flight_physics2d_abi_shape_kind, _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32) _REF(_I32));",
             "DEFINE_PRIM(_VOID, flight_physics2d_abi_solver_config_flag, _REF(_I32) _REF(_I32) _REF(_I32));",
             "DEFINE_PRIM(_VOID, flight_random_gaussian_pair, _BYTES _BYTES _F64 _F64 _REF(_F64) _REF(_F64));",
         ]
