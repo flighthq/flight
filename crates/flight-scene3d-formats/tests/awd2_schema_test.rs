@@ -21,3 +21,13 @@ mod awd2_compression_deflate {
         assert_eq!(awd2_compression_deflate(), AWD2_COMPRESSION_DEFLATE);
     }
 }
+
+mod awd2_compression_lzma {
+    use super::*;
+
+    #[test]
+    fn returns_the_lzma_compression_byte() {
+        assert_eq!(awd2_compression_lzma(), 2);
+        assert_eq!(awd2_compression_lzma(), AWD2_COMPRESSION_LZMA);
+    }
+}
