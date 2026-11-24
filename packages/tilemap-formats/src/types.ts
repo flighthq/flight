@@ -166,6 +166,11 @@ export function getTiledMapRenderOrder(map: Readonly<TiledMap>): TiledRenderOrde
   return map.renderOrder;
 }
 
+/** Return the width in tiles recorded in a parsed Tiled map. */
+export function getTiledMapWidth(map: Readonly<TiledMap>): number {
+  return map.width;
+}
+
 export type TiledLayerDataFailure = 'compressed-without-inflate' | 'inflate-failed';
 
 export interface TiledLayerDataExplanation {
