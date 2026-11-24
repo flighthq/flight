@@ -703,3 +703,13 @@ mod set_tilemap_tiles {
         assert_eq!(get_tilemap_tile(&g, 1, 1), 90);
     }
 }
+
+mod tilemap_kind {
+    use flight_tilemap::{TILEMAP_KIND, tilemap_kind};
+
+    #[test]
+    fn returns_the_canonical_node_kind() {
+        assert_eq!(tilemap_kind(), TILEMAP_KIND);
+        assert_eq!(tilemap_kind(), "Tilemap");
+    }
+}

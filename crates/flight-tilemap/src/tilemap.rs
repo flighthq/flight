@@ -299,3 +299,9 @@ pub fn set_tilemap_tiles(
         );
     }
 }
+
+/// Returns the tilemap node kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn tilemap_kind() -> &'static str {
+    return TILEMAP_KIND;
+}
