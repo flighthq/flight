@@ -35,6 +35,22 @@ mod get_texture_container_format_string {
     }
 }
 
+mod get_texture_container_kind_from_parse_explanation {
+    use super::*;
+
+    #[test]
+    fn returns_the_detected_kind_or_none() {
+        let detected = explain_texture_container_parse(b"ATF").unwrap();
+        assert_eq!(
+            get_texture_container_kind_from_parse_explanation(&detected),
+            Some(TextureContainerKind::Atf)
+        );
+
+        let unknown = explain_texture_container_parse(&[0, 1, 2, 3]).unwrap();
+        assert_eq!(get_texture_container_kind_from_parse_explanation(&unknown), None);
+    }
+}
+
 mod get_texture_container_kind_string {
     use super::*;
 

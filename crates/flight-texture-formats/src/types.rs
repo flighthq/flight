@@ -188,6 +188,13 @@ pub fn get_texture_container_format_string(value: TextureContainerFormat) -> &'s
     };
 }
 
+/// Returns the container kind recorded in the parse explanation, if one was detected.
+pub fn get_texture_container_kind_from_parse_explanation(
+    explanation: &TextureContainerParseExplanation,
+) -> Option<TextureContainerKind> {
+    return explanation.container;
+}
+
 // flight-lint: allow(conform-extra) D9 enum-string conversion for the TS TextureContainerKind string union; @flighthq/types exports the union only
 pub fn get_texture_container_kind_string(value: TextureContainerKind) -> &'static str {
     return match value {

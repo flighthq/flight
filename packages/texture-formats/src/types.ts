@@ -138,3 +138,10 @@ export interface TextureContainerParseExplanation {
   readonly container: TextureContainerKind | null;
   readonly reason: TextureContainerParseFailureReason;
 }
+
+/** Return the container kind recorded in the parse explanation, if one was detected. */
+export function getTextureContainerKindFromParseExplanation(
+  explanation: Readonly<TextureContainerParseExplanation>,
+): TextureContainerKind | null {
+  return explanation.container;
+}
