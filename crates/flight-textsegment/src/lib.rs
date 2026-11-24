@@ -34,3 +34,4 @@ pub use contract::TextSegmentGranularity;
 pub use contract::TextSegmentRange;
 pub use contract::TextSegmenterExplanation;
 pub use contract::TextSegmenterKind;
+pub use contract::text_segment_granularity;

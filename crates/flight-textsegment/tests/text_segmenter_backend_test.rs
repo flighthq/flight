@@ -91,6 +91,20 @@ mod explain_text_segmenter_backend {
     }
 }
 
+mod text_segment_granularity {
+    use super::*;
+
+    #[test]
+    fn returns_the_native_discriminants_for_exact_namespace_keys() {
+        assert_eq!(text_segment_granularity("Grapheme"), Some(0));
+        assert_eq!(text_segment_granularity("Word"), Some(1));
+        assert_eq!(text_segment_granularity("Sentence"), Some(2));
+        assert_eq!(text_segment_granularity("grapheme"), None);
+        assert_eq!(text_segment_granularity("WORD"), None);
+        assert_eq!(text_segment_granularity(""), None);
+    }
+}
+
 mod web_text_segmenter_backend {
     use super::*;
 

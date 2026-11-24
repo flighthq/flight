@@ -183,3 +183,15 @@ pub(crate) fn segment_words_impl(text: &str) -> Vec<TextSegment> {
     }
     return segments;
 }
+
+/// Returns the native discriminant for an exact `TextSegmentGranularity` key.
+// flight-lint: allow(conform-extra) exposes the TypeScript TextSegmentGranularity value namespace to native callers
+pub fn text_segment_granularity(label: &str) -> Option<u8> {
+    let granularity = match label {
+        "Grapheme" => TextSegmentGranularity::Grapheme,
+        "Word" => TextSegmentGranularity::Word,
+        "Sentence" => TextSegmentGranularity::Sentence,
+        _ => return None,
+    };
+    return Some(granularity as u8);
+}
