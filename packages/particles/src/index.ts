@@ -19,6 +19,7 @@ export {
   getParticleEmitterConfigBurstInterval,
   getParticleEmitterConfigDuration,
   getParticleEmitterConfigEmitterRadius,
+  getParticleEmitterConfigEmitterConeAngle,
   getParticleEmitterConfigEmitterShape,
   getParticleEmitterConfigEmitterWidth,
   getParticleEmitterConfigFrameCount,

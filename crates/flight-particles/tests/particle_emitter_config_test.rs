@@ -187,6 +187,22 @@ mod get_particle_emitter_config_emitter_radius {
     }
 }
 
+mod get_particle_emitter_config_emitter_cone_angle {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_emitter_cone_angle() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            emitter_cone_angle: Some(0.375),
+            emitter_shape: Some(EmitterShape::Cone3D),
+            ..create_particle_emitter_config_options()
+        }));
+        let angle: f32 = get_particle_emitter_config_emitter_cone_angle(&config);
+        drop(config);
+        assert_eq!(angle, 0.375);
+    }
+}
+
 mod get_particle_emitter_config_emitter_shape {
     use super::*;
 

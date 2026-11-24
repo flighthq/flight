@@ -91,6 +91,11 @@ export function getParticleEmitterConfigEmitterRadius(config: Readonly<ParticleE
   return config.emitterRadius;
 }
 
+/** Return the configured particle emitter cone angle in radians. */
+export function getParticleEmitterConfigEmitterConeAngle(config: Readonly<ParticleEmitterConfig>): number {
+  return config.emitterConeAngle;
+}
+
 /** Return the configured emitter shape. */
 export function getParticleEmitterConfigEmitterShape(config: Readonly<ParticleEmitterConfig>): ParticleEmitterShape {
   return config.emitterShape;
