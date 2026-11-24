@@ -615,6 +615,23 @@ pub fn physics3d_abi_max_contact_points() -> usize {
     return PHYSICS3D_ABI_MAX_CONTACT_POINTS;
 }
 
+/// Returns the slot index of an exact `Physics3DAbiQueryValue` key (`Fraction`, `X`, `Y`, `Z`,
+/// `NormalX`, `NormalY`, `NormalZ`) within a query hit's value record, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiQueryValue value namespace to native callers
+pub fn physics3d_abi_query_value(label: &str) -> Option<u32> {
+    let index = match label {
+        "Fraction" => PHYSICS3D_ABI_QUERY_VALUE_FRACTION,
+        "X" => PHYSICS3D_ABI_QUERY_VALUE_X,
+        "Y" => PHYSICS3D_ABI_QUERY_VALUE_Y,
+        "Z" => PHYSICS3D_ABI_QUERY_VALUE_Z,
+        "NormalX" => PHYSICS3D_ABI_QUERY_VALUE_NORMAL_X,
+        "NormalY" => PHYSICS3D_ABI_QUERY_VALUE_NORMAL_Y,
+        "NormalZ" => PHYSICS3D_ABI_QUERY_VALUE_NORMAL_Z,
+        _ => return None,
+    };
+    return u32::try_from(index).ok();
+}
+
 /// Returns `PHYSICS3D_ABI_QUERY_VALUE_STRIDE`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_query_value_stride() -> usize {

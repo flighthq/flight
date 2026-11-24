@@ -362,6 +362,30 @@ mod physics3d_abi_max_contact_points {
     }
 }
 
+mod physics3d_abi_query_value {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_slot_index() {
+        for (label, index) in [
+            ("Fraction", PHYSICS3D_ABI_QUERY_VALUE_FRACTION),
+            ("X", PHYSICS3D_ABI_QUERY_VALUE_X),
+            ("Y", PHYSICS3D_ABI_QUERY_VALUE_Y),
+            ("Z", PHYSICS3D_ABI_QUERY_VALUE_Z),
+            ("NormalX", PHYSICS3D_ABI_QUERY_VALUE_NORMAL_X),
+            ("NormalY", PHYSICS3D_ABI_QUERY_VALUE_NORMAL_Y),
+            ("NormalZ", PHYSICS3D_ABI_QUERY_VALUE_NORMAL_Z),
+        ] {
+            assert_eq!(
+                physics3d_abi_query_value(label).map(|value| value as usize),
+                Some(index)
+            );
+        }
+        assert_eq!(physics3d_abi_query_value("fraction"), None);
+        assert_eq!(physics3d_abi_query_value(""), None);
+    }
+}
+
 mod physics3d_abi_query_value_stride {
     use super::*;
 
