@@ -34,6 +34,8 @@ mod flight_scene3d_formats_awd2_reader_test;
 mod flight_scene3d_formats_awd2_requirements_test;
 #[path = "awd2_scene_structure_handler_test.rs"]
 mod flight_scene3d_formats_awd2_scene_structure_handler_test;
+#[path = "awd2_schema_test.rs"]
+mod flight_scene3d_formats_awd2_schema_test;
 #[path = "awd2_skeleton_handler_test.rs"]
 mod flight_scene3d_formats_awd2_skeleton_handler_test;
 #[path = "awd2_source_cases_test.rs"]

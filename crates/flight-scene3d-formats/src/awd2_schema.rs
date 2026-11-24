@@ -90,3 +90,9 @@ pub const AWD2_DATA_UINT16: u8 = 5;
 pub const AWD2_DATA_UINT32: u8 = 6;
 pub const AWD2_DATA_FLOAT32: u8 = 7;
 pub const AWD2_DATA_FLOAT64: u8 = 8;
+
+/// Returns the `AWD2_BLOCK_HEADER_BYTES` value: the byte length of an AWD2 block header.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn awd2_block_header_bytes() -> usize {
+    return AWD2_BLOCK_HEADER_BYTES;
+}
