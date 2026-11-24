@@ -35,6 +35,11 @@ export function getSpritesheetDataImageWidth(data: Readonly<SpritesheetData>): n
   return data.imageWidth;
 }
 
+/** Return the image scale recorded in the spritesheet data. */
+export function getSpritesheetDataScale(data: Readonly<SpritesheetData>): number {
+  return data.scale;
+}
+
 export function initializeSpritesheetAnimationData(
   out: EntityConstruction<SpritesheetAnimationData>,
   obj?: Partial<SpritesheetAnimationData>,

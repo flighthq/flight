@@ -16,6 +16,7 @@ export {
   getSpritesheetAnimation,
   getSpritesheetDataImageHeight,
   getSpritesheetDataImageWidth,
+  getSpritesheetDataScale,
   getSpritesheetPlayerFrame,
   getSpritesheetPlayerFrameAt,
   pauseSpritesheetPlayer,

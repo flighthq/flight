@@ -229,6 +229,19 @@ mod get_spritesheet_data_image_width {
     }
 }
 
+mod get_spritesheet_data_scale {
+    use super::*;
+
+    #[test]
+    fn copies_fractional_scale_before_releasing_the_data() {
+        let mut data = create_spritesheet_data();
+        data.scale = 0.625;
+        let scale: f32 = get_spritesheet_data_scale(&data);
+        drop(data);
+        assert_eq!(scale, 0.625);
+    }
+}
+
 mod initialize_spritesheet_animation_data {
     use super::*;
 

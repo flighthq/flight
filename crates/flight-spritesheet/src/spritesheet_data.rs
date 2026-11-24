@@ -35,6 +35,11 @@ pub fn get_spritesheet_data_image_width(data: &SpritesheetData) -> f32 {
     return data.image_width;
 }
 
+/// Returns the image scale recorded in the spritesheet data.
+pub fn get_spritesheet_data_scale(data: &SpritesheetData) -> f32 {
+    return data.scale;
+}
+
 /// Restores forward, 100 ms frames, no per-frame durations or names, an empty name, zero origin and
 /// indefinite repetition without replacing the entity identity.
 // flight-lint: allow(conform-params) Principal c0f9227c D23 initialization establishes canonical descriptor defaults before authored assignment
