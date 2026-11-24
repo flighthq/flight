@@ -147,6 +147,16 @@ pub fn get_particle_emitter_config_emitter_shape(config: &ParticleEmitterConfig)
     return config.emitter_shape as u32;
 }
 
+/// Returns the configured particle animation frame count.
+pub fn get_particle_emitter_config_frame_count(config: &ParticleEmitterConfig) -> f32 {
+    return config.frame_count;
+}
+
+/// Returns the configured particle animation frame rate.
+pub fn get_particle_emitter_config_frame_rate(config: &ParticleEmitterConfig) -> f32 {
+    return config.frame_rate;
+}
+
 /// Returns the configured maximum particle lifetime.
 pub fn get_particle_emitter_config_lifetime_max(config: &ParticleEmitterConfig) -> f32 {
     return config.lifetime_max;
@@ -155,16 +165,6 @@ pub fn get_particle_emitter_config_lifetime_max(config: &ParticleEmitterConfig) 
 /// Returns the configured minimum particle lifetime.
 pub fn get_particle_emitter_config_lifetime_min(config: &ParticleEmitterConfig) -> f32 {
     return config.lifetime_min;
-}
-
-/// Returns the configured particle animation frame rate.
-pub fn get_particle_emitter_config_frame_rate(config: &ParticleEmitterConfig) -> f32 {
-    return config.frame_rate;
-}
-
-/// Returns the configured particle animation frame count.
-pub fn get_particle_emitter_config_frame_count(config: &ParticleEmitterConfig) -> f32 {
-    return config.frame_count;
 }
 
 /// Returns whether the emitter is configured to loop.

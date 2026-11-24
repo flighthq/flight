@@ -124,6 +124,36 @@ mod get_particle_emitter_config_emitter_shape {
     }
 }
 
+mod get_particle_emitter_config_frame_count {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_frame_count() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            frame_count: Some(4.625),
+            ..create_particle_emitter_config_options()
+        }));
+        let frame_count: f32 = get_particle_emitter_config_frame_count(&config);
+        drop(config);
+        assert_eq!(frame_count, 4.625);
+    }
+}
+
+mod get_particle_emitter_config_frame_rate {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_frame_rate() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            frame_rate: Some(23.625),
+            ..create_particle_emitter_config_options()
+        }));
+        let frame_rate: f32 = get_particle_emitter_config_frame_rate(&config);
+        drop(config);
+        assert_eq!(frame_rate, 23.625);
+    }
+}
+
 mod get_particle_emitter_config_lifetime_max {
     use super::*;
 
@@ -153,36 +183,6 @@ mod get_particle_emitter_config_lifetime_min {
         let lifetime_min: f32 = get_particle_emitter_config_lifetime_min(&config);
         drop(config);
         assert_eq!(lifetime_min, 0.375);
-    }
-}
-
-mod get_particle_emitter_config_frame_rate {
-    use super::*;
-
-    #[test]
-    fn copies_the_fractional_frame_rate() {
-        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
-            frame_rate: Some(23.625),
-            ..create_particle_emitter_config_options()
-        }));
-        let frame_rate: f32 = get_particle_emitter_config_frame_rate(&config);
-        drop(config);
-        assert_eq!(frame_rate, 23.625);
-    }
-}
-
-mod get_particle_emitter_config_frame_count {
-    use super::*;
-
-    #[test]
-    fn copies_the_fractional_frame_count() {
-        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
-            frame_count: Some(4.625),
-            ..create_particle_emitter_config_options()
-        }));
-        let frame_count: f32 = get_particle_emitter_config_frame_count(&config);
-        drop(config);
-        assert_eq!(frame_count, 4.625);
     }
 }
 

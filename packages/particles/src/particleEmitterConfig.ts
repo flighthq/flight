@@ -71,6 +71,16 @@ export function getParticleEmitterConfigEmitterShape(config: Readonly<ParticleEm
   return config.emitterShape;
 }
 
+/** Return the configured particle animation frame count. */
+export function getParticleEmitterConfigFrameCount(config: Readonly<ParticleEmitterConfig>): number {
+  return config.frameCount;
+}
+
+/** Return the configured particle animation frame rate. */
+export function getParticleEmitterConfigFrameRate(config: Readonly<ParticleEmitterConfig>): number {
+  return config.frameRate;
+}
+
 /** Return the configured maximum particle lifetime. */
 export function getParticleEmitterConfigLifetimeMax(config: Readonly<ParticleEmitterConfig>): number {
   return config.lifetimeMax;
@@ -79,16 +89,6 @@ export function getParticleEmitterConfigLifetimeMax(config: Readonly<ParticleEmi
 /** Return the configured minimum particle lifetime. */
 export function getParticleEmitterConfigLifetimeMin(config: Readonly<ParticleEmitterConfig>): number {
   return config.lifetimeMin;
-}
-
-/** Return the configured particle animation frame rate. */
-export function getParticleEmitterConfigFrameRate(config: Readonly<ParticleEmitterConfig>): number {
-  return config.frameRate;
-}
-
-/** Return the configured particle animation frame count. */
-export function getParticleEmitterConfigFrameCount(config: Readonly<ParticleEmitterConfig>): number {
-  return config.frameCount;
 }
 
 /** Return whether the emitter is configured to loop. */
