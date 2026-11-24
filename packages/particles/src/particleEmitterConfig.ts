@@ -106,6 +106,11 @@ export function getParticleEmitterConfigRotationSpeedMax(config: Readonly<Partic
   return config.rotationSpeedMax;
 }
 
+/** Return the configured minimum particle rotation speed in radians per second. */
+export function getParticleEmitterConfigRotationSpeedMin(config: Readonly<ParticleEmitterConfig>): number {
+  return config.rotationSpeedMin;
+}
+
 /** Return the configured particle spawn rate. */
 export function getParticleEmitterConfigSpawnRate(config: Readonly<ParticleEmitterConfig>): number {
   return config.spawnRate;

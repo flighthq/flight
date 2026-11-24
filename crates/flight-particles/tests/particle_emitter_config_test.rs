@@ -236,6 +236,22 @@ mod get_particle_emitter_config_rotation_speed_max {
     }
 }
 
+mod get_particle_emitter_config_rotation_speed_min {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_minimum_rotation_speed() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            rotation_speed_max: Some(0.875),
+            rotation_speed_min: Some(0.125),
+            ..create_particle_emitter_config_options()
+        }));
+        let rotation_speed_min: f32 = get_particle_emitter_config_rotation_speed_min(&config);
+        drop(config);
+        assert_eq!(rotation_speed_min, 0.125);
+    }
+}
+
 mod get_particle_emitter_config_spawn_rate {
     use super::*;
 
