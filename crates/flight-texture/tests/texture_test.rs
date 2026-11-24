@@ -502,6 +502,16 @@ mod set_texture_uv_scale {
     }
 }
 
+mod texture_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_ts_kind() {
+        assert_eq!(texture_kind(), "Texture");
+        assert_eq!(texture_kind(), TEXTURE_KIND);
+    }
+}
+
 mod transform_texture_uv {
     use super::*;
 

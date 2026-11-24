@@ -465,6 +465,12 @@ fn source_slice_ptr_eq(a: &[Option<TextureSourceRef>], b: &[Option<TextureSource
             .all(|(a, b)| source_option_ptr_eq(a, b));
 }
 
+/// Returns the built-in texture kind, `TextureKind`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn texture_kind() -> &'static str {
+    return TEXTURE_KIND;
+}
+
 // flight-lint: allow(f32) UV inputs are bounded texture coordinates widened for f64 transform math
 pub fn transform_texture_uv(out: &mut Vector2, texture: &dyn TextureUvTransform, u: f32, v: f32) {
     let texture = texture.texture_fields();
