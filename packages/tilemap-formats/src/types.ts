@@ -161,14 +161,14 @@ export function getTiledMapInfinite(map: Readonly<TiledMap>): boolean {
   return map.infinite;
 }
 
-/** Return the hex side length in pixels when it is recorded in a parsed Tiled map. */
-export function getTiledMapOptionalHexSideLength(map: Readonly<TiledMap>): number | null {
-  return map.hexSideLength;
-}
-
 /** Return the packed RGBA background color when it is recorded in a parsed Tiled map. */
 export function getTiledMapOptionalBackgroundColor(map: Readonly<TiledMap>): number | null {
   return map.backgroundColor;
+}
+
+/** Return the hex side length in pixels when it is recorded in a parsed Tiled map. */
+export function getTiledMapOptionalHexSideLength(map: Readonly<TiledMap>): number | null {
+  return map.hexSideLength;
 }
 
 /** Return the stagger axis when it is recorded in a parsed Tiled map. */

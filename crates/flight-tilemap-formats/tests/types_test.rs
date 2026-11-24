@@ -103,6 +103,21 @@ mod get_tiled_map_infinite {
     }
 }
 
+mod get_tiled_map_optional_background_color {
+    use super::*;
+
+    #[test]
+    fn preserves_present_and_absent_background_colors() {
+        let white = parse_tiled_tmj(r##"{"backgroundcolor":"#ffffffff"}"##, None, None).unwrap();
+        let absent = parse_tiled_tmj("{}", None, None).unwrap();
+        assert_eq!(
+            get_tiled_map_optional_background_color(&white),
+            Some(u32::MAX)
+        );
+        assert_eq!(get_tiled_map_optional_background_color(&absent), None);
+    }
+}
+
 mod get_tiled_map_optional_hex_side_length {
     use super::*;
 
@@ -117,21 +132,6 @@ mod get_tiled_map_optional_hex_side_length {
         let orthogonal = parse_tiled_tmj(r#"{"orientation":"orthogonal"}"#, None, None).unwrap();
         assert_eq!(get_tiled_map_optional_hex_side_length(&hexagonal), Some(9));
         assert_eq!(get_tiled_map_optional_hex_side_length(&orthogonal), None);
-    }
-}
-
-mod get_tiled_map_optional_background_color {
-    use super::*;
-
-    #[test]
-    fn preserves_present_and_absent_background_colors() {
-        let white = parse_tiled_tmj(r##"{"backgroundcolor":"#ffffffff"}"##, None, None).unwrap();
-        let absent = parse_tiled_tmj("{}", None, None).unwrap();
-        assert_eq!(
-            get_tiled_map_optional_background_color(&white),
-            Some(u32::MAX)
-        );
-        assert_eq!(get_tiled_map_optional_background_color(&absent), None);
     }
 }
 

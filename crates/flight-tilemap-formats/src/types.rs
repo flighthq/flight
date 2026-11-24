@@ -376,14 +376,14 @@ pub fn get_tiled_map_infinite(map: &TiledMap) -> bool {
     return map.infinite;
 }
 
-/// Returns the hex side length in pixels when it is recorded in a parsed Tiled map.
-pub fn get_tiled_map_optional_hex_side_length(map: &TiledMap) -> Option<i32> {
-    return map.hex_side_length;
-}
-
 /// Returns the packed RGBA background color when it is recorded in a parsed Tiled map.
 pub fn get_tiled_map_optional_background_color(map: &TiledMap) -> Option<u32> {
     return map.background_color;
+}
+
+/// Returns the hex side length in pixels when it is recorded in a parsed Tiled map.
+pub fn get_tiled_map_optional_hex_side_length(map: &TiledMap) -> Option<i32> {
+    return map.hex_side_length;
 }
 
 /// Returns the stagger axis when it is recorded in a parsed Tiled map.
