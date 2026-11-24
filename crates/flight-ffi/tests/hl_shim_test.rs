@@ -527,6 +527,34 @@ fn optional_diagnostics_lower_to_a_nullable_import_diagnostic_list() {
 }
 
 #[test]
+fn import_diagnostic_formatter_uses_owned_list_items() {
+    let (header, shim) = generated();
+    assert_line(
+        &header,
+        "char * flight_format_import_diagnostic(void * arg0, size_t arg1);",
+    );
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_BYTES, flight_format_import_diagnostic, _BYTES _I32);",
+    );
+    let wrappers = generated_wrappers();
+    assert!(wrappers.contains(
+        "fn flight_format_import_diagnostic(list: *mut FfiImportDiagnosticList, index: usize)"
+    ));
+    assert!(wrappers.contains("ffi_import_diagnostic_list_item(list, index)"));
+    let graph =
+        fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();
+    assert!(graph.contains(
+        "function|flight_format_import_diagnostic|surface|reachable|-\nconsume|flight_format_import_diagnostic|Box<FfiImportDiagnosticList>\n"
+    ));
+    assert!(
+        !graph.contains(
+            "consume|flight_format_import_diagnostic|*const flight_sdk::ImportDiagnostic"
+        )
+    );
+}
+
+#[test]
 fn permission_name_arrays_use_owned_string_carriers() {
     let (header, shim) = generated();
     assert_line(

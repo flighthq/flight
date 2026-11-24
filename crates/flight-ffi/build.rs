@@ -6037,6 +6037,18 @@ pub unsafe extern "C" fn flight_free_material_data_ref(value: *mut flight_sdk::R
 "#
 }
 
+fn generate_import_diagnostic_formatter_wrapper() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Formats one item in a live import-diagnostic list. NULL, a foreign or destroyed list, or an out-of-range index returns NULL. The caller owns a non-NULL result and releases it with flight_free_string."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_format_import_diagnostic(list: *mut FfiImportDiagnosticList, index: usize) -> *mut std::ffi::c_char {
+    match unsafe { ffi_import_diagnostic_list_item(list, index) } {
+        Some(diagnostic) => ffi_import_diagnostic_c_string(&flight_sdk::format_import_diagnostic(diagnostic)),
+        None => std::ptr::null_mut(),
+    }
+}"#
+}
+
 fn generate_motion_path_direction_setter_wrapper() -> &'static str {
     r#"#[doc = "flight-ffi contract|Calls the SDK set_motion_path_direction verb. direction must be 1 for forward or -1 for backward; any other value is a programmer error."]
 #[unsafe(no_mangle)]
@@ -6293,6 +6305,12 @@ fn generate_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
         return Some((
             generate_interaction_signal_connect_wrapper(),
             boxed_value_type("Option<SlotId>"),
+        ));
+    }
+    if func.name == "format_import_diagnostic" {
+        return Some((
+            generate_import_diagnostic_formatter_wrapper().to_string(),
+            None,
         ));
     }
     if func.name == "set_motion_path_direction" {
