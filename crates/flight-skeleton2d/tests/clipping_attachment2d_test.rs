@@ -13,6 +13,16 @@ fn clip(end_slot_index: i32) -> ClippingAttachment2D {
     return out;
 }
 
+mod clipping_attachment_2d_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_clipping_attachment_kind() {
+        assert_eq!(clipping_attachment_2d_kind(), "ClippingAttachment2D");
+        assert_eq!(clipping_attachment_2d_kind(), CLIPPING_ATTACHMENT_2D_KIND);
+    }
+}
+
 mod compute_skeleton_2d_clipping_attachment_vertices {
     use super::*;
 

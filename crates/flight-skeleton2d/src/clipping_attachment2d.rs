@@ -13,6 +13,12 @@ pub struct Skeleton2DClippingAttachmentSlotRange {
     pub start: i32,
 }
 
+/// Returns the `CLIPPING_ATTACHMENT_2D_KIND` value, `ClippingAttachment2DKind` in TypeScript.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn clipping_attachment_2d_kind() -> &'static str {
+    return CLIPPING_ATTACHMENT_2D_KIND;
+}
+
 /// Produces a clipping polygon's world points (TS `computeSkeleton2DClippingAttachmentVertices`).
 // flight-lint: allow(conform-params) D5: the caller-owned guard state is threaded explicitly instead of a module-global slot
 // flight-lint: allow(f32) reads or writes the TS Float32Array buffer lane; scalar math is f64 and narrows once at each store
