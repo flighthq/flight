@@ -113,6 +113,35 @@ mod get_texture_container_parse_failure_reason_string {
     }
 }
 
+mod get_texture_container_supercompression {
+    use super::*;
+
+    #[test]
+    fn returns_the_containers_supercompression_scheme() {
+        let mut container = TextureContainer {
+            depth: 1,
+            faces: 1,
+            format: TextureContainerFormat::Rgba8Unorm,
+            height: 4,
+            layers: 2,
+            levels: Vec::new(),
+            mip_levels: 1,
+            supercompression: TextureContainerSupercompression::Zstd,
+            width: 4,
+        };
+        assert_eq!(
+            get_texture_container_supercompression(&container),
+            TextureContainerSupercompression::Zstd
+        );
+
+        container.supercompression = TextureContainerSupercompression::Zlib;
+        assert_eq!(
+            get_texture_container_supercompression(&container),
+            TextureContainerSupercompression::Zlib
+        );
+    }
+}
+
 mod get_texture_container_supercompression_string {
     use super::*;
 

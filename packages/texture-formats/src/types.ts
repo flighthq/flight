@@ -134,6 +134,13 @@ export interface TextureContainer {
   readonly levels: readonly TextureContainerLevel[];
 }
 
+/** Return the supercompression scheme recorded in the texture container. */
+export function getTextureContainerSupercompression(
+  container: Readonly<TextureContainer>,
+): TextureContainerSupercompression {
+  return container.supercompression;
+}
+
 export interface TextureContainerParseExplanation {
   readonly container: TextureContainerKind | null;
   readonly reason: TextureContainerParseFailureReason;

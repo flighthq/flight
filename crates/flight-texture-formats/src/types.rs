@@ -218,6 +218,13 @@ pub fn get_texture_container_parse_failure_reason_string(
     };
 }
 
+/// Returns the supercompression scheme recorded in the texture container.
+pub fn get_texture_container_supercompression(
+    container: &TextureContainer,
+) -> TextureContainerSupercompression {
+    return container.supercompression;
+}
+
 // flight-lint: allow(conform-extra) D9 enum-string conversion for the TS TextureContainerSupercompression string union; @flighthq/types exports the union only
 pub fn get_texture_container_supercompression_string(
     value: TextureContainerSupercompression,
