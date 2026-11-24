@@ -166,6 +166,11 @@ export function getTiledMapOptionalHexSideLength(map: Readonly<TiledMap>): numbe
   return map.hexSideLength;
 }
 
+/** Return the packed RGBA background color when it is recorded in a parsed Tiled map. */
+export function getTiledMapOptionalBackgroundColor(map: Readonly<TiledMap>): number | null {
+  return map.backgroundColor;
+}
+
 /** Return the orientation recorded in a parsed Tiled map. */
 export function getTiledMapOrientation(map: Readonly<TiledMap>): TiledOrientation {
   return map.orientation;
