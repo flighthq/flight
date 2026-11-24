@@ -188,6 +188,23 @@ mod get_particle_emitter_config_direction_y {
     }
 }
 
+mod get_particle_emitter_config_direction_z {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_direction_z() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            direction_x: Some(0.375),
+            direction_y: Some(0.625),
+            direction_z: Some(-0.4375),
+            ..create_particle_emitter_config_options()
+        }));
+        let direction_z: f32 = get_particle_emitter_config_direction_z(&config);
+        drop(config);
+        assert_eq!(direction_z, -0.4375);
+    }
+}
+
 mod get_particle_emitter_config_duration {
     use super::*;
 

@@ -167,6 +167,11 @@ pub fn get_particle_emitter_config_direction_y(config: &ParticleEmitterConfig) -
     return config.direction_y;
 }
 
+/// Returns the Z component of the configured emission direction.
+pub fn get_particle_emitter_config_direction_z(config: &ParticleEmitterConfig) -> f32 {
+    return config.direction_z;
+}
+
 /// Returns the configured emitter duration.
 pub fn get_particle_emitter_config_duration(config: &ParticleEmitterConfig) -> f32 {
     return config.duration;
