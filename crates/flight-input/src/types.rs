@@ -493,6 +493,18 @@ pub fn get_gamepad_mapping_string(value: GamepadMapping) -> &'static str {
     };
 }
 
+/// Returns the native discriminant for an exact `GamepadMapping` key, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript GamepadMapping value namespace to native callers
+pub fn gamepad_mapping(label: &str) -> Option<u32> {
+    let mapping = match label {
+        "Standard" => GamepadMapping::Standard,
+        "Raw" => GamepadMapping::Raw,
+        "Unspecified" => GamepadMapping::Unspecified,
+        _ => return None,
+    };
+    return Some(mapping as u32);
+}
+
 // flight-lint: allow(conform-extra) D9e: Rust string-table helper for the TS InputPointerLockExitOutcome reason union; TS exports no get_/parse_ free functions
 pub fn get_input_pointer_lock_exit_reason_string(
     value: InputPointerLockExitReason,

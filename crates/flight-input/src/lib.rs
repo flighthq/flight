@@ -37,6 +37,7 @@ pub use contract::detach_relative_pointer_input;
 pub use contract::detach_text_input;
 pub use contract::detach_wheel_input;
 pub use contract::end_input_state_frame;
+pub use contract::gamepad_mapping;
 pub use contract::get_gamepad_axis_name;
 pub use contract::get_gamepad_button_name;
 pub use contract::get_input_gamepad_axis;

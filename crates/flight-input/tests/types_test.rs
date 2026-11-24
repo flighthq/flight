@@ -2,6 +2,24 @@
 
 use flight_input::contract::*;
 
+mod gamepad_mapping {
+    use super::*;
+
+    #[test]
+    fn looks_up_exact_mapping_keys_as_native_discriminants() {
+        for (key, mapping) in [
+            ("Standard", GamepadMapping::Standard),
+            ("Raw", GamepadMapping::Raw),
+            ("Unspecified", GamepadMapping::Unspecified),
+        ] {
+            assert_eq!(flight_input::gamepad_mapping(key), Some(mapping as u32));
+        }
+        for key in ["standard", "raw", "unspecified", "", "Unknown"] {
+            assert_eq!(flight_input::gamepad_mapping(key), None);
+        }
+    }
+}
+
 mod get_gamepad_axis_kind_string {
     use super::*;
 
