@@ -9,6 +9,7 @@ export {
   decodeTiledBase64Layer,
   decodeTiledCsvLayer,
   explainTiledLayerData,
+  getTiledLayerDataExplanationReason,
   setTiledLayerDataGuard,
 } from './tiledLayerData.ts';
 export { buildTilemapLayersFromTiled } from './tiledProject.ts';

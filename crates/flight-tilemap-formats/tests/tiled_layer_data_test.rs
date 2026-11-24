@@ -59,6 +59,22 @@ mod explain_tiled_layer_data {
     }
 }
 
+mod get_tiled_layer_data_explanation_reason {
+    use super::*;
+
+    #[test]
+    fn returns_the_reason_recorded_by_the_explainer() {
+        let decoded = explain_tiled_layer_data("AQAAAA==", None, None);
+        assert_eq!(get_tiled_layer_data_explanation_reason(&decoded), "decoded");
+
+        let compressed = explain_tiled_layer_data("AQAAAA==", Some(TiledCompression::Zlib), None);
+        assert_eq!(
+            get_tiled_layer_data_explanation_reason(&compressed),
+            "compressed-without-inflate"
+        );
+    }
+}
+
 mod set_tiled_layer_data_guard {
     use super::*;
 

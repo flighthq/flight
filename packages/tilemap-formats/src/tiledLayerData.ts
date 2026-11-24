@@ -64,6 +64,13 @@ export function explainTiledLayerData(
   return { preservedAsZeroGrid: false, reason: 'decoded' };
 }
 
+/** Return the reason recorded in the layer data explanation. */
+export function getTiledLayerDataExplanationReason(
+  explanation: Readonly<TiledLayerDataExplanation>,
+): TiledLayerDataExplanation['reason'] {
+  return explanation.reason;
+}
+
 // Installs the caller-facing guard invoked when an encoded layer payload cannot be decoded and is
 // preserved as an all-zero grid. The core carries the seam and never the message:
 // `@flighthq/tilemap-formats` has no dependency on `@flighthq/log`, and the wording lives in the

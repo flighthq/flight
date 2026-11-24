@@ -162,6 +162,11 @@ pub fn explain_tiled_layer_data(
     };
 }
 
+/// Returns the reason recorded in the layer data explanation.
+pub fn get_tiled_layer_data_explanation_reason(explanation: &TiledLayerDataExplanation) -> &str {
+    return explanation.reason.as_str();
+}
+
 // flight-lint: allow(conform-params) D5: caller-owned guard state replaces TS module-level _guard
 pub fn set_tiled_layer_data_guard(state: &TiledGuardState, guard: Option<TiledLayerDataGuard>) {
     *state.write().unwrap() = guard;
