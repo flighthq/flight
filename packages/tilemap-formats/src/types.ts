@@ -251,6 +251,11 @@ export function getTiledTilesetOptionalImage(tileset: Readonly<TiledTileset>): s
   return tileset.image;
 }
 
+/** Return the first global tile ID recorded in a parsed Tiled tileset reference. */
+export function getTiledTilesetRefFirstGid(tilesetRef: Readonly<TiledTilesetRef>): number {
+  return tilesetRef.firstGid;
+}
+
 /** Return the spacing in pixels recorded in a parsed Tiled tileset. */
 export function getTiledTilesetSpacing(tileset: Readonly<TiledTileset>): number {
   return tileset.spacing;

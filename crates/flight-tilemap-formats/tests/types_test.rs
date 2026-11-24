@@ -467,6 +467,24 @@ mod get_tiled_tileset_optional_image {
     }
 }
 
+mod get_tiled_tileset_ref_first_gid {
+    use super::*;
+
+    #[test]
+    fn copies_the_first_gid_from_a_parsed_map_tileset_reference() {
+        let map = parse_tiled_tmj(
+            r#"{"tilesets":[{"firstgid":70029,"source":"atlas.tsj"}]}"#,
+            None,
+            None,
+        )
+        .unwrap();
+        let tileset_ref = get_tiled_tileset_ref_for_gid(&map, 70_030).unwrap();
+        let first_gid: i32 = get_tiled_tileset_ref_first_gid(tileset_ref);
+        drop(map);
+        assert_eq!(first_gid, 70_029);
+    }
+}
+
 mod get_tiled_tileset_spacing {
     use super::*;
 
