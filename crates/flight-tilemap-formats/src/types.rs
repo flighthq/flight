@@ -501,6 +501,11 @@ pub fn get_tiled_tileset_columns(tileset: &TiledTileset) -> i32 {
     return tileset.columns;
 }
 
+/// Returns the image height in pixels recorded in a parsed Tiled tileset.
+pub fn get_tiled_tileset_image_height(tileset: &TiledTileset) -> i32 {
+    return tileset.image_height;
+}
+
 // ── Impl sugar (delegates to free functions) ─────────────────────────────
 
 #[cfg(feature = "object-api")]

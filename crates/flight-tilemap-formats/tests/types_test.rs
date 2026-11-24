@@ -368,3 +368,22 @@ mod get_tiled_tileset_columns {
         assert_eq!(zero_columns, 0);
     }
 }
+
+mod get_tiled_tileset_image_height {
+    use super::*;
+
+    #[test]
+    fn copies_positive_and_zero_image_heights_from_parsed_tilesets() {
+        let positive =
+            parse_tiled_tileset_json(r#"{"imageheight":70011,"tileheight":32}"#, None, None)
+                .unwrap();
+        let zero =
+            parse_tiled_tileset_json(r#"{"imageheight":0,"tileheight":32}"#, None, None).unwrap();
+        let positive_height: i32 = get_tiled_tileset_image_height(&positive);
+        let zero_height: i32 = get_tiled_tileset_image_height(&zero);
+        drop(positive);
+        drop(zero);
+        assert_eq!(positive_height, 70_011);
+        assert_eq!(zero_height, 0);
+    }
+}
