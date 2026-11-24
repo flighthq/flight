@@ -79,6 +79,7 @@ pub use contract::get_particle_emitter_config_color_end_variance_b;
 pub use contract::get_particle_emitter_config_color_end_variance_g;
 pub use contract::get_particle_emitter_config_color_end_variance_r;
 pub use contract::get_particle_emitter_config_color_start_b;
+pub use contract::get_particle_emitter_config_color_start_g;
 pub use contract::get_particle_emitter_config_direction_x;
 pub use contract::get_particle_emitter_config_direction_y;
 pub use contract::get_particle_emitter_config_direction_z;
