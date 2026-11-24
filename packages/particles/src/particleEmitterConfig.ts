@@ -86,6 +86,11 @@ export function getParticleEmitterConfigColorEndB(config: Readonly<ParticleEmitt
   return config.colorEndB;
 }
 
+/** Return the green channel of the configured particle end color. */
+export function getParticleEmitterConfigColorEndG(config: Readonly<ParticleEmitterConfig>): number {
+  return config.colorEndG;
+}
+
 /** Return the X component of the configured emission direction. */
 export function getParticleEmitterConfigDirectionX(config: Readonly<ParticleEmitterConfig>): number {
   return config.directionX;

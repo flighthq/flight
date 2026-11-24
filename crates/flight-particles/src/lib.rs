@@ -73,6 +73,7 @@ pub use contract::get_particle_emitter_config_alpha_start;
 pub use contract::get_particle_emitter_config_burst_count;
 pub use contract::get_particle_emitter_config_burst_interval;
 pub use contract::get_particle_emitter_config_color_end_b;
+pub use contract::get_particle_emitter_config_color_end_g;
 pub use contract::get_particle_emitter_config_direction_x;
 pub use contract::get_particle_emitter_config_direction_y;
 pub use contract::get_particle_emitter_config_direction_z;

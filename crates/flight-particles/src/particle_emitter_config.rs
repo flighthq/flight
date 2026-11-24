@@ -162,6 +162,11 @@ pub fn get_particle_emitter_config_color_end_b(config: &ParticleEmitterConfig) -
     return config.color_end_b;
 }
 
+/// Returns the green channel of the configured particle end color.
+pub fn get_particle_emitter_config_color_end_g(config: &ParticleEmitterConfig) -> f32 {
+    return config.color_end_g;
+}
+
 /// Returns the X component of the configured emission direction.
 pub fn get_particle_emitter_config_direction_x(config: &ParticleEmitterConfig) -> f32 {
     return config.direction_x;

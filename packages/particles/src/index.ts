@@ -18,6 +18,7 @@ export {
   getParticleEmitterConfigBurstCount,
   getParticleEmitterConfigBurstInterval,
   getParticleEmitterConfigColorEndB,
+  getParticleEmitterConfigColorEndG,
   getParticleEmitterConfigDirectionX,
   getParticleEmitterConfigDirectionY,
   getParticleEmitterConfigDirectionZ,
