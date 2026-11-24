@@ -31,3 +31,13 @@ mod awd2_compression_lzma {
         assert_eq!(awd2_compression_lzma(), AWD2_COMPRESSION_LZMA);
     }
 }
+
+mod awd2_compression_none {
+    use super::*;
+
+    #[test]
+    fn returns_the_uncompressed_body_byte() {
+        assert_eq!(awd2_compression_none(), 0);
+        assert_eq!(awd2_compression_none(), AWD2_COMPRESSION_NONE);
+    }
+}

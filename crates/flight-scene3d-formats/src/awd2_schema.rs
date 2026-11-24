@@ -108,3 +108,9 @@ pub fn awd2_compression_deflate() -> u8 {
 pub fn awd2_compression_lzma() -> u8 {
     return AWD2_COMPRESSION_LZMA;
 }
+
+/// Returns the `AWD2_COMPRESSION_NONE` value: the header compression byte for an uncompressed body.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn awd2_compression_none() -> u8 {
+    return AWD2_COMPRESSION_NONE;
+}
