@@ -553,6 +553,27 @@ pub fn physics3d_abi_contact_id_stride() -> usize {
     return PHYSICS3D_ABI_CONTACT_ID_STRIDE;
 }
 
+/// Returns the slot index of an exact `Physics3DAbiContactPointValue` key (`X`, `Y`, `Z`, `Depth`,
+/// `RelativeAX`, `RelativeAY`, `RelativeAZ`, `RelativeBX`, `RelativeBY`, `RelativeBZ`) within a
+/// contact point's value record, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiContactPointValue value namespace to native callers
+pub fn physics3d_abi_contact_point_value(label: &str) -> Option<u32> {
+    let index = match label {
+        "X" => PHYSICS3D_ABI_CONTACT_POINT_VALUE_X,
+        "Y" => PHYSICS3D_ABI_CONTACT_POINT_VALUE_Y,
+        "Z" => PHYSICS3D_ABI_CONTACT_POINT_VALUE_Z,
+        "Depth" => PHYSICS3D_ABI_CONTACT_POINT_VALUE_DEPTH,
+        "RelativeAX" => PHYSICS3D_ABI_CONTACT_POINT_VALUE_RELATIVE_AX,
+        "RelativeAY" => PHYSICS3D_ABI_CONTACT_POINT_VALUE_RELATIVE_AY,
+        "RelativeAZ" => PHYSICS3D_ABI_CONTACT_POINT_VALUE_RELATIVE_AZ,
+        "RelativeBX" => PHYSICS3D_ABI_CONTACT_POINT_VALUE_RELATIVE_BX,
+        "RelativeBY" => PHYSICS3D_ABI_CONTACT_POINT_VALUE_RELATIVE_BY,
+        "RelativeBZ" => PHYSICS3D_ABI_CONTACT_POINT_VALUE_RELATIVE_BZ,
+        _ => return None,
+    };
+    return u32::try_from(index).ok();
+}
+
 /// Returns `PHYSICS3D_ABI_CONTACT_POINT_VALUE_STRIDE`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_contact_point_value_stride() -> usize {

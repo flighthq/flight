@@ -272,6 +272,33 @@ mod physics3d_abi_contact_id_stride {
     }
 }
 
+mod physics3d_abi_contact_point_value {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_slot_index() {
+        for (label, index) in [
+            ("X", PHYSICS3D_ABI_CONTACT_POINT_VALUE_X),
+            ("Y", PHYSICS3D_ABI_CONTACT_POINT_VALUE_Y),
+            ("Z", PHYSICS3D_ABI_CONTACT_POINT_VALUE_Z),
+            ("Depth", PHYSICS3D_ABI_CONTACT_POINT_VALUE_DEPTH),
+            ("RelativeAX", PHYSICS3D_ABI_CONTACT_POINT_VALUE_RELATIVE_AX),
+            ("RelativeAY", PHYSICS3D_ABI_CONTACT_POINT_VALUE_RELATIVE_AY),
+            ("RelativeAZ", PHYSICS3D_ABI_CONTACT_POINT_VALUE_RELATIVE_AZ),
+            ("RelativeBX", PHYSICS3D_ABI_CONTACT_POINT_VALUE_RELATIVE_BX),
+            ("RelativeBY", PHYSICS3D_ABI_CONTACT_POINT_VALUE_RELATIVE_BY),
+            ("RelativeBZ", PHYSICS3D_ABI_CONTACT_POINT_VALUE_RELATIVE_BZ),
+        ] {
+            assert_eq!(
+                physics3d_abi_contact_point_value(label).map(|value| value as usize),
+                Some(index)
+            );
+        }
+        assert_eq!(physics3d_abi_contact_point_value("depth"), None);
+        assert_eq!(physics3d_abi_contact_point_value(""), None);
+    }
+}
+
 mod physics3d_abi_contact_point_value_stride {
     use super::*;
 
