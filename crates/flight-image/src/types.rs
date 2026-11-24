@@ -323,6 +323,12 @@ pub fn parse_image_resource_reference_kind(value: &str) -> Option<ImageResourceR
     };
 }
 
+/// Returns the native discriminant for an exact `ImageResourceReferenceKind` key.
+// flight-lint: allow(conform-extra) exposes the TypeScript ImageResourceReferenceKind value namespace to native callers
+pub fn image_resource_reference_kind(label: &str) -> Option<u32> {
+    return parse_image_resource_reference_kind(label).map(|value| return value as u32);
+}
+
 impl Default for CompressedImageData {
     fn default() -> Self {
         return Self {

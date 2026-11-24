@@ -2,6 +2,26 @@
 
 use flight_image::contract::*;
 
+mod image_resource_reference_kind {
+    use super::*;
+
+    #[test]
+    fn looks_up_only_exact_reference_kind_keys() {
+        for (key, kind) in [
+            ("Embedded", ImageResourceReferenceKind::Embedded),
+            ("External", ImageResourceReferenceKind::External),
+        ] {
+            assert_eq!(
+                flight_image::image_resource_reference_kind(key),
+                Some(kind as u32)
+            );
+        }
+        for key in ["embedded", "external", "External ", "", "Unknown"] {
+            assert_eq!(flight_image::image_resource_reference_kind(key), None);
+        }
+    }
+}
+
 mod get_image_cross_origin_string {
     use super::*;
 

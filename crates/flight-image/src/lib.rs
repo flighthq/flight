@@ -60,6 +60,7 @@ pub use contract::create_image_resource_from_bitmap;
 pub use contract::create_image_resource_from_surface;
 pub use contract::create_texture_from_image_resource;
 pub use contract::explain_image_resource_reference_resolution;
+pub use contract::image_resource_reference_kind;
 pub use contract::invalidate_image_resource;
 pub use contract::is_image_resource_empty;
 pub use contract::is_image_url_same_origin;
