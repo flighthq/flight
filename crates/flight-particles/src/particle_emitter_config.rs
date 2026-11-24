@@ -227,6 +227,11 @@ pub fn get_particle_emitter_config_gravity_y(config: &ParticleEmitterConfig) -> 
     return config.gravity_y;
 }
 
+/// Returns the Z component of the configured gravity acceleration.
+pub fn get_particle_emitter_config_gravity_z(config: &ParticleEmitterConfig) -> f32 {
+    return config.gravity_z;
+}
+
 /// Returns the configured maximum particle lifetime.
 pub fn get_particle_emitter_config_lifetime_max(config: &ParticleEmitterConfig) -> f32 {
     return config.lifetime_max;

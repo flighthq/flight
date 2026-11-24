@@ -31,6 +31,7 @@ export {
   getParticleEmitterConfigFrameRate,
   getParticleEmitterConfigGravityX,
   getParticleEmitterConfigGravityY,
+  getParticleEmitterConfigGravityZ,
   getParticleEmitterConfigLifetimeMax,
   getParticleEmitterConfigLifetimeMin,
   getParticleEmitterConfigLoop,

@@ -379,6 +379,23 @@ mod get_particle_emitter_config_gravity_y {
     }
 }
 
+mod get_particle_emitter_config_gravity_z {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_gravity_z() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            gravity_x: Some(-9.625),
+            gravity_y: Some(3.125),
+            gravity_z: Some(-1.4375),
+            ..create_particle_emitter_config_options()
+        }));
+        let gravity_z: f32 = get_particle_emitter_config_gravity_z(&config);
+        drop(config);
+        assert_eq!(gravity_z, -1.4375);
+    }
+}
+
 mod get_particle_emitter_config_lifetime_max {
     use super::*;
 
