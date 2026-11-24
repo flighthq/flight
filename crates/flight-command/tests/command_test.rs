@@ -6,6 +6,26 @@ use flight_node::contract::{add_node_child, get_node_child_count, get_node_child
 
 use crate::support::*;
 
+mod add_node_child_command_kind {
+    use flight_command::{ADD_NODE_CHILD_COMMAND_KIND, add_node_child_command_kind};
+
+    #[test]
+    fn returns_the_canonical_command_kind() {
+        assert_eq!(add_node_child_command_kind(), ADD_NODE_CHILD_COMMAND_KIND);
+        assert_eq!(add_node_child_command_kind(), "AddNodeChildCommand");
+    }
+}
+
+mod composite_command_kind {
+    use flight_command::{COMPOSITE_COMMAND_KIND, composite_command_kind};
+
+    #[test]
+    fn returns_the_canonical_command_kind() {
+        assert_eq!(composite_command_kind(), COMPOSITE_COMMAND_KIND);
+        assert_eq!(composite_command_kind(), "CompositeCommand");
+    }
+}
+
 mod create_add_node_child_command {
     use super::*;
 
@@ -315,6 +335,45 @@ mod initialize_set_node_property_command {
         assert_eq!(out.merge_window, 0.0);
         assert_eq!(out.time, 0.0);
         assert!(std::sync::Arc::ptr_eq(&out.entries[0].target, &target));
+    }
+}
+
+mod remove_node_child_command_kind {
+    use flight_command::{REMOVE_NODE_CHILD_COMMAND_KIND, remove_node_child_command_kind};
+
+    #[test]
+    fn returns_the_canonical_command_kind() {
+        assert_eq!(
+            remove_node_child_command_kind(),
+            REMOVE_NODE_CHILD_COMMAND_KIND
+        );
+        assert_eq!(remove_node_child_command_kind(), "RemoveNodeChildCommand");
+    }
+}
+
+mod reorder_node_child_command_kind {
+    use flight_command::{REORDER_NODE_CHILD_COMMAND_KIND, reorder_node_child_command_kind};
+
+    #[test]
+    fn returns_the_canonical_command_kind() {
+        assert_eq!(
+            reorder_node_child_command_kind(),
+            REORDER_NODE_CHILD_COMMAND_KIND
+        );
+        assert_eq!(reorder_node_child_command_kind(), "ReorderNodeChildCommand");
+    }
+}
+
+mod set_node_property_command_kind {
+    use flight_command::{SET_NODE_PROPERTY_COMMAND_KIND, set_node_property_command_kind};
+
+    #[test]
+    fn returns_the_canonical_command_kind() {
+        assert_eq!(
+            set_node_property_command_kind(),
+            SET_NODE_PROPERTY_COMMAND_KIND
+        );
+        assert_eq!(set_node_property_command_kind(), "SetNodePropertyCommand");
     }
 }
 

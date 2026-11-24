@@ -80,3 +80,8 @@ pub use contract::RemoveNodeChildCommand;
 pub use contract::ReorderNodeChildCommand;
 pub use contract::SET_NODE_PROPERTY_COMMAND_KIND;
 pub use contract::SetNodePropertyCommand;
+
+pub use contract::{
+    add_node_child_command_kind, composite_command_kind, remove_node_child_command_kind,
+    reorder_node_child_command_kind, set_node_property_command_kind,
+};

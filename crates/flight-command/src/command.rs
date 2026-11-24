@@ -1,6 +1,6 @@
 //! flight-compiler: target-native
 
-//! Constructors and construction initializers for the built-in command kinds (TS `command.ts`).
+//! Constructors, initializers, and labels for the built-in command kinds (TS `command.ts`).
 //!
 //! Each constructor captures what undo will need AT CREATION TIME — the child's current index for
 //! hierarchy kinds, the current property value for property kinds. Property capture resolves the
@@ -171,4 +171,34 @@ pub fn initialize_set_node_property_command(
     out.entries = entries.to_vec();
     out.merge_window = 0.0;
     out.time = 0.0;
+}
+
+/// Returns the kind label for `AddNodeChildCommand`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn add_node_child_command_kind() -> &'static str {
+    return ADD_NODE_CHILD_COMMAND_KIND;
+}
+
+/// Returns the kind label for `CompositeCommand`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn composite_command_kind() -> &'static str {
+    return COMPOSITE_COMMAND_KIND;
+}
+
+/// Returns the kind label for `RemoveNodeChildCommand`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn remove_node_child_command_kind() -> &'static str {
+    return REMOVE_NODE_CHILD_COMMAND_KIND;
+}
+
+/// Returns the kind label for `ReorderNodeChildCommand`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn reorder_node_child_command_kind() -> &'static str {
+    return REORDER_NODE_CHILD_COMMAND_KIND;
+}
+
+/// Returns the kind label for `SetNodePropertyCommand`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn set_node_property_command_kind() -> &'static str {
+    return SET_NODE_PROPERTY_COMMAND_KIND;
 }
