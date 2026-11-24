@@ -257,6 +257,11 @@ pub fn get_particle_emitter_config_region_id_max(config: &ParticleEmitterConfig)
     return config.region_id_max;
 }
 
+/// Returns the configured minimum particle region ID.
+pub fn get_particle_emitter_config_region_id_min(config: &ParticleEmitterConfig) -> f32 {
+    return config.region_id_min;
+}
+
 /// Returns the configured maximum particle rotation speed in radians per second.
 pub fn get_particle_emitter_config_rotation_speed_max(config: &ParticleEmitterConfig) -> f32 {
     return config.rotation_speed_max;

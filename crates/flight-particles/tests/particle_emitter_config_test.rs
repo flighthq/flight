@@ -478,6 +478,22 @@ mod get_particle_emitter_config_region_id_max {
     }
 }
 
+mod get_particle_emitter_config_region_id_min {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_minimum_region_id() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            region_id_max: Some(9.625),
+            region_id_min: Some(4.125),
+            ..create_particle_emitter_config_options()
+        }));
+        let region_id_min: f32 = get_particle_emitter_config_region_id_min(&config);
+        drop(config);
+        assert_eq!(region_id_min, 4.125);
+    }
+}
+
 mod get_particle_emitter_config_rotation_speed_max {
     use super::*;
 

@@ -181,6 +181,11 @@ export function getParticleEmitterConfigRegionIdMax(config: Readonly<ParticleEmi
   return config.regionIdMax;
 }
 
+/** Return the configured minimum particle region ID. */
+export function getParticleEmitterConfigRegionIdMin(config: Readonly<ParticleEmitterConfig>): number {
+  return config.regionIdMin;
+}
+
 /** Return the configured maximum particle rotation speed in radians per second. */
 export function getParticleEmitterConfigRotationSpeedMax(config: Readonly<ParticleEmitterConfig>): number {
   return config.rotationSpeedMax;

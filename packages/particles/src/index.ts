@@ -37,6 +37,7 @@ export {
   getParticleEmitterConfigLoop,
   getParticleEmitterConfigMaxParticles,
   getParticleEmitterConfigRegionIdMax,
+  getParticleEmitterConfigRegionIdMin,
   getParticleEmitterConfigRotationSpeedMax,
   getParticleEmitterConfigRotationSpeedMin,
   getParticleEmitterConfigScaleEnd,
