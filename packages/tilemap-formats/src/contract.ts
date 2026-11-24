@@ -2,6 +2,7 @@ export * from './tilemapFormatRequirements.ts';
 export * from './tilemapFormatKind.ts';
 export { getTiledMapOptionalBackgroundColor } from './types.ts';
 export { getTiledMapOptionalStaggerAxis } from './types.ts';
+export { getTiledMapOptionalStaggerIndex } from './types.ts';
 export type * from './types.ts';
 export {
   getTiledMapHeight,

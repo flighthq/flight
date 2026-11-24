@@ -391,6 +391,11 @@ pub fn get_tiled_map_optional_stagger_axis(map: &TiledMap) -> Option<TiledStagge
     return map.stagger_axis.clone();
 }
 
+/// Returns the stagger index when it is recorded in a parsed Tiled map.
+pub fn get_tiled_map_optional_stagger_index(map: &TiledMap) -> Option<TiledStaggerIndex> {
+    return map.stagger_index.clone();
+}
+
 /// Returns the orientation recorded in a parsed Tiled map.
 pub fn get_tiled_map_orientation(map: &TiledMap) -> TiledOrientation {
     return map.orientation.clone();

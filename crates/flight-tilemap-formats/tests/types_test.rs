@@ -155,6 +155,26 @@ mod get_tiled_map_optional_stagger_axis {
     }
 }
 
+mod get_tiled_map_optional_stagger_index {
+    use super::*;
+
+    #[test]
+    fn preserves_present_and_absent_stagger_indices() {
+        let staggered = parse_tiled_tmj(
+            r#"{"orientation":"staggered","staggeraxis":"y","staggerindex":"even"}"#,
+            None,
+            None,
+        )
+        .unwrap();
+        let orthogonal = parse_tiled_tmj(r#"{"orientation":"orthogonal"}"#, None, None).unwrap();
+        assert_eq!(
+            get_tiled_map_optional_stagger_index(&staggered),
+            Some(TiledStaggerIndex::Even)
+        );
+        assert_eq!(get_tiled_map_optional_stagger_index(&orthogonal), None);
+    }
+}
+
 mod get_tiled_map_orientation {
     use super::*;
 
