@@ -1,6 +1,9 @@
 //! flight-compiler: rust-only
 
-use flight_intl::contract::*;
+use flight_intl::{
+    IntlPluralCategory, IntlRelativeTimeUnit, LocaleInput, get_intl_plural_category_string,
+    get_intl_relative_time_unit_string, parse_intl_plural_category, parse_intl_relative_time_unit,
+};
 
 mod get_intl_plural_category_string {
     use super::*;
@@ -108,6 +111,7 @@ mod get_intl_relative_time_unit_string {
 
 mod locale_input {
     use super::*;
+    use flight_intl::contract::LocaleList;
 
     #[test]
     fn distinguishes_a_single_locale_from_a_fallback_list() {
