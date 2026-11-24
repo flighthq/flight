@@ -105,6 +105,12 @@ pub fn skip_spine_binary_curve_tag(reader: &mut ByteReader<'_>, curve_values: us
     }
 }
 
+/// Returns the Spine binary sequence attachment-timeline kind, `SPINE_BINARY_ATTACHMENT_SEQUENCE`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn spine_binary_attachment_sequence() -> u8 {
+    return SPINE_BINARY_ATTACHMENT_SEQUENCE;
+}
+
 pub fn tally(counts: &mut HashMap<String, usize>, kind: &str) {
     *counts.entry(kind.to_string()).or_default() += 1;
 }

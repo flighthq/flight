@@ -70,6 +70,19 @@ mod skip_spine_binary_curve_tag {
     }
 }
 
+mod spine_binary_attachment_sequence {
+    use super::*;
+
+    #[test]
+    fn returns_the_attachment_sequence_constant() {
+        assert_eq!(
+            spine_binary_attachment_sequence(),
+            SPINE_BINARY_ATTACHMENT_SEQUENCE
+        );
+        assert_eq!(spine_binary_attachment_sequence(), 1);
+    }
+}
+
 mod tally {
     use super::*;
     #[test]
