@@ -86,6 +86,7 @@ pub use contract::native_text_kind;
 pub use contract::patch_native_text_style;
 pub use contract::remove_rich_text_format_ranges_in;
 pub use contract::replace_rich_text_string;
+pub use contract::rich_text_kind;
 pub use contract::set_native_text_auto_size;
 pub use contract::set_native_text_height;
 pub use contract::set_native_text_string;

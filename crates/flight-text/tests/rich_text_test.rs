@@ -61,6 +61,18 @@ fn input_state(display_as_password: bool) -> TextInputState {
     };
 }
 
+mod rich_text_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_kind_assigned_by_rich_text_creation() {
+        let kind = flight_text::rich_text_kind();
+        assert_eq!(kind, "RichText");
+        let rich = create_rich_text(None);
+        assert_eq!(rich.read().unwrap().node_fields().kind, kind);
+    }
+}
+
 mod append_rich_text_string {
     use super::*;
 

@@ -49,6 +49,12 @@ pub fn create_rich_text(layout_context: Option<Ref<TextLayoutContext>>) -> Ref<R
     return flight_scene2d::publish_node2d(out);
 }
 
+/// Returns the canonical RichText node kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn rich_text_kind() -> &'static str {
+    return RICH_TEXT_KIND;
+}
+
 // flight-lint: allow(conform-params) D23 (B) zero-field constructor (Principal 3139d09f); callers assign authored fields after create
 pub fn create_rich_text_data() -> RichTextData {
     let mut out: RichTextData = allocate_entity();
