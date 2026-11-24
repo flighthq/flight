@@ -21,7 +21,10 @@ pub use enable_tilemap_formats_guards::{
     disable_tilemap_formats_guards, enable_tilemap_formats_guards,
 };
 pub use tiled_color::{format_tiled_color, parse_tiled_color};
-pub use tiled_gid::{decode_tiled_gid, get_tiled_gid_tile_id, get_tiled_tileset_ref_for_gid};
+pub use tiled_gid::{
+    decode_tiled_gid, get_tiled_gid_flip_horizontal, get_tiled_gid_tile_id,
+    get_tiled_tileset_ref_for_gid,
+};
 pub use tiled_json_parse::{parse_tiled_tileset_json, parse_tiled_tmj};
 pub use tiled_layer_data::{
     TiledGuardState, decode_tiled_base64_layer, decode_tiled_csv_layer, explain_tiled_layer_data,

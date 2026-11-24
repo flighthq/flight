@@ -28,6 +28,18 @@ mod decode_tiled_gid {
     }
 }
 
+mod get_tiled_gid_flip_horizontal {
+    use super::*;
+
+    #[test]
+    fn returns_the_decoded_horizontal_flip_flag() {
+        let flagged = decode_tiled_gid(0x8000_002a);
+        let unflagged = decode_tiled_gid(0x0000_002a);
+        assert!(get_tiled_gid_flip_horizontal(&flagged));
+        assert!(!get_tiled_gid_flip_horizontal(&unflagged));
+    }
+}
+
 mod get_tiled_gid_tile_id {
     use super::*;
 

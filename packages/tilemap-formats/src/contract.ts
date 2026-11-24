@@ -3,7 +3,7 @@ export * from './tilemapFormatKind.ts';
 export type * from './types.ts';
 export { disableTilemapFormatsGuards, enableTilemapFormatsGuards } from './enableTilemapFormatsGuards.ts';
 export { formatTiledColor, parseTiledColor } from './tiledColor.ts';
-export { decodeTiledGid, getTiledGidTileId, getTiledTilesetRefForGid } from './tiledGid.ts';
+export { decodeTiledGid, getTiledGidFlipHorizontal, getTiledGidTileId, getTiledTilesetRefForGid } from './tiledGid.ts';
 export { parseTiledTilesetJson, parseTiledTmj } from './tiledJsonParse.ts';
 export {
   decodeTiledBase64Layer,
