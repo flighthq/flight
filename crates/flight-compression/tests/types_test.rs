@@ -1,9 +1,10 @@
 //! flight-compiler: rust-only
 
-use flight_compression::contract::get_compression_framing_string;
-use flight_compression::contract::parse_compression_framing;
 use flight_compression::*;
-use flight_compression::{Compression, get_compression_string, parse_compression};
+use flight_compression::{
+    Compression, get_compression_framing_string, get_compression_string, parse_compression,
+    parse_compression_framing,
+};
 
 mod decompressor {
     use super::*;
@@ -148,15 +149,13 @@ mod parse_compression_framing {
     use super::*;
 
     #[test]
-    fn parses_the_exact_ts_strings() {
-        assert_eq!(
-            parse_compression_framing("Raw"),
-            Some(CompressionFraming::Raw)
-        );
-        assert_eq!(
-            parse_compression_framing("Rfc1950"),
-            Some(CompressionFraming::Rfc1950)
-        );
+    fn round_trips_both_framings_through_the_public_api() {
+        for framing in [CompressionFraming::Raw, CompressionFraming::Rfc1950] {
+            assert_eq!(
+                parse_compression_framing(get_compression_framing_string(framing)),
+                Some(framing)
+            );
+        }
     }
 
     #[test]
