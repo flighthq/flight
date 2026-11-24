@@ -114,3 +114,9 @@ pub fn awd2_compression_lzma() -> u8 {
 pub fn awd2_compression_none() -> u8 {
     return AWD2_COMPRESSION_NONE;
 }
+
+/// Returns the `AWD2_HEADER_BYTES` value: the byte length of the AWD2 file header.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn awd2_header_bytes() -> usize {
+    return AWD2_HEADER_BYTES;
+}

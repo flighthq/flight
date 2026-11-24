@@ -41,3 +41,13 @@ mod awd2_compression_none {
         assert_eq!(awd2_compression_none(), AWD2_COMPRESSION_NONE);
     }
 }
+
+mod awd2_header_bytes {
+    use super::*;
+
+    #[test]
+    fn returns_the_file_header_byte_length() {
+        assert_eq!(awd2_header_bytes(), 12);
+        assert_eq!(awd2_header_bytes(), AWD2_HEADER_BYTES);
+    }
+}
