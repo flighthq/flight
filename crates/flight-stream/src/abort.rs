@@ -182,6 +182,13 @@ pub fn create_abort_controller() -> AbortController {
     };
 }
 
+/// Creates a signal that no controller owns, so it never aborts. It is the explicit "no
+/// cancellation" input for operations that require a signal.
+// flight-lint: allow(conform-extra) D20: Rust construction seam for an unabortable signal; TS passes `new AbortController().signal`
+pub fn create_abort_signal() -> AbortSignal {
+    return create_abort_controller().signal;
+}
+
 fn create_default_abort_reason() -> Unknown {
     return Some(Arc::new(AbortError {
         name: "AbortError".to_string(),

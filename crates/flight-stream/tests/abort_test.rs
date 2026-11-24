@@ -143,6 +143,18 @@ mod create_abort_controller {
     }
 }
 
+mod create_abort_signal {
+    use super::*;
+
+    #[test]
+    fn creates_an_unaborted_signal_with_no_reason() {
+        let signal = create_abort_signal();
+        assert!(!is_abort_signal_aborted(&signal));
+        assert!(get_abort_signal_reason(&signal).is_none());
+        throw_if_aborted(&signal);
+    }
+}
+
 mod get_abort_signal_reason {
     use super::*;
 
