@@ -556,6 +556,15 @@ mod physics2d_abi_contact_value_stride {
     }
 }
 
+mod physics2d_abi_joint_common_value {
+    use flight_physics2d_abi::physics2d_abi_joint_common_value;
+
+    #[test]
+    fn returns_the_joint_common_value_indexes() {
+        assert_eq!(physics2d_abi_joint_common_value(), (0, 1, 2, 3, 4, 5));
+    }
+}
+
 mod physics2d_abi_joint_flag {
     use flight_physics2d_abi::physics2d_abi_joint_flag;
 

@@ -256,6 +256,20 @@ pub fn physics2d_abi_contact_value_stride() -> usize {
     return PHYSICS2D_ABI_CONTACT_VALUE_STRIDE;
 }
 
+/// Returns the joint common value indexes: local anchor a x and y, local anchor b x and y, break
+/// force and break torque.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
+pub fn physics2d_abi_joint_common_value() -> (usize, usize, usize, usize, usize, usize) {
+    return (
+        PHYSICS2D_ABI_JOINT_COMMON_VALUE_LOCAL_ANCHOR_AX,
+        PHYSICS2D_ABI_JOINT_COMMON_VALUE_LOCAL_ANCHOR_AY,
+        PHYSICS2D_ABI_JOINT_COMMON_VALUE_LOCAL_ANCHOR_BX,
+        PHYSICS2D_ABI_JOINT_COMMON_VALUE_LOCAL_ANCHOR_BY,
+        PHYSICS2D_ABI_JOINT_COMMON_VALUE_BREAK_FORCE,
+        PHYSICS2D_ABI_JOINT_COMMON_VALUE_BREAK_TORQUE,
+    );
+}
+
 /// Returns the joint flags in collide connected, broken, enable motor, enable limit, enable limit
 /// spring, linear coordinate A, and linear coordinate B order.
 ///
