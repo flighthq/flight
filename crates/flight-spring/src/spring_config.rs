@@ -42,6 +42,24 @@ pub fn initialize_spring_config(out: &mut SpringConfig, frequency: f64, damping_
     out.frequency = frequency;
 }
 
+/// Returns a copy of the bouncy spring preset.
+// flight-lint: allow(conform-extra) exposes the frozen preset as a native value
+pub fn spring_preset_bouncy() -> SpringConfig {
+    return SPRING_PRESET_BOUNCY;
+}
+
+/// Returns a copy of the gentle spring preset.
+// flight-lint: allow(conform-extra) exposes the frozen preset as a native value
+pub fn spring_preset_gentle() -> SpringConfig {
+    return SPRING_PRESET_GENTLE;
+}
+
+/// Returns a copy of the stiff spring preset.
+// flight-lint: allow(conform-extra) exposes the frozen preset as a native value
+pub fn spring_preset_stiff() -> SpringConfig {
+    return SPRING_PRESET_STIFF;
+}
+
 #[cfg(feature = "object-api")]
 impl SpringConfig {
     pub fn new(frequency: f64, damping_ratio: f64) -> Self {
