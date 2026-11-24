@@ -153,6 +153,18 @@ mod get_tiled_map_height {
     }
 }
 
+mod get_tiled_map_tile_width {
+    use super::*;
+
+    #[test]
+    fn returns_positive_and_zero_tile_widths_from_parsed_maps() {
+        let wide = parse_tiled_tmj(r#"{"tilewidth":70005}"#, None, None).unwrap();
+        let zero = parse_tiled_tmj(r#"{"tilewidth":0}"#, None, None).unwrap();
+        assert_eq!(get_tiled_map_tile_width(&wide), 70_005);
+        assert_eq!(get_tiled_map_tile_width(&zero), 0);
+    }
+}
+
 mod get_tiled_object_alignment_str {
     use super::*;
 

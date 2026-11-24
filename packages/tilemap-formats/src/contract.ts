@@ -3,6 +3,7 @@ export * from './tilemapFormatKind.ts';
 export type * from './types.ts';
 export { getTiledMapInfinite, getTiledMapOrientation, getTiledMapRenderOrder, getTiledMapWidth } from './types.ts';
 export { getTiledMapHeight } from './types.ts';
+export { getTiledMapTileWidth } from './types.ts';
 export { disableTilemapFormatsGuards, enableTilemapFormatsGuards } from './enableTilemapFormatsGuards.ts';
 export { formatTiledColor, parseTiledColor } from './tiledColor.ts';
 export {
