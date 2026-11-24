@@ -155,6 +155,28 @@ mod get_texture_container_layers {
     }
 }
 
+mod get_texture_container_level_count {
+    use super::*;
+
+    #[test]
+    fn counts_stored_entries_across_mips_and_layers() {
+        let format = TextureContainerFormat::Rgba8Unorm;
+        let layout = compute_texture_container_levels(format, 4, 4, 2, 3, 1, 0).unwrap();
+        let container = TextureContainer {
+            depth: 1,
+            faces: 1,
+            format,
+            height: 4,
+            layers: 3,
+            levels: layout.levels,
+            mip_levels: 2,
+            supercompression: TextureContainerSupercompression::None,
+            width: 4,
+        };
+        assert_eq!(get_texture_container_level_count(&container), 6);
+    }
+}
+
 mod get_texture_container_mip_levels {
     use super::*;
 

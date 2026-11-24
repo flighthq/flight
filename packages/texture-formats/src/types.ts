@@ -166,6 +166,11 @@ export function getTextureContainerFaces(container: Readonly<TextureContainer>):
   return container.faces;
 }
 
+/** Return the number of stored level entries in the texture container. */
+export function getTextureContainerLevelCount(container: Readonly<TextureContainer>): number {
+  return container.levels.length;
+}
+
 export interface TextureContainerParseExplanation {
   readonly container: TextureContainerKind | null;
   readonly reason: TextureContainerParseFailureReason;

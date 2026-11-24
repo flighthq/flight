@@ -225,6 +225,11 @@ pub fn get_texture_container_layers(container: &TextureContainer) -> usize {
     return container.layers;
 }
 
+/// Returns the number of stored level entries in the texture container.
+pub fn get_texture_container_level_count(container: &TextureContainer) -> usize {
+    return container.levels.len();
+}
+
 /// Returns the number of mip levels in the texture container.
 pub fn get_texture_container_mip_levels(container: &TextureContainer) -> usize {
     return container.mip_levels;
