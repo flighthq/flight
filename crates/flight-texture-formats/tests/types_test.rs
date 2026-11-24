@@ -22,6 +22,26 @@ mod get_texture_container_depth {
     }
 }
 
+mod get_texture_container_faces {
+    use super::*;
+
+    #[test]
+    fn preserves_the_full_native_face_count() {
+        let container = TextureContainer {
+            depth: 1,
+            faces: usize::MAX,
+            format: TextureContainerFormat::Rgba8Unorm,
+            height: 4,
+            layers: 1,
+            levels: Vec::new(),
+            mip_levels: 1,
+            supercompression: TextureContainerSupercompression::None,
+            width: 4,
+        };
+        assert_eq!(get_texture_container_faces(&container), usize::MAX);
+    }
+}
+
 mod get_texture_container_format {
     use super::*;
 

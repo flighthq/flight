@@ -127,6 +127,11 @@ pub fn get_texture_container_depth(container: &TextureContainer) -> usize {
     return container.depth;
 }
 
+/// Returns the number of faces in the texture container.
+pub fn get_texture_container_faces(container: &TextureContainer) -> usize {
+    return container.faces;
+}
+
 /// Borrows the container's format. TypeScript reads the public `format` field directly; Rust
 /// exposes the same field as a stable projection for opaque-value consumers.
 // flight-lint: allow(conform-extra) Rust accessor for the public TS TextureContainer.format field

@@ -161,6 +161,11 @@ export function getTextureContainerLayers(container: Readonly<TextureContainer>)
   return container.layers;
 }
 
+/** Return the number of faces in the texture container. */
+export function getTextureContainerFaces(container: Readonly<TextureContainer>): number {
+  return container.faces;
+}
+
 export interface TextureContainerParseExplanation {
   readonly container: TextureContainerKind | null;
   readonly reason: TextureContainerParseFailureReason;
