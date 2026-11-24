@@ -15,6 +15,13 @@ export function explainTextureContainerParse(bytes: Readonly<Uint8Array>): Textu
   return reason === null ? null : { container, reason };
 }
 
+/** Return the failure reason recorded in the parse explanation. */
+export function getTextureContainerParseExplanationReason(
+  explanation: Readonly<TextureContainerParseExplanation>,
+): TextureContainerParseExplanation['reason'] {
+  return explanation.reason;
+}
+
 function getParseFailureReason(
   container: NonNullable<TextureContainerParseExplanation['container']>,
   bytes: Readonly<Uint8Array>,

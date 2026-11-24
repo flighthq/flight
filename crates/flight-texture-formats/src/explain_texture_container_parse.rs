@@ -31,3 +31,10 @@ pub fn explain_texture_container_parse(
         reason,
     });
 }
+
+/// Returns the failure reason recorded in the parse explanation.
+pub fn get_texture_container_parse_explanation_reason(
+    explanation: &TextureContainerParseExplanation,
+) -> TextureContainerParseFailureReason {
+    return explanation.reason;
+}

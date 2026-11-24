@@ -24,6 +24,7 @@ pub use contract::get_dds_parse_failure_reason;
 pub use contract::get_ktx2_parse_failure_reason;
 pub use contract::get_texture_container_format;
 pub use contract::get_texture_container_level_byte_length;
+pub use contract::get_texture_container_parse_explanation_reason;
 pub use contract::has_byte_reader_bytes;
 pub use contract::parse_atf;
 pub use contract::parse_basis;

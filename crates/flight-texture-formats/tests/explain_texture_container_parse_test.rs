@@ -100,3 +100,22 @@ mod explain_texture_container_parse {
         );
     }
 }
+
+mod get_texture_container_parse_explanation_reason {
+    use super::*;
+
+    #[test]
+    fn returns_the_reason_recorded_by_the_parser() {
+        let truncated = explain_texture_container_parse(b"DDS ").unwrap();
+        assert_eq!(
+            get_texture_container_parse_explanation_reason(&truncated),
+            TextureContainerParseFailureReason::HeaderTruncated
+        );
+
+        let unrecognized = explain_texture_container_parse(&[0, 1, 2, 3]).unwrap();
+        assert_eq!(
+            get_texture_container_parse_explanation_reason(&unrecognized),
+            TextureContainerParseFailureReason::ContainerUnrecognized
+        );
+    }
+}
