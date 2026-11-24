@@ -581,6 +581,43 @@ fn capture_baseline_provenance_has_a_non_null_default_carrier() {
 }
 
 #[test]
+fn texture_container_selection_uses_caller_producible_carriers() {
+    let (header, shim) = generated();
+    assert_line(
+        &header,
+        "void * flight_create_texture_container(const char * arg0);",
+    );
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_BYTES, flight_create_texture_container, _BYTES);",
+    );
+    assert_line(
+        &header,
+        "void * flight_select_texture_container(void * arg0, size_t arg1, const char * const * arg2, size_t arg3);",
+    );
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_BYTES, flight_select_texture_container, _BYTES _I32 _BYTES _I32);",
+    );
+    let wrappers = generated_wrappers();
+    assert!(
+        wrappers.contains("ffi_owned_c_string_array(supported_formats_ptr, supported_formats_len)")
+    );
+    assert!(wrappers.contains("flight_sdk::parse_texture_container_format(value)"));
+    let graph =
+        fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();
+    assert!(graph.contains(
+        "function|flight_create_texture_container|support|reachable|-\nproduce|flight_create_texture_container|Box<flight_sdk::TextureContainer>\n"
+    ));
+    assert!(graph.contains(
+        "function|flight_select_texture_container|surface|reachable|-\nconsume|flight_select_texture_container|Box<flight_sdk::TextureContainer>\nproduce|flight_select_texture_container|Box<flight_sdk::TextureContainer>\n"
+    ));
+    assert!(!graph.contains(
+        "consume|flight_select_texture_container|*const flight_sdk::TextureContainerFormat"
+    ));
+}
+
+#[test]
 fn permission_name_arrays_use_owned_string_carriers() {
     let (header, shim) = generated();
     assert_line(

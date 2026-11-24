@@ -2786,6 +2786,7 @@ fn main() {
     all_output.push_str(&generate_import_diagnostic_list_support());
     all_output.push_str(generate_import_diagnostic_append_support());
     all_output.push_str(generate_capture_baseline_provenance_support());
+    all_output.push_str(generate_texture_container_support());
     all_output.push_str(&generate_typed_array_ref_support());
     all_output.push_str(&generate_registered_handle_support());
     all_output.push_str(generate_disposer_support());
@@ -6056,6 +6057,29 @@ fn generate_capture_baseline_provenance_support() -> &'static str {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_capture_baseline_provenance() -> *mut flight_sdk::CaptureBaselineProvenance {
     Box::into_raw(Box::new(flight_sdk::CaptureBaselineProvenance::default()))
+}
+"#
+}
+
+fn generate_texture_container_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates an empty texture container for a canonical TextureContainerFormat string. Dimensions, levels, layers and faces start at zero; supercompression is None. NULL, invalid UTF-8 and unknown formats are programmer errors."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_texture_container|flight_sdk::TextureContainer"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_texture_container(format: *const std::ffi::c_char) -> *mut flight_sdk::TextureContainer {
+    let format = unsafe { ffi_c_str(format) }
+        .and_then(flight_sdk::parse_texture_container_format)
+        .expect("format must be a canonical TextureContainerFormat string");
+    Box::into_raw(Box::new(flight_sdk::TextureContainer {
+        format,
+        width: 0,
+        height: 0,
+        depth: 0,
+        mip_levels: 0,
+        layers: 0,
+        faces: 0,
+        supercompression: flight_sdk::TextureContainerSupercompression::None,
+        levels: Vec::new(),
+    }))
 }
 "#
 }
@@ -12002,6 +12026,27 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             ],
             bindings: vec![format!(
                 "    let {binding_name} = unsafe {{ ffi_owned_c_string_array({ptr_name}, {len_name}) }};"
+            )],
+            call_expr: format!("&{binding_name}"),
+        });
+    }
+
+    // TextureContainerFormat is a closed string union at the TypeScript boundary. Copy and parse
+    // those strings instead of requiring callers to construct an array of Rust enum values.
+    if ty == "&[TextureContainerFormat]" {
+        let ptr_name = format!("{name}_ptr");
+        let len_name = format!("{name}_len");
+        let binding_name = format!("{}_values", name.trim_start_matches('_'));
+        return Some(MappedParam {
+            ffi_params: vec![
+                (
+                    ptr_name.clone(),
+                    "*const *const std::ffi::c_char".to_string(),
+                ),
+                (len_name.clone(), "usize".to_string()),
+            ],
+            bindings: vec![format!(
+                "    let {binding_name} = unsafe {{ ffi_owned_c_string_array({ptr_name}, {len_name}) }}.iter().map(|value| flight_sdk::parse_texture_container_format(value).expect(\"unsupported TextureContainerFormat string\")).collect::<Vec<_>>();"
             )],
             call_expr: format!("&{binding_name}"),
         });
