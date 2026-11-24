@@ -242,6 +242,17 @@ mod get_spritesheet_data_scale {
     }
 }
 
+mod get_spritesheet_data_image_file {
+    use super::*;
+
+    #[test]
+    fn returns_the_unicode_image_file_path() {
+        let mut data = create_spritesheet_data();
+        data.image_file = "assets/雪-β.png".to_string();
+        assert_eq!(get_spritesheet_data_image_file(&data), "assets/雪-β.png");
+    }
+}
+
 mod initialize_spritesheet_animation_data {
     use super::*;
 

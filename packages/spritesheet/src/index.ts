@@ -17,6 +17,7 @@ export {
   getSpritesheetDataImageHeight,
   getSpritesheetDataImageWidth,
   getSpritesheetDataScale,
+  getSpritesheetDataImageFile,
   getSpritesheetPlayerFrame,
   getSpritesheetPlayerFrameAt,
   pauseSpritesheetPlayer,

@@ -46,6 +46,7 @@ pub use contract::create_spritesheet_player_pool;
 pub use contract::dispose_spritesheet_player;
 pub use contract::get_spritesheet_animation;
 pub use contract::get_spritesheet_animation_direction_string;
+pub use contract::get_spritesheet_data_image_file;
 pub use contract::get_spritesheet_data_image_height;
 pub use contract::get_spritesheet_data_image_width;
 pub use contract::get_spritesheet_data_scale;

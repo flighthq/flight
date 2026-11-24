@@ -40,6 +40,11 @@ export function getSpritesheetDataScale(data: Readonly<SpritesheetData>): number
   return data.scale;
 }
 
+/** Return the image file path recorded in the spritesheet data. */
+export function getSpritesheetDataImageFile(data: Readonly<SpritesheetData>): string {
+  return data.imageFile;
+}
+
 export function initializeSpritesheetAnimationData(
   out: EntityConstruction<SpritesheetAnimationData>,
   obj?: Partial<SpritesheetAnimationData>,
