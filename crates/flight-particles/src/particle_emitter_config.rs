@@ -162,6 +162,11 @@ pub fn get_particle_emitter_config_duration(config: &ParticleEmitterConfig) -> f
     return config.duration;
 }
 
+/// Returns the configured particle emitter radius.
+pub fn get_particle_emitter_config_emitter_radius(config: &ParticleEmitterConfig) -> f32 {
+    return config.emitter_radius;
+}
+
 /// Returns the configured emitter shape as a C-compatible discriminant.
 pub fn get_particle_emitter_config_emitter_shape(config: &ParticleEmitterConfig) -> u32 {
     return config.emitter_shape as u32;

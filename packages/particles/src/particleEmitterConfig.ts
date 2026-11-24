@@ -86,6 +86,11 @@ export function getParticleEmitterConfigDuration(config: Readonly<ParticleEmitte
   return config.duration;
 }
 
+/** Return the configured particle emitter radius. */
+export function getParticleEmitterConfigEmitterRadius(config: Readonly<ParticleEmitterConfig>): number {
+  return config.emitterRadius;
+}
+
 /** Return the configured emitter shape. */
 export function getParticleEmitterConfigEmitterShape(config: Readonly<ParticleEmitterConfig>): ParticleEmitterShape {
   return config.emitterShape;

@@ -171,6 +171,22 @@ mod get_particle_emitter_config_duration {
     }
 }
 
+mod get_particle_emitter_config_emitter_radius {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_emitter_radius() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            emitter_radius: Some(6.375),
+            emitter_shape: Some(EmitterShape::Circle),
+            ..create_particle_emitter_config_options()
+        }));
+        let radius: f32 = get_particle_emitter_config_emitter_radius(&config);
+        drop(config);
+        assert_eq!(radius, 6.375);
+    }
+}
+
 mod get_particle_emitter_config_emitter_shape {
     use super::*;
 
