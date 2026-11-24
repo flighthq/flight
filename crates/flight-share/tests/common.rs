@@ -56,9 +56,8 @@ pub(crate) fn share_result() -> Ref<ShareResult> {
     }));
 }
 
-// flight-lint: allow(test-default-call) D5 caller-owned plain ShareState has no source create factory; do not invent an Entity allocation for test scaffolding
 pub(crate) fn share_state() -> ShareState {
-    return ShareState::default();
+    return create_share_state();
 }
 
 pub(crate) fn text_content(text: &str) -> Ref<ShareContent> {

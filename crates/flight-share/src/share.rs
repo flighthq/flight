@@ -5,6 +5,12 @@ use flight_entity::{Ref, allocate_entity, get_entity_uid};
 use flight_signals::{clear_signal, create_signal, emit_signal};
 use std::sync::{Arc, RwLock};
 
+/// Creates an independent sharing state with no attached signal groups.
+// flight-lint: allow(conform-extra) D5: native callers need an owner for the source module's attachment state
+pub fn create_share_state() -> ShareState {
+    return ShareState::default();
+}
+
 pub fn initialize_share_signals(out: &mut ShareSignals) {
     out.on_share_result = create_signal();
 }

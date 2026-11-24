@@ -318,6 +318,24 @@ mod can_share_files {
     }
 }
 
+mod create_share_state {
+    use super::*;
+
+    #[test]
+    fn releases_only_its_own_attachments_when_dropped() {
+        let state = create_share_state();
+        let independent = create_share_state();
+        let signals = enable_share_signals();
+        let weak = Arc::downgrade(&signals);
+        attach_share_signals(&state, &signals);
+        detach_share_signals(&independent, &signals);
+        drop(signals);
+        assert!(weak.upgrade().is_some());
+        drop(state);
+        assert!(weak.upgrade().is_none());
+    }
+}
+
 mod detach_share_signals {
     use super::*;
 
