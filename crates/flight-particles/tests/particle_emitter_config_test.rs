@@ -292,6 +292,23 @@ mod get_particle_emitter_config_color_start_g {
     }
 }
 
+mod get_particle_emitter_config_color_start_r {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_start_color_red() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            color_start_b: Some(0.6875),
+            color_start_g: Some(0.3125),
+            color_start_r: Some(0.875),
+            ..create_particle_emitter_config_options()
+        }));
+        let red: f32 = get_particle_emitter_config_color_start_r(&config);
+        drop(config);
+        assert_eq!(red, 0.875);
+    }
+}
+
 mod get_particle_emitter_config_direction_x {
     use super::*;
 

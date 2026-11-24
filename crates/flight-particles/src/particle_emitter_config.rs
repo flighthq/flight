@@ -197,6 +197,11 @@ pub fn get_particle_emitter_config_color_start_g(config: &ParticleEmitterConfig)
     return config.color_start_g;
 }
 
+/// Returns the red channel of the configured particle start color.
+pub fn get_particle_emitter_config_color_start_r(config: &ParticleEmitterConfig) -> f32 {
+    return config.color_start_r;
+}
+
 /// Returns the X component of the configured emission direction.
 pub fn get_particle_emitter_config_direction_x(config: &ParticleEmitterConfig) -> f32 {
     return config.direction_x;

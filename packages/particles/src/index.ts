@@ -25,6 +25,7 @@ export {
   getParticleEmitterConfigColorEndVarianceR,
   getParticleEmitterConfigColorStartB,
   getParticleEmitterConfigColorStartG,
+  getParticleEmitterConfigColorStartR,
   getParticleEmitterConfigDirectionX,
   getParticleEmitterConfigDirectionY,
   getParticleEmitterConfigDirectionZ,
