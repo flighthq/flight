@@ -526,6 +526,11 @@ pub fn get_tiled_tileset_name(tileset: &TiledTileset) -> &str {
     return tileset.name.as_str();
 }
 
+/// Returns the image path when it is recorded in a parsed Tiled tileset.
+pub fn get_tiled_tileset_optional_image(tileset: &TiledTileset) -> Option<&str> {
+    return tileset.image.as_deref();
+}
+
 /// Returns the spacing in pixels recorded in a parsed Tiled tileset.
 pub fn get_tiled_tileset_spacing(tileset: &TiledTileset) -> i32 {
     return tileset.spacing;

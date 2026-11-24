@@ -451,6 +451,22 @@ mod get_tiled_tileset_name {
     }
 }
 
+mod get_tiled_tileset_optional_image {
+    use super::*;
+
+    #[test]
+    fn preserves_present_and_absent_image_paths_from_parsed_tilesets() {
+        let present =
+            parse_tiled_tileset_json(r#"{"image":"tiles/\u5c71-\u03b2.png"}"#, None, None).unwrap();
+        let absent = parse_tiled_tileset_json("{}", None, None).unwrap();
+        assert_eq!(
+            get_tiled_tileset_optional_image(&present),
+            Some("tiles/山-β.png")
+        );
+        assert_eq!(get_tiled_tileset_optional_image(&absent), None);
+    }
+}
+
 mod get_tiled_tileset_spacing {
     use super::*;
 

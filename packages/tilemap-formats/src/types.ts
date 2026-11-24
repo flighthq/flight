@@ -246,6 +246,11 @@ export function getTiledTilesetName(tileset: Readonly<TiledTileset>): string {
   return tileset.name;
 }
 
+/** Return the image path when it is recorded in a parsed Tiled tileset. */
+export function getTiledTilesetOptionalImage(tileset: Readonly<TiledTileset>): string | null {
+  return tileset.image;
+}
+
 /** Return the spacing in pixels recorded in a parsed Tiled tileset. */
 export function getTiledTilesetSpacing(tileset: Readonly<TiledTileset>): number {
   return tileset.spacing;
