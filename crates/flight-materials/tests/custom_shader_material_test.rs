@@ -20,6 +20,17 @@ mod create_custom_shader_material {
     }
 }
 
+mod custom_shader_material_kind {
+    use flight_materials::contract::{create_custom_shader_material, custom_shader_material_kind};
+
+    #[test]
+    fn returns_the_kind_used_by_the_constructor() {
+        let kind = custom_shader_material_kind();
+        assert_eq!(kind, "CustomShaderMaterial");
+        assert_eq!(create_custom_shader_material().kind, kind);
+    }
+}
+
 mod initialize_custom_shader_material {
     use super::*;
 

@@ -25,3 +25,9 @@ pub fn initialize_custom_shader_material(out: &mut CustomShaderMaterial) {
     out.textures = None;
     out.uniforms = None;
 }
+
+/// Returns the custom shader material kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn custom_shader_material_kind() -> &'static str {
+    return CUSTOM_SHADER_MATERIAL_KIND;
+}
