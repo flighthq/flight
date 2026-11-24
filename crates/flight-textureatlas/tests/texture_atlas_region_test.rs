@@ -1581,3 +1581,31 @@ mod set_texture_atlas_region_texture_guard {
         assert_eq!(*calls.lock().unwrap(), 0);
     }
 }
+
+mod texture_atlas_rotation {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_signed_direction() {
+        assert_eq!(
+            texture_atlas_rotation("Counterclockwise90"),
+            Some(TextureAtlasRotation::Counterclockwise90 as i32)
+        );
+        assert_eq!(texture_atlas_rotation("Counterclockwise90"), Some(-1));
+        assert_eq!(
+            texture_atlas_rotation("None"),
+            Some(TextureAtlasRotation::None as i32)
+        );
+        assert_eq!(
+            texture_atlas_rotation("Clockwise90"),
+            Some(TextureAtlasRotation::Clockwise90 as i32)
+        );
+    }
+
+    #[test]
+    fn rejects_inexact_and_unknown_keys() {
+        assert_eq!(texture_atlas_rotation("none"), None);
+        assert_eq!(texture_atlas_rotation("Clockwise180"), None);
+        assert_eq!(texture_atlas_rotation(""), None);
+    }
+}

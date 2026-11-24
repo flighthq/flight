@@ -59,3 +59,4 @@ pub use contract::load_texture_atlas_from_url;
 pub use contract::parse_texture_atlas_region_texture_status;
 pub use contract::remove_texture_atlas_region;
 pub use contract::set_texture_atlas_region;
+pub use contract::texture_atlas_rotation;

@@ -572,3 +572,16 @@ fn texture_atlas_region_sequence_key(region: &TextureAtlasRegion) -> f64 {
         ordinal
     };
 }
+
+/// Returns the value of an exact `TextureAtlasRotation` key (`Counterclockwise90`, `None`,
+/// `Clockwise90`), which is the signed quarter-turn direction, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript TextureAtlasRotation value namespace to native callers
+pub fn texture_atlas_rotation(label: &str) -> Option<i32> {
+    let rotation = match label {
+        "Clockwise90" => TextureAtlasRotation::Clockwise90,
+        "Counterclockwise90" => TextureAtlasRotation::Counterclockwise90,
+        "None" => TextureAtlasRotation::None,
+        _ => return None,
+    };
+    return Some(rotation as i32);
+}
