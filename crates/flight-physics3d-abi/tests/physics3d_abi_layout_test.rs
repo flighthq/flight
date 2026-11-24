@@ -179,6 +179,29 @@ mod physics3d_abi_contact_value_stride {
     }
 }
 
+mod physics3d_abi_joint_value {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_slot_index() {
+        for (label, index) in [
+            ("ForceX", PHYSICS3D_ABI_JOINT_VALUE_FORCE_X),
+            ("ForceY", PHYSICS3D_ABI_JOINT_VALUE_FORCE_Y),
+            ("ForceZ", PHYSICS3D_ABI_JOINT_VALUE_FORCE_Z),
+            ("TorqueX", PHYSICS3D_ABI_JOINT_VALUE_TORQUE_X),
+            ("TorqueY", PHYSICS3D_ABI_JOINT_VALUE_TORQUE_Y),
+            ("TorqueZ", PHYSICS3D_ABI_JOINT_VALUE_TORQUE_Z),
+        ] {
+            assert_eq!(
+                physics3d_abi_joint_value(label).map(|value| value as usize),
+                Some(index)
+            );
+        }
+        assert_eq!(physics3d_abi_joint_value("forceX"), None);
+        assert_eq!(physics3d_abi_joint_value(""), None);
+    }
+}
+
 mod physics3d_abi_joint_value_stride {
     use super::*;
 

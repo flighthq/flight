@@ -507,6 +507,22 @@ pub fn physics3d_abi_contact_value_stride() -> usize {
     return PHYSICS3D_ABI_CONTACT_VALUE_STRIDE;
 }
 
+/// Returns the slot index of an exact `Physics3DAbiJointValue` key (`ForceX`, `ForceY`, `ForceZ`,
+/// `TorqueX`, `TorqueY`, `TorqueZ`) within a joint's value record, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiJointValue value namespace to native callers
+pub fn physics3d_abi_joint_value(label: &str) -> Option<u32> {
+    let index = match label {
+        "ForceX" => PHYSICS3D_ABI_JOINT_VALUE_FORCE_X,
+        "ForceY" => PHYSICS3D_ABI_JOINT_VALUE_FORCE_Y,
+        "ForceZ" => PHYSICS3D_ABI_JOINT_VALUE_FORCE_Z,
+        "TorqueX" => PHYSICS3D_ABI_JOINT_VALUE_TORQUE_X,
+        "TorqueY" => PHYSICS3D_ABI_JOINT_VALUE_TORQUE_Y,
+        "TorqueZ" => PHYSICS3D_ABI_JOINT_VALUE_TORQUE_Z,
+        _ => return None,
+    };
+    return u32::try_from(index).ok();
+}
+
 /// Returns `PHYSICS3D_ABI_JOINT_VALUE_STRIDE`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_joint_value_stride() -> usize {
