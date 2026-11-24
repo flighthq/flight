@@ -307,6 +307,11 @@ pub fn get_particle_emitter_config_spread(config: &ParticleEmitterConfig) -> f32
     return config.spread;
 }
 
+/// Returns the configured particle velocity inheritance factor.
+pub fn get_particle_emitter_config_velocity_inheritance(config: &ParticleEmitterConfig) -> f32 {
+    return config.velocity_inheritance;
+}
+
 /// Returns whether the emitter is configured to use world space.
 pub fn get_particle_emitter_config_world_space(config: &ParticleEmitterConfig) -> bool {
     return config.world_space;

@@ -637,6 +637,21 @@ mod get_particle_emitter_config_spread {
     }
 }
 
+mod get_particle_emitter_config_velocity_inheritance {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_velocity_inheritance() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            velocity_inheritance: Some(0.6875),
+            ..create_particle_emitter_config_options()
+        }));
+        let velocity_inheritance: f32 = get_particle_emitter_config_velocity_inheritance(&config);
+        drop(config);
+        assert_eq!(velocity_inheritance, 0.6875);
+    }
+}
+
 mod get_particle_emitter_config_world_space {
     use super::*;
 

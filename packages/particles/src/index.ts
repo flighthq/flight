@@ -47,6 +47,7 @@ export {
   getParticleEmitterConfigSpeedMax,
   getParticleEmitterConfigSpeedMin,
   getParticleEmitterConfigSpread,
+  getParticleEmitterConfigVelocityInheritance,
   getParticleEmitterConfigWorldSpace,
   getParticleEmitterSignals,
   isParticleObjectsComplete,

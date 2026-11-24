@@ -231,6 +231,11 @@ export function getParticleEmitterConfigSpread(config: Readonly<ParticleEmitterC
   return config.spread;
 }
 
+/** Return the configured particle velocity inheritance factor. */
+export function getParticleEmitterConfigVelocityInheritance(config: Readonly<ParticleEmitterConfig>): number {
+  return config.velocityInheritance;
+}
+
 /** Return whether the emitter is configured to use world space. */
 export function getParticleEmitterConfigWorldSpace(config: Readonly<ParticleEmitterConfig>): boolean {
   return config.worldSpace;
