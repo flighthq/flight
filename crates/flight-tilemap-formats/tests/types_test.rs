@@ -387,3 +387,21 @@ mod get_tiled_tileset_image_height {
         assert_eq!(zero_height, 0);
     }
 }
+
+mod get_tiled_tileset_image_width {
+    use super::*;
+
+    #[test]
+    fn copies_positive_and_zero_image_widths_from_parsed_tilesets() {
+        let positive =
+            parse_tiled_tileset_json(r#"{"imagewidth":70013,"tilewidth":32}"#, None, None).unwrap();
+        let zero =
+            parse_tiled_tileset_json(r#"{"imagewidth":0,"tilewidth":32}"#, None, None).unwrap();
+        let positive_width: i32 = get_tiled_tileset_image_width(&positive);
+        let zero_width: i32 = get_tiled_tileset_image_width(&zero);
+        drop(positive);
+        drop(zero);
+        assert_eq!(positive_width, 70_013);
+        assert_eq!(zero_width, 0);
+    }
+}

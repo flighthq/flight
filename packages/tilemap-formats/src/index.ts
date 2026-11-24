@@ -37,6 +37,7 @@ export {
   getTiledMapWidth,
   getTiledTilesetColumns,
   getTiledTilesetImageHeight,
+  getTiledTilesetImageWidth,
   getTiledTilesetRefForGid,
   getTilemapFormat,
   getTilemapFormatKinds,
