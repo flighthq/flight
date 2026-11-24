@@ -6067,7 +6067,7 @@ fn generate_texture_container_support() -> &'static str {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_texture_container(format: *const std::ffi::c_char) -> *mut flight_sdk::TextureContainer {
     let format = unsafe { ffi_c_str(format) }
-        .and_then(flight_sdk::parse_texture_container_format)
+        .and_then(flight_sdk::texture_formats::contract::parse_texture_container_format)
         .expect("format must be a canonical TextureContainerFormat string");
     Box::into_raw(Box::new(flight_sdk::TextureContainer {
         format,
@@ -12068,7 +12068,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 (len_name.clone(), "usize".to_string()),
             ],
             bindings: vec![format!(
-                "    let {binding_name} = unsafe {{ ffi_owned_c_string_array({ptr_name}, {len_name}) }}.iter().map(|value| flight_sdk::parse_texture_container_format(value).expect(\"unsupported TextureContainerFormat string\")).collect::<Vec<_>>();"
+                "    let {binding_name} = unsafe {{ ffi_owned_c_string_array({ptr_name}, {len_name}) }}.iter().map(|value| flight_sdk::texture_formats::contract::parse_texture_container_format(value).expect(\"unsupported TextureContainerFormat string\")).collect::<Vec<_>>();"
             )],
             call_expr: format!("&{binding_name}"),
         });

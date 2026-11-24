@@ -603,7 +603,11 @@ fn texture_container_selection_uses_caller_producible_carriers() {
     assert!(
         wrappers.contains("ffi_owned_c_string_array(supported_formats_ptr, supported_formats_len)")
     );
-    assert!(wrappers.contains("flight_sdk::parse_texture_container_format(value)"));
+    assert!(
+        wrappers.contains(
+            "flight_sdk::texture_formats::contract::parse_texture_container_format(value)"
+        )
+    );
     let graph =
         fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();
     assert!(graph.contains(
