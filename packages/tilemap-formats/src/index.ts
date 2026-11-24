@@ -22,6 +22,7 @@ export {
   getTiledGidTileId,
   getTiledLayerDataExplanationPreservedAsZeroGrid,
   getTiledLayerDataExplanationReason,
+  getTiledMapInfinite,
   getTiledMapOrientation,
   getTiledMapRenderOrder,
   getTiledTilesetRefForGid,

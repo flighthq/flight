@@ -366,6 +366,11 @@ pub fn get_tiled_layer_type(layer: &TiledLayer) -> &'static str {
     };
 }
 
+/// Returns whether a parsed Tiled map is infinite.
+pub fn get_tiled_map_infinite(map: &TiledMap) -> bool {
+    return map.infinite;
+}
+
 /// Returns the orientation recorded in a parsed Tiled map.
 pub fn get_tiled_map_orientation(map: &TiledMap) -> TiledOrientation {
     return map.orientation.clone();

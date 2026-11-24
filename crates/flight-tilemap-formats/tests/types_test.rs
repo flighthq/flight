@@ -79,6 +79,18 @@ mod get_tiled_layer_type {
     }
 }
 
+mod get_tiled_map_infinite {
+    use super::*;
+
+    #[test]
+    fn distinguishes_parsed_finite_and_infinite_maps() {
+        let finite = parse_tiled_tmj(r#"{"infinite":false}"#, None, None).unwrap();
+        let infinite = parse_tiled_tmj(r#"{"infinite":true}"#, None, None).unwrap();
+        assert!(!get_tiled_map_infinite(&finite));
+        assert!(get_tiled_map_infinite(&infinite));
+    }
+}
+
 mod get_tiled_map_orientation {
     use super::*;
 

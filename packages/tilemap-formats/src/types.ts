@@ -151,6 +151,11 @@ export interface TiledMap {
   properties: readonly TiledProperty[];
 }
 
+/** Return whether a parsed Tiled map is infinite. */
+export function getTiledMapInfinite(map: Readonly<TiledMap>): boolean {
+  return map.infinite;
+}
+
 /** Return the orientation recorded in a parsed Tiled map. */
 export function getTiledMapOrientation(map: Readonly<TiledMap>): TiledOrientation {
   return map.orientation;
