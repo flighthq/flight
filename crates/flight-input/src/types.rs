@@ -560,6 +560,12 @@ pub fn parse_gamepad_axis_kind(value: &str) -> Option<GamepadAxisKind> {
     };
 }
 
+/// Returns the native discriminant for an exact `GamepadAxisKind` key, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript GamepadAxisKind value namespace to native callers
+pub fn gamepad_axis_kind(label: &str) -> Option<u32> {
+    return parse_gamepad_axis_kind(label).map(|value| return value as u32);
+}
+
 // flight-lint: allow(conform-extra) D9e: Rust string-table helper for the TS GamepadButtonKind const/union; TS exports no get_/parse_ free functions
 pub fn parse_gamepad_button_kind(value: &str) -> Option<GamepadButtonKind> {
     return match value {

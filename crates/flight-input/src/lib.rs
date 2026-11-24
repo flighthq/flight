@@ -89,4 +89,5 @@ pub use contract::InputTargetHandle;
 pub use contract::InputTextData;
 pub use contract::MouseWheelMode;
 pub use contract::PointerType;
+pub use contract::gamepad_axis_kind;
 pub use sugar::*;
