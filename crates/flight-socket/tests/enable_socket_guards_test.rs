@@ -103,6 +103,27 @@ mod are_socket_guards_enabled {
     }
 }
 
+mod create_socket_guard_state {
+    use super::*;
+
+    #[test]
+    fn starts_disabled_with_no_guard_installed() {
+        let state = create_socket_guard_state();
+        assert!(!are_socket_guards_enabled(&state));
+        assert!(state.read().unwrap().guard.is_none());
+    }
+
+    #[test]
+    fn returns_independent_states_whose_clones_share_one_state() {
+        let first = create_socket_guard_state();
+        let second = create_socket_guard_state();
+        let shared = first.clone();
+        first.write().unwrap().enabled = true;
+        assert!(are_socket_guards_enabled(&shared));
+        assert!(!are_socket_guards_enabled(&second));
+    }
+}
+
 mod disable_socket_guards {
     use super::*;
 

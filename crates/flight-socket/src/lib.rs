@@ -19,6 +19,7 @@ pub use contract::are_socket_guards_enabled;
 pub use contract::attach_socket;
 pub use contract::close_socket;
 pub use contract::create_socket;
+pub use contract::create_socket_guard_state;
 pub use contract::detach_socket;
 pub use contract::disable_socket_guards;
 pub use contract::dispose_socket;

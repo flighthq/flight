@@ -5,7 +5,7 @@
 //! unless a guard is installed.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use flight_log::{LogData, LogLevel, LogStateRef, LogValue, log_once};
 
@@ -120,6 +120,13 @@ mod sugar_tests {
         );
         assert_eq!(method_entries[0].timestamp_ms, free_entries[0].timestamp_ms);
     }
+}
+
+/// Creates an independent caller-owned guard state: no guard installed, guards disabled. Clones of
+/// the returned handle share it.
+// flight-lint: allow(conform-extra) D5: caller-owned SocketGuardState replaces the TS module-level guard slot and enabled flag
+pub fn create_socket_guard_state() -> SocketGuardStateRef {
+    return Arc::new(RwLock::new(SocketGuardState::default()));
 }
 
 /// Reports whether the caller-owned guard state has the guard enabled (TS
