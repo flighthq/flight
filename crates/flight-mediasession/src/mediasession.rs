@@ -232,6 +232,18 @@ mod sugar_tests {
     }
 }
 
+/// Creates an empty now-playing card for callers to author before submitting it.
+// flight-lint: allow(conform-extra) supplies an owned native carrier for the borrowed media metadata
+// flight-ffi: root-state-seam
+pub fn create_default_media_session_metadata() -> MediaSessionMetadata {
+    return MediaSessionMetadata {
+        title: String::new(),
+        artist: String::new(),
+        album: String::new(),
+        artwork: Vec::new(),
+    };
+}
+
 /// Creates a position payload at the start of playback with normal speed.
 /// Set the media duration before submitting it.
 // flight-lint: allow(conform-extra) supplies an owned native carrier for the borrowed position state

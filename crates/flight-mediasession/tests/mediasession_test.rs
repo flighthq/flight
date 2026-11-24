@@ -239,6 +239,37 @@ mod clear_media_session_position_state {
     }
 }
 
+mod create_default_media_session_metadata {
+    use super::*;
+
+    #[test]
+    fn creates_an_empty_now_playing_card() {
+        assert_eq!(
+            create_default_media_session_metadata(),
+            MediaSessionMetadata {
+                title: String::new(),
+                artist: String::new(),
+                album: String::new(),
+                artwork: Vec::new(),
+            }
+        );
+    }
+
+    #[test]
+    fn creates_an_independent_value_each_call() {
+        let mut first = create_default_media_session_metadata();
+        let second = create_default_media_session_metadata();
+        first.title = "changed".to_string();
+        first.artwork.push(MediaSessionArtwork {
+            src: "cover.png".to_string(),
+            sizes: None,
+            type_: None,
+        });
+        assert_eq!(second.title, "");
+        assert!(second.artwork.is_empty());
+    }
+}
+
 mod create_default_media_session_position_state {
     use super::*;
     use flight_mediasession::contract::create_default_media_session_position_state;

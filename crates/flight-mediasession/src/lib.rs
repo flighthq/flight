@@ -36,6 +36,7 @@ pub use contract::MediaSessionSetPositionStateReason;
 pub use contract::attach_media_session_action;
 pub use contract::clear_media_session_metadata;
 pub use contract::clear_media_session_position_state;
+pub use contract::create_default_media_session_metadata;
 pub use contract::create_media_session_action_signal;
 pub use contract::destroy_media_session;
 pub use contract::detach_media_session_action;
