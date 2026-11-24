@@ -21,7 +21,7 @@ pub use asset_library::{
 pub use enable_asset_guards::{
     are_asset_guards_enabled, disable_asset_guards, enable_asset_guards,
 };
-pub use enums::AssetLoadStatus;
+pub use enums::{AssetLoadStatus, get_asset_load_status_string, parse_asset_load_status};
 pub use explain_asset_load::explain_asset_load;
 pub use types::*;
 

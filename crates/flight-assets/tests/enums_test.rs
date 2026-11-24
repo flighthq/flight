@@ -1,6 +1,7 @@
 //! flight-compiler: rust-only
 
-use flight_assets::contract::*;
+use flight_assets::{AssetLoadStatus, get_asset_load_status_string, parse_asset_load_status};
+
 mod get_asset_load_status_string {
     use super::*;
     #[test]

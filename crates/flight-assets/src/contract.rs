@@ -5,11 +5,10 @@
 //! ```compile_fail
 //! use flight_assets::set_asset_acquire_guard;
 //! ```
-//! ```compile_fail
-//! use flight_assets::get_asset_load_status_string;
+//!
+//! Status values and their string conversions are also available at the crate root.
 //! ```
-//! ```compile_fail
-//! use flight_assets::parse_asset_load_status;
+//! use flight_assets::{AssetLoadStatus, get_asset_load_status_string, parse_asset_load_status};
 //! ```
 
 pub use crate::asset_library::*;
