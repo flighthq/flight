@@ -101,6 +101,16 @@ mod create_cube_texture {
     }
 }
 
+mod cube_face_positive_x {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_ts_face_index() {
+        assert_eq!(cube_face_positive_x(), 0);
+        assert_eq!(cube_face_positive_x(), CUBE_FACE_POSITIVE_X);
+    }
+}
+
 mod equals_cube_texture {
     use super::*;
 
