@@ -6037,6 +6037,19 @@ pub unsafe extern "C" fn flight_free_material_data_ref(value: *mut flight_sdk::R
 "#
 }
 
+fn generate_motion_path_direction_setter_wrapper() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Calls the SDK set_motion_path_direction verb. direction must be 1 for forward or -1 for backward; any other value is a programmer error."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_motion_path_direction(mp: *mut flight_sdk::MotionPath, direction: i8) {
+    let direction = match direction {
+        1 => flight_sdk::MotionPathDirection::Forward,
+        -1 => flight_sdk::MotionPathDirection::Backward,
+        _ => panic!("direction must be 1 or -1, got {}", direction),
+    };
+    flight_sdk::set_motion_path_direction(unsafe { &mut *mp }, direction);
+}"#
+}
+
 fn generate_node2d_clip_setter_wrapper() -> &'static str {
     r#"#[doc = "flight-ffi contract|Calls the SDK set_node2d_clip verb and invalidates node appearance. NULL clears the clip; a non-NULL value is cloned. NULL or wrong-kind node handles return false; true means assigned or cleared."]
 #[unsafe(no_mangle)]
@@ -6280,6 +6293,12 @@ fn generate_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
         return Some((
             generate_interaction_signal_connect_wrapper(),
             boxed_value_type("Option<SlotId>"),
+        ));
+    }
+    if func.name == "set_motion_path_direction" {
+        return Some((
+            generate_motion_path_direction_setter_wrapper().to_string(),
+            None,
         ));
     }
     if func.name == "set_node2d_clip" {
