@@ -10,9 +10,9 @@ mod types;
 
 pub mod contract;
 
-// Public lane: the names exported by the pinned TS `index.ts`, plus the Rust types and kind
-// constants the public signatures require. Contract-only seams (initialize_layout_state and the
-// D9e string conversions) stay in `contract`.
+// Public lane: the names exported by the pinned TS `index.ts`, the Rust types and kind constants
+// the public signatures require, and native kind getters. The initializer and D9e string
+// conversions stay in `contract`.
 pub use contract::ANCHOR_LAYOUT_KIND;
 pub use contract::AnchorLayoutItemStyle;
 pub use contract::ContainerStyle;
@@ -38,9 +38,12 @@ pub use contract::LayoutResolver;
 pub use contract::LayoutState;
 pub use contract::LayoutTree;
 pub use contract::ViewportAlign;
+pub use contract::anchor_layout_kind;
 pub use contract::create_layout_state;
 pub use contract::enable_layout_guards;
 pub use contract::explain_layout_resolution;
+pub use contract::flex_layout_kind;
+pub use contract::grid_layout_kind;
 pub use contract::register_anchor_layout_resolver;
 pub use contract::register_flex_layout_resolver;
 pub use contract::register_grid_layout_resolver;

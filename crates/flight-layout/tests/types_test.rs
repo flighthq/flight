@@ -2,6 +2,26 @@
 
 use flight_layout::contract::*;
 
+mod anchor_layout_kind {
+    use flight_layout::{ANCHOR_LAYOUT_KIND, anchor_layout_kind};
+
+    #[test]
+    fn returns_the_exact_kind() {
+        assert_eq!(anchor_layout_kind(), ANCHOR_LAYOUT_KIND);
+        assert_eq!(anchor_layout_kind(), "AnchorLayout");
+    }
+}
+
+mod flex_layout_kind {
+    use flight_layout::{FLEX_LAYOUT_KIND, flex_layout_kind};
+
+    #[test]
+    fn returns_the_exact_kind() {
+        assert_eq!(flex_layout_kind(), FLEX_LAYOUT_KIND);
+        assert_eq!(flex_layout_kind(), "FlexLayout");
+    }
+}
+
 mod get_flex_layout_align_string {
     use super::*;
 
@@ -160,6 +180,16 @@ mod get_viewport_align_string {
             get_viewport_align_string(ViewportAlign::TopRight),
             "topright"
         );
+    }
+}
+
+mod grid_layout_kind {
+    use flight_layout::{GRID_LAYOUT_KIND, grid_layout_kind};
+
+    #[test]
+    fn returns_the_exact_kind() {
+        assert_eq!(grid_layout_kind(), GRID_LAYOUT_KIND);
+        assert_eq!(grid_layout_kind(), "GridLayout");
     }
 }
 

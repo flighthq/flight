@@ -231,6 +231,18 @@ pub struct LayoutState {
     pub resolvers: HashMap<String, LayoutResolver>,
 }
 
+/// Returns the anchor layout resolver kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn anchor_layout_kind() -> &'static str {
+    return ANCHOR_LAYOUT_KIND;
+}
+
+/// Returns the flex layout resolver kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn flex_layout_kind() -> &'static str {
+    return FLEX_LAYOUT_KIND;
+}
+
 // flight-lint: allow(conform-extra) D9 enum-string conversion for the TS FlexLayoutAlign string union; TS exports no get_/parse_ free functions
 pub fn get_flex_layout_align_string(value: FlexLayoutAlign) -> &'static str {
     return match value {
@@ -298,6 +310,12 @@ pub fn get_viewport_align_string(value: ViewportAlign) -> &'static str {
         ViewportAlign::TopLeft => "topleft",
         ViewportAlign::TopRight => "topright",
     };
+}
+
+/// Returns the grid layout resolver kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn grid_layout_kind() -> &'static str {
+    return GRID_LAYOUT_KIND;
 }
 
 // flight-lint: allow(conform-extra) D9 enum-string conversion for the TS FlexLayoutAlign string union; TS exports no get_/parse_ free functions
