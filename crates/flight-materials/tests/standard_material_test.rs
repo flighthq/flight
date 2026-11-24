@@ -37,3 +37,14 @@ mod initialize_standard_material {
         assert_eq!(m.name, Some("NewName".to_string()));
     }
 }
+
+mod standard_material_kind {
+    use flight_materials::contract::{create_standard_material, standard_material_kind};
+
+    #[test]
+    fn returns_the_kind_used_by_the_constructor() {
+        let kind = standard_material_kind();
+        assert_eq!(kind, "StandardMaterial");
+        assert_eq!(create_standard_material().kind, kind);
+    }
+}

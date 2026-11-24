@@ -16,3 +16,9 @@ pub fn initialize_standard_material(out: &mut StandardMaterial) {
     out.kind = STANDARD_MATERIAL_KIND.to_string();
     out.name = None;
 }
+
+/// Returns the standard material kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn standard_material_kind() -> &'static str {
+    return STANDARD_MATERIAL_KIND;
+}
