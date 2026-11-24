@@ -81,6 +81,11 @@ export function getParticleEmitterConfigBurstInterval(config: Readonly<ParticleE
   return config.burstInterval;
 }
 
+/** Return the X component of the configured emission direction. */
+export function getParticleEmitterConfigDirectionX(config: Readonly<ParticleEmitterConfig>): number {
+  return config.directionX;
+}
+
 /** Return the configured emitter duration. */
 export function getParticleEmitterConfigDuration(config: Readonly<ParticleEmitterConfig>): number {
   return config.duration;

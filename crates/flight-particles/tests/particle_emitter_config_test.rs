@@ -156,6 +156,22 @@ mod get_particle_emitter_config_burst_interval {
     }
 }
 
+mod get_particle_emitter_config_direction_x {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_direction_x() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            direction_x: Some(0.375),
+            direction_y: Some(0.625),
+            ..create_particle_emitter_config_options()
+        }));
+        let direction_x: f32 = get_particle_emitter_config_direction_x(&config);
+        drop(config);
+        assert_eq!(direction_x, 0.375);
+    }
+}
+
 mod get_particle_emitter_config_duration {
     use super::*;
 
