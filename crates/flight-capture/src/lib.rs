@@ -16,8 +16,12 @@ pub use contract::evaluate_capture_parity;
 pub use contract::evaluate_capture_regression;
 pub use contract::format_capture_baseline;
 pub use contract::get_capture_baseline_field;
+pub use contract::get_capture_baseline_field_string;
 pub use contract::get_capture_baseline_provenance;
+pub use contract::get_capture_baseline_provenance_field_string;
 pub use contract::parse_capture_baseline;
+pub use contract::parse_capture_baseline_field;
+pub use contract::parse_capture_baseline_provenance_field;
 pub use contract::set_capture_baseline_field;
 pub use contract::set_capture_baseline_provenance;
 
