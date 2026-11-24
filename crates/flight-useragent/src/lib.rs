@@ -9,6 +9,5 @@ mod user_agent_truthy;
 
 pub mod contract;
 
-// Public lane: TS `index.ts` mirrors the full contract, including the owned DeviceFormFactor type
-// and constants.
+// Public lane: TS `index.ts` exports plus native form-factor getters.
 pub use contract::*;

@@ -18,6 +18,8 @@ fn text(value: &str) -> Unknown {
     return Some(Arc::new(value.to_string()));
 }
 
+#[path = "device_form_factor_test.rs"]
+mod flight_useragent_device_form_factor_test;
 #[path = "user_agent_native_test.rs"]
 mod flight_useragent_user_agent_native_test;
 #[path = "user_agent_parse_test.rs"]
