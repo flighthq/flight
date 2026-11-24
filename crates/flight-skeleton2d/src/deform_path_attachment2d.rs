@@ -40,3 +40,9 @@ pub fn deform_skeleton_2d_path_attachment(
     out_data.clear();
     out_data.extend(points.iter().map(|value| *value as f64));
 }
+
+/// Returns the `PATH_ATTACHMENT_2D_KIND` value, `PathAttachment2DKind` in TypeScript.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn path_attachment_2d_kind() -> &'static str {
+    return PATH_ATTACHMENT_2D_KIND;
+}

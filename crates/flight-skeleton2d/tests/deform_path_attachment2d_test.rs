@@ -97,6 +97,16 @@ mod deform_skeleton_2d_path_attachment {
     }
 }
 
+mod path_attachment_2d_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_path_attachment_kind() {
+        assert_eq!(path_attachment_2d_kind(), "PathAttachment2D");
+        assert_eq!(path_attachment_2d_kind(), PATH_ATTACHMENT_2D_KIND);
+    }
+}
+
 mod source_deform_path_parity {
     use super::*;
 
