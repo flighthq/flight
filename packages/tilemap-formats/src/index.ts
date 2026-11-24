@@ -41,6 +41,7 @@ export {
   getTiledTilesetMargin,
   getTiledTilesetRefForGid,
   getTiledTilesetSpacing,
+  getTiledTilesetTileOffsetX,
   getTilemapFormat,
   getTilemapFormatKinds,
   getTilesetFormat,

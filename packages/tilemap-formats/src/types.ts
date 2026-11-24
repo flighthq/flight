@@ -241,6 +241,11 @@ export function getTiledTilesetSpacing(tileset: Readonly<TiledTileset>): number 
   return tileset.spacing;
 }
 
+/** Return the signed horizontal tile offset in pixels recorded in a parsed Tiled tileset. */
+export function getTiledTilesetTileOffsetX(tileset: Readonly<TiledTileset>): number {
+  return tileset.tileOffsetX;
+}
+
 export type TiledLayerDataFailure = 'compressed-without-inflate' | 'inflate-failed';
 
 export interface TiledLayerDataExplanation {

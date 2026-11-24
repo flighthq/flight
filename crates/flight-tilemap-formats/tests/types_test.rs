@@ -439,3 +439,21 @@ mod get_tiled_tileset_spacing {
         assert_eq!(zero_spacing, 0);
     }
 }
+
+mod get_tiled_tileset_tile_offset_x {
+    use super::*;
+
+    #[test]
+    fn copies_negative_and_zero_horizontal_offsets_from_parsed_tilesets() {
+        let negative =
+            parse_tiled_tileset_json(r#"{"tileoffset":{"x":-70019,"y":23}}"#, None, None).unwrap();
+        let zero =
+            parse_tiled_tileset_json(r#"{"tileoffset":{"x":0,"y":23}}"#, None, None).unwrap();
+        let negative_offset: i32 = get_tiled_tileset_tile_offset_x(&negative);
+        let zero_offset: i32 = get_tiled_tileset_tile_offset_x(&zero);
+        drop(negative);
+        drop(zero);
+        assert_eq!(negative_offset, -70_019);
+        assert_eq!(zero_offset, 0);
+    }
+}

@@ -521,6 +521,11 @@ pub fn get_tiled_tileset_spacing(tileset: &TiledTileset) -> i32 {
     return tileset.spacing;
 }
 
+/// Returns the signed horizontal tile offset in pixels recorded in a parsed Tiled tileset.
+pub fn get_tiled_tileset_tile_offset_x(tileset: &TiledTileset) -> i32 {
+    return tileset.tile_offset_x;
+}
+
 // ── Impl sugar (delegates to free functions) ─────────────────────────────
 
 #[cfg(feature = "object-api")]
