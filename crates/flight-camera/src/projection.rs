@@ -10,6 +10,13 @@ use flight_geometry::{Matrix4, create_matrix4, set_orthographic_matrix4, set_per
 
 use crate::types::*;
 
+/// Creates an owned projection that uses the identity matrix.
+// flight-lint: allow(conform-extra) D5: native callers need an owner for the projection union
+// flight-ffi: root-state-seam
+pub fn create_identity_projection() -> Projection {
+    return Projection::Raw(create_raw_projection());
+}
+
 /// Allocates an orthographic projection with zero view-volume half-extents (TS
 /// `createOrthographicProjection`). Assign the desired extents after construction.
 // flight-lint: allow(conform-params) D23 (B) zero-field create: assign projection fields after create

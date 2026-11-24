@@ -37,6 +37,7 @@ pub use contract::configure_directional_shadow_camera_3d_tight_fit;
 pub use contract::create_camera_2d;
 pub use contract::create_camera_3d;
 pub use contract::create_camera_guard_state;
+pub use contract::create_identity_projection;
 pub use contract::create_orthographic_projection;
 pub use contract::create_perspective_projection;
 pub use contract::create_raw_projection;

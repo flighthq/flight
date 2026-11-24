@@ -7,6 +7,22 @@ use flight_geometry::{
 
 use crate::common::*;
 
+mod create_identity_projection {
+    use super::*;
+
+    #[test]
+    fn creates_a_raw_projection_that_copies_the_identity_matrix() {
+        let projection = flight_camera::create_identity_projection();
+        assert!(is_raw_projection(&projection));
+        assert!(!is_orthographic_projection(&projection));
+        assert!(!is_perspective_projection(&projection));
+
+        let mut out = create_perspective_matrix4(1.0, 1.5, 0.1, 50.0);
+        set_projection_matrix4(&mut out, &projection, 1.5, 0.1, 50.0);
+        assert_eq!(out.m, create_matrix4().m);
+    }
+}
+
 mod create_orthographic_projection {
     use super::*;
 
