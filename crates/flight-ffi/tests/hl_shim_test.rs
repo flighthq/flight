@@ -645,6 +645,34 @@ fn empty_requirement_catalogs_enable_codegen_plans() {
 }
 
 #[test]
+fn requirement_catalog_entries_use_owned_support_handles() {
+    let (header, shim) = generated();
+    assert_line(
+        &header,
+        "void * flight_create_requirement_catalog_entry(const char * arg0, const char * arg1, const char * arg2, const char * arg3, const char * arg4);",
+    );
+    assert_line(
+        &header,
+        "void flight_free_requirement_catalog_entry(void * arg0);",
+    );
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_BYTES, flight_create_requirement_catalog_entry, _BYTES _BYTES _BYTES _BYTES _BYTES);",
+    );
+    let wrappers = generated_wrappers();
+    assert!(wrappers.contains("flight_sdk::RequirementCatalogEntry {"));
+    assert!(wrappers.contains("flight_sdk::requirement::contract::parse_requirement_facet"));
+    let graph =
+        fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();
+    assert!(graph.contains(
+        "function|flight_create_requirement_catalog_entry|support|reachable|-\nproduce|flight_create_requirement_catalog_entry|Box<flight_sdk::RequirementCatalogEntry>\n"
+    ));
+    assert!(graph.contains(
+        "function|flight_get_requirement_catalog_entry_family_order|surface|reachable|-\nconsume|flight_get_requirement_catalog_entry_family_order|Box<flight_sdk::RequirementCatalogEntry>\n"
+    ));
+}
+
+#[test]
 fn requirement_sets_use_registered_lists_and_canonical_facets() {
     let (header, shim) = generated();
     assert_line(

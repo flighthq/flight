@@ -2784,6 +2784,7 @@ fn main() {
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     all_output.push_str(generate_requirement_list_support());
     all_output.push_str(generate_empty_requirement_catalog_support());
+    all_output.push_str(generate_requirement_catalog_entry_support());
     all_output.push_str(&generate_import_diagnostic_list_support());
     all_output.push_str(generate_import_diagnostic_append_support());
     all_output.push_str(generate_capture_baseline_provenance_support());
@@ -6091,6 +6092,39 @@ fn generate_empty_requirement_catalog_support() -> &'static str {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_empty_requirement_catalog() -> *mut flight_sdk::RequirementCatalog {
     Box::into_raw(Box::new(flight_sdk::create_requirement_catalog(&[], &[], &[])))
+}
+"#
+}
+
+fn generate_requirement_catalog_entry_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned requirement catalog entry with the five required fields; every optional field starts absent. NULL, invalid UTF-8 or an unknown facet are programmer errors."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_requirement_catalog_entry|flight_sdk::RequirementCatalogEntry"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_requirement_catalog_entry(backend: *const std::ffi::c_char, facet: *const std::ffi::c_char, implementation_import: *const std::ffi::c_char, implementation_symbol: *const std::ffi::c_char, kind: *const std::ffi::c_char) -> *mut flight_sdk::RequirementCatalogEntry {
+    let backend = unsafe { ffi_c_str(backend) }.expect("backend must be valid UTF-8");
+    let facet = unsafe { ffi_c_str(facet) }
+        .and_then(flight_sdk::requirement::contract::parse_requirement_facet)
+        .expect("facet must be a canonical RequirementFacet string");
+    let implementation_import = unsafe { ffi_c_str(implementation_import) }.expect("implementation import must be valid UTF-8");
+    let implementation_symbol = unsafe { ffi_c_str(implementation_symbol) }.expect("implementation symbol must be valid UTF-8");
+    let kind = unsafe { ffi_c_str(kind) }.expect("kind must be valid UTF-8");
+    Box::into_raw(Box::new(flight_sdk::RequirementCatalogEntry {
+        backend: backend.to_owned(),
+        facet,
+        implementation_import: implementation_import.to_owned(),
+        implementation_symbol: implementation_symbol.to_owned(),
+        kind: kind.to_owned(),
+        family_order: None,
+        parser_field: None,
+        parser_export: None,
+        content_parser_input_kind: None,
+        registrar_import: None,
+        registrar_symbol: None,
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_requirement_catalog_entry(entry: *mut flight_sdk::RequirementCatalogEntry) {
+    if !entry.is_null() { unsafe { drop(Box::from_raw(entry)); } }
 }
 "#
 }
