@@ -526,16 +526,6 @@ pub fn get_tiled_tileset_spacing(tileset: &TiledTileset) -> i32 {
     return tileset.spacing;
 }
 
-/// Returns the signed horizontal tile offset in pixels recorded in a parsed Tiled tileset.
-pub fn get_tiled_tileset_tile_offset_x(tileset: &TiledTileset) -> i32 {
-    return tileset.tile_offset_x;
-}
-
-/// Returns the signed vertical tile offset in pixels recorded in a parsed Tiled tileset.
-pub fn get_tiled_tileset_tile_offset_y(tileset: &TiledTileset) -> i32 {
-    return tileset.tile_offset_y;
-}
-
 /// Returns the tile count recorded in a parsed Tiled tileset.
 pub fn get_tiled_tileset_tile_count(tileset: &TiledTileset) -> i32 {
     return tileset.tile_count;
@@ -544,6 +534,16 @@ pub fn get_tiled_tileset_tile_count(tileset: &TiledTileset) -> i32 {
 /// Returns the tile height in pixels recorded in a parsed Tiled tileset.
 pub fn get_tiled_tileset_tile_height(tileset: &TiledTileset) -> i32 {
     return tileset.tile_height;
+}
+
+/// Returns the signed horizontal tile offset in pixels recorded in a parsed Tiled tileset.
+pub fn get_tiled_tileset_tile_offset_x(tileset: &TiledTileset) -> i32 {
+    return tileset.tile_offset_x;
+}
+
+/// Returns the signed vertical tile offset in pixels recorded in a parsed Tiled tileset.
+pub fn get_tiled_tileset_tile_offset_y(tileset: &TiledTileset) -> i32 {
+    return tileset.tile_offset_y;
 }
 
 /// Returns the tile width in pixels recorded in a parsed Tiled tileset.

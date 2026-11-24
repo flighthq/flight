@@ -246,16 +246,6 @@ export function getTiledTilesetSpacing(tileset: Readonly<TiledTileset>): number 
   return tileset.spacing;
 }
 
-/** Return the signed horizontal tile offset in pixels recorded in a parsed Tiled tileset. */
-export function getTiledTilesetTileOffsetX(tileset: Readonly<TiledTileset>): number {
-  return tileset.tileOffsetX;
-}
-
-/** Return the signed vertical tile offset in pixels recorded in a parsed Tiled tileset. */
-export function getTiledTilesetTileOffsetY(tileset: Readonly<TiledTileset>): number {
-  return tileset.tileOffsetY;
-}
-
 /** Return the tile count recorded in a parsed Tiled tileset. */
 export function getTiledTilesetTileCount(tileset: Readonly<TiledTileset>): number {
   return tileset.tileCount;
@@ -264,6 +254,16 @@ export function getTiledTilesetTileCount(tileset: Readonly<TiledTileset>): numbe
 /** Return the tile height in pixels recorded in a parsed Tiled tileset. */
 export function getTiledTilesetTileHeight(tileset: Readonly<TiledTileset>): number {
   return tileset.tileHeight;
+}
+
+/** Return the signed horizontal tile offset in pixels recorded in a parsed Tiled tileset. */
+export function getTiledTilesetTileOffsetX(tileset: Readonly<TiledTileset>): number {
+  return tileset.tileOffsetX;
+}
+
+/** Return the signed vertical tile offset in pixels recorded in a parsed Tiled tileset. */
+export function getTiledTilesetTileOffsetY(tileset: Readonly<TiledTileset>): number {
+  return tileset.tileOffsetY;
 }
 
 /** Return the tile width in pixels recorded in a parsed Tiled tileset. */

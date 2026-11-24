@@ -21,10 +21,10 @@ export {
   getTiledTilesetMargin,
   getTiledTilesetObjectAlignment,
   getTiledTilesetSpacing,
-  getTiledTilesetTileOffsetX,
-  getTiledTilesetTileOffsetY,
   getTiledTilesetTileCount,
   getTiledTilesetTileHeight,
+  getTiledTilesetTileOffsetX,
+  getTiledTilesetTileOffsetY,
   getTiledTilesetTileWidth,
 } from './types.ts';
 export { disableTilemapFormatsGuards, enableTilemapFormatsGuards } from './enableTilemapFormatsGuards.ts';
