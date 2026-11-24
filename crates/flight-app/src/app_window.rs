@@ -745,6 +745,12 @@ pub fn create_app_window() -> Ref<AppWindow> {
     return Arc::new(RwLock::new(out));
 }
 
+/// Creates a zeroed output record for a window bounds query.
+// flight-lint: allow(conform-extra) D5: native callers need an owner for the window bounds output
+pub fn create_window_bounds() -> WindowBounds {
+    return WindowBounds::default();
+}
+
 /// The construction initializer of `create_app_window`.
 pub fn initialize_app_window(out: &mut AppWindow) {
     out.always_on_top = false;

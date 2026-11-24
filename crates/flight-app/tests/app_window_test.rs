@@ -612,6 +612,16 @@ mod create_app_window {
     }
 }
 
+mod create_window_bounds {
+    use super::*;
+
+    #[test]
+    fn creates_a_zeroed_output() {
+        let out = create_window_bounds();
+        assert_eq!((out.x, out.y, out.width, out.height), (0.0, 0.0, 0.0, 0.0));
+    }
+}
+
 mod detach_window_close {
     use super::*;
 
@@ -895,12 +905,7 @@ mod get_window_bounds {
     #[test]
     fn fills_the_out_bounds_from_the_backend() {
         let backend = window_backend();
-        let mut out = WindowBounds {
-            x: 0.0,
-            y: 0.0,
-            width: 0.0,
-            height: 0.0,
-        };
+        let mut out = create_window_bounds();
         get_window_bounds(&mut out, &backend.geometry(), &create_app_window());
         assert_eq!(out.width, 3.0);
         assert_eq!(backend.calls(), vec!["getBounds"]);
