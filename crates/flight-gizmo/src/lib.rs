@@ -31,6 +31,7 @@ pub use contract::set_gizmo_snap_scale;
 pub use contract::set_gizmo_snap_translate;
 pub use contract::set_gizmo_space;
 pub use contract::update_gizmo;
+pub use contract::{get_gizmo_mode_string, parse_gizmo_mode};
 
 pub use contract::GizmoAlignment;
 pub use contract::GizmoCreateOptions;

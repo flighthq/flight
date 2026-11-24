@@ -120,6 +120,31 @@ mod get_gizmo_mode {
     }
 }
 
+mod gizmo_mode_strings {
+    use flight_gizmo::{GizmoMode, get_gizmo_mode_string, parse_gizmo_mode};
+
+    #[test]
+    fn round_trips_exact_typescript_literals() {
+        for (mode, expected) in [
+            (GizmoMode::None, "none"),
+            (GizmoMode::Rotate, "rotate"),
+            (GizmoMode::Scale, "scale"),
+            (GizmoMode::Translate, "translate"),
+        ] {
+            let encoded = get_gizmo_mode_string(mode);
+            assert_eq!(encoded, expected);
+            assert_eq!(parse_gizmo_mode(encoded), Some(mode));
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_literals() {
+        for invalid in ["", "None", "ROTATE", "translate ", "move"] {
+            assert_eq!(parse_gizmo_mode(invalid), None);
+        }
+    }
+}
+
 mod get_gizmo_signals {
     use super::*;
 

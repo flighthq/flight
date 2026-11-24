@@ -64,6 +64,27 @@ pub enum GizmoMode {
     Translate,
 }
 
+// flight-lint: allow(conform-extra) D9e: exact Rust string table for the TS GizmoMode union
+pub fn get_gizmo_mode_string(value: GizmoMode) -> &'static str {
+    return match value {
+        GizmoMode::None => "none",
+        GizmoMode::Rotate => "rotate",
+        GizmoMode::Scale => "scale",
+        GizmoMode::Translate => "translate",
+    };
+}
+
+// flight-lint: allow(conform-extra) D9e: exact Rust parser for the TS GizmoMode union
+pub fn parse_gizmo_mode(value: &str) -> Option<GizmoMode> {
+    return match value {
+        "none" => Some(GizmoMode::None),
+        "rotate" => Some(GizmoMode::Rotate),
+        "scale" => Some(GizmoMode::Scale),
+        "translate" => Some(GizmoMode::Translate),
+        _ => None,
+    };
+}
+
 /// Pivot source used by rotate and scale modes (TS `GizmoPivot`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
