@@ -343,6 +343,23 @@ pub fn physics2d_abi_query_value_stride() -> usize {
     return PHYSICS2D_ABI_QUERY_VALUE_STRIDE;
 }
 
+/// Returns the set-collider command payload byte offsets: flags, category bits, mask bits, group
+/// index, density, friction, restitution and shape.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
+pub fn physics2d_abi_set_collider_payload_offset()
+-> (usize, usize, usize, usize, usize, usize, usize, usize) {
+    return (
+        PHYSICS2D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_FLAGS,
+        PHYSICS2D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_CATEGORY_BITS,
+        PHYSICS2D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_MASK_BITS,
+        PHYSICS2D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_GROUP_INDEX,
+        PHYSICS2D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_DENSITY,
+        PHYSICS2D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_FRICTION,
+        PHYSICS2D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_RESTITUTION,
+        PHYSICS2D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_SHAPE,
+    );
+}
+
 /// Returns the set-joint command payload byte offsets: kind, body a, body b, flags, common values
 /// and kind values.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
