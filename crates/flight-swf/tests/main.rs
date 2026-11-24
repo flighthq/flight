@@ -48,6 +48,8 @@ mod flight_swf_swf_header_reader_test;
 mod flight_swf_swf_header_test;
 #[path = "swf_image_decoder_test.rs"]
 mod flight_swf_swf_image_decoder_test;
+#[path = "swf_image_mime_type_test.rs"]
+mod flight_swf_swf_image_mime_type_test;
 #[path = "swf_image_resources_test.rs"]
 mod flight_swf_swf_image_resources_test;
 #[path = "swf_image_texture_test.rs"]
