@@ -264,6 +264,7 @@ pub use contract::is_frustum_intersecting_sphere;
 pub use contract::is_obb_intersecting_aabb;
 pub use contract::is_obb_intersecting_obb;
 pub use contract::is_obb_intersecting_sphere;
+pub use contract::matrix_identity;
 pub use contract::matrix_transform_bounds;
 pub use contract::matrix_transform_bounds_vector2;
 pub use contract::matrix_transform_point;

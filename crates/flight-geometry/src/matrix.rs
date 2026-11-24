@@ -281,6 +281,12 @@ pub fn inverse_matrix_transform_vector_xy(out: &mut Vector2, source: &Matrix, x:
     }
 }
 
+/// Returns an owned copy of the canonical 2D identity matrix.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn matrix_identity() -> Matrix {
+    return clone_matrix(&MATRIX_IDENTITY);
+}
+
 /// Transforms an axis-aligned bounding box defined by two opposite corners
 /// (ax, ay) and (bx, by) into a world-space axis-aligned bounding box.
 ///

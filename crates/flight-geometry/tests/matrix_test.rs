@@ -562,6 +562,24 @@ mod inverse_matrix_transform_vector_xy {
     }
 }
 
+mod matrix_identity {
+    use flight_geometry::{MATRIX_IDENTITY, matrix_identity};
+
+    #[test]
+    fn returns_independent_identity_matrices() {
+        let mut first = matrix_identity();
+        let second = matrix_identity();
+        assert_eq!(
+            [first.a, first.b, first.c, first.d, first.tx, first.ty],
+            [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        );
+        first.a = 9.0;
+        first.tx = 12.0;
+        assert_eq!((second.a, second.tx), (1.0, 0.0));
+        assert_eq!((MATRIX_IDENTITY.a, MATRIX_IDENTITY.tx), (1.0, 0.0));
+    }
+}
+
 mod matrix_transform_bounds {
     use super::*;
 
