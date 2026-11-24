@@ -12,6 +12,8 @@ mod types;
 
 pub mod contract;
 
+pub use contract::image_resource_failure_kind;
+
 pub use contract::COMPRESSED_IMAGE_TEXTURE_SOURCE_KIND;
 pub use contract::CompressedImageData;
 pub use contract::CompressedImageResource;

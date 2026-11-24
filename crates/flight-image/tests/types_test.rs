@@ -74,6 +74,26 @@ mod get_image_resource_failure_kind_string {
     }
 }
 
+mod image_resource_failure_kind {
+    use super::*;
+
+    #[test]
+    fn looks_up_only_exact_failure_kind_keys() {
+        for (key, kind) in [
+            ("Error", ImageResourceFailureKind::Error),
+            ("Unavailable", ImageResourceFailureKind::Unavailable),
+        ] {
+            assert_eq!(
+                flight_image::image_resource_failure_kind(key),
+                Some(kind as u32)
+            );
+        }
+        for key in ["error", "unavailable", "Error ", "", "Unknown"] {
+            assert_eq!(flight_image::image_resource_failure_kind(key), None);
+        }
+    }
+}
+
 mod get_image_resource_reference_kind_string {
     use super::*;
 
