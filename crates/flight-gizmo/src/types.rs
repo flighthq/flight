@@ -79,6 +79,33 @@ pub enum GizmoHandleKind {
     TranslateY,
 }
 
+// flight-lint: allow(conform-extra) D9e: exact Rust string table for the TS GizmoHandleKind union
+pub fn get_gizmo_handle_kind_string(value: GizmoHandleKind) -> &'static str {
+    return match value {
+        GizmoHandleKind::Rotate => "rotate",
+        GizmoHandleKind::ScaleX => "scale-x",
+        GizmoHandleKind::ScaleXy => "scale-xy",
+        GizmoHandleKind::ScaleY => "scale-y",
+        GizmoHandleKind::TranslateX => "translate-x",
+        GizmoHandleKind::TranslateXy => "translate-xy",
+        GizmoHandleKind::TranslateY => "translate-y",
+    };
+}
+
+// flight-lint: allow(conform-extra) D9e: exact Rust parser for the TS GizmoHandleKind union
+pub fn parse_gizmo_handle_kind(value: &str) -> Option<GizmoHandleKind> {
+    return match value {
+        "rotate" => Some(GizmoHandleKind::Rotate),
+        "scale-x" => Some(GizmoHandleKind::ScaleX),
+        "scale-xy" => Some(GizmoHandleKind::ScaleXy),
+        "scale-y" => Some(GizmoHandleKind::ScaleY),
+        "translate-x" => Some(GizmoHandleKind::TranslateX),
+        "translate-xy" => Some(GizmoHandleKind::TranslateXy),
+        "translate-y" => Some(GizmoHandleKind::TranslateY),
+        _ => None,
+    };
+}
+
 /// Active gizmo tool, including the outline-only disabled state (TS `GizmoMode`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]

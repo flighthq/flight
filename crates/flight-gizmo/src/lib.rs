@@ -27,6 +27,8 @@ pub use contract::parse_gizmo_space;
 pub use contract::set_gizmo_custom_pivot;
 pub use contract::set_gizmo_mode;
 pub use contract::set_gizmo_pivot;
+pub use contract::{get_gizmo_handle_kind_string, parse_gizmo_handle_kind};
+
 pub use contract::set_gizmo_selection_outline_color;
 pub use contract::set_gizmo_selection_outline_enabled;
 pub use contract::set_gizmo_snap_rotation;

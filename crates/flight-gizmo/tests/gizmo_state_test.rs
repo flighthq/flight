@@ -109,6 +109,42 @@ mod dispose_gizmo_state {
     }
 }
 
+mod gizmo_handle_kind_strings {
+    use flight_gizmo::{GizmoHandleKind, get_gizmo_handle_kind_string, parse_gizmo_handle_kind};
+
+    #[test]
+    fn round_trips_exact_typescript_literals() {
+        for (kind, expected) in [
+            (GizmoHandleKind::Rotate, "rotate"),
+            (GizmoHandleKind::ScaleX, "scale-x"),
+            (GizmoHandleKind::ScaleXy, "scale-xy"),
+            (GizmoHandleKind::ScaleY, "scale-y"),
+            (GizmoHandleKind::TranslateX, "translate-x"),
+            (GizmoHandleKind::TranslateXy, "translate-xy"),
+            (GizmoHandleKind::TranslateY, "translate-y"),
+        ] {
+            let encoded = get_gizmo_handle_kind_string(kind);
+            assert_eq!(encoded, expected);
+            assert_eq!(parse_gizmo_handle_kind(encoded), Some(kind));
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_literals() {
+        for invalid in [
+            "",
+            "Rotate",
+            "scaleX",
+            "scale-XY",
+            "translate_xy",
+            "translate-y ",
+            "translate",
+        ] {
+            assert_eq!(parse_gizmo_handle_kind(invalid), None);
+        }
+    }
+}
+
 mod get_gizmo_mode {
     use super::*;
 
