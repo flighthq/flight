@@ -115,6 +115,26 @@ mod get_texture_container_kind_string {
     }
 }
 
+mod get_texture_container_layers {
+    use super::*;
+
+    #[test]
+    fn preserves_the_full_native_layer_count() {
+        let container = TextureContainer {
+            depth: 1,
+            faces: 1,
+            format: TextureContainerFormat::Rgba8Unorm,
+            height: 4,
+            layers: usize::MAX,
+            levels: Vec::new(),
+            mip_levels: 1,
+            supercompression: TextureContainerSupercompression::None,
+            width: 4,
+        };
+        assert_eq!(get_texture_container_layers(&container), usize::MAX);
+    }
+}
+
 mod get_texture_container_mip_levels {
     use super::*;
 

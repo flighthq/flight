@@ -215,6 +215,11 @@ pub fn get_texture_container_kind_string(value: TextureContainerKind) -> &'stati
     };
 }
 
+/// Returns the number of array layers in the texture container.
+pub fn get_texture_container_layers(container: &TextureContainer) -> usize {
+    return container.layers;
+}
+
 /// Returns the number of mip levels in the texture container.
 pub fn get_texture_container_mip_levels(container: &TextureContainer) -> usize {
     return container.mip_levels;

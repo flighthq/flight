@@ -156,6 +156,11 @@ export function getTextureContainerMipLevels(container: Readonly<TextureContaine
   return container.mipLevels;
 }
 
+/** Return the number of array layers in the texture container. */
+export function getTextureContainerLayers(container: Readonly<TextureContainer>): number {
+  return container.layers;
+}
+
 export interface TextureContainerParseExplanation {
   readonly container: TextureContainerKind | null;
   readonly reason: TextureContainerParseFailureReason;
