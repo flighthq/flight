@@ -215,6 +215,11 @@ pub fn get_texture_container_kind_string(value: TextureContainerKind) -> &'stati
     };
 }
 
+/// Returns the number of mip levels in the texture container.
+pub fn get_texture_container_mip_levels(container: &TextureContainer) -> usize {
+    return container.mip_levels;
+}
+
 // flight-lint: allow(conform-extra) D9 enum-string conversion for the TS TextureContainerParseFailureReason string union; @flighthq/types exports the union only
 pub fn get_texture_container_parse_failure_reason_string(
     value: TextureContainerParseFailureReason,

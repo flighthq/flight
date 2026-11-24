@@ -27,6 +27,7 @@ pub use contract::get_texture_container_format;
 pub use contract::get_texture_container_height;
 pub use contract::get_texture_container_kind_from_parse_explanation;
 pub use contract::get_texture_container_level_byte_length;
+pub use contract::get_texture_container_mip_levels;
 pub use contract::get_texture_container_parse_explanation_reason;
 pub use contract::get_texture_container_supercompression;
 pub use contract::get_texture_container_width;

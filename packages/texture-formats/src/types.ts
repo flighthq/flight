@@ -151,6 +151,11 @@ export function getTextureContainerWidth(container: Readonly<TextureContainer>):
   return container.width;
 }
 
+/** Return the number of mip levels in the texture container. */
+export function getTextureContainerMipLevels(container: Readonly<TextureContainer>): number {
+  return container.mipLevels;
+}
+
 export interface TextureContainerParseExplanation {
   readonly container: TextureContainerKind | null;
   readonly reason: TextureContainerParseFailureReason;
