@@ -48,3 +48,16 @@ mod texture_source {
         assert_eq!(shared.read().unwrap().data[0], 29);
     }
 }
+
+mod voxel_grid_texture_source_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_ts_kind() {
+        assert_eq!(voxel_grid_texture_source_kind(), "voxelGrid");
+        assert_eq!(
+            voxel_grid_texture_source_kind(),
+            VOXEL_GRID_TEXTURE_SOURCE_KIND
+        );
+    }
+}
