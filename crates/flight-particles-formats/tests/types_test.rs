@@ -21,6 +21,27 @@ mod get_particle_config_parse_result_format {
     }
 }
 
+mod get_particle_serialize_result_text {
+    use flight_particles_formats::{
+        get_particle_serialize_result_text, parse_pixi_particle, serialize_spine_particle_document,
+    };
+
+    #[test]
+    fn returns_text_for_present_results_including_empty_text() {
+        let config = parse_pixi_particle("{}");
+        let mut result = serialize_spine_particle_document(&config, None);
+        assert!(!result.text.is_empty());
+        assert_eq!(
+            get_particle_serialize_result_text(Some(&result)),
+            Some(result.text.as_str())
+        );
+
+        result.text.clear();
+        assert_eq!(get_particle_serialize_result_text(Some(&result)), Some(""));
+        assert_eq!(get_particle_serialize_result_text(None), None);
+    }
+}
+
 mod libgdx_particle_format_kind {
     use super::*;
 

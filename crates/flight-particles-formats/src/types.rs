@@ -95,6 +95,13 @@ pub fn get_particle_config_parse_result_format(result: &ParticleConfigParseResul
     return result.format.as_deref();
 }
 
+/// Returns the serialized text when a result is present.
+pub fn get_particle_serialize_result_text(
+    result: Option<&ParticleSerializeResult>,
+) -> Option<&str> {
+    return result.map(|result| result.text.as_str());
+}
+
 /// Returns the built-in LibGDX particle format kind.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn libgdx_particle_format_kind() -> &'static str {

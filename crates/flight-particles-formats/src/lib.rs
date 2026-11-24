@@ -33,6 +33,7 @@ pub use contract::get_libgdx_particle_format;
 pub use contract::get_particle_config_parse_result_format;
 pub use contract::get_particle_designer_particle_format;
 pub use contract::get_particle_format_codec;
+pub use contract::get_particle_serialize_result_text;
 pub use contract::get_pixi_particle_format;
 pub use contract::get_registered_particle_format_at;
 pub use contract::get_registered_particle_format_count;

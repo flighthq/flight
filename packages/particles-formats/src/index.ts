@@ -14,6 +14,7 @@ export {
   detectRegisteredParticleFormat,
   getParticleConfigParseResultFormat,
   getParticleFormatCodec,
+  getParticleSerializeResultText,
   getRegisteredParticleFormatAt,
   getRegisteredParticleFormatCount,
   getRegisteredParticleFormats,

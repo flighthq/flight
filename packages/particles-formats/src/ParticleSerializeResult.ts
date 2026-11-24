@@ -12,3 +12,10 @@ export interface ParticleSerializeResult {
    *  dropped or approximated during serialization. */
   readonly warnings: string[];
 }
+
+/** Return the serialized text when a result is present. */
+export function getParticleSerializeResultText(
+  result: Readonly<ParticleSerializeResult> | null,
+): string | null {
+  return result?.text ?? null;
+}
