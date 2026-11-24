@@ -10,6 +10,39 @@ fn to_adjustment_ref<T: Adjustment + 'static>(adjustment: T) -> Ref<dyn Adjustme
     return Arc::new(RwLock::new(adjustment));
 }
 
+mod color_adjustment_affine {
+    use flight_adjustments::{COLOR_ADJUSTMENT_AFFINE, color_adjustment_affine};
+
+    #[test]
+    fn returns_the_affine_status_code() {
+        assert_eq!(color_adjustment_affine(), COLOR_ADJUSTMENT_AFFINE);
+        assert_eq!(color_adjustment_affine(), 1);
+    }
+}
+
+mod color_adjustment_channel_mixing {
+    use flight_adjustments::{COLOR_ADJUSTMENT_CHANNEL_MIXING, color_adjustment_channel_mixing};
+
+    #[test]
+    fn returns_the_channel_mixing_status_code() {
+        assert_eq!(
+            color_adjustment_channel_mixing(),
+            COLOR_ADJUSTMENT_CHANNEL_MIXING
+        );
+        assert_eq!(color_adjustment_channel_mixing(), 2);
+    }
+}
+
+mod color_adjustment_none {
+    use flight_adjustments::{COLOR_ADJUSTMENT_NONE, color_adjustment_none};
+
+    #[test]
+    fn returns_the_empty_stack_status_code() {
+        assert_eq!(color_adjustment_none(), COLOR_ADJUSTMENT_NONE);
+        assert_eq!(color_adjustment_none(), 0);
+    }
+}
+
 mod is_affine_color_matrix {
     use super::*;
 

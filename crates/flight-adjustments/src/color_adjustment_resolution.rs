@@ -16,6 +16,24 @@ pub const COLOR_ADJUSTMENT_AFFINE: u32 = 1;
 /// Resolution status: a full matrix or unsupported non-matrix op is present.
 pub const COLOR_ADJUSTMENT_CHANNEL_MIXING: u32 = 2;
 
+/// Returns the resolution status for a stack representable as a single scale and bias.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn color_adjustment_affine() -> u32 {
+    return COLOR_ADJUSTMENT_AFFINE;
+}
+
+/// Returns the resolution status for a stack that requires more than per-channel scale and bias.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn color_adjustment_channel_mixing() -> u32 {
+    return COLOR_ADJUSTMENT_CHANNEL_MIXING;
+}
+
+/// Returns the resolution status for an empty adjustment stack.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn color_adjustment_none() -> u32 {
+    return COLOR_ADJUSTMENT_NONE;
+}
+
 /// True when `matrix` has no off-diagonal RGB/A coefficients, i.e. it is a per-channel scale + bias
 /// that an 8-float ColorScaleBias can represent exactly.
 pub fn is_affine_color_matrix(matrix: &[f32; 20]) -> bool {
