@@ -3,7 +3,10 @@
 use std::sync::{Arc, RwLock};
 
 use flight_entity::Ref;
-use flight_motionpath::contract::*;
+use flight_motionpath::{
+    MotionPathDirection, MotionPathLoopMode, create_motion_path, get_motion_path_loop_mode_string,
+    parse_motion_path_loop_mode,
+};
 use flight_path::{Path, PathWinding, append_path_line_to, append_path_move_to, create_path};
 
 mod direction_values {
