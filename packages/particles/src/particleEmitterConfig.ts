@@ -61,6 +61,11 @@ export function createParticleEmitterConfig(
   };
 }
 
+/** Return the configured alpha at the start of a particle's lifetime. */
+export function getParticleEmitterConfigAlphaStart(config: Readonly<ParticleEmitterConfig>): number {
+  return config.alphaStart;
+}
+
 /** Return the configured emitter duration. */
 export function getParticleEmitterConfigDuration(config: Readonly<ParticleEmitterConfig>): number {
   return config.duration;

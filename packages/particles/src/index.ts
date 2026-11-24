@@ -13,6 +13,7 @@ export {
   createParticleEmitterState,
   createParticleObjectsState,
   enableParticleEmitterSignals,
+  getParticleEmitterConfigAlphaStart,
   getParticleEmitterConfigDuration,
   getParticleEmitterConfigEmitterShape,
   getParticleEmitterConfigFrameCount,

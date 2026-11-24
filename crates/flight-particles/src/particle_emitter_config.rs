@@ -137,6 +137,11 @@ pub fn create_particle_emitter_config_options() -> ParticleEmitterConfigOptions 
     };
 }
 
+/// Returns the configured alpha at the start of a particle's lifetime.
+pub fn get_particle_emitter_config_alpha_start(config: &ParticleEmitterConfig) -> f32 {
+    return config.alpha_start;
+}
+
 /// Returns the configured emitter duration.
 pub fn get_particle_emitter_config_duration(config: &ParticleEmitterConfig) -> f32 {
     return config.duration;
