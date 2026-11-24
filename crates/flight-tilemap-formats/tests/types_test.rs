@@ -237,6 +237,21 @@ mod get_tiled_map_tile_width {
     }
 }
 
+mod get_tiled_map_version {
+    use super::*;
+
+    #[test]
+    fn returns_the_version_recorded_by_the_parser() {
+        let map = parse_tiled_tmj(
+            r#"{"version":"1.10.2-\u03b2","tiledversion":"1.11.0"}"#,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(get_tiled_map_version(&map), "1.10.2-β");
+    }
+}
+
 mod get_tiled_map_width {
     use super::*;
 

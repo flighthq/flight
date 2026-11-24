@@ -201,6 +201,11 @@ export function getTiledMapTileWidth(map: Readonly<TiledMap>): number {
   return map.tileWidth;
 }
 
+/** Return the format version recorded in a parsed Tiled map. */
+export function getTiledMapVersion(map: Readonly<TiledMap>): string {
+  return map.version;
+}
+
 /** Return the width in tiles recorded in a parsed Tiled map. */
 export function getTiledMapWidth(map: Readonly<TiledMap>): number {
   return map.width;

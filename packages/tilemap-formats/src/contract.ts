@@ -12,6 +12,7 @@ export {
   getTiledMapRenderOrder,
   getTiledMapTileHeight,
   getTiledMapTileWidth,
+  getTiledMapVersion,
   getTiledMapWidth,
 } from './types.ts';
 export { disableTilemapFormatsGuards, enableTilemapFormatsGuards } from './enableTilemapFormatsGuards.ts';

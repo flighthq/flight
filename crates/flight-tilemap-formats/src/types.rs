@@ -416,6 +416,11 @@ pub fn get_tiled_map_tile_width(map: &TiledMap) -> i32 {
     return map.tile_width;
 }
 
+/// Returns the format version recorded in a parsed Tiled map.
+pub fn get_tiled_map_version(map: &TiledMap) -> &str {
+    return map.version.as_str();
+}
+
 /// Returns the width in tiles recorded in a parsed Tiled map.
 pub fn get_tiled_map_width(map: &TiledMap) -> i32 {
     return map.width;
