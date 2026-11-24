@@ -272,6 +272,18 @@ pub fn subtract_vector2(out: &mut Vector2, source: &Vector2, other: &Vector2) {
     out.y = sy - oy;
 }
 
+/// Returns an owned copy of the canonical 2D X axis.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn vector2_x_axis() -> Vector2 {
+    return clone_vector2(&VECTOR2_X_AXIS);
+}
+
+/// Returns an owned copy of the canonical 2D Y axis.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn vector2_y_axis() -> Vector2 {
+    return clone_vector2(&VECTOR2_Y_AXIS);
+}
+
 // flight-lint: allow(f32) explicit GPU submission boundary
 /// GPU boundary: narrows authoring-space f64 coordinates into GPU-ready f32 storage.
 pub fn write_vector2_to_float32_array(out: &mut [f32], offset: usize, source: &Vector2) {

@@ -421,6 +421,8 @@ pub use contract::translate_matrix4;
 pub use contract::transpose_matrix3;
 pub use contract::transpose_matrix4;
 pub use contract::union_aabb;
+pub use contract::vector2_x_axis;
+pub use contract::vector2_y_axis;
 pub use contract::write_matrix_to_float32_array;
 pub use contract::write_matrix3_to_float32_array;
 pub use contract::write_matrix4_to_float32_array;

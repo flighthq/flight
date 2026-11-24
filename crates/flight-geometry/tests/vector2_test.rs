@@ -204,18 +204,6 @@ mod create_vector2 {
         assert_eq!(p.x, 2.0);
         assert_eq!(p.y, 4.0);
     }
-
-    #[test]
-    fn x_axis_constant() {
-        assert_eq!(VECTOR2_X_AXIS.x, 1.0);
-        assert_eq!(VECTOR2_X_AXIS.y, 0.0);
-    }
-
-    #[test]
-    fn y_axis_constant() {
-        assert_eq!(VECTOR2_Y_AXIS.x, 0.0);
-        assert_eq!(VECTOR2_Y_AXIS.y, 1.0);
-    }
 }
 
 mod create_vector2_from_polar {
@@ -1277,6 +1265,34 @@ mod subtract_vector2 {
         subtract_vector2(&mut result, &a, &b);
         assert_approx(result.x, 0.0);
         assert_approx(result.y, 0.0);
+    }
+}
+
+mod vector2_x_axis {
+    use flight_geometry::{VECTOR2_X_AXIS, set_vector2, vector2_x_axis};
+
+    #[test]
+    fn returns_an_independent_copy_of_the_x_axis() {
+        let mut first = vector2_x_axis();
+        let second = vector2_x_axis();
+        assert_eq!((first.x, first.y), (1.0, 0.0));
+        set_vector2(&mut first, 5.0, 7.0);
+        assert_eq!((second.x, second.y), (1.0, 0.0));
+        assert_eq!((VECTOR2_X_AXIS.x, VECTOR2_X_AXIS.y), (1.0, 0.0));
+    }
+}
+
+mod vector2_y_axis {
+    use flight_geometry::{VECTOR2_Y_AXIS, set_vector2, vector2_y_axis};
+
+    #[test]
+    fn returns_an_independent_copy_of_the_y_axis() {
+        let mut first = vector2_y_axis();
+        let second = vector2_y_axis();
+        assert_eq!((first.x, first.y), (0.0, 1.0));
+        set_vector2(&mut first, 5.0, 7.0);
+        assert_eq!((second.x, second.y), (0.0, 1.0));
+        assert_eq!((VECTOR2_Y_AXIS.x, VECTOR2_Y_AXIS.y), (0.0, 1.0));
     }
 }
 
