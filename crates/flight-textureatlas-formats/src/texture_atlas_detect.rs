@@ -15,6 +15,7 @@ use crate::types::*;
 
 /// Creates caller-owned registry state seeded with the four built-in mutually exclusive formats.
 // flight-lint: allow(conform-extra) D5: explicit registry state replaces the source hidden singleton
+// flight-ffi: root-state-seam
 pub fn create_texture_atlas_format_registry() -> TextureAtlasFormatRegistry {
     let aseprite = TextureAtlasFormatDescriptor {
         entry: Arc::new(TextureAtlasFormatEntry {
