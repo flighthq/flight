@@ -121,6 +121,11 @@ export function getParticleEmitterConfigScaleMin(config: Readonly<ParticleEmitte
   return config.scaleMin;
 }
 
+/** Return the configured particle scale multiplier at the end of its lifetime. */
+export function getParticleEmitterConfigScaleEnd(config: Readonly<ParticleEmitterConfig>): number {
+  return config.scaleEnd;
+}
+
 /** Return the configured particle spawn rate. */
 export function getParticleEmitterConfigSpawnRate(config: Readonly<ParticleEmitterConfig>): number {
   return config.spawnRate;

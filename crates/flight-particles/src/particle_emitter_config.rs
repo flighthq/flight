@@ -197,6 +197,11 @@ pub fn get_particle_emitter_config_scale_min(config: &ParticleEmitterConfig) -> 
     return config.scale_min;
 }
 
+/// Returns the configured particle scale multiplier at the end of its lifetime.
+pub fn get_particle_emitter_config_scale_end(config: &ParticleEmitterConfig) -> f32 {
+    return config.scale_end;
+}
+
 /// Returns the configured particle spawn rate.
 pub fn get_particle_emitter_config_spawn_rate(config: &ParticleEmitterConfig) -> f32 {
     return config.spawn_rate;

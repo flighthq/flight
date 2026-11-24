@@ -284,6 +284,23 @@ mod get_particle_emitter_config_scale_min {
     }
 }
 
+mod get_particle_emitter_config_scale_end {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_end_scale_multiplier() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            scale_end: Some(0.25),
+            scale_max: Some(2.5),
+            scale_min: Some(0.625),
+            ..create_particle_emitter_config_options()
+        }));
+        let scale_end: f32 = get_particle_emitter_config_scale_end(&config);
+        drop(config);
+        assert_eq!(scale_end, 0.25);
+    }
+}
+
 mod get_particle_emitter_config_spawn_rate {
     use super::*;
 
