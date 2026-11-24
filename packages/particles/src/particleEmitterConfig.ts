@@ -116,6 +116,11 @@ export function getParticleEmitterConfigScaleMax(config: Readonly<ParticleEmitte
   return config.scaleMax;
 }
 
+/** Return the configured minimum particle scale. */
+export function getParticleEmitterConfigScaleMin(config: Readonly<ParticleEmitterConfig>): number {
+  return config.scaleMin;
+}
+
 /** Return the configured particle spawn rate. */
 export function getParticleEmitterConfigSpawnRate(config: Readonly<ParticleEmitterConfig>): number {
   return config.spawnRate;
