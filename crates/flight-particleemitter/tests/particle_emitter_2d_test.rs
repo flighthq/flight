@@ -364,6 +364,30 @@ mod is_particle_emitter_3d {
     }
 }
 
+mod particle_emitter_2d_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_canonical_particle_emitter_kind() {
+        let kind = particle_emitter_2d_kind();
+        let emitter = create_particle_emitter_2d();
+        assert_eq!(kind, "ParticleEmitter2D");
+        assert_eq!(emitter.read().unwrap().kind, kind);
+    }
+}
+
+mod particle_emitter_3d_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_canonical_particle_emitter_kind() {
+        let kind = particle_emitter_3d_kind();
+        let emitter = create_particle_emitter_3d();
+        assert_eq!(kind, "ParticleEmitter3D");
+        assert_eq!(emitter.read().unwrap().kind, kind);
+    }
+}
+
 mod remove_particle_emitter_2d_particle {
     use super::*;
 

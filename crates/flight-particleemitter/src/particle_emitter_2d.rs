@@ -151,6 +151,18 @@ pub fn is_particle_emitter_3d(node: &dyn Node) -> bool {
     return node.node_fields().kind == PARTICLE_EMITTER_3D_KIND;
 }
 
+/// Returns the 2D particle-emitter node kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn particle_emitter_2d_kind() -> &'static str {
+    return PARTICLE_EMITTER_2D_KIND;
+}
+
+/// Returns the 3D particle-emitter node kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn particle_emitter_3d_kind() -> &'static str {
+    return PARTICLE_EMITTER_3D_KIND;
+}
+
 pub fn remove_particle_emitter_2d_particle(target: &Ref<ParticleEmitter2D>, index: usize) {
     let mut guard = target.write().unwrap();
     remove_particle_emitter_2d_particle_impl(&mut guard.data, index);
