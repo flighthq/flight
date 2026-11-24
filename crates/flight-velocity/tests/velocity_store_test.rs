@@ -44,6 +44,22 @@ mod contribute_velocity {
     }
 }
 
+mod create_velocity2d {
+    use super::*;
+
+    #[test]
+    fn starts_at_zero_and_can_receive_a_velocity_query() {
+        let mut out = create_velocity2d();
+        assert_eq!(out, Velocity2D { x: 0.0, y: 0.0 });
+
+        let mut field = create_velocity_field();
+        contribute_velocity(&mut field, 1, 3.0, -2.0);
+        get_velocity(&field, 1, &mut out);
+
+        assert_eq!(out, Velocity2D { x: 3.0, y: -2.0 });
+    }
+}
+
 mod create_velocity_field {
     use super::*;
 

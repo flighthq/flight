@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use flight_entity::EntityRuntimeSlot;
+use flight_entity::NonEntityCreateResult;
 use flight_entity::allocate_entity;
 use flight_entity::get_entity_id;
 use flight_node::contract::NodeRef;
@@ -45,6 +46,12 @@ pub struct VelocityField {
 /// one without depending on this crate's internals; `contribute_transform_velocity` is the default.
 /// TS takes the root as `object`, the same node-identity mapping `ensure_node_velocity_sample` uses.
 pub type VelocityContributor = Arc<dyn Fn(&mut VelocityField, &NodeRef) + Send + Sync>;
+
+/// Creates a zeroed output record for a velocity query.
+// flight-lint: allow(conform-extra) D5: native callers need an owner for the velocity output
+pub fn create_velocity2d() -> NonEntityCreateResult<Velocity2D> {
+    return Velocity2D::default();
+}
 
 pub fn create_velocity_field() -> VelocityField {
     let mut out: VelocityField = allocate_entity();
