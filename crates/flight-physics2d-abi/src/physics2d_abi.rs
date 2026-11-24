@@ -143,17 +143,6 @@ pub fn physics2d_abi_body_flag() -> (u32, u32, u32, u32, u32) {
     );
 }
 
-/// Returns the command buffer header byte offsets: magic, version, byte length and command count.
-// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
-pub fn physics2d_abi_command_header_offset() -> (usize, usize, usize, usize) {
-    return (
-        PHYSICS2D_ABI_COMMAND_HEADER_OFFSET_MAGIC,
-        PHYSICS2D_ABI_COMMAND_HEADER_OFFSET_VERSION,
-        PHYSICS2D_ABI_COMMAND_HEADER_OFFSET_BYTE_LENGTH,
-        PHYSICS2D_ABI_COMMAND_HEADER_OFFSET_COMMAND_COUNT,
-    );
-}
-
 /// Returns the wire body type discriminants in dynamic, kinematic, static order.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
 pub fn physics2d_abi_body_type() -> (u32, u32, u32) {
@@ -186,6 +175,17 @@ pub fn physics2d_abi_capability() -> (u32, u32, u32, u32) {
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_abi_command_header_byte_length() -> usize {
     return PHYSICS2D_ABI_COMMAND_HEADER_BYTE_LENGTH;
+}
+
+/// Returns the command buffer header byte offsets: magic, version, byte length and command count.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
+pub fn physics2d_abi_command_header_offset() -> (usize, usize, usize, usize) {
+    return (
+        PHYSICS2D_ABI_COMMAND_HEADER_OFFSET_MAGIC,
+        PHYSICS2D_ABI_COMMAND_HEADER_OFFSET_VERSION,
+        PHYSICS2D_ABI_COMMAND_HEADER_OFFSET_BYTE_LENGTH,
+        PHYSICS2D_ABI_COMMAND_HEADER_OFFSET_COMMAND_COUNT,
+    );
 }
 
 /// Returns wire command discriminants in set gravity, set solver config, set body, destroy body,
@@ -440,6 +440,18 @@ pub fn physics2d_abi_shape_header_byte_length() -> usize {
     return PHYSICS2D_ABI_SHAPE_HEADER_BYTE_LENGTH;
 }
 
+/// Returns the shape header byte offsets: kind, scalar count, integer count, version and scalars.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
+pub fn physics2d_abi_shape_header_offset() -> (usize, usize, usize, usize, usize) {
+    return (
+        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_KIND,
+        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_SCALAR_COUNT,
+        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_INTEGER_COUNT,
+        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_VERSION,
+        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_SCALARS,
+    );
+}
+
 /// Returns wire shape discriminants in circle, AABB, OBB, capsule, polygon, segment, and point order.
 // flight-lint: allow(contract-vocabulary, conform-extra) projects all seven source constants as native scalar outputs
 pub fn physics2d_abi_shape_kind() -> (u32, u32, u32, u32, u32, u32, u32) {
@@ -451,18 +463,6 @@ pub fn physics2d_abi_shape_kind() -> (u32, u32, u32, u32, u32, u32, u32) {
         PHYSICS2D_ABI_SHAPE_KIND_POLYGON,
         PHYSICS2D_ABI_SHAPE_KIND_SEGMENT,
         PHYSICS2D_ABI_SHAPE_KIND_POINT,
-    );
-}
-
-/// Returns the shape header byte offsets: kind, scalar count, integer count, version and scalars.
-// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
-pub fn physics2d_abi_shape_header_offset() -> (usize, usize, usize, usize, usize) {
-    return (
-        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_KIND,
-        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_SCALAR_COUNT,
-        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_INTEGER_COUNT,
-        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_VERSION,
-        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_SCALARS,
     );
 }
 

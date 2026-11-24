@@ -151,27 +151,6 @@ mod physics3d_abi_command_record_header_byte_length {
     }
 }
 
-mod physics3d_abi_contact_id {
-    use super::*;
-
-    #[test]
-    fn maps_each_exact_key_to_its_slot_index() {
-        for (label, index) in [
-            ("BodyA", PHYSICS3D_ABI_CONTACT_ID_BODY_A),
-            ("BodyB", PHYSICS3D_ABI_CONTACT_ID_BODY_B),
-            ("ColliderA", PHYSICS3D_ABI_CONTACT_ID_COLLIDER_A),
-            ("ColliderB", PHYSICS3D_ABI_CONTACT_ID_COLLIDER_B),
-        ] {
-            assert_eq!(
-                physics3d_abi_contact_id(label).map(|value| value as usize),
-                Some(index)
-            );
-        }
-        assert_eq!(physics3d_abi_contact_id("bodyA"), None);
-        assert_eq!(physics3d_abi_contact_id(""), None);
-    }
-}
-
 mod physics3d_abi_command_record_offset {
     use super::*;
 
@@ -215,6 +194,27 @@ mod physics3d_abi_contact_flag {
         );
         assert_eq!(physics3d_abi_contact_flag("touching"), None);
         assert_eq!(physics3d_abi_contact_flag(""), None);
+    }
+}
+
+mod physics3d_abi_contact_id {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_slot_index() {
+        for (label, index) in [
+            ("BodyA", PHYSICS3D_ABI_CONTACT_ID_BODY_A),
+            ("BodyB", PHYSICS3D_ABI_CONTACT_ID_BODY_B),
+            ("ColliderA", PHYSICS3D_ABI_CONTACT_ID_COLLIDER_A),
+            ("ColliderB", PHYSICS3D_ABI_CONTACT_ID_COLLIDER_B),
+        ] {
+            assert_eq!(
+                physics3d_abi_contact_id(label).map(|value| value as usize),
+                Some(index)
+            );
+        }
+        assert_eq!(physics3d_abi_contact_id("bodyA"), None);
+        assert_eq!(physics3d_abi_contact_id(""), None);
     }
 }
 
@@ -276,6 +276,24 @@ mod physics3d_abi_contact_value_stride {
     }
 }
 
+mod physics3d_abi_joint_flag {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_constant() {
+        assert_eq!(
+            physics3d_abi_joint_flag("CollideConnected"),
+            Some(PHYSICS3D_ABI_JOINT_FLAG_COLLIDE_CONNECTED)
+        );
+        assert_eq!(
+            physics3d_abi_joint_flag("Broken"),
+            Some(PHYSICS3D_ABI_JOINT_FLAG_BROKEN)
+        );
+        assert_eq!(physics3d_abi_joint_flag("broken"), None);
+        assert_eq!(physics3d_abi_joint_flag(""), None);
+    }
+}
+
 mod physics3d_abi_joint_value {
     use super::*;
 
@@ -296,24 +314,6 @@ mod physics3d_abi_joint_value {
         }
         assert_eq!(physics3d_abi_joint_value("forceX"), None);
         assert_eq!(physics3d_abi_joint_value(""), None);
-    }
-}
-
-mod physics3d_abi_joint_flag {
-    use super::*;
-
-    #[test]
-    fn maps_each_exact_key_to_its_layout_constant() {
-        assert_eq!(
-            physics3d_abi_joint_flag("CollideConnected"),
-            Some(PHYSICS3D_ABI_JOINT_FLAG_COLLIDE_CONNECTED)
-        );
-        assert_eq!(
-            physics3d_abi_joint_flag("Broken"),
-            Some(PHYSICS3D_ABI_JOINT_FLAG_BROKEN)
-        );
-        assert_eq!(physics3d_abi_joint_flag("broken"), None);
-        assert_eq!(physics3d_abi_joint_flag(""), None);
     }
 }
 

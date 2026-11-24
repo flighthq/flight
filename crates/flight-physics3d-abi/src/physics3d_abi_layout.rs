@@ -486,20 +486,6 @@ pub fn physics3d_abi_command_record_header_byte_length() -> usize {
     return PHYSICS3D_ABI_COMMAND_RECORD_HEADER_BYTE_LENGTH;
 }
 
-/// Returns the slot index of an exact `Physics3DAbiContactId` key (`BodyA`, `BodyB`, `ColliderA`,
-/// `ColliderB`) within a contact's id record, or `None` for an unknown key.
-// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiContactId value namespace to native callers
-pub fn physics3d_abi_contact_id(label: &str) -> Option<u32> {
-    let index = match label {
-        "BodyA" => PHYSICS3D_ABI_CONTACT_ID_BODY_A,
-        "BodyB" => PHYSICS3D_ABI_CONTACT_ID_BODY_B,
-        "ColliderA" => PHYSICS3D_ABI_CONTACT_ID_COLLIDER_A,
-        "ColliderB" => PHYSICS3D_ABI_CONTACT_ID_COLLIDER_B,
-        _ => return None,
-    };
-    return u32::try_from(index).ok();
-}
-
 /// Returns the byte offset of an exact `Physics3DAbiCommandRecordOffset` key (`Kind`, `ByteLength`,
 /// `ObjectId`, `RelatedId`), or `None` for an unknown key.
 // flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiCommandRecordOffset value namespace to native callers
@@ -524,6 +510,20 @@ pub fn physics3d_abi_contact_flag(label: &str) -> Option<u32> {
         "Touching" => Some(PHYSICS3D_ABI_CONTACT_FLAG_TOUCHING),
         _ => None,
     };
+}
+
+/// Returns the slot index of an exact `Physics3DAbiContactId` key (`BodyA`, `BodyB`, `ColliderA`,
+/// `ColliderB`) within a contact's id record, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiContactId value namespace to native callers
+pub fn physics3d_abi_contact_id(label: &str) -> Option<u32> {
+    let index = match label {
+        "BodyA" => PHYSICS3D_ABI_CONTACT_ID_BODY_A,
+        "BodyB" => PHYSICS3D_ABI_CONTACT_ID_BODY_B,
+        "ColliderA" => PHYSICS3D_ABI_CONTACT_ID_COLLIDER_A,
+        "ColliderB" => PHYSICS3D_ABI_CONTACT_ID_COLLIDER_B,
+        _ => return None,
+    };
+    return u32::try_from(index).ok();
 }
 
 /// Returns `PHYSICS3D_ABI_CONTACT_ID_STRIDE`.
@@ -560,6 +560,17 @@ pub fn physics3d_abi_contact_value_stride() -> usize {
     return PHYSICS3D_ABI_CONTACT_VALUE_STRIDE;
 }
 
+/// Returns the value of an exact `Physics3DAbiJointFlag` key (`CollideConnected`, `Broken`), or
+/// `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiJointFlag value namespace to native callers
+pub fn physics3d_abi_joint_flag(label: &str) -> Option<u32> {
+    return match label {
+        "CollideConnected" => Some(PHYSICS3D_ABI_JOINT_FLAG_COLLIDE_CONNECTED),
+        "Broken" => Some(PHYSICS3D_ABI_JOINT_FLAG_BROKEN),
+        _ => None,
+    };
+}
+
 /// Returns the slot index of an exact `Physics3DAbiJointValue` key (`ForceX`, `ForceY`, `ForceZ`,
 /// `TorqueX`, `TorqueY`, `TorqueZ`) within a joint's value record, or `None` for an unknown key.
 // flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiJointValue value namespace to native callers
@@ -574,17 +585,6 @@ pub fn physics3d_abi_joint_value(label: &str) -> Option<u32> {
         _ => return None,
     };
     return u32::try_from(index).ok();
-}
-
-/// Returns the value of an exact `Physics3DAbiJointFlag` key (`CollideConnected`, `Broken`), or
-/// `None` for an unknown key.
-// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiJointFlag value namespace to native callers
-pub fn physics3d_abi_joint_flag(label: &str) -> Option<u32> {
-    return match label {
-        "CollideConnected" => Some(PHYSICS3D_ABI_JOINT_FLAG_COLLIDE_CONNECTED),
-        "Broken" => Some(PHYSICS3D_ABI_JOINT_FLAG_BROKEN),
-        _ => None,
-    };
 }
 
 /// Returns `PHYSICS3D_ABI_JOINT_VALUE_STRIDE`.

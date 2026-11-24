@@ -420,15 +420,6 @@ mod physics2d_abi_body_type {
     }
 }
 
-mod physics2d_abi_command_header_offset {
-    use flight_physics2d_abi::physics2d_abi_command_header_offset;
-
-    #[test]
-    fn returns_the_command_header_byte_offsets() {
-        assert_eq!(physics2d_abi_command_header_offset(), (0, 4, 8, 12));
-    }
-}
-
 mod physics2d_abi_body_value_stride {
     use flight_physics2d_abi::physics2d_abi_body_value_stride;
 
@@ -453,6 +444,15 @@ mod physics2d_abi_command_header_byte_length {
     #[test]
     fn returns_the_wire_layout_value() {
         assert_eq!(physics2d_abi_command_header_byte_length(), 16);
+    }
+}
+
+mod physics2d_abi_command_header_offset {
+    use flight_physics2d_abi::physics2d_abi_command_header_offset;
+
+    #[test]
+    fn returns_the_command_header_byte_offsets() {
+        assert_eq!(physics2d_abi_command_header_offset(), (0, 4, 8, 12));
     }
 }
 
@@ -673,21 +673,21 @@ mod physics2d_abi_shape_header_byte_length {
     }
 }
 
-mod physics2d_abi_shape_kind {
-    use flight_physics2d_abi::physics2d_abi_shape_kind;
-
-    #[test]
-    fn returns_the_seven_shape_discriminants_in_wire_order() {
-        assert_eq!(physics2d_abi_shape_kind(), (1, 2, 3, 4, 5, 6, 7));
-    }
-}
-
 mod physics2d_abi_shape_header_offset {
     use flight_physics2d_abi::physics2d_abi_shape_header_offset;
 
     #[test]
     fn returns_the_shape_header_byte_offsets() {
         assert_eq!(physics2d_abi_shape_header_offset(), (0, 4, 8, 12, 16));
+    }
+}
+
+mod physics2d_abi_shape_kind {
+    use flight_physics2d_abi::physics2d_abi_shape_kind;
+
+    #[test]
+    fn returns_the_seven_shape_discriminants_in_wire_order() {
+        assert_eq!(physics2d_abi_shape_kind(), (1, 2, 3, 4, 5, 6, 7));
     }
 }
 
