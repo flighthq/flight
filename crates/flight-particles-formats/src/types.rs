@@ -120,6 +120,12 @@ pub fn spine_particle_format_kind() -> &'static str {
     return SPINE_PARTICLE_FORMAT_KIND;
 }
 
+/// Returns the built-in Starling PEX particle format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn starling_pex_format_kind() -> &'static str {
+    return STARLING_PEX_FORMAT_KIND;
+}
+
 /// Returns the built-in Unity particle format kind.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn unity_particle_format_kind() -> &'static str {

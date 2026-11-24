@@ -47,6 +47,15 @@ mod spine_particle_format_kind {
     }
 }
 
+mod starling_pex_format_kind {
+    use flight_particles_formats::starling_pex_format_kind;
+
+    #[test]
+    fn returns_the_starling_pex_format_kind() {
+        assert_eq!(starling_pex_format_kind(), "StarlingPex");
+    }
+}
+
 mod unity_particle_format_kind {
     use flight_particles_formats::unity_particle_format_kind;
 
