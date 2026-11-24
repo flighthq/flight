@@ -371,6 +371,11 @@ pub fn get_tiled_map_infinite(map: &TiledMap) -> bool {
     return map.infinite;
 }
 
+/// Returns the hex side length in pixels when it is recorded in a parsed Tiled map.
+pub fn get_tiled_map_optional_hex_side_length(map: &TiledMap) -> Option<i32> {
+    return map.hex_side_length;
+}
+
 /// Returns the orientation recorded in a parsed Tiled map.
 pub fn get_tiled_map_orientation(map: &TiledMap) -> TiledOrientation {
     return map.orientation.clone();

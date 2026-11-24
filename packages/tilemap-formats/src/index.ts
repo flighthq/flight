@@ -23,6 +23,7 @@ export {
   getTiledLayerDataExplanationPreservedAsZeroGrid,
   getTiledLayerDataExplanationReason,
   getTiledMapInfinite,
+  getTiledMapOptionalHexSideLength,
   getTiledMapOrientation,
   getTiledMapRenderOrder,
   getTiledMapWidth,

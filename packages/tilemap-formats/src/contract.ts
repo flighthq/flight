@@ -1,5 +1,6 @@
 export * from './tilemapFormatRequirements.ts';
 export * from './tilemapFormatKind.ts';
+export { getTiledMapOptionalHexSideLength } from './types.ts';
 export type * from './types.ts';
 export { getTiledMapInfinite, getTiledMapOrientation, getTiledMapRenderOrder, getTiledMapWidth } from './types.ts';
 export { getTiledMapHeight } from './types.ts';

@@ -91,6 +91,23 @@ mod get_tiled_map_infinite {
     }
 }
 
+mod get_tiled_map_optional_hex_side_length {
+    use super::*;
+
+    #[test]
+    fn preserves_present_and_absent_hex_side_lengths() {
+        let hexagonal = parse_tiled_tmj(
+            r#"{"orientation":"hexagonal","hexsidelength":9}"#,
+            None,
+            None,
+        )
+        .unwrap();
+        let orthogonal = parse_tiled_tmj(r#"{"orientation":"orthogonal"}"#, None, None).unwrap();
+        assert_eq!(get_tiled_map_optional_hex_side_length(&hexagonal), Some(9));
+        assert_eq!(get_tiled_map_optional_hex_side_length(&orthogonal), None);
+    }
+}
+
 mod get_tiled_map_orientation {
     use super::*;
 

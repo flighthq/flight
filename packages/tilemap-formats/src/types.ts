@@ -156,6 +156,11 @@ export function getTiledMapInfinite(map: Readonly<TiledMap>): boolean {
   return map.infinite;
 }
 
+/** Return the hex side length in pixels when it is recorded in a parsed Tiled map. */
+export function getTiledMapOptionalHexSideLength(map: Readonly<TiledMap>): number | null {
+  return map.hexSideLength;
+}
+
 /** Return the orientation recorded in a parsed Tiled map. */
 export function getTiledMapOrientation(map: Readonly<TiledMap>): TiledOrientation {
   return map.orientation;
