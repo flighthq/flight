@@ -32,6 +32,28 @@ mod are_texture_atlas_guards_enabled {
     }
 }
 
+mod create_texture_atlas_guard_state {
+    use super::*;
+
+    #[test]
+    fn starts_disabled_with_no_guard_installed() {
+        let state = create_texture_atlas_guard_state();
+        assert!(!are_texture_atlas_guards_enabled(&state));
+        assert!(state.guard.is_none());
+    }
+
+    #[test]
+    fn returns_independent_states() {
+        let mut first = create_texture_atlas_guard_state();
+        let second = create_texture_atlas_guard_state();
+        first.enabled = true;
+        assert!(are_texture_atlas_guards_enabled(&first));
+        assert!(!are_texture_atlas_guards_enabled(&second));
+        disable_texture_atlas_guards(&mut first);
+        assert!(!are_texture_atlas_guards_enabled(&first));
+    }
+}
+
 mod disable_texture_atlas_guards {
     use super::*;
 

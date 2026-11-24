@@ -34,6 +34,7 @@ pub use contract::clear_texture_atlas_regions;
 pub use contract::create_texture_atlas;
 pub use contract::create_texture_atlas_from_grid;
 pub use contract::create_texture_atlas_from_image_resource;
+pub use contract::create_texture_atlas_guard_state;
 pub use contract::create_texture_atlas_region;
 pub use contract::disable_texture_atlas_guards;
 pub use contract::dispose_texture_atlas;
