@@ -36,6 +36,9 @@ pub use contract::COLOR_ADJUSTMENT_CHANNEL_MIXING;
 pub use contract::COLOR_ADJUSTMENT_NONE;
 pub use contract::COLOR_LUT_DEFAULT_SIZE;
 pub use contract::COLOR_MATRIX_LENGTH;
+
+pub use contract::color_matrix_length;
+
 pub use contract::ChannelMixerAdjustment;
 pub use contract::ChannelMixerAdjustmentOptions;
 pub use contract::ColorBlindSimulationAdjustment;

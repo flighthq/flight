@@ -50,8 +50,11 @@ mod color_matrix_length {
     use super::*;
 
     #[test]
-    fn is_20() {
-        assert_eq!(COLOR_MATRIX_LENGTH, 20);
+    fn returns_the_required_matrix_length() {
+        let length = flight_adjustments::color_matrix_length();
+        assert_eq!(length, COLOR_MATRIX_LENGTH);
+        assert_eq!(length, 20);
+        assert_eq!(create_identity_color_matrix().len(), length);
     }
 }
 
