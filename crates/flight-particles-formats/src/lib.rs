@@ -30,6 +30,7 @@ pub use contract::create_particle_format_registry;
 pub use contract::detect_particle_format;
 pub use contract::detect_registered_particle_format;
 pub use contract::get_libgdx_particle_format;
+pub use contract::get_particle_config_parse_result_format;
 pub use contract::get_particle_designer_particle_format;
 pub use contract::get_particle_format_codec;
 pub use contract::get_pixi_particle_format;

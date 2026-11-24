@@ -90,6 +90,11 @@ pub struct ParticleImportOptions {
     pub formats: Option<Vec<ParticleFormatDescriptor>>,
 }
 
+/// Returns the format kind recorded in the parse result.
+pub fn get_particle_config_parse_result_format(result: &ParticleConfigParseResult) -> Option<&str> {
+    return result.format.as_deref();
+}
+
 /// Returns the built-in LibGDX particle format kind.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn libgdx_particle_format_kind() -> &'static str {

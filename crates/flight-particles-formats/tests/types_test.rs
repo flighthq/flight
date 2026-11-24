@@ -2,6 +2,25 @@
 
 use flight_particles_formats::{libgdx_particle_format_kind, particles_requirement_key_namespace};
 
+mod get_particle_config_parse_result_format {
+    use flight_particles_formats::{
+        create_particle_format_registry, get_particle_config_parse_result_format,
+        parse_particle_config_document, register_built_in_particle_formats,
+    };
+
+    #[test]
+    fn returns_the_format_recorded_by_the_parser() {
+        let mut registry = create_particle_format_registry();
+        register_built_in_particle_formats(&mut registry);
+
+        let known = parse_particle_config_document(&registry, "Particle Effect\n", None);
+        assert_eq!(get_particle_config_parse_result_format(&known), Some("Libgdx"));
+
+        let unknown = parse_particle_config_document(&registry, "unrecognized", None);
+        assert_eq!(get_particle_config_parse_result_format(&unknown), None);
+    }
+}
+
 mod libgdx_particle_format_kind {
     use super::*;
 

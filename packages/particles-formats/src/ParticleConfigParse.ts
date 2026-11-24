@@ -18,3 +18,8 @@ export interface ParticleConfigParseResult {
   /** The detected format kind, or `null` when no format matched. */
   format: string | null;
 }
+
+/** Return the format kind recorded in the parse result. */
+export function getParticleConfigParseResultFormat(result: Readonly<ParticleConfigParseResult>): string | null {
+  return result.format;
+}
