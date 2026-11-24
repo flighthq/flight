@@ -2,6 +2,7 @@
 
 pub use crate::selectable_rich_text_manager::*;
 pub use crate::text_input::*;
+pub use crate::text_input_caret_rectangle::create_text_input_caret_rectangle;
 pub use crate::text_input_editing::*;
 pub use crate::text_input_manager::*;
 pub use crate::types::*;

@@ -3,6 +3,7 @@
 mod selectable_rich_text_manager;
 mod sugar;
 mod text_input;
+mod text_input_caret_rectangle;
 mod text_input_editing;
 mod text_input_manager;
 mod text_units;
@@ -29,6 +30,7 @@ pub use contract::can_undo_text_input;
 pub use contract::clear_text_input_history;
 pub use contract::connect_input_to_text_input;
 pub use contract::create_selectable_rich_text_manager;
+pub use contract::create_text_input_caret_rectangle;
 pub use contract::create_text_input_manager;
 pub use contract::delete_text_input_backward;
 pub use contract::delete_text_input_forward;
