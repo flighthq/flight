@@ -97,10 +97,16 @@ mod get_tiled_map_orientation {
     #[test]
     fn returns_the_orientation_recorded_by_the_parser() {
         let isometric = parse_tiled_tmj(r#"{"orientation":"isometric"}"#, None, None).unwrap();
-        assert_eq!(get_tiled_map_orientation(&isometric), TiledOrientation::Isometric);
+        assert_eq!(
+            get_tiled_map_orientation(&isometric),
+            TiledOrientation::Isometric
+        );
 
         let staggered = parse_tiled_tmj(r#"{"orientation":"staggered"}"#, None, None).unwrap();
-        assert_eq!(get_tiled_map_orientation(&staggered), TiledOrientation::Staggered);
+        assert_eq!(
+            get_tiled_map_orientation(&staggered),
+            TiledOrientation::Staggered
+        );
     }
 }
 
@@ -110,10 +116,16 @@ mod get_tiled_map_render_order {
     #[test]
     fn returns_the_render_order_recorded_by_the_parser() {
         let right_up = parse_tiled_tmj(r#"{"renderorder":"right-up"}"#, None, None).unwrap();
-        assert_eq!(get_tiled_map_render_order(&right_up), TiledRenderOrder::RightUp);
+        assert_eq!(
+            get_tiled_map_render_order(&right_up),
+            TiledRenderOrder::RightUp
+        );
 
         let left_down = parse_tiled_tmj(r#"{"renderorder":"left-down"}"#, None, None).unwrap();
-        assert_eq!(get_tiled_map_render_order(&left_down), TiledRenderOrder::LeftDown);
+        assert_eq!(
+            get_tiled_map_render_order(&left_down),
+            TiledRenderOrder::LeftDown
+        );
     }
 }
 
@@ -126,6 +138,18 @@ mod get_tiled_map_width {
         let zero = parse_tiled_tmj(r#"{"width":0}"#, None, None).unwrap();
         assert_eq!(get_tiled_map_width(&wide), 70_001);
         assert_eq!(get_tiled_map_width(&zero), 0);
+    }
+}
+
+mod get_tiled_map_height {
+    use super::*;
+
+    #[test]
+    fn returns_positive_and_zero_heights_from_parsed_maps() {
+        let tall = parse_tiled_tmj(r#"{"height":70003}"#, None, None).unwrap();
+        let zero = parse_tiled_tmj(r#"{"height":0}"#, None, None).unwrap();
+        assert_eq!(get_tiled_map_height(&tall), 70_003);
+        assert_eq!(get_tiled_map_height(&zero), 0);
     }
 }
 

@@ -171,6 +171,11 @@ export function getTiledMapWidth(map: Readonly<TiledMap>): number {
   return map.width;
 }
 
+/** Return the height in tiles recorded in a parsed Tiled map. */
+export function getTiledMapHeight(map: Readonly<TiledMap>): number {
+  return map.height;
+}
+
 export type TiledLayerDataFailure = 'compressed-without-inflate' | 'inflate-failed';
 
 export interface TiledLayerDataExplanation {
