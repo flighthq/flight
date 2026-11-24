@@ -201,6 +201,20 @@ mod create_spritesheet_frame_data {
     }
 }
 
+mod get_spritesheet_data_image_height {
+    use super::*;
+
+    #[test]
+    fn copies_fractional_image_height_before_releasing_the_data() {
+        let mut data = create_spritesheet_data();
+        data.image_height = 257.25;
+        data.image_width = 128.75;
+        let height: f32 = get_spritesheet_data_image_height(&data);
+        drop(data);
+        assert_eq!(height, 257.25);
+    }
+}
+
 mod initialize_spritesheet_animation_data {
     use super::*;
 

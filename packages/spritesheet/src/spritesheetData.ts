@@ -25,6 +25,11 @@ export function createSpritesheetFrameData(obj?: Partial<SpritesheetFrameData>):
   return out;
 }
 
+/** Return the image height recorded in the spritesheet data. */
+export function getSpritesheetDataImageHeight(data: Readonly<SpritesheetData>): number {
+  return data.imageHeight;
+}
+
 export function initializeSpritesheetAnimationData(
   out: EntityConstruction<SpritesheetAnimationData>,
   obj?: Partial<SpritesheetAnimationData>,

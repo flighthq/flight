@@ -14,6 +14,7 @@ export {
   createSpritesheetPlayer,
   disposeSpritesheetPlayer,
   getSpritesheetAnimation,
+  getSpritesheetDataImageHeight,
   getSpritesheetPlayerFrame,
   getSpritesheetPlayerFrameAt,
   pauseSpritesheetPlayer,
