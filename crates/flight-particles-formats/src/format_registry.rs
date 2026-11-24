@@ -89,6 +89,12 @@ pub fn get_registered_particle_formats(
     out.extend(registry.entries.iter().map(|(kind, _)| kind.clone()));
 }
 
+/// Returns whether a codec is registered for `kind`.
+// flight-lint: allow(conform-params) D5: the source's module registry is explicit caller-owned state
+pub fn has_registered_particle_format(registry: &ParticleFormatRegistry, kind: &str) -> bool {
+    return get_particle_format_codec(registry, kind).is_some();
+}
+
 /// Extracts a panic payload as text, mirroring the source's `(err as Error).message` prefix.
 pub(crate) fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
     if let Some(message) = payload.downcast_ref::<&str>() {

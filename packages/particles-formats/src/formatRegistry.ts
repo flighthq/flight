@@ -48,6 +48,11 @@ export function getRegisteredParticleFormats(): ReadonlyArray<string> {
   return [..._registry.keys()];
 }
 
+/** Return whether a codec is registered for `kind`. */
+export function hasRegisteredParticleFormat(kind: ParticleFormatKind): boolean {
+  return getParticleFormatCodec(kind) !== null;
+}
+
 /** Parse `text` using the registered codec for `kind`.
  *
  *  Returns a `ParticleConfigParseResult` with the config, format, and any structured import diagnostics.

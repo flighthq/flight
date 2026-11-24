@@ -127,6 +127,23 @@ mod get_registered_particle_formats {
     }
 }
 
+mod has_registered_particle_format {
+    use super::*;
+
+    #[test]
+    fn reports_membership_until_the_codec_is_removed() {
+        let mut registry = create_particle_format_registry();
+        assert!(!has_registered_particle_format(&registry, "vendor.Custom"));
+
+        register_particle_format(&mut registry, "vendor.Custom", codec("sample"));
+        assert!(has_registered_particle_format(&registry, "vendor.Custom"));
+        assert!(!has_registered_particle_format(&registry, "vendor.Other"));
+
+        assert!(unregister_particle_format(&mut registry, "vendor.Custom"));
+        assert!(!has_registered_particle_format(&registry, "vendor.Custom"));
+    }
+}
+
 mod parse_registered_particle_format {
     use super::*;
 
