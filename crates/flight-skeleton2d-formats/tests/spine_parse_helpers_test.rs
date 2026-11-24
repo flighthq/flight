@@ -131,3 +131,13 @@ mod spine_default_skin_name {
         assert_eq!(spine_default_skin_name(), "default");
     }
 }
+
+mod spine_no_attachment_index {
+    use super::*;
+
+    #[test]
+    fn returns_the_no_attachment_index_constant() {
+        assert_eq!(spine_no_attachment_index(), SPINE_NO_ATTACHMENT_INDEX);
+        assert_eq!(spine_no_attachment_index(), -1);
+    }
+}

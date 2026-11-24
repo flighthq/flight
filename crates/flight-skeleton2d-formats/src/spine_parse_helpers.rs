@@ -220,3 +220,9 @@ pub fn skip_crumb_spine_timeline_group<T: Serialize>(
 pub fn spine_default_skin_name() -> &'static str {
     return SPINE_DEFAULT_SKIN_NAME;
 }
+
+/// Returns the Spine slot index that marks no attachment, `SPINE_NO_ATTACHMENT_INDEX`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn spine_no_attachment_index() -> i32 {
+    return SPINE_NO_ATTACHMENT_INDEX;
+}
