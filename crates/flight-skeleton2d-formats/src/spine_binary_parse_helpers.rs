@@ -111,6 +111,12 @@ pub fn spine_binary_attachment_sequence() -> u8 {
     return SPINE_BINARY_ATTACHMENT_SEQUENCE;
 }
 
+/// Returns the Spine binary bounding-box byte length, `SPINE_BINARY_BOUNDS_BYTES`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn spine_binary_bounds_bytes() -> usize {
+    return SPINE_BINARY_BOUNDS_BYTES;
+}
+
 pub fn tally(counts: &mut HashMap<String, usize>, kind: &str) {
     *counts.entry(kind.to_string()).or_default() += 1;
 }

@@ -83,6 +83,16 @@ mod spine_binary_attachment_sequence {
     }
 }
 
+mod spine_binary_bounds_bytes {
+    use super::*;
+
+    #[test]
+    fn returns_the_bounds_bytes_constant() {
+        assert_eq!(spine_binary_bounds_bytes(), SPINE_BINARY_BOUNDS_BYTES);
+        assert_eq!(spine_binary_bounds_bytes(), 16);
+    }
+}
+
 mod tally {
     use super::*;
     #[test]
