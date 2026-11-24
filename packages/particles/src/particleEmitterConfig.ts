@@ -61,14 +61,14 @@ export function createParticleEmitterConfig(
   };
 }
 
-/** Return the configured alpha at the start of a particle's lifetime. */
-export function getParticleEmitterConfigAlphaStart(config: Readonly<ParticleEmitterConfig>): number {
-  return config.alphaStart;
-}
-
 /** Return the configured alpha at the end of a particle's lifetime. */
 export function getParticleEmitterConfigAlphaEnd(config: Readonly<ParticleEmitterConfig>): number {
   return config.alphaEnd;
+}
+
+/** Return the configured alpha at the start of a particle's lifetime. */
+export function getParticleEmitterConfigAlphaStart(config: Readonly<ParticleEmitterConfig>): number {
+  return config.alphaStart;
 }
 
 /** Return the configured particle burst count. */

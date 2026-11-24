@@ -94,22 +94,6 @@ mod create_particle_emitter_config_options {
     }
 }
 
-mod get_particle_emitter_config_alpha_start {
-    use super::*;
-
-    #[test]
-    fn copies_the_fractional_start_alpha() {
-        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
-            alpha_end: Some(0.1875),
-            alpha_start: Some(0.8125),
-            ..create_particle_emitter_config_options()
-        }));
-        let alpha_start: f32 = get_particle_emitter_config_alpha_start(&config);
-        drop(config);
-        assert_eq!(alpha_start, 0.8125);
-    }
-}
-
 mod get_particle_emitter_config_alpha_end {
     use super::*;
 
@@ -123,6 +107,22 @@ mod get_particle_emitter_config_alpha_end {
         let alpha_end: f32 = get_particle_emitter_config_alpha_end(&config);
         drop(config);
         assert_eq!(alpha_end, 0.1875);
+    }
+}
+
+mod get_particle_emitter_config_alpha_start {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_start_alpha() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            alpha_end: Some(0.1875),
+            alpha_start: Some(0.8125),
+            ..create_particle_emitter_config_options()
+        }));
+        let alpha_start: f32 = get_particle_emitter_config_alpha_start(&config);
+        drop(config);
+        assert_eq!(alpha_start, 0.8125);
     }
 }
 
