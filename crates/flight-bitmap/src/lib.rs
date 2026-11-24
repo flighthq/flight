@@ -171,6 +171,7 @@ pub use contract::get_bitmap_pixel_rgb;
 pub use contract::glow_bitmap;
 pub use contract::gradient_bevel_bitmap;
 pub use contract::gradient_glow_bitmap;
+pub use contract::image_channel;
 pub use contract::inner_glow_bitmap;
 pub use contract::inner_shadow_bitmap;
 pub use contract::invalidate_bitmap;
