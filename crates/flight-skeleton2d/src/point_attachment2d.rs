@@ -44,3 +44,9 @@ pub fn compute_skeleton_2d_point_attachment_rotation(
     let y = world[b + 1] * cos + world[b + 3] * sin;
     return y.atan2(x) * RAD_TO_DEG;
 }
+
+/// Returns the `POINT_ATTACHMENT_2D_KIND` value, `PointAttachment2DKind` in TypeScript.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn point_attachment_2d_kind() -> &'static str {
+    return POINT_ATTACHMENT_2D_KIND;
+}

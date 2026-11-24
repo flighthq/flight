@@ -71,6 +71,7 @@ pub use contract::initialize_skeleton_2d_slot_animation_target;
 pub use contract::is_skeleton_2d_stepped_channel_subject;
 pub use contract::mesh_attachment_2d_kind;
 pub use contract::path_attachment_2d_kind;
+pub use contract::point_attachment_2d_kind;
 pub use contract::region_attachment_2d_kind;
 pub use contract::set_skeleton_2d_bind_pose;
 pub use contract::set_skeleton_2d_coerced_interpolation_guard;

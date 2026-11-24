@@ -89,6 +89,16 @@ mod compute_skeleton_2d_point_attachment_rotation {
     }
 }
 
+mod point_attachment_2d_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_point_attachment_kind() {
+        assert_eq!(point_attachment_2d_kind(), "PointAttachment2D");
+        assert_eq!(point_attachment_2d_kind(), POINT_ATTACHMENT_2D_KIND);
+    }
+}
+
 mod source_point_parity {
     use super::*;
 
