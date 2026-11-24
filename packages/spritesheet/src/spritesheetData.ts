@@ -30,6 +30,11 @@ export function getSpritesheetDataImageHeight(data: Readonly<SpritesheetData>): 
   return data.imageHeight;
 }
 
+/** Return the image width recorded in the spritesheet data. */
+export function getSpritesheetDataImageWidth(data: Readonly<SpritesheetData>): number {
+  return data.imageWidth;
+}
+
 export function initializeSpritesheetAnimationData(
   out: EntityConstruction<SpritesheetAnimationData>,
   obj?: Partial<SpritesheetAnimationData>,

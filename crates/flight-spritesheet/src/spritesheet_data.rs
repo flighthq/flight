@@ -30,6 +30,11 @@ pub fn get_spritesheet_data_image_height(data: &SpritesheetData) -> f32 {
     return data.image_height;
 }
 
+/// Returns the image width recorded in the spritesheet data.
+pub fn get_spritesheet_data_image_width(data: &SpritesheetData) -> f32 {
+    return data.image_width;
+}
+
 /// Restores forward, 100 ms frames, no per-frame durations or names, an empty name, zero origin and
 /// indefinite repetition without replacing the entity identity.
 // flight-lint: allow(conform-params) Principal c0f9227c D23 initialization establishes canonical descriptor defaults before authored assignment

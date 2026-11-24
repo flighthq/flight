@@ -47,6 +47,7 @@ pub use contract::dispose_spritesheet_player;
 pub use contract::get_spritesheet_animation;
 pub use contract::get_spritesheet_animation_direction_string;
 pub use contract::get_spritesheet_data_image_height;
+pub use contract::get_spritesheet_data_image_width;
 pub use contract::get_spritesheet_parse_diagnostic_severity_string;
 pub use contract::get_spritesheet_player_frame;
 pub use contract::get_spritesheet_player_frame_at;
