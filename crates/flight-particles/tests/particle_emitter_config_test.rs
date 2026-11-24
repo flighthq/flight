@@ -156,6 +156,21 @@ mod get_particle_emitter_config_lifetime_min {
     }
 }
 
+mod get_particle_emitter_config_frame_rate {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_frame_rate() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            frame_rate: Some(23.625),
+            ..create_particle_emitter_config_options()
+        }));
+        let frame_rate: f32 = get_particle_emitter_config_frame_rate(&config);
+        drop(config);
+        assert_eq!(frame_rate, 23.625);
+    }
+}
+
 mod get_particle_emitter_config_loop {
     use super::*;
 

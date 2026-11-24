@@ -157,6 +157,11 @@ pub fn get_particle_emitter_config_lifetime_min(config: &ParticleEmitterConfig) 
     return config.lifetime_min;
 }
 
+/// Returns the configured particle animation frame rate.
+pub fn get_particle_emitter_config_frame_rate(config: &ParticleEmitterConfig) -> f32 {
+    return config.frame_rate;
+}
+
 /// Returns whether the emitter is configured to loop.
 pub fn get_particle_emitter_config_loop(config: &ParticleEmitterConfig) -> bool {
     return config.looping;

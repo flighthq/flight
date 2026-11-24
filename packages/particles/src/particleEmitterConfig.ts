@@ -81,6 +81,11 @@ export function getParticleEmitterConfigLifetimeMin(config: Readonly<ParticleEmi
   return config.lifetimeMin;
 }
 
+/** Return the configured particle animation frame rate. */
+export function getParticleEmitterConfigFrameRate(config: Readonly<ParticleEmitterConfig>): number {
+  return config.frameRate;
+}
+
 /** Return whether the emitter is configured to loop. */
 export function getParticleEmitterConfigLoop(config: Readonly<ParticleEmitterConfig>): boolean {
   return config.loop;
