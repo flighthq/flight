@@ -343,6 +343,23 @@ mod get_particle_emitter_config_color_start_variance_g {
     }
 }
 
+mod get_particle_emitter_config_color_start_variance_r {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_start_color_red_variance() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            color_start_variance_b: Some(0.09375),
+            color_start_variance_g: Some(0.21875),
+            color_start_variance_r: Some(0.34375),
+            ..create_particle_emitter_config_options()
+        }));
+        let red_variance: f32 = get_particle_emitter_config_color_start_variance_r(&config);
+        drop(config);
+        assert_eq!(red_variance, 0.34375);
+    }
+}
+
 mod get_particle_emitter_config_direction_x {
     use super::*;
 
