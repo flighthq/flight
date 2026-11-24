@@ -207,6 +207,11 @@ pub fn get_particle_emitter_config_color_start_variance_b(config: &ParticleEmitt
     return config.color_start_variance_b;
 }
 
+/// Returns the configured start-color variance for the green channel.
+pub fn get_particle_emitter_config_color_start_variance_g(config: &ParticleEmitterConfig) -> f32 {
+    return config.color_start_variance_g;
+}
+
 /// Returns the X component of the configured emission direction.
 pub fn get_particle_emitter_config_direction_x(config: &ParticleEmitterConfig) -> f32 {
     return config.direction_x;

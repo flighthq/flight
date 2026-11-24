@@ -131,6 +131,11 @@ export function getParticleEmitterConfigColorStartVarianceB(config: Readonly<Par
   return config.colorStartVarianceB;
 }
 
+/** Return the configured start-color variance for the green channel. */
+export function getParticleEmitterConfigColorStartVarianceG(config: Readonly<ParticleEmitterConfig>): number {
+  return config.colorStartVarianceG;
+}
+
 /** Return the X component of the configured emission direction. */
 export function getParticleEmitterConfigDirectionX(config: Readonly<ParticleEmitterConfig>): number {
   return config.directionX;
