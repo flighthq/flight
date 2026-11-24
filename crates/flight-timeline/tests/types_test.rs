@@ -303,3 +303,83 @@ mod parse_timeline_play_mode {
         assert_eq!(parse_timeline_play_mode(""), None);
     }
 }
+
+mod timeline_audio_cue_kind {
+    use flight_timeline::{contract::TIMELINE_AUDIO_CUE_KIND, timeline_audio_cue_kind};
+
+    #[test]
+    fn returns_the_canonical_timeline_cue_kind() {
+        assert_eq!(timeline_audio_cue_kind(), TIMELINE_AUDIO_CUE_KIND);
+        assert_eq!(timeline_audio_cue_kind(), "Audio");
+    }
+}
+
+mod timeline_goto_cue_kind {
+    use flight_timeline::{contract::TIMELINE_GOTO_CUE_KIND, timeline_goto_cue_kind};
+
+    #[test]
+    fn returns_the_canonical_timeline_cue_kind() {
+        assert_eq!(timeline_goto_cue_kind(), TIMELINE_GOTO_CUE_KIND);
+        assert_eq!(timeline_goto_cue_kind(), "Goto");
+    }
+}
+
+mod timeline_next_frame_cue_kind {
+    use flight_timeline::{contract::TIMELINE_NEXT_FRAME_CUE_KIND, timeline_next_frame_cue_kind};
+
+    #[test]
+    fn returns_the_canonical_timeline_cue_kind() {
+        assert_eq!(timeline_next_frame_cue_kind(), TIMELINE_NEXT_FRAME_CUE_KIND);
+        assert_eq!(timeline_next_frame_cue_kind(), "NextFrame");
+    }
+}
+
+mod timeline_play_cue_kind {
+    use flight_timeline::{contract::TIMELINE_PLAY_CUE_KIND, timeline_play_cue_kind};
+
+    #[test]
+    fn returns_the_canonical_timeline_cue_kind() {
+        assert_eq!(timeline_play_cue_kind(), TIMELINE_PLAY_CUE_KIND);
+        assert_eq!(timeline_play_cue_kind(), "Play");
+    }
+}
+
+mod timeline_previous_frame_cue_kind {
+    use flight_timeline::{
+        contract::TIMELINE_PREVIOUS_FRAME_CUE_KIND, timeline_previous_frame_cue_kind,
+    };
+
+    #[test]
+    fn returns_the_canonical_timeline_cue_kind() {
+        assert_eq!(
+            timeline_previous_frame_cue_kind(),
+            TIMELINE_PREVIOUS_FRAME_CUE_KIND
+        );
+        assert_eq!(timeline_previous_frame_cue_kind(), "PreviousFrame");
+    }
+}
+
+mod timeline_stop_cue_kind {
+    use flight_timeline::{contract::TIMELINE_STOP_CUE_KIND, timeline_stop_cue_kind};
+
+    #[test]
+    fn returns_the_canonical_timeline_cue_kind() {
+        assert_eq!(timeline_stop_cue_kind(), TIMELINE_STOP_CUE_KIND);
+        assert_eq!(timeline_stop_cue_kind(), "Stop");
+    }
+}
+
+mod timeline_stream_audio_cue_kind {
+    use flight_timeline::{
+        contract::TIMELINE_STREAM_AUDIO_CUE_KIND, timeline_stream_audio_cue_kind,
+    };
+
+    #[test]
+    fn returns_the_canonical_timeline_cue_kind() {
+        assert_eq!(
+            timeline_stream_audio_cue_kind(),
+            TIMELINE_STREAM_AUDIO_CUE_KIND
+        );
+        assert_eq!(timeline_stream_audio_cue_kind(), "StreamAudio");
+    }
+}

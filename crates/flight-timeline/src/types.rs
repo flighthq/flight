@@ -343,6 +343,48 @@ pub fn parse_timeline_play_mode(value: &str) -> Option<TimelinePlayMode> {
     };
 }
 
+/// Returns the kind label for the `Audio` timeline cue.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn timeline_audio_cue_kind() -> &'static str {
+    return TIMELINE_AUDIO_CUE_KIND;
+}
+
+/// Returns the kind label for the `Goto` timeline cue.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn timeline_goto_cue_kind() -> &'static str {
+    return TIMELINE_GOTO_CUE_KIND;
+}
+
+/// Returns the kind label for the `NextFrame` timeline cue.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn timeline_next_frame_cue_kind() -> &'static str {
+    return TIMELINE_NEXT_FRAME_CUE_KIND;
+}
+
+/// Returns the kind label for the `Play` timeline cue.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn timeline_play_cue_kind() -> &'static str {
+    return TIMELINE_PLAY_CUE_KIND;
+}
+
+/// Returns the kind label for the `PreviousFrame` timeline cue.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn timeline_previous_frame_cue_kind() -> &'static str {
+    return TIMELINE_PREVIOUS_FRAME_CUE_KIND;
+}
+
+/// Returns the kind label for the `Stop` timeline cue.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn timeline_stop_cue_kind() -> &'static str {
+    return TIMELINE_STOP_CUE_KIND;
+}
+
+/// Returns the kind label for the `StreamAudio` timeline cue.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn timeline_stream_audio_cue_kind() -> &'static str {
+    return TIMELINE_STREAM_AUDIO_CUE_KIND;
+}
+
 impl Default for TimelineSource {
     fn default() -> Self {
         return TimelineSource {

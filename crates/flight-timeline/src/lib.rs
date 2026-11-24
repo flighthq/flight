@@ -43,3 +43,9 @@ pub use contract::TimelineSignals;
 pub use contract::TimelineSource;
 pub use contract::TimelineSourceOptions;
 pub use contract::TimelineSourceRef;
+
+pub use contract::{
+    timeline_audio_cue_kind, timeline_goto_cue_kind, timeline_next_frame_cue_kind,
+    timeline_play_cue_kind, timeline_previous_frame_cue_kind, timeline_stop_cue_kind,
+    timeline_stream_audio_cue_kind,
+};
