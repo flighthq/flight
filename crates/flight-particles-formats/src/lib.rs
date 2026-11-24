@@ -53,6 +53,7 @@ pub use contract::parse_starling_pex;
 pub use contract::parse_starling_pex_document;
 pub use contract::parse_unity_particle;
 pub use contract::parse_unity_particle_document;
+pub use contract::particle_designer_format_kind;
 pub use contract::particles_requirement_key_namespace;
 pub use contract::register_built_in_particle_formats;
 pub use contract::register_particle_format;

@@ -11,6 +11,15 @@ mod libgdx_particle_format_kind {
     }
 }
 
+mod particle_designer_format_kind {
+    use flight_particles_formats::particle_designer_format_kind;
+
+    #[test]
+    fn returns_the_particle_designer_format_kind() {
+        assert_eq!(particle_designer_format_kind(), "ParticleDesigner");
+    }
+}
+
 mod particles_requirement_key_namespace {
     use super::*;
 
