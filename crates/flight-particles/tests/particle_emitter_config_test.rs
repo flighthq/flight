@@ -207,3 +207,19 @@ mod get_particle_emitter_config_lifetime_max {
         assert_eq!(lifetime_max, 2.625);
     }
 }
+
+mod get_particle_emitter_config_lifetime_min {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_minimum_lifetime() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            lifetime_max: Some(2.625),
+            lifetime_min: Some(0.375),
+            ..create_particle_emitter_config_options()
+        }));
+        let lifetime_min: f32 = get_particle_emitter_config_lifetime_min(&config);
+        drop(config);
+        assert_eq!(lifetime_min, 0.375);
+    }
+}

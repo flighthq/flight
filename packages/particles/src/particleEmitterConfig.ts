@@ -95,3 +95,8 @@ export function getParticleEmitterConfigWorldSpace(config: Readonly<ParticleEmit
 export function getParticleEmitterConfigLifetimeMax(config: Readonly<ParticleEmitterConfig>): number {
   return config.lifetimeMax;
 }
+
+/** Return the configured minimum particle lifetime. */
+export function getParticleEmitterConfigLifetimeMin(config: Readonly<ParticleEmitterConfig>): number {
+  return config.lifetimeMin;
+}
