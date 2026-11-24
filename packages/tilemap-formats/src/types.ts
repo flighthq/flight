@@ -151,6 +151,11 @@ export interface TiledMap {
   properties: readonly TiledProperty[];
 }
 
+/** Return the orientation recorded in a parsed Tiled map. */
+export function getTiledMapOrientation(map: Readonly<TiledMap>): TiledOrientation {
+  return map.orientation;
+}
+
 export type TiledLayerDataFailure = 'compressed-without-inflate' | 'inflate-failed';
 
 export interface TiledLayerDataExplanation {

@@ -79,6 +79,19 @@ mod get_tiled_layer_type {
     }
 }
 
+mod get_tiled_map_orientation {
+    use super::*;
+
+    #[test]
+    fn returns_the_orientation_recorded_by_the_parser() {
+        let isometric = parse_tiled_tmj(r#"{"orientation":"isometric"}"#, None, None).unwrap();
+        assert_eq!(get_tiled_map_orientation(&isometric), TiledOrientation::Isometric);
+
+        let staggered = parse_tiled_tmj(r#"{"orientation":"staggered"}"#, None, None).unwrap();
+        assert_eq!(get_tiled_map_orientation(&staggered), TiledOrientation::Staggered);
+    }
+}
+
 mod get_tiled_object_alignment_str {
     use super::*;
 

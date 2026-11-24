@@ -366,6 +366,11 @@ pub fn get_tiled_layer_type(layer: &TiledLayer) -> &'static str {
     };
 }
 
+/// Returns the orientation recorded in a parsed Tiled map.
+pub fn get_tiled_map_orientation(map: &TiledMap) -> TiledOrientation {
+    return map.orientation.clone();
+}
+
 // flight-lint: allow(conform-extra) D9: enum discriminant serialization table; transpiler emits these from the Rust enum
 pub fn get_tiled_object_alignment_str(value: &TiledObjectAlignment) -> &'static str {
     return match value {
