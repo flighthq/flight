@@ -14,6 +14,7 @@ export {
   detectRegisteredParticleFormat,
   getParticleFormatCodec,
   getRegisteredParticleFormatAt,
+  getRegisteredParticleFormatCount,
   getRegisteredParticleFormats,
   libgdxParticleFormat,
   parseLibgdxParticle,

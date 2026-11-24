@@ -38,6 +38,11 @@ export function getRegisteredParticleFormatAt(index: number): string | null {
   return getRegisteredParticleFormats()[index] ?? null;
 }
 
+/** Return the number of distinct kinds currently registered. */
+export function getRegisteredParticleFormatCount(): number {
+  return _registry.size;
+}
+
 /** Return all currently registered format kinds. */
 export function getRegisteredParticleFormats(): ReadonlyArray<string> {
   return [..._registry.keys()];

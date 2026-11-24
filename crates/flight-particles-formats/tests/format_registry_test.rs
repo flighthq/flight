@@ -93,6 +93,25 @@ mod get_registered_particle_format_at {
     }
 }
 
+mod get_registered_particle_format_count {
+    use super::*;
+
+    #[test]
+    fn counts_distinct_registered_kinds() {
+        let mut registry = create_particle_format_registry();
+        assert_eq!(get_registered_particle_format_count(&registry), 0);
+
+        register_particle_format(&mut registry, "first", codec("a"));
+        register_particle_format(&mut registry, "second", codec("b"));
+        register_particle_format(&mut registry, "first", codec("replacement"));
+        assert_eq!(get_registered_particle_format_count(&registry), 2);
+
+        assert!(unregister_particle_format(&mut registry, "first"));
+        assert!(!unregister_particle_format(&mut registry, "missing"));
+        assert_eq!(get_registered_particle_format_count(&registry), 1);
+    }
+}
+
 mod get_registered_particle_formats {
     use super::*;
 

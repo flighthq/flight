@@ -72,6 +72,12 @@ pub fn get_registered_particle_format_at(
     return registry.entries.get(index).map(|(kind, _)| kind.as_str());
 }
 
+/// Returns the number of distinct kinds currently registered.
+// flight-lint: allow(conform-params) D5: the source's module registry is explicit caller-owned state
+pub fn get_registered_particle_format_count(registry: &ParticleFormatRegistry) -> usize {
+    return registry.entries.len();
+}
+
 /// Returns all currently registered format kinds in registration order (TS
 /// `getRegisteredParticleFormats`).
 // flight-lint: allow(conform-params) D5: the source's module registry is explicit caller-owned state
