@@ -2785,6 +2785,7 @@ fn main() {
     all_output.push_str(generate_requirement_list_support());
     all_output.push_str(&generate_import_diagnostic_list_support());
     all_output.push_str(generate_import_diagnostic_append_support());
+    all_output.push_str(generate_capture_baseline_provenance_support());
     all_output.push_str(&generate_typed_array_ref_support());
     all_output.push_str(&generate_registered_handle_support());
     all_output.push_str(generate_disposer_support());
@@ -6047,6 +6048,16 @@ pub unsafe extern "C" fn flight_format_import_diagnostic(list: *mut FfiImportDia
         None => std::ptr::null_mut(),
     }
 }"#
+}
+
+fn generate_capture_baseline_provenance_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates capture-baseline provenance with every optional field absent, numeric field zero and boolean field false."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_capture_baseline_provenance|flight_sdk::CaptureBaselineProvenance"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_capture_baseline_provenance() -> *mut flight_sdk::CaptureBaselineProvenance {
+    Box::into_raw(Box::new(flight_sdk::CaptureBaselineProvenance::default()))
+}
+"#
 }
 
 fn generate_motion_path_direction_setter_wrapper() -> &'static str {

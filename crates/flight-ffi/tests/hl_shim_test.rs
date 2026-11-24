@@ -555,6 +555,32 @@ fn import_diagnostic_formatter_uses_owned_list_items() {
 }
 
 #[test]
+fn capture_baseline_provenance_has_a_non_null_default_carrier() {
+    let (header, shim) = generated();
+    assert_line(
+        &header,
+        "void * flight_create_capture_baseline_provenance(void);",
+    );
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_BYTES, flight_create_capture_baseline_provenance, _NO_ARG);",
+    );
+    let wrappers = generated_wrappers();
+    assert!(
+        wrappers
+            .contains("Box::into_raw(Box::new(flight_sdk::CaptureBaselineProvenance::default()))")
+    );
+    let graph =
+        fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();
+    assert!(graph.contains(
+        "function|flight_create_capture_baseline_provenance|support|reachable|-\nproduce|flight_create_capture_baseline_provenance|Box<flight_sdk::CaptureBaselineProvenance>\n"
+    ));
+    assert!(graph.contains(
+        "function|flight_set_capture_baseline_provenance|surface|reachable|-\nconsume|flight_set_capture_baseline_provenance|Box<flight_sdk::CaptureBaseline>\nconsume|flight_set_capture_baseline_provenance|Box<flight_sdk::CaptureBaselineProvenance>\n"
+    ));
+}
+
+#[test]
 fn permission_name_arrays_use_owned_string_carriers() {
     let (header, shim) = generated();
     assert_line(
