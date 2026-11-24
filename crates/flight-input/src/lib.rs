@@ -1,5 +1,7 @@
 //! flight-compiler: target-native
 
+mod key_code_lookup;
+
 mod host_explain;
 mod input_binding;
 mod input_gamepad;
@@ -13,6 +15,8 @@ mod sugar;
 mod types;
 
 pub mod contract;
+
+pub use contract::key_code;
 
 // Public lane: the functions exported by pinned TS `index.ts`, plus the locally owned types their
 // signatures use. Initializers and `create_input_signals` stay contract-only; entity factories and
