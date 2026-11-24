@@ -166,3 +166,8 @@ pub fn get_particle_emitter_config_spawn_rate(config: &ParticleEmitterConfig) ->
 pub fn get_particle_emitter_config_world_space(config: &ParticleEmitterConfig) -> bool {
     return config.world_space;
 }
+
+/// Returns the configured maximum particle lifetime.
+pub fn get_particle_emitter_config_lifetime_max(config: &ParticleEmitterConfig) -> f32 {
+    return config.lifetime_max;
+}

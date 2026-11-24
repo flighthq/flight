@@ -19,6 +19,7 @@ export {
   getParticleEmitterConfigMaxParticles,
   getParticleEmitterConfigSpawnRate,
   getParticleEmitterConfigWorldSpace,
+  getParticleEmitterConfigLifetimeMax,
   getParticleEmitterSignals,
   isParticleObjectsComplete,
   lerpHsvDirect,

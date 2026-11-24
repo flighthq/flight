@@ -90,3 +90,8 @@ export function getParticleEmitterConfigSpawnRate(config: Readonly<ParticleEmitt
 export function getParticleEmitterConfigWorldSpace(config: Readonly<ParticleEmitterConfig>): boolean {
   return config.worldSpace;
 }
+
+/** Return the configured maximum particle lifetime. */
+export function getParticleEmitterConfigLifetimeMax(config: Readonly<ParticleEmitterConfig>): number {
+  return config.lifetimeMax;
+}
