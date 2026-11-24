@@ -177,6 +177,11 @@ pub fn get_particle_emitter_config_max_particles(config: &ParticleEmitterConfig)
     return config.max_particles;
 }
 
+/// Returns the configured maximum particle rotation speed in radians per second.
+pub fn get_particle_emitter_config_rotation_speed_max(config: &ParticleEmitterConfig) -> f32 {
+    return config.rotation_speed_max;
+}
+
 /// Returns the configured particle spawn rate.
 pub fn get_particle_emitter_config_spawn_rate(config: &ParticleEmitterConfig) -> f32 {
     return config.spawn_rate;

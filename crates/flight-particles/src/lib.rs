@@ -76,6 +76,7 @@ pub use contract::get_particle_emitter_config_lifetime_max;
 pub use contract::get_particle_emitter_config_lifetime_min;
 pub use contract::get_particle_emitter_config_loop;
 pub use contract::get_particle_emitter_config_max_particles;
+pub use contract::get_particle_emitter_config_rotation_speed_max;
 pub use contract::get_particle_emitter_config_spawn_rate;
 pub use contract::get_particle_emitter_config_speed_max;
 pub use contract::get_particle_emitter_config_speed_min;
