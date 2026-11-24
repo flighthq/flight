@@ -8,6 +8,7 @@ mod input_state;
 mod input_target;
 mod input_timer;
 mod key_code;
+mod key_modifier;
 mod sugar;
 mod types;
 
@@ -44,6 +45,7 @@ pub use contract::get_input_gamepad_axis;
 pub use contract::is_input_gamepad_button_down;
 pub use contract::is_input_key_down;
 pub use contract::is_input_pointer_button_down;
+pub use contract::key_modifier;
 pub use contract::start_input_key_repeat_timer;
 pub use contract::stop_input_key_repeat_timer;
 pub use contract::was_input_gamepad_button_pressed;

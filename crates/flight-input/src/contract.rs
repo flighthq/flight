@@ -8,4 +8,5 @@ pub use crate::input_state::*;
 pub use crate::input_target::*;
 pub use crate::input_timer::*;
 pub use crate::key_code::*;
+pub use crate::key_modifier::*;
 pub use crate::types::*;
