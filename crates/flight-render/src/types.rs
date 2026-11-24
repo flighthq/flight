@@ -334,6 +334,24 @@ pub fn create_effect_padding() -> EffectPadding {
     };
 }
 
+/// Returns the byte for an exact `RenderRegistryTable` key, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript RenderRegistryTable value namespace to native callers
+pub fn render_registry_table(label: &str) -> Option<u8> {
+    let value = match label {
+        "BlendRealization" => RenderRegistryTable::BlendRealization,
+        "EffectPaddingResolver" => RenderRegistryTable::EffectPaddingResolver,
+        "MaterialRenderer" => RenderRegistryTable::MaterialRenderer,
+        "MaterialTextureLister" => RenderRegistryTable::MaterialTextureLister,
+        "ModifierSnippet" => RenderRegistryTable::ModifierSnippet,
+        "NodeRenderer" => RenderRegistryTable::NodeRenderer,
+        "ShapeCommandHandler" => RenderRegistryTable::ShapeCommandHandler,
+        "ShapeRasterizer" => RenderRegistryTable::ShapeRasterizer,
+        "TextureResolver" => RenderRegistryTable::TextureResolver,
+        _ => return None,
+    };
+    return Some(value as u8);
+}
+
 /// Returns the value of an exact `SceneCoverage` key, or `None` for an unknown key.
 // flight-lint: allow(conform-extra) exposes the TypeScript SceneCoverage value namespace to native callers
 pub fn scene_coverage(label: &str) -> Option<u32> {
