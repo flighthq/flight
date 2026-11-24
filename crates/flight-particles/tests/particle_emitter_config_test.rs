@@ -190,6 +190,23 @@ mod get_particle_emitter_config_color_end_g {
     }
 }
 
+mod get_particle_emitter_config_color_end_r {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_end_color_red() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            color_end_b: Some(0.1875),
+            color_end_g: Some(0.4375),
+            color_end_r: Some(0.8125),
+            ..create_particle_emitter_config_options()
+        }));
+        let red: f32 = get_particle_emitter_config_color_end_r(&config);
+        drop(config);
+        assert_eq!(red, 0.8125);
+    }
+}
+
 mod get_particle_emitter_config_direction_x {
     use super::*;
 
