@@ -18,6 +18,11 @@ pub fn decode_tiled_gid(gid: u32) -> TiledGid {
     };
 }
 
+/// Returns the tile ID recorded in a decoded Tiled global ID.
+pub fn get_tiled_gid_tile_id(gid: &TiledGid) -> u32 {
+    return gid.tile_id;
+}
+
 pub fn get_tiled_tileset_ref_for_gid<'a>(
     map: &'a TiledMap,
     tile_id: u32,

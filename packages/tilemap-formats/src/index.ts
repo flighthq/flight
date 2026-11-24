@@ -16,6 +16,7 @@ export {
   formatTiledTilesetJson,
   formatTiledTmj,
   formatTiledTmx,
+  getTiledGidTileId,
   getTiledLayerDataExplanationPreservedAsZeroGrid,
   getTiledLayerDataExplanationReason,
   getTiledTilesetRefForGid,

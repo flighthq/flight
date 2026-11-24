@@ -14,6 +14,11 @@ export function decodeTiledGid(gid: number): TiledGid {
   };
 }
 
+/** Return the tile ID recorded in a decoded Tiled global ID. */
+export function getTiledGidTileId(gid: Readonly<TiledGid>): number {
+  return gid.tileId;
+}
+
 // Finds the tileset reference that owns a decoded global tile id — the ref with the largest
 // `firstGid` less than or equal to `tileId`. Returns null for an empty tile (`tileId <= 0`) or a
 // tile below every declared range. Refs need not be sorted; the whole list is scanned.

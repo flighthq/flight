@@ -28,6 +28,19 @@ mod decode_tiled_gid {
     }
 }
 
+mod get_tiled_gid_tile_id {
+    use super::*;
+
+    #[test]
+    fn returns_the_decoded_tile_id() {
+        let flagged_tile = decode_tiled_gid(0xf234_5678);
+        assert_eq!(get_tiled_gid_tile_id(&flagged_tile), 0x1234_5678);
+
+        let empty_tile = decode_tiled_gid(0xe000_0000);
+        assert_eq!(get_tiled_gid_tile_id(&empty_tile), 0);
+    }
+}
+
 mod get_tiled_tileset_ref_for_gid {
     use super::*;
 
