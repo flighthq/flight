@@ -18,6 +18,19 @@ fn box_attachment(
     return out;
 }
 
+mod bounding_box_attachment_2d_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_bounding_box_attachment_kind() {
+        assert_eq!(bounding_box_attachment_2d_kind(), "BoundingBoxAttachment2D");
+        assert_eq!(
+            bounding_box_attachment_2d_kind(),
+            BOUNDING_BOX_ATTACHMENT_2D_KIND
+        );
+    }
+}
+
 mod compute_skeleton_2d_bounding_box_attachment_vertices {
     use super::*;
 

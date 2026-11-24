@@ -6,6 +6,12 @@ use crate::skeleton2d_guards::Skeleton2DGuardState;
 use crate::skin_attachment2d_points::skin_skeleton_2d_attachment_points;
 use crate::types::*;
 
+/// Returns the `BOUNDING_BOX_ATTACHMENT_2D_KIND` value, `BoundingBoxAttachment2DKind` in TypeScript.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn bounding_box_attachment_2d_kind() -> &'static str {
+    return BOUNDING_BOX_ATTACHMENT_2D_KIND;
+}
+
 /// Produces a bounding box's world polygon in flat interleaved coordinates (TS
 /// `computeSkeleton2DBoundingBoxAttachmentVertices`).
 // flight-lint: allow(conform-params) D5: the caller-owned guard state is threaded explicitly instead of a module-global slot

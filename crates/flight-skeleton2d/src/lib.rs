@@ -32,6 +32,7 @@ mod types;
 pub mod contract;
 
 pub use contract::apply_animation_clip_to_skeleton_2d;
+pub use contract::bounding_box_attachment_2d_kind;
 pub use contract::compute_skeleton_2d_bone_matrices;
 pub use contract::compute_skeleton_2d_bone_world_transform;
 pub use contract::compute_skeleton_2d_bounding_box_attachment_vertices;
