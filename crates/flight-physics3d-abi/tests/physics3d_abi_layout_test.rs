@@ -294,6 +294,27 @@ mod physics3d_abi_joint_flag {
     }
 }
 
+mod physics3d_abi_joint_kind {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_constant() {
+        for (label, value) in [
+            ("BallAndSocket", PHYSICS3D_ABI_JOINT_KIND_BALL_AND_SOCKET),
+            ("Distance", PHYSICS3D_ABI_JOINT_KIND_DISTANCE),
+            ("Fixed", PHYSICS3D_ABI_JOINT_KIND_FIXED),
+            ("Hinge", PHYSICS3D_ABI_JOINT_KIND_HINGE),
+            ("Slider", PHYSICS3D_ABI_JOINT_KIND_SLIDER),
+            ("ConeTwist", PHYSICS3D_ABI_JOINT_KIND_CONE_TWIST),
+            ("Generic6Dof", PHYSICS3D_ABI_JOINT_KIND_GENERIC_6_DOF),
+        ] {
+            assert_eq!(physics3d_abi_joint_kind(label), Some(value));
+        }
+        assert_eq!(physics3d_abi_joint_kind("hinge"), None);
+        assert_eq!(physics3d_abi_joint_kind(""), None);
+    }
+}
+
 mod physics3d_abi_joint_value {
     use super::*;
 

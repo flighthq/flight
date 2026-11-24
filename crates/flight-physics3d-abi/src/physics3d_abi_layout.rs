@@ -571,6 +571,22 @@ pub fn physics3d_abi_joint_flag(label: &str) -> Option<u32> {
     };
 }
 
+/// Returns the value of an exact `Physics3DAbiJointKind` key (`BallAndSocket`, `Distance`, `Fixed`,
+/// `Hinge`, `Slider`, `ConeTwist`, `Generic6Dof`), or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiJointKind value namespace to native callers
+pub fn physics3d_abi_joint_kind(label: &str) -> Option<u32> {
+    return match label {
+        "BallAndSocket" => Some(PHYSICS3D_ABI_JOINT_KIND_BALL_AND_SOCKET),
+        "Distance" => Some(PHYSICS3D_ABI_JOINT_KIND_DISTANCE),
+        "Fixed" => Some(PHYSICS3D_ABI_JOINT_KIND_FIXED),
+        "Hinge" => Some(PHYSICS3D_ABI_JOINT_KIND_HINGE),
+        "Slider" => Some(PHYSICS3D_ABI_JOINT_KIND_SLIDER),
+        "ConeTwist" => Some(PHYSICS3D_ABI_JOINT_KIND_CONE_TWIST),
+        "Generic6Dof" => Some(PHYSICS3D_ABI_JOINT_KIND_GENERIC_6_DOF),
+        _ => None,
+    };
+}
+
 /// Returns the slot index of an exact `Physics3DAbiJointValue` key (`ForceX`, `ForceY`, `ForceZ`,
 /// `TorqueX`, `TorqueY`, `TorqueZ`) within a joint's value record, or `None` for an unknown key.
 // flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiJointValue value namespace to native callers

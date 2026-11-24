@@ -250,6 +250,7 @@ pub use contract::physics3d_abi_contact_point_value_stride;
 pub use contract::physics3d_abi_contact_value;
 pub use contract::physics3d_abi_contact_value_stride;
 pub use contract::physics3d_abi_joint_flag;
+pub use contract::physics3d_abi_joint_kind;
 pub use contract::physics3d_abi_joint_value;
 pub use contract::physics3d_abi_joint_value_stride;
 pub use contract::physics3d_abi_max_contact_points;
