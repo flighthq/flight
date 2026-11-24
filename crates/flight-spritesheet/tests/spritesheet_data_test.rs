@@ -201,6 +201,17 @@ mod create_spritesheet_frame_data {
     }
 }
 
+mod get_spritesheet_data_image_file {
+    use super::*;
+
+    #[test]
+    fn returns_the_unicode_image_file_path() {
+        let mut data = create_spritesheet_data();
+        data.image_file = "assets/雪-β.png".to_string();
+        assert_eq!(get_spritesheet_data_image_file(&data), "assets/雪-β.png");
+    }
+}
+
 mod get_spritesheet_data_image_height {
     use super::*;
 
@@ -239,17 +250,6 @@ mod get_spritesheet_data_scale {
         let scale: f32 = get_spritesheet_data_scale(&data);
         drop(data);
         assert_eq!(scale, 0.625);
-    }
-}
-
-mod get_spritesheet_data_image_file {
-    use super::*;
-
-    #[test]
-    fn returns_the_unicode_image_file_path() {
-        let mut data = create_spritesheet_data();
-        data.image_file = "assets/雪-β.png".to_string();
-        assert_eq!(get_spritesheet_data_image_file(&data), "assets/雪-β.png");
     }
 }
 

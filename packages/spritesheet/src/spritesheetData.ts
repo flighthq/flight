@@ -25,6 +25,11 @@ export function createSpritesheetFrameData(obj?: Partial<SpritesheetFrameData>):
   return out;
 }
 
+/** Return the image file path recorded in the spritesheet data. */
+export function getSpritesheetDataImageFile(data: Readonly<SpritesheetData>): string {
+  return data.imageFile;
+}
+
 /** Return the image height recorded in the spritesheet data. */
 export function getSpritesheetDataImageHeight(data: Readonly<SpritesheetData>): number {
   return data.imageHeight;
@@ -38,11 +43,6 @@ export function getSpritesheetDataImageWidth(data: Readonly<SpritesheetData>): n
 /** Return the image scale recorded in the spritesheet data. */
 export function getSpritesheetDataScale(data: Readonly<SpritesheetData>): number {
   return data.scale;
-}
-
-/** Return the image file path recorded in the spritesheet data. */
-export function getSpritesheetDataImageFile(data: Readonly<SpritesheetData>): string {
-  return data.imageFile;
 }
 
 export function initializeSpritesheetAnimationData(
