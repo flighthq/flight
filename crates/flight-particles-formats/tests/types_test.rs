@@ -29,6 +29,15 @@ mod particles_requirement_key_namespace {
     }
 }
 
+mod pixi_particle_format_kind {
+    use flight_particles_formats::pixi_particle_format_kind;
+
+    #[test]
+    fn returns_the_pixi_particle_format_kind() {
+        assert_eq!(pixi_particle_format_kind(), "Pixi");
+    }
+}
+
 mod spine_particle_format_kind {
     use flight_particles_formats::spine_particle_format_kind;
 
