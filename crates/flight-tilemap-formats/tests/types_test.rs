@@ -175,6 +175,26 @@ mod get_tiled_map_optional_stagger_index {
     }
 }
 
+mod get_tiled_map_optional_tiled_version {
+    use super::*;
+
+    #[test]
+    fn preserves_present_and_absent_tiled_versions() {
+        let present = parse_tiled_tmj(
+            r#"{"version":"1.10","tiledversion":"1.11.2-\u03b2"}"#,
+            None,
+            None,
+        )
+        .unwrap();
+        let absent = parse_tiled_tmj(r#"{"version":"1.10"}"#, None, None).unwrap();
+        assert_eq!(
+            get_tiled_map_optional_tiled_version(&present),
+            Some("1.11.2-β")
+        );
+        assert_eq!(get_tiled_map_optional_tiled_version(&absent), None);
+    }
+}
+
 mod get_tiled_map_orientation {
     use super::*;
 

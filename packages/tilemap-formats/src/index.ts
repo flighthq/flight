@@ -28,6 +28,7 @@ export {
   getTiledMapOptionalHexSideLength,
   getTiledMapOptionalStaggerAxis,
   getTiledMapOptionalStaggerIndex,
+  getTiledMapOptionalTiledVersion,
   getTiledMapOrientation,
   getTiledMapRenderOrder,
   getTiledMapTileHeight,

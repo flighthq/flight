@@ -396,6 +396,11 @@ pub fn get_tiled_map_optional_stagger_index(map: &TiledMap) -> Option<TiledStagg
     return map.stagger_index.clone();
 }
 
+/// Returns the Tiled editor version when it is recorded in a parsed Tiled map.
+pub fn get_tiled_map_optional_tiled_version(map: &TiledMap) -> Option<&str> {
+    return map.tiled_version.as_deref();
+}
+
 /// Returns the orientation recorded in a parsed Tiled map.
 pub fn get_tiled_map_orientation(map: &TiledMap) -> TiledOrientation {
     return map.orientation.clone();

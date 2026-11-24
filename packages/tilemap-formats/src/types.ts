@@ -181,6 +181,11 @@ export function getTiledMapOptionalStaggerIndex(map: Readonly<TiledMap>): TiledS
   return map.staggerIndex;
 }
 
+/** Return the Tiled editor version when it is recorded in a parsed Tiled map. */
+export function getTiledMapOptionalTiledVersion(map: Readonly<TiledMap>): string | null {
+  return map.tiledVersion;
+}
+
 /** Return the orientation recorded in a parsed Tiled map. */
 export function getTiledMapOrientation(map: Readonly<TiledMap>): TiledOrientation {
   return map.orientation;
