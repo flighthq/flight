@@ -76,3 +76,13 @@ mod compute_skeleton_2d_region_attachment_vertices {
         assert_eq!(out, [7.0f32; 8]);
     }
 }
+
+mod region_attachment_2d_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_region_attachment_kind() {
+        assert_eq!(region_attachment_2d_kind(), "RegionAttachment2D");
+        assert_eq!(region_attachment_2d_kind(), REGION_ATTACHMENT_2D_KIND);
+    }
+}

@@ -58,3 +58,9 @@ pub fn compute_skeleton_2d_region_attachment_vertices(
     out[6] = corner.x as f32;
     out[7] = corner.y as f32;
 }
+
+/// Returns the `REGION_ATTACHMENT_2D_KIND` value, `RegionAttachment2DKind` in TypeScript.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn region_attachment_2d_kind() -> &'static str {
+    return REGION_ATTACHMENT_2D_KIND;
+}
