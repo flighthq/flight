@@ -203,6 +203,30 @@ mod create_spritesheet_player {
     }
 }
 
+mod create_spritesheet_player_pool {
+    use super::*;
+
+    #[test]
+    fn starts_empty_so_the_first_acquire_allocates() {
+        let mut pool = create_spritesheet_player_pool();
+        let first = acquire_spritesheet_player(&mut pool);
+        let second = acquire_spritesheet_player(&mut pool);
+        assert!(!Arc::ptr_eq(&first, &second));
+    }
+
+    #[test]
+    fn returns_independent_pools() {
+        let mut first_pool = create_spritesheet_player_pool();
+        let mut second_pool = create_spritesheet_player_pool();
+        let player = acquire_spritesheet_player(&mut first_pool);
+        release_spritesheet_player(&mut first_pool, &player);
+        let from_second = acquire_spritesheet_player(&mut second_pool);
+        assert!(!Arc::ptr_eq(&from_second, &player));
+        let from_first = acquire_spritesheet_player(&mut first_pool);
+        assert!(Arc::ptr_eq(&from_first, &player));
+    }
+}
+
 mod dispose_spritesheet_player {
     use super::*;
 

@@ -42,6 +42,7 @@ pub use contract::create_spritesheet_frame_data;
 pub use contract::create_spritesheet_from_data;
 pub use contract::create_spritesheet_from_grid;
 pub use contract::create_spritesheet_player;
+pub use contract::create_spritesheet_player_pool;
 pub use contract::dispose_spritesheet_player;
 pub use contract::get_spritesheet_animation;
 pub use contract::get_spritesheet_animation_direction_string;

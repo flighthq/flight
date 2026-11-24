@@ -14,6 +14,13 @@ pub fn create_spritesheet_player() -> Ref<SpritesheetPlayer> {
     return Arc::new(RwLock::new(out));
 }
 
+/// Creates an independent caller-owned player pool, initially empty, so the first acquire allocates a
+/// new player.
+// flight-lint: allow(conform-extra) D5: caller-owned SpritesheetPlayerPool replaces the TS module-level player pool
+pub fn create_spritesheet_player_pool() -> SpritesheetPlayerPool {
+    return SpritesheetPlayerPool::default();
+}
+
 /// Restores an idle complete player at speed 1 with fresh signals without replacing entity identity.
 // flight-lint: allow(f64) D1: elapsed time, speed and the display index are JS numbers
 // flight-lint: allow(conform-params) Principal c0f9227c D23 initialization establishes canonical player defaults before authored assignment
