@@ -652,6 +652,18 @@ mod physics2d_abi_set_joint_payload_offset {
     }
 }
 
+mod physics2d_abi_set_solver_config_payload_offset {
+    use flight_physics2d_abi::physics2d_abi_set_solver_config_payload_offset;
+
+    #[test]
+    fn returns_the_set_solver_config_payload_byte_offsets() {
+        assert_eq!(
+            physics2d_abi_set_solver_config_payload_offset(),
+            (0, 4, 8, 12, 16, 20, 24, 28, 32)
+        );
+    }
+}
+
 mod physics2d_abi_shape_header_byte_length {
     use flight_physics2d_abi::physics2d_abi_shape_header_byte_length;
 

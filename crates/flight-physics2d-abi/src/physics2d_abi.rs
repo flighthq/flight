@@ -374,6 +374,34 @@ pub fn physics2d_abi_set_joint_payload_offset() -> (usize, usize, usize, usize, 
     );
 }
 
+/// Returns the set-solver-config command payload byte offsets: flags, reserved 0, max CCD substeps,
+/// max CCD rotation substeps, velocity iterations, position iterations, reserved 1, reserved 2 and
+/// values.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
+pub fn physics2d_abi_set_solver_config_payload_offset() -> (
+    usize,
+    usize,
+    usize,
+    usize,
+    usize,
+    usize,
+    usize,
+    usize,
+    usize,
+) {
+    return (
+        PHYSICS2D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_FLAGS,
+        PHYSICS2D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_RESERVED0,
+        PHYSICS2D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_MAX_CCD_SUBSTEPS,
+        PHYSICS2D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_MAX_CCD_ROTATION_SUBSTEPS,
+        PHYSICS2D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_VELOCITY_ITERATIONS,
+        PHYSICS2D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_POSITION_ITERATIONS,
+        PHYSICS2D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_RESERVED1,
+        PHYSICS2D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_RESERVED2,
+        PHYSICS2D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_VALUES,
+    );
+}
+
 /// Returns the size in bytes of a packed collision shape header.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_abi_shape_header_byte_length() -> usize {
