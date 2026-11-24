@@ -2785,6 +2785,7 @@ fn main() {
     all_output.push_str(generate_requirement_list_support());
     all_output.push_str(generate_empty_requirement_catalog_support());
     all_output.push_str(generate_requirement_catalog_entry_support());
+    all_output.push_str(generate_requirement_catalog_entry_list_support());
     all_output.push_str(&generate_import_diagnostic_list_support());
     all_output.push_str(generate_import_diagnostic_append_support());
     all_output.push_str(generate_capture_baseline_provenance_support());
@@ -6126,6 +6127,34 @@ pub unsafe extern "C" fn flight_create_requirement_catalog_entry(backend: *const
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_free_requirement_catalog_entry(entry: *mut flight_sdk::RequirementCatalogEntry) {
     if !entry.is_null() { unsafe { drop(Box::from_raw(entry)); } }
+}
+"#
+}
+
+fn generate_requirement_catalog_entry_list_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates an empty caller-owned output list for requirement catalog entry queries."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_requirement_catalog_entry_list|Vec<flight_sdk::RequirementCatalogEntryRef>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_requirement_catalog_entry_list() -> *mut Vec<flight_sdk::RequirementCatalogEntryRef> {
+    Box::into_raw(Box::new(Vec::new()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_requirement_catalog_entry_list_length(entries: *const Vec<flight_sdk::RequirementCatalogEntryRef>) -> usize {
+    if entries.is_null() { return 0; }
+    unsafe { &*entries }.len()
+}
+#[doc = "flight-ffi ownership|borrowed|the requirement catalog entry list remains alive and unmodified"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_requirement_catalog_entry_list_item(entries: *const Vec<flight_sdk::RequirementCatalogEntryRef>, index: usize) -> *const flight_sdk::RequirementCatalogEntry {
+    if entries.is_null() { return std::ptr::null(); }
+    match unsafe { &*entries }.get(index) {
+        Some(entry) => std::sync::Arc::as_ptr(entry),
+        None => std::ptr::null(),
+    }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_requirement_catalog_entry_list(entries: *mut Vec<flight_sdk::RequirementCatalogEntryRef>) {
+    if !entries.is_null() { unsafe { drop(Box::from_raw(entries)); } }
 }
 "#
 }

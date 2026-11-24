@@ -673,6 +673,36 @@ fn requirement_catalog_entries_use_owned_support_handles() {
 }
 
 #[test]
+fn requirement_catalog_entry_lists_lower_query_outputs() {
+    let (header, shim) = generated();
+    assert_line(
+        &header,
+        "void * flight_create_requirement_catalog_entry_list(void);",
+    );
+    assert_line(
+        &header,
+        "void flight_free_requirement_catalog_entry_list(void * arg0);",
+    );
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_BYTES, flight_create_requirement_catalog_entry_list, _NO_ARG);",
+    );
+    let wrappers = generated_wrappers();
+    assert!(wrappers.contains("std::sync::Arc::as_ptr(entry)"));
+    let graph =
+        fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();
+    assert!(graph.contains(
+        "function|flight_create_requirement_catalog_entry_list|support|reachable|-\nproduce|flight_create_requirement_catalog_entry_list|Box<Vec<flight_sdk::RequirementCatalogEntryRef>>\n"
+    ));
+    assert!(graph.contains(
+        "function|flight_find_requirement_catalog_entries|surface|reachable|-\nconsume|flight_find_requirement_catalog_entries|Box<Vec<flight_sdk::RequirementCatalogEntryRef>>\nconsume|flight_find_requirement_catalog_entries|Box<flight_sdk::RequirementCatalog>\n"
+    ));
+    assert!(graph.contains(
+        "function|flight_get_requirement_catalog_entries|surface|reachable|-\nconsume|flight_get_requirement_catalog_entries|Box<Vec<flight_sdk::RequirementCatalogEntryRef>>\nconsume|flight_get_requirement_catalog_entries|Box<flight_sdk::RequirementCatalog>\n"
+    ));
+}
+
+#[test]
 fn requirement_sets_use_registered_lists_and_canonical_facets() {
     let (header, shim) = generated();
     assert_line(
