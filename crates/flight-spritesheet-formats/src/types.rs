@@ -249,6 +249,36 @@ pub(crate) fn empty_spritesheet_format_map() -> KindMap<RegisteredSpritesheetFor
     };
 }
 
+/// Returns the `Aseprite` spritesheet format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn spritesheet_format_kind_aseprite() -> &'static str {
+    return SPRITESHEET_FORMAT_KIND_ASEPRITE;
+}
+
+/// Returns the `CocosPlist` spritesheet format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn spritesheet_format_kind_cocos_plist() -> &'static str {
+    return SPRITESHEET_FORMAT_KIND_COCOS_PLIST;
+}
+
+/// Returns the `LibgdxAtlas` spritesheet format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn spritesheet_format_kind_libgdx_atlas() -> &'static str {
+    return SPRITESHEET_FORMAT_KIND_LIBGDX_ATLAS;
+}
+
+/// Returns the `Starling` spritesheet format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn spritesheet_format_kind_starling() -> &'static str {
+    return SPRITESHEET_FORMAT_KIND_STARLING;
+}
+
+/// Returns the `TexturePacker` spritesheet format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn spritesheet_format_kind_texture_packer() -> &'static str {
+    return SPRITESHEET_FORMAT_KIND_TEXTURE_PACKER;
+}
+
 impl fmt::Debug for AsepriteMeta {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         return formatter
