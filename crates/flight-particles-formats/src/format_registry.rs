@@ -23,6 +23,7 @@ pub struct ParticleFormatRegistry {
 
 /// Allocates an empty registry (TS module-level `_registry`, D5 caller-owned).
 // flight-lint: allow(conform-extra) D9: Rust constructor for the caller-owned registry replacing the source's module-level Map
+// flight-ffi: root-state-seam
 pub fn create_particle_format_registry() -> ParticleFormatRegistry {
     return ParticleFormatRegistry {
         entries: Vec::new(),
