@@ -876,6 +876,16 @@ mod iterate_quad_batch_instances {
     }
 }
 
+mod quad_batch_kind {
+    use flight_quadbatch::{QUAD_BATCH_KIND, quad_batch_kind};
+
+    #[test]
+    fn returns_the_canonical_node_kind() {
+        assert_eq!(quad_batch_kind(), QUAD_BATCH_KIND);
+        assert_eq!(quad_batch_kind(), "QuadBatch");
+    }
+}
+
 mod remove_quad_batch_instance {
     use super::*;
 

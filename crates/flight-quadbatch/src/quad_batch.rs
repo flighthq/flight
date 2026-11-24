@@ -526,6 +526,12 @@ fn logical_region_size(width: f64, height: f64, rotation: TextureAtlasRotation) 
     return (height, width);
 }
 
+/// Returns the atlas-backed quad batch node kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn quad_batch_kind() -> &'static str {
+    return QUAD_BATCH_KIND;
+}
+
 /// Swap-removes one logical instance and emits its former last index, or `-1` when no swap was
 /// needed (TS `removeQuadBatchInstance`).
 // flight-lint: allow(f32) reads or writes the TS Float32Array instance transform lane; coordinates are f64 and narrow once at each store
