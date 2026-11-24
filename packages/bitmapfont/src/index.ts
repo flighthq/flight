@@ -1,5 +1,6 @@
 export {
   createBitmapFont,
+  getBitmapFontEncoding,
   getBitmapFontGlyph,
   getBitmapFontKerning,
   getBitmapFontMetrics,

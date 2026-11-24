@@ -39,6 +39,7 @@ pub use contract::create_glyph_source_from_bitmap_font;
 pub use contract::disable_bitmap_font_guards;
 pub use contract::enable_bitmap_font_guards;
 pub use contract::explain_bitmap_font_glyph;
+pub use contract::get_bitmap_font_encoding;
 pub use contract::get_bitmap_font_encoding_string;
 pub use contract::get_bitmap_font_glyph;
 pub use contract::get_bitmap_font_glyph_explanation_reason_string;

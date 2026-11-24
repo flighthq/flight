@@ -82,6 +82,11 @@ pub fn initialize_bitmap_font(
     out.pages = data.pages.clone();
 }
 
+/// Returns the font's pixel encoding.
+pub fn get_bitmap_font_encoding(font: &Ref<BitmapFont>) -> BitmapFontEncoding {
+    return font.read().unwrap().encoding;
+}
+
 pub fn get_bitmap_font_glyph(font: &Ref<BitmapFont>, codepoint: u32) -> Option<Ref<GlyphEntry>> {
     return font.read().unwrap().glyphs.get(&codepoint).cloned();
 }

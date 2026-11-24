@@ -122,6 +122,20 @@ mod create_bitmap_font_guard_state {
     }
 }
 
+mod get_bitmap_font_encoding {
+    use super::*;
+
+    #[test]
+    fn copies_the_font_encoding_before_releasing_the_handle() {
+        let mut data = font_data();
+        data.encoding = Some(BitmapFontEncoding::Sdf);
+        let font = create_bitmap_font(&guard_state(), &data);
+        let encoding = get_bitmap_font_encoding(&font);
+        drop(font);
+        assert_eq!(encoding, BitmapFontEncoding::Sdf);
+    }
+}
+
 mod get_bitmap_font_glyph {
     use super::*;
 

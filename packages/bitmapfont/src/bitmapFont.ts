@@ -4,12 +4,17 @@ import type { GlyphMetrics } from '@flighthq/font/contract';
 import type { GlyphEntry } from '@flighthq/glyphatlas/contract';
 import type { TextureAtlas } from '@flighthq/textureatlas/contract';
 
-import type { BitmapFont, BitmapFontData, BitmapFontKerningPair } from './types.ts';
+import type { BitmapFont, BitmapFontData, BitmapFontEncoding, BitmapFontKerningPair } from './types.ts';
 
 export function createBitmapFont(data: Readonly<BitmapFontData>): BitmapFont {
   const out = allocateEntity<BitmapFont>();
   initializeBitmapFont(out, data);
   return out;
+}
+
+/** Return the font's pixel encoding. */
+export function getBitmapFontEncoding(font: Readonly<BitmapFont>): BitmapFontEncoding {
+  return font.encoding;
 }
 
 // The glyph entry (atlas rectangle + advance + bearing) for a codepoint, or `null` when the font
