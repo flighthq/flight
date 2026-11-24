@@ -34,5 +34,8 @@ pub use spatial_indexing_guard::{
     SpatialIndexingNotice, SpatialIndexingOperation, SpatialIndexingReason, SpatialObjectId,
     report_spatial_indexing, set_spatial_indexing_guard,
 };
-pub use uniform_grid::{MAX_INDEXED_CELLS_PER_OBJECT, create_uniform_grid_spatial_backend_2d};
+pub use uniform_grid::{
+    MAX_INDEXED_CELLS_PER_OBJECT, create_uniform_grid_spatial_backend_2d,
+    max_indexed_cells_per_object,
+};
 pub use uniform_grid_3d::{SpatialAabb3D, create_uniform_grid_spatial_backend_3d};

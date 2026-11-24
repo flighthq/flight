@@ -770,7 +770,10 @@ mod max_indexed_cells_per_object {
     #[test]
     fn per_object_cell_budget() {
         let mut grid = create_spatial_index_2d(Some(create_uniform_grid_spatial_backend_2d(1.0)));
-        let side = (MAX_INDEXED_CELLS_PER_OBJECT as f64).sqrt();
+        let budget = flight_spatial::max_indexed_cells_per_object();
+        assert_eq!(budget, MAX_INDEXED_CELLS_PER_OBJECT);
+        assert_eq!(budget, 1024);
+        let side = f64::from(budget).sqrt();
         assert_eq!(side, side.floor());
         insert_spatial_object_2d(
             &mut grid,
@@ -783,10 +786,7 @@ mod max_indexed_cells_per_object {
             },
         );
         let explanation = explain_spatial_indexing_2d(&grid, 1);
-        assert_eq!(
-            explanation.bucket_count,
-            MAX_INDEXED_CELLS_PER_OBJECT as f64
-        );
+        assert_eq!(explanation.bucket_count, f64::from(budget));
         assert_eq!(explanation.mode, SpatialIndexingMode::Cells);
 
         insert_spatial_object_2d(

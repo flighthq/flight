@@ -275,6 +275,12 @@ fn is_spatial_aabb_overlapping_2d(a: &SpatialAabb2D, b: &SpatialAabb2D) -> bool 
     return a_min_x < b_max_x && a_max_x > b_min_x && a_min_y < b_max_y && a_max_y > b_min_y;
 }
 
+/// Returns the maximum number of grid cells indexed for one object.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn max_indexed_cells_per_object() -> u32 {
+    return MAX_INDEXED_CELLS_PER_OBJECT;
+}
+
 fn query_grid_overflow_pairs(index: &mut UniformGrid2D, out: &mut Vec<SpatialPair>) {
     let overflow_ids = &index.overflow_order;
     for &id in overflow_ids {
