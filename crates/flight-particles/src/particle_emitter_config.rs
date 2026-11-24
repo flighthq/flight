@@ -146,3 +146,8 @@ pub fn get_particle_emitter_config_duration(config: &ParticleEmitterConfig) -> f
 pub fn get_particle_emitter_config_loop(config: &ParticleEmitterConfig) -> bool {
     return config.looping;
 }
+
+/// Returns whether the emitter is configured to use world space.
+pub fn get_particle_emitter_config_world_space(config: &ParticleEmitterConfig) -> bool {
+    return config.world_space;
+}

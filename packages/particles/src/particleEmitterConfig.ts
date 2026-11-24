@@ -70,3 +70,8 @@ export function getParticleEmitterConfigDuration(config: Readonly<ParticleEmitte
 export function getParticleEmitterConfigLoop(config: Readonly<ParticleEmitterConfig>): boolean {
   return config.loop;
 }
+
+/** Return whether the emitter is configured to use world space. */
+export function getParticleEmitterConfigWorldSpace(config: Readonly<ParticleEmitterConfig>): boolean {
+  return config.worldSpace;
+}
