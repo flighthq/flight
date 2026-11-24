@@ -516,6 +516,11 @@ pub fn get_tiled_tileset_margin(tileset: &TiledTileset) -> i32 {
     return tileset.margin;
 }
 
+/// Returns the object alignment recorded in a parsed Tiled tileset.
+pub fn get_tiled_tileset_object_alignment(tileset: &TiledTileset) -> TiledObjectAlignment {
+    return tileset.object_alignment.clone();
+}
+
 /// Returns the spacing in pixels recorded in a parsed Tiled tileset.
 pub fn get_tiled_tileset_spacing(tileset: &TiledTileset) -> i32 {
     return tileset.spacing;

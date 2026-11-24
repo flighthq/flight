@@ -236,6 +236,11 @@ export function getTiledTilesetMargin(tileset: Readonly<TiledTileset>): number {
   return tileset.margin;
 }
 
+/** Return the object alignment recorded in a parsed Tiled tileset. */
+export function getTiledTilesetObjectAlignment(tileset: Readonly<TiledTileset>): TiledObjectAlignment {
+  return tileset.objectAlignment;
+}
+
 /** Return the spacing in pixels recorded in a parsed Tiled tileset. */
 export function getTiledTilesetSpacing(tileset: Readonly<TiledTileset>): number {
   return tileset.spacing;

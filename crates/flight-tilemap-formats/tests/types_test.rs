@@ -423,6 +423,23 @@ mod get_tiled_tileset_margin {
     }
 }
 
+mod get_tiled_tileset_object_alignment {
+    use super::*;
+
+    #[test]
+    fn copies_explicit_and_default_object_alignments_from_parsed_tilesets() {
+        let explicit =
+            parse_tiled_tileset_json(r#"{"objectalignment":"bottomright"}"#, None, None).unwrap();
+        let omitted = parse_tiled_tileset_json("{}", None, None).unwrap();
+        let explicit_alignment = get_tiled_tileset_object_alignment(&explicit);
+        let default_alignment = get_tiled_tileset_object_alignment(&omitted);
+        drop(explicit);
+        drop(omitted);
+        assert_eq!(explicit_alignment, TiledObjectAlignment::BottomRight);
+        assert_eq!(default_alignment, TiledObjectAlignment::Unspecified);
+    }
+}
+
 mod get_tiled_tileset_spacing {
     use super::*;
 

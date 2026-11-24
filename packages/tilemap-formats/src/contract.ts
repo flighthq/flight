@@ -19,6 +19,7 @@ export {
   getTiledTilesetImageHeight,
   getTiledTilesetImageWidth,
   getTiledTilesetMargin,
+  getTiledTilesetObjectAlignment,
   getTiledTilesetSpacing,
   getTiledTilesetTileOffsetX,
   getTiledTilesetTileOffsetY,
