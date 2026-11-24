@@ -10,6 +10,12 @@ pub fn cube_face_negative_y() -> usize {
     return CUBE_FACE_NEGATIVE_Y;
 }
 
+/// Returns the negative Z cube face index, `CubeFaceNegativeZ`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn cube_face_negative_z() -> usize {
+    return CUBE_FACE_NEGATIVE_Z;
+}
+
 pub fn get_alpha_type_string(value: AlphaType) -> &'static str {
     return match value {
         AlphaType::Opaque => "opaque",

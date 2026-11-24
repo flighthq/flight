@@ -12,6 +12,16 @@ mod cube_face_negative_y {
     }
 }
 
+mod cube_face_negative_z {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_ts_face_index() {
+        assert_eq!(cube_face_negative_z(), 5);
+        assert_eq!(cube_face_negative_z(), CUBE_FACE_NEGATIVE_Z);
+    }
+}
+
 mod get_alpha_type_string {
     use super::*;
     #[test]
