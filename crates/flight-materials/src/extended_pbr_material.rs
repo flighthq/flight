@@ -25,3 +25,9 @@ pub fn initialize_extended_pbr_material(out: &mut ExtendedPbrMaterial) {
     out.extensions = Default::default();
     out.standard = create_standard_pbr_material_properties(None);
 }
+
+/// Returns the extended PBR material kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn extended_pbr_material_kind() -> &'static str {
+    return EXTENDED_PBR_MATERIAL_KIND;
+}

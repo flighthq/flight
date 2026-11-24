@@ -66,6 +66,17 @@ mod create_extended_pbr_material {
     }
 }
 
+mod extended_pbr_material_kind {
+    use flight_materials::contract::{create_extended_pbr_material, extended_pbr_material_kind};
+
+    #[test]
+    fn returns_the_kind_used_by_the_constructor() {
+        let kind = extended_pbr_material_kind();
+        assert_eq!(kind, "ExtendedPbrMaterial");
+        assert_eq!(create_extended_pbr_material().kind, kind);
+    }
+}
+
 mod initialize_extended_pbr_material {
     use super::*;
 
