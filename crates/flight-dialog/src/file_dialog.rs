@@ -159,6 +159,12 @@ pub fn create_open_file_dialog_options() -> OpenFileDialogOptions {
     return OpenFileDialogOptions::default();
 }
 
+/// Creates a save-file dialog options record with all settings omitted.
+// flight-lint: allow(conform-extra) D5: native callers need an owner for the save-file dialog options
+pub fn create_save_file_dialog_options() -> SaveFileDialogOptions {
+    return SaveFileDialogOptions::default();
+}
+
 /// The construction initializer of `create_file_dialog_handle`: sets the identity that crosses from a
 /// picker provider into filesystem, and installs `operations` as the internal runtime extension point
 /// (not serialized descriptor data).

@@ -45,11 +45,6 @@ fn empty_file_dialog_handle_operations() -> FileDialogHandleOperations {
     return make();
 }
 
-fn empty_save_file_dialog_options() -> SaveFileDialogOptions {
-    let make: fn() -> SaveFileDialogOptions = SaveFileDialogOptions::default;
-    return make();
-}
-
 fn aborted(signal: &Option<AbortSignal>) -> bool {
     return signal.as_ref().is_some_and(is_abort_signal_aborted);
 }
@@ -142,6 +137,18 @@ mod create_open_file_dialog_options {
         let options = create_open_file_dialog_options();
         assert!(options.filters.is_none());
         assert!(options.multiple.is_none());
+        assert!(options.signal.is_none());
+    }
+}
+
+mod create_save_file_dialog_options {
+    use super::*;
+
+    #[test]
+    fn leaves_default_name_filters_and_signal_unset() {
+        let options = create_save_file_dialog_options();
+        assert!(options.default_name.is_none());
+        assert!(options.filters.is_none());
         assert!(options.signal.is_none());
     }
 }
@@ -387,8 +394,7 @@ mod show_save_file_dialog {
         }));
         let options = SaveFileDialogOptions {
             default_name: Some("out.txt".to_string()),
-            filters: None,
-            signal: None,
+            ..create_save_file_dialog_options()
         };
         let FileSaveDialogResult::Selected(selection) =
             block_on(show_save_file_dialog(&host, &options)).unwrap()
@@ -404,7 +410,7 @@ mod show_save_file_dialog {
         assert!(matches!(
             block_on(show_save_file_dialog(
                 &host,
-                &empty_save_file_dialog_options()
+                &create_save_file_dialog_options()
             ))
             .unwrap(),
             FileSaveDialogResult::FileSaveFailed
