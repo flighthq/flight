@@ -177,6 +177,11 @@ pub fn get_particle_emitter_config_emitter_depth(config: &ParticleEmitterConfig)
     return config.emitter_depth;
 }
 
+/// Returns the configured height of the rectangular emitter.
+pub fn get_particle_emitter_config_emitter_height(config: &ParticleEmitterConfig) -> f32 {
+    return config.emitter_height;
+}
+
 /// Returns the configured emitter shape as a C-compatible discriminant.
 pub fn get_particle_emitter_config_emitter_shape(config: &ParticleEmitterConfig) -> u32 {
     return config.emitter_shape as u32;

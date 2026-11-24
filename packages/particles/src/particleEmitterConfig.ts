@@ -101,6 +101,11 @@ export function getParticleEmitterConfigEmitterDepth(config: Readonly<ParticleEm
   return config.emitterDepth;
 }
 
+/** Return the configured height of the rectangular emitter. */
+export function getParticleEmitterConfigEmitterHeight(config: Readonly<ParticleEmitterConfig>): number {
+  return config.emitterHeight;
+}
+
 /** Return the configured emitter shape. */
 export function getParticleEmitterConfigEmitterShape(config: Readonly<ParticleEmitterConfig>): ParticleEmitterShape {
   return config.emitterShape;

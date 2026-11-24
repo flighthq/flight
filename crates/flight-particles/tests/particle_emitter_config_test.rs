@@ -219,6 +219,23 @@ mod get_particle_emitter_config_emitter_depth {
     }
 }
 
+mod get_particle_emitter_config_emitter_height {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_emitter_height() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            emitter_height: Some(7.375),
+            emitter_shape: Some(EmitterShape::Rect),
+            emitter_width: Some(12.625),
+            ..create_particle_emitter_config_options()
+        }));
+        let height: f32 = get_particle_emitter_config_emitter_height(&config);
+        drop(config);
+        assert_eq!(height, 7.375);
+    }
+}
+
 mod get_particle_emitter_config_emitter_shape {
     use super::*;
 
