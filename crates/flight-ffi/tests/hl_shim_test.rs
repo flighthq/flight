@@ -618,6 +618,34 @@ fn texture_container_selection_uses_caller_producible_carriers() {
 }
 
 #[test]
+fn requirement_sets_use_registered_lists_and_canonical_facets() {
+    let (header, shim) = generated();
+    assert_line(
+        &header,
+        "void * flight_create_requirement_set(const char * const * arg0, size_t arg1, void * arg2);",
+    );
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_BYTES, flight_create_requirement_set, _BYTES _I32 _BYTES);",
+    );
+    let wrappers = generated_wrappers();
+    assert!(wrappers.contains("flight_sdk::parse_requirement_facet(value)"));
+    assert!(wrappers.contains("ffi_requirement_list_values(requirements)"));
+    let graph =
+        fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();
+    assert!(graph.contains(
+        "function|flight_create_requirement_set|surface|reachable|-\nconsume|flight_create_requirement_set|Box<FfiRequirementList>\nproduce|flight_create_requirement_set|Box<flight_sdk::RequirementSet>\n"
+    ));
+    assert!(
+        !graph.contains("consume|flight_create_requirement_set|*const flight_sdk::Requirement")
+    );
+    assert!(
+        !graph
+            .contains("consume|flight_create_requirement_set|*const flight_sdk::RequirementFacet")
+    );
+}
+
+#[test]
 fn permission_name_arrays_use_owned_string_carriers() {
     let (header, shim) = generated();
     assert_line(

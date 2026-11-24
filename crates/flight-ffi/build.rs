@@ -6084,6 +6084,22 @@ pub unsafe extern "C" fn flight_create_texture_container(format: *const std::ffi
 "#
 }
 
+fn generate_requirement_set_constructor_wrapper() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a requirement set from canonical RequirementFacet strings and a live requirement-list handle. The inputs remain caller-owned and are copied. Invalid strings or a foreign, destroyed or callback-expired list are programmer errors."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_requirement_set|flight_sdk::RequirementSet"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_requirement_set(covers_ptr: *const *const std::ffi::c_char, covers_len: usize, requirements: *mut FfiRequirementList) -> *mut flight_sdk::RequirementSet {
+    let covers = unsafe { ffi_owned_c_string_array(covers_ptr, covers_len) }
+        .iter()
+        .map(|value| flight_sdk::parse_requirement_facet(value).expect("cover must be a canonical RequirementFacet string"))
+        .collect::<Vec<_>>();
+    let requirements = unsafe { ffi_requirement_list_values(requirements) }
+        .expect("requirements must be a live FfiRequirementList");
+    Box::into_raw(Box::new(flight_sdk::create_requirement_set(&covers, requirements.as_slice())))
+}
+"#
+}
+
 fn generate_motion_path_direction_setter_wrapper() -> &'static str {
     r#"#[doc = "flight-ffi contract|Calls the SDK set_motion_path_direction verb. direction must be 1 for forward or -1 for backward; any other value is a programmer error."]
 #[unsafe(no_mangle)]
@@ -6346,6 +6362,12 @@ fn generate_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
         return Some((
             generate_import_diagnostic_formatter_wrapper().to_string(),
             None,
+        ));
+    }
+    if func.name == "create_requirement_set" {
+        return Some((
+            generate_requirement_set_constructor_wrapper().to_string(),
+            boxed_value_type("RequirementSet"),
         ));
     }
     if func.name == "set_motion_path_direction" {
