@@ -311,6 +311,17 @@ pub struct EffectPadding {
     pub top: f64,
 }
 
+/// Returns the value of an exact `BatchFormat` key, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript BatchFormat value namespace to native callers
+pub fn batch_format(label: &str) -> Option<u32> {
+    let value = match label {
+        "Quad" => BatchFormat::Quad,
+        "VertexStream" => BatchFormat::VertexStream,
+        _ => return None,
+    };
+    return Some(value as u32);
+}
+
 /// Creates zero padding for callers to populate field by field.
 // flight-lint: allow(conform-extra) D5: C needs an owner for the source value-object carrier
 // flight-ffi: root-state-seam
@@ -321,6 +332,20 @@ pub fn create_effect_padding() -> EffectPadding {
         right: 0.0,
         top: 0.0,
     };
+}
+
+/// Returns the value of an exact `SceneCoverage` key, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript SceneCoverage value namespace to native callers
+pub fn scene_coverage(label: &str) -> Option<u32> {
+    let value = match label {
+        "FallbackRemediable" => SceneCoverage::FallbackRemediable,
+        "FallbackUnavailable" => SceneCoverage::FallbackUnavailable,
+        "Satisfied" => SceneCoverage::Satisfied,
+        "Unavailable" => SceneCoverage::Unavailable,
+        "Unregistered" => SceneCoverage::Unregistered,
+        _ => return None,
+    };
+    return Some(value as u32);
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

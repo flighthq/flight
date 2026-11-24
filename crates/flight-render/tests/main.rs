@@ -50,3 +50,5 @@ mod flight_render_renderer_test;
 mod flight_render_scene2d_working_color_space_test;
 #[path = "scene_render_test.rs"]
 mod flight_render_scene_render_test;
+#[path = "types_test.rs"]
+mod flight_render_types_test;
