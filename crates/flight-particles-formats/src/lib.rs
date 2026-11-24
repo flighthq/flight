@@ -66,6 +66,7 @@ pub use contract::serialize_starling_pex;
 pub use contract::serialize_starling_pex_document;
 pub use contract::serialize_unity_particle;
 pub use contract::serialize_unity_particle_document;
+pub use contract::spine_particle_format_kind;
 pub use contract::unregister_particle_format;
 
 pub use contract::LibgdxActiveRangeValue;

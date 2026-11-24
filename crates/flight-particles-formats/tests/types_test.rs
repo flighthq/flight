@@ -19,3 +19,12 @@ mod particles_requirement_key_namespace {
         assert_eq!(particles_requirement_key_namespace(), "particles");
     }
 }
+
+mod spine_particle_format_kind {
+    use flight_particles_formats::spine_particle_format_kind;
+
+    #[test]
+    fn returns_the_spine_particle_format_kind() {
+        assert_eq!(spine_particle_format_kind(), "Spine");
+    }
+}

@@ -101,3 +101,9 @@ pub fn libgdx_particle_format_kind() -> &'static str {
 pub fn particles_requirement_key_namespace() -> &'static str {
     return PARTICLES_REQUIREMENT_KEY_NAMESPACE;
 }
+
+/// Returns the built-in Spine particle format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn spine_particle_format_kind() -> &'static str {
+    return SPINE_PARTICLE_FORMAT_KIND;
+}
