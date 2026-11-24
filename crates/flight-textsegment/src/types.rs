@@ -110,6 +110,17 @@ pub fn parse_text_segmenter_kind(value: &str) -> Option<TextSegmenterKind> {
     };
 }
 
+/// Returns the native discriminant for an exact `TextSegmenterKind` key.
+// flight-lint: allow(conform-extra) exposes the TypeScript TextSegmenterKind value namespace to native callers
+pub fn text_segmenter_kind(label: &str) -> Option<u8> {
+    let kind = match label {
+        "Custom" => TextSegmenterKind::Custom,
+        "WebIntl" => TextSegmenterKind::WebIntl,
+        _ => return None,
+    };
+    return Some(kind as u8);
+}
+
 impl PartialEq for HostTextSegmenterCapability {
     fn eq(&self, other: &Self) -> bool {
         return are_host_text_segmenter_capabilities_equal(self, other);

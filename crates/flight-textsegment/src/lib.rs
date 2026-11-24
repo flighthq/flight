@@ -25,6 +25,7 @@ pub use contract::get_word_range_at;
 pub use contract::segment_graphemes;
 pub use contract::segment_sentences;
 pub use contract::segment_words;
+pub use contract::text_segmenter_kind;
 
 pub use contract::HostTextSegmentCapabilities;
 pub use contract::HostTextSegmenterCapability;

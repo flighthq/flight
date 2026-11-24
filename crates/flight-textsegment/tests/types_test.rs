@@ -89,3 +89,16 @@ mod parse_text_segmenter_kind {
         assert_eq!(parse_text_segmenter_kind(""), None);
     }
 }
+
+mod text_segmenter_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_native_discriminants_for_exact_namespace_keys() {
+        assert_eq!(text_segmenter_kind("Custom"), Some(0));
+        assert_eq!(text_segmenter_kind("WebIntl"), Some(1));
+        assert_eq!(text_segmenter_kind("custom"), None);
+        assert_eq!(text_segmenter_kind("web-intl"), None);
+        assert_eq!(text_segmenter_kind(""), None);
+    }
+}
