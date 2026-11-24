@@ -110,6 +110,22 @@ mod get_particle_emitter_config_alpha_start {
     }
 }
 
+mod get_particle_emitter_config_alpha_end {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_end_alpha() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            alpha_end: Some(0.1875),
+            alpha_start: Some(0.8125),
+            ..create_particle_emitter_config_options()
+        }));
+        let alpha_end: f32 = get_particle_emitter_config_alpha_end(&config);
+        drop(config);
+        assert_eq!(alpha_end, 0.1875);
+    }
+}
+
 mod get_particle_emitter_config_duration {
     use super::*;
 
