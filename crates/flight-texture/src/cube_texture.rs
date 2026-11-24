@@ -43,6 +43,12 @@ pub fn cube_face_positive_x() -> usize {
     return CUBE_FACE_POSITIVE_X;
 }
 
+/// Returns the positive Y cube face index, `CubeFacePositiveY`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn cube_face_positive_y() -> usize {
+    return CUBE_FACE_POSITIVE_Y;
+}
+
 pub fn equals_cube_texture(a: Option<&CubeTexture>, b: Option<&CubeTexture>) -> bool {
     return equals_texture(
         a.map(|value| value as &dyn TextureVariant),

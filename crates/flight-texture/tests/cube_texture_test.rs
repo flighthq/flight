@@ -121,6 +121,16 @@ mod cube_face_positive_x {
     }
 }
 
+mod cube_face_positive_y {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_ts_face_index() {
+        assert_eq!(cube_face_positive_y(), 2);
+        assert_eq!(cube_face_positive_y(), CUBE_FACE_POSITIVE_Y);
+    }
+}
+
 mod equals_cube_texture {
     use super::*;
 
