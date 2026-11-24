@@ -85,3 +85,8 @@ export function getParticleEmitterConfigEmitterShape(config: Readonly<ParticleEm
 export function getParticleEmitterConfigMaxParticles(config: Readonly<ParticleEmitterConfig>): number {
   return config.maxParticles;
 }
+
+/** Return the configured particle spawn rate. */
+export function getParticleEmitterConfigSpawnRate(config: Readonly<ParticleEmitterConfig>): number {
+  return config.spawnRate;
+}

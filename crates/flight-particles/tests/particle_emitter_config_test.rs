@@ -176,3 +176,18 @@ mod get_particle_emitter_config_max_particles {
         assert_eq!(max_particles, 64.625);
     }
 }
+
+mod get_particle_emitter_config_spawn_rate {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_spawn_rate() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            spawn_rate: Some(0.5),
+            ..create_particle_emitter_config_options()
+        }));
+        let spawn_rate: f32 = get_particle_emitter_config_spawn_rate(&config);
+        drop(config);
+        assert_eq!(spawn_rate, 0.5);
+    }
+}

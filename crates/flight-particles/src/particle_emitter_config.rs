@@ -161,3 +161,8 @@ pub fn get_particle_emitter_config_emitter_shape(config: &ParticleEmitterConfig)
 pub fn get_particle_emitter_config_max_particles(config: &ParticleEmitterConfig) -> f32 {
     return config.max_particles;
 }
+
+/// Returns the configured particle spawn rate.
+pub fn get_particle_emitter_config_spawn_rate(config: &ParticleEmitterConfig) -> f32 {
+    return config.spawn_rate;
+}
