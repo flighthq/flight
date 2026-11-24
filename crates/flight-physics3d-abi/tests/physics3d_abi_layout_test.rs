@@ -487,6 +487,62 @@ mod physics3d_abi_set_joint_payload_offset {
     }
 }
 
+mod physics3d_abi_set_solver_config_payload_offset {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_offset() {
+        for (label, offset) in [
+            (
+                "Flags",
+                PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_FLAGS,
+            ),
+            (
+                "Substeps",
+                PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_SUBSTEPS,
+            ),
+            (
+                "MaxCcdSubsteps",
+                PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_MAX_CCD_SUBSTEPS,
+            ),
+            (
+                "MaxCcdRotationSubsteps",
+                PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_MAX_CCD_ROTATION_SUBSTEPS,
+            ),
+            (
+                "VelocityIterations",
+                PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_VELOCITY_ITERATIONS,
+            ),
+            (
+                "PositionIterations",
+                PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_POSITION_ITERATIONS,
+            ),
+            (
+                "Reserved0",
+                PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_RESERVED0,
+            ),
+            (
+                "Reserved1",
+                PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_RESERVED1,
+            ),
+            (
+                "Values",
+                PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_VALUES,
+            ),
+        ] {
+            assert_eq!(
+                physics3d_abi_set_solver_config_payload_offset(label).map(|value| value as usize),
+                Some(offset)
+            );
+        }
+        assert_eq!(
+            physics3d_abi_set_solver_config_payload_offset("flags"),
+            None
+        );
+        assert_eq!(physics3d_abi_set_solver_config_payload_offset(""), None);
+    }
+}
+
 mod physics3d_abi_shape_header_byte_length {
     use super::*;
 

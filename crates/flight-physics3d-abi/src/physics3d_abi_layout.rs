@@ -686,6 +686,28 @@ pub fn physics3d_abi_set_joint_payload_offset(label: &str) -> Option<u32> {
     return u32::try_from(offset).ok();
 }
 
+/// Returns the byte offset of an exact `Physics3DAbiSetSolverConfigPayloadOffset` key (`Flags`,
+/// `Substeps`, `MaxCcdSubsteps`, `MaxCcdRotationSubsteps`, `VelocityIterations`,
+/// `PositionIterations`, `Reserved0`, `Reserved1`, `Values`), or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiSetSolverConfigPayloadOffset value namespace to native callers
+pub fn physics3d_abi_set_solver_config_payload_offset(label: &str) -> Option<u32> {
+    let offset = match label {
+        "Flags" => PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_FLAGS,
+        "Substeps" => PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_SUBSTEPS,
+        "MaxCcdSubsteps" => PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_MAX_CCD_SUBSTEPS,
+        "MaxCcdRotationSubsteps" => {
+            PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_MAX_CCD_ROTATION_SUBSTEPS
+        }
+        "VelocityIterations" => PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_VELOCITY_ITERATIONS,
+        "PositionIterations" => PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_POSITION_ITERATIONS,
+        "Reserved0" => PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_RESERVED0,
+        "Reserved1" => PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_RESERVED1,
+        "Values" => PHYSICS3D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_VALUES,
+        _ => return None,
+    };
+    return u32::try_from(offset).ok();
+}
+
 /// Returns `PHYSICS3D_ABI_SHAPE_HEADER_BYTE_LENGTH`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_shape_header_byte_length() -> usize {
