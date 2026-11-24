@@ -244,6 +244,7 @@ pub fn create_connectivity_reachability_options(
 
 /// Creates the unreported snapshot sentinel used by status queries and comparisons.
 // flight-lint: allow(conform-extra) Rust and C callers need an authorable counterpart for the TS ConnectivityStatus object literal
+// flight-ffi: root-state-seam
 pub fn create_connectivity_status() -> ConnectivityStatus {
     return ConnectivityStatus {
         downlink: -1.0,
