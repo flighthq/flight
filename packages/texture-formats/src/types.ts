@@ -162,3 +162,8 @@ export function getTextureContainerKindFromParseExplanation(
 ): TextureContainerKind | null {
   return explanation.container;
 }
+
+/** Return the depth of the texture container's base level in pixels. */
+export function getTextureContainerDepth(container: Readonly<TextureContainer>): number {
+  return container.depth;
+}

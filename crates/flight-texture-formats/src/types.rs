@@ -122,6 +122,11 @@ pub struct TextureContainerLevels {
     pub end_offset: usize,
 }
 
+/// Returns the depth of the texture container's base level in pixels.
+pub fn get_texture_container_depth(container: &TextureContainer) -> usize {
+    return container.depth;
+}
+
 /// Borrows the container's format. TypeScript reads the public `format` field directly; Rust
 /// exposes the same field as a stable projection for opaque-value consumers.
 // flight-lint: allow(conform-extra) Rust accessor for the public TS TextureContainer.format field

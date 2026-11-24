@@ -2,6 +2,26 @@
 
 use flight_texture_formats::contract::*;
 
+mod get_texture_container_depth {
+    use super::*;
+
+    #[test]
+    fn preserves_the_full_native_depth() {
+        let container = TextureContainer {
+            depth: usize::MAX,
+            faces: 1,
+            format: TextureContainerFormat::Rgba8Unorm,
+            height: 4,
+            layers: 1,
+            levels: Vec::new(),
+            mip_levels: 1,
+            supercompression: TextureContainerSupercompression::None,
+            width: 4,
+        };
+        assert_eq!(get_texture_container_depth(&container), usize::MAX);
+    }
+}
+
 mod get_texture_container_format {
     use super::*;
 
