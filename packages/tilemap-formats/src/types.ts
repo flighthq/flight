@@ -216,6 +216,11 @@ export function getTiledMapWidth(map: Readonly<TiledMap>): number {
   return map.width;
 }
 
+/** Return the number of columns recorded in a parsed Tiled tileset. */
+export function getTiledTilesetColumns(tileset: Readonly<TiledTileset>): number {
+  return tileset.columns;
+}
+
 export type TiledLayerDataFailure = 'compressed-without-inflate' | 'inflate-failed';
 
 export interface TiledLayerDataExplanation {

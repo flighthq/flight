@@ -15,6 +15,7 @@ export {
   getTiledMapTileWidth,
   getTiledMapVersion,
   getTiledMapWidth,
+  getTiledTilesetColumns,
 } from './types.ts';
 export { disableTilemapFormatsGuards, enableTilemapFormatsGuards } from './enableTilemapFormatsGuards.ts';
 export { formatTiledColor, parseTiledColor } from './tiledColor.ts';

@@ -496,6 +496,11 @@ pub fn get_tiled_stagger_index_str(value: &TiledStaggerIndex) -> &'static str {
     };
 }
 
+/// Returns the number of columns recorded in a parsed Tiled tileset.
+pub fn get_tiled_tileset_columns(tileset: &TiledTileset) -> i32 {
+    return tileset.columns;
+}
+
 // ── Impl sugar (delegates to free functions) ─────────────────────────────
 
 #[cfg(feature = "object-api")]

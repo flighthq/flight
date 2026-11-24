@@ -352,3 +352,19 @@ mod get_tiled_stagger_index_str {
         );
     }
 }
+
+mod get_tiled_tileset_columns {
+    use super::*;
+
+    #[test]
+    fn copies_positive_and_zero_column_counts_from_parsed_tilesets() {
+        let positive = parse_tiled_tileset_json(r#"{"columns":70009}"#, None, None).unwrap();
+        let zero = parse_tiled_tileset_json(r#"{"columns":0}"#, None, None).unwrap();
+        let positive_columns: i32 = get_tiled_tileset_columns(&positive);
+        let zero_columns: i32 = get_tiled_tileset_columns(&zero);
+        drop(positive);
+        drop(zero);
+        assert_eq!(positive_columns, 70_009);
+        assert_eq!(zero_columns, 0);
+    }
+}
