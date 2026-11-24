@@ -172,6 +172,22 @@ mod get_particle_emitter_config_direction_x {
     }
 }
 
+mod get_particle_emitter_config_direction_y {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_direction_y() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            direction_x: Some(0.375),
+            direction_y: Some(0.625),
+            ..create_particle_emitter_config_options()
+        }));
+        let direction_y: f32 = get_particle_emitter_config_direction_y(&config);
+        drop(config);
+        assert_eq!(direction_y, 0.625);
+    }
+}
+
 mod get_particle_emitter_config_duration {
     use super::*;
 

@@ -86,6 +86,11 @@ export function getParticleEmitterConfigDirectionX(config: Readonly<ParticleEmit
   return config.directionX;
 }
 
+/** Return the Y component of the configured emission direction. */
+export function getParticleEmitterConfigDirectionY(config: Readonly<ParticleEmitterConfig>): number {
+  return config.directionY;
+}
+
 /** Return the configured emitter duration. */
 export function getParticleEmitterConfigDuration(config: Readonly<ParticleEmitterConfig>): number {
   return config.duration;
