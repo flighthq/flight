@@ -147,6 +147,11 @@ pub fn get_particle_emitter_config_alpha_end(config: &ParticleEmitterConfig) -> 
     return config.alpha_end;
 }
 
+/// Returns the configured particle burst count.
+pub fn get_particle_emitter_config_burst_count(config: &ParticleEmitterConfig) -> f32 {
+    return config.burst_count;
+}
+
 /// Returns the configured emitter duration.
 pub fn get_particle_emitter_config_duration(config: &ParticleEmitterConfig) -> f32 {
     return config.duration;

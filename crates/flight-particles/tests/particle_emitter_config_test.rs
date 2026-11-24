@@ -126,6 +126,21 @@ mod get_particle_emitter_config_alpha_end {
     }
 }
 
+mod get_particle_emitter_config_burst_count {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_burst_count() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            burst_count: Some(7.375),
+            ..create_particle_emitter_config_options()
+        }));
+        let burst_count: f32 = get_particle_emitter_config_burst_count(&config);
+        drop(config);
+        assert_eq!(burst_count, 7.375);
+    }
+}
+
 mod get_particle_emitter_config_duration {
     use super::*;
 

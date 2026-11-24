@@ -15,6 +15,7 @@ export {
   enableParticleEmitterSignals,
   getParticleEmitterConfigAlphaStart,
   getParticleEmitterConfigAlphaEnd,
+  getParticleEmitterConfigBurstCount,
   getParticleEmitterConfigDuration,
   getParticleEmitterConfigEmitterShape,
   getParticleEmitterConfigFrameCount,

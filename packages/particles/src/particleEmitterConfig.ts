@@ -71,6 +71,11 @@ export function getParticleEmitterConfigAlphaEnd(config: Readonly<ParticleEmitte
   return config.alphaEnd;
 }
 
+/** Return the configured particle burst count. */
+export function getParticleEmitterConfigBurstCount(config: Readonly<ParticleEmitterConfig>): number {
+  return config.burstCount;
+}
+
 /** Return the configured emitter duration. */
 export function getParticleEmitterConfigDuration(config: Readonly<ParticleEmitterConfig>): number {
   return config.duration;
