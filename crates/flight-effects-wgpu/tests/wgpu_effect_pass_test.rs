@@ -3,6 +3,9 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use flight_effects_wgpu::contract::*;
+use flight_effects_wgpu::{
+    WgpuEffectBlendMode, get_wgpu_effect_blend_mode_string, parse_wgpu_effect_blend_mode,
+};
 use flight_render_wgpu::*;
 
 use crate::support::*;
@@ -521,18 +524,16 @@ mod parse_wgpu_effect_blend_mode {
 
     #[test]
     fn parses_each_source_string_and_rejects_others() {
-        assert_eq!(
-            parse_wgpu_effect_blend_mode("erase"),
-            Some(WgpuEffectBlendMode::Erase)
-        );
-        assert_eq!(
-            parse_wgpu_effect_blend_mode("premul"),
-            Some(WgpuEffectBlendMode::Premul)
-        );
-        assert_eq!(
-            parse_wgpu_effect_blend_mode("replace"),
-            Some(WgpuEffectBlendMode::Replace)
-        );
+        for mode in [
+            WgpuEffectBlendMode::Erase,
+            WgpuEffectBlendMode::Premul,
+            WgpuEffectBlendMode::Replace,
+        ] {
+            assert_eq!(
+                parse_wgpu_effect_blend_mode(get_wgpu_effect_blend_mode_string(mode)),
+                Some(mode)
+            );
+        }
         assert_eq!(parse_wgpu_effect_blend_mode("multiply"), None);
     }
 }
