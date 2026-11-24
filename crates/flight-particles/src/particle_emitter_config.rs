@@ -187,6 +187,11 @@ pub fn get_particle_emitter_config_color_end_variance_r(config: &ParticleEmitter
     return config.color_end_variance_r;
 }
 
+/// Returns the blue channel of the configured particle start color.
+pub fn get_particle_emitter_config_color_start_b(config: &ParticleEmitterConfig) -> f32 {
+    return config.color_start_b;
+}
+
 /// Returns the X component of the configured emission direction.
 pub fn get_particle_emitter_config_direction_x(config: &ParticleEmitterConfig) -> f32 {
     return config.direction_x;
