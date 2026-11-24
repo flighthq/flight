@@ -203,6 +203,22 @@ mod get_particle_emitter_config_emitter_cone_angle {
     }
 }
 
+mod get_particle_emitter_config_emitter_depth {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_emitter_depth() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            emitter_depth: Some(3.875),
+            emitter_shape: Some(EmitterShape::Box),
+            ..create_particle_emitter_config_options()
+        }));
+        let depth: f32 = get_particle_emitter_config_emitter_depth(&config);
+        drop(config);
+        assert_eq!(depth, 3.875);
+    }
+}
+
 mod get_particle_emitter_config_emitter_shape {
     use super::*;
 

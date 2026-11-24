@@ -172,6 +172,11 @@ pub fn get_particle_emitter_config_emitter_cone_angle(config: &ParticleEmitterCo
     return config.emitter_cone_angle;
 }
 
+/// Returns the configured particle emitter depth.
+pub fn get_particle_emitter_config_emitter_depth(config: &ParticleEmitterConfig) -> f32 {
+    return config.emitter_depth;
+}
+
 /// Returns the configured emitter shape as a C-compatible discriminant.
 pub fn get_particle_emitter_config_emitter_shape(config: &ParticleEmitterConfig) -> u32 {
     return config.emitter_shape as u32;

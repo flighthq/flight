@@ -96,6 +96,11 @@ export function getParticleEmitterConfigEmitterConeAngle(config: Readonly<Partic
   return config.emitterConeAngle;
 }
 
+/** Return the configured particle emitter depth. */
+export function getParticleEmitterConfigEmitterDepth(config: Readonly<ParticleEmitterConfig>): number {
+  return config.emitterDepth;
+}
+
 /** Return the configured emitter shape. */
 export function getParticleEmitterConfigEmitterShape(config: Readonly<ParticleEmitterConfig>): ParticleEmitterShape {
   return config.emitterShape;
