@@ -22,6 +22,31 @@ pub enum GizmoAlignment {
     VerticalCenter,
 }
 
+// flight-lint: allow(conform-extra) D9e: exact Rust string table for the TS GizmoAlignment union
+pub fn get_gizmo_alignment_string(value: GizmoAlignment) -> &'static str {
+    return match value {
+        GizmoAlignment::Bottom => "bottom",
+        GizmoAlignment::HorizontalCenter => "horizontal-center",
+        GizmoAlignment::Left => "left",
+        GizmoAlignment::Right => "right",
+        GizmoAlignment::Top => "top",
+        GizmoAlignment::VerticalCenter => "vertical-center",
+    };
+}
+
+// flight-lint: allow(conform-extra) D9e: exact Rust parser for the TS GizmoAlignment union
+pub fn parse_gizmo_alignment(value: &str) -> Option<GizmoAlignment> {
+    return match value {
+        "bottom" => Some(GizmoAlignment::Bottom),
+        "horizontal-center" => Some(GizmoAlignment::HorizontalCenter),
+        "left" => Some(GizmoAlignment::Left),
+        "right" => Some(GizmoAlignment::Right),
+        "top" => Some(GizmoAlignment::Top),
+        "vertical-center" => Some(GizmoAlignment::VerticalCenter),
+        _ => None,
+    };
+}
+
 /// The closest vertical and horizontal smart guides for one moving bounds rectangle.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GizmoSmartGuideResult {

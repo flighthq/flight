@@ -165,3 +165,37 @@ mod find_gizmo_smart_guides {
         assert_eq!(out.guide_y, None);
     }
 }
+
+mod gizmo_alignment_strings {
+    use flight_gizmo::{GizmoAlignment, get_gizmo_alignment_string, parse_gizmo_alignment};
+
+    #[test]
+    fn round_trips_exact_typescript_literals() {
+        for (alignment, expected) in [
+            (GizmoAlignment::Bottom, "bottom"),
+            (GizmoAlignment::HorizontalCenter, "horizontal-center"),
+            (GizmoAlignment::Left, "left"),
+            (GizmoAlignment::Right, "right"),
+            (GizmoAlignment::Top, "top"),
+            (GizmoAlignment::VerticalCenter, "vertical-center"),
+        ] {
+            let encoded = get_gizmo_alignment_string(alignment);
+            assert_eq!(encoded, expected);
+            assert_eq!(parse_gizmo_alignment(encoded), Some(alignment));
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_literals() {
+        for invalid in [
+            "",
+            "Bottom",
+            "horizontalCenter",
+            "vertical_center",
+            "top ",
+            "center",
+        ] {
+            assert_eq!(parse_gizmo_alignment(invalid), None);
+        }
+    }
+}

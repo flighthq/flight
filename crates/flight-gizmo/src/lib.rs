@@ -16,6 +16,8 @@ pub use contract::create_gizmo_state;
 pub use contract::create_node2d_gizmo_features;
 pub use contract::dispose_gizmo_state;
 pub use contract::find_gizmo_smart_guides;
+
+pub use crate::contract::{get_gizmo_alignment_string, parse_gizmo_alignment};
 pub use contract::get_gizmo_mode;
 pub use contract::get_gizmo_signals;
 pub use contract::get_gizmo_space;
