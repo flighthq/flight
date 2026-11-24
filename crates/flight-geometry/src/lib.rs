@@ -448,3 +448,5 @@ pub use contract::Transform3D;
 pub use contract::Vector2;
 pub use contract::Vector3;
 pub use contract::Vector4;
+
+pub use contract::{vector3_x_axis, vector3_y_axis, vector3_z_axis};

@@ -432,6 +432,24 @@ pub fn transform_vector3_by_matrix3(out: &mut Vector3, source: &Vector3, matrix:
     out.z = m[2] * x + m[5] * y + m[8] * z;
 }
 
+/// Returns an owned copy of the canonical 3D X axis.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn vector3_x_axis() -> Vector3 {
+    return clone_vector3(&VECTOR3_X_AXIS);
+}
+
+/// Returns an owned copy of the canonical 3D Y axis.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn vector3_y_axis() -> Vector3 {
+    return clone_vector3(&VECTOR3_Y_AXIS);
+}
+
+/// Returns an owned copy of the canonical 3D Z axis.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn vector3_z_axis() -> Vector3 {
+    return clone_vector3(&VECTOR3_Z_AXIS);
+}
+
 // flight-lint: allow(f32) explicit GPU submission boundary
 /// GPU boundary: narrows authoring-space f64 coordinates into GPU-ready f32 storage.
 pub fn write_vector3_to_float32_array(out: &mut [f32], offset: usize, source: &Vector3) {

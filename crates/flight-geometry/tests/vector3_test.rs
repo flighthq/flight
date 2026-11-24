@@ -227,27 +227,6 @@ mod create_vector3 {
         assert_eq!(v.y, 2.0);
         assert_eq!(v.z, 3.0);
     }
-
-    #[test]
-    fn x_axis_constant() {
-        assert_eq!(VECTOR3_X_AXIS.x, 1.0);
-        assert_eq!(VECTOR3_X_AXIS.y, 0.0);
-        assert_eq!(VECTOR3_X_AXIS.z, 0.0);
-    }
-
-    #[test]
-    fn y_axis_constant() {
-        assert_eq!(VECTOR3_Y_AXIS.x, 0.0);
-        assert_eq!(VECTOR3_Y_AXIS.y, 1.0);
-        assert_eq!(VECTOR3_Y_AXIS.z, 0.0);
-    }
-
-    #[test]
-    fn z_axis_constant() {
-        assert_eq!(VECTOR3_Z_AXIS.x, 0.0);
-        assert_eq!(VECTOR3_Z_AXIS.y, 0.0);
-        assert_eq!(VECTOR3_Z_AXIS.z, 1.0);
-    }
 }
 
 mod create_vector3_from_spherical {
@@ -1182,6 +1161,57 @@ mod transform_vector3_by_matrix3 {
         assert_eq!(v.x, 1.0);
         assert_eq!(v.y, 2.0);
         assert_eq!(v.z, 3.0);
+    }
+}
+
+mod vector3_x_axis {
+    use flight_geometry::{VECTOR3_X_AXIS, set_vector3, vector3_x_axis};
+
+    #[test]
+    fn returns_an_independent_copy_of_the_x_axis() {
+        let mut first = vector3_x_axis();
+        let second = vector3_x_axis();
+        assert_eq!((first.x, first.y, first.z), (1.0, 0.0, 0.0));
+        set_vector3(&mut first, 5.0, 7.0, 9.0);
+        assert_eq!((second.x, second.y, second.z), (1.0, 0.0, 0.0));
+        assert_eq!(
+            (VECTOR3_X_AXIS.x, VECTOR3_X_AXIS.y, VECTOR3_X_AXIS.z),
+            (1.0, 0.0, 0.0)
+        );
+    }
+}
+
+mod vector3_y_axis {
+    use flight_geometry::{VECTOR3_Y_AXIS, set_vector3, vector3_y_axis};
+
+    #[test]
+    fn returns_an_independent_copy_of_the_y_axis() {
+        let mut first = vector3_y_axis();
+        let second = vector3_y_axis();
+        assert_eq!((first.x, first.y, first.z), (0.0, 1.0, 0.0));
+        set_vector3(&mut first, 5.0, 7.0, 9.0);
+        assert_eq!((second.x, second.y, second.z), (0.0, 1.0, 0.0));
+        assert_eq!(
+            (VECTOR3_Y_AXIS.x, VECTOR3_Y_AXIS.y, VECTOR3_Y_AXIS.z),
+            (0.0, 1.0, 0.0)
+        );
+    }
+}
+
+mod vector3_z_axis {
+    use flight_geometry::{VECTOR3_Z_AXIS, set_vector3, vector3_z_axis};
+
+    #[test]
+    fn returns_an_independent_copy_of_the_z_axis() {
+        let mut first = vector3_z_axis();
+        let second = vector3_z_axis();
+        assert_eq!((first.x, first.y, first.z), (0.0, 0.0, 1.0));
+        set_vector3(&mut first, 5.0, 7.0, 9.0);
+        assert_eq!((second.x, second.y, second.z), (0.0, 0.0, 1.0));
+        assert_eq!(
+            (VECTOR3_Z_AXIS.x, VECTOR3_Z_AXIS.y, VECTOR3_Z_AXIS.z),
+            (0.0, 0.0, 1.0)
+        );
     }
 }
 
