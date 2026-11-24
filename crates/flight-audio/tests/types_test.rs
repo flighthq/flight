@@ -2,6 +2,24 @@
 
 use flight_audio::*;
 
+mod audio_resource_failure_kind {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_discriminant() {
+        assert_eq!(
+            audio_resource_failure_kind("Error"),
+            Some(AudioResourceFailureKind::Error as u32)
+        );
+        assert_eq!(
+            audio_resource_failure_kind("Unavailable"),
+            Some(AudioResourceFailureKind::Unavailable as u32)
+        );
+        assert_eq!(audio_resource_failure_kind("error"), None);
+        assert_eq!(audio_resource_failure_kind(""), None);
+    }
+}
+
 mod get_audio_channel_state_string {
     use super::*;
 
