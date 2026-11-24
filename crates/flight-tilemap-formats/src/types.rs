@@ -541,6 +541,11 @@ pub fn get_tiled_tileset_tile_height(tileset: &TiledTileset) -> i32 {
     return tileset.tile_height;
 }
 
+/// Returns the tile width in pixels recorded in a parsed Tiled tileset.
+pub fn get_tiled_tileset_tile_width(tileset: &TiledTileset) -> i32 {
+    return tileset.tile_width;
+}
+
 // ── Impl sugar (delegates to free functions) ─────────────────────────────
 
 #[cfg(feature = "object-api")]

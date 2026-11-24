@@ -45,6 +45,7 @@ export {
   getTiledTilesetTileOffsetY,
   getTiledTilesetTileCount,
   getTiledTilesetTileHeight,
+  getTiledTilesetTileWidth,
   getTilemapFormat,
   getTilemapFormatKinds,
   getTilesetFormat,

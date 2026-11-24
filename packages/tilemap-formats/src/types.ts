@@ -261,6 +261,11 @@ export function getTiledTilesetTileHeight(tileset: Readonly<TiledTileset>): numb
   return tileset.tileHeight;
 }
 
+/** Return the tile width in pixels recorded in a parsed Tiled tileset. */
+export function getTiledTilesetTileWidth(tileset: Readonly<TiledTileset>): number {
+  return tileset.tileWidth;
+}
+
 export type TiledLayerDataFailure = 'compressed-without-inflate' | 'inflate-failed';
 
 export interface TiledLayerDataExplanation {
