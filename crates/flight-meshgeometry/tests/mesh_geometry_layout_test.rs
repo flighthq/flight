@@ -6,8 +6,19 @@ mod canonical_mesh_geometry_layout {
     use super::*;
 
     #[test]
-    fn has_stride_48() {
-        assert_eq!(CANONICAL_MESH_GEOMETRY_LAYOUT.read().unwrap().stride, 48);
+    fn returns_an_independent_canonical_layout() {
+        let canonical = CANONICAL_MESH_GEOMETRY_LAYOUT.read().unwrap().clone();
+        let first = flight_meshgeometry::canonical_mesh_geometry_layout();
+        let second = flight_meshgeometry::canonical_mesh_geometry_layout();
+        assert_eq!(canonical.stride, 48);
+        assert_eq!(*first.read().unwrap(), canonical);
+        {
+            let mut layout = first.write().unwrap();
+            layout.stride = 4;
+            layout.attributes.clear();
+        }
+        assert_eq!(*second.read().unwrap(), canonical);
+        assert_eq!(*CANONICAL_MESH_GEOMETRY_LAYOUT.read().unwrap(), canonical);
     }
 
     #[test]
@@ -37,13 +48,24 @@ mod canonical_skinned_mesh_geometry_layout {
     use super::*;
 
     #[test]
-    fn extends_to_stride_80() {
+    fn returns_an_independent_canonical_layout() {
+        let canonical = CANONICAL_SKINNED_MESH_GEOMETRY_LAYOUT
+            .read()
+            .unwrap()
+            .clone();
+        let first = flight_meshgeometry::canonical_skinned_mesh_geometry_layout();
+        let second = flight_meshgeometry::canonical_skinned_mesh_geometry_layout();
+        assert_eq!(canonical.stride, 80);
+        assert_eq!(*first.read().unwrap(), canonical);
+        {
+            let mut layout = first.write().unwrap();
+            layout.stride = 4;
+            layout.attributes.clear();
+        }
+        assert_eq!(*second.read().unwrap(), canonical);
         assert_eq!(
-            CANONICAL_SKINNED_MESH_GEOMETRY_LAYOUT
-                .read()
-                .unwrap()
-                .stride,
-            80
+            *CANONICAL_SKINNED_MESH_GEOMETRY_LAYOUT.read().unwrap(),
+            canonical
         );
     }
 

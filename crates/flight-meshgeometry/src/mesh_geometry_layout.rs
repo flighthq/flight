@@ -1,5 +1,9 @@
 //! flight-compiler: target-native
 
+use std::sync::{Arc, RwLock};
+
+use flight_entity::Ref;
+
 use crate::IndexBufferU16;
 use crate::IndexBufferU32;
 use crate::MeshGeometry;
@@ -112,6 +116,23 @@ fn bytes_to_f32_vec(bytes: &[u8]) -> Vec<f32> {
         result[i] = f32::from_le_bytes(b);
     }
     return result;
+}
+
+/// Returns an owned copy of the canonical interleaved mesh vertex layout.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn canonical_mesh_geometry_layout() -> Ref<VertexAttributeLayout> {
+    let layout = CANONICAL_MESH_GEOMETRY_LAYOUT.read().unwrap().clone();
+    return Arc::new(RwLock::new(layout));
+}
+
+/// Returns an owned copy of the canonical interleaved skinned mesh vertex layout.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn canonical_skinned_mesh_geometry_layout() -> Ref<VertexAttributeLayout> {
+    let layout = CANONICAL_SKINNED_MESH_GEOMETRY_LAYOUT
+        .read()
+        .unwrap()
+        .clone();
+    return Arc::new(RwLock::new(layout));
 }
 
 /// Re-packs a geometry's interleaved vertex stream into a new layout. Attributes present
