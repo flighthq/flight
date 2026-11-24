@@ -1,5 +1,7 @@
 //! Portable opt-in RichText editing, selection, and input routing.
 
+mod text_input_keyboard_data;
+
 mod selectable_rich_text_manager;
 mod sugar;
 mod text_input;
@@ -77,3 +79,5 @@ pub use contract::select_line_at_text_input_index;
 pub use contract::select_word_at_text_input_index;
 pub use contract::set_text_input_selection;
 pub use contract::undo_text_input;
+
+pub use contract::create_text_input_keyboard_data;
