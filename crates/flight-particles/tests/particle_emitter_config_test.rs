@@ -161,3 +161,18 @@ mod get_particle_emitter_config_emitter_shape {
         assert_eq!(shape, 3);
     }
 }
+
+mod get_particle_emitter_config_max_particles {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_max_particles_value() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            max_particles: Some(64.625),
+            ..create_particle_emitter_config_options()
+        }));
+        let max_particles: f32 = get_particle_emitter_config_max_particles(&config);
+        drop(config);
+        assert_eq!(max_particles, 64.625);
+    }
+}

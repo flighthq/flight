@@ -156,3 +156,8 @@ pub fn get_particle_emitter_config_world_space(config: &ParticleEmitterConfig) -
 pub fn get_particle_emitter_config_emitter_shape(config: &ParticleEmitterConfig) -> u32 {
     return config.emitter_shape as u32;
 }
+
+/// Returns the maximum particle count in the emitter config.
+pub fn get_particle_emitter_config_max_particles(config: &ParticleEmitterConfig) -> f32 {
+    return config.max_particles;
+}

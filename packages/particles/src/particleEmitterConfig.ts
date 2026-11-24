@@ -80,3 +80,8 @@ export function getParticleEmitterConfigWorldSpace(config: Readonly<ParticleEmit
 export function getParticleEmitterConfigEmitterShape(config: Readonly<ParticleEmitterConfig>): ParticleEmitterShape {
   return config.emitterShape;
 }
+
+/** Return the maximum particle count in the emitter config. */
+export function getParticleEmitterConfigMaxParticles(config: Readonly<ParticleEmitterConfig>): number {
+  return config.maxParticles;
+}
