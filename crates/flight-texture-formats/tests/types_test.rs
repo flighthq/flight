@@ -35,6 +35,26 @@ mod get_texture_container_format_string {
     }
 }
 
+mod get_texture_container_height {
+    use super::*;
+
+    #[test]
+    fn preserves_the_full_native_height() {
+        let container = TextureContainer {
+            depth: 1,
+            faces: 1,
+            format: TextureContainerFormat::Rgba8Unorm,
+            height: usize::MAX,
+            layers: 1,
+            levels: Vec::new(),
+            mip_levels: 1,
+            supercompression: TextureContainerSupercompression::None,
+            width: 4,
+        };
+        assert_eq!(get_texture_container_height(&container), usize::MAX);
+    }
+}
+
 mod get_texture_container_kind_from_parse_explanation {
     use super::*;
 

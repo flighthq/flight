@@ -188,6 +188,11 @@ pub fn get_texture_container_format_string(value: TextureContainerFormat) -> &'s
     };
 }
 
+/// Returns the height of the texture container's base level in pixels.
+pub fn get_texture_container_height(container: &TextureContainer) -> usize {
+    return container.height;
+}
+
 /// Returns the container kind recorded in the parse explanation, if one was detected.
 pub fn get_texture_container_kind_from_parse_explanation(
     explanation: &TextureContainerParseExplanation,

@@ -134,6 +134,11 @@ export interface TextureContainer {
   readonly levels: readonly TextureContainerLevel[];
 }
 
+/** Return the height of the texture container's base level in pixels. */
+export function getTextureContainerHeight(container: Readonly<TextureContainer>): number {
+  return container.height;
+}
+
 /** Return the supercompression scheme recorded in the texture container. */
 export function getTextureContainerSupercompression(
   container: Readonly<TextureContainer>,
