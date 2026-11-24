@@ -406,6 +406,7 @@ pub fn create_screen_permission_change() -> ScreenPermissionChange {
 }
 
 // flight-lint: allow(conform-extra) D5: explicit caller-owned scratch replaces the source module `_scratchScreens` array
+// flight-ffi: root-state-seam
 pub fn create_screen_query_scratch() -> ScreenQueryScratch {
     let mut out = ScreenQueryScratch {
         screens: Vec::new(),
