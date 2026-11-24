@@ -1,6 +1,12 @@
 //! flight-compiler: rust-only
 
-use super::*;
+use flight_media::contract::{
+    AudioDeviceOperation, get_audio_device_operation_string, parse_audio_device_operation,
+};
+use flight_media::{
+    AudioBusMixerOperation, MediaReadyState, get_audio_bus_mixer_operation_string,
+    get_media_ready_state_string, parse_audio_bus_mixer_operation, parse_media_ready_state,
+};
 
 mod get_audio_bus_mixer_operation_string {
     use super::*;
@@ -68,18 +74,16 @@ mod parse_audio_bus_mixer_operation {
 
     #[test]
     fn parses_known_names_and_rejects_unknown_names() {
-        assert_eq!(
-            parse_audio_bus_mixer_operation("gain"),
-            Some(AudioBusMixerOperation::Gain)
-        );
-        assert_eq!(
-            parse_audio_bus_mixer_operation("mute"),
-            Some(AudioBusMixerOperation::Mute)
-        );
-        assert_eq!(
-            parse_audio_bus_mixer_operation("pan"),
-            Some(AudioBusMixerOperation::Pan)
-        );
+        for operation in [
+            AudioBusMixerOperation::Gain,
+            AudioBusMixerOperation::Mute,
+            AudioBusMixerOperation::Pan,
+        ] {
+            assert_eq!(
+                parse_audio_bus_mixer_operation(get_audio_bus_mixer_operation_string(operation)),
+                Some(operation)
+            );
+        }
         assert_eq!(parse_audio_bus_mixer_operation("vendor"), None);
     }
 }
@@ -121,19 +125,17 @@ mod parse_media_ready_state {
 
     #[test]
     fn parses_known_names_and_rejects_unknown_names() {
-        assert_eq!(
-            parse_media_ready_state("buffering"),
-            Some(MediaReadyState::Buffering)
-        );
-        assert_eq!(
-            parse_media_ready_state("error"),
-            Some(MediaReadyState::Error)
-        );
-        assert_eq!(parse_media_ready_state("idle"), Some(MediaReadyState::Idle));
-        assert_eq!(
-            parse_media_ready_state("ready"),
-            Some(MediaReadyState::Ready)
-        );
+        for state in [
+            MediaReadyState::Buffering,
+            MediaReadyState::Error,
+            MediaReadyState::Idle,
+            MediaReadyState::Ready,
+        ] {
+            assert_eq!(
+                parse_media_ready_state(get_media_ready_state_string(state)),
+                Some(state)
+            );
+        }
         assert_eq!(parse_media_ready_state("vendor"), None);
     }
 }
