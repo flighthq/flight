@@ -495,6 +495,31 @@ pub fn physics3d_abi_command_header_offset(label: &str) -> Option<u32> {
     return u32::try_from(offset).ok();
 }
 
+/// Returns the value of an exact `Physics3DAbiCommandKind` key (`SetGravity` through `WakeBody`),
+/// or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiCommandKind value namespace to native callers
+pub fn physics3d_abi_command_kind(label: &str) -> Option<u32> {
+    return match label {
+        "SetGravity" => Some(PHYSICS3D_ABI_COMMAND_KIND_SET_GRAVITY),
+        "SetSolverConfig" => Some(PHYSICS3D_ABI_COMMAND_KIND_SET_SOLVER_CONFIG),
+        "SetBody" => Some(PHYSICS3D_ABI_COMMAND_KIND_SET_BODY),
+        "DestroyBody" => Some(PHYSICS3D_ABI_COMMAND_KIND_DESTROY_BODY),
+        "SetCollider" => Some(PHYSICS3D_ABI_COMMAND_KIND_SET_COLLIDER),
+        "DestroyCollider" => Some(PHYSICS3D_ABI_COMMAND_KIND_DESTROY_COLLIDER),
+        "SetJoint" => Some(PHYSICS3D_ABI_COMMAND_KIND_SET_JOINT),
+        "DestroyJoint" => Some(PHYSICS3D_ABI_COMMAND_KIND_DESTROY_JOINT),
+        "ApplyForce" => Some(PHYSICS3D_ABI_COMMAND_KIND_APPLY_FORCE),
+        "ApplyForceAtPoint" => Some(PHYSICS3D_ABI_COMMAND_KIND_APPLY_FORCE_AT_POINT),
+        "ApplyLinearImpulse" => Some(PHYSICS3D_ABI_COMMAND_KIND_APPLY_LINEAR_IMPULSE),
+        "ApplyLinearImpulseAtPoint" => {
+            Some(PHYSICS3D_ABI_COMMAND_KIND_APPLY_LINEAR_IMPULSE_AT_POINT)
+        }
+        "ApplyTorque" => Some(PHYSICS3D_ABI_COMMAND_KIND_APPLY_TORQUE),
+        "WakeBody" => Some(PHYSICS3D_ABI_COMMAND_KIND_WAKE_BODY),
+        _ => None,
+    };
+}
+
 /// Returns `PHYSICS3D_ABI_COMMAND_MAGIC`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_command_magic() -> u32 {

@@ -172,6 +172,49 @@ mod physics3d_abi_command_header_offset {
     }
 }
 
+mod physics3d_abi_command_kind {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_constant() {
+        for (label, value) in [
+            ("SetGravity", PHYSICS3D_ABI_COMMAND_KIND_SET_GRAVITY),
+            (
+                "SetSolverConfig",
+                PHYSICS3D_ABI_COMMAND_KIND_SET_SOLVER_CONFIG,
+            ),
+            ("SetBody", PHYSICS3D_ABI_COMMAND_KIND_SET_BODY),
+            ("DestroyBody", PHYSICS3D_ABI_COMMAND_KIND_DESTROY_BODY),
+            ("SetCollider", PHYSICS3D_ABI_COMMAND_KIND_SET_COLLIDER),
+            (
+                "DestroyCollider",
+                PHYSICS3D_ABI_COMMAND_KIND_DESTROY_COLLIDER,
+            ),
+            ("SetJoint", PHYSICS3D_ABI_COMMAND_KIND_SET_JOINT),
+            ("DestroyJoint", PHYSICS3D_ABI_COMMAND_KIND_DESTROY_JOINT),
+            ("ApplyForce", PHYSICS3D_ABI_COMMAND_KIND_APPLY_FORCE),
+            (
+                "ApplyForceAtPoint",
+                PHYSICS3D_ABI_COMMAND_KIND_APPLY_FORCE_AT_POINT,
+            ),
+            (
+                "ApplyLinearImpulse",
+                PHYSICS3D_ABI_COMMAND_KIND_APPLY_LINEAR_IMPULSE,
+            ),
+            (
+                "ApplyLinearImpulseAtPoint",
+                PHYSICS3D_ABI_COMMAND_KIND_APPLY_LINEAR_IMPULSE_AT_POINT,
+            ),
+            ("ApplyTorque", PHYSICS3D_ABI_COMMAND_KIND_APPLY_TORQUE),
+            ("WakeBody", PHYSICS3D_ABI_COMMAND_KIND_WAKE_BODY),
+        ] {
+            assert_eq!(physics3d_abi_command_kind(label), Some(value));
+        }
+        assert_eq!(physics3d_abi_command_kind("setBody"), None);
+        assert_eq!(physics3d_abi_command_kind(""), None);
+    }
+}
+
 mod physics3d_abi_command_magic {
     use super::*;
 
