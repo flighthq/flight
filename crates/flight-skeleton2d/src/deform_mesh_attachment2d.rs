@@ -29,3 +29,9 @@ pub fn deform_skeleton_2d_mesh_attachment(
         guards,
     );
 }
+
+/// Returns the `MESH_ATTACHMENT_2D_KIND` value, `MeshAttachment2DKind` in TypeScript.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn mesh_attachment_2d_kind() -> &'static str {
+    return MESH_ATTACHMENT_2D_KIND;
+}

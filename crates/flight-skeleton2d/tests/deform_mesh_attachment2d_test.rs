@@ -91,6 +91,16 @@ mod deform_skeleton_2d_mesh_attachment {
     }
 }
 
+mod mesh_attachment_2d_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_mesh_attachment_kind() {
+        assert_eq!(mesh_attachment_2d_kind(), "MeshAttachment2D");
+        assert_eq!(mesh_attachment_2d_kind(), MESH_ATTACHMENT_2D_KIND);
+    }
+}
+
 mod source_deform_mesh_parity {
     use super::*;
 
