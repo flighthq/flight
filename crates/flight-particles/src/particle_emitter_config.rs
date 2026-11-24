@@ -182,6 +182,11 @@ pub fn get_particle_emitter_config_color_end_variance_g(config: &ParticleEmitter
     return config.color_end_variance_g;
 }
 
+/// Returns the configured end-color variance for the red channel.
+pub fn get_particle_emitter_config_color_end_variance_r(config: &ParticleEmitterConfig) -> f32 {
+    return config.color_end_variance_r;
+}
+
 /// Returns the X component of the configured emission direction.
 pub fn get_particle_emitter_config_direction_x(config: &ParticleEmitterConfig) -> f32 {
     return config.direction_x;

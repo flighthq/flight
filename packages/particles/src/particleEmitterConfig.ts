@@ -106,6 +106,11 @@ export function getParticleEmitterConfigColorEndVarianceG(config: Readonly<Parti
   return config.colorEndVarianceG;
 }
 
+/** Return the configured end-color variance for the red channel. */
+export function getParticleEmitterConfigColorEndVarianceR(config: Readonly<ParticleEmitterConfig>): number {
+  return config.colorEndVarianceR;
+}
+
 /** Return the X component of the configured emission direction. */
 export function getParticleEmitterConfigDirectionX(config: Readonly<ParticleEmitterConfig>): number {
   return config.directionX;
