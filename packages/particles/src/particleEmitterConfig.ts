@@ -86,11 +86,6 @@ export function getParticleEmitterConfigDuration(config: Readonly<ParticleEmitte
   return config.duration;
 }
 
-/** Return the configured particle emitter radius. */
-export function getParticleEmitterConfigEmitterRadius(config: Readonly<ParticleEmitterConfig>): number {
-  return config.emitterRadius;
-}
-
 /** Return the configured particle emitter cone angle in radians. */
 export function getParticleEmitterConfigEmitterConeAngle(config: Readonly<ParticleEmitterConfig>): number {
   return config.emitterConeAngle;
@@ -104,6 +99,11 @@ export function getParticleEmitterConfigEmitterDepth(config: Readonly<ParticleEm
 /** Return the configured height of the rectangular emitter. */
 export function getParticleEmitterConfigEmitterHeight(config: Readonly<ParticleEmitterConfig>): number {
   return config.emitterHeight;
+}
+
+/** Return the configured particle emitter radius. */
+export function getParticleEmitterConfigEmitterRadius(config: Readonly<ParticleEmitterConfig>): number {
+  return config.emitterRadius;
 }
 
 /** Return the configured emitter shape. */

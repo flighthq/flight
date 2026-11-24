@@ -162,11 +162,6 @@ pub fn get_particle_emitter_config_duration(config: &ParticleEmitterConfig) -> f
     return config.duration;
 }
 
-/// Returns the configured particle emitter radius.
-pub fn get_particle_emitter_config_emitter_radius(config: &ParticleEmitterConfig) -> f32 {
-    return config.emitter_radius;
-}
-
 /// Returns the configured particle emitter cone angle in radians.
 pub fn get_particle_emitter_config_emitter_cone_angle(config: &ParticleEmitterConfig) -> f32 {
     return config.emitter_cone_angle;
@@ -180,6 +175,11 @@ pub fn get_particle_emitter_config_emitter_depth(config: &ParticleEmitterConfig)
 /// Returns the configured height of the rectangular emitter.
 pub fn get_particle_emitter_config_emitter_height(config: &ParticleEmitterConfig) -> f32 {
     return config.emitter_height;
+}
+
+/// Returns the configured particle emitter radius.
+pub fn get_particle_emitter_config_emitter_radius(config: &ParticleEmitterConfig) -> f32 {
+    return config.emitter_radius;
 }
 
 /// Returns the configured emitter shape as a C-compatible discriminant.
