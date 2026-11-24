@@ -74,6 +74,7 @@ pub use contract::set_skeleton_2d_coerced_interpolation_guard;
 pub use contract::set_skeleton_2d_deform_length_guard;
 pub use contract::set_skeleton_2d_skin;
 pub use contract::set_skeleton_2d_slot_deform;
+pub use contract::skeleton_2d_matrix_stride;
 pub use contract::skin_skeleton_2d_attachment_points;
 pub use contract::solve_skeleton_2d_constraints;
 pub use contract::solve_skeleton_2d_ik_constraint;

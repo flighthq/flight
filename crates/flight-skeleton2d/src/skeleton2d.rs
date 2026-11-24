@@ -309,6 +309,12 @@ pub fn set_skeleton_2d_skin(skeleton: &mut Skeleton2D, skin: &AttachmentSkin2D) 
     }
 }
 
+/// Returns the `SKELETON_2D_MATRIX_STRIDE` value: the floats in one flat 2x3 affine bone matrix.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn skeleton_2d_matrix_stride() -> u32 {
+    return SKELETON_2D_MATRIX_STRIDE as u32;
+}
+
 /// Checks parent-before-child ordering and buffer sizes; `None` when valid (TS `validateSkeleton2D`).
 pub fn validate_skeleton_2d(skeleton: &Skeleton2D) -> Option<String> {
     let count = skeleton.bones.len();

@@ -415,6 +415,19 @@ mod set_skeleton_2d_skin {
     }
 }
 
+mod skeleton_2d_matrix_stride {
+    use super::*;
+
+    #[test]
+    fn returns_the_flat_affine_matrix_stride() {
+        assert_eq!(skeleton_2d_matrix_stride(), 6);
+        assert_eq!(
+            skeleton_2d_matrix_stride() as usize,
+            SKELETON_2D_MATRIX_STRIDE
+        );
+    }
+}
+
 mod source_formula_parity {
     use super::*;
     use std::sync::Arc;
