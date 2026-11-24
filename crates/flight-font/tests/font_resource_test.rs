@@ -61,7 +61,7 @@ mod initialize_font_resource {
         let id = get_entity_id(&resource);
         set_entity_uid(&mut resource, "preallocated-font".to_string());
         let runtime = get_entity_runtime(&resource).unwrap() as *const _;
-        initialize_font_resource(&mut resource);
+        flight_font::initialize_font_resource(&mut resource);
         assert!(resource.family.is_empty());
         assert!(resource.face.is_none());
         assert_eq!(get_entity_id(&resource), id);

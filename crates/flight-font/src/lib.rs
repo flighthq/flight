@@ -44,6 +44,7 @@ pub use contract::detect_font_format;
 pub use contract::get_font_shorthand;
 pub use contract::get_glyph_rasterizer_operation_string;
 pub use contract::infer_font_format_from_url;
+pub use contract::initialize_font_resource;
 pub use contract::is_font_loaded;
 pub use contract::load_font_resource_from_bytes;
 pub use contract::load_font_resource_from_name;
