@@ -246,6 +246,11 @@ export function getTiledTilesetTileOffsetX(tileset: Readonly<TiledTileset>): num
   return tileset.tileOffsetX;
 }
 
+/** Return the signed vertical tile offset in pixels recorded in a parsed Tiled tileset. */
+export function getTiledTilesetTileOffsetY(tileset: Readonly<TiledTileset>): number {
+  return tileset.tileOffsetY;
+}
+
 export type TiledLayerDataFailure = 'compressed-without-inflate' | 'inflate-failed';
 
 export interface TiledLayerDataExplanation {

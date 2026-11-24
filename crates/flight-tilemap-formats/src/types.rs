@@ -526,6 +526,11 @@ pub fn get_tiled_tileset_tile_offset_x(tileset: &TiledTileset) -> i32 {
     return tileset.tile_offset_x;
 }
 
+/// Returns the signed vertical tile offset in pixels recorded in a parsed Tiled tileset.
+pub fn get_tiled_tileset_tile_offset_y(tileset: &TiledTileset) -> i32 {
+    return tileset.tile_offset_y;
+}
+
 // ── Impl sugar (delegates to free functions) ─────────────────────────────
 
 #[cfg(feature = "object-api")]
