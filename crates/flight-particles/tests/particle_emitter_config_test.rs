@@ -109,6 +109,21 @@ mod get_particle_emitter_config_duration {
     }
 }
 
+mod get_particle_emitter_config_emitter_shape {
+    use super::*;
+
+    #[test]
+    fn copies_the_configured_emitter_shape_discriminant() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            emitter_shape: Some(EmitterShape::Rect),
+            ..create_particle_emitter_config_options()
+        }));
+        let shape: u32 = get_particle_emitter_config_emitter_shape(&config);
+        drop(config);
+        assert_eq!(shape, 3);
+    }
+}
+
 mod get_particle_emitter_config_loop {
     use super::*;
 
@@ -125,40 +140,6 @@ mod get_particle_emitter_config_loop {
         drop(once);
         assert!(default_loop);
         assert!(!once_loop);
-    }
-}
-
-mod get_particle_emitter_config_world_space {
-    use super::*;
-
-    #[test]
-    fn copies_default_and_explicit_world_space_flags() {
-        let default = create_particle_emitter_config(None);
-        let world = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
-            world_space: Some(true),
-            ..create_particle_emitter_config_options()
-        }));
-        let default_world_space = get_particle_emitter_config_world_space(&default);
-        let world_space = get_particle_emitter_config_world_space(&world);
-        drop(default);
-        drop(world);
-        assert!(!default_world_space);
-        assert!(world_space);
-    }
-}
-
-mod get_particle_emitter_config_emitter_shape {
-    use super::*;
-
-    #[test]
-    fn copies_the_configured_emitter_shape_discriminant() {
-        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
-            emitter_shape: Some(EmitterShape::Rect),
-            ..create_particle_emitter_config_options()
-        }));
-        let shape: u32 = get_particle_emitter_config_emitter_shape(&config);
-        drop(config);
-        assert_eq!(shape, 3);
     }
 }
 
@@ -189,5 +170,24 @@ mod get_particle_emitter_config_spawn_rate {
         let spawn_rate: f32 = get_particle_emitter_config_spawn_rate(&config);
         drop(config);
         assert_eq!(spawn_rate, 0.5);
+    }
+}
+
+mod get_particle_emitter_config_world_space {
+    use super::*;
+
+    #[test]
+    fn copies_default_and_explicit_world_space_flags() {
+        let default = create_particle_emitter_config(None);
+        let world = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            world_space: Some(true),
+            ..create_particle_emitter_config_options()
+        }));
+        let default_world_space = get_particle_emitter_config_world_space(&default);
+        let world_space = get_particle_emitter_config_world_space(&world);
+        drop(default);
+        drop(world);
+        assert!(!default_world_space);
+        assert!(world_space);
     }
 }

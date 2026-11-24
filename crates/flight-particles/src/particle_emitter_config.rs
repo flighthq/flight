@@ -142,19 +142,14 @@ pub fn get_particle_emitter_config_duration(config: &ParticleEmitterConfig) -> f
     return config.duration;
 }
 
-/// Returns whether the emitter is configured to loop.
-pub fn get_particle_emitter_config_loop(config: &ParticleEmitterConfig) -> bool {
-    return config.looping;
-}
-
-/// Returns whether the emitter is configured to use world space.
-pub fn get_particle_emitter_config_world_space(config: &ParticleEmitterConfig) -> bool {
-    return config.world_space;
-}
-
 /// Returns the configured emitter shape as a C-compatible discriminant.
 pub fn get_particle_emitter_config_emitter_shape(config: &ParticleEmitterConfig) -> u32 {
     return config.emitter_shape as u32;
+}
+
+/// Returns whether the emitter is configured to loop.
+pub fn get_particle_emitter_config_loop(config: &ParticleEmitterConfig) -> bool {
+    return config.looping;
 }
 
 /// Returns the maximum particle count in the emitter config.
@@ -165,4 +160,9 @@ pub fn get_particle_emitter_config_max_particles(config: &ParticleEmitterConfig)
 /// Returns the configured particle spawn rate.
 pub fn get_particle_emitter_config_spawn_rate(config: &ParticleEmitterConfig) -> f32 {
     return config.spawn_rate;
+}
+
+/// Returns whether the emitter is configured to use world space.
+pub fn get_particle_emitter_config_world_space(config: &ParticleEmitterConfig) -> bool {
+    return config.world_space;
 }

@@ -66,19 +66,14 @@ export function getParticleEmitterConfigDuration(config: Readonly<ParticleEmitte
   return config.duration;
 }
 
-/** Return whether the emitter is configured to loop. */
-export function getParticleEmitterConfigLoop(config: Readonly<ParticleEmitterConfig>): boolean {
-  return config.loop;
-}
-
-/** Return whether the emitter is configured to use world space. */
-export function getParticleEmitterConfigWorldSpace(config: Readonly<ParticleEmitterConfig>): boolean {
-  return config.worldSpace;
-}
-
 /** Return the configured emitter shape. */
 export function getParticleEmitterConfigEmitterShape(config: Readonly<ParticleEmitterConfig>): ParticleEmitterShape {
   return config.emitterShape;
+}
+
+/** Return whether the emitter is configured to loop. */
+export function getParticleEmitterConfigLoop(config: Readonly<ParticleEmitterConfig>): boolean {
+  return config.loop;
 }
 
 /** Return the maximum particle count in the emitter config. */
@@ -89,4 +84,9 @@ export function getParticleEmitterConfigMaxParticles(config: Readonly<ParticleEm
 /** Return the configured particle spawn rate. */
 export function getParticleEmitterConfigSpawnRate(config: Readonly<ParticleEmitterConfig>): number {
   return config.spawnRate;
+}
+
+/** Return whether the emitter is configured to use world space. */
+export function getParticleEmitterConfigWorldSpace(config: Readonly<ParticleEmitterConfig>): boolean {
+  return config.worldSpace;
 }
