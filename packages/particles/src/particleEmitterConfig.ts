@@ -86,6 +86,11 @@ export function getParticleEmitterConfigFrameRate(config: Readonly<ParticleEmitt
   return config.frameRate;
 }
 
+/** Return the configured particle animation frame count. */
+export function getParticleEmitterConfigFrameCount(config: Readonly<ParticleEmitterConfig>): number {
+  return config.frameCount;
+}
+
 /** Return whether the emitter is configured to loop. */
 export function getParticleEmitterConfigLoop(config: Readonly<ParticleEmitterConfig>): boolean {
   return config.loop;

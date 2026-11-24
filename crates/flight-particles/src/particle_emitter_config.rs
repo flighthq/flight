@@ -162,6 +162,11 @@ pub fn get_particle_emitter_config_frame_rate(config: &ParticleEmitterConfig) ->
     return config.frame_rate;
 }
 
+/// Returns the configured particle animation frame count.
+pub fn get_particle_emitter_config_frame_count(config: &ParticleEmitterConfig) -> f32 {
+    return config.frame_count;
+}
+
 /// Returns whether the emitter is configured to loop.
 pub fn get_particle_emitter_config_loop(config: &ParticleEmitterConfig) -> bool {
     return config.looping;

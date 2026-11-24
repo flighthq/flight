@@ -171,6 +171,21 @@ mod get_particle_emitter_config_frame_rate {
     }
 }
 
+mod get_particle_emitter_config_frame_count {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_frame_count() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            frame_count: Some(4.625),
+            ..create_particle_emitter_config_options()
+        }));
+        let frame_count: f32 = get_particle_emitter_config_frame_count(&config);
+        drop(config);
+        assert_eq!(frame_count, 4.625);
+    }
+}
+
 mod get_particle_emitter_config_loop {
     use super::*;
 
