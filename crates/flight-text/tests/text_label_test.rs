@@ -24,6 +24,18 @@ fn create_measured_label_with_data(data: TestTextLabelData) -> Ref<TextLabel> {
     }));
 }
 
+mod text_label_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_kind_assigned_by_text_label_creation() {
+        let kind = flight_text::text_label_kind();
+        assert_eq!(kind, "TextLabel");
+        let label = create_text_label(None);
+        assert_eq!(label.read().unwrap().node_fields().kind, kind);
+    }
+}
+
 mod append_text_label_string {
     use super::*;
 

@@ -35,6 +35,12 @@ pub fn create_text_label(layout_context: Option<Ref<TextLayoutContext>>) -> Ref<
     return flight_scene2d::publish_node2d(out);
 }
 
+/// Returns the canonical TextLabel node kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn text_label_kind() -> &'static str {
+    return TEXT_LABEL_KIND;
+}
+
 // flight-lint: allow(conform-params) D23 (B) zero-field constructor (Principal 3139d09f); callers assign authored fields after create
 pub fn create_text_label_data() -> TextLabelData {
     let mut out: TextLabelData = allocate_entity();

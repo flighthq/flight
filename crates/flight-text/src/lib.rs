@@ -119,3 +119,4 @@ pub use contract::set_text_label_height;
 pub use contract::set_text_label_string;
 pub use contract::set_text_label_vertical_align;
 pub use contract::set_text_label_width;
+pub use contract::text_label_kind;
