@@ -13,6 +13,18 @@ fn create_native_with_data(data: TestNativeTextData) -> flight_entity::Ref<Nativ
     return create_test_native_text(Some(&data));
 }
 
+mod native_text_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_kind_assigned_by_native_text_creation() {
+        let kind = flight_text::native_text_kind();
+        assert_eq!(kind, "NativeText");
+        let native = create_native_text();
+        assert_eq!(native.read().unwrap().node_fields().kind, kind);
+    }
+}
+
 mod compute_native_text_local_bounds_rectangle {
     use super::*;
 

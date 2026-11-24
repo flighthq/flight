@@ -82,6 +82,7 @@ pub use contract::get_text_label_string;
 pub use contract::get_text_layout;
 pub use contract::get_text_layout_metrics;
 pub use contract::insert_rich_text_string;
+pub use contract::native_text_kind;
 pub use contract::patch_native_text_style;
 pub use contract::remove_rich_text_format_ranges_in;
 pub use contract::replace_rich_text_string;

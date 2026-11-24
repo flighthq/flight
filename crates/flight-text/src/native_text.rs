@@ -131,6 +131,12 @@ pub fn get_native_text_style(source: &NativeText) -> Ref<NativeTextStyle> {
     return source.data.style.clone();
 }
 
+/// Returns the canonical NativeText node kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn native_text_kind() -> &'static str {
+    return NATIVE_TEXT_KIND;
+}
+
 fn invalidate_native_text_content_and_bounds(source: &Ref<NativeText>) {
     let node: NodeRef = source.clone();
     invalidate_node_local_content(&node);
