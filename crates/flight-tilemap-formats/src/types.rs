@@ -366,6 +366,11 @@ pub fn get_tiled_layer_type(layer: &TiledLayer) -> &'static str {
     };
 }
 
+/// Returns the height in tiles recorded in a parsed Tiled map.
+pub fn get_tiled_map_height(map: &TiledMap) -> i32 {
+    return map.height;
+}
+
 /// Returns whether a parsed Tiled map is infinite.
 pub fn get_tiled_map_infinite(map: &TiledMap) -> bool {
     return map.infinite;
@@ -386,14 +391,9 @@ pub fn get_tiled_map_render_order(map: &TiledMap) -> TiledRenderOrder {
     return map.render_order.clone();
 }
 
-/// Returns the width in tiles recorded in a parsed Tiled map.
-pub fn get_tiled_map_width(map: &TiledMap) -> i32 {
-    return map.width;
-}
-
-/// Returns the height in tiles recorded in a parsed Tiled map.
-pub fn get_tiled_map_height(map: &TiledMap) -> i32 {
-    return map.height;
+/// Returns the height in pixels of a tile in a parsed Tiled map.
+pub fn get_tiled_map_tile_height(map: &TiledMap) -> i32 {
+    return map.tile_height;
 }
 
 /// Returns the width in pixels of a tile in a parsed Tiled map.
@@ -401,9 +401,9 @@ pub fn get_tiled_map_tile_width(map: &TiledMap) -> i32 {
     return map.tile_width;
 }
 
-/// Returns the height in pixels of a tile in a parsed Tiled map.
-pub fn get_tiled_map_tile_height(map: &TiledMap) -> i32 {
-    return map.tile_height;
+/// Returns the width in tiles recorded in a parsed Tiled map.
+pub fn get_tiled_map_width(map: &TiledMap) -> i32 {
+    return map.width;
 }
 
 // flight-lint: allow(conform-extra) D9: enum discriminant serialization table; transpiler emits these from the Rust enum

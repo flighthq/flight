@@ -79,6 +79,18 @@ mod get_tiled_layer_type {
     }
 }
 
+mod get_tiled_map_height {
+    use super::*;
+
+    #[test]
+    fn returns_positive_and_zero_heights_from_parsed_maps() {
+        let tall = parse_tiled_tmj(r#"{"height":70003}"#, None, None).unwrap();
+        let zero = parse_tiled_tmj(r#"{"height":0}"#, None, None).unwrap();
+        assert_eq!(get_tiled_map_height(&tall), 70_003);
+        assert_eq!(get_tiled_map_height(&zero), 0);
+    }
+}
+
 mod get_tiled_map_infinite {
     use super::*;
 
@@ -146,27 +158,15 @@ mod get_tiled_map_render_order {
     }
 }
 
-mod get_tiled_map_width {
+mod get_tiled_map_tile_height {
     use super::*;
 
     #[test]
-    fn returns_positive_and_zero_widths_from_parsed_maps() {
-        let wide = parse_tiled_tmj(r#"{"width":70001}"#, None, None).unwrap();
-        let zero = parse_tiled_tmj(r#"{"width":0}"#, None, None).unwrap();
-        assert_eq!(get_tiled_map_width(&wide), 70_001);
-        assert_eq!(get_tiled_map_width(&zero), 0);
-    }
-}
-
-mod get_tiled_map_height {
-    use super::*;
-
-    #[test]
-    fn returns_positive_and_zero_heights_from_parsed_maps() {
-        let tall = parse_tiled_tmj(r#"{"height":70003}"#, None, None).unwrap();
-        let zero = parse_tiled_tmj(r#"{"height":0}"#, None, None).unwrap();
-        assert_eq!(get_tiled_map_height(&tall), 70_003);
-        assert_eq!(get_tiled_map_height(&zero), 0);
+    fn returns_positive_and_zero_tile_heights_from_parsed_maps() {
+        let tall = parse_tiled_tmj(r#"{"tileheight":70007}"#, None, None).unwrap();
+        let zero = parse_tiled_tmj(r#"{"tileheight":0}"#, None, None).unwrap();
+        assert_eq!(get_tiled_map_tile_height(&tall), 70_007);
+        assert_eq!(get_tiled_map_tile_height(&zero), 0);
     }
 }
 
@@ -182,15 +182,15 @@ mod get_tiled_map_tile_width {
     }
 }
 
-mod get_tiled_map_tile_height {
+mod get_tiled_map_width {
     use super::*;
 
     #[test]
-    fn returns_positive_and_zero_tile_heights_from_parsed_maps() {
-        let tall = parse_tiled_tmj(r#"{"tileheight":70007}"#, None, None).unwrap();
-        let zero = parse_tiled_tmj(r#"{"tileheight":0}"#, None, None).unwrap();
-        assert_eq!(get_tiled_map_tile_height(&tall), 70_007);
-        assert_eq!(get_tiled_map_tile_height(&zero), 0);
+    fn returns_positive_and_zero_widths_from_parsed_maps() {
+        let wide = parse_tiled_tmj(r#"{"width":70001}"#, None, None).unwrap();
+        let zero = parse_tiled_tmj(r#"{"width":0}"#, None, None).unwrap();
+        assert_eq!(get_tiled_map_width(&wide), 70_001);
+        assert_eq!(get_tiled_map_width(&zero), 0);
     }
 }
 

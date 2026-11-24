@@ -151,6 +151,11 @@ export interface TiledMap {
   properties: readonly TiledProperty[];
 }
 
+/** Return the height in tiles recorded in a parsed Tiled map. */
+export function getTiledMapHeight(map: Readonly<TiledMap>): number {
+  return map.height;
+}
+
 /** Return whether a parsed Tiled map is infinite. */
 export function getTiledMapInfinite(map: Readonly<TiledMap>): boolean {
   return map.infinite;
@@ -171,14 +176,9 @@ export function getTiledMapRenderOrder(map: Readonly<TiledMap>): TiledRenderOrde
   return map.renderOrder;
 }
 
-/** Return the width in tiles recorded in a parsed Tiled map. */
-export function getTiledMapWidth(map: Readonly<TiledMap>): number {
-  return map.width;
-}
-
-/** Return the height in tiles recorded in a parsed Tiled map. */
-export function getTiledMapHeight(map: Readonly<TiledMap>): number {
-  return map.height;
+/** Return the height in pixels of a tile in a parsed Tiled map. */
+export function getTiledMapTileHeight(map: Readonly<TiledMap>): number {
+  return map.tileHeight;
 }
 
 /** Return the width in pixels of a tile in a parsed Tiled map. */
@@ -186,9 +186,9 @@ export function getTiledMapTileWidth(map: Readonly<TiledMap>): number {
   return map.tileWidth;
 }
 
-/** Return the height in pixels of a tile in a parsed Tiled map. */
-export function getTiledMapTileHeight(map: Readonly<TiledMap>): number {
-  return map.tileHeight;
+/** Return the width in tiles recorded in a parsed Tiled map. */
+export function getTiledMapWidth(map: Readonly<TiledMap>): number {
+  return map.width;
 }
 
 export type TiledLayerDataFailure = 'compressed-without-inflate' | 'inflate-failed';
