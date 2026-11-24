@@ -156,6 +156,11 @@ export function getTiledMapOrientation(map: Readonly<TiledMap>): TiledOrientatio
   return map.orientation;
 }
 
+/** Return the render order recorded in a parsed Tiled map. */
+export function getTiledMapRenderOrder(map: Readonly<TiledMap>): TiledRenderOrder {
+  return map.renderOrder;
+}
+
 export type TiledLayerDataFailure = 'compressed-without-inflate' | 'inflate-failed';
 
 export interface TiledLayerDataExplanation {

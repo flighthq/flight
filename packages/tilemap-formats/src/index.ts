@@ -23,6 +23,7 @@ export {
   getTiledLayerDataExplanationPreservedAsZeroGrid,
   getTiledLayerDataExplanationReason,
   getTiledMapOrientation,
+  getTiledMapRenderOrder,
   getTiledTilesetRefForGid,
   getTilemapFormat,
   getTilemapFormatKinds,

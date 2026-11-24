@@ -92,6 +92,19 @@ mod get_tiled_map_orientation {
     }
 }
 
+mod get_tiled_map_render_order {
+    use super::*;
+
+    #[test]
+    fn returns_the_render_order_recorded_by_the_parser() {
+        let right_up = parse_tiled_tmj(r#"{"renderorder":"right-up"}"#, None, None).unwrap();
+        assert_eq!(get_tiled_map_render_order(&right_up), TiledRenderOrder::RightUp);
+
+        let left_down = parse_tiled_tmj(r#"{"renderorder":"left-down"}"#, None, None).unwrap();
+        assert_eq!(get_tiled_map_render_order(&left_down), TiledRenderOrder::LeftDown);
+    }
+}
+
 mod get_tiled_object_alignment_str {
     use super::*;
 
