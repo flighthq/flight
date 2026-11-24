@@ -26,6 +26,8 @@ use crate::physics2d_abi_layout::{
     PHYSICS2D_ABI_COMMAND_KIND_SET_GRAVITY, PHYSICS2D_ABI_COMMAND_KIND_SET_JOINT,
     PHYSICS2D_ABI_COMMAND_KIND_SET_SOLVER_CONFIG, PHYSICS2D_ABI_COMMAND_KIND_WAKE_BODY,
     PHYSICS2D_ABI_COMMAND_MAGIC, PHYSICS2D_ABI_COMMAND_RECORD_HEADER_BYTE_LENGTH,
+    PHYSICS2D_ABI_COMMAND_RECORD_OFFSET_BYTE_LENGTH, PHYSICS2D_ABI_COMMAND_RECORD_OFFSET_KIND,
+    PHYSICS2D_ABI_COMMAND_RECORD_OFFSET_OBJECT_ID, PHYSICS2D_ABI_COMMAND_RECORD_OFFSET_RELATED_ID,
     PHYSICS2D_ABI_CONTACT_FLAG_ENABLED, PHYSICS2D_ABI_CONTACT_FLAG_SENSOR,
     PHYSICS2D_ABI_CONTACT_FLAG_TOUCHING, PHYSICS2D_ABI_CONTACT_ID_STRIDE,
     PHYSICS2D_ABI_CONTACT_POINT_VALUE_STRIDE, PHYSICS2D_ABI_CONTACT_VALUE_STRIDE,
@@ -200,6 +202,17 @@ pub fn physics2d_abi_command_magic() -> u32 {
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_abi_command_record_header_byte_length() -> usize {
     return PHYSICS2D_ABI_COMMAND_RECORD_HEADER_BYTE_LENGTH;
+}
+
+/// Returns the command record header byte offsets: kind, byte length, object id and related id.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
+pub fn physics2d_abi_command_record_offset() -> (usize, usize, usize, usize) {
+    return (
+        PHYSICS2D_ABI_COMMAND_RECORD_OFFSET_KIND,
+        PHYSICS2D_ABI_COMMAND_RECORD_OFFSET_BYTE_LENGTH,
+        PHYSICS2D_ABI_COMMAND_RECORD_OFFSET_OBJECT_ID,
+        PHYSICS2D_ABI_COMMAND_RECORD_OFFSET_RELATED_ID,
+    );
 }
 
 /// Returns the wire contact flag bits in enabled, sensor, touching order.

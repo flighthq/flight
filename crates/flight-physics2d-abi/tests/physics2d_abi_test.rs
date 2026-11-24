@@ -502,6 +502,15 @@ mod physics2d_abi_command_record_header_byte_length {
     }
 }
 
+mod physics2d_abi_command_record_offset {
+    use flight_physics2d_abi::physics2d_abi_command_record_offset;
+
+    #[test]
+    fn returns_the_command_record_header_byte_offsets() {
+        assert_eq!(physics2d_abi_command_record_offset(), (0, 4, 8, 12));
+    }
+}
+
 mod physics2d_abi_contact_flag {
     use flight_physics2d_abi::physics2d_abi_contact_flag;
 
