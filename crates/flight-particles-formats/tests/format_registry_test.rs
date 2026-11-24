@@ -75,6 +75,24 @@ mod get_particle_format_codec {
     }
 }
 
+mod get_registered_particle_format_at {
+    use super::*;
+
+    #[test]
+    fn reads_a_kind_by_registration_order() {
+        let mut registry = create_particle_format_registry();
+        assert_eq!(get_registered_particle_format_at(&registry, 0), None);
+
+        register_particle_format(&mut registry, "z", codec("first"));
+        register_particle_format(&mut registry, "a", codec("second"));
+        register_particle_format(&mut registry, "z", codec("replacement"));
+
+        assert_eq!(get_registered_particle_format_at(&registry, 0), Some("z"));
+        assert_eq!(get_registered_particle_format_at(&registry, 1), Some("a"));
+        assert_eq!(get_registered_particle_format_at(&registry, 2), None);
+    }
+}
+
 mod get_registered_particle_formats {
     use super::*;
 

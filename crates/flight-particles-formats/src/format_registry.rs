@@ -63,6 +63,15 @@ pub fn get_particle_format_codec<'a>(
         .map(|(_, codec)| codec);
 }
 
+/// Returns the kind at a zero-based index in registration order, or `None` if out of range.
+// flight-lint: allow(conform-params) D5: the source's module registry is explicit caller-owned state
+pub fn get_registered_particle_format_at(
+    registry: &ParticleFormatRegistry,
+    index: usize,
+) -> Option<&str> {
+    return registry.entries.get(index).map(|(kind, _)| kind.as_str());
+}
+
 /// Returns all currently registered format kinds in registration order (TS
 /// `getRegisteredParticleFormats`).
 // flight-lint: allow(conform-params) D5: the source's module registry is explicit caller-owned state

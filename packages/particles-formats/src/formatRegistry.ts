@@ -33,6 +33,11 @@ export function getParticleFormatCodec(kind: ParticleFormatKind): ParticleFormat
   return _registry.get(kind) ?? null;
 }
 
+/** Return the kind at a zero-based index in registration order, or null if out of range. */
+export function getRegisteredParticleFormatAt(index: number): string | null {
+  return getRegisteredParticleFormats()[index] ?? null;
+}
+
 /** Return all currently registered format kinds. */
 export function getRegisteredParticleFormats(): ReadonlyArray<string> {
   return [..._registry.keys()];
