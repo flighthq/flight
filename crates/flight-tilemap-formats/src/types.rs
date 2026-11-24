@@ -511,6 +511,11 @@ pub fn get_tiled_tileset_image_width(tileset: &TiledTileset) -> i32 {
     return tileset.image_width;
 }
 
+/// Returns the margin in pixels recorded in a parsed Tiled tileset.
+pub fn get_tiled_tileset_margin(tileset: &TiledTileset) -> i32 {
+    return tileset.margin;
+}
+
 // ── Impl sugar (delegates to free functions) ─────────────────────────────
 
 #[cfg(feature = "object-api")]

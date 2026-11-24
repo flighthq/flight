@@ -405,3 +405,20 @@ mod get_tiled_tileset_image_width {
         assert_eq!(zero_width, 0);
     }
 }
+
+mod get_tiled_tileset_margin {
+    use super::*;
+
+    #[test]
+    fn copies_positive_and_zero_margins_from_parsed_tilesets() {
+        let positive =
+            parse_tiled_tileset_json(r#"{"margin":70015,"spacing":2}"#, None, None).unwrap();
+        let zero = parse_tiled_tileset_json(r#"{"margin":0,"spacing":2}"#, None, None).unwrap();
+        let positive_margin: i32 = get_tiled_tileset_margin(&positive);
+        let zero_margin: i32 = get_tiled_tileset_margin(&zero);
+        drop(positive);
+        drop(zero);
+        assert_eq!(positive_margin, 70_015);
+        assert_eq!(zero_margin, 0);
+    }
+}

@@ -231,6 +231,11 @@ export function getTiledTilesetImageWidth(tileset: Readonly<TiledTileset>): numb
   return tileset.imageWidth;
 }
 
+/** Return the margin in pixels recorded in a parsed Tiled tileset. */
+export function getTiledTilesetMargin(tileset: Readonly<TiledTileset>): number {
+  return tileset.margin;
+}
+
 export type TiledLayerDataFailure = 'compressed-without-inflate' | 'inflate-failed';
 
 export interface TiledLayerDataExplanation {
