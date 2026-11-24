@@ -185,6 +185,34 @@ mod physics3d_abi_shape_header_byte_length {
     }
 }
 
+mod physics3d_abi_shape_header_offset {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_offset() {
+        for (label, offset) in [
+            ("Kind", PHYSICS3D_ABI_SHAPE_HEADER_OFFSET_KIND),
+            (
+                "ScalarCount",
+                PHYSICS3D_ABI_SHAPE_HEADER_OFFSET_SCALAR_COUNT,
+            ),
+            (
+                "IntegerCount",
+                PHYSICS3D_ABI_SHAPE_HEADER_OFFSET_INTEGER_COUNT,
+            ),
+            ("Version", PHYSICS3D_ABI_SHAPE_HEADER_OFFSET_VERSION),
+            ("Scalars", PHYSICS3D_ABI_SHAPE_HEADER_OFFSET_SCALARS),
+        ] {
+            assert_eq!(
+                physics3d_abi_shape_header_offset(label).map(|value| value as usize),
+                Some(offset)
+            );
+        }
+        assert_eq!(physics3d_abi_shape_header_offset("kind"), None);
+        assert_eq!(physics3d_abi_shape_header_offset(""), None);
+    }
+}
+
 mod physics3d_abi_version {
     use super::*;
 

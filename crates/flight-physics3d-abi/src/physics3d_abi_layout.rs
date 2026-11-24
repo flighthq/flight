@@ -500,6 +500,21 @@ pub fn physics3d_abi_shape_header_byte_length() -> usize {
     return PHYSICS3D_ABI_SHAPE_HEADER_BYTE_LENGTH;
 }
 
+/// Returns the byte offset of an exact `Physics3DAbiShapeHeaderOffset` key (`Kind`, `ScalarCount`,
+/// `IntegerCount`, `Version`, `Scalars`), or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiShapeHeaderOffset value namespace to native callers
+pub fn physics3d_abi_shape_header_offset(label: &str) -> Option<u32> {
+    let offset = match label {
+        "Kind" => PHYSICS3D_ABI_SHAPE_HEADER_OFFSET_KIND,
+        "ScalarCount" => PHYSICS3D_ABI_SHAPE_HEADER_OFFSET_SCALAR_COUNT,
+        "IntegerCount" => PHYSICS3D_ABI_SHAPE_HEADER_OFFSET_INTEGER_COUNT,
+        "Version" => PHYSICS3D_ABI_SHAPE_HEADER_OFFSET_VERSION,
+        "Scalars" => PHYSICS3D_ABI_SHAPE_HEADER_OFFSET_SCALARS,
+        _ => return None,
+    };
+    return u32::try_from(offset).ok();
+}
+
 /// Returns `PHYSICS3D_ABI_VERSION`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_version() -> u32 {
