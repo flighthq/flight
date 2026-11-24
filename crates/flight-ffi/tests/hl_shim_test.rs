@@ -633,7 +633,7 @@ fn requirement_sets_use_registered_lists_and_canonical_facets() {
         "DEFINE_PRIM(_BYTES, flight_create_requirement_set, _BYTES _I32 _BYTES);",
     );
     let wrappers = generated_wrappers();
-    assert!(wrappers.contains("flight_sdk::parse_requirement_facet(value)"));
+    assert!(wrappers.contains("flight_sdk::requirement::contract::parse_requirement_facet(value)"));
     assert!(wrappers.contains("ffi_requirement_list_values(requirements)"));
     let graph =
         fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();

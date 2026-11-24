@@ -6091,7 +6091,7 @@ fn generate_requirement_set_constructor_wrapper() -> &'static str {
 pub unsafe extern "C" fn flight_create_requirement_set(covers_ptr: *const *const std::ffi::c_char, covers_len: usize, requirements: *mut FfiRequirementList) -> *mut flight_sdk::RequirementSet {
     let covers = unsafe { ffi_owned_c_string_array(covers_ptr, covers_len) }
         .iter()
-        .map(|value| flight_sdk::parse_requirement_facet(value).expect("cover must be a canonical RequirementFacet string"))
+        .map(|value| flight_sdk::requirement::contract::parse_requirement_facet(value).expect("cover must be a canonical RequirementFacet string"))
         .collect::<Vec<_>>();
     let requirements = unsafe { ffi_requirement_list_values(requirements) }
         .expect("requirements must be a live FfiRequirementList");
