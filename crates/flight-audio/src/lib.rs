@@ -40,6 +40,7 @@ pub use contract::HostAudioCodecCapability;
 pub use contract::HostAudioDecodeCapabilities;
 pub use contract::HostAudioDecodeFormatCapability;
 pub use contract::audio_resource_failure_kind;
+pub use contract::audio_resource_reference_kind;
 pub use contract::can_play_audio_type;
 pub use contract::clone_audio_resource;
 pub use contract::copy_to_audio_buffer_channel;

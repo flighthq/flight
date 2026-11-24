@@ -20,6 +20,29 @@ mod audio_resource_failure_kind {
     }
 }
 
+mod audio_resource_reference_kind {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_discriminant() {
+        assert_eq!(
+            audio_resource_reference_kind("Embedded"),
+            Some(AudioResourceReferenceKind::Embedded as u32)
+        );
+        assert_eq!(
+            audio_resource_reference_kind("External"),
+            Some(AudioResourceReferenceKind::External as u32)
+        );
+    }
+
+    #[test]
+    fn rejects_inexact_and_unknown_keys() {
+        assert_eq!(audio_resource_reference_kind("embedded"), None);
+        assert_eq!(audio_resource_reference_kind("Error"), None);
+        assert_eq!(audio_resource_reference_kind(""), None);
+    }
+}
+
 mod get_audio_channel_state_string {
     use super::*;
 

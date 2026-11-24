@@ -263,6 +263,13 @@ pub fn audio_resource_failure_kind(label: &str) -> Option<u32> {
     return parse_audio_resource_failure_kind(label).map(|kind| return kind as u32);
 }
 
+/// Returns the value of an exact `AudioResourceReferenceKind` key (`Embedded`, `External`), or
+/// `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript AudioResourceReferenceKind value namespace to native callers
+pub fn audio_resource_reference_kind(label: &str) -> Option<u32> {
+    return parse_audio_resource_reference_kind(label).map(|kind| return kind as u32);
+}
+
 // flight-lint: allow(conform-extra) D9e exact Rust string table for the TS AudioChannelState union; the TS package exports the union only
 pub fn get_audio_channel_state_string(value: AudioChannelState) -> &'static str {
     return match value {
