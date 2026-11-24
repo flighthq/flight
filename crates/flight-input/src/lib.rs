@@ -52,6 +52,7 @@ pub use contract::was_input_key_pressed;
 pub use contract::was_input_key_released;
 
 pub use crate::key_code::*;
+pub use contract::gamepad_button_kind;
 
 pub use contract::AttachInputOptions;
 pub use contract::GamepadAxisKind;

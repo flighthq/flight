@@ -591,6 +591,12 @@ pub fn parse_gamepad_button_kind(value: &str) -> Option<GamepadButtonKind> {
     };
 }
 
+/// Returns the native discriminant for an exact `GamepadButtonKind` key, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript GamepadButtonKind value namespace to native callers
+pub fn gamepad_button_kind(label: &str) -> Option<u32> {
+    return parse_gamepad_button_kind(label).map(|value| return value as u32);
+}
+
 // flight-lint: allow(conform-extra) D9e: Rust string-table helper for the TS GamepadMapping union; TS exports no get_/parse_ free functions
 pub fn parse_gamepad_mapping(value: &str) -> Option<GamepadMapping> {
     return match value {

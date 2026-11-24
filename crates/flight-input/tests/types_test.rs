@@ -87,6 +87,17 @@ mod get_gamepad_button_kind_string {
         ];
         for (value, string) in cases {
             assert_eq!(get_gamepad_button_kind_string(value), string);
+            assert_eq!(
+                flight_input::gamepad_button_kind(string),
+                Some(value as u32)
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_unknown_button_namespace_keys() {
+        for key in ["buttonEast", "ButtonUp", "ButtonEast ", "", "Unknown"] {
+            assert_eq!(flight_input::gamepad_button_kind(key), None);
         }
     }
 }
