@@ -10,13 +10,7 @@ use flight_signals::{connect_signal, has_signal_slots};
 use crate::block_on;
 
 fn blank_info() -> SoftKeyboardInfo {
-    return SoftKeyboardInfo {
-        visible: false,
-        height: 0.0,
-        x: 0.0,
-        y: 0.0,
-        width: 0.0,
-    };
+    return create_soft_keyboard_info();
 }
 
 fn info_capability(state: Arc<Mutex<SoftKeyboardInfo>>) -> HostSoftKeyboardInfoCapability {
@@ -301,6 +295,24 @@ mod create_soft_keyboard {
         assert!(!Arc::ptr_eq(&first.on_show.data, &second.on_show.data));
         assert!(!Arc::ptr_eq(&first.on_hide.data, &second.on_hide.data));
         assert!(!Arc::ptr_eq(&first.on_resize.data, &second.on_resize.data));
+    }
+}
+
+mod create_soft_keyboard_info {
+    use super::*;
+
+    #[test]
+    fn creates_the_unreported_zero_snapshot() {
+        assert_eq!(
+            create_soft_keyboard_info(),
+            SoftKeyboardInfo {
+                visible: false,
+                height: 0.0,
+                x: 0.0,
+                y: 0.0,
+                width: 0.0,
+            }
+        );
     }
 }
 

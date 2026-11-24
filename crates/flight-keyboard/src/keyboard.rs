@@ -285,6 +285,19 @@ pub fn create_soft_keyboard() -> SoftKeyboard {
     return out;
 }
 
+/// Creates the unreported snapshot used as the caller-owned output of a keyboard-info query.
+// flight-lint: allow(conform-extra) D9b: Rust and C callers need an authorable counterpart for the TS SoftKeyboardInfo object literal
+// flight-ffi: root-state-seam
+pub fn create_soft_keyboard_info() -> SoftKeyboardInfo {
+    return SoftKeyboardInfo {
+        visible: false,
+        height: 0.0,
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+    };
+}
+
 /// The construction initializer of `create_soft_keyboard`: three fresh signal identities. Like the
 /// source initializer, it does not mutate a pre-existing subscription entry.
 pub fn initialize_soft_keyboard(out: &mut SoftKeyboard) {
@@ -306,7 +319,7 @@ pub async fn attach_soft_keyboard(
     detach_soft_keyboard(keyboard);
     let change = host_soft_keyboard_change;
     let info = host_soft_keyboard_info.clone();
-    let mut initial = soft_keyboard_info_out();
+    let mut initial = create_soft_keyboard_info();
     (info.get_info)(&mut initial);
     let previous_height = Arc::new(Mutex::new(initial.height));
     let listener_previous_height = previous_height.clone();
@@ -314,7 +327,7 @@ pub async fn attach_soft_keyboard(
     let on_resize = keyboard.on_resize.clone();
     let on_show = keyboard.on_show.clone();
     let listener: SoftKeyboardChangeListener = Arc::new(move || {
-        let mut now_info = soft_keyboard_info_out();
+        let mut now_info = create_soft_keyboard_info();
         (info.get_info)(&mut now_info);
         let now_height = now_info.height;
         let transition = {
@@ -376,7 +389,7 @@ pub fn get_soft_keyboard_attach_result_string(value: SoftKeyboardAttachResult) -
 }
 
 pub fn get_soft_keyboard_height(host_soft_keyboard_info: &HostSoftKeyboardInfoCapability) -> f32 {
-    let mut out = soft_keyboard_info_out();
+    let mut out = create_soft_keyboard_info();
     (host_soft_keyboard_info.get_info)(&mut out);
     return out.height;
 }
@@ -416,7 +429,7 @@ pub async fn hide_soft_keyboard(
 }
 
 pub fn is_soft_keyboard_visible(host_soft_keyboard_info: &HostSoftKeyboardInfoCapability) -> bool {
-    let mut out = soft_keyboard_info_out();
+    let mut out = create_soft_keyboard_info();
     (host_soft_keyboard_info.get_info)(&mut out);
     return out.visible;
 }
@@ -481,16 +494,6 @@ pub async fn show_soft_keyboard(
     host_soft_keyboard_visibility: &HostSoftKeyboardVisibilityCapability,
 ) -> SoftKeyboardVisibilityOperationResult {
     return (host_soft_keyboard_visibility.show)().await;
-}
-
-fn soft_keyboard_info_out() -> SoftKeyboardInfo {
-    return SoftKeyboardInfo {
-        visible: false,
-        height: 0.0,
-        x: 0.0,
-        y: 0.0,
-        width: 0.0,
-    };
 }
 
 #[cfg(feature = "object-api")]

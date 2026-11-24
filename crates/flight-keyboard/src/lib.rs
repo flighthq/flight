@@ -45,6 +45,7 @@ pub use contract::SoftKeyboardVisibilityOperationResult;
 pub use contract::SoftKeyboardVisibilityResult;
 pub use contract::attach_soft_keyboard;
 pub use contract::create_soft_keyboard;
+pub use contract::create_soft_keyboard_info;
 pub use contract::detach_soft_keyboard;
 pub use contract::dispose_soft_keyboard;
 pub use contract::get_soft_keyboard_attach_result_string;
