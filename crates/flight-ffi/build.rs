@@ -6038,7 +6038,7 @@ pub unsafe extern "C" fn flight_free_material_data_ref(value: *mut flight_sdk::R
 }
 
 fn generate_import_diagnostic_formatter_wrapper() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Formats one item in a live import-diagnostic list. NULL, a foreign or destroyed list, or an out-of-range index returns NULL. The caller owns a non-NULL result and releases it with flight_free_string."]
+    r#"#[doc = "flight-ffi contract|Formats one item in a live import-diagnostic list. NULL, a foreign or destroyed list, or an out-of-range index returns NULL. The caller owns a non-NULL result; call flight_free_string when done."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_format_import_diagnostic(list: *mut FfiImportDiagnosticList, index: usize) -> *mut std::ffi::c_char {
