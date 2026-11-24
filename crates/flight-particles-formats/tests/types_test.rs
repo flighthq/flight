@@ -28,3 +28,12 @@ mod spine_particle_format_kind {
         assert_eq!(spine_particle_format_kind(), "Spine");
     }
 }
+
+mod unity_particle_format_kind {
+    use flight_particles_formats::unity_particle_format_kind;
+
+    #[test]
+    fn returns_the_unity_particle_format_kind() {
+        assert_eq!(unity_particle_format_kind(), "Unity");
+    }
+}
