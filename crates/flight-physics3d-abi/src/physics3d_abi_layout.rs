@@ -618,6 +618,22 @@ pub fn physics3d_abi_set_body_payload_offset(label: &str) -> Option<u32> {
     return u32::try_from(offset).ok();
 }
 
+/// Returns the byte offset of an exact `Physics3DAbiSetJointPayloadOffset` key (`Kind`, `BodyA`,
+/// `BodyB`, `Flags`, `CommonValues`, `KindValues`), or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiSetJointPayloadOffset value namespace to native callers
+pub fn physics3d_abi_set_joint_payload_offset(label: &str) -> Option<u32> {
+    let offset = match label {
+        "Kind" => PHYSICS3D_ABI_SET_JOINT_PAYLOAD_OFFSET_KIND,
+        "BodyA" => PHYSICS3D_ABI_SET_JOINT_PAYLOAD_OFFSET_BODY_A,
+        "BodyB" => PHYSICS3D_ABI_SET_JOINT_PAYLOAD_OFFSET_BODY_B,
+        "Flags" => PHYSICS3D_ABI_SET_JOINT_PAYLOAD_OFFSET_FLAGS,
+        "CommonValues" => PHYSICS3D_ABI_SET_JOINT_PAYLOAD_OFFSET_COMMON_VALUES,
+        "KindValues" => PHYSICS3D_ABI_SET_JOINT_PAYLOAD_OFFSET_KIND_VALUES,
+        _ => return None,
+    };
+    return u32::try_from(offset).ok();
+}
+
 /// Returns `PHYSICS3D_ABI_SHAPE_HEADER_BYTE_LENGTH`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_shape_header_byte_length() -> usize {

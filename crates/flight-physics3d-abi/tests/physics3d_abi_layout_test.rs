@@ -373,6 +373,35 @@ mod physics3d_abi_set_body_payload_offset {
     }
 }
 
+mod physics3d_abi_set_joint_payload_offset {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_offset() {
+        for (label, offset) in [
+            ("Kind", PHYSICS3D_ABI_SET_JOINT_PAYLOAD_OFFSET_KIND),
+            ("BodyA", PHYSICS3D_ABI_SET_JOINT_PAYLOAD_OFFSET_BODY_A),
+            ("BodyB", PHYSICS3D_ABI_SET_JOINT_PAYLOAD_OFFSET_BODY_B),
+            ("Flags", PHYSICS3D_ABI_SET_JOINT_PAYLOAD_OFFSET_FLAGS),
+            (
+                "CommonValues",
+                PHYSICS3D_ABI_SET_JOINT_PAYLOAD_OFFSET_COMMON_VALUES,
+            ),
+            (
+                "KindValues",
+                PHYSICS3D_ABI_SET_JOINT_PAYLOAD_OFFSET_KIND_VALUES,
+            ),
+        ] {
+            assert_eq!(
+                physics3d_abi_set_joint_payload_offset(label).map(|value| value as usize),
+                Some(offset)
+            );
+        }
+        assert_eq!(physics3d_abi_set_joint_payload_offset("kind"), None);
+        assert_eq!(physics3d_abi_set_joint_payload_offset(""), None);
+    }
+}
+
 mod physics3d_abi_shape_header_byte_length {
     use super::*;
 
