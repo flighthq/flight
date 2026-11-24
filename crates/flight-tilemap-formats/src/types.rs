@@ -386,6 +386,11 @@ pub fn get_tiled_map_optional_background_color(map: &TiledMap) -> Option<u32> {
     return map.background_color;
 }
 
+/// Returns the stagger axis when it is recorded in a parsed Tiled map.
+pub fn get_tiled_map_optional_stagger_axis(map: &TiledMap) -> Option<TiledStaggerAxis> {
+    return map.stagger_axis.clone();
+}
+
 /// Returns the orientation recorded in a parsed Tiled map.
 pub fn get_tiled_map_orientation(map: &TiledMap) -> TiledOrientation {
     return map.orientation.clone();

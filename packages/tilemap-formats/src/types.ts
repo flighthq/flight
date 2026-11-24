@@ -171,6 +171,11 @@ export function getTiledMapOptionalBackgroundColor(map: Readonly<TiledMap>): num
   return map.backgroundColor;
 }
 
+/** Return the stagger axis when it is recorded in a parsed Tiled map. */
+export function getTiledMapOptionalStaggerAxis(map: Readonly<TiledMap>): TiledStaggerAxis | null {
+  return map.staggerAxis;
+}
+
 /** Return the orientation recorded in a parsed Tiled map. */
 export function getTiledMapOrientation(map: Readonly<TiledMap>): TiledOrientation {
   return map.orientation;
