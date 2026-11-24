@@ -19,6 +19,11 @@ export function getTiledGidFlipHorizontal(gid: Readonly<TiledGid>): boolean {
   return gid.flipHorizontal;
 }
 
+/** Return whether the decoded Tiled global ID has the vertical flip flag. */
+export function getTiledGidFlipVertical(gid: Readonly<TiledGid>): boolean {
+  return gid.flipVertical;
+}
+
 /** Return the tile ID recorded in a decoded Tiled global ID. */
 export function getTiledGidTileId(gid: Readonly<TiledGid>): number {
   return gid.tileId;

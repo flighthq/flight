@@ -17,6 +17,7 @@ export {
   formatTiledTmj,
   formatTiledTmx,
   getTiledGidFlipHorizontal,
+  getTiledGidFlipVertical,
   getTiledGidTileId,
   getTiledLayerDataExplanationPreservedAsZeroGrid,
   getTiledLayerDataExplanationReason,

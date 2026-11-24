@@ -40,6 +40,18 @@ mod get_tiled_gid_flip_horizontal {
     }
 }
 
+mod get_tiled_gid_flip_vertical {
+    use super::*;
+
+    #[test]
+    fn returns_the_decoded_vertical_flip_flag() {
+        let flagged = decode_tiled_gid(0x4000_002a);
+        let unflagged = decode_tiled_gid(0x0000_002a);
+        assert!(get_tiled_gid_flip_vertical(&flagged));
+        assert!(!get_tiled_gid_flip_vertical(&unflagged));
+    }
+}
+
 mod get_tiled_gid_tile_id {
     use super::*;
 
