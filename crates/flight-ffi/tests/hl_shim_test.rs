@@ -622,6 +622,29 @@ fn texture_container_selection_uses_caller_producible_carriers() {
 }
 
 #[test]
+fn empty_requirement_catalogs_enable_codegen_plans() {
+    let (header, shim) = generated();
+    assert_line(
+        &header,
+        "void * flight_create_empty_requirement_catalog(void);",
+    );
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_BYTES, flight_create_empty_requirement_catalog, _NO_ARG);",
+    );
+    let wrappers = generated_wrappers();
+    assert!(wrappers.contains("flight_sdk::create_requirement_catalog(&[], &[], &[])"));
+    let graph =
+        fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();
+    assert!(graph.contains(
+        "function|flight_create_empty_requirement_catalog|support|reachable|-\nproduce|flight_create_empty_requirement_catalog|Box<flight_sdk::RequirementCatalog>\n"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_requirement_codegen_plan|surface|reachable|-\nconsume|flight_create_requirement_codegen_plan|Box<flight_sdk::RequirementCatalog>\nconsume|flight_create_requirement_codegen_plan|Box<flight_sdk::RequirementSet>\nproduce|flight_create_requirement_codegen_plan|Box<flight_sdk::RequirementCodegenPlan>\n"
+    ));
+}
+
+#[test]
 fn requirement_sets_use_registered_lists_and_canonical_facets() {
     let (header, shim) = generated();
     assert_line(

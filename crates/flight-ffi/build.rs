@@ -2783,6 +2783,7 @@ fn main() {
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     all_output.push_str(generate_requirement_list_support());
+    all_output.push_str(generate_empty_requirement_catalog_support());
     all_output.push_str(&generate_import_diagnostic_list_support());
     all_output.push_str(generate_import_diagnostic_append_support());
     all_output.push_str(generate_capture_baseline_provenance_support());
@@ -6080,6 +6081,16 @@ pub unsafe extern "C" fn flight_create_texture_container(format: *const std::ffi
         supercompression: flight_sdk::TextureContainerSupercompression::None,
         levels: Vec::new(),
     }))
+}
+"#
+}
+
+fn generate_empty_requirement_catalog_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates an empty caller-owned requirement catalog with no entries, translations, dispositions or backends."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_requirement_catalog|flight_sdk::RequirementCatalog"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_requirement_catalog() -> *mut flight_sdk::RequirementCatalog {
+    Box::into_raw(Box::new(flight_sdk::create_requirement_catalog(&[], &[], &[])))
 }
 "#
 }
