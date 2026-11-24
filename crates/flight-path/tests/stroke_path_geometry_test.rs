@@ -100,3 +100,88 @@ mod build_stroke_path_geometry {
         assert!(!geometry.pieces[0].right.is_empty());
     }
 }
+
+mod stroke_path_tessellation_issue_invalid_path {
+    use flight_path::{
+        STROKE_PATH_TESSELLATION_ISSUE_INVALID_PATH, stroke_path_tessellation_issue_invalid_path,
+    };
+
+    #[test]
+    fn returns_the_canonical_stroke_tessellation_code() {
+        let code = stroke_path_tessellation_issue_invalid_path();
+        assert_eq!(code, STROKE_PATH_TESSELLATION_ISSUE_INVALID_PATH);
+        assert_eq!(code, 2);
+    }
+}
+
+mod stroke_path_tessellation_issue_invalid_style {
+    use flight_path::{
+        STROKE_PATH_TESSELLATION_ISSUE_INVALID_STYLE, stroke_path_tessellation_issue_invalid_style,
+    };
+
+    #[test]
+    fn returns_the_canonical_stroke_tessellation_code() {
+        let code = stroke_path_tessellation_issue_invalid_style();
+        assert_eq!(code, STROKE_PATH_TESSELLATION_ISSUE_INVALID_STYLE);
+        assert_eq!(code, 1);
+    }
+}
+
+mod stroke_path_tessellation_issue_none {
+    use flight_path::{STROKE_PATH_TESSELLATION_ISSUE_NONE, stroke_path_tessellation_issue_none};
+
+    #[test]
+    fn returns_the_canonical_stroke_tessellation_code() {
+        let code = stroke_path_tessellation_issue_none();
+        assert_eq!(code, STROKE_PATH_TESSELLATION_ISSUE_NONE);
+        assert_eq!(code, 0);
+    }
+}
+
+mod stroke_path_tessellation_issue_reversing_join {
+    use flight_path::{
+        STROKE_PATH_TESSELLATION_ISSUE_REVERSING_JOIN,
+        stroke_path_tessellation_issue_reversing_join,
+    };
+
+    #[test]
+    fn returns_the_canonical_stroke_tessellation_code() {
+        let code = stroke_path_tessellation_issue_reversing_join();
+        assert_eq!(code, STROKE_PATH_TESSELLATION_ISSUE_REVERSING_JOIN);
+        assert_eq!(code, 4);
+    }
+}
+
+mod stroke_path_tessellation_issue_self_intersecting_centerline {
+    use flight_path::{
+        STROKE_PATH_TESSELLATION_ISSUE_SELF_INTERSECTING_CENTERLINE,
+        stroke_path_tessellation_issue_self_intersecting_centerline,
+    };
+
+    #[test]
+    fn returns_the_canonical_stroke_tessellation_code() {
+        let code = stroke_path_tessellation_issue_self_intersecting_centerline();
+        assert_eq!(
+            code,
+            STROKE_PATH_TESSELLATION_ISSUE_SELF_INTERSECTING_CENTERLINE
+        );
+        assert_eq!(code, 3);
+    }
+}
+
+mod stroke_path_tessellation_issue_self_intersecting_outline {
+    use flight_path::{
+        STROKE_PATH_TESSELLATION_ISSUE_SELF_INTERSECTING_OUTLINE,
+        stroke_path_tessellation_issue_self_intersecting_outline,
+    };
+
+    #[test]
+    fn returns_the_canonical_stroke_tessellation_code() {
+        let code = stroke_path_tessellation_issue_self_intersecting_outline();
+        assert_eq!(
+            code,
+            STROKE_PATH_TESSELLATION_ISSUE_SELF_INTERSECTING_OUTLINE
+        );
+        assert_eq!(code, 5);
+    }
+}

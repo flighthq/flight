@@ -133,3 +133,10 @@ pub use contract::tessellate_path_typed_into;
 pub use contract::tessellate_stroke_path;
 pub use contract::transform_path;
 pub use contract::translate_path;
+
+pub use contract::{
+    stroke_path_tessellation_issue_invalid_path, stroke_path_tessellation_issue_invalid_style,
+    stroke_path_tessellation_issue_none, stroke_path_tessellation_issue_reversing_join,
+    stroke_path_tessellation_issue_self_intersecting_centerline,
+    stroke_path_tessellation_issue_self_intersecting_outline,
+};
