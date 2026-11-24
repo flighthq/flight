@@ -172,6 +172,11 @@ pub fn get_particle_emitter_config_emitter_shape(config: &ParticleEmitterConfig)
     return config.emitter_shape as u32;
 }
 
+/// Returns the configured width of the rectangular emitter.
+pub fn get_particle_emitter_config_emitter_width(config: &ParticleEmitterConfig) -> f32 {
+    return config.emitter_width;
+}
+
 /// Returns the configured particle animation frame count.
 pub fn get_particle_emitter_config_frame_count(config: &ParticleEmitterConfig) -> f32 {
     return config.frame_count;

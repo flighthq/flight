@@ -96,6 +96,11 @@ export function getParticleEmitterConfigEmitterShape(config: Readonly<ParticleEm
   return config.emitterShape;
 }
 
+/** Return the configured width of the rectangular emitter. */
+export function getParticleEmitterConfigEmitterWidth(config: Readonly<ParticleEmitterConfig>): number {
+  return config.emitterWidth;
+}
+
 /** Return the configured particle animation frame count. */
 export function getParticleEmitterConfigFrameCount(config: Readonly<ParticleEmitterConfig>): number {
   return config.frameCount;

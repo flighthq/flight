@@ -202,6 +202,23 @@ mod get_particle_emitter_config_emitter_shape {
     }
 }
 
+mod get_particle_emitter_config_emitter_width {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_emitter_width() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            emitter_height: Some(7.375),
+            emitter_shape: Some(EmitterShape::Rect),
+            emitter_width: Some(12.625),
+            ..create_particle_emitter_config_options()
+        }));
+        let width: f32 = get_particle_emitter_config_emitter_width(&config);
+        drop(config);
+        assert_eq!(width, 12.625);
+    }
+}
+
 mod get_particle_emitter_config_frame_count {
     use super::*;
 
