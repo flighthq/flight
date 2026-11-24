@@ -187,6 +187,11 @@ pub fn get_particle_emitter_config_rotation_speed_min(config: &ParticleEmitterCo
     return config.rotation_speed_min;
 }
 
+/// Returns the configured particle scale multiplier at the end of its lifetime.
+pub fn get_particle_emitter_config_scale_end(config: &ParticleEmitterConfig) -> f32 {
+    return config.scale_end;
+}
+
 /// Returns the configured maximum particle scale.
 pub fn get_particle_emitter_config_scale_max(config: &ParticleEmitterConfig) -> f32 {
     return config.scale_max;
@@ -195,11 +200,6 @@ pub fn get_particle_emitter_config_scale_max(config: &ParticleEmitterConfig) -> 
 /// Returns the configured minimum particle scale.
 pub fn get_particle_emitter_config_scale_min(config: &ParticleEmitterConfig) -> f32 {
     return config.scale_min;
-}
-
-/// Returns the configured particle scale multiplier at the end of its lifetime.
-pub fn get_particle_emitter_config_scale_end(config: &ParticleEmitterConfig) -> f32 {
-    return config.scale_end;
 }
 
 /// Returns the configured particle spawn rate.
