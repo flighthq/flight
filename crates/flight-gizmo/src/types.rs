@@ -120,6 +120,23 @@ pub struct GizmoState {
     pub(crate) state: Option<Ref<crate::gizmo_state::GizmoRuntime>>,
 }
 
+// flight-lint: allow(conform-extra) D9e: exact Rust string table for the TS GizmoSpace union
+pub fn get_gizmo_space_string(value: GizmoSpace) -> &'static str {
+    return match value {
+        GizmoSpace::Local => "local",
+        GizmoSpace::World => "world",
+    };
+}
+
+// flight-lint: allow(conform-extra) D9e: exact Rust parser for the TS GizmoSpace union
+pub fn parse_gizmo_space(value: &str) -> Option<GizmoSpace> {
+    return match value {
+        "local" => Some(GizmoSpace::Local),
+        "world" => Some(GizmoSpace::World),
+        _ => None,
+    };
+}
+
 impl Default for GizmoState {
     fn default() -> Self {
         return GizmoState {

@@ -6,3 +6,5 @@ mod flight_gizmo_gizmo_state_test;
 mod flight_gizmo_gizmo_tree_shaking_test;
 #[path = "node2d_gizmo_features_test.rs"]
 mod flight_gizmo_node2d_gizmo_features_test;
+#[path = "types_test.rs"]
+mod flight_gizmo_types_test;
