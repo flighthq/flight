@@ -363,6 +363,18 @@ pub fn physics2d_abi_shape_kind() -> (u32, u32, u32, u32, u32, u32, u32) {
     );
 }
 
+/// Returns the shape header byte offsets: kind, scalar count, integer count, version and scalars.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
+pub fn physics2d_abi_shape_header_offset() -> (usize, usize, usize, usize, usize) {
+    return (
+        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_KIND,
+        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_SCALAR_COUNT,
+        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_INTEGER_COUNT,
+        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_VERSION,
+        PHYSICS2D_ABI_SHAPE_HEADER_OFFSET_SCALARS,
+    );
+}
+
 /// Returns the solver configuration bits in allow sleeping, continuous collision, warm starting order.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
 pub fn physics2d_abi_solver_config_flag() -> (u32, u32, u32) {

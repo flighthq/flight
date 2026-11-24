@@ -646,6 +646,15 @@ mod physics2d_abi_shape_kind {
     }
 }
 
+mod physics2d_abi_shape_header_offset {
+    use flight_physics2d_abi::physics2d_abi_shape_header_offset;
+
+    #[test]
+    fn returns_the_shape_header_byte_offsets() {
+        assert_eq!(physics2d_abi_shape_header_offset(), (0, 4, 8, 12, 16));
+    }
+}
+
 mod physics2d_abi_solver_config_flag {
     use flight_physics2d_abi::physics2d_abi_solver_config_flag;
 
