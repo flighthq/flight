@@ -141,3 +141,8 @@ pub fn create_particle_emitter_config_options() -> ParticleEmitterConfigOptions 
 pub fn get_particle_emitter_config_duration(config: &ParticleEmitterConfig) -> f32 {
     return config.duration;
 }
+
+/// Returns whether the emitter is configured to loop.
+pub fn get_particle_emitter_config_loop(config: &ParticleEmitterConfig) -> bool {
+    return config.looping;
+}

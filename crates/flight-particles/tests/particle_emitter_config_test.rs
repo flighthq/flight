@@ -108,3 +108,22 @@ mod get_particle_emitter_config_duration {
         assert_eq!(duration, 3.625);
     }
 }
+
+mod get_particle_emitter_config_loop {
+    use super::*;
+
+    #[test]
+    fn copies_default_and_explicit_loop_flags() {
+        let default = create_particle_emitter_config(None);
+        let once = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            looping: Some(false),
+            ..create_particle_emitter_config_options()
+        }));
+        let default_loop = get_particle_emitter_config_loop(&default);
+        let once_loop = get_particle_emitter_config_loop(&once);
+        drop(default);
+        drop(once);
+        assert!(default_loop);
+        assert!(!once_loop);
+    }
+}

@@ -65,3 +65,8 @@ export function createParticleEmitterConfig(
 export function getParticleEmitterConfigDuration(config: Readonly<ParticleEmitterConfig>): number {
   return config.duration;
 }
+
+/** Return whether the emitter is configured to loop. */
+export function getParticleEmitterConfigLoop(config: Readonly<ParticleEmitterConfig>): boolean {
+  return config.loop;
+}
