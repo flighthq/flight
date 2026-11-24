@@ -454,6 +454,27 @@ pub fn physics3d_abi_capability(label: &str) -> Option<u32> {
     };
 }
 
+/// Returns the record byte length of an exact `Physics3DAbiCommandByteLength` key (`SetGravity`,
+/// `SetSolverConfig`, `SetBody`, `DestroyBody`, `SetColliderMinimum`, `DestroyCollider`, `SetJoint`,
+/// `DestroyJoint`, `BodyAction`, `WakeBody`), or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiCommandByteLength value namespace to native callers
+pub fn physics3d_abi_command_byte_length(label: &str) -> Option<u32> {
+    let length = match label {
+        "SetGravity" => PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_SET_GRAVITY,
+        "SetSolverConfig" => PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_SET_SOLVER_CONFIG,
+        "SetBody" => PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_SET_BODY,
+        "DestroyBody" => PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_DESTROY_BODY,
+        "SetColliderMinimum" => PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_SET_COLLIDER_MINIMUM,
+        "DestroyCollider" => PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_DESTROY_COLLIDER,
+        "SetJoint" => PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_SET_JOINT,
+        "DestroyJoint" => PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_DESTROY_JOINT,
+        "BodyAction" => PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_BODY_ACTION,
+        "WakeBody" => PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_WAKE_BODY,
+        _ => return None,
+    };
+    return u32::try_from(length).ok();
+}
+
 /// Returns `PHYSICS3D_ABI_COMMAND_HEADER_BYTE_LENGTH`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_command_header_byte_length() -> usize {

@@ -91,6 +91,48 @@ mod physics3d_abi_capability {
     }
 }
 
+mod physics3d_abi_command_byte_length {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_record_byte_length() {
+        for (label, length) in [
+            ("SetGravity", PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_SET_GRAVITY),
+            (
+                "SetSolverConfig",
+                PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_SET_SOLVER_CONFIG,
+            ),
+            ("SetBody", PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_SET_BODY),
+            (
+                "DestroyBody",
+                PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_DESTROY_BODY,
+            ),
+            (
+                "SetColliderMinimum",
+                PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_SET_COLLIDER_MINIMUM,
+            ),
+            (
+                "DestroyCollider",
+                PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_DESTROY_COLLIDER,
+            ),
+            ("SetJoint", PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_SET_JOINT),
+            (
+                "DestroyJoint",
+                PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_DESTROY_JOINT,
+            ),
+            ("BodyAction", PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_BODY_ACTION),
+            ("WakeBody", PHYSICS3D_ABI_COMMAND_BYTE_LENGTH_WAKE_BODY),
+        ] {
+            assert_eq!(
+                physics3d_abi_command_byte_length(label).map(|value| value as usize),
+                Some(length)
+            );
+        }
+        assert_eq!(physics3d_abi_command_byte_length("setBody"), None);
+        assert_eq!(physics3d_abi_command_byte_length(""), None);
+    }
+}
+
 mod physics3d_abi_command_header_byte_length {
     use super::*;
 
