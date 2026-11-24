@@ -509,6 +509,28 @@ mod get_tiled_tileset_ref_optional_source {
     }
 }
 
+mod get_tiled_tileset_ref_optional_tileset {
+    use super::*;
+
+    #[test]
+    fn borrows_the_embedded_tileset_from_a_parsed_map_reference() {
+        let map = parse_tiled_tmj(
+            concat!(
+                r#"{"tilesets":[{"firstgid":1,"source":"atlas.tsj"},"#,
+                r#"{"firstgid":8,"name":"embedded","tilewidth":32,"tileheight":32,"columns":70031}]}"#,
+            ),
+            None,
+            None,
+        )
+        .unwrap();
+        let external = get_tiled_tileset_ref_for_gid(&map, 1).unwrap();
+        let embedded = get_tiled_tileset_ref_for_gid(&map, 8).unwrap();
+        assert!(get_tiled_tileset_ref_optional_tileset(external).is_none());
+        let tileset = get_tiled_tileset_ref_optional_tileset(embedded).unwrap();
+        assert_eq!(get_tiled_tileset_columns(tileset), 70_031);
+    }
+}
+
 mod get_tiled_tileset_spacing {
     use super::*;
 

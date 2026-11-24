@@ -541,6 +541,13 @@ pub fn get_tiled_tileset_ref_optional_source(tileset_ref: &TiledTilesetRef) -> O
     return tileset_ref.source.as_deref();
 }
 
+/// Borrows the embedded tileset from a parsed Tiled tileset reference, when present.
+pub fn get_tiled_tileset_ref_optional_tileset(
+    tileset_ref: &TiledTilesetRef,
+) -> Option<&TiledTileset> {
+    return tileset_ref.tileset.as_ref();
+}
+
 /// Returns the spacing in pixels recorded in a parsed Tiled tileset.
 pub fn get_tiled_tileset_spacing(tileset: &TiledTileset) -> i32 {
     return tileset.spacing;

@@ -261,6 +261,11 @@ export function getTiledTilesetRefOptionalSource(tilesetRef: Readonly<TiledTiles
   return tilesetRef.source;
 }
 
+/** Return the embedded tileset from a parsed Tiled tileset reference, when present. */
+export function getTiledTilesetRefOptionalTileset(tilesetRef: Readonly<TiledTilesetRef>): Readonly<TiledTileset> | null {
+  return tilesetRef.tileset;
+}
+
 /** Return the spacing in pixels recorded in a parsed Tiled tileset. */
 export function getTiledTilesetSpacing(tileset: Readonly<TiledTileset>): number {
   return tileset.spacing;

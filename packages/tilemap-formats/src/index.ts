@@ -45,6 +45,7 @@ export {
   getTiledTilesetRefFirstGid,
   getTiledTilesetRefForGid,
   getTiledTilesetRefOptionalSource,
+  getTiledTilesetRefOptionalTileset,
   getTiledTilesetSpacing,
   getTiledTilesetTileCount,
   getTiledTilesetTileHeight,
