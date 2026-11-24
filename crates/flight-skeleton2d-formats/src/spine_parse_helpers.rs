@@ -214,3 +214,9 @@ pub fn skip_crumb_spine_timeline_group<T: Serialize>(
         Some(detail),
     );
 }
+
+/// Returns the default Spine skin name, `SPINE_DEFAULT_SKIN_NAME`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn spine_default_skin_name() -> &'static str {
+    return SPINE_DEFAULT_SKIN_NAME;
+}

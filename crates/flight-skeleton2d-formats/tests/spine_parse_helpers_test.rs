@@ -121,3 +121,13 @@ mod skip_crumb_spine_timeline_group {
         assert_eq!(diagnostics[0].kind, "test.kind");
     }
 }
+
+mod spine_default_skin_name {
+    use super::*;
+
+    #[test]
+    fn returns_the_default_skin_name_constant() {
+        assert_eq!(spine_default_skin_name(), SPINE_DEFAULT_SKIN_NAME);
+        assert_eq!(spine_default_skin_name(), "default");
+    }
+}
