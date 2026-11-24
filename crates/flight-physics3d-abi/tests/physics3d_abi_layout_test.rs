@@ -418,6 +418,46 @@ mod physics3d_abi_set_body_payload_offset {
     }
 }
 
+mod physics3d_abi_set_collider_payload_offset {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_offset() {
+        for (label, offset) in [
+            ("Flags", PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_FLAGS),
+            (
+                "CategoryBits",
+                PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_CATEGORY_BITS,
+            ),
+            (
+                "MaskBits",
+                PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_MASK_BITS,
+            ),
+            (
+                "GroupIndex",
+                PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_GROUP_INDEX,
+            ),
+            ("Density", PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_DENSITY),
+            (
+                "Friction",
+                PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_FRICTION,
+            ),
+            (
+                "Restitution",
+                PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_RESTITUTION,
+            ),
+            ("Shape", PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_SHAPE),
+        ] {
+            assert_eq!(
+                physics3d_abi_set_collider_payload_offset(label).map(|value| value as usize),
+                Some(offset)
+            );
+        }
+        assert_eq!(physics3d_abi_set_collider_payload_offset("shape"), None);
+        assert_eq!(physics3d_abi_set_collider_payload_offset(""), None);
+    }
+}
+
 mod physics3d_abi_set_joint_payload_offset {
     use super::*;
 

@@ -651,6 +651,25 @@ pub fn physics3d_abi_set_body_payload_offset(label: &str) -> Option<u32> {
     return u32::try_from(offset).ok();
 }
 
+/// Returns the byte offset of an exact `Physics3DAbiSetColliderPayloadOffset` key (`Flags`,
+/// `CategoryBits`, `MaskBits`, `GroupIndex`, `Density`, `Friction`, `Restitution`, `Shape`), or
+/// `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiSetColliderPayloadOffset value namespace to native callers
+pub fn physics3d_abi_set_collider_payload_offset(label: &str) -> Option<u32> {
+    let offset = match label {
+        "Flags" => PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_FLAGS,
+        "CategoryBits" => PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_CATEGORY_BITS,
+        "MaskBits" => PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_MASK_BITS,
+        "GroupIndex" => PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_GROUP_INDEX,
+        "Density" => PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_DENSITY,
+        "Friction" => PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_FRICTION,
+        "Restitution" => PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_RESTITUTION,
+        "Shape" => PHYSICS3D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_SHAPE,
+        _ => return None,
+    };
+    return u32::try_from(offset).ok();
+}
+
 /// Returns the byte offset of an exact `Physics3DAbiSetJointPayloadOffset` key (`Kind`, `BodyA`,
 /// `BodyB`, `Flags`, `CommonValues`, `KindValues`), or `None` for an unknown key.
 // flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiSetJointPayloadOffset value namespace to native callers
