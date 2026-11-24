@@ -141,6 +141,11 @@ export function getParticleEmitterConfigFrameRate(config: Readonly<ParticleEmitt
   return config.frameRate;
 }
 
+/** Return the X component of the configured gravity acceleration. */
+export function getParticleEmitterConfigGravityX(config: Readonly<ParticleEmitterConfig>): number {
+  return config.gravityX;
+}
+
 /** Return the configured maximum particle lifetime. */
 export function getParticleEmitterConfigLifetimeMax(config: Readonly<ParticleEmitterConfig>): number {
   return config.lifetimeMax;

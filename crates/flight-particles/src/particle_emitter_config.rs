@@ -217,6 +217,11 @@ pub fn get_particle_emitter_config_frame_rate(config: &ParticleEmitterConfig) ->
     return config.frame_rate;
 }
 
+/// Returns the X component of the configured gravity acceleration.
+pub fn get_particle_emitter_config_gravity_x(config: &ParticleEmitterConfig) -> f32 {
+    return config.gravity_x;
+}
+
 /// Returns the configured maximum particle lifetime.
 pub fn get_particle_emitter_config_lifetime_max(config: &ParticleEmitterConfig) -> f32 {
     return config.lifetime_max;
