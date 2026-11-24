@@ -85,6 +85,7 @@ pub use contract::get_particle_emitter_config_emitter_width;
 pub use contract::get_particle_emitter_config_frame_count;
 pub use contract::get_particle_emitter_config_frame_rate;
 pub use contract::get_particle_emitter_config_gravity_x;
+pub use contract::get_particle_emitter_config_gravity_y;
 pub use contract::get_particle_emitter_config_lifetime_max;
 pub use contract::get_particle_emitter_config_lifetime_min;
 pub use contract::get_particle_emitter_config_loop;
