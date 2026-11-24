@@ -101,6 +101,11 @@ export function getParticleEmitterConfigSpeedMax(config: Readonly<ParticleEmitte
   return config.speedMax;
 }
 
+/** Return the configured minimum particle speed. */
+export function getParticleEmitterConfigSpeedMin(config: Readonly<ParticleEmitterConfig>): number {
+  return config.speedMin;
+}
+
 /** Return whether the emitter is configured to use world space. */
 export function getParticleEmitterConfigWorldSpace(config: Readonly<ParticleEmitterConfig>): boolean {
   return config.worldSpace;

@@ -221,6 +221,22 @@ mod get_particle_emitter_config_speed_max {
     }
 }
 
+mod get_particle_emitter_config_speed_min {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_minimum_speed() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            speed_max: Some(84.625),
+            speed_min: Some(12.375),
+            ..create_particle_emitter_config_options()
+        }));
+        let speed_min: f32 = get_particle_emitter_config_speed_min(&config);
+        drop(config);
+        assert_eq!(speed_min, 12.375);
+    }
+}
+
 mod get_particle_emitter_config_world_space {
     use super::*;
 

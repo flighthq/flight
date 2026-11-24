@@ -21,6 +21,7 @@ export {
   getParticleEmitterConfigMaxParticles,
   getParticleEmitterConfigSpawnRate,
   getParticleEmitterConfigSpeedMax,
+  getParticleEmitterConfigSpeedMin,
   getParticleEmitterConfigWorldSpace,
   getParticleEmitterSignals,
   isParticleObjectsComplete,
