@@ -165,6 +165,18 @@ mod get_tiled_map_tile_width {
     }
 }
 
+mod get_tiled_map_tile_height {
+    use super::*;
+
+    #[test]
+    fn returns_positive_and_zero_tile_heights_from_parsed_maps() {
+        let tall = parse_tiled_tmj(r#"{"tileheight":70007}"#, None, None).unwrap();
+        let zero = parse_tiled_tmj(r#"{"tileheight":0}"#, None, None).unwrap();
+        assert_eq!(get_tiled_map_tile_height(&tall), 70_007);
+        assert_eq!(get_tiled_map_tile_height(&zero), 0);
+    }
+}
+
 mod get_tiled_object_alignment_str {
     use super::*;
 

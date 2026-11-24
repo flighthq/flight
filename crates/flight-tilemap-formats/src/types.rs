@@ -396,6 +396,11 @@ pub fn get_tiled_map_tile_width(map: &TiledMap) -> i32 {
     return map.tile_width;
 }
 
+/// Returns the height in pixels of a tile in a parsed Tiled map.
+pub fn get_tiled_map_tile_height(map: &TiledMap) -> i32 {
+    return map.tile_height;
+}
+
 // flight-lint: allow(conform-extra) D9: enum discriminant serialization table; transpiler emits these from the Rust enum
 pub fn get_tiled_object_alignment_str(value: &TiledObjectAlignment) -> &'static str {
     return match value {

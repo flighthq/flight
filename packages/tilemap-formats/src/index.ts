@@ -28,6 +28,7 @@ export {
   getTiledMapWidth,
   getTiledMapHeight,
   getTiledMapTileWidth,
+  getTiledMapTileHeight,
   getTiledTilesetRefForGid,
   getTilemapFormat,
   getTilemapFormatKinds,
