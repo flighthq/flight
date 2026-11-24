@@ -192,6 +192,11 @@ pub fn get_particle_emitter_config_speed_min(config: &ParticleEmitterConfig) -> 
     return config.speed_min;
 }
 
+/// Returns the configured angular spread in radians.
+pub fn get_particle_emitter_config_spread(config: &ParticleEmitterConfig) -> f32 {
+    return config.spread;
+}
+
 /// Returns whether the emitter is configured to use world space.
 pub fn get_particle_emitter_config_world_space(config: &ParticleEmitterConfig) -> bool {
     return config.world_space;

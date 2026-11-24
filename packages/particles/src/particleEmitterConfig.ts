@@ -116,6 +116,11 @@ export function getParticleEmitterConfigSpeedMin(config: Readonly<ParticleEmitte
   return config.speedMin;
 }
 
+/** Return the configured angular spread in radians. */
+export function getParticleEmitterConfigSpread(config: Readonly<ParticleEmitterConfig>): number {
+  return config.spread;
+}
+
 /** Return whether the emitter is configured to use world space. */
 export function getParticleEmitterConfigWorldSpace(config: Readonly<ParticleEmitterConfig>): boolean {
   return config.worldSpace;

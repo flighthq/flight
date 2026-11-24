@@ -267,6 +267,21 @@ mod get_particle_emitter_config_speed_min {
     }
 }
 
+mod get_particle_emitter_config_spread {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_angular_spread() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            spread: Some(std::f32::consts::FRAC_PI_4),
+            ..create_particle_emitter_config_options()
+        }));
+        let spread: f32 = get_particle_emitter_config_spread(&config);
+        drop(config);
+        assert_eq!(spread, std::f32::consts::FRAC_PI_4);
+    }
+}
+
 mod get_particle_emitter_config_world_space {
     use super::*;
 
