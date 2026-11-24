@@ -521,6 +521,11 @@ pub fn get_tiled_tileset_object_alignment(tileset: &TiledTileset) -> TiledObject
     return tileset.object_alignment.clone();
 }
 
+/// Returns the name recorded in a parsed Tiled tileset.
+pub fn get_tiled_tileset_name(tileset: &TiledTileset) -> &str {
+    return tileset.name.as_str();
+}
+
 /// Returns the spacing in pixels recorded in a parsed Tiled tileset.
 pub fn get_tiled_tileset_spacing(tileset: &TiledTileset) -> i32 {
     return tileset.spacing;

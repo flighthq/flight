@@ -440,6 +440,17 @@ mod get_tiled_tileset_object_alignment {
     }
 }
 
+mod get_tiled_tileset_name {
+    use super::*;
+
+    #[test]
+    fn returns_the_unicode_name_recorded_by_the_parser() {
+        let tileset =
+            parse_tiled_tileset_json(r#"{"name":"Caf\u00e9 \u5c71"}"#, None, None).unwrap();
+        assert_eq!(get_tiled_tileset_name(&tileset), "Café 山");
+    }
+}
+
 mod get_tiled_tileset_spacing {
     use super::*;
 

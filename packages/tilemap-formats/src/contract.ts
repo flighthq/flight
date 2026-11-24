@@ -20,6 +20,7 @@ export {
   getTiledTilesetImageWidth,
   getTiledTilesetMargin,
   getTiledTilesetObjectAlignment,
+  getTiledTilesetName,
   getTiledTilesetSpacing,
   getTiledTilesetTileCount,
   getTiledTilesetTileHeight,

@@ -241,6 +241,11 @@ export function getTiledTilesetObjectAlignment(tileset: Readonly<TiledTileset>):
   return tileset.objectAlignment;
 }
 
+/** Return the name recorded in a parsed Tiled tileset. */
+export function getTiledTilesetName(tileset: Readonly<TiledTileset>): string {
+  return tileset.name;
+}
+
 /** Return the spacing in pixels recorded in a parsed Tiled tileset. */
 export function getTiledTilesetSpacing(tileset: Readonly<TiledTileset>): number {
   return tileset.spacing;
