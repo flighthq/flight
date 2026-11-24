@@ -41,6 +41,7 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_winit_host_wgpu_device",
         ),
         ("pump_winit_host", "flight_pump_winit_host"),
+        ("run_winit_host", "flight_run_winit_host"),
     ],
     lent_carriers: LENT_CARRIERS,
     // The winit section lowers and checks its exports through its own `generate` and
@@ -161,10 +162,6 @@ fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
             (
                 "explain_winit_pump_status",
                 "the C pump returns a documented status and exit code",
-            ),
-            (
-                "run_winit_host",
-                "C retains control of the event loop through pump",
             ),
         ]);
 }

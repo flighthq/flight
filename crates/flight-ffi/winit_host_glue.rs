@@ -438,3 +438,23 @@ pub unsafe extern "C" fn flight_pump_winit_host(
         Some(WinitPumpStatus::Unavailable) | None => 2,
     };
 }
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Runs the blocking OS event loop on the host's creator thread. Calls frame_fn with the borrowed frame_ctx and a monotonic millisecond timestamp only during this call. Return false from frame_fn to exit. Returns false for a missing callback, invalid host, unavailable loop, reentry or native failure. The caller still owns the host and releases it after the run returns."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_run_winit_host(
+    host: *mut FfiWinitHostHandle,
+    frame_fn: Option<extern "C" fn(*mut std::ffi::c_void, f64) -> bool>,
+    frame_ctx: *mut std::ffi::c_void,
+) -> bool {
+    let Some(frame) = frame_fn else {
+        return false;
+    };
+    return ffi_winit_operation(|| {
+        let entry = ffi_find_winit_host(host.addr())?;
+        let mut host = entry.host.as_ref()?.try_borrow_mut().ok()?;
+        return flight_host_winit::run_winit_host(&mut host, move |time| frame(frame_ctx, time))
+            .ok();
+    })
+    .is_some();
+}

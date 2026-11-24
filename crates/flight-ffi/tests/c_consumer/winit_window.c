@@ -35,6 +35,36 @@ struct window_carriers {
   void *state;
 };
 
+struct run_observation {
+  FlightWinitHost *host;
+  unsigned frames;
+  double time_ms;
+  bool valid;
+};
+
+static bool run_frame(void *opaque, double time_ms) {
+  struct run_observation *observation = opaque;
+  observation->valid = observation->valid && time_ms >= observation->time_ms &&
+                       flight_pump_winit_host(observation->host, NULL) == 2u &&
+                       !flight_destroy_winit_host(observation->host);
+  observation->time_ms = time_ms;
+  return ++observation->frames < 3u;
+}
+
+static int verify_blocking_run(FlightWinitHost *host) {
+  struct run_observation observation = {host, 0u, 0.0, true};
+  CHECK(!flight_run_winit_host(host, NULL, &observation));
+  CHECK(flight_run_winit_host(host, run_frame, &observation));
+  CHECK(observation.frames == 3u && observation.valid);
+  CHECK(!flight_run_winit_host(host, run_frame, &observation));
+  CHECK(flight_pump_winit_host(host, NULL) == 2u);
+  CHECK(flight_destroy_winit_host(host));
+  CHECK(!flight_run_winit_host(host, run_frame, &observation));
+  CHECK(observation.frames == 3u);
+  puts("flight-ffi wgpu window blocking run: ok");
+  return 0;
+}
+
 static void pointer_moved(void *opaque, void *event) {
   struct input_observation *input = opaque;
   if (flight_get_input_pointer_data_x(event) == 24.0 &&
@@ -85,6 +115,9 @@ int main(void) {
   CHECK(flight_create_winit_host(TITLE, 0u, 48u, true) == NULL);
   FlightWinitHost *host = flight_create_winit_host(TITLE, 64u, 48u, true);
   CHECK(host != NULL);
+  if (getenv("FLIGHT_FFI_WINIT_BLOCKING") != NULL) {
+    return verify_blocking_run(host);
+  }
   void *device = flight_get_winit_host_wgpu_device(host);
   void *wgpu = flight_get_winit_host_wgpu_capability(host);
   void *surface = flight_create_winit_host_surface(host);

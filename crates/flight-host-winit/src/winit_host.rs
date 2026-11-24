@@ -1150,11 +1150,9 @@ pub fn run_winit_host(
         ));
     };
     host.application.run_frame = Some(Box::new(frame));
-    event_loop
-        .run_app(&mut host.application)
-        .map_err(|error| failure(WinitHostFailureKind::RunLoop, error))?;
+    let result = event_loop.run_app(&mut host.application);
     host.application.run_frame = None;
-    return Ok(());
+    return result.map_err(|error| failure(WinitHostFailureKind::RunLoop, error));
 }
 
 fn screens(state: &ProviderState) -> Vec<ScreenInfo> {

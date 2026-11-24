@@ -68,7 +68,23 @@ fn winit_window_consumer_compiles_as_strict_c() {
 #[cfg(target_os = "linux")]
 #[test]
 fn wgpu_window_presents_and_delivers_input_through_c() {
-    for tool in ["xvfb-run", "xdotool", "xwd", "convert", "timeout"] {
+    run_winit_window_consumer(false);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn wgpu_window_runs_the_blocking_loop_through_c() {
+    run_winit_window_consumer(true);
+}
+
+#[cfg(target_os = "linux")]
+fn run_winit_window_consumer(blocking: bool) {
+    let tools: &[&str] = if blocking {
+        &["xvfb-run", "timeout"]
+    } else {
+        &["xvfb-run", "xdotool", "xwd", "convert", "timeout"]
+    };
+    for tool in tools {
         if Command::new(tool).arg("--help").output().is_err() {
             eprintln!("SKIP wgpu window C consumer: {tool} is unavailable");
             return;
@@ -101,7 +117,8 @@ fn wgpu_window_presents_and_delivers_input_through_c() {
         .mode(0o700)
         .create(&display_dir)
         .unwrap();
-    let output = Command::new("timeout")
+    let mut command = Command::new("timeout");
+    command
         .args([
             "-k",
             "5s",
@@ -124,7 +141,11 @@ fn wgpu_window_presents_and_delivers_input_through_c() {
         .env("XDG_RUNTIME_DIR", &display_dir)
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("WAYLAND_SOCKET")
-        .output();
+        .env_remove("FLIGHT_FFI_WINIT_BLOCKING");
+    if blocking {
+        command.env("FLIGHT_FFI_WINIT_BLOCKING", "1");
+    }
+    let output = command.output();
     std::fs::remove_dir_all(&display_dir).unwrap();
     let output = output.expect("start private X11 and strict C consumer");
     assert!(
@@ -134,8 +155,13 @@ fn wgpu_window_presents_and_delivers_input_through_c() {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr),
     );
+    let expected = if blocking {
+        "flight-ffi wgpu window blocking run: ok"
+    } else {
+        "flight-ffi wgpu window: ok"
+    };
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).lines().last(),
-        Some("flight-ffi wgpu window: ok")
+        Some(expected)
     );
 }
