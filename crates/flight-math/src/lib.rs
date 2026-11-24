@@ -18,7 +18,7 @@ mod statistics;
 
 pub mod contract;
 
-// Public lane: pinned TS index.ts plus its public RandomSource type.
+// Public lane: pinned TS index.ts, its public RandomSource type, and native constant getters.
 pub use contract::CIRCLE_KAPPA;
 pub use contract::DEG_TO_RAD;
 pub use contract::EPSILON;
@@ -31,18 +31,21 @@ pub use contract::approx_equal_relative;
 pub use contract::approx_zero;
 pub use contract::ceil_power_of_two;
 pub use contract::ceil_to;
+pub use contract::circle_kappa;
 pub use contract::clamp;
 pub use contract::create_random_source;
 pub use contract::create_random_source_from_hash;
 pub use contract::damp;
 pub use contract::deg_to_rad;
 pub use contract::delta_angle;
+pub use contract::epsilon;
 pub use contract::euclidean_mod;
 pub use contract::factorial;
 pub use contract::floor_power_of_two;
 pub use contract::floor_to;
 pub use contract::fract;
 pub use contract::gcd;
+pub use contract::half_pi;
 pub use contract::hash_2d;
 pub use contract::hash_3d;
 pub use contract::hash_combine;
@@ -91,5 +94,6 @@ pub use contract::smooth_step;
 pub use contract::smoother_step;
 pub use contract::standard_deviation;
 pub use contract::step;
+pub use contract::tau;
 pub use contract::variance;
 pub use contract::weighted_average;

@@ -19,7 +19,8 @@ mod circle_kappa {
         let expected = (4.0_f64 * (2.0_f64.sqrt() - 1.0)) / 3.0;
         let bound = 4.0 * f64::EPSILON * expected.abs().max(1.0);
         // D1 f64 bound (TS: 0)
-        assert!((CIRCLE_KAPPA - expected).abs() <= bound);
+        assert_eq!(circle_kappa(), CIRCLE_KAPPA);
+        assert!((circle_kappa() - expected).abs() <= bound);
     }
 
     #[test]
@@ -58,17 +59,19 @@ mod deg_to_rad_constant {
     }
 }
 
-mod epsilon_constant {
+mod epsilon {
     use super::*;
 
     #[test]
     fn is_a_positive_number() {
-        assert!(EPSILON > 0.0);
+        assert_eq!(epsilon(), EPSILON);
+        assert_eq!(epsilon(), 1e-6);
+        assert!(epsilon() > 0.0);
     }
 
     #[test]
     fn is_smaller_than_1e_minus_5() {
-        assert!(EPSILON < 1e-5);
+        assert!(epsilon() < 1e-5);
     }
 }
 
@@ -78,7 +81,8 @@ mod half_pi {
     #[test]
     fn equals_pi_over_2() {
         // D1 f64 bound (TS: 5e-11)
-        assert_close(HALF_PI, PI / 2.0, 10);
+        assert_eq!(half_pi(), HALF_PI);
+        assert_close(half_pi(), PI / 2.0, 10);
     }
 }
 
@@ -104,6 +108,7 @@ mod tau {
     #[test]
     fn equals_two_pi() {
         // D1 f64 bound (TS: 5e-11)
-        assert_close(TAU, PI * 2.0, 10);
+        assert_eq!(tau(), TAU);
+        assert_close(tau(), PI * 2.0, 10);
     }
 }

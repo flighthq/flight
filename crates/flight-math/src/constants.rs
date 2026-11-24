@@ -16,3 +16,27 @@ pub const DEG_TO_RAD: f64 = std::f64::consts::PI / 180.0;
 
 /// Multiply radians by this constant to get degrees.
 pub const RAD_TO_DEG: f64 = 180.0 / std::f64::consts::PI;
+
+/// Returns the cubic Bézier control-point distance for a unit quarter circle.
+// flight-lint: allow(f64, conform-extra) exposes the corresponding TypeScript constant as a native double
+pub fn circle_kappa() -> f64 {
+    return CIRCLE_KAPPA;
+}
+
+/// Returns the default absolute comparison tolerance.
+// flight-lint: allow(f64, conform-extra) exposes the corresponding TypeScript constant as a native double
+pub fn epsilon() -> f64 {
+    return EPSILON;
+}
+
+/// Returns half of pi in radians.
+// flight-lint: allow(f64, conform-extra) exposes the corresponding TypeScript constant as a native double
+pub fn half_pi() -> f64 {
+    return HALF_PI;
+}
+
+/// Returns a full circle in radians.
+// flight-lint: allow(f64, conform-extra) exposes the corresponding TypeScript constant as a native double
+pub fn tau() -> f64 {
+    return TAU;
+}
