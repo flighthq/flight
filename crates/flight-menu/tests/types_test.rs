@@ -1,6 +1,10 @@
 //! flight-compiler: target-native
 
-use flight_menu::contract::*;
+use flight_menu::{
+    MenuItemType, WellKnownMenuItemRoleValue, get_menu_item_type_string,
+    get_well_known_menu_item_role_value_string, parse_menu_item_type,
+    parse_well_known_menu_item_role_value,
+};
 
 mod get_menu_item_type_string {
     use super::*;
