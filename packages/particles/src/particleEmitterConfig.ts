@@ -86,6 +86,11 @@ export function getParticleEmitterConfigSpawnRate(config: Readonly<ParticleEmitt
   return config.spawnRate;
 }
 
+/** Return the configured maximum particle speed. */
+export function getParticleEmitterConfigSpeedMax(config: Readonly<ParticleEmitterConfig>): number {
+  return config.speedMax;
+}
+
 /** Return whether the emitter is configured to use world space. */
 export function getParticleEmitterConfigWorldSpace(config: Readonly<ParticleEmitterConfig>): boolean {
   return config.worldSpace;

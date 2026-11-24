@@ -18,6 +18,7 @@ export {
   getParticleEmitterConfigLoop,
   getParticleEmitterConfigMaxParticles,
   getParticleEmitterConfigSpawnRate,
+  getParticleEmitterConfigSpeedMax,
   getParticleEmitterConfigWorldSpace,
   getParticleEmitterConfigLifetimeMax,
   getParticleEmitterConfigLifetimeMin,

@@ -162,6 +162,11 @@ pub fn get_particle_emitter_config_spawn_rate(config: &ParticleEmitterConfig) ->
     return config.spawn_rate;
 }
 
+/// Returns the configured maximum particle speed.
+pub fn get_particle_emitter_config_speed_max(config: &ParticleEmitterConfig) -> f32 {
+    return config.speed_max;
+}
+
 /// Returns whether the emitter is configured to use world space.
 pub fn get_particle_emitter_config_world_space(config: &ParticleEmitterConfig) -> bool {
     return config.world_space;

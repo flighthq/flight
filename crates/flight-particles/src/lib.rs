@@ -75,6 +75,7 @@ pub use contract::get_particle_emitter_config_lifetime_min;
 pub use contract::get_particle_emitter_config_loop;
 pub use contract::get_particle_emitter_config_max_particles;
 pub use contract::get_particle_emitter_config_spawn_rate;
+pub use contract::get_particle_emitter_config_speed_max;
 pub use contract::get_particle_emitter_config_world_space;
 
 // particleEmitterSignals — selective (index.ts exports only enable + get)

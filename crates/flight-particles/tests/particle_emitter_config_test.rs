@@ -173,6 +173,22 @@ mod get_particle_emitter_config_spawn_rate {
     }
 }
 
+mod get_particle_emitter_config_speed_max {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_maximum_speed() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            speed_max: Some(84.625),
+            speed_min: Some(12.375),
+            ..create_particle_emitter_config_options()
+        }));
+        let speed_max: f32 = get_particle_emitter_config_speed_max(&config);
+        drop(config);
+        assert_eq!(speed_max, 84.625);
+    }
+}
+
 mod get_particle_emitter_config_world_space {
     use super::*;
 
