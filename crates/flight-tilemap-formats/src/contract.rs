@@ -22,5 +22,7 @@ pub use crate::tilemap_detect::{
     tiled_tsj_tileset_format, tiled_tsx_tileset_format, tilemap_all_map_formats,
     tilemap_all_tileset_formats, unregister_tilemap_format, unregister_tileset_format,
 };
-pub use crate::tilemap_format_requirements::TILEMAP_REQUIREMENT_KEY_NAMESPACE;
+pub use crate::tilemap_format_requirements::{
+    TILEMAP_REQUIREMENT_KEY_NAMESPACE, tilemap_requirement_key_namespace,
+};
 pub use crate::types::*;

@@ -18,5 +18,7 @@ mod flight_tilemap_formats_tiled_tmx_format_test;
 mod flight_tilemap_formats_tiled_xml_parse_test;
 #[path = "tilemap_detect_test.rs"]
 mod flight_tilemap_formats_tilemap_detect_test;
+#[path = "tilemap_format_requirements_test.rs"]
+mod flight_tilemap_formats_tilemap_format_requirements_test;
 #[path = "types_test.rs"]
 mod flight_tilemap_formats_types_test;
