@@ -14,6 +14,25 @@ fn assert_dense(indices: &[usize], stride: usize) {
     assert_eq!(indices.iter().max().unwrap() + 1, stride);
 }
 
+mod physics3d_abi_body_flag {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_constant() {
+        for (label, value) in [
+            ("TypeMask", PHYSICS3D_ABI_BODY_FLAG_TYPE_MASK),
+            ("FixedRotation", PHYSICS3D_ABI_BODY_FLAG_FIXED_ROTATION),
+            ("Bullet", PHYSICS3D_ABI_BODY_FLAG_BULLET),
+            ("Sleeping", PHYSICS3D_ABI_BODY_FLAG_SLEEPING),
+            ("SleepEnabled", PHYSICS3D_ABI_BODY_FLAG_SLEEP_ENABLED),
+        ] {
+            assert_eq!(physics3d_abi_body_flag(label), Some(value));
+        }
+        assert_eq!(physics3d_abi_body_flag("bullet"), None);
+        assert_eq!(physics3d_abi_body_flag(""), None);
+    }
+}
+
 mod physics3d_abi_body_type {
     use super::*;
 

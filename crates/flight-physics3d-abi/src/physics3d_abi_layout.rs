@@ -409,6 +409,20 @@ pub const PHYSICS3D_ABI_BODY_TYPE_DYNAMIC: u32 = 0;
 pub const PHYSICS3D_ABI_BODY_TYPE_KINEMATIC: u32 = 1;
 pub const PHYSICS3D_ABI_BODY_TYPE_STATIC: u32 = 2;
 
+/// Returns the value of an exact `Physics3DAbiBodyFlag` key (`TypeMask`, `FixedRotation`, `Bullet`,
+/// `Sleeping`, `SleepEnabled`), or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiBodyFlag value namespace to native callers
+pub fn physics3d_abi_body_flag(label: &str) -> Option<u32> {
+    return match label {
+        "TypeMask" => Some(PHYSICS3D_ABI_BODY_FLAG_TYPE_MASK),
+        "FixedRotation" => Some(PHYSICS3D_ABI_BODY_FLAG_FIXED_ROTATION),
+        "Bullet" => Some(PHYSICS3D_ABI_BODY_FLAG_BULLET),
+        "Sleeping" => Some(PHYSICS3D_ABI_BODY_FLAG_SLEEPING),
+        "SleepEnabled" => Some(PHYSICS3D_ABI_BODY_FLAG_SLEEP_ENABLED),
+        _ => None,
+    };
+}
+
 /// Returns the value of an exact `Physics3DAbiBodyType` key (`Dynamic`, `Kinematic`, `Static`), or
 /// `None` for an unknown key.
 // flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiBodyType value namespace to native callers
