@@ -428,6 +428,30 @@ pub fn subtract_vector4(out: &mut Vector4, source: &Vector4, other: &Vector4) {
     out.w = sw - ow;
 }
 
+/// Returns an owned copy of the canonical W unit vector.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn vector4_w_unit() -> Vector4 {
+    return clone_vector4(&VECTOR4_W_UNIT);
+}
+
+/// Returns an owned copy of the canonical 4D X axis.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn vector4_x_axis() -> Vector4 {
+    return clone_vector4(&VECTOR4_X_AXIS);
+}
+
+/// Returns an owned copy of the canonical 4D Y axis.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn vector4_y_axis() -> Vector4 {
+    return clone_vector4(&VECTOR4_Y_AXIS);
+}
+
+/// Returns an owned copy of the canonical 4D Z axis.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn vector4_z_axis() -> Vector4 {
+    return clone_vector4(&VECTOR4_Z_AXIS);
+}
+
 // flight-lint: allow(f32) explicit GPU submission boundary
 /// GPU boundary: narrows authoring-space f64 coordinates into GPU-ready f32 storage.
 pub fn write_vector4_to_float32_array(out: &mut [f32], offset: usize, source: &Vector4) {

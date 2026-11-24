@@ -255,38 +255,6 @@ mod create_vector4 {
         assert_eq!(v.z, 3.0);
         assert_eq!(v.w, 4.0);
     }
-
-    #[test]
-    fn w_unit_constant() {
-        assert_eq!(VECTOR4_W_UNIT.x, 0.0);
-        assert_eq!(VECTOR4_W_UNIT.y, 0.0);
-        assert_eq!(VECTOR4_W_UNIT.z, 0.0);
-        assert_eq!(VECTOR4_W_UNIT.w, 1.0);
-    }
-
-    #[test]
-    fn x_axis_constant() {
-        assert_eq!(VECTOR4_X_AXIS.x, 1.0);
-        assert_eq!(VECTOR4_X_AXIS.y, 0.0);
-        assert_eq!(VECTOR4_X_AXIS.z, 0.0);
-        assert_eq!(VECTOR4_X_AXIS.w, 0.0);
-    }
-
-    #[test]
-    fn y_axis_constant() {
-        assert_eq!(VECTOR4_Y_AXIS.x, 0.0);
-        assert_eq!(VECTOR4_Y_AXIS.y, 1.0);
-        assert_eq!(VECTOR4_Y_AXIS.z, 0.0);
-        assert_eq!(VECTOR4_Y_AXIS.w, 0.0);
-    }
-
-    #[test]
-    fn z_axis_constant() {
-        assert_eq!(VECTOR4_Z_AXIS.x, 0.0);
-        assert_eq!(VECTOR4_Z_AXIS.y, 0.0);
-        assert_eq!(VECTOR4_Z_AXIS.z, 1.0);
-        assert_eq!(VECTOR4_Z_AXIS.w, 0.0);
-    }
 }
 
 mod divide_vector4 {
@@ -1136,6 +1104,98 @@ mod subtract_vector4 {
         assert_eq!(b.y, 3.0);
         assert_eq!(b.z, 3.0);
         assert_eq!(b.w, 3.0);
+    }
+}
+
+mod vector4_w_unit {
+    use flight_geometry::{VECTOR4_W_UNIT, set_vector4, vector4_w_unit};
+
+    #[test]
+    fn returns_an_independent_copy_of_the_w_unit() {
+        let expected = (0.0, 0.0, 0.0, 1.0);
+        let mut first = vector4_w_unit();
+        let second = vector4_w_unit();
+        assert_eq!((first.x, first.y, first.z, first.w), expected);
+        set_vector4(&mut first, 5.0, 7.0, 9.0, 11.0);
+        assert_eq!((second.x, second.y, second.z, second.w), expected);
+        assert_eq!(
+            (
+                VECTOR4_W_UNIT.x,
+                VECTOR4_W_UNIT.y,
+                VECTOR4_W_UNIT.z,
+                VECTOR4_W_UNIT.w
+            ),
+            expected
+        );
+    }
+}
+
+mod vector4_x_axis {
+    use flight_geometry::{VECTOR4_X_AXIS, set_vector4, vector4_x_axis};
+
+    #[test]
+    fn returns_an_independent_copy_of_the_x_axis() {
+        let expected = (1.0, 0.0, 0.0, 0.0);
+        let mut first = vector4_x_axis();
+        let second = vector4_x_axis();
+        assert_eq!((first.x, first.y, first.z, first.w), expected);
+        set_vector4(&mut first, 5.0, 7.0, 9.0, 11.0);
+        assert_eq!((second.x, second.y, second.z, second.w), expected);
+        assert_eq!(
+            (
+                VECTOR4_X_AXIS.x,
+                VECTOR4_X_AXIS.y,
+                VECTOR4_X_AXIS.z,
+                VECTOR4_X_AXIS.w
+            ),
+            expected
+        );
+    }
+}
+
+mod vector4_y_axis {
+    use flight_geometry::{VECTOR4_Y_AXIS, set_vector4, vector4_y_axis};
+
+    #[test]
+    fn returns_an_independent_copy_of_the_y_axis() {
+        let expected = (0.0, 1.0, 0.0, 0.0);
+        let mut first = vector4_y_axis();
+        let second = vector4_y_axis();
+        assert_eq!((first.x, first.y, first.z, first.w), expected);
+        set_vector4(&mut first, 5.0, 7.0, 9.0, 11.0);
+        assert_eq!((second.x, second.y, second.z, second.w), expected);
+        assert_eq!(
+            (
+                VECTOR4_Y_AXIS.x,
+                VECTOR4_Y_AXIS.y,
+                VECTOR4_Y_AXIS.z,
+                VECTOR4_Y_AXIS.w
+            ),
+            expected
+        );
+    }
+}
+
+mod vector4_z_axis {
+    use flight_geometry::{VECTOR4_Z_AXIS, set_vector4, vector4_z_axis};
+
+    #[test]
+    fn returns_an_independent_copy_of_the_z_axis() {
+        let expected = (0.0, 0.0, 1.0, 0.0);
+        let mut first = vector4_z_axis();
+        let second = vector4_z_axis();
+        assert_eq!((first.x, first.y, first.z, first.w), expected);
+        set_vector4(&mut first, 5.0, 7.0, 9.0, 11.0);
+        assert_eq!((second.x, second.y, second.z, second.w), expected);
+        assert_eq!(
+            (
+                VECTOR4_Z_AXIS.x,
+                VECTOR4_Z_AXIS.y,
+                VECTOR4_Z_AXIS.z,
+                VECTOR4_Z_AXIS.w
+            ),
+            expected
+        );
     }
 }
 
