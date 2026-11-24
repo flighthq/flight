@@ -82,3 +82,9 @@ pub fn equals_sampler(a: Option<&Sampler>, b: Option<&Sampler>) -> bool {
         _ => false,
     };
 }
+
+/// Returns the built-in sampler kind, `SamplerKind`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn sampler_kind() -> &'static str {
+    return SAMPLER_KIND;
+}

@@ -140,3 +140,13 @@ mod initialize_sampler {
         assert_eq!(flight_entity::get_entity_uid(&mut out), uid);
     }
 }
+
+mod sampler_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_ts_kind() {
+        assert_eq!(sampler_kind(), "Sampler");
+        assert_eq!(sampler_kind(), SAMPLER_KIND);
+    }
+}
