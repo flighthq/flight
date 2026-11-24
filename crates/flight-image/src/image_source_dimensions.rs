@@ -6,6 +6,7 @@ use std::sync::Arc;
 use crate::types::{HostImageDimensionResolver, HostImageDimensions, ImageResolverState};
 
 // flight-lint: allow(conform-extra) D5 construction seam for explicit caller-owned resolver state
+// flight-ffi: root-state-seam
 pub fn create_image_resolver_state() -> ImageResolverState {
     return ImageResolverState::default();
 }
