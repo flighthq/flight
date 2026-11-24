@@ -71,6 +71,16 @@ export function getParticleEmitterConfigEmitterShape(config: Readonly<ParticleEm
   return config.emitterShape;
 }
 
+/** Return the configured maximum particle lifetime. */
+export function getParticleEmitterConfigLifetimeMax(config: Readonly<ParticleEmitterConfig>): number {
+  return config.lifetimeMax;
+}
+
+/** Return the configured minimum particle lifetime. */
+export function getParticleEmitterConfigLifetimeMin(config: Readonly<ParticleEmitterConfig>): number {
+  return config.lifetimeMin;
+}
+
 /** Return whether the emitter is configured to loop. */
 export function getParticleEmitterConfigLoop(config: Readonly<ParticleEmitterConfig>): boolean {
   return config.loop;
@@ -94,14 +104,4 @@ export function getParticleEmitterConfigSpeedMax(config: Readonly<ParticleEmitte
 /** Return whether the emitter is configured to use world space. */
 export function getParticleEmitterConfigWorldSpace(config: Readonly<ParticleEmitterConfig>): boolean {
   return config.worldSpace;
-}
-
-/** Return the configured maximum particle lifetime. */
-export function getParticleEmitterConfigLifetimeMax(config: Readonly<ParticleEmitterConfig>): number {
-  return config.lifetimeMax;
-}
-
-/** Return the configured minimum particle lifetime. */
-export function getParticleEmitterConfigLifetimeMin(config: Readonly<ParticleEmitterConfig>): number {
-  return config.lifetimeMin;
 }
