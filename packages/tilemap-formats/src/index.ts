@@ -16,6 +16,7 @@ export {
   formatTiledTilesetJson,
   formatTiledTmj,
   formatTiledTmx,
+  getTiledGidFlipDiagonal,
   getTiledGidFlipHorizontal,
   getTiledGidFlipVertical,
   getTiledGidTileId,

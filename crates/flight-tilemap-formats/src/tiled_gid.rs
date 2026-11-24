@@ -18,6 +18,11 @@ pub fn decode_tiled_gid(gid: u32) -> TiledGid {
     };
 }
 
+/// Returns whether the decoded Tiled global ID has the diagonal flip flag.
+pub fn get_tiled_gid_flip_diagonal(gid: &TiledGid) -> bool {
+    return gid.flip_diagonal;
+}
+
 /// Returns whether the decoded Tiled global ID has the horizontal flip flag.
 pub fn get_tiled_gid_flip_horizontal(gid: &TiledGid) -> bool {
     return gid.flip_horizontal;

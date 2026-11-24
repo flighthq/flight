@@ -5,6 +5,7 @@ export { disableTilemapFormatsGuards, enableTilemapFormatsGuards } from './enabl
 export { formatTiledColor, parseTiledColor } from './tiledColor.ts';
 export {
   decodeTiledGid,
+  getTiledGidFlipDiagonal,
   getTiledGidFlipHorizontal,
   getTiledGidFlipVertical,
   getTiledGidTileId,
