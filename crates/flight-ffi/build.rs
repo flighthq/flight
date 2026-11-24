@@ -2789,6 +2789,7 @@ fn main() {
     all_output.push_str(generate_import_diagnostic_append_support());
     all_output.push_str(generate_capture_baseline_provenance_support());
     all_output.push_str(generate_texture_container_support());
+    all_output.push_str(generate_accessibility_node_support());
     all_output.push_str(&generate_typed_array_ref_support());
     all_output.push_str(&generate_registered_handle_support());
     all_output.push_str(generate_disposer_support());
@@ -6141,6 +6142,22 @@ pub unsafe extern "C" fn flight_create_requirement_set(covers_ptr: *const *const
     let requirements = unsafe { ffi_requirement_list_values(requirements) }
         .expect("requirements must be a live FfiRequirementList");
     Box::into_raw(Box::new(flight_sdk::create_requirement_set(&covers, requirements.as_slice())))
+}
+"#
+}
+
+fn generate_accessibility_node_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates an accessibility-node record with the required id and role; every optional field starts absent. NULL, invalid UTF-8 id or role are programmer errors."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_accessibility_node_handle|flight_sdk::AccessibilityNode"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_accessibility_node_handle(id: *const std::ffi::c_char, role: *const std::ffi::c_char) -> *mut flight_sdk::AccessibilityNode {
+    let id = unsafe { ffi_c_str(id) }.expect("accessibility node id must be valid UTF-8");
+    let role = unsafe { ffi_c_str(role) }.expect("accessibility node role must be valid UTF-8");
+    Box::into_raw(Box::new(flight_sdk::create_accessibility_node(id, role)))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_accessibility_node_handle(node: *mut flight_sdk::AccessibilityNode) {
+    if !node.is_null() { unsafe { drop(Box::from_raw(node)); } }
 }
 "#
 }

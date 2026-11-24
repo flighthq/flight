@@ -701,6 +701,43 @@ fn requirement_sets_use_registered_lists_and_canonical_facets() {
 }
 
 #[test]
+fn accessibility_nodes_have_an_owned_support_carrier() {
+    let (header, shim) = generated();
+    for (prototype, registration) in [
+        (
+            "void * flight_create_accessibility_node_handle(const char * arg0, const char * arg1);",
+            "DEFINE_PRIM(_BYTES, flight_create_accessibility_node_handle, _BYTES _BYTES);",
+        ),
+        (
+            "void flight_free_accessibility_node_handle(void * arg0);",
+            "DEFINE_PRIM(_VOID, flight_free_accessibility_node_handle, _BYTES);",
+        ),
+    ] {
+        assert_line(&header, prototype);
+        assert_line(&shim, registration);
+    }
+    let wrappers = generated_wrappers();
+    assert!(wrappers.contains("flight_sdk::create_accessibility_node(id, role)"));
+    assert!(!wrappers.contains("fn flight_create_accessibility_node("));
+    let graph =
+        fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();
+    assert!(graph.contains(
+        "function|flight_create_accessibility_node_handle|support|reachable|-\nproduce|flight_create_accessibility_node_handle|Box<flight_sdk::AccessibilityNode>\n"
+    ));
+    assert!(graph.contains(
+        "function|flight_set_accessibility_node|surface|policy-exempt|host_capability\n"
+    ));
+    assert!(
+        graph
+            .contains("consume|flight_set_accessibility_node|Box<flight_sdk::AccessibilityNode>\n")
+    );
+    assert!(
+        !graph
+            .contains("consume|flight_set_accessibility_node|*const flight_sdk::AccessibilityNode")
+    );
+}
+
+#[test]
 fn permission_name_arrays_use_owned_string_carriers() {
     let (header, shim) = generated();
     assert_line(
