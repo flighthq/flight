@@ -146,3 +146,18 @@ mod get_particle_emitter_config_world_space {
         assert!(world_space);
     }
 }
+
+mod get_particle_emitter_config_emitter_shape {
+    use super::*;
+
+    #[test]
+    fn copies_the_configured_emitter_shape_discriminant() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            emitter_shape: Some(EmitterShape::Rect),
+            ..create_particle_emitter_config_options()
+        }));
+        let shape: u32 = get_particle_emitter_config_emitter_shape(&config);
+        drop(config);
+        assert_eq!(shape, 3);
+    }
+}

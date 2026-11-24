@@ -1,6 +1,6 @@
 import type { NonEntityCreateResult } from '@flighthq/entity/contract';
 
-import type { ParticleEmitterConfig } from './types/ParticleEmitterConfig.ts';
+import type { ParticleEmitterConfig, ParticleEmitterShape } from './types/ParticleEmitterConfig.ts';
 
 export function createParticleEmitterConfig(
   config?: Partial<ParticleEmitterConfig>,
@@ -74,4 +74,9 @@ export function getParticleEmitterConfigLoop(config: Readonly<ParticleEmitterCon
 /** Return whether the emitter is configured to use world space. */
 export function getParticleEmitterConfigWorldSpace(config: Readonly<ParticleEmitterConfig>): boolean {
   return config.worldSpace;
+}
+
+/** Return the configured emitter shape. */
+export function getParticleEmitterConfigEmitterShape(config: Readonly<ParticleEmitterConfig>): ParticleEmitterShape {
+  return config.emitterShape;
 }

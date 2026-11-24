@@ -69,6 +69,7 @@ pub use contract::sample_particle_curve;
 pub use contract::create_particle_emitter_config;
 pub use contract::create_particle_emitter_config_options;
 pub use contract::get_particle_emitter_config_duration;
+pub use contract::get_particle_emitter_config_emitter_shape;
 pub use contract::get_particle_emitter_config_loop;
 pub use contract::get_particle_emitter_config_world_space;
 

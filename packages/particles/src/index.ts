@@ -16,6 +16,7 @@ export {
   getParticleEmitterConfigDuration,
   getParticleEmitterConfigLoop,
   getParticleEmitterConfigWorldSpace,
+  getParticleEmitterConfigEmitterShape,
   getParticleEmitterSignals,
   isParticleObjectsComplete,
   lerpHsvDirect,

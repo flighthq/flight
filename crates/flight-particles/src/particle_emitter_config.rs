@@ -151,3 +151,8 @@ pub fn get_particle_emitter_config_loop(config: &ParticleEmitterConfig) -> bool 
 pub fn get_particle_emitter_config_world_space(config: &ParticleEmitterConfig) -> bool {
     return config.world_space;
 }
+
+/// Returns the configured emitter shape as a C-compatible discriminant.
+pub fn get_particle_emitter_config_emitter_shape(config: &ParticleEmitterConfig) -> u32 {
+    return config.emitter_shape as u32;
+}
