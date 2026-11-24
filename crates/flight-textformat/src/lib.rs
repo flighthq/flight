@@ -6,7 +6,8 @@ pub mod contract;
 
 pub use font_variation::{
     FontVariation, FontVariationItalic, FontVariationOpticalSize, FontVariationSlant,
-    FontVariationWeight, FontVariationWidth,
+    FontVariationWeight, FontVariationWidth, font_variation_italic, font_variation_optical_size,
+    font_variation_slant, font_variation_weight, font_variation_width,
 };
 pub use text_format::{
     TextFormat, TextFormatAlign, TextFormatListMarker, get_text_format_ascent,

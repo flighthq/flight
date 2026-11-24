@@ -13,14 +13,52 @@ mod font_variation {
     }
 }
 
-mod font_variation_constants {
+mod font_variation_italic {
     use super::*;
+
     #[test]
-    fn uses_all_five_exact_source_tags() {
-        assert_eq!(FontVariationItalic, "ital");
-        assert_eq!(FontVariationOpticalSize, "opsz");
-        assert_eq!(FontVariationSlant, "slnt");
-        assert_eq!(FontVariationWeight, "wght");
-        assert_eq!(FontVariationWidth, "wdth");
+    fn returns_the_exact_italic_tag() {
+        assert_eq!(font_variation_italic(), FontVariationItalic);
+        assert_eq!(font_variation_italic(), "ital");
+    }
+}
+
+mod font_variation_optical_size {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_optical_size_tag() {
+        assert_eq!(font_variation_optical_size(), FontVariationOpticalSize);
+        assert_eq!(font_variation_optical_size(), "opsz");
+    }
+}
+
+mod font_variation_slant {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_slant_tag() {
+        assert_eq!(font_variation_slant(), FontVariationSlant);
+        assert_eq!(font_variation_slant(), "slnt");
+    }
+}
+
+mod font_variation_weight {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_weight_tag() {
+        assert_eq!(font_variation_weight(), FontVariationWeight);
+        assert_eq!(font_variation_weight(), "wght");
+    }
+}
+
+mod font_variation_width {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_width_tag() {
+        assert_eq!(font_variation_width(), FontVariationWidth);
+        assert_eq!(font_variation_width(), "wdth");
     }
 }
