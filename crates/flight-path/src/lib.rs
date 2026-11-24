@@ -42,6 +42,13 @@ pub use contract::PATH_MORPH_ISSUE_CONTOUR_COUNT_MISMATCH;
 pub use contract::PATH_MORPH_ISSUE_CONTOUR_ORIENTATION_MISMATCH;
 pub use contract::PATH_MORPH_ISSUE_NONE;
 pub use contract::PATH_MORPH_ISSUE_WINDING_MISMATCH;
+
+pub use contract::{
+    path_morph_issue_contour_closedness_mismatch, path_morph_issue_contour_count_mismatch,
+    path_morph_issue_contour_orientation_mismatch, path_morph_issue_none,
+    path_morph_issue_winding_mismatch,
+};
+
 pub use contract::Path;
 pub use contract::PathCommand;
 pub use contract::PathMesh;
