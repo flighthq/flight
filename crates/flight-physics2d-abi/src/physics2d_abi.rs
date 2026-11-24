@@ -343,6 +343,20 @@ pub fn physics2d_abi_query_value_stride() -> usize {
     return PHYSICS2D_ABI_QUERY_VALUE_STRIDE;
 }
 
+/// Returns the set-joint command payload byte offsets: kind, body a, body b, flags, common values
+/// and kind values.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
+pub fn physics2d_abi_set_joint_payload_offset() -> (usize, usize, usize, usize, usize, usize) {
+    return (
+        PHYSICS2D_ABI_SET_JOINT_PAYLOAD_OFFSET_KIND,
+        PHYSICS2D_ABI_SET_JOINT_PAYLOAD_OFFSET_BODY_A,
+        PHYSICS2D_ABI_SET_JOINT_PAYLOAD_OFFSET_BODY_B,
+        PHYSICS2D_ABI_SET_JOINT_PAYLOAD_OFFSET_FLAGS,
+        PHYSICS2D_ABI_SET_JOINT_PAYLOAD_OFFSET_COMMON_VALUES,
+        PHYSICS2D_ABI_SET_JOINT_PAYLOAD_OFFSET_KIND_VALUES,
+    );
+}
+
 /// Returns the size in bytes of a packed collision shape header.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_abi_shape_header_byte_length() -> usize {

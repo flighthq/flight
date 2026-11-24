@@ -628,6 +628,18 @@ mod physics2d_abi_query_value_stride {
     }
 }
 
+mod physics2d_abi_set_joint_payload_offset {
+    use flight_physics2d_abi::physics2d_abi_set_joint_payload_offset;
+
+    #[test]
+    fn returns_the_set_joint_payload_byte_offsets() {
+        assert_eq!(
+            physics2d_abi_set_joint_payload_offset(),
+            (0, 4, 8, 12, 16, 64)
+        );
+    }
+}
+
 mod physics2d_abi_shape_header_byte_length {
     use flight_physics2d_abi::physics2d_abi_shape_header_byte_length;
 
