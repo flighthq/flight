@@ -729,6 +729,24 @@ pub fn physics3d_abi_shape_header_offset(label: &str) -> Option<u32> {
     return u32::try_from(offset).ok();
 }
 
+/// Returns the value of an exact `Physics3DAbiShapeKind` key (`Sphere`, `Aabb`, `Box`, `Capsule`,
+/// `Cylinder`, `Cone`, `Convex`, `TriangleMesh`, `Heightfield`), or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiShapeKind value namespace to native callers
+pub fn physics3d_abi_shape_kind(label: &str) -> Option<u32> {
+    return match label {
+        "Sphere" => Some(PHYSICS3D_ABI_SHAPE_KIND_SPHERE),
+        "Aabb" => Some(PHYSICS3D_ABI_SHAPE_KIND_AABB),
+        "Box" => Some(PHYSICS3D_ABI_SHAPE_KIND_BOX),
+        "Capsule" => Some(PHYSICS3D_ABI_SHAPE_KIND_CAPSULE),
+        "Cylinder" => Some(PHYSICS3D_ABI_SHAPE_KIND_CYLINDER),
+        "Cone" => Some(PHYSICS3D_ABI_SHAPE_KIND_CONE),
+        "Convex" => Some(PHYSICS3D_ABI_SHAPE_KIND_CONVEX),
+        "TriangleMesh" => Some(PHYSICS3D_ABI_SHAPE_KIND_TRIANGLE_MESH),
+        "Heightfield" => Some(PHYSICS3D_ABI_SHAPE_KIND_HEIGHTFIELD),
+        _ => None,
+    };
+}
+
 /// Returns `PHYSICS3D_ABI_VERSION`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_version() -> u32 {

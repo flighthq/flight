@@ -262,6 +262,7 @@ pub use contract::physics3d_abi_set_joint_payload_offset;
 pub use contract::physics3d_abi_set_solver_config_payload_offset;
 pub use contract::physics3d_abi_shape_header_byte_length;
 pub use contract::physics3d_abi_shape_header_offset;
+pub use contract::physics3d_abi_shape_kind;
 pub use contract::physics3d_abi_version;
 pub use contract::query_physics3d_abi_point;
 pub use contract::query_physics3d_abi_ray;

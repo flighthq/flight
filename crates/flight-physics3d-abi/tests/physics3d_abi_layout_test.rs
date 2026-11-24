@@ -583,6 +583,29 @@ mod physics3d_abi_shape_header_offset {
     }
 }
 
+mod physics3d_abi_shape_kind {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_layout_constant() {
+        for (label, value) in [
+            ("Sphere", PHYSICS3D_ABI_SHAPE_KIND_SPHERE),
+            ("Aabb", PHYSICS3D_ABI_SHAPE_KIND_AABB),
+            ("Box", PHYSICS3D_ABI_SHAPE_KIND_BOX),
+            ("Capsule", PHYSICS3D_ABI_SHAPE_KIND_CAPSULE),
+            ("Cylinder", PHYSICS3D_ABI_SHAPE_KIND_CYLINDER),
+            ("Cone", PHYSICS3D_ABI_SHAPE_KIND_CONE),
+            ("Convex", PHYSICS3D_ABI_SHAPE_KIND_CONVEX),
+            ("TriangleMesh", PHYSICS3D_ABI_SHAPE_KIND_TRIANGLE_MESH),
+            ("Heightfield", PHYSICS3D_ABI_SHAPE_KIND_HEIGHTFIELD),
+        ] {
+            assert_eq!(physics3d_abi_shape_kind(label), Some(value));
+        }
+        assert_eq!(physics3d_abi_shape_kind("sphere"), None);
+        assert_eq!(physics3d_abi_shape_kind(""), None);
+    }
+}
+
 mod physics3d_abi_version {
     use super::*;
 
