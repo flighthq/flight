@@ -81,6 +81,11 @@ export function getParticleEmitterConfigBurstInterval(config: Readonly<ParticleE
   return config.burstInterval;
 }
 
+/** Return the blue channel of the configured particle end color. */
+export function getParticleEmitterConfigColorEndB(config: Readonly<ParticleEmitterConfig>): number {
+  return config.colorEndB;
+}
+
 /** Return the X component of the configured emission direction. */
 export function getParticleEmitterConfigDirectionX(config: Readonly<ParticleEmitterConfig>): number {
   return config.directionX;

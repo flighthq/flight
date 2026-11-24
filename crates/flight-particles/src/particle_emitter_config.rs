@@ -157,6 +157,11 @@ pub fn get_particle_emitter_config_burst_interval(config: &ParticleEmitterConfig
     return config.burst_interval;
 }
 
+/// Returns the blue channel of the configured particle end color.
+pub fn get_particle_emitter_config_color_end_b(config: &ParticleEmitterConfig) -> f32 {
+    return config.color_end_b;
+}
+
 /// Returns the X component of the configured emission direction.
 pub fn get_particle_emitter_config_direction_x(config: &ParticleEmitterConfig) -> f32 {
     return config.direction_x;
