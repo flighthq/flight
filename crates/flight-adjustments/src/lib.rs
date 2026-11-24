@@ -113,3 +113,5 @@ pub use contract::multiply_color_matrix;
 pub use contract::resolve_color_adjustments_color_matrix;
 pub use contract::resolve_color_adjustments_color_scale_bias;
 pub use contract::sample_color_lut;
+
+pub use contract::color_lut_default_size;

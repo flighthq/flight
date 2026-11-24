@@ -32,11 +32,17 @@ mod bake_color_lut {
         sample_color_lut(&lut, &mut out, 0.2, 0.2, 0.2);
         assert!((out[0] - 1.0).abs() < 0.000005); // D1 f32 bound (TS: 0.000005)
     }
+}
+
+mod color_lut_default_size {
+    use flight_adjustments::{COLOR_LUT_DEFAULT_SIZE, bake_color_lut, color_lut_default_size};
 
     #[test]
-    fn defaults_to_the_standard_resolution() {
-        let lut = bake_color_lut(&[], Some(COLOR_LUT_DEFAULT_SIZE));
-        assert_eq!(lut.size, COLOR_LUT_DEFAULT_SIZE);
+    fn returns_the_resolution_used_when_baking_without_a_size() {
+        let size = color_lut_default_size();
+        assert_eq!(size, COLOR_LUT_DEFAULT_SIZE);
+        assert_eq!(size, 32);
+        assert_eq!(bake_color_lut(&[], None).size, size);
     }
 }
 

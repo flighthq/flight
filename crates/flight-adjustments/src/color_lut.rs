@@ -75,6 +75,12 @@ fn clamp01(v: f32) -> f32 {
     };
 }
 
+/// Returns the default number of color lookup table cells per axis.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn color_lut_default_size() -> u32 {
+    return COLOR_LUT_DEFAULT_SIZE;
+}
+
 /// Trilinearly samples `lut` at normalized `(r, g, b)` (clamped to the cube) and writes the RGB result
 /// into `out`. The CPU counterpart of the GPU's hardware-filtered 3D texture tap. Alias-safe with
 /// respect to `out`.
