@@ -90,6 +90,12 @@ pub struct ParticleImportOptions {
     pub formats: Option<Vec<ParticleFormatDescriptor>>,
 }
 
+/// Returns the built-in LibGDX particle format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn libgdx_particle_format_kind() -> &'static str {
+    return LIBGDX_PARTICLE_FORMAT_KIND;
+}
+
 /// Returns the requirement-key namespace for particle formats.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn particles_requirement_key_namespace() -> &'static str {

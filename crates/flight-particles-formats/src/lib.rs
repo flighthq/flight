@@ -37,6 +37,7 @@ pub use contract::get_registered_particle_formats;
 pub use contract::get_spine_particle_format;
 pub use contract::get_starling_pex_particle_format;
 pub use contract::get_unity_particle_format;
+pub use contract::libgdx_particle_format_kind;
 pub use contract::parse_libgdx_particle;
 pub use contract::parse_libgdx_particle_document;
 pub use contract::parse_particle_config;

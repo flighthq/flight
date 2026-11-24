@@ -1,6 +1,15 @@
 //! flight-compiler: target-native
 
-use flight_particles_formats::particles_requirement_key_namespace;
+use flight_particles_formats::{libgdx_particle_format_kind, particles_requirement_key_namespace};
+
+mod libgdx_particle_format_kind {
+    use super::*;
+
+    #[test]
+    fn returns_the_libgdx_particle_format_kind() {
+        assert_eq!(libgdx_particle_format_kind(), "Libgdx");
+    }
+}
 
 mod particles_requirement_key_namespace {
     use super::*;
