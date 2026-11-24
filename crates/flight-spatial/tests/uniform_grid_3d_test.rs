@@ -2,7 +2,9 @@
 
 use std::cell::RefCell;
 
-use flight_spatial::contract::initialize_uniform_grid_spatial_backend_3d;
+use flight_spatial::contract::{
+    create_spatial_aabb_3d, initialize_uniform_grid_spatial_backend_3d,
+};
 use flight_spatial::*;
 
 thread_local! {
@@ -26,6 +28,17 @@ fn box3(min_x: f64, min_y: f64, min_z: f64, size: f64) -> SpatialAabb3D {
         max_y: min_y + size,
         max_z: min_z + size,
     };
+}
+
+mod create_spatial_aabb_3d {
+    use super::*;
+
+    #[test]
+    fn creates_empty_bounds_at_the_origin() {
+        let bounds = create_spatial_aabb_3d();
+        assert_eq!((bounds.min_x, bounds.min_y, bounds.min_z), (0.0, 0.0, 0.0));
+        assert_eq!((bounds.max_x, bounds.max_y, bounds.max_z), (0.0, 0.0, 0.0));
+    }
 }
 
 mod create_uniform_grid_spatial_backend_3d {

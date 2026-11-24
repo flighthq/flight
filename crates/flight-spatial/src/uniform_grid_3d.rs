@@ -68,6 +68,12 @@ pub const DEFAULT_SPATIAL_CELL_SIZE_3D: f64 = 128.0;
 // Free functions -- constructors
 // ---------------------------------------------------------------------------
 
+/// Creates bounds at the origin. Callers can set the six coordinates before querying.
+// flight-lint: allow(conform-extra) supplies an owned native carrier for borrowed spatial bounds
+pub fn create_spatial_aabb_3d() -> SpatialAabb3D {
+    return SpatialAabb3D::default();
+}
+
 pub fn create_uniform_grid_spatial_backend_3d(cell_size: f64) -> SpatialIndexBackend3D {
     let mut out: SpatialIndexBackend3D = allocate_entity();
     initialize_uniform_grid_spatial_backend_3d(&mut out, cell_size);
