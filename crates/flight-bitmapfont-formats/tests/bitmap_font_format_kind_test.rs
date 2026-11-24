@@ -63,6 +63,62 @@ fn empty_unknown_and_each_supported_input_have_at_most_one_kind() {
     }
 }
 
+mod bitmap_font_format_kind_bm_font_binary {
+    use super::*;
+
+    #[test]
+    fn returns_the_canonical_bmfont_kind() {
+        let label = bitmap_font_format_kind_bm_font_binary();
+        assert_eq!(label, "BmFontBinary");
+        assert_eq!(
+            read_bitmap_font_format_kind(&[66, 77, 70, 3]).as_deref(),
+            Some(label)
+        );
+    }
+}
+
+mod bitmap_font_format_kind_bm_font_json {
+    use super::*;
+
+    #[test]
+    fn returns_the_canonical_bmfont_kind() {
+        let label = bitmap_font_format_kind_bm_font_json();
+        assert_eq!(label, "BmFontJson");
+        assert_eq!(
+            read_bitmap_font_format_kind(br#"{"chars":[],"common":{}}"#).as_deref(),
+            Some(label)
+        );
+    }
+}
+
+mod bitmap_font_format_kind_bm_font_text {
+    use super::*;
+
+    #[test]
+    fn returns_the_canonical_bmfont_kind() {
+        let label = bitmap_font_format_kind_bm_font_text();
+        assert_eq!(label, "BmFontText");
+        assert_eq!(
+            read_bitmap_font_format_kind(b"common lineHeight=1 base=1").as_deref(),
+            Some(label)
+        );
+    }
+}
+
+mod bitmap_font_format_kind_bm_font_xml {
+    use super::*;
+
+    #[test]
+    fn returns_the_canonical_bmfont_kind() {
+        let label = bitmap_font_format_kind_bm_font_xml();
+        assert_eq!(label, "BmFontXml");
+        assert_eq!(
+            read_bitmap_font_format_kind(b"<font/>").as_deref(),
+            Some(label)
+        );
+    }
+}
+
 mod read_bitmap_font_format_kind {
     use super::*;
 

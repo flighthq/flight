@@ -16,6 +16,11 @@ mod types;
 
 pub mod contract;
 
+pub use bitmap_font_format_kind::{
+    bitmap_font_format_kind_bm_font_binary, bitmap_font_format_kind_bm_font_json,
+    bitmap_font_format_kind_bm_font_text, bitmap_font_format_kind_bm_font_xml,
+};
+
 // Curated root mirrors pinned index.ts, while contract also exposes the shared record seam.
 pub use bitmap_font_binary::parse_bitmap_font_binary;
 pub use bitmap_font_detect::*;

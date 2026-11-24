@@ -8,6 +8,30 @@ use crate::types::*;
 
 const DETECT_WINDOW_BYTES: usize = 4096;
 
+/// Returns the `BmFontBinary` bitmap font format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn bitmap_font_format_kind_bm_font_binary() -> &'static str {
+    return BITMAP_FONT_FORMAT_KIND_BM_FONT_BINARY;
+}
+
+/// Returns the `BmFontJson` bitmap font format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn bitmap_font_format_kind_bm_font_json() -> &'static str {
+    return BITMAP_FONT_FORMAT_KIND_BM_FONT_JSON;
+}
+
+/// Returns the `BmFontText` bitmap font format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn bitmap_font_format_kind_bm_font_text() -> &'static str {
+    return BITMAP_FONT_FORMAT_KIND_BM_FONT_TEXT;
+}
+
+/// Returns the `BmFontXml` bitmap font format kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn bitmap_font_format_kind_bm_font_xml() -> &'static str {
+    return BITMAP_FONT_FORMAT_KIND_BM_FONT_XML;
+}
+
 fn has_bitmap_font_text_block(head: &str) -> bool {
     for raw_line in head.split(['\r', '\n']) {
         let line = raw_line.trim();
