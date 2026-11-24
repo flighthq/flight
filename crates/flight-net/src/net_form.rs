@@ -36,3 +36,9 @@ pub fn format_net_form_body(fields: &Record<String>) -> String {
         .collect::<Vec<_>>()
         .join("&");
 }
+
+/// Returns the content type for a URL-encoded UTF-8 form body.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn net_form_content_type() -> &'static str {
+    return NET_FORM_CONTENT_TYPE;
+}

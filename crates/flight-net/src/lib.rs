@@ -15,5 +15,5 @@ pub use enums::{
     NetResponseExplanationReason, NetResponseType,
 };
 pub use net::{explain_net_response, send_net_request};
-pub use net_form::{NET_FORM_CONTENT_TYPE, format_net_form_body};
+pub use net_form::{NET_FORM_CONTENT_TYPE, format_net_form_body, net_form_content_type};
 pub use types::*;

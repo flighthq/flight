@@ -54,8 +54,9 @@ mod net_form_content_type {
     #[test]
     fn declares_the_exact_encoding() {
         assert_eq!(
-            NET_FORM_CONTENT_TYPE,
+            net_form_content_type(),
             "application/x-www-form-urlencoded;charset=UTF-8"
         );
+        assert_eq!(net_form_content_type(), NET_FORM_CONTENT_TYPE);
     }
 }
