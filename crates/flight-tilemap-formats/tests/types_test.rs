@@ -492,3 +492,22 @@ mod get_tiled_tileset_tile_count {
         assert_eq!(zero_count, 0);
     }
 }
+
+mod get_tiled_tileset_tile_height {
+    use super::*;
+
+    #[test]
+    fn copies_positive_and_zero_tile_heights_from_parsed_tilesets() {
+        let positive =
+            parse_tiled_tileset_json(r#"{"tileheight":70025,"imageheight":2}"#, None, None)
+                .unwrap();
+        let zero =
+            parse_tiled_tileset_json(r#"{"tileheight":0,"imageheight":2}"#, None, None).unwrap();
+        let positive_height: i32 = get_tiled_tileset_tile_height(&positive);
+        let zero_height: i32 = get_tiled_tileset_tile_height(&zero);
+        drop(positive);
+        drop(zero);
+        assert_eq!(positive_height, 70_025);
+        assert_eq!(zero_height, 0);
+    }
+}

@@ -256,6 +256,11 @@ export function getTiledTilesetTileCount(tileset: Readonly<TiledTileset>): numbe
   return tileset.tileCount;
 }
 
+/** Return the tile height in pixels recorded in a parsed Tiled tileset. */
+export function getTiledTilesetTileHeight(tileset: Readonly<TiledTileset>): number {
+  return tileset.tileHeight;
+}
+
 export type TiledLayerDataFailure = 'compressed-without-inflate' | 'inflate-failed';
 
 export interface TiledLayerDataExplanation {
