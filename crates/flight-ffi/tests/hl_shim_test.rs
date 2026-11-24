@@ -526,6 +526,34 @@ fn optional_diagnostics_lower_to_a_nullable_import_diagnostic_list() {
     assert!(wrappers.contains("fn flight_collect_rive_core_type_counts(out: *mut FfiU64CountMap"));
 }
 
+#[test]
+fn permission_name_arrays_use_owned_string_carriers() {
+    let (header, shim) = generated();
+    assert_line(
+        &header,
+        "void flight_get_permission_states(void * arg0, void * arg1, void * arg2, const char * const * arg3, size_t arg4, void (*arg5)(void *, void *, char *), void * arg6);",
+    );
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_VOID, flight_get_permission_states, _BYTES _BYTES _BYTES _BYTES _I32 _BYTES _BYTES);",
+    );
+    let wrappers = generated_wrappers();
+    assert!(wrappers.contains("names_ptr: *const *const std::ffi::c_char"));
+    assert!(wrappers.contains(
+        "let names_strings = unsafe { ffi_owned_c_string_array(names_ptr, names_len) };"
+    ));
+    let graph =
+        fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();
+    assert!(
+        graph.contains(
+            "function|flight_get_permission_states|surface|policy-exempt|host_capability\n"
+        )
+    );
+    assert!(
+        !graph.contains("consume|flight_get_permission_states|*const flight_sdk::PermissionName")
+    );
+}
+
 // A Clone Rust type still needs a genuine public producer before C may transfer it. StateRef has
 // none, so its callback-bearing transition remains outside the ABI.
 #[test]
