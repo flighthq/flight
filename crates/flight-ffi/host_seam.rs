@@ -28,14 +28,26 @@ pub struct HostFeature {
     pub lowerings: &'static [(&'static str, &'static str)],
     /// The carrier types this host lends and their registry resolvers.
     pub lent_carriers: &'static [(&'static str, &'static str)],
+    /// Public functions of the host crate that have no meaning across the C ABI, each with its
+    /// reason. Every public function is either lowered or named here.
+    pub excluded: &'static [(&'static str, &'static str)],
     /// The registry tag constants this host section uses.
     pub token_names: &'static [&'static str],
+    /// The section's support code, emitted once ahead of its wrappers.
+    pub support: &'static str,
+    /// The section's wrappers, in emission order.
+    pub wrappers: &'static [HostWrapper],
+    /// Rewrites the generated SDK wrappers that consume this host's own token carriers, returning
+    /// the rewritten source and the rewritten wrappers' names. `None` when its carriers are all
+    /// lent carriers, which `guard_lent_carrier_consumers` resolves for every host at once.
+    pub guard_consumers: Option<fn(&str) -> (String, Vec<String>)>,
 }
 
 /// The section tag a host wrapper carries: `flight-ffi section|<guard>`.
 pub const SECTION_DOC_PREFIX: &str = "flight-ffi section|";
 
-pub const HOST_FEATURES: &[HostFeature] = &[HEADLESS_FEATURE, winit_host_section::FEATURE];
+pub const HOST_FEATURES: &[HostFeature] =
+    &[HEADLESS_FEATURE, SDL_FEATURE, winit_host_section::FEATURE];
 
 const HEADLESS_FEATURE: HostFeature = HostFeature {
     feature: "host-headless",
@@ -94,6 +106,7 @@ const HEADLESS_FEATURE: HostFeature = HostFeature {
         ),
     ],
     lent_carriers: HEADLESS_LENT_CARRIERS,
+    excluded: &[],
     token_names: &[
         "FFI_HEADLESS_HOST_TOKEN_TAG",
         "FFI_HEADLESS_DEVICE_TOKEN_TAG",
@@ -101,7 +114,172 @@ const HEADLESS_FEATURE: HostFeature = HostFeature {
         "FFI_HEADLESS_SURFACE_TOKEN_TAG",
         "FFI_HEADLESS_RENDER_TARGET_TOKEN_TAG",
     ],
+    support: HEADLESS_SUPPORT_TEMPLATE,
+    wrappers: HEADLESS_WRAPPERS,
+    guard_consumers: None,
 };
+
+const SDL_FEATURE: HostFeature = HostFeature {
+    feature: "host-sdl",
+    feature_env: "CARGO_FEATURE_HOST_SDL",
+    crate_dir: "flight-host-sdl",
+    guard: "FLIGHT_HOST_SDL",
+    handle: "FfiSdlGlHostHandle",
+    c_handle: "FlightSdlGlHost",
+    lowerings: &[
+        ("create_sdl_host", "flight_create_sdl_host"),
+        ("create_sdl_host_options", "flight_create_sdl_host_options"),
+        ("destroy_sdl_host", "flight_destroy_sdl_host"),
+        (
+            "explain_sdl_host_failure",
+            "flight_explain_sdl_host_failure",
+        ),
+        ("explain_sdl_pump_status", "flight_explain_sdl_pump_status"),
+        (
+            "is_sdl_host_gl_context_current",
+            "flight_is_sdl_host_gl_context_current",
+        ),
+        (
+            "make_sdl_host_gl_context_current",
+            "flight_make_sdl_host_gl_context_current",
+        ),
+        ("present_sdl_host_gl", "flight_present_sdl_host_gl"),
+        ("pump_sdl_host", "flight_pump_sdl_host"),
+    ],
+    // The SDL GL objects cross as tokens resolved by `guard_consumers`, not lent carriers.
+    lent_carriers: &[],
+    excluded: SDL_HOST_EXCLUDED,
+    token_names: &[
+        "FFI_SDL_GL_HOST_TOKEN_TAG",
+        "FFI_SDL_GL_RENDER_STATE_TOKEN_TAG",
+        "FFI_SDL_GL_TEXTURE_RENDER_TARGET_TOKEN_TAG",
+        "FFI_SDL_GL_SCREEN_RENDER_TARGET_TOKEN_TAG",
+        "FFI_SDL_GL_CUBE_RENDER_TARGET_TOKEN_TAG",
+        "FFI_SDL_GL_RENDER_PASS_TOKEN_TAG",
+        "FFI_SDL_GL_SCENE_2D_RENDER_PROXIES_TOKEN_TAG",
+        "FFI_SDL_GL_RENDER_VIEW_RESOURCES_TOKEN_TAG",
+        "FFI_SDL_GL_EFFECT_STATE_TOKEN_TAG",
+        "FFI_SDL_GL_RENDER_TEXTURE_POOL_TOKEN_TAG",
+        "FFI_SDL_GL_SHAPE_RENDERER_DATA_TOKEN_TAG",
+    ],
+    support: SDL_GL_SUPPORT_TEMPLATE,
+    wrappers: SDL_GL_WRAPPERS,
+    guard_consumers: Some(guard_sdl_gl_token_carriers),
+};
+
+const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
+    ("build_sdl_gamepad_axis_data", SDL_INPUT_TRANSLATION),
+    ("build_sdl_gamepad_button_data", SDL_INPUT_TRANSLATION),
+    ("build_sdl_keyboard_data", SDL_INPUT_TRANSLATION),
+    ("build_sdl_pointer_data", SDL_INPUT_TRANSLATION),
+    ("build_sdl_text_data", SDL_INPUT_TRANSLATION),
+    ("build_sdl_touch_data", SDL_INPUT_TRANSLATION),
+    ("build_sdl_trigger_data", SDL_INPUT_TRANSLATION),
+    ("build_sdl_wheel_data", SDL_INPUT_TRANSLATION),
+    ("connect_sdl_gamepad_id", SDL_INPUT_TRANSLATION),
+    ("create_sdl_gamepad_id_map", SDL_INPUT_TRANSLATION),
+    (
+        "create_sdl_host_surface",
+        "the section acquires the GL context from the host's own canonical surface",
+    ),
+    ("disconnect_sdl_gamepad_id", SDL_INPUT_TRANSLATION),
+    ("get_sdl_gamepad_id", SDL_INPUT_TRANSLATION),
+    ("get_sdl_host_app_loop_capability", SDL_WITHDRAWN_CAPABILITY),
+    ("get_sdl_host_gl_capabilities", SDL_WITHDRAWN_CAPABILITY),
+    (
+        "get_sdl_host_gl_capability",
+        "the section acquires the GL context through it internally; capability records are withdrawn from the C ABI",
+    ),
+    (
+        "get_sdl_host_input_ingress_capability",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    ("get_sdl_host_input_source", SDL_WITHDRAWN_CAPABILITY),
+    (
+        "get_sdl_host_lifecycle_capability",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    (
+        "get_sdl_host_native_window",
+        "a native window handle has no portable C meaning",
+    ),
+    ("get_sdl_host_screen_capabilities", SDL_WITHDRAWN_CAPABILITY),
+    (
+        "get_sdl_host_screen_query_capability",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    (
+        "get_sdl_host_surface_capabilities",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    (
+        "get_sdl_host_surface_display_capability",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    (
+        "get_sdl_host_surface_resize_capability",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    ("get_sdl_host_wgpu_capabilities", SDL_WGPU_PATH),
+    ("get_sdl_host_wgpu_capability", SDL_WGPU_PATH),
+    ("get_sdl_host_wgpu_device", SDL_WGPU_PATH),
+    (
+        "get_sdl_host_window_appearance_capability",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    ("get_sdl_host_window_capabilities", SDL_WITHDRAWN_CAPABILITY),
+    (
+        "get_sdl_host_window_focus_capability",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    (
+        "get_sdl_host_window_fullscreen_capability",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    (
+        "get_sdl_host_window_geometry_capability",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    (
+        "get_sdl_host_window_lifecycle_capability",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    (
+        "get_sdl_host_window_size_constraints_capability",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    (
+        "get_sdl_host_window_state_capability",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    (
+        "get_sdl_host_window_visibility_capability",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    (
+        "get_sdl_host_window_z_order_capability",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
+    ("normalize_sdl_gamepad_stick", SDL_INPUT_TRANSLATION),
+    ("normalize_sdl_gamepad_trigger", SDL_INPUT_TRANSLATION),
+    (
+        "run_sdl_host",
+        "the run loop takes a Rust frame closure; C drives frames with flight_pump_sdl_host",
+    ),
+    ("sdl_timestamp_milliseconds", SDL_INPUT_TRANSLATION),
+    ("translate_sdl_gamepad_axis", SDL_INPUT_TRANSLATION),
+    ("translate_sdl_gamepad_button", SDL_INPUT_TRANSLATION),
+    ("translate_sdl_key", SDL_INPUT_TRANSLATION),
+    ("translate_sdl_modifiers", SDL_INPUT_TRANSLATION),
+    ("translate_sdl_mouse_button", SDL_INPUT_TRANSLATION),
+    ("translate_sdl_scancode", SDL_INPUT_TRANSLATION),
+];
+
+const SDL_INPUT_TRANSLATION: &str =
+    "event translation the host applies internally to SDL event values C never holds";
+const SDL_WGPU_PATH: &str =
+    "wgpu reaches C through the headless host; this section serves the SDL GL path";
+const SDL_WITHDRAWN_CAPABILITY: &str = "host capability records are withdrawn from the C ABI";
 
 /// The generated wrappers of one enabled host feature, and the names that join the reachability
 /// surface: every lowered crate function and value accessor, not the release functions.
@@ -125,13 +303,20 @@ pub fn check_host_scan_membership(
         .iter()
         .map(|(source, _)| source.to_string())
         .collect();
-    let unlowered: Vec<_> = exports.difference(&lowered).cloned().collect();
-    let unbacked: Vec<_> = lowered.difference(exports).cloned().collect();
-    if unlowered.is_empty() && unbacked.is_empty() {
+    let excluded: std::collections::BTreeSet<String> = feature
+        .excluded
+        .iter()
+        .map(|(source, _)| source.to_string())
+        .collect();
+    let both: Vec<_> = lowered.intersection(&excluded).cloned().collect();
+    let decided: std::collections::BTreeSet<String> = lowered.union(&excluded).cloned().collect();
+    let unlowered: Vec<_> = exports.difference(&decided).cloned().collect();
+    let unbacked: Vec<_> = decided.difference(exports).cloned().collect();
+    if unlowered.is_empty() && unbacked.is_empty() && both.is_empty() {
         return Ok(());
     }
     return Err(format!(
-        "the {} feature must lower exactly the public functions of {}: unlowered {unlowered:?}, unbacked {unbacked:?}",
+        "the {} feature must lower or exclude exactly the public functions of {}: unlowered {unlowered:?}, unbacked {unbacked:?}, both lowered and excluded {both:?}",
         feature.feature, feature.crate_dir
     ));
 }
@@ -159,15 +344,11 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
     if feature.feature == winit_host_section::FEATURE.feature {
         return winit_host_section::generate();
     }
-    assert_eq!(
-        feature.feature, "host-headless",
-        "a host feature needs its own lowering"
-    );
     let section = format!("#[doc = \"{SECTION_DOC_PREFIX}{}\"]\n", feature.guard);
     let mut output = String::new();
-    output.push_str(HEADLESS_SUPPORT_TEMPLATE);
+    output.push_str(feature.support);
     let mut surface = Vec::new();
-    for wrapper in HEADLESS_WRAPPERS {
+    for wrapper in feature.wrappers {
         output.push_str(&section);
         output.push_str(wrapper.source);
         output.push('\n');
@@ -177,7 +358,8 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
     }
     let lowered: std::collections::BTreeSet<&str> =
         feature.lowerings.iter().map(|(_, c)| *c).collect();
-    let emitted: std::collections::BTreeSet<&str> = HEADLESS_WRAPPERS
+    let emitted: std::collections::BTreeSet<&str> = feature
+        .wrappers
         .iter()
         .map(|wrapper| wrapper.name)
         .collect();
@@ -350,10 +532,12 @@ pub fn is_host_feature_enabled(feature: &HostFeature) -> bool {
     return std::env::var_os(feature.feature_env).is_some();
 }
 
-struct HostWrapper {
-    name: &'static str,
-    surface: bool,
-    source: &'static str,
+/// One generated C function of a host section: its name, whether it joins the reachability
+/// surface, and its Rust source.
+pub struct HostWrapper {
+    pub name: &'static str,
+    pub surface: bool,
+    pub source: &'static str,
 }
 
 // The registry of live headless hosts and of the carriers each one lends to C. Every handle is a
@@ -938,6 +1122,1315 @@ pub unsafe extern "C" fn flight_set_headless_host_options_power_preference(ptr: 
         _ => options.power_preference,
     };
     return options.power_preference as u32;
+}"#,
+    },
+];
+
+/// The GL carriers the SDL GL host section lends as tokens: the Rust type a generated wrapper
+/// names, its resolver, its family tag constant and its free function.
+pub const SDL_GL_TOKEN_CARRIERS: &[(&str, &str, &str, &str)] = &[
+    (
+        "flight_sdk::GlRenderState",
+        "ffi_resolve_sdl_gl_render_state",
+        "FFI_SDL_GL_RENDER_STATE_TOKEN_TAG",
+        "flight_free_gl_render_state",
+    ),
+    (
+        "flight_sdk::GlTextureRenderTarget",
+        "ffi_resolve_sdl_gl_texture_render_target",
+        "FFI_SDL_GL_TEXTURE_RENDER_TARGET_TOKEN_TAG",
+        "flight_free_gl_texture_render_target",
+    ),
+    (
+        "flight_sdk::GlScreenRenderTarget",
+        "ffi_resolve_sdl_gl_screen_render_target",
+        "FFI_SDL_GL_SCREEN_RENDER_TARGET_TOKEN_TAG",
+        "flight_free_gl_screen_render_target",
+    ),
+    (
+        "flight_sdk::GlCubeRenderTarget",
+        "ffi_resolve_sdl_gl_cube_render_target",
+        "FFI_SDL_GL_CUBE_RENDER_TARGET_TOKEN_TAG",
+        "flight_free_gl_cube_render_target",
+    ),
+    (
+        "flight_sdk::GlRenderPass",
+        "ffi_resolve_sdl_gl_render_pass",
+        "FFI_SDL_GL_RENDER_PASS_TOKEN_TAG",
+        "flight_free_gl_render_pass",
+    ),
+    (
+        "flight_sdk::GlRenderViewResources",
+        "ffi_resolve_sdl_gl_render_view_resources",
+        "FFI_SDL_GL_RENDER_VIEW_RESOURCES_TOKEN_TAG",
+        "flight_free_gl_render_view_resources",
+    ),
+    (
+        "flight_sdk::GlEffectState",
+        "ffi_resolve_sdl_gl_effect_state",
+        "FFI_SDL_GL_EFFECT_STATE_TOKEN_TAG",
+        "flight_free_gl_effect_state",
+    ),
+    (
+        "flight_sdk::GlRenderTexturePool",
+        "ffi_resolve_sdl_gl_render_texture_pool",
+        "FFI_SDL_GL_RENDER_TEXTURE_POOL_TOKEN_TAG",
+        "flight_free_gl_render_texture_pool",
+    ),
+    (
+        "flight_sdk::GlShapeRendererData",
+        "ffi_resolve_sdl_gl_shape_renderer_data",
+        "FFI_SDL_GL_SHAPE_RENDERER_DATA_TOKEN_TAG",
+        "flight_free_gl_shape_renderer_data",
+    ),
+];
+
+const SDL_GL_PROXIES_CAST: &str = "as *mut flight_sdk::RenderProxies2D<flight_sdk::GlRenderState>)";
+
+/// The header contract every SDK wrapper that takes a GL carrier carries once the SDL GL host
+/// section is built in.
+pub const SDL_GL_TOKEN_CONTRACT: &str = "GL render states, targets, passes and the other GL objects are handles the SDL GL host section lends, never pointers: each is resolved against this thread's host registry before use, and a NULL, forged, stale, other-family, other-thread or destroyed handle, or one whose host's GL context is not current, returns the failure value without being read or reaching GL. A state and a pass passed together must be the state and its open pass.";
+
+/// Rewrites every generated SDK wrapper that takes, returns or frees a GL carrier so it holds
+/// tokens only: parameters resolve against the host registry (a NULL one only where the wrapper
+/// already accepts NULL), an owned GL return is lent through the host of the wrapper's first GL
+/// input, and a GL free releases the registry entry. Returns the rewritten source and the names of
+/// the rewritten wrappers.
+pub fn guard_sdl_gl_token_carriers(generated: &str) -> (String, Vec<String>) {
+    let mut out = String::with_capacity(generated.len());
+    let mut guarded = Vec::new();
+    let mut rest = generated;
+    let marker = "pub unsafe extern \"C\" fn ";
+    let line_marker = format!("\n{marker}");
+    while let Some(at) = rest.find(&line_marker).map(|index| index + 1) {
+        let (before, from) = rest.split_at(at);
+        let end = from.find("\n}\n").map_or(from.len(), |index| index + 3);
+        let (wrapper, after) = from.split_at(end);
+        rest = after;
+        out.push_str(before);
+        let signature = wrapper.lines().next().unwrap_or_default();
+        let (Some(open), Some(close)) = (signature.find('('), signature.rfind(')')) else {
+            out.push_str(wrapper);
+            continue;
+        };
+        let name = signature[marker.len()..open].to_string();
+        let params: Vec<(String, String)> = signature[open + 1..close]
+            .split(", ")
+            .filter_map(|param| param.split_once(": "))
+            .map(|(param, ty)| return (param.to_string(), ty.to_string()))
+            .collect();
+        let returns = signature[close + 1..]
+            .trim()
+            .trim_end_matches('{')
+            .trim()
+            .to_string();
+        let free = SDL_GL_TOKEN_CARRIERS
+            .iter()
+            .find(|(_, _, _, free)| return *free == name);
+        if let Some((_, _, tag, _)) = free {
+            let param = &params[0].0;
+            out.push_str(&format!(
+                "{signature}\n    ffi_release_sdl_gl_object({param}.addr(), {tag});\n}}\n"
+            ));
+            guarded.push(name);
+            continue;
+        }
+        let mut carriers: Vec<(String, &str, &str)> = params
+            .iter()
+            .filter_map(|(param, ty)| {
+                let bare = ty.trim_start_matches("*mut ").trim_start_matches("*const ");
+                return SDL_GL_TOKEN_CARRIERS
+                    .iter()
+                    .find(|(carrier, _, _, _)| return *carrier == bare)
+                    .map(|(carrier, resolver, _, _)| return (param.clone(), *carrier, *resolver));
+            })
+            .collect();
+        let proxies: Vec<String> = params
+            .iter()
+            .filter(|(param, ty)| {
+                return ty == "*mut std::ffi::c_void"
+                    && wrapper.contains(&format!("({param} {SDL_GL_PROXIES_CAST}"));
+            })
+            .map(|(param, _)| return param.clone())
+            .collect();
+        for param in &proxies {
+            carriers.push((
+                param.clone(),
+                "flight_sdk::RenderProxies2D<flight_sdk::GlRenderState>",
+                "ffi_resolve_sdl_gl_scene_2d_render_proxies",
+            ));
+        }
+        let returned = SDL_GL_TOKEN_CARRIERS.iter().find(|(carrier, _, _, _)| {
+            return returns == format!("-> *mut {carrier}")
+                || returns == format!("-> *const {carrier}");
+        });
+        if carriers.is_empty() && returned.is_none() {
+            out.push_str(wrapper);
+            continue;
+        }
+        let failure = match returns.strip_prefix("-> ").map(str::trim) {
+            None => "return;".to_string(),
+            Some("bool") => "return false;".to_string(),
+            Some(ty) if ty.starts_with("*mut ") => "return std::ptr::null_mut();".to_string(),
+            Some(ty) if ty.starts_with("*const ") => "return std::ptr::null();".to_string(),
+            Some(_) => "return Default::default();".to_string(),
+        };
+        let mut lines: Vec<String> = wrapper.lines().map(str::to_string).collect();
+        let mut body = lines.split_off(1).join("\n");
+        let mut prelude = Vec::new();
+        for (param, carrier, resolver) in &carriers {
+            let local = format!("ffi_gl_{}", param.trim_start_matches('_'));
+            let nullable = body.contains(&format!("{param}.is_null()"));
+            if nullable {
+                prelude.push(format!(
+                    "    let {local}: *mut {carrier} = if {param}.is_null() {{ std::ptr::null_mut() }} else {{ match {resolver}({param}) {{ Some(resolved) => resolved, None => {{ {failure} }} }} }};"
+                ));
+            } else {
+                prelude.push(format!(
+                    "    let Some({local}) = {resolver}({param}) else {{ {failure} }};"
+                ));
+            }
+            for (from, to) in [
+                (
+                    format!("unsafe {{ &mut *({param} {SDL_GL_PROXIES_CAST} }}"),
+                    format!("unsafe {{ &mut *{local} }}"),
+                ),
+                (
+                    format!("unsafe {{ &mut *{param} }}"),
+                    format!("unsafe {{ &mut *{local} }}"),
+                ),
+                (
+                    format!("unsafe {{ &*{param} }}"),
+                    format!("unsafe {{ &*{local} }}"),
+                ),
+            ] {
+                body = body.replace(&from, &to);
+            }
+            assert!(
+                !body.contains(&format!("*{param} "))
+                    && !body.contains(&format!("*{param})"))
+                    && !body.contains(&format!("*({param} ")),
+                "{name}: the GL carrier {param} is still dereferenced as a pointer after token resolution"
+            );
+        }
+        let state = carriers
+            .iter()
+            .find(|(_, carrier, _)| return *carrier == "flight_sdk::GlRenderState");
+        let pass = carriers
+            .iter()
+            .find(|(_, carrier, _)| return *carrier == "flight_sdk::GlRenderPass");
+        if let (Some((state, _, _)), Some((pass, _, _))) = (state, pass) {
+            prelude.push(format!(
+                "    if !ffi_is_sdl_gl_pass_open_on({state}.addr(), {pass}.addr()) {{ {failure} }}"
+            ));
+        }
+        if let Some((_, _, tag, _)) = returned {
+            let Some((owner, _, _)) = carriers.first() else {
+                panic!(
+                    "{name} returns a GL carrier but takes none to lend it through; lower it in the SDL GL host section"
+                );
+            };
+            prelude.push(format!("    let Some(ffi_gl_owner) = ffi_get_sdl_gl_object_host({owner}.addr()) else {{ {failure} }};"));
+            assert!(
+                body.contains("Box::into_raw(Box::new("),
+                "{name} returns a GL carrier through an unexpected shape"
+            );
+            body = lend_boxed_gl_returns(&body, tag);
+            assert!(
+                !body.contains("Box::into_raw(Box::new("),
+                "{name}: an owned GL return must be lent, not boxed"
+            );
+        }
+        lines.extend(prelude);
+        lines.push(body);
+        let attribute = "#[unsafe(no_mangle)]\n";
+        if out.ends_with(attribute) {
+            out.truncate(out.len() - attribute.len());
+            out.push_str(&format!(
+                "#[doc = \"flight-ffi contract|{SDL_GL_TOKEN_CONTRACT}\"]\n"
+            ));
+            out.push_str(attribute);
+        }
+        out.push_str(&lines.join("\n"));
+        if wrapper.ends_with('\n') {
+            out.push('\n');
+        }
+        guarded.push(name);
+    }
+    out.push_str(rest);
+    return (out, guarded);
+}
+
+// Replaces every `Box::into_raw(Box::new(<value>))` in `body` with a loan of `<value>` through
+// `ffi_gl_owner` as a token of `tag`.
+fn lend_boxed_gl_returns(body: &str, tag: &str) -> String {
+    let opener = "Box::into_raw(Box::new(";
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(start) = rest.find(opener) {
+        out.push_str(&rest[..start]);
+        let inner_start = start + opener.len();
+        let mut depth = 2;
+        let mut inner_end = inner_start;
+        for (offset, c) in rest[inner_start..].char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 1 {
+                        inner_end = inner_start + offset;
+                    }
+                    if depth == 0 {
+                        out.push_str(&format!(
+                            "std::ptr::without_provenance_mut(ffi_lend_sdl_gl_object(ffi_gl_owner, {tag}, {}))",
+                            &rest[inner_start..inner_end]
+                        ));
+                        rest = &rest[inner_start + offset + 1..];
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    out.push_str(rest);
+    return out;
+}
+
+const SDL_GL_SUPPORT_TEMPLATE: &str = r##"// native host: flight-host-sdl (GL)
+//
+// The SDL GL host section. Every handle it issues is a registry token; nothing it lends is a
+// pointer C can dereference. Hosts and the GL objects made through them live in a registry owned
+// by the thread that created the host, because an SDL window, a GL context and every object built
+// over it are bound to that thread. A token used on any other thread finds an empty registry and
+// is refused before anything is read or any GL call is made, and so is a forged, stale, NULL,
+// other-family, other-host or destroyed one. GL calls also require the host's context to be
+// current on the calling thread.
+
+/// The opaque SDL GL host C holds. Never allocated: a pointer of this type is a registry token.
+pub struct FfiSdlGlHostHandle {
+    _token_only: [u8; 0],
+}
+
+// One live SDL GL host: the SDL host, its acquired GL context, the glow context and context state
+// built over it, the core-profile vertex array it binds, and the GL objects lent through it in
+// creation order.
+struct FfiSdlGlHostEntry {
+    host: flight_host_sdl::SdlHost,
+    surface: flight_sdk::SurfaceRef,
+    context: flight_sdk::GlContext,
+    context_state: std::rc::Rc<flight_sdk::GlContextState>,
+    vertex_array: glow::NativeVertexArray,
+    objects: Vec<usize>,
+}
+
+// One GL object lent through a host. The value is boxed once, so its address is stable for as
+// long as the entry lives; a render state also records its open pass, and a pass its state.
+struct FfiSdlGlObjectEntry {
+    tag: usize,
+    host: usize,
+    value: Box<dyn std::any::Any>,
+    open_pass: usize,
+    pass_state: usize,
+}
+
+#[derive(Default)]
+struct FfiSdlGlRegistry {
+    hosts: std::collections::BTreeMap<usize, FfiSdlGlHostEntry>,
+    objects: std::collections::BTreeMap<usize, FfiSdlGlObjectEntry>,
+    last_failure: Option<String>,
+}
+
+thread_local! {
+    static FFI_SDL_GL: std::cell::RefCell<FfiSdlGlRegistry> = std::cell::RefCell::new(FfiSdlGlRegistry::default());
+}
+
+// Runs `body` with this thread's registry. `None` when the registry is unavailable: the thread is
+// shutting down, or a wrapper re-entered the registry, which no wrapper does.
+fn ffi_with_sdl_gl_registry<R>(body: impl FnOnce(&mut FfiSdlGlRegistry) -> R) -> Option<R> {
+    return FFI_SDL_GL
+        .try_with(|registry| return registry.try_borrow_mut().ok().map(|mut registry| return body(&mut registry)))
+        .ok()
+        .flatten();
+}
+
+fn ffi_record_sdl_gl_failure(message: String) {
+    let _ = ffi_with_sdl_gl_registry(|registry| registry.last_failure = Some(message));
+}
+
+// The live host a token names on this thread, with its context current; `None` otherwise.
+fn ffi_is_sdl_gl_host_ready(registry: &FfiSdlGlRegistry, host: usize) -> bool {
+    return registry
+        .hosts
+        .get(&host)
+        .is_some_and(|entry| return flight_host_sdl::is_sdl_host_gl_context_current(&entry.host));
+}
+
+// The object a token names, as a pointer into its stable box, when the token is of `tag`, lent on
+// this thread through a live host whose context is current, and holds a `T`.
+fn ffi_resolve_sdl_gl_object<T: 'static>(token: usize, tag: usize) -> Option<*mut T> {
+    if !ffi_is_registry_token(token, tag) {
+        return None;
+    }
+    return ffi_with_sdl_gl_registry(|registry| {
+        let host = registry.objects.get(&token).filter(|entry| return entry.tag == tag)?.host;
+        if !ffi_is_sdl_gl_host_ready(registry, host) {
+            return None;
+        }
+        let entry = registry.objects.get_mut(&token)?;
+        return entry.value.downcast_mut::<T>().map(|value| return value as *mut T);
+    })
+    .flatten();
+}
+
+// The host an object token was lent through, when the object is live on this thread.
+fn ffi_get_sdl_gl_object_host(token: usize) -> Option<usize> {
+    return ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&token).map(|entry| return entry.host)).flatten();
+}
+
+// Lends `value` through `host` as a new token of `tag`. Fails closed, dropping the value on this
+// thread, when the host is not live here or no token can be minted.
+fn ffi_lend_sdl_gl_object<T: 'static>(host: usize, tag: usize, value: T) -> usize {
+    let Some(token) = ffi_mint_registry_token(tag) else {
+        return 0;
+    };
+    let value: Box<dyn std::any::Any> = Box::new(value);
+    let rejected = ffi_with_sdl_gl_registry(move |registry| {
+        let Some(entry) = registry.hosts.get_mut(&host) else {
+            return Some(value);
+        };
+        entry.objects.push(token);
+        registry.objects.insert(token, FfiSdlGlObjectEntry { tag, host, value, open_pass: 0, pass_state: 0 });
+        return None;
+    });
+    return match rejected {
+        Some(None) => token,
+        Some(Some(value)) => {
+            drop(value);
+            0
+        }
+        None => 0,
+    };
+}
+
+// Removes an object token from the registry and returns its value, ending a pass it is the open
+// pass of. The value is dropped by the caller, outside the registry borrow.
+fn ffi_take_sdl_gl_object(token: usize, tag: usize) -> Option<FfiSdlGlObjectEntry> {
+    if !ffi_is_registry_token(token, tag) {
+        return None;
+    }
+    return ffi_with_sdl_gl_registry(|registry| {
+        if registry.objects.get(&token).is_none_or(|entry| return entry.tag != tag) {
+            return None;
+        }
+        let entry = registry.objects.remove(&token)?;
+        if let Some(host) = registry.hosts.get_mut(&entry.host) {
+            host.objects.retain(|object| return *object != token);
+        }
+        if entry.pass_state != 0 && let Some(state) = registry.objects.get_mut(&entry.pass_state) && state.open_pass == token {
+            state.open_pass = 0;
+        }
+        return Some(entry);
+    })
+    .flatten();
+}
+
+// Ends the open pass of `state` through `end_gl_render_pass`, which restores the pass stack,
+// current pass, saved GL state and multisample resolution, then clears the state's open pass.
+// Returns false, changing nothing, when the state has no open pass, either object is refused, or
+// the end fails or panics.
+fn ffi_end_sdl_gl_open_pass(state: usize) -> bool {
+    let pass = ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&state).map(|entry| return entry.open_pass)).flatten().unwrap_or(0);
+    if pass == 0 || !ffi_is_sdl_gl_pass_open_on(state, pass) {
+        return false;
+    }
+    let (Some(state_value), Some(pass_value)) = (
+        ffi_resolve_sdl_gl_object::<flight_sdk::GlRenderState>(state, FFI_SDL_GL_RENDER_STATE_TOKEN_TAG),
+        ffi_resolve_sdl_gl_object::<flight_sdk::GlRenderPass>(pass, FFI_SDL_GL_RENDER_PASS_TOKEN_TAG),
+    ) else {
+        return false;
+    };
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_sdk::end_gl_render_pass(unsafe { &*state_value }, unsafe { &*pass_value })));
+    if !matches!(ended, Ok(Ok(()))) {
+        return false;
+    }
+    let _ = ffi_with_sdl_gl_registry(|registry| {
+        if let Some(entry) = registry.objects.get_mut(&state) {
+            entry.open_pass = 0;
+        }
+    });
+    return true;
+}
+
+// Frees an object token on its host's thread with the host's context current; a token of another
+// family, thread or host, or an already freed one, is left alone. Freeing an open pass, or a state
+// with a pass open, ends that pass first, exactly once; a pass that cannot be ended is not freed,
+// and neither is its state, so nothing drops while GL still holds the pass's saved state.
+fn ffi_release_sdl_gl_object(token: usize, tag: usize) {
+    let Some(host) = ffi_get_sdl_gl_object_host(token) else {
+        return;
+    };
+    if ffi_with_sdl_gl_registry(|registry| return ffi_is_sdl_gl_host_ready(registry, host)) != Some(true) {
+        return;
+    }
+    let open_state = match tag {
+        FFI_SDL_GL_RENDER_PASS_TOKEN_TAG => ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&token).map(|entry| return entry.pass_state)).flatten().unwrap_or(0),
+        FFI_SDL_GL_RENDER_STATE_TOKEN_TAG => token,
+        _ => 0,
+    };
+    let open_pass = ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&open_state).map(|entry| return entry.open_pass)).flatten().unwrap_or(0);
+    let ends_a_pass = open_pass != 0 && (tag == FFI_SDL_GL_RENDER_STATE_TOKEN_TAG || open_pass == token);
+    if ends_a_pass && !ffi_end_sdl_gl_open_pass(open_state) {
+        return;
+    }
+    if ends_a_pass && tag == FFI_SDL_GL_RENDER_STATE_TOKEN_TAG {
+        // The ended pass outlives its state as a closed handle: no consumer accepts it with
+        // another state, and freeing it later only releases it.
+        let _ = ffi_with_sdl_gl_registry(|registry| {
+            if let Some(entry) = registry.objects.get_mut(&open_pass) {
+                entry.pass_state = 0;
+            }
+        });
+    }
+    if let Some(entry) = ffi_take_sdl_gl_object(token, tag) {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || drop(entry)));
+    }
+}
+
+// Whether `pass` is the open pass of `state`, both live on this thread.
+fn ffi_is_sdl_gl_pass_open_on(state: usize, pass: usize) -> bool {
+    return ffi_with_sdl_gl_registry(|registry| {
+        return registry.objects.get(&state).is_some_and(|entry| return entry.tag == FFI_SDL_GL_RENDER_STATE_TOKEN_TAG && entry.open_pass == pass && pass != 0)
+            && registry.objects.get(&pass).is_some_and(|entry| return entry.pass_state == state);
+    }) == Some(true);
+}
+
+// Whether `state` has a pass open.
+fn ffi_has_sdl_gl_open_pass(state: usize) -> bool {
+    return ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&state).is_some_and(|entry| return entry.open_pass != 0)) == Some(true);
+}
+
+// Takes the host entry and every object lent through it out of the registry in one borrow, so a
+// second destroy finds nothing.
+fn ffi_take_sdl_gl_host(token: usize) -> Option<(FfiSdlGlHostEntry, Vec<(usize, FfiSdlGlObjectEntry)>)> {
+    if !ffi_is_registry_token(token, FFI_SDL_GL_HOST_TOKEN_TAG) {
+        return None;
+    }
+    return ffi_with_sdl_gl_registry(|registry| {
+        let entry = registry.hosts.remove(&token)?;
+        let objects = entry.objects.iter().rev().filter_map(|object| return registry.objects.remove(object).map(|value| return (*object, value))).collect();
+        return Some((entry, objects));
+    })
+    .flatten();
+}
+
+// Tears a taken host down in the Rust order: every open pass ends exactly once through
+// `end_gl_render_pass` with the context current, GL objects drop newest first, render states are
+// destroyed, then the vertex array, the context state, the acquired context, the capability's hold
+// on the surface and the SDL host itself. Runs once; a panic anywhere is contained and the rest of
+// the teardown still runs.
+fn ffi_destroy_sdl_gl_host_entry(entry: FfiSdlGlHostEntry, objects: Vec<(usize, FfiSdlGlObjectEntry)>) -> bool {
+    let FfiSdlGlHostEntry { host, surface, context, context_state, vertex_array, objects: _ } = entry;
+    let current = flight_host_sdl::make_sdl_host_gl_context_current(&host).is_ok();
+    if current {
+        for (_, object) in &objects {
+            if object.tag != FFI_SDL_GL_RENDER_STATE_TOKEN_TAG || object.open_pass == 0 {
+                continue;
+            }
+            let pass = objects.iter().find(|(token, pass)| return *token == object.open_pass && pass.tag == FFI_SDL_GL_RENDER_PASS_TOKEN_TAG);
+            if let (Some(state), Some(pass)) = (
+                object.value.downcast_ref::<flight_sdk::GlRenderState>(),
+                pass.and_then(|(_, pass)| return pass.value.downcast_ref::<flight_sdk::GlRenderPass>()),
+            ) {
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_sdk::end_gl_render_pass(state, pass)));
+            }
+        }
+    }
+    for (_, mut object) in objects {
+        if current && object.tag == FFI_SDL_GL_RENDER_STATE_TOKEN_TAG
+            && let Some(state) = object.value.downcast_mut::<flight_sdk::GlRenderState>()
+        {
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut proxies = flight_sdk::RenderProxies2D::<flight_sdk::GlRenderState>::default();
+                flight_sdk::destroy_gl_render_state(state, &mut proxies);
+            }));
+        }
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || drop(object)));
+    }
+    if current {
+        let gl = std::rc::Rc::clone(&context_state.gl);
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || unsafe { glow::HasContext::delete_vertex_array(&*gl, vertex_array) }));
+    }
+    drop(context_state);
+    drop(context);
+    if let Some(capability) = flight_host_sdl::get_sdl_host_gl_capability(&host) {
+        let release = std::sync::Arc::clone(&capability.release);
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| release(&surface)));
+    }
+    drop(surface);
+    let destroyed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || return flight_host_sdl::destroy_sdl_host(host)));
+    return match destroyed {
+        Ok(Ok(())) => true,
+        Ok(Err(failure)) => {
+            ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure));
+            false
+        }
+        Err(_) => false,
+    };
+}
+
+#[cfg(test)]
+fn count_sdl_gl_objects() -> usize {
+    return ffi_with_sdl_gl_registry(|registry| return registry.objects.len()).unwrap_or(0);
+}
+
+// Registers an object of `tag` lent through `host` on this thread without a live host behind it,
+// as a destroyed or not-current host leaves its tokens, and returns its token.
+#[cfg(test)]
+fn insert_sdl_gl_test_object(host: usize, tag: usize, open_pass: usize, pass_state: usize) -> usize {
+    let token = ffi_mint_registry_token(tag).unwrap();
+    let _ = ffi_with_sdl_gl_registry(|registry| {
+        registry.objects.insert(token, FfiSdlGlObjectEntry { tag, host, value: Box::new(()), open_pass, pass_state });
+    });
+    return token;
+}
+
+fn ffi_sdl_gl_owned_c_string(text: &str) -> *mut std::ffi::c_char {
+    return std::ffi::CString::new(text.replace('\0', " ")).map_or(std::ptr::null_mut(), std::ffi::CString::into_raw);
+}
+
+// The live host a host token names on this thread, as a pointer into the registry; `None` when
+// the token is forged, stale, of another family or thread.
+fn ffi_resolve_sdl_gl_host(host: *const FfiSdlGlHostHandle) -> Option<usize> {
+    let token = host.addr();
+    if !ffi_is_registry_token(token, FFI_SDL_GL_HOST_TOKEN_TAG) {
+        return None;
+    }
+    return ffi_with_sdl_gl_registry(|registry| return registry.hosts.contains_key(&token)).filter(|live| return *live).map(|_| return token);
+}
+
+// Runs `body` with a live host whose context is current on this thread.
+fn ffi_with_ready_sdl_gl_host<R>(host: *const FfiSdlGlHostHandle, body: impl FnOnce(&FfiSdlGlHostEntry) -> R) -> Option<R> {
+    let token = ffi_resolve_sdl_gl_host(host)?;
+    return ffi_with_sdl_gl_registry(|registry| {
+        let entry = registry.hosts.get(&token)?;
+        if !flight_host_sdl::is_sdl_host_gl_context_current(&entry.host) {
+            return None;
+        }
+        return Some(body(entry));
+    })
+    .flatten();
+}
+
+fn ffi_resolve_sdl_gl_render_state(state: *const flight_sdk::GlRenderState) -> Option<*mut flight_sdk::GlRenderState> {
+    return ffi_resolve_sdl_gl_object(state.addr(), FFI_SDL_GL_RENDER_STATE_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_texture_render_target(target: *const flight_sdk::GlTextureRenderTarget) -> Option<*mut flight_sdk::GlTextureRenderTarget> {
+    return ffi_resolve_sdl_gl_object(target.addr(), FFI_SDL_GL_TEXTURE_RENDER_TARGET_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_screen_render_target(target: *const flight_sdk::GlScreenRenderTarget) -> Option<*mut flight_sdk::GlScreenRenderTarget> {
+    return ffi_resolve_sdl_gl_object(target.addr(), FFI_SDL_GL_SCREEN_RENDER_TARGET_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_cube_render_target(target: *const flight_sdk::GlCubeRenderTarget) -> Option<*mut flight_sdk::GlCubeRenderTarget> {
+    return ffi_resolve_sdl_gl_object(target.addr(), FFI_SDL_GL_CUBE_RENDER_TARGET_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_render_pass(pass: *const flight_sdk::GlRenderPass) -> Option<*mut flight_sdk::GlRenderPass> {
+    return ffi_resolve_sdl_gl_object(pass.addr(), FFI_SDL_GL_RENDER_PASS_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_scene_2d_render_proxies(proxies: *const std::ffi::c_void) -> Option<*mut flight_sdk::RenderProxies2D<flight_sdk::GlRenderState>> {
+    return ffi_resolve_sdl_gl_object(proxies.addr(), FFI_SDL_GL_SCENE_2D_RENDER_PROXIES_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_render_view_resources(resources: *const flight_sdk::GlRenderViewResources) -> Option<*mut flight_sdk::GlRenderViewResources> {
+    return ffi_resolve_sdl_gl_object(resources.addr(), FFI_SDL_GL_RENDER_VIEW_RESOURCES_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_effect_state(state: *const flight_sdk::GlEffectState) -> Option<*mut flight_sdk::GlEffectState> {
+    return ffi_resolve_sdl_gl_object(state.addr(), FFI_SDL_GL_EFFECT_STATE_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_render_texture_pool(pool: *const flight_sdk::GlRenderTexturePool) -> Option<*mut flight_sdk::GlRenderTexturePool> {
+    return ffi_resolve_sdl_gl_object(pool.addr(), FFI_SDL_GL_RENDER_TEXTURE_POOL_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_shape_renderer_data(data: *const flight_sdk::GlShapeRendererData) -> Option<*mut flight_sdk::GlShapeRendererData> {
+    return ffi_resolve_sdl_gl_object(data.addr(), FFI_SDL_GL_SHAPE_RENDERER_DATA_TOKEN_TAG);
+}
+
+// A screen or texture render target token, as the GL render target it names.
+fn ffi_resolve_sdl_gl_any_render_target(target: *const std::ffi::c_void) -> Option<*mut dyn flight_sdk::GlRenderTarget> {
+    if let Some(texture) = ffi_resolve_sdl_gl_object::<flight_sdk::GlTextureRenderTarget>(target.addr(), FFI_SDL_GL_TEXTURE_RENDER_TARGET_TOKEN_TAG) {
+        return Some(texture as *mut dyn flight_sdk::GlRenderTarget);
+    }
+    return ffi_resolve_sdl_gl_object::<flight_sdk::GlScreenRenderTarget>(target.addr(), FFI_SDL_GL_SCREEN_RENDER_TARGET_TOKEN_TAG)
+        .map(|screen| return screen as *mut dyn flight_sdk::GlRenderTarget);
+}
+
+// The borrowed built-in handle a registered GL quad material renderer is, or NULL when it is not a
+// built-in.
+fn ffi_borrow_builtin_gl_quad_material_renderer(renderer: Option<&'static dyn flight_sdk::GlQuadMaterialRenderer>) -> *const FfiBuiltinGlQuadMaterialRenderer {
+    let Some(renderer) = renderer else {
+        return std::ptr::null();
+    };
+    let builtin: &'static flight_sdk::StandardGlQuadMaterialRenderer = &flight_sdk::scene2d_gl::contract::STANDARD_GL_QUAD_MATERIAL_RENDERER;
+    let address = std::ptr::from_ref(renderer).cast::<()>().addr();
+    if address == std::ptr::from_ref(builtin).addr() {
+        return std::ptr::from_ref(builtin).cast();
+    }
+    return std::ptr::null();
+}
+"##;
+
+pub const SDL_GL_WRAPPERS: &[HostWrapper] = &[
+    HostWrapper {
+        name: "flight_create_sdl_host_options",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Returns owned SDL host options selecting the GL backend: a window of title, width and height logical pixels, shown when visible. A NULL or non-UTF-8 title takes an empty title. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_sdl_host_options|flight_host_sdl::SdlHostOptions"]
+#[doc = "flight-ffi nullable|title"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_sdl_host_options(title: *const std::ffi::c_char, width: f64, height: f64, visible: bool) -> *mut flight_host_sdl::SdlHostOptions {
+    let title = if title.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(title) }.to_str().unwrap_or_default().to_string() };
+    return Box::into_raw(Box::new(flight_host_sdl::create_sdl_host_options(&title, width, height, visible, flight_host_sdl::SdlHostRenderBackend::Gl)));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_free_sdl_host_options",
+        surface: false,
+        source: r#"#[doc = "flight-ffi contract|Frees options from flight_create_sdl_host_options. NULL is ignored. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi nullable|options"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_sdl_host_options(options: *mut flight_host_sdl::SdlHostOptions) {
+    if !options.is_null() {
+        drop(unsafe { Box::from_raw(options) });
+    }
+}"#,
+    },
+    HostWrapper {
+        name: "flight_create_sdl_host",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Creates the process's SDL host on the calling thread with the GL backend: opens the window, makes its GL context current, acquires it, builds the GL context state and binds the core-profile vertex array every Flight GL draw uses. Returns an opaque host handle, or NULL when SDL, the window or the context fails, another SDL host is live, or options selects another backend; flight_explain_sdl_host_failure says why. NULL options take an 800x600 visible window. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|owned-return|flight_destroy_sdl_host|FfiSdlGlHostHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_sdl_host(options: *const flight_host_sdl::SdlHostOptions) -> *mut FfiSdlGlHostHandle {
+    let options = match unsafe { options.as_ref() } {
+        Some(options) => options.clone(),
+        None => flight_host_sdl::create_sdl_host_options("", 800.0, 600.0, true, flight_host_sdl::SdlHostRenderBackend::Gl),
+    };
+    if options.render_backend != flight_host_sdl::SdlHostRenderBackend::Gl {
+        ffi_record_sdl_gl_failure("the SDL GL host section creates GL hosts only".to_string());
+        return std::ptr::null_mut();
+    }
+    let created = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<FfiSdlGlHostEntry, String> {
+        let host = flight_host_sdl::create_sdl_host(&options).map_err(|failure| return flight_host_sdl::explain_sdl_host_failure(&failure))?;
+        flight_host_sdl::make_sdl_host_gl_context_current(&host).map_err(|failure| return flight_host_sdl::explain_sdl_host_failure(&failure))?;
+        let surface = flight_host_sdl::create_sdl_host_surface(&host);
+        let capability = flight_host_sdl::get_sdl_host_gl_capability(&host).ok_or_else(|| return "the SDL host exposes no GL capability".to_string())?;
+        let context = (capability.acquire)(&surface, None).ok_or_else(|| return "the SDL host refused to lend its GL context".to_string())?;
+        let gl = unsafe { flight_sdk::create_gl_context(&context) }?;
+        let vertex_array = unsafe { glow::HasContext::create_vertex_array(&*gl) }?;
+        unsafe { glow::HasContext::bind_vertex_array(&*gl, Some(vertex_array)) };
+        let context_state = flight_sdk::create_gl_context_state(gl)?;
+        return Ok(FfiSdlGlHostEntry { host, surface, context, context_state, vertex_array, objects: Vec::new() });
+    }));
+    let entry = match created {
+        Ok(Ok(entry)) => entry,
+        Ok(Err(message)) => {
+            ffi_record_sdl_gl_failure(message);
+            return std::ptr::null_mut();
+        }
+        Err(_) => {
+            ffi_record_sdl_gl_failure("the SDL host panicked during creation".to_string());
+            return std::ptr::null_mut();
+        }
+    };
+    let Some(token) = ffi_mint_registry_token(FFI_SDL_GL_HOST_TOKEN_TAG) else {
+        let _ = ffi_destroy_sdl_gl_host_entry(entry, Vec::new());
+        return std::ptr::null_mut();
+    };
+    let rejected = ffi_with_sdl_gl_registry(move |registry| {
+        registry.hosts.insert(token, entry);
+        return None::<FfiSdlGlHostEntry>;
+    });
+    if rejected.is_none() {
+        return std::ptr::null_mut();
+    }
+    return std::ptr::without_provenance_mut(token);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_destroy_sdl_host",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Destroys the host and every GL object lent through it, exactly once: open passes end, render states are destroyed and GL objects are released newest first with the context current, then the vertex array, the GL context and the window close. Every handle the host lent is stale afterwards. NULL and a forged, stale or already destroyed host are ignored; a failure SDL reports while closing is recorded for flight_explain_sdl_host_failure. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi nullable|host"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_destroy_sdl_host(host: *mut FfiSdlGlHostHandle) {
+    let Some((entry, objects)) = ffi_take_sdl_gl_host(host.addr()) else {
+        return;
+    };
+    let _ = ffi_destroy_sdl_gl_host_entry(entry, objects);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_explain_sdl_host_failure",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Returns an owned description of the last SDL host failure on this thread, or NULL when none occurred. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_explain_sdl_host_failure() -> *mut std::ffi::c_char {
+    let message = ffi_with_sdl_gl_registry(|registry| return registry.last_failure.clone()).flatten();
+    return message.map_or(std::ptr::null_mut(), |message| return ffi_sdl_gl_owned_c_string(&message));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_pump_sdl_host",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Drains pending SDL events once. Returns 0 to continue, 1 when the window asked to exit (writing the exit code to exit_code when it is not NULL), and -1 for a refused host or an SDL failure (flight_explain_sdl_host_failure says why). SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi nullable|exit_code"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_pump_sdl_host(host: *mut FfiSdlGlHostHandle, exit_code: *mut i32) -> i32 {
+    let Some(token) = ffi_resolve_sdl_gl_host(host) else {
+        return -1;
+    };
+    let pumped = ffi_with_sdl_gl_registry(|registry| {
+        let entry = registry.hosts.get_mut(&token)?;
+        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_host_sdl::pump_sdl_host(&mut entry.host))).ok();
+    })
+    .flatten();
+    return match pumped {
+        Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)) => 0,
+        Some(Ok(flight_host_sdl::SdlPumpStatus::Exit(code))) => {
+            if let Some(exit_code) = unsafe { exit_code.as_mut() } {
+                *exit_code = code;
+            }
+            1
+        }
+        Some(Err(failure)) => {
+            ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure));
+            -1
+        }
+        None => -1,
+    };
+}"#,
+    },
+    HostWrapper {
+        name: "flight_explain_sdl_pump_status",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Returns an owned description of a pump status from flight_pump_sdl_host: 0 continue, 1 exit with exit_code. Any other status returns NULL. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_explain_sdl_pump_status(status: i32, exit_code: i32) -> *mut std::ffi::c_char {
+    let status = match status {
+        0 => flight_host_sdl::SdlPumpStatus::Continue,
+        1 => flight_host_sdl::SdlPumpStatus::Exit(exit_code),
+        _ => return std::ptr::null_mut(),
+    };
+    return ffi_sdl_gl_owned_c_string(flight_host_sdl::explain_sdl_pump_status(status));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_make_sdl_host_gl_context_current",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Makes the host's GL context current on the calling thread. Returns false for a refused host or when SDL fails. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_make_sdl_host_gl_context_current(host: *mut FfiSdlGlHostHandle) -> bool {
+    let Some(token) = ffi_resolve_sdl_gl_host(host) else {
+        return false;
+    };
+    let made = ffi_with_sdl_gl_registry(|registry| {
+        let entry = registry.hosts.get(&token)?;
+        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_host_sdl::make_sdl_host_gl_context_current(&entry.host))).ok();
+    })
+    .flatten();
+    return match made {
+        Some(Ok(())) => true,
+        Some(Err(failure)) => {
+            ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure));
+            false
+        }
+        None => false,
+    };
+}"#,
+    },
+    HostWrapper {
+        name: "flight_is_sdl_host_gl_context_current",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Returns whether the host's GL context is current on the calling thread. False for a refused host. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_is_sdl_host_gl_context_current(host: *mut FfiSdlGlHostHandle) -> bool {
+    return ffi_with_ready_sdl_gl_host(host, |_| return true).unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_present_sdl_host_gl",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Swaps the host window's GL buffers, showing what was drawn to its screen target. Returns false for a refused host or when SDL fails. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_present_sdl_host_gl(host: *mut FfiSdlGlHostHandle) -> bool {
+    let presented = ffi_with_ready_sdl_gl_host(host, |entry| return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_host_sdl::present_sdl_host_gl(&entry.host))).ok()).flatten();
+    return match presented {
+        Some(Ok(())) => true,
+        Some(Err(failure)) => {
+            ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure));
+            false
+        }
+        None => false,
+    };
+}"#,
+    },
+    HostWrapper {
+        name: "flight_read_sdl_host_gl_pixels",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Reads the width by height rectangle at x, y of the host window's default framebuffer, bottom-up as GL stores it, into out as tightly packed RGBA8 rows, out_len bytes long. Read after drawing to the host's screen render target and before flight_present_sdl_host_gl. Returns false for a refused host, a NULL out, a negative size, an out_len short of width * height * 4, or when GL reports an error. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_read_sdl_host_gl_pixels(host: *mut FfiSdlGlHostHandle, x: i32, y: i32, width: i32, height: i32, out: *mut u8, out_len: usize) -> bool {
+    let (Ok(rows), Ok(columns)) = (usize::try_from(height), usize::try_from(width)) else {
+        return false;
+    };
+    let Some(needed) = rows.checked_mul(columns).and_then(|pixels| return pixels.checked_mul(4)) else {
+        return false;
+    };
+    if out.is_null() || out_len < needed {
+        return false;
+    }
+    let output = unsafe { std::slice::from_raw_parts_mut(out, needed) };
+    return ffi_with_ready_sdl_gl_host(host, |entry| {
+        let gl = &entry.context_state.gl;
+        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+            glow::HasContext::bind_framebuffer(&**gl, glow::READ_FRAMEBUFFER, None);
+            glow::HasContext::read_pixels(&**gl, x, y, width, height, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(output)));
+            return glow::HasContext::get_error(&**gl) == glow::NO_ERROR;
+        }))
+        .unwrap_or(false);
+    })
+    .unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_register_gl_quad_material_renderer",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Binds the built-in GL 2D quad material renderer renderer to the material kind kind on state, replacing any renderer the kind had. A refused state, a NULL or non-UTF-8 kind, or a renderer that is not a built-in GL quad material renderer leaves state unchanged. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_register_gl_quad_material_renderer(state: *mut flight_sdk::GlRenderState, kind: *const std::ffi::c_char, renderer: *const FfiBuiltinGlQuadMaterialRenderer) {
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return;
+    };
+    if kind.is_null() {
+        return;
+    }
+    let Ok(kind) = unsafe { std::ffi::CStr::from_ptr(kind) }.to_str() else {
+        return;
+    };
+    let Some(renderer) = ffi_resolve_gl_quad_material_renderer(renderer) else {
+        return;
+    };
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::register_gl_quad_material_renderer(unsafe { &mut *state }, kind.to_string(), renderer)));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_get_gl_quad_material_renderer",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Returns the built-in GL 2D quad material renderer bound to the material kind kind on state, borrowed, or NULL when the kind is unbound, bound to a renderer that is not a built-in, the kind is NULL or not UTF-8, or the state is refused. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|borrowed|the process remains alive"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_gl_quad_material_renderer(state: *mut flight_sdk::GlRenderState, kind: *const std::ffi::c_char) -> *const FfiBuiltinGlQuadMaterialRenderer {
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return std::ptr::null();
+    };
+    if kind.is_null() {
+        return std::ptr::null();
+    }
+    let Ok(kind) = unsafe { std::ffi::CStr::from_ptr(kind) }.to_str() else {
+        return std::ptr::null();
+    };
+    let kind = kind.to_string();
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ffi_borrow_builtin_gl_quad_material_renderer(flight_sdk::get_gl_quad_material_renderer(unsafe { &*state }, &kind)))).unwrap_or(std::ptr::null());
+}"#,
+    },
+    HostWrapper {
+        name: "flight_resolve_gl_quad_material_renderer__material_fields",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Returns the built-in GL 2D quad material renderer state draws the material fields material with, borrowed: the renderer bound to its kind, or the state's default when material is NULL. NULL when that renderer is not a built-in or the state is refused. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|borrowed|the process remains alive"]
+#[doc = "flight-ffi nullable|material"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_resolve_gl_quad_material_renderer__material_fields(state: *mut flight_sdk::GlRenderState, material: *const flight_sdk::MaterialFields) -> *const FfiBuiltinGlQuadMaterialRenderer {
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return std::ptr::null();
+    };
+    let material = unsafe { material.as_ref() }.map(|material| return material as &dyn flight_sdk::Material);
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ffi_borrow_builtin_gl_quad_material_renderer(flight_sdk::resolve_gl_quad_material_renderer(unsafe { &mut *state }, material)))).unwrap_or(std::ptr::null());
+}"#,
+    },
+    HostWrapper {
+        name: "flight_resolve_gl_quad_material_renderer__shaded_material",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Returns the built-in GL 2D quad material renderer state draws the shaded material material with, borrowed: the renderer bound to its kind, or the state's default when material is NULL. NULL when that renderer is not a built-in or the state is refused. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|borrowed|the process remains alive"]
+#[doc = "flight-ffi nullable|material"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_resolve_gl_quad_material_renderer__shaded_material(state: *mut flight_sdk::GlRenderState, material: *const flight_sdk::ShadedMaterial) -> *const FfiBuiltinGlQuadMaterialRenderer {
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return std::ptr::null();
+    };
+    let material = unsafe { material.as_ref() }.map(|material| return material as &dyn flight_sdk::Material);
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ffi_borrow_builtin_gl_quad_material_renderer(flight_sdk::resolve_gl_quad_material_renderer(unsafe { &mut *state }, material)))).unwrap_or(std::ptr::null());
+}"#,
+    },
+    HostWrapper {
+        name: "flight_resolve_gl_quad_material_renderer__standard_material",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Returns the built-in GL 2D quad material renderer state draws the standard material material with, borrowed: the renderer bound to its kind, or the state's default when material is NULL. NULL when that renderer is not a built-in or the state is refused. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|borrowed|the process remains alive"]
+#[doc = "flight-ffi nullable|material"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_resolve_gl_quad_material_renderer__standard_material(state: *mut flight_sdk::GlRenderState, material: *const flight_sdk::StandardMaterial) -> *const FfiBuiltinGlQuadMaterialRenderer {
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return std::ptr::null();
+    };
+    let material = unsafe { material.as_ref() }.map(|material| return material as &dyn flight_sdk::Material);
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ffi_borrow_builtin_gl_quad_material_renderer(flight_sdk::resolve_gl_quad_material_renderer(unsafe { &mut *state }, material)))).unwrap_or(std::ptr::null());
+}"#,
+    },
+    HostWrapper {
+        name: "flight_render_gl_scene3d",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Renders the 3D scene under source with camera and lights into pass, the open pass of state, optionally drawing to target, a screen or texture render target handle (NULL draws to the pass's own target). The forward light list is computed for the call; C passes none. Does nothing for a refused state, pass or target, a pass that is not the state's open pass, or a NULL source, camera or lights. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi nullable|target"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_render_gl_scene3d(state: *mut flight_sdk::GlRenderState, pass: *mut flight_sdk::GlRenderPass, target: *mut std::ffi::c_void, source: *const FlightNode, camera: *const flight_sdk::Camera3D, lights: *const flight_sdk::Scene3DLights) {
+    let (state_token, pass_token) = (state.addr(), pass.addr());
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return;
+    };
+    let Some(pass) = ffi_resolve_sdl_gl_render_pass(pass) else {
+        return;
+    };
+    if !ffi_is_sdl_gl_pass_open_on(state_token, pass_token) {
+        return;
+    }
+    let target = if target.is_null() {
+        None
+    } else {
+        let Some(target) = ffi_resolve_sdl_gl_any_render_target(target) else {
+            return;
+        };
+        Some(target)
+    };
+    let (Some(camera), Some(lights)) = (unsafe { camera.as_ref() }, unsafe { lights.as_ref() }) else {
+        return;
+    };
+    let Some(ffi_node_source) = (unsafe { ffi_node_handle(source) }) else {
+        return;
+    };
+    let node_source = ffi_node_source.node.clone();
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        flight_sdk::render_gl_scene3d(unsafe { &mut *state }, unsafe { &*pass }, target.map(|target| return unsafe { &mut *target }), &node_source, camera, lights, None);
+    }));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_create_gl_render_state",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Creates a GL render state over the host's GL context and lends it as a handle. options configures it and is only read (NULL takes the defaults): pass the owned options from flight_gl_scene2d_render_preset or flight_gl_scene3d_render_preset and free them with flight_free_gl_render_state_options when done. Returns NULL for a refused host. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_render_state|flight_sdk::GlRenderState"]
+#[doc = "flight-ffi nullable|options"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_gl_render_state(host: *mut FfiSdlGlHostHandle, options: *const flight_sdk::GlRenderStateOptions) -> *mut flight_sdk::GlRenderState {
+    let options = unsafe { options.as_ref() };
+    let Some((token, state)) = ffi_with_ready_sdl_gl_host(host, |entry| {
+        let context_state = std::rc::Rc::clone(&entry.context_state);
+        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_sdk::create_gl_render_state(context_state, options))).ok();
+    })
+    .flatten()
+    .map(|state| return (host.addr(), state)) else {
+        return std::ptr::null_mut();
+    };
+    return std::ptr::without_provenance_mut(ffi_lend_sdl_gl_object(token, FFI_SDL_GL_RENDER_STATE_TOKEN_TAG, state));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_create_gl_screen_render_target",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Creates the render target for the host window's default framebuffer, width by height device pixels, and lends it as a handle. Returns NULL for a refused host. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_screen_render_target|flight_sdk::GlScreenRenderTarget"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_gl_screen_render_target(host: *mut FfiSdlGlHostHandle, width: u32, height: u32) -> *mut flight_sdk::GlScreenRenderTarget {
+    let Some(target) = ffi_with_ready_sdl_gl_host(host, |entry| {
+        let gl = std::rc::Rc::clone(&entry.context_state.gl);
+        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_sdk::create_gl_screen_render_target(gl, width, height))).ok();
+    })
+    .flatten() else {
+        return std::ptr::null_mut();
+    };
+    return std::ptr::without_provenance_mut(ffi_lend_sdl_gl_object(host.addr(), FFI_SDL_GL_SCREEN_RENDER_TARGET_TOKEN_TAG, target));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_create_gl_render_view_resources",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Creates a render view over the host's GL context: a render state configured by options and its target, width by height logical pixels at device_pixel_ratio, lent as a handle. options, when not NULL, is owned options from flight_gl_scene2d_render_preset or flight_gl_scene3d_render_preset that this call consumes whatever it returns; target is only read. NULL takes the defaults. Returns NULL for a refused host or when the view cannot be created. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_render_view_resources|flight_sdk::GlRenderViewResources"]
+#[doc = "flight-ffi nullable|options,target"]
+#[doc = "ffi-param options: ownership transferred; do not use or free after call"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_gl_render_view_resources(host: *mut FfiSdlGlHostHandle, width: f64, height: f64, device_pixel_ratio: f64, options: *mut flight_sdk::GlRenderStateOptions, target: *const flight_sdk::RenderTargetDescriptor) -> *mut flight_sdk::GlRenderViewResources {
+    let options = if options.is_null() { None } else { Some(*unsafe { Box::from_raw(options) }) };
+    let target = unsafe { target.as_ref() };
+    let Some(resources) = ffi_with_ready_sdl_gl_host(host, |entry| {
+        let context_state = std::rc::Rc::clone(&entry.context_state);
+        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_sdk::create_gl_render_view_resources(context_state, width, height, device_pixel_ratio, options, target).ok())).ok().flatten();
+    })
+    .flatten() else {
+        return std::ptr::null_mut();
+    };
+    return std::ptr::without_provenance_mut(ffi_lend_sdl_gl_object(host.addr(), FFI_SDL_GL_RENDER_VIEW_RESOURCES_TOKEN_TAG, resources));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_create_gl_render_texture_pool",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Creates an empty GL render texture pool lent through the host as a handle; it binds to the host's GL context when first used. Returns NULL for a refused host. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_render_texture_pool|flight_sdk::GlRenderTexturePool"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_gl_render_texture_pool(host: *mut FfiSdlGlHostHandle) -> *mut flight_sdk::GlRenderTexturePool {
+    if ffi_with_ready_sdl_gl_host(host, |_| return ()).is_none() {
+        return std::ptr::null_mut();
+    }
+    let pool = flight_sdk::create_gl_render_texture_pool();
+    return std::ptr::without_provenance_mut(ffi_lend_sdl_gl_object(host.addr(), FFI_SDL_GL_RENDER_TEXTURE_POOL_TOKEN_TAG, pool));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_free_gl_render_pass",
+        surface: false,
+        source: r#"#[doc = "flight-ffi contract|Releases a pass from flight_begin_gl_render_pass through its host. An open pass is ended first, exactly once, through the same end flight_end_gl_render_pass runs; a pass whose end GL refuses stays open and is not freed. NULL and refused handles are ignored. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi nullable|ptr"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gl_render_pass(ptr: *mut flight_sdk::GlRenderPass) {
+    ffi_release_sdl_gl_object(ptr.addr(), FFI_SDL_GL_RENDER_PASS_TOKEN_TAG);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_free_gl_render_texture_pool",
+        surface: false,
+        source: r#"#[doc = "flight-ffi contract|Releases a pool from flight_create_gl_render_texture_pool through its host. NULL and refused handles are ignored. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi nullable|ptr"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gl_render_texture_pool(ptr: *mut flight_sdk::GlRenderTexturePool) {
+    ffi_release_sdl_gl_object(ptr.addr(), FFI_SDL_GL_RENDER_TEXTURE_POOL_TOKEN_TAG);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_free_gl_render_view_resources",
+        surface: false,
+        source: r#"#[doc = "flight-ffi contract|Releases a render view from flight_create_gl_render_view_resources through its host. NULL and refused handles are ignored. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi nullable|ptr"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gl_render_view_resources(ptr: *mut flight_sdk::GlRenderViewResources) {
+    ffi_release_sdl_gl_object(ptr.addr(), FFI_SDL_GL_RENDER_VIEW_RESOURCES_TOKEN_TAG);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_free_gl_screen_render_target",
+        surface: false,
+        source: r#"#[doc = "flight-ffi contract|Releases a screen render target from flight_create_gl_screen_render_target through its host. NULL and refused handles are ignored. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi nullable|ptr"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gl_screen_render_target(ptr: *mut flight_sdk::GlScreenRenderTarget) {
+    ffi_release_sdl_gl_object(ptr.addr(), FFI_SDL_GL_SCREEN_RENDER_TARGET_TOKEN_TAG);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_create_gl_scene_2d_render_proxies",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Creates the empty scene 2D render proxies a GL render state prepares and renders through, lent through the host as a handle. Returns NULL for a refused host. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_scene_2d_render_proxies|flight_sdk::RenderProxies2D<flight_sdk::GlRenderState>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_gl_scene_2d_render_proxies(host: *mut FfiSdlGlHostHandle) -> *mut std::ffi::c_void {
+    if ffi_with_ready_sdl_gl_host(host, |_| return ()).is_none() {
+        return std::ptr::null_mut();
+    }
+    let proxies = flight_sdk::RenderProxies2D::<flight_sdk::GlRenderState>::default();
+    return std::ptr::without_provenance_mut(ffi_lend_sdl_gl_object(host.addr(), FFI_SDL_GL_SCENE_2D_RENDER_PROXIES_TOKEN_TAG, proxies));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_free_gl_scene_2d_render_proxies",
+        surface: false,
+        source: r#"#[doc = "flight-ffi contract|Releases proxies from flight_create_gl_scene_2d_render_proxies. NULL and refused handles are ignored. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi nullable|proxies"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gl_scene_2d_render_proxies(proxies: *mut flight_sdk::RenderProxies2D<flight_sdk::GlRenderState>) {
+    ffi_release_sdl_gl_object(proxies.addr(), FFI_SDL_GL_SCENE_2D_RENDER_PROXIES_TOKEN_TAG);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_prepare_gl_scene_2d_render",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Propagates transforms, alpha, visibility and blend modes from source into the proxies a GL render state renders, and creates renderer data for newly seen nodes. Returns false for a refused state or proxies, or a NULL source. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_prepare_gl_scene_2d_render(state: *mut flight_sdk::GlRenderState, proxies: *mut std::ffi::c_void, source: *const FlightNode) -> bool {
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return false;
+    };
+    let Some(proxies) = ffi_resolve_sdl_gl_scene_2d_render_proxies(proxies) else {
+        return false;
+    };
+    let Some(ffi_node_source) = (unsafe { ffi_node_handle(source) }) else {
+        return false;
+    };
+    let node_source = ffi_node_source.node.clone();
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_sdk::prepare_scene_2d_render::<flight_sdk::GlRenderState>(unsafe { &mut *state }, unsafe { &mut *proxies }, &node_source))).unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_begin_gl_render_pass",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Begins a render pass of state into target, a screen or texture render target handle, clearing it with clear when clear is not NULL. Returns the open pass as a handle, or NULL for a refused state or target, when the state already has a pass open, or when GL refuses the target. End it with flight_end_gl_render_pass before beginning another on the same state; freeing an open pass ends it. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_render_pass|flight_sdk::GlRenderPass"]
+#[doc = "flight-ffi nullable|clear"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_begin_gl_render_pass(state: *mut flight_sdk::GlRenderState, target: *mut std::ffi::c_void, clear: *const flight_sdk::RenderTargetClear) -> *mut flight_sdk::GlRenderPass {
+    let state_token = state.addr();
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return std::ptr::null_mut();
+    };
+    let Some(target) = ffi_resolve_sdl_gl_any_render_target(target) else {
+        return std::ptr::null_mut();
+    };
+    if ffi_has_sdl_gl_open_pass(state_token) {
+        return std::ptr::null_mut();
+    }
+    let Some(host) = ffi_get_sdl_gl_object_host(state_token) else {
+        return std::ptr::null_mut();
+    };
+    let clear = unsafe { clear.as_ref() };
+    let Ok(Ok(pass)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_sdk::begin_gl_render_pass(unsafe { &*state }, unsafe { &*target }, clear, None))) else {
+        return std::ptr::null_mut();
+    };
+    let pass_token = ffi_lend_sdl_gl_object(host, FFI_SDL_GL_RENDER_PASS_TOKEN_TAG, pass);
+    if pass_token == 0 {
+        return std::ptr::null_mut();
+    }
+    let _ = ffi_with_sdl_gl_registry(|registry| {
+        if let Some(entry) = registry.objects.get_mut(&pass_token) {
+            entry.pass_state = state_token;
+        }
+        if let Some(entry) = registry.objects.get_mut(&state_token) {
+            entry.open_pass = pass_token;
+        }
+    });
+    return std::ptr::without_provenance_mut(pass_token);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_get_gl_current_render_pass",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Returns the open pass of state, borrowed: the same handle flight_begin_gl_render_pass returned for it, never a second one. NULL when the state has no pass open or is refused. Do not free it through this call; it is freed, or ends, as that handle. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|borrowed|the pass is ended and freed"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_gl_current_render_pass(state: *const flight_sdk::GlRenderState) -> *mut flight_sdk::GlRenderPass {
+    let state_token = state.addr();
+    if ffi_resolve_sdl_gl_render_state(state).is_none() {
+        return std::ptr::null_mut();
+    }
+    let pass = ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&state_token).map(|entry| return entry.open_pass)).flatten().unwrap_or(0);
+    if pass == 0 || !ffi_is_sdl_gl_pass_open_on(state_token, pass) {
+        return std::ptr::null_mut();
+    }
+    return std::ptr::without_provenance_mut(pass);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_end_gl_render_pass",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Ends pass, the open pass of state, restoring the GL state it saved; the pass stops being the state's open pass only once the end succeeds. Returns false for a refused state or pass, a pass that is not the state's open pass, an already ended pass, or an end GL refused, which leaves the pass open. The pass handle stays valid until freed. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_end_gl_render_pass(state: *mut flight_sdk::GlRenderState, pass: *mut flight_sdk::GlRenderPass) -> bool {
+    let (state_token, pass_token) = (state.addr(), pass.addr());
+    if ffi_resolve_sdl_gl_render_state(state).is_none() || ffi_resolve_sdl_gl_render_pass(pass).is_none() {
+        return false;
+    }
+    if !ffi_is_sdl_gl_pass_open_on(state_token, pass_token) {
+        return false;
+    }
+    return ffi_end_sdl_gl_open_pass(state_token);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_clear_gl_render_target",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Clears target, a screen or texture render target handle, to clear. Returns false for a refused target or a NULL clear. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clear_gl_render_target(target: *mut std::ffi::c_void, clear: *const flight_sdk::RenderTargetClear) -> bool {
+    let Some(target) = ffi_resolve_sdl_gl_any_render_target(target) else {
+        return false;
+    };
+    let Some(clear) = (unsafe { clear.as_ref() }) else {
+        return false;
+    };
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::clear_gl_render_target(unsafe { &*target }, clear))).is_ok();
+}"#,
+    },
+    HostWrapper {
+        name: "flight_clear_gl_render_target_attachments",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Clears target's attachments, including depth and stencil, to clear. Returns false for a refused target or a NULL clear. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clear_gl_render_target_attachments(target: *mut std::ffi::c_void, clear: *const flight_sdk::RenderTargetClear) -> bool {
+    let Some(target) = ffi_resolve_sdl_gl_any_render_target(target) else {
+        return false;
+    };
+    let Some(clear) = (unsafe { clear.as_ref() }) else {
+        return false;
+    };
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::clear_gl_render_target_attachments(unsafe { &*target }, clear))).is_ok();
+}"#,
+    },
+    HostWrapper {
+        name: "flight_present_gl_render_target",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Draws the texture render target target into destination, a screen or texture render target handle, or into the bound framebuffer when destination is NULL, converting linear color to sRGB. Returns false for a refused state, target or destination, or when GL fails. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi nullable|destination"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_present_gl_render_target(state: *mut flight_sdk::GlRenderState, target: *mut flight_sdk::GlTextureRenderTarget, destination: *mut std::ffi::c_void) -> bool {
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return false;
+    };
+    let Some(target) = ffi_resolve_sdl_gl_texture_render_target(target) else {
+        return false;
+    };
+    let destination = if destination.is_null() {
+        None
+    } else {
+        let Some(destination) = ffi_resolve_sdl_gl_any_render_target(destination) else {
+            return false;
+        };
+        Some(destination)
+    };
+    return matches!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_sdk::present_gl_render_target(unsafe { &mut *state }, unsafe { &*target }, destination.map(|destination| return unsafe { &*destination })))), Ok(Ok(())));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_read_gl_render_target_pixels",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Reads the width by height rectangle at x, y of the texture render target target into out as tightly packed RGBA8 rows, out_len bytes long. Returns false for a refused state or target, a NULL out, an out_len short of width * height * 4, or when GL fails. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_read_gl_render_target_pixels(state: *mut flight_sdk::GlRenderState, target: *mut flight_sdk::GlTextureRenderTarget, x: i32, y: i32, width: i32, height: i32, out: *mut u8, out_len: usize) -> bool {
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return false;
+    };
+    let Some(target) = ffi_resolve_sdl_gl_texture_render_target(target) else {
+        return false;
+    };
+    let (Ok(rows), Ok(columns)) = (usize::try_from(height), usize::try_from(width)) else {
+        return false;
+    };
+    let Some(needed) = rows.checked_mul(columns).and_then(|pixels| return pixels.checked_mul(4)) else {
+        return false;
+    };
+    if out.is_null() || out_len < needed {
+        return false;
+    }
+    let output = unsafe { std::slice::from_raw_parts_mut(out, needed) };
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_sdk::read_gl_render_target_pixels(unsafe { &*state }, unsafe { &*target }, x, y, width, height, flight_sdk::GlReadbackBuffer::U8(output)))).unwrap_or(false);
 }"#,
     },
 ];

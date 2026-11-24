@@ -200,7 +200,11 @@ mod guard_lent_carrier_consumers {
     }
 }
 
-#[cfg(not(any(feature = "host-headless", feature = "host-winit")))]
+#[cfg(not(any(
+    feature = "host-headless",
+    feature = "host-sdl",
+    feature = "host-winit"
+)))]
 mod default_build_isolation {
     use super::*;
 

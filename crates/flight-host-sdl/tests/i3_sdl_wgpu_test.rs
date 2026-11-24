@@ -27,6 +27,10 @@ fn main() {
         SdlHostRenderBackend::Wgpu,
     ))
     .unwrap_or_else(|failure| panic!("{failure}"));
+    assert!(
+        !is_sdl_host_gl_context_current(&host),
+        "a wgpu host never reports a current GL context"
+    );
     let host_wgpu = get_sdl_host_wgpu_capability(&host)
         .expect("selected wgpu capability")
         .clone();

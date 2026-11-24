@@ -9,7 +9,8 @@ mod acquire_gl_render_texture {
     };
     use flight_texture::{TextureUvTransform, TextureVariant};
 
-    fn source_id(texture: &flight_render::RenderTexture) -> u64 {
+    fn source_id(texture: &flight_entity::Ref<flight_render::RenderTexture>) -> u64 {
+        let texture = texture.read().unwrap();
         let source = texture
             .source_2d()
             .unwrap()
@@ -37,48 +38,54 @@ mod acquire_gl_render_texture {
     fn resets_a_released_slab_view_before_the_next_logical_target() {
         let state = make_state();
         let mut pool = create_gl_render_texture_pool();
-        let mut slab =
+        let slab =
             acquire_gl_render_texture(&state, &mut pool, &make_target_descriptor(720.0, 480.0))
                 .unwrap();
-        slab.texture_fields_mut().flip_x = true;
-        slab.texture_fields_mut().flip_y = true;
-        slab.texture_fields_mut().uv_offset.x = 140.0 / 720.0;
-        slab.texture_fields_mut().uv_offset.y = 160.0 / 480.0;
-        slab.texture_fields_mut().uv_rotation = std::f64::consts::FRAC_PI_2;
-        slab.texture_fields_mut().uv_scale.x = 100.0 / 720.0;
-        slab.texture_fields_mut().uv_scale.y = 80.0 / 480.0;
+        slab.write().unwrap().texture_fields_mut().flip_x = true;
+        slab.write().unwrap().texture_fields_mut().flip_y = true;
+        slab.write().unwrap().texture_fields_mut().uv_offset.x = 140.0 / 720.0;
+        slab.write().unwrap().texture_fields_mut().uv_offset.y = 160.0 / 480.0;
+        slab.write().unwrap().texture_fields_mut().uv_rotation = std::f64::consts::FRAC_PI_2;
+        slab.write().unwrap().texture_fields_mut().uv_scale.x = 100.0 / 720.0;
+        slab.write().unwrap().texture_fields_mut().uv_scale.y = 80.0 / 480.0;
         let source_id = source_id(&slab);
-        release_gl_render_texture(&state, &mut pool, slab).unwrap();
+        release_gl_render_texture(&state, &mut pool, &slab).unwrap();
         let logical =
             acquire_gl_render_texture(&state, &mut pool, &make_target_descriptor(100.0, 80.0))
                 .unwrap();
         assert_eq!(self::source_id(&logical), source_id);
-        assert!(!logical.texture_fields().flip_x);
-        assert!(!logical.texture_fields().flip_y);
-        assert_eq!(logical.texture_fields().uv_offset.x, 0.0);
-        assert_eq!(logical.texture_fields().uv_offset.y, 0.0);
-        assert_eq!(logical.texture_fields().uv_rotation, 0.0);
-        assert_eq!(logical.texture_fields().uv_scale.x, 1.0);
-        assert_eq!(logical.texture_fields().uv_scale.y, 1.0);
+        assert!(!logical.read().unwrap().texture_fields().flip_x);
+        assert!(!logical.read().unwrap().texture_fields().flip_y);
+        assert_eq!(logical.read().unwrap().texture_fields().uv_offset.x, 0.0);
+        assert_eq!(logical.read().unwrap().texture_fields().uv_offset.y, 0.0);
+        assert_eq!(logical.read().unwrap().texture_fields().uv_rotation, 0.0);
+        assert_eq!(logical.read().unwrap().texture_fields().uv_scale.x, 1.0);
+        assert_eq!(logical.read().unwrap().texture_fields().uv_scale.y, 1.0);
     }
 
     #[test]
     fn reuses_a_released_handle_and_applies_current_dimensions() {
         let mut state = make_state();
         let mut pool = create_gl_render_texture_pool();
-        let mut first =
+        let first =
             acquire_gl_render_texture(&state, &mut pool, &make_target_descriptor(32.0, 16.0))
                 .unwrap();
-        write_gl_render_texture_target(&mut state, &mut first, |_state, _target| Ok(())).unwrap();
+        write_gl_render_texture_target(
+            &mut state,
+            &mut *first.write().unwrap(),
+            |_state, _target| Ok(()),
+        )
+        .unwrap();
         let source_id = source_id(&first);
-        release_gl_render_texture(&state, &mut pool, first).unwrap();
+        release_gl_render_texture(&state, &mut pool, &first).unwrap();
         assert_eq!(pool.free.len(), 1);
 
-        let mut second =
+        let second =
             acquire_gl_render_texture(&state, &mut pool, &make_target_descriptor(80.0, 48.0))
                 .unwrap();
         assert_eq!(self::source_id(&second), source_id);
-        let source = second
+        let second_texture = second.read().unwrap();
+        let source = second_texture
             .source_2d()
             .unwrap()
             .as_ref()
@@ -88,14 +95,20 @@ mod acquire_gl_render_texture {
         let fields = source.texture_source_fields();
         assert_eq!((fields.width, fields.height), (80, 48));
         drop(source);
+        drop(second_texture);
         assert_eq!(
-            explain_gl_render_texture(&state, &second).status,
+            explain_gl_render_texture(&state, &*second.read().unwrap()).status,
             GlRenderTextureStatus::Unrendered
         );
         assert_eq!(pool.leased.len(), 1);
-        write_gl_render_texture_target(&mut state, &mut second, |_state, _target| Ok(())).unwrap();
+        write_gl_render_texture_target(
+            &mut state,
+            &mut *second.write().unwrap(),
+            |_state, _target| Ok(()),
+        )
+        .unwrap();
         assert_eq!(
-            explain_gl_render_texture(&state, &second),
+            explain_gl_render_texture(&state, &*second.read().unwrap()),
             flight_render_gl::GlRenderTextureExplanation {
                 width: 80,
                 height: 48,
@@ -125,15 +138,24 @@ mod destroy_gl_render_texture_pool {
     fn destroys_hidden_targets_for_free_and_outstanding_leases() {
         let mut state = make_state();
         let mut pool = create_gl_render_texture_pool();
-        let mut free =
-            acquire_gl_render_texture(&state, &mut pool, &make_target_descriptor(8.0, 8.0))
-                .unwrap();
-        let mut leased =
+        let free = acquire_gl_render_texture(&state, &mut pool, &make_target_descriptor(8.0, 8.0))
+            .unwrap();
+        let leased =
             acquire_gl_render_texture(&state, &mut pool, &make_target_descriptor(16.0, 16.0))
                 .unwrap();
-        write_gl_render_texture_target(&mut state, &mut free, |_state, _target| Ok(())).unwrap();
-        write_gl_render_texture_target(&mut state, &mut leased, |_state, _target| Ok(())).unwrap();
-        release_gl_render_texture(&state, &mut pool, free).unwrap();
+        write_gl_render_texture_target(
+            &mut state,
+            &mut *free.write().unwrap(),
+            |_state, _target| Ok(()),
+        )
+        .unwrap();
+        write_gl_render_texture_target(
+            &mut state,
+            &mut *leased.write().unwrap(),
+            |_state, _target| Ok(()),
+        )
+        .unwrap();
+        release_gl_render_texture(&state, &mut pool, &free).unwrap();
         let deletes = calls_named("delete_textures");
         destroy_gl_render_texture_pool(&state, &mut pool).unwrap();
         assert_eq!(calls_named("delete_textures"), deletes + 2);
@@ -179,12 +201,12 @@ mod release_gl_render_texture {
         let texture =
             acquire_gl_render_texture(&state, &mut pool, &make_target_descriptor(2.0, 2.0))
                 .unwrap();
-        release_gl_render_texture(&state, &mut pool, texture).unwrap();
+        release_gl_render_texture(&state, &mut pool, &texture).unwrap();
         assert!(pool.leased.is_empty());
         assert_eq!(pool.free.len(), 1);
         let texture = pool.free.pop().unwrap();
         assert_eq!(
-            release_gl_render_texture(&state, &mut pool, texture).unwrap_err(),
+            release_gl_render_texture(&state, &mut pool, &texture).unwrap_err(),
             "releaseGlRenderTexture: texture is not leased from this pool"
         );
     }

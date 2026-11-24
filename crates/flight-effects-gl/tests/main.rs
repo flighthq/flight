@@ -68,12 +68,19 @@ pub(crate) fn lease_render_texture(
     width: f32,
     height: f32,
 ) -> flight_render::RenderTexture {
-    return flight_render_gl::acquire_gl_render_texture(
+    let leased = flight_render_gl::acquire_gl_render_texture(
         state,
         pool,
         &gl_test_helper::make_target_descriptor(f64::from(width), f64::from(height)),
     )
     .unwrap();
+    // The pool tracks a lease by its target id and holds no reference to it, so the lease is the
+    // only owner and these tests can take the texture by value.
+    return std::sync::Arc::try_unwrap(leased)
+        .ok()
+        .expect("a leased render texture has one owner")
+        .into_inner()
+        .unwrap();
 }
 
 /// Realizes and publishes a render texture (TS `writeGlRenderTextureTarget(state, rt, () => {})`).

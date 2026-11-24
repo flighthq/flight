@@ -56,6 +56,61 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag: 13,
     },
     TokenFamily {
+        name: "SDL GL host handle",
+        tag_const: "FFI_SDL_GL_HOST_TOKEN_TAG",
+        tag: 15,
+    },
+    TokenFamily {
+        name: "SDL GL host GL render state",
+        tag_const: "FFI_SDL_GL_RENDER_STATE_TOKEN_TAG",
+        tag: 17,
+    },
+    TokenFamily {
+        name: "SDL GL host GL texture render target",
+        tag_const: "FFI_SDL_GL_TEXTURE_RENDER_TARGET_TOKEN_TAG",
+        tag: 19,
+    },
+    TokenFamily {
+        name: "SDL GL host GL screen render target",
+        tag_const: "FFI_SDL_GL_SCREEN_RENDER_TARGET_TOKEN_TAG",
+        tag: 21,
+    },
+    TokenFamily {
+        name: "SDL GL host GL cube render target",
+        tag_const: "FFI_SDL_GL_CUBE_RENDER_TARGET_TOKEN_TAG",
+        tag: 23,
+    },
+    TokenFamily {
+        name: "SDL GL host GL render pass",
+        tag_const: "FFI_SDL_GL_RENDER_PASS_TOKEN_TAG",
+        tag: 25,
+    },
+    TokenFamily {
+        name: "SDL GL host GL scene 2D render proxies",
+        tag_const: "FFI_SDL_GL_SCENE_2D_RENDER_PROXIES_TOKEN_TAG",
+        tag: 27,
+    },
+    TokenFamily {
+        name: "SDL GL host GL render view resources",
+        tag_const: "FFI_SDL_GL_RENDER_VIEW_RESOURCES_TOKEN_TAG",
+        tag: 29,
+    },
+    TokenFamily {
+        name: "SDL GL host GL effect state",
+        tag_const: "FFI_SDL_GL_EFFECT_STATE_TOKEN_TAG",
+        tag: 31,
+    },
+    TokenFamily {
+        name: "SDL GL host GL render texture pool",
+        tag_const: "FFI_SDL_GL_RENDER_TEXTURE_POOL_TOKEN_TAG",
+        tag: 33,
+    },
+    TokenFamily {
+        name: "SDL GL host GL shape renderer data",
+        tag_const: "FFI_SDL_GL_SHAPE_RENDERER_DATA_TOKEN_TAG",
+        tag: 35,
+    },
+    TokenFamily {
         name: "winit host handle",
         tag_const: "FFI_WINIT_HOST_TOKEN_TAG",
         tag: 37,

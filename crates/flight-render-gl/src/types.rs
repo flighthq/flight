@@ -854,7 +854,7 @@ pub struct GlRenderTexturePool {
     pub context_id: Option<usize>,
     pub destroyed: bool,
     pub effect_targets: GlTextureRenderTargetPool,
-    pub free: Vec<flight_render::RenderTexture>,
+    pub free: Vec<Ref<flight_render::RenderTexture>>,
     pub leased: HashSet<u64>,
 }
 

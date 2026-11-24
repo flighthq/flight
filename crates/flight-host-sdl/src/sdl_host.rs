@@ -1361,6 +1361,20 @@ fn live_presentation_surface(state: Arc<ProviderState>) -> WgpuPresentationSurfa
     };
 }
 
+/// Whether this host's SDL OpenGL context is current on the calling thread. False on any thread
+/// but the creator, for a wgpu host, and once the context is gone; it never changes which context
+/// is current.
+pub fn is_sdl_host_gl_context_current(host: &SdlHost) -> bool {
+    if require_creator_thread(host).is_err() || host.state.backend != SdlHostRenderBackend::Gl {
+        return false;
+    }
+    return host
+        .native
+        .gl_context
+        .as_ref()
+        .is_some_and(|context| return context.is_current());
+}
+
 /// Makes the selected SDL OpenGL context current on the creator thread.
 pub fn make_sdl_host_gl_context_current(host: &SdlHost) -> Result<(), SdlHostFailure> {
     require_creator_thread(host)?;

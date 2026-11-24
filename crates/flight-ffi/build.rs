@@ -332,6 +332,16 @@ enum OwnedParam {
 
 const QUALIFIER: &str = "flight_sdk";
 
+// The GL backend crates, scanned only with the `host-sdl` feature: a C caller reaches a GL render
+// state only through a host that owns a current GL context, so the default library, header and
+// HashLink shim carry none of them.
+const GL_SCAN_CRATES: &[&str] = &[
+    "flight-effects-gl",
+    "flight-render-gl",
+    "flight-scene2d-gl",
+    "flight-scene3d-gl",
+];
+
 const SCAN_CRATES: &[&str] = &[
     "flight-abc",
     "flight-accessibility",
@@ -621,11 +631,409 @@ const CALLER_RETAINED_CLONE_TYPES: &[&str] = &["ParticleFormatCodec"];
 const SAFETY_POLICY_SKIP_FNS: &[&str] = &[
     // The three RenderTexture borrows must be proven pairwise distinct or grouped under one lock;
     // the current ABI only arbitrates two same-allocation borrows.
+    "apply_blur_effect_to_gl_render_textures",
+    "apply_gaussian_blur_to_gl_render_textures",
+    "apply_gl_effects_to_render_texture",
     "apply_wgpu_effects_to_render_texture",
     "enable_clip_guards",
     "enable_statechart_guards",
     // The capability contains a host-supplied Arc<dyn Fn>; C cannot construct it soundly.
     "get_connectivity_online",
+];
+// GL backend sources outside the generated surface, scanned only with the `host-sdl` feature.
+// Each decision is literal, like the WGPU list below: a GL function the host section lowers over
+// its tokens is named here as such, so it cannot also be emitted as an ordinary scanned wrapper.
+const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
+    (
+        "begin_gl_render_pass",
+        "bracket_policy_skip",
+        "emitted by the SDL GL host section's pass bracket",
+    ),
+    (
+        "begin_gl_cube_render_face",
+        "nested_bracket_policy_skip",
+        "cube face pass nests inside a caller-owned cube target outside the host bracket",
+    ),
+    (
+        "begin_gl_effect_pass",
+        "nested_bracket_policy_skip",
+        "nested effect pass borrows a caller-owned render pass",
+    ),
+    (
+        "clear_gl_render_target",
+        "host_seam_policy_skip",
+        "the SDL GL host section lowers it over host-issued tokens",
+    ),
+    (
+        "clear_gl_render_target_attachments",
+        "host_seam_policy_skip",
+        "the SDL GL host section lowers it over host-issued tokens",
+    ),
+    (
+        "create_external_gl_texture",
+        "native_layout_policy_skip",
+        "consumes native GL texture ownership",
+    ),
+    (
+        "create_gl_render_state",
+        "host_seam_policy_skip",
+        "the SDL GL host section lowers it over host-issued tokens",
+    ),
+    (
+        "create_gl_render_view_resources",
+        "host_seam_policy_skip",
+        "the SDL GL host section lowers it over host-issued tokens",
+    ),
+    (
+        "create_gl_render_texture_pool",
+        "host_seam_policy_skip",
+        "the SDL GL host section lowers it over host-issued tokens",
+    ),
+    (
+        "create_gl_screen_render_target",
+        "host_seam_policy_skip",
+        "the SDL GL host section lowers it over host-issued tokens",
+    ),
+    (
+        "end_gl_cube_render_face",
+        "nested_bracket_policy_skip",
+        "cube face pass nests inside a caller-owned cube target outside the host bracket",
+    ),
+    (
+        "end_gl_effect_pass",
+        "nested_bracket_policy_skip",
+        "nested effect pass borrows a caller-owned render pass",
+    ),
+    (
+        "end_gl_render_pass",
+        "bracket_policy_skip",
+        "emitted by the SDL GL host section's pass bracket",
+    ),
+    (
+        "get_gl_environment_capture_texture",
+        "native_layout_policy_skip",
+        "returns a native GL texture name",
+    ),
+    (
+        "get_gl_current_render_pass",
+        "host_seam_policy_skip",
+        "the SDL GL host section borrows the state's registered open-pass token instead of lending a copy",
+    ),
+    (
+        "get_gl_quad_material_renderer",
+        "host_seam_policy_skip",
+        "the SDL GL host section lowers it over host-issued tokens",
+    ),
+    (
+        "get_gl_shape_rasterizer",
+        "backend_behavior_policy_skip",
+        "optional SDK callback has no declared C ownership contract",
+    ),
+    (
+        "gl_bevel_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_bitmap_displacement_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_blend_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_bloom_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_blur_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_bokeh_depth_of_field_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_camera_motion_blur_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_chromatic_aberration_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_composite_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_contact_shadows_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_convolution_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_crt_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_custom_shader_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_directional_blur_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_displacement_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_dither_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_drop_shadow_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_film_grain_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_fxaa_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_glitch_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_god_rays_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_gradient_bevel_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_gradient_glow_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_halftone_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_inner_glow_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_inner_shadow_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_kuwahara_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_lens_dirt_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_lens_distortion_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_lens_flare_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_median_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_motion_blur_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_node2d_velocity_writer",
+        "backend_behavior_policy_skip",
+        "SDK-owned velocity hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_outer_glow_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_outline_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_particle_emitter2d_velocity_writer",
+        "backend_behavior_policy_skip",
+        "SDK-owned velocity hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_pixelate_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_posterize_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_radial_blur_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_scanlines_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_screen_space_fog_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_sharpen_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_sketch_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_smaa_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_ssao_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_tilt_shift_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_tone_map_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_vignette_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "gl_white_balance_effect_runner",
+        "backend_behavior_policy_skip",
+        "SDK-owned effect hook receives a private borrow-scoped context",
+    ),
+    (
+        "is_gl_bitmap_displacement_effect_resolvable",
+        "trait_carrier_policy_skip",
+        "borrowed dyn Effect has no declared FFI trait carrier",
+    ),
+    (
+        "is_gl_custom_shader_effect_resolvable",
+        "trait_carrier_policy_skip",
+        "borrowed dyn Effect has no declared FFI trait carrier",
+    ),
+    (
+        "is_gl_effect_resolvable",
+        "trait_carrier_policy_skip",
+        "borrowed dyn Effect has no declared FFI trait carrier",
+    ),
+    (
+        "present_gl_render_target",
+        "host_seam_policy_skip",
+        "the SDL GL host section lowers it over host-issued tokens",
+    ),
+    (
+        "register_gl_blend_effect_backdrop",
+        "native_layout_policy_skip",
+        "consumes a native GL texture name",
+    ),
+    (
+        "register_gl_compressed_texture_upload",
+        "backend_behavior_policy_skip",
+        "toggles an SDK-internal upload hook through a unit placeholder with no C meaning",
+    ),
+    (
+        "register_gl_shape_rasterizer",
+        "backend_behavior_policy_skip",
+        "optional rasterizer callback has no declared C teardown contract",
+    ),
+    (
+        "register_gl_quad_material_renderer",
+        "host_seam_policy_skip",
+        "the SDL GL host section lowers it over host-issued tokens",
+    ),
+    (
+        "render_gl_scene3d",
+        "host_seam_policy_skip",
+        "the SDL GL host section lowers it over host-issued tokens",
+    ),
+    (
+        "resolve_gl_quad_material_renderer",
+        "host_seam_policy_skip",
+        "the SDL GL host section lowers it over host-issued tokens",
+    ),
+    (
+        "resolve_gl_texture",
+        "native_layout_policy_skip",
+        "returns a native GL texture name",
+    ),
+    (
+        "set_gl_effect_velocity_texture",
+        "native_layout_policy_skip",
+        "consumes an optional native GL texture name",
+    ),
 ];
 // WGPU backend sources outside the declared render sequence. Each decision is literal so a new
 // backend export fails the public-skip census instead of inheriting a pattern-based exemption.
@@ -1232,11 +1640,26 @@ const SDK_INTERNAL_CONTRACT_EXPORT_FNS: &[&str] = &[
     "_load_font_faces_from_name",
 ];
 
+// The literal backend policy decision for `name`: WGPU always, GL when the `host-sdl` feature
+// scans the GL crates.
+fn get_backend_policy_skip(
+    name: &str,
+) -> Option<&'static (&'static str, &'static str, &'static str)> {
+    return get_backend_policy_skip_fns()
+        .into_iter()
+        .find(|(function, _, _)| *function == name);
+}
+
+fn get_backend_policy_skip_fns() -> Vec<&'static (&'static str, &'static str, &'static str)> {
+    let mut decisions: Vec<_> = WGPU_BACKEND_POLICY_SKIP_FNS.iter().collect();
+    if std::env::var_os("CARGO_FEATURE_HOST_SDL").is_some() {
+        decisions.extend(GL_BACKEND_POLICY_SKIP_FNS.iter());
+    }
+    return decisions;
+}
+
 fn explicit_skip_category(name: &str) -> Option<&'static str> {
-    if let Some((_, category, _)) = WGPU_BACKEND_POLICY_SKIP_FNS
-        .iter()
-        .find(|(function, _, _)| *function == name)
-    {
+    if let Some((_, category, _)) = get_backend_policy_skip(name) {
         return Some(category);
     }
     if SAFETY_POLICY_SKIP_FNS.contains(&name) || GUARD_POLICY_SKIP_FNS.contains(&name) {
@@ -1438,7 +1861,7 @@ fn collect_node_types(crates_dir: &Path) -> BTreeMap<String, NodeKind> {
     }
 
     let mut out = BTreeMap::new();
-    for dir_name in SCAN_CRATES {
+    for dir_name in get_scan_crates() {
         let src_dir = crates_dir.join(dir_name).join("src");
         let Ok(entries) = fs::read_dir(src_dir) else {
             continue;
@@ -1522,7 +1945,7 @@ fn simple_borrowed_type(ty: &str) -> Option<String> {
 
 fn collect_borrow_production(crates_dir: &Path) -> BorrowProduction {
     let mut out = BorrowProduction::default();
-    for dir_name in SCAN_CRATES {
+    for dir_name in get_scan_crates() {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
             continue;
@@ -1693,6 +2116,17 @@ fn generate_dual_produced_report(inventory: &BorrowProduction) -> String {
     return out;
 }
 
+// The crates whose public functions are scanned, in name order: the standard list, plus the GL
+// backend crates when the `host-sdl` feature links a host that can make a GL context current.
+fn get_scan_crates() -> Vec<&'static str> {
+    let mut crates = SCAN_CRATES.to_vec();
+    if std::env::var_os("CARGO_FEATURE_HOST_SDL").is_some() {
+        crates.extend_from_slice(GL_SCAN_CRATES);
+        crates.sort_unstable();
+    }
+    return crates;
+}
+
 fn main() {
     // The C consumer test builds and links its executable with the same target and rustc Cargo
     // builds this crate with.
@@ -1742,7 +2176,7 @@ fn main() {
     let mut enum_definitions: BTreeMap<String, Vec<KnownEnum>> = BTreeMap::new();
     let mut type_definitions = BTreeMap::new();
     let mut callback_definitions = BTreeMap::new();
-    for dir_name in SCAN_CRATES {
+    for dir_name in get_scan_crates() {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
             continue;
@@ -1821,7 +2255,7 @@ fn main() {
     let _ = BORROW_PRODUCTION.set(borrow_production);
 
     let mut host_capability_inventory = Vec::new();
-    for dir_name in SCAN_CRATES {
+    for dir_name in get_scan_crates() {
         let src_dir = crates_dir.join(dir_name).join("src");
         if src_dir.exists() {
             host_capability_inventory.extend(collect_host_capability_inventory(
@@ -1839,7 +2273,7 @@ fn main() {
 
     let defined_type_names = collect_crate_defined_type_names(crates_dir);
     let mut signal_inventory = Vec::new();
-    for dir_name in SCAN_CRATES {
+    for dir_name in get_scan_crates() {
         let src_dir = crates_dir.join(dir_name).join("src");
         if src_dir.exists() {
             signal_inventory.extend(collect_signal_inventory(
@@ -1869,7 +2303,7 @@ fn main() {
     let _ = PRODUCIBLE_TYPES.set(Mutex::new(BTreeSet::new()));
     loop {
         let mut discovered = BTreeSet::new();
-        for dir_name in SCAN_CRATES {
+        for dir_name in get_scan_crates() {
             let src_dir = crates_dir.join(dir_name).join("src");
             if !src_dir.exists() {
                 continue;
@@ -1896,7 +2330,7 @@ fn main() {
     let mut shape_bounds_handlers_seen = BTreeSet::new();
     let mut actual_produced_types = BTreeSet::new();
     let mut actual_consumed_types = BTreeSet::new();
-    for dir_name in SCAN_CRATES {
+    for dir_name in get_scan_crates() {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
             continue;
@@ -2136,7 +2570,16 @@ fn main() {
         let features: Vec<_> = host_sections.iter().map(|(feature, _)| *feature).collect();
         let (guarded, names) = host_seam::guard_lent_carrier_consumers(&all_output, &features);
         all_output = guarded;
-        lent_carrier_consumers = names;
+        lent_carrier_consumers.extend(names);
+    }
+    // A host whose objects cross as its own tokens rewrites their consumers itself.
+    for guard in host_sections
+        .iter()
+        .filter_map(|(feature, _)| feature.guard_consumers)
+    {
+        let (guarded, names) = guard(&all_output);
+        all_output = guarded;
+        lent_carrier_consumers.extend(names);
     }
 
     assert_eq!(
@@ -2170,10 +2613,10 @@ fn main() {
         }
     }
     let mut wgpu_policy_names = BTreeSet::new();
-    for (name, category, reason) in WGPU_BACKEND_POLICY_SKIP_FNS {
+    for (name, category, reason) in get_backend_policy_skip_fns() {
         assert!(
             wgpu_policy_names.insert(*name),
-            "duplicate WGPU policy entry"
+            "duplicate backend policy entry"
         );
         assert!(
             !reason.trim().is_empty(),
@@ -2395,6 +2838,25 @@ fn main() {
         } else {
             ""
         };
+        // A GL carrier the SDL GL host section lends is a token, never a box: its free releases
+        // the registry entry on the host's thread.
+        if let Some((_, _, tag, _)) = host_sections
+            .iter()
+            .any(|(feature, _)| return feature.feature == "host-sdl")
+            .then(|| {
+                return host_seam::SDL_GL_TOKEN_CARRIERS
+                    .iter()
+                    .find(|(carrier, _, _, _)| return *carrier == boxed_ty);
+            })
+            .flatten()
+        {
+            writeln!(
+                all_output,
+                "#[doc = \"flight-ffi contract|Releases this GL object through the SDL GL host that lent it, on that host's thread with its GL context current. NULL, forged, stale, other-family and other-thread handles are ignored.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_free_{snake}(ptr: *mut {boxed_ty}) {{\n    ffi_release_sdl_gl_object(ptr.addr(), {tag});\n}}"
+            )
+            .unwrap();
+            continue;
+        }
         writeln!(
             all_output,
             "{contract}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_free_{snake}(ptr: *mut {boxed_ty}) {{\n    if !ptr.is_null() {{\n        unsafe {{ drop(Box::from_raw(ptr)); }}\n    }}\n}}"
@@ -2512,7 +2974,7 @@ fn main() {
     writeln!(offsets_src, "    out.push('{{');").unwrap();
     writeln!(offsets_src, "    out.push('\\n');").unwrap();
     let mut first_struct = true;
-    for dir_name in SCAN_CRATES {
+    for dir_name in get_scan_crates() {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
             continue;
@@ -2563,6 +3025,9 @@ struct ParsedFn {
     name: String,
     params: Vec<Param>,
     ret: Option<String>,
+    // A `Result<T, String>` return is lowered to the sentinel this suffix produces from the call:
+    // `Option<T>` (NULL on `Err`), or `bool` for `Result<(), String>`. Empty for every other return.
+    ret_sentinel: &'static str,
     // Async functions are normally outside this synchronous generator. The SDK's four explicitly
     // internal font promotions are still parsed so they receive durable skip decisions.
     is_async: bool,
@@ -3473,16 +3938,17 @@ fn parse_fn_signature(sig: &str) -> Option<ParsedFn> {
     } else {
         None
     };
-    let ret = if is_async {
-        ret.map(|output| format!("{ASYNC_FN_OUTPUT}<{output}>"))
+    let (ret, ret_sentinel) = if is_async {
+        (ret.map(|output| format!("{ASYNC_FN_OUTPUT}<{output}>")), "")
     } else {
-        ret
+        lower_result_return(ret)
     };
 
     Some(ParsedFn {
         name,
         params,
         ret,
+        ret_sentinel,
         is_async,
         sdk_contract_export: false,
         sdk_contract_module: None,
@@ -3493,6 +3959,29 @@ fn parse_fn_signature(sig: &str) -> Option<ParsedFn> {
         value_seam: None,
     })
     .map(normalize_canonical_return)
+}
+
+// Lowers a `Result<T, String>` return to the sentinel C reads: `T` as `Option<T>` (an `Option`
+// payload is flattened), `()` as `bool`. The error text has no C carrier; the sentinel is the
+// whole answer. Any other return passes through with an empty call suffix.
+fn lower_result_return(ret: Option<String>) -> (Option<String>, &'static str) {
+    let Some(ty) = ret.as_deref() else {
+        return (ret, "");
+    };
+    let Some(ok) = ty
+        .strip_prefix("Result<")
+        .and_then(|rest| return rest.strip_suffix(", String>"))
+    else {
+        return (ret, "");
+    };
+    let ok = ok.trim();
+    if ok == "()" {
+        return (Some("bool".to_string()), ".is_ok()");
+    }
+    if ok.starts_with("Option<") {
+        return (Some(ok.to_string()), ".ok().flatten()");
+    }
+    return (Some(format!("Option<{ok}>")), ".ok()");
 }
 
 fn find_matching_paren(s: &str, open: usize) -> Option<usize> {
@@ -3841,7 +4330,7 @@ fn collect_rust_source_files(dir: &Path) -> Vec<PathBuf> {
 // through lock-scoped connects, never through a raw pointer into the unlocked value.
 fn collect_ref_owned_signal_owners(crates_dir: &Path) -> BTreeSet<String> {
     let mut owners = BTreeSet::new();
-    for dir_name in SCAN_CRATES {
+    for dir_name in get_scan_crates() {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
             continue;
@@ -4072,7 +4561,14 @@ fn check_signal_inventory(inventory: &[SignalInventoryEntry], report: &str) {
         }
     }
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let committed_path = manifest_dir.join("signal_inventory.txt");
+    // The GL scan of the `host-sdl` feature widens the perimeter, so that build keeps its own
+    // committed inventory; the default build's file never changes with the feature.
+    let committed_name = if env::var_os("CARGO_FEATURE_HOST_SDL").is_some() {
+        "signal_inventory_host_sdl.txt"
+    } else {
+        "signal_inventory.txt"
+    };
+    let committed_path = manifest_dir.join(committed_name);
     println!("cargo::rerun-if-changed={}", committed_path.display());
     println!("cargo::rerun-if-env-changed=FLIGHT_FFI_UPDATE_SIGNAL_INVENTORY");
     if env::var("FLIGHT_FFI_UPDATE_SIGNAL_INVENTORY").is_ok_and(|value| value == "1") {
@@ -4571,7 +5067,7 @@ fn rust_type_text(ty: &syn::Type) -> String {
 // duplicate SDK name, or non-C representation keeps the type opaque and in need of a producer.
 fn collect_caller_producible_value_types(crates_dir: &Path) -> BTreeSet<String> {
     let mut candidates = BTreeMap::<String, Option<BTreeSet<String>>>::new();
-    for dir_name in SCAN_CRATES {
+    for dir_name in get_scan_crates() {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
             continue;
@@ -5954,9 +6450,10 @@ fn generate_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
         wrap_canonical_call(
             func,
             format!(
-                "{function}({args})",
+                "{function}({args}){sentinel}",
                 function = sdk_function_path(func),
-                args = call_args.join(", ")
+                args = call_args.join(", "),
+                sentinel = func.ret_sentinel
             ),
         )
     };
@@ -6256,9 +6753,10 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
             wrap_canonical_call(
                 func,
                 format!(
-                    "{function}({args})",
+                    "{function}({args}){sentinel}",
                     function = sdk_function_path(func),
-                    args = call_args.join(", ")
+                    args = call_args.join(", "),
+                    sentinel = func.ret_sentinel
                 ),
             )
         };
@@ -8222,10 +8720,7 @@ pub unsafe extern "C" fn flight_vec_ref_{slug}_free(handle: *mut FfiVecRefHandle
 }
 
 fn categorize_skip(func: &ParsedFn) -> String {
-    if let Some((_, category, reason)) = WGPU_BACKEND_POLICY_SKIP_FNS
-        .iter()
-        .find(|(function, _, _)| *function == func.name)
-    {
+    if let Some((_, category, reason)) = get_backend_policy_skip(&func.name) {
         return format!("{category}({}: {reason})", func.name);
     }
     if let Some(category) = explicit_skip_category(&func.name) {
@@ -8298,6 +8793,7 @@ fn is_by_design_public_skip(reason: &str) -> bool {
         "bracket_policy_skip(",
         "extension_policy_skip(",
         "guard_policy_skip(",
+        "host_seam_policy_skip(",
         "import_handler_policy_skip(",
         "native_layout_policy_skip(",
         "nested_bracket_policy_skip(",

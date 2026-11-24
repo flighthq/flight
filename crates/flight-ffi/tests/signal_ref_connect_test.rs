@@ -7,7 +7,10 @@ mod signal_ref_connect;
 use signal_ref_connect::{RefConnectReach, get_ref_connect_reach};
 
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
+#[cfg(not(feature = "host-sdl"))]
 const INVENTORY: &str = include_str!("../signal_inventory.txt");
+#[cfg(feature = "host-sdl")]
+const INVENTORY: &str = include_str!("../signal_inventory_host_sdl.txt");
 
 mod generated_ref_connect_wrappers {
     use super::*;

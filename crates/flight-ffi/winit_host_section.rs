@@ -43,7 +43,13 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
         ("pump_winit_host", "flight_pump_winit_host"),
     ],
     lent_carriers: LENT_CARRIERS,
+    // The winit section lowers and checks its exports through its own `generate` and
+    // `check_exports`, so the generic exclusions, support and wrappers stay empty.
+    excluded: &[],
     token_names: TOKEN_NAMES,
+    support: "",
+    wrappers: &[],
+    guard_consumers: None,
 };
 
 const LENT_CARRIERS: &[(&str, &str)] = &[

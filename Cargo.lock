@@ -872,8 +872,10 @@ version = "0.6.0"
 dependencies = [
  "cc",
  "flight-host-headless",
+ "flight-host-sdl",
  "flight-host-winit",
  "flight-sdk",
+ "glow 0.18.0",
  "quote",
  "serde_json",
  "syn 2.0.119",

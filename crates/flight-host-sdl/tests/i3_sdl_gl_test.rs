@@ -26,6 +26,10 @@ fn main() {
     ))
     .unwrap_or_else(|failure| panic!("{failure}"));
     make_sdl_host_gl_context_current(&host).expect("make GL context current");
+    assert!(
+        is_sdl_host_gl_context_current(&host),
+        "the GL context is current on the creator thread after make-current"
+    );
     let surface = create_sdl_host_surface(&host);
     let host_context = (get_sdl_host_gl_capability(&host)
         .expect("selected GL capability")

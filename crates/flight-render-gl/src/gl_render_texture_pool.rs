@@ -6,8 +6,9 @@ use std::any::Any;
 use std::collections::HashSet;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::rc::Rc;
+use std::sync::{Arc, RwLock};
 
-use flight_entity::EntityRuntimeSlot;
+use flight_entity::{EntityRuntimeSlot, Ref};
 use flight_render::{
     CreateRenderTextureOptions, RenderTarget, RenderTargetDescriptor, RenderTexture,
     create_render_texture,
@@ -41,7 +42,7 @@ pub fn initialize_gl_render_texture_pool(out: &mut GlRenderTexturePool) {
     out.context_id = None;
     out.destroyed = false;
     out.effect_targets = create_gl_texture_render_target_pool();
-    let out_free: &mut Vec<flight_render::RenderTexture> = &mut out.free;
+    let out_free: &mut Vec<Ref<RenderTexture>> = &mut out.free;
     out_free.clear();
     let out_leased: &mut HashSet<u64> = &mut out.leased;
     out_leased.clear();
@@ -51,29 +52,33 @@ pub fn acquire_gl_render_texture(
     state: &GlRenderState,
     pool: &mut GlRenderTexturePool,
     descriptor: &RenderTargetDescriptor,
-) -> Result<RenderTexture, String> {
+) -> Result<Ref<RenderTexture>, String> {
     assert_usable_pool(state, pool)?;
-    let mut render_texture = pool.free.pop().unwrap_or_else(|| {
-        create_render_texture(&CreateRenderTextureOptions {
-            color_space: Some(texture_color_space(descriptor.color_space)),
-            color_attachments: descriptor.color_attachments,
-            color_formats: descriptor.color_formats.clone(),
-            depth: descriptor.depth,
-            format: descriptor.format,
-            height: descriptor.height.max(0.0) as u32,
-            sample_count: descriptor.sample_count,
-            width: descriptor.width.max(0.0) as u32,
-            ..CreateRenderTextureOptions::default()
-        })
+    let leased = pool.free.pop().unwrap_or_else(|| {
+        Arc::new(RwLock::new(create_render_texture(
+            &CreateRenderTextureOptions {
+                color_space: Some(texture_color_space(descriptor.color_space)),
+                color_attachments: descriptor.color_attachments,
+                color_formats: descriptor.color_formats.clone(),
+                depth: descriptor.depth,
+                format: descriptor.format,
+                height: descriptor.height.max(0.0) as u32,
+                sample_count: descriptor.sample_count,
+                width: descriptor.width.max(0.0) as u32,
+                ..CreateRenderTextureOptions::default()
+            },
+        )))
     });
+    let mut render_texture = leased.write().unwrap();
     apply_render_target_descriptor(&mut render_texture, descriptor)?;
-    reset_texture_uv_transform(&mut render_texture);
+    reset_texture_uv_transform(&mut *render_texture);
     render_texture.texture_fields_mut().color_space = texture_color_space(descriptor.color_space);
-    invalidate_gl_render_texture(state, &render_texture, None);
-    let id = get_gl_render_texture_source_id(&render_texture)
+    invalidate_gl_render_texture(state, &*render_texture, None);
+    let id = get_gl_render_texture_source_id(&*render_texture)
         .ok_or_else(|| "acquireGlRenderTexture: texture has no RenderTarget source".to_string())?;
+    drop(render_texture);
     pool.leased.insert(id);
-    return Ok(render_texture);
+    return Ok(leased);
 }
 
 fn apply_render_target_descriptor(
@@ -135,7 +140,7 @@ pub fn destroy_gl_render_texture_pool(
     }
     assert_pool_context(state, pool)?;
     for texture in pool.free.drain(..) {
-        destroy_gl_render_texture(state, &texture);
+        destroy_gl_render_texture(state, &*texture.read().unwrap());
     }
     for source_id in pool.leased.drain() {
         destroy_gl_render_texture_by_source_id(state, source_id);
@@ -148,20 +153,20 @@ pub fn destroy_gl_render_texture_pool(
 pub fn release_gl_render_texture(
     state: &GlRenderState,
     pool: &mut GlRenderTexturePool,
-    render_texture: RenderTexture,
+    render_texture: &Ref<RenderTexture>,
 ) -> Result<(), String> {
     assert_usable_pool(state, pool)?;
-    let id = get_gl_render_texture_source_id(&render_texture)
+    let id = get_gl_render_texture_source_id(&*render_texture.read().unwrap())
         .ok_or_else(|| "releaseGlRenderTexture: texture has no RenderTarget source".to_string())?;
     if !pool.leased.remove(&id) {
         return Err("releaseGlRenderTexture: texture is not leased from this pool".to_string());
     }
     invalidate_gl_render_texture(
         state,
-        &render_texture,
+        &*render_texture.read().unwrap(),
         Some(GlRenderTextureStatus::Released),
     );
-    pool.free.push(render_texture);
+    pool.free.push(Arc::clone(render_texture));
     return Ok(());
 }
 
@@ -179,7 +184,7 @@ pub fn with_gl_render_textures<T, F>(
     callback: F,
 ) -> Result<T, String>
 where
-    F: FnOnce(&[RenderTexture]) -> T,
+    F: FnOnce(&[Ref<RenderTexture>]) -> T,
 {
     let mut textures = Vec::with_capacity(descriptors.len());
     for descriptor in descriptors {
@@ -187,7 +192,7 @@ where
             Ok(texture) => textures.push(texture),
             Err(error) => {
                 while let Some(texture) = textures.pop() {
-                    release_gl_render_texture(state, pool, texture)?;
+                    release_gl_render_texture(state, pool, &texture)?;
                 }
                 return Err(error);
             }
@@ -195,9 +200,9 @@ where
     }
     let result = catch_unwind(AssertUnwindSafe(|| callback(&textures)));
     while let Some(texture) = textures.pop() {
-        let id = get_gl_render_texture_source_id(&texture);
+        let id = get_gl_render_texture_source_id(&*texture.read().unwrap());
         if id.is_some_and(|id| pool.leased.contains(&id)) {
-            release_gl_render_texture(state, pool, texture)?;
+            release_gl_render_texture(state, pool, &texture)?;
         }
     }
     return match result {
