@@ -475,3 +475,20 @@ mod get_tiled_tileset_tile_offset_y {
         assert_eq!(zero_offset, 0);
     }
 }
+
+mod get_tiled_tileset_tile_count {
+    use super::*;
+
+    #[test]
+    fn copies_positive_and_zero_tile_counts_from_parsed_tilesets() {
+        let positive =
+            parse_tiled_tileset_json(r#"{"tilecount":70023,"columns":7}"#, None, None).unwrap();
+        let zero = parse_tiled_tileset_json(r#"{"tilecount":0,"columns":7}"#, None, None).unwrap();
+        let positive_count: i32 = get_tiled_tileset_tile_count(&positive);
+        let zero_count: i32 = get_tiled_tileset_tile_count(&zero);
+        drop(positive);
+        drop(zero);
+        assert_eq!(positive_count, 70_023);
+        assert_eq!(zero_count, 0);
+    }
+}

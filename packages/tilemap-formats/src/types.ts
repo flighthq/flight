@@ -251,6 +251,11 @@ export function getTiledTilesetTileOffsetY(tileset: Readonly<TiledTileset>): num
   return tileset.tileOffsetY;
 }
 
+/** Return the tile count recorded in a parsed Tiled tileset. */
+export function getTiledTilesetTileCount(tileset: Readonly<TiledTileset>): number {
+  return tileset.tileCount;
+}
+
 export type TiledLayerDataFailure = 'compressed-without-inflate' | 'inflate-failed';
 
 export interface TiledLayerDataExplanation {

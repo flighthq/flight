@@ -22,6 +22,7 @@ export {
   getTiledTilesetSpacing,
   getTiledTilesetTileOffsetX,
   getTiledTilesetTileOffsetY,
+  getTiledTilesetTileCount,
 } from './types.ts';
 export { disableTilemapFormatsGuards, enableTilemapFormatsGuards } from './enableTilemapFormatsGuards.ts';
 export { formatTiledColor, parseTiledColor } from './tiledColor.ts';

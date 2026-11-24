@@ -531,6 +531,11 @@ pub fn get_tiled_tileset_tile_offset_y(tileset: &TiledTileset) -> i32 {
     return tileset.tile_offset_y;
 }
 
+/// Returns the tile count recorded in a parsed Tiled tileset.
+pub fn get_tiled_tileset_tile_count(tileset: &TiledTileset) -> i32 {
+    return tileset.tile_count;
+}
+
 // ── Impl sugar (delegates to free functions) ─────────────────────────────
 
 #[cfg(feature = "object-api")]
