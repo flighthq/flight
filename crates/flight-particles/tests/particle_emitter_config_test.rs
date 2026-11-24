@@ -93,3 +93,18 @@ mod create_particle_emitter_config_options {
         assert!(opts.emitter_shape.is_none());
     }
 }
+
+mod get_particle_emitter_config_duration {
+    use super::*;
+
+    #[test]
+    fn copies_fractional_duration_before_releasing_the_config() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            duration: Some(3.625),
+            ..create_particle_emitter_config_options()
+        }));
+        let duration: f32 = get_particle_emitter_config_duration(&config);
+        drop(config);
+        assert_eq!(duration, 3.625);
+    }
+}

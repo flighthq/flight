@@ -60,3 +60,8 @@ export function createParticleEmitterConfig(
     worldSpace: config?.worldSpace ?? false,
   };
 }
+
+/** Return the configured emitter duration. */
+export function getParticleEmitterConfigDuration(config: Readonly<ParticleEmitterConfig>): number {
+  return config.duration;
+}

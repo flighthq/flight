@@ -13,6 +13,7 @@ export {
   createParticleEmitterState,
   createParticleObjectsState,
   enableParticleEmitterSignals,
+  getParticleEmitterConfigDuration,
   getParticleEmitterSignals,
   isParticleObjectsComplete,
   lerpHsvDirect,

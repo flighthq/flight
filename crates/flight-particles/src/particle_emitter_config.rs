@@ -136,3 +136,8 @@ pub fn create_particle_emitter_config_options() -> ParticleEmitterConfigOptions 
         world_space: None,
     };
 }
+
+/// Returns the configured emitter duration.
+pub fn get_particle_emitter_config_duration(config: &ParticleEmitterConfig) -> f32 {
+    return config.duration;
+}
