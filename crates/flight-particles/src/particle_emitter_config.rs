@@ -152,6 +152,11 @@ pub fn get_particle_emitter_config_burst_count(config: &ParticleEmitterConfig) -
     return config.burst_count;
 }
 
+/// Returns the configured interval between particle bursts in seconds.
+pub fn get_particle_emitter_config_burst_interval(config: &ParticleEmitterConfig) -> f32 {
+    return config.burst_interval;
+}
+
 /// Returns the configured emitter duration.
 pub fn get_particle_emitter_config_duration(config: &ParticleEmitterConfig) -> f32 {
     return config.duration;

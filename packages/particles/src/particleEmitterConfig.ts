@@ -76,6 +76,11 @@ export function getParticleEmitterConfigBurstCount(config: Readonly<ParticleEmit
   return config.burstCount;
 }
 
+/** Return the configured interval between particle bursts in seconds. */
+export function getParticleEmitterConfigBurstInterval(config: Readonly<ParticleEmitterConfig>): number {
+  return config.burstInterval;
+}
+
 /** Return the configured emitter duration. */
 export function getParticleEmitterConfigDuration(config: Readonly<ParticleEmitterConfig>): number {
   return config.duration;

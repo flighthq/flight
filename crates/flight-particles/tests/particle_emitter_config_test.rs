@@ -141,6 +141,21 @@ mod get_particle_emitter_config_burst_count {
     }
 }
 
+mod get_particle_emitter_config_burst_interval {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_burst_interval() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            burst_interval: Some(0.625),
+            ..create_particle_emitter_config_options()
+        }));
+        let burst_interval: f32 = get_particle_emitter_config_burst_interval(&config);
+        drop(config);
+        assert_eq!(burst_interval, 0.625);
+    }
+}
+
 mod get_particle_emitter_config_duration {
     use super::*;
 
