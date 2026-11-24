@@ -163,3 +163,51 @@ pub fn initialize_wireframe_material(out: &mut WireframeMaterial) {
     out.color = 0xffffffff;
     out.thickness = 1.0;
 }
+
+/// Returns the `DepthMaterial` kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn depth_material_kind() -> &'static str {
+    return DEPTH_MATERIAL_KIND;
+}
+
+/// Returns the `EmissiveMaterial` kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn emissive_material_kind() -> &'static str {
+    return EMISSIVE_MATERIAL_KIND;
+}
+
+/// Returns the `MatcapMaterial` kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn matcap_material_kind() -> &'static str {
+    return MATCAP_MATERIAL_KIND;
+}
+
+/// Returns the `NormalMaterial` kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn normal_material_kind() -> &'static str {
+    return NORMAL_MATERIAL_KIND;
+}
+
+/// Returns the `ToonMaterial` kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn toon_material_kind() -> &'static str {
+    return TOON_MATERIAL_KIND;
+}
+
+/// Returns the `UnlitMaterial` kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn unlit_material_kind() -> &'static str {
+    return UNLIT_MATERIAL_KIND;
+}
+
+/// Returns the `VertexColorMaterial` kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn vertex_color_material_kind() -> &'static str {
+    return VERTEX_COLOR_MATERIAL_KIND;
+}
+
+/// Returns the `WireframeMaterial` kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn wireframe_material_kind() -> &'static str {
+    return WIREFRAME_MATERIAL_KIND;
+}

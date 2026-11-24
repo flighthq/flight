@@ -76,3 +76,21 @@ pub fn initialize_phong_material(out: &mut PhongMaterial) {
     out.specular = 0xffffffff;
     out.specular_map = None;
 }
+
+/// Returns the `BlinnPhongMaterial` kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn blinn_phong_material_kind() -> &'static str {
+    return BLINN_PHONG_MATERIAL_KIND;
+}
+
+/// Returns the `LambertMaterial` kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn lambert_material_kind() -> &'static str {
+    return LAMBERT_MATERIAL_KIND;
+}
+
+/// Returns the `PhongMaterial` kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn phong_material_kind() -> &'static str {
+    return PHONG_MATERIAL_KIND;
+}

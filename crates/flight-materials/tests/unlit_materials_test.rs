@@ -92,6 +92,28 @@ mod create_wireframe_material {
     }
 }
 
+mod depth_material_kind {
+    use flight_materials::contract::{create_depth_material, depth_material_kind};
+
+    #[test]
+    fn returns_the_canonical_remaining_material_kind() {
+        let kind = depth_material_kind();
+        assert_eq!(kind, "DepthMaterial");
+        assert_eq!(create_depth_material().kind, kind);
+    }
+}
+
+mod emissive_material_kind {
+    use flight_materials::contract::{create_emissive_material, emissive_material_kind};
+
+    #[test]
+    fn returns_the_canonical_remaining_material_kind() {
+        let kind = emissive_material_kind();
+        assert_eq!(kind, "EmissiveMaterial");
+        assert_eq!(create_emissive_material().kind, kind);
+    }
+}
+
 mod initialize_depth_material {
     use super::*;
 
@@ -289,5 +311,71 @@ mod initialize_wireframe_material {
         assert_eq!(out.alpha_cutoff, fresh.alpha_cutoff);
         assert_eq!(out.double_sided, false);
         assert_eq!(flight_entity::get_entity_id(&out), id);
+    }
+}
+
+mod matcap_material_kind {
+    use flight_materials::contract::{create_matcap_material, matcap_material_kind};
+
+    #[test]
+    fn returns_the_canonical_remaining_material_kind() {
+        let kind = matcap_material_kind();
+        assert_eq!(kind, "MatcapMaterial");
+        assert_eq!(create_matcap_material().kind, kind);
+    }
+}
+
+mod normal_material_kind {
+    use flight_materials::contract::{create_normal_material, normal_material_kind};
+
+    #[test]
+    fn returns_the_canonical_remaining_material_kind() {
+        let kind = normal_material_kind();
+        assert_eq!(kind, "NormalMaterial");
+        assert_eq!(create_normal_material().kind, kind);
+    }
+}
+
+mod toon_material_kind {
+    use flight_materials::contract::{create_toon_material, toon_material_kind};
+
+    #[test]
+    fn returns_the_canonical_remaining_material_kind() {
+        let kind = toon_material_kind();
+        assert_eq!(kind, "ToonMaterial");
+        assert_eq!(create_toon_material().kind, kind);
+    }
+}
+
+mod unlit_material_kind {
+    use flight_materials::contract::{create_unlit_material, unlit_material_kind};
+
+    #[test]
+    fn returns_the_canonical_remaining_material_kind() {
+        let kind = unlit_material_kind();
+        assert_eq!(kind, "UnlitMaterial");
+        assert_eq!(create_unlit_material().kind, kind);
+    }
+}
+
+mod vertex_color_material_kind {
+    use flight_materials::contract::{create_vertex_color_material, vertex_color_material_kind};
+
+    #[test]
+    fn returns_the_canonical_remaining_material_kind() {
+        let kind = vertex_color_material_kind();
+        assert_eq!(kind, "VertexColorMaterial");
+        assert_eq!(create_vertex_color_material().kind, kind);
+    }
+}
+
+mod wireframe_material_kind {
+    use flight_materials::contract::{create_wireframe_material, wireframe_material_kind};
+
+    #[test]
+    fn returns_the_canonical_remaining_material_kind() {
+        let kind = wireframe_material_kind();
+        assert_eq!(kind, "WireframeMaterial");
+        assert_eq!(create_wireframe_material().kind, kind);
     }
 }

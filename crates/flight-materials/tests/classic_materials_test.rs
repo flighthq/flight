@@ -3,6 +3,17 @@
 use flight_materials::classic_materials::*;
 use flight_materials::*;
 
+mod blinn_phong_material_kind {
+    use flight_materials::contract::{blinn_phong_material_kind, create_blinn_phong_material};
+
+    #[test]
+    fn returns_the_canonical_remaining_material_kind() {
+        let kind = blinn_phong_material_kind();
+        assert_eq!(kind, "BlinnPhongMaterial");
+        assert_eq!(create_blinn_phong_material().kind, kind);
+    }
+}
+
 mod create_blinn_phong_material {
     use super::*;
 
@@ -118,5 +129,27 @@ mod initialize_phong_material {
         assert_eq!(out.alpha_cutoff, fresh.alpha_cutoff);
         assert_eq!(out.double_sided, false);
         assert_eq!(flight_entity::get_entity_id(&out), id);
+    }
+}
+
+mod lambert_material_kind {
+    use flight_materials::contract::{create_lambert_material, lambert_material_kind};
+
+    #[test]
+    fn returns_the_canonical_remaining_material_kind() {
+        let kind = lambert_material_kind();
+        assert_eq!(kind, "LambertMaterial");
+        assert_eq!(create_lambert_material().kind, kind);
+    }
+}
+
+mod phong_material_kind {
+    use flight_materials::contract::{create_phong_material, phong_material_kind};
+
+    #[test]
+    fn returns_the_canonical_remaining_material_kind() {
+        let kind = phong_material_kind();
+        assert_eq!(kind, "PhongMaterial");
+        assert_eq!(create_phong_material().kind, kind);
     }
 }
