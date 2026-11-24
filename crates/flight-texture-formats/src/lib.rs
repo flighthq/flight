@@ -27,6 +27,7 @@ pub use contract::get_texture_container_kind_from_parse_explanation;
 pub use contract::get_texture_container_level_byte_length;
 pub use contract::get_texture_container_parse_explanation_reason;
 pub use contract::get_texture_container_supercompression;
+pub use contract::get_texture_container_width;
 pub use contract::has_byte_reader_bytes;
 pub use contract::parse_atf;
 pub use contract::parse_basis;

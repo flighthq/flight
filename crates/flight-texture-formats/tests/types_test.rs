@@ -168,6 +168,26 @@ mod get_texture_container_supercompression_string {
     }
 }
 
+mod get_texture_container_width {
+    use super::*;
+
+    #[test]
+    fn preserves_the_full_native_width() {
+        let container = TextureContainer {
+            depth: 1,
+            faces: 1,
+            format: TextureContainerFormat::Rgba8Unorm,
+            height: 4,
+            layers: 1,
+            levels: Vec::new(),
+            mip_levels: 1,
+            supercompression: TextureContainerSupercompression::None,
+            width: usize::MAX,
+        };
+        assert_eq!(get_texture_container_width(&container), usize::MAX);
+    }
+}
+
 mod parse_texture_container_format {
     use super::*;
 

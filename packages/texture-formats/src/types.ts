@@ -141,6 +141,11 @@ export function getTextureContainerSupercompression(
   return container.supercompression;
 }
 
+/** Return the width of the texture container's base level in pixels. */
+export function getTextureContainerWidth(container: Readonly<TextureContainer>): number {
+  return container.width;
+}
+
 export interface TextureContainerParseExplanation {
   readonly container: TextureContainerKind | null;
   readonly reason: TextureContainerParseFailureReason;

@@ -237,6 +237,11 @@ pub fn get_texture_container_supercompression_string(
     };
 }
 
+/// Returns the width of the texture container's base level in pixels.
+pub fn get_texture_container_width(container: &TextureContainer) -> usize {
+    return container.width;
+}
+
 // flight-lint: allow(conform-extra) D9 enum-string conversion for the TS TextureContainerFormat string union; @flighthq/types exports the union only
 pub fn parse_texture_container_format(value: &str) -> Option<TextureContainerFormat> {
     return match value {
