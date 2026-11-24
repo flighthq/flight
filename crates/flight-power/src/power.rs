@@ -14,6 +14,7 @@ pub fn create_power() -> Power {
 }
 
 // flight-lint: allow(conform-extra) D5 approved caller-owned context constructor replacing source ambient power state
+// flight-ffi: root-state-seam
 pub fn create_power_context() -> PowerContext {
     return PowerContext {
         destroyed: Vec::new(),
