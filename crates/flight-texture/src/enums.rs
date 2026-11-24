@@ -4,6 +4,12 @@ use crate::types::*;
 
 // flight-lint: allow-file(conform-extra) D9 enum-string conversions for reviewed texture-owned TS string unions
 
+/// Returns the negative Y cube face index, `CubeFaceNegativeY`.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn cube_face_negative_y() -> usize {
+    return CUBE_FACE_NEGATIVE_Y;
+}
+
 pub fn get_alpha_type_string(value: AlphaType) -> &'static str {
     return match value {
         AlphaType::Opaque => "opaque",

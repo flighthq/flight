@@ -2,6 +2,16 @@
 
 use flight_texture::contract::*;
 
+mod cube_face_negative_y {
+    use super::*;
+
+    #[test]
+    fn returns_the_exact_ts_face_index() {
+        assert_eq!(cube_face_negative_y(), 3);
+        assert_eq!(cube_face_negative_y(), CUBE_FACE_NEGATIVE_Y);
+    }
+}
+
 mod get_alpha_type_string {
     use super::*;
     #[test]
