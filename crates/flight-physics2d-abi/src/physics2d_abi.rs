@@ -233,6 +233,21 @@ pub fn physics2d_abi_contact_id_stride() -> usize {
     return PHYSICS2D_ABI_CONTACT_ID_STRIDE;
 }
 
+/// Returns the contact point readback value indexes: x, y, depth, relative a x and y, and relative
+/// b x and y.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
+pub fn physics2d_abi_contact_point_value() -> (usize, usize, usize, usize, usize, usize, usize) {
+    return (
+        PHYSICS2D_ABI_CONTACT_POINT_VALUE_X,
+        PHYSICS2D_ABI_CONTACT_POINT_VALUE_Y,
+        PHYSICS2D_ABI_CONTACT_POINT_VALUE_DEPTH,
+        PHYSICS2D_ABI_CONTACT_POINT_VALUE_RELATIVE_AX,
+        PHYSICS2D_ABI_CONTACT_POINT_VALUE_RELATIVE_AY,
+        PHYSICS2D_ABI_CONTACT_POINT_VALUE_RELATIVE_BX,
+        PHYSICS2D_ABI_CONTACT_POINT_VALUE_RELATIVE_BY,
+    );
+}
+
 /// Returns the number of scalar values per contact point readback record.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_abi_contact_point_value_stride() -> usize {
