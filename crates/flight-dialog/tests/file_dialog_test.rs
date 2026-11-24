@@ -45,11 +45,6 @@ fn empty_file_dialog_handle_operations() -> FileDialogHandleOperations {
     return make();
 }
 
-fn empty_open_file_dialog_options() -> OpenFileDialogOptions {
-    let make: fn() -> OpenFileDialogOptions = OpenFileDialogOptions::default;
-    return make();
-}
-
 fn empty_save_file_dialog_options() -> SaveFileDialogOptions {
     let make: fn() -> SaveFileDialogOptions = SaveFileDialogOptions::default;
     return make();
@@ -136,6 +131,18 @@ mod create_file_dialog_handle {
             .unwrap()
         );
         assert_eq!(*written.lock().unwrap(), vec![(vec![9, 8], true)]);
+    }
+}
+
+mod create_open_file_dialog_options {
+    use super::*;
+
+    #[test]
+    fn leaves_filters_multiple_and_signal_unset() {
+        let options = create_open_file_dialog_options();
+        assert!(options.filters.is_none());
+        assert!(options.multiple.is_none());
+        assert!(options.signal.is_none());
     }
 }
 
@@ -313,7 +320,7 @@ mod show_open_file_dialog {
         assert!(matches!(
             block_on(show_open_file_dialog(
                 &host,
-                &empty_open_file_dialog_options()
+                &create_open_file_dialog_options()
             ))
             .unwrap(),
             FileOpenDialogResult::SecurityDenied
