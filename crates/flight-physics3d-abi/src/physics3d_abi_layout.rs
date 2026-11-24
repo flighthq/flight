@@ -435,6 +435,49 @@ pub fn physics3d_abi_body_type(label: &str) -> Option<u32> {
     };
 }
 
+/// Returns the slot index of an exact `Physics3DAbiBodyValue` key (`X` through `SleepTimer`) within a
+/// body's value record, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiBodyValue value namespace to native callers
+pub fn physics3d_abi_body_value(label: &str) -> Option<u32> {
+    let index = match label {
+        "X" => PHYSICS3D_ABI_BODY_VALUE_X,
+        "Y" => PHYSICS3D_ABI_BODY_VALUE_Y,
+        "Z" => PHYSICS3D_ABI_BODY_VALUE_Z,
+        "OrientationX" => PHYSICS3D_ABI_BODY_VALUE_ORIENTATION_X,
+        "OrientationY" => PHYSICS3D_ABI_BODY_VALUE_ORIENTATION_Y,
+        "OrientationZ" => PHYSICS3D_ABI_BODY_VALUE_ORIENTATION_Z,
+        "OrientationW" => PHYSICS3D_ABI_BODY_VALUE_ORIENTATION_W,
+        "VelocityX" => PHYSICS3D_ABI_BODY_VALUE_VELOCITY_X,
+        "VelocityY" => PHYSICS3D_ABI_BODY_VALUE_VELOCITY_Y,
+        "VelocityZ" => PHYSICS3D_ABI_BODY_VALUE_VELOCITY_Z,
+        "AngularVelocityX" => PHYSICS3D_ABI_BODY_VALUE_ANGULAR_VELOCITY_X,
+        "AngularVelocityY" => PHYSICS3D_ABI_BODY_VALUE_ANGULAR_VELOCITY_Y,
+        "AngularVelocityZ" => PHYSICS3D_ABI_BODY_VALUE_ANGULAR_VELOCITY_Z,
+        "ForceX" => PHYSICS3D_ABI_BODY_VALUE_FORCE_X,
+        "ForceY" => PHYSICS3D_ABI_BODY_VALUE_FORCE_Y,
+        "ForceZ" => PHYSICS3D_ABI_BODY_VALUE_FORCE_Z,
+        "TorqueX" => PHYSICS3D_ABI_BODY_VALUE_TORQUE_X,
+        "TorqueY" => PHYSICS3D_ABI_BODY_VALUE_TORQUE_Y,
+        "TorqueZ" => PHYSICS3D_ABI_BODY_VALUE_TORQUE_Z,
+        "Mass" => PHYSICS3D_ABI_BODY_VALUE_MASS,
+        "InertiaXX" => PHYSICS3D_ABI_BODY_VALUE_INERTIA_XX,
+        "InertiaYY" => PHYSICS3D_ABI_BODY_VALUE_INERTIA_YY,
+        "InertiaZZ" => PHYSICS3D_ABI_BODY_VALUE_INERTIA_ZZ,
+        "InertiaXY" => PHYSICS3D_ABI_BODY_VALUE_INERTIA_XY,
+        "InertiaXZ" => PHYSICS3D_ABI_BODY_VALUE_INERTIA_XZ,
+        "InertiaYZ" => PHYSICS3D_ABI_BODY_VALUE_INERTIA_YZ,
+        "CenterX" => PHYSICS3D_ABI_BODY_VALUE_CENTER_X,
+        "CenterY" => PHYSICS3D_ABI_BODY_VALUE_CENTER_Y,
+        "CenterZ" => PHYSICS3D_ABI_BODY_VALUE_CENTER_Z,
+        "LinearDamping" => PHYSICS3D_ABI_BODY_VALUE_LINEAR_DAMPING,
+        "AngularDamping" => PHYSICS3D_ABI_BODY_VALUE_ANGULAR_DAMPING,
+        "GravityScale" => PHYSICS3D_ABI_BODY_VALUE_GRAVITY_SCALE,
+        "SleepTimer" => PHYSICS3D_ABI_BODY_VALUE_SLEEP_TIMER,
+        _ => return None,
+    };
+    return u32::try_from(index).ok();
+}
+
 /// Returns `PHYSICS3D_ABI_BODY_VALUE_STRIDE`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_body_value_stride() -> usize {

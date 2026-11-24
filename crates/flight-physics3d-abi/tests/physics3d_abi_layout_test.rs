@@ -55,6 +55,67 @@ mod physics3d_abi_body_type {
     }
 }
 
+mod physics3d_abi_body_value {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_slot_index() {
+        let keys = [
+            ("X", PHYSICS3D_ABI_BODY_VALUE_X),
+            ("Y", PHYSICS3D_ABI_BODY_VALUE_Y),
+            ("Z", PHYSICS3D_ABI_BODY_VALUE_Z),
+            ("OrientationX", PHYSICS3D_ABI_BODY_VALUE_ORIENTATION_X),
+            ("OrientationY", PHYSICS3D_ABI_BODY_VALUE_ORIENTATION_Y),
+            ("OrientationZ", PHYSICS3D_ABI_BODY_VALUE_ORIENTATION_Z),
+            ("OrientationW", PHYSICS3D_ABI_BODY_VALUE_ORIENTATION_W),
+            ("VelocityX", PHYSICS3D_ABI_BODY_VALUE_VELOCITY_X),
+            ("VelocityY", PHYSICS3D_ABI_BODY_VALUE_VELOCITY_Y),
+            ("VelocityZ", PHYSICS3D_ABI_BODY_VALUE_VELOCITY_Z),
+            (
+                "AngularVelocityX",
+                PHYSICS3D_ABI_BODY_VALUE_ANGULAR_VELOCITY_X,
+            ),
+            (
+                "AngularVelocityY",
+                PHYSICS3D_ABI_BODY_VALUE_ANGULAR_VELOCITY_Y,
+            ),
+            (
+                "AngularVelocityZ",
+                PHYSICS3D_ABI_BODY_VALUE_ANGULAR_VELOCITY_Z,
+            ),
+            ("ForceX", PHYSICS3D_ABI_BODY_VALUE_FORCE_X),
+            ("ForceY", PHYSICS3D_ABI_BODY_VALUE_FORCE_Y),
+            ("ForceZ", PHYSICS3D_ABI_BODY_VALUE_FORCE_Z),
+            ("TorqueX", PHYSICS3D_ABI_BODY_VALUE_TORQUE_X),
+            ("TorqueY", PHYSICS3D_ABI_BODY_VALUE_TORQUE_Y),
+            ("TorqueZ", PHYSICS3D_ABI_BODY_VALUE_TORQUE_Z),
+            ("Mass", PHYSICS3D_ABI_BODY_VALUE_MASS),
+            ("InertiaXX", PHYSICS3D_ABI_BODY_VALUE_INERTIA_XX),
+            ("InertiaYY", PHYSICS3D_ABI_BODY_VALUE_INERTIA_YY),
+            ("InertiaZZ", PHYSICS3D_ABI_BODY_VALUE_INERTIA_ZZ),
+            ("InertiaXY", PHYSICS3D_ABI_BODY_VALUE_INERTIA_XY),
+            ("InertiaXZ", PHYSICS3D_ABI_BODY_VALUE_INERTIA_XZ),
+            ("InertiaYZ", PHYSICS3D_ABI_BODY_VALUE_INERTIA_YZ),
+            ("CenterX", PHYSICS3D_ABI_BODY_VALUE_CENTER_X),
+            ("CenterY", PHYSICS3D_ABI_BODY_VALUE_CENTER_Y),
+            ("CenterZ", PHYSICS3D_ABI_BODY_VALUE_CENTER_Z),
+            ("LinearDamping", PHYSICS3D_ABI_BODY_VALUE_LINEAR_DAMPING),
+            ("AngularDamping", PHYSICS3D_ABI_BODY_VALUE_ANGULAR_DAMPING),
+            ("GravityScale", PHYSICS3D_ABI_BODY_VALUE_GRAVITY_SCALE),
+            ("SleepTimer", PHYSICS3D_ABI_BODY_VALUE_SLEEP_TIMER),
+        ];
+        assert_eq!(keys.len(), PHYSICS3D_ABI_BODY_VALUE_STRIDE);
+        for (label, index) in keys {
+            assert_eq!(
+                physics3d_abi_body_value(label).map(|value| value as usize),
+                Some(index)
+            );
+        }
+        assert_eq!(physics3d_abi_body_value("mass"), None);
+        assert_eq!(physics3d_abi_body_value(""), None);
+    }
+}
+
 mod physics3d_abi_body_value_stride {
     use super::*;
 
