@@ -162,6 +162,13 @@ pub fn explain_tiled_layer_data(
     };
 }
 
+/// Returns whether the layer data was preserved as a zero grid.
+pub fn get_tiled_layer_data_explanation_preserved_as_zero_grid(
+    explanation: &TiledLayerDataExplanation,
+) -> bool {
+    return explanation.preserved_as_zero_grid;
+}
+
 /// Returns the reason recorded in the layer data explanation.
 pub fn get_tiled_layer_data_explanation_reason(explanation: &TiledLayerDataExplanation) -> &str {
     return explanation.reason.as_str();

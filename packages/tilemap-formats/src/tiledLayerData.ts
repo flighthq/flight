@@ -64,6 +64,13 @@ export function explainTiledLayerData(
   return { preservedAsZeroGrid: false, reason: 'decoded' };
 }
 
+/** Return whether the layer data was preserved as a zero grid. */
+export function getTiledLayerDataExplanationPreservedAsZeroGrid(
+  explanation: Readonly<TiledLayerDataExplanation>,
+): boolean {
+  return explanation.preservedAsZeroGrid;
+}
+
 /** Return the reason recorded in the layer data explanation. */
 export function getTiledLayerDataExplanationReason(
   explanation: Readonly<TiledLayerDataExplanation>,

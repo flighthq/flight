@@ -25,6 +25,7 @@ pub use tiled_gid::{decode_tiled_gid, get_tiled_tileset_ref_for_gid};
 pub use tiled_json_parse::{parse_tiled_tileset_json, parse_tiled_tmj};
 pub use tiled_layer_data::{
     TiledGuardState, decode_tiled_base64_layer, decode_tiled_csv_layer, explain_tiled_layer_data,
+    get_tiled_layer_data_explanation_preserved_as_zero_grid,
     get_tiled_layer_data_explanation_reason, set_tiled_layer_data_guard,
 };
 pub use tiled_project::build_tilemap_layers_from_tiled;

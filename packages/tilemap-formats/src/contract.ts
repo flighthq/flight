@@ -9,6 +9,7 @@ export {
   decodeTiledBase64Layer,
   decodeTiledCsvLayer,
   explainTiledLayerData,
+  getTiledLayerDataExplanationPreservedAsZeroGrid,
   getTiledLayerDataExplanationReason,
   setTiledLayerDataGuard,
 } from './tiledLayerData.ts';

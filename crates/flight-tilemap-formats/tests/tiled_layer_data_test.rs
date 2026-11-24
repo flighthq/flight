@@ -59,6 +59,19 @@ mod explain_tiled_layer_data {
     }
 }
 
+mod get_tiled_layer_data_explanation_preserved_as_zero_grid {
+    use super::*;
+
+    #[test]
+    fn identifies_the_zero_grid_fallback() {
+        let decoded = explain_tiled_layer_data("AQAAAA==", None, None);
+        assert!(!get_tiled_layer_data_explanation_preserved_as_zero_grid(&decoded));
+
+        let compressed = explain_tiled_layer_data("AQAAAA==", Some(TiledCompression::Zlib), None);
+        assert!(get_tiled_layer_data_explanation_preserved_as_zero_grid(&compressed));
+    }
+}
+
 mod get_tiled_layer_data_explanation_reason {
     use super::*;
 
