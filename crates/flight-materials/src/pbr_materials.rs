@@ -251,3 +251,15 @@ pub fn set_material_conversion_guard(
 ) -> Option<MaterialConversionContext> {
     return guard.map(create_material_conversion_context);
 }
+
+/// Returns the specular-glossiness PBR material kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn specular_glossiness_pbr_material_kind() -> &'static str {
+    return SPECULAR_GLOSSINESS_PBR_MATERIAL_KIND;
+}
+
+/// Returns the standard PBR material kind.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn standard_pbr_material_kind() -> &'static str {
+    return STANDARD_PBR_MATERIAL_KIND;
+}

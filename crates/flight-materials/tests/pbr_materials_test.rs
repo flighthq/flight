@@ -257,3 +257,27 @@ mod set_material_conversion_guard {
         assert!(ctx.is_none());
     }
 }
+
+mod specular_glossiness_pbr_material_kind {
+    use flight_materials::contract::{
+        create_specular_glossiness_pbr_material, specular_glossiness_pbr_material_kind,
+    };
+
+    #[test]
+    fn returns_the_canonical_pbr_material_kind() {
+        let kind = specular_glossiness_pbr_material_kind();
+        assert_eq!(kind, "SpecularGlossinessPbrMaterial");
+        assert_eq!(create_specular_glossiness_pbr_material().kind, kind);
+    }
+}
+
+mod standard_pbr_material_kind {
+    use flight_materials::contract::{create_standard_pbr_material, standard_pbr_material_kind};
+
+    #[test]
+    fn returns_the_canonical_pbr_material_kind() {
+        let kind = standard_pbr_material_kind();
+        assert_eq!(kind, "StandardPbrMaterial");
+        assert_eq!(create_standard_pbr_material().kind, kind);
+    }
+}
