@@ -236,6 +236,11 @@ export function getTiledTilesetMargin(tileset: Readonly<TiledTileset>): number {
   return tileset.margin;
 }
 
+/** Return the spacing in pixels recorded in a parsed Tiled tileset. */
+export function getTiledTilesetSpacing(tileset: Readonly<TiledTileset>): number {
+  return tileset.spacing;
+}
+
 export type TiledLayerDataFailure = 'compressed-without-inflate' | 'inflate-failed';
 
 export interface TiledLayerDataExplanation {

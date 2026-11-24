@@ -516,6 +516,11 @@ pub fn get_tiled_tileset_margin(tileset: &TiledTileset) -> i32 {
     return tileset.margin;
 }
 
+/// Returns the spacing in pixels recorded in a parsed Tiled tileset.
+pub fn get_tiled_tileset_spacing(tileset: &TiledTileset) -> i32 {
+    return tileset.spacing;
+}
+
 // ── Impl sugar (delegates to free functions) ─────────────────────────────
 
 #[cfg(feature = "object-api")]

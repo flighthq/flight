@@ -422,3 +422,20 @@ mod get_tiled_tileset_margin {
         assert_eq!(zero_margin, 0);
     }
 }
+
+mod get_tiled_tileset_spacing {
+    use super::*;
+
+    #[test]
+    fn copies_positive_and_zero_spacing_from_parsed_tilesets() {
+        let positive =
+            parse_tiled_tileset_json(r#"{"spacing":70017,"margin":2}"#, None, None).unwrap();
+        let zero = parse_tiled_tileset_json(r#"{"spacing":0,"margin":2}"#, None, None).unwrap();
+        let positive_spacing: i32 = get_tiled_tileset_spacing(&positive);
+        let zero_spacing: i32 = get_tiled_tileset_spacing(&zero);
+        drop(positive);
+        drop(zero);
+        assert_eq!(positive_spacing, 70_017);
+        assert_eq!(zero_spacing, 0);
+    }
+}
