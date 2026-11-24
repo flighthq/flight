@@ -23,6 +23,7 @@ export {
   getParticleEmitterConfigMaxParticles,
   getParticleEmitterConfigRotationSpeedMax,
   getParticleEmitterConfigRotationSpeedMin,
+  getParticleEmitterConfigScaleMax,
   getParticleEmitterConfigSpawnRate,
   getParticleEmitterConfigSpeedMax,
   getParticleEmitterConfigSpeedMin,

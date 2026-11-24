@@ -252,6 +252,22 @@ mod get_particle_emitter_config_rotation_speed_min {
     }
 }
 
+mod get_particle_emitter_config_scale_max {
+    use super::*;
+
+    #[test]
+    fn copies_the_fractional_maximum_scale() {
+        let config = create_particle_emitter_config(Some(&ParticleEmitterConfigOptions {
+            scale_max: Some(1.625),
+            scale_min: Some(0.375),
+            ..create_particle_emitter_config_options()
+        }));
+        let scale_max: f32 = get_particle_emitter_config_scale_max(&config);
+        drop(config);
+        assert_eq!(scale_max, 1.625);
+    }
+}
+
 mod get_particle_emitter_config_spawn_rate {
     use super::*;
 

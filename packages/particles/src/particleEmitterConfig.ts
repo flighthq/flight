@@ -111,6 +111,11 @@ export function getParticleEmitterConfigRotationSpeedMin(config: Readonly<Partic
   return config.rotationSpeedMin;
 }
 
+/** Return the configured maximum particle scale. */
+export function getParticleEmitterConfigScaleMax(config: Readonly<ParticleEmitterConfig>): number {
+  return config.scaleMax;
+}
+
 /** Return the configured particle spawn rate. */
 export function getParticleEmitterConfigSpawnRate(config: Readonly<ParticleEmitterConfig>): number {
   return config.spawnRate;
