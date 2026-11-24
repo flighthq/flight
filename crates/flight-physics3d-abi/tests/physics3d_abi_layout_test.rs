@@ -145,6 +145,28 @@ mod physics3d_abi_contact_point_value_stride {
     }
 }
 
+mod physics3d_abi_contact_value {
+    use super::*;
+
+    #[test]
+    fn maps_each_exact_key_to_its_slot_index() {
+        for (label, index) in [
+            ("NormalX", PHYSICS3D_ABI_CONTACT_VALUE_NORMAL_X),
+            ("NormalY", PHYSICS3D_ABI_CONTACT_VALUE_NORMAL_Y),
+            ("NormalZ", PHYSICS3D_ABI_CONTACT_VALUE_NORMAL_Z),
+            ("Friction", PHYSICS3D_ABI_CONTACT_VALUE_FRICTION),
+            ("Restitution", PHYSICS3D_ABI_CONTACT_VALUE_RESTITUTION),
+        ] {
+            assert_eq!(
+                physics3d_abi_contact_value(label).map(|value| value as usize),
+                Some(index)
+            );
+        }
+        assert_eq!(physics3d_abi_contact_value("friction"), None);
+        assert_eq!(physics3d_abi_contact_value(""), None);
+    }
+}
+
 mod physics3d_abi_contact_value_stride {
     use super::*;
 

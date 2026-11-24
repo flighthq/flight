@@ -485,6 +485,22 @@ pub fn physics3d_abi_contact_point_value_stride() -> usize {
     return PHYSICS3D_ABI_CONTACT_POINT_VALUE_STRIDE;
 }
 
+/// Returns the slot index of an exact `Physics3DAbiContactValue` key (`NormalX`, `NormalY`,
+/// `NormalZ`, `Friction`, `Restitution`) within a contact's value record, or `None` for an unknown
+/// key.
+// flight-lint: allow(conform-extra) exposes the TypeScript Physics3DAbiContactValue value namespace to native callers
+pub fn physics3d_abi_contact_value(label: &str) -> Option<u32> {
+    let index = match label {
+        "NormalX" => PHYSICS3D_ABI_CONTACT_VALUE_NORMAL_X,
+        "NormalY" => PHYSICS3D_ABI_CONTACT_VALUE_NORMAL_Y,
+        "NormalZ" => PHYSICS3D_ABI_CONTACT_VALUE_NORMAL_Z,
+        "Friction" => PHYSICS3D_ABI_CONTACT_VALUE_FRICTION,
+        "Restitution" => PHYSICS3D_ABI_CONTACT_VALUE_RESTITUTION,
+        _ => return None,
+    };
+    return u32::try_from(index).ok();
+}
+
 /// Returns `PHYSICS3D_ABI_CONTACT_VALUE_STRIDE`.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics3d_abi_contact_value_stride() -> usize {
