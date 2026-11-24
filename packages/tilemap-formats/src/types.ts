@@ -256,6 +256,11 @@ export function getTiledTilesetRefFirstGid(tilesetRef: Readonly<TiledTilesetRef>
   return tilesetRef.firstGid;
 }
 
+/** Return the source path when it is recorded in a parsed Tiled tileset reference. */
+export function getTiledTilesetRefOptionalSource(tilesetRef: Readonly<TiledTilesetRef>): string | null {
+  return tilesetRef.source;
+}
+
 /** Return the spacing in pixels recorded in a parsed Tiled tileset. */
 export function getTiledTilesetSpacing(tileset: Readonly<TiledTileset>): number {
   return tileset.spacing;

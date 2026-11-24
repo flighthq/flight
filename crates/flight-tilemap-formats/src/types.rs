@@ -536,6 +536,11 @@ pub fn get_tiled_tileset_ref_first_gid(tileset_ref: &TiledTilesetRef) -> i32 {
     return tileset_ref.first_gid;
 }
 
+/// Returns the source path when it is recorded in a parsed Tiled tileset reference.
+pub fn get_tiled_tileset_ref_optional_source(tileset_ref: &TiledTilesetRef) -> Option<&str> {
+    return tileset_ref.source.as_deref();
+}
+
 /// Returns the spacing in pixels recorded in a parsed Tiled tileset.
 pub fn get_tiled_tileset_spacing(tileset: &TiledTileset) -> i32 {
     return tileset.spacing;

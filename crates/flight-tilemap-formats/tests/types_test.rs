@@ -485,6 +485,30 @@ mod get_tiled_tileset_ref_first_gid {
     }
 }
 
+mod get_tiled_tileset_ref_optional_source {
+    use super::*;
+
+    #[test]
+    fn preserves_present_and_absent_sources_from_parsed_map_tileset_references() {
+        let map = parse_tiled_tmj(
+            concat!(
+                r#"{"tilesets":[{"firstgid":1,"source":"tiles/\u5c71-\u03b2.tsj"},"#,
+                r#"{"firstgid":8,"name":"embedded","tilewidth":32,"tileheight":32}]}"#,
+            ),
+            None,
+            None,
+        )
+        .unwrap();
+        let external = get_tiled_tileset_ref_for_gid(&map, 1).unwrap();
+        let embedded = get_tiled_tileset_ref_for_gid(&map, 8).unwrap();
+        assert_eq!(
+            get_tiled_tileset_ref_optional_source(external),
+            Some("tiles/山-β.tsj")
+        );
+        assert_eq!(get_tiled_tileset_ref_optional_source(embedded), None);
+    }
+}
+
 mod get_tiled_tileset_spacing {
     use super::*;
 
