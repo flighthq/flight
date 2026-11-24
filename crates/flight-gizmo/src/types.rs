@@ -73,6 +73,25 @@ pub enum GizmoPivot {
     Origin,
 }
 
+// flight-lint: allow(conform-extra) D9e: exact Rust string table for the TS GizmoPivot union
+pub fn get_gizmo_pivot_string(value: GizmoPivot) -> &'static str {
+    return match value {
+        GizmoPivot::Center => "center",
+        GizmoPivot::Custom => "custom",
+        GizmoPivot::Origin => "origin",
+    };
+}
+
+// flight-lint: allow(conform-extra) D9e: exact Rust parser for the TS GizmoPivot union
+pub fn parse_gizmo_pivot(value: &str) -> Option<GizmoPivot> {
+    return match value {
+        "center" => Some(GizmoPivot::Center),
+        "custom" => Some(GizmoPivot::Custom),
+        "origin" => Some(GizmoPivot::Origin),
+        _ => None,
+    };
+}
+
 /// Coordinate system used for axis-constrained handles (TS `GizmoSpace`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]

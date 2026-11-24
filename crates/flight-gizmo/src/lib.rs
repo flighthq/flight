@@ -43,3 +43,6 @@ pub use contract::GizmoSmartGuideResult;
 pub use contract::GizmoSpace;
 pub use contract::GizmoState;
 pub use contract::GizmoTransformMode;
+
+pub use contract::get_gizmo_pivot_string;
+pub use contract::parse_gizmo_pivot;
