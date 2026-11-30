@@ -1059,6 +1059,7 @@ name = "flight-host-sdl"
 version = "0.6.0"
 dependencies = [
  "flight-app",
+ "flight-audio",
  "flight-bitmap",
  "flight-bitmaptext",
  "flight-buffer",

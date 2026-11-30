@@ -171,8 +171,41 @@ fn test_audio(host: &mut flight_host_sdl::SdlServiceHost) {
             .zip(expected)
             .all(|(actual, expected)| (actual - expected).abs() < 0.000_001)
     );
+    let public_mix = flight_media::create_audio_mixer(&mixer, device_handle, None);
+    let public_bus = flight_media::create_audio_bus();
+    public_bus.write().unwrap().gain = 0.5;
+    let resource = flight_audio::create_audio_resource_from_samples(&channels, 48_000.0);
+    let channel = flight_media::play_audio_resource(&device, device_handle, &resource, None)
+        .expect("public audio channel");
+    flight_media::route_audio_channel_to_mixer_bus(&mixer, &public_mix, &channel, &public_bus);
+    assert_eq!(
+        capture_sdl_service_audio(host, device_handle, 4).unwrap(),
+        vec![0.05, 0.25, 0.1, 0.3, 0.15, 0.35, 0.2, 0.4]
+    );
+    flight_media::destroy_audio_channel(&channel);
+    flight_media::destroy_audio_mixer(&mixer, &public_mix);
+
+    let removed = (device.create_source)(device_handle, buffer);
+    (device.on_source_ended)(
+        removed,
+        Some(Arc::new(|| panic!("a destroyed source must not dispatch its pending callback"))),
+    );
+    (device.start_source)(removed, 0.0, 0.0);
+    capture_sdl_service_audio(host, device_handle, 4).unwrap();
+    (device.destroy_source)(removed);
+    pump_sdl_service_host(host).unwrap();
+
+    let before_resume = (device.get_device_time)(device_handle);
     (device.resume_device)(device_handle);
     pump_sdl_service_host(host).unwrap();
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    while (device.get_device_time)(device_handle) == before_resume
+        && std::time::Instant::now() < deadline
+    {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!((device.get_device_time)(device_handle) > before_resume);
 
     (device.destroy_source)(source);
     (device.destroy_source)(source);
