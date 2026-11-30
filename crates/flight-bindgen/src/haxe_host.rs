@@ -328,6 +328,17 @@ fn return_host_type(
     if ownership_type.contains("Bitmap") {
         return HostType::Existing("Bitmap".to_string());
     }
+    let feature = pascal_case(&guard_feature(guard).to_ascii_lowercase());
+    if let Some(name) = last_type_name(ownership_type)
+        && name.contains(&feature)
+    {
+        let name = name
+            .strip_prefix("Ffi")
+            .and_then(|name| name.strip_suffix("Handle"))
+            .unwrap_or(&name)
+            .to_string();
+        return HostType::Opaque(name);
+    }
     if metadata.ownership.as_deref() == Some("borrowed") || c_type == "void *" {
         return HostType::Opaque(returned_opaque_name(guard, symbol));
     }
@@ -981,5 +992,30 @@ mod tests {
         );
         let ty = emit_backend_opaque_type(Backend::Hl, &profile, "HeadlessHostWgpuDevice", true);
         assert!(ty.contains("Borrowed from a live HeadlessHost"), "{ty}");
+    }
+
+    #[test]
+    fn keeps_headless_owned_explanation_names_from_metadata() {
+        let metadata = function(
+            &[],
+            (
+                "* mut flight_host_headless :: HeadlessReadBackExplanation",
+                true,
+                None,
+            ),
+            Some((
+                "owned-return",
+                "flight_host_headless::HeadlessReadBackExplanation",
+            )),
+        );
+        assert_eq!(
+            return_host_type(
+                HEADLESS_GUARD,
+                "flight_explain_headless_screen_render_target_read_back",
+                "void *",
+                &metadata,
+            ),
+            HostType::Opaque("HeadlessReadBackExplanation".to_string())
+        );
     }
 }
