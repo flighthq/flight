@@ -2,6 +2,18 @@
 
 use crate::key_code::*;
 
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn has_one_lookup_entry_per_declared_key_code() {
+        let count = include_str!("key_code.rs")
+            .lines()
+            .filter(|line| line.starts_with("pub const KEY_CODE_"))
+            .count();
+        assert_eq!(super::KEY_CODES.len(), count);
+    }
+}
+
 // Sorted by exact TypeScript key for binary search.
 const KEY_CODES: &[(&str, KeyCode)] = &[
     ("A", KEY_CODE_A),
@@ -254,16 +266,4 @@ pub fn key_code(label: &str) -> Option<i32> {
         .binary_search_by_key(&label, |&(key, _)| key)
         .ok()?;
     return Some(KEY_CODES[index].1);
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn has_one_lookup_entry_per_declared_key_code() {
-        let count = include_str!("key_code.rs")
-            .lines()
-            .filter(|line| line.starts_with("pub const KEY_CODE_"))
-            .count();
-        assert_eq!(super::KEY_CODES.len(), count);
-    }
 }
