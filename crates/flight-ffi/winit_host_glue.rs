@@ -440,7 +440,7 @@ pub unsafe extern "C" fn flight_pump_winit_host(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
-#[doc = "flight-ffi contract|Runs the blocking OS event loop on the host's creator thread. Calls frame_fn with the borrowed frame_ctx and a monotonic millisecond timestamp only during this call. Return false from frame_fn to exit. Returns false for a missing callback, invalid host, unavailable loop, reentry or native failure. The caller still owns the host and releases it after the run returns."]
+#[doc = "flight-ffi contract|Runs the blocking OS event loop on the host's creator thread. Calls frame_fn with the borrowed frame_ctx and a monotonic millisecond timestamp only during this call. Return false from frame_fn to exit. Returns false for a missing callback, invalid host, unavailable loop, reentry or native failure. Host ownership stays with the caller. Call flight_free_winit_host after the run returns."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_run_winit_host(
     host: *mut FfiWinitHostHandle,
