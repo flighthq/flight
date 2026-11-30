@@ -44,9 +44,6 @@ pub use contract::VECTOR4_W_UNIT;
 pub use contract::VECTOR4_X_AXIS;
 pub use contract::VECTOR4_Y_AXIS;
 pub use contract::VECTOR4_Z_AXIS;
-
-pub use contract::{vector4_w_unit, vector4_x_axis, vector4_y_axis, vector4_z_axis};
-
 pub use contract::acquire_empty_rectangle;
 pub use contract::acquire_empty_vector2;
 pub use contract::acquire_empty_vector3;
@@ -426,6 +423,13 @@ pub use contract::transpose_matrix4;
 pub use contract::union_aabb;
 pub use contract::vector2_x_axis;
 pub use contract::vector2_y_axis;
+pub use contract::vector3_x_axis;
+pub use contract::vector3_y_axis;
+pub use contract::vector3_z_axis;
+pub use contract::vector4_w_unit;
+pub use contract::vector4_x_axis;
+pub use contract::vector4_y_axis;
+pub use contract::vector4_z_axis;
 pub use contract::write_matrix_to_float32_array;
 pub use contract::write_matrix3_to_float32_array;
 pub use contract::write_matrix4_to_float32_array;
@@ -451,5 +455,3 @@ pub use contract::Transform3D;
 pub use contract::Vector2;
 pub use contract::Vector3;
 pub use contract::Vector4;
-
-pub use contract::{vector3_x_axis, vector3_y_axis, vector3_z_axis};
