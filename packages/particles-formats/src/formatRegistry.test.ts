@@ -4,7 +4,10 @@ import { createParticleEmitterConfig } from '@flighthq/particles/contract';
 import {
   detectRegisteredParticleFormat,
   getParticleFormatCodec,
+  getRegisteredParticleFormatAt,
+  getRegisteredParticleFormatCount,
   getRegisteredParticleFormats,
+  hasRegisteredParticleFormat,
   parseRegisteredParticleFormat,
   registerParticleFormat,
   unregisterParticleFormat,
@@ -57,6 +60,39 @@ describe('getParticleFormatCodec', () => {
   });
 });
 
+describe('getRegisteredParticleFormatAt', () => {
+  it('returns a newly registered kind at its insertion index', () => {
+    const index = getRegisteredParticleFormats().length;
+    registerParticleFormat(TEST_KIND, testCodec);
+    try {
+      expect(getRegisteredParticleFormatAt(index)).toBe(TEST_KIND);
+    } finally {
+      unregisterParticleFormat(TEST_KIND);
+    }
+  });
+
+  it('returns null for out-of-range indexes', () => {
+    expect(getRegisteredParticleFormatAt(-1)).toBeNull();
+    expect(getRegisteredParticleFormatAt(getRegisteredParticleFormats().length)).toBeNull();
+  });
+});
+
+describe('getRegisteredParticleFormatCount', () => {
+  it('counts distinct kinds across registration, replacement, and removal', () => {
+    const count = getRegisteredParticleFormats().length;
+    expect(getRegisteredParticleFormatCount()).toBe(count);
+    registerParticleFormat(TEST_KIND, testCodec);
+    try {
+      expect(getRegisteredParticleFormatCount()).toBe(count + 1);
+      registerParticleFormat(TEST_KIND, { ...testCodec });
+      expect(getRegisteredParticleFormatCount()).toBe(count + 1);
+    } finally {
+      unregisterParticleFormat(TEST_KIND);
+    }
+    expect(getRegisteredParticleFormatCount()).toBe(count);
+  });
+});
+
 describe('getRegisteredParticleFormats', () => {
   it('returns an array including newly registered kinds', () => {
     registerParticleFormat(TEST_KIND, testCodec);
@@ -67,6 +103,19 @@ describe('getRegisteredParticleFormats', () => {
     registerParticleFormat(TEST_KIND, testCodec);
     unregisterParticleFormat(TEST_KIND);
     expect(getRegisteredParticleFormats()).not.toContain(TEST_KIND);
+  });
+});
+
+describe('hasRegisteredParticleFormat', () => {
+  it('reports membership before registration, after registration, and after removal', () => {
+    expect(hasRegisteredParticleFormat(TEST_KIND)).toBe(false);
+    registerParticleFormat(TEST_KIND, testCodec);
+    try {
+      expect(hasRegisteredParticleFormat(TEST_KIND)).toBe(true);
+    } finally {
+      unregisterParticleFormat(TEST_KIND);
+    }
+    expect(hasRegisteredParticleFormat(TEST_KIND)).toBe(false);
   });
 });
 
