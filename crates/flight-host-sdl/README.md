@@ -107,7 +107,9 @@ portable channel-layout contract and are not mixed into the stereo SDL device.
 | `HostClipboardCapabilities` leaf | Filled | Reason |
 | --- | --- | --- |
 | `text` | yes when SDL video clipboard support initializes | queued SDL get/has/set; clear writes empty text |
-| `bookmark`, `change`, `formats`, `image` | no | SDL's portable core text API does not meet those records |
+| `change` | yes when SDL events initialize | `ClipboardUpdate` marks a pending change, dispatched on the creator-thread pump |
+| `bookmark` | no | SDL has no portable bookmark format carrying both URL and title |
+| `formats`, `image` | no | SDL core supplies raw MIME bytes; Flight needs UTF-8 and image data-URL conversion plus owned multi-format publication, which this provider has yet to implement |
 
 Clipboard futures settle only after `pump_sdl_service_host` handles their command. Destroying the
 owner drops pending senders, so futures refuse instead of hanging. The dummy video driver test uses

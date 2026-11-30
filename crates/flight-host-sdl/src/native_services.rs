@@ -4,7 +4,7 @@
 
 // flight-lint: allow-file(contract-vocabulary, f64, hidden-state, sugar-delegates) Native services own opaque SDL values, a monotonic millisecond clock, capability closure state, and explicit native teardown
 
-#[cfg(any(feature = "audio", all(unix, feature = "preferences"), feature = "timers"))]
+#[cfg(any(feature = "audio", feature = "clipboard", all(unix, feature = "preferences"), feature = "timers"))]
 use std::collections::BTreeMap;
 use std::fmt;
 #[cfg(all(unix, feature = "filesystem"))]
@@ -26,7 +26,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 #[cfg(feature = "audio")]
 use std::sync::atomic::AtomicI32;
-#[cfg(any(all(unix, feature = "preferences"), feature = "timers"))]
+#[cfg(any(feature = "clipboard", all(unix, feature = "preferences"), feature = "timers"))]
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::ThreadId;
@@ -52,7 +52,7 @@ use flight_host::{
 use flight_host::{HostTimerCapability, TimerHandle};
 
 #[cfg(feature = "clipboard")]
-use flight_clipboard::{HostClipboardCapabilities, HostClipboardTextCapability};
+use flight_clipboard::{HostClipboardCapabilities, HostClipboardChangeCapability, HostClipboardTextCapability};
 #[cfg(feature = "dialogs")]
 use flight_dialog::HostDialogCapabilities;
 #[cfg(feature = "dialogs")]
@@ -164,6 +164,12 @@ struct ServiceState {
     next_audio_handle: AtomicI32,
     #[cfg(feature = "clipboard")]
     clipboard_commands: Mutex<Vec<ClipboardCommand>>,
+    #[cfg(feature = "clipboard")]
+    clipboard_changed: AtomicBool,
+    #[cfg(feature = "clipboard")]
+    clipboard_subscribers: Mutex<BTreeMap<u64, Arc<dyn Fn() + Send + Sync>>>,
+    #[cfg(feature = "clipboard")]
+    next_clipboard_subscriber: AtomicU64,
     #[cfg(all(unix, feature = "preferences"))]
     next_preferences_subscription: AtomicU64,
     #[cfg(all(unix, feature = "preferences"))]
@@ -184,6 +190,10 @@ struct SdlServiceNativeState {
     audio: Option<sdl3::AudioSubsystem>,
     #[cfg(feature = "audio")]
     audio_streams: BTreeMap<i32, SdlPlaybackStream>,
+    #[cfg(feature = "clipboard")]
+    clipboard_watch: Option<sdl3::event::EventWatch<ClipboardWatch>>,
+    #[cfg(feature = "clipboard")]
+    _clipboard_events: Option<sdl3::EventSubsystem>,
     #[cfg(any(feature = "clipboard", feature = "dialogs"))]
     video: Option<sdl3::VideoSubsystem>,
 }
@@ -269,6 +279,9 @@ struct SdlPlaybackStream {
     stream: std::ptr::NonNull<sdl_audio::SDL_AudioStream>,
     _callback: Box<SdlMixerCallback>,
 }
+
+#[cfg(feature = "clipboard")]
+struct ClipboardWatch(Arc<ServiceState>);
 
 #[cfg(feature = "clipboard")]
 enum ClipboardCommand {
@@ -615,6 +628,7 @@ fn create_audio_source(
 fn create_clipboard_capabilities(
     state: &Arc<ServiceState>,
     video_available: bool,
+    watch_available: bool,
 ) -> HostClipboardCapabilities {
     if !video_available {
         return HostClipboardCapabilities::default();
@@ -623,7 +637,25 @@ fn create_clipboard_capabilities(
     let has_state = state.clone();
     let read_state = state.clone();
     let write_state = state.clone();
+    let subscribe_state = state.clone();
     return HostClipboardCapabilities {
+        change: watch_available.then(|| HostClipboardChangeCapability {
+            subscribe: Some(Arc::new(move |callback| {
+                let mut subscribers = subscribe_state.clipboard_subscribers.lock().unwrap();
+                if !subscribe_state.alive.load(Ordering::Acquire) {
+                    return Arc::new(|| {});
+                }
+                let id = subscribe_state.next_clipboard_subscriber.fetch_add(1, Ordering::Relaxed);
+                subscribers.insert(id, callback);
+                let release_state = Arc::downgrade(&subscribe_state);
+                Arc::new(move || {
+                    if let Some(state) = release_state.upgrade() {
+                        let removed = state.clipboard_subscribers.lock().unwrap().remove(&id);
+                        drop(removed);
+                    }
+                })
+            })),
+        }),
         text: Some(HostClipboardTextCapability {
             clear: Arc::new(move || clipboard_set_future(&clear_state, String::new())),
             has_text: Arc::new(move || clipboard_has_future(&has_state)),
@@ -855,6 +887,12 @@ pub fn create_sdl_service_host(
         next_audio_handle: AtomicI32::new(1),
         #[cfg(feature = "clipboard")]
         clipboard_commands: Mutex::new(Vec::new()),
+        #[cfg(feature = "clipboard")]
+        clipboard_changed: AtomicBool::new(false),
+        #[cfg(feature = "clipboard")]
+        clipboard_subscribers: Mutex::new(BTreeMap::new()),
+        #[cfg(feature = "clipboard")]
+        next_clipboard_subscriber: AtomicU64::new(1),
         #[cfg(all(unix, feature = "preferences"))]
         next_preferences_subscription: AtomicU64::new(1),
         #[cfg(all(unix, feature = "preferences"))]
@@ -873,7 +911,13 @@ pub fn create_sdl_service_host(
     #[cfg(all(not(unix), feature = "filesystem"))]
     let file_system_capabilities = HostFileSystemCapabilities::default();
     #[cfg(feature = "clipboard")]
-    let clipboard_capabilities = create_clipboard_capabilities(&state, video.is_some());
+    let clipboard_events = video.as_ref().and_then(|_| sdl.event().ok());
+    #[cfg(feature = "clipboard")]
+    let clipboard_watch = clipboard_events.as_ref()
+        .map(|events| events.add_event_watch(ClipboardWatch(state.clone())));
+    #[cfg(feature = "clipboard")]
+    let clipboard_capabilities =
+        create_clipboard_capabilities(&state, video.is_some(), clipboard_watch.is_some());
     #[cfg(feature = "audio")]
     let audio_capabilities = create_audio_capabilities(&state, audio.is_some());
     #[cfg(all(unix, feature = "preferences"))]
@@ -898,6 +942,10 @@ pub fn create_sdl_service_host(
             audio,
             #[cfg(feature = "audio")]
             audio_streams: BTreeMap::new(),
+            #[cfg(feature = "clipboard")]
+            clipboard_watch,
+            #[cfg(feature = "clipboard")]
+            _clipboard_events: clipboard_events,
             #[cfg(any(feature = "clipboard", feature = "dialogs"))]
             video,
         },
@@ -1618,9 +1666,14 @@ pub fn pump_sdl_service_host(host: &mut SdlServiceHost) -> Result<(), SdlService
     #[cfg(feature = "dialogs")]
     if host.native.video.is_some() {
         host.native.dialogs.pump();
+    }
+    #[cfg(any(feature = "clipboard", feature = "dialogs"))]
+    if host.native.video.is_some() {
         // SAFETY: The owner pumps SDL video events on its creator thread.
         unsafe { sdl3::sys::events::SDL_PumpEvents() };
     }
+    #[cfg(feature = "clipboard")]
+    host.state.notify_clipboard_change();
     #[cfg(feature = "timers")]
     host.state.fire_due_timers();
     #[cfg(feature = "audio")]
@@ -2135,6 +2188,21 @@ impl ServiceState {
         }
     }
 
+    #[cfg(feature = "clipboard")]
+    fn notify_clipboard_change(&self) {
+        if !self.clipboard_changed.swap(false, Ordering::AcqRel) {
+            return;
+        }
+        let callbacks: Vec<_> = self.clipboard_subscribers.lock().unwrap()
+            .keys().copied().collect();
+        for id in callbacks {
+            let callback = self.clipboard_subscribers.lock().unwrap().get(&id).cloned();
+            if let Some(callback) = callback {
+                callback();
+            }
+        }
+    }
+
     fn shutdown(&self) {
         if !self.alive.swap(false, Ordering::AcqRel) {
             return;
@@ -2156,6 +2224,8 @@ impl ServiceState {
         {
             let commands = std::mem::take(&mut *self.clipboard_commands.lock().unwrap());
             drop(commands);
+            let removed = std::mem::take(&mut *self.clipboard_subscribers.lock().unwrap());
+            drop(removed);
         }
         #[cfg(feature = "audio")]
         {
@@ -2176,6 +2246,10 @@ impl SdlServiceHost {
         self.state.shutdown();
         #[cfg(feature = "dialogs")]
         self.native.dialogs.shutdown();
+        #[cfg(feature = "clipboard")]
+        {
+            self.native.clipboard_watch.take();
+        }
         #[cfg(any(feature = "clipboard", feature = "dialogs"))]
         {
             self.native.video.take();
@@ -2268,6 +2342,10 @@ impl SdlServiceNativeState {
                     let _ = sender.send(Ok(clipboard.has_clipboard_text()));
                 }
                 ClipboardCommand::Set(text, sender) => {
+                    if text.contains('\0') {
+                        let _ = sender.send(Err(clipboard_refusal("SDL clipboard text contains a NUL character")));
+                        continue;
+                    }
                     let result =
                         clipboard
                             .set_clipboard_text(&text)
@@ -2279,6 +2357,15 @@ impl SdlServiceNativeState {
                     let _ = sender.send(result);
                 }
             }
+        }
+    }
+}
+
+#[cfg(feature = "clipboard")]
+impl sdl3::event::EventWatchCallback for ClipboardWatch {
+    fn callback(&mut self, event: sdl3::event::Event) {
+        if matches!(event, sdl3::event::Event::ClipboardUpdate { .. }) {
+            self.0.clipboard_changed.store(true, Ordering::Release);
         }
     }
 }
