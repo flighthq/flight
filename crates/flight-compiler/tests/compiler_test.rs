@@ -27788,21 +27788,29 @@ mod read_status {
 
     #[test]
     fn lowers_real_haptics_shared_state_and_union_tables() {
-        let types = include_str!("../../flight-haptics/src/types.rs");
-        let haptics = include_str!("../../flight-haptics/src/haptics.rs");
+        let production = [
+            VitestAliasSource {
+                source: include_str!("../../flight-haptics/src/types.rs"),
+                module: "crates/flight-haptics/src/types.rs",
+            },
+            VitestAliasSource {
+                source: include_str!("../../flight-haptics/src/haptics.rs"),
+                module: "crates/flight-haptics/src/haptics.rs",
+            },
+        ];
         let haptics_tests = include_str!("../../flight-haptics/tests/haptics_test.rs");
         let types_tests = include_str!("../../flight-haptics/tests/types_test.rs");
 
-        let haptics_output = compile_vitest_with_alias_sources(
+        let haptics_output = compile_vitest_with_module_alias_sources(
             haptics_tests,
             "@flighthq/haptics/contract",
-            &[types, haptics],
+            &production,
         )
         .unwrap();
-        let types_output = compile_vitest_with_alias_sources(
+        let types_output = compile_vitest_with_module_alias_sources(
             types_tests,
             "@flighthq/haptics/contract",
-            &[types, haptics],
+            &production,
         )
         .unwrap();
 
