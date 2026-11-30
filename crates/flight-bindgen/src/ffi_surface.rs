@@ -303,6 +303,12 @@ fn haxe_type_to_hl(ty: &str) -> Option<String> {
         .strip_prefix("Null<")
         .and_then(|inner| inner.strip_suffix('>'))
         .unwrap_or(ty);
+    if let Some(name) = ty
+        .strip_prefix("hl.Abstract<\"")
+        .and_then(|inner| inner.strip_suffix("\">"))
+    {
+        return Some(format!("_ABSTRACT({name})"));
+    }
     let code = match ty {
         "Void" => "_VOID",
         "Bool" => "_BOOL",
@@ -835,4 +841,17 @@ fn without_null(ty: &str) -> &str {
         .strip_prefix("Null<")
         .and_then(|inner| inner.strip_suffix('>'))
         .unwrap_or(ty);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_hashlink_native_abstract_carriers() {
+        assert_eq!(
+            haxe_type_to_hl("hl.Abstract<\"FlightBuiltinGlQuadMaterialRenderer\">"),
+            Some("_ABSTRACT(FlightBuiltinGlQuadMaterialRenderer)".to_string())
+        );
+    }
 }

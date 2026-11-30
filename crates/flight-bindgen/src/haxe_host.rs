@@ -38,6 +38,7 @@ enum HostType {
     String,
     Existing(String),
     Opaque(String),
+    NativeAbstract(String, String),
     Enum(String),
 }
 
@@ -61,6 +62,7 @@ struct HostProfile {
     owner: String,
     functions: Vec<HostFunction>,
     opaque_types: BTreeMap<String, bool>,
+    native_abstracts: BTreeMap<String, String>,
     enums: BTreeMap<String, Vec<(String, i32)>>,
 }
 
@@ -99,7 +101,12 @@ impl HostType {
             HostType::String if native && backend == Backend::Hl => "hl.Bytes".to_string(),
             HostType::String if native => "cpp.ConstCharStar".to_string(),
             HostType::String => "String".to_string(),
-            HostType::Existing(name) | HostType::Opaque(name) => {
+            HostType::NativeAbstract(_, native_name) if native && backend == Backend::Hl => {
+                format!("hl.Abstract<\"{native_name}\">")
+            }
+            HostType::Existing(name)
+            | HostType::Opaque(name)
+            | HostType::NativeAbstract(name, _) => {
                 format!("{package}.{name}")
             }
         };
@@ -114,9 +121,10 @@ impl HostType {
             HostType::Single => "Single".to_string(),
             HostType::Float => "Float".to_string(),
             HostType::String => "String".to_string(),
-            HostType::Existing(name) | HostType::Opaque(name) | HostType::Enum(name) => {
-                name.clone()
-            }
+            HostType::Existing(name)
+            | HostType::Opaque(name)
+            | HostType::NativeAbstract(name, _)
+            | HostType::Enum(name) => name.clone(),
         };
     }
 }
@@ -148,10 +156,15 @@ fn pascal_case(value: &str) -> String {
         .filter(|part| !part.is_empty())
         .map(|part| {
             let mut chars = part.chars();
-            match chars.next() {
+            let mut word = match chars.next() {
                 Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
                 None => String::new(),
+            };
+            if word.ends_with("2d") || word.ends_with("3d") {
+                word.pop();
+                word.push('D');
             }
+            return word;
         })
         .collect();
 }
@@ -232,6 +245,25 @@ fn direct_opaque_name(rust_type: &str) -> Option<String> {
     return Some(name.trim_end_matches("Ref").to_string());
 }
 
+fn existing_haxe_type(rust_type: &str) -> Option<String> {
+    let canonical = canonical_rust_type(rust_type);
+    let ty = pointer_pointee(&canonical).unwrap_or(canonical);
+    if ty == "FlightNode" {
+        return Some(ty);
+    }
+    let sdk_type = ty.strip_prefix("flight_sdk::")?;
+    if sdk_type.contains('<') {
+        return None;
+    }
+    return sdk_type.rsplit("::").next().map(str::to_string);
+}
+
+fn native_abstract_name(rust_type: &str) -> Option<String> {
+    let name = last_type_name(rust_type)?;
+    let suffix = name.strip_prefix("FfiBuiltin")?;
+    return Some(format!("FlightBuiltin{suffix}"));
+}
+
 fn returned_opaque_name(guard: &str, symbol: &str) -> String {
     let stem = symbol
         .strip_prefix("flight_create_")
@@ -282,6 +314,19 @@ fn expected_hl_type(c_type: &str) -> Option<&'static str> {
     });
 }
 
+fn hl_type_matches(c_type: &str, hl_type: &str) -> bool {
+    if expected_hl_type(c_type) == Some(hl_type) {
+        return true;
+    }
+    let Some(name) = hl_type
+        .strip_prefix("_ABSTRACT(")
+        .and_then(|inner| inner.strip_suffix(')'))
+    else {
+        return false;
+    };
+    return c_type.ends_with('*') && c_type.split_whitespace().any(|part| part == name);
+}
+
 fn validate_metadata_signature(
     symbol: &str,
     metadata: &HostFunctionMetadata,
@@ -298,16 +343,16 @@ fn validate_metadata_signature(
         hl.params.len(),
         "{symbol} C and HashLink arity disagree"
     );
-    assert_eq!(
-        expected_hl_type(&c.ret),
-        Some(hl.ret.as_str()),
-        "{symbol} C and HashLink return carriers disagree"
+    assert!(
+        hl_type_matches(&c.ret, &hl.ret),
+        "{symbol} C and HashLink return carriers disagree: {} versus {}",
+        c.ret,
+        hl.ret
     );
     for (index, (c_type, hl_type)) in c.params.iter().zip(&hl.params).enumerate() {
-        assert_eq!(
-            expected_hl_type(c_type),
-            Some(hl_type.as_str()),
-            "{symbol} parameter {index} C and HashLink carriers disagree"
+        assert!(
+            hl_type_matches(c_type, hl_type),
+            "{symbol} parameter {index} C and HashLink carriers disagree: {c_type} versus {hl_type}"
         );
     }
 }
@@ -325,6 +370,14 @@ fn return_host_type(
         return HostType::String;
     }
     let ownership_type = metadata.ownership_type.as_deref().unwrap_or("");
+    if let Some(native_name) = native_abstract_name(ownership_type)
+        .or_else(|| native_abstract_name(&metadata.ret.rust_type))
+    {
+        return HostType::NativeAbstract(
+            returned_opaque_name(guard, symbol),
+            native_name,
+        );
+    }
     if ownership_type.contains("Bitmap") {
         return HostType::Existing("Bitmap".to_string());
     }
@@ -339,11 +392,28 @@ fn return_host_type(
             .to_string();
         return HostType::Opaque(name);
     }
-    if metadata.ownership.as_deref() == Some("borrowed") || c_type == "void *" {
+    if metadata.ownership.as_deref() == Some("borrowed") {
+        if canonical_rust_type(&metadata.ret.rust_type).starts_with("*mut")
+            && let Some(name) = existing_haxe_type(&metadata.ret.rust_type)
+        {
+            return HostType::Existing(name);
+        }
         return HostType::Opaque(returned_opaque_name(guard, symbol));
+    }
+    if let Some(name) = existing_haxe_type(ownership_type) {
+        return HostType::Existing(name);
+    }
+    if c_type == "void *" {
+        return HostType::Opaque(returned_opaque_name(guard, symbol));
+    }
+    if let Some(name) = existing_haxe_type(&metadata.ret.rust_type) {
+        return HostType::Existing(name);
     }
     if let Some(name) = direct_opaque_name(&metadata.ret.rust_type) {
         return HostType::Opaque(name);
+    }
+    if !ownership_type.is_empty() {
+        return HostType::Opaque(returned_opaque_name(guard, symbol));
     }
     return HostType::Opaque(format!("{}Pointer", profile_owner(guard)));
 }
@@ -365,6 +435,9 @@ fn param_host_type(
     {
         return ty.clone();
     }
+    if let Some(name) = existing_haxe_type(&metadata.rust_type) {
+        return HostType::Existing(name);
+    }
     if let Some(name) = direct_opaque_name(&metadata.rust_type) {
         return HostType::Opaque(name);
     }
@@ -375,7 +448,10 @@ fn semantic_param_name(name: &str, ty: &HostType) -> String {
     if name != "ptr" {
         return to_camel_case(name);
     }
-    let (HostType::Opaque(name) | HostType::Existing(name)) = ty else {
+    let (HostType::Opaque(name)
+    | HostType::Existing(name)
+    | HostType::NativeAbstract(name, _)) = ty
+    else {
         return "value".to_string();
     };
     for (suffix, replacement) in [
@@ -392,6 +468,18 @@ fn semantic_param_name(name: &str, ty: &HostType) -> String {
         }
     }
     return "value".to_string();
+}
+
+fn returned_type_key(metadata: &HostFunctionMetadata) -> Option<String> {
+    return metadata
+        .ownership_type
+        .as_deref()
+        .and_then(|ty| {
+            let canonical = canonical_rust_type(ty);
+            (!canonical.contains("c_char") && !canonical.contains("c_void"))
+                .then_some(canonical)
+        })
+        .or_else(|| pointer_pointee(&metadata.ret.rust_type));
 }
 
 fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
@@ -415,15 +503,7 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
         let hl = &section.hl[symbol];
         validate_metadata_signature(symbol, metadata, c, hl);
         let ty = return_host_type(guard, symbol, &c.ret, metadata);
-        if let Some(pointee) = metadata
-            .ownership_type
-            .as_deref()
-            .and_then(|ty| {
-                let canonical = canonical_rust_type(ty);
-                (!canonical.contains("c_char") && !canonical.contains("c_void"))
-                    .then_some(canonical)
-            })
-            .or_else(|| pointer_pointee(&metadata.ret.rust_type))
+        if let Some(pointee) = returned_type_key(metadata)
             && !matches!(ty, HostType::String | HostType::Existing(_))
         {
             returned_types.entry(pointee).or_insert_with(|| ty.clone());
@@ -431,15 +511,19 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
     }
 
     let mut opaque_types: BTreeMap<String, bool> = BTreeMap::new();
+    let mut native_abstracts = BTreeMap::new();
     let mut functions = Vec::new();
     for (symbol, c) in &section.c {
         let metadata = &section.functions[symbol];
-        let ret_type = return_host_type(guard, symbol, &c.ret, metadata);
+        let ret_type = returned_type_key(metadata)
+            .and_then(|key| returned_types.get(&key))
+            .cloned()
+            .unwrap_or_else(|| return_host_type(guard, symbol, &c.ret, metadata));
         let ret = Value {
             ty: ret_type.clone(),
             nullable: metadata.ret.nullable,
         };
-        if let HostType::Opaque(name) = &ret_type {
+        if let HostType::Opaque(name) | HostType::NativeAbstract(name, _) = &ret_type {
             opaque_types
                 .entry(name.clone())
                 .and_modify(|borrowed| {
@@ -447,14 +531,28 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
                 })
                 .or_insert(metadata.ownership.as_deref() == Some("borrowed"));
         }
+        if let HostType::NativeAbstract(name, native_name) = &ret_type {
+            let old = native_abstracts.insert(name.clone(), native_name.clone());
+            assert!(
+                old.as_ref().is_none_or(|old| old == native_name),
+                "{guard} maps {name} to conflicting HashLink abstracts"
+            );
+        }
         let params = metadata
             .params
             .iter()
             .zip(&c.params)
             .map(|(param, c_type)| {
                 let ty = param_host_type(guard, c_type, param, &returned_types);
-                if let HostType::Opaque(name) = &ty {
+                if let HostType::Opaque(name) | HostType::NativeAbstract(name, _) = &ty {
                     opaque_types.entry(name.clone()).or_insert(false);
+                }
+                if let HostType::NativeAbstract(name, native_name) = &ty {
+                    let old = native_abstracts.insert(name.clone(), native_name.clone());
+                    assert!(
+                        old.as_ref().is_none_or(|old| old == native_name),
+                        "{guard} maps {name} to conflicting HashLink abstracts"
+                    );
                 }
                 return (
                     semantic_param_name(&param.name, &ty),
@@ -484,6 +582,7 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
         owner: profile_owner(guard),
         functions,
         opaque_types,
+        native_abstracts,
         enums,
     };
 }
@@ -492,7 +591,7 @@ fn generated_prefix(profile: &HostProfile) -> String {
     if profile.guard == HEADLESS_GUARD {
         return String::new();
     }
-    return format!("{GENERATED_MARKER}{} */\n", profile.guard);
+    return format!("{GENERATED_MARKER}{} */\n", guard_feature(&profile.guard));
 }
 
 fn emit_backend_module(backend: Backend, profile: &HostProfile) -> String {
@@ -607,8 +706,17 @@ fn emit_backend_opaque_type(
     } else {
         String::new()
     };
+    let underlying = if backend == Backend::Hl {
+        profile
+            .native_abstracts
+            .get(name)
+            .map(|native_name| format!("hl.Abstract<\"{native_name}\">"))
+            .unwrap_or_else(|| backend.handle().to_string())
+    } else {
+        backend.handle().to_string()
+    };
     let conversion = if borrowed {
-        format!(" to {}", backend.handle())
+        format!(" to {underlying}")
     } else {
         String::new()
     };
@@ -616,7 +724,7 @@ fn emit_backend_opaque_type(
         "{}package {};{borrowed_note}\nabstract {name}({}){conversion} {{}}\n",
         generated_prefix(profile),
         backend.package(),
-        backend.handle()
+        underlying
     );
 }
 
@@ -1016,6 +1124,116 @@ mod tests {
                 &metadata,
             ),
             HostType::Opaque("HeadlessReadBackExplanation".to_string())
+        );
+    }
+
+    #[test]
+    fn reuses_sdk_types_without_overwriting_their_generated_bindings() {
+        let owned = function(
+            &[],
+            ("* mut flight_sdk :: GlRenderState", true, None),
+            Some(("owned-return", "flight_sdk::GlRenderState")),
+        );
+        assert_eq!(
+            return_host_type(
+                "FLIGHT_HOST_SDL",
+                "flight_create_gl_render_state",
+                "void *",
+                &owned,
+            ),
+            HostType::Existing("GlRenderState".to_string())
+        );
+        let borrowed = function(
+            &[],
+            ("* mut flight_sdk :: GlRenderPass", true, None),
+            Some(("borrowed", "flight_sdk::GlRenderPass")),
+        );
+        assert_eq!(
+            return_host_type(
+                "FLIGHT_HOST_SDL",
+                "flight_get_gl_current_render_pass",
+                "void *",
+                &borrowed,
+            ),
+            HostType::Existing("GlRenderPass".to_string())
+        );
+        assert_eq!(
+            param_host_type(
+                "FLIGHT_HOST_SDL",
+                "void *",
+                &HostValueMetadata {
+                    rust_type: "* const flight_sdk :: Camera3D".to_string(),
+                    ..HostValueMetadata::default()
+                },
+                &BTreeMap::new(),
+            ),
+            HostType::Existing("Camera3D".to_string())
+        );
+        let specialized = function(
+            &[],
+            ("* mut std :: ffi :: c_void", true, None),
+            Some((
+                "owned-return",
+                "flight_sdk::RenderProxies2D<flight_sdk::GlRenderState>",
+            )),
+        );
+        assert_eq!(
+            return_host_type(
+                "FLIGHT_HOST_SDL",
+                "flight_create_gl_scene_2d_render_proxies",
+                "void *",
+                &specialized,
+            ),
+            HostType::Opaque("SdlHostGlScene2DRenderProxies".to_string())
+        );
+    }
+
+    #[test]
+    fn supports_hashlink_abstract_renderer_handles() {
+        let metadata = function(
+            &[],
+            ("* const FfiBuiltinGlQuadMaterialRenderer", true, None),
+            Some(("borrowed", "FfiBuiltinGlQuadMaterialRenderer")),
+        );
+        let ty = return_host_type(
+            "FLIGHT_HOST_SDL",
+            "flight_get_gl_quad_material_renderer",
+            "const FlightBuiltinGlQuadMaterialRenderer *",
+            &metadata,
+        );
+        assert_eq!(
+            ty,
+            HostType::NativeAbstract(
+                "SdlHostGlQuadMaterialRenderer".to_string(),
+                "FlightBuiltinGlQuadMaterialRenderer".to_string(),
+            )
+        );
+        assert_eq!(
+            ty.backend_type(Backend::Hl, true),
+            "hl.Abstract<\"FlightBuiltinGlQuadMaterialRenderer\">"
+        );
+
+        let profile = HostProfile {
+            guard: "FLIGHT_HOST_SDL".to_string(),
+            module: "HostSdl".to_string(),
+            owner: "SdlHost".to_string(),
+            functions: Vec::new(),
+            opaque_types: [("SdlHostGlQuadMaterialRenderer".to_string(), true)].into(),
+            native_abstracts: [(
+                "SdlHostGlQuadMaterialRenderer".to_string(),
+                "FlightBuiltinGlQuadMaterialRenderer".to_string(),
+            )]
+            .into(),
+            enums: BTreeMap::new(),
+        };
+        let carrier = emit_backend_opaque_type(
+            Backend::Hl,
+            &profile,
+            "SdlHostGlQuadMaterialRenderer",
+            true,
+        );
+        assert!(
+            carrier.contains("abstract SdlHostGlQuadMaterialRenderer(hl.Abstract<\"FlightBuiltinGlQuadMaterialRenderer\">) to hl.Abstract<\"FlightBuiltinGlQuadMaterialRenderer\">")
         );
     }
 }

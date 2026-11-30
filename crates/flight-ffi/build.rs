@@ -2914,6 +2914,7 @@ fn main() {
         &reachability_aliases,
         &reachability_surface,
     );
+    write_host_surface_metadata(&out_dir, crates_dir, &host_sections);
     fs::write(out_dir.join("ffi_generated.rs"), all_output).unwrap();
     let reachability_baseline =
         fs::read_to_string(out_dir.join("ffi_reachability_baseline.tsv")).unwrap();
@@ -4293,6 +4294,311 @@ fn generate_host_sections(
         out.push((feature, section));
     }
     return out;
+}
+
+#[derive(Clone)]
+struct HostSurfaceEnum {
+    variants: Vec<(String, i32)>,
+}
+
+fn write_host_surface_metadata(
+    out_dir: &Path,
+    crates_dir: &Path,
+    host_sections: &[(&host_seam::HostFeature, host_seam::HostSection)],
+) {
+    let mut output = String::from("flight-host-surface\t1\n");
+    for (feature, section) in host_sections {
+        let enums = collect_host_surface_enums(crates_dir, feature);
+        let file = syn::parse_file(&section.output).unwrap_or_else(|error| {
+            panic!(
+                "failed to parse the generated {} host section for metadata: {error}",
+                feature.feature
+            )
+        });
+        let mut referenced_enums = BTreeSet::new();
+        for item in &file.items {
+            let syn::Item::Fn(function) = item else {
+                continue;
+            };
+            if !matches!(function.vis, syn::Visibility::Public(_))
+                || !host_function_has_section(function, feature.guard)
+            {
+                continue;
+            }
+            write_host_surface_function(
+                &mut output,
+                feature.guard,
+                function,
+                &enums,
+                &mut referenced_enums,
+            );
+        }
+        for name in referenced_enums {
+            for (variant, value) in &enums[&name].variants {
+                writeln!(
+                    output,
+                    "enum\t{}\t{name}\t{variant}\t{value}",
+                    feature.guard
+                )
+                .unwrap();
+            }
+        }
+    }
+    fs::write(out_dir.join("flight_host_surface.tsv"), output).unwrap();
+}
+
+fn host_doc(attribute: &syn::Attribute) -> Option<String> {
+    if !attribute.path().is_ident("doc") {
+        return None;
+    }
+    let syn::Meta::NameValue(value) = &attribute.meta else {
+        return None;
+    };
+    let syn::Expr::Lit(value) = &value.value else {
+        return None;
+    };
+    let syn::Lit::Str(value) = &value.lit else {
+        return None;
+    };
+    return Some(value.value());
+}
+
+fn host_function_has_section(function: &syn::ItemFn, guard: &str) -> bool {
+    let expected = format!("{}{}", host_seam::SECTION_DOC_PREFIX, guard);
+    return function
+        .attrs
+        .iter()
+        .filter_map(host_doc)
+        .any(|doc| doc == expected);
+}
+
+fn host_function_nullable_params(function: &syn::ItemFn) -> BTreeSet<String> {
+    let mut nullable = BTreeSet::new();
+    for doc in function.attrs.iter().filter_map(host_doc) {
+        if let Some(names) = doc.strip_prefix("flight-ffi nullable|") {
+            nullable.extend(names.split(',').map(str::trim).map(str::to_string));
+        }
+    }
+    let symbol = function.sig.ident.to_string();
+    let body = function.block.to_token_stream().to_string();
+    for input in &function.sig.inputs {
+        let syn::FnArg::Typed(input) = input else {
+            continue;
+        };
+        let syn::Pat::Ident(pattern) = input.pat.as_ref() else {
+            continue;
+        };
+        let name = get_binding_name(&pattern.ident.to_string());
+        if matches!(input.ty.as_ref(), syn::Type::Ptr(_))
+            && (symbol.starts_with("flight_free_")
+                || symbol.starts_with("flight_destroy_")
+                || (symbol.starts_with("flight_is_") && symbol.ends_with("_destroyed"))
+                || body.contains(&format!("{name} . is_null"))
+                || ((symbol.starts_with("flight_create_")
+                    || symbol.starts_with("flight_explain_"))
+                    && body.contains(&format!("{name} . as_ref"))))
+        {
+            nullable.insert(name);
+        }
+    }
+    return nullable;
+}
+
+fn host_function_ownership(function: &syn::ItemFn) -> (String, String) {
+    for doc in function.attrs.iter().filter_map(host_doc) {
+        let Some(value) = doc.strip_prefix("flight-ffi ownership|") else {
+            continue;
+        };
+        let fields: Vec<_> = value.split('|').collect();
+        let ownership = fields.first().copied().unwrap_or_default().to_string();
+        let ownership_type = if ownership == "owned-return" {
+            fields.get(2).copied().unwrap_or_default().to_string()
+        } else if ownership == "borrowed" {
+            match &function.sig.output {
+                syn::ReturnType::Type(_, ty) => match ty.as_ref() {
+                    syn::Type::Ptr(pointer) => rust_type_text(&pointer.elem),
+                    _ => rust_type_text(ty),
+                },
+                syn::ReturnType::Default => String::new(),
+            }
+        } else {
+            String::new()
+        };
+        return (ownership, ownership_type);
+    }
+    return (String::new(), String::new());
+}
+
+fn host_return_is_nullable(function: &syn::ItemFn) -> bool {
+    let syn::ReturnType::Type(_, ty) = &function.sig.output else {
+        return false;
+    };
+    if !matches!(ty.as_ref(), syn::Type::Ptr(_)) {
+        return false;
+    }
+    let body = function.block.to_token_stream().to_string();
+    return body.contains("std :: ptr :: null (")
+        || body.contains("std :: ptr :: null_mut (");
+}
+
+fn collect_host_surface_enums(
+    crates_dir: &Path,
+    feature: &host_seam::HostFeature,
+) -> BTreeMap<String, HostSurfaceEnum> {
+    let mut enums = BTreeMap::new();
+    let src_dir = crates_dir.join(feature.crate_dir).join("src");
+    for source in collect_rust_source_files(&src_dir) {
+        let content = fs::read_to_string(&source).unwrap();
+        let file = syn::parse_file(&content)
+            .unwrap_or_else(|error| panic!("failed to parse {}: {error}", source.display()));
+        for item in file.items {
+            let syn::Item::Enum(item) = item else {
+                continue;
+            };
+            if !matches!(item.vis, syn::Visibility::Public(_))
+                || !item.attrs.iter().any(|attribute| {
+                    return attribute.path().is_ident("repr")
+                        && attribute
+                            .to_token_stream()
+                            .to_string()
+                            .split(|character: char| !character.is_alphanumeric())
+                            .any(|word| word == "u32");
+                })
+            {
+                continue;
+            }
+            let mut next_value = 0i32;
+            let mut variants = Vec::new();
+            for variant in item.variants {
+                assert!(
+                    matches!(variant.fields, syn::Fields::Unit),
+                    "{} must have unit variants to cross the host surface as u32",
+                    item.ident
+                );
+                let value = match variant.discriminant {
+                    Some((_, syn::Expr::Lit(expression))) => match expression.lit {
+                        syn::Lit::Int(value) => value.base10_parse::<i32>().unwrap_or_else(|_| {
+                            panic!("{}::{} has a non-i32 discriminant", item.ident, variant.ident)
+                        }),
+                        _ => panic!(
+                            "{}::{} has a non-integer discriminant",
+                            item.ident, variant.ident
+                        ),
+                    },
+                    Some(_) => panic!(
+                        "{}::{} needs a literal discriminant for host metadata",
+                        item.ident, variant.ident
+                    ),
+                    None => next_value,
+                };
+                variants.push((variant.ident.to_string(), value));
+                next_value = value.checked_add(1).unwrap_or_else(|| {
+                    panic!("{}::{} overflows host enum metadata", item.ident, variant.ident)
+                });
+            }
+            assert!(
+                enums
+                    .insert(item.ident.to_string(), HostSurfaceEnum { variants })
+                    .is_none(),
+                "{} defines duplicate host enum {}",
+                feature.crate_dir,
+                item.ident
+            );
+        }
+    }
+    return enums;
+}
+
+fn host_symbol_contains_enum(symbol: &str, enum_name: &str) -> bool {
+    let symbol_words: Vec<_> = symbol.split('_').collect();
+    let enum_stem = to_snake_case(enum_name);
+    let enum_words: Vec<_> = enum_stem.split('_').collect();
+    let mut next = 0usize;
+    for word in symbol_words {
+        if enum_words.get(next).is_some_and(|expected| *expected == word) {
+            next += 1;
+        }
+    }
+    return next == enum_words.len();
+}
+
+fn host_value_enum(
+    function: &syn::ItemFn,
+    value_name: Option<&str>,
+    ty: &syn::Type,
+    enums: &BTreeMap<String, HostSurfaceEnum>,
+) -> Option<String> {
+    if rust_type_text(ty) != "u32" {
+        return None;
+    }
+    let symbol = function.sig.ident.to_string();
+    let body = function.block.to_token_stream().to_string();
+    let mut candidates: Vec<_> = enums
+        .keys()
+        .filter(|name| body.contains(name.as_str()) || host_symbol_contains_enum(&symbol, name))
+        .cloned()
+        .collect();
+    if candidates.is_empty()
+        && let Some(value_name) = value_name
+    {
+        candidates.extend(enums.keys().filter(|name| {
+            return to_snake_case(name)
+                .split('_')
+                .next_back()
+                .is_some_and(|suffix| suffix == value_name);
+        }).cloned());
+    }
+    return (candidates.len() == 1).then(|| candidates.remove(0));
+}
+
+fn write_host_surface_function(
+    output: &mut String,
+    guard: &str,
+    function: &syn::ItemFn,
+    enums: &BTreeMap<String, HostSurfaceEnum>,
+    referenced_enums: &mut BTreeSet<String>,
+) {
+    let symbol = function.sig.ident.to_string();
+    let (return_type, return_enum) = match &function.sig.output {
+        syn::ReturnType::Default => ("()".to_string(), None),
+        syn::ReturnType::Type(_, ty) => (
+            rust_type_text(ty),
+            host_value_enum(function, None, ty, enums),
+        ),
+    };
+    let (ownership, ownership_type) = host_function_ownership(function);
+    if let Some(name) = &return_enum {
+        referenced_enums.insert(name.clone());
+    }
+    writeln!(
+        output,
+        "function\t{guard}\t{symbol}\t{return_type}\t{}\t{ownership}\t{ownership_type}\t{}",
+        host_return_is_nullable(function),
+        return_enum.as_deref().unwrap_or_default()
+    )
+    .unwrap();
+    let nullable = host_function_nullable_params(function);
+    for (index, input) in function.sig.inputs.iter().enumerate() {
+        let syn::FnArg::Typed(input) = input else {
+            panic!("{symbol} cannot expose a receiver through the C host surface");
+        };
+        let syn::Pat::Ident(pattern) = input.pat.as_ref() else {
+            panic!("{symbol} parameter {index} needs an identifier for host metadata");
+        };
+        let name = get_binding_name(&pattern.ident.to_string());
+        let enum_name = host_value_enum(function, Some(&name), &input.ty, enums);
+        if let Some(enum_name) = &enum_name {
+            referenced_enums.insert(enum_name.clone());
+        }
+        writeln!(
+            output,
+            "param\t{guard}\t{symbol}\t{index}\t{name}\t{}\t{}\t{}",
+            rust_type_text(&input.ty),
+            nullable.contains(&name),
+            enum_name.as_deref().unwrap_or_default()
+        )
+        .unwrap();
+    }
 }
 
 // Every `pub static` built-in renderer and preset of the crates whose renderers C can borrow.
