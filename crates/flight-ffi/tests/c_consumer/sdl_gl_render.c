@@ -1,0 +1,186 @@
+/* Strict C windowed render on the SDL GL host: the host opens a window with a current GL context,
+ * a render state is built over it with no node renderer bound, and renderers are then bound by
+ * kind: the scene renderer to the display-object kind, the built-in shape renderer to the
+ * imported background's shape kind and to a caller-chosen kind the two foreground rectangles
+ * carry. The scene is an SVG-imported subtree under a display-object root, offset through the node
+ * transform, rendered into the window's screen render target, read back from the default
+ * framebuffer and presented.
+ *
+ * The first frame draws with the caller's kind unbound, so only the background shows; the second
+ * binds it, so both rectangles draw. Prints a skip line when SDL cannot open a GL window. */
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "flight_ffi.h"
+
+#define SCENE_WIDTH 48
+#define SCENE_HEIGHT 32
+#define SCENE_OFFSET_X 4.0
+#define SCENE_OFFSET_Y 2.0
+#define CUSTOM_KIND "flight.ffi.SdlGlRectangle"
+#define TOLERANCE 8
+
+#define CHECK(condition)                                                                          \
+  do {                                                                                            \
+    if (!(condition)) {                                                                           \
+      fprintf(stderr, "check failed at line %d: %s\n", __LINE__, #condition);                    \
+      return 1;                                                                                   \
+    }                                                                                             \
+  } while (0)
+
+/* A white background reaching past the window after the offset, a red and a green rectangle. */
+static const char SCENE_SVG[] =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"32\">"
+    "<rect x=\"-8\" y=\"-8\" width=\"64\" height=\"48\" fill=\"#ffffff\"/>"
+    "<rect x=\"2\" y=\"2\" width=\"12\" height=\"10\" fill=\"#ff0000\"/>"
+    "<rect x=\"20\" y=\"8\" width=\"16\" height=\"14\" fill=\"#00ff00\"/>"
+    "</svg>";
+
+typedef struct Probe {
+  int x;
+  int y;
+  uint32_t first_frame;
+  uint32_t second_frame;
+} Probe;
+
+/* Interior pixels of each rectangle after the offset, top-down, and a background corner. */
+static const Probe PROBES[] = {
+    {12, 9, 0xffffffffu, 0xff0000ffu},
+    {32, 18, 0xffffffffu, 0x00ff00ffu},
+    {1, 1, 0xffffffffu, 0xffffffffu},
+};
+
+static bool near_channel(unsigned char actual, unsigned char expected) {
+  int difference = (int)actual - (int)expected;
+  return difference >= -TOLERANCE && difference <= TOLERANCE;
+}
+
+/* The default framebuffer reads bottom-up, so row y of the window is row height - 1 - y. */
+static bool pixel_matches(const unsigned char *frame, int x, int y, uint32_t rgba) {
+  const unsigned char *pixel = frame + ((SCENE_HEIGHT - 1 - y) * SCENE_WIDTH + x) * 4;
+  return near_channel(pixel[0], (unsigned char)(rgba >> 24)) &&
+         near_channel(pixel[1], (unsigned char)(rgba >> 16)) &&
+         near_channel(pixel[2], (unsigned char)(rgba >> 8)) &&
+         near_channel(pixel[3], (unsigned char)rgba);
+}
+
+/* Prepares fresh proxies, draws root into target in one pass, and reads the frame back. Fresh
+ * proxies per frame make every node newly seen, so each frame resolves its renderers by kind. */
+static bool draw_frame(FlightSdlGlHost *host, void *state, void *target, const FlightNode *root,
+                       unsigned char *frame) {
+  void *proxies = flight_create_gl_scene_2d_render_proxies(host);
+  if (proxies == NULL || !flight_prepare_gl_scene_2d_render(state, proxies, root)) {
+    flight_free_gl_scene_2d_render_proxies(proxies);
+    return false;
+  }
+  void *pass = flight_begin_gl_render_pass(state, target, NULL);
+  if (pass == NULL) {
+    flight_free_gl_scene_2d_render_proxies(proxies);
+    return false;
+  }
+  flight_render_gl_scene2d(state, proxies, pass, root, NULL);
+  bool ended = flight_end_gl_render_pass(state, pass);
+  flight_free_gl_render_pass(pass);
+  flight_free_gl_scene_2d_render_proxies(proxies);
+  return ended && flight_read_sdl_host_gl_pixels(host, 0, 0, SCENE_WIDTH, SCENE_HEIGHT, frame,
+                                                 (size_t)SCENE_WIDTH * SCENE_HEIGHT * 4);
+}
+
+int main(void) {
+  void *options = flight_create_sdl_host_options("flight-ffi sdl gl render", SCENE_WIDTH,
+                                                 SCENE_HEIGHT, true);
+  CHECK(options != NULL);
+  FlightSdlGlHost *host = flight_create_sdl_host(options);
+  flight_free_sdl_host_options(options);
+  if (host == NULL) {
+    char *reason = flight_explain_sdl_host_failure();
+    printf("flight-ffi sdl gl render: skipped (%s)\n", reason == NULL ? "no reason" : reason);
+    flight_free_string(reason);
+    return 0;
+  }
+  CHECK(flight_make_sdl_host_gl_context_current(host));
+
+  /* The infrastructure binds no node renderer, so every kind below draws only once bound. */
+  void *state_options = flight_gl_render_infrastructure();
+  CHECK(state_options != NULL);
+  void *state = flight_create_gl_render_state(host, state_options);
+  flight_free_gl_render_state_options(state_options);
+  CHECK(state != NULL);
+  flight_register_gl_standard_material(state);
+  flight_register_standard_gl_texture_resolvers(state);
+  void *target = flight_create_gl_screen_render_target(host, SCENE_WIDTH, SCENE_HEIGHT);
+  CHECK(target != NULL);
+
+  FlightNode *root = flight_create_display_object();
+  FlightNode *shapes = flight_create_scene2d_from_svg_document(SCENE_SVG, NULL, NULL);
+  CHECK(root != NULL && shapes != NULL);
+  CHECK(flight_get_node_child_count(shapes) == 3);
+  CHECK(flight_set_node2d_x(shapes, SCENE_OFFSET_X));
+  CHECK(flight_set_node2d_y(shapes, SCENE_OFFSET_Y));
+  FlightNode *background = flight_get_node_child_at(shapes, 0);
+  FlightNode *red = flight_get_node_child_at(shapes, 1);
+  FlightNode *green = flight_get_node_child_at(shapes, 2);
+  CHECK(background != NULL && red != NULL && green != NULL);
+  CHECK(flight_set_node_kind(red, CUSTOM_KIND));
+  CHECK(flight_set_node_kind(green, CUSTOM_KIND));
+  flight_free_node(flight_add_node_child(root, shapes));
+
+  const FlightBuiltinGlNodeRenderer *scene_renderer = flight_get_gl_scene2d_renderer();
+  const FlightBuiltinGlNodeRenderer *shape_renderer = flight_get_gl_shape_renderer();
+  CHECK(scene_renderer != NULL && shape_renderer != NULL && scene_renderer != shape_renderer);
+  char *root_kind = flight_get_node_kind(root);
+  char *container_kind = flight_get_node_kind(shapes);
+  char *background_kind = flight_get_node_kind(background);
+  CHECK(root_kind != NULL && container_kind != NULL && background_kind != NULL);
+  flight_register_gl_node_renderer(state, root_kind, scene_renderer);
+  flight_register_gl_node_renderer(state, container_kind, scene_renderer);
+  flight_register_gl_node_renderer(state, background_kind, shape_renderer);
+  /* Refused registrations leave the state unchanged. */
+  flight_register_gl_node_renderer(NULL, CUSTOM_KIND, shape_renderer);
+  flight_register_gl_node_renderer(state, NULL, shape_renderer);
+  flight_register_gl_node_renderer(state, CUSTOM_KIND, NULL);
+  flight_free_string(root_kind);
+  flight_free_string(container_kind);
+  flight_free_string(background_kind);
+
+  unsigned char *frame = malloc((size_t)SCENE_WIDTH * SCENE_HEIGHT * 4);
+  CHECK(frame != NULL);
+  CHECK(draw_frame(host, state, target, root, frame));
+  for (size_t index = 0; index < sizeof PROBES / sizeof PROBES[0]; ++index) {
+    CHECK(pixel_matches(frame, PROBES[index].x, PROBES[index].y, PROBES[index].first_frame));
+  }
+
+  flight_register_gl_node_renderer(state, CUSTOM_KIND, shape_renderer);
+  CHECK(draw_frame(host, state, target, root, frame));
+  for (size_t index = 0; index < sizeof PROBES / sizeof PROBES[0]; ++index) {
+    CHECK(pixel_matches(frame, PROBES[index].x, PROBES[index].y, PROBES[index].second_frame));
+  }
+  free(frame);
+
+  CHECK(flight_present_sdl_host_gl(host));
+  int32_t exit_code = 0;
+  int32_t status = flight_pump_sdl_host(host, &exit_code);
+  CHECK(status == 0 || status == 1);
+
+  flight_free_gl_screen_render_target(target);
+  flight_free_gl_render_state(state);
+  flight_free_node(background);
+  flight_free_node(red);
+  flight_free_node(green);
+  flight_free_node(shapes);
+  flight_free_node(root);
+
+  /* Destroying the host makes every handle it lent stale, the host's own included. */
+  flight_destroy_sdl_host(host);
+  CHECK(!flight_present_sdl_host_gl(host));
+  CHECK(flight_create_gl_screen_render_target(host, SCENE_WIDTH, SCENE_HEIGHT) == NULL);
+  flight_destroy_sdl_host(host);
+#ifdef FLIGHT_FFI_DELIBERATE_LEAK
+  CHECK(flight_create_display_object() != NULL);
+#endif
+  printf("flight-ffi sdl gl render: ok\n");
+  return 0;
+}

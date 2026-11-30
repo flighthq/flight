@@ -13,6 +13,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[cfg(feature = "host-sdl")]
+#[path = "sdl_gl_render_test.rs"]
+mod sdl_gl_render_test;
 #[cfg(feature = "host-winit")]
 #[path = "winit_window_test.rs"]
 mod winit_window_test;
@@ -665,6 +668,11 @@ fn build_static_library(library: Library) -> PathBuf {
         Library::Default => None,
         Library::HostHeadless => Some(("host-headless", "flight-ffi-host-headless")),
         Library::StandInWgpuHost => Some(("stand-in-wgpu-host", "flight-ffi-stand-in-wgpu-host")),
+        #[cfg(feature = "host-sdl")]
+        Library::HostSdl => {
+            command.args(["--locked", "--features", "host-sdl"]);
+            None
+        }
         #[cfg(feature = "host-winit")]
         Library::HostWinit => {
             command.args(["--locked", "--features", "host-winit"]);
@@ -984,6 +992,8 @@ fn z_write_census_includes(work_dir: &Path, through_hashlink: bool) -> Vec<Strin
 enum Library {
     Default,
     HostHeadless,
+    #[cfg(feature = "host-sdl")]
+    HostSdl,
     #[cfg(feature = "host-winit")]
     HostWinit,
     StandInWgpuHost,

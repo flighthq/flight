@@ -1,0 +1,145 @@
+//! The SDL GL C consumer needs its own X11 server and a software GL driver.
+
+#[cfg(target_os = "linux")]
+use super::{Library, run, z_compile_and_link};
+#[cfg(target_os = "linux")]
+use std::os::unix::fs::DirBuilderExt;
+#[cfg(target_os = "linux")]
+use std::path::Path;
+#[cfg(target_os = "linux")]
+use std::process::Command;
+
+#[test]
+fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
+    let graph = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
+    for function in [
+        "flight_create_sdl_host",
+        "flight_make_sdl_host_gl_context_current",
+        "flight_gl_render_infrastructure",
+        "flight_create_gl_render_state",
+        "flight_register_gl_node_renderer",
+        "flight_get_gl_shape_renderer",
+        "flight_create_gl_screen_render_target",
+        "flight_prepare_gl_scene_2d_render",
+        "flight_begin_gl_render_pass",
+        "flight_render_gl_scene2d",
+        "flight_end_gl_render_pass",
+        "flight_read_sdl_host_gl_pixels",
+        "flight_present_sdl_host_gl",
+        "flight_destroy_sdl_host",
+    ] {
+        assert!(
+            graph.lines().any(|line| {
+                let fields: Vec<_> = line.split('|').collect();
+                matches!(fields.as_slice(), ["function", name, _, "reachable", "-"] if *name == function)
+            }),
+            "{function} is not reachable with host-sdl",
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sdl_gl_render_consumer_compiles_as_strict_c() {
+    let compiler = cc::Build::new()
+        .cargo_metadata(false)
+        .target(env!("FLIGHT_FFI_TARGET"))
+        .host(env!("FLIGHT_FFI_HOST"))
+        .opt_level(0)
+        .debug(false)
+        .out_dir(env!("OUT_DIR"))
+        .get_compiler();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/c_consumer/sdl_gl_render.c");
+    run(
+        compiler
+            .to_command()
+            .args([
+                "-std=c11",
+                "-Wall",
+                "-Wextra",
+                "-Wpedantic",
+                "-Werror",
+                "-DFLIGHT_HOST_SDL=1",
+                "-fsyntax-only",
+                "-I",
+                env!("OUT_DIR"),
+            ])
+            .arg(source),
+        "compile the SDL GL C consumer against the generated header",
+    );
+}
+
+// Opens the window on a private X11 server and renders through Mesa's software GL driver, so the
+// frames the C program checks are the same everywhere.
+#[cfg(target_os = "linux")]
+#[test]
+fn gl_window_renders_by_kind_and_presents_through_c() {
+    for tool in ["xvfb-run", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP SDL GL C consumer: {tool} is unavailable");
+            return;
+        }
+    }
+    let Some(consumer) = z_compile_and_link(
+        Library::HostSdl,
+        "sdl_gl_render.c",
+        "sdl_gl_render",
+        false,
+        false,
+        |_| vec!["-DFLIGHT_HOST_SDL=1".to_string()],
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let display_dir = executable
+        .parent()
+        .unwrap()
+        .join(format!("x11-{}-{timestamp}", std::process::id()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&display_dir)
+        .unwrap();
+    let mut command = Command::new("timeout");
+    command
+        .args([
+            "-k",
+            "5s",
+            "60s",
+            "xvfb-run",
+            "-a",
+            "-n",
+            "244",
+            "-e",
+            "/dev/stderr",
+            "-s",
+            "-screen 0 1280x900x24 -nolisten tcp -fbdir .",
+        ])
+        .arg(&executable)
+        .current_dir(&display_dir)
+        .env("LIBGL_ALWAYS_SOFTWARE", "1")
+        .env("SDL_VIDEO_DRIVER", "x11")
+        .env("TMPDIR", &display_dir)
+        .env("XDG_RUNTIME_DIR", &display_dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET");
+    let output = command.output();
+    std::fs::remove_dir_all(&display_dir).unwrap();
+    let output = output.expect("start private X11 and strict C consumer");
+    assert!(
+        output.status.success(),
+        "SDL GL C window failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    // A private X11 server with Mesa's software driver always offers a GL window, so a skip is a
+    // failure of the environment pin, never a pass.
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi sdl gl render: ok")
+    );
+}
