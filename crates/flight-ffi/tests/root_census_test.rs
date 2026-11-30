@@ -1,8 +1,9 @@
 //! Pins the TypeScript-root census: every root-lane value is generated and reachable, accepted by
 //! design with a reason that proves it has no C ABI meaning, or listed in the committed actionable
 //! residual under the cause the generator derives. The residual must equal the derived one exactly
-//! and may only shrink relative to the base it is merged onto. A host-winit build derives the default
-//! residual less the rows its committed delta lists, and checks both against that build's residual.
+//! and may only shrink relative to the base it is merged onto. A host-winit or host-sdl build derives
+//! the default residual less the rows its committed delta lists, and checks both against that build's
+//! residual.
 
 #[path = "../public_perimeter.rs"]
 #[allow(dead_code)]
@@ -26,13 +27,21 @@ const GENERATED_RESIDUAL: &str =
     include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
 const GENERATED_CENSUS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census.tsv"));
 const RESIDUAL_PATH: &str = "crates/flight-ffi/tests/ffi_root_census_residual.tsv";
-// Winit's input carriers make rows of the default residual reachable. The host-winit residual is the
-// default residual less the rows of this committed delta.
+// A host build whose scan makes rows of the default residual reachable derives the default residual
+// less the rows of its committed delta, given here with its path. Winit's input carriers reach the
+// input attach and detach rows; the SDL host's GL backend scan reaches the GL crates' rows.
 #[cfg(feature = "host-winit")]
-const WINIT_RESIDUAL_DELTA: &str = include_str!("ffi_root_census_residual_host_winit.delta");
-#[cfg(feature = "host-winit")]
-const WINIT_RESIDUAL_DELTA_PATH: &str =
-    "crates/flight-ffi/tests/ffi_root_census_residual_host_winit.delta";
+const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
+    include_str!("ffi_root_census_residual_host_winit.delta"),
+    "crates/flight-ffi/tests/ffi_root_census_residual_host_winit.delta",
+));
+#[cfg(all(feature = "host-sdl", not(feature = "host-winit")))]
+const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
+    include_str!("ffi_root_census_residual_host_sdl.delta"),
+    "crates/flight-ffi/tests/ffi_root_census_residual_host_sdl.delta",
+));
+#[cfg(not(any(feature = "host-sdl", feature = "host-winit")))]
+const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = None;
 
 // Causes the generator derives. A skip cause carries the generator's skip category.
 const DERIVED_CAUSES: &[&str] = &[
@@ -61,18 +70,18 @@ fn apply_residual_delta(residual: &str, delta: &str) -> String {
     }
     assert!(
         removals.is_empty(),
-        "stale host-winit residual delta: {removals:?}"
+        "stale host residual delta: {removals:?}"
     );
     return applied;
 }
 
-// The residual this build must derive: the committed default residual, less the host-winit delta
-// when that feature is enabled.
+// The residual this build must derive: the committed default residual, less the host delta when the
+// build has one.
 fn expected_residual() -> String {
-    #[cfg(feature = "host-winit")]
-    return apply_residual_delta(COMMITTED_RESIDUAL, WINIT_RESIDUAL_DELTA);
-    #[cfg(not(feature = "host-winit"))]
-    return COMMITTED_RESIDUAL.to_string();
+    return match HOST_RESIDUAL_DELTA {
+        Some((delta, _)) => apply_residual_delta(COMMITTED_RESIDUAL, delta),
+        None => COMMITTED_RESIDUAL.to_string(),
+    };
 }
 
 fn residual_rows(text: &str) -> BTreeMap<(String, String), String> {
@@ -112,8 +121,8 @@ fn git(arguments: &[&str]) -> Option<String> {
 }
 
 // The residual on the base this tree merges onto: `FLIGHT_FFI_CENSUS_BASE` when set, otherwise the
-// merge base with `origin/develop`. `None` when the base predates the residual. A host-winit build
-// applies the base's winit delta when the base has one.
+// merge base with `origin/develop`. `None` when the base predates the residual. A host build with a
+// delta applies the base's copy of that delta when the base has one.
 fn base_residual() -> Option<String> {
     let base = match std::env::var("FLIGHT_FFI_CENSUS_BASE") {
         Ok(base) => base,
@@ -122,8 +131,9 @@ fn base_residual() -> Option<String> {
             .to_string(),
     };
     let residual = git(&["show", &format!("{base}:{RESIDUAL_PATH}")])?;
-    #[cfg(feature = "host-winit")]
-    if let Some(delta) = git(&["show", &format!("{base}:{WINIT_RESIDUAL_DELTA_PATH}")]) {
+    if let Some((_, delta_path)) = HOST_RESIDUAL_DELTA
+        && let Some(delta) = git(&["show", &format!("{base}:{delta_path}")])
+    {
         return Some(apply_residual_delta(&residual, &delta));
     }
     return Some(residual);

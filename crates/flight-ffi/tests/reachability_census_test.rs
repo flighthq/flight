@@ -2,8 +2,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 // A native host supplies the wgpu carriers. Winit's additional carriers change the hosted
 // baseline by the committed delta below.
-#[cfg(not(any(feature = "host-headless", feature = "host-winit")))]
+#[cfg(not(any(
+    feature = "host-headless",
+    feature = "host-sdl",
+    feature = "host-winit"
+)))]
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
+// The SDL host's GL backend scan adds its own carriers and reachable wrappers.
+#[cfg(all(
+    feature = "host-sdl",
+    not(any(feature = "host-headless", feature = "host-winit"))
+))]
+const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_sdl.tsv");
 #[cfg(any(feature = "host-headless", feature = "host-winit"))]
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_headless.tsv");
 #[cfg(feature = "host-winit")]

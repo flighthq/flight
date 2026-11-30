@@ -450,12 +450,21 @@ const BACKEND_SCAN_TOTAL_SOURCES: usize =
     BACKEND_SCAN_GENERATED_SOURCES + BACKEND_SCAN_SKIPPED_SOURCES;
 // The wgpu backend scan's generated sources, less the fixed-kind wgpu node renderer registrars that
 // the kind-taking registrar with a borrowed built-in renderer handle replaced.
-const BACKEND_SCAN_GENERATED_SOURCES: usize = 167 - REMOVED_FIXED_KIND_RENDERER_REGISTRARS;
-const BACKEND_SCAN_SKIPPED_SOURCES: usize = 65;
+const BACKEND_SCAN_GENERATED_SOURCES: usize =
+    167 - REMOVED_FIXED_KIND_RENDERER_REGISTRARS + HOST_SDL_SCAN_GENERATED_SOURCES;
+const BACKEND_SCAN_SKIPPED_SOURCES: usize = 65 + HOST_SDL_SCAN_SKIPPED_SOURCES;
 const BACKEND_SCAN_PUBLIC_SOURCES: usize =
     BACKEND_SCAN_TOTAL_SOURCES - BACKEND_SCAN_NON_PUBLIC_SOURCES;
-const BACKEND_SCAN_NON_PUBLIC_SOURCES: usize = 2;
-const BACKEND_SCAN_MONOMORPHIZED_EXTRAS: usize = 8;
+const BACKEND_SCAN_NON_PUBLIC_SOURCES: usize = 2 + HOST_SDL_SCAN_NON_PUBLIC_SOURCES;
+const BACKEND_SCAN_MONOMORPHIZED_EXTRAS: usize = 8 + HOST_SDL_SCAN_MONOMORPHIZED_EXTRAS;
+// The host-sdl build also scans the GL backend crates through the SDL host section: 173
+// TypeScript-public sources generate, 81 are public backend, safety or host-seam policy skips, 99
+// are non-public, and 4 more monomorphized extras emit. Every other build adds none.
+const HOST_SDL_SCAN_GENERATED_SOURCES: usize = if cfg!(feature = "host-sdl") { 173 } else { 0 };
+const HOST_SDL_SCAN_SKIPPED_SOURCES: usize = if cfg!(feature = "host-sdl") { 180 } else { 0 };
+const HOST_SDL_SCAN_NON_PUBLIC_SOURCES: usize = if cfg!(feature = "host-sdl") { 99 } else { 0 };
+const HOST_SDL_SCAN_MONOMORPHIZED_EXTRAS: usize = if cfg!(feature = "host-sdl") { 4 } else { 0 };
+
 // The TypeScript-root census fixed scanner discovery (braced, globbed and renamed crate-root
 // re-exports, contract-only TypeScript-root functions, library files named like tests, and string
 // or char literals that hid later functions from brace counting). It adds these sources.
@@ -648,6 +657,7 @@ fn actual_actionable_reasons(stats: &str) -> BTreeMap<String, usize> {
             !reason.starts_with("no_ts_public_export(")
                 && !reason.starts_with("sdk_internal_contract_export(")
                 && !reason.starts_with("extension_policy_skip(")
+                && !reason.starts_with("host_seam_policy_skip(")
                 && !reason.starts_with("backend_behavior_policy_skip(")
                 && !reason.starts_with("bracket_policy_skip(")
                 && !reason.starts_with("native_layout_policy_skip(")
