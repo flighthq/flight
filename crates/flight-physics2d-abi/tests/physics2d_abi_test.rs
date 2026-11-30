@@ -438,6 +438,18 @@ mod physics2d_abi_capability {
     }
 }
 
+mod physics2d_abi_command_byte_length {
+    use flight_physics2d_abi::physics2d_abi_command_byte_length;
+
+    #[test]
+    fn returns_the_command_record_byte_lengths_in_kind_order() {
+        assert_eq!(
+            physics2d_abi_command_byte_length(),
+            (32, 96, 160, 16, 72, 16, 152, 16, 48, 16)
+        );
+    }
+}
+
 mod physics2d_abi_command_header_byte_length {
     use flight_physics2d_abi::physics2d_abi_command_header_byte_length;
 

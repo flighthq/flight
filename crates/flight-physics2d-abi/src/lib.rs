@@ -234,6 +234,7 @@ pub use contract::physics2d_abi_body_flag;
 pub use contract::physics2d_abi_body_type;
 pub use contract::physics2d_abi_body_value_stride;
 pub use contract::physics2d_abi_capability;
+pub use contract::physics2d_abi_command_byte_length;
 pub use contract::physics2d_abi_command_header_byte_length;
 pub use contract::physics2d_abi_command_header_offset;
 pub use contract::physics2d_abi_command_kind;
