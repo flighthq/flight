@@ -23,7 +23,10 @@ pub(crate) struct ServiceDialogs {
     dispose: Mutex<Option<oneshot::Sender<()>>>,
 }
 
-pub(crate) fn create_service_dialog_capabilities(dialogs: &Arc<ServiceDialogs>, provider: &ProviderRef) -> HostDialogCapabilities {
+pub(crate) fn create_service_dialog_capabilities(
+    dialogs: &Arc<ServiceDialogs>,
+    provider: &ProviderRef,
+) -> HostDialogCapabilities {
     let directory = dialogs.clone();
     let open = dialogs.clone();
     let save = dialogs.clone();
@@ -48,14 +51,10 @@ pub(crate) fn create_service_dialog_capabilities(dialogs: &Arc<ServiceDialogs>, 
                                             path,
                                             FileDialogHandleKind::Directory,
                                         ) {
-                                            Some(handle) => {
-                                                DirectoryOpenDialogResult::Selected(
-                                                    FileDialogHandleSelection { handle },
-                                                )
-                                            }
-                                            None => {
-                                                DirectoryOpenDialogResult::DirectoryOpenFailed
-                                            }
+                                            Some(handle) => DirectoryOpenDialogResult::Selected(
+                                                FileDialogHandleSelection { handle },
+                                            ),
+                                            None => DirectoryOpenDialogResult::DirectoryOpenFailed,
                                         },
                                         None => DirectoryOpenDialogResult::Cancelled,
                                     },
@@ -200,7 +199,12 @@ fn open_files(
 }
 
 pub(crate) fn pump_service_dialogs(dialogs: &ServiceDialogs) {
-    let jobs = dialogs.commands.lock().unwrap().as_mut().map(std::mem::take);
+    let jobs = dialogs
+        .commands
+        .lock()
+        .unwrap()
+        .as_mut()
+        .map(std::mem::take);
     if let Some(jobs) = jobs {
         for job in jobs {
             job();

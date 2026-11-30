@@ -5,9 +5,9 @@ use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Write};
 use std::os::unix::ffi::OsStringExt;
-use std::path::{Component, Path};
 #[cfg(feature = "filesystem")]
 use std::path::PathBuf;
+use std::path::{Component, Path};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use rustix::fs::{self, AtFlags, Dir, FileType, Mode, OFlags};
@@ -93,7 +93,11 @@ pub(crate) fn relative_path(path: &str) -> io::Result<PathBuf> {
     Ok(relative)
 }
 
-pub(crate) fn service_storage_directory(storage: &ServiceStorage, path: &Path, create: bool) -> io::Result<File> {
+pub(crate) fn service_storage_directory(
+    storage: &ServiceStorage,
+    path: &Path,
+    create: bool,
+) -> io::Result<File> {
     let mut directory = storage.root.try_clone()?;
     for component in path.components() {
         let Component::Normal(name) = component else {
@@ -104,11 +108,18 @@ pub(crate) fn service_storage_directory(storage: &ServiceStorage, path: &Path, c
     Ok(directory)
 }
 
-pub(crate) fn service_storage_entries(storage: &ServiceStorage, path: &Path) -> io::Result<Vec<(OsString, FileType)>> {
+pub(crate) fn service_storage_entries(
+    storage: &ServiceStorage,
+    path: &Path,
+) -> io::Result<Vec<(OsString, FileType)>> {
     read_entries(&service_storage_directory(storage, path, false)?)
 }
 
-pub(crate) fn service_storage_file(storage: &ServiceStorage, path: &Path, flags: OFlags) -> io::Result<File> {
+pub(crate) fn service_storage_file(
+    storage: &ServiceStorage,
+    path: &Path,
+    flags: OFlags,
+) -> io::Result<File> {
     let (parent, name) = service_storage_parent(storage, path, flags.contains(OFlags::CREATE))?;
     let file = fs::openat(
         &parent,
@@ -124,7 +135,10 @@ pub(crate) fn service_storage_file(storage: &ServiceStorage, path: &Path, flags:
 }
 
 #[cfg(feature = "filesystem")]
-pub(crate) fn service_storage_metadata(storage: &ServiceStorage, path: &Path) -> io::Result<std::fs::Metadata> {
+pub(crate) fn service_storage_metadata(
+    storage: &ServiceStorage,
+    path: &Path,
+) -> io::Result<std::fs::Metadata> {
     if path.as_os_str().is_empty() {
         return storage.root.metadata();
     }
@@ -138,13 +152,20 @@ pub(crate) fn service_storage_metadata(storage: &ServiceStorage, path: &Path) ->
     File::from(file).metadata()
 }
 
-fn service_storage_parent<'a>(storage: &ServiceStorage, path: &'a Path, create: bool) -> io::Result<(File, &'a OsStr)> {
+fn service_storage_parent<'a>(
+    storage: &ServiceStorage,
+    path: &'a Path,
+    create: bool,
+) -> io::Result<(File, &'a OsStr)> {
     let name = path.file_name().ok_or_else(invalid_path)?;
     let parent = path.parent().ok_or_else(invalid_path)?;
     Ok((service_storage_directory(storage, parent, create)?, name))
 }
 
-pub(crate) fn service_storage_read_text(storage: &ServiceStorage, path: &Path) -> io::Result<String> {
+pub(crate) fn service_storage_read_text(
+    storage: &ServiceStorage,
+    path: &Path,
+) -> io::Result<String> {
     use std::io::Read;
     let mut text = String::new();
     service_storage_file(storage, path, OFlags::RDONLY)?.read_to_string(&mut text)?;
@@ -152,7 +173,11 @@ pub(crate) fn service_storage_read_text(storage: &ServiceStorage, path: &Path) -
 }
 
 #[cfg(feature = "filesystem")]
-pub(crate) fn service_storage_remove_directory(storage: &ServiceStorage, path: &Path, recursive: bool) -> io::Result<()> {
+pub(crate) fn service_storage_remove_directory(
+    storage: &ServiceStorage,
+    path: &Path,
+    recursive: bool,
+) -> io::Result<()> {
     let (parent, name) = service_storage_parent(storage, path, false)?;
     if recursive {
         clear_directory(&open_directory(&parent, name, false)?)?;
@@ -168,14 +193,22 @@ pub(crate) fn service_storage_remove_file(storage: &ServiceStorage, path: &Path)
 }
 
 #[cfg(feature = "filesystem")]
-pub(crate) fn service_storage_rename(storage: &ServiceStorage, from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn service_storage_rename(
+    storage: &ServiceStorage,
+    from: &Path,
+    to: &Path,
+) -> io::Result<()> {
     let (from_parent, from_name) = service_storage_parent(storage, from, false)?;
     let (to_parent, to_name) = service_storage_parent(storage, to, true)?;
     fs::renameat(&from_parent, from_name, &to_parent, to_name)?;
     Ok(())
 }
 
-pub(crate) fn service_storage_write_atomic(storage: &ServiceStorage, path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn service_storage_write_atomic(
+    storage: &ServiceStorage,
+    path: &Path,
+    bytes: &[u8],
+) -> io::Result<()> {
     let (directory, name) = service_storage_parent(storage, path, true)?;
     let (mut file, temporary) = loop {
         let id = storage.next_temporary.fetch_add(1, Ordering::Relaxed);

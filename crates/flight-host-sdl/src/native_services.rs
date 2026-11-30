@@ -103,8 +103,8 @@ use rustix::fs::{FileType, OFlags};
 use crate::service_storage::{ServiceStorage, open_service_storage};
 #[cfg(all(unix, feature = "filesystem"))]
 use crate::service_storage::{
-    relative_path, service_storage_file, service_storage_metadata, service_storage_remove_directory,
-    service_storage_rename,
+    relative_path, service_storage_file, service_storage_metadata,
+    service_storage_remove_directory, service_storage_rename,
 };
 #[cfg(all(unix, any(feature = "filesystem", feature = "preferences")))]
 use crate::service_storage::{
@@ -1062,8 +1062,12 @@ fn append_sandboxed_text(
     text: &str,
 ) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    let mut file = service_storage_file(&state.storage, &path, OFlags::WRONLY | OFlags::CREATE | OFlags::APPEND)
-        .map_err(file_system_error)?;
+    let mut file = service_storage_file(
+        &state.storage,
+        &path,
+        OFlags::WRONLY | OFlags::CREATE | OFlags::APPEND,
+    )
+    .map_err(file_system_error)?;
     file.write_all(text.as_bytes()).map_err(file_system_error)?;
     Ok(true)
 }
@@ -1095,8 +1099,12 @@ fn can_access_sandboxed(
 ) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
     Ok(match mode {
-        FileAccessMode::Readable => service_storage_file(&state.storage, &path, OFlags::RDONLY).is_ok(),
-        FileAccessMode::Writable => service_storage_file(&state.storage, &path, OFlags::WRONLY).is_ok(),
+        FileAccessMode::Readable => {
+            service_storage_file(&state.storage, &path, OFlags::RDONLY).is_ok()
+        }
+        FileAccessMode::Writable => {
+            service_storage_file(&state.storage, &path, OFlags::WRONLY).is_ok()
+        }
         FileAccessMode::Executable => service_storage_metadata(&state.storage, &path)
             .is_ok_and(|metadata| metadata.permissions().mode() & 0o111 != 0),
     })
@@ -1258,8 +1266,8 @@ fn copy_sandboxed(state: &ServiceState, from: &str, to: &str) -> Result<bool, Fl
             "copy requires different source and destination paths",
         ));
     }
-    let mut input = service_storage_file(&state.storage, &from, OFlags::RDONLY)
-        .map_err(file_system_error)?;
+    let mut input =
+        service_storage_file(&state.storage, &from, OFlags::RDONLY).map_err(file_system_error)?;
     let mut output = service_storage_file(&state.storage, &to, OFlags::WRONLY | OFlags::CREATE)
         .map_err(file_system_error)?;
     let source_metadata = input.metadata().map_err(file_system_error)?;
@@ -1875,8 +1883,7 @@ fn remove_preference(
         }
     };
     if old_value.is_some()
-        && service_storage_remove_file(&state.storage, &preference_path(state, key))
-            .is_err()
+        && service_storage_remove_file(&state.storage, &preference_path(state, key)).is_err()
     {
         return StorageMutationOutcome::Err(StorageMutationErr {
             reason: StorageRemoveItemFailureReason::RemoveFailed,
@@ -1907,8 +1914,7 @@ fn remove_sandboxed_directory(
 #[cfg(all(unix, feature = "filesystem"))]
 fn remove_sandboxed_file(state: &ServiceState, path: &str) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    service_storage_remove_file(&state.storage, &path)
-        .map_err(file_system_error)?;
+    service_storage_remove_file(&state.storage, &path).map_err(file_system_error)?;
     Ok(true)
 }
 
@@ -1916,8 +1922,7 @@ fn remove_sandboxed_file(state: &ServiceState, path: &str) -> Result<bool, Fligh
 fn rename_sandboxed(state: &ServiceState, from: &str, to: &str) -> Result<bool, FlightError> {
     let from = resolve_sandbox_path(state, from)?;
     let to = resolve_sandbox_path(state, to)?;
-    service_storage_rename(&state.storage, &from, &to)
-        .map_err(file_system_error)?;
+    service_storage_rename(&state.storage, &from, &to).map_err(file_system_error)?;
     Ok(true)
 }
 
@@ -2182,8 +2187,12 @@ fn validate_service_options(options: &SdlServiceHostOptions) -> Result<(), SdlSe
 #[cfg(all(unix, feature = "filesystem"))]
 fn write_sandboxed(state: &ServiceState, path: &str, bytes: &[u8]) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    let mut file = service_storage_file(&state.storage, &path, OFlags::WRONLY | OFlags::CREATE | OFlags::TRUNC)
-        .map_err(file_system_error)?;
+    let mut file = service_storage_file(
+        &state.storage,
+        &path,
+        OFlags::WRONLY | OFlags::CREATE | OFlags::TRUNC,
+    )
+    .map_err(file_system_error)?;
     file.write_all(bytes).map_err(file_system_error)?;
     Ok(true)
 }
@@ -2195,8 +2204,7 @@ fn write_sandboxed_atomic(
     bytes: &[u8],
 ) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    service_storage_write_atomic(&state.storage, &path, bytes)
-        .map_err(file_system_error)?;
+    service_storage_write_atomic(&state.storage, &path, bytes).map_err(file_system_error)?;
     Ok(true)
 }
 
