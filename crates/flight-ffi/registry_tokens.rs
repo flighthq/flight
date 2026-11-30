@@ -155,6 +155,16 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_WINIT_RENDER_TARGET_TOKEN_TAG",
         tag: 53,
     },
+    TokenFamily {
+        name: "net host handle",
+        tag_const: "FFI_NET_HOST_TOKEN_TAG",
+        tag: 55,
+    },
+    TokenFamily {
+        name: "net host lent capability",
+        tag_const: "FFI_NET_CAPABILITY_TOKEN_TAG",
+        tag: 57,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

@@ -25,6 +25,22 @@ mod check_host_scan_membership {
     }
 
     #[test]
+    fn accepts_exactly_the_public_functions_of_the_net_crate() {
+        let feature = host_feature("host-net");
+        let mut exports = crate_exports("flight-host-net");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.insert("send_net_host_request".to_string());
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("unaccounted [\"send_net_host_request\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn rejects_an_unlowered_export_and_a_lowering_no_export_backs() {
         let feature = headless_feature();
         let mut gained = headless_exports();
@@ -202,6 +218,7 @@ mod guard_lent_carrier_consumers {
 
 #[cfg(not(any(
     feature = "host-headless",
+    feature = "host-net",
     feature = "host-sdl",
     feature = "host-winit"
 )))]
@@ -323,8 +340,68 @@ mod headless_build_section {
     }
 }
 
-fn headless_exports() -> BTreeSet<String> {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../flight-host-headless/src");
+#[cfg(feature = "host-net")]
+mod net_build_section {
+    use super::*;
+
+    #[test]
+    fn records_every_lowering_and_omission_in_the_census() {
+        let feature = host_feature("host-net");
+        assert!(STATS.contains(&format!(
+            "FFI host feature host-net: {} crate functions lowered from flight-host-net\n",
+            feature.lowerings.len()
+        )));
+        for (source, name) in feature.lowerings {
+            assert!(
+                STATS.contains(&format!("  host: host-net {name} <- {source}\n")),
+                "{name}"
+            );
+        }
+        for omitted in ["get_net_host_capabilities", "get_net_host_provider"] {
+            assert!(
+                STATS.contains(&format!("  host: host-net omitted {omitted}: ")),
+                "{omitted}"
+            );
+        }
+    }
+
+    #[test]
+    fn resolves_the_lent_capability_in_every_net_consumer() {
+        for name in [
+            "flight_load_bytes",
+            "flight_load_text",
+            "flight_send_net_request",
+        ] {
+            let start = GENERATED
+                .find(&format!("pub unsafe extern \"C\" fn {name}("))
+                .unwrap();
+            let body = &GENERATED[start..start + GENERATED[start..].find("\n}\n").unwrap()];
+            assert!(
+                body.contains("ffi_resolve_net_lent_capability(host_net)"),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn wraps_every_net_host_declaration_in_one_guarded_section() {
+        let section = HEADER
+            .split_once("#ifdef FLIGHT_HOST_NET\ntypedef struct FlightNetHost FlightNetHost;\n")
+            .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_HOST_NET */"))
+            .map(|(section, _)| section)
+            .expect("the header has one guarded net host section");
+        for (_, name) in host_feature("host-net").lowerings {
+            assert!(section.contains(&format!(" {name}(")), "{name}");
+            assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
+        }
+    }
+}
+
+fn crate_exports(crate_dir: &str) -> BTreeSet<String> {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join(crate_dir)
+        .join("src");
     let mut sources = Vec::new();
     for entry in std::fs::read_dir(src).unwrap() {
         let path = entry.unwrap().path();
@@ -335,9 +412,17 @@ fn headless_exports() -> BTreeSet<String> {
     return host_seam::collect_host_exports(&sources);
 }
 
+fn headless_exports() -> BTreeSet<String> {
+    return crate_exports("flight-host-headless");
+}
+
 fn headless_feature() -> &'static host_seam::HostFeature {
+    return host_feature("host-headless");
+}
+
+fn host_feature(name: &str) -> &'static host_seam::HostFeature {
     return host_seam::HOST_FEATURES
         .iter()
-        .find(|feature| feature.feature == "host-headless")
+        .find(|feature| feature.feature == name)
         .unwrap();
 }

@@ -1,0 +1,225 @@
+/* Strict C coverage for the net host section of the header: options, the opaque host, the HTTP
+ * capability it lends, real HTTP GETs through the SDK's own net consumers against a server the test
+ * started on loopback (argv[1] is its base URL), the canonical failure texts, and destruction. Every
+ * call on a destroyed, repeated, unknown or foreign handle must fail closed, and a destroyed host's
+ * capability must be refused before any request leaves the process. */
+
+#define _POSIX_C_SOURCE 200809L
+
+#include <pthread.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "flight_ffi.h"
+
+#define CHECK(condition)                                                                          \
+  do {                                                                                            \
+    if (!(condition)) {                                                                           \
+      fprintf(stderr, "check failed at line %d: %s\n", __LINE__, #condition);                    \
+      return 1;                                                                                   \
+    }                                                                                             \
+  } while (0)
+
+/* The served payload lengths and bytes, which the test's loopback server generates the same way. */
+#define TEXT_LENGTH 70001u
+#define BYTES_LENGTH 65537u
+
+static char expected_text_byte(size_t index) {
+  return (char)('a' + (char)((index * 7u) % 26u));
+}
+
+/* One pending completion: the callback runs on the request's worker thread. */
+typedef struct Completion {
+  pthread_mutex_t lock;
+  pthread_cond_t settled;
+  int calls;
+  void *value;
+  char *error;
+} Completion;
+
+static void init_completion(Completion *completion) {
+  pthread_mutex_init(&completion->lock, NULL);
+  pthread_cond_init(&completion->settled, NULL);
+  completion->calls = 0;
+  completion->value = NULL;
+  completion->error = NULL;
+}
+
+static void destroy_completion(Completion *completion) {
+  pthread_cond_destroy(&completion->settled);
+  pthread_mutex_destroy(&completion->lock);
+}
+
+static void settle(void *ctx, void *value, char *error) {
+  Completion *completion = ctx;
+  pthread_mutex_lock(&completion->lock);
+  completion->calls += 1;
+  completion->value = value;
+  completion->error = error;
+  pthread_cond_signal(&completion->settled);
+  pthread_mutex_unlock(&completion->lock);
+}
+
+static void complete_text(void *ctx, char *value, char *error) {
+  settle(ctx, value, error);
+}
+
+static void complete_bytes(void *ctx, void *value, char *error) {
+  settle(ctx, value, error);
+}
+
+/* Waits up to 30 seconds for the completion; returns whether it settled. */
+static bool wait_for(Completion *completion) {
+  struct timespec deadline;
+  clock_gettime(CLOCK_REALTIME, &deadline);
+  deadline.tv_sec += 30;
+  pthread_mutex_lock(&completion->lock);
+  int status = 0;
+  while (completion->calls == 0 && status == 0) {
+    status = pthread_cond_timedwait(&completion->settled, &completion->lock, &deadline);
+  }
+  bool settled = completion->calls == 1;
+  pthread_mutex_unlock(&completion->lock);
+  return settled;
+}
+
+static char *join_url(const char *base, const char *path) {
+  size_t length = strlen(base) + strlen(path) + 1;
+  char *url = malloc(length);
+  if (url != NULL) {
+    snprintf(url, length, "%s%s", base, path);
+  }
+  return url;
+}
+
+static bool take_string_equal(char *text, const char *expected) {
+  bool equal = text != NULL && strcmp(text, expected) == 0;
+  flight_free_string(text);
+  return equal;
+}
+
+static int check_options(void) {
+  void *options = flight_create_net_host_options();
+  CHECK(options != NULL);
+  CHECK(flight_get_net_host_options_max_idle_connections(options) == 10);
+  CHECK(flight_get_net_host_options_redirect_limit(options) == 20);
+  CHECK(flight_set_net_host_options_max_idle_connections(options, 2) == 2);
+  CHECK(flight_set_net_host_options_redirect_limit(options, 3) == 3);
+  CHECK(flight_get_net_host_options_max_idle_connections(options) == 2);
+  CHECK(flight_get_net_host_options_redirect_limit(options) == 3);
+  CHECK(flight_get_net_host_options_redirect_limit(NULL) == 0);
+  CHECK(flight_set_net_host_options_redirect_limit(NULL, 9) == 0);
+  FlightNetHost *host = flight_create_net_host(options);
+  flight_free_net_host_options(options);
+  flight_free_net_host_options(NULL);
+  CHECK(host != NULL);
+  CHECK(!flight_is_net_host_destroyed(host));
+  flight_destroy_net_host(host);
+  CHECK(flight_is_net_host_destroyed(host));
+  return 0;
+}
+
+static int check_failure_texts(void) {
+  CHECK(take_string_equal(flight_get_net_host_response_status_text(0), "aborted"));
+  CHECK(take_string_equal(flight_get_net_host_response_status_text(2), "host destroyed"));
+  CHECK(take_string_equal(flight_get_net_host_response_status_text(11), "network error"));
+  CHECK(flight_get_net_host_response_status_text(12) == NULL);
+  CHECK(flight_explain_net_host_response(NULL) == NULL);
+  CHECK(flight_get_net_host_response_explanation_reason(NULL) == 4294967295u);
+  CHECK(flight_get_net_host_response_explanation_url(NULL) == NULL);
+  flight_free_net_host_response_explanation(NULL);
+  return 0;
+}
+
+static int check_loopback_fetch(const char *base) {
+  FlightNetHost *host = flight_create_net_host(NULL);
+  CHECK(host != NULL);
+  void *http = flight_get_net_host_capability(host);
+  CHECK(http != NULL);
+  CHECK(flight_get_net_host_capability(host) == http);
+  void *state = flight_create_net_state();
+  CHECK(state != NULL);
+
+  char *text_url = join_url(base, "/text");
+  CHECK(text_url != NULL);
+  Completion text;
+  init_completion(&text);
+  flight_load_text(http, text_url, NULL, state, complete_text, &text);
+  CHECK(wait_for(&text));
+  CHECK(text.error == NULL);
+  char *body = text.value;
+  CHECK(body != NULL);
+  CHECK(strlen(body) == TEXT_LENGTH);
+  for (size_t index = 0; index < TEXT_LENGTH; index++) {
+    CHECK(body[index] == expected_text_byte(index));
+  }
+  flight_free_string(body);
+  destroy_completion(&text);
+  free(text_url);
+
+  char *bytes_url = join_url(base, "/bytes");
+  CHECK(bytes_url != NULL);
+  Completion bytes;
+  init_completion(&bytes);
+  flight_load_bytes(http, bytes_url, NULL, state, complete_bytes, &bytes);
+  CHECK(wait_for(&bytes));
+  CHECK(bytes.error == NULL);
+  CHECK(bytes.value != NULL);
+  CHECK(flight_get_array_buffer_view_byte_offset(bytes.value) == 0);
+  CHECK(flight_get_array_buffer_view_byte_length(bytes.value) == BYTES_LENGTH);
+  flight_free_array_buffer_view(bytes.value);
+  destroy_completion(&bytes);
+  free(bytes_url);
+
+  /* A 404 is an ordinary response, which the text loader reports as no body. */
+  char *missing_url = join_url(base, "/missing");
+  CHECK(missing_url != NULL);
+  Completion missing;
+  init_completion(&missing);
+  flight_load_text(http, missing_url, NULL, state, complete_text, &missing);
+  CHECK(wait_for(&missing));
+  CHECK(missing.value == NULL);
+  CHECK(missing.error == NULL);
+  destroy_completion(&missing);
+
+  /* A destroyed host's capability, and a forged one, are refused before anything is sent: the
+   * callback completes once with a refusal and no value. */
+  flight_destroy_net_host(host);
+  flight_destroy_net_host(host);
+  CHECK(flight_is_net_host_destroyed(host));
+  CHECK(flight_get_net_host_capability(host) == NULL);
+  void *forged = (void *)(uintptr_t)0x10037u;
+  void *refused_capabilities[2] = {http, forged};
+  for (size_t index = 0; index < 2; index++) {
+    Completion refused;
+    init_completion(&refused);
+    flight_load_text(refused_capabilities[index], missing_url, NULL, state, complete_text, &refused);
+    CHECK(wait_for(&refused));
+    CHECK(refused.value == NULL);
+    CHECK(refused.error != NULL);
+    flight_free_string(refused.error);
+    destroy_completion(&refused);
+  }
+  CHECK(flight_get_net_host_capability(NULL) == NULL);
+  CHECK(flight_is_net_host_destroyed(NULL));
+  flight_destroy_net_host(NULL);
+  free(missing_url);
+  flight_free_net_state(state);
+  return 0;
+}
+
+int main(int argc, char **argv) {
+  if (argc != 2) {
+    fprintf(stderr, "usage: net_host <loopback base url>\n");
+    return 2;
+  }
+  if (check_options() != 0 || check_failure_texts() != 0 || check_loopback_fetch(argv[1]) != 0) {
+    return 1;
+  }
+  printf("flight-ffi net host: ok\n");
+  return 0;
+}

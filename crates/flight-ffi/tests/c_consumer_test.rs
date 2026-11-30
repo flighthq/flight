@@ -184,6 +184,31 @@ fn headless_host_section_links_and_runs_under_sanitizers() {
     }
 }
 
+// Real HTTP GETs from strict C through the SDK's own net consumers, on the capability a net host
+// lends, against a server this test starts on loopback. No external network is used.
+#[cfg(feature = "host-net")]
+#[test]
+fn net_host_section_fetches_from_a_loopback_server_under_sanitizers() {
+    let server = net_loopback::start();
+    let url = format!("http://{}", server.address);
+    if let Some(output) = z_compile_link_and_run_with_args(
+        Library::HostNet,
+        "net_host.c",
+        "net_host",
+        true,
+        false,
+        &[Path::new(&url)],
+    ) {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(stdout.trim(), "flight-ffi net host: ok");
+        assert_eq!(
+            server.paths(),
+            ["/text", "/bytes", "/missing"],
+            "the destroyed and forged capabilities must not reach the server"
+        );
+    }
+}
+
 // Render objects outliving their host, under the sanitizers: a pass open on a non-empty scene
 // across the destroy, and states drawing on other threads while it happens.
 #[cfg(feature = "host-headless")]
@@ -667,6 +692,8 @@ fn build_static_library(library: Library) -> PathBuf {
     let isolated_build = match library {
         Library::Default => None,
         Library::HostHeadless => Some(("host-headless", "flight-ffi-host-headless")),
+        #[cfg(feature = "host-net")]
+        Library::HostNet => Some(("host-net", "flight-ffi-host-net")),
         Library::StandInWgpuHost => Some(("stand-in-wgpu-host", "flight-ffi-stand-in-wgpu-host")),
         #[cfg(feature = "host-sdl")]
         Library::HostSdl => {
@@ -814,6 +841,10 @@ fn z_compile_and_link(
     }
 
     let host_section = library == Library::HostHeadless;
+    #[cfg(feature = "host-net")]
+    let net_section = library == Library::HostNet;
+    #[cfg(not(feature = "host-net"))]
+    let net_section = false;
     // A machine may have several Vulkan drivers installed; the headless programs load exactly one,
     // Mesa's software driver, so their adapter and the sanitizers' view are the same everywhere.
     let software_vulkan_icd = if host_section {
@@ -878,6 +909,9 @@ fn z_compile_and_link(
     }
     if host_section {
         compile.arg("-DFLIGHT_HOST_HEADLESS");
+    }
+    if net_section {
+        compile.arg("-DFLIGHT_HOST_NET");
     }
     compile.args(extra(&work_dir));
     compile.arg("-c").arg(&source).arg("-o").arg(&object);
@@ -992,6 +1026,8 @@ fn z_write_census_includes(work_dir: &Path, through_hashlink: bool) -> Vec<Strin
 enum Library {
     Default,
     HostHeadless,
+    #[cfg(feature = "host-net")]
+    HostNet,
     #[cfg(feature = "host-sdl")]
     HostSdl,
     #[cfg(feature = "host-winit")]
@@ -1126,3 +1162,88 @@ fn find_software_vulkan_icd() -> Option<PathBuf> {
 // The exit status a sanitizer reports a finding with: distinct from a consumer's own failure
 // status (1), so a detected leak is never confused with a program that failed its checks.
 const SANITIZER_EXIT_CODE: i32 = 23;
+
+// The loopback HTTP server the net host consumer fetches from: it serves a generated text payload
+// and a generated binary payload, answers every other path 404, and records each request path in
+// arrival order. Every response closes its connection.
+#[cfg(feature = "host-net")]
+mod net_loopback {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::sync::{Arc, Mutex};
+
+    // The payload lengths and generators the C program checks against.
+    const TEXT_LENGTH: usize = 70001;
+    const BYTES_LENGTH: usize = 65537;
+
+    pub struct LoopbackServer {
+        pub address: SocketAddr,
+        paths: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl LoopbackServer {
+        pub fn paths(&self) -> Vec<String> {
+            return self.paths.lock().unwrap().clone();
+        }
+    }
+
+    pub fn start() -> LoopbackServer {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let paths = Arc::new(Mutex::new(Vec::new()));
+        let recorded = paths.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                serve(stream, &recorded);
+            }
+        });
+        return LoopbackServer { address, paths };
+    }
+
+    fn serve(stream: TcpStream, paths: &Mutex<Vec<String>>) {
+        let mut reader = BufReader::new(stream);
+        let mut request_line = String::new();
+        if reader.read_line(&mut request_line).is_err() {
+            return;
+        }
+        loop {
+            let mut line = String::new();
+            match reader.read_line(&mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) if line == "\r\n" => break,
+                Ok(_) => {}
+            }
+        }
+        let path = request_line
+            .split_whitespace()
+            .nth(1)
+            .unwrap_or_default()
+            .to_string();
+        paths.lock().unwrap().push(path.clone());
+        let (status, content_type, body) = match path.as_str() {
+            "/text" => (
+                "200 OK",
+                "text/plain; charset=utf-8",
+                (0..TEXT_LENGTH)
+                    .map(|index| b'a' + ((index * 7) % 26) as u8)
+                    .collect::<Vec<u8>>(),
+            ),
+            "/bytes" => (
+                "200 OK",
+                "application/octet-stream",
+                (0..BYTES_LENGTH)
+                    .map(|index| (index * 31 + 7) as u8)
+                    .collect(),
+            ),
+            _ => ("404 Not Found", "text/plain", b"missing".to_vec()),
+        };
+        let mut stream = reader.into_inner();
+        let head = format!(
+            "HTTP/1.1 {status}\r\ncontent-type: {content_type}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+            body.len()
+        );
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.write_all(&body);
+        let _ = stream.flush();
+    }
+}

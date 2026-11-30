@@ -872,6 +872,7 @@ version = "0.6.0"
 dependencies = [
  "cc",
  "flight-host-headless",
+ "flight-host-net",
  "flight-host-sdl",
  "flight-host-winit",
  "flight-sdk",

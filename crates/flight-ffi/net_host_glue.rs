@@ -1,0 +1,299 @@
+// This file is included in the feature's generated host section.
+// The registry of live net hosts and of the HTTP capability each one lends to C. A host handle and a
+// lent capability handle are registry tokens (registry_tokens.rs), never dereferenced: a consumer
+// resolves a capability handle to a clone of the capability, which shares the host's connection
+// pool for the length of the call. Destroying a host removes its handles before it shuts the pool
+// down, so a handle used afterwards, or one forged, stale or of another family, resolves to nothing
+// and the consumer returns its failure value. A request already in flight holds its own clone and
+// resolves as `host destroyed`. Net host calls may come from any thread: one registry lock
+// serializes them, and each request runs on its own worker thread, where its completion callback
+// runs.
+pub struct FfiNetHostHandle {
+    _token_only: [u8; 0],
+}
+
+struct FfiNetHostEntry {
+    host: flight_host_net::NetHost,
+    capability: usize,
+}
+
+struct FfiNetHostRegistry {
+    hosts: std::collections::BTreeMap<usize, FfiNetHostEntry>,
+    lent: std::collections::BTreeMap<usize, flight_sdk::HostNetCapability>,
+}
+
+static FFI_NET_HOSTS: std::sync::Mutex<FfiNetHostRegistry> =
+    std::sync::Mutex::new(FfiNetHostRegistry {
+        hosts: std::collections::BTreeMap::new(),
+        lent: std::collections::BTreeMap::new(),
+    });
+
+// A critical section only inserts, removes or reads plain values and clones, so a lock poisoned by a
+// contained panic still guards a consistent registry and is recovered.
+fn ffi_net_hosts() -> std::sync::MutexGuard<'static, FfiNetHostRegistry> {
+    return FFI_NET_HOSTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+}
+
+// Runs `body` with the live host `host` names, under the registry lock and inside a panic boundary;
+// `None` for NULL, a handle of another family, a handle no live host holds, or a contained panic.
+fn ffi_with_net_host<R>(
+    host: *mut FfiNetHostHandle,
+    body: impl FnOnce(&FfiNetHostEntry) -> R,
+) -> Option<R> {
+    let token = host.addr();
+    if !ffi_is_registry_token(token, FFI_NET_HOST_TOKEN_TAG) {
+        return None;
+    }
+    let registry = ffi_net_hosts();
+    let entry = registry.hosts.get(&token)?;
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| body(entry))).ok();
+}
+
+fn ffi_resolve_net_lent_capability(
+    handle: *const flight_sdk::HostNetCapability,
+) -> Option<flight_sdk::HostNetCapability> {
+    let token = handle.addr();
+    if !ffi_is_registry_token(token, FFI_NET_CAPABILITY_TOKEN_TAG) {
+        return None;
+    }
+    return ffi_net_hosts().lent.get(&token).cloned();
+}
+
+fn ffi_net_owned_c_string(text: &str) -> *mut std::ffi::c_char {
+    return std::ffi::CString::new(text.replace('\0', ""))
+        .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw);
+}
+
+const FFI_NET_HOST_RESPONSE_REASONS: [flight_host_net::NetHostResponseExplanationReason; 12] = [
+    flight_host_net::NetHostResponseExplanationReason::Aborted,
+    flight_host_net::NetHostResponseExplanationReason::Timeout,
+    flight_host_net::NetHostResponseExplanationReason::HostDestroyed,
+    flight_host_net::NetHostResponseExplanationReason::InvalidRequest,
+    flight_host_net::NetHostResponseExplanationReason::UnsupportedScheme,
+    flight_host_net::NetHostResponseExplanationReason::HostNotFound,
+    flight_host_net::NetHostResponseExplanationReason::ConnectionFailed,
+    flight_host_net::NetHostResponseExplanationReason::RedirectRejected,
+    flight_host_net::NetHostResponseExplanationReason::TooManyRedirects,
+    flight_host_net::NetHostResponseExplanationReason::TlsFailure,
+    flight_host_net::NetHostResponseExplanationReason::ProtocolError,
+    flight_host_net::NetHostResponseExplanationReason::NetworkError,
+];
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Creates a native HTTP host with its own connection pool (options NULL takes flight_create_net_host_options defaults) and returns an owned opaque host; release it with flight_destroy_net_host. options is borrowed for this call only. Creation opens no connection; it returns NULL only when the handle sequence is exhausted or the host panics. The handle is a registry token, never a pointer to memory: a destroyed, unknown, forged or other-family handle makes every host call fail closed. Net host calls may come from any thread: one registry lock serializes them, and each request runs on its own worker thread, where its completion callback runs."]
+#[doc = "flight-ffi ownership|owned-return|flight_destroy_net_host|FfiNetHostHandle"]
+#[doc = "flight-ffi nullable|options"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_net_host(
+    options: *const flight_host_net::NetHostOptions,
+) -> *mut FfiNetHostHandle {
+    let options = unsafe { options.as_ref() }.copied();
+    let Ok(mut host) =
+        std::panic::catch_unwind(|| flight_host_net::create_net_host(options.as_ref()))
+    else {
+        return std::ptr::null_mut();
+    };
+    let capability = flight_host_net::get_net_host_capability(&host).clone();
+    let (Some(token), Some(lent)) = (
+        ffi_mint_registry_token(FFI_NET_HOST_TOKEN_TAG),
+        ffi_mint_registry_token(FFI_NET_CAPABILITY_TOKEN_TAG),
+    ) else {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            flight_host_net::destroy_net_host(&mut host);
+        }));
+        return std::ptr::null_mut();
+    };
+    let mut registry = ffi_net_hosts();
+    registry.lent.insert(lent, capability);
+    registry.hosts.insert(
+        token,
+        FfiNetHostEntry {
+            host,
+            capability: lent,
+        },
+    );
+    return std::ptr::without_provenance_mut(token);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Returns owned default net host options: 10 idle keep-alive connections and 20 redirects, the Fetch standard's limit. Set fields with the flight_set_net_host_options_* accessors."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_net_host_options|flight_host_net::NetHostOptions"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_net_host_options() -> *mut flight_host_net::NetHostOptions {
+    return Box::into_raw(Box::new(flight_host_net::create_net_host_options()));
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Destroys the host now. Its handles stop resolving first, so the lent capability used afterwards makes its consumer return its failure value without touching the network. The host's connection pool is then shut down: a request in flight resolves promptly as `host destroyed`. NULL, a destroyed, unknown or foreign handle is a no-op, so destroying twice is safe. A Rust panic inside the host is contained."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_destroy_net_host(host: *mut FfiNetHostHandle) {
+    let token = host.addr();
+    if !ffi_is_registry_token(token, FFI_NET_HOST_TOKEN_TAG) {
+        return;
+    }
+    let entry = {
+        let mut registry = ffi_net_hosts();
+        let Some(entry) = registry.hosts.remove(&token) else {
+            return;
+        };
+        registry.lent.remove(&entry.capability);
+        entry
+    };
+    let mut entry = entry;
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        flight_host_net::destroy_net_host(&mut entry.host);
+    }));
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Explains a response a net host answered with a transport failure (status 0) and returns an owned explanation, or NULL for NULL, for a response with a nonzero status, or for a status text no net host writes. response is a NetResponse handle, as flight_send_net_request completes with, and is borrowed for this call only."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_net_host_response_explanation|flight_host_net::NetHostResponseExplanation"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_explain_net_host_response(
+    response: *const std::ffi::c_void,
+) -> *mut flight_host_net::NetHostResponseExplanation {
+    if response.is_null() {
+        return std::ptr::null_mut();
+    }
+    let response =
+        unsafe { &*(response as *const flight_sdk::Ref<flight_sdk::NetResponse>) }.clone();
+    let explained = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let response = response
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        return flight_host_net::explain_net_host_response(&response);
+    }));
+    return match explained {
+        Ok(Some(explanation)) => Box::into_raw(Box::new(explanation)),
+        _ => std::ptr::null_mut(),
+    };
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Releases owned net host options. NULL is a no-op."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_net_host_options(ptr: *mut flight_host_net::NetHostOptions) {
+    if !ptr.is_null() {
+        unsafe {
+            drop(Box::from_raw(ptr));
+        }
+    }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Releases an owned net host response explanation. NULL is a no-op."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_net_host_response_explanation(
+    ptr: *mut flight_host_net::NetHostResponseExplanation,
+) {
+    if !ptr.is_null() {
+        unsafe {
+            drop(Box::from_raw(ptr));
+        }
+    }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Lends the host's HTTP capability: the HostNetCapability flight_send_net_request, flight_load_bytes, flight_load_text and every other net consumer take. Every call on a live host returns the same handle. The handle is a registry token, never a pointer: consumers resolve it to the capability the live host still holds, and after flight_destroy_net_host, or for a forged, stale or other-family handle, they return their failure value without sending. Returns NULL for a destroyed, unknown or foreign host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_net_host frees it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_net_host_capability(
+    host: *mut FfiNetHostHandle,
+) -> *const flight_sdk::HostNetCapability {
+    return ffi_with_net_host(host, |entry| entry.capability)
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Returns the idle keep-alive connections the options keep, or 0 for NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_net_host_options_max_idle_connections(
+    ptr: *const flight_host_net::NetHostOptions,
+) -> u32 {
+    return unsafe { ptr.as_ref() }.map_or(0, |options| options.max_idle_connections);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Returns the redirects a follow request takes before it fails as `too many redirects`, or 0 for NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_net_host_options_redirect_limit(
+    ptr: *const flight_host_net::NetHostOptions,
+) -> u32 {
+    return unsafe { ptr.as_ref() }.map_or(0, |options| options.redirect_limit);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Returns why the explained response failed: 0 Aborted, 1 Timeout, 2 HostDestroyed, 3 InvalidRequest, 4 UnsupportedScheme, 5 HostNotFound, 6 ConnectionFailed, 7 RedirectRejected, 8 TooManyRedirects, 9 TlsFailure, 10 ProtocolError, 11 NetworkError; 4294967295 for NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_net_host_response_explanation_reason(
+    ptr: *const flight_host_net::NetHostResponseExplanation,
+) -> u32 {
+    return unsafe { ptr.as_ref() }.map_or(u32::MAX, |explanation| explanation.reason as u32);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Returns an owned copy of the URL of the explained response, or NULL for NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_net_host_response_explanation_url(
+    ptr: *const flight_host_net::NetHostResponseExplanation,
+) -> *mut std::ffi::c_char {
+    return unsafe { ptr.as_ref() }.map_or(std::ptr::null_mut(), |explanation| {
+        ffi_net_owned_c_string(&explanation.url)
+    });
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Returns an owned copy of the canonical status text a net host writes for reason (the discriminants flight_get_net_host_response_explanation_reason returns), or NULL for any other value."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_net_host_response_status_text(
+    reason: u32,
+) -> *mut std::ffi::c_char {
+    return FFI_NET_HOST_RESPONSE_REASONS
+        .iter()
+        .find(|candidate| **candidate as u32 == reason)
+        .map_or(std::ptr::null_mut(), |reason| {
+            ffi_net_owned_c_string(flight_host_net::get_net_host_response_status_text(*reason))
+        });
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Returns whether host no longer names a live host: true after flight_destroy_net_host, and for NULL, unknown or foreign handles."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_is_net_host_destroyed(host: *mut FfiNetHostHandle) -> bool {
+    return ffi_with_net_host(host, |entry| {
+        flight_host_net::is_net_host_destroyed(&entry.host)
+    })
+    .unwrap_or(true);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Sets the idle keep-alive connections the options keep and returns the value set; NULL returns 0 and sets nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_net_host_options_max_idle_connections(
+    ptr: *mut flight_host_net::NetHostOptions,
+    value: u32,
+) -> u32 {
+    let Some(options) = (unsafe { ptr.as_mut() }) else {
+        return 0;
+    };
+    options.max_idle_connections = value;
+    return value;
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Sets the redirects a follow request takes before it fails as `too many redirects` (0 fails on the first redirect) and returns the value set; NULL returns 0 and sets nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_net_host_options_redirect_limit(
+    ptr: *mut flight_host_net::NetHostOptions,
+    value: u32,
+) -> u32 {
+    let Some(options) = (unsafe { ptr.as_mut() }) else {
+        return 0;
+    };
+    options.redirect_limit = value;
+    return value;
+}

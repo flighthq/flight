@@ -8,6 +8,8 @@
 // and HashLink shim wrap that section in the feature's guard macro, so one header serves every
 // feature combination and a consumer opts into the declarations its library was built with.
 
+#[path = "net_host_section.rs"]
+mod net_host_section;
 #[path = "winit_host_section.rs"]
 mod winit_host_section;
 
@@ -46,8 +48,12 @@ pub struct HostFeature {
 /// The section tag a host wrapper carries: `flight-ffi section|<guard>`.
 pub const SECTION_DOC_PREFIX: &str = "flight-ffi section|";
 
-pub const HOST_FEATURES: &[HostFeature] =
-    &[HEADLESS_FEATURE, SDL_FEATURE, winit_host_section::FEATURE];
+pub const HOST_FEATURES: &[HostFeature] = &[
+    HEADLESS_FEATURE,
+    net_host_section::FEATURE,
+    SDL_FEATURE,
+    winit_host_section::FEATURE,
+];
 
 const HEADLESS_FEATURE: HostFeature = HostFeature {
     feature: "host-headless",
@@ -170,17 +176,41 @@ const SDL_FEATURE: HostFeature = HostFeature {
 const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
     ("capture_sdl_service_audio", SDL_RUST_SERVICE_CAPABILITY),
     ("create_sdl_service_host", SDL_RUST_SERVICE_CAPABILITY),
-    ("create_sdl_service_host_options", SDL_RUST_SERVICE_CAPABILITY),
+    (
+        "create_sdl_service_host_options",
+        SDL_RUST_SERVICE_CAPABILITY,
+    ),
     ("destroy_sdl_service_host", SDL_RUST_SERVICE_CAPABILITY),
     ("explain_sdl_audio_handle", SDL_RUST_SERVICE_CAPABILITY),
     ("explain_sdl_service_failure", SDL_RUST_SERVICE_CAPABILITY),
-    ("get_sdl_service_audio_capabilities", SDL_RUST_SERVICE_CAPABILITY),
-    ("get_sdl_service_audio_device_status", SDL_RUST_SERVICE_CAPABILITY),
-    ("get_sdl_service_clipboard_capabilities", SDL_RUST_SERVICE_CAPABILITY),
-    ("get_sdl_service_dialog_capabilities", SDL_RUST_SERVICE_CAPABILITY),
-    ("get_sdl_service_file_system_capabilities", SDL_RUST_SERVICE_CAPABILITY),
-    ("get_sdl_service_preferences_capabilities", SDL_RUST_SERVICE_CAPABILITY),
-    ("get_sdl_service_timer_capability", SDL_RUST_SERVICE_CAPABILITY),
+    (
+        "get_sdl_service_audio_capabilities",
+        SDL_RUST_SERVICE_CAPABILITY,
+    ),
+    (
+        "get_sdl_service_audio_device_status",
+        SDL_RUST_SERVICE_CAPABILITY,
+    ),
+    (
+        "get_sdl_service_clipboard_capabilities",
+        SDL_RUST_SERVICE_CAPABILITY,
+    ),
+    (
+        "get_sdl_service_dialog_capabilities",
+        SDL_RUST_SERVICE_CAPABILITY,
+    ),
+    (
+        "get_sdl_service_file_system_capabilities",
+        SDL_RUST_SERVICE_CAPABILITY,
+    ),
+    (
+        "get_sdl_service_preferences_capabilities",
+        SDL_RUST_SERVICE_CAPABILITY,
+    ),
+    (
+        "get_sdl_service_timer_capability",
+        SDL_RUST_SERVICE_CAPABILITY,
+    ),
     ("pump_sdl_service_host", SDL_RUST_SERVICE_CAPABILITY),
     ("build_sdl_gamepad_axis_data", SDL_INPUT_TRANSLATION),
     ("build_sdl_gamepad_button_data", SDL_INPUT_TRANSLATION),
@@ -311,6 +341,9 @@ pub fn check_host_scan_membership(
     feature: &HostFeature,
     exports: &std::collections::BTreeSet<String>,
 ) -> Result<(), String> {
+    if feature.feature == net_host_section::FEATURE.feature {
+        return net_host_section::check_exports(exports);
+    }
     if feature.feature == winit_host_section::FEATURE.feature {
         return winit_host_section::check_exports(exports);
     }
@@ -357,6 +390,9 @@ pub fn collect_host_exports(source_files: &[String]) -> std::collections::BTreeS
 
 /// The wrappers for `feature`, each carrying the feature's section tag.
 pub fn generate_host_section(feature: &HostFeature) -> HostSection {
+    if feature.feature == net_host_section::FEATURE.feature {
+        return net_host_section::generate();
+    }
     if feature.feature == winit_host_section::FEATURE.feature {
         return winit_host_section::generate();
     }
