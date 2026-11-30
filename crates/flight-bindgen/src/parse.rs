@@ -2336,8 +2336,8 @@ mod native_abi_tests {
                 }
             }
         }
-        assert_eq!(synthesized_count, 431);
-        assert_eq!(unique_owner_count, 189);
+        assert_eq!(synthesized_count, 434);
+        assert_eq!(unique_owner_count, 192);
         assert_eq!(zero_owner_count, 242);
         assert_eq!(multiple_owner_count, 0);
         assert_eq!(mismatches, Vec::new());
