@@ -61,7 +61,10 @@ use flight_host::{
 use flight_host::{HostTimerCapability, TimerHandle};
 
 #[cfg(feature = "dialogs")]
-use crate::service_dialogs::ServiceDialogs;
+use crate::service_dialogs::{
+    ServiceDialogs, create_service_dialog_capabilities, create_service_dialogs,
+    pump_service_dialogs, shutdown_service_dialogs,
+};
 #[cfg(feature = "clipboard")]
 use flight_clipboard::{
     HostClipboardCapabilities, HostClipboardChangeCapability, HostClipboardTextCapability,
@@ -97,9 +100,17 @@ use flight_stream::{AbortSignal, is_abort_signal_aborted};
 use rustix::fs::{FileType, OFlags};
 
 #[cfg(all(unix, any(feature = "filesystem", feature = "preferences")))]
-use crate::service_storage::ServiceStorage;
+use crate::service_storage::{ServiceStorage, open_service_storage};
 #[cfg(all(unix, feature = "filesystem"))]
-use crate::service_storage::relative_path;
+use crate::service_storage::{
+    relative_path, service_storage_file, service_storage_metadata, service_storage_remove_directory,
+    service_storage_rename,
+};
+#[cfg(all(unix, any(feature = "filesystem", feature = "preferences")))]
+use crate::service_storage::{
+    service_storage_directory, service_storage_entries, service_storage_read_text,
+    service_storage_remove_file, service_storage_write_atomic,
+};
 
 /// Options for one isolated native-service owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -729,9 +740,7 @@ fn create_file_system_capabilities(state: &Arc<ServiceState>) -> HostFileSystemC
             make_directory: Some(Arc::new(move |path| {
                 let result = resolve_sandbox_path(&make_directory_state, path)
                     .and_then(|path| {
-                        make_directory_state
-                            .storage
-                            .directory(&path, true)
+                        service_storage_directory(&make_directory_state.storage, &path, true)
                             .map_err(file_system_error)
                     })
                     .map(|_| true);
@@ -810,9 +819,7 @@ fn create_file_system_capabilities(state: &Arc<ServiceState>) -> HostFileSystemC
 fn create_preferences_capabilities(
     state: &Arc<ServiceState>,
 ) -> Result<HostPreferencesCapabilities, SdlServiceFailure> {
-    state
-        .storage
-        .directory(&preferences_root(state), true)
+    service_storage_directory(&state.storage, &preferences_root(state), true)
         .map_err(|error| service_failure(SdlServiceFailureKind::StorageRoot, error))?;
     let clear_state = state.clone();
     let get_state = state.clone();
@@ -875,7 +882,7 @@ pub fn create_sdl_service_host(
 ) -> Result<SdlServiceHost, SdlServiceFailure> {
     validate_service_options(options)?;
     #[cfg(all(unix, any(feature = "filesystem", feature = "preferences")))]
-    let storage = ServiceStorage::open(&options.storage_root)
+    let storage = open_service_storage(&options.storage_root)
         .map_err(|error| service_failure(SdlServiceFailureKind::StorageRoot, error))?;
     let sdl = sdl3::init()
         .map_err(|error| service_failure(SdlServiceFailureKind::Initialization, error))?;
@@ -958,10 +965,10 @@ pub fn create_sdl_service_host(
     #[cfg(all(not(unix), feature = "preferences"))]
     let preferences_capabilities = HostPreferencesCapabilities::default();
     #[cfg(feature = "dialogs")]
-    let dialogs = Arc::new(ServiceDialogs::new());
+    let dialogs = Arc::new(create_service_dialogs());
     #[cfg(feature = "dialogs")]
     let dialog_capabilities = if video.is_some() {
-        dialogs.capabilities(&state.provider)
+        create_service_dialog_capabilities(&dialogs, &state.provider)
     } else {
         HostDialogCapabilities::default()
     };
@@ -1041,7 +1048,7 @@ fn allocate_audio_handle(state: &ServiceState) -> i32 {
     }
     return state
         .next_audio_handle
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
             Some(if current == i32::MAX { 1 } else { current + 1 })
         })
         .unwrap_or(0)
@@ -1055,9 +1062,7 @@ fn append_sandboxed_text(
     text: &str,
 ) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    let mut file = state
-        .storage
-        .file(&path, OFlags::WRONLY | OFlags::CREATE | OFlags::APPEND)
+    let mut file = service_storage_file(&state.storage, &path, OFlags::WRONLY | OFlags::CREATE | OFlags::APPEND)
         .map_err(file_system_error)?;
     file.write_all(text.as_bytes()).map_err(file_system_error)?;
     Ok(true)
@@ -1090,11 +1095,9 @@ fn can_access_sandboxed(
 ) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
     Ok(match mode {
-        FileAccessMode::Readable => state.storage.file(&path, OFlags::RDONLY).is_ok(),
-        FileAccessMode::Writable => state.storage.file(&path, OFlags::WRONLY).is_ok(),
-        FileAccessMode::Executable => state
-            .storage
-            .metadata(&path)
+        FileAccessMode::Readable => service_storage_file(&state.storage, &path, OFlags::RDONLY).is_ok(),
+        FileAccessMode::Writable => service_storage_file(&state.storage, &path, OFlags::WRONLY).is_ok(),
+        FileAccessMode::Executable => service_storage_metadata(&state.storage, &path)
             .is_ok_and(|metadata| metadata.permissions().mode() & 0o111 != 0),
     })
 }
@@ -1158,7 +1161,7 @@ fn clear_preferences(state: &ServiceState) -> flight_preferences::StorageClearRe
         }
     };
     for (_, path) in &keys {
-        if state.storage.remove_file(path).is_err() {
+        if service_storage_remove_file(&state.storage, path).is_err() {
             return StorageMutationOutcome::Err(StorageMutationErr {
                 reason: StorageClearFailureReason::ClearFailed,
             });
@@ -1255,13 +1258,9 @@ fn copy_sandboxed(state: &ServiceState, from: &str, to: &str) -> Result<bool, Fl
             "copy requires different source and destination paths",
         ));
     }
-    let mut input = state
-        .storage
-        .file(&from, OFlags::RDONLY)
+    let mut input = service_storage_file(&state.storage, &from, OFlags::RDONLY)
         .map_err(file_system_error)?;
-    let mut output = state
-        .storage
-        .file(&to, OFlags::WRONLY | OFlags::CREATE)
+    let mut output = service_storage_file(&state.storage, &to, OFlags::WRONLY | OFlags::CREATE)
         .map_err(file_system_error)?;
     let source_metadata = input.metadata().map_err(file_system_error)?;
     let target_metadata = output.metadata().map_err(file_system_error)?;
@@ -1439,7 +1438,7 @@ fn get_preference(state: &ServiceState, key: &str) -> flight_preferences::Storag
         });
     }
     let path = preference_path(state, key);
-    return match state.storage.read_text(&path) {
+    return match service_storage_read_text(&state.storage, &path) {
         Ok(value) => StorageValueOutcome::Ok(StorageValueOk { value: Some(value) }),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             StorageValueOutcome::Ok(StorageValueOk { value: None })
@@ -1665,7 +1664,7 @@ fn mix_audio_frames(
 fn preference_key_paths(state: &ServiceState) -> std::io::Result<Vec<(String, PathBuf)>> {
     let mut keys = Vec::new();
     let root = preferences_root(state);
-    for (name, _) in state.storage.entries(&root)? {
+    for (name, _) in service_storage_entries(&state.storage, &root)? {
         let Some(name) = name.to_str() else {
             continue;
         };
@@ -1713,7 +1712,7 @@ pub fn pump_sdl_service_host(host: &mut SdlServiceHost) -> Result<(), SdlService
     host.native.process_clipboard_commands(&host.state);
     #[cfg(feature = "dialogs")]
     if host.native.video.is_some() {
-        host.native.dialogs.pump();
+        pump_service_dialogs(&host.native.dialogs);
     }
     #[cfg(any(feature = "clipboard", feature = "dialogs"))]
     if host.native.video.is_some() {
@@ -1749,7 +1748,7 @@ fn read_sandboxed_binary(
     path: &str,
 ) -> Result<Option<Box<[u8]>>, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    let mut file = match state.storage.file(&path, OFlags::RDONLY) {
+    let mut file = match service_storage_file(&state.storage, &path, OFlags::RDONLY) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(file_system_error(error)),
@@ -1776,7 +1775,7 @@ fn read_sandboxed_range(
     length: usize,
 ) -> Result<Option<Box<[u8]>>, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    let mut file = match state.storage.file(&path, OFlags::RDONLY) {
+    let mut file = match service_storage_file(&state.storage, &path, OFlags::RDONLY) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(file_system_error(error)),
@@ -1820,7 +1819,7 @@ fn read_sandboxed_recursive(
 #[cfg(all(unix, feature = "filesystem"))]
 fn read_sandboxed_text(state: &ServiceState, path: &str) -> Result<Option<String>, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    return match state.storage.read_text(&path) {
+    return match service_storage_read_text(&state.storage, &path) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(file_system_error(error)),
@@ -1833,7 +1832,7 @@ fn read_storage_directory(
     path: &Path,
 ) -> Result<Vec<FileEntry>, FlightError> {
     let mut entries = Vec::new();
-    for (name, kind) in state.storage.entries(path).map_err(file_system_error)? {
+    for (name, kind) in service_storage_entries(&state.storage, path).map_err(file_system_error)? {
         if kind == FileType::Symlink {
             return Err(file_system_refusal(
                 "symbolic links are refused by the isolated filesystem",
@@ -1866,7 +1865,7 @@ fn remove_preference(
             reason: StorageRemoveItemFailureReason::RuntimeUnavailable,
         });
     }
-    let old_value = match state.storage.read_text(&preference_path(state, key)) {
+    let old_value = match service_storage_read_text(&state.storage, &preference_path(state, key)) {
         Ok(value) => Some(value),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => {
@@ -1876,9 +1875,7 @@ fn remove_preference(
         }
     };
     if old_value.is_some()
-        && state
-            .storage
-            .remove_file(&preference_path(state, key))
+        && service_storage_remove_file(&state.storage, &preference_path(state, key))
             .is_err()
     {
         return StorageMutationOutcome::Err(StorageMutationErr {
@@ -1902,9 +1899,7 @@ fn remove_sandboxed_directory(
     recursive: bool,
 ) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    state
-        .storage
-        .remove_directory(&path, recursive)
+    service_storage_remove_directory(&state.storage, &path, recursive)
         .map_err(file_system_error)?;
     Ok(true)
 }
@@ -1912,9 +1907,7 @@ fn remove_sandboxed_directory(
 #[cfg(all(unix, feature = "filesystem"))]
 fn remove_sandboxed_file(state: &ServiceState, path: &str) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    state
-        .storage
-        .remove_file(&path)
+    service_storage_remove_file(&state.storage, &path)
         .map_err(file_system_error)?;
     Ok(true)
 }
@@ -1923,9 +1916,7 @@ fn remove_sandboxed_file(state: &ServiceState, path: &str) -> Result<bool, Fligh
 fn rename_sandboxed(state: &ServiceState, from: &str, to: &str) -> Result<bool, FlightError> {
     let from = resolve_sandbox_path(state, from)?;
     let to = resolve_sandbox_path(state, to)?;
-    state
-        .storage
-        .rename(&from, &to)
+    service_storage_rename(&state.storage, &from, &to)
         .map_err(file_system_error)?;
     Ok(true)
 }
@@ -2086,8 +2077,8 @@ fn set_preference(
         });
     }
     let path = preference_path(state, key);
-    let old_value = state.storage.read_text(&path).ok();
-    if state.storage.write_atomic(&path, value.as_bytes()).is_err() {
+    let old_value = service_storage_read_text(&state.storage, &path).ok();
+    if service_storage_write_atomic(&state.storage, &path, value.as_bytes()).is_err() {
         return StorageMutationOutcome::Err(StorageMutationErr {
             reason: StorageSetItemFailureReason::WriteFailed,
         });
@@ -2129,7 +2120,7 @@ fn start_audio_source(
 #[cfg(all(unix, feature = "filesystem"))]
 fn stat_sandboxed(state: &ServiceState, path: &str) -> Result<Option<FileStat>, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    let metadata = match state.storage.metadata(&path) {
+    let metadata = match service_storage_metadata(&state.storage, &path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(file_system_error(error)),
@@ -2157,7 +2148,7 @@ fn stat_sandboxed(state: &ServiceState, path: &str) -> Result<Option<FileStat>, 
 
 #[cfg(all(unix, feature = "filesystem"))]
 fn storage_exists(state: &ServiceState, path: &Path, directory: bool) -> Result<bool, FlightError> {
-    match state.storage.metadata(path) {
+    match service_storage_metadata(&state.storage, path) {
         Ok(metadata) => Ok(if directory {
             metadata.is_dir()
         } else {
@@ -2191,9 +2182,7 @@ fn validate_service_options(options: &SdlServiceHostOptions) -> Result<(), SdlSe
 #[cfg(all(unix, feature = "filesystem"))]
 fn write_sandboxed(state: &ServiceState, path: &str, bytes: &[u8]) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    let mut file = state
-        .storage
-        .file(&path, OFlags::WRONLY | OFlags::CREATE | OFlags::TRUNC)
+    let mut file = service_storage_file(&state.storage, &path, OFlags::WRONLY | OFlags::CREATE | OFlags::TRUNC)
         .map_err(file_system_error)?;
     file.write_all(bytes).map_err(file_system_error)?;
     Ok(true)
@@ -2206,9 +2195,7 @@ fn write_sandboxed_atomic(
     bytes: &[u8],
 ) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    state
-        .storage
-        .write_atomic(&path, bytes)
+    service_storage_write_atomic(&state.storage, &path, bytes)
         .map_err(file_system_error)?;
     Ok(true)
 }
@@ -2339,7 +2326,7 @@ impl SdlServiceHost {
     fn shutdown(&mut self) {
         self.state.shutdown();
         #[cfg(feature = "dialogs")]
-        self.native.dialogs.shutdown();
+        shutdown_service_dialogs(&self.native.dialogs);
         #[cfg(feature = "clipboard")]
         {
             self.native.clipboard_watch.take();

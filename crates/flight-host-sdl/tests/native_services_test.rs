@@ -253,13 +253,21 @@ fn test_dialog_facets(host: &mut flight_host_sdl::SdlServiceHost) {
 
     let controller = flight_stream::create_abort_controller();
     flight_stream::abort_controller(&controller, None);
-    let cancelled = (dialogs.file_open.unwrap().open)(&flight_dialog::OpenFileDialogOptions {
-        signal: Some(controller.signal),
-        ..flight_dialog::OpenFileDialogOptions::default()
-    });
+    let mut cancelled_options = flight_dialog::contract::create_open_file_dialog_options();
+    cancelled_options.signal = Some(controller.signal);
+    let cancelled = (dialogs.file_open.unwrap().open)(&cancelled_options);
     let checkbox = (dialogs.message.unwrap().message)(&flight_dialog::MessageDialogOptions {
         checkbox_label: Some("Remember".to_string()),
-        ..flight_dialog::MessageDialogOptions::default()
+        buttons: None,
+        cancel_id: None,
+        checkbox_checked: None,
+        default_id: None,
+        detail: None,
+        kind: None,
+        message: "Unsupported options".to_string(),
+        parent_window: None,
+        signal: None,
+        title: None,
     });
     pump_sdl_service_host(host).unwrap();
     assert!(
