@@ -31,7 +31,10 @@ mod gamepad_button_kind {
     #[test]
     fn looks_up_exact_button_keys_as_native_discriminants() {
         for (value, string) in BUTTON_KIND_LABELS {
-            assert_eq!(flight_input::gamepad_button_kind(string), Some(value as u32));
+            assert_eq!(
+                flight_input::gamepad_button_kind(string),
+                Some(value as u32)
+            );
         }
     }
 
