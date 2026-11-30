@@ -1,7 +1,8 @@
 //! Pins the TypeScript-root census: every root-lane value is generated and reachable, accepted by
 //! design with a reason that proves it has no C ABI meaning, or listed in the committed actionable
 //! residual under the cause the generator derives. The residual must equal the derived one exactly
-//! and may only shrink relative to the base it is merged onto.
+//! and may only shrink relative to the base it is merged onto. A host-winit build derives the default
+//! residual less the rows its committed delta lists, and checks both against that build's residual.
 
 #[path = "../public_perimeter.rs"]
 #[allow(dead_code)]
@@ -25,6 +26,13 @@ const GENERATED_RESIDUAL: &str =
     include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
 const GENERATED_CENSUS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census.tsv"));
 const RESIDUAL_PATH: &str = "crates/flight-ffi/tests/ffi_root_census_residual.tsv";
+// Winit's input carriers make rows of the default residual reachable. The host-winit residual is the
+// default residual less the rows of this committed delta.
+#[cfg(feature = "host-winit")]
+const WINIT_RESIDUAL_DELTA: &str = include_str!("ffi_root_census_residual_host_winit.delta");
+#[cfg(feature = "host-winit")]
+const WINIT_RESIDUAL_DELTA_PATH: &str =
+    "crates/flight-ffi/tests/ffi_root_census_residual_host_winit.delta";
 
 // Causes the generator derives. A skip cause carries the generator's skip category.
 const DERIVED_CAUSES: &[&str] = &[
@@ -39,6 +47,33 @@ const DERIVED_CAUSES: &[&str] = &[
     "unreachable_carrier",
     "unscanned_crate",
 ];
+
+// `residual` less every row `delta` lists. A delta row the residual lacks is stale.
+fn apply_residual_delta(residual: &str, delta: &str) -> String {
+    let mut removals: BTreeSet<&str> = delta.lines().collect();
+    let mut applied = String::with_capacity(residual.len());
+    for line in residual.lines() {
+        if removals.remove(line) {
+            continue;
+        }
+        applied.push_str(line);
+        applied.push('\n');
+    }
+    assert!(
+        removals.is_empty(),
+        "stale host-winit residual delta: {removals:?}"
+    );
+    return applied;
+}
+
+// The residual this build must derive: the committed default residual, less the host-winit delta
+// when that feature is enabled.
+fn expected_residual() -> String {
+    #[cfg(feature = "host-winit")]
+    return apply_residual_delta(COMMITTED_RESIDUAL, WINIT_RESIDUAL_DELTA);
+    #[cfg(not(feature = "host-winit"))]
+    return COMMITTED_RESIDUAL.to_string();
+}
 
 fn residual_rows(text: &str) -> BTreeMap<(String, String), String> {
     let mut rows = BTreeMap::new();
@@ -77,7 +112,8 @@ fn git(arguments: &[&str]) -> Option<String> {
 }
 
 // The residual on the base this tree merges onto: `FLIGHT_FFI_CENSUS_BASE` when set, otherwise the
-// merge base with `origin/develop`. `None` when the base predates the residual.
+// merge base with `origin/develop`. `None` when the base predates the residual. A host-winit build
+// applies the base's winit delta when the base has one.
 fn base_residual() -> Option<String> {
     let base = match std::env::var("FLIGHT_FFI_CENSUS_BASE") {
         Ok(base) => base,
@@ -85,7 +121,12 @@ fn base_residual() -> Option<String> {
             .trim()
             .to_string(),
     };
-    return git(&["show", &format!("{base}:{RESIDUAL_PATH}")]);
+    let residual = git(&["show", &format!("{base}:{RESIDUAL_PATH}")])?;
+    #[cfg(feature = "host-winit")]
+    if let Some(delta) = git(&["show", &format!("{base}:{WINIT_RESIDUAL_DELTA_PATH}")]) {
+        return Some(apply_residual_delta(&residual, &delta));
+    }
+    return Some(residual);
 }
 
 // Rows of `head` absent from `base`, and rows whose cause differs.
@@ -120,7 +161,8 @@ mod census_residual {
 
     #[test]
     fn committed_residual_equals_the_derived_residual() {
-        let committed = residual_rows(COMMITTED_RESIDUAL);
+        let expected = expected_residual();
+        let committed = residual_rows(&expected);
         let generated = residual_rows(GENERATED_RESIDUAL);
         let unclassified: Vec<_> = generated
             .iter()
@@ -149,7 +191,7 @@ mod census_residual {
             "root census residual drifted\nunclassified: {unclassified:#?}\nstale: {stale:#?}\ncause changed: {changed:#?}"
         );
         assert_eq!(
-            COMMITTED_RESIDUAL, GENERATED_RESIDUAL,
+            expected, GENERATED_RESIDUAL,
             "residual must be byte-identical"
         );
     }
@@ -166,7 +208,7 @@ mod census_residual {
 
     #[test]
     fn actionable_count_stays_visible_until_burned_down() {
-        let residual = residual_rows(COMMITTED_RESIDUAL).len();
+        let residual = residual_rows(&expected_residual()).len();
         let summary = GENERATED_CENSUS
             .lines()
             .find(|line| line.starts_with("summary|"))
@@ -187,11 +229,25 @@ mod census_residual {
         let Some(base) = base_residual() else {
             return;
         };
-        let growth = residual_growth(&residual_rows(&base), &residual_rows(COMMITTED_RESIDUAL));
+        let growth = residual_growth(&residual_rows(&base), &residual_rows(&expected_residual()));
         assert!(
             growth.is_empty(),
             "the actionable residual may only shrink: {growth:#?}"
         );
+    }
+
+    #[test]
+    fn residual_delta_removes_listed_rows_and_rejects_a_stale_row() {
+        let residual = "# h\na\tf\tasync_function\na\tg\tconstant_value\n";
+        assert_eq!(
+            apply_residual_delta(residual, "a\tf\tasync_function\n"),
+            "# h\na\tg\tconstant_value\n"
+        );
+        assert_eq!(apply_residual_delta(residual, ""), residual);
+        let stale = std::panic::catch_unwind(|| {
+            apply_residual_delta(residual, "a\th\ttype_value\n");
+        });
+        assert!(stale.is_err());
     }
 
     #[test]
