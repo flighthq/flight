@@ -128,13 +128,14 @@ button, checkbox, or success result.
 
 | Operation | Filled | Units and execution |
 | --- | --- | --- |
-| `now_ms` | yes | monotonic milliseconds since service-owner creation |
+| `now_ms` | yes | wall-clock milliseconds since the Unix epoch |
 | `set_timeout` | yes | negative and `NaN` delay become zero milliseconds |
 | `set_interval` | yes | delays below one millisecond, including `NaN`, become one millisecond |
 | `TimerHandle.cancel` | yes | atomic, idempotent cancellation |
 
-Callbacks are never inline. Pumping takes one due snapshot, updates interval deadlines, releases the
-timer lock, and then invokes callbacks. A callback may cancel itself or schedule another timer; a
+Scheduling uses a monotonic clock and caps delays at one year. Callbacks are never inline. Pumping
+takes one due snapshot, updates interval deadlines, releases the timer lock, and then invokes callbacks
+that have not been cancelled. A callback may cancel itself or schedule another timer; a
 new zero-delay timer waits for the next pump. Teardown cancels and removes every remaining timer.
 
 ### Filesystem

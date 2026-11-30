@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use flight_filesystem::FileAtomicWriteData;
@@ -53,7 +53,15 @@ fn main() {
         .as_ref()
         .unwrap()
         .clone();
+    let stale_clipboard = get_sdl_service_clipboard_capabilities(&host)
+        .text
+        .as_ref()
+        .unwrap()
+        .clone();
+    let pending_read = (stale_clipboard.read_text)();
     destroy_sdl_service_host(host).unwrap();
+    assert!(block_on(pending_read).is_err());
+    assert!(block_on((stale_clipboard.read_text)()).is_err());
     assert_eq!((stale_audio.create_device)(48_000.0).0, 0);
     assert!(explain_sdl_audio_handle(0).contains("invalid audio handle"));
     assert!(block_on((stale_files.file_exists.as_ref().unwrap())("after-destroy")).is_err());
@@ -166,17 +174,15 @@ fn test_audio(host: &mut flight_host_sdl::SdlServiceHost) {
 
 fn test_clipboard(host: &mut flight_host_sdl::SdlServiceHost) {
     let capabilities = get_sdl_service_clipboard_capabilities(host).clone();
-    let Some(text) = capabilities.text else {
-        return;
-    };
-    let write = (text.write_text)("flight-sdl-clipboard".to_string());
+    let text = capabilities.text.expect("dummy SDL video clipboard");
+    let write = (text.write_text)("Flight • 飛行".to_string());
     pump_sdl_service_host(host).unwrap();
     assert!(block_on(write).unwrap());
     let has = (text.has_text)();
     let read = (text.read_text)();
     pump_sdl_service_host(host).unwrap();
     assert!(block_on(has).unwrap());
-    assert_eq!(block_on(read).unwrap(), "flight-sdl-clipboard");
+    assert_eq!(block_on(read).unwrap(), "Flight • 飛行");
     let clear = (text.clear)();
     pump_sdl_service_host(host).unwrap();
     assert!(block_on(clear).unwrap());
@@ -319,11 +325,33 @@ fn test_timers(host: &mut flight_host_sdl::SdlServiceHost) {
         }),
     );
     assert_eq!(timeout_count.load(Ordering::SeqCst), 0);
-    let before = (timers.now_ms)();
+    let before = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let wall_clock = (timers.now_ms)();
+    let after = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    assert!(wall_clock >= before.as_secs_f64() * 1_000.0);
+    assert!(wall_clock <= after.as_secs_f64() * 1_000.0);
     pump_sdl_service_host(host).unwrap();
-    let after = (timers.now_ms)();
     assert_eq!(timeout_count.load(Ordering::SeqCst), 1);
-    assert!(after >= before);
+
+    let later_cancel = Arc::new(Mutex::new(None::<flight_host::TimerHandle>));
+    let earlier_cancel = later_cancel.clone();
+    (timers.set_timeout)(
+        0.0,
+        Arc::new(move || {
+            let later = earlier_cancel.lock().unwrap().take().unwrap();
+            (later.cancel)();
+        }),
+    );
+    *later_cancel.lock().unwrap() = Some((timers.set_timeout)(
+        0.0,
+        Arc::new(|| panic!("a cancelled timer in the due snapshot must not run")),
+    ));
+    let far_future = (timers.set_timeout)(
+        f64::MAX,
+        Arc::new(|| panic!("a large positive delay must not become immediately due")),
+    );
+    pump_sdl_service_host(host).unwrap();
+    (far_future.cancel)();
 
     let cancelled_count = Arc::new(AtomicUsize::new(0));
     let cancelled_callback = cancelled_count.clone();

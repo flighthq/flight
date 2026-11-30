@@ -31,7 +31,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::ThreadId;
 #[cfg(feature = "timers")]
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 #[cfg(any(feature = "filesystem", feature = "preferences", feature = "timers"))]
 use std::time::Instant;
 
@@ -139,7 +139,7 @@ struct ServiceState {
         feature = "timers"
     ))]
     provider: ProviderRef,
-    #[cfg(any(feature = "filesystem", feature = "preferences", feature = "timers"))]
+    #[cfg(any(feature = "filesystem", feature = "preferences"))]
     start: Instant,
     #[cfg(any(feature = "filesystem", feature = "preferences"))]
     storage_root: PathBuf,
@@ -756,33 +756,23 @@ fn create_preferences_capabilities(
         change: Some(HostPreferencesChangeCapability {
             provider: state.provider.clone(),
             destroy: Arc::new(move || {
-                if destroy_state
-                    .preferences_change_alive
-                    .swap(false, Ordering::AcqRel)
-                {
-                    destroy_state
-                        .preferences_subscribers
-                        .lock()
-                        .unwrap()
-                        .clear();
-                }
+                let mut subscribers = destroy_state.preferences_subscribers.lock().unwrap();
+                destroy_state.preferences_change_alive.store(false, Ordering::Release);
+                let removed = std::mem::take(&mut *subscribers);
+                drop(subscribers);
+                drop(removed);
             }),
             subscribe: Arc::new(move |callback| {
+                let mut subscribers = subscribe_state.preferences_subscribers.lock().unwrap();
                 if !subscribe_state.alive.load(Ordering::Acquire)
-                    || !subscribe_state
-                        .preferences_change_alive
-                        .load(Ordering::Acquire)
+                    || !subscribe_state.preferences_change_alive.load(Ordering::Acquire)
                 {
                     return None;
                 }
                 let id = subscribe_state
                     .next_preferences_subscription
                     .fetch_add(1, Ordering::AcqRel);
-                subscribe_state
-                    .preferences_subscribers
-                    .lock()
-                    .unwrap()
-                    .insert(id, callback);
+                subscribers.insert(id, callback);
                 let release_state = subscribe_state.clone();
                 return Some(Arc::new(move || {
                     release_state
@@ -841,7 +831,7 @@ pub fn create_sdl_service_host(
             feature = "timers"
         ))]
         provider,
-        #[cfg(any(feature = "filesystem", feature = "preferences", feature = "timers"))]
+        #[cfg(any(feature = "filesystem", feature = "preferences"))]
         start: Instant::now(),
         #[cfg(any(feature = "filesystem", feature = "preferences"))]
         storage_root: canonical_root,
@@ -926,11 +916,13 @@ pub fn create_sdl_service_host_options(
 #[cfg(feature = "timers")]
 fn create_timer_capability(state: &Arc<ServiceState>) -> HostTimerCapability {
     let interval_state = state.clone();
-    let now_state = state.clone();
     let timeout_state = state.clone();
     return HostTimerCapability {
         provider: state.provider.clone(),
-        now_ms: Arc::new(move || now_state.start.elapsed().as_secs_f64() * 1_000.0),
+        now_ms: Arc::new(|| match SystemTime::now().duration_since(UNIX_EPOCH) {
+            Ok(elapsed) => elapsed.as_secs_f64() * 1_000.0,
+            Err(before_epoch) => -before_epoch.duration().as_secs_f64() * 1_000.0,
+        }),
         set_interval: Arc::new(move |delay, callback| {
             schedule_timer(
                 &interval_state,
@@ -1084,15 +1076,12 @@ fn clear_preferences(state: &ServiceState) -> flight_preferences::StorageClearRe
 
 #[cfg(feature = "clipboard")]
 fn clipboard_get_future(state: &ServiceState) -> flight_clipboard::ClipboardStringFuture {
+    let mut commands = state.clipboard_commands.lock().unwrap();
     if !state.alive.load(Ordering::Acquire) {
         return Box::pin(async { Err(clipboard_refusal("the service owner is disposed")) });
     }
     let (sender, receiver) = futures::channel::oneshot::channel();
-    state
-        .clipboard_commands
-        .lock()
-        .unwrap()
-        .push(ClipboardCommand::Get(sender));
+    commands.push(ClipboardCommand::Get(sender));
     return Box::pin(async move {
         receiver
             .await
@@ -1102,15 +1091,12 @@ fn clipboard_get_future(state: &ServiceState) -> flight_clipboard::ClipboardStri
 
 #[cfg(feature = "clipboard")]
 fn clipboard_has_future(state: &ServiceState) -> flight_clipboard::ClipboardBoolFuture {
+    let mut commands = state.clipboard_commands.lock().unwrap();
     if !state.alive.load(Ordering::Acquire) {
         return Box::pin(async { Err(clipboard_refusal("the service owner is disposed")) });
     }
     let (sender, receiver) = futures::channel::oneshot::channel();
-    state
-        .clipboard_commands
-        .lock()
-        .unwrap()
-        .push(ClipboardCommand::Has(sender));
+    commands.push(ClipboardCommand::Has(sender));
     return Box::pin(async move {
         receiver
             .await
@@ -1131,15 +1117,12 @@ fn clipboard_set_future(
     state: &ServiceState,
     text: String,
 ) -> flight_clipboard::ClipboardBoolFuture {
+    let mut commands = state.clipboard_commands.lock().unwrap();
     if !state.alive.load(Ordering::Acquire) {
         return Box::pin(async { Err(clipboard_refusal("the service owner is disposed")) });
     }
     let (sender, receiver) = futures::channel::oneshot::channel();
-    state
-        .clipboard_commands
-        .lock()
-        .unwrap()
-        .push(ClipboardCommand::Set(text, sender));
+    commands.push(ClipboardCommand::Set(text, sender));
     return Box::pin(async move {
         receiver
             .await
@@ -1239,12 +1222,9 @@ pub fn destroy_sdl_service_host(mut host: SdlServiceHost) -> Result<(), SdlServi
 
 #[cfg(feature = "timers")]
 fn duration_from_millis(value: f64) -> Duration {
-    let finite = if value.is_finite() {
-        value.max(0.0)
-    } else {
-        0.0
-    };
-    return Duration::from_secs_f64(finite / 1_000.0);
+    // Keep the duration representable even for an infinite caller delay.
+    const MAX_DELAY_MS: f64 = 365.0 * 24.0 * 60.0 * 60.0 * 1_000.0;
+    return Duration::from_secs_f64(value.max(0.0).min(MAX_DELAY_MS) / 1_000.0);
 }
 
 #[cfg(feature = "filesystem")]
@@ -1888,15 +1868,17 @@ fn schedule_timer(
     callback: Arc<dyn Fn() + Send + Sync>,
 ) -> TimerHandle {
     let cancelled = Arc::new(AtomicBool::new(false));
-    if state.alive.load(Ordering::Acquire) {
+    let mut timers = state.timers.lock().unwrap();
+    if state.alive.load(Ordering::Acquire)
+        && let Some(deadline) = Instant::now().checked_add(duration_from_millis(delay_ms))
+    {
         let id = state.next_timer.fetch_add(1, Ordering::AcqRel);
-        let delay = duration_from_millis(delay_ms);
-        state.timers.lock().unwrap().insert(
+        timers.insert(
             id,
             ScheduledTimer {
                 callback,
                 cancelled: cancelled.clone(),
-                deadline: Instant::now() + delay,
+                deadline,
                 interval: interval_ms.map(duration_from_millis),
             },
         );
@@ -2122,7 +2104,10 @@ impl ServiceState {
             let mut timers = self.timers.lock().unwrap();
             let ids: Vec<u64> = timers
                 .iter()
-                .filter_map(|(id, timer)| (timer.deadline <= now).then_some(*id))
+                .filter_map(|(id, timer)| {
+                    (timer.deadline <= now || timer.cancelled.load(Ordering::Acquire))
+                        .then_some(*id)
+                })
                 .collect();
             let mut due = Vec::with_capacity(ids.len());
             for id in ids {
@@ -2132,17 +2117,18 @@ impl ServiceState {
                 if timer.cancelled.load(Ordering::Acquire) {
                     continue;
                 }
-                let callback = timer.callback.clone();
-                if let Some(interval) = timer.interval {
-                    timer.deadline = now + interval;
+                due.push((timer.callback.clone(), timer.cancelled.clone()));
+                if let Some(deadline) = timer.interval.and_then(|interval| now.checked_add(interval)) {
+                    timer.deadline = deadline;
                     timers.insert(id, timer);
                 }
-                due.push(callback);
             }
             due
         };
-        for callback in due {
-            callback();
+        for (callback, cancelled) in due {
+            if !cancelled.load(Ordering::Acquire) {
+                callback();
+            }
         }
     }
 
@@ -2169,10 +2155,10 @@ impl ServiceState {
         }
         #[cfg(feature = "timers")]
         {
-            for timer in self.timers.lock().unwrap().values() {
+            let timers = std::mem::take(&mut *self.timers.lock().unwrap());
+            for timer in timers.values() {
                 timer.cancelled.store(true, Ordering::Release);
             }
-            self.timers.lock().unwrap().clear();
         }
         #[cfg(feature = "preferences")]
         {
@@ -2181,7 +2167,10 @@ impl ServiceState {
             self.preferences_subscribers.lock().unwrap().clear();
         }
         #[cfg(feature = "clipboard")]
-        self.clipboard_commands.lock().unwrap().clear();
+        {
+            let commands = std::mem::take(&mut *self.clipboard_commands.lock().unwrap());
+            drop(commands);
+        }
         #[cfg(feature = "audio")]
         {
             self.audio_commands.lock().unwrap().clear();
