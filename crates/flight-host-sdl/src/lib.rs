@@ -11,6 +11,8 @@ mod input_translation;
 ))]
 mod native_services;
 mod sdl_host;
+#[cfg(feature = "dialogs")]
+mod service_dialogs;
 #[cfg(all(unix, any(feature = "filesystem", feature = "preferences")))]
 mod service_storage;
 

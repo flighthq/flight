@@ -22,7 +22,7 @@ dependency graph.
 | --- | --- | --- |
 | `audio` | `flight-media` | SDL playback device plus Flight device/mixer records |
 | `clipboard` | `flight-clipboard` | SDL plain-text clipboard |
-| `dialogs` | `flight-dialog` | aggregate getter; every leaf is honestly absent |
+| `dialogs` | `flight-dialog`, `flight-stream` | SDL file, directory, and message dialogs |
 | `filesystem` | `flight-filesystem` | filesystem rooted below caller-supplied storage |
 | `preferences` | `flight-preferences` | local storage and in-process change delivery |
 | `timers` | none | monotonic pump-driven timers |
@@ -117,12 +117,16 @@ SDL's own clipboard implementation and requires no user interaction.
 
 | `HostDialogCapabilities` leaf | Filled | Reason |
 | --- | --- | --- |
-| `directory_open`, `file_open`, `file_save` | no | SDL dialogs require interactive platform callbacks; this crate has no deterministic noninteractive SDL hook |
-| `message` | no | SDL message boxes cannot implement Flight's optional checkbox result |
-| `image_open`, `photo_capture`, `prompt`, `video_capture` | no | SDL core cannot satisfy these record shapes |
+| `directory_open`, `file_open`, `file_save` | yes when SDL video initializes | SDL picker callbacks deliver selections and native paths |
+| `message` | yes when SDL video initializes | SDL buttons with Enter and Escape mappings; requests for a checkbox or a parent window are refused |
+| `image_open`, `photo_capture`, `prompt`, `video_capture` | no | their image/media or text-entry result shapes exceed the SDL core pickers |
 
-The aggregate getter exists so absence is code-visible. No dialog returns a fabricated selection,
-button, checkbox, or success result.
+The creator-thread pump opens queued dialogs. File and directory pickers use SDL's asynchronous
+callbacks. Message boxes block the pump until dismissed. Picker results retain ordered selections
+and report cancellation separately from failure. Android content URIs do not carry native path
+authority and cannot produce a native path handle. Filters require explicit filename extensions.
+Destroying the service owner settles queued and in-flight provider futures. SDL does not offer a
+portable way to dismiss a picker already displayed.
 
 ### Timers
 

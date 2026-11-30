@@ -37,6 +37,7 @@ use std::time::Instant;
 
 #[cfg(any(
     feature = "audio",
+    feature = "dialogs",
     all(unix, feature = "filesystem"),
     all(unix, feature = "preferences"),
     feature = "timers"
@@ -54,6 +55,8 @@ use flight_host::{HostTimerCapability, TimerHandle};
 use flight_clipboard::{HostClipboardCapabilities, HostClipboardTextCapability};
 #[cfg(feature = "dialogs")]
 use flight_dialog::HostDialogCapabilities;
+#[cfg(feature = "dialogs")]
+use crate::service_dialogs::ServiceDialogs;
 #[cfg(any(feature = "clipboard", all(unix, feature = "filesystem")))]
 use flight_entity::{FlightError, FlightErrorKind};
 #[cfg(feature = "filesystem")]
@@ -126,6 +129,7 @@ pub enum SdlAudioDeviceStatus {
 
 #[cfg(any(
     feature = "audio",
+    feature = "dialogs",
     all(unix, feature = "filesystem"),
     all(unix, feature = "preferences"),
     feature = "timers"
@@ -144,6 +148,7 @@ struct ServiceState {
     alive: AtomicBool,
     #[cfg(any(
         feature = "audio",
+        feature = "dialogs",
         all(unix, feature = "filesystem"),
         all(unix, feature = "preferences"),
         feature = "timers"
@@ -173,11 +178,13 @@ struct ServiceState {
 
 struct SdlServiceNativeState {
     sdl: Option<sdl3::Sdl>,
+    #[cfg(feature = "dialogs")]
+    dialogs: Arc<ServiceDialogs>,
     #[cfg(feature = "audio")]
     audio: Option<sdl3::AudioSubsystem>,
     #[cfg(feature = "audio")]
     audio_streams: BTreeMap<i32, SdlPlaybackStream>,
-    #[cfg(feature = "clipboard")]
+    #[cfg(any(feature = "clipboard", feature = "dialogs"))]
     video: Option<sdl3::VideoSubsystem>,
 }
 
@@ -810,10 +817,11 @@ pub fn create_sdl_service_host(
         .map_err(|error| service_failure(SdlServiceFailureKind::Initialization, error))?;
     #[cfg(feature = "audio")]
     let audio = sdl.audio().ok();
-    #[cfg(feature = "clipboard")]
+    #[cfg(any(feature = "clipboard", feature = "dialogs"))]
     let video = sdl.video().ok();
     #[cfg(any(
         feature = "audio",
+        feature = "dialogs",
         all(unix, feature = "filesystem"),
         all(unix, feature = "preferences"),
         feature = "timers"
@@ -823,6 +831,7 @@ pub fn create_sdl_service_host(
         alive: AtomicBool::new(true),
         #[cfg(any(
             feature = "audio",
+            feature = "dialogs",
             all(unix, feature = "filesystem"),
             all(unix, feature = "preferences"),
             feature = "timers"
@@ -871,15 +880,25 @@ pub fn create_sdl_service_host(
     let preferences_capabilities = create_preferences_capabilities(&state)?;
     #[cfg(all(not(unix), feature = "preferences"))]
     let preferences_capabilities = HostPreferencesCapabilities::default();
+    #[cfg(feature = "dialogs")]
+    let dialogs = Arc::new(ServiceDialogs::new());
+    #[cfg(feature = "dialogs")]
+    let dialog_capabilities = if video.is_some() {
+        dialogs.capabilities(&state.provider)
+    } else {
+        HostDialogCapabilities::default()
+    };
     return Ok(SdlServiceHost {
         created_thread: std::thread::current().id(),
         native: SdlServiceNativeState {
             sdl: Some(sdl),
+            #[cfg(feature = "dialogs")]
+            dialogs,
             #[cfg(feature = "audio")]
             audio,
             #[cfg(feature = "audio")]
             audio_streams: BTreeMap::new(),
-            #[cfg(feature = "clipboard")]
+            #[cfg(any(feature = "clipboard", feature = "dialogs"))]
             video,
         },
         state,
@@ -888,7 +907,7 @@ pub fn create_sdl_service_host(
         #[cfg(feature = "clipboard")]
         clipboard_capabilities,
         #[cfg(feature = "dialogs")]
-        dialog_capabilities: HostDialogCapabilities::default(),
+        dialog_capabilities,
         #[cfg(feature = "filesystem")]
         file_system_capabilities,
         #[cfg(feature = "preferences")]
@@ -1387,7 +1406,7 @@ pub fn get_sdl_service_preferences_capabilities(
 }
 
 #[cfg(feature = "timers")]
-/// Borrows the monotonic timer capability.
+/// Borrows the wall-clock and monotonic scheduling capability.
 pub fn get_sdl_service_timer_capability(host: &SdlServiceHost) -> &HostTimerCapability {
     return &host.timer_capability;
 }
@@ -1596,6 +1615,12 @@ pub fn pump_sdl_service_host(host: &mut SdlServiceHost) -> Result<(), SdlService
     host.native.process_audio_commands(&host.state);
     #[cfg(feature = "clipboard")]
     host.native.process_clipboard_commands(&host.state);
+    #[cfg(feature = "dialogs")]
+    if host.native.video.is_some() {
+        host.native.dialogs.pump();
+        // SAFETY: The owner pumps SDL video events on its creator thread.
+        unsafe { sdl3::sys::events::SDL_PumpEvents() };
+    }
     #[cfg(feature = "timers")]
     host.state.fire_due_timers();
     #[cfg(feature = "audio")]
@@ -2149,7 +2174,9 @@ impl ServiceState {
 impl SdlServiceHost {
     fn shutdown(&mut self) {
         self.state.shutdown();
-        #[cfg(feature = "clipboard")]
+        #[cfg(feature = "dialogs")]
+        self.native.dialogs.shutdown();
+        #[cfg(any(feature = "clipboard", feature = "dialogs"))]
         {
             self.native.video.take();
         }

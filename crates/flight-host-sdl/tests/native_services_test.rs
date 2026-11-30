@@ -53,7 +53,7 @@ fn main() {
     test_file_system(&host, &root);
     test_preferences(&host, &root);
     test_clipboard(&mut host);
-    test_dialog_absence(&host);
+    test_dialog_facets(&mut host);
     test_audio(&mut host);
 
     let stale_timer = get_sdl_service_timer_capability(&host).clone();
@@ -206,16 +206,29 @@ fn test_clipboard(host: &mut flight_host_sdl::SdlServiceHost) {
 }
 
 #[cfg(unix)]
-fn test_dialog_absence(host: &flight_host_sdl::SdlServiceHost) {
-    let dialogs = get_sdl_service_dialog_capabilities(host);
-    assert!(dialogs.directory_open.is_none());
-    assert!(dialogs.file_open.is_none());
-    assert!(dialogs.file_save.is_none());
+fn test_dialog_facets(host: &mut flight_host_sdl::SdlServiceHost) {
+    let dialogs = get_sdl_service_dialog_capabilities(host).clone();
+    assert!(dialogs.directory_open.is_some());
+    assert!(dialogs.file_open.is_some());
+    assert!(dialogs.file_save.is_some());
     assert!(dialogs.image_open.is_none());
-    assert!(dialogs.message.is_none());
     assert!(dialogs.photo_capture.is_none());
     assert!(dialogs.prompt.is_none());
     assert!(dialogs.video_capture.is_none());
+
+    let controller = flight_stream::create_abort_controller();
+    flight_stream::abort_controller(&controller, None);
+    let cancelled = (dialogs.file_open.unwrap().open)(&flight_dialog::OpenFileDialogOptions {
+        signal: Some(controller.signal),
+        ..flight_dialog::OpenFileDialogOptions::default()
+    });
+    let checkbox = (dialogs.message.unwrap().message)(&flight_dialog::MessageDialogOptions {
+        checkbox_label: Some("Remember".to_string()),
+        ..flight_dialog::MessageDialogOptions::default()
+    });
+    pump_sdl_service_host(host).unwrap();
+    assert!(block_on(cancelled).unwrap_err().message.contains("cancelled"));
+    assert!(block_on(checkbox).unwrap_err().message.contains("checkbox"));
 }
 
 #[cfg(unix)]
