@@ -1,0 +1,478 @@
+//! Native-service lifecycle and capability tests.
+
+//! flight-compiler: target-native
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, RwLock};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use flight_filesystem::FileAtomicWriteData;
+use flight_host_sdl::{
+    SdlAudioDeviceStatus, capture_sdl_service_audio, create_sdl_service_host,
+    create_sdl_service_host_options, destroy_sdl_service_host, explain_sdl_audio_handle,
+    explain_sdl_service_failure, get_sdl_service_audio_capabilities,
+    get_sdl_service_audio_device_status, get_sdl_service_clipboard_capabilities,
+    get_sdl_service_dialog_capabilities, get_sdl_service_file_system_capabilities,
+    get_sdl_service_preferences_capabilities, get_sdl_service_timer_capability,
+    pump_sdl_service_host,
+};
+use flight_preferences::{StorageMutationOutcome, StorageValueOutcome};
+use futures::executor::block_on;
+
+fn main() {
+    configure_dummy_drivers();
+    let invalid_options = create_sdl_service_host_options(PathBuf::from("relative"), "suite-a");
+    let invalid_failure = match create_sdl_service_host(&invalid_options) {
+        Ok(_) => panic!("relative roots must be refused"),
+        Err(failure) => failure,
+    };
+    assert!(
+        explain_sdl_service_failure(&invalid_failure).contains("storage_root must be absolute")
+    );
+    let root = unique_temporary_root();
+    std::fs::create_dir_all(&root).unwrap();
+    let options = create_sdl_service_host_options(root.clone(), "suite-a");
+    let mut host = create_sdl_service_host(&options).unwrap();
+
+    test_timers(&mut host);
+    test_file_system(&host, &root);
+    test_preferences(&host, &root);
+    test_clipboard(&mut host);
+    test_dialog_absence(&host);
+    test_audio(&mut host);
+
+    let stale_timer = get_sdl_service_timer_capability(&host).clone();
+    let stale_audio = get_sdl_service_audio_capabilities(&host)
+        .device
+        .as_ref()
+        .unwrap()
+        .clone();
+    let stale_files = get_sdl_service_file_system_capabilities(&host)
+        .access
+        .as_ref()
+        .unwrap()
+        .clone();
+    destroy_sdl_service_host(host).unwrap();
+    assert_eq!((stale_audio.create_device)(48_000.0).0, 0);
+    assert!(explain_sdl_audio_handle(0).contains("invalid audio handle"));
+    assert!(block_on((stale_files.file_exists.as_ref().unwrap())("after-destroy")).is_err());
+    let fired = Arc::new(AtomicUsize::new(0));
+    let callback_fired = fired.clone();
+    (stale_timer.set_timeout)(
+        0.0,
+        Arc::new(move || {
+            callback_fired.fetch_add(1, Ordering::SeqCst);
+        }),
+    );
+    assert_eq!(fired.load(Ordering::SeqCst), 0);
+
+    std::fs::remove_dir_all(root).unwrap();
+    println!("sdl services tests passed");
+}
+
+fn configure_dummy_drivers() {
+    // SAFETY: The harness is single-threaded and changes the process environment before SDL init.
+    unsafe {
+        std::env::set_var("SDL_AUDIODRIVER", "dummy");
+        std::env::set_var("SDL_VIDEODRIVER", "dummy");
+    }
+}
+
+fn test_audio(host: &mut flight_host_sdl::SdlServiceHost) {
+    let capabilities = get_sdl_service_audio_capabilities(host).clone();
+    let device = capabilities
+        .device
+        .as_ref()
+        .expect("audio device slot")
+        .clone();
+    let mixer = capabilities
+        .mixer
+        .as_ref()
+        .expect("audio mixer slot")
+        .clone();
+    let device_handle = (device.create_device)(48_000.0);
+    assert_ne!(device_handle.0, 0);
+    assert_eq!(
+        get_sdl_service_audio_device_status(host, device_handle),
+        SdlAudioDeviceStatus::Pending
+    );
+
+    let left = Arc::new(RwLock::new(vec![0.1_f32, 0.2, 0.3, 0.4].into_boxed_slice()));
+    let right = Arc::new(RwLock::new(vec![0.5_f32, 0.6, 0.7, 0.8].into_boxed_slice()));
+    let channels = [left, right];
+    let buffer = (device.create_buffer)(device_handle, 2, 4, 48_000.0, &channels);
+    let source = (device.create_source)(device_handle, buffer);
+    let graph = (mixer.create_mixer_graph)(device_handle, 0.5);
+    let bus = (mixer.create_bus_node)(graph, 0.5, 0.0);
+    (mixer.route_source_to_bus)(graph, source, bus);
+    let ended = Arc::new(AtomicUsize::new(0));
+    let ended_callback = ended.clone();
+    (device.on_source_ended)(
+        source,
+        Some(Arc::new(move || {
+            ended_callback.fetch_add(1, Ordering::SeqCst);
+        })),
+    );
+    (device.start_source)(source, 0.0, 0.0);
+    let captured = capture_sdl_service_audio(host, device_handle, 4).unwrap();
+    assert_eq!(
+        captured,
+        vec![0.025, 0.125, 0.05, 0.15, 0.075, 0.175, 0.1, 0.2]
+    );
+    assert_eq!(ended.load(Ordering::SeqCst), 0);
+
+    pump_sdl_service_host(host).unwrap();
+    assert_eq!(ended.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        get_sdl_service_audio_device_status(host, device_handle),
+        SdlAudioDeviceStatus::Ready
+    );
+
+    let second = (device.create_source)(device_handle, buffer);
+    (mixer.route_source_to_default)(graph, second);
+    (device.start_source)(second, 0.0, 2.0 / 48_000.0);
+    let ordered = capture_sdl_service_audio(host, device_handle, 2).unwrap();
+    assert_eq!(ordered, vec![0.05, 0.25, 0.1, 0.3]);
+    let fading = (device.create_source)(device_handle, buffer);
+    (mixer.route_source_to_bus)(graph, fading, bus);
+    (mixer.set_bus_node_gain)(graph, bus, 0.0);
+    (mixer.fade_bus_node_gain)(graph, bus, 1.0, 2.0 / 48_000.0 * 1_000.0);
+    (device.start_source)(fading, 0.0, 3.0 / 48_000.0);
+    let faded = capture_sdl_service_audio(host, device_handle, 3).unwrap();
+    let expected = [0.0, 0.0, 0.05, 0.15, 0.15, 0.35];
+    assert!(
+        faded
+            .iter()
+            .zip(expected)
+            .all(|(actual, expected)| (actual - expected).abs() < 0.000_001)
+    );
+    (device.resume_device)(device_handle);
+    pump_sdl_service_host(host).unwrap();
+
+    (device.destroy_source)(source);
+    (device.destroy_source)(source);
+    (mixer.destroy_bus_node)(graph, bus);
+    (mixer.destroy_mixer_graph)(graph);
+    (device.destroy_buffer)(buffer);
+    (device.destroy_device)(device_handle);
+    (device.destroy_device)(device_handle);
+    pump_sdl_service_host(host).unwrap();
+    assert_eq!(
+        get_sdl_service_audio_device_status(host, device_handle),
+        SdlAudioDeviceStatus::Invalid
+    );
+}
+
+fn test_clipboard(host: &mut flight_host_sdl::SdlServiceHost) {
+    let capabilities = get_sdl_service_clipboard_capabilities(host).clone();
+    let Some(text) = capabilities.text else {
+        return;
+    };
+    let write = (text.write_text)("flight-sdl-clipboard".to_string());
+    pump_sdl_service_host(host).unwrap();
+    assert!(block_on(write).unwrap());
+    let has = (text.has_text)();
+    let read = (text.read_text)();
+    pump_sdl_service_host(host).unwrap();
+    assert!(block_on(has).unwrap());
+    assert_eq!(block_on(read).unwrap(), "flight-sdl-clipboard");
+    let clear = (text.clear)();
+    pump_sdl_service_host(host).unwrap();
+    assert!(block_on(clear).unwrap());
+}
+
+fn test_dialog_absence(host: &flight_host_sdl::SdlServiceHost) {
+    let dialogs = get_sdl_service_dialog_capabilities(host);
+    assert!(dialogs.directory_open.is_none());
+    assert!(dialogs.file_open.is_none());
+    assert!(dialogs.file_save.is_none());
+    assert!(dialogs.image_open.is_none());
+    assert!(dialogs.message.is_none());
+    assert!(dialogs.photo_capture.is_none());
+    assert!(dialogs.prompt.is_none());
+    assert!(dialogs.video_capture.is_none());
+}
+
+fn test_file_system(host: &flight_host_sdl::SdlServiceHost, root: &Path) {
+    let files = get_sdl_service_file_system_capabilities(host)
+        .access
+        .as_ref()
+        .unwrap();
+    assert!(block_on((files.make_directory.as_ref().unwrap())("data")).unwrap());
+    assert!(
+        block_on((files.write_text_file.as_ref().unwrap())(
+            "data/item.txt",
+            "alpha",
+            None,
+        ))
+        .unwrap()
+    );
+    assert!(
+        block_on((files.append_text_file.as_ref().unwrap())(
+            "data/item.txt",
+            "-beta",
+            None,
+        ))
+        .unwrap()
+    );
+    assert_eq!(
+        block_on((files.read_text_file.as_ref().unwrap())(
+            "data/item.txt",
+            None
+        ))
+        .unwrap()
+        .unwrap(),
+        "alpha-beta"
+    );
+    assert_eq!(
+        block_on((files.read_text_file.as_ref().unwrap())(
+            "data/missing.txt",
+            None
+        ))
+        .unwrap(),
+        None
+    );
+    assert!(!block_on((files.file_exists.as_ref().unwrap())("data/missing.txt")).unwrap());
+    assert!(
+        block_on((files.write_file_atomic.as_ref().unwrap())(
+            "data/atomic.txt",
+            FileAtomicWriteData::Text(flight_filesystem::FileAtomicWriteText { data: "atomic" }),
+            None,
+        ))
+        .unwrap()
+    );
+    assert!(block_on((files.read_text_file.as_ref().unwrap())("../escape", None)).is_err());
+    assert!(
+        block_on((files.read_text_file.as_ref().unwrap())(
+            root.parent().unwrap().to_str().unwrap(),
+            None,
+        ))
+        .is_err()
+    );
+    assert!(!root.parent().unwrap().join("escape").exists());
+
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(root.parent().unwrap(), root.join("link")).unwrap();
+        assert!(
+            block_on((files.read_text_file.as_ref().unwrap())(
+                "link/escape",
+                None
+            ))
+            .is_err()
+        );
+        std::fs::remove_file(root.join("link")).unwrap();
+    }
+
+    let entries = block_on((files.read_directory_recursive.as_ref().unwrap())(
+        "data", None,
+    ))
+    .unwrap();
+    assert_eq!(entries.len(), 2);
+}
+
+fn test_preferences(host: &flight_host_sdl::SdlServiceHost, root: &Path) {
+    let capabilities = get_sdl_service_preferences_capabilities(host);
+    let local = capabilities.local.as_ref().unwrap();
+    let change = capabilities.change.as_ref().unwrap();
+    let changes = Arc::new(AtomicUsize::new(0));
+    let change_count = changes.clone();
+    let release = (change.subscribe)(Arc::new(move |_change| {
+        change_count.fetch_add(1, Ordering::SeqCst);
+    }))
+    .unwrap();
+    assert!(matches!(
+        (local.set_item)("../key", "value"),
+        StorageMutationOutcome::Ok
+    ));
+    assert!(matches!(
+        (local.get_item)("../key"),
+        StorageValueOutcome::Ok(ref result) if result.value.as_deref() == Some("value")
+    ));
+    assert!(matches!(
+        (local.keys)(),
+        StorageValueOutcome::Ok(ref result) if result.value == vec!["../key".to_string()]
+    ));
+    assert_eq!(changes.load(Ordering::SeqCst), 1);
+    assert!(!root.join("key").exists());
+    assert!(root.join("preferences").is_dir());
+    release();
+    assert!(matches!(
+        (local.remove_item)("../key"),
+        StorageMutationOutcome::Ok
+    ));
+    assert_eq!(changes.load(Ordering::SeqCst), 1);
+    (change.destroy)();
+    (change.destroy)();
+    assert!((change.subscribe)(Arc::new(|_| {})).is_none());
+}
+
+fn test_timers(host: &mut flight_host_sdl::SdlServiceHost) {
+    let timers = get_sdl_service_timer_capability(host).clone();
+    let timeout_count = Arc::new(AtomicUsize::new(0));
+    let callback_count = timeout_count.clone();
+    (timers.set_timeout)(
+        f64::NAN,
+        Arc::new(move || {
+            callback_count.fetch_add(1, Ordering::SeqCst);
+        }),
+    );
+    assert_eq!(timeout_count.load(Ordering::SeqCst), 0);
+    let before = (timers.now_ms)();
+    pump_sdl_service_host(host).unwrap();
+    let after = (timers.now_ms)();
+    assert_eq!(timeout_count.load(Ordering::SeqCst), 1);
+    assert!(after >= before);
+
+    let cancelled_count = Arc::new(AtomicUsize::new(0));
+    let cancelled_callback = cancelled_count.clone();
+    let cancelled = (timers.set_timeout)(
+        -1.0,
+        Arc::new(move || {
+            cancelled_callback.fetch_add(1, Ordering::SeqCst);
+        }),
+    );
+    (cancelled.cancel)();
+    (cancelled.cancel)();
+    pump_sdl_service_host(host).unwrap();
+    assert_eq!(cancelled_count.load(Ordering::SeqCst), 0);
+
+    let interval_count = Arc::new(AtomicUsize::new(0));
+    let interval_callback = interval_count.clone();
+    let interval = (timers.set_interval)(
+        f64::NAN,
+        Arc::new(move || {
+            interval_callback.fetch_add(1, Ordering::SeqCst);
+        }),
+    );
+    std::thread::sleep(Duration::from_millis(2));
+    pump_sdl_service_host(host).unwrap();
+    assert_eq!(interval_count.load(Ordering::SeqCst), 1);
+    (interval.cancel)();
+    std::thread::sleep(Duration::from_millis(2));
+    pump_sdl_service_host(host).unwrap();
+    assert_eq!(interval_count.load(Ordering::SeqCst), 1);
+
+    let reentrant_count = Arc::new(AtomicUsize::new(0));
+    let outer_count = reentrant_count.clone();
+    let reentrant_timers = timers.clone();
+    (timers.set_timeout)(
+        0.0,
+        Arc::new(move || {
+            outer_count.fetch_add(1, Ordering::SeqCst);
+            let inner_count = outer_count.clone();
+            (reentrant_timers.set_timeout)(
+                0.0,
+                Arc::new(move || {
+                    inner_count.fetch_add(1, Ordering::SeqCst);
+                }),
+            );
+        }),
+    );
+    pump_sdl_service_host(host).unwrap();
+    assert_eq!(reentrant_count.load(Ordering::SeqCst), 1);
+    pump_sdl_service_host(host).unwrap();
+    assert_eq!(reentrant_count.load(Ordering::SeqCst), 2);
+
+    let worker_count = Arc::new(AtomicUsize::new(0));
+    let worker_callback = worker_count.clone();
+    let worker_timers = timers.clone();
+    std::thread::spawn(move || {
+        (worker_timers.set_timeout)(
+            0.0,
+            Arc::new(move || {
+                worker_callback.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
+    })
+    .join()
+    .unwrap();
+    assert_eq!(worker_count.load(Ordering::SeqCst), 0);
+    pump_sdl_service_host(host).unwrap();
+    assert_eq!(worker_count.load(Ordering::SeqCst), 1);
+}
+
+fn unique_temporary_root() -> PathBuf {
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    return std::env::current_dir()
+        .unwrap()
+        .join("review-output")
+        .join(format!(
+            "flight-host-sdl-services-{}-{nonce}",
+            std::process::id()
+        ));
+}
+
+mod capture_sdl_service_audio {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod create_sdl_service_host {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod create_sdl_service_host_options {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod destroy_sdl_service_host {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod explain_sdl_audio_handle {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod explain_sdl_service_failure {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_service_audio_capabilities {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_service_audio_device_status {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_service_clipboard_capabilities {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_service_dialog_capabilities {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_service_file_system_capabilities {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_service_preferences_capabilities {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_service_timer_capability {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod pump_sdl_service_host {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}

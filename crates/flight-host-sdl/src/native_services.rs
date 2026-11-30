@@ -1,0 +1,2340 @@
+//! SDL core-backed native services with an explicit owner and pump.
+
+//! flight-compiler: target-native
+
+// flight-lint: allow-file(contract-vocabulary, f64, hidden-state, sugar-delegates) Native services own opaque SDL values, a monotonic millisecond clock, capability closure state, and explicit native teardown
+
+#[cfg(any(feature = "audio", feature = "preferences", feature = "timers"))]
+use std::collections::BTreeMap;
+use std::fmt;
+#[cfg(feature = "filesystem")]
+use std::fs::OpenOptions;
+#[cfg(feature = "filesystem")]
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::marker::PhantomData;
+use std::path::PathBuf;
+#[cfg(feature = "filesystem")]
+use std::path::{Component, Path};
+use std::rc::Rc;
+use std::sync::Arc;
+#[cfg(any(
+    feature = "audio",
+    feature = "clipboard",
+    feature = "preferences",
+    feature = "timers"
+))]
+use std::sync::Mutex;
+#[cfg(feature = "audio")]
+use std::sync::atomic::AtomicI32;
+#[cfg(any(feature = "preferences", feature = "timers"))]
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::ThreadId;
+#[cfg(feature = "timers")]
+use std::time::Duration;
+#[cfg(any(feature = "filesystem", feature = "preferences", feature = "timers"))]
+use std::time::Instant;
+
+#[cfg(any(
+    feature = "audio",
+    feature = "filesystem",
+    feature = "preferences",
+    feature = "timers"
+))]
+use flight_host::ProviderRef;
+#[cfg(feature = "audio")]
+use flight_host::{
+    AudioBufferHandle, AudioBusNodeHandle, AudioDeviceHandle, AudioMixerGraphHandle,
+    AudioSourceHandle,
+};
+#[cfg(feature = "timers")]
+use flight_host::{HostTimerCapability, TimerHandle};
+
+#[cfg(feature = "clipboard")]
+use flight_clipboard::{HostClipboardCapabilities, HostClipboardTextCapability};
+#[cfg(feature = "dialogs")]
+use flight_dialog::HostDialogCapabilities;
+#[cfg(any(feature = "clipboard", feature = "filesystem"))]
+use flight_entity::{FlightError, FlightErrorKind};
+#[cfg(feature = "filesystem")]
+use flight_filesystem::HostFileSystemCapabilities;
+#[cfg(feature = "filesystem")]
+use flight_filesystem::{
+    FileAccessMode, FileAtomicWriteData, FileEntry, FileStat, FileSystemProviderFuture,
+    FileWalkOptions, HostFileSystemCapability,
+};
+#[cfg(feature = "audio")]
+use flight_media::{HostAudioCapabilities, HostAudioDeviceCapability, HostAudioMixerCapability};
+#[cfg(feature = "preferences")]
+use flight_preferences::HostPreferencesCapabilities;
+#[cfg(feature = "preferences")]
+use flight_preferences::{
+    HostPreferencesCapability, HostPreferencesChangeCapability, StorageChange,
+    StorageClearFailureReason, StorageGetItemFailureReason, StorageMutationErr,
+    StorageMutationOutcome, StorageRemoveItemFailureReason, StorageSetItemFailureReason,
+    StorageValueErr, StorageValueOk, StorageValueOutcome,
+};
+#[cfg(feature = "audio")]
+use sdl3::audio::{AudioCallback, AudioFormat, AudioSpec, AudioStream, AudioStreamWithCallback};
+
+/// Options for one isolated native-service owner.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SdlServiceHostOptions {
+    /// Absolute sandbox root used by filesystem and preferences capabilities.
+    pub storage_root: PathBuf,
+    /// One logical preferences namespace below `storage_root`.
+    pub preferences_namespace: String,
+}
+
+/// Stable creation, pump, or teardown failure.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SdlServiceFailure {
+    pub kind: SdlServiceFailureKind,
+    pub message: String,
+}
+
+/// The service stage that refused an operation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SdlServiceFailureKind {
+    Audio,
+    Disposed,
+    Initialization,
+    Namespace,
+    StorageRoot,
+    Thread,
+}
+
+/// Native readiness of one logical Flight audio device.
+#[cfg(feature = "audio")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SdlAudioDeviceStatus {
+    Failed(String),
+    Invalid,
+    Pending,
+    Ready,
+}
+
+#[cfg(any(
+    feature = "audio",
+    feature = "filesystem",
+    feature = "preferences",
+    feature = "timers"
+))]
+struct ServiceProviderIdentity;
+
+#[cfg(feature = "timers")]
+struct ScheduledTimer {
+    callback: Arc<dyn Fn() + Send + Sync>,
+    cancelled: Arc<AtomicBool>,
+    deadline: Instant,
+    interval: Option<Duration>,
+}
+
+struct ServiceState {
+    alive: AtomicBool,
+    #[cfg(any(
+        feature = "audio",
+        feature = "filesystem",
+        feature = "preferences",
+        feature = "timers"
+    ))]
+    provider: ProviderRef,
+    #[cfg(any(feature = "filesystem", feature = "preferences", feature = "timers"))]
+    start: Instant,
+    #[cfg(any(feature = "filesystem", feature = "preferences"))]
+    storage_root: PathBuf,
+    #[cfg(feature = "preferences")]
+    preferences_namespace: String,
+    #[cfg(feature = "audio")]
+    audio: Mutex<AudioGraphState>,
+    #[cfg(feature = "audio")]
+    audio_commands: Mutex<Vec<AudioCommand>>,
+    #[cfg(feature = "audio")]
+    next_audio_handle: AtomicI32,
+    #[cfg(feature = "audio")]
+    pending_audio_callbacks: Mutex<Vec<Arc<dyn Fn() + Send + Sync>>>,
+    #[cfg(feature = "clipboard")]
+    clipboard_commands: Mutex<Vec<ClipboardCommand>>,
+    #[cfg(feature = "preferences")]
+    next_preferences_subscription: AtomicU64,
+    #[cfg(feature = "preferences")]
+    preferences_change_alive: AtomicBool,
+    #[cfg(feature = "preferences")]
+    preferences_subscribers: Mutex<BTreeMap<u64, Arc<dyn Fn(&StorageChange) + Send + Sync>>>,
+    #[cfg(feature = "timers")]
+    next_timer: AtomicU64,
+    #[cfg(feature = "timers")]
+    timers: Mutex<BTreeMap<u64, ScheduledTimer>>,
+}
+
+struct SdlServiceNativeState {
+    sdl: Option<sdl3::Sdl>,
+    #[cfg(feature = "audio")]
+    audio: Option<sdl3::AudioSubsystem>,
+    #[cfg(feature = "audio")]
+    audio_streams: BTreeMap<i32, AudioStreamWithCallback<SdlMixerCallback>>,
+    #[cfg(feature = "clipboard")]
+    video: Option<sdl3::VideoSubsystem>,
+}
+
+#[cfg(feature = "audio")]
+enum AudioCommand {
+    Destroy(AudioDeviceHandle),
+    Open(AudioDeviceHandle, f32),
+    Resume(AudioDeviceHandle),
+}
+
+#[cfg(feature = "audio")]
+struct AudioBufferState {
+    channels: Vec<Vec<f32>>,
+    device: AudioDeviceHandle,
+    length: usize,
+    sample_rate: f32,
+}
+
+#[cfg(feature = "audio")]
+struct AudioBusState {
+    fade: Option<AudioFade>,
+    gain: f32,
+    pan: f32,
+}
+
+#[cfg(feature = "audio")]
+#[derive(Clone, Copy)]
+struct AudioFade {
+    end_frame: u64,
+    from: f32,
+    start_frame: u64,
+    to: f32,
+}
+
+#[cfg(feature = "audio")]
+struct AudioDeviceState {
+    rendered_frames: u64,
+    sample_rate: f32,
+    status: SdlAudioDeviceStatus,
+}
+
+#[cfg(feature = "audio")]
+struct AudioGraphState {
+    buffers: BTreeMap<i32, AudioBufferState>,
+    buses: BTreeMap<i32, (AudioMixerGraphHandle, AudioBusState)>,
+    devices: BTreeMap<i32, AudioDeviceState>,
+    graphs: BTreeMap<i32, (AudioDeviceHandle, f32)>,
+    sources: BTreeMap<i32, AudioSourceState>,
+}
+
+#[cfg(feature = "audio")]
+#[derive(Clone, Copy)]
+enum AudioRoute {
+    Bus(AudioMixerGraphHandle, AudioBusNodeHandle),
+    Default(AudioMixerGraphHandle),
+}
+
+#[cfg(feature = "audio")]
+struct AudioSourceState {
+    buffer: AudioBufferHandle,
+    device: AudioDeviceHandle,
+    duration_frames: Option<f64>,
+    ended: Option<Arc<dyn Fn() + Send + Sync>>,
+    gain: f32,
+    pan: f32,
+    playback_rate: f32,
+    playing: bool,
+    position: f64,
+    route: Option<AudioRoute>,
+}
+
+#[cfg(feature = "audio")]
+struct SdlMixerCallback {
+    device: AudioDeviceHandle,
+    state: Arc<ServiceState>,
+}
+
+#[cfg(feature = "clipboard")]
+enum ClipboardCommand {
+    Get(futures::channel::oneshot::Sender<Result<String, FlightError>>),
+    Has(futures::channel::oneshot::Sender<Result<bool, FlightError>>),
+    Set(
+        String,
+        futures::channel::oneshot::Sender<Result<bool, FlightError>>,
+    ),
+}
+
+/// Owns SDL core service state. Capability borrows remain valid only until destruction.
+pub struct SdlServiceHost {
+    created_thread: ThreadId,
+    native: SdlServiceNativeState,
+    state: Arc<ServiceState>,
+    #[cfg(feature = "audio")]
+    audio_capabilities: HostAudioCapabilities,
+    #[cfg(feature = "clipboard")]
+    clipboard_capabilities: HostClipboardCapabilities,
+    #[cfg(feature = "dialogs")]
+    dialog_capabilities: HostDialogCapabilities,
+    #[cfg(feature = "filesystem")]
+    file_system_capabilities: HostFileSystemCapabilities,
+    #[cfg(feature = "preferences")]
+    preferences_capabilities: HostPreferencesCapabilities,
+    #[cfg(feature = "timers")]
+    timer_capability: HostTimerCapability,
+    _not_send: PhantomData<Rc<()>>,
+}
+
+#[cfg(feature = "audio")]
+fn create_audio_buffer(
+    state: &ServiceState,
+    device: AudioDeviceHandle,
+    channel_count: usize,
+    length: usize,
+    sample_rate: f32,
+    channels: &[flight_entity::Ref<Box<[f32]>>],
+) -> AudioBufferHandle {
+    if channel_count == 0
+        || channel_count > 2
+        || channel_count != channels.len()
+        || length == 0
+        || !sample_rate.is_finite()
+        || sample_rate <= 0.0
+    {
+        return AudioBufferHandle(0);
+    }
+    let handle = AudioBufferHandle(allocate_audio_handle(state));
+    if handle.0 == 0 {
+        return handle;
+    }
+    let data: Vec<Vec<f32>> = channels
+        .iter()
+        .map(|channel| {
+            channel
+                .read()
+                .unwrap()
+                .iter()
+                .copied()
+                .take(length)
+                .collect()
+        })
+        .collect();
+    if data.iter().any(|channel| channel.len() < length) {
+        return AudioBufferHandle(0);
+    }
+    let mut audio = state.audio.lock().unwrap();
+    if !audio.devices.contains_key(&device.0) {
+        return AudioBufferHandle(0);
+    }
+    audio.buffers.insert(
+        handle.0,
+        AudioBufferState {
+            channels: data,
+            device,
+            length,
+            sample_rate,
+        },
+    );
+    return handle;
+}
+
+#[cfg(feature = "audio")]
+fn create_audio_bus(
+    state: &ServiceState,
+    graph: AudioMixerGraphHandle,
+    gain: f32,
+    pan: f32,
+) -> AudioBusNodeHandle {
+    let handle = AudioBusNodeHandle(allocate_audio_handle(state));
+    let mut audio = state.audio.lock().unwrap();
+    if handle.0 == 0 || !audio.graphs.contains_key(&graph.0) {
+        return AudioBusNodeHandle(0);
+    }
+    audio.buses.insert(
+        handle.0,
+        (
+            graph,
+            AudioBusState {
+                fade: None,
+                gain: gain.max(0.0),
+                pan: pan.clamp(-1.0, 1.0),
+            },
+        ),
+    );
+    return handle;
+}
+
+#[cfg(feature = "audio")]
+fn create_audio_capabilities(
+    state: &Arc<ServiceState>,
+    audio_available: bool,
+) -> HostAudioCapabilities {
+    if !audio_available {
+        return HostAudioCapabilities::default();
+    }
+    let create_buffer_state = state.clone();
+    let create_device_state = state.clone();
+    let create_source_state = state.clone();
+    let destroy_buffer_state = state.clone();
+    let destroy_device_state = state.clone();
+    let destroy_source_state = state.clone();
+    let time_state = state.clone();
+    let ended_state = state.clone();
+    let resume_state = state.clone();
+    let gain_state = state.clone();
+    let pan_state = state.clone();
+    let rate_state = state.clone();
+    let start_state = state.clone();
+    let stop_state = state.clone();
+    let create_graph_state = state.clone();
+    let destroy_graph_state = state.clone();
+    let create_bus_state = state.clone();
+    let destroy_bus_state = state.clone();
+    let bus_gain_state = state.clone();
+    let bus_pan_state = state.clone();
+    let fade_bus_state = state.clone();
+    let master_state = state.clone();
+    let route_bus_state = state.clone();
+    let unroute_state = state.clone();
+    let route_default_state = state.clone();
+    return HostAudioCapabilities {
+        codec: None,
+        device: Some(HostAudioDeviceCapability {
+            provider: state.provider.clone(),
+            create_buffer: Arc::new(
+                move |device, channel_count, length, sample_rate, channels| {
+                    create_audio_buffer(
+                        &create_buffer_state,
+                        device,
+                        channel_count,
+                        length,
+                        sample_rate,
+                        channels,
+                    )
+                },
+            ),
+            create_device: Arc::new(move |sample_rate| {
+                create_audio_device(&create_device_state, sample_rate)
+            }),
+            create_source: Arc::new(move |device, buffer| {
+                create_audio_source(&create_source_state, device, buffer)
+            }),
+            destroy_buffer: Arc::new(move |buffer| {
+                destroy_buffer_state
+                    .audio
+                    .lock()
+                    .unwrap()
+                    .buffers
+                    .remove(&buffer.0);
+            }),
+            destroy_device: Arc::new(move |device| {
+                destroy_audio_device(&destroy_device_state, device);
+            }),
+            destroy_source: Arc::new(move |source| {
+                destroy_source_state
+                    .audio
+                    .lock()
+                    .unwrap()
+                    .sources
+                    .remove(&source.0);
+            }),
+            fade_source_gain: None,
+            get_device_time: Arc::new(move |device| audio_device_time(&time_state, device)),
+            on_source_ended: Arc::new(move |source, listener| {
+                if let Some(source) = ended_state.audio.lock().unwrap().sources.get_mut(&source.0) {
+                    source.ended = listener;
+                }
+            }),
+            resume_device: Arc::new(move |device| {
+                if resume_state
+                    .audio
+                    .lock()
+                    .unwrap()
+                    .devices
+                    .contains_key(&device.0)
+                {
+                    resume_state
+                        .audio_commands
+                        .lock()
+                        .unwrap()
+                        .push(AudioCommand::Resume(device));
+                }
+            }),
+            set_source_gain: Arc::new(move |source, gain| {
+                if let Some(source) = gain_state.audio.lock().unwrap().sources.get_mut(&source.0) {
+                    source.gain = gain.max(0.0);
+                }
+            }),
+            set_source_pan: Arc::new(move |source, pan| {
+                if let Some(source) = pan_state.audio.lock().unwrap().sources.get_mut(&source.0) {
+                    source.pan = pan.clamp(-1.0, 1.0);
+                }
+            }),
+            set_source_playback_rate: Arc::new(move |source, rate| {
+                if let Some(source) = rate_state.audio.lock().unwrap().sources.get_mut(&source.0) {
+                    source.playback_rate = rate.max(0.0);
+                }
+            }),
+            start_source: Arc::new(move |source, offset, duration| {
+                start_audio_source(&start_state, source, offset, duration);
+            }),
+            stop_source: Arc::new(move |source| {
+                if let Some(source) = stop_state.audio.lock().unwrap().sources.get_mut(&source.0) {
+                    source.playing = false;
+                }
+            }),
+        }),
+        mixer: Some(HostAudioMixerCapability {
+            provider: state.provider.clone(),
+            create_mixer_graph: Arc::new(move |device, gain| {
+                create_audio_graph(&create_graph_state, device, gain)
+            }),
+            destroy_mixer_graph: Arc::new(move |graph| {
+                destroy_audio_graph(&destroy_graph_state, graph);
+            }),
+            create_bus_node: Arc::new(move |graph, gain, pan| {
+                create_audio_bus(&create_bus_state, graph, gain, pan)
+            }),
+            destroy_bus_node: Arc::new(move |graph, bus| {
+                destroy_audio_bus(&destroy_bus_state, graph, bus);
+            }),
+            set_bus_node_gain: Arc::new(move |graph, bus, gain| {
+                set_audio_bus_gain(&bus_gain_state, graph, bus, gain);
+            }),
+            set_bus_node_pan: Arc::new(move |graph, bus, pan| {
+                set_audio_bus_pan(&bus_pan_state, graph, bus, pan);
+            }),
+            fade_bus_node_gain: Arc::new(move |graph, bus, gain, duration| {
+                fade_audio_bus_gain(&fade_bus_state, graph, bus, gain, duration);
+            }),
+            set_master_gain: Arc::new(move |graph, gain| {
+                if let Some((_, master)) =
+                    master_state.audio.lock().unwrap().graphs.get_mut(&graph.0)
+                {
+                    *master = gain.max(0.0);
+                }
+            }),
+            route_source_to_bus: Arc::new(move |graph, source, bus| {
+                set_audio_route(&route_bus_state, graph, source, Some(bus));
+            }),
+            unroute_source: Arc::new(move |graph, source| {
+                let mut audio = unroute_state.audio.lock().unwrap();
+                if let Some(source) = audio.sources.get_mut(&source.0)
+                    && matches!(source.route, Some(AudioRoute::Bus(route, _) | AudioRoute::Default(route)) if route == graph)
+                {
+                    source.route = None;
+                }
+            }),
+            route_source_to_default: Arc::new(move |graph, source| {
+                set_audio_route(&route_default_state, graph, source, None);
+            }),
+        }),
+    };
+}
+
+#[cfg(feature = "audio")]
+fn create_audio_device(state: &ServiceState, sample_rate: f32) -> AudioDeviceHandle {
+    if !sample_rate.is_finite() || sample_rate <= 0.0 {
+        return AudioDeviceHandle(0);
+    }
+    let handle = AudioDeviceHandle(allocate_audio_handle(state));
+    if handle.0 == 0 {
+        return handle;
+    }
+    state.audio.lock().unwrap().devices.insert(
+        handle.0,
+        AudioDeviceState {
+            rendered_frames: 0,
+            sample_rate,
+            status: SdlAudioDeviceStatus::Pending,
+        },
+    );
+    state
+        .audio_commands
+        .lock()
+        .unwrap()
+        .push(AudioCommand::Open(handle, sample_rate));
+    return handle;
+}
+
+#[cfg(feature = "audio")]
+fn create_audio_graph(
+    state: &ServiceState,
+    device: AudioDeviceHandle,
+    gain: f32,
+) -> AudioMixerGraphHandle {
+    let handle = AudioMixerGraphHandle(allocate_audio_handle(state));
+    let mut audio = state.audio.lock().unwrap();
+    if handle.0 == 0 || !audio.devices.contains_key(&device.0) {
+        return AudioMixerGraphHandle(0);
+    }
+    audio.graphs.insert(handle.0, (device, gain.max(0.0)));
+    return handle;
+}
+
+#[cfg(feature = "audio")]
+fn create_audio_source(
+    state: &ServiceState,
+    device: AudioDeviceHandle,
+    buffer: AudioBufferHandle,
+) -> AudioSourceHandle {
+    let handle = AudioSourceHandle(allocate_audio_handle(state));
+    let mut audio = state.audio.lock().unwrap();
+    let valid = audio.devices.contains_key(&device.0)
+        && audio
+            .buffers
+            .get(&buffer.0)
+            .is_some_and(|buffer| buffer.device == device);
+    if handle.0 == 0 || !valid {
+        return AudioSourceHandle(0);
+    }
+    audio.sources.insert(
+        handle.0,
+        AudioSourceState {
+            buffer,
+            device,
+            duration_frames: None,
+            ended: None,
+            gain: 1.0,
+            pan: 0.0,
+            playback_rate: 1.0,
+            playing: false,
+            position: 0.0,
+            route: None,
+        },
+    );
+    return handle;
+}
+
+#[cfg(feature = "clipboard")]
+fn create_clipboard_capabilities(
+    state: &Arc<ServiceState>,
+    video_available: bool,
+) -> HostClipboardCapabilities {
+    if !video_available {
+        return HostClipboardCapabilities::default();
+    }
+    let clear_state = state.clone();
+    let has_state = state.clone();
+    let read_state = state.clone();
+    let write_state = state.clone();
+    return HostClipboardCapabilities {
+        text: Some(HostClipboardTextCapability {
+            clear: Arc::new(move || clipboard_set_future(&clear_state, String::new())),
+            has_text: Arc::new(move || clipboard_has_future(&has_state)),
+            read_text: Arc::new(move || clipboard_get_future(&read_state)),
+            write_text: Arc::new(move |text| clipboard_set_future(&write_state, text)),
+        }),
+        ..HostClipboardCapabilities::default()
+    };
+}
+
+#[cfg(feature = "filesystem")]
+fn create_file_system_capabilities(state: &Arc<ServiceState>) -> HostFileSystemCapabilities {
+    let append_state = state.clone();
+    let access_state = state.clone();
+    let copy_state = state.clone();
+    let directory_exists_state = state.clone();
+    let file_exists_state = state.clone();
+    let make_directory_state = state.clone();
+    let read_binary_state = state.clone();
+    let read_range_state = state.clone();
+    let read_directory_state = state.clone();
+    let read_recursive_state = state.clone();
+    let read_text_state = state.clone();
+    let remove_directory_state = state.clone();
+    let remove_file_state = state.clone();
+    let rename_state = state.clone();
+    let stat_state = state.clone();
+    let write_binary_state = state.clone();
+    let write_atomic_state = state.clone();
+    let write_text_state = state.clone();
+    return HostFileSystemCapabilities {
+        access: Some(HostFileSystemCapability {
+            provider: state.provider.clone(),
+            append_text_file: Some(Arc::new(move |path, text, _signal| {
+                let result = append_sandboxed_text(&append_state, path, text);
+                provider_future(result)
+            })),
+            can_access_file: Some(Arc::new(move |path, mode| {
+                let result = can_access_sandboxed(&access_state, path, mode);
+                provider_future(result)
+            })),
+            copy: Some(Arc::new(move |from, to| {
+                let result = copy_sandboxed(&copy_state, from, to);
+                provider_future(result)
+            })),
+            directory_exists: Some(Arc::new(move |path| {
+                let result = resolve_sandbox_path(&directory_exists_state, path, false)
+                    .map(|path| path.is_dir());
+                provider_future(result)
+            })),
+            file_exists: Some(Arc::new(move |path| {
+                let result = resolve_sandbox_path(&file_exists_state, path, false)
+                    .map(|path| path.is_file());
+                provider_future(result)
+            })),
+            get_file_system_usage: None,
+            make_directory: Some(Arc::new(move |path| {
+                let result = resolve_sandbox_path(&make_directory_state, path, false)
+                    .and_then(|path| std::fs::create_dir_all(path).map_err(file_system_error))
+                    .map(|()| true);
+                provider_future(result)
+            })),
+            open_file_read_stream: None,
+            open_file_write_stream: None,
+            read_binary_file: Some(Arc::new(move |path, _signal| {
+                let result = read_sandboxed_binary(&read_binary_state, path);
+                provider_future(result)
+            })),
+            read_binary_file_range: Some(Arc::new(move |path, offset, length, _signal| {
+                let result = read_sandboxed_range(&read_range_state, path, offset, length);
+                provider_future(result)
+            })),
+            read_directory: Some(Arc::new(move |path, _signal| {
+                let result = read_sandboxed_directory(&read_directory_state, path);
+                provider_future(result)
+            })),
+            read_directory_recursive: Some(Arc::new(move |path, options| {
+                let result = read_sandboxed_recursive(&read_recursive_state, path, options);
+                provider_future(result)
+            })),
+            read_text_file: Some(Arc::new(move |path, _signal| {
+                let result = read_sandboxed_text(&read_text_state, path);
+                provider_future(result)
+            })),
+            remove_directory: Some(Arc::new(move |path, recursive| {
+                let result = remove_sandboxed_directory(
+                    &remove_directory_state,
+                    path,
+                    recursive.unwrap_or(false),
+                );
+                provider_future(result)
+            })),
+            remove_file: Some(Arc::new(move |path| {
+                let result = remove_sandboxed_file(&remove_file_state, path);
+                provider_future(result)
+            })),
+            rename: Some(Arc::new(move |from, to| {
+                let result = rename_sandboxed(&rename_state, from, to);
+                provider_future(result)
+            })),
+            stat_file: Some(Arc::new(move |path| {
+                let result = stat_sandboxed(&stat_state, path);
+                provider_future(result)
+            })),
+            write_binary_file: Some(Arc::new(move |path, data, _signal| {
+                let result = write_sandboxed(&write_binary_state, path, data);
+                provider_future(result)
+            })),
+            write_file_atomic: Some(Arc::new(move |path, data, _signal| {
+                let bytes = match data {
+                    FileAtomicWriteData::Bytes(value) => value.data,
+                    FileAtomicWriteData::Text(value) => value.data.as_bytes(),
+                };
+                let result = write_sandboxed_atomic(&write_atomic_state, path, bytes);
+                provider_future(result)
+            })),
+            write_text_file: Some(Arc::new(move |path, text, _signal| {
+                let result = write_sandboxed(&write_text_state, path, text.as_bytes());
+                provider_future(result)
+            })),
+        }),
+    };
+}
+
+#[cfg(feature = "preferences")]
+fn create_preferences_capabilities(
+    state: &Arc<ServiceState>,
+) -> Result<HostPreferencesCapabilities, SdlServiceFailure> {
+    std::fs::create_dir_all(preferences_root(state))
+        .map_err(|error| service_failure(SdlServiceFailureKind::StorageRoot, error))?;
+    let clear_state = state.clone();
+    let get_state = state.clone();
+    let keys_state = state.clone();
+    let remove_state = state.clone();
+    let set_state = state.clone();
+    let destroy_state = state.clone();
+    let subscribe_state = state.clone();
+    return Ok(HostPreferencesCapabilities {
+        change: Some(HostPreferencesChangeCapability {
+            provider: state.provider.clone(),
+            destroy: Arc::new(move || {
+                if destroy_state
+                    .preferences_change_alive
+                    .swap(false, Ordering::AcqRel)
+                {
+                    destroy_state
+                        .preferences_subscribers
+                        .lock()
+                        .unwrap()
+                        .clear();
+                }
+            }),
+            subscribe: Arc::new(move |callback| {
+                if !subscribe_state.alive.load(Ordering::Acquire)
+                    || !subscribe_state
+                        .preferences_change_alive
+                        .load(Ordering::Acquire)
+                {
+                    return None;
+                }
+                let id = subscribe_state
+                    .next_preferences_subscription
+                    .fetch_add(1, Ordering::AcqRel);
+                subscribe_state
+                    .preferences_subscribers
+                    .lock()
+                    .unwrap()
+                    .insert(id, callback);
+                let release_state = subscribe_state.clone();
+                return Some(Arc::new(move || {
+                    release_state
+                        .preferences_subscribers
+                        .lock()
+                        .unwrap()
+                        .remove(&id);
+                }));
+            }),
+        }),
+        local: Some(HostPreferencesCapability {
+            clear: Arc::new(move || clear_preferences(&clear_state)),
+            get_item: Arc::new(move |key| get_preference(&get_state, key)),
+            keys: Arc::new(move || list_preference_keys(&keys_state)),
+            provider: state.provider.clone(),
+            remove_item: Arc::new(move |key| remove_preference(&remove_state, key)),
+            set_item: Arc::new(move |key, value| set_preference(&set_state, key, value)),
+        }),
+        persistence_query: None,
+        persistence_request: None,
+    });
+}
+
+/// Creates an isolated native-service owner on the calling thread.
+pub fn create_sdl_service_host(
+    options: &SdlServiceHostOptions,
+) -> Result<SdlServiceHost, SdlServiceFailure> {
+    validate_service_options(options)?;
+    std::fs::create_dir_all(&options.storage_root)
+        .map_err(|error| service_failure(SdlServiceFailureKind::StorageRoot, error))?;
+    let canonical_root = options
+        .storage_root
+        .canonicalize()
+        .map_err(|error| service_failure(SdlServiceFailureKind::StorageRoot, error))?;
+    #[cfg(not(any(feature = "filesystem", feature = "preferences")))]
+    let _ = canonical_root;
+    let sdl = sdl3::init()
+        .map_err(|error| service_failure(SdlServiceFailureKind::Initialization, error))?;
+    #[cfg(feature = "audio")]
+    let audio = sdl.audio().ok();
+    #[cfg(feature = "clipboard")]
+    let video = sdl.video().ok();
+    #[cfg(any(
+        feature = "audio",
+        feature = "filesystem",
+        feature = "preferences",
+        feature = "timers"
+    ))]
+    let provider: ProviderRef = Arc::new(ServiceProviderIdentity);
+    let state = Arc::new(ServiceState {
+        alive: AtomicBool::new(true),
+        #[cfg(any(
+            feature = "audio",
+            feature = "filesystem",
+            feature = "preferences",
+            feature = "timers"
+        ))]
+        provider,
+        #[cfg(any(feature = "filesystem", feature = "preferences", feature = "timers"))]
+        start: Instant::now(),
+        #[cfg(any(feature = "filesystem", feature = "preferences"))]
+        storage_root: canonical_root,
+        #[cfg(feature = "preferences")]
+        preferences_namespace: options.preferences_namespace.clone(),
+        #[cfg(feature = "audio")]
+        audio: Mutex::new(AudioGraphState {
+            buffers: BTreeMap::new(),
+            buses: BTreeMap::new(),
+            devices: BTreeMap::new(),
+            graphs: BTreeMap::new(),
+            sources: BTreeMap::new(),
+        }),
+        #[cfg(feature = "audio")]
+        audio_commands: Mutex::new(Vec::new()),
+        #[cfg(feature = "audio")]
+        next_audio_handle: AtomicI32::new(1),
+        #[cfg(feature = "audio")]
+        pending_audio_callbacks: Mutex::new(Vec::new()),
+        #[cfg(feature = "clipboard")]
+        clipboard_commands: Mutex::new(Vec::new()),
+        #[cfg(feature = "preferences")]
+        next_preferences_subscription: AtomicU64::new(1),
+        #[cfg(feature = "preferences")]
+        preferences_change_alive: AtomicBool::new(true),
+        #[cfg(feature = "preferences")]
+        preferences_subscribers: Mutex::new(BTreeMap::new()),
+        #[cfg(feature = "timers")]
+        next_timer: AtomicU64::new(1),
+        #[cfg(feature = "timers")]
+        timers: Mutex::new(BTreeMap::new()),
+    });
+    #[cfg(feature = "timers")]
+    let timer_capability = create_timer_capability(&state);
+    #[cfg(feature = "filesystem")]
+    let file_system_capabilities = create_file_system_capabilities(&state);
+    #[cfg(feature = "clipboard")]
+    let clipboard_capabilities = create_clipboard_capabilities(&state, video.is_some());
+    #[cfg(feature = "audio")]
+    let audio_capabilities = create_audio_capabilities(&state, audio.is_some());
+    #[cfg(feature = "preferences")]
+    let preferences_capabilities = create_preferences_capabilities(&state)?;
+    return Ok(SdlServiceHost {
+        created_thread: std::thread::current().id(),
+        native: SdlServiceNativeState {
+            sdl: Some(sdl),
+            #[cfg(feature = "audio")]
+            audio,
+            #[cfg(feature = "audio")]
+            audio_streams: BTreeMap::new(),
+            #[cfg(feature = "clipboard")]
+            video,
+        },
+        state,
+        #[cfg(feature = "audio")]
+        audio_capabilities,
+        #[cfg(feature = "clipboard")]
+        clipboard_capabilities,
+        #[cfg(feature = "dialogs")]
+        dialog_capabilities: HostDialogCapabilities::default(),
+        #[cfg(feature = "filesystem")]
+        file_system_capabilities,
+        #[cfg(feature = "preferences")]
+        preferences_capabilities,
+        #[cfg(feature = "timers")]
+        timer_capability,
+        _not_send: PhantomData,
+    });
+}
+
+/// Builds the plain options record consumed by [`create_sdl_service_host`].
+pub fn create_sdl_service_host_options(
+    storage_root: PathBuf,
+    preferences_namespace: &str,
+) -> SdlServiceHostOptions {
+    return SdlServiceHostOptions {
+        storage_root,
+        preferences_namespace: preferences_namespace.to_string(),
+    };
+}
+
+#[cfg(feature = "timers")]
+fn create_timer_capability(state: &Arc<ServiceState>) -> HostTimerCapability {
+    let interval_state = state.clone();
+    let now_state = state.clone();
+    let timeout_state = state.clone();
+    return HostTimerCapability {
+        provider: state.provider.clone(),
+        now_ms: Arc::new(move || now_state.start.elapsed().as_secs_f64() * 1_000.0),
+        set_interval: Arc::new(move |delay, callback| {
+            schedule_timer(
+                &interval_state,
+                delay.max(1.0),
+                Some(delay.max(1.0)),
+                callback,
+            )
+        }),
+        set_timeout: Arc::new(move |delay, callback| {
+            schedule_timer(&timeout_state, delay.max(0.0), None, callback)
+        }),
+    };
+}
+
+#[cfg(feature = "audio")]
+fn allocate_audio_handle(state: &ServiceState) -> i32 {
+    if !state.alive.load(Ordering::Acquire) {
+        return 0;
+    }
+    return state
+        .next_audio_handle
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+            Some(if current == i32::MAX { 1 } else { current + 1 })
+        })
+        .unwrap_or(0)
+        .max(1);
+}
+
+#[cfg(feature = "filesystem")]
+fn append_sandboxed_text(
+    state: &ServiceState,
+    path: &str,
+    text: &str,
+) -> Result<bool, FlightError> {
+    let path = resolve_sandbox_path(state, path, false)?;
+    ensure_parent_directory(&path)?;
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .map_err(file_system_error)?;
+    return Ok(true);
+}
+
+#[cfg(feature = "audio")]
+fn audio_device_time(state: &ServiceState, device: AudioDeviceHandle) -> f64 {
+    let audio = state.audio.lock().unwrap();
+    let Some(device) = audio.devices.get(&device.0) else {
+        return 0.0;
+    };
+    return device.rendered_frames as f64 / f64::from(device.sample_rate.max(1.0));
+}
+
+#[cfg(feature = "audio")]
+fn audio_fade_gain(fade: AudioFade, frame: u64) -> f32 {
+    if frame >= fade.end_frame || fade.end_frame <= fade.start_frame {
+        return fade.to;
+    }
+    let elapsed = frame.saturating_sub(fade.start_frame) as f32;
+    let duration = fade.end_frame.saturating_sub(fade.start_frame) as f32;
+    return fade.from + (fade.to - fade.from) * (elapsed / duration);
+}
+
+#[cfg(feature = "filesystem")]
+fn can_access_sandboxed(
+    state: &ServiceState,
+    path: &str,
+    mode: FileAccessMode,
+) -> Result<bool, FlightError> {
+    let path = resolve_sandbox_path(state, path, true)?;
+    return match mode {
+        FileAccessMode::Readable => Ok(OpenOptions::new().read(true).open(path).is_ok()),
+        FileAccessMode::Writable => Ok(OpenOptions::new().write(true).open(path).is_ok()),
+        FileAccessMode::Executable => {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                return Ok(path
+                    .metadata()
+                    .map(|metadata| metadata.permissions().mode() & 0o111 != 0)
+                    .unwrap_or(false));
+            }
+            #[cfg(not(unix))]
+            Ok(false)
+        }
+    };
+}
+
+#[cfg(feature = "audio")]
+/// Renders interleaved stereo samples through the same Flight mixer used by SDL's callback.
+pub fn capture_sdl_service_audio(
+    host: &SdlServiceHost,
+    device: AudioDeviceHandle,
+    frame_count: usize,
+) -> Result<Vec<f32>, SdlServiceFailure> {
+    require_service_thread(host)?;
+    if !host.state.alive.load(Ordering::Acquire) {
+        return Err(service_failure(
+            SdlServiceFailureKind::Disposed,
+            "the service owner is no longer live",
+        ));
+    }
+    if !host
+        .state
+        .audio
+        .lock()
+        .unwrap()
+        .devices
+        .contains_key(&device.0)
+    {
+        return Err(service_failure(
+            SdlServiceFailureKind::Audio,
+            "the audio device handle is invalid or stale",
+        ));
+    }
+    return Ok(mix_audio_frames(&host.state, device, frame_count));
+}
+
+#[cfg(feature = "preferences")]
+fn clear_preferences(state: &ServiceState) -> flight_preferences::StorageClearResult {
+    if !state.alive.load(Ordering::Acquire) {
+        return StorageMutationOutcome::Err(StorageMutationErr {
+            reason: StorageClearFailureReason::RuntimeUnavailable,
+        });
+    }
+    let keys = match preference_key_paths(state) {
+        Ok(keys) => keys,
+        Err(_) => {
+            return StorageMutationOutcome::Err(StorageMutationErr {
+                reason: StorageClearFailureReason::ClearFailed,
+            });
+        }
+    };
+    for (_, path) in &keys {
+        if std::fs::remove_file(path).is_err() {
+            return StorageMutationOutcome::Err(StorageMutationErr {
+                reason: StorageClearFailureReason::ClearFailed,
+            });
+        }
+    }
+    for (key, _) in keys {
+        state.notify_preference_change(StorageChange {
+            key: Some(key),
+            new_value: None,
+            old_value: None,
+        });
+    }
+    return StorageMutationOutcome::Ok;
+}
+
+#[cfg(feature = "clipboard")]
+fn clipboard_get_future(state: &ServiceState) -> flight_clipboard::ClipboardStringFuture {
+    if !state.alive.load(Ordering::Acquire) {
+        return Box::pin(async { Err(clipboard_refusal("the service owner is disposed")) });
+    }
+    let (sender, receiver) = futures::channel::oneshot::channel();
+    state
+        .clipboard_commands
+        .lock()
+        .unwrap()
+        .push(ClipboardCommand::Get(sender));
+    return Box::pin(async move {
+        receiver
+            .await
+            .unwrap_or_else(|_| Err(clipboard_refusal("clipboard request was disposed")))
+    });
+}
+
+#[cfg(feature = "clipboard")]
+fn clipboard_has_future(state: &ServiceState) -> flight_clipboard::ClipboardBoolFuture {
+    if !state.alive.load(Ordering::Acquire) {
+        return Box::pin(async { Err(clipboard_refusal("the service owner is disposed")) });
+    }
+    let (sender, receiver) = futures::channel::oneshot::channel();
+    state
+        .clipboard_commands
+        .lock()
+        .unwrap()
+        .push(ClipboardCommand::Has(sender));
+    return Box::pin(async move {
+        receiver
+            .await
+            .unwrap_or_else(|_| Err(clipboard_refusal("clipboard request was disposed")))
+    });
+}
+
+#[cfg(feature = "clipboard")]
+fn clipboard_refusal(message: &str) -> FlightError {
+    return FlightError {
+        kind: FlightErrorKind::NotSupportedError,
+        message: message.to_string(),
+    };
+}
+
+#[cfg(feature = "clipboard")]
+fn clipboard_set_future(
+    state: &ServiceState,
+    text: String,
+) -> flight_clipboard::ClipboardBoolFuture {
+    if !state.alive.load(Ordering::Acquire) {
+        return Box::pin(async { Err(clipboard_refusal("the service owner is disposed")) });
+    }
+    let (sender, receiver) = futures::channel::oneshot::channel();
+    state
+        .clipboard_commands
+        .lock()
+        .unwrap()
+        .push(ClipboardCommand::Set(text, sender));
+    return Box::pin(async move {
+        receiver
+            .await
+            .unwrap_or_else(|_| Err(clipboard_refusal("clipboard request was disposed")))
+    });
+}
+
+#[cfg(feature = "clipboard")]
+fn complete_clipboard_command_unavailable(command: ClipboardCommand) {
+    match command {
+        ClipboardCommand::Get(sender) => {
+            let _ = sender.send(Err(clipboard_refusal(
+                "SDL video clipboard support is unavailable",
+            )));
+        }
+        ClipboardCommand::Has(sender) | ClipboardCommand::Set(_, sender) => {
+            let _ = sender.send(Err(clipboard_refusal(
+                "SDL video clipboard support is unavailable",
+            )));
+        }
+    }
+}
+
+#[cfg(feature = "filesystem")]
+fn copy_sandboxed(state: &ServiceState, from: &str, to: &str) -> Result<bool, FlightError> {
+    let from = resolve_sandbox_path(state, from, true)?;
+    let to = resolve_sandbox_path(state, to, false)?;
+    ensure_parent_directory(&to)?;
+    std::fs::copy(from, to).map_err(file_system_error)?;
+    return Ok(true);
+}
+
+#[cfg(feature = "audio")]
+fn destroy_audio_bus(state: &ServiceState, graph: AudioMixerGraphHandle, bus: AudioBusNodeHandle) {
+    let mut audio = state.audio.lock().unwrap();
+    if audio
+        .buses
+        .get(&bus.0)
+        .is_some_and(|(owner, _)| *owner == graph)
+    {
+        audio.buses.remove(&bus.0);
+        for source in audio.sources.values_mut() {
+            if matches!(source.route, Some(AudioRoute::Bus(owner, node)) if owner == graph && node == bus)
+            {
+                source.route = None;
+            }
+        }
+    }
+}
+
+#[cfg(feature = "audio")]
+fn destroy_audio_device(state: &ServiceState, device: AudioDeviceHandle) {
+    let mut audio = state.audio.lock().unwrap();
+    if audio.devices.remove(&device.0).is_none() {
+        return;
+    }
+    audio.buffers.retain(|_, buffer| buffer.device != device);
+    audio.sources.retain(|_, source| source.device != device);
+    let graphs: Vec<i32> = audio
+        .graphs
+        .iter()
+        .filter_map(|(handle, (owner, _))| (*owner == device).then_some(*handle))
+        .collect();
+    for graph in graphs {
+        audio.graphs.remove(&graph);
+        audio.buses.retain(|_, (owner, _)| owner.0 != graph);
+    }
+    drop(audio);
+    state
+        .audio_commands
+        .lock()
+        .unwrap()
+        .push(AudioCommand::Destroy(device));
+}
+
+#[cfg(feature = "audio")]
+fn destroy_audio_graph(state: &ServiceState, graph: AudioMixerGraphHandle) {
+    let mut audio = state.audio.lock().unwrap();
+    if audio.graphs.remove(&graph.0).is_none() {
+        return;
+    }
+    audio.buses.retain(|_, (owner, _)| *owner != graph);
+    for source in audio.sources.values_mut() {
+        if matches!(source.route, Some(AudioRoute::Bus(owner, _) | AudioRoute::Default(owner)) if owner == graph)
+        {
+            source.route = None;
+        }
+    }
+}
+
+/// Destroys a service owner on its creating thread. Repeated capability calls then fail closed.
+pub fn destroy_sdl_service_host(mut host: SdlServiceHost) -> Result<(), SdlServiceFailure> {
+    require_service_thread(&host)?;
+    host.shutdown();
+    return Ok(());
+}
+
+#[cfg(feature = "timers")]
+fn duration_from_millis(value: f64) -> Duration {
+    let finite = if value.is_finite() {
+        value.max(0.0)
+    } else {
+        0.0
+    };
+    return Duration::from_secs_f64(finite / 1_000.0);
+}
+
+#[cfg(feature = "filesystem")]
+fn ensure_parent_directory(path: &Path) -> Result<(), FlightError> {
+    let Some(parent) = path.parent() else {
+        return Err(file_system_refusal("the sandboxed path has no parent"));
+    };
+    std::fs::create_dir_all(parent).map_err(file_system_error)?;
+    return Ok(());
+}
+
+#[cfg(feature = "audio")]
+/// Explains Flight's zero invalid-handle sentinel for SDL audio operations.
+pub fn explain_sdl_audio_handle(handle: i32) -> &'static str {
+    return if handle == 0 {
+        "zero is the invalid audio handle: the owner was disposed or the referenced owner/shape was stale"
+    } else {
+        "nonzero audio handles are provider-owned and valid only until their matching destroy call"
+    };
+}
+
+/// Returns a stable diagnostic without consulting SDL's ambient error buffer.
+pub fn explain_sdl_service_failure(failure: &SdlServiceFailure) -> String {
+    let stage = match failure.kind {
+        SdlServiceFailureKind::Audio => "SDL audio service",
+        SdlServiceFailureKind::Disposed => "disposed service owner",
+        SdlServiceFailureKind::Initialization => "SDL initialization",
+        SdlServiceFailureKind::Namespace => "preferences namespace",
+        SdlServiceFailureKind::StorageRoot => "isolated storage root",
+        SdlServiceFailureKind::Thread => "service host thread contract",
+    };
+    return format!("flight-host-sdl {stage} failed: {}", failure.message);
+}
+
+#[cfg(feature = "audio")]
+fn fade_audio_bus_gain(
+    state: &ServiceState,
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+    gain: f32,
+    duration_ms: f32,
+) {
+    let mut audio = state.audio.lock().unwrap();
+    let Some((device, _)) = audio.graphs.get(&graph.0).copied() else {
+        return;
+    };
+    let Some(device) = audio.devices.get(&device.0) else {
+        return;
+    };
+    let start_frame = device.rendered_frames;
+    let duration_frames = if duration_ms.is_finite() && duration_ms > 0.0 {
+        (duration_ms / 1_000.0 * device.sample_rate).ceil() as u64
+    } else {
+        0
+    };
+    let Some((owner, bus)) = audio.buses.get_mut(&bus.0) else {
+        return;
+    };
+    if *owner != graph {
+        return;
+    }
+    let target = gain.max(0.0);
+    if duration_frames == 0 {
+        bus.gain = target;
+        bus.fade = None;
+        return;
+    }
+    let from = bus
+        .fade
+        .map_or(bus.gain, |fade| audio_fade_gain(fade, start_frame));
+    bus.fade = Some(AudioFade {
+        end_frame: start_frame.saturating_add(duration_frames),
+        from,
+        start_frame,
+        to: target,
+    });
+}
+
+#[cfg(feature = "filesystem")]
+fn file_system_error(error: impl ToString) -> FlightError {
+    return FlightError {
+        kind: FlightErrorKind::NotReadableError,
+        message: error.to_string(),
+    };
+}
+
+#[cfg(feature = "filesystem")]
+fn file_system_refusal(message: &str) -> FlightError {
+    return FlightError {
+        kind: FlightErrorKind::NotSupportedError,
+        message: message.to_string(),
+    };
+}
+
+#[cfg(feature = "preferences")]
+fn get_preference(state: &ServiceState, key: &str) -> flight_preferences::StorageGetItemResult {
+    if !state.alive.load(Ordering::Acquire) {
+        return StorageValueOutcome::Err(StorageValueErr {
+            reason: StorageGetItemFailureReason::RuntimeUnavailable,
+        });
+    }
+    let path = preference_path(state, key);
+    return match std::fs::read_to_string(path) {
+        Ok(value) => StorageValueOutcome::Ok(StorageValueOk { value: Some(value) }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            StorageValueOutcome::Ok(StorageValueOk { value: None })
+        }
+        Err(_) => StorageValueOutcome::Err(StorageValueErr {
+            reason: StorageGetItemFailureReason::ReadFailed,
+        }),
+    };
+}
+
+#[cfg(feature = "audio")]
+/// Borrows the audio capability group.
+pub fn get_sdl_service_audio_capabilities(host: &SdlServiceHost) -> &HostAudioCapabilities {
+    return &host.audio_capabilities;
+}
+
+#[cfg(feature = "audio")]
+/// Returns native readiness without exposing SDL stream types.
+pub fn get_sdl_service_audio_device_status(
+    host: &SdlServiceHost,
+    device: AudioDeviceHandle,
+) -> SdlAudioDeviceStatus {
+    return host
+        .state
+        .audio
+        .lock()
+        .unwrap()
+        .devices
+        .get(&device.0)
+        .map(|device| device.status.clone())
+        .unwrap_or(SdlAudioDeviceStatus::Invalid);
+}
+
+#[cfg(feature = "clipboard")]
+/// Borrows the clipboard capability group.
+pub fn get_sdl_service_clipboard_capabilities(host: &SdlServiceHost) -> &HostClipboardCapabilities {
+    return &host.clipboard_capabilities;
+}
+
+#[cfg(feature = "dialogs")]
+/// Borrows the dialog capability group. SDL-inexpressible groups remain absent.
+pub fn get_sdl_service_dialog_capabilities(host: &SdlServiceHost) -> &HostDialogCapabilities {
+    return &host.dialog_capabilities;
+}
+
+#[cfg(feature = "filesystem")]
+/// Borrows the sandboxed filesystem capability group.
+pub fn get_sdl_service_file_system_capabilities(
+    host: &SdlServiceHost,
+) -> &HostFileSystemCapabilities {
+    return &host.file_system_capabilities;
+}
+
+#[cfg(feature = "preferences")]
+/// Borrows the isolated preferences capability group.
+pub fn get_sdl_service_preferences_capabilities(
+    host: &SdlServiceHost,
+) -> &HostPreferencesCapabilities {
+    return &host.preferences_capabilities;
+}
+
+#[cfg(feature = "timers")]
+/// Borrows the monotonic timer capability.
+pub fn get_sdl_service_timer_capability(host: &SdlServiceHost) -> &HostTimerCapability {
+    return &host.timer_capability;
+}
+
+#[cfg(feature = "preferences")]
+fn hex_decode(value: &str) -> Option<String> {
+    if !value.len().is_multiple_of(2) {
+        return None;
+    }
+    let bytes: Option<Vec<u8>> = (0..value.len())
+        .step_by(2)
+        .map(|index| u8::from_str_radix(&value[index..index + 2], 16).ok())
+        .collect();
+    return String::from_utf8(bytes?).ok();
+}
+
+#[cfg(feature = "preferences")]
+fn hex_encode(value: &str) -> String {
+    return value
+        .as_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+}
+
+#[cfg(feature = "preferences")]
+fn list_preference_keys(state: &ServiceState) -> flight_preferences::StorageKeysResult {
+    if !state.alive.load(Ordering::Acquire) {
+        return StorageValueOutcome::Err(StorageValueErr {
+            reason: StorageGetItemFailureReason::RuntimeUnavailable,
+        });
+    }
+    return match preference_key_paths(state) {
+        Ok(paths) => StorageValueOutcome::Ok(StorageValueOk {
+            value: paths.into_iter().map(|(key, _)| key).collect(),
+        }),
+        Err(_) => StorageValueOutcome::Err(StorageValueErr {
+            reason: StorageGetItemFailureReason::ReadFailed,
+        }),
+    };
+}
+
+#[cfg(feature = "audio")]
+fn mix_audio_frames(
+    state: &ServiceState,
+    device: AudioDeviceHandle,
+    frame_count: usize,
+) -> Vec<f32> {
+    let mut output = vec![0.0; frame_count.saturating_mul(2)];
+    if !state.alive.load(Ordering::Acquire) {
+        return output;
+    }
+    let mut ended = Vec::new();
+    {
+        let mut audio = state.audio.lock().unwrap();
+        let Some(device_state) = audio.devices.get(&device.0) else {
+            return output;
+        };
+        let output_rate = device_state.sample_rate.max(1.0);
+        let rendered_start = device_state.rendered_frames;
+        let source_ids: Vec<i32> = audio
+            .sources
+            .iter()
+            .filter_map(|(id, source)| (source.device == device && source.playing).then_some(*id))
+            .collect();
+        for source_id in source_ids {
+            let Some(mut source) = audio.sources.remove(&source_id) else {
+                continue;
+            };
+            let Some(buffer) = audio.buffers.get(&source.buffer.0) else {
+                source.playing = false;
+                audio.sources.insert(source_id, source);
+                continue;
+            };
+            let (route_master, route_bus, route_pan) = match source.route {
+                None => (1.0, None, 0.0),
+                Some(AudioRoute::Default(graph)) => audio
+                    .graphs
+                    .get(&graph.0)
+                    .filter(|(owner, _)| *owner == device)
+                    .map(|(_, gain)| (*gain, None, 0.0))
+                    .unwrap_or((0.0, None, 0.0)),
+                Some(AudioRoute::Bus(graph, bus)) => {
+                    match (audio.graphs.get(&graph.0), audio.buses.get(&bus.0)) {
+                        (Some((owner, master)), Some((bus_owner, bus)))
+                            if *owner == device && *bus_owner == graph =>
+                        {
+                            (*master, Some((bus.gain, bus.fade)), bus.pan)
+                        }
+                        _ => (0.0, None, 0.0),
+                    }
+                }
+            };
+            let pan = (source.pan + route_pan).clamp(-1.0, 1.0);
+            let step = f64::from(buffer.sample_rate / output_rate * source.playback_rate);
+            let end = source
+                .duration_frames
+                .unwrap_or(buffer.length as f64)
+                .min(buffer.length as f64);
+            for frame in 0..frame_count {
+                let index = source.position.floor() as usize;
+                if source.position >= end || index >= buffer.length {
+                    source.playing = false;
+                    break;
+                }
+                let left = buffer.channels[0][index];
+                let right = buffer
+                    .channels
+                    .get(1)
+                    .map_or(left, |channel| channel[index]);
+                let bus_gain = route_bus.map_or(1.0, |(gain, fade)| {
+                    fade.map_or(gain, |fade| {
+                        audio_fade_gain(fade, rendered_start.saturating_add(frame as u64))
+                    })
+                });
+                let route_gain = route_master * bus_gain;
+                let left_gain = source.gain * route_gain * if pan > 0.0 { 1.0 - pan } else { 1.0 };
+                let right_gain = source.gain * route_gain * if pan < 0.0 { 1.0 + pan } else { 1.0 };
+                output[frame * 2] += left * left_gain;
+                output[frame * 2 + 1] += right * right_gain;
+                source.position += step;
+            }
+            if source.position >= end {
+                source.playing = false;
+            }
+            if !source.playing
+                && let Some(listener) = source.ended.take()
+            {
+                ended.push(listener);
+            }
+            audio.sources.insert(source_id, source);
+        }
+        for sample in &mut output {
+            *sample = sample.clamp(-1.0, 1.0);
+        }
+        if let Some(device) = audio.devices.get_mut(&device.0) {
+            device.rendered_frames = device.rendered_frames.saturating_add(frame_count as u64);
+        }
+        let rendered_end = rendered_start.saturating_add(frame_count as u64);
+        let device_graphs: Vec<_> = audio
+            .graphs
+            .iter()
+            .filter_map(|(handle, (owner, _))| (*owner == device).then_some(*handle))
+            .collect();
+        for (graph, bus) in audio.buses.values_mut() {
+            if device_graphs.contains(&graph.0)
+                && let Some(fade) = bus.fade
+                && rendered_end >= fade.end_frame
+            {
+                bus.gain = fade.to;
+                bus.fade = None;
+            }
+        }
+    }
+    state.pending_audio_callbacks.lock().unwrap().extend(ended);
+    return output;
+}
+
+#[cfg(feature = "preferences")]
+fn preference_key_paths(state: &ServiceState) -> std::io::Result<Vec<(String, PathBuf)>> {
+    let mut keys = Vec::new();
+    for entry in std::fs::read_dir(preferences_root(state))? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        let Some(encoded) = name.strip_prefix("value-") else {
+            continue;
+        };
+        let Some(key) = hex_decode(encoded) else {
+            continue;
+        };
+        keys.push((key, entry.path()));
+    }
+    keys.sort_by(|left, right| left.0.cmp(&right.0));
+    return Ok(keys);
+}
+
+#[cfg(feature = "preferences")]
+fn preference_path(state: &ServiceState, key: &str) -> PathBuf {
+    return preferences_root(state).join(format!("value-{}", hex_encode(key)));
+}
+
+#[cfg(feature = "preferences")]
+fn preferences_root(state: &ServiceState) -> PathBuf {
+    return state
+        .storage_root
+        .join("preferences")
+        .join(hex_encode(&state.preferences_namespace));
+}
+
+#[cfg(feature = "filesystem")]
+fn provider_future<T: Send + 'static>(
+    result: Result<T, FlightError>,
+) -> FileSystemProviderFuture<T> {
+    return Box::pin(async move { result });
+}
+
+/// Runs pending service work on the creator thread.
+pub fn pump_sdl_service_host(host: &mut SdlServiceHost) -> Result<(), SdlServiceFailure> {
+    require_service_thread(host)?;
+    if !host.state.alive.load(Ordering::Acquire) {
+        return Err(service_failure(
+            SdlServiceFailureKind::Disposed,
+            "the service owner is no longer live",
+        ));
+    }
+    #[cfg(feature = "audio")]
+    host.native.process_audio_commands(&host.state);
+    #[cfg(feature = "clipboard")]
+    host.native.process_clipboard_commands(&host.state);
+    #[cfg(feature = "timers")]
+    host.state.fire_due_timers();
+    #[cfg(feature = "audio")]
+    {
+        let callbacks = std::mem::take(&mut *host.state.pending_audio_callbacks.lock().unwrap());
+        for callback in callbacks {
+            callback();
+        }
+    }
+    return Ok(());
+}
+
+#[cfg(feature = "filesystem")]
+fn read_sandboxed_binary(
+    state: &ServiceState,
+    path: &str,
+) -> Result<Option<Box<[u8]>>, FlightError> {
+    let path = resolve_sandbox_path(state, path, false)?;
+    return match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes.into_boxed_slice())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(file_system_error(error)),
+    };
+}
+
+#[cfg(feature = "filesystem")]
+fn read_sandboxed_directory(
+    state: &ServiceState,
+    path: &str,
+) -> Result<Vec<FileEntry>, FlightError> {
+    let root = resolve_sandbox_path(state, path, true)?;
+    let mut entries = Vec::new();
+    for entry in std::fs::read_dir(&root).map_err(file_system_error)? {
+        let entry = entry.map_err(file_system_error)?;
+        let metadata = entry.file_type().map_err(file_system_error)?;
+        let relative = entry
+            .path()
+            .strip_prefix(&state.storage_root)
+            .map_err(|_| file_system_refusal("directory entry escaped the sandbox"))?
+            .to_string_lossy()
+            .replace(std::path::MAIN_SEPARATOR, "/");
+        entries.push(FileEntry {
+            name: entry.file_name().to_string_lossy().into_owned(),
+            path: relative,
+            is_directory: metadata.is_dir(),
+        });
+    }
+    entries.sort_by(|left, right| left.path.cmp(&right.path));
+    return Ok(entries);
+}
+
+#[cfg(feature = "filesystem")]
+fn read_sandboxed_range(
+    state: &ServiceState,
+    path: &str,
+    offset: usize,
+    length: usize,
+) -> Result<Option<Box<[u8]>>, FlightError> {
+    let path = resolve_sandbox_path(state, path, false)?;
+    let mut file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(file_system_error(error)),
+    };
+    file.seek(SeekFrom::Start(offset as u64))
+        .map_err(file_system_error)?;
+    let mut bytes = vec![0; length];
+    let count = file.read(&mut bytes).map_err(file_system_error)?;
+    bytes.truncate(count);
+    return Ok(Some(bytes.into_boxed_slice()));
+}
+
+#[cfg(feature = "filesystem")]
+fn read_sandboxed_recursive(
+    state: &ServiceState,
+    path: &str,
+    options: Option<&FileWalkOptions>,
+) -> Result<Vec<FileEntry>, FlightError> {
+    let root = resolve_sandbox_path(state, path, true)?;
+    let max_depth = options
+        .and_then(|options| options.max_depth)
+        .filter(|value| value.is_finite())
+        .map(|value| value.max(0.0) as usize)
+        .unwrap_or(usize::MAX);
+    let mut output = Vec::new();
+    let mut pending = vec![(root, 0_usize)];
+    while let Some((directory, depth)) = pending.pop() {
+        for entry in std::fs::read_dir(directory).map_err(file_system_error)? {
+            let entry = entry.map_err(file_system_error)?;
+            let file_type = entry.file_type().map_err(file_system_error)?;
+            if file_type.is_symlink() {
+                return Err(file_system_refusal(
+                    "symbolic links are refused by the isolated filesystem",
+                ));
+            }
+            let relative = entry
+                .path()
+                .strip_prefix(&state.storage_root)
+                .map_err(|_| file_system_refusal("walk entry escaped the sandbox"))?
+                .to_string_lossy()
+                .replace(std::path::MAIN_SEPARATOR, "/");
+            output.push(FileEntry {
+                name: entry.file_name().to_string_lossy().into_owned(),
+                path: relative,
+                is_directory: file_type.is_dir(),
+            });
+            if file_type.is_dir() && depth < max_depth {
+                pending.push((entry.path(), depth + 1));
+            }
+        }
+    }
+    output.sort_by(|left, right| left.path.cmp(&right.path));
+    return Ok(output);
+}
+
+#[cfg(feature = "filesystem")]
+fn read_sandboxed_text(state: &ServiceState, path: &str) -> Result<Option<String>, FlightError> {
+    let path = resolve_sandbox_path(state, path, false)?;
+    return match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(file_system_error(error)),
+    };
+}
+
+#[cfg(feature = "preferences")]
+fn remove_preference(
+    state: &ServiceState,
+    key: &str,
+) -> flight_preferences::StorageRemoveItemResult {
+    if !state.alive.load(Ordering::Acquire) {
+        return StorageMutationOutcome::Err(StorageMutationErr {
+            reason: StorageRemoveItemFailureReason::RuntimeUnavailable,
+        });
+    }
+    let old_value = match std::fs::read_to_string(preference_path(state, key)) {
+        Ok(value) => Some(value),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => {
+            return StorageMutationOutcome::Err(StorageMutationErr {
+                reason: StorageRemoveItemFailureReason::ReadFailed,
+            });
+        }
+    };
+    if old_value.is_some() && std::fs::remove_file(preference_path(state, key)).is_err() {
+        return StorageMutationOutcome::Err(StorageMutationErr {
+            reason: StorageRemoveItemFailureReason::RemoveFailed,
+        });
+    }
+    if old_value.is_some() {
+        state.notify_preference_change(StorageChange {
+            key: Some(key.to_string()),
+            new_value: None,
+            old_value,
+        });
+    }
+    return StorageMutationOutcome::Ok;
+}
+
+#[cfg(feature = "filesystem")]
+fn remove_sandboxed_directory(
+    state: &ServiceState,
+    path: &str,
+    recursive: bool,
+) -> Result<bool, FlightError> {
+    let path = resolve_sandbox_path(state, path, true)?;
+    if path == state.storage_root {
+        return Err(file_system_refusal("the sandbox root cannot be removed"));
+    }
+    if recursive {
+        std::fs::remove_dir_all(path).map_err(file_system_error)?;
+    } else {
+        std::fs::remove_dir(path).map_err(file_system_error)?;
+    }
+    return Ok(true);
+}
+
+#[cfg(feature = "filesystem")]
+fn remove_sandboxed_file(state: &ServiceState, path: &str) -> Result<bool, FlightError> {
+    let path = resolve_sandbox_path(state, path, true)?;
+    std::fs::remove_file(path).map_err(file_system_error)?;
+    return Ok(true);
+}
+
+#[cfg(feature = "filesystem")]
+fn rename_sandboxed(state: &ServiceState, from: &str, to: &str) -> Result<bool, FlightError> {
+    let from = resolve_sandbox_path(state, from, true)?;
+    let to = resolve_sandbox_path(state, to, false)?;
+    ensure_parent_directory(&to)?;
+    std::fs::rename(from, to).map_err(file_system_error)?;
+    return Ok(true);
+}
+
+fn require_service_thread(host: &SdlServiceHost) -> Result<(), SdlServiceFailure> {
+    if host.created_thread != std::thread::current().id() {
+        return Err(service_failure(
+            SdlServiceFailureKind::Thread,
+            "create, pump, and destroy must execute on the creating thread",
+        ));
+    }
+    return Ok(());
+}
+
+#[cfg(feature = "filesystem")]
+fn resolve_sandbox_path(
+    state: &ServiceState,
+    value: &str,
+    must_exist: bool,
+) -> Result<PathBuf, FlightError> {
+    if !state.alive.load(Ordering::Acquire) {
+        return Err(file_system_refusal("the service owner is disposed"));
+    }
+    let supplied = Path::new(value);
+    if supplied.is_absolute() {
+        return Err(file_system_refusal(
+            "absolute paths are outside the sandbox",
+        ));
+    }
+    let mut path = state.storage_root.clone();
+    for component in supplied.components() {
+        match component {
+            Component::CurDir => {}
+            Component::Normal(component) => path.push(component),
+            Component::ParentDir | Component::Prefix(_) | Component::RootDir => {
+                return Err(file_system_refusal(
+                    "parent, root, and prefix components are outside the sandbox",
+                ));
+            }
+        }
+    }
+    let mut ancestor = path.as_path();
+    while !ancestor.exists() {
+        ancestor = ancestor
+            .parent()
+            .ok_or_else(|| file_system_refusal("path has no existing sandbox ancestor"))?;
+    }
+    let canonical_ancestor = ancestor.canonicalize().map_err(file_system_error)?;
+    if !canonical_ancestor.starts_with(&state.storage_root) {
+        return Err(file_system_refusal("symbolic link escaped the sandbox"));
+    }
+    if must_exist && !path.exists() {
+        return Err(file_system_error(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "sandboxed path does not exist",
+        )));
+    }
+    if path.exists() {
+        let metadata = std::fs::symlink_metadata(&path).map_err(file_system_error)?;
+        if metadata.file_type().is_symlink() {
+            return Err(file_system_refusal(
+                "symbolic links are refused by the isolated filesystem",
+            ));
+        }
+    }
+    return Ok(path);
+}
+
+#[cfg(feature = "timers")]
+fn schedule_timer(
+    state: &Arc<ServiceState>,
+    delay_ms: f64,
+    interval_ms: Option<f64>,
+    callback: Arc<dyn Fn() + Send + Sync>,
+) -> TimerHandle {
+    let cancelled = Arc::new(AtomicBool::new(false));
+    if state.alive.load(Ordering::Acquire) {
+        let id = state.next_timer.fetch_add(1, Ordering::AcqRel);
+        let delay = duration_from_millis(delay_ms);
+        state.timers.lock().unwrap().insert(
+            id,
+            ScheduledTimer {
+                callback,
+                cancelled: cancelled.clone(),
+                deadline: Instant::now() + delay,
+                interval: interval_ms.map(duration_from_millis),
+            },
+        );
+    } else {
+        cancelled.store(true, Ordering::Release);
+    }
+    return TimerHandle {
+        cancel: Arc::new(move || {
+            cancelled.store(true, Ordering::Release);
+        }),
+    };
+}
+
+fn service_failure(kind: SdlServiceFailureKind, message: impl ToString) -> SdlServiceFailure {
+    return SdlServiceFailure {
+        kind,
+        message: message.to_string(),
+    };
+}
+
+#[cfg(feature = "audio")]
+fn set_audio_bus_gain(
+    state: &ServiceState,
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+    gain: f32,
+) {
+    if let Some((owner, bus)) = state.audio.lock().unwrap().buses.get_mut(&bus.0)
+        && *owner == graph
+    {
+        bus.fade = None;
+        bus.gain = gain.max(0.0);
+    }
+}
+
+#[cfg(feature = "audio")]
+fn set_audio_bus_pan(
+    state: &ServiceState,
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+    pan: f32,
+) {
+    if let Some((owner, bus)) = state.audio.lock().unwrap().buses.get_mut(&bus.0)
+        && *owner == graph
+    {
+        bus.pan = pan.clamp(-1.0, 1.0);
+    }
+}
+
+#[cfg(feature = "audio")]
+fn set_audio_route(
+    state: &ServiceState,
+    graph: AudioMixerGraphHandle,
+    source: AudioSourceHandle,
+    bus: Option<AudioBusNodeHandle>,
+) {
+    let mut audio = state.audio.lock().unwrap();
+    let Some((device, _)) = audio.graphs.get(&graph.0).copied() else {
+        return;
+    };
+    if bus.is_some_and(|bus| {
+        !audio
+            .buses
+            .get(&bus.0)
+            .is_some_and(|(owner, _)| *owner == graph)
+    }) {
+        return;
+    }
+    if let Some(source) = audio.sources.get_mut(&source.0)
+        && source.device == device
+    {
+        source.route = Some(match bus {
+            Some(bus) => AudioRoute::Bus(graph, bus),
+            None => AudioRoute::Default(graph),
+        });
+    }
+}
+
+#[cfg(feature = "preferences")]
+fn set_preference(
+    state: &ServiceState,
+    key: &str,
+    value: &str,
+) -> flight_preferences::StorageSetItemResult {
+    if !state.alive.load(Ordering::Acquire) {
+        return StorageMutationOutcome::Err(StorageMutationErr {
+            reason: StorageSetItemFailureReason::RuntimeUnavailable,
+        });
+    }
+    let path = preference_path(state, key);
+    let old_value = std::fs::read_to_string(&path).ok();
+    let temporary = path.with_extension(format!("tmp-{}", state.start.elapsed().as_nanos()));
+    if std::fs::write(&temporary, value)
+        .and_then(|()| std::fs::rename(&temporary, &path))
+        .is_err()
+    {
+        let _ = std::fs::remove_file(temporary);
+        return StorageMutationOutcome::Err(StorageMutationErr {
+            reason: StorageSetItemFailureReason::WriteFailed,
+        });
+    }
+    state.notify_preference_change(StorageChange {
+        key: Some(key.to_string()),
+        new_value: Some(value.to_string()),
+        old_value,
+    });
+    return StorageMutationOutcome::Ok;
+}
+
+#[cfg(feature = "audio")]
+fn start_audio_source(
+    state: &ServiceState,
+    source: AudioSourceHandle,
+    offset_seconds: f64,
+    duration_seconds: f64,
+) {
+    let mut audio = state.audio.lock().unwrap();
+    let Some(buffer_handle) = audio.sources.get(&source.0).map(|source| source.buffer) else {
+        return;
+    };
+    let Some(sample_rate) = audio
+        .buffers
+        .get(&buffer_handle.0)
+        .map(|buffer| buffer.sample_rate)
+    else {
+        return;
+    };
+    if let Some(source) = audio.sources.get_mut(&source.0) {
+        source.position = offset_seconds.max(0.0) * f64::from(sample_rate);
+        source.duration_frames = (duration_seconds > 0.0)
+            .then_some(source.position + duration_seconds * f64::from(sample_rate));
+        source.playing = true;
+    }
+}
+
+#[cfg(feature = "filesystem")]
+fn stat_sandboxed(state: &ServiceState, path: &str) -> Result<Option<FileStat>, FlightError> {
+    let path = resolve_sandbox_path(state, path, false)?;
+    let metadata = match std::fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(file_system_error(error)),
+    };
+    let modified_time = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs_f64() * 1_000.0)
+        .unwrap_or(0.0);
+    let created_time = metadata
+        .created()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs_f64() * 1_000.0)
+        .unwrap_or(0.0);
+    return Ok(Some(FileStat {
+        size: metadata.len() as usize,
+        is_directory: metadata.is_dir(),
+        modified_time,
+        created_time,
+        is_symlink: false,
+    }));
+}
+
+fn validate_service_options(options: &SdlServiceHostOptions) -> Result<(), SdlServiceFailure> {
+    if !options.storage_root.is_absolute() {
+        return Err(service_failure(
+            SdlServiceFailureKind::StorageRoot,
+            "storage_root must be absolute",
+        ));
+    }
+    if options.preferences_namespace.is_empty()
+        || options.preferences_namespace == "."
+        || options.preferences_namespace == ".."
+        || options.preferences_namespace.contains(['/', '\\'])
+    {
+        return Err(service_failure(
+            SdlServiceFailureKind::Namespace,
+            "preferences_namespace must be one non-empty path component",
+        ));
+    }
+    return Ok(());
+}
+
+#[cfg(feature = "filesystem")]
+fn write_sandboxed(state: &ServiceState, path: &str, bytes: &[u8]) -> Result<bool, FlightError> {
+    let path = resolve_sandbox_path(state, path, false)?;
+    ensure_parent_directory(&path)?;
+    std::fs::write(path, bytes).map_err(file_system_error)?;
+    return Ok(true);
+}
+
+#[cfg(feature = "filesystem")]
+fn write_sandboxed_atomic(
+    state: &ServiceState,
+    path: &str,
+    bytes: &[u8],
+) -> Result<bool, FlightError> {
+    let path = resolve_sandbox_path(state, path, false)?;
+    ensure_parent_directory(&path)?;
+    let temporary = path.with_extension(format!("flight-tmp-{}", state.start.elapsed().as_nanos()));
+    std::fs::write(&temporary, bytes).map_err(file_system_error)?;
+    if let Err(error) = std::fs::rename(&temporary, &path) {
+        let _ = std::fs::remove_file(temporary);
+        return Err(file_system_error(error));
+    }
+    return Ok(true);
+}
+
+impl fmt::Display for SdlServiceFailure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        return formatter.write_str(&explain_sdl_service_failure(self));
+    }
+}
+
+impl std::error::Error for SdlServiceFailure {}
+
+impl ServiceState {
+    #[cfg(feature = "timers")]
+    fn fire_due_timers(&self) {
+        let now = Instant::now();
+        let due = {
+            let mut timers = self.timers.lock().unwrap();
+            let ids: Vec<u64> = timers
+                .iter()
+                .filter_map(|(id, timer)| (timer.deadline <= now).then_some(*id))
+                .collect();
+            let mut due = Vec::with_capacity(ids.len());
+            for id in ids {
+                let Some(mut timer) = timers.remove(&id) else {
+                    continue;
+                };
+                if timer.cancelled.load(Ordering::Acquire) {
+                    continue;
+                }
+                let callback = timer.callback.clone();
+                if let Some(interval) = timer.interval {
+                    timer.deadline = now + interval;
+                    timers.insert(id, timer);
+                }
+                due.push(callback);
+            }
+            due
+        };
+        for callback in due {
+            callback();
+        }
+    }
+
+    #[cfg(feature = "preferences")]
+    fn notify_preference_change(&self, change: StorageChange) {
+        if !self.preferences_change_alive.load(Ordering::Acquire) {
+            return;
+        }
+        let callbacks: Vec<_> = self
+            .preferences_subscribers
+            .lock()
+            .unwrap()
+            .values()
+            .cloned()
+            .collect();
+        for callback in callbacks {
+            callback(&change);
+        }
+    }
+
+    fn shutdown(&self) {
+        if !self.alive.swap(false, Ordering::AcqRel) {
+            return;
+        }
+        #[cfg(feature = "timers")]
+        {
+            for timer in self.timers.lock().unwrap().values() {
+                timer.cancelled.store(true, Ordering::Release);
+            }
+            self.timers.lock().unwrap().clear();
+        }
+        #[cfg(feature = "preferences")]
+        {
+            self.preferences_change_alive
+                .store(false, Ordering::Release);
+            self.preferences_subscribers.lock().unwrap().clear();
+        }
+        #[cfg(feature = "clipboard")]
+        self.clipboard_commands.lock().unwrap().clear();
+        #[cfg(feature = "audio")]
+        {
+            self.audio_commands.lock().unwrap().clear();
+            self.pending_audio_callbacks.lock().unwrap().clear();
+            let mut audio = self.audio.lock().unwrap();
+            audio.sources.clear();
+            audio.buffers.clear();
+            audio.buses.clear();
+            audio.graphs.clear();
+            audio.devices.clear();
+        }
+    }
+}
+
+impl SdlServiceHost {
+    fn shutdown(&mut self) {
+        self.state.shutdown();
+        #[cfg(feature = "clipboard")]
+        {
+            self.native.video.take();
+        }
+        #[cfg(feature = "audio")]
+        {
+            for stream in self.native.audio_streams.values_mut() {
+                let _ = stream.pause();
+                drop(stream.lock());
+            }
+            self.native.audio_streams.clear();
+            self.native.audio.take();
+        }
+        self.native.sdl.take();
+    }
+}
+
+impl SdlServiceNativeState {
+    #[cfg(feature = "audio")]
+    fn process_audio_commands(&mut self, state: &Arc<ServiceState>) {
+        let commands = std::mem::take(&mut *state.audio_commands.lock().unwrap());
+        for command in commands {
+            match command {
+                AudioCommand::Destroy(device) => {
+                    if let Some(stream) = self.audio_streams.get_mut(&device.0) {
+                        let _ = stream.pause();
+                        drop(stream.lock());
+                    }
+                    self.audio_streams.remove(&device.0);
+                }
+                AudioCommand::Open(device, sample_rate) => {
+                    if !state.audio.lock().unwrap().devices.contains_key(&device.0) {
+                        continue;
+                    }
+                    let result = self
+                        .audio
+                        .as_ref()
+                        .ok_or_else(|| "SDL audio subsystem is unavailable".to_string())
+                        .and_then(|audio| {
+                            audio
+                                .open_playback_stream(
+                                    &AudioSpec {
+                                        freq: Some(sample_rate.max(1.0) as i32),
+                                        channels: Some(2),
+                                        format: Some(AudioFormat::f32_sys()),
+                                    },
+                                    SdlMixerCallback {
+                                        device,
+                                        state: state.clone(),
+                                    },
+                                )
+                                .map_err(|error| error.to_string())
+                        });
+                    match result {
+                        Ok(stream) => {
+                            self.audio_streams.insert(device.0, stream);
+                            if let Some(device) =
+                                state.audio.lock().unwrap().devices.get_mut(&device.0)
+                            {
+                                device.status = SdlAudioDeviceStatus::Ready;
+                            }
+                        }
+                        Err(message) => {
+                            if let Some(device) =
+                                state.audio.lock().unwrap().devices.get_mut(&device.0)
+                            {
+                                device.status = SdlAudioDeviceStatus::Failed(message);
+                            }
+                        }
+                    }
+                }
+                AudioCommand::Resume(device) => {
+                    let Some(stream) = self.audio_streams.get(&device.0) else {
+                        continue;
+                    };
+                    if let Err(error) = stream.resume()
+                        && let Some(device) = state.audio.lock().unwrap().devices.get_mut(&device.0)
+                    {
+                        device.status = SdlAudioDeviceStatus::Failed(error.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(feature = "clipboard")]
+    fn process_clipboard_commands(&self, state: &ServiceState) {
+        let commands = std::mem::take(&mut *state.clipboard_commands.lock().unwrap());
+        let Some(video) = &self.video else {
+            for command in commands {
+                complete_clipboard_command_unavailable(command);
+            }
+            return;
+        };
+        let clipboard = video.clipboard();
+        for command in commands {
+            match command {
+                ClipboardCommand::Get(sender) => {
+                    let result = clipboard.clipboard_text().map_err(|error| FlightError {
+                        kind: FlightErrorKind::NotReadableError,
+                        message: error.to_string(),
+                    });
+                    let _ = sender.send(result);
+                }
+                ClipboardCommand::Has(sender) => {
+                    let _ = sender.send(Ok(clipboard.has_clipboard_text()));
+                }
+                ClipboardCommand::Set(text, sender) => {
+                    let result =
+                        clipboard
+                            .set_clipboard_text(&text)
+                            .map(|()| true)
+                            .map_err(|error| FlightError {
+                                kind: FlightErrorKind::NotReadableError,
+                                message: error.to_string(),
+                            });
+                    let _ = sender.send(result);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(feature = "audio")]
+impl AudioCallback<f32> for SdlMixerCallback {
+    fn callback(&mut self, stream: &mut AudioStream, requested: i32) {
+        let sample_count = requested.max(0) as usize;
+        let frame_count = sample_count.div_ceil(2);
+        let mut samples = mix_audio_frames(&self.state, self.device, frame_count);
+        samples.truncate(sample_count);
+        let _ = stream.put_data_f32(&samples);
+    }
+}
+
+impl Drop for SdlServiceHost {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}

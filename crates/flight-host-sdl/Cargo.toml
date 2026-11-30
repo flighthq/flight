@@ -9,13 +9,28 @@ authors.workspace = true
 description = "SDL3 native window, input, GL and wgpu capability provider for Flight"
 publish = false
 
+[features]
+default = []
+audio = ["dep:flight-media"]
+clipboard = ["dep:flight-clipboard"]
+dialogs = ["dep:flight-dialog"]
+filesystem = ["dep:flight-filesystem"]
+native-services = ["audio", "clipboard", "dialogs", "filesystem", "preferences", "timers"]
+preferences = ["dep:flight-preferences"]
+timers = []
+
 [dependencies]
 flight-app = { workspace = true }
+flight-clipboard = { workspace = true, optional = true }
+flight-dialog = { workspace = true, optional = true }
 flight-entity = { workspace = true }
+flight-filesystem = { workspace = true, optional = true }
 flight-geometry = { workspace = true }
 flight-host = { workspace = true }
 flight-input = { workspace = true }
 flight-lifecycle = { workspace = true }
+flight-media = { workspace = true, optional = true }
+flight-preferences = { workspace = true, optional = true }
 flight-render-gl = { workspace = true }
 flight-render-wgpu = { workspace = true }
 flight-screen = { workspace = true }
@@ -70,6 +85,12 @@ harness = false
 [[test]]
 name = "sdl_host_test"
 harness = false
+
+[[test]]
+name = "sdl_services_test"
+harness = false
+path = "tests/native_services_test.rs"
+required-features = ["native-services"]
 
 [lints]
 workspace = true

@@ -1,176 +1,204 @@
 # flight-host-sdl
 
-`flight-host-sdl` is Flight's opt-in SDL3 desktop host. It owns one SDL context, window, event
-pump, real gamepad handles, and exactly one renderer backend selected when the host is created:
-`SdlHostRenderBackend::Wgpu` or `SdlHostRenderBackend::Gl`. Applications borrow the host's
-capability records and use its one canonical `SurfaceRef`; they do not manufacture capability
-records or a second native surface.
+`flight-host-sdl` provides two explicit SDL3 owners:
 
-SDL 3 is pinned, built from source, and statically linked. The crate is a workspace member but is
-not a default member, has `publish = false`, and is explicitly excluded from default workspace
-test, clippy, package, and release-check jobs. A root `cargo build`, the default `flight-ffi`, npm
-scripts, and default CI therefore do not acquire SDL, CMake, or a C compiler. Select the crate with
-`-p flight-host-sdl` only on a machine prepared for native SDL development.
+- `SdlHost` owns one native window, event pump, input devices, and one GL or wgpu renderer.
+- `SdlServiceHost` owns opt-in SDL core services without creating a renderer or native window.
 
-This crate is the Rust-only Item I host. It deliberately contains no `flight-ffi` feature, generated
-header, or C example.
+Both owners expose borrowed capability records. Callers create an owner, borrow its capabilities,
+pump it on the creating thread, and destroy it on that same thread. Capability records may be
+cloned by consumers, but every operation fails closed after its owner is destroyed.
 
-## Capability table
+SDL 3 is pinned, built from source, and statically linked. The crate is not a default workspace
+member and has `publish = false`. A default workspace build, the default `flight-ffi`, and npm
+builds therefore do not acquire SDL, CMake, or a C compiler.
 
-| Contract | Filled | Borrowed getter | Notes |
-| --- | --- | --- | --- |
-| `HostWindowCapabilities.appearance` | yes | `get_sdl_host_window_appearance_capability` | queued title change; icon and opacity remain unavailable |
-| `focus` | yes | `get_sdl_host_window_focus_capability` | queued raise/focus request |
-| `fullscreen` | yes | `get_sdl_host_window_fullscreen_capability` | queued SDL fullscreen change |
-| `geometry` | yes | `get_sdl_host_window_geometry_capability` | snapshot bounds; queued center/position/size; move/resize listeners |
-| `lifecycle` | yes | `get_sdl_host_window_lifecycle_capability` | one-window open/configure, close, and close-request veto/subscription |
-| `size_constraints` | yes | `get_sdl_host_window_size_constraints_capability` | queued minimum/maximum size and resizability |
-| `state` | yes | `get_sdl_host_window_state_capability` | queued maximize/minimize/restore |
-| `visibility` | yes | `get_sdl_host_window_visibility_capability` | queued show/hide; visibility subscription is unavailable |
-| `z_order` | yes | `get_sdl_host_window_z_order_capability` | queued normal/always-on-top |
-| `attach`, `attention`, `content_protection`, `hierarchy`, `progress`, `shadow`, `shell` | no | — | intentionally matches the accepted winit host leaf set |
-| `HostAppLoopCapability` | yes | `get_sdl_host_app_loop_capability` | monotonic milliseconds; request/cancel callbacks run at pump/run frame points |
-| `HostLifecycleCapability` | yes | `get_sdl_host_lifecycle_capability` | regular launch plus active/inactive/background/terminating events; memory warning is unavailable |
-| `HostScreenCapabilities.query` | yes | `get_sdl_host_screen_query_capability` | snapshot-backed displays, primary display, and cursor position |
-| screen `change`, `details`, `permission_change` | no | — | no portable SDL implementation |
-| `HostSurfaceCapabilities.display` | yes | `get_sdl_host_surface_display_capability` | queued logical display-size change |
-| `HostSurfaceCapabilities.resize` | yes | `get_sdl_host_surface_resize_capability` | live device extent and creator-thread backend reconfiguration |
-| `HostInputIngressCapability` | all six attach functions | `get_sdl_host_input_ingress_capability` | keyboard, pointer/touch, relative pointer, text, wheel, and real gamepad ingress |
-| `HostWgpuCapabilities.context` | wgpu hosts only | `get_sdl_host_wgpu_capability` | raw-handle surface, acquisition, attachment, live extent, release |
-| `WgpuDevice` | wgpu hosts only | `get_sdl_host_wgpu_device` | host-owned device borrow |
-| `HostGlCapabilities.context` | GL hosts only | `get_sdl_host_gl_capability` | canonical drawable and `GlContextToken`; loss fires on teardown |
+## Cargo features
 
-The aggregate wgpu and GL getters always exist. Only the selected renderer leaf exists, so backend
-absence is observable and callers cannot use one SDL window concurrently as two swapchains. Every
-filled leaf, native handle, input source, and canonical surface carries the same provider identity.
-All returned borrows remain valid only while their `SdlHost` remains alive.
+The default feature set is empty. Service dependencies are optional and do not enter the default
+dependency graph.
 
-## Pump, threading, and process state
-
-`pump_sdl_host` applies queued capability commands, polls SDL events, refreshes snapshots, and runs
-one frame point. `run_sdl_host` repeats that primitive until exit. `SdlPumpStatus` has only
-`Continue` and `Exit`; `explain_sdl_pump_status` and `explain_sdl_host_failure` are stable and do not
-depend on SDL's ambient last-error state.
-
-SDL video/event/window values remain in a non-`Send` native owner on the creating thread. Capability
-closures retain only a Send/Sync provider state containing snapshots, listeners, atomics, and a
-mutex command queue. Create, pump, run, destroy, GL make-current, and GL present reject the wrong
-thread. SDL initialization is process-global in this implementation: creating a second live host
-returns a typed `SdlHostFailureKind::Sdl` failure. A new host may be created after the first is
-destroyed.
-
-Keyboard translation uses actual Flight `KEY_CODE_*` constants, DOM `key`/`code` strings, and a
-zero/`Unidentified` sentinel for unknown values. SDL display names are never exposed as logical key
-names. Modifiers, caps/num locks, persistent pointer-button state, event wheel position and flipped
-direction, relative motion, committed/composing text, scaled touch contacts, millisecond timestamps,
-and dense nonnegative gamepad IDs are translated explicitly. Open gamepad handles remain alive until
-disconnect, and devices already open are announced when a gamepad sink attaches.
-Gamepad buttons use the SDK's `GamepadMapping::Standard` indices. Analog triggers use a `0.5`
-pressed threshold, retain the normalized value carried by each threshold-crossing record, and emit
-down/up only when that threshold state changes. SDL text input starts when the first text attachment
-becomes active and stops when the last attachment releases.
-
-## Renderer ownership and teardown
-
-The wgpu surface uses SDL's raw display/window handles. The native owner is the only strong owner of
-the unsafe surface wrapper; capabilities and canvas contexts hold weak references and fail closed
-after shutdown begins. The surface is unconfigured and dropped before the SDL window, so the raw
-handles outlive every wgpu use.
-
-GL hosts request desktop core GL 3.3 on Windows/Linux and core 4.1 forward-compatible GL on macOS,
-with attributes frozen before window creation. `make_sdl_host_gl_context_current` must precede
-unsafe `create_gl_context`, and `present_sdl_host_gl` must run on the creator thread after draw
-framebuffer zero is rebound. Desktop core GL has no default vertex array; the current Flight
-Scene2D GL writers use the application's bound VAO, as `pump_gl` demonstrates. Render state, targets,
-the VAO, the `glow::Context`, and the acquired token must be destroyed before the host.
-
-Shutdown first marks the provider dead, clears callbacks and attachments, and fires GL lost
-listeners. It then drops the sole strong wgpu owner, releases/drops the SDL GL context, closes
-gamepads and the event pump, drops the window, then drops subsystems and SDL. `SdlNativeState::Drop`
-repeats this explicit `Option::take` order for ordinary Rust unwinding.
-
-SDL is asked for an sRGB-capable framebuffer. Mesa GLX under Xvfb can advertise sRGB yet reject the
-matching window visual; on that exact error the host retries the same core context with a linear
-default framebuffer and prints a stable diagnostic. This is a virtual-display limitation, not a
-silent context downgrade. `power_preference` has no portable SDL GL mapping,
-`preserve_drawing_buffer` cannot be guaranteed for a native window, and swap-interval refusal is
-tolerated.
-
-## Native prerequisites
-
-The `sdl3` `build-from-source-static` feature needs CMake, a working C compiler, and make or Ninja.
-Linux windowed builds also need the SDL development dependencies for X11 or Wayland, xkbcommon,
-DRM/GBM, Mesa GL/GLES/EGL, udev, and dbus as appropriate. Display-backed wgpu tests need a Vulkan
-loader/driver such as Mesa lavapipe. macOS needs Xcode Command Line Tools; Windows needs Visual
-Studio C++ Build Tools and the Windows SDK. Mobile targets and SDL audio are intentionally absent.
-
-The exact Ubuntu review environment was installed with:
-
-```sh
-sudo apt-get install -y cmake ninja-build pkg-config xvfb xauth valgrind xdotool libgl1-mesa-dri libegl1 libegl-dev libgl-dev libgles-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev libwayland-dev libdrm-dev libgbm-dev libudev-dev libdbus-1-dev mesa-utils
-```
-
-## Examples and display gates
-
-Both examples render the same visible bitmap-sprite scene, attach pointer, keyboard, and gamepad
-input, exit on Escape/window close, and honor `FLIGHT_SDL_EXAMPLE_FRAMES` for unattended runs:
-
-```sh
-env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=vulkan \
-  FLIGHT_SDL_EXAMPLE_FRAMES=8 xvfb-run -a \
-  cargo run -p flight-host-sdl --example pump_wgpu
-
-env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1 \
-  FLIGHT_SDL_EXAMPLE_FRAMES=8 xvfb-run -a \
-  cargo run -p flight-host-sdl --example pump_gl
-```
-
-The display-backed tests report an explicit skip if neither `DISPLAY` nor `WAYLAND_DISPLAY` exists.
-`i3_sdl_wgpu_test` performs real present/capture and resize recovery; `i3_sdl_gl_test` creates the
-token/state/target, renders, reads pixels, and swaps; `i3_sdl_reference_test` renders pixel-aligned
-Scene2D sprites through wgpu capture and a GL texture target. The parity gate compares premultiplied
-RGBA after GL row normalization at tolerance zero over every pixel, requires exact
-interior/background sentinels, and carries probes that reject a one-row normalization error, a
-one-pixel sprite shift, and a seven-step channel change. The GL gate also pins the Xvfb fallback's
-default-framebuffer value and verifies that the attachment reports sRGB encoding while
-`FRAMEBUFFER_SRGB` remains disabled.
-
-## Intentionally duplicated from flight-host-winit
-
-Item I keeps the two hosts independent so the capability model is proved not to be winit-shaped.
-These accepted blocks are duplicated and adapted rather than prematurely extracted:
-
-- public options/failure/pump enums, stable explain functions, creator-thread checks, and explicit
-  root reexports;
-- input attachment/release, close subscription, and listener machinery;
-- app-loop frame allocation, request/cancel storage, monotonic clock, and frame-point drain;
-- provider identity plus canonical source/surface/native-handle identity checks;
-- the common filled/absent window capability builder;
-- lifecycle snapshots/subscriptions and screen/surface capability builders;
-- live wgpu extent, acquisition/attachment validation, device/context plumbing, and shared canvas
-  helpers;
-- borrowed aggregate/leaf/device/source/surface getter families;
-- example scene construction, renderer registration, input attachment, frame loop, and explicit
-  teardown pattern.
-
-SDL-only code remains separate: its command queue, initialization/window/event pump, event and
-gamepad translations, gamepad retention, raw-handle extraction, and GL context/token/present path.
-
-The intentional duplicate inventory below pins the matching implementation entry points after the
-lint-ordered Item I repair. Line numbers are source evidence for review, not a promise of API
-stability.
-
-| Shared block | SDL location | winit location |
+| Feature | Optional Flight dependency | Capability surface |
 | --- | --- | --- |
-| lifecycle capability builder | `crates/flight-host-sdl/src/sdl_host.rs:496` | `crates/flight-host-winit/src/winit_host.rs:316` |
-| active-listener release | `crates/flight-host-sdl/src/sdl_host.rs:1053` | `crates/flight-host-winit/src/winit_host.rs:760` |
-| app-loop getter | `crates/flight-host-sdl/src/sdl_host.rs:1214` | `crates/flight-host-winit/src/winit_host.rs:836` |
-| input-ingress getter | `crates/flight-host-sdl/src/sdl_host.rs:1229` | `crates/flight-host-winit/src/winit_host.rs:841` |
-| lifecycle getter | `crates/flight-host-sdl/src/sdl_host.rs:1239` | `crates/flight-host-winit/src/winit_host.rs:851` |
-| native-window getter | `crates/flight-host-sdl/src/sdl_host.rs:1244` | `crates/flight-host-winit/src/winit_host.rs:856` |
-| screen aggregate getter | `crates/flight-host-sdl/src/sdl_host.rs:1249` | `crates/flight-host-winit/src/winit_host.rs:861` |
-| surface aggregate getter | `crates/flight-host-sdl/src/sdl_host.rs:1259` | `crates/flight-host-winit/src/winit_host.rs:873` |
-| window aggregate getter | `crates/flight-host-sdl/src/sdl_host.rs:1300` | `crates/flight-host-winit/src/winit_host.rs:909` |
-| live presentation surface | `crates/flight-host-sdl/src/sdl_host.rs:1356` | `crates/flight-host-winit/src/winit_host.rs:973` |
-| enabled input-sink collection | `crates/flight-host-sdl/src/sdl_host.rs:1601` | `crates/flight-host-winit/src/winit_host.rs:1146` |
-| canonical surface identity | `crates/flight-host-sdl/src/sdl_host.rs:1619` | `crates/flight-host-winit/src/winit_host.rs:1164` |
+| `audio` | `flight-media` | SDL playback device plus Flight device/mixer records |
+| `clipboard` | `flight-clipboard` | SDL plain-text clipboard |
+| `dialogs` | `flight-dialog` | aggregate getter; every leaf is honestly absent |
+| `filesystem` | `flight-filesystem` | filesystem rooted below caller-supplied storage |
+| `preferences` | `flight-preferences` | local storage and in-process change delivery |
+| `timers` | none | monotonic pump-driven timers |
+| `native-services` | all of the above | convenience aggregate |
+
+The window/renderer API remains available with no service feature. Service code is compiled only
+when at least one service feature is selected.
+
+## Native-service lifecycle
+
+```rust,no_run
+use std::path::PathBuf;
+use flight_host_sdl::{
+    create_sdl_service_host, create_sdl_service_host_options,
+    destroy_sdl_service_host, get_sdl_service_timer_capability,
+    pump_sdl_service_host,
+};
+
+let options = create_sdl_service_host_options(
+    PathBuf::from("/absolute/application-owned/sandbox"),
+    "com.example.product",
+);
+let mut host = create_sdl_service_host(&options)?;
+let timers = get_sdl_service_timer_capability(&host);
+let _handle = (timers.set_timeout)(0.0, std::sync::Arc::new(|| {}));
+pump_sdl_service_host(&mut host)?;
+destroy_sdl_service_host(host)?;
+# Ok::<(), flight_host_sdl::SdlServiceFailure>(())
+```
+
+`storage_root` must be absolute. The owner creates it, canonicalizes it once, and never derives a
+user home, preference, cache, or temporary directory. `preferences_namespace` must be one non-empty
+path component; its UTF-8 bytes are encoded before becoming a directory name.
+
+`SdlServiceHost` is deliberately not `Send`. `create_sdl_service_host`,
+`pump_sdl_service_host`, `capture_sdl_service_audio`, and `destroy_sdl_service_host` enforce the
+creator-thread contract. Capability closures contain only atomics, mutex-protected Rust state, and
+queues, so producers may call them on worker threads. SDL audio and clipboard values remain inside
+the native backing module and are touched only by the creator-thread pump.
+
+`destroy_sdl_service_host` is the explicit teardown. It atomically marks the provider stale,
+cancels timers, drops pending clipboard senders, clears preference subscriptions and audio graph
+state, stops and drops SDL audio streams, releases the SDL audio/video subsystems, and finally drops
+SDL. `Drop` repeats the same idempotent path for unwinding. No service uses module-global state.
+
+`SdlServiceFailure`, `SdlServiceFailureKind`, and `explain_sdl_service_failure` describe creation,
+thread, disposed, storage, namespace, and audio refusals without consulting SDL's ambient error
+buffer. Flight audio handle zero is the invalid/stale sentinel;
+`explain_sdl_audio_handle` documents it, and `get_sdl_service_audio_device_status` distinguishes a
+pending stream, a ready stream, an SDL open/resume failure, and an unknown handle.
+
+## Service capability table
+
+### Audio
+
+| Contract slot | Filled | Backing and lifecycle |
+| --- | --- | --- |
+| `HostAudioCapabilities.codec` | no | codec ownership remains in `flight-audio` |
+| `device` | yes when SDL audio initializes | numeric Flight handles own copied planar buffers, sources, and one SDL F32 stereo playback stream per device |
+| `device.fade_source_gain` | no | callers use the required immediate gain setter |
+| `mixer` | yes when SDL audio initializes | Flight-owned master/bus gain, pan, sample-linear bus fades, and source routing feed the SDL callback |
+
+`create_device` allocates a pending logical device and queues SDL stream creation. Pumping changes
+its status to `Ready` or `Failed`. `resume_device` is also queued. `destroy_device` invalidates its
+buffers, sources, graphs, and buses exactly once and queues the native stream drop. Source-ended
+listeners are never called from SDL's audio thread; the callback queues them and the creator-thread
+pump delivers each listener at most once.
+
+`capture_sdl_service_audio` runs the exact mixer routine used by SDL and returns interleaved stereo
+F32 samples. It provides deterministic mixer-to-capture parity with SDL's dummy driver when no
+hardware exists. Device time is rendered stereo frame count divided by sample rate, in seconds.
+Start offsets and region durations are seconds; mixer fade durations are milliseconds, matching the
+owning capability calls.
+
+The honest mismatch is spatial audio: `HostAudioDeviceCapability` exposes scalar pan but no
+position, listener, distance, cone, or doppler fields. This host therefore implements stereo pan,
+not positional audio. Buffers with one or two channels are meaningful; additional channels have no
+portable channel-layout contract and are not mixed into the stereo SDL device.
+
+### Clipboard
+
+| `HostClipboardCapabilities` leaf | Filled | Reason |
+| --- | --- | --- |
+| `text` | yes when SDL video clipboard support initializes | queued SDL get/has/set; clear writes empty text |
+| `bookmark`, `change`, `formats`, `image` | no | SDL's portable core text API does not meet those records |
+
+Clipboard futures settle only after `pump_sdl_service_host` handles their command. Destroying the
+owner drops pending senders, so futures refuse instead of hanging. The dummy video driver test uses
+SDL's own clipboard implementation and requires no user interaction.
+
+### Dialogs
+
+| `HostDialogCapabilities` leaf | Filled | Reason |
+| --- | --- | --- |
+| `directory_open`, `file_open`, `file_save` | no | SDL dialogs require interactive platform callbacks; this crate has no deterministic noninteractive SDL hook |
+| `message` | no | SDL message boxes cannot implement Flight's optional checkbox result |
+| `image_open`, `photo_capture`, `prompt`, `video_capture` | no | SDL core cannot satisfy these record shapes |
+
+The aggregate getter exists so absence is code-visible. No dialog returns a fabricated selection,
+button, checkbox, or success result.
+
+### Timers
+
+| Operation | Filled | Units and execution |
+| --- | --- | --- |
+| `now_ms` | yes | monotonic milliseconds since service-owner creation |
+| `set_timeout` | yes | negative and `NaN` delay become zero milliseconds |
+| `set_interval` | yes | delays below one millisecond, including `NaN`, become one millisecond |
+| `TimerHandle.cancel` | yes | atomic, idempotent cancellation |
+
+Callbacks are never inline. Pumping takes one due snapshot, updates interval deadlines, releases the
+timer lock, and then invokes callbacks. A callback may cancel itself or schedule another timer; a
+new zero-delay timer waits for the next pump. Teardown cancels and removes every remaining timer.
+
+### Filesystem
+
+| `HostFileSystemCapability` member | Filled |
+| --- | --- |
+| `append_text_file`, `can_access_file`, `copy` | yes |
+| `directory_exists`, `file_exists`, `make_directory` | yes |
+| `read_binary_file`, `read_binary_file_range`, `read_text_file` | yes |
+| `read_directory`, `read_directory_recursive` | yes |
+| `remove_directory`, `remove_file`, `rename`, `stat_file` | yes |
+| `write_binary_file`, `write_file_atomic`, `write_text_file` | yes |
+| `get_file_system_usage` | no; the source record requires a quota and portable SDL/std APIs provide none |
+| `open_file_read_stream`, `open_file_write_stream` | no; this owner does not fabricate Flight stream semantics around blocking files |
+
+Paths are relative to the canonical `storage_root`. Absolute paths, roots, prefixes, parent
+components, and symlink escapes are refused. The root itself cannot be removed. Returned directory
+paths remain sandbox-relative. Missing files produce the capability's `None`/`false` sentinel where
+the record has one. Atomic writes use a same-directory temporary file and rename. Operations use
+Rust/SDL-core facilities only and never consult user directories. The filled future operations
+perform their bounded filesystem call before returning a ready provider future; they do not claim
+in-flight cancellation or nonblocking stream I/O.
+
+### Preferences
+
+| `HostPreferencesCapabilities` leaf | Filled | Backing |
+| --- | --- | --- |
+| `local` | yes | one encoded file per encoded key below `storage_root/preferences/<namespace>` |
+| `change` | yes | in-process set/remove/clear subscriptions with idempotent release and destroy |
+| `persistence_query`, `persistence_request` | no | persistence permission records belong to `flight-permissions` |
+
+Keys are encoded and never interpreted as paths, so separators and `..` remain ordinary key text.
+Writes use same-directory temporary files and rename. Enumeration is lexically stable. Stale local
+capabilities return `RuntimeUnavailable`; destroying the change leaf clears subscribers once and
+does not disable local storage.
+
+## Window and renderer capabilities
+
+`SdlHost` continues to expose the window, app-loop, lifecycle, screen query, surface resize,
+six input-ingress attachments, and exactly one selected renderer leaf. The aggregate GL and wgpu
+getters always exist; only the selected context leaf and device exist. SDL video/event/window and
+GPU objects stay in the non-`Send` native owner. Capability closures queue window work and retain
+only snapshots and shared provider state.
+
+The wgpu surface is dropped before the SDL window whose raw handles it uses. GL hosts request
+desktop core GL 3.3 on Windows/Linux and core 4.1 forward-compatible GL on macOS. Gamepad handles
+remain open until disconnect. Shutdown marks the provider dead before clearing listeners and then
+releases renderer, input, event, window, subsystem, and SDL objects in dependency order.
+
+## Native prerequisites and focused gate
+
+The pinned `sdl3` `build-from-source-static` feature needs CMake, a C compiler, and make or Ninja.
+Linux windowed builds need the platform SDL development libraries; display-backed wgpu tests also
+need a Vulkan loader/driver. The service gate is headless and selects SDL's dummy audio/video
+drivers itself:
+
+```sh
+cargo test -p flight-host-sdl --features native-services --test sdl_services_test
+cargo run -p cargo-flight-lint -- check --crate flight-host-sdl --deny-warnings
+cargo clippy -p flight-host-sdl --all-targets --features native-services --no-deps -- -D warnings
+```
+
+The service test uses a unique repository-local temporary root, deletes it on success, and never
+touches user data. It covers filled and omitted slots, worker-thread producers with creator-thread
+pumping, timer units/cancellation/reentrancy, traversal and symlink refusal, preference namespace
+encoding, stale capability refusal, SDL dummy-device creation, exact sample order, mixer gain/pan,
+fade units, source completion, and repeated teardown.

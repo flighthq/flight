@@ -1,9 +1,27 @@
 #![doc = include_str!("../README.md")]
 
 mod input_translation;
+#[cfg(any(
+    feature = "audio",
+    feature = "clipboard",
+    feature = "dialogs",
+    feature = "filesystem",
+    feature = "preferences",
+    feature = "timers"
+))]
+mod native_services;
 mod sdl_host;
 
 pub use input_translation::*;
+#[cfg(any(
+    feature = "audio",
+    feature = "clipboard",
+    feature = "dialogs",
+    feature = "filesystem",
+    feature = "preferences",
+    feature = "timers"
+))]
+pub use native_services::*;
 
 pub mod contract;
 

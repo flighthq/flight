@@ -1,4 +1,13 @@
 //! Full inter-crate contract surface.
 
 pub use crate::input_translation::*;
+#[cfg(any(
+    feature = "audio",
+    feature = "clipboard",
+    feature = "dialogs",
+    feature = "filesystem",
+    feature = "preferences",
+    feature = "timers"
+))]
+pub use crate::native_services::*;
 pub use crate::sdl_host::*;
