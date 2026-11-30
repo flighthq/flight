@@ -1,0 +1,92 @@
+use std::collections::BTreeSet;
+
+use super::{HostFeature, HostSection, SDL_FEATURE};
+
+pub(crate) const FEATURE: HostFeature = HostFeature {
+    feature: "host-sdl-services",
+    feature_env: "CARGO_FEATURE_HOST_SDL_SERVICES",
+    crate_dir: "flight-host-sdl",
+    guard: "FLIGHT_HOST_SDL_SERVICES",
+    handle: "FfiSdlServiceHostHandle",
+    c_handle: "FlightSdlServiceHost",
+    lowerings: &[
+        ("create_sdl_service_host", "flight_create_sdl_service_host"),
+        ("destroy_sdl_service_host", "flight_destroy_sdl_service_host"),
+        ("get_sdl_service_audio_capabilities", "flight_get_sdl_service_host_audio_device"),
+        ("get_sdl_service_audio_capabilities", "flight_get_sdl_service_host_audio_mixer"),
+        ("get_sdl_service_clipboard_capabilities", "flight_get_sdl_service_host_clipboard_change"),
+        ("get_sdl_service_clipboard_capabilities", "flight_get_sdl_service_host_clipboard_text"),
+        ("get_sdl_service_dialog_capabilities", "flight_get_sdl_service_host_directory_open_dialog"),
+        ("get_sdl_service_dialog_capabilities", "flight_get_sdl_service_host_file_open_dialog"),
+        ("get_sdl_service_dialog_capabilities", "flight_get_sdl_service_host_file_save_dialog"),
+        ("get_sdl_service_dialog_capabilities", "flight_get_sdl_service_host_message_dialog"),
+        ("get_sdl_service_file_system_capabilities", "flight_get_sdl_service_host_file_system"),
+        ("get_sdl_service_preferences_capabilities", "flight_get_sdl_service_host_preferences"),
+        ("get_sdl_service_preferences_capabilities", "flight_get_sdl_service_host_preferences_change"),
+        ("get_sdl_service_timer_capability", "flight_get_sdl_service_host_timer"),
+        ("pump_sdl_service_host", "flight_pump_sdl_service_host"),
+    ],
+    lent_carriers: &[
+        ("*const flight_sdk::HostAudioDeviceCapability", "ffi_resolve_sdl_service_audio_device"),
+        ("*const flight_sdk::HostAudioMixerCapability", "ffi_resolve_sdl_service_audio_mixer"),
+        ("*const flight_sdk::HostClipboardChangeCapability", "ffi_resolve_sdl_service_clipboard_change"),
+        ("*const flight_sdk::HostClipboardTextCapability", "ffi_resolve_sdl_service_clipboard_text"),
+        ("*const flight_sdk::HostDirectoryOpenDialogCapability", "ffi_resolve_sdl_service_directory_open_dialog"),
+        ("*const flight_sdk::HostFileOpenDialogCapability", "ffi_resolve_sdl_service_file_open_dialog"),
+        ("*const flight_sdk::HostFileSaveDialogCapability", "ffi_resolve_sdl_service_file_save_dialog"),
+        ("*const flight_sdk::HostFileSystemCapability", "ffi_resolve_sdl_service_file_system"),
+        ("*const flight_sdk::HostMessageDialogCapability", "ffi_resolve_sdl_service_message_dialog"),
+        ("*const flight_sdk::HostPreferencesCapability", "ffi_resolve_sdl_service_preferences"),
+        ("*const flight_sdk::HostPreferencesChangeCapability", "ffi_resolve_sdl_service_preferences_change"),
+        ("*const flight_sdk::HostTimerCapability", "ffi_resolve_sdl_service_timer"),
+    ],
+    excluded: &[
+        ("capture_sdl_service_audio", "Rust diagnostic sample capture"),
+        ("create_sdl_service_host_options", "the C constructor accepts the two option values"),
+        ("explain_sdl_audio_handle", "the C surface uses the audio device handle contract"),
+        ("explain_sdl_service_failure", "the C owner returns the documented failure sentinel"),
+        ("get_sdl_service_audio_device_status", "Rust diagnostic AudioDeviceStatus enum"),
+    ],
+    token_names: &["FFI_SDL_SERVICE_HOST_TOKEN_TAG", "FFI_SDL_SERVICE_CARRIER_TOKEN_TAG"],
+    support: "",
+    wrappers: &[],
+    guard_consumers: None,
+};
+
+pub(crate) fn check_exports(exports: &BTreeSet<String>) -> Result<(), String> {
+    // The service and GL owners share a Rust crate, so account for the union at the scan boundary.
+    let expected: BTreeSet<_> = SDL_FEATURE.lowerings.iter()
+        .chain(SDL_FEATURE.excluded.iter())
+        .chain(FEATURE.lowerings.iter())
+        .chain(FEATURE.excluded.iter())
+        .map(|(name, _)| name.to_string())
+        .collect();
+    let added: Vec<_> = exports.difference(&expected).collect();
+    let removed: Vec<_> = expected.difference(exports).collect();
+    if added.is_empty() && removed.is_empty() {
+        return Ok(());
+    }
+    Err(format!("host-sdl-services scan changed: unaccounted {added:?}, missing {removed:?}"))
+}
+
+pub(crate) fn generate() -> HostSection {
+    let output = include_str!("sdl_services_glue.rs").to_string();
+    let parsed = syn::parse_file(&output).expect("SDL services host glue parses");
+    let mut surface: Vec<String> = parsed.items.iter().filter_map(|item| {
+        let syn::Item::Fn(function) = item else { return None; };
+        matches!(function.vis, syn::Visibility::Public(_))
+            .then(|| function.sig.ident.to_string())
+    }).collect();
+    let expected: BTreeSet<_> = FEATURE.lowerings.iter()
+        .map(|(_, name)| *name)
+        .chain(["flight_free_sdl_service_host"])
+        .collect();
+    assert_eq!(surface.iter().map(String::as_str).collect::<BTreeSet<_>>(), expected);
+    surface.retain(|name| name != "flight_free_sdl_service_host");
+    let report = FEATURE.lowerings.iter()
+        .map(|(rust, c)| format!("host-sdl-services {c} <- {rust}"))
+        .chain(FEATURE.excluded.iter().map(|(name, reason)| {
+            format!("host-sdl-services omitted {name}: {reason}")
+        })).collect();
+    HostSection { output, surface, report }
+}
