@@ -1,0 +1,442 @@
+// The SDL service owner is creator-thread-only. Tokens are never dereferenced.
+pub struct FfiSdlServiceHostHandle {
+    _private: [u8; 0],
+}
+
+#[derive(Clone)]
+enum FfiSdlServiceCarrier {
+    AudioDevice(flight_sdk::HostAudioDeviceCapability),
+    AudioMixer(flight_sdk::HostAudioMixerCapability),
+    ClipboardChange(flight_sdk::HostClipboardChangeCapability),
+    ClipboardText(flight_sdk::HostClipboardTextCapability),
+    DirectoryOpenDialog(flight_sdk::HostDirectoryOpenDialogCapability),
+    FileOpenDialog(flight_sdk::HostFileOpenDialogCapability),
+    FileSaveDialog(flight_sdk::HostFileSaveDialogCapability),
+    FileSystem(flight_sdk::HostFileSystemCapability),
+    MessageDialog(flight_sdk::HostMessageDialogCapability),
+    Preferences(flight_sdk::HostPreferencesCapability),
+    PreferencesChange(flight_sdk::HostPreferencesChangeCapability),
+    Timer(flight_sdk::HostTimerCapability),
+}
+
+struct FfiSdlServiceEntry {
+    host: std::cell::RefCell<Option<flight_host_sdl::SdlServiceHost>>,
+    carriers: Vec<(usize, FfiSdlServiceCarrier)>,
+}
+
+std::thread_local! {
+    static FFI_SDL_SERVICE_HOSTS: std::cell::RefCell<std::collections::BTreeMap<usize, std::rc::Rc<FfiSdlServiceEntry>>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+fn ffi_find_sdl_service_host(token: usize) -> Option<std::rc::Rc<FfiSdlServiceEntry>> {
+    if !ffi_is_registry_token(token, FFI_SDL_SERVICE_HOST_TOKEN_TAG) {
+        return None;
+    }
+    FFI_SDL_SERVICE_HOSTS.try_with(|hosts| hosts.try_borrow().ok()?.get(&token).cloned())
+        .ok().flatten()
+}
+
+fn ffi_find_sdl_service_carrier(token: usize) -> Option<FfiSdlServiceCarrier> {
+    if !ffi_is_registry_token(token, FFI_SDL_SERVICE_CARRIER_TOKEN_TAG) {
+        return None;
+    }
+    FFI_SDL_SERVICE_HOSTS.try_with(|hosts| {
+        hosts.try_borrow().ok()?.values().find_map(|entry| {
+            entry.carriers.iter().find_map(|(candidate, carrier)| {
+                (*candidate == token).then(|| carrier.clone())
+            })
+        })
+    }).ok().flatten()
+}
+
+fn ffi_sdl_service_operation<T>(operation: impl FnOnce() -> Option<T>) -> Option<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(operation)).ok().flatten()
+}
+
+fn ffi_resolve_sdl_service_audio_device(
+    handle: *const flight_sdk::HostAudioDeviceCapability,
+) -> Option<flight_sdk::HostAudioDeviceCapability> {
+    let FfiSdlServiceCarrier::AudioDevice(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+        return None;
+    };
+    Some(carrier)
+}
+
+fn ffi_resolve_sdl_service_audio_mixer(
+    handle: *const flight_sdk::HostAudioMixerCapability,
+) -> Option<flight_sdk::HostAudioMixerCapability> {
+    let FfiSdlServiceCarrier::AudioMixer(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+        return None;
+    };
+    Some(carrier)
+}
+
+fn ffi_resolve_sdl_service_clipboard_change(
+    handle: *const flight_sdk::HostClipboardChangeCapability,
+) -> Option<flight_sdk::HostClipboardChangeCapability> {
+    let FfiSdlServiceCarrier::ClipboardChange(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+        return None;
+    };
+    Some(carrier)
+}
+
+fn ffi_resolve_sdl_service_clipboard_text(
+    handle: *const flight_sdk::HostClipboardTextCapability,
+) -> Option<flight_sdk::HostClipboardTextCapability> {
+    let FfiSdlServiceCarrier::ClipboardText(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+        return None;
+    };
+    Some(carrier)
+}
+
+fn ffi_resolve_sdl_service_directory_open_dialog(
+    handle: *const flight_sdk::HostDirectoryOpenDialogCapability,
+) -> Option<flight_sdk::HostDirectoryOpenDialogCapability> {
+    let FfiSdlServiceCarrier::DirectoryOpenDialog(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+        return None;
+    };
+    Some(carrier)
+}
+
+fn ffi_resolve_sdl_service_file_open_dialog(
+    handle: *const flight_sdk::HostFileOpenDialogCapability,
+) -> Option<flight_sdk::HostFileOpenDialogCapability> {
+    let FfiSdlServiceCarrier::FileOpenDialog(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+        return None;
+    };
+    Some(carrier)
+}
+
+fn ffi_resolve_sdl_service_file_save_dialog(
+    handle: *const flight_sdk::HostFileSaveDialogCapability,
+) -> Option<flight_sdk::HostFileSaveDialogCapability> {
+    let FfiSdlServiceCarrier::FileSaveDialog(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+        return None;
+    };
+    Some(carrier)
+}
+
+fn ffi_resolve_sdl_service_file_system(
+    handle: *const flight_sdk::HostFileSystemCapability,
+) -> Option<flight_sdk::HostFileSystemCapability> {
+    let FfiSdlServiceCarrier::FileSystem(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+        return None;
+    };
+    Some(carrier)
+}
+
+fn ffi_resolve_sdl_service_message_dialog(
+    handle: *const flight_sdk::HostMessageDialogCapability,
+) -> Option<flight_sdk::HostMessageDialogCapability> {
+    let FfiSdlServiceCarrier::MessageDialog(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+        return None;
+    };
+    Some(carrier)
+}
+
+fn ffi_resolve_sdl_service_preferences(
+    handle: *const flight_sdk::HostPreferencesCapability,
+) -> Option<flight_sdk::HostPreferencesCapability> {
+    let FfiSdlServiceCarrier::Preferences(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+        return None;
+    };
+    Some(carrier)
+}
+
+fn ffi_resolve_sdl_service_preferences_change(
+    handle: *const flight_sdk::HostPreferencesChangeCapability,
+) -> Option<flight_sdk::HostPreferencesChangeCapability> {
+    let FfiSdlServiceCarrier::PreferencesChange(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+        return None;
+    };
+    Some(carrier)
+}
+
+fn ffi_resolve_sdl_service_timer(
+    handle: *const flight_sdk::HostTimerCapability,
+) -> Option<flight_sdk::HostTimerCapability> {
+    let FfiSdlServiceCarrier::Timer(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+        return None;
+    };
+    Some(carrier)
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Creates an independent SDL service owner on the native main thread. The caller supplies an absolute storage root and a preferences namespace as borrowed UTF-8 strings. Returns NULL on refusal."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_sdl_service_host|FfiSdlServiceHostHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_sdl_service_host(
+    storage_root: *const std::ffi::c_char,
+    preferences_namespace: *const std::ffi::c_char,
+) -> *mut FfiSdlServiceHostHandle {
+    ffi_sdl_service_operation(|| {
+        if storage_root.is_null() || preferences_namespace.is_null() {
+            return None;
+        }
+        let storage_root = unsafe { std::ffi::CStr::from_ptr(storage_root) }.to_str().ok()?;
+        let namespace = unsafe { std::ffi::CStr::from_ptr(preferences_namespace) }.to_str().ok()?;
+        let options = flight_host_sdl::create_sdl_service_host_options(storage_root.into(), namespace);
+        let host = flight_host_sdl::create_sdl_service_host(&options).ok()?;
+        let token = ffi_mint_registry_token(FFI_SDL_SERVICE_HOST_TOKEN_TAG)?;
+        let mut carriers = Vec::new();
+        let mut lend = |carrier| {
+            let token = ffi_mint_registry_token(FFI_SDL_SERVICE_CARRIER_TOKEN_TAG)?;
+            carriers.push((token, carrier));
+            Some(())
+        };
+        if let Some(value) = &flight_host_sdl::get_sdl_service_audio_capabilities(&host).device {
+            lend(FfiSdlServiceCarrier::AudioDevice(value.clone()))?;
+        }
+        if let Some(value) = &flight_host_sdl::get_sdl_service_audio_capabilities(&host).mixer {
+            lend(FfiSdlServiceCarrier::AudioMixer(value.clone()))?;
+        }
+        if let Some(value) = &flight_host_sdl::get_sdl_service_clipboard_capabilities(&host).change {
+            lend(FfiSdlServiceCarrier::ClipboardChange(value.clone()))?;
+        }
+        if let Some(value) = &flight_host_sdl::get_sdl_service_clipboard_capabilities(&host).text {
+            lend(FfiSdlServiceCarrier::ClipboardText(value.clone()))?;
+        }
+        if let Some(value) = &flight_host_sdl::get_sdl_service_dialog_capabilities(&host).directory_open {
+            lend(FfiSdlServiceCarrier::DirectoryOpenDialog(value.clone()))?;
+        }
+        if let Some(value) = &flight_host_sdl::get_sdl_service_dialog_capabilities(&host).file_open {
+            lend(FfiSdlServiceCarrier::FileOpenDialog(value.clone()))?;
+        }
+        if let Some(value) = &flight_host_sdl::get_sdl_service_dialog_capabilities(&host).file_save {
+            lend(FfiSdlServiceCarrier::FileSaveDialog(value.clone()))?;
+        }
+        if let Some(value) = &flight_host_sdl::get_sdl_service_file_system_capabilities(&host).access {
+            lend(FfiSdlServiceCarrier::FileSystem(value.clone()))?;
+        }
+        if let Some(value) = &flight_host_sdl::get_sdl_service_dialog_capabilities(&host).message {
+            lend(FfiSdlServiceCarrier::MessageDialog(value.clone()))?;
+        }
+        if let Some(value) = &flight_host_sdl::get_sdl_service_preferences_capabilities(&host).local {
+            lend(FfiSdlServiceCarrier::Preferences(value.clone()))?;
+        }
+        if let Some(value) = &flight_host_sdl::get_sdl_service_preferences_capabilities(&host).change {
+            lend(FfiSdlServiceCarrier::PreferencesChange(value.clone()))?;
+        }
+        lend(FfiSdlServiceCarrier::Timer(flight_host_sdl::get_sdl_service_timer_capability(&host).clone()))?;
+        let entry = FfiSdlServiceEntry { host: std::cell::RefCell::new(Some(host)), carriers };
+        FFI_SDL_SERVICE_HOSTS.try_with(|hosts| {
+            hosts.try_borrow_mut().ok()?.insert(token, std::rc::Rc::new(entry));
+            Some(std::ptr::without_provenance_mut(token))
+        }).ok().flatten()
+    }).unwrap_or(std::ptr::null_mut())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Invalidates all lent tokens and releases the SDL service owner on its creator thread. Returns false for a stale, wrong-thread or currently pumping owner."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_destroy_sdl_service_host(host: *mut FfiSdlServiceHostHandle) -> bool {
+    ffi_sdl_service_operation(|| {
+        let token = host.addr();
+        let entry = ffi_find_sdl_service_host(token)?;
+        let mut slot = entry.host.try_borrow_mut().ok()?;
+        FFI_SDL_SERVICE_HOSTS.try_with(|hosts| hosts.try_borrow_mut().ok()?.remove(&token))
+            .ok().flatten()?;
+        let owner = slot.take()?;
+        drop(slot);
+        flight_host_sdl::destroy_sdl_service_host(owner).ok()
+    }).is_some()
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Releases an owned SDL service host on its creator thread. Use flight_destroy_sdl_service_host to check whether teardown succeeded."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_sdl_service_host(host: *mut FfiSdlServiceHostHandle) {
+    unsafe { flight_destroy_sdl_service_host(host) };
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Pumps pending SDL service work on the creator thread. Returns false for a stale, wrong-thread or reentrant call."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_pump_sdl_service_host(host: *mut FfiSdlServiceHostHandle) -> bool {
+    ffi_sdl_service_operation(|| {
+        let entry = ffi_find_sdl_service_host(host.addr())?;
+        let mut slot = entry.host.try_borrow_mut().ok()?;
+        flight_host_sdl::pump_sdl_service_host(slot.as_mut()?).ok()
+    }).is_some()
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable audio device capability token. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_audio_device(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostAudioDeviceCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry.carriers.iter().find_map(|(token, carrier)| {
+        matches!(carrier, FfiSdlServiceCarrier::AudioDevice(_)).then(|| std::ptr::without_provenance(*token))
+    }).unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable audio mixer capability token. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_audio_mixer(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostAudioMixerCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry.carriers.iter().find_map(|(token, carrier)| {
+        matches!(carrier, FfiSdlServiceCarrier::AudioMixer(_)).then(|| std::ptr::without_provenance(*token))
+    }).unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable clipboard change capability token. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_clipboard_change(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostClipboardChangeCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry.carriers.iter().find_map(|(token, carrier)| {
+        matches!(carrier, FfiSdlServiceCarrier::ClipboardChange(_)).then(|| std::ptr::without_provenance(*token))
+    }).unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable clipboard text capability token. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_clipboard_text(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostClipboardTextCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry.carriers.iter().find_map(|(token, carrier)| {
+        matches!(carrier, FfiSdlServiceCarrier::ClipboardText(_)).then(|| std::ptr::without_provenance(*token))
+    }).unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable directory open dialog capability token. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_directory_open_dialog(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostDirectoryOpenDialogCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry.carriers.iter().find_map(|(token, carrier)| {
+        matches!(carrier, FfiSdlServiceCarrier::DirectoryOpenDialog(_)).then(|| std::ptr::without_provenance(*token))
+    }).unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable file open dialog capability token. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_file_open_dialog(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostFileOpenDialogCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry.carriers.iter().find_map(|(token, carrier)| {
+        matches!(carrier, FfiSdlServiceCarrier::FileOpenDialog(_)).then(|| std::ptr::without_provenance(*token))
+    }).unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable file save dialog capability token. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_file_save_dialog(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostFileSaveDialogCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry.carriers.iter().find_map(|(token, carrier)| {
+        matches!(carrier, FfiSdlServiceCarrier::FileSaveDialog(_)).then(|| std::ptr::without_provenance(*token))
+    }).unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable file system capability token. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_file_system(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostFileSystemCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry.carriers.iter().find_map(|(token, carrier)| {
+        matches!(carrier, FfiSdlServiceCarrier::FileSystem(_)).then(|| std::ptr::without_provenance(*token))
+    }).unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable message dialog capability token. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_message_dialog(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostMessageDialogCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry.carriers.iter().find_map(|(token, carrier)| {
+        matches!(carrier, FfiSdlServiceCarrier::MessageDialog(_)).then(|| std::ptr::without_provenance(*token))
+    }).unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable preferences capability token. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_preferences(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostPreferencesCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry.carriers.iter().find_map(|(token, carrier)| {
+        matches!(carrier, FfiSdlServiceCarrier::Preferences(_)).then(|| std::ptr::without_provenance(*token))
+    }).unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable preferences change capability token. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_preferences_change(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostPreferencesChangeCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry.carriers.iter().find_map(|(token, carrier)| {
+        matches!(carrier, FfiSdlServiceCarrier::PreferencesChange(_)).then(|| std::ptr::without_provenance(*token))
+    }).unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable timer capability token. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_timer(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostTimerCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry.carriers.iter().find_map(|(token, carrier)| {
+        matches!(carrier, FfiSdlServiceCarrier::Timer(_)).then(|| std::ptr::without_provenance(*token))
+    }).unwrap_or(std::ptr::null())
+}
