@@ -1024,28 +1024,28 @@ const BACKEND_SCAN_MONOMORPHIZED_EXTRAS: usize = 8;
 // The TypeScript-root census fixed scanner discovery (braced, globbed and renamed crate-root
 // re-exports, contract-only TypeScript-root functions, library files named like tests, and string
 // or char literals that hid later functions from brace counting). It adds these sources.
-// Fourteen of them are explicit-state seam constructors: non-public, generated, never skipped.
-const ROOT_DISCOVERY_TOTAL_SOURCES: usize = 1206 + STATE_SEAM_SOURCES;
+// Sixty-one of them are explicit-state seam constructors: non-public, generated, never skipped.
+const ROOT_DISCOVERY_TOTAL_SOURCES: usize = 1830 + STATE_SEAM_SOURCES;
 const ROOT_DISCOVERY_GENERATED_SOURCES: usize =
-    910 + STATE_SEAM_SOURCES - CANONICAL_CARRIER_SKIPPED_SOURCES;
+    1431 + STATE_SEAM_SOURCES - CANONICAL_CARRIER_SKIPPED_SOURCES;
 // Canonical carriers have no borrowed `&T` return or `&[&T]` element form; these three sources
 // became actionable skips when C began holding them only as their one shared handle.
 const CANONICAL_CARRIER_SKIPPED_SOURCES: usize = 3;
-const STATE_SEAM_SOURCES: usize = 14;
-const ROOT_DISCOVERY_SKIPPED_SOURCES: usize = 296 + CANONICAL_CARRIER_SKIPPED_SOURCES;
+const STATE_SEAM_SOURCES: usize = 61;
+const ROOT_DISCOVERY_SKIPPED_SOURCES: usize = 399 + CANONICAL_CARRIER_SKIPPED_SOURCES;
 const ROOT_DISCOVERY_MONOMORPHIZED_EXTRAS: usize = 142;
 #[allow(dead_code)]
-const ROOT_DISCOVERY_PUBLIC_SOURCES: usize = 935;
+const ROOT_DISCOVERY_PUBLIC_SOURCES: usize = 1503;
 #[allow(dead_code)]
-const ROOT_DISCOVERY_NON_PUBLIC_SOURCES: usize = 271;
+const ROOT_DISCOVERY_NON_PUBLIC_SOURCES: usize = 327;
 #[allow(dead_code)]
 const ROOT_DISCOVERY_NON_PUBLIC_GENERATED: usize = STATE_SEAM_SOURCES;
-// Of the 25 public skips discovery adds, 8 are ownership policy and 17 are actionable lowering
+// Of the 75 public skips discovery adds, 11 are ownership policy and 64 are actionable lowering
 // gaps, each recorded in the root census residual.
 #[allow(dead_code)]
-const ROOT_DISCOVERY_PUBLIC_POLICY_SKIPS: usize = 8;
+const ROOT_DISCOVERY_PUBLIC_POLICY_SKIPS: usize = 11;
 #[allow(dead_code)]
-const ROOT_DISCOVERY_PUBLIC_ACTIONABLE_SKIPS: usize = 17 + CANONICAL_CARRIER_SKIPPED_SOURCES;
+const ROOT_DISCOVERY_PUBLIC_ACTIONABLE_SKIPS: usize = 61 + CANONICAL_CARRIER_SKIPPED_SOURCES;
 
 // The producer fixed point also finds three pre-opaque-handle wrappers that consumed boxes no public wrapper
 // could produce. They are removals from the baseline generated set, not members of the original
