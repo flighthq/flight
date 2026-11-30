@@ -25,6 +25,24 @@ mod gamepad_axis_kind {
     }
 }
 
+mod gamepad_button_kind {
+    use super::*;
+
+    #[test]
+    fn looks_up_exact_button_keys_as_native_discriminants() {
+        for (value, string) in BUTTON_KIND_LABELS {
+            assert_eq!(flight_input::gamepad_button_kind(string), Some(value as u32));
+        }
+    }
+
+    #[test]
+    fn rejects_unknown_button_namespace_keys() {
+        for key in ["buttonEast", "ButtonUp", "ButtonEast ", "", "Unknown"] {
+            assert_eq!(flight_input::gamepad_button_kind(key), None);
+        }
+    }
+}
+
 mod gamepad_mapping {
     use super::*;
 
@@ -65,39 +83,8 @@ mod get_gamepad_button_kind_string {
 
     #[test]
     fn returns_every_exact_ts_value() {
-        let cases: [(GamepadButtonKind, &str); 18] = [
-            (GamepadButtonKind::ButtonEast, "ButtonEast"),
-            (GamepadButtonKind::ButtonNorth, "ButtonNorth"),
-            (GamepadButtonKind::ButtonSouth, "ButtonSouth"),
-            (GamepadButtonKind::ButtonWest, "ButtonWest"),
-            (GamepadButtonKind::DpadDown, "DpadDown"),
-            (GamepadButtonKind::DpadLeft, "DpadLeft"),
-            (GamepadButtonKind::DpadRight, "DpadRight"),
-            (GamepadButtonKind::DpadUp, "DpadUp"),
-            (GamepadButtonKind::Home, "Home"),
-            (GamepadButtonKind::Select, "Select"),
-            (GamepadButtonKind::ShoulderLeft, "ShoulderLeft"),
-            (GamepadButtonKind::ShoulderRight, "ShoulderRight"),
-            (GamepadButtonKind::Start, "Start"),
-            (GamepadButtonKind::StickLeft, "StickLeft"),
-            (GamepadButtonKind::StickRight, "StickRight"),
-            (GamepadButtonKind::Touchpad, "Touchpad"),
-            (GamepadButtonKind::TriggerLeft, "TriggerLeft"),
-            (GamepadButtonKind::TriggerRight, "TriggerRight"),
-        ];
-        for (value, string) in cases {
+        for (value, string) in BUTTON_KIND_LABELS {
             assert_eq!(get_gamepad_button_kind_string(value), string);
-            assert_eq!(
-                flight_input::gamepad_button_kind(string),
-                Some(value as u32)
-            );
-        }
-    }
-
-    #[test]
-    fn rejects_unknown_button_namespace_keys() {
-        for key in ["buttonEast", "ButtonUp", "ButtonEast ", "", "Unknown"] {
-            assert_eq!(flight_input::gamepad_button_kind(key), None);
         }
     }
 }
@@ -362,3 +349,24 @@ mod parse_pointer_type {
         assert_eq!(parse_pointer_type("stylus"), None);
     }
 }
+
+const BUTTON_KIND_LABELS: [(GamepadButtonKind, &str); 18] = [
+    (GamepadButtonKind::ButtonEast, "ButtonEast"),
+    (GamepadButtonKind::ButtonNorth, "ButtonNorth"),
+    (GamepadButtonKind::ButtonSouth, "ButtonSouth"),
+    (GamepadButtonKind::ButtonWest, "ButtonWest"),
+    (GamepadButtonKind::DpadDown, "DpadDown"),
+    (GamepadButtonKind::DpadLeft, "DpadLeft"),
+    (GamepadButtonKind::DpadRight, "DpadRight"),
+    (GamepadButtonKind::DpadUp, "DpadUp"),
+    (GamepadButtonKind::Home, "Home"),
+    (GamepadButtonKind::Select, "Select"),
+    (GamepadButtonKind::ShoulderLeft, "ShoulderLeft"),
+    (GamepadButtonKind::ShoulderRight, "ShoulderRight"),
+    (GamepadButtonKind::Start, "Start"),
+    (GamepadButtonKind::StickLeft, "StickLeft"),
+    (GamepadButtonKind::StickRight, "StickRight"),
+    (GamepadButtonKind::Touchpad, "Touchpad"),
+    (GamepadButtonKind::TriggerLeft, "TriggerLeft"),
+    (GamepadButtonKind::TriggerRight, "TriggerRight"),
+];

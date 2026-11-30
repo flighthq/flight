@@ -247,40 +247,6 @@ const KEY_CODES: &[(&str, KeyCode)] = &[
     ("Z", KEY_CODE_Z),
 ];
 
-#[cfg(test)]
-mod tests {
-    use super::KEY_CODES;
-
-    #[test]
-    fn matches_all_declared_key_codes() {
-        // Read the canonical declarations independently of the lookup table.
-        let mut count = 0;
-        for declaration in include_str!("key_code.rs")
-            .lines()
-            .filter_map(|line| line.strip_prefix("pub const KEY_CODE_"))
-        {
-            let (label, literal) = declaration
-                .strip_suffix(';')
-                .unwrap()
-                .split_once(": i32 = ")
-                .unwrap();
-            let expected = i32::from_str_radix(literal.strip_prefix("0x").unwrap(), 16).unwrap();
-            assert_eq!(crate::key_code(label), Some(expected), "{label}");
-            count += 1;
-        }
-        assert_eq!(count, 235);
-        assert_eq!(count, KEY_CODES.len());
-    }
-
-    #[test]
-    fn rejects_non_exact_keys() {
-        assert_eq!(crate::key_code("UNKNOWN"), Some(0));
-        for label in ["", "a", "KEY_CODE_A", "A ", "F25", "NOT_A_KEY_CODE"] {
-            assert_eq!(crate::key_code(label), None, "{label:?}");
-        }
-    }
-}
-
 /// Returns the code for an exact `KeyCode` key, or `None` for an unrecognized key.
 // flight-lint: allow(conform-extra) exposes the TypeScript KeyCode value namespace to native callers
 pub fn key_code(label: &str) -> Option<i32> {
@@ -288,4 +254,16 @@ pub fn key_code(label: &str) -> Option<i32> {
         .binary_search_by_key(&label, |&(key, _)| key)
         .ok()?;
     return Some(KEY_CODES[index].1);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn has_one_lookup_entry_per_declared_key_code() {
+        let count = include_str!("key_code.rs")
+            .lines()
+            .filter(|line| line.starts_with("pub const KEY_CODE_"))
+            .count();
+        assert_eq!(super::KEY_CODES.len(), count);
+    }
 }

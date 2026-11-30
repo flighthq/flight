@@ -44,6 +44,8 @@ mod flight_easing_ease_smoothstep_test;
 mod flight_easing_ease_steps_test;
 #[path = "easing_families_test.rs"]
 mod flight_easing_easing_families_test;
+#[path = "easing_segments_test.rs"]
+mod flight_easing_easing_segments_test;
 #[path = "enable_easing_guards_test.rs"]
 mod flight_easing_enable_easing_guards_test;
 #[path = "get_easing_derivative_test.rs"]

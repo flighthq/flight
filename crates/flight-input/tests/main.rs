@@ -12,6 +12,8 @@ mod flight_input_input_state_test;
 mod flight_input_input_target_test;
 #[path = "input_timer_test.rs"]
 mod flight_input_input_timer_test;
+#[path = "key_code_lookup_test.rs"]
+mod flight_input_key_code_lookup_test;
 #[path = "key_modifier_test.rs"]
 mod flight_input_key_modifier_test;
 #[path = "types_test.rs"]
