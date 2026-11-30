@@ -51,7 +51,9 @@ use crate::physics2d_abi_layout::{
     PHYSICS2D_ABI_JOINT_KIND_ROPE, PHYSICS2D_ABI_JOINT_KIND_VALUE_COUNT,
     PHYSICS2D_ABI_JOINT_KIND_WELD, PHYSICS2D_ABI_JOINT_KIND_WHEEL,
     PHYSICS2D_ABI_JOINT_VALUE_STRIDE, PHYSICS2D_ABI_MAX_CONTACT_POINTS,
-    PHYSICS2D_ABI_QUERY_VALUE_STRIDE, PHYSICS2D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_CATEGORY_BITS,
+    PHYSICS2D_ABI_QUERY_VALUE_STRIDE, PHYSICS2D_ABI_SET_BODY_PAYLOAD_OFFSET_FLAGS,
+    PHYSICS2D_ABI_SET_BODY_PAYLOAD_OFFSET_RESERVED, PHYSICS2D_ABI_SET_BODY_PAYLOAD_OFFSET_VALUES,
+    PHYSICS2D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_CATEGORY_BITS,
     PHYSICS2D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_DENSITY,
     PHYSICS2D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_FLAGS,
     PHYSICS2D_ABI_SET_COLLIDER_PAYLOAD_OFFSET_FRICTION,
@@ -373,6 +375,16 @@ pub fn physics2d_abi_max_contact_points() -> usize {
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_abi_query_value_stride() -> usize {
     return PHYSICS2D_ABI_QUERY_VALUE_STRIDE;
+}
+
+/// Returns the set-body command payload byte offsets: flags, reserved and values.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant group as a native value
+pub fn physics2d_abi_set_body_payload_offset() -> (usize, usize, usize) {
+    return (
+        PHYSICS2D_ABI_SET_BODY_PAYLOAD_OFFSET_FLAGS,
+        PHYSICS2D_ABI_SET_BODY_PAYLOAD_OFFSET_RESERVED,
+        PHYSICS2D_ABI_SET_BODY_PAYLOAD_OFFSET_VALUES,
+    );
 }
 
 /// Returns the set-collider command payload byte offsets: flags, category bits, mask bits, group

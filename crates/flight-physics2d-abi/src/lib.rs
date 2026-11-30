@@ -253,6 +253,7 @@ pub use contract::physics2d_abi_joint_kind_value_count;
 pub use contract::physics2d_abi_joint_value_stride;
 pub use contract::physics2d_abi_max_contact_points;
 pub use contract::physics2d_abi_query_value_stride;
+pub use contract::physics2d_abi_set_body_payload_offset;
 pub use contract::physics2d_abi_set_collider_payload_offset;
 pub use contract::physics2d_abi_set_joint_payload_offset;
 pub use contract::physics2d_abi_set_solver_config_payload_offset;
