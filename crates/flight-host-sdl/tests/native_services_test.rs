@@ -2,12 +2,23 @@
 
 //! flight-compiler: target-native
 
+#[cfg(not(unix))]
+fn main() {
+    println!("skipped: the integrated storage provider requires Unix");
+}
+
+#[cfg(unix)]
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::sync::atomic::{AtomicUsize, Ordering};
+#[cfg(unix)]
 use std::sync::{Arc, Mutex, RwLock};
+#[cfg(unix)]
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+#[cfg(unix)]
 use flight_filesystem::FileAtomicWriteData;
+#[cfg(unix)]
 use flight_host_sdl::{
     SdlAudioDeviceStatus, capture_sdl_service_audio, create_sdl_service_host,
     create_sdl_service_host_options, destroy_sdl_service_host, explain_sdl_audio_handle,
@@ -17,9 +28,12 @@ use flight_host_sdl::{
     get_sdl_service_preferences_capabilities, get_sdl_service_timer_capability,
     pump_sdl_service_host,
 };
+#[cfg(unix)]
 use flight_preferences::{StorageMutationOutcome, StorageValueOutcome};
+#[cfg(unix)]
 use futures::executor::block_on;
 
+#[cfg(unix)]
 fn main() {
     configure_dummy_drivers();
     let invalid_options = create_sdl_service_host_options(PathBuf::from("relative"), "suite-a");
@@ -79,6 +93,7 @@ fn main() {
     println!("sdl services tests passed");
 }
 
+#[cfg(unix)]
 fn configure_dummy_drivers() {
     // SAFETY: The harness is single-threaded and changes the process environment before SDL init.
     unsafe {
@@ -87,6 +102,7 @@ fn configure_dummy_drivers() {
     }
 }
 
+#[cfg(unix)]
 fn test_audio(host: &mut flight_host_sdl::SdlServiceHost) {
     let capabilities = get_sdl_service_audio_capabilities(host).clone();
     let device = capabilities
@@ -172,6 +188,7 @@ fn test_audio(host: &mut flight_host_sdl::SdlServiceHost) {
     );
 }
 
+#[cfg(unix)]
 fn test_clipboard(host: &mut flight_host_sdl::SdlServiceHost) {
     let capabilities = get_sdl_service_clipboard_capabilities(host).clone();
     let text = capabilities.text.expect("dummy SDL video clipboard");
@@ -188,6 +205,7 @@ fn test_clipboard(host: &mut flight_host_sdl::SdlServiceHost) {
     assert!(block_on(clear).unwrap());
 }
 
+#[cfg(unix)]
 fn test_dialog_absence(host: &flight_host_sdl::SdlServiceHost) {
     let dialogs = get_sdl_service_dialog_capabilities(host);
     assert!(dialogs.directory_open.is_none());
@@ -200,6 +218,7 @@ fn test_dialog_absence(host: &flight_host_sdl::SdlServiceHost) {
     assert!(dialogs.video_capture.is_none());
 }
 
+#[cfg(unix)]
 fn test_file_system(host: &flight_host_sdl::SdlServiceHost, root: &Path) {
     let files = get_sdl_service_file_system_capabilities(host)
         .access
@@ -271,6 +290,23 @@ fn test_file_system(host: &flight_host_sdl::SdlServiceHost, root: &Path) {
         std::fs::remove_file(root.join("link")).unwrap();
     }
 
+    let controller = flight_stream::create_abort_controller();
+    flight_stream::abort_controller(&controller, None);
+    assert!(block_on((files.write_text_file.as_ref().unwrap())(
+        "data/cancelled",
+        "must not be written",
+        Some(&controller.signal),
+    )).is_err());
+    assert!(!root.join("data/cancelled").exists());
+
+    let moved_root = root.with_extension("moved");
+    std::fs::rename(root, &moved_root).unwrap();
+    std::fs::create_dir(root).unwrap();
+    let result = block_on((files.read_text_file.as_ref().unwrap())("data/item.txt", None));
+    std::fs::remove_dir(root).unwrap();
+    std::fs::rename(&moved_root, root).unwrap();
+    assert_eq!(result.unwrap().as_deref(), Some("alpha-beta"));
+
     let entries = block_on((files.read_directory_recursive.as_ref().unwrap())(
         "data", None,
     ))
@@ -278,6 +314,7 @@ fn test_file_system(host: &flight_host_sdl::SdlServiceHost, root: &Path) {
     assert_eq!(entries.len(), 2);
 }
 
+#[cfg(unix)]
 fn test_preferences(host: &flight_host_sdl::SdlServiceHost, root: &Path) {
     let capabilities = get_sdl_service_preferences_capabilities(host);
     let local = capabilities.local.as_ref().unwrap();
@@ -314,6 +351,7 @@ fn test_preferences(host: &flight_host_sdl::SdlServiceHost, root: &Path) {
     assert!((change.subscribe)(Arc::new(|_| {})).is_none());
 }
 
+#[cfg(unix)]
 fn test_timers(host: &mut flight_host_sdl::SdlServiceHost) {
     let timers = get_sdl_service_timer_capability(host).clone();
     let timeout_count = Arc::new(AtomicUsize::new(0));
@@ -421,6 +459,7 @@ fn test_timers(host: &mut flight_host_sdl::SdlServiceHost) {
     assert_eq!(worker_count.load(Ordering::SeqCst), 1);
 }
 
+#[cfg(unix)]
 fn unique_temporary_root() -> PathBuf {
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -435,71 +474,85 @@ fn unique_temporary_root() -> PathBuf {
         ));
 }
 
+#[cfg(unix)]
 mod capture_sdl_service_audio {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
 
+#[cfg(unix)]
 mod create_sdl_service_host {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
 
+#[cfg(unix)]
 mod create_sdl_service_host_options {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
 
+#[cfg(unix)]
 mod destroy_sdl_service_host {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
 
+#[cfg(unix)]
 mod explain_sdl_audio_handle {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
 
+#[cfg(unix)]
 mod explain_sdl_service_failure {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
 
+#[cfg(unix)]
 mod get_sdl_service_audio_capabilities {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
 
+#[cfg(unix)]
 mod get_sdl_service_audio_device_status {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
 
+#[cfg(unix)]
 mod get_sdl_service_clipboard_capabilities {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
 
+#[cfg(unix)]
 mod get_sdl_service_dialog_capabilities {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
 
+#[cfg(unix)]
 mod get_sdl_service_file_system_capabilities {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
 
+#[cfg(unix)]
 mod get_sdl_service_preferences_capabilities {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
 
+#[cfg(unix)]
 mod get_sdl_service_timer_capability {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
 
+#[cfg(unix)]
 mod pump_sdl_service_host {
     #[test]
     fn is_exercised_on_the_main_thread() {}

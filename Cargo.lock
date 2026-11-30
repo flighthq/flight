@@ -1088,11 +1088,13 @@ dependencies = [
  "flight-screen",
  "flight-shape",
  "flight-signals",
+ "flight-stream",
  "flight-surface",
  "flight-texture",
  "futures",
  "glow 0.18.0",
  "raw-window-handle",
+ "rustix 1.1.6",
  "sdl3",
  "wgpu",
 ]

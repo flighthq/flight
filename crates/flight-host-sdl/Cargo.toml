@@ -14,9 +14,9 @@ default = []
 audio = ["dep:flight-media"]
 clipboard = ["dep:flight-clipboard"]
 dialogs = ["dep:flight-dialog"]
-filesystem = ["dep:flight-filesystem"]
+filesystem = ["dep:flight-filesystem", "dep:flight-stream", "dep:rustix"]
 native-services = ["audio", "clipboard", "dialogs", "filesystem", "preferences", "timers"]
-preferences = ["dep:flight-preferences"]
+preferences = ["dep:flight-preferences", "dep:rustix"]
 timers = []
 
 [dependencies]
@@ -34,11 +34,15 @@ flight-preferences = { workspace = true, optional = true }
 flight-render-gl = { workspace = true }
 flight-render-wgpu = { workspace = true }
 flight-screen = { workspace = true }
+flight-stream = { workspace = true, optional = true }
 flight-surface = { workspace = true }
 futures = "0.3"
 raw-window-handle = "0.6.2"
 sdl3 = { version = "=0.22.1", default-features = false, features = ["build-from-source-static", "raw-window-handle"] }
 wgpu = { version = "30.0.1", default-features = true, features = ["std", "wgsl"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", features = ["fs"], optional = true }
 
 [dev-dependencies]
 flight-bitmap = { workspace = true }

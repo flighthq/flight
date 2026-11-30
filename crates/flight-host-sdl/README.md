@@ -53,7 +53,7 @@ destroy_sdl_service_host(host)?;
 # Ok::<(), flight_host_sdl::SdlServiceFailure>(())
 ```
 
-`storage_root` must be absolute. The owner creates it, canonicalizes it once, and never derives a
+`storage_root` must be absolute. On Unix the storage provider creates and opens it once. The owner never derives a
 user home, preference, cache, or temporary directory. `preferences_namespace` must be one non-empty
 path component; its UTF-8 bytes are encoded before becoming a directory name.
 
@@ -151,13 +151,13 @@ new zero-delay timer waits for the next pump. Teardown cancels and removes every
 | `get_file_system_usage` | no; the source record requires a quota and portable SDL/std APIs provide none |
 | `open_file_read_stream`, `open_file_write_stream` | no; this owner does not fabricate Flight stream semantics around blocking files |
 
-Paths are relative to the canonical `storage_root`. Absolute paths, roots, prefixes, parent
-components, and symlink escapes are refused. The root itself cannot be removed. Returned directory
+Paths are relative to the open `storage_root` directory. On Unix, directory-relative operations
+use rustix. Traversal opens each component without following symlinks. Absolute paths and parent
+components are refused. The root itself cannot be removed. The filesystem and preferences leaves
+are absent on platforms without this backend. Returned directory
 paths remain sandbox-relative. Missing files produce the capability's `None`/`false` sentinel where
-the record has one. Atomic writes use a same-directory temporary file and rename. Operations use
-Rust/SDL-core facilities only and never consult user directories. The filled future operations
-perform their bounded filesystem call before returning a ready provider future; they do not claim
-in-flight cancellation or nonblocking stream I/O.
+the record has one. Atomic writes use a same-directory temporary file and rename. Operations never consult user directories. The filled future operations check for cancellation
+before I/O and return ready futures. Recursive directory reads also check between directories.
 
 ### Preferences
 
