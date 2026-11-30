@@ -4,14 +4,26 @@ use std::collections::{BTreeMap, BTreeSet};
 // baseline by the committed delta below.
 #[cfg(not(any(
     feature = "host-headless",
+    feature = "host-net",
     feature = "host-sdl",
     feature = "host-winit"
 )))]
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
+// The native HTTP host supplies the net capability the URL loaders consume and adds its own
+// response carriers.
+#[cfg(all(
+    feature = "host-net",
+    not(any(feature = "host-headless", feature = "host-winit"))
+))]
+const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_net.tsv");
 // The SDL host's GL backend scan adds its own carriers and reachable wrappers.
 #[cfg(all(
     feature = "host-sdl",
-    not(any(feature = "host-headless", feature = "host-winit"))
+    not(any(
+        feature = "host-headless",
+        feature = "host-net",
+        feature = "host-winit"
+    ))
 ))]
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_sdl.tsv");
 #[cfg(any(feature = "host-headless", feature = "host-winit"))]
