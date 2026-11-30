@@ -2,13 +2,6 @@
 
 use flight_input::InputKeyboardData;
 
-/// Creates a default keyboard record for callers to populate before handling it as text input.
-// flight-lint: allow(conform-extra) D5: native callers need an owner for the text-input keyboard record
-// flight-ffi: root-state-seam
-pub fn create_text_input_keyboard_data() -> InputKeyboardData {
-    return InputKeyboardData::default();
-}
-
 #[cfg(test)]
 mod tests {
     use flight_input::{InputKeyboardData, KEY_CODE_LEFT};
@@ -33,4 +26,11 @@ mod tests {
         assert!(handle_text_input_keyboard(&text, &data, None));
         assert_eq!(get_text_input_caret_index(&text), 1);
     }
+}
+
+/// Creates a default keyboard record for callers to populate before handling it as text input.
+// flight-lint: allow(conform-extra) D5: native callers need an owner for the text-input keyboard record
+// flight-ffi: root-state-seam
+pub fn create_text_input_keyboard_data() -> InputKeyboardData {
+    return InputKeyboardData::default();
 }

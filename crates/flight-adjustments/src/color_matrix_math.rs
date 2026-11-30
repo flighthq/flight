@@ -19,12 +19,6 @@
 /// Required length of a valid color-matrix array.
 pub const COLOR_MATRIX_LENGTH: usize = 20;
 
-/// Returns the required number of entries in a color matrix.
-// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
-pub fn color_matrix_length() -> usize {
-    return COLOR_MATRIX_LENGTH;
-}
-
 /// Returns a color matrix that adds `amount` to the brightness offset of each channel. Positive
 /// `amount` brightens; negative darkens. `amount` is normalized-linear. Allocates a new array.
 // flight-lint: allow(conform-array) user-approved: fixed 4x5 color matrix buffer → Float32Array (D0 exception)
@@ -412,6 +406,12 @@ fn clamp_normalized_byte(v: f32) -> u32 {
         v * 255.0
     };
     return (clamped + 0.5) as u32;
+}
+
+/// Returns the required number of entries in a color matrix.
+// flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
+pub fn color_matrix_length() -> usize {
+    return COLOR_MATRIX_LENGTH;
 }
 
 /// Composes `source` into `target` in place: `target = target x source` (applies source first,

@@ -247,15 +247,6 @@ const KEY_CODES: &[(&str, KeyCode)] = &[
     ("Z", KEY_CODE_Z),
 ];
 
-/// Returns the code for an exact `KeyCode` key, or `None` for an unrecognized key.
-// flight-lint: allow(conform-extra) exposes the TypeScript KeyCode value namespace to native callers
-pub fn key_code(label: &str) -> Option<i32> {
-    let index = KEY_CODES
-        .binary_search_by_key(&label, |&(key, _)| key)
-        .ok()?;
-    return Some(KEY_CODES[index].1);
-}
-
 #[cfg(test)]
 mod tests {
     use super::KEY_CODES;
@@ -288,4 +279,13 @@ mod tests {
             assert_eq!(crate::key_code(label), None, "{label:?}");
         }
     }
+}
+
+/// Returns the code for an exact `KeyCode` key, or `None` for an unrecognized key.
+// flight-lint: allow(conform-extra) exposes the TypeScript KeyCode value namespace to native callers
+pub fn key_code(label: &str) -> Option<i32> {
+    let index = KEY_CODES
+        .binary_search_by_key(&label, |&(key, _)| key)
+        .ok()?;
+    return Some(KEY_CODES[index].1);
 }

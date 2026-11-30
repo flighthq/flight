@@ -33,6 +33,21 @@ pub const PHYSICS2D_WHEEL_JOINT_KIND: &str = "Wheel";
 /// The kind of a weld joint (TS `Physics2DWeldJointKind`).
 pub const PHYSICS2D_WELD_JOINT_KIND: &str = "Weld";
 
+// The axis frame the prismatic and wheel rows share: the world axis and its perpendicular, the
+// anchor separation and the four lever terms.
+struct AxisFrame {
+    a1: f64,
+    a2: f64,
+    axis_x: f64,
+    axis_y: f64,
+    distance_x: f64,
+    distance_y: f64,
+    perpendicular_x: f64,
+    perpendicular_y: f64,
+    s1: f64,
+    s2: f64,
+}
+
 /// Returns the kind used by distance joints.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn physics2d_distance_joint_kind() -> &'static str {
@@ -142,7 +157,9 @@ pub fn physics2d_wheel_joint_solver() -> Physics2DJointSolverRef {
 }
 
 const BAUMGARTE: f64 = 0.2;
+
 const DEFAULT_MOUSE_FREQUENCY_HZ: f64 = 5.0;
+
 const EPSILON: f64 = 1e-9;
 
 /// The distance joint solver (TS `physics2DDistanceJointSolver`).
@@ -1428,21 +1445,6 @@ pub static PHYSICS2D_WELD_JOINT_SOLVER: LazyLock<Physics2DJointSolverRef> = Lazy
         })),
     });
 });
-
-// The axis frame the prismatic and wheel rows share: the world axis and its perpendicular, the
-// anchor separation and the four lever terms.
-struct AxisFrame {
-    a1: f64,
-    a2: f64,
-    axis_x: f64,
-    axis_y: f64,
-    distance_x: f64,
-    distance_y: f64,
-    perpendicular_x: f64,
-    perpendicular_y: f64,
-    s1: f64,
-    s2: f64,
-}
 
 fn apply_angular_impulse(p: &mut Physics2DBodyPair<'_>, impulse: f64) {
     let a = p.a();

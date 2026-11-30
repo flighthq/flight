@@ -2,6 +2,29 @@
 
 use flight_input::contract::*;
 
+mod gamepad_axis_kind {
+    use super::*;
+
+    #[test]
+    fn looks_up_exact_axis_keys_as_native_discriminants() {
+        for (key, index, axis) in [
+            ("StickLeftX", 0, GamepadAxisKind::StickLeftX),
+            ("StickLeftY", 1, GamepadAxisKind::StickLeftY),
+            ("StickRightX", 2, GamepadAxisKind::StickRightX),
+            ("StickRightY", 3, GamepadAxisKind::StickRightY),
+        ] {
+            assert_eq!(flight_input::gamepad_axis_kind(key), Some(axis as u32));
+            assert_eq!(
+                get_gamepad_axis_name(GamepadMapping::Standard, index),
+                Some(axis)
+            );
+        }
+        for key in ["stickLeftX", "StickLeftZ", "", "Unknown"] {
+            assert_eq!(flight_input::gamepad_axis_kind(key), None);
+        }
+    }
+}
+
 mod gamepad_mapping {
     use super::*;
 
@@ -33,29 +56,6 @@ mod get_gamepad_axis_kind_string {
         ];
         for (value, string) in cases {
             assert_eq!(get_gamepad_axis_kind_string(value), string);
-        }
-    }
-}
-
-mod gamepad_axis_kind {
-    use super::*;
-
-    #[test]
-    fn looks_up_exact_axis_keys_as_native_discriminants() {
-        for (key, index, axis) in [
-            ("StickLeftX", 0, GamepadAxisKind::StickLeftX),
-            ("StickLeftY", 1, GamepadAxisKind::StickLeftY),
-            ("StickRightX", 2, GamepadAxisKind::StickRightX),
-            ("StickRightY", 3, GamepadAxisKind::StickRightY),
-        ] {
-            assert_eq!(flight_input::gamepad_axis_kind(key), Some(axis as u32));
-            assert_eq!(
-                get_gamepad_axis_name(GamepadMapping::Standard, index),
-                Some(axis)
-            );
-        }
-        for key in ["stickLeftX", "StickLeftZ", "", "Unknown"] {
-            assert_eq!(flight_input::gamepad_axis_kind(key), None);
         }
     }
 }

@@ -278,18 +278,24 @@ pub fn get_image_resource_failure_kind_string(value: ImageResourceFailureKind) -
     };
 }
 
-/// Returns the native discriminant for an exact `ImageResourceFailureKind` key.
-// flight-lint: allow(conform-extra) exposes the TypeScript ImageResourceFailureKind value namespace to native callers
-pub fn image_resource_failure_kind(label: &str) -> Option<u32> {
-    return parse_image_resource_failure_kind(label).map(|value| return value as u32);
-}
-
 // flight-lint: allow(conform-extra) D9e exact Rust string table for the TS ImageResourceReferenceKind const union; the TS package exports no conversion function
 pub fn get_image_resource_reference_kind_string(value: ImageResourceReferenceKind) -> &'static str {
     return match value {
         ImageResourceReferenceKind::Embedded => "Embedded",
         ImageResourceReferenceKind::External => "External",
     };
+}
+
+/// Returns the native discriminant for an exact `ImageResourceFailureKind` key.
+// flight-lint: allow(conform-extra) exposes the TypeScript ImageResourceFailureKind value namespace to native callers
+pub fn image_resource_failure_kind(label: &str) -> Option<u32> {
+    return parse_image_resource_failure_kind(label).map(|value| return value as u32);
+}
+
+/// Returns the native discriminant for an exact `ImageResourceReferenceKind` key.
+// flight-lint: allow(conform-extra) exposes the TypeScript ImageResourceReferenceKind value namespace to native callers
+pub fn image_resource_reference_kind(label: &str) -> Option<u32> {
+    return parse_image_resource_reference_kind(label).map(|value| return value as u32);
 }
 
 // flight-lint: allow(conform-extra) D9e exact Rust parser for the inline TS crossOrigin literal union
@@ -327,12 +333,6 @@ pub fn parse_image_resource_reference_kind(value: &str) -> Option<ImageResourceR
         "External" => Some(ImageResourceReferenceKind::External),
         _ => None,
     };
-}
-
-/// Returns the native discriminant for an exact `ImageResourceReferenceKind` key.
-// flight-lint: allow(conform-extra) exposes the TypeScript ImageResourceReferenceKind value namespace to native callers
-pub fn image_resource_reference_kind(label: &str) -> Option<u32> {
-    return parse_image_resource_reference_kind(label).map(|value| return value as u32);
 }
 
 impl Default for CompressedImageData {

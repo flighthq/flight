@@ -2,26 +2,6 @@
 
 use flight_image::contract::*;
 
-mod image_resource_reference_kind {
-    use super::*;
-
-    #[test]
-    fn looks_up_only_exact_reference_kind_keys() {
-        for (key, kind) in [
-            ("Embedded", ImageResourceReferenceKind::Embedded),
-            ("External", ImageResourceReferenceKind::External),
-        ] {
-            assert_eq!(
-                flight_image::image_resource_reference_kind(key),
-                Some(kind as u32)
-            );
-        }
-        for key in ["embedded", "external", "External ", "", "Unknown"] {
-            assert_eq!(flight_image::image_resource_reference_kind(key), None);
-        }
-    }
-}
-
 mod get_image_cross_origin_string {
     use super::*;
 
@@ -74,6 +54,22 @@ mod get_image_resource_failure_kind_string {
     }
 }
 
+mod get_image_resource_reference_kind_string {
+    use super::*;
+
+    #[test]
+    fn returns_exact_contract_strings() {
+        assert_eq!(
+            get_image_resource_reference_kind_string(ImageResourceReferenceKind::Embedded),
+            "Embedded"
+        );
+        assert_eq!(
+            get_image_resource_reference_kind_string(ImageResourceReferenceKind::External),
+            "External"
+        );
+    }
+}
+
 mod image_resource_failure_kind {
     use super::*;
 
@@ -94,19 +90,23 @@ mod image_resource_failure_kind {
     }
 }
 
-mod get_image_resource_reference_kind_string {
+mod image_resource_reference_kind {
     use super::*;
 
     #[test]
-    fn returns_exact_contract_strings() {
-        assert_eq!(
-            get_image_resource_reference_kind_string(ImageResourceReferenceKind::Embedded),
-            "Embedded"
-        );
-        assert_eq!(
-            get_image_resource_reference_kind_string(ImageResourceReferenceKind::External),
-            "External"
-        );
+    fn looks_up_only_exact_reference_kind_keys() {
+        for (key, kind) in [
+            ("Embedded", ImageResourceReferenceKind::Embedded),
+            ("External", ImageResourceReferenceKind::External),
+        ] {
+            assert_eq!(
+                flight_image::image_resource_reference_kind(key),
+                Some(kind as u32)
+            );
+        }
+        for key in ["embedded", "external", "External ", "", "Unknown"] {
+            assert_eq!(flight_image::image_resource_reference_kind(key), None);
+        }
     }
 }
 
