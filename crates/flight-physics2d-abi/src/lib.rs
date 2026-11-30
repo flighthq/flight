@@ -250,6 +250,7 @@ pub use contract::physics2d_abi_joint_common_value;
 pub use contract::physics2d_abi_joint_flag;
 pub use contract::physics2d_abi_joint_kind;
 pub use contract::physics2d_abi_joint_kind_value_count;
+pub use contract::physics2d_abi_joint_value;
 pub use contract::physics2d_abi_joint_value_stride;
 pub use contract::physics2d_abi_max_contact_points;
 pub use contract::physics2d_abi_query_value_stride;

@@ -601,6 +601,15 @@ mod physics2d_abi_joint_kind_value_count {
     }
 }
 
+mod physics2d_abi_joint_value {
+    use flight_physics2d_abi::physics2d_abi_joint_value;
+
+    #[test]
+    fn returns_the_joint_readback_value_indexes() {
+        assert_eq!(physics2d_abi_joint_value(), (0, 1, 2));
+    }
+}
+
 mod physics2d_abi_joint_value_stride {
     use flight_physics2d_abi::physics2d_abi_joint_value_stride;
 
