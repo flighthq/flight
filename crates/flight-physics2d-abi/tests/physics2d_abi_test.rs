@@ -520,6 +520,15 @@ mod physics2d_abi_contact_flag {
     }
 }
 
+mod physics2d_abi_contact_id {
+    use flight_physics2d_abi::physics2d_abi_contact_id;
+
+    #[test]
+    fn returns_the_contact_readback_id_indexes() {
+        assert_eq!(physics2d_abi_contact_id(), (0, 1, 2, 3));
+    }
+}
+
 mod physics2d_abi_contact_id_stride {
     use flight_physics2d_abi::physics2d_abi_contact_id_stride;
 
