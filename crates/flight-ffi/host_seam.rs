@@ -168,6 +168,20 @@ const SDL_FEATURE: HostFeature = HostFeature {
 };
 
 const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
+    ("capture_sdl_service_audio", SDL_RUST_SERVICE_CAPABILITY),
+    ("create_sdl_service_host", SDL_RUST_SERVICE_CAPABILITY),
+    ("create_sdl_service_host_options", SDL_RUST_SERVICE_CAPABILITY),
+    ("destroy_sdl_service_host", SDL_RUST_SERVICE_CAPABILITY),
+    ("explain_sdl_audio_handle", SDL_RUST_SERVICE_CAPABILITY),
+    ("explain_sdl_service_failure", SDL_RUST_SERVICE_CAPABILITY),
+    ("get_sdl_service_audio_capabilities", SDL_RUST_SERVICE_CAPABILITY),
+    ("get_sdl_service_audio_device_status", SDL_RUST_SERVICE_CAPABILITY),
+    ("get_sdl_service_clipboard_capabilities", SDL_RUST_SERVICE_CAPABILITY),
+    ("get_sdl_service_dialog_capabilities", SDL_RUST_SERVICE_CAPABILITY),
+    ("get_sdl_service_file_system_capabilities", SDL_RUST_SERVICE_CAPABILITY),
+    ("get_sdl_service_preferences_capabilities", SDL_RUST_SERVICE_CAPABILITY),
+    ("get_sdl_service_timer_capability", SDL_RUST_SERVICE_CAPABILITY),
+    ("pump_sdl_service_host", SDL_RUST_SERVICE_CAPABILITY),
     ("build_sdl_gamepad_axis_data", SDL_INPUT_TRANSLATION),
     ("build_sdl_gamepad_button_data", SDL_INPUT_TRANSLATION),
     ("build_sdl_keyboard_data", SDL_INPUT_TRANSLATION),
@@ -275,6 +289,8 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
     ("translate_sdl_scancode", SDL_INPUT_TRANSLATION),
 ];
 
+const SDL_RUST_SERVICE_CAPABILITY: &str =
+    "opt-in Rust native services use a separate service owner from the SDL GL C host";
 const SDL_INPUT_TRANSLATION: &str =
     "event translation the host applies internally to SDL event values C never holds";
 const SDL_WGPU_PATH: &str =
