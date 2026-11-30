@@ -24,6 +24,29 @@ pub struct FfiSurface {
 pub struct HostSectionSurface {
     pub c: BTreeMap<String, FfiSignature>,
     pub hl: BTreeMap<String, FfiSignature>,
+    pub functions: BTreeMap<String, HostFunctionMetadata>,
+    pub enums: BTreeMap<String, HostEnumMetadata>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HostFunctionMetadata {
+    pub params: Vec<HostValueMetadata>,
+    pub ret: HostValueMetadata,
+    pub ownership: Option<String>,
+    pub ownership_type: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HostValueMetadata {
+    pub name: String,
+    pub rust_type: String,
+    pub nullable: bool,
+    pub enum_name: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HostEnumMetadata {
+    pub variants: Vec<(String, i32)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -314,6 +337,8 @@ pub fn load_ffi_surface(ffi_dir: &Path) -> FfiSurface {
                 HostSectionSurface {
                     c,
                     hl: BTreeMap::new(),
+                    functions: BTreeMap::new(),
+                    enums: BTreeMap::new(),
                 },
             )
         })
@@ -321,12 +346,135 @@ pub fn load_ffi_surface(ffi_dir: &Path) -> FfiSurface {
     for (guard, hl) in parse_guarded_hl_primitives(&hl_shim) {
         host_sections.entry(guard).or_default().hl = hl;
     }
+    let metadata_path = ffi_dir.join("flight_host_surface.tsv");
+    if metadata_path.exists() {
+        let metadata = fs::read_to_string(&metadata_path)
+            .unwrap_or_else(|error| panic!("could not read {}: {error}", metadata_path.display()));
+        for (guard, section) in parse_host_surface_metadata(&metadata)
+            .unwrap_or_else(|error| panic!("{}: {error}", metadata_path.display()))
+        {
+            let target = host_sections.entry(guard).or_default();
+            target.functions = section.functions;
+            target.enums = section.enums;
+        }
+    }
     FfiSurface {
         c: parse_ffi_header(&header),
         hl: parse_hl_primitives(&hl_shim),
         native_skips: BTreeSet::new(),
         host_sections,
     }
+}
+
+pub fn parse_host_surface_metadata(
+    text: &str,
+) -> Result<BTreeMap<String, HostSectionSurface>, String> {
+    let mut sections: BTreeMap<String, HostSectionSurface> = BTreeMap::new();
+    let mut lines = text.lines();
+    if lines.next() != Some("flight-host-surface\t1") {
+        return Err("expected flight-host-surface version 1 header".to_string());
+    }
+    for (line_index, line) in lines.enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        let line_number = line_index + 2;
+        match fields.as_slice() {
+            [
+                "function",
+                guard,
+                symbol,
+                rust_type,
+                nullable,
+                ownership,
+                ownership_type,
+                enum_name,
+            ] => {
+                let section = sections.entry((*guard).to_string()).or_default();
+                let function = HostFunctionMetadata {
+                    ret: HostValueMetadata {
+                        rust_type: (*rust_type).to_string(),
+                        nullable: parse_metadata_bool(nullable, line_number)?,
+                        enum_name: nonempty(enum_name),
+                        ..HostValueMetadata::default()
+                    },
+                    ownership: nonempty(ownership),
+                    ownership_type: nonempty(ownership_type),
+                    ..HostFunctionMetadata::default()
+                };
+                if section
+                    .functions
+                    .insert((*symbol).to_string(), function)
+                    .is_some()
+                {
+                    return Err(format!("line {line_number}: duplicate function {symbol}"));
+                }
+            }
+            [
+                "param",
+                guard,
+                symbol,
+                index,
+                name,
+                rust_type,
+                nullable,
+                enum_name,
+            ] => {
+                let index = index
+                    .parse::<usize>()
+                    .map_err(|_| format!("line {line_number}: invalid parameter index {index}"))?;
+                let Some(function) = sections
+                    .get_mut(*guard)
+                    .and_then(|section| section.functions.get_mut(*symbol))
+                else {
+                    return Err(format!(
+                        "line {line_number}: parameter for unknown function {symbol}"
+                    ));
+                };
+                if index != function.params.len() {
+                    return Err(format!(
+                        "line {line_number}: parameter {index} for {symbol} is out of order"
+                    ));
+                }
+                function.params.push(HostValueMetadata {
+                    name: (*name).to_string(),
+                    rust_type: (*rust_type).to_string(),
+                    nullable: parse_metadata_bool(nullable, line_number)?,
+                    enum_name: nonempty(enum_name),
+                });
+            }
+            ["enum", guard, name, variant, value] => {
+                let value = value
+                    .parse::<i32>()
+                    .map_err(|_| format!("line {line_number}: invalid enum value {value}"))?;
+                sections
+                    .entry((*guard).to_string())
+                    .or_default()
+                    .enums
+                    .entry((*name).to_string())
+                    .or_default()
+                    .variants
+                    .push(((*variant).to_string(), value));
+            }
+            _ => {
+                return Err(format!("line {line_number}: malformed host-surface record"));
+            }
+        }
+    }
+    return Ok(sections);
+}
+
+fn parse_metadata_bool(value: &str, line_number: usize) -> Result<bool, String> {
+    return match value {
+        "true" => Ok(true),
+        "false" => Ok(false),
+        _ => Err(format!("line {line_number}: invalid boolean {value}")),
+    };
+}
+
+fn nonempty(value: &str) -> Option<String> {
+    return (!value.is_empty()).then(|| value.to_string());
 }
 
 pub fn native_node_carrier(c_ty: &str) -> Option<NativeNodeCarrier> {

@@ -56,6 +56,53 @@ mod contains_ffi_symbol {
     }
 }
 
+mod host_surface_metadata {
+    use super::*;
+
+    #[test]
+    fn parses_functions_parameters_ownership_and_enums() {
+        let metadata = "\
+flight-host-surface\t1
+function\tFLIGHT_HOST_WINIT\tflight_create_winit_host\t* mut FfiWinitHostHandle\ttrue\towned-return\tFfiWinitHostHandle\t
+param\tFLIGHT_HOST_WINIT\tflight_create_winit_host\t0\ttitle\t* const std :: ffi :: c_char\ttrue\t
+param\tFLIGHT_HOST_WINIT\tflight_create_winit_host\t1\twidth\tu32\tfalse\t
+function\tFLIGHT_HOST_WINIT\tflight_pump_winit_host\tu32\tfalse\t\t\tWinitPumpStatus
+param\tFLIGHT_HOST_WINIT\tflight_pump_winit_host\t0\thost\t* mut FfiWinitHostHandle\tfalse\t
+enum\tFLIGHT_HOST_WINIT\tWinitPumpStatus\tContinue\t0
+enum\tFLIGHT_HOST_WINIT\tWinitPumpStatus\tExit\t1
+";
+        let sections = parse_host_surface_metadata(metadata).unwrap();
+        let section = &sections["FLIGHT_HOST_WINIT"];
+        let create = &section.functions["flight_create_winit_host"];
+        assert_eq!(create.ret.rust_type, "* mut FfiWinitHostHandle");
+        assert!(create.ret.nullable);
+        assert_eq!(create.ownership.as_deref(), Some("owned-return"));
+        assert_eq!(create.params[0].name, "title");
+        assert!(create.params[0].nullable);
+        assert_eq!(create.params[1].rust_type, "u32");
+        let pump = &section.functions["flight_pump_winit_host"];
+        assert_eq!(pump.ret.enum_name.as_deref(), Some("WinitPumpStatus"));
+        assert_eq!(
+            section.enums["WinitPumpStatus"].variants,
+            [("Continue".to_string(), 0), ("Exit".to_string(), 1)]
+        );
+    }
+
+    #[test]
+    fn rejects_out_of_order_parameters() {
+        let metadata = "\
+flight-host-surface\t1
+function\tFLIGHT_HOST_SDL\tflight_create_sdl_host\t* mut FfiSdlGlHostHandle\ttrue\towned-return\tFfiSdlGlHostHandle\t
+param\tFLIGHT_HOST_SDL\tflight_create_sdl_host\t1\toptions\t* const SdlHostOptions\ttrue\t
+";
+        assert!(
+            parse_host_surface_metadata(metadata)
+                .unwrap_err()
+                .contains("out of order")
+        );
+    }
+}
+
 mod declaration_matches_ffi_surface {
     use super::*;
 
