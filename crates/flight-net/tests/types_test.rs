@@ -95,6 +95,19 @@ mod net_body {
 mod net_request {
     use super::*;
     #[test]
+    fn defaults_to_an_empty_method_and_url_with_every_optional_field_absent() {
+        let request = NetRequest::default();
+        assert_eq!(request.method, "");
+        assert_eq!(request.url, "");
+        assert!(request.headers.is_none());
+        assert!(request.body.is_none());
+        assert!(request.response_type.is_none());
+        assert!(request.timeout_ms.is_none());
+        assert!(request.credentials.is_none());
+        assert!(request.redirect.is_none());
+    }
+
+    #[test]
     fn preserves_all_optional_fields_and_forwards_the_same_headers_record() {
         let request = net_request("PROPFIND", "not a normalized URL");
         {

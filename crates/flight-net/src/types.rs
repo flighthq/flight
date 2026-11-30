@@ -29,7 +29,9 @@ pub enum NetResponseBody {
     Blob(Arc<Blob>),
 }
 
-#[derive(Clone)]
+/// The default request has an empty method and URL and every optional field absent; a caller sets
+/// method and url before sending it.
+#[derive(Clone, Default)]
 pub struct NetRequest {
     pub method: NetMethod,
     pub url: String,
