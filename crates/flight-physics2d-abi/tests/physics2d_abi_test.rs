@@ -420,6 +420,25 @@ mod physics2d_abi_body_type {
     }
 }
 
+mod physics2d_abi_body_value {
+    use flight_physics2d_abi::physics2d_abi_body_value;
+
+    // Rust tuples compare only up to twelve elements, so the seventeen indexes are compared as an
+    // array in record order.
+    #[test]
+    fn returns_the_body_readback_value_indexes_in_record_order() {
+        let value = physics2d_abi_body_value();
+        let indexes = [
+            value.0, value.1, value.2, value.3, value.4, value.5, value.6, value.7, value.8,
+            value.9, value.10, value.11, value.12, value.13, value.14, value.15, value.16,
+        ];
+        assert_eq!(
+            indexes,
+            core::array::from_fn::<usize, 17, _>(|index| return index)
+        );
+    }
+}
+
 mod physics2d_abi_body_value_stride {
     use flight_physics2d_abi::physics2d_abi_body_value_stride;
 
