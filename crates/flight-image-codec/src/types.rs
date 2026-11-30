@@ -34,13 +34,14 @@ pub type ImageDecodeFuture = Pin<Box<dyn Future<Output = DecodedImage> + Send>>;
 pub type ImageEncodeFuture = Pin<Box<dyn Future<Output = Box<[u8]>> + Send>>;
 
 /// One decode capability slot. Inputs are owned because the boxed future is `Send + 'static`;
-/// see the package report for the borrowed-form limitation.
+/// see the package report for the borrowed-form limitation. Clones share the same closure.
+#[derive(Clone)]
 pub struct HostImageDecodeFormatCapability {
     pub decode: Arc<dyn Fn(Vec<u8>, Option<ImageDecodeOptions>) -> ImageDecodeFuture + Send + Sync>,
 }
 
 /// Available decode capabilities, by format.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct HostImageDecodeCapabilities {
     pub avif: Option<HostImageDecodeFormatCapability>,
     pub bmp: Option<HostImageDecodeFormatCapability>,
@@ -51,13 +52,14 @@ pub struct HostImageDecodeCapabilities {
 }
 
 /// One encode capability slot.
+#[derive(Clone)]
 pub struct HostImageEncodeFormatCapability {
     pub encode:
         Arc<dyn Fn(DecodedImage, Option<ImageEncodeOptions>) -> ImageEncodeFuture + Send + Sync>,
 }
 
 /// Available encode capabilities, by format.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct HostImageEncodeCapabilities {
     pub jpeg: Option<HostImageEncodeFormatCapability>,
     pub png: Option<HostImageEncodeFormatCapability>,

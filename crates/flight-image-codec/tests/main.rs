@@ -20,3 +20,5 @@ mod flight_image_codec_detect_image_mime_type_test;
 mod flight_image_codec_encode_image_test;
 #[path = "host_explain_test.rs"]
 mod flight_image_codec_host_explain_test;
+#[path = "types_test.rs"]
+mod flight_image_codec_types_test;
