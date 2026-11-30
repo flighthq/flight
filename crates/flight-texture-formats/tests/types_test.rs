@@ -107,7 +107,10 @@ mod get_texture_container_kind_from_parse_explanation {
         );
 
         let unknown = explain_texture_container_parse(&[0, 1, 2, 3]).unwrap();
-        assert_eq!(get_texture_container_kind_from_parse_explanation(&unknown), None);
+        assert_eq!(
+            get_texture_container_kind_from_parse_explanation(&unknown),
+            None
+        );
     }
 }
 

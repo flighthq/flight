@@ -14,7 +14,10 @@ mod get_particle_config_parse_result_format {
         register_built_in_particle_formats(&mut registry);
 
         let known = parse_particle_config_document(&registry, "Particle Effect\n", None);
-        assert_eq!(get_particle_config_parse_result_format(&known), Some("Libgdx"));
+        assert_eq!(
+            get_particle_config_parse_result_format(&known),
+            Some("Libgdx")
+        );
 
         let unknown = parse_particle_config_document(&registry, "unrecognized", None);
         assert_eq!(get_particle_config_parse_result_format(&unknown), None);
