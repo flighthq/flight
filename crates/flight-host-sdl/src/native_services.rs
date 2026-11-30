@@ -1129,6 +1129,19 @@ pub fn capture_sdl_service_audio(
     return Ok(mix_audio_frames(&host.state, device, frame_count));
 }
 
+#[cfg(all(unix, feature = "filesystem"))]
+fn check_file_signal(signal: Option<&AbortSignal>) -> Result<(), FlightError> {
+    if let Some(signal) = signal
+        && is_abort_signal_aborted(signal)
+    {
+        return Err(FlightError {
+            kind: FlightErrorKind::Error,
+            message: "filesystem operation cancelled".to_string(),
+        });
+    }
+    Ok(())
+}
+
 #[cfg(all(unix, feature = "preferences"))]
 fn clear_preferences(state: &ServiceState) -> flight_preferences::StorageClearResult {
     if !state.alive.load(Ordering::Acquire) {
@@ -1159,19 +1172,6 @@ fn clear_preferences(state: &ServiceState) -> flight_preferences::StorageClearRe
         });
     }
     return StorageMutationOutcome::Ok;
-}
-
-#[cfg(all(unix, feature = "filesystem"))]
-fn check_file_signal(signal: Option<&AbortSignal>) -> Result<(), FlightError> {
-    if let Some(signal) = signal
-        && is_abort_signal_aborted(signal)
-    {
-        return Err(FlightError {
-            kind: FlightErrorKind::Error,
-            message: "filesystem operation cancelled".to_string(),
-        });
-    }
-    Ok(())
 }
 
 #[cfg(feature = "clipboard")]
@@ -2260,23 +2260,6 @@ impl ServiceState {
         }
     }
 
-    #[cfg(all(unix, feature = "preferences"))]
-    fn notify_preference_change(&self, change: StorageChange) {
-        if !self.preferences_change_alive.load(Ordering::Acquire) {
-            return;
-        }
-        let callbacks: Vec<_> = self
-            .preferences_subscribers
-            .lock()
-            .unwrap()
-            .values()
-            .cloned()
-            .collect();
-        for callback in callbacks {
-            callback(&change);
-        }
-    }
-
     #[cfg(feature = "clipboard")]
     fn notify_clipboard_change(&self) {
         if !self.clipboard_changed.swap(false, Ordering::AcqRel) {
@@ -2294,6 +2277,23 @@ impl ServiceState {
             if let Some(callback) = callback {
                 callback();
             }
+        }
+    }
+
+    #[cfg(all(unix, feature = "preferences"))]
+    fn notify_preference_change(&self, change: StorageChange) {
+        if !self.preferences_change_alive.load(Ordering::Acquire) {
+            return;
+        }
+        let callbacks: Vec<_> = self
+            .preferences_subscribers
+            .lock()
+            .unwrap()
+            .values()
+            .cloned()
+            .collect();
+        for callback in callbacks {
+            callback(&change);
         }
     }
 

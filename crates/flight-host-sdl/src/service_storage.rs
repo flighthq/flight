@@ -15,16 +15,74 @@ pub(crate) struct ServiceStorage {
     next_temporary: AtomicU64,
 }
 
-impl ServiceStorage {
-    pub(crate) fn open(root: &Path) -> io::Result<Self> {
-        std::fs::create_dir_all(root)?;
-        let root = fs::open(root, directory_flags(), Mode::empty())?;
-        Ok(Self {
-            root: root.into(),
-            next_temporary: AtomicU64::new(0),
-        })
+#[cfg(feature = "filesystem")]
+fn clear_directory(directory: &File) -> io::Result<()> {
+    for (name, kind) in read_entries(directory)? {
+        let flags = if kind == FileType::Directory {
+            clear_directory(&open_directory(directory, &name, false)?)?;
+            AtFlags::REMOVEDIR
+        } else {
+            AtFlags::empty()
+        };
+        fs::unlinkat(directory, &name, flags)?;
     }
+    Ok(())
+}
 
+fn directory_flags() -> OFlags {
+    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC
+}
+
+fn invalid_path() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        "expected a regular file or a root-relative path",
+    )
+}
+
+fn open_directory(parent: &File, name: &OsStr, create: bool) -> io::Result<File> {
+    if create {
+        match fs::mkdirat(parent, name, Mode::RWXU) {
+            Ok(()) | Err(rustix::io::Errno::EXIST) => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(fs::openat(parent, name, directory_flags(), Mode::empty())?.into())
+}
+
+fn read_entries(directory: &File) -> io::Result<Vec<(OsString, FileType)>> {
+    let mut entries = Vec::new();
+    for entry in Dir::read_from(directory)? {
+        let entry = entry?;
+        let name = entry.file_name().to_bytes();
+        if name == b"." || name == b".." {
+            continue;
+        }
+        let kind = if entry.file_type() == FileType::Unknown {
+            let stat = fs::statat(directory, entry.file_name(), AtFlags::SYMLINK_NOFOLLOW)?;
+            FileType::from_raw_mode(stat.st_mode)
+        } else {
+            entry.file_type()
+        };
+        entries.push((OsString::from_vec(name.to_vec()), kind));
+    }
+    Ok(entries)
+}
+
+#[cfg(feature = "filesystem")]
+pub(crate) fn relative_path(path: &str) -> io::Result<PathBuf> {
+    let mut relative = PathBuf::new();
+    for component in Path::new(path).components() {
+        match component {
+            Component::CurDir => {}
+            Component::Normal(name) => relative.push(name),
+            _ => return Err(invalid_path()),
+        }
+    }
+    Ok(relative)
+}
+
+impl ServiceStorage {
     pub(crate) fn directory(&self, path: &Path, create: bool) -> io::Result<File> {
         let mut directory = self.root.try_clone()?;
         for component in path.components() {
@@ -68,6 +126,21 @@ impl ServiceStorage {
             Mode::empty(),
         )?;
         File::from(file).metadata()
+    }
+
+    pub(crate) fn open(root: &Path) -> io::Result<Self> {
+        std::fs::create_dir_all(root)?;
+        let root = fs::open(root, directory_flags(), Mode::empty())?;
+        Ok(Self {
+            root: root.into(),
+            next_temporary: AtomicU64::new(0),
+        })
+    }
+
+    fn parent<'a>(&self, path: &'a Path, create: bool) -> io::Result<(File, &'a OsStr)> {
+        let name = path.file_name().ok_or_else(invalid_path)?;
+        let parent = path.parent().ok_or_else(invalid_path)?;
+        Ok((self.directory(parent, create)?, name))
     }
 
     pub(crate) fn read_text(&self, path: &Path) -> io::Result<String> {
@@ -125,77 +198,4 @@ impl ServiceStorage {
         }
         result
     }
-
-    fn parent<'a>(&self, path: &'a Path, create: bool) -> io::Result<(File, &'a OsStr)> {
-        let name = path.file_name().ok_or_else(invalid_path)?;
-        let parent = path.parent().ok_or_else(invalid_path)?;
-        Ok((self.directory(parent, create)?, name))
-    }
-}
-
-#[cfg(feature = "filesystem")]
-pub(crate) fn relative_path(path: &str) -> io::Result<PathBuf> {
-    let mut relative = PathBuf::new();
-    for component in Path::new(path).components() {
-        match component {
-            Component::CurDir => {}
-            Component::Normal(name) => relative.push(name),
-            _ => return Err(invalid_path()),
-        }
-    }
-    Ok(relative)
-}
-
-#[cfg(feature = "filesystem")]
-fn clear_directory(directory: &File) -> io::Result<()> {
-    for (name, kind) in read_entries(directory)? {
-        let flags = if kind == FileType::Directory {
-            clear_directory(&open_directory(directory, &name, false)?)?;
-            AtFlags::REMOVEDIR
-        } else {
-            AtFlags::empty()
-        };
-        fs::unlinkat(directory, &name, flags)?;
-    }
-    Ok(())
-}
-
-fn directory_flags() -> OFlags {
-    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC
-}
-
-fn invalid_path() -> io::Error {
-    io::Error::new(
-        io::ErrorKind::InvalidInput,
-        "expected a regular file or a root-relative path",
-    )
-}
-
-fn open_directory(parent: &File, name: &OsStr, create: bool) -> io::Result<File> {
-    if create {
-        match fs::mkdirat(parent, name, Mode::RWXU) {
-            Ok(()) | Err(rustix::io::Errno::EXIST) => {}
-            Err(error) => return Err(error.into()),
-        }
-    }
-    Ok(fs::openat(parent, name, directory_flags(), Mode::empty())?.into())
-}
-
-fn read_entries(directory: &File) -> io::Result<Vec<(OsString, FileType)>> {
-    let mut entries = Vec::new();
-    for entry in Dir::read_from(directory)? {
-        let entry = entry?;
-        let name = entry.file_name().to_bytes();
-        if name == b"." || name == b".." {
-            continue;
-        }
-        let kind = if entry.file_type() == FileType::Unknown {
-            let stat = fs::statat(directory, entry.file_name(), AtFlags::SYMLINK_NOFOLLOW)?;
-            FileType::from_raw_mode(stat.st_mode)
-        } else {
-            entry.file_type()
-        };
-        entries.push((OsString::from_vec(name.to_vec()), kind));
-    }
-    Ok(entries)
 }
