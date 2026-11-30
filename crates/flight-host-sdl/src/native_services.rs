@@ -75,7 +75,7 @@ use flight_preferences::{
     StorageValueErr, StorageValueOk, StorageValueOutcome,
 };
 #[cfg(feature = "audio")]
-use sdl3::audio::{AudioCallback, AudioFormat, AudioSpec, AudioStream, AudioStreamWithCallback};
+use sdl3::sys::audio as sdl_audio;
 
 /// Options for one isolated native-service owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -148,11 +148,7 @@ struct ServiceState {
     #[cfg(feature = "audio")]
     audio: Mutex<AudioGraphState>,
     #[cfg(feature = "audio")]
-    audio_commands: Mutex<Vec<AudioCommand>>,
-    #[cfg(feature = "audio")]
     next_audio_handle: AtomicI32,
-    #[cfg(feature = "audio")]
-    pending_audio_callbacks: Mutex<Vec<Arc<dyn Fn() + Send + Sync>>>,
     #[cfg(feature = "clipboard")]
     clipboard_commands: Mutex<Vec<ClipboardCommand>>,
     #[cfg(feature = "preferences")]
@@ -172,7 +168,7 @@ struct SdlServiceNativeState {
     #[cfg(feature = "audio")]
     audio: Option<sdl3::AudioSubsystem>,
     #[cfg(feature = "audio")]
-    audio_streams: BTreeMap<i32, AudioStreamWithCallback<SdlMixerCallback>>,
+    audio_streams: BTreeMap<i32, SdlPlaybackStream>,
     #[cfg(feature = "clipboard")]
     video: Option<sdl3::VideoSubsystem>,
 }
@@ -219,8 +215,10 @@ struct AudioDeviceState {
 struct AudioGraphState {
     buffers: BTreeMap<i32, AudioBufferState>,
     buses: BTreeMap<i32, (AudioMixerGraphHandle, AudioBusState)>,
+    commands: Vec<AudioCommand>,
     devices: BTreeMap<i32, AudioDeviceState>,
     graphs: BTreeMap<i32, (AudioDeviceHandle, f32)>,
+    pending_callbacks: Vec<(i32, Arc<dyn Fn() + Send + Sync>)>,
     sources: BTreeMap<i32, AudioSourceState>,
 }
 
@@ -249,6 +247,12 @@ struct AudioSourceState {
 struct SdlMixerCallback {
     device: AudioDeviceHandle,
     state: Arc<ServiceState>,
+}
+
+#[cfg(feature = "audio")]
+struct SdlPlaybackStream {
+    stream: std::ptr::NonNull<sdl_audio::SDL_AudioStream>,
+    _callback: Box<SdlMixerCallback>,
 }
 
 #[cfg(feature = "clipboard")]
@@ -427,12 +431,9 @@ fn create_audio_capabilities(
                 destroy_audio_device(&destroy_device_state, device);
             }),
             destroy_source: Arc::new(move |source| {
-                destroy_source_state
-                    .audio
-                    .lock()
-                    .unwrap()
-                    .sources
-                    .remove(&source.0);
+                let mut audio = destroy_source_state.audio.lock().unwrap();
+                audio.sources.remove(&source.0);
+                audio.pending_callbacks.retain(|(id, _)| *id != source.0);
             }),
             fade_source_gain: None,
             get_device_time: Arc::new(move |device| audio_device_time(&time_state, device)),
@@ -442,18 +443,11 @@ fn create_audio_capabilities(
                 }
             }),
             resume_device: Arc::new(move |device| {
-                if resume_state
-                    .audio
-                    .lock()
-                    .unwrap()
-                    .devices
-                    .contains_key(&device.0)
+                let mut audio = resume_state.audio.lock().unwrap();
+                if resume_state.alive.load(Ordering::Acquire)
+                    && audio.devices.contains_key(&device.0)
                 {
-                    resume_state
-                        .audio_commands
-                        .lock()
-                        .unwrap()
-                        .push(AudioCommand::Resume(device));
+                    audio.commands.push(AudioCommand::Resume(device));
                 }
             }),
             set_source_gain: Arc::new(move |source, gain| {
@@ -537,7 +531,11 @@ fn create_audio_device(state: &ServiceState, sample_rate: f32) -> AudioDeviceHan
     if handle.0 == 0 {
         return handle;
     }
-    state.audio.lock().unwrap().devices.insert(
+    let mut audio = state.audio.lock().unwrap();
+    if !state.alive.load(Ordering::Acquire) {
+        return AudioDeviceHandle(0);
+    }
+    audio.devices.insert(
         handle.0,
         AudioDeviceState {
             rendered_frames: 0,
@@ -545,11 +543,7 @@ fn create_audio_device(state: &ServiceState, sample_rate: f32) -> AudioDeviceHan
             status: SdlAudioDeviceStatus::Pending,
         },
     );
-    state
-        .audio_commands
-        .lock()
-        .unwrap()
-        .push(AudioCommand::Open(handle, sample_rate));
+    audio.commands.push(AudioCommand::Open(handle, sample_rate));
     return handle;
 }
 
@@ -841,16 +835,14 @@ pub fn create_sdl_service_host(
         audio: Mutex::new(AudioGraphState {
             buffers: BTreeMap::new(),
             buses: BTreeMap::new(),
+            commands: Vec::new(),
             devices: BTreeMap::new(),
             graphs: BTreeMap::new(),
+            pending_callbacks: Vec::new(),
             sources: BTreeMap::new(),
         }),
         #[cfg(feature = "audio")]
-        audio_commands: Mutex::new(Vec::new()),
-        #[cfg(feature = "audio")]
         next_audio_handle: AtomicI32::new(1),
-        #[cfg(feature = "audio")]
-        pending_audio_callbacks: Mutex::new(Vec::new()),
         #[cfg(feature = "clipboard")]
         clipboard_commands: Mutex::new(Vec::new()),
         #[cfg(feature = "preferences")]
@@ -1190,12 +1182,10 @@ fn destroy_audio_device(state: &ServiceState, device: AudioDeviceHandle) {
         audio.graphs.remove(&graph);
         audio.buses.retain(|_, (owner, _)| owner.0 != graph);
     }
-    drop(audio);
-    state
-        .audio_commands
-        .lock()
-        .unwrap()
-        .push(AudioCommand::Destroy(device));
+    let mut pending = std::mem::take(&mut audio.pending_callbacks);
+    pending.retain(|(source, _)| audio.sources.contains_key(source));
+    audio.pending_callbacks = pending;
+    audio.commands.push(AudioCommand::Destroy(device));
 }
 
 #[cfg(feature = "audio")]
@@ -1519,7 +1509,7 @@ fn mix_audio_frames(
             if !source.playing
                 && let Some(listener) = source.ended.take()
             {
-                ended.push(listener);
+                ended.push((source_id, listener));
             }
             audio.sources.insert(source_id, source);
         }
@@ -1544,8 +1534,8 @@ fn mix_audio_frames(
                 bus.fade = None;
             }
         }
+        audio.pending_callbacks.extend(ended);
     }
-    state.pending_audio_callbacks.lock().unwrap().extend(ended);
     return output;
 }
 
@@ -1607,9 +1597,12 @@ pub fn pump_sdl_service_host(host: &mut SdlServiceHost) -> Result<(), SdlService
     host.state.fire_due_timers();
     #[cfg(feature = "audio")]
     {
-        let callbacks = std::mem::take(&mut *host.state.pending_audio_callbacks.lock().unwrap());
-        for callback in callbacks {
-            callback();
+        let callbacks =
+            std::mem::take(&mut host.state.audio.lock().unwrap().pending_callbacks);
+        for (source, callback) in callbacks {
+            if host.state.audio.lock().unwrap().sources.contains_key(&source) {
+                callback();
+            }
         }
     }
     return Ok(());
@@ -1889,6 +1882,35 @@ fn schedule_timer(
         cancel: Arc::new(move || {
             cancelled.store(true, Ordering::Release);
         }),
+    };
+}
+
+#[cfg(feature = "audio")]
+unsafe extern "C" fn sdl_audio_callback(
+    userdata: *mut std::ffi::c_void,
+    stream: *mut sdl_audio::SDL_AudioStream,
+    additional_amount: i32,
+    _: i32,
+) {
+    if additional_amount <= 0 {
+        return;
+    }
+    // SAFETY: SDL invokes this only while it owns the callback registration.
+    let callback = unsafe { &*userdata.cast::<SdlMixerCallback>() };
+    let sample_size = size_of::<f32>();
+    let sample_count = (additional_amount as usize) / sample_size;
+    let frames = sample_count.div_ceil(2);
+    let samples = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        mix_audio_frames(&callback.state, callback.device, frames)
+    }))
+    .unwrap_or_else(|_| vec![0.0; sample_count]);
+    // SAFETY: SDL provides a live stream and copies exactly this readable sample slice.
+    unsafe {
+        sdl_audio::SDL_PutAudioStreamData(
+            stream,
+            samples.as_ptr().cast(),
+            (sample_count * sample_size) as i32,
+        )
     };
 }
 
@@ -2173,9 +2195,9 @@ impl ServiceState {
         }
         #[cfg(feature = "audio")]
         {
-            self.audio_commands.lock().unwrap().clear();
-            self.pending_audio_callbacks.lock().unwrap().clear();
             let mut audio = self.audio.lock().unwrap();
+            audio.commands.clear();
+            audio.pending_callbacks.clear();
             audio.sources.clear();
             audio.buffers.clear();
             audio.buses.clear();
@@ -2194,10 +2216,6 @@ impl SdlServiceHost {
         }
         #[cfg(feature = "audio")]
         {
-            for stream in self.native.audio_streams.values_mut() {
-                let _ = stream.pause();
-                drop(stream.lock());
-            }
             self.native.audio_streams.clear();
             self.native.audio.take();
         }
@@ -2208,14 +2226,10 @@ impl SdlServiceHost {
 impl SdlServiceNativeState {
     #[cfg(feature = "audio")]
     fn process_audio_commands(&mut self, state: &Arc<ServiceState>) {
-        let commands = std::mem::take(&mut *state.audio_commands.lock().unwrap());
+        let commands = std::mem::take(&mut state.audio.lock().unwrap().commands);
         for command in commands {
             match command {
                 AudioCommand::Destroy(device) => {
-                    if let Some(stream) = self.audio_streams.get_mut(&device.0) {
-                        let _ = stream.pause();
-                        drop(stream.lock());
-                    }
                     self.audio_streams.remove(&device.0);
                 }
                 AudioCommand::Open(device, sample_rate) => {
@@ -2226,20 +2240,11 @@ impl SdlServiceNativeState {
                         .audio
                         .as_ref()
                         .ok_or_else(|| "SDL audio subsystem is unavailable".to_string())
-                        .and_then(|audio| {
-                            audio
-                                .open_playback_stream(
-                                    &AudioSpec {
-                                        freq: Some(sample_rate.max(1.0) as i32),
-                                        channels: Some(2),
-                                        format: Some(AudioFormat::f32_sys()),
-                                    },
-                                    SdlMixerCallback {
-                                        device,
-                                        state: state.clone(),
-                                    },
-                                )
-                                .map_err(|error| error.to_string())
+                        .and_then(|_| {
+                            SdlPlaybackStream::open(SdlMixerCallback {
+                                device,
+                                state: state.clone(),
+                            }, sample_rate)
                         });
                     match result {
                         Ok(stream) => {
@@ -2263,10 +2268,11 @@ impl SdlServiceNativeState {
                     let Some(stream) = self.audio_streams.get(&device.0) else {
                         continue;
                     };
-                    if let Err(error) = stream.resume()
+                    // SAFETY: The creator thread owns this live SDL stream.
+                    if !unsafe { sdl_audio::SDL_ResumeAudioStreamDevice(stream.stream.as_ptr()) }
                         && let Some(device) = state.audio.lock().unwrap().devices.get_mut(&device.0)
                     {
-                        device.status = SdlAudioDeviceStatus::Failed(error.to_string());
+                        device.status = SdlAudioDeviceStatus::Failed(sdl3::get_error().to_string());
                     }
                 }
             }
@@ -2312,15 +2318,37 @@ impl SdlServiceNativeState {
 }
 
 #[cfg(feature = "audio")]
-impl AudioCallback<f32> for SdlMixerCallback {
-    fn callback(&mut self, stream: &mut AudioStream, requested: i32) {
-        let sample_count = requested.max(0) as usize;
-        let frame_count = sample_count.div_ceil(2);
-        let mut samples = mix_audio_frames(&self.state, self.device, frame_count);
-        samples.truncate(sample_count);
-        let _ = stream.put_data_f32(&samples);
+impl SdlPlaybackStream {
+    fn open(callback: SdlMixerCallback, sample_rate: f32) -> Result<Self, String> {
+        let callback = Box::new(callback);
+        let spec = sdl_audio::SDL_AudioSpec {
+            format: sdl_audio::SDL_AUDIO_F32,
+            channels: 2,
+            freq: sample_rate.max(1.0) as i32,
+        };
+        // SAFETY: The callback allocation is stable and remains live until SDL destroys the stream.
+        let stream = unsafe {
+            sdl_audio::SDL_OpenAudioDeviceStream(
+                sdl_audio::SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
+                &spec,
+                Some(sdl_audio_callback),
+                std::ptr::from_ref(callback.as_ref()).cast_mut().cast(),
+            )
+        };
+        let stream = std::ptr::NonNull::new(stream).ok_or_else(|| sdl3::get_error().to_string())?;
+        return Ok(Self { stream, _callback: callback });
     }
 }
+
+#[cfg(feature = "audio")]
+impl Drop for SdlPlaybackStream {
+    fn drop(&mut self) {
+        // SAFETY: This is the sole stream owner. SDL destroys the stream before the callback
+        // allocation is released, synchronizing with any callback currently using it.
+        unsafe { sdl_audio::SDL_DestroyAudioStream(self.stream.as_ptr()) };
+    }
+}
+
 
 impl Drop for SdlServiceHost {
     fn drop(&mut self) {
