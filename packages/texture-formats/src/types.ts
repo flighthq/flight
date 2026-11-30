@@ -134,9 +134,46 @@ export interface TextureContainer {
   readonly levels: readonly TextureContainerLevel[];
 }
 
+/** Return the depth of the texture container's base level in pixels. */
+export function getTextureContainerDepth(container: Readonly<TextureContainer>): number {
+  return container.depth;
+}
+
+/** Return the number of faces in the texture container. */
+export function getTextureContainerFaces(container: Readonly<TextureContainer>): number {
+  return container.faces;
+}
+
 /** Return the height of the texture container's base level in pixels. */
 export function getTextureContainerHeight(container: Readonly<TextureContainer>): number {
   return container.height;
+}
+
+/** Return the container kind recorded in the parse explanation, if one was detected. */
+export function getTextureContainerKindFromParseExplanation(
+  explanation: Readonly<TextureContainerParseExplanation>,
+): TextureContainerKind | null {
+  return explanation.container;
+}
+
+/** Return the number of array layers in the texture container. */
+export function getTextureContainerLayers(container: Readonly<TextureContainer>): number {
+  return container.layers;
+}
+
+/** Return the number of stored level entries in the texture container. */
+export function getTextureContainerLevelCount(container: Readonly<TextureContainer>): number {
+  return container.levels.length;
+}
+
+/** Return the number of mip levels in the texture container. */
+export function getTextureContainerMipLevels(container: Readonly<TextureContainer>): number {
+  return container.mipLevels;
+}
+
+export interface TextureContainerParseExplanation {
+  readonly container: TextureContainerKind | null;
+  readonly reason: TextureContainerParseFailureReason;
 }
 
 /** Return the supercompression scheme recorded in the texture container. */
@@ -149,41 +186,4 @@ export function getTextureContainerSupercompression(
 /** Return the width of the texture container's base level in pixels. */
 export function getTextureContainerWidth(container: Readonly<TextureContainer>): number {
   return container.width;
-}
-
-/** Return the number of mip levels in the texture container. */
-export function getTextureContainerMipLevels(container: Readonly<TextureContainer>): number {
-  return container.mipLevels;
-}
-
-/** Return the number of array layers in the texture container. */
-export function getTextureContainerLayers(container: Readonly<TextureContainer>): number {
-  return container.layers;
-}
-
-/** Return the number of faces in the texture container. */
-export function getTextureContainerFaces(container: Readonly<TextureContainer>): number {
-  return container.faces;
-}
-
-/** Return the number of stored level entries in the texture container. */
-export function getTextureContainerLevelCount(container: Readonly<TextureContainer>): number {
-  return container.levels.length;
-}
-
-export interface TextureContainerParseExplanation {
-  readonly container: TextureContainerKind | null;
-  readonly reason: TextureContainerParseFailureReason;
-}
-
-/** Return the container kind recorded in the parse explanation, if one was detected. */
-export function getTextureContainerKindFromParseExplanation(
-  explanation: Readonly<TextureContainerParseExplanation>,
-): TextureContainerKind | null {
-  return explanation.container;
-}
-
-/** Return the depth of the texture container's base level in pixels. */
-export function getTextureContainerDepth(container: Readonly<TextureContainer>): number {
-  return container.depth;
 }

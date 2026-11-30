@@ -236,14 +236,14 @@ export function getTiledTilesetMargin(tileset: Readonly<TiledTileset>): number {
   return tileset.margin;
 }
 
-/** Return the object alignment recorded in a parsed Tiled tileset. */
-export function getTiledTilesetObjectAlignment(tileset: Readonly<TiledTileset>): TiledObjectAlignment {
-  return tileset.objectAlignment;
-}
-
 /** Return the name recorded in a parsed Tiled tileset. */
 export function getTiledTilesetName(tileset: Readonly<TiledTileset>): string {
   return tileset.name;
+}
+
+/** Return the object alignment recorded in a parsed Tiled tileset. */
+export function getTiledTilesetObjectAlignment(tileset: Readonly<TiledTileset>): TiledObjectAlignment {
+  return tileset.objectAlignment;
 }
 
 /** Return the image path when it is recorded in a parsed Tiled tileset. */
@@ -262,7 +262,9 @@ export function getTiledTilesetRefOptionalSource(tilesetRef: Readonly<TiledTiles
 }
 
 /** Return the embedded tileset from a parsed Tiled tileset reference, when present. */
-export function getTiledTilesetRefOptionalTileset(tilesetRef: Readonly<TiledTilesetRef>): Readonly<TiledTileset> | null {
+export function getTiledTilesetRefOptionalTileset(
+  tilesetRef: Readonly<TiledTilesetRef>,
+): Readonly<TiledTileset> | null {
   return tilesetRef.tileset;
 }
 

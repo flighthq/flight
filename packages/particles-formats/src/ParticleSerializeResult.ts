@@ -14,8 +14,6 @@ export interface ParticleSerializeResult {
 }
 
 /** Return the serialized text when a result is present. */
-export function getParticleSerializeResultText(
-  result: Readonly<ParticleSerializeResult> | null,
-): string | null {
+export function getParticleSerializeResultText(result: Readonly<ParticleSerializeResult> | null): string | null {
   return result?.text ?? null;
 }
