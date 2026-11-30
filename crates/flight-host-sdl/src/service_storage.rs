@@ -19,7 +19,10 @@ impl ServiceStorage {
     pub(crate) fn open(root: &Path) -> io::Result<Self> {
         std::fs::create_dir_all(root)?;
         let root = fs::open(root, directory_flags(), Mode::empty())?;
-        Ok(Self { root: root.into(), next_temporary: AtomicU64::new(0) })
+        Ok(Self {
+            root: root.into(),
+            next_temporary: AtomicU64::new(0),
+        })
     }
 
     pub(crate) fn directory(&self, path: &Path, create: bool) -> io::Result<File> {
@@ -162,7 +165,10 @@ fn directory_flags() -> OFlags {
 }
 
 fn invalid_path() -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidInput, "expected a regular file or a root-relative path")
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        "expected a regular file or a root-relative path",
+    )
 }
 
 fn open_directory(parent: &File, name: &OsStr, create: bool) -> io::Result<File> {

@@ -188,7 +188,9 @@ fn test_audio(host: &mut flight_host_sdl::SdlServiceHost) {
     let removed = (device.create_source)(device_handle, buffer);
     (device.on_source_ended)(
         removed,
-        Some(Arc::new(|| panic!("a destroyed source must not dispatch its pending callback"))),
+        Some(Arc::new(|| {
+            panic!("a destroyed source must not dispatch its pending callback")
+        })),
     );
     (device.start_source)(removed, 0.0, 0.0);
     capture_sdl_service_audio(host, device_handle, 4).unwrap();
@@ -260,7 +262,12 @@ fn test_dialog_facets(host: &mut flight_host_sdl::SdlServiceHost) {
         ..flight_dialog::MessageDialogOptions::default()
     });
     pump_sdl_service_host(host).unwrap();
-    assert!(block_on(cancelled).unwrap_err().message.contains("cancelled"));
+    assert!(
+        block_on(cancelled)
+            .unwrap_err()
+            .message
+            .contains("cancelled")
+    );
     assert!(block_on(checkbox).unwrap_err().message.contains("checkbox"));
 }
 
@@ -338,17 +345,23 @@ fn test_file_system(host: &flight_host_sdl::SdlServiceHost, root: &Path) {
 
     let controller = flight_stream::create_abort_controller();
     flight_stream::abort_controller(&controller, None);
-    assert!(block_on((files.write_text_file.as_ref().unwrap())(
-        "data/cancelled",
-        "must not be written",
-        Some(&controller.signal),
-    )).is_err());
+    assert!(
+        block_on((files.write_text_file.as_ref().unwrap())(
+            "data/cancelled",
+            "must not be written",
+            Some(&controller.signal),
+        ))
+        .is_err()
+    );
     assert!(!root.join("data/cancelled").exists());
 
     let moved_root = root.with_extension("moved");
     std::fs::rename(root, &moved_root).unwrap();
     std::fs::create_dir(root).unwrap();
-    let result = block_on((files.read_text_file.as_ref().unwrap())("data/item.txt", None));
+    let result = block_on((files.read_text_file.as_ref().unwrap())(
+        "data/item.txt",
+        None,
+    ));
     std::fs::remove_dir(root).unwrap();
     std::fs::rename(&moved_root, root).unwrap();
     assert_eq!(result.unwrap().as_deref(), Some("alpha-beta"));

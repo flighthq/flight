@@ -4,17 +4,22 @@
 
 // flight-lint: allow-file(contract-vocabulary, f64, hidden-state, sugar-delegates) Native services own opaque SDL values, a monotonic millisecond clock, capability closure state, and explicit native teardown
 
-#[cfg(any(feature = "audio", feature = "clipboard", all(unix, feature = "preferences"), feature = "timers"))]
+#[cfg(any(
+    feature = "audio",
+    feature = "clipboard",
+    all(unix, feature = "preferences"),
+    feature = "timers"
+))]
 use std::collections::BTreeMap;
 use std::fmt;
 #[cfg(all(unix, feature = "filesystem"))]
-use std::os::unix::fs::PermissionsExt;
-#[cfg(all(unix, feature = "filesystem"))]
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::marker::PhantomData;
-use std::path::PathBuf;
+#[cfg(all(unix, feature = "filesystem"))]
+use std::os::unix::fs::PermissionsExt;
 #[cfg(all(unix, feature = "filesystem"))]
 use std::path::Path;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 #[cfg(any(
@@ -26,14 +31,18 @@ use std::sync::Arc;
 use std::sync::Mutex;
 #[cfg(feature = "audio")]
 use std::sync::atomic::AtomicI32;
-#[cfg(any(feature = "clipboard", all(unix, feature = "preferences"), feature = "timers"))]
+#[cfg(any(
+    feature = "clipboard",
+    all(unix, feature = "preferences"),
+    feature = "timers"
+))]
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::ThreadId;
 #[cfg(feature = "timers")]
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-#[cfg(feature = "timers")]
 use std::time::Instant;
+#[cfg(feature = "timers")]
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[cfg(any(
     feature = "audio",
@@ -51,12 +60,14 @@ use flight_host::{
 #[cfg(feature = "timers")]
 use flight_host::{HostTimerCapability, TimerHandle};
 
-#[cfg(feature = "clipboard")]
-use flight_clipboard::{HostClipboardCapabilities, HostClipboardChangeCapability, HostClipboardTextCapability};
-#[cfg(feature = "dialogs")]
-use flight_dialog::HostDialogCapabilities;
 #[cfg(feature = "dialogs")]
 use crate::service_dialogs::ServiceDialogs;
+#[cfg(feature = "clipboard")]
+use flight_clipboard::{
+    HostClipboardCapabilities, HostClipboardChangeCapability, HostClipboardTextCapability,
+};
+#[cfg(feature = "dialogs")]
+use flight_dialog::HostDialogCapabilities;
 #[cfg(any(feature = "clipboard", all(unix, feature = "filesystem")))]
 use flight_entity::{FlightError, FlightErrorKind};
 #[cfg(feature = "filesystem")]
@@ -645,7 +656,9 @@ fn create_clipboard_capabilities(
                 if !subscribe_state.alive.load(Ordering::Acquire) {
                     return Arc::new(|| {});
                 }
-                let id = subscribe_state.next_clipboard_subscriber.fetch_add(1, Ordering::Relaxed);
+                let id = subscribe_state
+                    .next_clipboard_subscriber
+                    .fetch_add(1, Ordering::Relaxed);
                 subscribers.insert(id, callback);
                 let release_state = Arc::downgrade(&subscribe_state);
                 Arc::new(move || {
@@ -690,7 +703,8 @@ fn create_file_system_capabilities(state: &Arc<ServiceState>) -> HostFileSystemC
         access: Some(HostFileSystemCapability {
             provider: state.provider.clone(),
             append_text_file: Some(Arc::new(move |path, text, signal| {
-                let result = check_file_signal(signal).and_then(|()| append_sandboxed_text(&append_state, path, text));
+                let result = check_file_signal(signal)
+                    .and_then(|()| append_sandboxed_text(&append_state, path, text));
                 provider_future(result)
             })),
             can_access_file: Some(Arc::new(move |path, mode| {
@@ -714,22 +728,30 @@ fn create_file_system_capabilities(state: &Arc<ServiceState>) -> HostFileSystemC
             get_file_system_usage: None,
             make_directory: Some(Arc::new(move |path| {
                 let result = resolve_sandbox_path(&make_directory_state, path)
-                    .and_then(|path| make_directory_state.storage.directory(&path, true).map_err(file_system_error))
+                    .and_then(|path| {
+                        make_directory_state
+                            .storage
+                            .directory(&path, true)
+                            .map_err(file_system_error)
+                    })
                     .map(|_| true);
                 provider_future(result)
             })),
             open_file_read_stream: None,
             open_file_write_stream: None,
             read_binary_file: Some(Arc::new(move |path, signal| {
-                let result = check_file_signal(signal).and_then(|()| read_sandboxed_binary(&read_binary_state, path));
+                let result = check_file_signal(signal)
+                    .and_then(|()| read_sandboxed_binary(&read_binary_state, path));
                 provider_future(result)
             })),
             read_binary_file_range: Some(Arc::new(move |path, offset, length, signal| {
-                let result = check_file_signal(signal).and_then(|()| read_sandboxed_range(&read_range_state, path, offset, length));
+                let result = check_file_signal(signal)
+                    .and_then(|()| read_sandboxed_range(&read_range_state, path, offset, length));
                 provider_future(result)
             })),
             read_directory: Some(Arc::new(move |path, signal| {
-                let result = check_file_signal(signal).and_then(|()| read_sandboxed_directory(&read_directory_state, path));
+                let result = check_file_signal(signal)
+                    .and_then(|()| read_sandboxed_directory(&read_directory_state, path));
                 provider_future(result)
             })),
             read_directory_recursive: Some(Arc::new(move |path, options| {
@@ -737,7 +759,8 @@ fn create_file_system_capabilities(state: &Arc<ServiceState>) -> HostFileSystemC
                 provider_future(result)
             })),
             read_text_file: Some(Arc::new(move |path, signal| {
-                let result = check_file_signal(signal).and_then(|()| read_sandboxed_text(&read_text_state, path));
+                let result = check_file_signal(signal)
+                    .and_then(|()| read_sandboxed_text(&read_text_state, path));
                 provider_future(result)
             })),
             remove_directory: Some(Arc::new(move |path, recursive| {
@@ -761,7 +784,8 @@ fn create_file_system_capabilities(state: &Arc<ServiceState>) -> HostFileSystemC
                 provider_future(result)
             })),
             write_binary_file: Some(Arc::new(move |path, data, signal| {
-                let result = check_file_signal(signal).and_then(|()| write_sandboxed(&write_binary_state, path, data));
+                let result = check_file_signal(signal)
+                    .and_then(|()| write_sandboxed(&write_binary_state, path, data));
                 provider_future(result)
             })),
             write_file_atomic: Some(Arc::new(move |path, data, signal| {
@@ -769,11 +793,13 @@ fn create_file_system_capabilities(state: &Arc<ServiceState>) -> HostFileSystemC
                     FileAtomicWriteData::Bytes(value) => value.data,
                     FileAtomicWriteData::Text(value) => value.data.as_bytes(),
                 };
-                let result = check_file_signal(signal).and_then(|()| write_sandboxed_atomic(&write_atomic_state, path, bytes));
+                let result = check_file_signal(signal)
+                    .and_then(|()| write_sandboxed_atomic(&write_atomic_state, path, bytes));
                 provider_future(result)
             })),
             write_text_file: Some(Arc::new(move |path, text, signal| {
-                let result = check_file_signal(signal).and_then(|()| write_sandboxed(&write_text_state, path, text.as_bytes()));
+                let result = check_file_signal(signal)
+                    .and_then(|()| write_sandboxed(&write_text_state, path, text.as_bytes()));
                 provider_future(result)
             })),
         }),
@@ -784,7 +810,9 @@ fn create_file_system_capabilities(state: &Arc<ServiceState>) -> HostFileSystemC
 fn create_preferences_capabilities(
     state: &Arc<ServiceState>,
 ) -> Result<HostPreferencesCapabilities, SdlServiceFailure> {
-    state.storage.directory(&preferences_root(state), true)
+    state
+        .storage
+        .directory(&preferences_root(state), true)
         .map_err(|error| service_failure(SdlServiceFailureKind::StorageRoot, error))?;
     let clear_state = state.clone();
     let get_state = state.clone();
@@ -798,7 +826,9 @@ fn create_preferences_capabilities(
             provider: state.provider.clone(),
             destroy: Arc::new(move || {
                 let mut subscribers = destroy_state.preferences_subscribers.lock().unwrap();
-                destroy_state.preferences_change_alive.store(false, Ordering::Release);
+                destroy_state
+                    .preferences_change_alive
+                    .store(false, Ordering::Release);
                 let removed = std::mem::take(&mut *subscribers);
                 drop(subscribers);
                 drop(removed);
@@ -806,7 +836,9 @@ fn create_preferences_capabilities(
             subscribe: Arc::new(move |callback| {
                 let mut subscribers = subscribe_state.preferences_subscribers.lock().unwrap();
                 if !subscribe_state.alive.load(Ordering::Acquire)
-                    || !subscribe_state.preferences_change_alive.load(Ordering::Acquire)
+                    || !subscribe_state
+                        .preferences_change_alive
+                        .load(Ordering::Acquire)
                 {
                     return None;
                 }
@@ -913,7 +945,8 @@ pub fn create_sdl_service_host(
     #[cfg(feature = "clipboard")]
     let clipboard_events = video.as_ref().and_then(|_| sdl.event().ok());
     #[cfg(feature = "clipboard")]
-    let clipboard_watch = clipboard_events.as_ref()
+    let clipboard_watch = clipboard_events
+        .as_ref()
         .map(|events| events.add_event_watch(ClipboardWatch(state.clone())));
     #[cfg(feature = "clipboard")]
     let clipboard_capabilities =
@@ -1022,7 +1055,9 @@ fn append_sandboxed_text(
     text: &str,
 ) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    let mut file = state.storage.file(&path, OFlags::WRONLY | OFlags::CREATE | OFlags::APPEND)
+    let mut file = state
+        .storage
+        .file(&path, OFlags::WRONLY | OFlags::CREATE | OFlags::APPEND)
         .map_err(file_system_error)?;
     file.write_all(text.as_bytes()).map_err(file_system_error)?;
     Ok(true)
@@ -1057,7 +1092,9 @@ fn can_access_sandboxed(
     Ok(match mode {
         FileAccessMode::Readable => state.storage.file(&path, OFlags::RDONLY).is_ok(),
         FileAccessMode::Writable => state.storage.file(&path, OFlags::WRONLY).is_ok(),
-        FileAccessMode::Executable => state.storage.metadata(&path)
+        FileAccessMode::Executable => state
+            .storage
+            .metadata(&path)
             .is_ok_and(|metadata| metadata.permissions().mode() & 0o111 != 0),
     })
 }
@@ -1214,16 +1251,27 @@ fn copy_sandboxed(state: &ServiceState, from: &str, to: &str) -> Result<bool, Fl
     let from = resolve_sandbox_path(state, from)?;
     let to = resolve_sandbox_path(state, to)?;
     if from == to {
-        return Err(file_system_refusal("copy requires different source and destination paths"));
+        return Err(file_system_refusal(
+            "copy requires different source and destination paths",
+        ));
     }
-    let mut input = state.storage.file(&from, OFlags::RDONLY).map_err(file_system_error)?;
-    let mut output = state.storage.file(&to, OFlags::WRONLY | OFlags::CREATE)
+    let mut input = state
+        .storage
+        .file(&from, OFlags::RDONLY)
+        .map_err(file_system_error)?;
+    let mut output = state
+        .storage
+        .file(&to, OFlags::WRONLY | OFlags::CREATE)
         .map_err(file_system_error)?;
     let source_metadata = input.metadata().map_err(file_system_error)?;
     let target_metadata = output.metadata().map_err(file_system_error)?;
     use std::os::unix::fs::MetadataExt;
-    if (source_metadata.dev(), source_metadata.ino()) == (target_metadata.dev(), target_metadata.ino()) {
-        return Err(file_system_refusal("copy requires different source and destination files"));
+    if (source_metadata.dev(), source_metadata.ino())
+        == (target_metadata.dev(), target_metadata.ino())
+    {
+        return Err(file_system_refusal(
+            "copy requires different source and destination files",
+        ));
     }
     output.set_len(0).map_err(file_system_error)?;
     std::io::copy(&mut input, &mut output).map_err(file_system_error)?;
@@ -1678,10 +1726,16 @@ pub fn pump_sdl_service_host(host: &mut SdlServiceHost) -> Result<(), SdlService
     host.state.fire_due_timers();
     #[cfg(feature = "audio")]
     {
-        let callbacks =
-            std::mem::take(&mut host.state.audio.lock().unwrap().pending_callbacks);
+        let callbacks = std::mem::take(&mut host.state.audio.lock().unwrap().pending_callbacks);
         for (source, callback) in callbacks {
-            if host.state.audio.lock().unwrap().sources.contains_key(&source) {
+            if host
+                .state
+                .audio
+                .lock()
+                .unwrap()
+                .sources
+                .contains_key(&source)
+            {
                 callback();
             }
         }
@@ -1730,7 +1784,9 @@ fn read_sandboxed_range(
     file.seek(SeekFrom::Start(offset as u64))
         .map_err(file_system_error)?;
     let mut bytes = Vec::new();
-    file.take(length as u64).read_to_end(&mut bytes).map_err(file_system_error)?;
+    file.take(length as u64)
+        .read_to_end(&mut bytes)
+        .map_err(file_system_error)?;
     return Ok(Some(bytes.into_boxed_slice()));
 }
 
@@ -1772,17 +1828,27 @@ fn read_sandboxed_text(state: &ServiceState, path: &str) -> Result<Option<String
 }
 
 #[cfg(all(unix, feature = "filesystem"))]
-fn read_storage_directory(state: &ServiceState, path: &Path) -> Result<Vec<FileEntry>, FlightError> {
+fn read_storage_directory(
+    state: &ServiceState,
+    path: &Path,
+) -> Result<Vec<FileEntry>, FlightError> {
     let mut entries = Vec::new();
     for (name, kind) in state.storage.entries(path).map_err(file_system_error)? {
         if kind == FileType::Symlink {
-            return Err(file_system_refusal("symbolic links are refused by the isolated filesystem"));
+            return Err(file_system_refusal(
+                "symbolic links are refused by the isolated filesystem",
+            ));
         }
-        let name = name.into_string().map_err(|_| file_system_refusal("file name is not UTF-8"))?;
+        let name = name
+            .into_string()
+            .map_err(|_| file_system_refusal("file name is not UTF-8"))?;
         let relative = path.join(&name);
         entries.push(FileEntry {
             name,
-            path: relative.to_str().ok_or_else(|| file_system_refusal("path is not UTF-8"))?.to_string(),
+            path: relative
+                .to_str()
+                .ok_or_else(|| file_system_refusal("path is not UTF-8"))?
+                .to_string(),
             is_directory: kind == FileType::Directory,
         });
     }
@@ -1809,7 +1875,12 @@ fn remove_preference(
             });
         }
     };
-    if old_value.is_some() && state.storage.remove_file(&preference_path(state, key)).is_err() {
+    if old_value.is_some()
+        && state
+            .storage
+            .remove_file(&preference_path(state, key))
+            .is_err()
+    {
         return StorageMutationOutcome::Err(StorageMutationErr {
             reason: StorageRemoveItemFailureReason::RemoveFailed,
         });
@@ -1831,14 +1902,20 @@ fn remove_sandboxed_directory(
     recursive: bool,
 ) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    state.storage.remove_directory(&path, recursive).map_err(file_system_error)?;
+    state
+        .storage
+        .remove_directory(&path, recursive)
+        .map_err(file_system_error)?;
     Ok(true)
 }
 
 #[cfg(all(unix, feature = "filesystem"))]
 fn remove_sandboxed_file(state: &ServiceState, path: &str) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    state.storage.remove_file(&path).map_err(file_system_error)?;
+    state
+        .storage
+        .remove_file(&path)
+        .map_err(file_system_error)?;
     Ok(true)
 }
 
@@ -1846,7 +1923,10 @@ fn remove_sandboxed_file(state: &ServiceState, path: &str) -> Result<bool, Fligh
 fn rename_sandboxed(state: &ServiceState, from: &str, to: &str) -> Result<bool, FlightError> {
     let from = resolve_sandbox_path(state, from)?;
     let to = resolve_sandbox_path(state, to)?;
-    state.storage.rename(&from, &to).map_err(file_system_error)?;
+    state
+        .storage
+        .rename(&from, &to)
+        .map_err(file_system_error)?;
     Ok(true)
 }
 
@@ -1861,10 +1941,7 @@ fn require_service_thread(host: &SdlServiceHost) -> Result<(), SdlServiceFailure
 }
 
 #[cfg(all(unix, feature = "filesystem"))]
-fn resolve_sandbox_path(
-    state: &ServiceState,
-    value: &str,
-) -> Result<PathBuf, FlightError> {
+fn resolve_sandbox_path(state: &ServiceState, value: &str) -> Result<PathBuf, FlightError> {
     if !state.alive.load(Ordering::Acquire) {
         return Err(file_system_refusal("the service owner is disposed"));
     }
@@ -2081,7 +2158,11 @@ fn stat_sandboxed(state: &ServiceState, path: &str) -> Result<Option<FileStat>, 
 #[cfg(all(unix, feature = "filesystem"))]
 fn storage_exists(state: &ServiceState, path: &Path, directory: bool) -> Result<bool, FlightError> {
     match state.storage.metadata(path) {
-        Ok(metadata) => Ok(if directory { metadata.is_dir() } else { metadata.is_file() }),
+        Ok(metadata) => Ok(if directory {
+            metadata.is_dir()
+        } else {
+            metadata.is_file()
+        }),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(file_system_error(error)),
     }
@@ -2110,7 +2191,9 @@ fn validate_service_options(options: &SdlServiceHostOptions) -> Result<(), SdlSe
 #[cfg(all(unix, feature = "filesystem"))]
 fn write_sandboxed(state: &ServiceState, path: &str, bytes: &[u8]) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    let mut file = state.storage.file(&path, OFlags::WRONLY | OFlags::CREATE | OFlags::TRUNC)
+    let mut file = state
+        .storage
+        .file(&path, OFlags::WRONLY | OFlags::CREATE | OFlags::TRUNC)
         .map_err(file_system_error)?;
     file.write_all(bytes).map_err(file_system_error)?;
     Ok(true)
@@ -2123,7 +2206,10 @@ fn write_sandboxed_atomic(
     bytes: &[u8],
 ) -> Result<bool, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
-    state.storage.write_atomic(&path, bytes).map_err(file_system_error)?;
+    state
+        .storage
+        .write_atomic(&path, bytes)
+        .map_err(file_system_error)?;
     Ok(true)
 }
 
@@ -2157,7 +2243,10 @@ impl ServiceState {
                     continue;
                 }
                 due.push((timer.callback.clone(), timer.cancelled.clone()));
-                if let Some(deadline) = timer.interval.and_then(|interval| now.checked_add(interval)) {
+                if let Some(deadline) = timer
+                    .interval
+                    .and_then(|interval| now.checked_add(interval))
+                {
                     timer.deadline = deadline;
                     timers.insert(id, timer);
                 }
@@ -2193,8 +2282,13 @@ impl ServiceState {
         if !self.clipboard_changed.swap(false, Ordering::AcqRel) {
             return;
         }
-        let callbacks: Vec<_> = self.clipboard_subscribers.lock().unwrap()
-            .keys().copied().collect();
+        let callbacks: Vec<_> = self
+            .clipboard_subscribers
+            .lock()
+            .unwrap()
+            .keys()
+            .copied()
+            .collect();
         for id in callbacks {
             let callback = self.clipboard_subscribers.lock().unwrap().get(&id).cloned();
             if let Some(callback) = callback {
@@ -2281,10 +2375,13 @@ impl SdlServiceNativeState {
                         .as_ref()
                         .ok_or_else(|| "SDL audio subsystem is unavailable".to_string())
                         .and_then(|_| {
-                            SdlPlaybackStream::open(SdlMixerCallback {
-                                device,
-                                state: state.clone(),
-                            }, sample_rate)
+                            SdlPlaybackStream::open(
+                                SdlMixerCallback {
+                                    device,
+                                    state: state.clone(),
+                                },
+                                sample_rate,
+                            )
                         });
                     match result {
                         Ok(stream) => {
@@ -2343,7 +2440,9 @@ impl SdlServiceNativeState {
                 }
                 ClipboardCommand::Set(text, sender) => {
                     if text.contains('\0') {
-                        let _ = sender.send(Err(clipboard_refusal("SDL clipboard text contains a NUL character")));
+                        let _ = sender.send(Err(clipboard_refusal(
+                            "SDL clipboard text contains a NUL character",
+                        )));
                         continue;
                     }
                     let result =
@@ -2389,7 +2488,10 @@ impl SdlPlaybackStream {
             )
         };
         let stream = std::ptr::NonNull::new(stream).ok_or_else(|| sdl3::get_error().to_string())?;
-        return Ok(Self { stream, _callback: callback });
+        return Ok(Self {
+            stream,
+            _callback: callback,
+        });
     }
 }
 
@@ -2401,7 +2503,6 @@ impl Drop for SdlPlaybackStream {
         unsafe { sdl_audio::SDL_DestroyAudioStream(self.stream.as_ptr()) };
     }
 }
-
 
 impl Drop for SdlServiceHost {
     fn drop(&mut self) {

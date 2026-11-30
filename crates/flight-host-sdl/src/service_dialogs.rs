@@ -43,39 +43,55 @@ impl ServiceDialogs {
             directory_open: Some(HostDirectoryOpenDialogCapability {
                 provider: provider.clone(),
                 open: Arc::new(move |options| {
-                    directory.submit(options.and_then(|options| options.signal.clone()), |resolve| {
-                        dialog::show_open_folder_dialog(
-                            None::<&Path>,
-                            false,
-                            None::<&Window>,
-                            Box::new(move |paths, _| {
-                                resolve(Ok(match paths {
-                                    Ok(paths) => match paths.first() {
-                                        Some(path) => match selected_path(path, FileDialogHandleKind::Directory) {
-                                            Some(handle) => DirectoryOpenDialogResult::Selected(FileDialogHandleSelection { handle }),
-                                            None => DirectoryOpenDialogResult::DirectoryOpenFailed,
+                    directory.submit(
+                        options.and_then(|options| options.signal.clone()),
+                        |resolve| {
+                            dialog::show_open_folder_dialog(
+                                None::<&Path>,
+                                false,
+                                None::<&Window>,
+                                Box::new(move |paths, _| {
+                                    resolve(Ok(match paths {
+                                        Ok(paths) => match paths.first() {
+                                            Some(path) => match selected_path(
+                                                path,
+                                                FileDialogHandleKind::Directory,
+                                            ) {
+                                                Some(handle) => {
+                                                    DirectoryOpenDialogResult::Selected(
+                                                        FileDialogHandleSelection { handle },
+                                                    )
+                                                }
+                                                None => {
+                                                    DirectoryOpenDialogResult::DirectoryOpenFailed
+                                                }
+                                            },
+                                            None => DirectoryOpenDialogResult::Cancelled,
                                         },
-                                        None => DirectoryOpenDialogResult::Cancelled,
-                                    },
-                                    Err(_) => DirectoryOpenDialogResult::DirectoryOpenFailed,
-                                }));
-                            }),
-                        );
-                    })
+                                        Err(_) => DirectoryOpenDialogResult::DirectoryOpenFailed,
+                                    }));
+                                }),
+                            );
+                        },
+                    )
                 }),
             }),
             file_open: Some(HostFileOpenDialogCapability {
                 provider: provider.clone(),
                 open: Arc::new(move |options| {
                     let options = options.clone();
-                    open.submit(options.signal.clone(), move |resolve| open_files(options, resolve))
+                    open.submit(options.signal.clone(), move |resolve| {
+                        open_files(options, resolve)
+                    })
                 }),
             }),
             file_save: Some(HostFileSaveDialogCapability {
                 provider: provider.clone(),
                 save: Arc::new(move |options| {
                     let options = options.clone();
-                    save.submit(options.signal.clone(), move |resolve| save_file(options, resolve))
+                    save.submit(options.signal.clone(), move |resolve| {
+                        save_file(options, resolve)
+                    })
                 }),
             }),
             message: Some(HostMessageDialogCapability {
@@ -83,9 +99,10 @@ impl ServiceDialogs {
                 confirm: Arc::new(move |options| {
                     let options = options.clone();
                     confirm.submit(options.signal.clone(), move |resolve| {
-                        resolve(show_message(&options, true).map(|result| {
-                            !result.cancelled && result.button_index == 0
-                        }));
+                        resolve(
+                            show_message(&options, true)
+                                .map(|result| !result.cancelled && result.button_index == 0),
+                        );
                     })
                 }),
                 message: Arc::new(move |options| {
@@ -152,26 +169,44 @@ impl ServiceDialogs {
 }
 
 fn dialog_error(message: &str) -> FlightError {
-    FlightError { kind: FlightErrorKind::NotSupportedError, message: message.to_string() }
+    FlightError {
+        kind: FlightErrorKind::NotSupportedError,
+        message: message.to_string(),
+    }
 }
 
-fn dialog_filters(filters: Option<&[FileDialogFilter]>) -> Result<Vec<(String, String)>, FlightError> {
+fn dialog_filters(
+    filters: Option<&[FileDialogFilter]>,
+) -> Result<Vec<(String, String)>, FlightError> {
     let mut patterns = Vec::new();
     for filter in filters.unwrap_or_default() {
         let mut accept = Vec::new();
         entries(&mut accept, &filter.accept);
-        let extensions: Vec<_> = accept.iter().flat_map(|(_, extensions)| {
-            extensions.iter().map(|extension| extension.trim_start_matches('.'))
-        }).collect();
+        let extensions: Vec<_> = accept
+            .iter()
+            .flat_map(|(_, extensions)| {
+                extensions
+                    .iter()
+                    .map(|extension| extension.trim_start_matches('.'))
+            })
+            .collect();
         if filter.name.contains('\0')
-            || extensions.iter().any(|value| value.is_empty() || value.contains(['\0', ';', '/', '\\']))
+            || extensions
+                .iter()
+                .any(|value| value.is_empty() || value.contains(['\0', ';', '/', '\\']))
         {
             return Err(dialog_error("invalid SDL dialog filter"));
         }
         if extensions.is_empty() && !accept.is_empty() {
-            return Err(dialog_error("SDL dialog filters require explicit extensions"));
+            return Err(dialog_error(
+                "SDL dialog filters require explicit extensions",
+            ));
         }
-        let pattern = if extensions.is_empty() { "*".to_string() } else { extensions.join(";") };
+        let pattern = if extensions.is_empty() {
+            "*".to_string()
+        } else {
+            extensions.join(";")
+        };
         patterns.push((filter.name.clone(), pattern));
     }
     Ok(patterns)
@@ -183,9 +218,15 @@ fn open_files(
 ) {
     let filters = match dialog_filters(options.filters.as_deref()) {
         Ok(filters) => filters,
-        Err(error) => { resolve(Err(error)); return; }
+        Err(error) => {
+            resolve(Err(error));
+            return;
+        }
     };
-    let sdl_filters: Vec<_> = filters.iter().map(|(name, pattern)| DialogFileFilter { name, pattern }).collect();
+    let sdl_filters: Vec<_> = filters
+        .iter()
+        .map(|(name, pattern)| DialogFileFilter { name, pattern })
+        .collect();
     let _ = dialog::show_open_file_dialog(
         &sdl_filters,
         None::<&Path>,
@@ -194,8 +235,14 @@ fn open_files(
         Box::new(move |paths, _| {
             resolve(Ok(match paths {
                 Ok(paths) if paths.is_empty() => FileOpenDialogResult::Cancelled,
-                Ok(paths) => match paths.iter().map(|path| selected_path(path, FileDialogHandleKind::File)).collect() {
-                    Some(handles) => FileOpenDialogResult::Selected(FileDialogSelection { handles }),
+                Ok(paths) => match paths
+                    .iter()
+                    .map(|path| selected_path(path, FileDialogHandleKind::File))
+                    .collect()
+                {
+                    Some(handles) => {
+                        FileOpenDialogResult::Selected(FileDialogSelection { handles })
+                    }
                     None => FileOpenDialogResult::FileOpenFailed,
                 },
                 Err(_) => FileOpenDialogResult::FileOpenFailed,
@@ -210,13 +257,25 @@ fn save_file(
 ) {
     let filters = match dialog_filters(options.filters.as_deref()) {
         Ok(filters) => filters,
-        Err(error) => { resolve(Err(error)); return; }
+        Err(error) => {
+            resolve(Err(error));
+            return;
+        }
     };
-    if options.default_name.as_ref().is_some_and(|name| name.contains(['\0', '/', '\\']) || name == "." || name == "..") {
-        resolve(Err(dialog_error("SDL save dialog requires a plain default file name")));
+    if options
+        .default_name
+        .as_ref()
+        .is_some_and(|name| name.contains(['\0', '/', '\\']) || name == "." || name == "..")
+    {
+        resolve(Err(dialog_error(
+            "SDL save dialog requires a plain default file name",
+        )));
         return;
     }
-    let sdl_filters: Vec<_> = filters.iter().map(|(name, pattern)| DialogFileFilter { name, pattern }).collect();
+    let sdl_filters: Vec<_> = filters
+        .iter()
+        .map(|(name, pattern)| DialogFileFilter { name, pattern })
+        .collect();
     let _ = dialog::show_save_file_dialog(
         &sdl_filters,
         options.default_name.map(PathBuf::from),
@@ -225,7 +284,9 @@ fn save_file(
             resolve(Ok(match paths {
                 Ok(paths) => match paths.first() {
                     Some(path) => match selected_path(path, FileDialogHandleKind::File) {
-                        Some(handle) => FileSaveDialogResult::Selected(FileDialogHandleSelection { handle }),
+                        Some(handle) => {
+                            FileSaveDialogResult::Selected(FileDialogHandleSelection { handle })
+                        }
                         None => FileSaveDialogResult::FileSaveFailed,
                     },
                     None => FileSaveDialogResult::Cancelled,
@@ -241,36 +302,72 @@ fn selected_path(path: &Path, kind: FileDialogHandleKind) -> Option<Ref<FileDial
     if !path.is_absolute() {
         return None;
     }
-    let name = path.file_name().and_then(|value| value.to_str()).or_else(|| path.to_str())?;
-    Some(create_file_dialog_handle(kind, name, Some(path.to_str()?), None))
+    let name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .or_else(|| path.to_str())?;
+    Some(create_file_dialog_handle(
+        kind,
+        name,
+        Some(path.to_str()?),
+        None,
+    ))
 }
 
-fn show_message(options: &MessageDialogOptions, confirm: bool) -> Result<MessageDialogResult, FlightError> {
+fn show_message(
+    options: &MessageDialogOptions,
+    confirm: bool,
+) -> Result<MessageDialogResult, FlightError> {
     if options.checkbox_label.is_some() || options.checkbox_checked.is_some() {
         return Err(dialog_error("SDL message boxes cannot display a checkbox"));
     }
     if options.parent_window.is_some() {
-        return Err(dialog_error("the independent SDL service owner has no parent window"));
+        return Err(dialog_error(
+            "the independent SDL service owner has no parent window",
+        ));
     }
-    let default_labels = if confirm { vec!["OK".to_string(), "Cancel".to_string()] } else { vec!["OK".to_string()] };
-    let labels = options.buttons.as_ref().filter(|labels| !labels.is_empty()).unwrap_or(&default_labels);
+    let default_labels = if confirm {
+        vec!["OK".to_string(), "Cancel".to_string()]
+    } else {
+        vec!["OK".to_string()]
+    };
+    let labels = options
+        .buttons
+        .as_ref()
+        .filter(|labels| !labels.is_empty())
+        .unwrap_or(&default_labels);
     let default_id = options.default_id.unwrap_or(0);
     let cancel_id = options.cancel_id.unwrap_or(if confirm { 1 } else { -1 });
-    let buttons: Vec<_> = labels.iter().enumerate().map(|(index, text)| {
-        let button_id = index as i32;
-        let mut flags = MessageBoxButtonFlag::NOTHING;
-        flags.set(MessageBoxButtonFlag::RETURNKEY_DEFAULT, button_id == default_id);
-        flags.set(MessageBoxButtonFlag::ESCAPEKEY_DEFAULT, button_id == cancel_id);
-        ButtonData { flags, button_id, text }
-    }).collect();
+    let buttons: Vec<_> = labels
+        .iter()
+        .enumerate()
+        .map(|(index, text)| {
+            let button_id = index as i32;
+            let mut flags = MessageBoxButtonFlag::NOTHING;
+            flags.set(
+                MessageBoxButtonFlag::RETURNKEY_DEFAULT,
+                button_id == default_id,
+            );
+            flags.set(
+                MessageBoxButtonFlag::ESCAPEKEY_DEFAULT,
+                button_id == cancel_id,
+            );
+            ButtonData {
+                flags,
+                button_id,
+                text,
+            }
+        })
+        .collect();
     let flags = match options.kind {
         Some(MessageDialogKind::Warning) => MessageBoxFlag::WARNING,
         Some(MessageDialogKind::Error) => MessageBoxFlag::ERROR,
         _ => MessageBoxFlag::INFORMATION,
     };
-    let message = options.detail.as_ref().map_or_else(|| options.message.clone(), |detail| {
-        format!("{}\n\n{detail}", options.message)
-    });
+    let message = options.detail.as_ref().map_or_else(
+        || options.message.clone(),
+        |detail| format!("{}\n\n{detail}", options.message),
+    );
     let result = messagebox::show_message_box(
         flags,
         &buttons,
@@ -278,10 +375,15 @@ fn show_message(options: &MessageDialogOptions, confirm: bool) -> Result<Message
         &message,
         None::<&Window>,
         None::<messagebox::MessageBoxColorScheme>,
-    ).map_err(|error| dialog_error(&error.to_string()))?;
+    )
+    .map_err(|error| dialog_error(&error.to_string()))?;
     let (button_index, cancelled) = match result {
         ClickedButton::CloseButton => (-1, true),
         ClickedButton::CustomButton(button) => (button.button_id, button.button_id == cancel_id),
     };
-    Ok(MessageDialogResult { button_index, cancelled, checkbox_checked: false })
+    Ok(MessageDialogResult {
+        button_index,
+        cancelled,
+        checkbox_checked: false,
+    })
 }
