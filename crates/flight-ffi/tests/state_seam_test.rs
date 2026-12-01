@@ -52,6 +52,69 @@ fn root_exported_effect_padding_constructor_owns_the_borrowed_carrier() {
 }
 
 #[test]
+fn marked_bitmap_convolution_options_unlock_the_complete_options_family() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let reachability = generated("ffi_reachability_baseline.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_bitmap_convolution_options\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_bitmap_convolution_options() -> *mut flight_sdk::BitmapConvolutionOptions {\n    return Box::into_raw(Box::new(flight_sdk::create_bitmap_convolution_options()));\n}"
+    ));
+    assert!(header.contains(
+        "Caller owns the return value; call flight_free_bitmap_convolution_options when done."
+    ));
+    assert!(graph.contains(
+        "function|flight_create_bitmap_convolution_options|surface|reachable|-\nproduce|flight_create_bitmap_convolution_options|Box<flight_sdk::BitmapConvolutionOptions>\n"
+    ));
+
+    for name in [
+        "flight_clear_bitmap_convolution_options_bias",
+        "flight_clear_bitmap_convolution_options_divisor",
+        "flight_clear_bitmap_convolution_options_edge",
+        "flight_clear_bitmap_convolution_options_preserve_alpha",
+        "flight_convolve_bitmap",
+        "flight_get_bitmap_convolution_options_bias",
+        "flight_get_bitmap_convolution_options_divisor",
+        "flight_get_bitmap_convolution_options_edge",
+        "flight_get_bitmap_convolution_options_matrix",
+        "flight_get_bitmap_convolution_options_matrix_x",
+        "flight_get_bitmap_convolution_options_matrix_y",
+        "flight_get_bitmap_convolution_options_preserve_alpha",
+        "flight_has_bitmap_convolution_options_bias",
+        "flight_has_bitmap_convolution_options_divisor",
+        "flight_has_bitmap_convolution_options_edge",
+        "flight_has_bitmap_convolution_options_preserve_alpha",
+        "flight_set_bitmap_convolution_options_bias",
+        "flight_set_bitmap_convolution_options_divisor",
+        "flight_set_bitmap_convolution_options_edge",
+        "flight_set_bitmap_convolution_options_matrix",
+        "flight_set_bitmap_convolution_options_matrix_x",
+        "flight_set_bitmap_convolution_options_matrix_y",
+        "flight_set_bitmap_convolution_options_preserve_alpha",
+    ] {
+        assert!(
+            graph.contains(&format!("function|{name}|surface|reachable|-\n")),
+            "convolution wrapper remains unreachable: {name}"
+        );
+        assert!(
+            !reachability
+                .lines()
+                .any(|line| line.starts_with(&format!("unreachable|{name}|"))),
+            "convolution wrapper remains in the unreachable baseline: {name}"
+        );
+    }
+
+    assert!(census
+        .lines()
+        .any(|line| line == "bitmap\tconvolveBitmap\tgenerated\t"));
+    assert!(!reachability.contains("flight_sdk::BitmapConvolutionOptions"));
+}
+
+#[test]
 fn marked_parameterized_gui_producers_unlock_their_controller_families() {
     let graph = generated("ffi_reachability_graph.tsv");
     let census = generated("ffi_root_census.tsv");
