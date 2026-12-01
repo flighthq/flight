@@ -97,6 +97,21 @@ pub fn convolve_bitmap(
     });
 }
 
+// flight-lint: allow(conform-extra) D5: native callers need an owned options value before they can set the TS options-literal fields
+/// Creates a valid identity kernel with all optional convolution behavior left at its default.
+// flight-ffi: root-state-seam
+pub fn create_bitmap_convolution_options() -> BitmapConvolutionOptions {
+    return BitmapConvolutionOptions {
+        matrix: vec![1.0],
+        matrix_x: 1,
+        matrix_y: 1,
+        divisor: None,
+        bias: None,
+        edge: None,
+        preserve_alpha: None,
+    };
+}
+
 fn get_convolution_divisor(matrix: &[f32], length: usize) -> f32 {
     let sum: f32 = matrix[..length].iter().sum();
     if sum == 0.0 { 1.0 } else { sum }

@@ -187,3 +187,24 @@ mod convolve_bitmap {
         assert_eq!(out[0], 0x80);
     }
 }
+
+mod create_bitmap_convolution_options {
+    use super::*;
+
+    #[test]
+    fn creates_a_valid_identity_kernel() {
+        let options = create_bitmap_convolution_options();
+        assert_eq!(options.matrix, vec![1.0]);
+        assert_eq!(options.matrix_x, 1);
+        assert_eq!(options.matrix_y, 1);
+        assert_eq!(options.divisor, None);
+        assert_eq!(options.bias, None);
+        assert_eq!(options.edge, None);
+        assert_eq!(options.preserve_alpha, None);
+
+        let source = create_bitmap(1, 1, Some(0x80402044));
+        let mut out = vec![0u8; 4];
+        convolve_bitmap(&mut out, &region(source), &options);
+        assert_eq!(out, vec![0x80, 0x40, 0x20, 0x44]);
+    }
+}
