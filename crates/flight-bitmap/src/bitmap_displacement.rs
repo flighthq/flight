@@ -4,6 +4,22 @@ use crate::region_access::*;
 use crate::types::*;
 use flight_entity::Uint8Array;
 
+// flight-lint: allow(conform-extra) D5: Rust callers construct the TS options literal from its required map through an explicit options value
+/// Creates displacement options sharing `map`, with every optional behavior left at its default.
+// flight-ffi: root-state-seam
+pub fn create_bitmap_displacement_map_options(map: &BitmapRegion) -> BitmapDisplacementMapOptions {
+    return BitmapDisplacementMapOptions {
+        map: map.clone(),
+        component_x: None,
+        component_y: None,
+        scale_x: None,
+        scale_y: None,
+        edge_mode: None,
+        mode: None,
+        fill_color: None,
+    };
+}
+
 /// Warps source by sampling from displaced positions.
 // flight-lint: allow(conform-array) pixel ruling (agents/rust/ir-vocabulary.md): no clamped array in the IR; TS Uint8ClampedArray pixel buffers become Uint8Array, stores clamp explicitly
 // flight-lint: allow(f64) resampling coordinates and weights kept in double (TS number) so Math.round/floor boundaries match TS bytes; f32 sufficiency not yet confirmed (D1)

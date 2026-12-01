@@ -41,6 +41,24 @@ fn rgb_strip() -> Bitmap {
     return s;
 }
 
+mod create_bitmap_displacement_map_options {
+    use super::*;
+
+    #[test]
+    fn shares_the_required_map_and_leaves_overrides_absent() {
+        let map = region(create_bitmap(1, 1, None));
+        let options = create_bitmap_displacement_map_options(&map);
+        assert!(std::sync::Arc::ptr_eq(&options.map.bitmap, &map.bitmap));
+        assert_eq!(options.component_x, None);
+        assert_eq!(options.component_y, None);
+        assert_eq!(options.scale_x, None);
+        assert_eq!(options.scale_y, None);
+        assert_eq!(options.edge_mode, None);
+        assert_eq!(options.mode, None);
+        assert_eq!(options.fill_color, None);
+    }
+}
+
 mod displace_bitmap {
     use super::*;
 
