@@ -178,6 +178,17 @@ Writes use same-directory temporary files and rename. Enumeration is lexically s
 capabilities return `RuntimeUnavailable`; destroying the change leaf clears subscribers once and
 does not disable local storage.
 
+## C service host
+
+Build `flight-ffi` with `host-sdl-services` and define `FLIGHT_HOST_SDL_SERVICES` before
+including `flight_ffi.h`. Create the service owner on SDL's main thread with an absolute storage
+root and a preferences namespace. The capability tokens are borrowed from that owner and used
+with the existing Flight C consumers. Pump the owner on its creator thread to complete queued
+work. Destroy it on the same thread to invalidate its tokens and settle pending requests.
+
+The strict-C service fixture checks clipboard completion, teardown, and rejection of stale,
+wrong-thread, and wrong-kind tokens.
+
 ## Window and renderer capabilities
 
 `SdlHost` continues to expose the window, app-loop, lifecycle, screen query, surface resize,
