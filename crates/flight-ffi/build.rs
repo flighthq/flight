@@ -2099,6 +2099,7 @@ fn has_no_nonoptional_producer(
 const CANONICAL_REF_CARRIERS: &[&str] = &[
     "AnimationClip",
     "Bitmap",
+    "LogState",
     "NetRequest",
     "NetResponse",
     "Path",
