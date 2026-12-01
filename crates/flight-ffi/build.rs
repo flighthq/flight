@@ -309,11 +309,17 @@ enum NodeKind {
 #[derive(Default)]
 struct BorrowProduction {
     ref_producers: BTreeMap<String, BTreeSet<String>>,
+    // The Ref producers whose return is nullable cannot seed a required shared handle by
+    // themselves, just as nullable owned-value producers cannot seed an owned carrier.
+    optional_ref_producers: BTreeMap<String, BTreeSet<String>>,
     owned_producers: BTreeMap<String, BTreeSet<String>>,
     // The owned producers whose return is `Option<T>`: a nullable return cannot establish that C
     // obtains the value, so the reachability graph never seeds from one, and neither does the seam rule.
     optional_owned_producers: BTreeMap<String, BTreeSet<String>>,
     borrowers: BTreeMap<String, BTreeSet<String>>,
+    // Functions that borrow the shared handle itself (`&Ref<T>`), rather than locking that handle
+    // and borrowing its pointee as `&T`.
+    ref_borrowers: BTreeMap<String, BTreeSet<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1950,6 +1956,15 @@ fn simple_borrowed_type(ty: &str) -> Option<String> {
     return Some(inner.to_string());
 }
 
+fn simple_borrowed_ref_inner(ty: &str) -> Option<String> {
+    let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+    let inner = resolved
+        .strip_prefix("&mut ")
+        .or_else(|| resolved.strip_prefix('&'))?
+        .trim();
+    return simple_ref_inner(inner);
+}
+
 fn collect_borrow_production(crates_dir: &Path) -> BorrowProduction {
     let mut out = BorrowProduction::default();
     for dir_name in get_scan_crates() {
@@ -1963,6 +1978,12 @@ fn collect_borrow_production(crates_dir: &Path) -> BorrowProduction {
             }
             if let Some(ret) = &function.ret {
                 if let Some(ty) = simple_ref_inner(ret) {
+                    if strip_crate_paths(&resolve_type_alias(ret.trim())).starts_with("Option<") {
+                        out.optional_ref_producers
+                            .entry(ty.clone())
+                            .or_default()
+                            .insert(function.name.clone());
+                    }
                     out.ref_producers
                         .entry(ty)
                         .or_default()
@@ -1981,7 +2002,12 @@ fn collect_borrow_production(crates_dir: &Path) -> BorrowProduction {
                 }
             }
             for parameter in &function.params {
-                if let Some(ty) = simple_borrowed_type(&parameter.ty) {
+                if let Some(ty) = simple_borrowed_ref_inner(&parameter.ty) {
+                    out.ref_borrowers
+                        .entry(ty)
+                        .or_default()
+                        .insert(function.name.clone());
+                } else if let Some(ty) = simple_borrowed_type(&parameter.ty) {
                     out.borrowers
                         .entry(ty)
                         .or_default()
@@ -2008,7 +2034,8 @@ fn is_state_seam_constructor(func: &ParsedFn) -> bool {
 
 // A crate-root marker is an explicit opt-in, so unlike automatic state-seam discovery it may name
 // the required parameters C must supply. Its owned return still has to be state public functions
-// borrow and no non-null public producer can already seed.
+// borrow and no non-null public producer can already seed. A shared `Ref<T>` return follows the
+// same rule against public `&Ref<T>` borrowers and keeps the SDK's shared-handle ownership intact.
 fn is_marked_root_state_seam_constructor(func: &ParsedFn) -> bool {
     if func.is_async || !func.name.starts_with("create_") {
         return false;
@@ -2019,25 +2046,50 @@ fn is_marked_root_state_seam_constructor(func: &ParsedFn) -> bool {
     if strip_crate_paths(&resolve_type_alias(ret.trim())).starts_with("Option<") {
         return false;
     }
-    let Some(ty) = simple_owned_return(ret) else {
+    if let Some(ty) = simple_owned_return(ret) {
+        return is_unseeded_borrowed_state(&ty);
+    }
+    let Some(ty) = simple_ref_inner(ret) else {
         return false;
     };
-    return is_unseeded_borrowed_state(&ty);
+    return is_unseeded_borrowed_ref_state(&ty);
 }
 
 fn is_unseeded_borrowed_state(ty: &str) -> bool {
     let Some(inventory) = BORROW_PRODUCTION.get() else {
         return false;
     };
-    let only_optional_owned = inventory.owned_producers.get(ty).is_none_or(|producers| {
-        return inventory
-            .optional_owned_producers
-            .get(ty)
-            .is_some_and(|optional| producers.is_subset(optional));
-    });
     return inventory.borrowers.contains_key(ty)
         && !inventory.ref_producers.contains_key(ty)
-        && only_optional_owned;
+        && has_no_nonoptional_producer(
+            &inventory.owned_producers,
+            &inventory.optional_owned_producers,
+            ty,
+        );
+}
+
+fn is_unseeded_borrowed_ref_state(ty: &str) -> bool {
+    let Some(inventory) = BORROW_PRODUCTION.get() else {
+        return false;
+    };
+    return inventory.ref_borrowers.contains_key(ty)
+        && has_no_nonoptional_producer(
+            &inventory.ref_producers,
+            &inventory.optional_ref_producers,
+            ty,
+        );
+}
+
+fn has_no_nonoptional_producer(
+    producers: &BTreeMap<String, BTreeSet<String>>,
+    optional_producers: &BTreeMap<String, BTreeSet<String>>,
+    ty: &str,
+) -> bool {
+    return producers.get(ty).is_none_or(|all| {
+        return optional_producers
+            .get(ty)
+            .is_some_and(|optional| all.is_subset(optional));
+    });
 }
 
 // Types C holds only as one shared `Ref` handle: every producer returns that handle (an owned value

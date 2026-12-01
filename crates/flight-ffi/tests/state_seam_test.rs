@@ -162,3 +162,32 @@ fn marked_parameterized_gui_producers_unlock_their_controller_families() {
         );
     }
 }
+
+#[test]
+fn marked_ref_returning_socket_guard_preserves_shared_handle_ownership() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_socket_guard_state\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_socket_guard_state() -> *mut std::ffi::c_void {\n    let arc = flight_sdk::create_socket_guard_state();\n    return Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void;\n}"
+    ));
+    assert!(header.contains(
+        "Caller owns the return value; call flight_free_socket_guard_state_ref when done."
+    ));
+    assert!(header.contains("void flight_free_socket_guard_state_ref(void * arg0);"));
+    assert!(graph.contains(
+        "function|flight_create_socket_guard_state|surface|reachable|-\nproduce|flight_create_socket_guard_state|Box<flight_sdk::Ref<flight_sdk::SocketGuardState>>\n"
+    ));
+
+    for export in ["areSocketGuardsEnabled", "disableSocketGuards"] {
+        let row = format!("socket\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "socket root row was not removed from the residual: {export}"
+        );
+    }
+}

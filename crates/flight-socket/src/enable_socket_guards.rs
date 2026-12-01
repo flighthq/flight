@@ -125,6 +125,7 @@ mod sugar_tests {
 /// Creates an independent caller-owned guard state: no guard installed, guards disabled. Clones of
 /// the returned handle share it.
 // flight-lint: allow(conform-extra) D5: caller-owned SocketGuardState replaces the TS module-level guard slot and enabled flag
+// flight-ffi: root-state-seam
 pub fn create_socket_guard_state() -> SocketGuardStateRef {
     return Arc::new(RwLock::new(SocketGuardState::default()));
 }
