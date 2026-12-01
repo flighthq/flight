@@ -757,3 +757,91 @@ fn marked_collision_shape_producers_unlock_3d_queries_without_the_mixed_union() 
         );
     }
 }
+
+#[test]
+fn marked_tiled_authoring_producers_unlock_map_and_tileset_accessors() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    for (name, carrier) in [
+        ("flight_create_tiled_map", "TiledMap"),
+        ("flight_create_tiled_tileset", "TiledTileset"),
+    ] {
+        assert!(
+            stats.contains(&format!("  state seam: {name}\n")),
+            "missing explicit Tiled producer: {name}"
+        );
+        assert!(
+            graph.contains(&format!("function|{name}|surface|reachable|-\n")),
+            "unreachable explicit Tiled producer: {name}"
+        );
+        assert!(
+            graph.contains(&format!("produce|{name}|Box<flight_sdk::{carrier}>\n")),
+            "missing Tiled producer edge: {name}"
+        );
+    }
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_tiled_map() -> *mut flight_sdk::TiledMap {\n    return Box::into_raw(Box::new(flight_sdk::create_tiled_map()));\n}"
+    ));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_tiled_tileset() -> *mut flight_sdk::TiledTileset {\n    return Box::into_raw(Box::new(flight_sdk::create_tiled_tileset()));\n}"
+    ));
+
+    for export in [
+        "formatTiledTileset",
+        "formatTiledTilesetJson",
+        "formatTiledTmj",
+        "formatTiledTmx",
+        "getTiledMapHeight",
+        "getTiledMapInfinite",
+        "getTiledMapOptionalBackgroundColor",
+        "getTiledMapOptionalHexSideLength",
+        "getTiledMapOptionalStaggerAxis",
+        "getTiledMapOptionalStaggerIndex",
+        "getTiledMapOptionalTiledVersion",
+        "getTiledMapOrientation",
+        "getTiledMapRenderOrder",
+        "getTiledMapTileHeight",
+        "getTiledMapTileWidth",
+        "getTiledMapVersion",
+        "getTiledMapWidth",
+        "getTiledTilesetColumns",
+        "getTiledTilesetImageHeight",
+        "getTiledTilesetImageWidth",
+        "getTiledTilesetMargin",
+        "getTiledTilesetName",
+        "getTiledTilesetObjectAlignment",
+        "getTiledTilesetOptionalImage",
+        "getTiledTilesetRefFirstGid",
+        "getTiledTilesetRefForGid",
+        "getTiledTilesetRefOptionalSource",
+        "getTiledTilesetRefOptionalTileset",
+        "getTiledTilesetSpacing",
+        "getTiledTilesetTileCount",
+        "getTiledTilesetTileHeight",
+        "getTiledTilesetTileOffsetX",
+        "getTiledTilesetTileOffsetY",
+        "getTiledTilesetTileWidth",
+    ] {
+        let row = format!("tilemap-formats\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "Tiled root row was not removed from the residual: {export}"
+        );
+    }
+    for export in [
+        "detectTilemapFormat",
+        "getTilemapFormatKinds",
+        "getTilesetFormatKinds",
+        "parseTilemap",
+        "parseTileset",
+    ] {
+        let row = format!("tilemap-formats\t{export}\tactionable\tunreachable_carrier");
+        assert!(
+            census.lines().any(|line| line == row),
+            "authoring producers must not claim the format registry chain: {export}"
+        );
+    }
+}
