@@ -28,8 +28,38 @@ const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_ne
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_sdl.tsv");
 #[cfg(any(feature = "host-headless", feature = "host-winit"))]
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_headless.tsv");
+// A host whose capabilities only change rows of its committed baseline carries the change as a
+// delta: the hosted summary line, then the rows it removes. Winit's carriers change the headless
+// baseline; the SDL native services host supplies the file system, preferences, clipboard, audio
+// and dialog capabilities, so their consumers stop being policy-exempt in the default baseline.
 #[cfg(feature = "host-winit")]
-const WINIT_BASELINE_DELTA: &str = include_str!("ffi_reachability_baseline_host_winit.delta");
+const HOST_BASELINE_DELTA: Option<&str> =
+    Some(include_str!("ffi_reachability_baseline_host_winit.delta"));
+#[cfg(all(
+    feature = "host-sdl-services",
+    not(any(
+        feature = "host-headless",
+        feature = "host-net",
+        feature = "host-sdl",
+        feature = "host-winit"
+    ))
+))]
+const HOST_BASELINE_DELTA: Option<&str> = Some(include_str!(
+    "ffi_reachability_baseline_host_sdl_services.delta"
+));
+#[cfg(not(any(
+    feature = "host-winit",
+    all(
+        feature = "host-sdl-services",
+        not(any(
+            feature = "host-headless",
+            feature = "host-net",
+            feature = "host-sdl",
+            feature = "host-winit"
+        ))
+    )
+)))]
+const HOST_BASELINE_DELTA: Option<&str> = None;
 #[cfg(feature = "host-headless")]
 const DEFAULT_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
 const GENERATED_BASELINE: &str =
@@ -74,31 +104,29 @@ fn assert_baseline(expected: &str) {
 
 #[test]
 fn committed_reachability_baseline_is_exact_and_byte_identical() {
-    #[cfg(not(feature = "host-winit"))]
-    assert_baseline(COMMITTED_BASELINE);
-
-    #[cfg(feature = "host-winit")]
-    {
-        let (summary, removals) = WINIT_BASELINE_DELTA.split_once('\n').unwrap();
-        let mut removals: BTreeSet<_> = removals.lines().collect();
-        let mut expected = String::with_capacity(COMMITTED_BASELINE.len());
-        for line in COMMITTED_BASELINE.lines() {
-            let line = if line.starts_with("summary|") {
-                summary
-            } else if removals.remove(line) {
-                continue;
-            } else {
-                line
-            };
-            expected.push_str(line);
-            expected.push('\n');
-        }
-        assert!(
-            removals.is_empty(),
-            "stale Winit baseline delta: {removals:?}"
-        );
-        assert_baseline(&expected);
+    let Some(delta) = HOST_BASELINE_DELTA else {
+        assert_baseline(COMMITTED_BASELINE);
+        return;
+    };
+    let (summary, removals) = delta.split_once('\n').unwrap();
+    let mut removals: BTreeSet<_> = removals.lines().collect();
+    let mut expected = String::with_capacity(COMMITTED_BASELINE.len());
+    for line in COMMITTED_BASELINE.lines() {
+        let line = if line.starts_with("summary|") {
+            summary
+        } else if removals.remove(line) {
+            continue;
+        } else {
+            line
+        };
+        expected.push_str(line);
+        expected.push('\n');
     }
+    assert!(
+        removals.is_empty(),
+        "stale host baseline delta: {removals:?}"
+    );
+    assert_baseline(&expected);
 }
 
 #[test]
