@@ -24,6 +24,7 @@ pub(crate) enum FlowGuardLogLevel {
 
 /// Creates the caller-owned state that replaces the source module's flow-guard slots.
 // flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard slots
+// flight-ffi: root-state-seam
 pub fn create_flow_guard_state() -> FlowGuardStateRef {
     return Arc::new(RwLock::new(crate::types::FlowGuardState {
         enabled: false,
