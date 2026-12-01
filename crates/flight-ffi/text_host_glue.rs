@@ -257,23 +257,6 @@ pub unsafe extern "C" fn flight_explain_text_host_metrics(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_TEXT"]
-#[doc = "flight-ffi contract|Explains why the host cannot rasterize code_point with options, or Ready, and returns an owned explanation. options is borrowed for this call only. Returns NULL for a disposed, unknown or foreign host, invalid arguments, or a contained panic."]
-#[doc = "flight-ffi ownership|owned-return|flight_free_text_host_operation_explanation|flight_host_text::TextHostOperationExplanation"]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_explain_text_host_rasterize(
-    host: *mut FfiTextHostHandle,
-    code_point: u32,
-    options: *const flight_sdk::GlyphRasterizeOptions,
-) -> *mut flight_host_text::TextHostOperationExplanation {
-    let Some(options) = (unsafe { options.as_ref() }) else {
-        return std::ptr::null_mut();
-    };
-    return ffi_text_explanation(host, |host| {
-        flight_host_text::explain_text_host_rasterize(host, code_point, options)
-    });
-}
-
-#[doc = "flight-ffi section|FLIGHT_HOST_TEXT"]
 #[doc = "flight-ffi contract|Explains why the lent shaper cannot shape text (UTF-8) in format (a TextFormat handle) with options (NULL for none), or Ready, and returns an owned explanation. Returns NULL for a disposed, unknown or foreign host, invalid arguments, or a contained panic."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_text_host_operation_explanation|flight_host_text::TextHostOperationExplanation"]
 #[doc = "flight-ffi nullable|options"]

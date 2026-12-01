@@ -33,10 +33,6 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "explain_text_host_metrics",
             "flight_explain_text_host_metrics",
         ),
-        (
-            "explain_text_host_rasterize",
-            "flight_explain_text_host_rasterize",
-        ),
         ("explain_text_host_shape", "flight_explain_text_host_shape"),
         (
             "get_text_host_font_capabilities",
@@ -125,13 +121,17 @@ fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
             "it takes a FontFace and returns a list of axis records, neither of which C holds",
         ),
         (
+            "explain_text_host_rasterize",
+            "it takes a GlyphRasterizeOptions, which C cannot author, and explains the rasterizer C does not reach",
+        ),
+        (
             "get_text_host_glyph_capabilities",
-            "no C consumer takes the glyph rasterizer; flight_explain_text_host_rasterize reports its outcome",
+            "no C consumer takes the glyph rasterizer",
         ),
         ("measure_font_with_text_host", DIRECT_TEXT),
         (
             "rasterize_glyph_with_text_host",
-            "no C consumer takes the glyph rasterizer or its bitmap; flight_explain_text_host_rasterize reports its outcome",
+            "no C consumer takes the glyph rasterizer or its bitmap",
         ),
         ("shape_text_with_text_host", DIRECT_TEXT),
     ]

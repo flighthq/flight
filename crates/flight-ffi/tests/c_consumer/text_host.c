@@ -140,7 +140,6 @@ static int check_shaping(const char *font_path, size_t expected_glyphs, float ex
   flight_free_text_format_ref(missing);
   CHECK(flight_explain_text_host_shape(host, NULL, format, NULL) == NULL);
   CHECK(flight_explain_text_host_metrics(host, NULL) == NULL);
-  CHECK(flight_explain_text_host_rasterize(host, 65, NULL) == NULL);
   CHECK(flight_get_text_host_operation_explanation_reason(NULL) == 4294967295u);
   CHECK(flight_get_text_host_operation_explanation_message(NULL) == NULL);
   flight_free_text_host_operation_explanation(NULL);

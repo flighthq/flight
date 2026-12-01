@@ -599,6 +599,7 @@ mod text_build_section {
             );
         }
         for omitted in [
+            "explain_text_host_rasterize",
             "get_text_host_font_variation_axes",
             "get_text_host_glyph_capabilities",
             "measure_font_with_text_host",
