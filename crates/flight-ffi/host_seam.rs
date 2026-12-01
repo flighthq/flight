@@ -2000,7 +2000,7 @@ pub unsafe extern "C" fn flight_pump_sdl_host(host: *mut FfiSdlGlHostHandle, exi
     HostWrapper {
         name: "flight_attach_sdl_host_pointer_input",
         surface: true,
-        source: r#"#[doc = "flight-ffi contract|Attaches the host's normalized SDL pointer ingress to manager without exposing the host-owned ingress capability or input-source records to C. Returns false for a refused host, a NULL manager or a contained panic; otherwise the manager receives pointer events drained by flight_pump_sdl_host until flight_detach_sdl_host_pointer_input. manager is borrowed for the call and retains its own attachment. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused."]
+        source: r#"#[doc = "flight-ffi contract|Attaches the host's normalized SDL pointer ingress to manager without exposing the host-owned ingress capability or input-source records to C. manager must be a live handle returned by flight_create_input_manager. Returns false for a refused host, a NULL manager or a contained panic; otherwise the manager receives pointer events drained by flight_pump_sdl_host until flight_detach_sdl_host_pointer_input. manager is borrowed for the call and retains its own attachment. Detach before destroying the SDL host, then free the manager. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_attach_sdl_host_pointer_input(host: *mut FfiSdlGlHostHandle, manager: *const std::ffi::c_void) -> bool {
     if manager.is_null() {
@@ -2024,7 +2024,7 @@ pub unsafe extern "C" fn flight_attach_sdl_host_pointer_input(host: *mut FfiSdlG
     HostWrapper {
         name: "flight_detach_sdl_host_pointer_input",
         surface: true,
-        source: r#"#[doc = "flight-ffi contract|Detaches the host's pointer ingress from manager using the same host-owned source identity flight_attach_sdl_host_pointer_input attached. Returns false for a refused host, a NULL manager or a contained panic; otherwise the attachment is absent when the call returns. manager is borrowed for the call. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused."]
+        source: r#"#[doc = "flight-ffi contract|Detaches the host's pointer ingress from manager using the same host-owned source identity flight_attach_sdl_host_pointer_input attached. manager must be the live handle passed to attach. Call detach before destroying the SDL host, then free the manager. Returns false for a refused host, a NULL manager or a contained panic; otherwise the attachment is absent when the call returns. manager is borrowed for the call. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_detach_sdl_host_pointer_input(host: *mut FfiSdlGlHostHandle, manager: *const std::ffi::c_void) -> bool {
     if manager.is_null() {
