@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 
 static KNOWN_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
 static ALL_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
+static NUMERIC_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
 
 pub fn is_known_enum(ty: &str) -> bool {
     KNOWN_ENUMS.get().map(|s| s.contains(ty)).unwrap_or(false)
@@ -12,6 +13,13 @@ pub fn is_known_enum(ty: &str) -> bool {
 
 pub fn is_any_enum(ty: &str) -> bool {
     ALL_ENUMS.get().map(|s| s.contains(ty)).unwrap_or(false)
+}
+
+pub fn is_numeric_enum(ty: &str) -> bool {
+    NUMERIC_ENUMS
+        .get()
+        .map(|enums| enums.contains(ty))
+        .unwrap_or(false)
 }
 
 // Mirrors flight-ffi's `SCAN_CRATES` exactly, minus `SCAN_EXCLUDED_CRATES`: every crate that
@@ -442,6 +450,7 @@ fn relocate_synthesized_frees(crate_exports: &mut [CrateExports]) {
 pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
     let mut enum_names = BTreeSet::new();
     let mut all_enum_names = BTreeSet::new();
+    let mut numeric_enum_names = BTreeSet::new();
     for dir_name in SCAN_CRATES {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
@@ -464,11 +473,13 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
             let content = fs::read_to_string(entry.path()).unwrap();
             parse_simple_enums(&content, &mut enum_names);
             collect_all_pub_enum_names(&content, &mut all_enum_names);
+            collect_numeric_enum_names(&content, &mut numeric_enum_names);
         }
     }
     let enum_count = enum_names.len();
     let _ = KNOWN_ENUMS.set(enum_names);
     let _ = ALL_ENUMS.set(all_enum_names);
+    let _ = NUMERIC_ENUMS.set(numeric_enum_names);
     eprintln!("found {enum_count} simple enums");
 
     let mut results = Vec::new();
@@ -1289,8 +1300,11 @@ pub fn classify_param(ty: &str) -> Option<ParamKind> {
         return Some(ParamKind::Enum(ty.to_string()));
     }
 
-    if is_known_enum(ty) {
-        return Some(ParamKind::Scalar("u32".to_string()));
+    // Numeric unions can use a signed representation and therefore are not part of the
+    // `#[repr(u32)]` enum inventory. They still cross a purpose-built FFI wrapper as integer
+    // discriminants rather than opaque handles.
+    if is_numeric_enum(ty) {
+        return Some(ParamKind::Enum(ty.to_string()));
     }
 
     if !is_ffi_incompatible(ty) && !ty.starts_with('[') {
@@ -1327,7 +1341,7 @@ pub fn classify_return(ty: &str) -> Option<ReturnKind> {
     if let Some(inner) = ty.strip_prefix("Option<") {
         if let Some(inner) = inner.strip_suffix('>') {
             let inner = inner.trim();
-            if inner == "i32" || inner == "u32" {
+            if matches!(inner, "i32" | "u32" | "u16" | "u8") {
                 return Some(ReturnKind::Scalar("i64".to_string()));
             }
             if is_scalar(inner) {
@@ -1852,6 +1866,21 @@ pub fn collect_all_pub_enum_names(content: &str, out: &mut BTreeSet<String>) {
                 }
             }
         }
+    }
+}
+
+pub fn collect_numeric_enum_names(content: &str, out: &mut BTreeSet<String>) {
+    const DIRECTIVE: &str = "flight-compiler: numeric-union";
+    for line in content.lines() {
+        let line = line
+            .trim()
+            .trim_start_matches("//!")
+            .trim_start_matches("//")
+            .trim();
+        let Some(names) = line.strip_prefix(DIRECTIVE) else {
+            continue;
+        };
+        out.extend(names.split_whitespace().map(str::to_string));
     }
 }
 
@@ -2542,8 +2571,31 @@ mod native_abi_tests {
         assert!(
             matches!(classify_param("Option<u32>"), Some(ParamKind::Scalar(ref t)) if t == "i64")
         );
-        assert!(
-            matches!(classify_return("Option<i32>"), Some(ReturnKind::Scalar(ref t)) if t == "i64")
+        for ty in ["Option<i32>", "Option<u32>", "Option<u16>", "Option<u8>"] {
+            assert!(
+                matches!(classify_return(ty), Some(ReturnKind::Scalar(ref t)) if t == "i64"),
+                "{ty}"
+            );
+        }
+    }
+    #[test]
+    fn numeric_union_parameters_use_integer_carriers() {
+        let _ = production_exports();
+        assert!(matches!(
+            classify_param("MotionPathDirection"),
+            Some(ParamKind::Enum(ref name)) if name == "MotionPathDirection"
+        ));
+    }
+    #[test]
+    fn numeric_union_directives_collect_each_named_enum() {
+        let mut enums = BTreeSet::new();
+        collect_numeric_enum_names(
+            "//! flight-compiler: numeric-union Direction PointerWidth\n",
+            &mut enums,
+        );
+        assert_eq!(
+            enums,
+            ["Direction".to_string(), "PointerWidth".to_string()].into()
         );
     }
     #[test]

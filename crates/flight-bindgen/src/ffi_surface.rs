@@ -290,7 +290,7 @@ fn haxe_type_to_c_class(ty: &str) -> Option<String> {
         "cpp.ConstCharStar" | "cpp.RawPointer<cpp.Char>" => "cstr",
         "cpp.RawPointer<cpp.Float32>" => "f32 *",
         "cpp.RawPointer<cpp.Float64>" => "f64 *",
-        "cpp.RawPointer<cpp.Int32>" => "int *",
+        "cpp.RawPointer<cpp.Int32>" | "cpp.RawPointer<cpp.UInt32>" => "int *",
         "cpp.Star<cpp.Void>" => "ptr",
         other if other.starts_with("flight._cpp.") => "ptr",
         _ => return None,

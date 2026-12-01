@@ -137,6 +137,19 @@ mod declaration_matches_ffi_surface {
         let hl = "\t@:hlNative(\"flight\", \"flight_set_matrix4\")\n\tprivate static function __flightPacked_setMatrix4(out:flight._hl.Matrix4, values:hl.NativeArray<Float>):Void;";
         assert!(declaration_matches_ffi_surface(&surface, "_hl", hl));
     }
+    #[test]
+    fn accepts_unsigned_tuple_out_pointers_on_hxcpp() {
+        let surface = FfiSurface {
+            c: parse_ffi_header(
+                "void flight_physics2d_abi_flag(uint32_t * arg0, uint32_t * arg1);",
+            ),
+            hl: BTreeMap::new(),
+            native_skips: BTreeSet::new(),
+            host_sections: BTreeMap::new(),
+        };
+        let cpp = "\t@:native(\"flight_physics2d_abi_flag\")\n\tpublic static function physics2dAbiFlag(out0:cpp.RawPointer<cpp.UInt32>, out1:cpp.RawPointer<cpp.UInt32>):Void;";
+        assert!(declaration_matches_ffi_surface(&surface, "_cpp", cpp));
+    }
 }
 
 mod get_ffi_field_access {
