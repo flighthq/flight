@@ -400,6 +400,68 @@ fn marked_grid_slice_options_unlock_texture_atlas_and_spritesheet_grid_creation(
 }
 
 #[test]
+fn marked_texture_atlas_region_options_unlock_the_partial_region_setter() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let reachability = generated("ffi_reachability_baseline.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_texture_atlas_region_options\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_texture_atlas_region_options() -> *mut flight_sdk::TextureAtlasRegionOptions {\n    return Box::into_raw(Box::new(flight_sdk::create_texture_atlas_region_options()));\n}"
+    ));
+    assert!(header.contains(
+        "Caller owns the return value; call flight_free_texture_atlas_region_options when done."
+    ));
+    assert!(graph.contains(
+        "function|flight_create_texture_atlas_region_options|surface|reachable|-\nproduce|flight_create_texture_atlas_region_options|Box<flight_sdk::TextureAtlasRegionOptions>\n"
+    ));
+
+    let assert_reachable = |name: &str| {
+        assert!(
+            graph.contains(&format!("function|{name}|surface|reachable|-\n")),
+            "texture atlas region options wrapper remains unreachable: {name}"
+        );
+        assert!(
+            !reachability
+                .lines()
+                .any(|line| line.starts_with(&format!("unreachable|{name}|"))),
+            "texture atlas region options wrapper remains in the unreachable baseline: {name}"
+        );
+    };
+    assert_reachable("flight_set_texture_atlas_region");
+    for operation in ["clear", "get", "has", "set"] {
+        for field in [
+            "height",
+            "id",
+            "name",
+            "original_height",
+            "original_width",
+            "page_name",
+            "pivot_x",
+            "pivot_y",
+            "source_x",
+            "source_y",
+            "trimmed",
+            "width",
+            "x",
+            "y",
+        ] {
+            assert_reachable(&format!(
+                "flight_{operation}_texture_atlas_region_options_{field}"
+            ));
+        }
+    }
+
+    assert!(census
+        .lines()
+        .any(|line| line == "textureatlas\tsetTextureAtlasRegion\tgenerated\t"));
+    assert!(!reachability.contains("flight_sdk::TextureAtlasRegionOptions"));
+}
+
+#[test]
 fn marked_glyph_atlas_options_unlock_the_atlas_and_downstream_glyph_families() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
