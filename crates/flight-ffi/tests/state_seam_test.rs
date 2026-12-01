@@ -389,3 +389,35 @@ fn marked_scene3d_guard_state_seeds_its_shared_carrier() {
         "the guard-state seam must not mask the independent Scene3D clock-alias gap"
     );
 }
+
+#[test]
+fn marked_skeleton3d_guard_state_seeds_its_shared_carrier() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_skeleton3d_guard_state\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_skeleton3d_guard_state() -> *mut std::ffi::c_void {\n    let arc = flight_sdk::create_skeleton3d_guard_state();\n    return Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void;\n}"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_skeleton3d_guard_state|surface|reachable|-\nproduce|flight_create_skeleton3d_guard_state|Box<flight_sdk::Ref<flight_sdk::Skeleton3DGuardState>>\n"
+    ));
+    for export in [
+        "areSkeleton3DGuardsEnabled",
+        "disableSkeleton3DGuards",
+        "enableSkeleton3DGuards",
+    ] {
+        let row = format!("skeleton3d\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "Skeleton3D guard root row was not removed from the residual: {export}"
+        );
+    }
+    assert!(
+        census.lines().any(|line| line
+            == "skeleton3d\tsetSkeleton3DBindPose\tactionable\tunreachable_carrier"),
+        "the guard-state seam must not claim ownership of a Skeleton3D rig"
+    );
+}

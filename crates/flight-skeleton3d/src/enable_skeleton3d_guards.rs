@@ -1,10 +1,18 @@
 //! flight-compiler: target-native
 
 use crate::skeleton3d::set_skeleton3d_bind_pose_guard;
-use crate::{Skeleton3DGuardClock, Skeleton3DGuardStateRef};
+use crate::{Skeleton3DGuardClock, Skeleton3DGuardState, Skeleton3DGuardStateRef};
 use flight_log::{LogData, LogLevel, LogStateRef, LogValue, log_once};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
+
+/// Creates an independent caller-owned state for the opt-in Skeleton3D diagnostics.
+// flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard slot and enabled flag
+// flight-ffi: root-state-seam
+pub fn create_skeleton3d_guard_state() -> Skeleton3DGuardStateRef {
+    return Arc::new(RwLock::new(Skeleton3DGuardState::default()));
+}
+
 // flight-lint: allow(conform-params) D5 caller-owned guard flag replaces the source module global
 pub fn are_skeleton3d_guards_enabled(guard_state: &Skeleton3DGuardStateRef) -> bool {
     return guard_state.read().unwrap().enabled;
