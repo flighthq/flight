@@ -10,6 +10,13 @@ use crate::types::*;
 // The most runs a pool retains; releases beyond it are dropped.
 const POOL_MAX_SIZE: usize = 64;
 
+/// Creates an independent caller-owned shaped-run pool and diagnostics slot.
+// flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module pool and guard slot
+// flight-ffi: root-state-seam
+pub fn create_shaped_run_pool() -> ShapedRunPool {
+    return ShapedRunPool::default();
+}
+
 /// A pooled run (most recently released first), or a new one when the pool is empty. Pair every
 /// acquire with exactly one release; the run's contents are unspecified, so populate it before use.
 // flight-lint: allow(conform-params) D5: caller-owned pool replaces the source module pool

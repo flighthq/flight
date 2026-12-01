@@ -556,3 +556,36 @@ fn marked_bitmap_text_guard_state_seeds_its_owned_carrier() {
         "the guard-state seam must not claim ownership of a GlyphSource"
     );
 }
+
+#[test]
+fn marked_text_shaper_pool_seeds_its_owned_carrier() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_shaped_run_pool\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_shaped_run_pool() -> *mut flight_sdk::ShapedRunPool {\n    return Box::into_raw(Box::new(flight_sdk::textshaper::contract::create_shaped_run_pool()));\n}"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_shaped_run_pool|surface|reachable|-\nproduce|flight_create_shaped_run_pool|Box<flight_sdk::ShapedRunPool>\n"
+    ));
+    for export in [
+        "acquireShapedRun",
+        "disableTextShaperGuards",
+        "enableTextShaperGuards",
+        "releaseShapedRun",
+    ] {
+        let row = format!("textshaper\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "TextShaper pool root row was not removed from the residual: {export}"
+        );
+    }
+    assert!(
+        census.lines().any(|line| line
+            == "textshaper\titemizeText\tactionable\tunreachable_carrier"),
+        "the shaped-run pool seam must not claim ownership of TextItem arrays"
+    );
+}
