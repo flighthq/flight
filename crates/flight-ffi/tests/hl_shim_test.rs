@@ -1712,6 +1712,39 @@ fn byte_reader_inventory_is_complete_and_ts_gated() {
     assert!(!stats.contains("unmapped_param(&[Option<String>])"));
 }
 
+// An async wrapper owns what its future reads: plain-data parse options are cloned synchronously,
+// before the future exists, so the caller may release its own copy as soon as the call returns.
+#[test]
+fn async_loaders_own_clones_of_plain_data_parse_options() {
+    let wrappers = generated_wrappers();
+    for (symbol, capture) in [
+        (
+            "flight_load_scene3d_document_from_awd2_url(",
+            "let ffi_async_arg_2 = (unsafe { &*parse }).clone();",
+        ),
+        (
+            "flight_load_scene3d_document_from_obj_url(",
+            "let ffi_async_arg_2 = (if materials.is_null() { None } else { Some(unsafe { &*materials }) }).cloned();",
+        ),
+    ] {
+        let body = wrappers
+            .split(&format!("pub unsafe extern \"C\" fn {symbol}"))
+            .nth(1)
+            .unwrap_or_else(|| panic!("missing {symbol}"));
+        let captured = body
+            .find(capture)
+            .unwrap_or_else(|| panic!("{symbol} capture"));
+        let future = body.find("Box::pin(async move").unwrap();
+        assert!(
+            captured < future,
+            "{symbol} must clone before its future exists"
+        );
+    }
+    let stats = generated_stats();
+    assert!(!stats.contains("async_uncapturable_argument(parse: &Awd2ParseOptions)"));
+    assert!(!stats.contains("async_uncapturable_argument(materials: Option<&ObjMaterialLibrary>)"));
+}
+
 // Every caller-supplied enum is checked against its own variants before the enum exists: a direct
 // enum rejects any other value, and `Option<enum>` reads only -1 as None. No wrapper transmutes a C
 // integer into an enum, and an async wrapper checks inside its existing panic boundary.

@@ -50,6 +50,7 @@ pub struct Awd2BlockHandler {
     pub build: Option<Arc<dyn Fn(&mut Awd2ParseState) + Send + Sync>>,
 }
 
+#[derive(Clone)]
 pub struct Awd2ParseOptions {
     pub blocks: Vec<Ref<Awd2BlockHandler>>,
     pub deflate: Option<Option<Arc<HostDecompressDeflateCapability>>>,

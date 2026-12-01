@@ -1,5 +1,6 @@
 //! flight-compiler: rust-only
 
+#[derive(Clone)]
 pub struct ObjMaterial {
     pub ambient: [f32; 3],
     pub anisotropy: Option<f32>,
@@ -27,11 +28,13 @@ pub struct ObjMaterial {
     pub specular_exponent: f32,
 }
 
+#[derive(Clone)]
 pub struct ObjMaterialEntry {
     pub key: String,
     pub value: ObjMaterial,
 }
 
+#[derive(Clone)]
 pub struct ObjMaterialLibrary {
     pub materials: Vec<ObjMaterialEntry>,
 }
