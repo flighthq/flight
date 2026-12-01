@@ -410,6 +410,7 @@ mod portable_module_tests {
                 "build_particle_color_curve",
                 "collect_import_diagnostics",
                 "connect_interaction_signal",
+                "create_requirement_set",
                 "enable_audio_mixer_guards",
                 "enable_bitmap_text_guards",
                 "enable_camera_guards",
@@ -428,8 +429,12 @@ mod portable_module_tests {
                 "enable_text_shaper_guards",
                 "enable_texture_atlas_guards",
                 "enable_tray_guards",
+                "explain_unpacked_rectangles",
                 "find_requirement_catalog_entries",
                 "for_each_path_segment",
+                "format_import_diagnostic",
+                "pack_rectangles",
+                "register_wgpu_mesh_material_renderer",
                 "set_signal_timeout",
                 "set_storage_items",
                 "start_input_key_repeat_timer",
@@ -590,6 +595,10 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
         "flight-ffi wraps the callback in a `bool` completion status; the generic extern returns Void",
     ),
     ("connect_interaction_signal", ROOTED_CONNECTION_SKIP_REASON),
+    (
+        "create_requirement_set",
+        "flight-ffi lowers covers to a canonical string array plus length and requirements to one live `FfiRequirementList`, not two generic pointer-plus-length slices",
+    ),
     ("enable_audio_mixer_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_bitmap_text_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_camera_guards", RETAINED_CALLBACK_SKIP_REASON),
@@ -612,12 +621,28 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     ("enable_texture_atlas_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_tray_guards", RETAINED_CALLBACK_SKIP_REASON),
     (
+        "explain_unpacked_rectangles",
+        "flight-ffi lowers the output and rectangle slice to live `FfiVecHandle` carriers, so the generic extern would add a nonexistent rectangle length parameter",
+    ),
+    (
         "find_requirement_catalog_entries",
         "the cross-crate `flight_requirement::RequirementFacet` enum crosses as `uint32_t`, not an opaque handle",
     ),
     (
         "for_each_path_segment",
         "flight-ffi flattens PathSegment into scalar callback arguments and returns a `bool` status",
+    ),
+    (
+        "format_import_diagnostic",
+        "flight-ffi formats an indexed item of a live `FfiImportDiagnosticList` as `(list, index)`, not the generic single `ImportDiagnostic` handle",
+    ),
+    (
+        "pack_rectangles",
+        "flight-ffi lowers the rectangle slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent rectangle length parameter",
+    ),
+    (
+        "register_wgpu_mesh_material_renderer",
+        "flight-ffi HashLink binds the validated `_ABSTRACT(FlightBuiltinWgpuMeshMaterialRenderer)` carrier; the generic SDK opaque wrapper is `hl.Bytes` and cannot bind it safely (hxcpp already agrees)",
     ),
     ("set_signal_timeout", RETAINED_CALLBACK_SKIP_REASON),
     (
