@@ -8,9 +8,24 @@ use std::collections::{BTreeMap, BTreeSet};
     feature = "host-image-codecs",
     feature = "host-net",
     feature = "host-sdl",
+    feature = "host-text",
     feature = "host-winit"
 )))]
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
+// The native text host supplies the shaper and font loading capabilities the text consumers take
+// and adds its own carriers.
+#[cfg(all(
+    feature = "host-text",
+    not(any(
+        feature = "host-audio-codecs",
+        feature = "host-headless",
+        feature = "host-image-codecs",
+        feature = "host-net",
+        feature = "host-sdl",
+        feature = "host-winit"
+    ))
+))]
+const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_text.tsv");
 // The native audio codec host supplies the decode capabilities the audio loaders take and adds its
 // own carriers.
 #[cfg(all(
@@ -70,6 +85,7 @@ const HOST_BASELINE_DELTA: Option<&str> =
         feature = "host-image-codecs",
         feature = "host-net",
         feature = "host-sdl",
+        feature = "host-text",
         feature = "host-winit"
     ))
 ))]
@@ -86,6 +102,7 @@ const HOST_BASELINE_DELTA: Option<&str> = Some(include_str!(
             feature = "host-image-codecs",
             feature = "host-net",
             feature = "host-sdl",
+            feature = "host-text",
             feature = "host-winit"
         ))
     )
@@ -365,9 +382,7 @@ fn bitmap_view_produces_the_texture_source_handle_that_texture_assignment_requir
     );
     assert_eq!(
         edge_rows("produce", "flight_bitmap_as_texture_source"),
-        ["Box<flight_sdk::TextureSourceRef>"]
-            .into_iter()
-            .collect()
+        ["Box<flight_sdk::TextureSourceRef>"].into_iter().collect()
     );
     for function in [
         "flight_bitmap_as_texture_source",

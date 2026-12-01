@@ -118,7 +118,10 @@ fn node_data_optional_ref_accessors_pin_handle_ownership_and_reachability() {
         "void * flight_get_scale9_sprite_texture(const FlightNode * arg0);",
         "bool flight_set_scale9_sprite_texture(FlightNode * arg0, void * arg1);",
     ] {
-        assert!(header.lines().any(|actual| actual == line), "missing {line}");
+        assert!(
+            header.lines().any(|actual| actual == line),
+            "missing {line}"
+        );
     }
     for contract in [
         "Returns an owned clone of Sprite.data.texture",
@@ -134,9 +137,7 @@ fn node_data_optional_ref_accessors_pin_handle_ownership_and_reachability() {
     assert!(getter.contains("Box::into_raw(Box::new(value))"));
     let setter = wrapper(&wrappers, "flight_set_sprite_texture");
     assert!(setter.contains("ffi_node_concrete::<flight_sdk::Sprite>(node)"));
-    assert!(setter.contains(
-        "value as *const flight_sdk::Ref<flight_sdk::Texture>"
-    ));
+    assert!(setter.contains("value as *const flight_sdk::Ref<flight_sdk::Texture>"));
     assert!(setter.contains("data.texture = value"));
 
     for row in [
@@ -152,7 +153,9 @@ fn node_data_optional_ref_accessors_pin_handle_ownership_and_reachability() {
         "consume|flight_set_scale9_sprite_texture|Box<flight_sdk::Ref<flight_sdk::Texture>>",
     ] {
         assert!(
-            GENERATED_REACHABILITY_GRAPH.lines().any(|actual| actual == row),
+            GENERATED_REACHABILITY_GRAPH
+                .lines()
+                .any(|actual| actual == row),
             "missing reachability row: {row}"
         );
     }
