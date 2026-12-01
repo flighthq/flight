@@ -11,6 +11,32 @@ use flight_glyphatlas::contract::*;
 
 use crate::support::{atlas_options, mock_rasterizer, null_backend};
 
+mod create_glyph_atlas_options {
+    use super::*;
+
+    #[test]
+    fn starts_empty_and_shares_the_required_rasterizer_capability() {
+        let backend = allocate_stub_glyph_rasterizer_backend();
+        let options = create_glyph_atlas_options(&backend);
+        assert!(Arc::ptr_eq(
+            &options.rasterizer_backend.rasterize,
+            &backend.rasterize
+        ));
+        assert_eq!(options.font_family, "");
+        assert_eq!(options.font_size, 0.0);
+        assert_eq!(options.height, 0);
+        assert_eq!(options.width, 0);
+        assert!(
+            options.font_style.is_none()
+                && options.font_weight.is_none()
+                && options.max_area.is_none()
+                && options.max_bytes.is_none()
+                && options.max_glyphs.is_none()
+                && options.padding.is_none()
+        );
+    }
+}
+
 mod create_glyph_atlas {
     use super::*;
 

@@ -5,9 +5,30 @@ use std::sync::{Arc, RwLock};
 
 use flight_bitmap::{Bitmap, create_bitmap};
 use flight_entity::Ref;
-use flight_font::GlyphMetrics;
+use flight_font::{GlyphMetrics, HostGlyphRasterizerCapability};
 
 use crate::types::*;
+
+// flight-lint: allow(conform-extra) D5: native callers need an owned options value that retains the required host rasterizer capability
+/// Creates empty glyph-atlas options that share ownership of the supplied rasterizer capability.
+// flight-ffi: root-state-seam
+pub fn create_glyph_atlas_options(
+    rasterizer_backend: &HostGlyphRasterizerCapability,
+) -> GlyphAtlasOptions {
+    return GlyphAtlasOptions {
+        font_family: String::new(),
+        font_size: 0.0,
+        font_style: None,
+        font_weight: None,
+        height: 0,
+        max_area: None,
+        max_bytes: None,
+        max_glyphs: None,
+        padding: None,
+        rasterizer_backend: rasterizer_backend.clone(),
+        width: 0,
+    };
+}
 
 pub fn create_glyph_atlas(options: &GlyphAtlasOptions) -> Ref<GlyphAtlas> {
     let mut out = allocate_glyph_atlas_entity();

@@ -36,6 +36,7 @@ pub use contract::GlyphSourceGetGlyphMetrics;
 pub use contract::allocate_stub_glyph_rasterizer_backend;
 pub use contract::clear_glyph_atlas_dirty;
 pub use contract::create_glyph_atlas;
+pub use contract::create_glyph_atlas_options;
 pub use contract::create_glyph_source_from_glyph_atlas;
 pub use contract::derive_glyph_metrics_from_font_size;
 pub use contract::disable_glyph_atlas_guards;
