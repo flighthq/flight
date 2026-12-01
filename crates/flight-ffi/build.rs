@@ -7527,7 +7527,8 @@ const ASYNC_FN_OUTPUT: &str = "FfiAsyncFnOutput";
 // owns everything it reads and outlives no caller pointer; None for an argument that cannot be
 // captured (a mutable borrow would let the future write after the call returned).
 fn async_fn_capture(ty: &str, expr: &str, index: usize) -> Option<(String, String)> {
-    let ty = strip_crate_paths(&strip_lifetimes(ty.trim()));
+    // Aliases resolve first, as they do for synchronous parameters: `&Uint8Array` is `&[u8]`.
+    let ty = strip_crate_paths(&resolve_type_alias(&strip_lifetimes(ty.trim())));
     let name = format!("ffi_async_arg_{index}");
     if ty.starts_with("&mut ") || ty.starts_with("Option<&mut ") || ty.starts_with("&[&") {
         return None;
