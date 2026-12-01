@@ -148,6 +148,25 @@ int main(void) {
 
   unsigned char *frame = malloc((size_t)SCENE_WIDTH * SCENE_HEIGHT * 4);
   CHECK(frame != NULL);
+
+  void *blue_clear = flight_create_render_target_clear_color(0.0f, 0.0f, 1.0f, 1.0f);
+  CHECK(blue_clear != NULL);
+  CHECK(!flight_clear_gl_render_target(target, NULL));
+  CHECK(!flight_clear_gl_render_target(NULL, blue_clear));
+  CHECK(flight_clear_gl_render_target(target, blue_clear));
+  CHECK(flight_read_sdl_host_gl_pixels(host, 0, 0, SCENE_WIDTH, SCENE_HEIGHT, frame,
+                                      (size_t)SCENE_WIDTH * SCENE_HEIGHT * 4));
+  CHECK(pixel_matches(frame, 0, 0, UINT32_C(0x0000ffff)));
+
+  CHECK(!flight_append_render_target_clear_attachment_color(NULL, true, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_append_render_target_clear_attachment_color(blue_clear, true, 0.0f, 0.0f, 0.0f,
+                                                          1.0f));
+  CHECK(flight_clear_gl_render_target_attachments(target, blue_clear));
+  flight_free_render_target_clear(blue_clear);
+  CHECK(flight_read_sdl_host_gl_pixels(host, 0, 0, SCENE_WIDTH, SCENE_HEIGHT, frame,
+                                      (size_t)SCENE_WIDTH * SCENE_HEIGHT * 4));
+  CHECK(pixel_matches(frame, 0, 0, UINT32_C(0x000000ff)));
+
   CHECK(draw_frame(host, state, target, root, frame));
   for (size_t index = 0; index < sizeof PROBES / sizeof PROBES[0]; ++index) {
     CHECK(pixel_matches(frame, PROBES[index].x, PROBES[index].y, PROBES[index].first_frame));

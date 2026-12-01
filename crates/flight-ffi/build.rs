@@ -3492,6 +3492,7 @@ fn main() {
     all_output.push_str(&generate_import_diagnostic_list_support());
     all_output.push_str(generate_import_diagnostic_append_support());
     all_output.push_str(generate_capture_baseline_provenance_support());
+    all_output.push_str(generate_render_target_clear_support());
     all_output.push_str(generate_texture_container_support());
     all_output.push_str(generate_bitmap_texture_source_support());
     all_output.push_str(generate_accessibility_node_support());
@@ -7601,6 +7602,38 @@ fn generate_capture_baseline_provenance_support() -> &'static str {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_capture_baseline_provenance() -> *mut flight_sdk::CaptureBaselineProvenance {
     Box::into_raw(Box::new(flight_sdk::CaptureBaselineProvenance::default()))
+}
+"#
+}
+
+fn generate_render_target_clear_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates an owned render target clear that broadcasts the given linear RGBA values to every color attachment. Depth and stencil are preserved unless explicitly set. Call flight_free_render_target_clear once the value is no longer needed."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_render_target_clear|flight_sdk::RenderTargetClear"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_render_target_clear_color(red: f32, green: f32, blue: f32, alpha: f32) -> *mut flight_sdk::RenderTargetClear {
+    Box::into_raw(Box::new(flight_sdk::RenderTargetClear {
+        color: Some([red, green, blue, alpha]),
+        ..Default::default()
+    }))
+}
+
+#[doc = "flight-ffi contract|Switches from broadcast color to per-attachment colors and appends the next attachment's clear. Pass false for enabled to preserve that attachment. The clear is borrowed mutably for this call only. Returns false for NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_append_render_target_clear_attachment_color(clear: *mut flight_sdk::RenderTargetClear, enabled: bool, red: f32, green: f32, blue: f32, alpha: f32) -> bool {
+    let Some(clear) = (unsafe { clear.as_mut() }) else {
+        return false;
+    };
+    clear.color = None;
+    clear.colors.get_or_insert_with(Vec::new).push(enabled.then_some([red, green, blue, alpha]));
+    true
+}
+
+#[doc = "flight-ffi contract|Releases an owned render target clear. NULL is ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_render_target_clear(clear: *mut flight_sdk::RenderTargetClear) {
+    if !clear.is_null() {
+        unsafe { drop(Box::from_raw(clear)); }
+    }
 }
 "#
 }
