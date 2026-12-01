@@ -9,6 +9,13 @@ use flight_log::{LogData, LogLevel, LogStateRef, log_once};
 use crate::skeleton2d_guards::*;
 use crate::types::*;
 
+/// Creates an independent caller-owned state for the opt-in Skeleton2D diagnostics.
+// flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard slots
+// flight-ffi: root-state-seam
+pub fn create_skeleton_2d_guard_state() -> Skeleton2DGuardState {
+    return Skeleton2DGuardState::default();
+}
+
 /// Uninstalls both guards (TS `disableSkeleton2DGuards`).
 // flight-lint: allow(conform-params) D5: caller-owned guard state replaces the source module-global slots
 pub fn disable_skeleton_2d_guards(state: &mut Skeleton2DGuardState) {

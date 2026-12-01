@@ -332,3 +332,26 @@ fn marked_physics2d_guard_state_seeds_its_owned_carrier() {
         );
     }
 }
+
+#[test]
+fn marked_skeleton2d_guard_state_seeds_its_owned_carrier() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_skeleton_2d_guard_state\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_skeleton_2d_guard_state() -> *mut flight_sdk::skeleton2d::contract::Skeleton2DGuardState {\n    return Box::into_raw(Box::new(flight_sdk::create_skeleton_2d_guard_state()));\n}"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_skeleton_2d_guard_state|surface|reachable|-\nproduce|flight_create_skeleton_2d_guard_state|Box<flight_sdk::skeleton2d::contract::Skeleton2DGuardState>\n"
+    ));
+    for export in ["disableSkeleton2DGuards", "enableSkeleton2DGuards"] {
+        let row = format!("skeleton2d\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "Skeleton2D guard root row was not removed from the residual: {export}"
+        );
+    }
+}

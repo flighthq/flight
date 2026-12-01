@@ -48,6 +48,7 @@ pub use contract::create_skeleton_2d_animation_target_registry;
 pub use contract::create_skeleton_2d_bone_animation_target;
 pub use contract::create_skeleton_2d_draw_order_animation_target;
 pub use contract::create_skeleton_2d_draw_order_channel;
+pub use contract::create_skeleton_2d_guard_state;
 pub use contract::create_skeleton_2d_slot_animation_target;
 pub use contract::create_skin_2d;
 pub use contract::deform_skeleton_2d_mesh_attachment;
