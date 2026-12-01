@@ -27,10 +27,17 @@ const GENERATED_RESIDUAL: &str =
     include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
 const GENERATED_CENSUS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census.tsv"));
 const RESIDUAL_PATH: &str = "crates/flight-ffi/tests/ffi_root_census_residual.tsv";
-// The one cause change the shrink check accepts: async lowering that now succeeds, leaving the
-// generated wrapper with a separate reachability gap. The row stays in the actionable residual.
-const ASYNC_LOWERING_PROGRESS: (&str, &str) =
-    ("skip:async_uncapturable_argument", "unreachable_carrier");
+// The exact forward cause changes the shrink check accepts, each a row moving to a more specific
+// cause that stays in the actionable residual: async lowering that now succeeds and leaves the
+// generated wrapper a separate reachability gap; a real compiled owner implementation that is
+// generic; and a native owner resolved for a constant or for a callable whose carrier is missing.
+// Every other cause change, every reversal and every added row is growth.
+const FORWARD_CAUSE_TRANSITIONS: &[(&str, &str)] = &[
+    ("skip:async_uncapturable_argument", "unreachable_carrier"),
+    ("no_rust_implementation", "generic_function"),
+    ("unscanned_crate", "constant_value"),
+    ("unscanned_crate", "unreachable_carrier"),
+];
 // A host build whose scan makes rows of the default residual reachable derives the default residual
 // less the rows of its committed delta, given here with its path. Winit's input carriers reach the
 // input attach and detach rows; the SDL host's GL backend scan reaches the GL crates' rows; the
@@ -179,8 +186,8 @@ fn base_residual() -> Option<String> {
     return Some(residual);
 }
 
-// Rows of `head` absent from `base`, and rows whose cause differs, except the one forward transition
-// ASYNC_LOWERING_PROGRESS names.
+// Rows of `head` absent from `base`, and rows whose cause differs, except the exact forward
+// transitions FORWARD_CAUSE_TRANSITIONS names.
 fn residual_growth(
     base: &BTreeMap<(String, String), String>,
     head: &BTreeMap<(String, String), String>,
@@ -191,7 +198,8 @@ fn residual_growth(
             None => growth.push(format!("added {}\t{}\t{cause}", key.0, key.1)),
             Some(previous)
                 if previous != cause
-                    && (previous.as_str(), cause.as_str()) != ASYNC_LOWERING_PROGRESS =>
+                    && !FORWARD_CAUSE_TRANSITIONS
+                        .contains(&(previous.as_str(), cause.as_str())) =>
             {
                 growth.push(format!(
                     "cause of {}\t{} changed from {previous} to {cause}",
@@ -343,6 +351,39 @@ mod census_residual {
         assert_eq!(
             residual_growth(&base, &added),
             vec!["added b\tj\tunreachable_carrier".to_string()]
+        );
+    }
+
+    #[test]
+    fn shrink_check_accepts_only_the_owner_resolution_transitions() {
+        let base = residual_rows(
+            "# h\nr\tg\tno_rust_implementation\nw\tc\tunscanned_crate\nw\tu\tunscanned_crate\nw\tx\tunscanned_crate\n",
+        );
+        let resolved = residual_rows(
+            "# h\nr\tg\tgeneric_function\nw\tc\tconstant_value\nw\tu\tunreachable_carrier\nw\tx\tunscanned_crate\n",
+        );
+        assert!(residual_growth(&base, &resolved).is_empty());
+        let reversed = residual_rows(
+            "# h\nr\tg\tgeneric_function\nw\tc\tconstant_value\nw\tu\tunreachable_carrier\nw\tx\tunscanned_crate\n",
+        );
+        assert_eq!(residual_growth(&reversed, &base).len(), 3);
+        let unlisted = residual_rows(
+            "# h\nr\tg\tno_rust_implementation\nw\tc\tunscanned_crate\nw\tu\tunscanned_crate\nw\tx\tgeneric_function\n",
+        );
+        assert_eq!(
+            residual_growth(&base, &unlisted),
+            vec!["cause of w\tx changed from unscanned_crate to generic_function".to_string()]
+        );
+        let other_source = residual_rows(
+            "# h\nr\tg\tconstant_value\nw\tc\tunscanned_crate\nw\tu\tunscanned_crate\nw\tx\tunscanned_crate\n",
+        );
+        assert_eq!(residual_growth(&base, &other_source).len(), 1);
+        let added = residual_rows(
+            "# h\nr\tg\tno_rust_implementation\nw\tc\tunscanned_crate\nw\tu\tunscanned_crate\nw\tx\tunscanned_crate\nn\tz\tgeneric_function\n",
+        );
+        assert_eq!(
+            residual_growth(&base, &added),
+            vec!["added n\tz\tgeneric_function".to_string()]
         );
     }
 
