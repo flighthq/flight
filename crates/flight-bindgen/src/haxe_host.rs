@@ -38,6 +38,7 @@ enum HostType {
     String,
     Existing(String),
     Opaque(String),
+    Callback(String, String),
     NativeAbstract(String, String),
     Enum(String),
 }
@@ -62,8 +63,16 @@ struct HostProfile {
     owner: String,
     functions: Vec<HostFunction>,
     opaque_types: BTreeMap<String, bool>,
+    callback_types: BTreeMap<String, String>,
+    cpp_native_pointers: BTreeMap<String, CppNativePointer>,
     native_abstracts: BTreeMap<String, String>,
     enums: BTreeMap<String, Vec<(String, i32)>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CppNativePointer {
+    pointee: String,
+    is_const: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -106,6 +115,7 @@ impl HostType {
             }
             HostType::Existing(name)
             | HostType::Opaque(name)
+            | HostType::Callback(name, _)
             | HostType::NativeAbstract(name, _) => {
                 format!("{package}.{name}")
             }
@@ -123,6 +133,7 @@ impl HostType {
             HostType::String => "String".to_string(),
             HostType::Existing(name)
             | HostType::Opaque(name)
+            | HostType::Callback(name, _)
             | HostType::NativeAbstract(name, _)
             | HostType::Enum(name) => name.clone(),
         };
@@ -299,6 +310,39 @@ fn is_c_string(c_type: &str) -> bool {
     return matches!(c_type, "const char *" | "char *");
 }
 
+fn cpp_native_pointer(c_type: &str) -> Option<CppNativePointer> {
+    let pointee = c_type.strip_suffix('*')?.trim();
+    let (pointee, is_const) = pointee
+        .strip_prefix("const ")
+        .map_or((pointee, false), |pointee| (pointee.trim(), true));
+    if pointee == "void"
+        || pointee.is_empty()
+        || !pointee
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_')
+    {
+        return None;
+    }
+    return Some(CppNativePointer {
+        pointee: pointee.to_string(),
+        is_const,
+    });
+}
+
+fn callback_name(guard: &str, parameter_name: &str) -> String {
+    let stem = parameter_name.strip_suffix("_fn").unwrap_or(parameter_name);
+    return format!("{}{}Callback", profile_owner(guard), pascal_case(stem));
+}
+
+fn cpp_callback_type(rust_type: &str) -> String {
+    let canonical = canonical_rust_type(rust_type);
+    assert_eq!(
+        canonical, "Option<extern\"C\"fn(*mutstd::ffi::c_void,f64)->bool>",
+        "unsupported host callback carrier {rust_type}"
+    );
+    return "cpp.Function<cpp.RawPointer<cpp.Void>->Float->Bool, cpp.abi.Abi>".to_string();
+}
+
 fn expected_hl_type(c_type: &str) -> Option<&'static str> {
     if is_c_string(c_type) || c_type == "void *" || c_type == "fn *" || c_type.ends_with('*') {
         return Some("_BYTES");
@@ -427,6 +471,12 @@ fn param_host_type(
     if is_c_string(c_type) {
         return HostType::String;
     }
+    if c_type == "fn *" {
+        return HostType::Callback(
+            callback_name(guard, &metadata.name),
+            cpp_callback_type(&metadata.rust_type),
+        );
+    }
     if let Some(pointee) = pointer_pointee(&metadata.rust_type)
         && let Some(ty) = returned_types.get(&pointee)
     {
@@ -445,8 +495,10 @@ fn semantic_param_name(name: &str, ty: &HostType) -> String {
     if name != "ptr" {
         return to_camel_case(name);
     }
-    let (HostType::Opaque(name) | HostType::Existing(name) | HostType::NativeAbstract(name, _)) =
-        ty
+    let (HostType::Opaque(name)
+    | HostType::Existing(name)
+    | HostType::Callback(name, _)
+    | HostType::NativeAbstract(name, _)) = ty
     else {
         return "value".to_string();
     };
@@ -506,6 +558,8 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
     }
 
     let mut opaque_types: BTreeMap<String, bool> = BTreeMap::new();
+    let mut callback_types = BTreeMap::new();
+    let mut cpp_native_pointers = BTreeMap::new();
     let mut native_abstracts = BTreeMap::new();
     let mut functions = Vec::new();
     for (symbol, c) in &section.c {
@@ -518,13 +572,25 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
             ty: ret_type.clone(),
             nullable: metadata.ret.nullable,
         };
-        if let HostType::Opaque(name) | HostType::NativeAbstract(name, _) = &ret_type {
+        if let HostType::Opaque(name)
+        | HostType::Callback(name, _)
+        | HostType::NativeAbstract(name, _) = &ret_type
+        {
             opaque_types
                 .entry(name.clone())
                 .and_modify(|borrowed| {
                     *borrowed |= metadata.ownership.as_deref() == Some("borrowed")
                 })
                 .or_insert(metadata.ownership.as_deref() == Some("borrowed"));
+        }
+        if let (HostType::Opaque(name) | HostType::NativeAbstract(name, _), Some(pointer)) =
+            (&ret_type, cpp_native_pointer(&c.ret))
+        {
+            let old = cpp_native_pointers.insert(name.clone(), pointer.clone());
+            assert!(
+                old.as_ref().is_none_or(|old| old == &pointer),
+                "{guard} maps {name} to conflicting C++ pointer carriers"
+            );
         }
         if let HostType::NativeAbstract(name, native_name) = &ret_type {
             let old = native_abstracts.insert(name.clone(), native_name.clone());
@@ -539,8 +605,27 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
             .zip(&c.params)
             .map(|(param, c_type)| {
                 let ty = param_host_type(guard, c_type, param, &returned_types);
-                if let HostType::Opaque(name) | HostType::NativeAbstract(name, _) = &ty {
+                if let HostType::Opaque(name)
+                | HostType::Callback(name, _)
+                | HostType::NativeAbstract(name, _) = &ty
+                {
                     opaque_types.entry(name.clone()).or_insert(false);
+                }
+                if let HostType::Callback(name, cpp_type) = &ty {
+                    let old = callback_types.insert(name.clone(), cpp_type.clone());
+                    assert!(
+                        old.as_ref().is_none_or(|old| old == cpp_type),
+                        "{guard} maps {name} to conflicting callback carriers"
+                    );
+                }
+                if let (HostType::Opaque(name) | HostType::NativeAbstract(name, _), Some(pointer)) =
+                    (&ty, cpp_native_pointer(c_type))
+                {
+                    let old = cpp_native_pointers.insert(name.clone(), pointer.clone());
+                    assert!(
+                        old.as_ref().is_none_or(|old| old == &pointer),
+                        "{guard} maps {name} to conflicting C++ pointer carriers"
+                    );
                 }
                 if let HostType::NativeAbstract(name, native_name) = &ty {
                     let old = native_abstracts.insert(name.clone(), native_name.clone());
@@ -577,6 +662,8 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
         owner: profile_owner(guard),
         functions,
         opaque_types,
+        callback_types,
+        cpp_native_pointers,
         native_abstracts,
         enums,
     };
@@ -701,25 +788,45 @@ fn emit_backend_opaque_type(
     } else {
         String::new()
     };
-    let underlying = if backend == Backend::Hl {
-        profile
-            .native_abstracts
-            .get(name)
-            .map(|native_name| format!("hl.Abstract<\"{native_name}\">"))
-            .unwrap_or_else(|| backend.handle().to_string())
+    let (native_declaration, underlying) = if backend == Backend::Hl {
+        (
+            String::new(),
+            profile
+                .native_abstracts
+                .get(name)
+                .map(|native_name| format!("hl.Abstract<\"{native_name}\">"))
+                .unwrap_or_else(|| backend.handle().to_string()),
+        )
+    } else if let Some(callback) = profile.callback_types.get(name) {
+        (String::new(), callback.clone())
+    } else if let Some(pointer) = profile.cpp_native_pointers.get(name) {
+        let native_name = format!("{name}Native");
+        let underlying = if pointer.is_const {
+            format!("cpp.ConstStar<{native_name}>")
+        } else {
+            format!("cpp.Star<{native_name}>")
+        };
+        (
+            format!(
+                "@:unreflective\n@:native(\"{}\")\nprivate extern class {native_name} {{}}\n\n",
+                pointer.pointee
+            ),
+            underlying,
+        )
     } else {
-        backend.handle().to_string()
+        (String::new(), backend.handle().to_string())
     };
-    let conversion = if borrowed {
+    let conversion = if profile.callback_types.contains_key(name) {
+        format!(" from {underlying} to {underlying}")
+    } else if borrowed {
         format!(" to {underlying}")
     } else {
         String::new()
     };
     return format!(
-        "{}package {};{borrowed_note}\nabstract {name}({}){conversion} {{}}\n",
+        "{}package {};{borrowed_note}\n{native_declaration}abstract {name}({underlying}){conversion} {{}}\n",
         generated_prefix(profile),
         backend.package(),
-        underlying
     );
 }
 
@@ -1008,6 +1115,136 @@ mod tests {
             public.contains("createWinitHost(title:Null<String>, width:Int, height:Int, visible:Bool):Null<WinitHost>"),
             "{public}"
         );
+        let carrier = emit_backend_opaque_type(Backend::Cpp, &profile, "WinitHost", false);
+        assert!(
+            carrier
+                .contains("@:native(\"FlightWinitHost\")\nprivate extern class WinitHostNative {}"),
+            "{carrier}"
+        );
+        assert!(
+            carrier.contains("abstract WinitHost(cpp.Star<WinitHostNative>)"),
+            "{carrier}"
+        );
+    }
+
+    #[test]
+    fn derives_winit_frame_callback_from_the_surface() {
+        let section = HostSectionSurface {
+            c: [
+                (
+                    "flight_create_winit_host".to_string(),
+                    FfiSignature {
+                        ret: "FlightWinitHost *".to_string(),
+                        params: vec![
+                            "const char *".to_string(),
+                            "uint32_t".to_string(),
+                            "uint32_t".to_string(),
+                            "bool".to_string(),
+                        ],
+                    },
+                ),
+                (
+                    "flight_run_winit_host".to_string(),
+                    FfiSignature {
+                        ret: "bool".to_string(),
+                        params: vec![
+                            "FlightWinitHost *".to_string(),
+                            "fn *".to_string(),
+                            "void *".to_string(),
+                        ],
+                    },
+                ),
+            ]
+            .into(),
+            hl: [
+                (
+                    "flight_create_winit_host".to_string(),
+                    FfiSignature {
+                        ret: "_BYTES".to_string(),
+                        params: vec![
+                            "_BYTES".to_string(),
+                            "_I32".to_string(),
+                            "_I32".to_string(),
+                            "_BOOL".to_string(),
+                        ],
+                    },
+                ),
+                (
+                    "flight_run_winit_host".to_string(),
+                    FfiSignature {
+                        ret: "_BOOL".to_string(),
+                        params: vec![
+                            "_BYTES".to_string(),
+                            "_BYTES".to_string(),
+                            "_BYTES".to_string(),
+                        ],
+                    },
+                ),
+            ]
+            .into(),
+            functions: [
+                (
+                    "flight_create_winit_host".to_string(),
+                    function(
+                        &[
+                            ("title", "* const std :: ffi :: c_char", true, None),
+                            ("width", "u32", false, None),
+                            ("height", "u32", false, None),
+                            ("visible", "bool", false, None),
+                        ],
+                        ("* mut FfiWinitHostHandle", true, None),
+                        Some(("owned-return", "FfiWinitHostHandle")),
+                    ),
+                ),
+                (
+                    "flight_run_winit_host".to_string(),
+                    function(
+                        &[
+                            ("host", "* mut FfiWinitHostHandle", false, None),
+                            (
+                                "frame_fn",
+                                "Option < extern \"C\" fn (* mut std :: ffi :: c_void , f64) -> bool >",
+                                false,
+                                None,
+                            ),
+                            (
+                                "frame_ctx",
+                                "* mut std :: ffi :: c_void",
+                                false,
+                                None,
+                            ),
+                        ],
+                        ("bool", false, None),
+                        None,
+                    ),
+                ),
+            ]
+            .into(),
+            enums: BTreeMap::new(),
+        };
+        let profile = build_profile("FLIGHT_HOST_WINIT", &section);
+        let cpp = emit_backend_module(Backend::Cpp, &profile);
+        let public = emit_public_module(&profile);
+        assert!(
+            cpp.contains("frameFn:flight._cpp.WinitHostFrameCallback"),
+            "{cpp}"
+        );
+        assert!(
+            public.contains("frameFn:WinitHostFrameCallback"),
+            "{public}"
+        );
+        let cpp_callback =
+            emit_backend_opaque_type(Backend::Cpp, &profile, "WinitHostFrameCallback", false);
+        assert!(
+            cpp_callback.contains("abstract WinitHostFrameCallback(cpp.Function<cpp.RawPointer<cpp.Void>->Float->Bool, cpp.abi.Abi>)"),
+            "{cpp_callback}"
+        );
+        let hl_callback =
+            emit_backend_opaque_type(Backend::Hl, &profile, "WinitHostFrameCallback", false);
+        assert!(
+            hl_callback.contains("abstract WinitHostFrameCallback(hl.Bytes)"),
+            "{hl_callback}"
+        );
     }
 
     #[test]
@@ -1214,6 +1451,15 @@ mod tests {
             owner: "SdlHost".to_string(),
             functions: Vec::new(),
             opaque_types: [("SdlHostGlQuadMaterialRenderer".to_string(), true)].into(),
+            callback_types: BTreeMap::new(),
+            cpp_native_pointers: [(
+                "SdlHostGlQuadMaterialRenderer".to_string(),
+                CppNativePointer {
+                    pointee: "FlightBuiltinGlQuadMaterialRenderer".to_string(),
+                    is_const: true,
+                },
+            )]
+            .into(),
             native_abstracts: [(
                 "SdlHostGlQuadMaterialRenderer".to_string(),
                 "FlightBuiltinGlQuadMaterialRenderer".to_string(),
@@ -1225,6 +1471,20 @@ mod tests {
             emit_backend_opaque_type(Backend::Hl, &profile, "SdlHostGlQuadMaterialRenderer", true);
         assert!(
             carrier.contains("abstract SdlHostGlQuadMaterialRenderer(hl.Abstract<\"FlightBuiltinGlQuadMaterialRenderer\">) to hl.Abstract<\"FlightBuiltinGlQuadMaterialRenderer\">")
+        );
+        let carrier = emit_backend_opaque_type(
+            Backend::Cpp,
+            &profile,
+            "SdlHostGlQuadMaterialRenderer",
+            true,
+        );
+        assert!(
+            carrier.contains("@:native(\"FlightBuiltinGlQuadMaterialRenderer\")"),
+            "{carrier}"
+        );
+        assert!(
+            carrier.contains("cpp.ConstStar<SdlHostGlQuadMaterialRendererNative>"),
+            "{carrier}"
         );
     }
 }
