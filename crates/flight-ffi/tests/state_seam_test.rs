@@ -650,3 +650,110 @@ fn marked_status_bar_style_stacks_seeds_only_its_owned_carrier() {
         );
     }
 }
+
+#[test]
+fn marked_collision_shape_producers_unlock_3d_queries_without_the_mixed_union() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    for (name, carrier) in [
+        ("flight_create_collision_convex3d", "CollisionConvex3D"),
+        (
+            "flight_create_collision_shape3d_from_aabb",
+            "CollisionShape3D",
+        ),
+        (
+            "flight_create_collision_shape3d_from_box",
+            "CollisionShape3D",
+        ),
+        (
+            "flight_create_collision_shape3d_from_capsule",
+            "CollisionShape3D",
+        ),
+        (
+            "flight_create_collision_shape3d_from_cone",
+            "CollisionShape3D",
+        ),
+        (
+            "flight_create_collision_shape3d_from_convex",
+            "CollisionShape3D",
+        ),
+        (
+            "flight_create_collision_shape3d_from_cylinder",
+            "CollisionShape3D",
+        ),
+        (
+            "flight_create_collision_shape3d_from_sphere",
+            "CollisionShape3D",
+        ),
+    ] {
+        assert!(
+            stats.contains(&format!("  state seam: {name}\n")),
+            "missing explicit collision producer: {name}"
+        );
+        assert!(
+            graph.contains(&format!("function|{name}|surface|reachable|-\n")),
+            "unreachable explicit collision producer: {name}"
+        );
+        assert!(
+            graph.contains(&format!("produce|{name}|Box<flight_sdk::{carrier}>\n")),
+            "missing collision producer edge: {name}"
+        );
+    }
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_collision_convex3d() -> *mut flight_sdk::CollisionConvex3D {\n    return Box::into_raw(Box::new(flight_sdk::create_collision_convex3d()));\n}"
+    ));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_collision_shape3d_from_sphere(shape: *const flight_sdk::CollisionSphere3D) -> *mut flight_sdk::CollisionShape3D {\n    return Box::into_raw(Box::new(flight_sdk::create_collision_shape3d_from_sphere(unsafe { &*shape })));\n}"
+    ));
+
+    for export in [
+        "collideCollisionHeightfield3D",
+        "collideCollisionTriangleMesh3D",
+        "collideContactManifold3D",
+        "explainCollisionTest3D",
+        "getCollisionShapeContainsPoint3D",
+        "getCollisionShapeValidationStatus3D",
+        "queryCollisionAabbFace3D",
+        "queryCollisionBoxFace3D",
+        "queryCollisionCapsuleFace3D",
+        "queryCollisionConvexFace3D",
+        "raycastCollisionShape3D",
+        "supportCollisionConvex3D",
+        "sweepCollisionHeightfield3D",
+        "sweepCollisionShape3D",
+        "sweepCollisionTriangleMesh3D",
+        "testCollision3D",
+        "testCollisionSupport3D",
+        "testCollisionSupportOverlap3D",
+        "writeCollisionDistance3D",
+    ] {
+        let row = format!("collision\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "Collision3D root row was not removed from the residual: {export}"
+        );
+    }
+    for (module, export) in [
+        ("physics3d", "queryPhysics3DShapeCast"),
+        ("physics3d-abi", "queryPhysics3DAbiShapeCast"),
+    ] {
+        let row = format!("{module}\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "cross-crate CollisionShape3D root row was not removed: {module}/{export}"
+        );
+    }
+    for (module, export) in [
+        ("collision", "cloneCollisionColliderShape3D"),
+        ("physics3d", "createPhysics3DCollider"),
+    ] {
+        let row = format!("{module}\t{export}\tactionable\tunreachable_carrier");
+        assert!(
+            census.lines().any(|line| line == row),
+            "built-in producers must not claim ownership of the mixed collider union: {module}/{export}"
+        );
+    }
+}
