@@ -836,6 +836,23 @@ fn render_state_instantiations_run_on_a_live_wgpu_state_under_sanitizers() {
     }
 }
 
+// Default struct constructors from strict C: an options struct is created at its default, filled
+// field by field, consumed, and released by its own free before the result is used.
+#[test]
+fn default_struct_constructors_fill_and_release_options_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "default_struct_constructor.c",
+        "default_struct_constructor",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi default struct constructor: ok"
+        );
+    }
+}
+
 // The render view lowering from strict C: one call borrows state, target and viewport together,
 // resizes to the device extent, refuses NULL parts, contains a backend panic, and retains nothing.
 #[test]

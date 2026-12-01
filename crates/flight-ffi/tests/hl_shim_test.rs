@@ -1806,3 +1806,29 @@ fn numeric_fields(line: &str, prefix: &str) -> Vec<usize> {
 fn generated_wrappers() -> String {
     return fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_generated.rs")).unwrap();
 }
+
+// A plain struct a wrapper takes by pointer and that derives Default gets an owned default
+// constructor; entities and runtime state never do, and a name a wrapper already owns is kept.
+#[test]
+fn default_struct_constructors_cover_plain_pointer_structs_only() {
+    let (header, shim) = generated();
+    assert_line(&header, "void * flight_create_spot_light_options(void);");
+    assert_line(&header, "void flight_free_spot_light_options(void * arg0);");
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_BYTES, flight_create_spot_light_options, _NO_ARG);",
+    );
+    let wrappers = generated_wrappers();
+    assert_line(
+        &wrappers,
+        "pub unsafe extern \"C\" fn flight_create_spot_light_options() -> *mut flight_sdk::SpotLightOptions {",
+    );
+    for absent in [
+        "fn flight_create_collision_raycast_hit_3d()",
+        "fn flight_create_wgpu_render_state_runtime()",
+    ] {
+        assert!(!wrappers.contains(absent), "{absent}");
+    }
+    let stats = generated_stats();
+    assert!(stats.contains("  default constructor: flight_create_spot_light_options"));
+}

@@ -2342,6 +2342,47 @@ fn generate_render_view_resizes(
     };
 }
 
+// Every scanned struct with an `EntityRuntimeSlot` field: an entity, built only by its own
+// `create*` under the allocate-initialize model, never by a generated default.
+fn collect_entity_types(crates_dir: &Path) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for crate_dir in get_scan_crates() {
+        let Ok(entries) = fs::read_dir(crates_dir.join(crate_dir).join("src")) else {
+            continue;
+        };
+        let mut paths: Vec<_> = entries
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let Ok(file) = syn::parse_file(&fs::read_to_string(&path).unwrap()) else {
+                continue;
+            };
+            for item in &file.items {
+                let syn::Item::Struct(item) = item else {
+                    continue;
+                };
+                let is_entity = item.fields.iter().any(|field| {
+                    let syn::Type::Path(ty) = &field.ty else {
+                        return false;
+                    };
+                    return ty
+                        .path
+                        .segments
+                        .last()
+                        .is_some_and(|segment| segment.ident == "EntityRuntimeSlot");
+                });
+                if is_entity {
+                    out.insert(item.ident.to_string());
+                }
+            }
+        }
+    }
+    return out;
+}
+
 fn collect_node_types(crates_dir: &Path) -> BTreeMap<String, NodeKind> {
     fn insert(out: &mut BTreeMap<String, NodeKind>, name: String, kind: NodeKind) {
         match out.insert(name.clone(), kind) {
@@ -3513,6 +3554,64 @@ fn main() {
     all_output.push_str(&generate_signal_field_producers(&signal_inventory));
     boxed_types.extend(REGISTERED_HANDLE_REFS.iter().map(|ty| ty.to_string()));
     all_output.push_str(generate_storage_set_items_result_support());
+    // A plain struct a wrapper reads or fills through a raw pointer is one C must be able to make:
+    // TypeScript passes it as a literal, so every such type that derives `Default` and has no
+    // constructor gets `flight_create_<type>` returning an owned default, released by its boxed
+    // free. Canonical carriers keep their shared-handle constructor above, entities are built only
+    // by their own `create*`, and package-private `*Runtime` state is never built by a caller.
+    let mut pointer_types = BTreeSet::new();
+    for line in all_output.lines() {
+        let Some(signature) = line.strip_prefix("pub unsafe extern \"C\" fn ") else {
+            continue;
+        };
+        for marker in ["*const flight_sdk::", "*mut flight_sdk::"] {
+            for (index, _) in signature.match_indices(marker) {
+                let name: String = signature[index + marker.len()..]
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                let rest = &signature[index + marker.len() + name.len()..];
+                if !name.is_empty() && !rest.starts_with('<') && !rest.starts_with("::") {
+                    pointer_types.insert(name);
+                }
+            }
+        }
+    }
+    writeln!(all_output, "// default struct constructors").unwrap();
+    let entity_types = collect_entity_types(crates_dir);
+    let mut default_constructors = Vec::new();
+    for ty in &pointer_types {
+        if !default_types.contains(ty.as_str())
+            || CANONICAL_REF_CARRIERS.contains(&ty.as_str())
+            || entity_types.contains(ty.as_str())
+            || ty.ends_with("Runtime")
+        {
+            continue;
+        }
+        let snake = to_snake_case(ty);
+        let name = format!("flight_create_{snake}");
+        if all_output.contains(&format!(" fn {name}(")) || !seen_names.insert(name.clone()) {
+            continue;
+        }
+        let qualified = qualify_type(ty);
+        let free = format!("flight_free_{}", boxed_free_suffix(&qualified));
+        writeln!(
+            all_output,
+            "#[doc = \"flight-ffi contract|Creates a {ty} with every field at its default (every optional field absent), the value a TypeScript caller writes as an empty literal; fill it field by field.\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|{qualified}\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}() -> *mut {qualified} {{\n    let value: {qualified} = Default::default();\n    return Box::into_raw(Box::new(value));\n}}"
+        )
+        .unwrap();
+        boxed_types.insert(qualified);
+        default_constructors.push(name);
+    }
+    writeln!(
+        stats_file,
+        "FFI default struct constructors: {}",
+        default_constructors.len()
+    )
+    .unwrap();
+    for name in &default_constructors {
+        writeln!(stats_file, "  default constructor: {name}").unwrap();
+    }
 
     // `seen_names` is the exact generated SDK-wrapper surface (including field accessors). The
     // support functions appended below participate in the carrier graph, but are not themselves
