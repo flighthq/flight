@@ -305,3 +305,26 @@ fn marked_physics3d_guard_state_seeds_its_owned_carrier() {
         );
     }
 }
+
+#[test]
+fn marked_physics2d_guard_state_seeds_its_owned_carrier() {
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_physics2d_guard_state\n"));
+    assert!(graph.contains(
+        "function|flight_create_physics2d_guard_state|surface|reachable|-\nproduce|flight_create_physics2d_guard_state|Box<flight_sdk::Physics2DGuardState>\n"
+    ));
+    for export in [
+        "arePhysics2DGuardsEnabled",
+        "disablePhysics2DGuards",
+        "enablePhysics2DGuards",
+    ] {
+        let row = format!("physics2d\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "Physics2D guard root row was not removed from the residual: {export}"
+        );
+    }
+}

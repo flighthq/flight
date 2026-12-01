@@ -21,6 +21,13 @@ use crate::types::*;
 /// A caller-supplied millisecond clock for the guard log entries.
 pub type Physics2DGuardClock = Arc<dyn Fn() -> f64 + Send + Sync>;
 
+/// Creates an independent caller-owned state for the opt-in Physics2D diagnostics.
+// flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard hooks and enabled flag
+// flight-ffi: root-state-seam
+pub fn create_physics2d_guard_state() -> Physics2DGuardState {
+    return Physics2DGuardState::default();
+}
+
 /// Whether the guards are installed (TS `arePhysics2DGuardsEnabled`).
 // flight-lint: allow(conform-params) D5: the guard state is explicit caller-owned state
 pub fn are_physics2d_guards_enabled(guards: &Physics2DGuardState) -> bool {
