@@ -137,6 +137,7 @@ pub use contract::create_bitmap_bevel_options;
 pub use contract::create_bitmap_convolution_options;
 pub use contract::create_bitmap_fingerprint;
 pub use contract::create_bitmap_from_image_source;
+pub use contract::create_bitmap_gradient_bevel_options;
 pub use contract::create_bitmap_region;
 pub use contract::crop_bitmap;
 pub use contract::dilate_bitmap;

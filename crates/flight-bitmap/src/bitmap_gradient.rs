@@ -6,6 +6,13 @@ use crate::types::*;
 use flight_entity::Uint8Array;
 
 // flight-lint: allow(conform-extra) D5: Rust callers construct the TS options literal through an explicit empty options value
+/// Creates gradient-bevel options with every field absent, so the effect applies its defaults.
+// flight-ffi: root-state-seam
+pub fn create_bitmap_gradient_bevel_options() -> BitmapGradientBevelOptions {
+    return BitmapGradientBevelOptions::default();
+}
+
+// flight-lint: allow(conform-extra) D5: Rust callers construct the TS options literal through an explicit empty options value
 /// Creates options with every field absent, so each takes its effect's default until set.
 pub fn create_bitmap_gradient_glow_options() -> BitmapGradientGlowOptions {
     return BitmapGradientGlowOptions::default();
