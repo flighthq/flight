@@ -1,4 +1,4 @@
-summary|policy-exempt|456|unreachable|8387|blocking-carriers|1677
+summary|policy-exempt|456|unreachable|8375|blocking-carriers|1675
 carrier|12|*const flight_sdk::InputIngressSource
 exempt|flight_attach_app_lifecycle|host_capability|*const flight_sdk::HostLifecycleCapability
 exempt|flight_explain_lifecycle_operation|host_capability|*const flight_sdk::HostLifecycleCapability

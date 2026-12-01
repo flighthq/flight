@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|665|unreachable|8399|blocking-carriers|1678
+summary|policy-exempt|665|unreachable|8387|blocking-carriers|1676
 carrier|1|*const Box<flight_sdk::Uint8Array>
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -640,7 +640,6 @@ carrier|3|*const flight_sdk::SyntheticGlyphPoint
 carrier|3|*const flight_sdk::TabBarControllerOptions
 carrier|1|*const flight_sdk::TargetRef
 carrier|3|*const flight_sdk::TcpSocketOptions
-carrier|8|*const flight_sdk::TextBoundsSpec
 carrier|6|*const flight_sdk::TextFeature
 carrier|2|*const flight_sdk::TextFieldChangeEvent
 carrier|3|*const flight_sdk::TextFieldLinkEvent
@@ -1365,7 +1364,6 @@ carrier|8|*mut flight_sdk::SyntheticFontOptions
 carrier|3|*mut flight_sdk::SyntheticGlyphPoint
 carrier|2|*mut flight_sdk::TabBarControllerOptions
 carrier|2|*mut flight_sdk::TcpSocketOptions
-carrier|4|*mut flight_sdk::TextBoundsSpec
 carrier|6|*mut flight_sdk::TextFeature
 carrier|2|*mut flight_sdk::TextFieldChangeEvent
 carrier|3|*mut flight_sdk::TextFieldLinkEvent
@@ -3410,7 +3408,6 @@ unreachable|flight_clear_synthetic_font_options_flavor|*mut flight_sdk::Syntheti
 unreachable|flight_clear_synthetic_font_options_omit_table|*mut flight_sdk::SyntheticFontOptions
 unreachable|flight_clear_synthetic_font_options_units_per_em|*mut flight_sdk::SyntheticFontOptions
 unreachable|flight_clear_tab_bar_controller_options_selected_index|*mut flight_sdk::TabBarControllerOptions
-unreachable|flight_clear_text_bounds_spec_word_wrap|*mut flight_sdk::TextBoundsSpec
 unreachable|flight_clear_text_feature_end|*mut flight_sdk::TextFeature
 unreachable|flight_clear_text_feature_start|*mut flight_sdk::TextFeature
 unreachable|flight_clear_text_input_edit_record_merge_kind|*mut flight_sdk::TextInputEditRecord
@@ -3610,10 +3607,6 @@ unreachable|flight_compute_skeleton_2d_point_attachment_position|*const flight_s
 unreachable|flight_compute_skeleton_2d_point_attachment_rotation|*const flight_sdk::skeleton2d::contract::PointAttachment2D
 unreachable|flight_compute_skeleton_2d_region_attachment_vertices|*const flight_sdk::skeleton2d::contract::RegionAttachment2D
 unreachable|flight_compute_skeleton_2d_world_transforms|Box<flight_sdk::Skeleton2D>
-unreachable|flight_compute_text_bounds_height|*const flight_sdk::TextBoundsSpec
-unreachable|flight_compute_text_bounds_offset_x|*const flight_sdk::TextBoundsSpec
-unreachable|flight_compute_text_bounds_rectangle|*const flight_sdk::TextBoundsSpec
-unreachable|flight_compute_text_bounds_width|*const flight_sdk::TextBoundsSpec
 unreachable|flight_compute_text_layout|Box<flight_sdk::TextLayoutParams>
 unreachable|flight_connect_focus_navigation|*const flight_sdk::FocusNavigationInput
 unreachable|flight_connect_input_to_text_input|*const flight_sdk::TextInputSource
@@ -6125,9 +6118,6 @@ unreachable|flight_get_tab_bar_controller_signals|Box<flight_sdk::TabBarControll
 unreachable|flight_get_tcp_socket_options_host|*const flight_sdk::TcpSocketOptions
 unreachable|flight_get_tcp_socket_options_port|*const flight_sdk::TcpSocketOptions
 unreachable|flight_get_test_texture_resource|Box<flight_sdk::ImageResourceReference>
-unreachable|flight_get_text_bounds_spec_height|*const flight_sdk::TextBoundsSpec
-unreachable|flight_get_text_bounds_spec_width|*const flight_sdk::TextBoundsSpec
-unreachable|flight_get_text_bounds_spec_word_wrap|*const flight_sdk::TextBoundsSpec
 unreachable|flight_get_text_feature_end|*const flight_sdk::TextFeature
 unreachable|flight_get_text_feature_start|*const flight_sdk::TextFeature
 unreachable|flight_get_text_feature_tag|*const flight_sdk::TextFeature
@@ -7592,7 +7582,6 @@ unreachable|flight_has_synthetic_font_options_flavor|*const flight_sdk::Syntheti
 unreachable|flight_has_synthetic_font_options_omit_table|*const flight_sdk::SyntheticFontOptions
 unreachable|flight_has_synthetic_font_options_units_per_em|*const flight_sdk::SyntheticFontOptions
 unreachable|flight_has_tab_bar_controller_options_selected_index|*const flight_sdk::TabBarControllerOptions
-unreachable|flight_has_text_bounds_spec_word_wrap|*const flight_sdk::TextBoundsSpec
 unreachable|flight_has_text_feature_end|*const flight_sdk::TextFeature
 unreachable|flight_has_text_feature_start|*const flight_sdk::TextFeature
 unreachable|flight_has_text_input_edit_record_merge_kind|*const flight_sdk::TextInputEditRecord
@@ -10205,9 +10194,6 @@ unreachable|flight_set_tab_bar_controller_options_selected_index|*mut flight_sdk
 unreachable|flight_set_tab_bar_controller_selected_index|Box<flight_sdk::TabBarController>
 unreachable|flight_set_tcp_socket_options_host|*mut flight_sdk::TcpSocketOptions
 unreachable|flight_set_tcp_socket_options_port|*mut flight_sdk::TcpSocketOptions
-unreachable|flight_set_text_bounds_spec_height|*mut flight_sdk::TextBoundsSpec
-unreachable|flight_set_text_bounds_spec_width|*mut flight_sdk::TextBoundsSpec
-unreachable|flight_set_text_bounds_spec_word_wrap|*mut flight_sdk::TextBoundsSpec
 unreachable|flight_set_text_feature_end|*mut flight_sdk::TextFeature
 unreachable|flight_set_text_feature_start|*mut flight_sdk::TextFeature
 unreachable|flight_set_text_feature_tag|*mut flight_sdk::TextFeature
