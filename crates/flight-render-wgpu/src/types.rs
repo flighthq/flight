@@ -1069,3 +1069,21 @@ impl std::fmt::Debug for WgpuNativeDevice {
             .finish_non_exhaustive();
     }
 }
+
+impl flight_render::RenderViewTarget for WgpuScreenRenderTarget {
+    fn get_render_view_target_size(&self) -> flight_render::RenderTargetSize {
+        return flight_render::RenderTargetSize {
+            width: f64::from(self.width),
+            height: f64::from(self.height),
+        };
+    }
+}
+
+impl flight_render::RenderViewTarget for WgpuTextureRenderTarget {
+    fn get_render_view_target_size(&self) -> flight_render::RenderTargetSize {
+        return flight_render::RenderTargetSize {
+            width: f64::from(self.width),
+            height: f64::from(self.height),
+        };
+    }
+}

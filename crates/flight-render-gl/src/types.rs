@@ -1296,3 +1296,21 @@ impl Drop for GlSkinPaletteTexture {
         }
     }
 }
+
+impl flight_render::RenderViewTarget for GlScreenRenderTarget {
+    fn get_render_view_target_size(&self) -> flight_render::RenderTargetSize {
+        return flight_render::RenderTargetSize {
+            width: f64::from(self.width),
+            height: f64::from(self.height),
+        };
+    }
+}
+
+impl flight_render::RenderViewTarget for GlTextureRenderTarget {
+    fn get_render_view_target_size(&self) -> flight_render::RenderTargetSize {
+        return flight_render::RenderTargetSize {
+            width: f64::from(self.axes.width),
+            height: f64::from(self.axes.height),
+        };
+    }
+}

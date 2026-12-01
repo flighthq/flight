@@ -24,6 +24,7 @@ mod render_state;
 mod render_target;
 mod render_texture;
 mod render_transform2d;
+mod render_view;
 mod render_viewport;
 mod renderer;
 mod scene2d_working_color_space;
@@ -60,6 +61,7 @@ pub use render_target::{
 };
 pub use render_texture::*;
 pub use render_transform2d::*;
+pub use render_view::{RenderView, RenderViewTarget, create_render_view, resize_render_view};
 pub use render_viewport::*;
 pub use renderer::*;
 pub use scene_render::*;
