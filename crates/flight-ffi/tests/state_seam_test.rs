@@ -50,3 +50,115 @@ fn root_exported_effect_padding_constructor_owns_the_borrowed_carrier() {
         graph.contains("produce|flight_create_effect_padding|Box<flight_sdk::EffectPadding>\n")
     );
 }
+
+#[test]
+fn marked_parameterized_gui_producers_unlock_their_controller_families() {
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    for (name, carrier) in [
+        (
+            "flight_create_button_controller_options",
+            "ButtonControllerOptions",
+        ),
+        (
+            "flight_create_progress_bar_controller_options",
+            "ProgressBarControllerOptions",
+        ),
+        (
+            "flight_create_scroll_bar_controller_options",
+            "ScrollBarControllerOptions",
+        ),
+        (
+            "flight_create_scroll_view_controller_options",
+            "ScrollViewControllerOptions",
+        ),
+        (
+            "flight_create_slider_controller_options",
+            "SliderControllerOptions",
+        ),
+        (
+            "flight_create_split_pane_controller_options",
+            "SplitPaneControllerOptions",
+        ),
+        (
+            "flight_create_toggle_controller_options",
+            "ToggleControllerOptions",
+        ),
+        (
+            "flight_create_tooltip_controller_options",
+            "TooltipControllerOptions",
+        ),
+        (
+            "flight_create_window_controller_options",
+            "WindowControllerOptions",
+        ),
+    ] {
+        assert!(
+            stats.contains(&format!("  state seam: {name}\n")),
+            "missing explicit state seam: {name}"
+        );
+        assert!(
+            graph.contains(&format!("function|{name}|surface|reachable|-\n")),
+            "unreachable explicit state seam: {name}"
+        );
+        assert!(
+            graph.contains(&format!("produce|{name}|Box<flight_sdk::{carrier}>\n")),
+            "missing producer edge for {name}"
+        );
+    }
+
+    for export in [
+        "createButtonController",
+        "disposeButtonController",
+        "getButtonControllerSignals",
+        "isButtonControllerDisabled",
+        "setButtonControllerDisabled",
+        "createProgressBarController",
+        "disposeProgressBarController",
+        "getProgressBarControllerValue",
+        "setProgressBarControllerValue",
+        "createScrollBarController",
+        "disposeScrollBarController",
+        "getScrollBarControllerSignals",
+        "getScrollBarControllerValue",
+        "setScrollBarControllerValue",
+        "createScrollViewController",
+        "disposeScrollViewController",
+        "getScrollViewControllerSignals",
+        "getScrollViewControllerX",
+        "getScrollViewControllerY",
+        "setScrollViewControllerPosition",
+        "createSliderController",
+        "disposeSliderController",
+        "getSliderControllerSignals",
+        "getSliderControllerValue",
+        "setSliderControllerValue",
+        "createSplitPaneController",
+        "disposeSplitPaneController",
+        "getSplitPaneControllerPosition",
+        "getSplitPaneControllerSignals",
+        "setSplitPaneControllerPosition",
+        "createToggleController",
+        "disposeToggleController",
+        "getToggleControllerSignals",
+        "isToggleControllerChecked",
+        "setToggleControllerChecked",
+        "createTooltipController",
+        "disposeTooltipController",
+        "hideTooltipController",
+        "showTooltipController",
+        "createWindowController",
+        "disposeWindowController",
+        "getWindowControllerSignals",
+        "setWindowControllerPosition",
+        "setWindowControllerSize",
+    ] {
+        let row = format!("gui\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "GUI root row was not removed from the residual: {export}"
+        );
+    }
+}

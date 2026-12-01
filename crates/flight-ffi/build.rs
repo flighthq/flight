@@ -2003,17 +2003,40 @@ fn is_state_seam_constructor(func: &ParsedFn) -> bool {
     let Some(ty) = func.ret.as_deref().and_then(simple_owned_return) else {
         return false;
     };
+    return is_unseeded_borrowed_state(&ty);
+}
+
+// A crate-root marker is an explicit opt-in, so unlike automatic state-seam discovery it may name
+// the required parameters C must supply. Its owned return still has to be state public functions
+// borrow and no non-null public producer can already seed.
+fn is_marked_root_state_seam_constructor(func: &ParsedFn) -> bool {
+    if func.is_async || !func.name.starts_with("create_") {
+        return false;
+    }
+    let Some(ret) = func.ret.as_deref() else {
+        return false;
+    };
+    if strip_crate_paths(&resolve_type_alias(ret.trim())).starts_with("Option<") {
+        return false;
+    }
+    let Some(ty) = simple_owned_return(ret) else {
+        return false;
+    };
+    return is_unseeded_borrowed_state(&ty);
+}
+
+fn is_unseeded_borrowed_state(ty: &str) -> bool {
     let Some(inventory) = BORROW_PRODUCTION.get() else {
         return false;
     };
-    let only_optional_owned = inventory.owned_producers.get(&ty).is_none_or(|producers| {
+    let only_optional_owned = inventory.owned_producers.get(ty).is_none_or(|producers| {
         return inventory
             .optional_owned_producers
-            .get(&ty)
+            .get(ty)
             .is_some_and(|optional| producers.is_subset(optional));
     });
-    return inventory.borrowers.contains_key(&ty)
-        && !inventory.ref_producers.contains_key(&ty)
+    return inventory.borrowers.contains_key(ty)
+        && !inventory.ref_producers.contains_key(ty)
         && only_optional_owned;
 }
 
@@ -3252,8 +3275,10 @@ fn collect_pub_fns(src_dir: &Path) -> Vec<ParsedFn> {
                 && !ts_exports.public.contains(&export_key)
                 && (exported_names.contains(&f.name) || contract_names.contains(&f.name))
                 && is_state_seam_constructor(&f);
-            let root_state_seam =
-                exported_names.contains(&f.name) && f.root_state_seam && rust_only_state_seam;
+            let root_state_seam = exported_names.contains(&f.name)
+                && f.root_state_seam
+                && !ts_exports.public.contains(&export_key)
+                && is_marked_root_state_seam_constructor(&f);
             let contract_state_seam = !exported_names.contains(&f.name)
                 && contract_names.contains(&f.name)
                 && rust_only_state_seam;
