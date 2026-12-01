@@ -102,6 +102,59 @@ fn app_login_item_like_carrier_unlocks_partial_login_settings() {
 }
 
 #[test]
+fn locale_input_carrier_unlocks_the_intl_root() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let reachability = generated("ffi_reachability_baseline.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let residual = generated("ffi_root_census_residual.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_locale_input\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_locale_input(locale: *const std::ffi::c_char) -> *mut flight_sdk::LocaleInput {\n    let Some(ffi_text_locale) = (unsafe { ffi_c_str(locale) }) else { return std::ptr::null_mut(); };\n    return Box::into_raw(Box::new(flight_sdk::create_locale_input(ffi_text_locale)));\n}"
+    ));
+    assert!(header.contains(
+        "/* Caller owns the return value; call flight_free_locale_input when done. */\nvoid * flight_create_locale_input(const char * arg0);"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_locale_input|surface|reachable|-\nproduce|flight_create_locale_input|Box<flight_sdk::LocaleInput>\n"
+    ));
+
+    for export in [
+        "compareStrings",
+        "formatCompactNumber",
+        "formatCurrency",
+        "formatDate",
+        "formatDateTime",
+        "formatList",
+        "formatNumber",
+        "formatPercent",
+        "formatRelativeTime",
+        "formatTime",
+        "formatUnit",
+        "selectOrdinalCategory",
+        "selectPluralCategory",
+        "sortStrings",
+    ] {
+        let row = format!("intl\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "Intl root row was not unlocked by the LocaleInput carrier: {export}"
+        );
+    }
+    assert!(
+        !residual.lines().any(|line| line.starts_with("intl\t")),
+        "the LocaleInput carrier must leave no Intl root residual"
+    );
+    assert!(
+        !reachability.contains("*const flight_sdk::LocaleInput"),
+        "the LocaleInput carrier must remove its blocking edge from the unreachable baseline"
+    );
+}
+
+#[test]
 fn marked_bitmap_convolution_options_unlock_the_complete_options_family() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
