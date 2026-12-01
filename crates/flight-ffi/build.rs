@@ -2010,6 +2010,7 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
     "AnimationClip",
     "Bitmap",
     "NetRequest",
+    "NetResponse",
     "Path",
     "Scene3DDocument",
     "TextFormat",
