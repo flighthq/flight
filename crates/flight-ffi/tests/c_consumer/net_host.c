@@ -135,6 +135,106 @@ static int check_failure_texts(void) {
   return 0;
 }
 
+static void complete_response(void *ctx, void *value, char *error) {
+  settle(ctx, value, error);
+}
+
+/* Builds a GET request for base + path with the given response type, sends it through
+ * flight_send_net_request on the lent capability, and returns the owned response, or NULL. */
+static void *send_get(void *http, void *state, const char *url, uint32_t response_type) {
+  void *request = flight_create_net_request();
+  if (request == NULL || !flight_set_net_request_method(request, "GET") ||
+      !flight_set_net_request_url(request, url) ||
+      !flight_set_net_request_response_type(request, response_type)) {
+    flight_free_net_request_ref(request);
+    return NULL;
+  }
+  Completion sent;
+  init_completion(&sent);
+  flight_send_net_request(http, request, NULL, state, complete_response, &sent);
+  bool settled = wait_for(&sent);
+  flight_free_net_request_ref(request);
+  void *response = sent.value;
+  char *error = sent.error;
+  destroy_completion(&sent);
+  if (!settled || error != NULL) {
+    flight_free_string(error);
+    flight_free_net_response_ref(response);
+    return NULL;
+  }
+  return response;
+}
+
+/* A request authored field by field from C and sent through the SDK's own send. */
+static int check_send(const char *base, void *http, void *state) {
+  void *request = flight_create_net_request();
+  CHECK(request != NULL);
+  CHECK(take_string_equal(flight_get_net_request_method(request), ""));
+  CHECK(take_string_equal(flight_get_net_request_url(request), ""));
+  CHECK(flight_set_net_request_url(request, "http://example.invalid/"));
+  CHECK(take_string_equal(flight_get_net_request_url(request), "http://example.invalid/"));
+  CHECK(!flight_set_net_request_url(request, NULL));
+  CHECK(!flight_set_net_request_method(NULL, "GET"));
+  CHECK(flight_get_net_request_url(NULL) == NULL);
+  flight_free_net_request_ref(request);
+
+  char *text_url = join_url(base, "/text");
+  CHECK(text_url != NULL);
+  void *text = send_get(http, state, text_url, 0);
+  CHECK(text != NULL);
+  CHECK(flight_get_net_response_status(text) == 200);
+  CHECK(flight_get_net_response_ok(text));
+  CHECK(take_string_equal(flight_get_net_response_status_text(text), "OK"));
+  CHECK(take_string_equal(flight_get_net_response_url(text), text_url));
+  CHECK(flight_has_net_response_body(text));
+  CHECK(flight_get_net_response_body_kind(text) == 0);
+  size_t no_length = 7;
+  CHECK(!flight_get_net_response_body_buffer(text, NULL, 0, &no_length) && no_length == 7);
+  char *body = flight_get_net_response_body_text(text);
+  CHECK(body != NULL && strlen(body) == TEXT_LENGTH);
+  for (size_t index = 0; index < TEXT_LENGTH; index++) {
+    CHECK(body[index] == expected_text_byte(index));
+  }
+  flight_free_string(body);
+  CHECK(flight_explain_net_host_response(text) == NULL);
+  flight_free_net_response_ref(text);
+  free(text_url);
+
+  char *bytes_url = join_url(base, "/bytes");
+  CHECK(bytes_url != NULL);
+  void *bytes = send_get(http, state, bytes_url, 2);
+  free(bytes_url);
+  CHECK(bytes != NULL);
+  CHECK(flight_get_net_response_status(bytes) == 200);
+  CHECK(flight_get_net_response_body_kind(bytes) == 2);
+  CHECK(flight_get_net_response_body_text(bytes) == NULL);
+  size_t length = 0;
+  CHECK(flight_get_net_response_body_buffer(bytes, NULL, 0, &length) && length == BYTES_LENGTH);
+  uint8_t *received = malloc(BYTES_LENGTH);
+  CHECK(received != NULL);
+  CHECK(flight_get_net_response_body_buffer(bytes, received, BYTES_LENGTH, &length));
+  for (size_t index = 0; index < BYTES_LENGTH; index++) {
+    CHECK(received[index] == (uint8_t)(index * 31u + 7u));
+  }
+  free(received);
+  flight_free_net_response_ref(bytes);
+
+  /* A transport failure is a status-0 response the host explains; it never reaches the server. */
+  void *failed = send_get(http, state, "ftp://127.0.0.1/unsupported", 0);
+  CHECK(failed != NULL);
+  CHECK(flight_get_net_response_status(failed) == 0);
+  CHECK(!flight_has_net_response_body(failed));
+  CHECK(flight_get_net_response_body_kind(failed) == -1);
+  void *explanation = flight_explain_net_host_response(failed);
+  CHECK(explanation != NULL);
+  CHECK(flight_get_net_host_response_explanation_reason(explanation) == 4);
+  CHECK(take_string_equal(flight_get_net_host_response_explanation_url(explanation),
+                          "ftp://127.0.0.1/unsupported"));
+  flight_free_net_host_response_explanation(explanation);
+  flight_free_net_response_ref(failed);
+  return 0;
+}
+
 static int check_loopback_fetch(const char *base) {
   FlightNetHost *host = flight_create_net_host(NULL);
   CHECK(host != NULL);
@@ -174,6 +274,8 @@ static int check_loopback_fetch(const char *base) {
   flight_free_array_buffer_view(bytes.value);
   destroy_completion(&bytes);
   free(bytes_url);
+
+  CHECK(check_send(base, http, state) == 0);
 
   /* A 404 is an ordinary response, which the text loader reports as no body. */
   char *missing_url = join_url(base, "/missing");
