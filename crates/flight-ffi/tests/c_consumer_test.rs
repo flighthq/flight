@@ -813,6 +813,25 @@ fn render_pass_bracket_sanitizer_probe_detects_a_leaked_scene_source() {
     }
 }
 
+// The render-state projection from strict C: wgpu instantiations of `S: RenderState` generics run
+// on a live state, refuse NULL with their failure values and release owned returns through their
+// paired frees.
+#[test]
+fn render_state_instantiations_run_on_a_live_wgpu_state_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::StandInWgpuHost,
+        "render_state_instantiation.c",
+        "render_state_instantiation",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi render state instantiation: ok"
+        );
+    }
+}
+
 // `cargo test` compiles the library only as a test harness, never as its declared `staticlib`, so
 // the archive is built here with the outer Cargo and located through its artifact messages. The
 // test only runs when the target is the host, so a host build matches the consumer's target.

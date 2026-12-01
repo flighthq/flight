@@ -1798,6 +1798,107 @@ const DECLARED_CARRIERS: &[DeclaredCarrier] = &[DeclaredCarrier {
     free_name: "flight_free_wgpu_scene_2d_render_proxies",
 }];
 
+// One generic function bound to concrete types: a DECLARED_INSTANTIATIONS row (`declared`, which
+// must lower) or a render-state projection derived by `collect_render_state_instantiations`.
+struct Instantiation {
+    crate_dir: String,
+    function: String,
+    ffi_name: String,
+    type_args: Vec<(String, String)>,
+    declared: bool,
+}
+
+// Every concrete render state that crosses the C ABI as a handle, with the backend token its
+// instantiations carry after their verb (`register_blur_effect_padding_resolver` ->
+// `flight_register_wgpu_blur_effect_padding_resolver`). GL states exist only as SDL GL host tokens,
+// so GL instantiations are emitted only where that host resolves them (`get_render_state_backends`).
+const RENDER_STATE_BACKENDS: &[(&str, &str)] =
+    &[("gl", "GlRenderState"), ("wgpu", "WgpuRenderState")];
+
+fn get_render_state_backends() -> Vec<(&'static str, &'static str)> {
+    let host_sdl = std::env::var_os("CARGO_FEATURE_HOST_SDL").is_some();
+    return RENDER_STATE_BACKENDS
+        .iter()
+        .copied()
+        .filter(|(token, _)| return host_sdl || *token != "gl")
+        .collect();
+}
+
+// Projects every TypeScript-public function whose only generic is one `RenderState`-bounded type
+// parameter onto each RENDER_STATE_BACKENDS state. Functions the declared table already names keep
+// their explicit symbols; a derived symbol that collides is a build error.
+fn collect_render_state_instantiations(crates_dir: &Path) -> Vec<Instantiation> {
+    let mut out = Vec::new();
+    for crate_dir in get_scan_crates() {
+        let src_dir = crates_dir.join(crate_dir).join("src");
+        let mut files: Vec<_> = fs::read_dir(&src_dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|path| {
+                path.extension().is_some_and(|ext| ext == "rs")
+                    && root_census::is_library_path(path)
+            })
+            .collect();
+        files.sort();
+        let ts_exports = collect_ts_exports(&src_dir);
+        for path in files {
+            let content = fs::read_to_string(&path).unwrap();
+            for sig in collect_pub_fn_signatures(&content) {
+                let Some(after_fn) = sig.trim().strip_prefix("pub fn ") else {
+                    continue;
+                };
+                let Some(generics_start) = after_fn.find('<') else {
+                    continue;
+                };
+                let Some(params_start) = after_fn.find('(') else {
+                    continue;
+                };
+                if generics_start > params_start {
+                    continue;
+                }
+                let function = &after_fn[..generics_start];
+                let generics_end = after_fn[..params_start].rfind('>').unwrap();
+                let generics = after_fn[generics_start + 1..generics_end].trim();
+                let Some((param, bound)) = generics.split_once(':') else {
+                    continue;
+                };
+                if generics.contains(',') || bound.trim() != "RenderState" {
+                    continue;
+                }
+                if !ts_exports
+                    .public
+                    .contains(&public_perimeter::get_export_key(function))
+                {
+                    continue;
+                }
+                if DECLARED_INSTANTIATIONS
+                    .iter()
+                    .any(|entry| entry.crate_dir == crate_dir && entry.function == function)
+                {
+                    continue;
+                }
+                let (verb, rest) = function.split_once('_').unwrap_or((function, ""));
+                for (token, state) in get_render_state_backends() {
+                    let ffi_name = if rest.is_empty() {
+                        format!("flight_{verb}_{token}")
+                    } else {
+                        format!("flight_{verb}_{token}_{rest}")
+                    };
+                    out.push(Instantiation {
+                        crate_dir: crate_dir.to_string(),
+                        function: function.to_string(),
+                        ffi_name,
+                        type_args: vec![(param.trim().to_string(), state.to_string())],
+                        declared: false,
+                    });
+                }
+            }
+        }
+    }
+    return out;
+}
+
 fn collect_node_types(crates_dir: &Path) -> BTreeMap<String, NodeKind> {
     fn insert(out: &mut BTreeMap<String, NodeKind>, name: String, kind: NodeKind) {
         match out.insert(name.clone(), kind) {
@@ -2613,6 +2714,7 @@ fn main() {
     writeln!(all_output, "// declared instantiations").unwrap();
     all_output.push_str(&declared.output);
     writeln!(all_output).unwrap();
+    boxed_types.extend(declared.boxed_types.iter().cloned());
 
     // Built-in renderers and presets cross as borrowed handles: one producer per static, and every
     // wrapper that consumes one resolves it against its own family first.
@@ -2788,12 +2890,12 @@ fn main() {
             );
         }
     }
-    for entry in DECLARED_INSTANTIATIONS {
+    for (key, ffi_name) in &declared.generated {
         census_decisions
             .generated
-            .entry(format!("{}|{}", entry.crate_dir, entry.function))
+            .entry(key.clone())
             .or_default()
-            .insert(entry.ffi_name.to_string());
+            .insert(ffi_name.clone());
     }
     let stats_skipped_total: usize = stats_skipped.values().sum();
     let stats_monomorphized_extras = stats_generated_wrappers
@@ -2830,8 +2932,9 @@ fn main() {
     .unwrap();
     writeln!(
         stats_file,
-        "FFI declared instantiations: {} wrappers, {} carriers",
+        "FFI declared instantiations: {} table wrappers, {} render-state wrappers, {} carriers",
         DECLARED_INSTANTIATIONS.len(),
+        declared.generated.len() - DECLARED_INSTANTIATIONS.len(),
         DECLARED_CARRIERS.len()
     )
     .unwrap();
@@ -3737,6 +3840,10 @@ fn collect_pub_fn_signatures(content: &str) -> Vec<String> {
 struct DeclaredOutput {
     output: String,
     report: Vec<String>,
+    // `crate-dir|function` census keys paired with the instantiated symbol each one produced.
+    generated: Vec<(String, String)>,
+    // Owned return carriers the emitted wrappers box, released by the shared free section.
+    boxed_types: BTreeSet<String>,
 }
 
 // Emits every DECLARED_INSTANTIATIONS wrapper and DECLARED_CARRIERS create/free pair, in table
@@ -3748,14 +3855,37 @@ fn generate_declared_instantiations(
 ) -> DeclaredOutput {
     let mut output = String::new();
     let mut report = Vec::new();
-    for entry in DECLARED_INSTANTIATIONS {
-        let func = instantiate_declared_fn(crates_dir, entry);
-        let (wrapper, _) = generate_ffi_wrapper(&func).unwrap_or_else(|| {
-            panic!(
+    let mut generated = Vec::new();
+    let mut boxed_types = BTreeSet::new();
+    let mut instantiations: Vec<Instantiation> = DECLARED_INSTANTIATIONS
+        .iter()
+        .map(|entry| Instantiation {
+            crate_dir: entry.crate_dir.to_string(),
+            function: entry.function.to_string(),
+            ffi_name: entry.ffi_name.to_string(),
+            type_args: entry
+                .type_args
+                .iter()
+                .map(|(param, concrete)| (param.to_string(), concrete.to_string()))
+                .collect(),
+            declared: true,
+        })
+        .collect();
+    instantiations.extend(collect_render_state_instantiations(crates_dir));
+    for entry in &instantiations {
+        let func = instantiate_generic_fn(crates_dir, entry);
+        let Some((wrapper, boxed)) = generate_ffi_wrapper(&func) else {
+            assert!(
+                !entry.declared,
                 "declared instantiation {} must lower to a wrapper",
                 entry.ffi_name
-            )
-        });
+            );
+            report.push(format!(
+                "{} = {}::{} does not lower",
+                entry.ffi_name, entry.crate_dir, entry.function
+            ));
+            continue;
+        };
         let generic_symbol = format!("fn flight_{}(", entry.function);
         assert_eq!(
             wrapper.matches(&generic_symbol).count(),
@@ -3785,18 +3915,30 @@ fn generate_declared_instantiations(
                     turbofish.join(", ")
                 ),
             );
+        // Built-in renderers cross only as typed borrowed handles; a projection that would read
+        // one through an erased pointer is refused and stays a census row.
+        if !entry.declared && wrapper.contains("as *const flight_sdk::NodeRenderer<") {
+            report.push(format!(
+                "{} = {}::{} reads a renderer through an erased pointer",
+                entry.ffi_name, entry.crate_dir, entry.function
+            ));
+            continue;
+        }
         // The renderer of a node-renderer registrar is a borrowed built-in handle, resolved
         // against its backend's statics before use, never an erased pointer read on trust.
         if entry.function == "register_node_renderer" {
-            wrapper =
-                renderer_handles::guard_node_renderer_instantiation(&wrapper, entry.type_args[0].1);
+            wrapper = renderer_handles::guard_node_renderer_instantiation(
+                &wrapper,
+                &entry.type_args[0].1,
+            );
         }
         assert!(
-            seen_names.insert(entry.ffi_name.to_string()),
+            seen_names.insert(entry.ffi_name.clone()),
             "{} collides with an existing FFI symbol",
             entry.ffi_name
         );
         writeln!(output, "{wrapper}").unwrap();
+        boxed_types.extend(boxed);
         let bindings: Vec<String> = entry
             .type_args
             .iter()
@@ -3808,6 +3950,10 @@ fn generate_declared_instantiations(
             entry.crate_dir,
             entry.function,
             bindings.join(", ")
+        ));
+        generated.push((
+            format!("{}|{}", entry.crate_dir, entry.function),
+            entry.ffi_name.clone(),
         ));
     }
     for carrier in DECLARED_CARRIERS {
@@ -3842,7 +3988,12 @@ fn generate_declared_instantiations(
             carrier.type_args.join(", ")
         ));
     }
-    return DeclaredOutput { output, report };
+    return DeclaredOutput {
+        output,
+        report,
+        generated,
+        boxed_types,
+    };
 }
 
 // Emits every BORROW_ERASED_BRACKETS entry: its handle support, begin, end and free, then one bool
@@ -3921,7 +4072,12 @@ fn generate_borrow_erased_brackets(
         render_pass_bracket::check_bracket_free_link(&output, bracket)
             .unwrap_or_else(|error| panic!("{error}"));
     }
-    return DeclaredOutput { output, report };
+    return DeclaredOutput {
+        output,
+        report,
+        generated: Vec::new(),
+        boxed_types: BTreeSet::new(),
+    };
 }
 
 // Every top-level `pub fn` signature in a crate's non-test source files.
@@ -3997,8 +4153,8 @@ fn lower_bracket_param(param: &Param, invalid_return: &str) -> render_pass_brack
 // Reads the entry's generic signature from its crate and substitutes each bound type parameter,
 // producing the concrete signature the ordinary generator lowers. The declared bindings must be
 // exactly the function's type parameters, so an instantiation can never leave one unbound.
-fn instantiate_declared_fn(crates_dir: &Path, entry: &DeclaredInstantiation) -> ParsedFn {
-    let src_dir = crates_dir.join(entry.crate_dir).join("src");
+fn instantiate_generic_fn(crates_dir: &Path, entry: &Instantiation) -> ParsedFn {
+    let src_dir = crates_dir.join(&entry.crate_dir).join("src");
     let prefix = format!("pub fn {}<", entry.function);
     let mut matches = Vec::new();
     let mut files: Vec<_> = fs::read_dir(&src_dir)
@@ -4034,14 +4190,18 @@ fn instantiate_declared_fn(crates_dir: &Path, entry: &DeclaredInstantiation) -> 
         .split(',')
         .map(|generic| generic.split(':').next().unwrap().trim())
         .collect();
-    let bound: Vec<&str> = entry.type_args.iter().map(|(param, _)| *param).collect();
+    let bound: Vec<&str> = entry
+        .type_args
+        .iter()
+        .map(|(param, _)| param.as_str())
+        .collect();
     assert_eq!(
         declared, bound,
         "{} must bind exactly the type parameters of {}",
         entry.ffi_name, entry.function
     );
     let mut rest = after_name[params_start..].to_string();
-    for (param, concrete) in entry.type_args {
+    for (param, concrete) in &entry.type_args {
         rest = replace_type_parameter(&rest, param, concrete);
     }
     let concrete_sig = format!("pub fn {}{rest}", entry.function);

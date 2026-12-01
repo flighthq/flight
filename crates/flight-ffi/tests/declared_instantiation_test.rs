@@ -23,6 +23,7 @@ fn declares_exactly_the_wgpu_scene_2d_render_pair_and_proxy_carrier() {
     for line in [
         "bool flight_prepare_wgpu_scene_2d_render(void * arg0, void * arg1, const FlightNode * arg2);",
         "void flight_destroy_wgpu_scene_2d_render(void * arg0, void * arg1);",
+        "void flight_dispose_wgpu_scene_2d_render(void * arg0, void * arg1, const FlightNode * arg2);",
         "/* Caller owns the return value; call flight_free_wgpu_scene_2d_render_proxies when done. */",
         "void * flight_create_wgpu_scene_2d_render_proxies(void);",
         "void flight_free_wgpu_scene_2d_render_proxies(void * arg0);",
@@ -34,7 +35,7 @@ fn declares_exactly_the_wgpu_scene_2d_render_pair_and_proxy_carrier() {
         .filter(|line| line.contains("wgpu_scene_2d_render"))
         .filter(|line| !line.starts_with("/*"))
         .collect();
-    assert_eq!(declared.len(), 4, "{declared:#?}");
+    assert_eq!(declared.len(), 5, "{declared:#?}");
     for internal in [
         "get_or_create_render_proxy_2d",
         "create_render_proxy_2d",
@@ -87,7 +88,7 @@ fn calls_each_generic_with_its_explicit_backend() {
 fn reports_declared_instantiations_outside_the_source_census() {
     let stats = generated("ffi_stats.txt");
     for line in [
-        "FFI declared instantiations: 4 wrappers, 1 carriers",
+        "FFI declared instantiations: 4 table wrappers, 35 render-state wrappers, 1 carriers",
         "  declared: flight_register_gl_node_renderer = flight-render::register_node_renderer<S = GlRenderState>",
         "  declared: flight_register_wgpu_node_renderer = flight-render::register_node_renderer<S = WgpuRenderState>",
         "  declared: flight_prepare_wgpu_scene_2d_render = flight-render::prepare_scene_2d_render<S = WgpuRenderState>",
@@ -142,4 +143,58 @@ fn declares_one_node_renderer_registrar_per_backend() {
         )));
     }
     assert!(!wrappers.contains("renderer as *const flight_sdk::NodeRenderer"));
+}
+
+// Every public function generic over one `S: RenderState` projects onto each backend state that
+// crosses the ABI, named with the backend after its verb, and reaches the header and HashLink shim.
+// GL states exist only as SDL GL host tokens, so the GL instantiations stay out of builds without
+// that host.
+#[test]
+fn projects_render_state_generics_onto_each_backend_state() {
+    let header = generated("flight_ffi.h");
+    for line in [
+        "bool flight_are_wgpu_color_adjustments_enabled(void * arg0);",
+        "void flight_enable_wgpu_color_adjustments(void * arg0);",
+        "void flight_register_wgpu_blur_effect_padding_resolver(void * arg0);",
+        "void flight_compute_wgpu_effect_padding(void * arg0, void * arg1, void * arg2, size_t arg3);",
+        "void * flight_explain_wgpu_render_registries_misses(void * arg0);",
+        "/* Caller owns the return value; call flight_free_render_registry_signals when done. */",
+        "void * flight_enable_wgpu_render_registry_signals(void * arg0);",
+        "void flight_free_render_registry_signals(void * arg0);",
+    ] {
+        assert_line(&header, line);
+    }
+    let shim = generated("flight_hl.c");
+    for line in [
+        "DEFINE_PRIM(_BOOL, flight_are_wgpu_color_adjustments_enabled, _BYTES);",
+        "DEFINE_PRIM(_VOID, flight_register_wgpu_blur_effect_padding_resolver, _BYTES);",
+        "DEFINE_PRIM(_BYTES, flight_enable_wgpu_render_registry_signals, _BYTES);",
+    ] {
+        assert_line(&shim, line);
+    }
+    let wrappers = generated("ffi_generated.rs");
+    for call in [
+        "flight_sdk::are_color_adjustments_enabled::<flight_sdk::WgpuRenderState>(",
+        "flight_sdk::register_blur_effect_padding_resolver::<flight_sdk::WgpuRenderState>(",
+        "flight_sdk::compute_effect_padding::<flight_sdk::WgpuRenderState>(",
+    ] {
+        assert_eq!(wrappers.matches(call).count(), 1, "{call}");
+    }
+    assert!(
+        !header.contains("flight_are_gl_color_adjustments_enabled"),
+        "GL instantiations need the SDL GL host that resolves GL state tokens"
+    );
+    let stats = generated("ffi_stats.txt");
+    assert_line(
+        &stats,
+        "  declared: flight_register_wgpu_blur_effect_padding_resolver = flight-effects::register_blur_effect_padding_resolver<S = WgpuRenderState>",
+    );
+    assert_line(
+        &stats,
+        "  declared: flight_register_wgpu_node_renderers = flight-render::register_node_renderers does not lower",
+    );
+    assert_line(
+        &stats,
+        "  declared: flight_register_wgpu_render_cache_node_renderer = flight-render::register_render_cache_node_renderer reads a renderer through an erased pointer",
+    );
 }
