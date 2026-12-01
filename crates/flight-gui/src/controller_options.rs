@@ -12,6 +12,7 @@ use flight_scene2d::Node2DRef;
 
 // flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
 /// Creates button options with the required up-state visual and every optional field absent.
+// flight-ffi: root-state-seam
 pub fn create_button_controller_options(up_state: Node2DRef) -> ButtonControllerOptions {
     return ButtonControllerOptions {
         disabled: None,
@@ -26,6 +27,7 @@ pub fn create_button_controller_options(up_state: Node2DRef) -> ButtonController
 
 // flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
 /// Creates progress-bar options with the required fill and track visuals.
+// flight-ffi: root-state-seam
 pub fn create_progress_bar_controller_options(
     fill: Node2DRef,
     track: Node2DRef,
@@ -43,6 +45,7 @@ pub fn create_progress_bar_controller_options(
 
 // flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
 /// Creates scroll-bar options with the required thumb and track visuals.
+// flight-ffi: root-state-seam
 pub fn create_scroll_bar_controller_options(
     thumb: Node2DRef,
     track: Node2DRef,
@@ -65,6 +68,7 @@ pub fn create_scroll_bar_controller_options(
 
 // flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
 /// Creates scroll-view options with the required content and viewport visuals.
+// flight-ffi: root-state-seam
 pub fn create_scroll_view_controller_options(
     content: Node2DRef,
     viewport: Node2DRef,
@@ -81,6 +85,7 @@ pub fn create_scroll_view_controller_options(
 
 // flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
 /// Creates slider options with the required thumb and track visuals.
+// flight-ffi: root-state-seam
 pub fn create_slider_controller_options(
     thumb: Node2DRef,
     track: Node2DRef,
@@ -99,6 +104,7 @@ pub fn create_slider_controller_options(
 
 // flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
 /// Creates split-pane options with its three required visuals.
+// flight-ffi: root-state-seam
 pub fn create_split_pane_controller_options(
     divider: Node2DRef,
     first_region: Node2DRef,
@@ -120,6 +126,7 @@ pub fn create_split_pane_controller_options(
 
 // flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
 /// Creates toggle options with the required checked and unchecked visuals.
+// flight-ffi: root-state-seam
 pub fn create_toggle_controller_options(
     checked_state: Node2DRef,
     unchecked_state: Node2DRef,
@@ -136,6 +143,7 @@ pub fn create_toggle_controller_options(
 
 // flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
 /// Creates tooltip options with the required content and target visuals.
+// flight-ffi: root-state-seam
 pub fn create_tooltip_controller_options(
     content: Node2DRef,
     target: Node2DRef,
@@ -151,6 +159,7 @@ pub fn create_tooltip_controller_options(
 
 // flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
 /// Creates window options with the required frame visual.
+// flight-ffi: root-state-seam
 pub fn create_window_controller_options(frame: Node2DRef) -> WindowControllerOptions {
     return WindowControllerOptions {
         close_button: None,
