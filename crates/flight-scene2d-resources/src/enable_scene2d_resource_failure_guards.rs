@@ -1,12 +1,19 @@
 //! flight-compiler: target-native
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use flight_log::{LogData, LogLevel, LogStateRef, LogValue, log_once};
 
 use crate::scene2d_resource_diagnostics::set_scene2d_resource_failure_guard;
 use crate::types::*;
+
+/// Creates an independent caller-owned resource-failure guard state with no hook installed.
+// flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard slot and enabled flag
+// flight-ffi: root-state-seam
+pub fn create_scene2d_resource_failure_guard_state() -> Scene2DResourceFailureGuardStateRef {
+    return Arc::new(RwLock::new(Scene2DResourceFailureGuardState::default()));
+}
 
 // flight-lint: allow(conform-params) D5 caller-owned guard state replaces the source module-level enabled flag
 pub fn are_scene2d_resource_failure_guards_enabled(

@@ -1,12 +1,7 @@
-use std::sync::{Arc, RwLock};
-
 use flight_scene2d_resources::contract::*;
 
 fn guard_state() -> Scene2DResourceFailureGuardStateRef {
-    return Arc::new(RwLock::new(Scene2DResourceFailureGuardState {
-        enabled: false,
-        guard: None,
-    }));
+    return create_scene2d_resource_failure_guard_state();
 }
 
 #[path = "built_in_scene2d_document_importers_test.rs"]

@@ -49,6 +49,7 @@ pub use contract::are_scene2d_resource_failure_guards_enabled;
 pub use contract::create_scene2d_document;
 pub use contract::create_scene2d_document_from_bytes;
 pub use contract::create_scene2d_document_importer_registry;
+pub use contract::create_scene2d_resource_failure_guard_state;
 pub use contract::create_scene2d_slot_reference;
 pub use contract::disable_scene2d_resource_failure_guards;
 pub use contract::enable_scene2d_resource_failure_guards;

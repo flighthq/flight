@@ -191,3 +191,34 @@ fn marked_ref_returning_socket_guard_preserves_shared_handle_ownership() {
         );
     }
 }
+
+#[test]
+fn marked_ref_returning_scene2d_resource_guard_seeds_its_public_state() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(
+        stats.contains("  state seam: flight_create_scene2d_resource_failure_guard_state\n")
+    );
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_scene2d_resource_failure_guard_state() -> *mut std::ffi::c_void {\n    let arc = flight_sdk::create_scene2d_resource_failure_guard_state();\n    return Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void;\n}"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_scene2d_resource_failure_guard_state|surface|reachable|-\nproduce|flight_create_scene2d_resource_failure_guard_state|Box<flight_sdk::Ref<flight_sdk::Scene2DResourceFailureGuardState>>\n"
+    ));
+
+    for export in [
+        "areScene2DResourceFailureGuardsEnabled",
+        "createScene2DDocumentFromBytes",
+        "disableScene2DResourceFailureGuards",
+        "loadScene2DAudioResources",
+    ] {
+        let row = format!("scene2d-resources\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "Scene2D resource root row was not removed from the residual: {export}"
+        );
+    }
+}
