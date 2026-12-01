@@ -175,6 +175,21 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_SDL_SERVICE_CARRIER_TOKEN_TAG",
         tag: 67,
     },
+    TokenFamily {
+        name: "image codecs host handle",
+        tag_const: "FFI_IMAGE_CODECS_HOST_TOKEN_TAG",
+        tag: 59,
+    },
+    TokenFamily {
+        name: "image codecs host lent decode capabilities",
+        tag_const: "FFI_IMAGE_CODECS_DECODE_TOKEN_TAG",
+        tag: 61,
+    },
+    TokenFamily {
+        name: "image codecs host lent encode capabilities",
+        tag_const: "FFI_IMAGE_CODECS_ENCODE_TOKEN_TAG",
+        tag: 63,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

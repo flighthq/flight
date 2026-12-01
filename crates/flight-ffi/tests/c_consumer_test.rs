@@ -187,6 +187,29 @@ fn headless_host_section_links_and_runs_under_sanitizers() {
     }
 }
 
+// PNG and JPEG decode and PNG encode from strict C through the SDK's own image consumers, on the
+// capability groups an image codecs host lends. The fixtures are generated and encoded here.
+#[cfg(feature = "host-image-codecs")]
+#[test]
+fn image_codecs_host_section_decodes_and_encodes_through_lent_capabilities_under_sanitizers() {
+    let fixtures = image_codecs_fixtures::write();
+    if let Some(output) = z_compile_link_and_run_with_args(
+        Library::HostImageCodecs,
+        "image_codecs_host.c",
+        "image_codecs_host",
+        true,
+        false,
+        &[
+            fixtures.png.as_path(),
+            fixtures.jpeg.as_path(),
+            fixtures.jpeg_pixels.as_path(),
+        ],
+    ) {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(stdout.trim(), "flight-ffi image codecs host: ok");
+    }
+}
+
 // Real HTTP GETs from strict C through the SDK's own net consumers, on the capability a net host
 // lends, against a server this test starts on loopback. No external network is used.
 #[cfg(feature = "host-net")]
@@ -695,6 +718,8 @@ fn build_static_library(library: Library) -> PathBuf {
     let isolated_build = match library {
         Library::Default => None,
         Library::HostHeadless => Some(("host-headless", "flight-ffi-host-headless")),
+        #[cfg(feature = "host-image-codecs")]
+        Library::HostImageCodecs => Some(("host-image-codecs", "flight-ffi-host-image-codecs")),
         #[cfg(feature = "host-net")]
         Library::HostNet => Some(("host-net", "flight-ffi-host-net")),
         Library::StandInWgpuHost => Some(("stand-in-wgpu-host", "flight-ffi-stand-in-wgpu-host")),
@@ -849,6 +874,10 @@ fn z_compile_and_link(
     }
 
     let host_section = library == Library::HostHeadless;
+    #[cfg(feature = "host-image-codecs")]
+    let image_codecs_section = library == Library::HostImageCodecs;
+    #[cfg(not(feature = "host-image-codecs"))]
+    let image_codecs_section = false;
     #[cfg(feature = "host-net")]
     let net_section = library == Library::HostNet;
     #[cfg(not(feature = "host-net"))]
@@ -917,6 +946,9 @@ fn z_compile_and_link(
     }
     if host_section {
         compile.arg("-DFLIGHT_HOST_HEADLESS");
+    }
+    if image_codecs_section {
+        compile.arg("-DFLIGHT_HOST_IMAGE_CODECS");
     }
     if net_section {
         compile.arg("-DFLIGHT_HOST_NET");
@@ -1034,6 +1066,8 @@ fn z_write_census_includes(work_dir: &Path, through_hashlink: bool) -> Vec<Strin
 enum Library {
     Default,
     HostHeadless,
+    #[cfg(feature = "host-image-codecs")]
+    HostImageCodecs,
     #[cfg(feature = "host-net")]
     HostNet,
     #[cfg(feature = "host-sdl")]
@@ -1172,6 +1206,76 @@ fn find_software_vulkan_icd() -> Option<PathBuf> {
 // The exit status a sanitizer reports a finding with: distinct from a consumer's own failure
 // status (1), so a detected leak is never confused with a program that failed its checks.
 const SANITIZER_EXIT_CODE: i32 = 23;
+
+// The image codecs consumer's fixtures: a generated RGBA pattern encoded as PNG and as JPEG by the
+// Rust host, and the JPEG's pixels as the Rust host decodes them, written to a fresh directory.
+#[cfg(feature = "host-image-codecs")]
+mod image_codecs_fixtures {
+    use std::path::PathBuf;
+
+    // The pattern size and generator the C program checks against.
+    const WIDTH: usize = 37;
+    const HEIGHT: usize = 23;
+
+    pub struct Fixtures {
+        pub png: PathBuf,
+        pub jpeg: PathBuf,
+        pub jpeg_pixels: PathBuf,
+    }
+
+    pub fn write() -> Fixtures {
+        let data: Vec<u8> = (0..WIDTH * HEIGHT * 4)
+            .map(|index| {
+                let (x, y) = ((index / 4) % WIDTH, (index / 4) / WIDTH);
+                return match index % 4 {
+                    0 => ((x * 7 + y * 3) & 255) as u8,
+                    1 => ((x * 5) & 255) as u8,
+                    2 => ((y * 11) & 255) as u8,
+                    _ => (255 - (x + y) % 64) as u8,
+                };
+            })
+            .collect();
+        let image = flight_sdk::DecodedImage {
+            data: data.into_boxed_slice(),
+            height: HEIGHT,
+            width: WIDTH,
+        };
+        let host = flight_host_image_codecs::create_image_codecs_host(None);
+        let png = flight_host_image_codecs::encode_image_with_image_codecs_host(
+            &host,
+            &image,
+            "image/png",
+            None,
+        )
+        .expect("the Rust host encodes the pattern as PNG");
+        let jpeg = flight_host_image_codecs::encode_image_with_image_codecs_host(
+            &host,
+            &image,
+            "image/jpeg",
+            None,
+        )
+        .expect("the Rust host encodes the pattern as JPEG");
+        let decoded = flight_host_image_codecs::decode_image_with_image_codecs_host(
+            &host,
+            &jpeg,
+            "image/jpeg",
+            None,
+        )
+        .expect("the Rust host decodes its own JPEG");
+        let dir =
+            std::env::temp_dir().join(format!("flight-ffi-image-codecs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fixtures = Fixtures {
+            png: dir.join("pattern.png"),
+            jpeg: dir.join("pattern.jpg"),
+            jpeg_pixels: dir.join("pattern-jpeg.rgba"),
+        };
+        std::fs::write(&fixtures.png, &png).unwrap();
+        std::fs::write(&fixtures.jpeg, &jpeg).unwrap();
+        std::fs::write(&fixtures.jpeg_pixels, &decoded.data).unwrap();
+        return fixtures;
+    }
+}
 
 // The loopback HTTP server the net host consumer fetches from: it serves a generated text payload
 // and a generated binary payload, answers every other path 404, and records each request path in

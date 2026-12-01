@@ -25,6 +25,22 @@ mod check_host_scan_membership {
     }
 
     #[test]
+    fn accepts_exactly_the_public_functions_of_the_image_codecs_crate() {
+        let feature = host_feature("host-image-codecs");
+        let mut exports = crate_exports("flight-host-image-codecs");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.remove("decode_image_with_image_codecs_host");
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("missing [\"decode_image_with_image_codecs_host\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn accepts_exactly_the_public_functions_of_the_net_crate() {
         let feature = host_feature("host-net");
         let mut exports = crate_exports("flight-host-net");
@@ -218,6 +234,7 @@ mod guard_lent_carrier_consumers {
 
 #[cfg(not(any(
     feature = "host-headless",
+    feature = "host-image-codecs",
     feature = "host-net",
     feature = "host-sdl",
     feature = "host-sdl-services",
@@ -337,6 +354,74 @@ mod headless_build_section {
                 STATS.contains(&format!("  host: host-headless {name} <- {source}\n")),
                 "{name}"
             );
+        }
+    }
+}
+
+#[cfg(feature = "host-image-codecs")]
+mod image_codecs_build_section {
+    use super::*;
+
+    #[test]
+    fn records_every_lowering_and_omission_in_the_census() {
+        let feature = host_feature("host-image-codecs");
+        assert!(STATS.contains(&format!(
+            "FFI host feature host-image-codecs: {} crate functions lowered from flight-host-image-codecs\n",
+            feature.lowerings.len()
+        )));
+        for (source, name) in feature.lowerings {
+            assert!(
+                STATS.contains(&format!("  host: host-image-codecs {name} <- {source}\n")),
+                "{name}"
+            );
+        }
+        for omitted in [
+            "decode_image_with_image_codecs_host",
+            "encode_image_with_image_codecs_host",
+        ] {
+            assert!(
+                STATS.contains(&format!("  host: host-image-codecs omitted {omitted}: ")),
+                "{omitted}"
+            );
+        }
+    }
+
+    #[test]
+    fn resolves_the_lent_groups_in_the_image_decode_and_encode_consumers() {
+        for (name, resolver) in [
+            (
+                "flight_decode_image",
+                "ffi_resolve_image_codecs_lent_decode(image_decode)",
+            ),
+            (
+                "flight_decode_image_premultiplied",
+                "ffi_resolve_image_codecs_lent_decode(image_decode)",
+            ),
+            (
+                "flight_encode_image",
+                "ffi_resolve_image_codecs_lent_encode(image_encode)",
+            ),
+        ] {
+            let start = GENERATED
+                .find(&format!("pub unsafe extern \"C\" fn {name}("))
+                .unwrap();
+            let body = &GENERATED[start..start + GENERATED[start..].find("\n}\n").unwrap()];
+            assert!(body.contains(resolver), "{name}");
+        }
+    }
+
+    #[test]
+    fn wraps_every_image_codecs_host_declaration_in_one_guarded_section() {
+        let section = HEADER
+            .split_once(
+                "#ifdef FLIGHT_HOST_IMAGE_CODECS\ntypedef struct FlightImageCodecsHost FlightImageCodecsHost;\n",
+            )
+            .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_HOST_IMAGE_CODECS */"))
+            .map(|(section, _)| section)
+            .expect("the header has one guarded image codecs host section");
+        for (_, name) in host_feature("host-image-codecs").lowerings {
+            assert!(section.contains(&format!(" {name}(")), "{name}");
+            assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
         }
     }
 }

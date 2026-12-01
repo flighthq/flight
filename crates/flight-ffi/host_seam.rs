@@ -8,6 +8,8 @@
 // and HashLink shim wrap that section in the feature's guard macro, so one header serves every
 // feature combination and a consumer opts into the declarations its library was built with.
 
+#[path = "image_codecs_host_section.rs"]
+mod image_codecs_host_section;
 #[path = "net_host_section.rs"]
 mod net_host_section;
 #[path = "sdl_services_section.rs"]
@@ -52,6 +54,7 @@ pub const SECTION_DOC_PREFIX: &str = "flight-ffi section|";
 
 pub const HOST_FEATURES: &[HostFeature] = &[
     HEADLESS_FEATURE,
+    image_codecs_host_section::FEATURE,
     net_host_section::FEATURE,
     SDL_FEATURE,
     sdl_services_section::FEATURE,
@@ -344,6 +347,9 @@ pub fn check_host_scan_membership(
     feature: &HostFeature,
     exports: &std::collections::BTreeSet<String>,
 ) -> Result<(), String> {
+    if feature.feature == image_codecs_host_section::FEATURE.feature {
+        return image_codecs_host_section::check_exports(exports);
+    }
     if feature.feature == net_host_section::FEATURE.feature {
         return net_host_section::check_exports(exports);
     }
@@ -396,6 +402,9 @@ pub fn collect_host_exports(source_files: &[String]) -> std::collections::BTreeS
 
 /// The wrappers for `feature`, each carrying the feature's section tag.
 pub fn generate_host_section(feature: &HostFeature) -> HostSection {
+    if feature.feature == image_codecs_host_section::FEATURE.feature {
+        return image_codecs_host_section::generate();
+    }
     if feature.feature == net_host_section::FEATURE.feature {
         return net_host_section::generate();
     }
