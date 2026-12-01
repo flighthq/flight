@@ -14,6 +14,8 @@ pub(crate) fn block_on<F: Future>(future: F) -> F::Output {
 
 #[path = "decode_image_test.rs"]
 mod flight_image_codec_decode_image_test;
+#[path = "decoded_image_test.rs"]
+mod flight_image_codec_decoded_image_test;
 #[path = "detect_image_mime_type_test.rs"]
 mod flight_image_codec_detect_image_mime_type_test;
 #[path = "encode_image_test.rs"]

@@ -1,5 +1,6 @@
 //! flight-compiler: target-native
 mod decode_image;
+mod decoded_image;
 mod detect_image_mime_type;
 mod encode_image;
 mod host_explain;
@@ -8,6 +9,7 @@ mod types;
 pub mod contract;
 
 // Public lane: the pinned TS `index.ts` exports plus the locally owned types their signatures use.
+pub use contract::create_decoded_image;
 pub use contract::decode_image;
 pub use contract::decode_image_premultiplied;
 pub use contract::detect_image_mime_type;
