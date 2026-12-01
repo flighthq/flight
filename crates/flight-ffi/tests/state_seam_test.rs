@@ -421,3 +421,36 @@ fn marked_skeleton3d_guard_state_seeds_its_shared_carrier() {
         "the guard-state seam must not claim ownership of a Skeleton3D rig"
     );
 }
+
+#[test]
+fn marked_swf_guard_state_seeds_its_shared_alias_carrier() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_swf_guard_state\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_swf_guard_state() -> *mut flight_sdk::swf::contract::SwfGuardStateRef {\n    return Box::into_raw(Box::new(flight_sdk::create_swf_guard_state()));\n}"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_swf_guard_state|surface|reachable|-\nproduce|flight_create_swf_guard_state|Box<flight_sdk::swf::contract::SwfGuardStateRef>\n"
+    ));
+    for export in [
+        "areSwfGuardsEnabled",
+        "disableSwfGuards",
+        "enableSwfGuards",
+    ] {
+        let row = format!("swf\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "SWF guard root row was not removed from the residual: {export}"
+        );
+    }
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "swf\tparseSwfHeader\tactionable\tunreachable_carrier"),
+        "the guard-state seam must not claim ownership of SWF parser state"
+    );
+}

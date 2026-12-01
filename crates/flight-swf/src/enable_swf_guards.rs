@@ -4,11 +4,20 @@
 //! unconditional; enabling guards only adds an unknown-filter warning.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use flight_log::{LogData, LogLevel, LogStateRef, LogValue, log_once};
 
-use crate::{SwfFilterListGuard, SwfGuardStateRef, set_swf_filter_list_guard};
+use crate::{
+    SwfFilterListGuard, SwfGuardState, SwfGuardStateRef, set_swf_filter_list_guard,
+};
+
+/// Creates an independent caller-owned state for the opt-in SWF diagnostics.
+// flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard slot and enabled flag
+// flight-ffi: root-state-seam
+pub fn create_swf_guard_state() -> SwfGuardStateRef {
+    return Arc::new(RwLock::new(SwfGuardState::default()));
+}
 
 /// Reports whether unknown-filter diagnostics are installed (TS `areSwfGuardsEnabled`).
 // flight-lint: allow(conform-params) D5: caller-owned SwfGuardState replaces the source module-level enabled flag
