@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|605|unreachable|9433|blocking-carriers|1774
+summary|policy-exempt|614|unreachable|9269|blocking-carriers|1747
 carrier|1|*const Box<flight_sdk::Uint8Array>
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -100,7 +100,6 @@ carrier|3|*const flight_sdk::BitmapTextRuntime
 carrier|2|*const flight_sdk::Blob
 carrier|4|*const flight_sdk::BrightnessContrastAdjustmentOptions
 carrier|4|*const flight_sdk::BufferedLogSinkOptions
-carrier|3|*const flight_sdk::ButtonControllerOptions
 carrier|6|*const flight_sdk::Camera2DFollowOptions
 carrier|8|*const flight_sdk::Camera2DOptions
 carrier|2|*const flight_sdk::Camera3DOptions
@@ -464,7 +463,6 @@ carrier|14|*const flight_sdk::PluralRulesOptions
 carrier|32|*const flight_sdk::PointLightOptions
 carrier|15|*const flight_sdk::PointerEventData
 carrier|4|*const flight_sdk::PressureReading
-carrier|9|*const flight_sdk::ProgressBarControllerOptions
 carrier|8|*const flight_sdk::PromptDialogOptions
 carrier|5|*const flight_sdk::ProximityReading
 carrier|3|*const flight_sdk::QuadBatchData
@@ -555,8 +553,6 @@ carrier|7|*const flight_sdk::SceneDocumentYamlSubsetRefusal
 carrier|1|*const flight_sdk::SceneDocumentYamlSubsetValue
 carrier|1|*const flight_sdk::ScheduledNotification
 carrier|4|*const flight_sdk::ScreenChangedMetrics
-carrier|15|*const flight_sdk::ScrollBarControllerOptions
-carrier|3|*const flight_sdk::ScrollViewControllerOptions
 carrier|2|*const flight_sdk::SelectionModifierState
 carrier|2|*const flight_sdk::SensorReading
 carrier|2|*const flight_sdk::SensorSubscribeOptions
@@ -601,7 +597,6 @@ carrier|18|*const flight_sdk::Skeleton2DTransformConstraint
 carrier|1|*const flight_sdk::Skeleton3DGuardState
 carrier|1|*const flight_sdk::Skeleton3DJointCloner
 carrier|2|*const flight_sdk::SkinInfluence
-carrier|11|*const flight_sdk::SliderControllerOptions
 carrier|3|*const flight_sdk::SnapshotValue
 carrier|3|*const flight_sdk::SocketCloseInfo
 carrier|1|*const flight_sdk::SocketGuardState
@@ -619,7 +614,6 @@ carrier|1|*const flight_sdk::SpineJsonSectionHandlerEntry
 carrier|1|*const flight_sdk::SpineJsonTimelineHandlerEntry
 carrier|5|*const flight_sdk::SpineParticleDocument
 carrier|2|*const flight_sdk::SpineTintKeyframe
-carrier|13|*const flight_sdk::SplitPaneControllerOptions
 carrier|38|*const flight_sdk::SpotLightOptions
 carrier|1|*const flight_sdk::SpriteIdentityRendererData
 carrier|1|*const flight_sdk::SpriteRuntime
@@ -725,8 +719,6 @@ carrier|6|*const flight_sdk::TimelineOptions
 carrier|3|*const flight_sdk::TimelineSource
 carrier|8|*const flight_sdk::TimelineSourceOptions
 carrier|1|*const flight_sdk::TintMaterialData
-carrier|3|*const flight_sdk::ToggleControllerOptions
-carrier|3|*const flight_sdk::TooltipControllerOptions
 carrier|3|*const flight_sdk::ToonModifierOptions
 carrier|10|*const flight_sdk::TransmissionVolumePbrExtensionOptions
 carrier|1|*const flight_sdk::TrayAnimationState
@@ -804,7 +796,6 @@ carrier|6|*const flight_sdk::WgpuTextureWriteRecord
 carrier|1|*const flight_sdk::WgpuVelocityWriter
 carrier|1|*const flight_sdk::WgpuVertexBufferLayoutRecord
 carrier|3|*const flight_sdk::WgpuVideoTextureState
-carrier|9|*const flight_sdk::WindowControllerOptions
 carrier|36|*const flight_sdk::WindowOptions
 carrier|5|*const flight_sdk::Woff2TableEntry
 carrier|3|*const flight_sdk::WoffChecksumMismatch
@@ -908,7 +899,6 @@ carrier|3|*mut flight_sdk::BitmapTextRuntime
 carrier|2|*mut flight_sdk::Blob
 carrier|4|*mut flight_sdk::BrightnessContrastAdjustmentOptions
 carrier|4|*mut flight_sdk::BufferedLogSinkOptions
-carrier|2|*mut flight_sdk::ButtonControllerOptions
 carrier|6|*mut flight_sdk::Camera2DFollowOptions
 carrier|8|*mut flight_sdk::Camera2DOptions
 carrier|2|*mut flight_sdk::Camera3DOptions
@@ -1243,7 +1233,6 @@ carrier|14|*mut flight_sdk::PluralRulesOptions
 carrier|32|*mut flight_sdk::PointLightOptions
 carrier|15|*mut flight_sdk::PointerEventData
 carrier|4|*mut flight_sdk::PressureReading
-carrier|8|*mut flight_sdk::ProgressBarControllerOptions
 carrier|7|*mut flight_sdk::PromptDialogOptions
 carrier|5|*mut flight_sdk::ProximityReading
 carrier|3|*mut flight_sdk::QuadBatchData
@@ -1325,8 +1314,6 @@ carrier|4|*mut flight_sdk::SceneCoverageEntry
 carrier|7|*mut flight_sdk::SceneDocumentYamlSubsetRefusal
 carrier|1|*mut flight_sdk::ScheduledNotification
 carrier|4|*mut flight_sdk::ScreenChangedMetrics
-carrier|14|*mut flight_sdk::ScrollBarControllerOptions
-carrier|2|*mut flight_sdk::ScrollViewControllerOptions
 carrier|2|*mut flight_sdk::SensorReading
 carrier|2|*mut flight_sdk::SensorSubscribeOptions
 carrier|2|*mut flight_sdk::SepiaAdjustmentOptions
@@ -1364,7 +1351,6 @@ carrier|1|*mut flight_sdk::Skeleton2DSlotDeform
 carrier|15|*mut flight_sdk::Skeleton2DTransformConstraint
 carrier|1|*mut flight_sdk::Skeleton3DGuardState
 carrier|3|*mut flight_sdk::SkinInfluence
-carrier|10|*mut flight_sdk::SliderControllerOptions
 carrier|3|*mut flight_sdk::SocketCloseInfo
 carrier|1|*mut flight_sdk::SocketGuardState
 carrier|1|*mut flight_sdk::SocketMessage
@@ -1379,7 +1365,6 @@ carrier|1|*mut flight_sdk::SpineJsonSectionHandlerEntry
 carrier|1|*mut flight_sdk::SpineJsonTimelineHandlerEntry
 carrier|5|*mut flight_sdk::SpineParticleDocument
 carrier|2|*mut flight_sdk::SpineTintKeyframe
-carrier|12|*mut flight_sdk::SplitPaneControllerOptions
 carrier|38|*mut flight_sdk::SpotLightOptions
 carrier|1|*mut flight_sdk::SpriteIdentityRendererData
 carrier|1|*mut flight_sdk::SpriteRuntime
@@ -1477,8 +1462,6 @@ carrier|6|*mut flight_sdk::TimelineOptions
 carrier|3|*mut flight_sdk::TimelineSource
 carrier|6|*mut flight_sdk::TimelineSourceOptions
 carrier|1|*mut flight_sdk::TintMaterialData
-carrier|2|*mut flight_sdk::ToggleControllerOptions
-carrier|2|*mut flight_sdk::TooltipControllerOptions
 carrier|3|*mut flight_sdk::ToonModifierOptions
 carrier|10|*mut flight_sdk::TransmissionVolumePbrExtensionOptions
 carrier|2|*mut flight_sdk::TrayAnimationState
@@ -1555,7 +1538,6 @@ carrier|6|*mut flight_sdk::WgpuTextureRenderTargetDescriptor
 carrier|6|*mut flight_sdk::WgpuTextureWriteRecord
 carrier|1|*mut flight_sdk::WgpuVertexBufferLayoutRecord
 carrier|3|*mut flight_sdk::WgpuVideoTextureState
-carrier|8|*mut flight_sdk::WindowControllerOptions
 carrier|36|*mut flight_sdk::WindowOptions
 carrier|5|*mut flight_sdk::Woff2TableEntry
 carrier|3|*mut flight_sdk::WoffChecksumMismatch
@@ -1605,7 +1587,6 @@ carrier|10|Box<flight_sdk::Awd2Header>
 carrier|2|Box<flight_sdk::BitmapEncodeFailureExplanation>
 carrier|4|Box<flight_sdk::BitmapTextMissingGlyphs>
 carrier|3|Box<flight_sdk::BufferedLogSink>
-carrier|4|Box<flight_sdk::ButtonController>
 carrier|2|Box<flight_sdk::CffIndex>
 carrier|4|Box<flight_sdk::ClipboardBookmark>
 carrier|6|Box<flight_sdk::CollisionColliderShape3D>
@@ -1649,7 +1630,6 @@ carrier|4|Box<flight_sdk::NotificationScheduleOutcome>
 carrier|6|Box<flight_sdk::ParsedProtocolUrl>
 carrier|7|Box<flight_sdk::PathMorph>
 carrier|3|Box<flight_sdk::Physics3DColliderRef>
-carrier|3|Box<flight_sdk::ProgressBarController>
 carrier|4|Box<flight_sdk::RadioGroupController>
 carrier|8|Box<flight_sdk::Ref<Box<flight_sdk::Uint8Array>>>
 carrier|1|Box<flight_sdk::Ref<Vec<Option<flight_sdk::Ref<dyn flight_sdk::Node>>>>>
@@ -1731,8 +1711,6 @@ carrier|8|Box<flight_sdk::ResourceLoadCounts>
 carrier|1|Box<flight_sdk::RiveDocument>
 carrier|7|Box<flight_sdk::RivePathRecord>
 carrier|2|Box<flight_sdk::Scene3DDocumentSkin>
-carrier|4|Box<flight_sdk::ScrollBarController>
-carrier|5|Box<flight_sdk::ScrollViewController>
 carrier|11|Box<flight_sdk::SfntTableDirectory>
 carrier|2|Box<flight_sdk::ShapeBoundsCommand>
 carrier|18|Box<flight_sdk::Skeleton2D>
@@ -1740,10 +1718,8 @@ carrier|2|Box<flight_sdk::Skeleton2DJsonAnalysis>
 carrier|11|Box<flight_sdk::Skeleton3D>
 carrier|8|Box<flight_sdk::Skeleton3DValidationDiagnostic>
 carrier|4|Box<flight_sdk::Skin2D>
-carrier|4|Box<flight_sdk::SliderController>
 carrier|1|Box<flight_sdk::Snapshot>
 carrier|2|Box<flight_sdk::SocketSendFailureExplanation>
-carrier|4|Box<flight_sdk::SplitPaneController>
 carrier|6|Box<flight_sdk::StrokePathTessellationExplanation>
 carrier|1|Box<flight_sdk::SvgClipHandler>
 carrier|1|Box<flight_sdk::SvgElementHandler>
@@ -1761,14 +1737,11 @@ carrier|18|Box<flight_sdk::ThreeDsLight>
 carrier|2|Box<flight_sdk::ThreeDsMesh>
 carrier|42|Box<flight_sdk::TiledMap>
 carrier|30|Box<flight_sdk::TiledTileset>
-carrier|4|Box<flight_sdk::ToggleController>
-carrier|3|Box<flight_sdk::TooltipController>
 carrier|4|Box<flight_sdk::TreeViewController>
 carrier|2|Box<flight_sdk::WgpuDeviceLostInfo>
 carrier|6|Box<flight_sdk::WgpuEffectApplicationExplanation>
 carrier|1|Box<flight_sdk::WgpuEffectRunner>
 carrier|2|Box<flight_sdk::WgpuQuadMaterialRenderer>
-carrier|4|Box<flight_sdk::WindowController>
 carrier|4|Box<flight_sdk::Woff2CompositeGlyphMeasure>
 carrier|5|Box<flight_sdk::Woff2GlyfStreams>
 carrier|4|Box<flight_sdk::Woff2TableDirectory>
@@ -1836,8 +1809,10 @@ exempt|flight_close_window|host_capability|*const flight_sdk::HostWindowLifecycl
 exempt|flight_copy_file|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_create_canvas_surface|host_capability|Box<flight_sdk::HostCanvasCapability>
 exempt|flight_create_image_resource_from_bitmap|host_capability|*const flight_sdk::HostImageCapability
+exempt|flight_create_scroll_bar_controller|host_capability|Box<std::sync::Arc<flight_sdk::HostTimerCapability>>
 exempt|flight_create_swf_lossless_bitmap|host_capability|*const flight_sdk::HostDecompressDeflateCapability
 exempt|flight_create_texture_atlas_from_image_resource|host_capability|transitive
+exempt|flight_create_tooltip_controller|host_capability|Box<std::sync::Arc<flight_sdk::HostTimerCapability>>
 exempt|flight_create_web_image_resource_fetch|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_decode_swf_image|host_capability|*const flight_sdk::HostDecompressDeflateCapability
 exempt|flight_destroy_accessibility|host_capability|*const flight_sdk::HostAccessibilityCapability
@@ -1851,6 +1826,8 @@ exempt|flight_destroy_storage|host_capability|*const flight_sdk::HostPreferences
 exempt|flight_destroy_updater|host_capability|Box<flight_sdk::Ref<flight_sdk::HostUpdaterCommandCapability>>
 exempt|flight_destroy_video_resource|host_capability|*const flight_sdk::HostVideoCapability
 exempt|flight_directory_exists|host_capability|*const flight_sdk::HostFileSystemCapability
+exempt|flight_dispose_scroll_bar_controller|host_capability|transitive
+exempt|flight_dispose_tooltip_controller|host_capability|transitive
 exempt|flight_dispose_video_resource|host_capability|*const flight_sdk::HostVideoCapability
 exempt|flight_encode_bitmap|host_capability|*const flight_sdk::HostBitmapEncodeCapability
 exempt|flight_exit_app_window_fullscreen|host_capability|*const flight_sdk::HostElementFullscreenCapability
@@ -1945,6 +1922,8 @@ exempt|flight_get_screen_cursor_screen|host_capability|*const flight_sdk::HostSc
 exempt|flight_get_screen_detail_permission|host_capability|*const flight_sdk::HostScreenDetailsCapability
 exempt|flight_get_screen_nearest_point|host_capability|*const flight_sdk::HostScreenQueryCapability
 exempt|flight_get_screen_nearest_rect|host_capability|*const flight_sdk::HostScreenQueryCapability
+exempt|flight_get_scroll_bar_controller_signals|host_capability|transitive
+exempt|flight_get_scroll_bar_controller_value|host_capability|transitive
 exempt|flight_get_sensors_permission_state|host_capability|*const flight_sdk::HostSensorsCapability
 exempt|flight_get_soft_keyboard_height|host_capability|*const flight_sdk::HostSoftKeyboardInfoCapability
 exempt|flight_get_soft_keyboard_info|host_capability|*const flight_sdk::HostSoftKeyboardInfoCapability
@@ -1998,6 +1977,7 @@ exempt|flight_has_storage_persistence_outcome_permission_state|host_capability|t
 exempt|flight_has_text_shaper_operation|host_capability|*const flight_sdk::HostTextShaperCapability
 exempt|flight_hide_app|host_capability|*const flight_sdk::HostAppHideCapability
 exempt|flight_hide_soft_keyboard|host_capability|*const flight_sdk::HostSoftKeyboardVisibilityCapability
+exempt|flight_hide_tooltip_controller|host_capability|transitive
 exempt|flight_hide_window|host_capability|*const flight_sdk::HostWindowVisibilityCapability
 exempt|flight_invalidate_image_resource|host_capability|transitive
 exempt|flight_is_app_active|host_capability|*const flight_sdk::HostLifecycleCapability
@@ -2119,6 +2099,7 @@ exempt|flight_set_open_type_font_explanation_table_count|host_capability|transit
 exempt|flight_set_permission_query_outcome_state|host_capability|transitive
 exempt|flight_set_permission_request_outcome_state|host_capability|transitive
 exempt|flight_set_protocol_scheme_as_default|host_capability|*const flight_sdk::HostProtocolDefaultCapability
+exempt|flight_set_scroll_bar_controller_value|host_capability|transitive
 exempt|flight_set_soft_keyboard_accessory_bar_visible|host_capability|*const flight_sdk::HostSoftKeyboardAccessoryBarCapability
 exempt|flight_set_soft_keyboard_scroll_assist_enabled|host_capability|*const flight_sdk::HostSoftKeyboardScrollAssistCapability
 exempt|flight_set_status_bar_color|host_capability|*const flight_sdk::HostStatusBarColorCapability
@@ -2165,6 +2146,7 @@ exempt|flight_show_open_file_dialog|host_capability|*const flight_sdk::HostFileO
 exempt|flight_show_open_image_dialog|host_capability|*const flight_sdk::HostImageOpenDialogCapability
 exempt|flight_show_save_file_dialog|host_capability|*const flight_sdk::HostFileSaveDialogCapability
 exempt|flight_show_soft_keyboard|host_capability|*const flight_sdk::HostSoftKeyboardVisibilityCapability
+exempt|flight_show_tooltip_controller|host_capability|transitive
 exempt|flight_show_window|host_capability|*const flight_sdk::HostWindowVisibilityCapability
 exempt|flight_spawn_shell_process|host_capability|*const flight_sdk::HostShellProcessCapability
 exempt|flight_start_app_loop|host_capability|*const flight_sdk::HostAppLoopCapability,*const flight_sdk::HostLifecycleCapability
@@ -2648,7 +2630,6 @@ unreachable|flight_clear_brightness_contrast_adjustment_options_brightness|*mut 
 unreachable|flight_clear_brightness_contrast_adjustment_options_contrast|*mut flight_sdk::BrightnessContrastAdjustmentOptions
 unreachable|flight_clear_buffered_log_sink_options_interval_ms|*mut flight_sdk::BufferedLogSinkOptions
 unreachable|flight_clear_buffered_log_sink_options_size|*mut flight_sdk::BufferedLogSinkOptions
-unreachable|flight_clear_button_controller_options_disabled|*mut flight_sdk::ButtonControllerOptions
 unreachable|flight_clear_camera2_dfollow_options_deadzone_half_height|*mut flight_sdk::Camera2DFollowOptions
 unreachable|flight_clear_camera2_dfollow_options_deadzone_half_width|*mut flight_sdk::Camera2DFollowOptions
 unreachable|flight_clear_camera2_dfollow_options_smooth_time|*mut flight_sdk::Camera2DFollowOptions
@@ -3354,10 +3335,6 @@ unreachable|flight_clear_point_light_options_shadow_far|*mut flight_sdk::PointLi
 unreachable|flight_clear_point_light_options_shadow_map_size|*mut flight_sdk::PointLightOptions
 unreachable|flight_clear_point_light_options_shadow_near|*mut flight_sdk::PointLightOptions
 unreachable|flight_clear_point_light_options_shadow_strength|*mut flight_sdk::PointLightOptions
-unreachable|flight_clear_progress_bar_controller_options_maximum|*mut flight_sdk::ProgressBarControllerOptions
-unreachable|flight_clear_progress_bar_controller_options_minimum|*mut flight_sdk::ProgressBarControllerOptions
-unreachable|flight_clear_progress_bar_controller_options_orientation|*mut flight_sdk::ProgressBarControllerOptions
-unreachable|flight_clear_progress_bar_controller_options_value|*mut flight_sdk::ProgressBarControllerOptions
 unreachable|flight_clear_prompt_dialog_options_default_value|*mut flight_sdk::PromptDialogOptions
 unreachable|flight_clear_prompt_dialog_options_placeholder|*mut flight_sdk::PromptDialogOptions
 unreachable|flight_clear_prompt_dialog_options_title|*mut flight_sdk::PromptDialogOptions
@@ -3426,14 +3403,6 @@ unreachable|flight_clear_scene_coverage_entry_module|*mut flight_sdk::SceneCover
 unreachable|flight_clear_scene_coverage_entry_registrar|*mut flight_sdk::SceneCoverageEntry
 unreachable|flight_clear_scene_document_yaml_subset_refusal_actual|*mut flight_sdk::SceneDocumentYamlSubsetRefusal
 unreachable|flight_clear_scene_document_yaml_subset_refusal_limit|*mut flight_sdk::SceneDocumentYamlSubsetRefusal
-unreachable|flight_clear_scroll_bar_controller_options_line_size|*mut flight_sdk::ScrollBarControllerOptions
-unreachable|flight_clear_scroll_bar_controller_options_maximum|*mut flight_sdk::ScrollBarControllerOptions
-unreachable|flight_clear_scroll_bar_controller_options_minimum|*mut flight_sdk::ScrollBarControllerOptions
-unreachable|flight_clear_scroll_bar_controller_options_orientation|*mut flight_sdk::ScrollBarControllerOptions
-unreachable|flight_clear_scroll_bar_controller_options_page_size|*mut flight_sdk::ScrollBarControllerOptions
-unreachable|flight_clear_scroll_bar_controller_options_repeat_interval|*mut flight_sdk::ScrollBarControllerOptions
-unreachable|flight_clear_scroll_bar_controller_options_value|*mut flight_sdk::ScrollBarControllerOptions
-unreachable|flight_clear_scroll_view_controller_options_mouse_wheel_enabled|*mut flight_sdk::ScrollViewControllerOptions
 unreachable|flight_clear_sensor_subscribe_options_frequency|*mut flight_sdk::SensorSubscribeOptions
 unreachable|flight_clear_sepia_adjustment_options_intensity|*mut flight_sdk::SepiaAdjustmentOptions
 unreachable|flight_clear_shaded_material_options_alpha_cutoff|*mut flight_sdk::ShadedMaterialOptions
@@ -3472,18 +3441,7 @@ unreachable|flight_clear_signal_throttle_options_trailing|*mut flight_sdk::Signa
 unreachable|flight_clear_signal_timeout|Box<flight_sdk::Ref<flight_sdk::SignalTimerState>>
 unreachable|flight_clear_signal_tracked_connect_options_once|*mut flight_sdk::SignalTrackedConnectOptions
 unreachable|flight_clear_signal_tracked_connect_options_priority|*mut flight_sdk::SignalTrackedConnectOptions
-unreachable|flight_clear_slider_controller_options_maximum|*mut flight_sdk::SliderControllerOptions
-unreachable|flight_clear_slider_controller_options_minimum|*mut flight_sdk::SliderControllerOptions
-unreachable|flight_clear_slider_controller_options_orientation|*mut flight_sdk::SliderControllerOptions
-unreachable|flight_clear_slider_controller_options_step|*mut flight_sdk::SliderControllerOptions
-unreachable|flight_clear_slider_controller_options_value|*mut flight_sdk::SliderControllerOptions
 unreachable|flight_clear_spatial_indexing_notice_reason|*mut flight_sdk::SpatialIndexingNotice
-unreachable|flight_clear_split_pane_controller_options_maximum_first|*mut flight_sdk::SplitPaneControllerOptions
-unreachable|flight_clear_split_pane_controller_options_minimum_first|*mut flight_sdk::SplitPaneControllerOptions
-unreachable|flight_clear_split_pane_controller_options_minimum_second|*mut flight_sdk::SplitPaneControllerOptions
-unreachable|flight_clear_split_pane_controller_options_orientation|*mut flight_sdk::SplitPaneControllerOptions
-unreachable|flight_clear_split_pane_controller_options_position|*mut flight_sdk::SplitPaneControllerOptions
-unreachable|flight_clear_split_pane_controller_options_total_size|*mut flight_sdk::SplitPaneControllerOptions
 unreachable|flight_clear_spot_light_options_casts_shadow|*mut flight_sdk::SpotLightOptions
 unreachable|flight_clear_spot_light_options_color|*mut flight_sdk::SpotLightOptions
 unreachable|flight_clear_spot_light_options_decay|*mut flight_sdk::SpotLightOptions
@@ -3661,8 +3619,6 @@ unreachable|flight_clear_timeline_source_frame_rate|*mut flight_sdk::TimelineSou
 unreachable|flight_clear_timeline_source_options_frame_rate|*mut flight_sdk::TimelineSourceOptions
 unreachable|flight_clear_timeline_source_options_labels|*mut flight_sdk::TimelineSourceOptions
 unreachable|flight_clear_timeline_source_options_total_frames|*mut flight_sdk::TimelineSourceOptions
-unreachable|flight_clear_toggle_controller_options_checked|*mut flight_sdk::ToggleControllerOptions
-unreachable|flight_clear_tooltip_controller_options_delay|*mut flight_sdk::TooltipControllerOptions
 unreachable|flight_clear_toon_modifier_options_smoothness|*mut flight_sdk::ToonModifierOptions
 unreachable|flight_clear_transmission_volume_pbr_extension_options_attenuation_color|*mut flight_sdk::TransmissionVolumePbrExtensionOptions
 unreachable|flight_clear_transmission_volume_pbr_extension_options_attenuation_distance|*mut flight_sdk::TransmissionVolumePbrExtensionOptions
@@ -3742,10 +3698,6 @@ unreachable|flight_clear_wgpu_texture_render_target_descriptor_color_space|*mut 
 unreachable|flight_clear_wgpu_texture_render_target_descriptor_sample_count|*mut flight_sdk::WgpuTextureRenderTargetDescriptor
 unreachable|flight_clear_wgpu_texture_write_record_bytes_per_row|*mut flight_sdk::WgpuTextureWriteRecord
 unreachable|flight_clear_wgpu_texture_write_record_rows_per_image|*mut flight_sdk::WgpuTextureWriteRecord
-unreachable|flight_clear_window_controller_options_draggable|*mut flight_sdk::WindowControllerOptions
-unreachable|flight_clear_window_controller_options_minimum_height|*mut flight_sdk::WindowControllerOptions
-unreachable|flight_clear_window_controller_options_minimum_width|*mut flight_sdk::WindowControllerOptions
-unreachable|flight_clear_window_controller_options_resizable|*mut flight_sdk::WindowControllerOptions
 unreachable|flight_clear_window_options_always_on_top|*mut flight_sdk::WindowOptions
 unreachable|flight_clear_window_options_center|*mut flight_sdk::WindowOptions
 unreachable|flight_clear_window_options_frame|*mut flight_sdk::WindowOptions
@@ -3848,7 +3800,6 @@ unreachable|flight_create_bitmap_from_image_source|Box<std::sync::Arc<flight_sdk
 unreachable|flight_create_bitmap_from_wgpu_screen_render_target|Box<flight_sdk::Ref<flight_sdk::WgpuScreenRenderTarget>>
 unreachable|flight_create_buffered_log_sink|Box<flight_sdk::LogSink>
 unreachable|flight_create_built_in_scene3d_resource_resolver|*const flight_sdk::Scene3DResourceResolverContext
-unreachable|flight_create_button_controller|*const flight_sdk::ButtonControllerOptions
 unreachable|flight_create_canvas_host_surface|*mut flight_sdk::CanvasHostSurfaces
 unreachable|flight_create_combo_box_controller|*const flight_sdk::ComboBoxControllerOptions
 unreachable|flight_create_composite_command|*const flight_sdk::CommandRef
@@ -3881,7 +3832,6 @@ unreachable|flight_create_physics2d_collider_world_shape|Box<flight_sdk::Collisi
 unreachable|flight_create_physics_3d_collider|Box<flight_sdk::CollisionColliderShape3D>
 unreachable|flight_create_physics_3d_collider_world_shape|Box<flight_sdk::CollisionColliderShape3D>
 unreachable|flight_create_polyhedron_mesh_geometry|*const [u32;3]
-unreachable|flight_create_progress_bar_controller|*const flight_sdk::ProgressBarControllerOptions
 unreachable|flight_create_radio_group_controller|*const flight_sdk::RadioGroupControllerOptions
 unreachable|flight_create_rate_limited_log_sink|*const flight_sdk::RateLimitedLogSinkOptions
 unreachable|flight_create_requirement_catalog|*const flight_sdk::RequirementDisposition
@@ -3905,16 +3855,12 @@ unreachable|flight_create_scene3d_from_glb|Box<flight_sdk::ArrayBufferView>
 unreachable|flight_create_scene3d_from_glb_with_core_feature_handlers|Box<flight_sdk::ArrayBufferView>
 unreachable|flight_create_scene3d_resource_resolver|*const flight_sdk::Scene3DResourceResolverContext
 unreachable|flight_create_scene3ds_from_glb|Box<flight_sdk::ArrayBufferView>
-unreachable|flight_create_scroll_bar_controller|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_create_scroll_view_controller|*const flight_sdk::ScrollViewControllerOptions
 unreachable|flight_create_set_node_property_command|*const flight_sdk::CommandPropertyAccessRef
 unreachable|flight_create_set_node_property_command_batch|*const flight_sdk::CommandPropertyAccessRef
 unreachable|flight_create_skeleton3d|Box<flight_sdk::Ref<Vec<flight_sdk::Ref<dyn flight_sdk::Node3D>>>>
 unreachable|flight_create_skeleton_2d_draw_order_animation_target|Box<flight_sdk::Ref<Vec<Option<flight_sdk::Ref<dyn flight_sdk::Node>>>>>
 unreachable|flight_create_skeleton_2d_draw_order_channel|*const flight_sdk::Skeleton2DDrawOrderTimeline
-unreachable|flight_create_slider_controller|*const flight_sdk::SliderControllerOptions
 unreachable|flight_create_socket|*const flight_sdk::SocketOptions
-unreachable|flight_create_split_pane_controller|*const flight_sdk::SplitPaneControllerOptions
 unreachable|flight_create_spritesheet_animation_from_frame_names|*const flight_sdk::SpritesheetFramePattern
 unreachable|flight_create_spritesheet_from_grid|*const flight_sdk::GridSliceOptions
 unreachable|flight_create_spritesheet_timeline_source|Box<flight_sdk::Ref<flight_sdk::Spritesheet>>
@@ -3928,11 +3874,8 @@ unreachable|flight_create_tab_bar_controller|*const flight_sdk::TabBarController
 unreachable|flight_create_text_input_controller|*const flight_sdk::TextInputControllerOptions
 unreachable|flight_create_text_log_formatter|Box<flight_sdk::Ref<flight_sdk::LogState>>
 unreachable|flight_create_texture_atlas_from_grid|*const flight_sdk::GridSliceOptions
-unreachable|flight_create_toggle_controller|*const flight_sdk::ToggleControllerOptions
-unreachable|flight_create_tooltip_controller|*const flight_sdk::TooltipControllerOptions
 unreachable|flight_create_tray_icon|*const flight_sdk::TrayIconOptions
 unreachable|flight_create_tree_view_controller|*const flight_sdk::TreeViewControllerOptions
-unreachable|flight_create_window_controller|*const flight_sdk::WindowControllerOptions
 unreachable|flight_decode_image|*const flight_sdk::HostImageDecodeCapabilities
 unreachable|flight_decode_image_premultiplied|*const flight_sdk::HostImageDecodeCapabilities
 unreachable|flight_deform_skeleton_2d_mesh_attachment|*const flight_sdk::skeleton2d::contract::MeshAttachment2D
@@ -3982,7 +3925,6 @@ unreachable|flight_dispatch_text_input_controller_text|Box<flight_sdk::TextInput
 unreachable|flight_displace_bitmap|*const flight_sdk::BitmapDisplacementMapOptions
 unreachable|flight_display_tray_balloon|*const flight_sdk::TrayBalloonOptions
 unreachable|flight_dispose_asset_library|Box<flight_sdk::Ref<flight_sdk::AssetLibrary>>
-unreachable|flight_dispose_button_controller|Box<flight_sdk::ButtonController>
 unreachable|flight_dispose_combo_box_controller|Box<flight_sdk::ComboBoxController>
 unreachable|flight_dispose_gizmo_state|Box<flight_sdk::GizmoState>
 unreachable|flight_dispose_global_shortcut|Box<flight_sdk::Ref<flight_sdk::GlobalShortcut>>
@@ -3992,23 +3934,15 @@ unreachable|flight_dispose_log_sink|Box<flight_sdk::BufferedLogSink>
 unreachable|flight_dispose_midi_access|Box<flight_sdk::Ref<flight_sdk::MidiAccess>>
 unreachable|flight_dispose_midi_port|*const flight_sdk::MidiPort
 unreachable|flight_dispose_node_interactive_state_binding|Box<flight_sdk::NodeInteractiveStateBinding>
-unreachable|flight_dispose_progress_bar_controller|Box<flight_sdk::ProgressBarController>
 unreachable|flight_dispose_radio_group_controller|Box<flight_sdk::RadioGroupController>
 unreachable|flight_dispose_resource_loader|Box<flight_sdk::Ref<flight_sdk::ResourceLoader>>
 unreachable|flight_dispose_scene3d_resource_resolver|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
-unreachable|flight_dispose_scroll_bar_controller|Box<flight_sdk::ScrollBarController>
-unreachable|flight_dispose_scroll_view_controller|Box<flight_sdk::ScrollViewController>
 unreachable|flight_dispose_skeleton3d|Box<flight_sdk::Skeleton3D>
 unreachable|flight_dispose_skeleton_2d|Box<flight_sdk::Skeleton2D>
-unreachable|flight_dispose_slider_controller|Box<flight_sdk::SliderController>
 unreachable|flight_dispose_socket|Box<flight_sdk::Ref<flight_sdk::Socket>>
-unreachable|flight_dispose_split_pane_controller|Box<flight_sdk::SplitPaneController>
 unreachable|flight_dispose_tab_bar_controller|Box<flight_sdk::TabBarController>
 unreachable|flight_dispose_text_input_controller|Box<flight_sdk::TextInputController>
-unreachable|flight_dispose_toggle_controller|Box<flight_sdk::ToggleController>
-unreachable|flight_dispose_tooltip_controller|Box<flight_sdk::TooltipController>
 unreachable|flight_dispose_tree_view_controller|Box<flight_sdk::TreeViewController>
-unreachable|flight_dispose_window_controller|Box<flight_sdk::WindowController>
 unreachable|flight_dragon_bones_frame_times|*const flight_sdk::JsonRecord
 unreachable|flight_dragon_bones_interpolation|*const flight_sdk::JsonRecord
 unreachable|flight_ease_piecewise|*const flight_sdk::EasingSegment
@@ -4505,8 +4439,6 @@ unreachable|flight_get_brightness_contrast_adjustment_options_brightness|*const 
 unreachable|flight_get_brightness_contrast_adjustment_options_contrast|*const flight_sdk::BrightnessContrastAdjustmentOptions
 unreachable|flight_get_buffered_log_sink_options_interval_ms|*const flight_sdk::BufferedLogSinkOptions
 unreachable|flight_get_buffered_log_sink_options_size|*const flight_sdk::BufferedLogSinkOptions
-unreachable|flight_get_button_controller_options_disabled|*const flight_sdk::ButtonControllerOptions
-unreachable|flight_get_button_controller_signals|Box<flight_sdk::ButtonController>
 unreachable|flight_get_camera2_dfollow_options_deadzone_half_height|*const flight_sdk::Camera2DFollowOptions
 unreachable|flight_get_camera2_dfollow_options_deadzone_half_width|*const flight_sdk::Camera2DFollowOptions
 unreachable|flight_get_camera2_dfollow_options_smooth_time|*const flight_sdk::Camera2DFollowOptions
@@ -5947,11 +5879,6 @@ unreachable|flight_get_pressure_reading_altitude|*const flight_sdk::PressureRead
 unreachable|flight_get_pressure_reading_interval|*const flight_sdk::PressureReading
 unreachable|flight_get_pressure_reading_pressure|*const flight_sdk::PressureReading
 unreachable|flight_get_pressure_reading_timestamp|*const flight_sdk::PressureReading
-unreachable|flight_get_progress_bar_controller_options_maximum|*const flight_sdk::ProgressBarControllerOptions
-unreachable|flight_get_progress_bar_controller_options_minimum|*const flight_sdk::ProgressBarControllerOptions
-unreachable|flight_get_progress_bar_controller_options_orientation|*const flight_sdk::ProgressBarControllerOptions
-unreachable|flight_get_progress_bar_controller_options_value|*const flight_sdk::ProgressBarControllerOptions
-unreachable|flight_get_progress_bar_controller_value|Box<flight_sdk::ProgressBarController>
 unreachable|flight_get_prompt_dialog_options_default_value|*const flight_sdk::PromptDialogOptions
 unreachable|flight_get_prompt_dialog_options_message|*const flight_sdk::PromptDialogOptions
 unreachable|flight_get_prompt_dialog_options_placeholder|*const flight_sdk::PromptDialogOptions
@@ -6240,19 +6167,6 @@ unreachable|flight_get_screen_changed_metrics_orientation|*const flight_sdk::Scr
 unreachable|flight_get_screen_changed_metrics_scale_factor|*const flight_sdk::ScreenChangedMetrics
 unreachable|flight_get_screen_changed_metrics_work_area|*const flight_sdk::ScreenChangedMetrics
 unreachable|flight_get_screens|Box<Vec<flight_sdk::ScreenInfo>>
-unreachable|flight_get_scroll_bar_controller_options_line_size|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_get_scroll_bar_controller_options_maximum|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_get_scroll_bar_controller_options_minimum|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_get_scroll_bar_controller_options_orientation|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_get_scroll_bar_controller_options_page_size|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_get_scroll_bar_controller_options_repeat_interval|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_get_scroll_bar_controller_options_value|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_get_scroll_bar_controller_signals|Box<flight_sdk::ScrollBarController>
-unreachable|flight_get_scroll_bar_controller_value|Box<flight_sdk::ScrollBarController>
-unreachable|flight_get_scroll_view_controller_options_mouse_wheel_enabled|*const flight_sdk::ScrollViewControllerOptions
-unreachable|flight_get_scroll_view_controller_signals|Box<flight_sdk::ScrollViewController>
-unreachable|flight_get_scroll_view_controller_x|Box<flight_sdk::ScrollViewController>
-unreachable|flight_get_scroll_view_controller_y|Box<flight_sdk::ScrollViewController>
 unreachable|flight_get_sensor_reading_interval|*const flight_sdk::SensorReading
 unreachable|flight_get_sensor_reading_timestamp|*const flight_sdk::SensorReading
 unreachable|flight_get_sensor_subscribe_options_frequency|*const flight_sdk::SensorSubscribeOptions
@@ -6392,13 +6306,6 @@ unreachable|flight_get_skin2_d_influence_counts|Box<flight_sdk::Skin2D>
 unreachable|flight_get_skin2_d_influences|Box<flight_sdk::Skin2D>
 unreachable|flight_get_skin_influence_joint_index|*const flight_sdk::SkinInfluence
 unreachable|flight_get_skin_influence_weight|*const flight_sdk::SkinInfluence
-unreachable|flight_get_slider_controller_options_maximum|*const flight_sdk::SliderControllerOptions
-unreachable|flight_get_slider_controller_options_minimum|*const flight_sdk::SliderControllerOptions
-unreachable|flight_get_slider_controller_options_orientation|*const flight_sdk::SliderControllerOptions
-unreachable|flight_get_slider_controller_options_step|*const flight_sdk::SliderControllerOptions
-unreachable|flight_get_slider_controller_options_value|*const flight_sdk::SliderControllerOptions
-unreachable|flight_get_slider_controller_signals|Box<flight_sdk::SliderController>
-unreachable|flight_get_slider_controller_value|Box<flight_sdk::SliderController>
 unreachable|flight_get_socket_close_info_code|*const flight_sdk::SocketCloseInfo
 unreachable|flight_get_socket_close_info_reason|*const flight_sdk::SocketCloseInfo
 unreachable|flight_get_socket_close_info_was_clean|*const flight_sdk::SocketCloseInfo
@@ -6428,14 +6335,6 @@ unreachable|flight_get_spine_particle_document_name|*const flight_sdk::SpinePart
 unreachable|flight_get_spine_particle_document_premultiplied|*const flight_sdk::SpineParticleDocument
 unreachable|flight_get_spine_tint_keyframe_color|*const flight_sdk::SpineTintKeyframe
 unreachable|flight_get_spine_tint_keyframe_time|*const flight_sdk::SpineTintKeyframe
-unreachable|flight_get_split_pane_controller_options_maximum_first|*const flight_sdk::SplitPaneControllerOptions
-unreachable|flight_get_split_pane_controller_options_minimum_first|*const flight_sdk::SplitPaneControllerOptions
-unreachable|flight_get_split_pane_controller_options_minimum_second|*const flight_sdk::SplitPaneControllerOptions
-unreachable|flight_get_split_pane_controller_options_orientation|*const flight_sdk::SplitPaneControllerOptions
-unreachable|flight_get_split_pane_controller_options_position|*const flight_sdk::SplitPaneControllerOptions
-unreachable|flight_get_split_pane_controller_options_total_size|*const flight_sdk::SplitPaneControllerOptions
-unreachable|flight_get_split_pane_controller_position|Box<flight_sdk::SplitPaneController>
-unreachable|flight_get_split_pane_controller_signals|Box<flight_sdk::SplitPaneController>
 unreachable|flight_get_spot_light_options_casts_shadow|*const flight_sdk::SpotLightOptions
 unreachable|flight_get_spot_light_options_color|*const flight_sdk::SpotLightOptions
 unreachable|flight_get_spot_light_options_decay|*const flight_sdk::SpotLightOptions
@@ -6907,9 +6806,6 @@ unreachable|flight_get_timeline_source_options_labels_name|*const flight_sdk::Ti
 unreachable|flight_get_timeline_source_options_total_frames|*const flight_sdk::TimelineSourceOptions
 unreachable|flight_get_timeline_source_total_frames|*const flight_sdk::TimelineSource
 unreachable|flight_get_tint_material_data_tint|*const flight_sdk::TintMaterialData
-unreachable|flight_get_toggle_controller_options_checked|*const flight_sdk::ToggleControllerOptions
-unreachable|flight_get_toggle_controller_signals|Box<flight_sdk::ToggleController>
-unreachable|flight_get_tooltip_controller_options_delay|*const flight_sdk::TooltipControllerOptions
 unreachable|flight_get_toon_modifier_options_smoothness|*const flight_sdk::ToonModifierOptions
 unreachable|flight_get_toon_modifier_options_steps|*const flight_sdk::ToonModifierOptions
 unreachable|flight_get_transmission_volume_pbr_extension_options_attenuation_color|*const flight_sdk::TransmissionVolumePbrExtensionOptions
@@ -7142,11 +7038,6 @@ unreachable|flight_get_wgpu_vertex_buffer_layout_record_array_stride|*const flig
 unreachable|flight_get_wgpu_video_texture_state_height|*const flight_sdk::WgpuVideoTextureState
 unreachable|flight_get_wgpu_video_texture_state_uploaded_version|*const flight_sdk::WgpuVideoTextureState
 unreachable|flight_get_wgpu_video_texture_state_width|*const flight_sdk::WgpuVideoTextureState
-unreachable|flight_get_window_controller_options_draggable|*const flight_sdk::WindowControllerOptions
-unreachable|flight_get_window_controller_options_minimum_height|*const flight_sdk::WindowControllerOptions
-unreachable|flight_get_window_controller_options_minimum_width|*const flight_sdk::WindowControllerOptions
-unreachable|flight_get_window_controller_options_resizable|*const flight_sdk::WindowControllerOptions
-unreachable|flight_get_window_controller_signals|Box<flight_sdk::WindowController>
 unreachable|flight_get_window_options_always_on_top|*const flight_sdk::WindowOptions
 unreachable|flight_get_window_options_center|*const flight_sdk::WindowOptions
 unreachable|flight_get_window_options_frame|*const flight_sdk::WindowOptions
@@ -7336,7 +7227,6 @@ unreachable|flight_has_brightness_contrast_adjustment_options_brightness|*const 
 unreachable|flight_has_brightness_contrast_adjustment_options_contrast|*const flight_sdk::BrightnessContrastAdjustmentOptions
 unreachable|flight_has_buffered_log_sink_options_interval_ms|*const flight_sdk::BufferedLogSinkOptions
 unreachable|flight_has_buffered_log_sink_options_size|*const flight_sdk::BufferedLogSinkOptions
-unreachable|flight_has_button_controller_options_disabled|*const flight_sdk::ButtonControllerOptions
 unreachable|flight_has_camera2_dfollow_options_deadzone_half_height|*const flight_sdk::Camera2DFollowOptions
 unreachable|flight_has_camera2_dfollow_options_deadzone_half_width|*const flight_sdk::Camera2DFollowOptions
 unreachable|flight_has_camera2_dfollow_options_smooth_time|*const flight_sdk::Camera2DFollowOptions
@@ -8043,10 +7933,6 @@ unreachable|flight_has_point_light_options_shadow_far|*const flight_sdk::PointLi
 unreachable|flight_has_point_light_options_shadow_map_size|*const flight_sdk::PointLightOptions
 unreachable|flight_has_point_light_options_shadow_near|*const flight_sdk::PointLightOptions
 unreachable|flight_has_point_light_options_shadow_strength|*const flight_sdk::PointLightOptions
-unreachable|flight_has_progress_bar_controller_options_maximum|*const flight_sdk::ProgressBarControllerOptions
-unreachable|flight_has_progress_bar_controller_options_minimum|*const flight_sdk::ProgressBarControllerOptions
-unreachable|flight_has_progress_bar_controller_options_orientation|*const flight_sdk::ProgressBarControllerOptions
-unreachable|flight_has_progress_bar_controller_options_value|*const flight_sdk::ProgressBarControllerOptions
 unreachable|flight_has_prompt_dialog_options_default_value|*const flight_sdk::PromptDialogOptions
 unreachable|flight_has_prompt_dialog_options_placeholder|*const flight_sdk::PromptDialogOptions
 unreachable|flight_has_prompt_dialog_options_title|*const flight_sdk::PromptDialogOptions
@@ -8115,14 +8001,6 @@ unreachable|flight_has_scene_coverage_entry_module|*const flight_sdk::SceneCover
 unreachable|flight_has_scene_coverage_entry_registrar|*const flight_sdk::SceneCoverageEntry
 unreachable|flight_has_scene_document_yaml_subset_refusal_actual|*const flight_sdk::SceneDocumentYamlSubsetRefusal
 unreachable|flight_has_scene_document_yaml_subset_refusal_limit|*const flight_sdk::SceneDocumentYamlSubsetRefusal
-unreachable|flight_has_scroll_bar_controller_options_line_size|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_has_scroll_bar_controller_options_maximum|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_has_scroll_bar_controller_options_minimum|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_has_scroll_bar_controller_options_orientation|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_has_scroll_bar_controller_options_page_size|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_has_scroll_bar_controller_options_repeat_interval|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_has_scroll_bar_controller_options_value|*const flight_sdk::ScrollBarControllerOptions
-unreachable|flight_has_scroll_view_controller_options_mouse_wheel_enabled|*const flight_sdk::ScrollViewControllerOptions
 unreachable|flight_has_sensor_subscribe_options_frequency|*const flight_sdk::SensorSubscribeOptions
 unreachable|flight_has_sepia_adjustment_options_intensity|*const flight_sdk::SepiaAdjustmentOptions
 unreachable|flight_has_shaded_material_options_alpha_cutoff|*const flight_sdk::ShadedMaterialOptions
@@ -8161,18 +8039,7 @@ unreachable|flight_has_signal_throttle_options_leading|*const flight_sdk::Signal
 unreachable|flight_has_signal_throttle_options_trailing|*const flight_sdk::SignalThrottleOptions
 unreachable|flight_has_signal_tracked_connect_options_once|*const flight_sdk::SignalTrackedConnectOptions
 unreachable|flight_has_signal_tracked_connect_options_priority|*const flight_sdk::SignalTrackedConnectOptions
-unreachable|flight_has_slider_controller_options_maximum|*const flight_sdk::SliderControllerOptions
-unreachable|flight_has_slider_controller_options_minimum|*const flight_sdk::SliderControllerOptions
-unreachable|flight_has_slider_controller_options_orientation|*const flight_sdk::SliderControllerOptions
-unreachable|flight_has_slider_controller_options_step|*const flight_sdk::SliderControllerOptions
-unreachable|flight_has_slider_controller_options_value|*const flight_sdk::SliderControllerOptions
 unreachable|flight_has_spatial_indexing_notice_reason|*const flight_sdk::SpatialIndexingNotice
-unreachable|flight_has_split_pane_controller_options_maximum_first|*const flight_sdk::SplitPaneControllerOptions
-unreachable|flight_has_split_pane_controller_options_minimum_first|*const flight_sdk::SplitPaneControllerOptions
-unreachable|flight_has_split_pane_controller_options_minimum_second|*const flight_sdk::SplitPaneControllerOptions
-unreachable|flight_has_split_pane_controller_options_orientation|*const flight_sdk::SplitPaneControllerOptions
-unreachable|flight_has_split_pane_controller_options_position|*const flight_sdk::SplitPaneControllerOptions
-unreachable|flight_has_split_pane_controller_options_total_size|*const flight_sdk::SplitPaneControllerOptions
 unreachable|flight_has_spot_light_options_casts_shadow|*const flight_sdk::SpotLightOptions
 unreachable|flight_has_spot_light_options_color|*const flight_sdk::SpotLightOptions
 unreachable|flight_has_spot_light_options_decay|*const flight_sdk::SpotLightOptions
@@ -8349,8 +8216,6 @@ unreachable|flight_has_timeline_source_frame_rate|*const flight_sdk::TimelineSou
 unreachable|flight_has_timeline_source_options_frame_rate|*const flight_sdk::TimelineSourceOptions
 unreachable|flight_has_timeline_source_options_labels|*const flight_sdk::TimelineSourceOptions
 unreachable|flight_has_timeline_source_options_total_frames|*const flight_sdk::TimelineSourceOptions
-unreachable|flight_has_toggle_controller_options_checked|*const flight_sdk::ToggleControllerOptions
-unreachable|flight_has_tooltip_controller_options_delay|*const flight_sdk::TooltipControllerOptions
 unreachable|flight_has_toon_modifier_options_smoothness|*const flight_sdk::ToonModifierOptions
 unreachable|flight_has_transmission_volume_pbr_extension_options_attenuation_color|*const flight_sdk::TransmissionVolumePbrExtensionOptions
 unreachable|flight_has_transmission_volume_pbr_extension_options_attenuation_distance|*const flight_sdk::TransmissionVolumePbrExtensionOptions
@@ -8433,10 +8298,6 @@ unreachable|flight_has_wgpu_texture_render_target_descriptor_color_space|*const 
 unreachable|flight_has_wgpu_texture_render_target_descriptor_sample_count|*const flight_sdk::WgpuTextureRenderTargetDescriptor
 unreachable|flight_has_wgpu_texture_write_record_bytes_per_row|*const flight_sdk::WgpuTextureWriteRecord
 unreachable|flight_has_wgpu_texture_write_record_rows_per_image|*const flight_sdk::WgpuTextureWriteRecord
-unreachable|flight_has_window_controller_options_draggable|*const flight_sdk::WindowControllerOptions
-unreachable|flight_has_window_controller_options_minimum_height|*const flight_sdk::WindowControllerOptions
-unreachable|flight_has_window_controller_options_minimum_width|*const flight_sdk::WindowControllerOptions
-unreachable|flight_has_window_controller_options_resizable|*const flight_sdk::WindowControllerOptions
 unreachable|flight_has_window_options_always_on_top|*const flight_sdk::WindowOptions
 unreachable|flight_has_window_options_center|*const flight_sdk::WindowOptions
 unreachable|flight_has_window_options_frame|*const flight_sdk::WindowOptions
@@ -8455,7 +8316,6 @@ unreachable|flight_has_window_options_visible|*const flight_sdk::WindowOptions
 unreachable|flight_has_window_options_width|*const flight_sdk::WindowOptions
 unreachable|flight_has_window_options_x|*const flight_sdk::WindowOptions
 unreachable|flight_has_window_options_y|*const flight_sdk::WindowOptions
-unreachable|flight_hide_tooltip_controller|Box<flight_sdk::TooltipController>
 unreachable|flight_index_of_bone|*const flight_sdk::skeleton2d::contract::Bone2D
 unreachable|flight_index_of_spine_slot|*const flight_sdk::skeleton2d::contract::Slot2D
 unreachable|flight_init_appearance_runtime_trait|*mut flight_sdk::HasAppearanceRuntime
@@ -8476,7 +8336,6 @@ unreachable|flight_is_animation_crossfade_complete|Box<flight_sdk::AnimationCros
 unreachable|flight_is_animation_state_machine_transitioning|*const flight_sdk::AnimationStateMachine
 unreachable|flight_is_audio_channel_muted|Box<flight_sdk::Ref<flight_sdk::AudioChannel>>
 unreachable|flight_is_audio_channel_playing|Box<flight_sdk::Ref<flight_sdk::AudioChannel>>
-unreachable|flight_is_button_controller_disabled|Box<flight_sdk::ButtonController>
 unreachable|flight_is_combo_box_controller_open|Box<flight_sdk::ComboBoxController>
 unreachable|flight_is_debug_enabled|Box<flight_sdk::Ref<flight_sdk::DebugState>>
 unreachable|flight_is_image_url_same_origin|*const flight_sdk::ImageUrlOriginContext
@@ -8490,7 +8349,6 @@ unreachable|flight_is_rigid_body_3d_pair_awake|*const flight_sdk::RigidBody3D
 unreachable|flight_is_share_file_valid|*const flight_sdk::ShareFile
 unreachable|flight_is_shell_url_allowed|*const flight_sdk::ShellExternalUrlPolicy
 unreachable|flight_is_text_layout_truncated|Box<flight_sdk::TextLayoutParams>
-unreachable|flight_is_toggle_controller_checked|Box<flight_sdk::ToggleController>
 unreachable|flight_is_tray_destroyed|Box<flight_sdk::Ref<flight_sdk::TrayIcon>>
 unreachable|flight_is_tray_icon_animating|Box<flight_sdk::Ref<flight_sdk::TrayIcon>>
 unreachable|flight_is_tree_view_controller_item_expanded|Box<flight_sdk::Ref<flight_sdk::TreeViewControllerItem>>
@@ -9066,8 +8924,6 @@ unreachable|flight_set_brightness_contrast_adjustment_options_brightness|*mut fl
 unreachable|flight_set_brightness_contrast_adjustment_options_contrast|*mut flight_sdk::BrightnessContrastAdjustmentOptions
 unreachable|flight_set_buffered_log_sink_options_interval_ms|*mut flight_sdk::BufferedLogSinkOptions
 unreachable|flight_set_buffered_log_sink_options_size|*mut flight_sdk::BufferedLogSinkOptions
-unreachable|flight_set_button_controller_disabled|Box<flight_sdk::ButtonController>
-unreachable|flight_set_button_controller_options_disabled|*mut flight_sdk::ButtonControllerOptions
 unreachable|flight_set_camera2_dfollow_options_deadzone_half_height|*mut flight_sdk::Camera2DFollowOptions
 unreachable|flight_set_camera2_dfollow_options_deadzone_half_width|*mut flight_sdk::Camera2DFollowOptions
 unreachable|flight_set_camera2_dfollow_options_smooth_time|*mut flight_sdk::Camera2DFollowOptions
@@ -10475,11 +10331,6 @@ unreachable|flight_set_pressure_reading_altitude|*mut flight_sdk::PressureReadin
 unreachable|flight_set_pressure_reading_interval|*mut flight_sdk::PressureReading
 unreachable|flight_set_pressure_reading_pressure|*mut flight_sdk::PressureReading
 unreachable|flight_set_pressure_reading_timestamp|*mut flight_sdk::PressureReading
-unreachable|flight_set_progress_bar_controller_options_maximum|*mut flight_sdk::ProgressBarControllerOptions
-unreachable|flight_set_progress_bar_controller_options_minimum|*mut flight_sdk::ProgressBarControllerOptions
-unreachable|flight_set_progress_bar_controller_options_orientation|*mut flight_sdk::ProgressBarControllerOptions
-unreachable|flight_set_progress_bar_controller_options_value|*mut flight_sdk::ProgressBarControllerOptions
-unreachable|flight_set_progress_bar_controller_value|Box<flight_sdk::ProgressBarController>
 unreachable|flight_set_prompt_dialog_options_default_value|*mut flight_sdk::PromptDialogOptions
 unreachable|flight_set_prompt_dialog_options_message|*mut flight_sdk::PromptDialogOptions
 unreachable|flight_set_prompt_dialog_options_placeholder|*mut flight_sdk::PromptDialogOptions
@@ -10758,16 +10609,6 @@ unreachable|flight_set_screen_changed_metrics_bounds|*mut flight_sdk::ScreenChan
 unreachable|flight_set_screen_changed_metrics_orientation|*mut flight_sdk::ScreenChangedMetrics
 unreachable|flight_set_screen_changed_metrics_scale_factor|*mut flight_sdk::ScreenChangedMetrics
 unreachable|flight_set_screen_changed_metrics_work_area|*mut flight_sdk::ScreenChangedMetrics
-unreachable|flight_set_scroll_bar_controller_options_line_size|*mut flight_sdk::ScrollBarControllerOptions
-unreachable|flight_set_scroll_bar_controller_options_maximum|*mut flight_sdk::ScrollBarControllerOptions
-unreachable|flight_set_scroll_bar_controller_options_minimum|*mut flight_sdk::ScrollBarControllerOptions
-unreachable|flight_set_scroll_bar_controller_options_orientation|*mut flight_sdk::ScrollBarControllerOptions
-unreachable|flight_set_scroll_bar_controller_options_page_size|*mut flight_sdk::ScrollBarControllerOptions
-unreachable|flight_set_scroll_bar_controller_options_repeat_interval|*mut flight_sdk::ScrollBarControllerOptions
-unreachable|flight_set_scroll_bar_controller_options_value|*mut flight_sdk::ScrollBarControllerOptions
-unreachable|flight_set_scroll_bar_controller_value|Box<flight_sdk::ScrollBarController>
-unreachable|flight_set_scroll_view_controller_options_mouse_wheel_enabled|*mut flight_sdk::ScrollViewControllerOptions
-unreachable|flight_set_scroll_view_controller_position|Box<flight_sdk::ScrollViewController>
 unreachable|flight_set_sensor_reading_interval|*mut flight_sdk::SensorReading
 unreachable|flight_set_sensor_reading_timestamp|*mut flight_sdk::SensorReading
 unreachable|flight_set_sensor_subscribe_options_frequency|*mut flight_sdk::SensorSubscribeOptions
@@ -10897,12 +10738,6 @@ unreachable|flight_set_skin2_d_influence_counts|Box<flight_sdk::Skin2D>
 unreachable|flight_set_skin2_d_influences|Box<flight_sdk::Skin2D>
 unreachable|flight_set_skin_influence_joint_index|*mut flight_sdk::SkinInfluence
 unreachable|flight_set_skin_influence_weight|*mut flight_sdk::SkinInfluence
-unreachable|flight_set_slider_controller_options_maximum|*mut flight_sdk::SliderControllerOptions
-unreachable|flight_set_slider_controller_options_minimum|*mut flight_sdk::SliderControllerOptions
-unreachable|flight_set_slider_controller_options_orientation|*mut flight_sdk::SliderControllerOptions
-unreachable|flight_set_slider_controller_options_step|*mut flight_sdk::SliderControllerOptions
-unreachable|flight_set_slider_controller_options_value|*mut flight_sdk::SliderControllerOptions
-unreachable|flight_set_slider_controller_value|Box<flight_sdk::SliderController>
 unreachable|flight_set_socket_close_info_code|*mut flight_sdk::SocketCloseInfo
 unreachable|flight_set_socket_close_info_reason|*mut flight_sdk::SocketCloseInfo
 unreachable|flight_set_socket_close_info_was_clean|*mut flight_sdk::SocketCloseInfo
@@ -10931,13 +10766,6 @@ unreachable|flight_set_spine_particle_document_name|*mut flight_sdk::SpinePartic
 unreachable|flight_set_spine_particle_document_premultiplied|*mut flight_sdk::SpineParticleDocument
 unreachable|flight_set_spine_tint_keyframe_color|*mut flight_sdk::SpineTintKeyframe
 unreachable|flight_set_spine_tint_keyframe_time|*mut flight_sdk::SpineTintKeyframe
-unreachable|flight_set_split_pane_controller_options_maximum_first|*mut flight_sdk::SplitPaneControllerOptions
-unreachable|flight_set_split_pane_controller_options_minimum_first|*mut flight_sdk::SplitPaneControllerOptions
-unreachable|flight_set_split_pane_controller_options_minimum_second|*mut flight_sdk::SplitPaneControllerOptions
-unreachable|flight_set_split_pane_controller_options_orientation|*mut flight_sdk::SplitPaneControllerOptions
-unreachable|flight_set_split_pane_controller_options_position|*mut flight_sdk::SplitPaneControllerOptions
-unreachable|flight_set_split_pane_controller_options_total_size|*mut flight_sdk::SplitPaneControllerOptions
-unreachable|flight_set_split_pane_controller_position|Box<flight_sdk::SplitPaneController>
 unreachable|flight_set_spot_light_options_casts_shadow|*mut flight_sdk::SpotLightOptions
 unreachable|flight_set_spot_light_options_color|*mut flight_sdk::SpotLightOptions
 unreachable|flight_set_spot_light_options_decay|*mut flight_sdk::SpotLightOptions
@@ -11376,9 +11204,6 @@ unreachable|flight_set_timeline_source_options_labels|*mut flight_sdk::TimelineS
 unreachable|flight_set_timeline_source_options_total_frames|*mut flight_sdk::TimelineSourceOptions
 unreachable|flight_set_timeline_source_total_frames|*mut flight_sdk::TimelineSource
 unreachable|flight_set_tint_material_data_tint|*mut flight_sdk::TintMaterialData
-unreachable|flight_set_toggle_controller_checked|Box<flight_sdk::ToggleController>
-unreachable|flight_set_toggle_controller_options_checked|*mut flight_sdk::ToggleControllerOptions
-unreachable|flight_set_tooltip_controller_options_delay|*mut flight_sdk::TooltipControllerOptions
 unreachable|flight_set_toon_modifier_options_smoothness|*mut flight_sdk::ToonModifierOptions
 unreachable|flight_set_toon_modifier_options_steps|*mut flight_sdk::ToonModifierOptions
 unreachable|flight_set_transmission_volume_pbr_extension_options_attenuation_color|*mut flight_sdk::TransmissionVolumePbrExtensionOptions
@@ -11610,12 +11435,6 @@ unreachable|flight_set_wgpu_vertex_buffer_layout_record_array_stride|*mut flight
 unreachable|flight_set_wgpu_video_texture_state_height|*mut flight_sdk::WgpuVideoTextureState
 unreachable|flight_set_wgpu_video_texture_state_uploaded_version|*mut flight_sdk::WgpuVideoTextureState
 unreachable|flight_set_wgpu_video_texture_state_width|*mut flight_sdk::WgpuVideoTextureState
-unreachable|flight_set_window_controller_options_draggable|*mut flight_sdk::WindowControllerOptions
-unreachable|flight_set_window_controller_options_minimum_height|*mut flight_sdk::WindowControllerOptions
-unreachable|flight_set_window_controller_options_minimum_width|*mut flight_sdk::WindowControllerOptions
-unreachable|flight_set_window_controller_options_resizable|*mut flight_sdk::WindowControllerOptions
-unreachable|flight_set_window_controller_position|Box<flight_sdk::WindowController>
-unreachable|flight_set_window_controller_size|Box<flight_sdk::WindowController>
 unreachable|flight_set_window_options_always_on_top|*mut flight_sdk::WindowOptions
 unreachable|flight_set_window_options_center|*mut flight_sdk::WindowOptions
 unreachable|flight_set_window_options_frame|*mut flight_sdk::WindowOptions
@@ -11660,7 +11479,6 @@ unreachable|flight_show_info_dialog|*const flight_sdk::MessageDialogOptions
 unreachable|flight_show_message_dialog|*const flight_sdk::MessageDialogOptions
 unreachable|flight_show_notification|*const flight_sdk::NotificationRequest
 unreachable|flight_show_prompt_dialog|*const flight_sdk::PromptDialogOptions
-unreachable|flight_show_tooltip_controller|Box<flight_sdk::TooltipController>
 unreachable|flight_show_warning_dialog|*const flight_sdk::MessageDialogOptions
 unreachable|flight_skin_mesh_geometry|Box<flight_sdk::Skeleton3D>
 unreachable|flight_skin_skeleton_2d_attachment_points|*const flight_sdk::skeleton2d::contract::Skeleton2DGuardState
