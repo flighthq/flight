@@ -27,6 +27,10 @@ const GENERATED_RESIDUAL: &str =
     include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
 const GENERATED_CENSUS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census.tsv"));
 const RESIDUAL_PATH: &str = "crates/flight-ffi/tests/ffi_root_census_residual.tsv";
+// The one cause change the shrink check accepts: async lowering that now succeeds, leaving the
+// generated wrapper with a separate reachability gap. The row stays in the actionable residual.
+const ASYNC_LOWERING_PROGRESS: (&str, &str) =
+    ("skip:async_uncapturable_argument", "unreachable_carrier");
 // A host build whose scan makes rows of the default residual reachable derives the default residual
 // less the rows of its committed delta, given here with its path. Winit's input carriers reach the
 // input attach and detach rows; the SDL host's GL backend scan reaches the GL crates' rows.
@@ -139,7 +143,8 @@ fn base_residual() -> Option<String> {
     return Some(residual);
 }
 
-// Rows of `head` absent from `base`, and rows whose cause differs.
+// Rows of `head` absent from `base`, and rows whose cause differs, except the one forward transition
+// ASYNC_LOWERING_PROGRESS names.
 fn residual_growth(
     base: &BTreeMap<(String, String), String>,
     head: &BTreeMap<(String, String), String>,
@@ -148,10 +153,15 @@ fn residual_growth(
     for (key, cause) in head {
         match base.get(key) {
             None => growth.push(format!("added {}\t{}\t{cause}", key.0, key.1)),
-            Some(previous) if previous != cause => growth.push(format!(
-                "cause of {}\t{} changed from {previous} to {cause}",
-                key.0, key.1
-            )),
+            Some(previous)
+                if previous != cause
+                    && (previous.as_str(), cause.as_str()) != ASYNC_LOWERING_PROGRESS =>
+            {
+                growth.push(format!(
+                    "cause of {}\t{} changed from {previous} to {cause}",
+                    key.0, key.1
+                ))
+            }
             Some(_) => {}
         }
     }
@@ -258,6 +268,46 @@ mod census_residual {
             apply_residual_delta(residual, "a\th\ttype_value\n");
         });
         assert!(stale.is_err());
+    }
+
+    #[test]
+    fn shrink_check_accepts_only_the_forward_async_lowering_transition() {
+        let base = residual_rows(
+            "# h\na\tf\tskip:async_uncapturable_argument\na\tg\tunreachable_carrier\na\th\tskip:unmapped_return\na\ti\tasync_function\n",
+        );
+        let lowered = residual_rows(
+            "# h\na\tf\tunreachable_carrier\na\tg\tunreachable_carrier\na\th\tskip:unmapped_return\na\ti\tasync_function\n",
+        );
+        assert!(residual_growth(&base, &lowered).is_empty());
+        let reverse = residual_rows(
+            "# h\na\tf\tskip:async_uncapturable_argument\na\tg\tskip:async_uncapturable_argument\na\th\tskip:unmapped_return\na\ti\tasync_function\n",
+        );
+        assert_eq!(
+            residual_growth(&base, &reverse),
+            vec![
+                "cause of a\tg changed from unreachable_carrier to skip:async_uncapturable_argument"
+                    .to_string()
+            ]
+        );
+        let other_skip = residual_rows(
+            "# h\na\tf\tskip:async_uncapturable_argument\na\tg\tunreachable_carrier\na\th\tunreachable_carrier\na\ti\tasync_function\n",
+        );
+        assert_eq!(residual_growth(&base, &other_skip).len(), 1);
+        let other_cause = residual_rows(
+            "# h\na\tf\tskip:async_uncapturable_argument\na\tg\tunreachable_carrier\na\th\tskip:unmapped_return\na\ti\tunreachable_carrier\n",
+        );
+        assert_eq!(residual_growth(&base, &other_cause).len(), 1);
+        let elsewhere = residual_rows(
+            "# h\na\tf\tskip:extension_policy_skip\na\tg\tunreachable_carrier\na\th\tskip:unmapped_return\na\ti\tasync_function\n",
+        );
+        assert_eq!(residual_growth(&base, &elsewhere).len(), 1);
+        let added = residual_rows(
+            "# h\na\tf\tskip:async_uncapturable_argument\na\tg\tunreachable_carrier\na\th\tskip:unmapped_return\na\ti\tasync_function\nb\tj\tunreachable_carrier\n",
+        );
+        assert_eq!(
+            residual_growth(&base, &added),
+            vec!["added b\tj\tunreachable_carrier".to_string()]
+        );
     }
 
     #[test]
