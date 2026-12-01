@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|627|unreachable|8629|blocking-carriers|1686
+summary|policy-exempt|628|unreachable|8616|blocking-carriers|1684
 carrier|1|*const Box<flight_sdk::Uint8Array>
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -21,7 +21,6 @@ carrier|4|*const flight_sdk::AnimationCrossfadeChannel
 carrier|6|*const flight_sdk::AnimationLayerOptions
 carrier|12|*const flight_sdk::AnimationStateMachine
 carrier|4|*const flight_sdk::AnimationTrackValidationDiagnostic
-carrier|7|*const flight_sdk::AppLoginItemLike
 carrier|10|*const flight_sdk::AppLoopOptions
 carrier|6|*const flight_sdk::AppStepOptions
 carrier|28|*const flight_sdk::AreaLightOptions
@@ -805,7 +804,6 @@ carrier|4|*mut flight_sdk::AnimationCrossfadeChannel
 carrier|6|*mut flight_sdk::AnimationLayerOptions
 carrier|13|*mut flight_sdk::AnimationStateMachine
 carrier|4|*mut flight_sdk::AnimationTrackValidationDiagnostic
-carrier|6|*mut flight_sdk::AppLoginItemLike
 carrier|10|*mut flight_sdk::AppLoopOptions
 carrier|6|*mut flight_sdk::AppStepOptions
 carrier|28|*mut flight_sdk::AreaLightOptions
@@ -2016,6 +2014,7 @@ exempt|flight_set_app_activation_policy|host_capability|*const flight_sdk::HostA
 exempt|flight_set_app_badge_count|host_capability|*const flight_sdk::HostAppBadgeCapability
 exempt|flight_set_app_dock_badge|host_capability|*const flight_sdk::HostAppDockCapability
 exempt|flight_set_app_dock_menu|host_capability|*const flight_sdk::HostAppDockCapability
+exempt|flight_set_app_login_item|host_capability|*const flight_sdk::HostAppLoginItemCapability
 exempt|flight_set_app_login_item_open_as_hidden|host_capability|transitive
 exempt|flight_set_app_login_item_open_at_login|host_capability|transitive
 exempt|flight_set_app_login_item_path|host_capability|transitive
@@ -2455,9 +2454,6 @@ unreachable|flight_clear_animation_layer_options_weight|*mut flight_sdk::Animati
 unreachable|flight_clear_animation_state_machine_transition_from_state_index|*mut flight_sdk::AnimationStateMachine
 unreachable|flight_clear_animation_state_machine_transition_to_state_index|*mut flight_sdk::AnimationStateMachine
 unreachable|flight_clear_animation_track_validation_diagnostic_index|*mut flight_sdk::AnimationTrackValidationDiagnostic
-unreachable|flight_clear_app_login_item_like_open_as_hidden|*mut flight_sdk::AppLoginItemLike
-unreachable|flight_clear_app_login_item_like_open_at_login|*mut flight_sdk::AppLoginItemLike
-unreachable|flight_clear_app_login_item_like_path|*mut flight_sdk::AppLoginItemLike
 unreachable|flight_clear_app_loop_options_background_frame_rate|*mut flight_sdk::AppLoopOptions
 unreachable|flight_clear_app_loop_options_fixed_time_step|*mut flight_sdk::AppLoopOptions
 unreachable|flight_clear_app_loop_options_max_delta_time|*mut flight_sdk::AppLoopOptions
@@ -3916,9 +3912,6 @@ unreachable|flight_get_animation_state_machine_transition_weight|*const flight_s
 unreachable|flight_get_animation_track_validation_diagnostic_code|*const flight_sdk::AnimationTrackValidationDiagnostic
 unreachable|flight_get_animation_track_validation_diagnostic_index|*const flight_sdk::AnimationTrackValidationDiagnostic
 unreachable|flight_get_animation_track_validation_diagnostic_message|*const flight_sdk::AnimationTrackValidationDiagnostic
-unreachable|flight_get_app_login_item_like_open_as_hidden|*const flight_sdk::AppLoginItemLike
-unreachable|flight_get_app_login_item_like_open_at_login|*const flight_sdk::AppLoginItemLike
-unreachable|flight_get_app_login_item_like_path|*const flight_sdk::AppLoginItemLike
 unreachable|flight_get_app_loop_options_background_frame_rate|*const flight_sdk::AppLoopOptions
 unreachable|flight_get_app_loop_options_fixed_time_step|*const flight_sdk::AppLoopOptions
 unreachable|flight_get_app_loop_options_max_delta_time|*const flight_sdk::AppLoopOptions
@@ -6703,9 +6696,6 @@ unreachable|flight_has_animation_layer_options_weight|*const flight_sdk::Animati
 unreachable|flight_has_animation_state_machine_transition_from_state_index|*const flight_sdk::AnimationStateMachine
 unreachable|flight_has_animation_state_machine_transition_to_state_index|*const flight_sdk::AnimationStateMachine
 unreachable|flight_has_animation_track_validation_diagnostic_index|*const flight_sdk::AnimationTrackValidationDiagnostic
-unreachable|flight_has_app_login_item_like_open_as_hidden|*const flight_sdk::AppLoginItemLike
-unreachable|flight_has_app_login_item_like_open_at_login|*const flight_sdk::AppLoginItemLike
-unreachable|flight_has_app_login_item_like_path|*const flight_sdk::AppLoginItemLike
 unreachable|flight_has_app_loop_options_background_frame_rate|*const flight_sdk::AppLoopOptions
 unreachable|flight_has_app_loop_options_fixed_time_step|*const flight_sdk::AppLoopOptions
 unreachable|flight_has_app_loop_options_max_delta_time|*const flight_sdk::AppLoopOptions
@@ -8135,10 +8125,6 @@ unreachable|flight_set_animation_state_machine_transition_weight|*mut flight_sdk
 unreachable|flight_set_animation_track_validation_diagnostic_code|*mut flight_sdk::AnimationTrackValidationDiagnostic
 unreachable|flight_set_animation_track_validation_diagnostic_index|*mut flight_sdk::AnimationTrackValidationDiagnostic
 unreachable|flight_set_animation_track_validation_diagnostic_message|*mut flight_sdk::AnimationTrackValidationDiagnostic
-unreachable|flight_set_app_login_item|*const flight_sdk::AppLoginItemLike
-unreachable|flight_set_app_login_item_like_open_as_hidden|*mut flight_sdk::AppLoginItemLike
-unreachable|flight_set_app_login_item_like_open_at_login|*mut flight_sdk::AppLoginItemLike
-unreachable|flight_set_app_login_item_like_path|*mut flight_sdk::AppLoginItemLike
 unreachable|flight_set_app_loop_options_background_frame_rate|*mut flight_sdk::AppLoopOptions
 unreachable|flight_set_app_loop_options_fixed_time_step|*mut flight_sdk::AppLoopOptions
 unreachable|flight_set_app_loop_options_max_delta_time|*mut flight_sdk::AppLoopOptions

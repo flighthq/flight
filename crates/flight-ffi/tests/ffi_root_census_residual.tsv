@@ -48,7 +48,6 @@ app	attachWindowResize	unreachable_carrier
 app	exitAppInputPointerLock	unreachable_carrier
 app	lockAppInputPointer	unreachable_carrier
 app	requestAppWindowFullscreen	unreachable_carrier
-app	setAppLoginItem	unreachable_carrier
 assets	acquireAsset	generic_function
 assets	areAssetGuardsEnabled	unreachable_carrier
 assets	createAssetLibrary	unreachable_carrier
