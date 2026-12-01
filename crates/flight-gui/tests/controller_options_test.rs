@@ -1,7 +1,7 @@
 //! flight-compiler: target-native
 
 use flight_gui::contract::*;
-use flight_node::Node2D;
+use flight_scene2d::Node2D;
 use std::sync::{Arc, RwLock};
 
 #[test]
