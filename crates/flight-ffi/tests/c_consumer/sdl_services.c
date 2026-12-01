@@ -53,10 +53,10 @@ int main(int argc, char **argv) {
   CHECK(flight_create_sdl_service_host("relative", "strict-c") == NULL);
   FlightSdlServiceHost *host = flight_create_sdl_service_host(argv[1], "strict-c");
   CHECK(host != NULL);
-  const void *clipboard = flight_get_sdl_service_host_clipboard_text(host);
+  void *clipboard = flight_get_sdl_service_host_clipboard_text(host);
   CHECK(clipboard != NULL);
   CHECK(flight_get_sdl_service_host_clipboard_text(host) == clipboard);
-  const void *audio = flight_get_sdl_service_host_audio_device(host);
+  void *audio = flight_get_sdl_service_host_audio_device(host);
   CHECK(audio != NULL);
   CHECK(flight_get_sdl_service_host_audio_mixer(host) != NULL);
 

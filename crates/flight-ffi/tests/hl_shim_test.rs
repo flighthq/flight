@@ -1490,6 +1490,10 @@ fn returned_disposers_lower_to_callable_handles() {
 #[test]
 fn native_contract_docs_stay_attached_to_native_symbols() {
     let (header, shim) = generated();
+    let lent_carrier_contract = format!(
+        "/* {} */",
+        super::flight_ffi_host_seam_test::host_seam::LENT_CARRIER_CONTRACT,
+    );
     for (comment, ownership, prototype, hl_prim) in [
         (
             "Connects callback_fn(callback_ctx, accumulated_ms) to a FrameTick signal at a reduced frame rate and returns an owned connection; NULL source or callback_fn returns NULL without calling release_fn. Teardown matches flight_connect_*_signal: release_fn(callback_ctx) runs exactly once, with no signal lock held, when flight_free_signal_connection or flight_disconnect_signal_connection disconnects it, the source is cleared, or the last handle to the source is dropped; the callback never runs after it. Callbacks run on the emitting thread, and the connection reports disconnected as soon as it is torn down, even while a callback already running on another thread finishes.",
@@ -1537,17 +1541,18 @@ fn native_contract_docs_stay_attached_to_native_symbols() {
         ),
     ] {
         let comment = format!("/* {comment} */");
-        let header_contract = match ownership {
-            Some(ownership) => format!("{comment}\n/* {ownership} */\n{prototype}"),
-            None => format!("{comment}\n{prototype}"),
-        };
+        let ownership = ownership.map_or_else(String::new, |text| format!("/* {text} */\n"));
+        let header_contract = format!("{comment}\n{ownership}{prototype}");
+        let guarded_header_contract =
+            format!("{comment}\n{lent_carrier_contract}\n{ownership}{prototype}");
         assert!(
-            header.contains(&header_contract),
+            header.contains(&header_contract) || header.contains(&guarded_header_contract),
             "contract comment drifted from C prototype:\n{header_contract}"
         );
         let shim_contract = format!("{comment}\n{hl_prim}");
+        let guarded_shim_contract = format!("{comment}\n{lent_carrier_contract}\n{hl_prim}");
         assert!(
-            shim.contains(&shim_contract),
+            shim.contains(&shim_contract) || shim.contains(&guarded_shim_contract),
             "contract comment drifted from HashLink primitive:\n{shim_contract}"
         );
     }

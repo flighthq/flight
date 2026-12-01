@@ -3,7 +3,7 @@ use std::path::Path;
 
 #[allow(dead_code)]
 #[path = "../host_seam.rs"]
-mod host_seam;
+pub(super) mod host_seam;
 
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 const HL: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_hl.c"));
@@ -220,6 +220,7 @@ mod guard_lent_carrier_consumers {
     feature = "host-headless",
     feature = "host-net",
     feature = "host-sdl",
+    feature = "host-sdl-services",
     feature = "host-winit"
 )))]
 mod default_build_isolation {
