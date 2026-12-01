@@ -187,6 +187,65 @@ fn headless_host_section_links_and_runs_under_sanitizers() {
     }
 }
 
+// The bundled native build: one library and one header serve every service section. Each service's
+// strict-C program is compiled with every section's guard defined at once, SDL included, linked
+// against the single native library, and run against the same fixtures as its own feature.
+#[cfg(feature = "native")]
+#[test]
+fn native_library_serves_every_service_section_under_sanitizers() {
+    let server = net_loopback::start();
+    let url = format!("http://{}", server.address);
+    let image = image_codecs_fixtures::write();
+    let audio = audio_codecs_fixtures::write();
+    let text = text_fixture::write();
+    let glyphs = text.glyph_count.to_string();
+    let advance = text.advance_width.to_string();
+    let programs: [(&str, &str, Vec<&Path>); 4] = [
+        (
+            "net_host.c",
+            "flight-ffi net host: ok",
+            vec![Path::new(&url)],
+        ),
+        (
+            "image_codecs_host.c",
+            "flight-ffi image codecs host: ok",
+            vec![
+                image.png.as_path(),
+                image.jpeg.as_path(),
+                image.jpeg_pixels.as_path(),
+            ],
+        ),
+        (
+            "audio_codecs_host.c",
+            "flight-ffi audio codecs host: ok",
+            vec![
+                audio.wav.as_path(),
+                audio.ogg.as_path(),
+                audio.wav_samples.as_path(),
+                audio.ogg_samples.as_path(),
+            ],
+        ),
+        (
+            "text_host.c",
+            "flight-ffi text host: ok",
+            vec![text.font.as_path(), Path::new(&glyphs), Path::new(&advance)],
+        ),
+    ];
+    for (source, expected, args) in programs {
+        let stem = format!("native-{}", source.trim_end_matches(".c"));
+        let Some(output) =
+            z_compile_link_and_run_with_args(Library::Native, source, &stem, true, false, &args)
+        else {
+            return;
+        };
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            expected,
+            "{source}"
+        );
+    }
+}
+
 // WAV and Ogg Vorbis decode from strict C through the SDK's own audio loader, on the decode group an
 // audio codecs host lends. The fixtures are generated here and decoded by the Rust host for the
 // expected samples.
@@ -788,6 +847,8 @@ fn build_static_library(library: Library) -> PathBuf {
         }
         #[cfg(feature = "host-text")]
         Library::HostText => Some(("host-text", "flight-ffi-host-text")),
+        #[cfg(feature = "native")]
+        Library::Native => Some(("native", "flight-ffi-native")),
         #[cfg(feature = "host-winit")]
         Library::HostWinit => {
             command.args(["--locked", "--features", "host-winit"]);
@@ -929,6 +990,11 @@ fn z_compile_and_link(
     }
 
     let host_section = library == Library::HostHeadless;
+    // The native library carries every service section, so its consumers define every guard.
+    #[cfg(feature = "native")]
+    let native = library == Library::Native;
+    #[cfg(not(feature = "native"))]
+    let native = false;
     #[cfg(feature = "host-text")]
     let text_section = library == Library::HostText;
     #[cfg(not(feature = "host-text"))]
@@ -1010,16 +1076,19 @@ fn z_compile_and_link(
     if host_section {
         compile.arg("-DFLIGHT_HOST_HEADLESS");
     }
-    if text_section {
+    if native {
+        compile.args(["-DFLIGHT_HOST_SDL", "-DFLIGHT_HOST_SDL_SERVICES"]);
+    }
+    if text_section || native {
         compile.arg("-DFLIGHT_HOST_TEXT");
     }
-    if audio_codecs_section {
+    if audio_codecs_section || native {
         compile.arg("-DFLIGHT_HOST_AUDIO_CODECS");
     }
-    if image_codecs_section {
+    if image_codecs_section || native {
         compile.arg("-DFLIGHT_HOST_IMAGE_CODECS");
     }
-    if net_section {
+    if net_section || native {
         compile.arg("-DFLIGHT_HOST_NET");
     }
     compile.args(extra(&work_dir));
@@ -1147,6 +1216,8 @@ enum Library {
     HostSdlServices,
     #[cfg(feature = "host-text")]
     HostText,
+    #[cfg(feature = "native")]
+    Native,
     #[cfg(feature = "host-winit")]
     HostWinit,
     StandInWgpuHost,
