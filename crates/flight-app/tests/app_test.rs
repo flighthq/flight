@@ -849,6 +849,21 @@ mod set_app_dock_menu {
     }
 }
 
+mod create_app_login_item_like {
+    use super::*;
+
+    #[test]
+    fn starts_with_every_partial_setting_absent() {
+        let settings = create_app_login_item_like();
+        assert!(
+            settings.open_at_login.is_none()
+                && settings.open_as_hidden.is_none()
+                && settings.path.is_none()
+                && settings.args.is_none()
+        );
+    }
+}
+
 mod set_app_login_item {
     use super::*;
 

@@ -9,6 +9,12 @@ use flight_signals::{clear_signal, create_signal, emit_signal};
 
 use crate::types::*;
 
+/// Creates partial login-item settings with every field absent.
+// flight-lint: allow(conform-extra) supplies an owned native carrier for the borrowed settings
+pub fn create_app_login_item_like() -> AppLoginItemLike {
+    return AppLoginItemLike::default();
+}
+
 #[cfg(test)]
 #[path = "../tests/fixture.rs"]
 mod fixture;
