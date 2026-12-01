@@ -48,6 +48,12 @@ pub fn create_notification_resource() -> Notification {
     return out;
 }
 
+/// Creates a notification request with an empty title and every optional field absent.
+// flight-lint: allow(conform-extra) supplies an owned native carrier for the borrowed request
+pub fn create_notification_request() -> NotificationRequest {
+    return NotificationRequest::default();
+}
+
 /// Creates a schedule at time zero with no repeat interval. Set the time before scheduling.
 // flight-lint: allow(conform-extra) supplies an owned native carrier for the borrowed schedule
 pub fn create_notification_schedule() -> NotificationSchedule {

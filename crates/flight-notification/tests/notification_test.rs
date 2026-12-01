@@ -58,6 +58,33 @@ fn make_provider() -> ProviderRef {
     return Arc::new(());
 }
 
+mod create_notification_request {
+    use flight_notification::contract::create_notification_request;
+
+    #[test]
+    fn starts_with_an_empty_title_and_every_optional_field_absent() {
+        let request = create_notification_request();
+        assert_eq!(request.title, "");
+        assert!(
+            request.id.is_none()
+                && request.body.is_none()
+                && request.icon.is_none()
+                && request.badge.is_none()
+                && request.tag.is_none()
+                && request.silent.is_none()
+                && request.actions.is_none()
+                && request.dir.is_none()
+                && request.image.is_none()
+                && request.lang.is_none()
+                && request.renotify.is_none()
+                && request.require_interaction.is_none()
+                && request.timestamp.is_none()
+                && request.vibrate.is_none()
+                && request.data.is_none()
+        );
+    }
+}
+
 fn make_click_backend(
     attach_failure: bool,
     release_failure: bool,
