@@ -550,6 +550,61 @@ fn marked_message_dialog_options_unlock_the_dialog_family() {
     }
     assert!(!reachability.contains("flight_sdk::MessageDialogOptions"));
 }
+#[test]
+fn prompt_dialog_options_carrier_unlocks_the_prompt_root() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let reachability = generated("ffi_reachability_baseline.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_prompt_dialog_options\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_prompt_dialog_options() -> *mut flight_sdk::PromptDialogOptions {\n    return Box::into_raw(Box::new(flight_sdk::dialog::contract::create_prompt_dialog_options()));\n}"
+    ));
+    assert!(header.contains(
+        "Caller owns the return value; call flight_free_prompt_dialog_options when done."
+    ));
+    assert!(graph.contains(
+        "function|flight_create_prompt_dialog_options|surface|reachable|-\nproduce|flight_create_prompt_dialog_options|Box<flight_sdk::PromptDialogOptions>\n"
+    ));
+
+    let assert_reachable = |name: &str| {
+        assert!(
+            graph.contains(&format!("function|{name}|surface|reachable|-\n")),
+            "prompt dialog options wrapper remains unreachable: {name}"
+        );
+        assert!(
+            !reachability
+                .lines()
+                .any(|line| line.starts_with(&format!("unreachable|{name}|"))),
+            "prompt dialog options wrapper remains in the unreachable baseline: {name}"
+        );
+    };
+    for operation in ["get", "set"] {
+        assert_reachable(&format!("flight_{operation}_prompt_dialog_options_message"));
+    }
+    for operation in ["clear", "get", "has", "set"] {
+        for field in ["default_value", "placeholder", "title"] {
+            assert_reachable(&format!(
+                "flight_{operation}_prompt_dialog_options_{field}"
+            ));
+        }
+    }
+
+    assert!(graph.contains(
+        "function|flight_show_prompt_dialog|surface|policy-exempt|host_capability\nconsume|flight_show_prompt_dialog|*const flight_sdk::HostPromptDialogCapability\nconsume|flight_show_prompt_dialog|Box<flight_sdk::PromptDialogOptions>\n"
+    ));
+    assert!(!reachability
+        .lines()
+        .any(|line| line.starts_with("unreachable|flight_show_prompt_dialog|")));
+    assert!(census
+        .lines()
+        .any(|line| line == "dialog\tshowPromptDialog\tgenerated\t"));
+    assert!(!reachability.contains("flight_sdk::PromptDialogOptions"));
+}
+
 
 #[test]
 fn marked_glyph_atlas_options_unlock_the_atlas_and_downstream_glyph_families() {
