@@ -327,6 +327,7 @@ pub fn create_status_bar_style_entry() -> StatusBarStyleEntry {
 }
 
 // flight-lint: allow(conform-extra) D5: explicit caller-owned style-stack state replaces the source module WeakMap and handle counter
+// flight-ffi: root-state-seam
 pub fn create_status_bar_style_stacks() -> StatusBarStyleStacks {
     let mut out = StatusBarStyleStacks {
         next_handle: 1,

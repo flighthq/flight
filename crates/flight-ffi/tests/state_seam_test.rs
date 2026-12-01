@@ -617,3 +617,36 @@ fn marked_spritesheet_player_pool_seeds_its_owned_carrier() {
         "the player-pool seam must not claim ownership of SpritesheetGridOptions"
     );
 }
+
+#[test]
+fn marked_status_bar_style_stacks_seeds_only_its_owned_carrier() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_status_bar_style_stacks\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_status_bar_style_stacks() -> *mut flight_sdk::StatusBarStyleStacks {\n    return Box::into_raw(Box::new(flight_sdk::create_status_bar_style_stacks()));\n}"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_status_bar_style_stacks|surface|reachable|-\nproduce|flight_create_status_bar_style_stacks|Box<flight_sdk::StatusBarStyleStacks>\n"
+    ));
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "statusbar\tclearStatusBarStyleStack\tgenerated\t"),
+        "the status-bar style-stack root row was not removed from the residual"
+    );
+    for export in [
+        "hasStatusBarStyleEntry",
+        "popStatusBarStyleEntry",
+        "pushStatusBarStyleEntry",
+    ] {
+        let row = format!("statusbar\t{export}\tactionable\tunreachable_carrier");
+        assert!(
+            census.lines().any(|line| line == row),
+            "the stack seam must not claim ownership of the style-entry handle chain: {export}"
+        );
+    }
+}
