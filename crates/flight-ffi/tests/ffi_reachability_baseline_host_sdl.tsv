@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|635|unreachable|9518|blocking-carriers|1804
+summary|policy-exempt|635|unreachable|9513|blocking-carriers|1802
 carrier|1|*const Box<flight_sdk::Uint8Array>
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -450,7 +450,6 @@ carrier|13|*const flight_sdk::Physics2DContact
 carrier|14|*const flight_sdk::Physics2DDebugGeometryOptions
 carrier|5|*const flight_sdk::Physics2DDistanceJointOptions
 carrier|11|*const flight_sdk::Physics2DGearJointOptions
-carrier|2|*const flight_sdk::Physics2DGuardState
 carrier|16|*const flight_sdk::Physics2DJointFields
 carrier|16|*const flight_sdk::Physics2DJointOptions
 carrier|3|*const flight_sdk::Physics2DJointRef
@@ -1251,7 +1250,6 @@ carrier|12|*mut flight_sdk::Physics2DContact
 carrier|14|*mut flight_sdk::Physics2DDebugGeometryOptions
 carrier|5|*mut flight_sdk::Physics2DDistanceJointOptions
 carrier|11|*mut flight_sdk::Physics2DGearJointOptions
-carrier|3|*mut flight_sdk::Physics2DGuardState
 carrier|16|*mut flight_sdk::Physics2DJointFields
 carrier|16|*mut flight_sdk::Physics2DJointOptions
 carrier|7|*mut flight_sdk::Physics2DJointResolution
@@ -2494,7 +2492,6 @@ unreachable|flight_apply_row|*mut flight_sdk::RigidBody3D
 unreachable|flight_apply_spritesheet_import_options|*const flight_sdk::SpritesheetImportOptions
 unreachable|flight_apply_texture_atlas_import_options|*const flight_sdk::TextureAtlasImportOptions
 unreachable|flight_are_asset_guards_enabled|Box<flight_sdk::Ref<flight_sdk::AssetLibrary>>
-unreachable|flight_are_physics2d_guards_enabled|*const flight_sdk::Physics2DGuardState
 unreachable|flight_are_scene3d_guards_enabled|*const flight_sdk::Scene3DGuardStateRef
 unreachable|flight_are_scene3d_resource_failure_guards_enabled|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 unreachable|flight_are_shape_bounds_guards_enabled|Box<flight_sdk::Ref<flight_sdk::ShapeBoundsState>>
@@ -3986,7 +3983,6 @@ unreachable|flight_disable_bitmap_text_guards|*mut flight_sdk::BitmapTextGuardSt
 unreachable|flight_disable_debug|Box<flight_sdk::Ref<flight_sdk::DebugState>>
 unreachable|flight_disable_flow_guards|Box<flight_sdk::Ref<flight_sdk::FlowGuardState>>
 unreachable|flight_disable_glyph_atlas_guards|Box<flight_sdk::Ref<flight_sdk::GlyphAtlas>>
-unreachable|flight_disable_physics2d_guards|*mut flight_sdk::Physics2DGuardState
 unreachable|flight_disable_scene3d_guards|*const flight_sdk::Scene3DGuardStateRef
 unreachable|flight_disable_scene3d_resource_failure_guards|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 unreachable|flight_disable_shape_bounds_guards|Box<flight_sdk::Ref<flight_sdk::ShapeBoundsState>>
@@ -4034,7 +4030,6 @@ unreachable|flight_enable_flow_guards|Box<flight_sdk::Ref<flight_sdk::FlowGuardS
 unreachable|flight_enable_glyph_atlas_guards|*const flight_sdk::GlyphAtlasClock
 unreachable|flight_enable_layout_guards|*const flight_sdk::LayoutResolutionGuard
 unreachable|flight_enable_net_guards|*const flight_sdk::NetClock
-unreachable|flight_enable_physics2d_guards|*mut flight_sdk::Physics2DGuardState
 unreachable|flight_enable_physics_3d_guards|*const flight_sdk::Physics3DGuardClock
 unreachable|flight_enable_resource_loader_item_signals|Box<flight_sdk::Ref<flight_sdk::ResourceLoader>>
 unreachable|flight_enable_scene3d_guards|*const flight_sdk::Scene3DGuardClock
@@ -5742,7 +5737,6 @@ unreachable|flight_get_physics2_dgear_joint_options_axis_bx|*const flight_sdk::P
 unreachable|flight_get_physics2_dgear_joint_options_axis_by|*const flight_sdk::Physics2DGearJointOptions
 unreachable|flight_get_physics2_dgear_joint_options_constant|*const flight_sdk::Physics2DGearJointOptions
 unreachable|flight_get_physics2_dgear_joint_options_ratio|*const flight_sdk::Physics2DGearJointOptions
-unreachable|flight_get_physics2_dguard_state_enabled|*const flight_sdk::Physics2DGuardState
 unreachable|flight_get_physics2_djoint_fields_body_a|*const flight_sdk::Physics2DJointFields
 unreachable|flight_get_physics2_djoint_fields_body_b|*const flight_sdk::Physics2DJointFields
 unreachable|flight_get_physics2_djoint_fields_break_force|*const flight_sdk::Physics2DJointFields
@@ -10342,7 +10336,6 @@ unreachable|flight_set_physics2_dgear_joint_options_axis_bx|*mut flight_sdk::Phy
 unreachable|flight_set_physics2_dgear_joint_options_axis_by|*mut flight_sdk::Physics2DGearJointOptions
 unreachable|flight_set_physics2_dgear_joint_options_constant|*mut flight_sdk::Physics2DGearJointOptions
 unreachable|flight_set_physics2_dgear_joint_options_ratio|*mut flight_sdk::Physics2DGearJointOptions
-unreachable|flight_set_physics2_dguard_state_enabled|*mut flight_sdk::Physics2DGuardState
 unreachable|flight_set_physics2_djoint_fields_body_a|*mut flight_sdk::Physics2DJointFields
 unreachable|flight_set_physics2_djoint_fields_body_b|*mut flight_sdk::Physics2DJointFields
 unreachable|flight_set_physics2_djoint_fields_break_force|*mut flight_sdk::Physics2DJointFields
