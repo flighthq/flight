@@ -7801,12 +7801,7 @@ fn async_fn_capture(ty: &str, expr: &str, index: usize) -> Option<(String, Strin
         .and_then(|rest| rest.strip_suffix('>'))
         .or_else(|| ty.strip_prefix('&'));
     if let Some(inner) = borrowed {
-        let inner = inner.trim();
-        let outer = inner.split('<').next().unwrap_or(inner).trim();
-        let cloneable = matches!(outer, "Ref" | "Arc" | "String" | "Vec" | "Option")
-            || is_scalar(inner)
-            || CLONE_TYPES.get().is_some_and(|types| types.contains(outer));
-        if !cloneable {
+        if !is_async_capture_cloneable(inner.trim(), 0) {
             return None;
         }
     }
@@ -7823,6 +7818,31 @@ fn async_fn_capture(ty: &str, expr: &str, index: usize) -> Option<(String, Strin
         ));
     }
     return Some((format!("let {name} = {expr};"), name));
+}
+
+// Whether an async wrapper can own a clone of a borrowed `ty` for the future's lifetime: a shared
+// handle, an owned container, a scalar, a `Clone` type, or a crate alias of one of those.
+fn is_async_capture_cloneable(ty: &str, depth: usize) -> bool {
+    let outer = ty.split('<').next().unwrap_or(ty).trim();
+    if matches!(
+        outer,
+        "Ref" | "Arc" | "String" | "Vec" | "Option" | "HashMap" | "BTreeMap"
+    ) || is_scalar(ty)
+        || CLONE_TYPES.get().is_some_and(|types| types.contains(outer))
+    {
+        return true;
+    }
+    if depth > 8 || !ty.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return false;
+    }
+    let Some(definitions) = TYPE_DEFINITIONS.get().and_then(|types| types.get(ty)) else {
+        return false;
+    };
+    return !definitions.is_empty()
+        && definitions.iter().all(|(_, definition)| match definition {
+            TypeDefinition::Alias(target) => is_async_capture_cloneable(target.trim(), depth + 1),
+            TypeDefinition::Nominal { .. } | TypeDefinition::GenericAlias => false,
+        });
 }
 
 // Owned carriers only: a borrowed return cannot outlive the settled future, and
