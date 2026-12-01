@@ -2005,6 +2005,7 @@ fn is_state_seam_constructor(func: &ParsedFn) -> bool {
 const CANONICAL_REF_CARRIERS: &[&str] = &[
     "AnimationClip",
     "Bitmap",
+    "NetRequest",
     "Path",
     "Scene3DDocument",
     "TextFormat",
@@ -2548,6 +2549,8 @@ fn main() {
             "#[doc = \"flight-ffi contract|Creates a {carrier} with every field at its default (every optional field absent) and returns its one shared handle.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_{snake}_ref|flight_sdk::Ref<{qualified}>\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}() -> *mut std::ffi::c_void {{\n    let value: {qualified} = Default::default();\n    return Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(value)))) as *mut std::ffi::c_void;\n}}"
         )
         .unwrap();
+        // The constructor's handle is released by the carrier's one `_ref` free.
+        boxed_types.insert(format!("flight_sdk::Ref<{qualified}>"));
         canonical_constructors.push(name);
     }
     let (aliased, alias_guarded) =
