@@ -1059,6 +1059,48 @@ fn marked_parameterized_gui_producers_unlock_their_controller_families() {
 }
 
 #[test]
+fn marked_flow_guard_state_preserves_shared_handle_ownership() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_flow_guard_state\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_flow_guard_state() -> *mut std::ffi::c_void {\n    let arc = flight_sdk::create_flow_guard_state();\n    return Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void;\n}"
+    ));
+    assert!(header.contains(
+        "Caller owns the return value; call flight_free_flow_guard_state_ref when done."
+    ));
+    assert!(header.contains("void flight_free_flow_guard_state_ref(void * arg0);"));
+    assert!(graph.contains(
+        "function|flight_create_flow_guard_state|surface|reachable|-\nproduce|flight_create_flow_guard_state|Box<flight_sdk::Ref<flight_sdk::FlowGuardState>>\n"
+    ));
+    assert!(wrappers.contains(
+        "flight_sdk::disable_flow_guards(unsafe { (*(state as *const flight_sdk::Ref<flight_sdk::FlowGuardState>)).clone() });"
+    ));
+    assert!(wrappers.contains(
+        "flight_sdk::enable_flow_guards(unsafe { (*(state as *const flight_sdk::Ref<flight_sdk::FlowGuardState>)).clone() }, unsafe { (*(log_state as *const flight_sdk::Ref<flight_sdk::LogState>)).clone() }"
+    ));
+
+    for export in ["disableFlowGuards", "enableFlowGuards"] {
+        let row = format!("flow\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "Flow guard-state root row was not removed: {export}"
+        );
+    }
+    for export in ["pushFlowState", "replaceFlowState"] {
+        let row = format!("flow\t{export}\tactionable\tunreachable_carrier");
+        assert!(
+            census.lines().any(|line| line == row),
+            "the guard-state seam must not claim the missing FlowState carrier: {export}"
+        );
+    }
+}
+
+#[test]
 fn marked_ref_returning_socket_guard_preserves_shared_handle_ownership() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
