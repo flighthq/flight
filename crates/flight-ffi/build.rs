@@ -4156,7 +4156,10 @@ fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
             .filter_map(|field| {
                 let name = field.ident.as_ref()?.to_string();
                 let ty = normalize_token_type(&field.ty.to_token_stream().to_string());
-                (is_scalar(&ty) || ty.starts_with("Option<")).then_some(StructField { name, ty })
+                (is_scalar(&ty)
+                    || get_scalar_list_field_element(&ty).is_some()
+                    || ty.starts_with("Option<"))
+                .then_some(StructField { name, ty })
             })
             .collect();
         out.push(ParsedStruct {
@@ -5859,6 +5862,22 @@ fn generate_field_accessors(
             }
             continue;
         }
+        if let Some((element, boxed)) = get_scalar_list_field_element(&field.ty) {
+            for (name, code) in generate_scalar_list_field_accessors(
+                &snake,
+                &qualified,
+                ref_only,
+                &field.name,
+                element,
+                boxed,
+            ) {
+                if seen_names.insert(name) {
+                    output.push_str(&code);
+                    output.push('\n');
+                }
+            }
+            continue;
+        }
         let getter_name = format!("flight_get_{snake}_{}", field.name);
         let setter_name = format!("flight_set_{snake}_{}", field.name);
 
@@ -5900,6 +5919,79 @@ fn generate_field_accessors(
         }
     }
     output
+}
+
+// The scalar element of a required list field, `Vec<T>` or `Box<[T]>`, and whether it is boxed.
+fn get_scalar_list_field_element(ty: &str) -> Option<(&str, bool)> {
+    if let Some(element) = ty
+        .strip_prefix("Vec<")
+        .and_then(|rest| rest.strip_suffix('>'))
+        .map(str::trim)
+    {
+        return is_scalar(element).then_some((element, false));
+    }
+    let element = ty
+        .strip_prefix("Box<[")
+        .and_then(|rest| rest.strip_suffix("]>"))
+        .map(str::trim)?;
+    return is_scalar(element).then_some((element, true));
+}
+
+// Accessors for one required scalar list field. `get` reports the length through `len` and copies
+// at most `capacity` elements into `out` (either may be NULL, so a caller can size its buffer
+// first) and returns true; a NULL handle returns false. `set` replaces the list with a copy of `len`
+// elements and returns true; a NULL handle, or NULL values with a nonzero len, returns false and
+// changes nothing. The elements are copied before the handle is locked, so a caller may pass
+// elements the field holds.
+fn generate_scalar_list_field_accessors(
+    snake: &str,
+    qualified: &str,
+    ref_only: bool,
+    field: &str,
+    element: &str,
+    boxed: bool,
+) -> Vec<(String, String)> {
+    let c_field = field.trim_start_matches("r#");
+    let get = format!("flight_get_{snake}_{c_field}");
+    let set = format!("flight_set_{snake}_{c_field}");
+    let (get_param, read, set_param, write) = if ref_only {
+        (
+            "ptr: *const std::ffi::c_void".to_string(),
+            format!(
+                "    let value = unsafe {{ &*(ptr as *const flight_sdk::Ref<{qualified}>) }}.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n"
+            ),
+            "ptr: *mut std::ffi::c_void".to_string(),
+            format!(
+                "    let mut value = unsafe {{ &*(ptr as *const flight_sdk::Ref<{qualified}>) }}.write().unwrap_or_else(std::sync::PoisonError::into_inner);\n"
+            ),
+        )
+    } else {
+        (
+            format!("ptr: *const {qualified}"),
+            "    let value = unsafe { &*ptr };\n".to_string(),
+            format!("ptr: *mut {qualified}"),
+            "    let value = unsafe { &mut *ptr };\n".to_string(),
+        )
+    };
+    let collect = if boxed {
+        "unsafe { ffi_slice_from_raw_parts(values, len) }.to_vec().into_boxed_slice()"
+    } else {
+        "unsafe { ffi_slice_from_raw_parts(values, len) }.to_vec()"
+    };
+    return vec![
+        (
+            get.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Reports the {c_field} length through len and copies at most capacity elements into out; either may be NULL. Returns false only for a NULL handle.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {get}({get_param}, out: *mut {element}, capacity: usize, len: *mut usize) -> bool {{\n    if ptr.is_null() {{ return false; }}\n{read}    if !len.is_null() {{ unsafe {{ *len = value.{field}.len(); }} }}\n    if !out.is_null() {{\n        for (index, item) in value.{field}.iter().take(capacity).enumerate() {{ unsafe {{ *out.add(index) = *item; }} }}\n    }}\n    true\n}}"
+            ),
+        ),
+        (
+            set.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Replaces {c_field} with a copy of len elements and returns true; a NULL handle, or NULL values with a nonzero len, returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {set}({set_param}, values: *const {element}, len: usize) -> bool {{\n    if ptr.is_null() || (values.is_null() && len != 0) {{ return false; }}\n    let values = {collect};\n{write}    value.{field} = values;\n    true\n}}"
+            ),
+        ),
+    ];
 }
 
 // Accessors for one optional field: `has`, `get`, `set` and `clear`, so C can tell an absent value
