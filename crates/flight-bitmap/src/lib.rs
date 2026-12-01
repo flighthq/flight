@@ -133,6 +133,7 @@ pub use contract::copy_bitmap_alpha;
 pub use contract::copy_bitmap_channel;
 pub use contract::copy_bitmap_pixels;
 pub use contract::create_bitmap;
+pub use contract::create_bitmap_bevel_options;
 pub use contract::create_bitmap_convolution_options;
 pub use contract::create_bitmap_fingerprint;
 pub use contract::create_bitmap_from_image_source;

@@ -76,3 +76,21 @@ mod bevel_bitmap {
         assert_eq!(out[2 * 4 + 3], 170);
     }
 }
+
+mod create_bitmap_bevel_options {
+    use super::*;
+
+    #[test]
+    fn leaves_every_effect_override_absent() {
+        let options = create_bitmap_bevel_options();
+        assert_eq!(options.angle, None);
+        assert_eq!(options.distance, None);
+        assert_eq!(options.type_, None);
+        assert_eq!(options.intensity, None);
+        assert_eq!(options.highlight_color, None);
+        assert_eq!(options.shadow_color, None);
+        assert_eq!(options.radius_x, None);
+        assert_eq!(options.radius_y, None);
+        assert_eq!(options.passes, None);
+    }
+}
