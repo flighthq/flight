@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|615|unreachable|9019|blocking-carriers|1712
+summary|policy-exempt|615|unreachable|8871|blocking-carriers|1702
 carrier|1|*const Box<flight_sdk::Uint8Array>
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -75,10 +75,7 @@ carrier|1|*const flight_sdk::Awd2SkeletonPoseEntry
 carrier|1|*const flight_sdk::Awd2TextureEntry
 carrier|3|*const flight_sdk::BackendExplanation
 carrier|18|*const flight_sdk::BinPackOptions
-carrier|19|*const flight_sdk::BitmapBevelOptions
-carrier|7|*const flight_sdk::BitmapBoxBlurOptions
 carrier|2|*const flight_sdk::BitmapCompositeMode
-carrier|15|*const flight_sdk::BitmapDisplacementMapOptions
 carrier|9|*const flight_sdk::BitmapFontCharRecord
 carrier|1|*const flight_sdk::BitmapFontClock
 carrier|8|*const flight_sdk::BitmapFontData
@@ -88,7 +85,6 @@ carrier|1|*const flight_sdk::BitmapFontImportOptions
 carrier|3|*const flight_sdk::BitmapFontKerningRecord
 carrier|2|*const flight_sdk::BitmapFontPageRecord
 carrier|2|*const flight_sdk::BitmapFontRecord
-carrier|15|*const flight_sdk::BitmapGradientBevelOptions
 carrier|6|*const flight_sdk::BitmapResizeOptions
 carrier|6|*const flight_sdk::BitmapShadowBlurOptions
 carrier|8|*const flight_sdk::BitmapTextData
@@ -269,7 +265,6 @@ carrier|5|*const flight_sdk::GlyphRasterizedBitmap
 carrier|2|*const flight_sdk::GrayscaleAdjustmentOptions
 carrier|12|*const flight_sdk::GridLayoutContainerStyle
 carrier|8|*const flight_sdk::GridLayoutItemStyle
-carrier|21|*const flight_sdk::GridSliceOptions
 carrier|1|*const flight_sdk::GuiDialogCloseResult
 carrier|32|*const flight_sdk::GuiPointerOptions
 carrier|2|*const flight_sdk::HandleTextInputKeyboardOptions
@@ -864,9 +859,6 @@ carrier|1|*mut flight_sdk::Awd2SkeletonPoseEntry
 carrier|1|*mut flight_sdk::Awd2TextureEntry
 carrier|3|*mut flight_sdk::BackendExplanation
 carrier|18|*mut flight_sdk::BinPackOptions
-carrier|18|*mut flight_sdk::BitmapBevelOptions
-carrier|6|*mut flight_sdk::BitmapBoxBlurOptions
-carrier|14|*mut flight_sdk::BitmapDisplacementMapOptions
 carrier|9|*mut flight_sdk::BitmapFontCharRecord
 carrier|4|*mut flight_sdk::BitmapFontData
 carrier|2|*mut flight_sdk::BitmapFontFormatRegistry
@@ -874,7 +866,6 @@ carrier|10|*mut flight_sdk::BitmapFontGlyphData
 carrier|3|*mut flight_sdk::BitmapFontKerningRecord
 carrier|2|*mut flight_sdk::BitmapFontPageRecord
 carrier|2|*mut flight_sdk::BitmapFontRecord
-carrier|14|*mut flight_sdk::BitmapGradientBevelOptions
 carrier|6|*mut flight_sdk::BitmapResizeOptions
 carrier|6|*mut flight_sdk::BitmapShadowBlurOptions
 carrier|8|*mut flight_sdk::BitmapTextData
@@ -1045,7 +1036,6 @@ carrier|5|*mut flight_sdk::GlyphRasterizedBitmap
 carrier|2|*mut flight_sdk::GrayscaleAdjustmentOptions
 carrier|12|*mut flight_sdk::GridLayoutContainerStyle
 carrier|8|*mut flight_sdk::GridLayoutItemStyle
-carrier|19|*mut flight_sdk::GridSliceOptions
 carrier|1|*mut flight_sdk::GuiDialogCloseResult
 carrier|32|*mut flight_sdk::GuiPointerOptions
 carrier|2|*mut flight_sdk::HandleTextInputKeyboardOptions
@@ -2404,7 +2394,6 @@ unreachable|flight_attach_window_resize|Box<flight_sdk::Ref<flight_sdk::WindowRe
 unreachable|flight_bake_color_lut|Box<flight_sdk::ColorTransformFunction>
 unreachable|flight_bake_color_lut_for_run|Box<flight_sdk::Ref<dyn flight_sdk::Adjustment>>
 unreachable|flight_begin_debug_span|Box<flight_sdk::Ref<flight_sdk::DebugState>>
-unreachable|flight_bevel_bitmap|*const flight_sdk::BitmapBevelOptions
 unreachable|flight_bitmap_font_all_formats|*const flight_sdk::BitmapFontFormatRegistry
 unreachable|flight_blend_mesh_geometry_morph|*const flight_sdk::MeshMorph
 unreachable|flight_blur_text_input_controller|Box<flight_sdk::TextInputController>
@@ -2412,7 +2401,6 @@ unreachable|flight_bm_font_binary_format|*const flight_sdk::BitmapFontFormatRegi
 unreachable|flight_bm_font_json_format|*const flight_sdk::BitmapFontFormatRegistry
 unreachable|flight_bm_font_text_format|*const flight_sdk::BitmapFontFormatRegistry
 unreachable|flight_bm_font_xml_format|*const flight_sdk::BitmapFontFormatRegistry
-unreachable|flight_box_blur_bitmap|*const flight_sdk::BitmapBoxBlurOptions
 unreachable|flight_break_physics_3d_joint|*const flight_sdk::Physics3DJointRef
 unreachable|flight_build_dragon_bones_segment_easings|*const flight_sdk::JsonRecord
 unreachable|flight_build_md5_skeleton_document|*const flight_sdk::Md5Joint
@@ -2531,35 +2519,9 @@ unreachable|flight_clear_bin_pack_options_max_width|*mut flight_sdk::BinPackOpti
 unreachable|flight_clear_bin_pack_options_padding|*mut flight_sdk::BinPackOptions
 unreachable|flight_clear_bin_pack_options_power_of_two|*mut flight_sdk::BinPackOptions
 unreachable|flight_clear_bin_pack_options_square|*mut flight_sdk::BinPackOptions
-unreachable|flight_clear_bitmap_bevel_options_angle|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_clear_bitmap_bevel_options_distance|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_clear_bitmap_bevel_options_highlight_color|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_clear_bitmap_bevel_options_intensity|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_clear_bitmap_bevel_options_passes|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_clear_bitmap_bevel_options_radius_x|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_clear_bitmap_bevel_options_radius_y|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_clear_bitmap_bevel_options_shadow_color|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_clear_bitmap_bevel_options_type_|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_clear_bitmap_box_blur_options_passes|*mut flight_sdk::BitmapBoxBlurOptions
-unreachable|flight_clear_bitmap_box_blur_options_radius_x|*mut flight_sdk::BitmapBoxBlurOptions
-unreachable|flight_clear_bitmap_box_blur_options_radius_y|*mut flight_sdk::BitmapBoxBlurOptions
-unreachable|flight_clear_bitmap_displacement_map_options_component_x|*mut flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_clear_bitmap_displacement_map_options_component_y|*mut flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_clear_bitmap_displacement_map_options_edge_mode|*mut flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_clear_bitmap_displacement_map_options_fill_color|*mut flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_clear_bitmap_displacement_map_options_mode|*mut flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_clear_bitmap_displacement_map_options_scale_x|*mut flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_clear_bitmap_displacement_map_options_scale_y|*mut flight_sdk::BitmapDisplacementMapOptions
 unreachable|flight_clear_bitmap_font_data_encoding|*mut flight_sdk::BitmapFontData
 unreachable|flight_clear_bitmap_font_data_kerning|*mut flight_sdk::BitmapFontData
 unreachable|flight_clear_bitmap_font_glyph_data_page|*mut flight_sdk::BitmapFontGlyphData
-unreachable|flight_clear_bitmap_gradient_bevel_options_angle|*mut flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_clear_bitmap_gradient_bevel_options_distance|*mut flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_clear_bitmap_gradient_bevel_options_intensity|*mut flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_clear_bitmap_gradient_bevel_options_passes|*mut flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_clear_bitmap_gradient_bevel_options_radius_x|*mut flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_clear_bitmap_gradient_bevel_options_radius_y|*mut flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_clear_bitmap_gradient_bevel_options_type_|*mut flight_sdk::BitmapGradientBevelOptions
 unreachable|flight_clear_bitmap_resize_options_edge_mode|*mut flight_sdk::BitmapResizeOptions
 unreachable|flight_clear_bitmap_resize_options_mode|*mut flight_sdk::BitmapResizeOptions
 unreachable|flight_clear_bitmap_resize_options_premultiplied|*mut flight_sdk::BitmapResizeOptions
@@ -2853,13 +2815,6 @@ unreachable|flight_clear_grid_layout_item_style_column|*mut flight_sdk::GridLayo
 unreachable|flight_clear_grid_layout_item_style_column_span|*mut flight_sdk::GridLayoutItemStyle
 unreachable|flight_clear_grid_layout_item_style_row|*mut flight_sdk::GridLayoutItemStyle
 unreachable|flight_clear_grid_layout_item_style_row_span|*mut flight_sdk::GridLayoutItemStyle
-unreachable|flight_clear_grid_slice_options_frame_height|*mut flight_sdk::GridSliceOptions
-unreachable|flight_clear_grid_slice_options_frame_width|*mut flight_sdk::GridSliceOptions
-unreachable|flight_clear_grid_slice_options_margin_x|*mut flight_sdk::GridSliceOptions
-unreachable|flight_clear_grid_slice_options_margin_y|*mut flight_sdk::GridSliceOptions
-unreachable|flight_clear_grid_slice_options_name_prefix|*mut flight_sdk::GridSliceOptions
-unreachable|flight_clear_grid_slice_options_spacing_x|*mut flight_sdk::GridSliceOptions
-unreachable|flight_clear_grid_slice_options_spacing_y|*mut flight_sdk::GridSliceOptions
 unreachable|flight_clear_gui_dialog_entry_dismiss_on_backdrop|Box<flight_sdk::Ref<flight_sdk::GuiDialogEntry>>
 unreachable|flight_clear_gui_pointer_options_alt_key|*mut flight_sdk::GuiPointerOptions
 unreachable|flight_clear_gui_pointer_options_button|*mut flight_sdk::GuiPointerOptions
@@ -3780,7 +3735,6 @@ unreachable|flight_create_skeleton_2d_draw_order_animation_target|Box<flight_sdk
 unreachable|flight_create_skeleton_2d_draw_order_channel|*const flight_sdk::Skeleton2DDrawOrderTimeline
 unreachable|flight_create_socket|*const flight_sdk::SocketOptions
 unreachable|flight_create_spritesheet_animation_from_frame_names|*const flight_sdk::SpritesheetFramePattern
-unreachable|flight_create_spritesheet_from_grid|*const flight_sdk::GridSliceOptions
 unreachable|flight_create_spritesheet_timeline_source|Box<flight_sdk::Ref<flight_sdk::Spritesheet>>
 unreachable|flight_create_statechart_instance|Box<flight_sdk::Ref<flight_sdk::StatechartRaw>>
 unreachable|flight_create_swf_glyph_shape|*mut flight_sdk::swf::contract::SwfReader
@@ -3790,7 +3744,6 @@ unreachable|flight_create_swf_shape|*mut flight_sdk::swf::contract::SwfReader
 unreachable|flight_create_swf_text_shape|*mut flight_sdk::swf::contract::SwfReader
 unreachable|flight_create_tab_bar_controller|*const flight_sdk::TabBarControllerOptions
 unreachable|flight_create_text_input_controller|*const flight_sdk::TextInputControllerOptions
-unreachable|flight_create_texture_atlas_from_grid|*const flight_sdk::GridSliceOptions
 unreachable|flight_create_tray_icon|*const flight_sdk::TrayIconOptions
 unreachable|flight_create_tree_view_controller|*const flight_sdk::TreeViewControllerOptions
 unreachable|flight_decode_image|*const flight_sdk::HostImageDecodeCapabilities
@@ -3825,7 +3778,6 @@ unreachable|flight_disable_text_label_guards|Box<flight_sdk::Ref<flight_sdk::tex
 unreachable|flight_disable_tray_guards|*mut flight_sdk::TrayAnimationState
 unreachable|flight_dispatch_text_input_controller_key_down|Box<flight_sdk::TextInputController>
 unreachable|flight_dispatch_text_input_controller_text|Box<flight_sdk::TextInputController>
-unreachable|flight_displace_bitmap|*const flight_sdk::BitmapDisplacementMapOptions
 unreachable|flight_display_tray_balloon|*const flight_sdk::TrayBalloonOptions
 unreachable|flight_dispose_asset_library|Box<flight_sdk::Ref<flight_sdk::AssetLibrary>>
 unreachable|flight_dispose_combo_box_controller|Box<flight_sdk::ComboBoxController>
@@ -4204,25 +4156,6 @@ unreachable|flight_get_bin_pack_options_max_width|*const flight_sdk::BinPackOpti
 unreachable|flight_get_bin_pack_options_padding|*const flight_sdk::BinPackOptions
 unreachable|flight_get_bin_pack_options_power_of_two|*const flight_sdk::BinPackOptions
 unreachable|flight_get_bin_pack_options_square|*const flight_sdk::BinPackOptions
-unreachable|flight_get_bitmap_bevel_options_angle|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_get_bitmap_bevel_options_distance|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_get_bitmap_bevel_options_highlight_color|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_get_bitmap_bevel_options_intensity|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_get_bitmap_bevel_options_passes|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_get_bitmap_bevel_options_radius_x|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_get_bitmap_bevel_options_radius_y|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_get_bitmap_bevel_options_shadow_color|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_get_bitmap_bevel_options_type_|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_get_bitmap_box_blur_options_passes|*const flight_sdk::BitmapBoxBlurOptions
-unreachable|flight_get_bitmap_box_blur_options_radius_x|*const flight_sdk::BitmapBoxBlurOptions
-unreachable|flight_get_bitmap_box_blur_options_radius_y|*const flight_sdk::BitmapBoxBlurOptions
-unreachable|flight_get_bitmap_displacement_map_options_component_x|*const flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_get_bitmap_displacement_map_options_component_y|*const flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_get_bitmap_displacement_map_options_edge_mode|*const flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_get_bitmap_displacement_map_options_fill_color|*const flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_get_bitmap_displacement_map_options_mode|*const flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_get_bitmap_displacement_map_options_scale_x|*const flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_get_bitmap_displacement_map_options_scale_y|*const flight_sdk::BitmapDisplacementMapOptions
 unreachable|flight_get_bitmap_encode_failure_explanation_reason|Box<flight_sdk::BitmapEncodeFailureExplanation>
 unreachable|flight_get_bitmap_font_char_record_height|*const flight_sdk::BitmapFontCharRecord
 unreachable|flight_get_bitmap_font_char_record_id|*const flight_sdk::BitmapFontCharRecord
@@ -4264,13 +4197,6 @@ unreachable|flight_get_bitmap_font_page_record_id|*const flight_sdk::BitmapFontP
 unreachable|flight_get_bitmap_font_pages|Box<flight_sdk::Ref<flight_sdk::BitmapFont>>
 unreachable|flight_get_bitmap_font_record_base|*const flight_sdk::BitmapFontRecord
 unreachable|flight_get_bitmap_font_record_line_height|*const flight_sdk::BitmapFontRecord
-unreachable|flight_get_bitmap_gradient_bevel_options_angle|*const flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_get_bitmap_gradient_bevel_options_distance|*const flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_get_bitmap_gradient_bevel_options_intensity|*const flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_get_bitmap_gradient_bevel_options_passes|*const flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_get_bitmap_gradient_bevel_options_radius_x|*const flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_get_bitmap_gradient_bevel_options_radius_y|*const flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_get_bitmap_gradient_bevel_options_type_|*const flight_sdk::BitmapGradientBevelOptions
 unreachable|flight_get_bitmap_pixel_channel|*const flight_sdk::ImageChannel
 unreachable|flight_get_bitmap_resize_options_edge_mode|*const flight_sdk::BitmapResizeOptions
 unreachable|flight_get_bitmap_resize_options_mode|*const flight_sdk::BitmapResizeOptions
@@ -4827,18 +4753,6 @@ unreachable|flight_get_grid_layout_item_style_column|*const flight_sdk::GridLayo
 unreachable|flight_get_grid_layout_item_style_column_span|*const flight_sdk::GridLayoutItemStyle
 unreachable|flight_get_grid_layout_item_style_row|*const flight_sdk::GridLayoutItemStyle
 unreachable|flight_get_grid_layout_item_style_row_span|*const flight_sdk::GridLayoutItemStyle
-unreachable|flight_get_grid_slice_options_columns|*const flight_sdk::GridSliceOptions
-unreachable|flight_get_grid_slice_options_frame_height|*const flight_sdk::GridSliceOptions
-unreachable|flight_get_grid_slice_options_frame_width|*const flight_sdk::GridSliceOptions
-unreachable|flight_get_grid_slice_options_image_file|*const flight_sdk::GridSliceOptions
-unreachable|flight_get_grid_slice_options_image_height|*const flight_sdk::GridSliceOptions
-unreachable|flight_get_grid_slice_options_image_width|*const flight_sdk::GridSliceOptions
-unreachable|flight_get_grid_slice_options_margin_x|*const flight_sdk::GridSliceOptions
-unreachable|flight_get_grid_slice_options_margin_y|*const flight_sdk::GridSliceOptions
-unreachable|flight_get_grid_slice_options_name_prefix|*const flight_sdk::GridSliceOptions
-unreachable|flight_get_grid_slice_options_rows|*const flight_sdk::GridSliceOptions
-unreachable|flight_get_grid_slice_options_spacing_x|*const flight_sdk::GridSliceOptions
-unreachable|flight_get_grid_slice_options_spacing_y|*const flight_sdk::GridSliceOptions
 unreachable|flight_get_gui_dialog_close_result_entry_id|*const flight_sdk::GuiDialogCloseResult
 unreachable|flight_get_gui_dialog_entry_dismiss_on_backdrop|Box<flight_sdk::Ref<flight_sdk::GuiDialogEntry>>
 unreachable|flight_get_gui_dialog_entry_id|Box<flight_sdk::Ref<flight_sdk::GuiDialogEntry>>
@@ -6882,7 +6796,6 @@ unreachable|flight_goto_and_play_movie_clip|*const flight_sdk::TimelineFrameArg
 unreachable|flight_goto_and_play_timeline|*const flight_sdk::TimelineFrameArg
 unreachable|flight_goto_and_stop_movie_clip|*const flight_sdk::TimelineFrameArg
 unreachable|flight_goto_and_stop_timeline|*const flight_sdk::TimelineFrameArg
-unreachable|flight_gradient_bevel_bitmap|*const flight_sdk::BitmapGradientBevelOptions
 unreachable|flight_has_accessibility_descriptor_label|*const flight_sdk::AccessibilityDescriptor
 unreachable|flight_has_accessibility_descriptor_role|*const flight_sdk::AccessibilityDescriptor
 unreachable|flight_has_accessibility_descriptor_tab_focusable|*const flight_sdk::AccessibilityDescriptor
@@ -6981,36 +6894,10 @@ unreachable|flight_has_bin_pack_options_max_width|*const flight_sdk::BinPackOpti
 unreachable|flight_has_bin_pack_options_padding|*const flight_sdk::BinPackOptions
 unreachable|flight_has_bin_pack_options_power_of_two|*const flight_sdk::BinPackOptions
 unreachable|flight_has_bin_pack_options_square|*const flight_sdk::BinPackOptions
-unreachable|flight_has_bitmap_bevel_options_angle|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_has_bitmap_bevel_options_distance|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_has_bitmap_bevel_options_highlight_color|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_has_bitmap_bevel_options_intensity|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_has_bitmap_bevel_options_passes|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_has_bitmap_bevel_options_radius_x|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_has_bitmap_bevel_options_radius_y|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_has_bitmap_bevel_options_shadow_color|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_has_bitmap_bevel_options_type_|*const flight_sdk::BitmapBevelOptions
-unreachable|flight_has_bitmap_box_blur_options_passes|*const flight_sdk::BitmapBoxBlurOptions
-unreachable|flight_has_bitmap_box_blur_options_radius_x|*const flight_sdk::BitmapBoxBlurOptions
-unreachable|flight_has_bitmap_box_blur_options_radius_y|*const flight_sdk::BitmapBoxBlurOptions
-unreachable|flight_has_bitmap_displacement_map_options_component_x|*const flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_has_bitmap_displacement_map_options_component_y|*const flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_has_bitmap_displacement_map_options_edge_mode|*const flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_has_bitmap_displacement_map_options_fill_color|*const flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_has_bitmap_displacement_map_options_mode|*const flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_has_bitmap_displacement_map_options_scale_x|*const flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_has_bitmap_displacement_map_options_scale_y|*const flight_sdk::BitmapDisplacementMapOptions
 unreachable|flight_has_bitmap_font_data_encoding|*const flight_sdk::BitmapFontData
 unreachable|flight_has_bitmap_font_data_kerning|*const flight_sdk::BitmapFontData
 unreachable|flight_has_bitmap_font_glyph|Box<flight_sdk::Ref<flight_sdk::BitmapFont>>
 unreachable|flight_has_bitmap_font_glyph_data_page|*const flight_sdk::BitmapFontGlyphData
-unreachable|flight_has_bitmap_gradient_bevel_options_angle|*const flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_has_bitmap_gradient_bevel_options_distance|*const flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_has_bitmap_gradient_bevel_options_intensity|*const flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_has_bitmap_gradient_bevel_options_passes|*const flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_has_bitmap_gradient_bevel_options_radius_x|*const flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_has_bitmap_gradient_bevel_options_radius_y|*const flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_has_bitmap_gradient_bevel_options_type_|*const flight_sdk::BitmapGradientBevelOptions
 unreachable|flight_has_bitmap_resize_options_edge_mode|*const flight_sdk::BitmapResizeOptions
 unreachable|flight_has_bitmap_resize_options_mode|*const flight_sdk::BitmapResizeOptions
 unreachable|flight_has_bitmap_resize_options_premultiplied|*const flight_sdk::BitmapResizeOptions
@@ -7308,13 +7195,6 @@ unreachable|flight_has_grid_layout_item_style_column|*const flight_sdk::GridLayo
 unreachable|flight_has_grid_layout_item_style_column_span|*const flight_sdk::GridLayoutItemStyle
 unreachable|flight_has_grid_layout_item_style_row|*const flight_sdk::GridLayoutItemStyle
 unreachable|flight_has_grid_layout_item_style_row_span|*const flight_sdk::GridLayoutItemStyle
-unreachable|flight_has_grid_slice_options_frame_height|*const flight_sdk::GridSliceOptions
-unreachable|flight_has_grid_slice_options_frame_width|*const flight_sdk::GridSliceOptions
-unreachable|flight_has_grid_slice_options_margin_x|*const flight_sdk::GridSliceOptions
-unreachable|flight_has_grid_slice_options_margin_y|*const flight_sdk::GridSliceOptions
-unreachable|flight_has_grid_slice_options_name_prefix|*const flight_sdk::GridSliceOptions
-unreachable|flight_has_grid_slice_options_spacing_x|*const flight_sdk::GridSliceOptions
-unreachable|flight_has_grid_slice_options_spacing_y|*const flight_sdk::GridSliceOptions
 unreachable|flight_has_gui_dialog_entry_dismiss_on_backdrop|Box<flight_sdk::Ref<flight_sdk::GuiDialogEntry>>
 unreachable|flight_has_gui_pointer_options_alt_key|*const flight_sdk::GuiPointerOptions
 unreachable|flight_has_gui_pointer_options_button|*const flight_sdk::GuiPointerOptions
@@ -8604,25 +8484,6 @@ unreachable|flight_set_bin_pack_options_max_width|*mut flight_sdk::BinPackOption
 unreachable|flight_set_bin_pack_options_padding|*mut flight_sdk::BinPackOptions
 unreachable|flight_set_bin_pack_options_power_of_two|*mut flight_sdk::BinPackOptions
 unreachable|flight_set_bin_pack_options_square|*mut flight_sdk::BinPackOptions
-unreachable|flight_set_bitmap_bevel_options_angle|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_set_bitmap_bevel_options_distance|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_set_bitmap_bevel_options_highlight_color|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_set_bitmap_bevel_options_intensity|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_set_bitmap_bevel_options_passes|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_set_bitmap_bevel_options_radius_x|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_set_bitmap_bevel_options_radius_y|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_set_bitmap_bevel_options_shadow_color|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_set_bitmap_bevel_options_type_|*mut flight_sdk::BitmapBevelOptions
-unreachable|flight_set_bitmap_box_blur_options_passes|*mut flight_sdk::BitmapBoxBlurOptions
-unreachable|flight_set_bitmap_box_blur_options_radius_x|*mut flight_sdk::BitmapBoxBlurOptions
-unreachable|flight_set_bitmap_box_blur_options_radius_y|*mut flight_sdk::BitmapBoxBlurOptions
-unreachable|flight_set_bitmap_displacement_map_options_component_x|*mut flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_set_bitmap_displacement_map_options_component_y|*mut flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_set_bitmap_displacement_map_options_edge_mode|*mut flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_set_bitmap_displacement_map_options_fill_color|*mut flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_set_bitmap_displacement_map_options_mode|*mut flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_set_bitmap_displacement_map_options_scale_x|*mut flight_sdk::BitmapDisplacementMapOptions
-unreachable|flight_set_bitmap_displacement_map_options_scale_y|*mut flight_sdk::BitmapDisplacementMapOptions
 unreachable|flight_set_bitmap_encode_failure_explanation_reason|Box<flight_sdk::BitmapEncodeFailureExplanation>
 unreachable|flight_set_bitmap_font_char_record_height|*mut flight_sdk::BitmapFontCharRecord
 unreachable|flight_set_bitmap_font_char_record_id|*mut flight_sdk::BitmapFontCharRecord
@@ -8653,13 +8514,6 @@ unreachable|flight_set_bitmap_font_page_record_file|*mut flight_sdk::BitmapFontP
 unreachable|flight_set_bitmap_font_page_record_id|*mut flight_sdk::BitmapFontPageRecord
 unreachable|flight_set_bitmap_font_record_base|*mut flight_sdk::BitmapFontRecord
 unreachable|flight_set_bitmap_font_record_line_height|*mut flight_sdk::BitmapFontRecord
-unreachable|flight_set_bitmap_gradient_bevel_options_angle|*mut flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_set_bitmap_gradient_bevel_options_distance|*mut flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_set_bitmap_gradient_bevel_options_intensity|*mut flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_set_bitmap_gradient_bevel_options_passes|*mut flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_set_bitmap_gradient_bevel_options_radius_x|*mut flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_set_bitmap_gradient_bevel_options_radius_y|*mut flight_sdk::BitmapGradientBevelOptions
-unreachable|flight_set_bitmap_gradient_bevel_options_type_|*mut flight_sdk::BitmapGradientBevelOptions
 unreachable|flight_set_bitmap_resize_options_edge_mode|*mut flight_sdk::BitmapResizeOptions
 unreachable|flight_set_bitmap_resize_options_mode|*mut flight_sdk::BitmapResizeOptions
 unreachable|flight_set_bitmap_resize_options_premultiplied|*mut flight_sdk::BitmapResizeOptions
@@ -9204,18 +9058,6 @@ unreachable|flight_set_grid_layout_item_style_column|*mut flight_sdk::GridLayout
 unreachable|flight_set_grid_layout_item_style_column_span|*mut flight_sdk::GridLayoutItemStyle
 unreachable|flight_set_grid_layout_item_style_row|*mut flight_sdk::GridLayoutItemStyle
 unreachable|flight_set_grid_layout_item_style_row_span|*mut flight_sdk::GridLayoutItemStyle
-unreachable|flight_set_grid_slice_options_columns|*mut flight_sdk::GridSliceOptions
-unreachable|flight_set_grid_slice_options_frame_height|*mut flight_sdk::GridSliceOptions
-unreachable|flight_set_grid_slice_options_frame_width|*mut flight_sdk::GridSliceOptions
-unreachable|flight_set_grid_slice_options_image_file|*mut flight_sdk::GridSliceOptions
-unreachable|flight_set_grid_slice_options_image_height|*mut flight_sdk::GridSliceOptions
-unreachable|flight_set_grid_slice_options_image_width|*mut flight_sdk::GridSliceOptions
-unreachable|flight_set_grid_slice_options_margin_x|*mut flight_sdk::GridSliceOptions
-unreachable|flight_set_grid_slice_options_margin_y|*mut flight_sdk::GridSliceOptions
-unreachable|flight_set_grid_slice_options_name_prefix|*mut flight_sdk::GridSliceOptions
-unreachable|flight_set_grid_slice_options_rows|*mut flight_sdk::GridSliceOptions
-unreachable|flight_set_grid_slice_options_spacing_x|*mut flight_sdk::GridSliceOptions
-unreachable|flight_set_grid_slice_options_spacing_y|*mut flight_sdk::GridSliceOptions
 unreachable|flight_set_gui_dialog_close_result_entry_id|*mut flight_sdk::GuiDialogCloseResult
 unreachable|flight_set_gui_dialog_entry_dismiss_on_backdrop|Box<flight_sdk::Ref<flight_sdk::GuiDialogEntry>>
 unreachable|flight_set_gui_dialog_entry_id|Box<flight_sdk::Ref<flight_sdk::GuiDialogEntry>>

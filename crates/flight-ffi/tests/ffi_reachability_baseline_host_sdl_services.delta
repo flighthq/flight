@@ -1,4 +1,4 @@
-summary|policy-exempt|574|unreachable|9019|blocking-carriers|1712
+summary|policy-exempt|574|unreachable|8871|blocking-carriers|1702
 exempt|flight_append_text_file|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_attach_storage|host_capability|*const flight_sdk::HostPreferencesChangeCapability
 exempt|flight_can_access_file|host_capability|*const flight_sdk::HostFileSystemCapability
