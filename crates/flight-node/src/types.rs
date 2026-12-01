@@ -22,6 +22,9 @@ use flight_materials::ColorScaleBias;
 use flight_materials::contract::{Material2D, MaterialData};
 use flight_signals::Signal;
 
+/// The default kind name used for a generic node.
+pub const NODE_KIND: &str = "Node";
+
 /// A shared node identity (TS `NodeOf`/`NodeAny` object identity).
 pub type NodeRef = Ref<dyn Node>;
 

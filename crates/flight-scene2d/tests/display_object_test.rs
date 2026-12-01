@@ -199,6 +199,12 @@ mod create_node2d {
     use super::*;
 
     #[test]
+    fn creates_a_2d_container_with_the_public_group_kind() {
+        let group: Node2DTest = create_node2d(flight_scene2d::GROUP_KIND.to_string(), None);
+        assert_eq!(group.node_fields().kind, "Group");
+    }
+
+    #[test]
     fn allows_creation_of_a_kind_without_a_data_field() {
         let obj: DisplayObject = create_node2d(DISPLAY_OBJECT_KIND.to_string(), None);
         assert_eq!(obj.kind, DISPLAY_OBJECT_KIND);

@@ -10,6 +10,12 @@ mod create_node {
     use super::*;
 
     #[test]
+    fn creates_a_native_node_with_the_public_node_kind() {
+        let node: TestNode = create_node(flight_node::NODE_KIND.to_string());
+        assert_eq!(node.node_fields().kind, "Node");
+    }
+
+    #[test]
     fn returns_a_new_object_for_the_given_kind() {
         let node: TestNode = create_node(String::from("NodeTest"));
         assert_eq!(node.node_fields().kind, "NodeTest");

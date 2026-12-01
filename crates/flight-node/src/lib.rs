@@ -137,6 +137,7 @@ pub use contract::HasTransform3DRuntime;
 pub use contract::MaterialMut;
 pub use contract::MaterialNode;
 pub use contract::MaterialRef;
+pub use contract::NODE_KIND;
 pub use contract::Node;
 pub use contract::NodeFields;
 pub use contract::NodeGuardState;

@@ -33,6 +33,8 @@ use flight_texture::Texture;
 
 /// The kind of a plain display object (TS `DisplayObjectKind`).
 pub const DISPLAY_OBJECT_KIND: &str = "DisplayObject";
+/// The kind name for a 2D container whose children supply the drawable content.
+pub const GROUP_KIND: &str = "Group";
 /// The kind of a texture-backed sprite (TS `SpriteKind`).
 pub const SPRITE_KIND: &str = "Sprite";
 /// The kind of a nine-slice sprite (TS `Scale9SpriteKind`).
