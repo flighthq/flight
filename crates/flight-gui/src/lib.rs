@@ -14,6 +14,15 @@ pub use gui_controller::{
     parse_gui_orientation, set_gui_position, set_gui_scale, set_gui_visible,
     set_gui_visual_property, snap_gui_value,
 };
+
+mod controller_options;
+pub use controller_options::{
+    create_button_controller_options, create_progress_bar_controller_options,
+    create_scroll_bar_controller_options, create_scroll_view_controller_options,
+    create_slider_controller_options, create_split_pane_controller_options,
+    create_toggle_controller_options, create_tooltip_controller_options,
+    create_window_controller_options,
+};
 pub use gui_test_helper::*;
 
 mod button_controller;

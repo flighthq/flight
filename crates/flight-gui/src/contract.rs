@@ -1,5 +1,6 @@
 pub use crate::button_controller::*;
 pub use crate::combo_box_controller::*;
+pub use crate::controller_options::*;
 pub use crate::gui_controller::*;
 pub use crate::gui_dialog::*;
 pub use crate::gui_test_helper::*;

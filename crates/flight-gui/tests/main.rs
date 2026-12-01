@@ -2,6 +2,8 @@
 mod flight_gui_button_controller_test;
 #[path = "combo_box_controller_test.rs"]
 mod flight_gui_combo_box_controller_test;
+#[path = "controller_options_test.rs"]
+mod flight_gui_controller_options_test;
 #[path = "gui_controller_test.rs"]
 mod flight_gui_gui_controller_test;
 #[path = "gui_dialog_test.rs"]
