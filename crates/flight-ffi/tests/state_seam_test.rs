@@ -355,3 +355,37 @@ fn marked_skeleton2d_guard_state_seeds_its_owned_carrier() {
         );
     }
 }
+
+#[test]
+fn marked_scene3d_guard_state_seeds_its_shared_carrier() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_scene3d_guard_state\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_scene3d_guard_state() -> *mut flight_sdk::Scene3DGuardStateRef {\n    return Box::into_raw(Box::new(flight_sdk::create_scene3d_guard_state()));\n}"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_scene3d_guard_state|surface|reachable|-\nproduce|flight_create_scene3d_guard_state|Box<flight_sdk::Scene3DGuardStateRef>\n"
+    ));
+    for export in [
+        "areScene3DGuardsEnabled",
+        "disableScene3DGuards",
+        "orientBillboardToCamera",
+        "orientScene3DBillboardsToCamera",
+    ] {
+        let row = format!("scene3d\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "Scene3D guard root row was not removed from the residual: {export}"
+        );
+    }
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "scene3d\tenableScene3DGuards\tactionable\tunreachable_carrier"),
+        "the guard-state seam must not mask the independent Scene3D clock-alias gap"
+    );
+}

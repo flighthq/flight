@@ -5,7 +5,7 @@ use flight_camera::Camera3D;
 use flight_entity::Ref;
 use flight_log::{LogData, LogLevel, LogStateRef, LogValue, log_once};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 #[derive(Default)]
 pub struct Scene3DGuardState {
@@ -15,6 +15,13 @@ pub struct Scene3DGuardState {
 pub type Scene3DGuardStateRef = Ref<Scene3DGuardState>;
 // flight-lint: allow(f64) D1 injected operation timestamps are millisecond JS-number values
 pub type Scene3DGuardClock = Arc<dyn Fn() -> f64 + Send + Sync>;
+
+/// Creates an independent caller-owned state for the opt-in Scene3D diagnostics.
+// flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard slot and enabled flag
+// flight-ffi: root-state-seam
+pub fn create_scene3d_guard_state() -> Scene3DGuardStateRef {
+    return Arc::new(RwLock::new(Scene3DGuardState::default()));
+}
 
 // flight-lint: allow(conform-params) D5 caller-owned flag replaces the TS module-level enabled state
 pub fn are_scene3d_guards_enabled(guard_state: &Scene3DGuardStateRef) -> bool {
