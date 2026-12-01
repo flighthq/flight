@@ -113,6 +113,15 @@ int main(void) {
   flight_register_standard_gl_texture_resolvers(state);
   void *target = flight_create_gl_screen_render_target(host, SCENE_WIDTH, SCENE_HEIGHT);
   CHECK(target != NULL);
+  CHECK(flight_create_gl_cube_render_target(NULL, 4.0f, NULL) == NULL);
+  CHECK(flight_create_gl_cube_render_target(state, 0.0f, NULL) == NULL);
+  void *cube = flight_create_gl_cube_render_target(state, 4.0f, NULL);
+  CHECK(cube != NULL);
+  flight_destroy_gl_cube_render_target(cube);
+  flight_free_gl_cube_render_target(cube);
+  flight_free_gl_cube_render_target(cube);
+  void *host_owned_cube = flight_create_gl_cube_render_target(state, 4.0f, NULL);
+  CHECK(host_owned_cube != NULL && host_owned_cube != cube);
 
   FlightNode *root = flight_create_display_object();
   FlightNode *shapes = flight_create_scene2d_from_svg_document(SCENE_SVG, NULL, NULL);
@@ -195,6 +204,8 @@ int main(void) {
   /* Destroying the host makes every handle it lent stale, the host's own included. */
   flight_destroy_sdl_host(host);
   CHECK(!flight_present_sdl_host_gl(host));
+  CHECK(flight_create_gl_cube_render_target(state, 4.0f, NULL) == NULL);
+  flight_free_gl_cube_render_target(host_owned_cube);
   CHECK(flight_create_gl_screen_render_target(host, SCENE_WIDTH, SCENE_HEIGHT) == NULL);
   flight_destroy_sdl_host(host);
 #ifdef FLIGHT_FFI_DELIBERATE_LEAK

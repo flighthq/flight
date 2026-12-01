@@ -2279,6 +2279,43 @@ pub unsafe extern "C" fn flight_create_gl_render_state(host: *mut FfiSdlGlHostHa
 }"#,
     },
     HostWrapper {
+        name: "flight_create_gl_cube_render_target",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Creates a cube render target of the given positive finite size from a live SDL GL render state. Options are borrowed for the call, with NULL taking the defaults. The returned target belongs to the same host as the state. Call flight_free_gl_cube_render_target to release it. The host's GL context must be current on its creator thread. Returns NULL for refused inputs, an allocation error, or a contained panic."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_cube_render_target|flight_sdk::GlCubeRenderTarget"]
+#[doc = "flight-ffi nullable|options"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_gl_cube_render_target(state: *const flight_sdk::GlRenderState, size: f32, options: *const flight_sdk::GlCubeRenderTargetOptions) -> *mut flight_sdk::GlCubeRenderTarget {
+    if !size.is_finite() || size <= 0.0 {
+        return std::ptr::null_mut();
+    }
+    let state_token = state.addr();
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return std::ptr::null_mut();
+    };
+    let Some(host) = ffi_get_sdl_gl_object_host(state_token) else {
+        return std::ptr::null_mut();
+    };
+    let options = unsafe { options.as_ref() };
+    let Ok(Ok(target)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        flight_sdk::create_gl_cube_render_target(unsafe { &*state }, size, options)
+    })) else {
+        return std::ptr::null_mut();
+    };
+    return std::ptr::without_provenance_mut(ffi_lend_sdl_gl_object(host, FFI_SDL_GL_CUBE_RENDER_TARGET_TOKEN_TAG, target));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_free_gl_cube_render_target",
+        surface: false,
+        source: r#"#[doc = "flight-ffi contract|Releases the cube render target through its SDL GL host on the creator thread with the context current. NULL, stale, wrong-family and wrong-thread handles are ignored."]
+#[doc = "flight-ffi nullable|target"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gl_cube_render_target(target: *mut flight_sdk::GlCubeRenderTarget) {
+    ffi_release_sdl_gl_object(target.addr(), FFI_SDL_GL_CUBE_RENDER_TARGET_TOKEN_TAG);
+}"#,
+    },
+    HostWrapper {
         name: "flight_create_gl_screen_render_target",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Creates the render target for the host window's default framebuffer, width by height device pixels, and lends it as a handle. Returns NULL for a refused host. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]

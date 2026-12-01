@@ -689,6 +689,11 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
         "consumes native GL texture ownership",
     ),
     (
+        "create_gl_cube_render_target",
+        "host_seam_policy_skip",
+        "the SDL GL host section lends this target through its render state's host",
+    ),
+    (
         "create_gl_render_state",
         "host_seam_policy_skip",
         "the SDL GL host section lowers it over host-issued tokens",

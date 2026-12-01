@@ -20,6 +20,8 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         "flight_register_gl_node_renderer",
         "flight_get_gl_shape_renderer",
         "flight_create_gl_screen_render_target",
+        "flight_create_gl_cube_render_target",
+        "flight_destroy_gl_cube_render_target",
         "flight_clear_gl_render_target",
         "flight_clear_gl_render_target_attachments",
         "flight_prepare_gl_scene_2d_render",
