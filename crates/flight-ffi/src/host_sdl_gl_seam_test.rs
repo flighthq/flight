@@ -11,10 +11,13 @@ mod flight_sdl_gl_host_section {
     #[test]
     fn refuses_every_creation_entry_point_without_a_live_host() {
         for host in [std::ptr::null_mut(), forged_host(), other_family_host()] {
+            let manager = std::ptr::dangling::<std::ffi::c_void>();
             assert!(unsafe { flight_create_gl_render_state(host, std::ptr::null_mut()) }.is_null());
             assert!(unsafe { flight_create_gl_screen_render_target(host, 4, 4) }.is_null());
             assert!(unsafe { flight_create_gl_scene_2d_render_proxies(host) }.is_null());
             assert!(unsafe { flight_create_gl_render_texture_pool(host) }.is_null());
+            assert!(!unsafe { flight_attach_sdl_host_pointer_input(host, manager) });
+            assert!(!unsafe { flight_detach_sdl_host_pointer_input(host, manager) });
             assert!(!unsafe { flight_make_sdl_host_gl_context_current(host) });
             assert!(!unsafe { flight_is_sdl_host_gl_context_current(host) });
             assert!(!unsafe { flight_present_sdl_host_gl(host) });
