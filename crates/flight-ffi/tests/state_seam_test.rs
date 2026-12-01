@@ -400,6 +400,138 @@ fn marked_grid_slice_options_unlock_texture_atlas_and_spritesheet_grid_creation(
 }
 
 #[test]
+fn marked_glyph_atlas_options_unlock_the_atlas_and_downstream_glyph_families() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let reachability = generated("ffi_reachability_baseline.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_glyph_atlas_options\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_glyph_atlas_options(rasterizer_backend: *const flight_sdk::HostGlyphRasterizerCapability) -> *mut flight_sdk::GlyphAtlasOptions {\n    return Box::into_raw(Box::new(flight_sdk::create_glyph_atlas_options(unsafe { &*rasterizer_backend })));\n}"
+    ));
+    assert!(header.contains(
+        "Caller owns the return value; call flight_free_glyph_atlas_options when done."
+    ));
+    assert!(graph.contains(
+        "function|flight_create_glyph_atlas_options|surface|reachable|-\nconsume|flight_create_glyph_atlas_options|Box<flight_sdk::HostGlyphRasterizerCapability>\nproduce|flight_create_glyph_atlas_options|Box<flight_sdk::GlyphAtlasOptions>\n"
+    ));
+
+    for name in [
+        "flight_clear_glyph_atlas_dirty",
+        "flight_clear_glyph_atlas_options_font_style",
+        "flight_clear_glyph_atlas_options_font_weight",
+        "flight_clear_glyph_atlas_options_max_area",
+        "flight_clear_glyph_atlas_options_max_bytes",
+        "flight_clear_glyph_atlas_options_max_glyphs",
+        "flight_clear_glyph_atlas_options_padding",
+        "flight_create_bitmap_font_from_glyph_atlas",
+        "flight_create_glyph_atlas",
+        "flight_create_glyph_source_from_bitmap_font",
+        "flight_create_glyph_source_from_glyph_atlas",
+        "flight_disable_glyph_atlas_guards",
+        "flight_dispose_glyph_atlas",
+        "flight_explain_bitmap_font_glyph",
+        "flight_explain_bitmap_text_missing_glyphs",
+        "flight_explain_glyph_atlas_entry",
+        "flight_format_bitmap_font_fnt",
+        "flight_get_bitmap_font_encoding",
+        "flight_get_bitmap_font_glyph",
+        "flight_get_bitmap_font_glyph_order",
+        "flight_get_bitmap_font_kerning",
+        "flight_get_bitmap_font_kerning_order",
+        "flight_get_bitmap_font_metrics",
+        "flight_get_bitmap_font_page",
+        "flight_get_bitmap_font_pages",
+        "flight_get_bitmap_text_missing_glyphs_missing_codepoints",
+        "flight_get_bitmap_text_missing_glyphs_total_codepoints",
+        "flight_get_glyph_atlas_bitmap",
+        "flight_get_glyph_atlas_dirty_region",
+        "flight_get_glyph_atlas_entry",
+        "flight_get_glyph_atlas_entry_explanation_glyph_height",
+        "flight_get_glyph_atlas_entry_explanation_glyph_width",
+        "flight_get_glyph_atlas_entry_explanation_renderable",
+        "flight_get_glyph_atlas_entry_explanation_usable_height",
+        "flight_get_glyph_atlas_entry_explanation_usable_width",
+        "flight_get_glyph_atlas_kerning",
+        "flight_get_glyph_atlas_layout_version",
+        "flight_get_glyph_atlas_metrics",
+        "flight_get_glyph_atlas_options_font_family",
+        "flight_get_glyph_atlas_options_font_size",
+        "flight_get_glyph_atlas_options_font_style",
+        "flight_get_glyph_atlas_options_font_weight",
+        "flight_get_glyph_atlas_options_height",
+        "flight_get_glyph_atlas_options_max_area",
+        "flight_get_glyph_atlas_options_max_bytes",
+        "flight_get_glyph_atlas_options_max_glyphs",
+        "flight_get_glyph_atlas_options_padding",
+        "flight_get_glyph_atlas_options_width",
+        "flight_has_bitmap_font_glyph",
+        "flight_has_glyph_atlas_options_font_style",
+        "flight_has_glyph_atlas_options_font_weight",
+        "flight_has_glyph_atlas_options_max_area",
+        "flight_has_glyph_atlas_options_max_bytes",
+        "flight_has_glyph_atlas_options_max_glyphs",
+        "flight_has_glyph_atlas_options_padding",
+        "flight_set_bitmap_font_glyph_order",
+        "flight_set_bitmap_font_kerning_order",
+        "flight_set_bitmap_text_missing_glyphs_missing_codepoints",
+        "flight_set_bitmap_text_missing_glyphs_total_codepoints",
+        "flight_set_glyph_atlas_entry_explanation_glyph_height",
+        "flight_set_glyph_atlas_entry_explanation_glyph_width",
+        "flight_set_glyph_atlas_entry_explanation_renderable",
+        "flight_set_glyph_atlas_entry_explanation_usable_height",
+        "flight_set_glyph_atlas_entry_explanation_usable_width",
+        "flight_set_glyph_atlas_options_font_family",
+        "flight_set_glyph_atlas_options_font_size",
+        "flight_set_glyph_atlas_options_font_style",
+        "flight_set_glyph_atlas_options_font_weight",
+        "flight_set_glyph_atlas_options_height",
+        "flight_set_glyph_atlas_options_max_area",
+        "flight_set_glyph_atlas_options_max_bytes",
+        "flight_set_glyph_atlas_options_max_glyphs",
+        "flight_set_glyph_atlas_options_padding",
+        "flight_set_glyph_atlas_options_width",
+        "flight_summarize_bitmap_font",
+    ] {
+        assert!(
+            graph.contains(&format!("function|{name}|surface|reachable|-\n")),
+            "glyph-atlas-seeded wrapper remains unreachable: {name}"
+        );
+        assert!(
+            !reachability
+                .lines()
+                .any(|line| line.starts_with(&format!("unreachable|{name}|"))),
+            "glyph-atlas-seeded wrapper remains in the unreachable baseline: {name}"
+        );
+    }
+
+    for export in [
+        "clearGlyphAtlasDirty",
+        "createGlyphAtlas",
+        "createGlyphSourceFromGlyphAtlas",
+        "disableGlyphAtlasGuards",
+        "disposeGlyphAtlas",
+        "explainGlyphAtlasEntry",
+        "getGlyphAtlasBitmap",
+        "getGlyphAtlasDirtyRegion",
+        "getGlyphAtlasEntry",
+        "getGlyphAtlasKerning",
+        "getGlyphAtlasLayoutVersion",
+        "getGlyphAtlasMetrics",
+    ] {
+        assert!(census
+            .lines()
+            .any(|line| line == format!("glyphatlas\t{export}\tgenerated\t")));
+    }
+    assert!(census.lines().any(|line| line
+        == "glyphatlas\tenableGlyphAtlasGuards\tactionable\tunreachable_carrier"));
+    assert!(!reachability.contains("flight_sdk::GlyphAtlasOptions"));
+}
+
+#[test]
 fn marked_parameterized_gui_producers_unlock_their_controller_families() {
     let graph = generated("ffi_reachability_graph.tsv");
     let census = generated("ffi_root_census.tsv");
@@ -900,9 +1032,10 @@ fn marked_bitmap_text_guard_state_seeds_its_owned_carrier() {
         );
     }
     assert!(
-        census.lines().any(|line| line
-            == "bitmaptext\texplainBitmapTextMissingGlyphs\tactionable\tunreachable_carrier"),
-        "the guard-state seam must not claim ownership of a GlyphSource"
+        !graph.contains(
+            "produce|flight_create_bitmap_text_guard_state|Box<flight_sdk::Ref<flight_sdk::GlyphSource>>\n"
+        ),
+        "the guard-state seam must not produce a GlyphSource"
     );
 }
 
