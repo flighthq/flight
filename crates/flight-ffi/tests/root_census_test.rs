@@ -621,6 +621,11 @@ fn sdl_builtins_have_reachable_gl_wrappers() {
     for (package, operation) in [
         ("effects-gl", "createGlEffectState"),
         ("render-gl", "createGlTextureRenderTarget"),
+        ("render-gl", "beginGlRenderPass"),
+        ("render-gl", "createGlRenderState"),
+        ("render-gl", "createGlRenderViewResources"),
+        ("render-gl", "createGlScreenRenderTarget"),
+        ("scene3d-gl", "renderGlScene3D"),
         ("scene2d-gl", "renderGlScene2D"),
         ("scene3d-gl", "bakeGlEnvironmentIbl"),
     ] {
@@ -632,4 +637,14 @@ fn sdl_builtins_have_reachable_gl_wrappers() {
             "{package}/{operation} must be generated and reachable under host-sdl"
         );
     }
+    assert!(
+        GENERATED_RESIDUAL.lines().all(|line| {
+            let mut fields = line.split('\t');
+            let package = fields.next().unwrap_or_default();
+            let _ = fields.next();
+            !matches!(package, "effects-gl" | "render-gl" | "scene2d-gl" | "scene3d-gl")
+                || fields.next() != Some("unscanned_crate")
+        }),
+        "host-sdl must classify its scanned GL packages using their actual lowering results"
+    );
 }

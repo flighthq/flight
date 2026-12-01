@@ -3078,10 +3078,41 @@ fn main() {
     println!("cargo::rerun-if-changed={}", by_design_path.display());
     let by_design = root_census::parse_by_design(&fs::read_to_string(&by_design_path).unwrap())
         .unwrap_or_else(|error| panic!("{error}"));
+    // The SDL host section hand-lowers GL functions over host-owned tokens. Credit those
+    // wrappers to the original Rust functions only if they appear in the feature's surface.
+    if let Some((_, sdl)) = host_sections
+        .iter()
+        .find(|(feature, _)| feature.feature == "host-sdl")
+    {
+        let surface: BTreeMap<_, _> = sdl
+            .surface
+            .iter()
+            .filter_map(|wrapper| {
+                let name = wrapper.strip_prefix("flight_")?;
+                Some((public_perimeter::get_export_key(name), wrapper))
+            })
+            .collect();
+        for (source, reason) in &census_decisions.skipped {
+            let Some((crate_dir, name)) = source.split_once('|') else {
+                continue;
+            };
+            if GL_SCAN_CRATES.contains(&crate_dir)
+                && (reason.starts_with("host_seam_policy_skip(")
+                    || reason.starts_with("bracket_policy_skip("))
+                && let Some(wrapper) = surface.get(&public_perimeter::get_export_key(name))
+            {
+                census_decisions
+                    .generated
+                    .entry(source.clone())
+                    .or_default()
+                    .insert((**wrapper).clone());
+            }
+        }
+    }
     let census_rows = root_census::classify(
         &packages_dir,
         crates_dir,
-        SCAN_CRATES,
+        &get_scan_crates(),
         &census_decisions,
         &unreachable_wrappers,
         &by_design,
