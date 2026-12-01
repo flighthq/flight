@@ -1,0 +1,4 @@
+audio	getAudioDecodeSlot	unreachable_carrier
+audio	hasAudioDecodeSlot	unreachable_carrier
+audio	loadAudioResourceFromBase64	unreachable_carrier
+audio	loadAudioResourceFromUrl	unreachable_carrier

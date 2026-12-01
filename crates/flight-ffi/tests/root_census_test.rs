@@ -1,9 +1,9 @@
 //! Pins the TypeScript-root census: every root-lane value is generated and reachable, accepted by
 //! design with a reason that proves it has no C ABI meaning, or listed in the committed actionable
 //! residual under the cause the generator derives. The residual must equal the derived one exactly
-//! and may only shrink relative to the base it is merged onto. A host-winit, host-sdl or
-//! host-image-codecs build derives the default residual less the rows its committed delta lists, and
-//! checks both against that build's residual.
+//! and may only shrink relative to the base it is merged onto. A host-winit, host-sdl,
+//! host-image-codecs or host-audio-codecs build derives the default residual less the rows its
+//! committed delta lists, and checks both against that build's residual.
 
 #[path = "../public_perimeter.rs"]
 #[allow(dead_code)]
@@ -34,7 +34,8 @@ const ASYNC_LOWERING_PROGRESS: (&str, &str) =
 // A host build whose scan makes rows of the default residual reachable derives the default residual
 // less the rows of its committed delta, given here with its path. Winit's input carriers reach the
 // input attach and detach rows; the SDL host's GL backend scan reaches the GL crates' rows; the
-// native image codec host's decode capabilities reach the image decoders.
+// native image and audio codec hosts' decode capabilities reach the image decoders and audio
+// loaders.
 #[cfg(feature = "host-winit")]
 const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
     include_str!("ffi_root_census_residual_host_winit.delta"),
@@ -53,7 +54,20 @@ const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
     include_str!("ffi_root_census_residual_host_image_codecs.delta"),
     "crates/flight-ffi/tests/ffi_root_census_residual_host_image_codecs.delta",
 ));
+#[cfg(all(
+    feature = "host-audio-codecs",
+    not(any(
+        feature = "host-image-codecs",
+        feature = "host-sdl",
+        feature = "host-winit"
+    ))
+))]
+const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
+    include_str!("ffi_root_census_residual_host_audio_codecs.delta"),
+    "crates/flight-ffi/tests/ffi_root_census_residual_host_audio_codecs.delta",
+));
 #[cfg(not(any(
+    feature = "host-audio-codecs",
     feature = "host-image-codecs",
     feature = "host-sdl",
     feature = "host-winit"

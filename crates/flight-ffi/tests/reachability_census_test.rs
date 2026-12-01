@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 // A native host supplies the wgpu carriers. Winit's additional carriers change the hosted
 // baseline by the committed delta below.
 #[cfg(not(any(
+    feature = "host-audio-codecs",
     feature = "host-headless",
     feature = "host-image-codecs",
     feature = "host-net",
@@ -10,6 +11,19 @@ use std::collections::{BTreeMap, BTreeSet};
     feature = "host-winit"
 )))]
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
+// The native audio codec host supplies the decode capabilities the audio loaders take and adds its
+// own carriers.
+#[cfg(all(
+    feature = "host-audio-codecs",
+    not(any(
+        feature = "host-headless",
+        feature = "host-image-codecs",
+        feature = "host-net",
+        feature = "host-sdl",
+        feature = "host-winit"
+    ))
+))]
+const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_audio_codecs.tsv");
 // The native image codec host supplies the decode and encode capabilities the image consumers take
 // and adds its own carriers.
 #[cfg(all(
@@ -51,6 +65,7 @@ const HOST_BASELINE_DELTA: Option<&str> =
 #[cfg(all(
     feature = "host-sdl-services",
     not(any(
+        feature = "host-audio-codecs",
         feature = "host-headless",
         feature = "host-image-codecs",
         feature = "host-net",
@@ -66,6 +81,7 @@ const HOST_BASELINE_DELTA: Option<&str> = Some(include_str!(
     all(
         feature = "host-sdl-services",
         not(any(
+            feature = "host-audio-codecs",
             feature = "host-headless",
             feature = "host-image-codecs",
             feature = "host-net",

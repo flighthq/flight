@@ -1,16 +1,18 @@
-summary|policy-exempt|397|unreachable|8809|blocking-carriers|1591
+summary|policy-exempt|419|unreachable|9428|blocking-carriers|1775
 carrier|12|*const flight_sdk::InputIngressSource
 exempt|flight_attach_app_lifecycle|host_capability|*const flight_sdk::HostLifecycleCapability
 exempt|flight_explain_lifecycle_operation|host_capability|*const flight_sdk::HostLifecycleCapability
 exempt|flight_get_app_launch_kind|host_capability|*const flight_sdk::HostLifecycleCapability
 exempt|flight_get_app_lifecycle_state|host_capability|*const flight_sdk::HostLifecycleCapability
 exempt|flight_get_backend_operation_explanation_implemented|host_capability|transitive
+exempt|flight_get_backend_operation_explanation_operation|host_capability|transitive
 exempt|flight_has_lifecycle_operation|host_capability|*const flight_sdk::HostLifecycleCapability
 exempt|flight_is_app_active|host_capability|*const flight_sdk::HostLifecycleCapability
 exempt|flight_is_app_background|host_capability|*const flight_sdk::HostLifecycleCapability
 exempt|flight_is_app_hidden|host_capability|*const flight_sdk::HostLifecycleCapability
 exempt|flight_is_app_inactive|host_capability|*const flight_sdk::HostLifecycleCapability
 exempt|flight_set_backend_operation_explanation_implemented|host_capability|transitive
+exempt|flight_set_backend_operation_explanation_operation|host_capability|transitive
 exempt|flight_start_app_loop|host_capability|*const flight_sdk::HostAppLoopCapability,*const flight_sdk::HostLifecycleCapability
 unreachable|flight_attach_gamepad_input|*const flight_sdk::InputIngressSource
 unreachable|flight_attach_keyboard_input|*const flight_sdk::InputIngressSource

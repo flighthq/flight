@@ -1,4 +1,4 @@
-summary|policy-exempt|541|unreachable|8821|blocking-carriers|1592
+summary|policy-exempt|564|unreachable|9440|blocking-carriers|1776
 exempt|flight_append_text_file|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_attach_storage|host_capability|*const flight_sdk::HostPreferencesChangeCapability
 exempt|flight_can_access_file|host_capability|*const flight_sdk::HostFileSystemCapability
@@ -10,6 +10,8 @@ exempt|flight_directory_exists|host_capability|*const flight_sdk::HostFileSystem
 exempt|flight_file_exists|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_find_files|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_get_file_entry_is_directory|host_capability|transitive
+exempt|flight_get_file_entry_name|host_capability|transitive
+exempt|flight_get_file_entry_path|host_capability|transitive
 exempt|flight_get_file_system_usage|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_get_message_dialog_result_button_index|host_capability|transitive
 exempt|flight_get_message_dialog_result_cancelled|host_capability|transitive
