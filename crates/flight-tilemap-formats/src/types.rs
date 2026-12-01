@@ -258,6 +258,53 @@ pub struct TiledTilesetRef {
     pub tileset: Option<TiledTileset>,
 }
 
+/// Creates an empty orthogonal map that callers can author through its public fields.
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source structural object
+// flight-ffi: root-state-seam
+pub fn create_tiled_map() -> TiledMap {
+    return TiledMap {
+        background_color: None,
+        height: 0,
+        hex_side_length: None,
+        infinite: false,
+        layers: Vec::new(),
+        orientation: TiledOrientation::Orthogonal,
+        properties: Vec::new(),
+        render_order: TiledRenderOrder::RightDown,
+        stagger_axis: None,
+        stagger_index: None,
+        tile_height: 0,
+        tile_width: 0,
+        tiled_version: None,
+        tilesets: Vec::new(),
+        version: "1.0".to_string(),
+        width: 0,
+    };
+}
+
+/// Creates an empty tileset that callers can author through its public fields.
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source structural object
+// flight-ffi: root-state-seam
+pub fn create_tiled_tileset() -> TiledTileset {
+    return TiledTileset {
+        columns: 0,
+        image: None,
+        image_height: 0,
+        image_width: 0,
+        margin: 0,
+        name: String::new(),
+        object_alignment: TiledObjectAlignment::Unspecified,
+        properties: Vec::new(),
+        spacing: 0,
+        tile_offset_x: 0,
+        tile_offset_y: 0,
+        tile_count: 0,
+        tile_height: 0,
+        tile_width: 0,
+        tiles: Vec::new(),
+    };
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct TiledTilesetTile {
     pub animation: Option<Vec<TiledTilesetTileFrame>>,

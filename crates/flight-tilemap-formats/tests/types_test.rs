@@ -2,6 +2,36 @@
 
 use flight_tilemap_formats::*;
 
+mod create_tiled_map {
+    use super::*;
+
+    #[test]
+    fn creates_an_empty_authorable_orthogonal_map() {
+        let map = create_tiled_map();
+        assert_eq!(map.version, "1.0");
+        assert_eq!(map.orientation, TiledOrientation::Orthogonal);
+        assert_eq!(map.render_order, TiledRenderOrder::RightDown);
+        assert_eq!((map.width, map.height), (0, 0));
+        assert!(map.layers.is_empty());
+        assert!(map.tilesets.is_empty());
+        assert!(map.properties.is_empty());
+    }
+}
+
+mod create_tiled_tileset {
+    use super::*;
+
+    #[test]
+    fn creates_an_empty_authorable_tileset() {
+        let tileset = create_tiled_tileset();
+        assert_eq!(tileset.object_alignment, TiledObjectAlignment::Unspecified);
+        assert_eq!((tileset.tile_width, tileset.tile_height), (0, 0));
+        assert!(tileset.image.is_none());
+        assert!(tileset.tiles.is_empty());
+        assert!(tileset.properties.is_empty());
+    }
+}
+
 mod get_tiled_compression_str {
     use super::*;
 
