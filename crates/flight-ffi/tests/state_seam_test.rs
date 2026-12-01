@@ -607,6 +607,111 @@ fn prompt_dialog_options_carrier_unlocks_the_prompt_root() {
 
 
 #[test]
+fn notification_request_carrier_unlocks_delivery_and_scheduling() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let reachability = generated("ffi_reachability_baseline.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_notification_request\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_notification_request() -> *mut flight_sdk::NotificationRequest {\n    return Box::into_raw(Box::new(flight_sdk::notification::contract::create_notification_request()));\n}"
+    ));
+    assert!(header.contains(
+        "Caller owns the return value; call flight_free_notification_request when done."
+    ));
+    assert!(graph.contains(
+        "function|flight_create_notification_request|surface|reachable|-\nproduce|flight_create_notification_request|Box<flight_sdk::NotificationRequest>\n"
+    ));
+
+    let assert_reachable = |name: &str| {
+        assert!(
+            graph.contains(&format!("function|{name}|surface|reachable|-\n")),
+            "notification request wrapper remains unreachable: {name}"
+        );
+        assert!(
+            !reachability
+                .lines()
+                .any(|line| line.starts_with(&format!("unreachable|{name}|"))),
+            "notification request wrapper remains in the unreachable baseline: {name}"
+        );
+    };
+    for operation in ["get", "set"] {
+        assert_reachable(&format!("flight_{operation}_notification_request_title"));
+    }
+    for operation in ["clear", "get", "has", "set"] {
+        for field in [
+            "badge",
+            "body",
+            "dir",
+            "icon",
+            "id",
+            "image",
+            "lang",
+            "renotify",
+            "require_interaction",
+            "silent",
+            "tag",
+            "timestamp",
+            "vibrate",
+        ] {
+            assert_reachable(&format!(
+                "flight_{operation}_notification_request_{field}"
+            ));
+        }
+    }
+
+    for name in ["flight_schedule_notification", "flight_show_notification"] {
+        assert!(
+            graph.contains(&format!(
+                "function|{name}|surface|policy-exempt|host_capability\n"
+            )),
+            "notification root is not generated through its host capability: {name}"
+        );
+        assert!(
+            graph.contains(&format!(
+                "consume|{name}|Box<flight_sdk::NotificationRequest>\n"
+            )),
+            "notification root does not consume the produced request: {name}"
+        );
+        assert!(
+            !reachability
+                .lines()
+                .any(|line| line.starts_with(&format!("unreachable|{name}|"))),
+            "notification root remains in the unreachable baseline: {name}"
+        );
+    }
+    for operation in ["clear", "get", "has", "set"] {
+        let name = format!("flight_{operation}_notification_schedule_outcome_precision");
+        assert!(
+            graph.contains(&format!(
+                "function|{name}|surface|policy-exempt|host_capability\n"
+            )),
+            "schedule outcome accessor is not generated: {name}"
+        );
+        assert!(
+            !reachability
+                .lines()
+                .any(|line| line.starts_with(&format!("unreachable|{name}|"))),
+            "schedule outcome accessor remains in the unreachable baseline: {name}"
+        );
+    }
+
+    for export in ["scheduleNotification", "showNotification"] {
+        assert!(
+            census
+                .lines()
+                .any(|line| line == format!("notification\t{export}\tgenerated\t")),
+            "notification root remains residual: {export}"
+        );
+    }
+    assert!(!reachability.contains("flight_sdk::NotificationRequest"));
+    assert!(!reachability.contains("flight_sdk::NotificationScheduleOutcome"));
+}
+
+#[test]
 fn marked_glyph_atlas_options_unlock_the_atlas_and_downstream_glyph_families() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
