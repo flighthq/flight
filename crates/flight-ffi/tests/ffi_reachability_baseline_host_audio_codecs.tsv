@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|637|unreachable|9198|blocking-carriers|1738
+summary|policy-exempt|637|unreachable|9193|blocking-carriers|1737
 carrier|1|*const Box<flight_sdk::Uint8Array>
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -85,7 +85,6 @@ carrier|1|*const flight_sdk::BitmapFontClock
 carrier|8|*const flight_sdk::BitmapFontData
 carrier|9|*const flight_sdk::BitmapFontFormatRegistry
 carrier|10|*const flight_sdk::BitmapFontGlyphData
-carrier|6|*const flight_sdk::BitmapFontGuardStateRef
 carrier|1|*const flight_sdk::BitmapFontImportOptions
 carrier|3|*const flight_sdk::BitmapFontKerningRecord
 carrier|2|*const flight_sdk::BitmapFontPageRecord
@@ -1654,7 +1653,7 @@ carrier|1|Box<flight_sdk::Ref<flight_sdk::FullscreenTargetHandle>>
 carrier|2|Box<flight_sdk::Ref<flight_sdk::GlobalShortcut>>
 carrier|3|Box<flight_sdk::Ref<flight_sdk::GltfCoreFeatureHandler>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::GltfExtensionHandler>>
-carrier|11|Box<flight_sdk::Ref<flight_sdk::GlyphAtlas>>
+carrier|12|Box<flight_sdk::Ref<flight_sdk::GlyphAtlas>>
 carrier|16|Box<flight_sdk::Ref<flight_sdk::GlyphEntry>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::GlyphSource>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::GuiDialogCloseResult>>
@@ -3795,7 +3794,7 @@ unreachable|flight_create_audio_mixer|*const flight_sdk::AudioDeviceHandle
 unreachable|flight_create_audio_resource_failure|*const flight_sdk::Unknown
 unreachable|flight_create_billboard|*const flight_sdk::MeshMaterials
 unreachable|flight_create_bitmap_font|*const flight_sdk::BitmapFontData
-unreachable|flight_create_bitmap_font_from_glyph_atlas|*const flight_sdk::BitmapFontGuardStateRef
+unreachable|flight_create_bitmap_font_from_glyph_atlas|Box<flight_sdk::Ref<flight_sdk::GlyphAtlas>>
 unreachable|flight_create_bitmap_from_image_source|Box<std::sync::Arc<flight_sdk::HostImageSource>>
 unreachable|flight_create_bitmap_from_wgpu_screen_render_target|Box<flight_sdk::Ref<flight_sdk::WgpuScreenRenderTarget>>
 unreachable|flight_create_built_in_scene3d_resource_resolver|*const flight_sdk::Scene3DResourceResolverContext
@@ -3891,7 +3890,6 @@ unreachable|flight_detect_bitmap_font_format|*const flight_sdk::BitmapFontFormat
 unreachable|flight_detect_spritesheet_format|*const flight_sdk::SpritesheetFormatRegistry
 unreachable|flight_detect_tilemap_format|*const flight_sdk::KindMap<flight_sdk::TilemapFormatEntry>
 unreachable|flight_disable_asset_guards|Box<flight_sdk::Ref<flight_sdk::AssetLibrary>>
-unreachable|flight_disable_bitmap_font_guards|*const flight_sdk::BitmapFontGuardStateRef
 unreachable|flight_disable_bitmap_text_guards|*mut flight_sdk::BitmapTextGuardState
 unreachable|flight_disable_debug|Box<flight_sdk::Ref<flight_sdk::DebugState>>
 unreachable|flight_disable_flow_guards|Box<flight_sdk::Ref<flight_sdk::FlowGuardState>>
@@ -8346,10 +8344,6 @@ unreachable|flight_orient_scene3d_billboards_to_camera|*const flight_sdk::Scene3
 unreachable|flight_pack_skin_influences|*mut flight_sdk::SkinInfluence
 unreachable|flight_parse_awd2|*const flight_sdk::Awd2ParseOptions
 unreachable|flight_parse_bitmap_font|*const flight_sdk::BitmapFontFormatRegistry
-unreachable|flight_parse_bitmap_font_binary|*const flight_sdk::BitmapFontGuardStateRef
-unreachable|flight_parse_bitmap_font_fnt|*const flight_sdk::BitmapFontGuardStateRef
-unreachable|flight_parse_bitmap_font_json|*const flight_sdk::BitmapFontGuardStateRef
-unreachable|flight_parse_bitmap_font_xml|*const flight_sdk::BitmapFontGuardStateRef
 unreachable|flight_parse_collada_with_decoders|Box<flight_sdk::Ref<flight_sdk::ColladaElementDecoder>>
 unreachable|flight_parse_glb|Box<flight_sdk::ArrayBufferView>
 unreachable|flight_parse_glb_with_core_feature_handlers|Box<flight_sdk::ArrayBufferView>

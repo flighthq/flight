@@ -1032,21 +1032,21 @@ const HOST_SDL_SCAN_MONOMORPHIZED_EXTRAS: usize = if cfg!(feature = "host-sdl") 
 // The TypeScript-root census fixed scanner discovery (braced, globbed and renamed crate-root
 // re-exports, contract-only TypeScript-root functions, library files named like tests, and string
 // or char literals that hid later functions from brace counting). It adds these sources.
-// Seventy-four of them are explicit-state seam constructors and producers: non-public, generated,
+// Seventy-five of them are explicit-state seam constructors and producers: non-public, generated,
 // never skipped.
-const ROOT_DISCOVERY_TOTAL_SOURCES: usize = 1828 + STATE_SEAM_SOURCES;
+const ROOT_DISCOVERY_TOTAL_SOURCES: usize = 1827 + STATE_SEAM_SOURCES;
 const ROOT_DISCOVERY_GENERATED_SOURCES: usize =
     1447 + STATE_SEAM_SOURCES - CANONICAL_CARRIER_SKIPPED_SOURCES;
 // Canonical carriers have no borrowed `&T` return or `&[&T]` element form; these three sources
 // became actionable skips when C began holding them only as their one shared handle.
 const CANONICAL_CARRIER_SKIPPED_SOURCES: usize = 3;
-const STATE_SEAM_SOURCES: usize = 74;
-const ROOT_DISCOVERY_SKIPPED_SOURCES: usize = 381 + CANONICAL_CARRIER_SKIPPED_SOURCES;
+const STATE_SEAM_SOURCES: usize = 75;
+const ROOT_DISCOVERY_SKIPPED_SOURCES: usize = 380 + CANONICAL_CARRIER_SKIPPED_SOURCES;
 const ROOT_DISCOVERY_MONOMORPHIZED_EXTRAS: usize = 142;
 #[allow(dead_code)]
 const ROOT_DISCOVERY_PUBLIC_SOURCES: usize = 1503;
 #[allow(dead_code)]
-const ROOT_DISCOVERY_NON_PUBLIC_SOURCES: usize = 325;
+const ROOT_DISCOVERY_NON_PUBLIC_SOURCES: usize = 324;
 #[allow(dead_code)]
 const ROOT_DISCOVERY_NON_PUBLIC_GENERATED: usize = STATE_SEAM_SOURCES;
 // Of the 59 public skips discovery adds, 11 are ownership policy and 48 are actionable lowering
