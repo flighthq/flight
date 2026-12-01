@@ -12,6 +12,13 @@ use crate::*;
 // flight-lint: allow(f64) D1: millisecond timestamps come from the caller's logging clock
 pub type Physics3DGuardClock = Arc<dyn Fn() -> f64 + Send + Sync>;
 
+/// Creates an independent caller-owned state for the opt-in Physics3D diagnostics.
+// flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard hooks and enabled flag
+// flight-ffi: root-state-seam
+pub fn create_physics_3d_guard_state() -> Physics3DGuardState {
+    return Physics3DGuardState::default();
+}
+
 // flight-lint: allow(conform-params) D5: guard state is explicit caller-owned state
 pub fn are_physics_3d_guards_enabled(guards: &Physics3DGuardState) -> bool {
     return guards.enabled;

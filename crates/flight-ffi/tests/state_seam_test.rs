@@ -282,3 +282,26 @@ fn marked_bitmap_font_guard_alias_seeds_its_shared_handle() {
         );
     }
 }
+
+#[test]
+fn marked_physics3d_guard_state_seeds_its_owned_carrier() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_physics_3d_guard_state\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_physics_3d_guard_state() -> *mut flight_sdk::Physics3DGuardState {\n    return Box::into_raw(Box::new(flight_sdk::create_physics_3d_guard_state()));\n}"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_physics_3d_guard_state|surface|reachable|-\nproduce|flight_create_physics_3d_guard_state|Box<flight_sdk::Physics3DGuardState>\n"
+    ));
+    for export in ["arePhysics3DGuardsEnabled", "disablePhysics3DGuards"] {
+        let row = format!("physics3d\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "Physics3D guard root row was not removed from the residual: {export}"
+        );
+    }
+}
