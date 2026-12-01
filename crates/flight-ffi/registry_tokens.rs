@@ -165,6 +165,16 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_NET_CAPABILITY_TOKEN_TAG",
         tag: 57,
     },
+    TokenFamily {
+        name: "SDL service host handle",
+        tag_const: "FFI_SDL_SERVICE_HOST_TOKEN_TAG",
+        tag: 65,
+    },
+    TokenFamily {
+        name: "SDL service host lent capability",
+        tag_const: "FFI_SDL_SERVICE_CARRIER_TOKEN_TAG",
+        tag: 67,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

@@ -10,6 +10,8 @@
 
 #[path = "net_host_section.rs"]
 mod net_host_section;
+#[path = "sdl_services_section.rs"]
+mod sdl_services_section;
 #[path = "winit_host_section.rs"]
 mod winit_host_section;
 
@@ -52,6 +54,7 @@ pub const HOST_FEATURES: &[HostFeature] = &[
     HEADLESS_FEATURE,
     net_host_section::FEATURE,
     SDL_FEATURE,
+    sdl_services_section::FEATURE,
     winit_host_section::FEATURE,
 ];
 
@@ -344,6 +347,9 @@ pub fn check_host_scan_membership(
     if feature.feature == net_host_section::FEATURE.feature {
         return net_host_section::check_exports(exports);
     }
+    if feature.feature == sdl_services_section::FEATURE.feature {
+        return sdl_services_section::check_exports(exports);
+    }
     if feature.feature == winit_host_section::FEATURE.feature {
         return winit_host_section::check_exports(exports);
     }
@@ -392,6 +398,9 @@ pub fn collect_host_exports(source_files: &[String]) -> std::collections::BTreeS
 pub fn generate_host_section(feature: &HostFeature) -> HostSection {
     if feature.feature == net_host_section::FEATURE.feature {
         return net_host_section::generate();
+    }
+    if feature.feature == sdl_services_section::FEATURE.feature {
+        return sdl_services_section::generate();
     }
     if feature.feature == winit_host_section::FEATURE.feature {
         return winit_host_section::generate();
