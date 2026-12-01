@@ -373,10 +373,7 @@ fn return_host_type(
     if let Some(native_name) = native_abstract_name(ownership_type)
         .or_else(|| native_abstract_name(&metadata.ret.rust_type))
     {
-        return HostType::NativeAbstract(
-            returned_opaque_name(guard, symbol),
-            native_name,
-        );
+        return HostType::NativeAbstract(returned_opaque_name(guard, symbol), native_name);
     }
     if ownership_type.contains("Bitmap") {
         return HostType::Existing("Bitmap".to_string());
@@ -448,9 +445,8 @@ fn semantic_param_name(name: &str, ty: &HostType) -> String {
     if name != "ptr" {
         return to_camel_case(name);
     }
-    let (HostType::Opaque(name)
-    | HostType::Existing(name)
-    | HostType::NativeAbstract(name, _)) = ty
+    let (HostType::Opaque(name) | HostType::Existing(name) | HostType::NativeAbstract(name, _)) =
+        ty
     else {
         return "value".to_string();
     };
@@ -476,8 +472,7 @@ fn returned_type_key(metadata: &HostFunctionMetadata) -> Option<String> {
         .as_deref()
         .and_then(|ty| {
             let canonical = canonical_rust_type(ty);
-            (!canonical.contains("c_char") && !canonical.contains("c_void"))
-                .then_some(canonical)
+            (!canonical.contains("c_char") && !canonical.contains("c_void")).then_some(canonical)
         })
         .or_else(|| pointer_pointee(&metadata.ret.rust_type));
 }
@@ -1226,12 +1221,8 @@ mod tests {
             .into(),
             enums: BTreeMap::new(),
         };
-        let carrier = emit_backend_opaque_type(
-            Backend::Hl,
-            &profile,
-            "SdlHostGlQuadMaterialRenderer",
-            true,
-        );
+        let carrier =
+            emit_backend_opaque_type(Backend::Hl, &profile, "SdlHostGlQuadMaterialRenderer", true);
         assert!(
             carrier.contains("abstract SdlHostGlQuadMaterialRenderer(hl.Abstract<\"FlightBuiltinGlQuadMaterialRenderer\">) to hl.Abstract<\"FlightBuiltinGlQuadMaterialRenderer\">")
         );

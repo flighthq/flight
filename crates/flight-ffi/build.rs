@@ -4437,8 +4437,7 @@ fn host_return_is_nullable(function: &syn::ItemFn) -> bool {
         return false;
     }
     let body = function.block.to_token_stream().to_string();
-    return body.contains("std :: ptr :: null (")
-        || body.contains("std :: ptr :: null_mut (");
+    return body.contains("std :: ptr :: null (") || body.contains("std :: ptr :: null_mut (");
 }
 
 fn collect_host_surface_enums(
@@ -4478,7 +4477,10 @@ fn collect_host_surface_enums(
                 let value = match variant.discriminant {
                     Some((_, syn::Expr::Lit(expression))) => match expression.lit {
                         syn::Lit::Int(value) => value.base10_parse::<i32>().unwrap_or_else(|_| {
-                            panic!("{}::{} has a non-i32 discriminant", item.ident, variant.ident)
+                            panic!(
+                                "{}::{} has a non-i32 discriminant",
+                                item.ident, variant.ident
+                            )
                         }),
                         _ => panic!(
                             "{}::{} has a non-integer discriminant",
@@ -4493,7 +4495,10 @@ fn collect_host_surface_enums(
                 };
                 variants.push((variant.ident.to_string(), value));
                 next_value = value.checked_add(1).unwrap_or_else(|| {
-                    panic!("{}::{} overflows host enum metadata", item.ident, variant.ident)
+                    panic!(
+                        "{}::{} overflows host enum metadata",
+                        item.ident, variant.ident
+                    )
                 });
             }
             assert!(
@@ -4515,7 +4520,10 @@ fn host_symbol_contains_enum(symbol: &str, enum_name: &str) -> bool {
     let enum_words: Vec<_> = enum_stem.split('_').collect();
     let mut next = 0usize;
     for word in symbol_words {
-        if enum_words.get(next).is_some_and(|expected| *expected == word) {
+        if enum_words
+            .get(next)
+            .is_some_and(|expected| *expected == word)
+        {
             next += 1;
         }
     }
@@ -4541,12 +4549,17 @@ fn host_value_enum(
     if candidates.is_empty()
         && let Some(value_name) = value_name
     {
-        candidates.extend(enums.keys().filter(|name| {
-            return to_snake_case(name)
-                .split('_')
-                .next_back()
-                .is_some_and(|suffix| suffix == value_name);
-        }).cloned());
+        candidates.extend(
+            enums
+                .keys()
+                .filter(|name| {
+                    return to_snake_case(name)
+                        .split('_')
+                        .next_back()
+                        .is_some_and(|suffix| suffix == value_name);
+                })
+                .cloned(),
+        );
     }
     return (candidates.len() == 1).then(|| candidates.remove(0));
 }
