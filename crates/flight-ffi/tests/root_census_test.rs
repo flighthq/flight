@@ -32,6 +32,21 @@ const RESIDUAL_PATH: &str = "crates/flight-ffi/tests/ffi_root_census_residual.ts
 // generated wrapper a separate reachability gap; a real compiled owner implementation that is
 // generic; and a native owner resolved for a constant or for a callable whose carrier is missing.
 // Every other cause change, every reversal and every added row is growth.
+// The host-sdl and native builds scan the four active GL crates, so their first real classification
+// replaces unscanned_crate. These forward transitions are accepted only for those crates and only in
+// those builds; each row stays actionable.
+const HOST_GL_CRATES: &[&str] = &["effects-gl", "render-gl", "scene2d-gl", "scene3d-gl"];
+const HOST_GL_FORWARD_CAUSE_TRANSITIONS: &[(&str, &str)] = &[
+    ("unscanned_crate", "generic_function"),
+    ("unscanned_crate", "no_rust_implementation"),
+    ("unscanned_crate", "skip:backend_behavior_policy_skip"),
+    ("unscanned_crate", "skip:host_seam_policy_skip"),
+    ("unscanned_crate", "skip:native_layout_policy_skip"),
+    ("unscanned_crate", "skip:nested_bracket_policy_skip"),
+    ("unscanned_crate", "skip:safety_policy_skip"),
+    ("unscanned_crate", "skip:trait_carrier_policy_skip"),
+];
+const HOST_GL_BUILD: bool = cfg!(any(feature = "host-sdl", feature = "native"));
 const FORWARD_CAUSE_TRANSITIONS: &[(&str, &str)] = &[
     ("skip:async_uncapturable_argument", "unreachable_carrier"),
     ("no_rust_implementation", "generic_function"),
@@ -105,19 +120,62 @@ const DERIVED_CAUSES: &[&str] = &[
 ];
 
 // `residual` less every row `delta` lists. A delta row the residual lacks is stale.
+// A delta line names a default row the host build removes; a line `~package<TAB>export<TAB>old<TAB>new`
+// names a default row whose cause the host build replaces, and checks the cause it replaces. A row
+// may be named once. A removal or replacement of a row the residual lacks, or a replacement whose
+// old cause differs, is stale.
 fn apply_residual_delta(residual: &str, delta: &str) -> String {
-    let mut removals: BTreeSet<&str> = delta.lines().collect();
+    let mut removals: BTreeSet<&str> = BTreeSet::new();
+    let mut replacements: BTreeMap<(&str, &str), (&str, &str)> = BTreeMap::new();
+    let mut named: BTreeSet<(&str, &str)> = BTreeSet::new();
+    for line in delta.lines() {
+        let key = match line.strip_prefix('~') {
+            Some(replacement) => {
+                let fields: Vec<&str> = replacement.split('\t').collect();
+                let [package, export, old, new] = fields[..] else {
+                    panic!("host residual delta replacement `{line}` must have four fields");
+                };
+                replacements.insert((package, export), (old, new));
+                (package, export)
+            }
+            None => {
+                let mut fields = line.split('\t');
+                removals.insert(line);
+                (
+                    fields.next().unwrap_or_default(),
+                    fields.next().unwrap_or_default(),
+                )
+            }
+        };
+        assert!(
+            named.insert(key),
+            "duplicate host residual delta row {}\t{}",
+            key.0,
+            key.1
+        );
+    }
     let mut applied = String::with_capacity(residual.len());
     for line in residual.lines() {
         if removals.remove(line) {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if let [package, export, cause] = fields[..]
+            && let Some((old, new)) = replacements.remove(&(package, export))
+        {
+            assert_eq!(
+                cause, old,
+                "stale host residual delta replacement {package}\t{export}"
+            );
+            applied.push_str(&format!("{package}\t{export}\t{new}\n"));
             continue;
         }
         applied.push_str(line);
         applied.push('\n');
     }
     assert!(
-        removals.is_empty(),
-        "stale host residual delta: {removals:?}"
+        removals.is_empty() && replacements.is_empty(),
+        "stale host residual delta: {removals:?} {replacements:?}"
     );
     return applied;
 }
@@ -192,19 +250,31 @@ fn residual_growth(
     base: &BTreeMap<(String, String), String>,
     head: &BTreeMap<(String, String), String>,
 ) -> Vec<String> {
+    return residual_growth_in_build(base, head, HOST_GL_BUILD);
+}
+
+// `residual_growth` for a build that does or does not scan the active GL crates.
+fn residual_growth_in_build(
+    base: &BTreeMap<(String, String), String>,
+    head: &BTreeMap<(String, String), String>,
+    host_gl: bool,
+) -> Vec<String> {
     let mut growth = Vec::new();
     for (key, cause) in head {
         match base.get(key) {
             None => growth.push(format!("added {}\t{}\t{cause}", key.0, key.1)),
-            Some(previous)
-                if previous != cause
-                    && !FORWARD_CAUSE_TRANSITIONS
-                        .contains(&(previous.as_str(), cause.as_str())) =>
-            {
-                growth.push(format!(
-                    "cause of {}\t{} changed from {previous} to {cause}",
-                    key.0, key.1
-                ))
+            Some(previous) if previous != cause => {
+                let transition = (previous.as_str(), cause.as_str());
+                let forward = FORWARD_CAUSE_TRANSITIONS.contains(&transition)
+                    || (host_gl
+                        && HOST_GL_CRATES.contains(&key.0.as_str())
+                        && HOST_GL_FORWARD_CAUSE_TRANSITIONS.contains(&transition));
+                if !forward {
+                    growth.push(format!(
+                        "cause of {}\t{} changed from {previous} to {cause}",
+                        key.0, key.1
+                    ));
+                }
             }
             Some(_) => {}
         }
@@ -312,6 +382,57 @@ mod census_residual {
             apply_residual_delta(residual, "a\th\ttype_value\n");
         });
         assert!(stale.is_err());
+    }
+
+    #[test]
+    fn residual_delta_replaces_a_cause_and_rejects_stale_and_duplicate_replacements() {
+        let residual = "# h\nr\tf\tunscanned_crate\nr\tg\tunscanned_crate\n";
+        assert_eq!(
+            apply_residual_delta(
+                residual,
+                "~r\tf\tunscanned_crate\tskip:safety_policy_skip\nr\tg\tunscanned_crate\n"
+            ),
+            "# h\nr\tf\tskip:safety_policy_skip\n"
+        );
+        for delta in [
+            "~r\tf\tconstant_value\tgeneric_function\n",
+            "~r\th\tunscanned_crate\tgeneric_function\n",
+            "~r\tf\tunscanned_crate\tgeneric_function\n~r\tf\tunscanned_crate\tconstant_value\n",
+            "~r\tf\tunscanned_crate\tgeneric_function\nr\tf\tunscanned_crate\n",
+        ] {
+            let rejected = std::panic::catch_unwind(|| {
+                apply_residual_delta(residual, delta);
+            });
+            assert!(rejected.is_err(), "{delta:?} was accepted");
+        }
+    }
+
+    #[test]
+    fn shrink_check_accepts_host_gl_transitions_only_for_gl_crates_in_host_builds() {
+        let base = residual_rows(
+            "# h\nrender-gl\tf\tunscanned_crate\neffects-gl\tg\tunscanned_crate\nother\th\tunscanned_crate\n",
+        );
+        let classified = residual_rows(
+            "# h\nrender-gl\tf\tskip:backend_behavior_policy_skip\neffects-gl\tg\tgeneric_function\nother\th\tunscanned_crate\n",
+        );
+        assert!(residual_growth_in_build(&base, &classified, true).is_empty());
+        assert_eq!(residual_growth_in_build(&base, &classified, false).len(), 2);
+        let other_crate = residual_rows(
+            "# h\nrender-gl\tf\tunscanned_crate\neffects-gl\tg\tunscanned_crate\nother\th\tskip:backend_behavior_policy_skip\n",
+        );
+        assert_eq!(residual_growth_in_build(&base, &other_crate, true).len(), 1);
+        let unknown = residual_rows(
+            "# h\nrender-gl\tf\tskip:invented_policy_skip\neffects-gl\tg\tunscanned_crate\nother\th\tunscanned_crate\n",
+        );
+        assert_eq!(residual_growth_in_build(&base, &unknown, true).len(), 1);
+        assert_eq!(residual_growth_in_build(&classified, &base, true).len(), 2);
+        let added = residual_rows(
+            "# h\nrender-gl\tf\tunscanned_crate\neffects-gl\tg\tunscanned_crate\nother\th\tunscanned_crate\nrender-gl\tn\tgeneric_function\n",
+        );
+        assert_eq!(
+            residual_growth_in_build(&base, &added, true),
+            vec!["added render-gl\tn\tgeneric_function".to_string()]
+        );
     }
 
     #[test]
@@ -588,7 +709,10 @@ fn wasm_facade_operations_follow_the_native_owner() {
         .skip(2)
         .filter_map(|line| {
             let mut fields = line.split('\t');
-            Some(((fields.next()?, fields.next()?), (fields.next()?, fields.next()?)))
+            Some((
+                (fields.next()?, fields.next()?),
+                (fields.next()?, fields.next()?),
+            ))
         })
         .collect();
     for (facade, native, operation) in [
@@ -632,7 +756,8 @@ fn sdl_builtins_have_reachable_gl_wrappers() {
         let expected = format!("{package}\t{operation}\tgenerated");
         assert!(
             GENERATED_CENSUS.lines().any(|line| {
-                line.strip_prefix(&expected).is_some_and(|suffix| suffix.starts_with('\t'))
+                line.strip_prefix(&expected)
+                    .is_some_and(|suffix| suffix.starts_with('\t'))
             }),
             "{package}/{operation} must be generated and reachable under host-sdl"
         );
@@ -642,8 +767,10 @@ fn sdl_builtins_have_reachable_gl_wrappers() {
             let mut fields = line.split('\t');
             let package = fields.next().unwrap_or_default();
             let _ = fields.next();
-            !matches!(package, "effects-gl" | "render-gl" | "scene2d-gl" | "scene3d-gl")
-                || fields.next() != Some("unscanned_crate")
+            !matches!(
+                package,
+                "effects-gl" | "render-gl" | "scene2d-gl" | "scene3d-gl"
+            ) || fields.next() != Some("unscanned_crate")
         }),
         "host-sdl must classify its scanned GL packages using their actual lowering results"
     );
