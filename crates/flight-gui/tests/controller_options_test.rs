@@ -1,13 +1,14 @@
 //! flight-compiler: target-native
 
 use flight_gui::contract::*;
-use std::sync::Arc;
+use flight_node::Node2D;
+use std::sync::{Arc, RwLock};
 
 #[test]
 fn constructors_preserve_required_nodes_and_leave_optional_fields_absent() {
-    let first = create_gui_test_node(None, None);
-    let second = create_gui_test_node(None, None);
-    let third = create_gui_test_node(None, None);
+    let first: Arc<RwLock<dyn Node2D>> = create_gui_test_node(None, None);
+    let second: Arc<RwLock<dyn Node2D>> = create_gui_test_node(None, None);
+    let third: Arc<RwLock<dyn Node2D>> = create_gui_test_node(None, None);
 
     let button = create_button_controller_options(first.clone());
     assert!(Arc::ptr_eq(&button.up_state, &first));
