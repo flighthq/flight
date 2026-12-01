@@ -125,6 +125,22 @@ pub(crate) unsafe extern "C" fn flight_stand_in_create_wgpu_texture_target(
     return Box::into_raw(Box::new(target));
 }
 
+/// Creates a bare texture target for `state` at `width` x `height`, released by the generated
+/// `flight_free_wgpu_texture_render_target`. NULL state returns NULL.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn flight_stand_in_create_wgpu_texture_render_target(
+    state: *const flight_sdk::WgpuRenderState,
+    width: f64,
+    height: f64,
+) -> *mut flight_sdk::WgpuTextureRenderTarget {
+    if state.is_null() {
+        return std::ptr::null_mut();
+    }
+    let target =
+        create_wgpu_texture_render_target(unsafe { &*state }, width, height, None, None, None);
+    return Box::into_raw(Box::new(target));
+}
+
 /// Releases a state from `flight_stand_in_create_wgpu_render_state`; NULL is a no-op.
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn flight_stand_in_destroy_wgpu_render_state(

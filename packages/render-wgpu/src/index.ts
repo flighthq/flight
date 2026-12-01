@@ -45,5 +45,9 @@ export {
   endWgpuScreenRenderTargetFrame,
   syncWgpuScreenRenderTargetExtent,
 } from './wgpuScreenRenderTarget.ts';
-export { createWgpuTextureRenderTarget, destroyWgpuTextureRenderTarget } from './wgpuTextureRenderTarget.ts';
+export {
+  createWgpuTextureRenderTarget,
+  destroyWgpuTextureRenderTarget,
+  resizeWgpuTextureRenderTarget,
+} from './wgpuTextureRenderTarget.ts';
 export * from './wgpuTextureResolver.ts';

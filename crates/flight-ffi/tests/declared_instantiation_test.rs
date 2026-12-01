@@ -282,3 +282,32 @@ fn upcasts_effect_implementers_to_owned_effect_handles() {
         "upcast report"
     );
 }
+
+// A C caller holds a render view as its parts: each public backend resize seam whose target
+// implements RenderViewTarget yields one stateless view resize that borrows all three for the call.
+#[test]
+fn lowers_render_view_resize_through_each_public_backend_seam() {
+    let header = generated("flight_ffi.h");
+    assert_line(
+        &header,
+        "bool flight_resize_wgpu_texture_render_view(void * arg0, void * arg1, void * arg2, double arg3, double arg4, double arg5);",
+    );
+    let shim = generated("flight_hl.c");
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_BOOL, flight_resize_wgpu_texture_render_view, _BYTES _BYTES _BYTES _F64 _F64 _F64);",
+    );
+    let wrappers = generated("ffi_generated.rs");
+    for line in [
+        "    let Some(_bracket_state_claim) = ffi_claim_wgpu_render_state(state, true) else { return false; };",
+        "        let mut view = flight_sdk::create_render_view::<flight_sdk::WgpuRenderState, flight_sdk::WgpuTextureRenderTarget>(render_state, render_target, render_viewport);",
+        "            flight_sdk::resize_wgpu_texture_render_target(&*view_state, view_target, width, height, None);",
+    ] {
+        assert_line(&wrappers, line);
+    }
+    let stats = generated("ffi_stats.txt");
+    assert_line(
+        &stats,
+        "FFI render view resize: flight_resize_wgpu_texture_render_view = flight-render::resize_render_view<WgpuRenderState, WgpuTextureRenderTarget> through flight-render-wgpu::resize_wgpu_texture_render_target",
+    );
+}

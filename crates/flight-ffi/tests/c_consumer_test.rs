@@ -832,6 +832,24 @@ fn render_state_instantiations_run_on_a_live_wgpu_state_under_sanitizers() {
     }
 }
 
+// The render view lowering from strict C: one call borrows state, target and viewport together,
+// resizes to the device extent, refuses NULL parts, contains a backend panic, and retains nothing.
+#[test]
+fn render_view_resize_borrows_its_parts_for_one_call_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::StandInWgpuHost,
+        "render_view_resize.c",
+        "render_view_resize",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi render view resize: ok"
+        );
+    }
+}
+
 // The node-trait dispatch from strict C: one wrapper per `T: ShapeNode` generic runs on a Shape,
 // refuses other kinds and NULL, and refuses an aliased copy instead of deadlocking.
 #[test]

@@ -2221,6 +2221,122 @@ fn generate_dyn_upcasts(
     };
 }
 
+const RENDER_VIEW_RESIZE_CONTRACT: &str = "Resizes target to the device extent of the logical size at device_pixel_ratio when that extent changed, then writes the extent and ratio to viewport and the ratio to state, and returns true. state, target and viewport stay caller-owned and are borrowed together for this call only; no view outlives it. Returns false without writing for NULL arguments or a state another call holds. A Rust panic inside the backend resize, such as an extent over the device limit, is contained and returns false.";
+
+// A C caller holds a render view as its three parts, so `create_render_view` and
+// `resize_render_view` cross together: for every TypeScript-public backend seam
+// `resize_<backend>_<x>_render_target(&State, &mut Target, width, height, ..)` whose state is a
+// RENDER_STATE_BACKENDS state and whose target implements `RenderViewTarget`, one stateless
+// `flight_resize_<backend>_<x>_render_view` builds the view for the call and resizes it through
+// that seam. Trailing `Option` parameters take their default (`None`).
+fn generate_render_view_resizes(
+    crates_dir: &Path,
+    seen_names: &mut BTreeSet<String>,
+) -> DeclaredOutput {
+    let mut output = String::new();
+    let mut report = Vec::new();
+    let mut generated = Vec::new();
+    let targets = collect_trait_implementers(crates_dir, "RenderViewTarget");
+    for crate_dir in get_scan_crates() {
+        let src_dir = crates_dir.join(crate_dir).join("src");
+        let mut files: Vec<_> = fs::read_dir(&src_dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|path| {
+                path.extension().is_some_and(|ext| ext == "rs")
+                    && root_census::is_library_path(path)
+            })
+            .collect();
+        files.sort();
+        let ts_exports = collect_ts_exports(&src_dir);
+        for path in files {
+            let content = fs::read_to_string(&path).unwrap();
+            for sig in collect_pub_fn_signatures(&content) {
+                let Some(func) = parse_fn_signature(&sig) else {
+                    continue;
+                };
+                let Some(stem) = func
+                    .name
+                    .strip_prefix("resize_")
+                    .and_then(|rest| rest.strip_suffix("_render_target"))
+                else {
+                    continue;
+                };
+                if !ts_exports
+                    .public
+                    .contains(&public_perimeter::get_export_key(&func.name))
+                {
+                    continue;
+                }
+                let types: Vec<String> =
+                    func.params.iter().map(|p| p.ty.replace(' ', "")).collect();
+                if types.len() < 4 || types[2] != "f64" || types[3] != "f64" {
+                    continue;
+                }
+                let Some((token, state)) = get_render_state_backends()
+                    .into_iter()
+                    .find(|(_, state)| types[0] == format!("&{state}"))
+                else {
+                    continue;
+                };
+                let Some(target) = types[1].strip_prefix("&mut") else {
+                    continue;
+                };
+                if !targets.iter().any(|known| known == target)
+                    || !stem.starts_with(&format!("{token}_"))
+                    || !types[4..].iter().all(|ty| ty.starts_with("Option<"))
+                {
+                    continue;
+                }
+                let fallible = match func.ret.as_deref().map(str::trim) {
+                    None => false,
+                    Some(ret) if ret.starts_with("Result<()") => true,
+                    Some(_) => continue,
+                };
+                let name = format!("flight_resize_{stem}_render_view");
+                assert!(
+                    seen_names.insert(name.clone()),
+                    "{name} collides with an existing FFI symbol"
+                );
+                let state_ty = qualify_type(state);
+                let target_ty = qualify_type(target);
+                let viewport_ty = qualify_type("Viewport");
+                let defaults = ", None".repeat(types.len() - 4);
+                let seam = if fallible {
+                    format!(
+                        "return {QUALIFIER}::{}(&*view_state, view_target, width, height{defaults}).map_err(|_| ());",
+                        func.name
+                    )
+                } else {
+                    format!(
+                        "{QUALIFIER}::{}(&*view_state, view_target, width, height{defaults});\n            return Ok::<(), ()>(());",
+                        func.name
+                    )
+                };
+                writeln!(
+                    output,
+                    "#[doc = \"flight-ffi contract|{RENDER_VIEW_RESIZE_CONTRACT}\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}(state: *mut {state_ty}, target: *mut {target_ty}, viewport: *mut {viewport_ty}, logical_width: f64, logical_height: f64, device_pixel_ratio: f64) -> bool {{\n    if state.is_null() || target.is_null() || viewport.is_null() {{\n        return false;\n    }}\n    let render_state = unsafe {{ &mut *state }};\n    let render_target = unsafe {{ &mut *target }};\n    let render_viewport = unsafe {{ &mut *viewport }};\n    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {{\n        let mut view = {QUALIFIER}::create_render_view::<{state_ty}, {target_ty}>(render_state, render_target, render_viewport);\n        return {QUALIFIER}::resize_render_view(&mut view, logical_width, logical_height, device_pixel_ratio, |view_state, view_target, width, height| {{\n            {seam}\n        }})\n        .is_ok();\n    }}))\n    .unwrap_or(false);\n}}"
+                )
+                .unwrap();
+                report.push(format!(
+                    "{name} = flight-render::resize_render_view<{state}, {target}> through {crate_dir}::{}",
+                    func.name
+                ));
+                for function in ["create_render_view", "resize_render_view"] {
+                    generated.push((format!("flight-render|{function}"), name.clone()));
+                }
+            }
+        }
+    }
+    return DeclaredOutput {
+        output,
+        report,
+        generated,
+        boxed_types: BTreeSet::new(),
+    };
+}
+
 fn collect_node_types(crates_dir: &Path) -> BTreeMap<String, NodeKind> {
     fn insert(out: &mut BTreeMap<String, NodeKind>, name: String, kind: NodeKind) {
         match out.insert(name.clone(), kind) {
@@ -3041,6 +3157,10 @@ fn main() {
     writeln!(all_output, "// dyn upcasts").unwrap();
     all_output.push_str(&upcasts.output);
     writeln!(all_output).unwrap();
+    let render_views = generate_render_view_resizes(crates_dir, &mut seen_names);
+    writeln!(all_output, "// render view resizes").unwrap();
+    all_output.push_str(&render_views.output);
+    writeln!(all_output).unwrap();
 
     // Built-in renderers and presets cross as borrowed handles: one producer per static, and every
     // wrapper that consumes one resolves it against its own family first.
@@ -3216,7 +3336,7 @@ fn main() {
             );
         }
     }
-    for (key, ffi_name) in &declared.generated {
+    for (key, ffi_name) in declared.generated.iter().chain(&render_views.generated) {
         census_decisions
             .generated
             .entry(key.clone())
@@ -3269,6 +3389,9 @@ fn main() {
     }
     for line in &upcasts.report {
         writeln!(stats_file, "FFI dyn upcasts: {line}").unwrap();
+    }
+    for line in &render_views.report {
+        writeln!(stats_file, "FFI render view resize: {line}").unwrap();
     }
     writeln!(
         stats_file,
