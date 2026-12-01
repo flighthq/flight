@@ -281,6 +281,53 @@ fn marked_bitmap_displacement_options_share_the_map_and_unlock_the_complete_fami
 }
 
 #[test]
+fn marked_bitmap_box_blur_options_unlock_the_complete_options_family() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let reachability = generated("ffi_reachability_baseline.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_bitmap_box_blur_options\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_bitmap_box_blur_options() -> *mut flight_sdk::BitmapBoxBlurOptions {\n    return Box::into_raw(Box::new(flight_sdk::create_bitmap_box_blur_options()));\n}"
+    ));
+    assert!(header.contains(
+        "Caller owns the return value; call flight_free_bitmap_box_blur_options when done."
+    ));
+    assert!(graph.contains(
+        "function|flight_create_bitmap_box_blur_options|surface|reachable|-\nproduce|flight_create_bitmap_box_blur_options|Box<flight_sdk::BitmapBoxBlurOptions>\n"
+    ));
+
+    let assert_reachable = |name: &str| {
+        assert!(
+            graph.contains(&format!("function|{name}|surface|reachable|-\n")),
+            "box blur wrapper remains unreachable: {name}"
+        );
+        assert!(
+            !reachability
+                .lines()
+                .any(|line| line.starts_with(&format!("unreachable|{name}|"))),
+            "box blur wrapper remains in the unreachable baseline: {name}"
+        );
+    };
+    assert_reachable("flight_box_blur_bitmap");
+    for operation in ["clear", "get", "has", "set"] {
+        for field in ["passes", "radius_x", "radius_y"] {
+            assert_reachable(&format!(
+                "flight_{operation}_bitmap_box_blur_options_{field}"
+            ));
+        }
+    }
+
+    assert!(census
+        .lines()
+        .any(|line| line == "bitmap\tboxBlurBitmap\tgenerated\t"));
+    assert!(!reachability.contains("flight_sdk::BitmapBoxBlurOptions"));
+}
+
+#[test]
 fn marked_parameterized_gui_producers_unlock_their_controller_families() {
     let graph = generated("ffi_reachability_graph.tsv");
     let census = generated("ffi_root_census.tsv");
