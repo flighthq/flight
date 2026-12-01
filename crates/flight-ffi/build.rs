@@ -1899,6 +1899,272 @@ fn collect_render_state_instantiations(crates_dir: &Path) -> Vec<Instantiation> 
     return out;
 }
 
+// A TypeScript-public function generic over one node trait (`T: ShapeNode + 'static`) whose only use
+// of `T` is a single `&Ref<T>` / `&mut Ref<T>` node parameter. It crosses as one wrapper over a
+// FlightNode that dispatches on the node's concrete type to every implementer of the trait.
+struct NodeTraitDispatch {
+    crate_dir: String,
+    function: String,
+    ffi_name: String,
+    param: String,
+    type_param: String,
+    trait_name: String,
+    implementers: Vec<String>,
+}
+
+// Every concrete type implementing `trait_name` across the scanned crates, through a direct
+// `impl Trait for X` or a `macro_rules!` whose body expands to `impl Trait for $t` and is invoked
+// with `X`. Sorted, so dispatch order is stable.
+fn collect_trait_implementers(crates_dir: &Path, trait_name: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    for crate_dir in get_scan_crates() {
+        let src_dir = crates_dir.join(crate_dir).join("src");
+        let mut paths: Vec<_> = fs::read_dir(&src_dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|path| {
+                path.extension().is_some_and(|ext| ext == "rs")
+                    && root_census::is_library_path(path)
+            })
+            .collect();
+        paths.sort();
+        files.extend(paths);
+    }
+    let parsed: Vec<syn::File> = files
+        .iter()
+        .filter_map(|path| syn::parse_file(&fs::read_to_string(path).unwrap()).ok())
+        .collect();
+    let mut implementers = BTreeSet::new();
+    let mut macros = BTreeSet::new();
+    let expansion = format!("impl {trait_name} for $");
+    for file in &parsed {
+        for item in &file.items {
+            match item {
+                syn::Item::Impl(item) => {
+                    let Some((_, path, _)) = &item.trait_ else {
+                        continue;
+                    };
+                    if path.segments.last().is_none_or(|s| s.ident != trait_name) {
+                        continue;
+                    }
+                    if let syn::Type::Path(ty) = item.self_ty.as_ref()
+                        && let Some(last) = ty.path.segments.last()
+                    {
+                        implementers.insert(last.ident.to_string());
+                    }
+                }
+                syn::Item::Macro(item) if item.ident.is_some() => {
+                    let body = item.mac.tokens.to_string().replace("$ ", "$");
+                    if body.contains(&expansion) {
+                        macros.insert(item.ident.as_ref().unwrap().to_string());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    for file in &parsed {
+        for item in &file.items {
+            let syn::Item::Macro(item) = item else {
+                continue;
+            };
+            if item.ident.is_some()
+                || item
+                    .mac
+                    .path
+                    .segments
+                    .last()
+                    .is_none_or(|s| !macros.contains(&s.ident.to_string()))
+            {
+                continue;
+            }
+            let tokens = item.mac.tokens.to_string();
+            let name: String = tokens
+                .trim()
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            if !name.is_empty() {
+                implementers.insert(name);
+            }
+        }
+    }
+    return implementers.into_iter().collect();
+}
+
+// Finds every NodeTraitDispatch candidate across the scanned crates. A trait qualifies only when
+// each of its implementers is a node type the FFI can select from a FlightNode; anything else stays
+// a generic_function census row.
+fn collect_node_trait_dispatches(crates_dir: &Path) -> Vec<NodeTraitDispatch> {
+    let mut implementers_by_trait: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut out = Vec::new();
+    for crate_dir in get_scan_crates() {
+        let src_dir = crates_dir.join(crate_dir).join("src");
+        let mut files: Vec<_> = fs::read_dir(&src_dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|path| {
+                path.extension().is_some_and(|ext| ext == "rs")
+                    && root_census::is_library_path(path)
+            })
+            .collect();
+        files.sort();
+        let ts_exports = collect_ts_exports(&src_dir);
+        for path in files {
+            let content = fs::read_to_string(&path).unwrap();
+            for sig in collect_pub_fn_signatures(&content) {
+                let Some(after_fn) = sig.trim().strip_prefix("pub fn ") else {
+                    continue;
+                };
+                let (Some(generics_start), Some(params_start)) =
+                    (after_fn.find('<'), after_fn.find('('))
+                else {
+                    continue;
+                };
+                if generics_start > params_start {
+                    continue;
+                }
+                let function = &after_fn[..generics_start];
+                let generics_end = after_fn[..params_start].rfind('>').unwrap();
+                let generics = after_fn[generics_start + 1..generics_end].trim();
+                let Some((param_ty, bound)) = generics.split_once(':') else {
+                    continue;
+                };
+                if generics.contains(',') {
+                    continue;
+                }
+                let param_ty = param_ty.trim();
+                let bound = bound.trim();
+                let trait_name = bound.strip_suffix("+ 'static").unwrap_or(bound).trim();
+                if !trait_name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                    continue;
+                }
+                if !ts_exports
+                    .public
+                    .contains(&public_perimeter::get_export_key(function))
+                {
+                    continue;
+                }
+                let rest = &after_fn[params_start..];
+                let marked = replace_type_parameter(rest, param_ty, "\u{1}");
+                if marked.matches('\u{1}').count() != 1 {
+                    continue;
+                }
+                let Some(func) = parse_fn_signature(&format!("pub fn {function}{rest}")) else {
+                    continue;
+                };
+                let carrier: Vec<&String> = func
+                    .params
+                    .iter()
+                    .filter(|param| {
+                        let ty = param.ty.replace(' ', "");
+                        return ty == format!("&Ref<{param_ty}>")
+                            || ty == format!("&mutRef<{param_ty}>");
+                    })
+                    .map(|param| &param.name)
+                    .collect();
+                let [param] = carrier.as_slice() else {
+                    continue;
+                };
+                let implementers = implementers_by_trait
+                    .entry(trait_name.to_string())
+                    .or_insert_with(|| collect_trait_implementers(crates_dir, trait_name))
+                    .clone();
+                if implementers.is_empty()
+                    || !implementers.iter().all(|name| {
+                        return node_return_spec(name).is_some_and(|spec| spec.concrete.is_some());
+                    })
+                {
+                    continue;
+                }
+                out.push(NodeTraitDispatch {
+                    crate_dir: crate_dir.to_string(),
+                    function: function.to_string(),
+                    ffi_name: format!("flight_{function}"),
+                    param: param.to_string(),
+                    type_param: param_ty.to_string(),
+                    trait_name: trait_name.to_string(),
+                    implementers,
+                });
+            }
+        }
+    }
+    return out;
+}
+
+// Rewrites a wrapper instantiated at the first implementer so its concrete-node selection becomes a
+// dispatch over every implementer: the statements after the selection run once per matching type,
+// and a node of any other type takes the selection's own failure path.
+fn dispatch_node_trait_wrapper(wrapper: &str, dispatch: &NodeTraitDispatch) -> String {
+    let clean = get_binding_name(&dispatch.param);
+    let selection = format!(
+        "    let Some(node_{clean}) = ffi_node_concrete::<flight_sdk::{}>(ffi_node_{clean}) else ",
+        dispatch.implementers[0]
+    );
+    let lines: Vec<&str> = wrapper.lines().collect();
+    let positions: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.starts_with(&selection))
+        .map(|(index, _)| index)
+        .collect();
+    let [at] = positions.as_slice() else {
+        panic!(
+            "{} must select its {} node exactly once",
+            dispatch.ffi_name, dispatch.trait_name
+        );
+    };
+    let failure = lines[*at][selection.len()..]
+        .strip_suffix(';')
+        .unwrap_or_else(|| panic!("{} selection must end its statement", dispatch.ffi_name));
+    let close = lines.len() - 1;
+    assert_eq!(
+        lines[close], "}",
+        "{} must end its wrapper body",
+        dispatch.ffi_name
+    );
+    // A `&dyn Node` input is read under its lock for the whole call, so the same node as the
+    // dispatched one would be locked for writing while read-locked; that alias is refused first.
+    let mut aliased = false;
+    let mut body = Vec::new();
+    for line in &lines[at + 1..close] {
+        if let Some(rest) = line.strip_prefix("    let guard_")
+            && let Some((input, tail)) = rest.split_once(" = arc_")
+            && tail.starts_with(&format!("{input}.read()"))
+        {
+            aliased = true;
+            body.push(format!(
+                "        if std::ptr::addr_eq(std::sync::Arc::as_ptr(&arc_{input}), std::sync::Arc::as_ptr(&node_{clean})) {failure}"
+            ));
+        }
+        body.push(format!("    {line}"));
+    }
+    let mut out: Vec<String> = Vec::new();
+    if aliased {
+        out.push(format!(
+            "#[doc = \"flight-ffi contract|A node input that is the same node as {} is refused without writing anything.\"]",
+            dispatch.param
+        ));
+    }
+    out.extend(lines[..*at].iter().map(|line| line.to_string()));
+    for (index, implementer) in dispatch.implementers.iter().enumerate() {
+        let lead = if index == 0 {
+            "    if"
+        } else {
+            "    } else if"
+        };
+        out.push(format!(
+            "{lead} let Some(node_{clean}) = ffi_node_concrete::<flight_sdk::{implementer}>(ffi_node_{clean}) {{"
+        ));
+        out.extend(body.iter().cloned());
+    }
+    out.push(format!("    }} else {failure}"));
+    out.push("}".to_string());
+    return out.join("\n");
+}
+
 fn collect_node_types(crates_dir: &Path) -> BTreeMap<String, NodeKind> {
     fn insert(out: &mut BTreeMap<String, NodeKind>, name: String, kind: NodeKind) {
         match out.insert(name.clone(), kind) {
@@ -2932,7 +3198,7 @@ fn main() {
     .unwrap();
     writeln!(
         stats_file,
-        "FFI declared instantiations: {} table wrappers, {} render-state wrappers, {} carriers",
+        "FFI declared instantiations: {} table wrappers, {} derived wrappers, {} carriers",
         DECLARED_INSTANTIATIONS.len(),
         declared.generated.len() - DECLARED_INSTANTIATIONS.len(),
         DECLARED_CARRIERS.len()
@@ -3954,6 +4220,46 @@ fn generate_declared_instantiations(
         generated.push((
             format!("{}|{}", entry.crate_dir, entry.function),
             entry.ffi_name.clone(),
+        ));
+    }
+    for dispatch in collect_node_trait_dispatches(crates_dir) {
+        let entry = Instantiation {
+            crate_dir: dispatch.crate_dir.clone(),
+            function: dispatch.function.clone(),
+            ffi_name: dispatch.ffi_name.clone(),
+            type_args: vec![(
+                dispatch.type_param.clone(),
+                dispatch.implementers[0].clone(),
+            )],
+            declared: false,
+        };
+        let func = instantiate_generic_fn(crates_dir, &entry);
+        let Some((wrapper, boxed)) = generate_ffi_wrapper(&func) else {
+            report.push(format!(
+                "{} = {}::{} does not lower",
+                dispatch.ffi_name, dispatch.crate_dir, dispatch.function
+            ));
+            continue;
+        };
+        let wrapper = dispatch_node_trait_wrapper(&wrapper, &dispatch);
+        assert!(
+            seen_names.insert(dispatch.ffi_name.clone()),
+            "{} collides with an existing FFI symbol",
+            dispatch.ffi_name
+        );
+        writeln!(output, "{wrapper}").unwrap();
+        boxed_types.extend(boxed);
+        report.push(format!(
+            "{} = {}::{}<T: {}> over {}",
+            dispatch.ffi_name,
+            dispatch.crate_dir,
+            dispatch.function,
+            dispatch.trait_name,
+            dispatch.implementers.join(" | ")
+        ));
+        generated.push((
+            format!("{}|{}", dispatch.crate_dir, dispatch.function),
+            dispatch.ffi_name.clone(),
         ));
     }
     for carrier in DECLARED_CARRIERS {

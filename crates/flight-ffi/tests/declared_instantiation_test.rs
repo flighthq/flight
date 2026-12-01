@@ -88,7 +88,7 @@ fn calls_each_generic_with_its_explicit_backend() {
 fn reports_declared_instantiations_outside_the_source_census() {
     let stats = generated("ffi_stats.txt");
     for line in [
-        "FFI declared instantiations: 4 table wrappers, 35 render-state wrappers, 1 carriers",
+        "FFI declared instantiations: 4 table wrappers, 59 derived wrappers, 1 carriers",
         "  declared: flight_register_gl_node_renderer = flight-render::register_node_renderer<S = GlRenderState>",
         "  declared: flight_register_wgpu_node_renderer = flight-render::register_node_renderer<S = WgpuRenderState>",
         "  declared: flight_prepare_wgpu_scene_2d_render = flight-render::prepare_scene_2d_render<S = WgpuRenderState>",
@@ -196,5 +196,55 @@ fn projects_render_state_generics_onto_each_backend_state() {
     assert_line(
         &stats,
         "  declared: flight_register_wgpu_render_cache_node_renderer = flight-render::register_render_cache_node_renderer reads a renderer through an erased pointer",
+    );
+}
+
+// A public function generic over one node trait, using it only through one `&Ref<T>` parameter,
+// crosses once over a FlightNode and dispatches on the node's concrete type to every implementer the
+// scanned crates declare, directly or through an implementing macro; other kinds take the failure
+// path, and a `&dyn Node` input aliasing the dispatched node is refused before it is locked.
+#[test]
+fn dispatches_node_trait_generics_over_every_implementer() {
+    let header = generated("flight_ffi.h");
+    for line in [
+        "void flight_append_shape_line_to(const FlightNode * arg0, double arg1, double arg2);",
+        "void flight_clear_shape_commands(const FlightNode * arg0);",
+        "void flight_copy_shape_commands(const FlightNode * arg0, const FlightNode * arg1);",
+    ] {
+        assert_line(&header, line);
+    }
+    let shim = generated("flight_hl.c");
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_VOID, flight_append_shape_line_to, _BYTES _F64 _F64);",
+    );
+    let wrappers = generated("ffi_generated.rs");
+    for line in [
+        "    if let Some(node_shape) = ffi_node_concrete::<flight_sdk::MorphShape>(ffi_node_shape) {",
+        "    } else if let Some(node_shape) = ffi_node_concrete::<flight_sdk::Scale9Shape>(ffi_node_shape) {",
+        "    } else if let Some(node_shape) = ffi_node_concrete::<flight_sdk::Shape>(ffi_node_shape) {",
+        "        flight_sdk::append_shape_line_to(&node_shape, x, y);",
+    ] {
+        assert_line(&wrappers, line);
+    }
+    assert_eq!(
+        wrappers
+            .matches("        if std::ptr::addr_eq(std::sync::Arc::as_ptr(&arc_source), std::sync::Arc::as_ptr(&node_out)) { return; }")
+            .count(),
+        3,
+        "each copy_shape_commands branch refuses an aliased source"
+    );
+    assert_line(
+        &wrappers,
+        "#[doc = \"flight-ffi contract|A node input that is the same node as out is refused without writing anything.\"]",
+    );
+    let stats = generated("ffi_stats.txt");
+    assert_line(
+        &stats,
+        "  declared: flight_append_shape_line_to = flight-shape::append_shape_line_to<T: ShapeNode> over MorphShape | Scale9Shape | Shape",
+    );
+    assert_line(
+        &stats,
+        "  declared: flight_append_shape_path = flight-shape::append_shape_path does not lower",
     );
 }

@@ -28,6 +28,7 @@ fn hashlink_packs_every_signature_above_six_float_lanes_without_changing_the_c_a
         packed_names,
         [
             "flight_append_path_rounded_rectangle_with_corner_radii",
+            "flight_append_shape_rounded_rectangle_with_corner_radii",
             "flight_apply_physics_3d_joint_impulse",
             "flight_apply_physics_3d_joint_row_impulse",
             "flight_create_capsule",

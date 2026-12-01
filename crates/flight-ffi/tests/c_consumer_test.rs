@@ -832,6 +832,20 @@ fn render_state_instantiations_run_on_a_live_wgpu_state_under_sanitizers() {
     }
 }
 
+// The node-trait dispatch from strict C: one wrapper per `T: ShapeNode` generic runs on a Shape,
+// refuses other kinds and NULL, and refuses an aliased copy instead of deadlocking.
+#[test]
+fn shape_node_dispatch_runs_on_concrete_shapes_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("shape_node_dispatch.c", "shape_node_dispatch", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi shape node dispatch: ok"
+        );
+    }
+}
+
 // `cargo test` compiles the library only as a test harness, never as its declared `staticlib`, so
 // the archive is built here with the outer Cargo and located through its artifact messages. The
 // test only runs when the target is the host, so a host build matches the consumer's target.
