@@ -4,11 +4,11 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|598|unreachable|8887|blocking-carriers|1616
+summary|policy-exempt|601|unreachable|9128|blocking-carriers|1659
 carrier|1|*const Box<flight_sdk::Uint8Array>
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
-carrier|2|*const flight_sdk::AbcInstruction
+carrier|3|*const flight_sdk::AbcInstruction
 carrier|6|*const flight_sdk::AccessibilityDescriptor
 carrier|26|*const flight_sdk::AccessibilityState
 carrier|4|*const flight_sdk::AgxToneMapOptions
@@ -18,7 +18,7 @@ carrier|12|*const flight_sdk::AnchorLayoutItemStyle
 carrier|2|*const flight_sdk::AnimatedNormalModifierOptions
 carrier|4|*const flight_sdk::AnimationCrossfadeChannel
 carrier|6|*const flight_sdk::AnimationLayerOptions
-carrier|10|*const flight_sdk::AnimationStateMachine
+carrier|12|*const flight_sdk::AnimationStateMachine
 carrier|2|*const flight_sdk::AnimationTrackValidationDiagnostic
 carrier|7|*const flight_sdk::AppLoginItemLike
 carrier|10|*const flight_sdk::AppLoopOptions
@@ -39,7 +39,7 @@ carrier|8|*const flight_sdk::AudioPlayOptions
 carrier|3|*const flight_sdk::AudioResourceUrl
 carrier|6|*const flight_sdk::Awd2Block
 carrier|1|*const flight_sdk::Awd2BlockDispatchEntry
-carrier|4|*const flight_sdk::Awd2BlockHandler
+carrier|5|*const flight_sdk::Awd2BlockHandler
 carrier|1|*const flight_sdk::Awd2CameraEntry
 carrier|1|*const flight_sdk::Awd2ContainerEntry
 carrier|1|*const flight_sdk::Awd2GeometryEntry
@@ -55,8 +55,9 @@ carrier|1|*const flight_sdk::Awd2ParsedContainer
 carrier|1|*const flight_sdk::Awd2ParsedGeometry
 carrier|1|*const flight_sdk::Awd2ParsedJoint
 carrier|14|*const flight_sdk::Awd2ParsedLight
+carrier|1|*const flight_sdk::Awd2ParsedLightPicker
 carrier|14|*const flight_sdk::Awd2ParsedMaterial
-carrier|2|*const flight_sdk::Awd2ParsedMeshInstance
+carrier|3|*const flight_sdk::Awd2ParsedMeshInstance
 carrier|4|*const flight_sdk::Awd2ParsedTexture
 carrier|5|*const flight_sdk::Awd2PropertyEntry
 carrier|2|*const flight_sdk::Awd2PropertySpan
@@ -70,7 +71,7 @@ carrier|18|*const flight_sdk::BinPackOptions
 carrier|19|*const flight_sdk::BitmapBevelOptions
 carrier|7|*const flight_sdk::BitmapBoxBlurOptions
 carrier|2|*const flight_sdk::BitmapCompositeMode
-carrier|11|*const flight_sdk::BitmapConvolutionOptions
+carrier|12|*const flight_sdk::BitmapConvolutionOptions
 carrier|15|*const flight_sdk::BitmapDisplacementMapOptions
 carrier|9|*const flight_sdk::BitmapFontCharRecord
 carrier|1|*const flight_sdk::BitmapFontClock
@@ -109,6 +110,10 @@ carrier|1|*const flight_sdk::ClipboardWriteItem
 carrier|4|*const flight_sdk::ClockOptions
 carrier|2|*const flight_sdk::CocosPlistFrame
 carrier|1|*const flight_sdk::CocosPlistMetadata
+carrier|1|*const flight_sdk::ColladaBuildContext
+carrier|4|*const flight_sdk::ColladaDecodedAnimationChannel
+carrier|1|*const flight_sdk::ColladaDecodedMorph
+carrier|1|*const flight_sdk::ColladaDecodedSkin
 carrier|1|*const flight_sdk::ColladaDeferredCameraBinding
 carrier|3|*const flight_sdk::ColladaDeferredControllerBinding
 carrier|1|*const flight_sdk::ColladaDeferredLightBinding
@@ -121,8 +126,8 @@ carrier|2|*const flight_sdk::ColladaParseContext
 carrier|6|*const flight_sdk::ColladaPerspectiveCameraDefinition
 carrier|1|*const flight_sdk::ColladaSkinInfluence
 carrier|14|*const flight_sdk::CollatorOptions
-carrier|1|*const flight_sdk::CollisionConvex3D
-carrier|11|*const flight_sdk::CollisionPolygon2D
+carrier|2|*const flight_sdk::CollisionConvex3D
+carrier|12|*const flight_sdk::CollisionPolygon2D
 carrier|20|*const flight_sdk::CollisionShape3D
 carrier|2|*const flight_sdk::ColorBlindSimulationAdjustmentOptions
 carrier|18|*const flight_sdk::ColorGradeAdjustmentOptions
@@ -136,7 +141,6 @@ carrier|18|*const flight_sdk::CreateRenderTextureOptions
 carrier|10|*const flight_sdk::CreateTextureCommonOptions
 carrier|40|*const flight_sdk::DateTimeFormatOptions
 carrier|1|*const flight_sdk::DebugSubsystemHooks
-carrier|3|*const flight_sdk::DecodedImage
 carrier|2|*const flight_sdk::Decompressor
 carrier|2|*const flight_sdk::DialogImage
 carrier|1|*const flight_sdk::DialogVideo
@@ -195,13 +199,13 @@ carrier|3|*const flight_sdk::GlPbrExtensionShaderContribution
 carrier|3|*const flight_sdk::GlPbrTransmissionSceneColor
 carrier|7|*const flight_sdk::GlQuadBatchShader
 carrier|1|*const flight_sdk::GlRenderPassHandle
-carrier|23|*const flight_sdk::GlRenderStateRuntime
+carrier|25|*const flight_sdk::GlRenderStateRuntime
 carrier|6|*const flight_sdk::GlRenderStats
 carrier|5|*const flight_sdk::GlRenderTargetSnapshot
 carrier|1|*const flight_sdk::GlScene3DForwardLightList
 carrier|4|*const flight_sdk::GlScissorRect
 carrier|2|*const flight_sdk::GlShaderLocations
-carrier|2|*const flight_sdk::GlShapeMesh
+carrier|4|*const flight_sdk::GlShapeMesh
 carrier|1|*const flight_sdk::GlShapeMeshBinding
 carrier|1|*const flight_sdk::GlShapeMeshColorScaleBiasShader
 carrier|5|*const flight_sdk::GlShapeRendererData
@@ -256,7 +260,7 @@ carrier|8|*const flight_sdk::GltfPunctualLight
 carrier|4|*const flight_sdk::GltfPunctualLightSpot
 carrier|8|*const flight_sdk::GltfSampler
 carrier|4|*const flight_sdk::GltfScene3D
-carrier|6|*const flight_sdk::GltfSkin
+carrier|7|*const flight_sdk::GltfSkin
 carrier|4|*const flight_sdk::GltfTexture
 carrier|1|*const flight_sdk::GltfTextureBasisu
 carrier|3|*const flight_sdk::GltfTextureInfo
@@ -264,7 +268,7 @@ carrier|8|*const flight_sdk::GltfTextureTransform
 carrier|1|*const flight_sdk::GlyphAtlasClock
 carrier|2|*const flight_sdk::GlyphAtlasEntryGuardNotice
 carrier|16|*const flight_sdk::GlyphAtlasOptions
-carrier|13|*const flight_sdk::GlyphAtlasRuntime
+carrier|15|*const flight_sdk::GlyphAtlasRuntime
 carrier|3|*const flight_sdk::GlyphAtlasShelf
 carrier|3|*const flight_sdk::GlyphRasterizeOptions
 carrier|5|*const flight_sdk::GlyphRasterizedBitmap
@@ -285,6 +289,8 @@ carrier|2|*const flight_sdk::HostAudioDecodeCapabilities
 carrier|1|*const flight_sdk::HostCapabilityCoverage
 carrier|1|*const flight_sdk::HostCapabilityExplanation
 carrier|1|*const flight_sdk::HostClipboardChangeSubscriber
+carrier|3|*const flight_sdk::HostImageDecodeCapabilities
+carrier|1|*const flight_sdk::HostImageEncodeCapabilities
 carrier|2|*const flight_sdk::HtmlViewData
 carrier|6|*const flight_sdk::HueSaturationAdjustmentOptions
 carrier|2|*const flight_sdk::ImageChannel
@@ -312,12 +318,13 @@ carrier|2|*const flight_sdk::KindMap<flight_sdk::TilesetFormatEntry>
 carrier|1|*const flight_sdk::LayoutNode
 carrier|1|*const flight_sdk::LayoutResolutionGuard
 carrier|2|*const flight_sdk::LayoutTree
-carrier|6|*const flight_sdk::LibgdxActiveRangeValue
+carrier|8|*const flight_sdk::LibgdxActiveRangeValue
 carrier|2|*const flight_sdk::LibgdxAtlasParseOptions
 carrier|2|*const flight_sdk::LibgdxParseOptions
 carrier|5|*const flight_sdk::LibgdxParticleDocument
-carrier|5|*const flight_sdk::LibgdxRangeValue
+carrier|7|*const flight_sdk::LibgdxRangeValue
 carrier|2|*const flight_sdk::LibgdxSerializeOptions
+carrier|1|*const flight_sdk::LibgdxTint
 carrier|6|*const flight_sdk::LiftGammaGainAdjustmentOptions
 carrier|5|*const flight_sdk::ListControllerOptions
 carrier|6|*const flight_sdk::ListFormatOptions
@@ -325,19 +332,22 @@ carrier|2|*const flight_sdk::LoadProgress
 carrier|14|*const flight_sdk::LocaleInput
 carrier|3|*const flight_sdk::LogEntry
 carrier|2|*const flight_sdk::LookupTableGradeAdjustmentOptions
+carrier|3|*const flight_sdk::LottieGradientPaint
 carrier|3|*const flight_sdk::LottieLayerKind
 carrier|1|*const flight_sdk::LottieShapePath
 carrier|18|*const flight_sdk::Material2DFields
 carrier|1|*const flight_sdk::Md5DropTally
 carrier|9|*const flight_sdk::Md5Joint
+carrier|1|*const flight_sdk::Md5Mesh
 carrier|4|*const flight_sdk::Md5Vertex
 carrier|5|*const flight_sdk::Md5Weight
 carrier|6|*const flight_sdk::MediaSessionActionDetails
 carrier|4|*const flight_sdk::MediaSessionArtwork
-carrier|4|*const flight_sdk::MeshGeometryFromAttributesOptions
-carrier|6|*const flight_sdk::MeshGeometryOptions
+carrier|5|*const flight_sdk::MeshGeometryFromAttributesOptions
+carrier|7|*const flight_sdk::MeshGeometryOptions
 carrier|3|*const flight_sdk::MeshMaterials
-carrier|1|*const flight_sdk::MeshMorph
+carrier|2|*const flight_sdk::MeshMorph
+carrier|1|*const flight_sdk::MeshMorphTarget
 carrier|4|*const flight_sdk::MeshSubset
 carrier|3|*const flight_sdk::MeshTriangleVertexIndices
 carrier|19|*const flight_sdk::MessageDialogOptions
@@ -348,8 +358,8 @@ carrier|6|*const flight_sdk::MidiInputPort
 carrier|6|*const flight_sdk::MidiOutputPort
 carrier|6|*const flight_sdk::MidiPort
 carrier|4|*const flight_sdk::MorphShapeColorEndpoint
-carrier|6|*const flight_sdk::MorphShapeGradientEndpoint
-carrier|3|*const flight_sdk::MorphShapeGradientPaintBinding
+carrier|9|*const flight_sdk::MorphShapeGradientEndpoint
+carrier|9|*const flight_sdk::MorphShapeGradientPaintBinding
 carrier|5|*const flight_sdk::MorphShapeLineEndpoint
 carrier|1|*const flight_sdk::MorphShapePathBinding
 carrier|1|*const flight_sdk::MorphShapeTexturePaintBinding
@@ -380,7 +390,7 @@ carrier|44|*const flight_sdk::ParticleDesignerDocument
 carrier|2|*const flight_sdk::ParticleDesignerParseOptions
 carrier|2|*const flight_sdk::ParticleDesignerSerializeOptions
 carrier|94|*const flight_sdk::ParticleEmitterConfigOptions
-carrier|2|*const flight_sdk::ParticleEmitterData
+carrier|8|*const flight_sdk::ParticleEmitterData
 carrier|2|*const flight_sdk::ParticleForce
 carrier|1|*const flight_sdk::ParticleImportOptions
 carrier|12|*const flight_sdk::ParticleObject
@@ -442,7 +452,7 @@ carrier|4|*const flight_sdk::PressureReading
 carrier|9|*const flight_sdk::ProgressBarControllerOptions
 carrier|7|*const flight_sdk::PromptDialogOptions
 carrier|5|*const flight_sdk::ProximityReading
-carrier|1|*const flight_sdk::QuadBatchData
+carrier|3|*const flight_sdk::QuadBatchData
 carrier|2|*const flight_sdk::QuadBatchRuntime
 carrier|3|*const flight_sdk::RadioGroupControllerOptions
 carrier|4|*const flight_sdk::RateLimitedLogSinkOptions
@@ -468,7 +478,7 @@ carrier|15|*const flight_sdk::RichTextData
 carrier|94|*const flight_sdk::RigidBody3D
 carrier|7|*const flight_sdk::RimModifierOptions
 carrier|5|*const flight_sdk::RiveAnimationClip
-carrier|8|*const flight_sdk::RiveArtboardGraph
+carrier|9|*const flight_sdk::RiveArtboardGraph
 carrier|2|*const flight_sdk::RiveArtboardImport
 carrier|1|*const flight_sdk::RiveCoreObject
 carrier|1|*const flight_sdk::RiveCoreObjectHandlerEntry
@@ -477,6 +487,7 @@ carrier|2|*const flight_sdk::RiveFileAsset
 carrier|2|*const flight_sdk::RiveImportOptions
 carrier|1|*const flight_sdk::RiveProperty
 carrier|1|*const flight_sdk::RivePropertyFieldType
+carrier|1|*const flight_sdk::RiveSkeleton2DImport
 carrier|1|*const flight_sdk::RiveStateMachineState
 carrier|3|*const flight_sdk::RiveWeightedPoint
 carrier|5|*const flight_sdk::RotationRateReading
@@ -498,9 +509,9 @@ carrier|1|*const flight_sdk::Scene3DDocumentAnimationChannel
 carrier|7|*const flight_sdk::Scene3DDocumentCamera
 carrier|4|*const flight_sdk::Scene3DDocumentLight
 carrier|2|*const flight_sdk::Scene3DDocumentMaterialFields
-carrier|4|*const flight_sdk::Scene3DDocumentMesh
-carrier|4|*const flight_sdk::Scene3DDocumentNode
-carrier|2|*const flight_sdk::Scene3DDocumentScene
+carrier|5|*const flight_sdk::Scene3DDocumentMesh
+carrier|5|*const flight_sdk::Scene3DDocumentNode
+carrier|3|*const flight_sdk::Scene3DDocumentScene
 carrier|1|*const flight_sdk::Scene3DGuardClock
 carrier|1|*const flight_sdk::Scene3DGuardState
 carrier|4|*const flight_sdk::Scene3DGuardStateRef
@@ -552,11 +563,12 @@ carrier|3|*const flight_sdk::Skeleton2DAnimationTargetBinderRegistry
 carrier|1|*const flight_sdk::Skeleton2DConstraintRef
 carrier|1|*const flight_sdk::Skeleton2DDeformAnimationTarget
 carrier|2|*const flight_sdk::Skeleton2DDeformLengthMismatch
-carrier|1|*const flight_sdk::Skeleton2DDrawOrderTimeline
+carrier|3|*const flight_sdk::Skeleton2DDrawOrderTimeline
 carrier|1|*const flight_sdk::Skeleton2DFormatDetector
-carrier|8|*const flight_sdk::Skeleton2DIkConstraint
-carrier|10|*const flight_sdk::Skeleton2DPathConstraint
-carrier|17|*const flight_sdk::Skeleton2DTransformConstraint
+carrier|9|*const flight_sdk::Skeleton2DIkConstraint
+carrier|11|*const flight_sdk::Skeleton2DPathConstraint
+carrier|1|*const flight_sdk::Skeleton2DSlotDeform
+carrier|18|*const flight_sdk::Skeleton2DTransformConstraint
 carrier|1|*const flight_sdk::Skeleton3DGuardState
 carrier|1|*const flight_sdk::Skeleton3DJointCloner
 carrier|2|*const flight_sdk::SkinInfluence
@@ -570,7 +582,7 @@ carrier|1|*const flight_sdk::SocketOptions
 carrier|2|*const flight_sdk::SocketRuntime
 carrier|1|*const flight_sdk::SpatialFrustum3D
 carrier|6|*const flight_sdk::SpatialIndexingNotice
-carrier|1|*const flight_sdk::SpineBinaryValueTimeline
+carrier|3|*const flight_sdk::SpineBinaryValueTimeline
 carrier|3|*const flight_sdk::SpineDrawOrderMove
 carrier|4|*const flight_sdk::SpineParticleDocument
 carrier|1|*const flight_sdk::SpineTintKeyframe
@@ -614,6 +626,7 @@ carrier|9|*const flight_sdk::SvgGradient
 carrier|2|*const flight_sdk::SvgPathDataFormatOptions
 carrier|7|*const flight_sdk::SvgStyle
 carrier|8|*const flight_sdk::SvgViewportOptions
+carrier|1|*const flight_sdk::SyntheticCidOptions
 carrier|8|*const flight_sdk::SyntheticFontOptions
 carrier|3|*const flight_sdk::SyntheticGlyphPoint
 carrier|3|*const flight_sdk::TabBarControllerOptions
@@ -650,16 +663,17 @@ carrier|3|*const flight_sdk::TextureSourceFields
 carrier|2|*const flight_sdk::ThreeDsChunkCount
 carrier|1|*const flight_sdk::ThreeDsChunkDispatch
 carrier|1|*const flight_sdk::ThreeDsChunkDispatchEntry
+carrier|1|*const flight_sdk::ThreeDsChunkHandler
 carrier|1|*const flight_sdk::ThreeDsDropTally
 carrier|2|*const flight_sdk::TiledImageLayerData
 carrier|9|*const flight_sdk::TiledLayerBase
 carrier|11|*const flight_sdk::TiledObject
-carrier|2|*const flight_sdk::TiledTileLayerData
+carrier|3|*const flight_sdk::TiledTileLayerData
 carrier|2|*const flight_sdk::TiledTilesetLayout
 carrier|5|*const flight_sdk::TiledTilesetRef
 carrier|7|*const flight_sdk::TiledTilesetTile
 carrier|2|*const flight_sdk::TiledTilesetTileFrame
-carrier|4|*const flight_sdk::TilemapData
+carrier|5|*const flight_sdk::TilemapData
 carrier|10|*const flight_sdk::TimelineFrameArg
 carrier|6|*const flight_sdk::TimelineOptions
 carrier|3|*const flight_sdk::TimelineSource
@@ -695,12 +709,15 @@ carrier|4|*const flight_sdk::WgpuAdapterCapabilities
 carrier|1|*const flight_sdk::WgpuBindGroupEntryRecord
 carrier|3|*const flight_sdk::WgpuBufferBindingRecord
 carrier|1|*const flight_sdk::WgpuBufferRecord
-carrier|1|*const flight_sdk::WgpuBufferWriteRecord
+carrier|2|*const flight_sdk::WgpuBufferWriteRecord
 carrier|2|*const flight_sdk::WgpuCanvasConfiguration
 carrier|4|*const flight_sdk::WgpuClearColorRecord
 carrier|2|*const flight_sdk::WgpuClipContourEntry
 carrier|1|*const flight_sdk::WgpuColorAdjustmentFlush
+carrier|1|*const flight_sdk::WgpuColorAdjustmentFlushF32
+carrier|1|*const flight_sdk::WgpuColorAdjustmentFlushU32
 carrier|1|*const flight_sdk::WgpuColorLutTextureCache
+carrier|1|*const flight_sdk::WgpuColorScaleBiasValues
 carrier|3|*const flight_sdk::WgpuCompressedTextureSupport
 carrier|2|*const flight_sdk::WgpuDepthRenderPassBeginRecord
 carrier|1|*const flight_sdk::WgpuDeviceRuntime
@@ -716,7 +733,7 @@ carrier|2|*const flight_sdk::WgpuRenderPassRecord
 carrier|2|*const flight_sdk::WgpuRenderPassViewport
 carrier|4|*const flight_sdk::WgpuRenderPipelineDescriptorRecord
 carrier|7|*const flight_sdk::WgpuRenderStateOptions
-carrier|24|*const flight_sdk::WgpuRenderStateRuntime
+carrier|27|*const flight_sdk::WgpuRenderStateRuntime
 carrier|4|*const flight_sdk::WgpuRenderStats
 carrier|1|*const flight_sdk::WgpuSamplerRecord
 carrier|2|*const flight_sdk::WgpuSavedPassState
@@ -724,13 +741,14 @@ carrier|1|*const flight_sdk::WgpuScene3DForwardLightList
 carrier|4|*const flight_sdk::WgpuScissorRect
 carrier|4|*const flight_sdk::WgpuScissorRectRecord
 carrier|2|*const flight_sdk::WgpuScreenRenderTargetOptions
-carrier|1|*const flight_sdk::WgpuSetBindGroupRecord
+carrier|2|*const flight_sdk::WgpuSetBindGroupRecord
 carrier|1|*const flight_sdk::WgpuSetVertexBufferRecord
-carrier|2|*const flight_sdk::WgpuShapeMesh
+carrier|4|*const flight_sdk::WgpuShapeMesh
+carrier|2|*const flight_sdk::WgpuShapeMeshBuffers
 carrier|5|*const flight_sdk::WgpuShapeRendererData
 carrier|2|*const flight_sdk::WgpuTextureRecord
 carrier|6|*const flight_sdk::WgpuTextureRenderTargetDescriptor
-carrier|5|*const flight_sdk::WgpuTextureWriteRecord
+carrier|6|*const flight_sdk::WgpuTextureWriteRecord
 carrier|1|*const flight_sdk::WgpuVelocityWriter
 carrier|1|*const flight_sdk::WgpuVertexBufferLayoutRecord
 carrier|3|*const flight_sdk::WgpuVideoTextureState
@@ -750,10 +768,11 @@ carrier|1|*const flight_sdk::skeleton2d::contract::RegionAttachment2D
 carrier|1|*const flight_sdk::skeleton2d::contract::Skeleton2DGuardState
 carrier|2|*const flight_sdk::skeleton2d::contract::Slot2D
 carrier|4|*const flight_sdk::swf::contract::SwfGuardStateRef
+carrier|1|*const flight_sdk::swf::contract::SwfJpegAlphaPayload
 carrier|1|*const flight_sdk::text_markup::contract::MarkupTagHandler
 carrier|2|*const serde_json::Value
 carrier|1|*const std::collections::HashSet<String>
-carrier|2|*mut flight_sdk::AbcInstruction
+carrier|3|*mut flight_sdk::AbcInstruction
 carrier|6|*mut flight_sdk::AccessibilityDescriptor
 carrier|26|*mut flight_sdk::AccessibilityState
 carrier|4|*mut flight_sdk::AgxToneMapOptions
@@ -763,7 +782,7 @@ carrier|12|*mut flight_sdk::AnchorLayoutItemStyle
 carrier|2|*mut flight_sdk::AnimatedNormalModifierOptions
 carrier|4|*mut flight_sdk::AnimationCrossfadeChannel
 carrier|6|*mut flight_sdk::AnimationLayerOptions
-carrier|11|*mut flight_sdk::AnimationStateMachine
+carrier|13|*mut flight_sdk::AnimationStateMachine
 carrier|2|*mut flight_sdk::AnimationTrackValidationDiagnostic
 carrier|6|*mut flight_sdk::AppLoginItemLike
 carrier|10|*mut flight_sdk::AppLoopOptions
@@ -782,7 +801,7 @@ carrier|8|*mut flight_sdk::AudioPlayOptions
 carrier|2|*mut flight_sdk::AudioResourceUrl
 carrier|6|*mut flight_sdk::Awd2Block
 carrier|1|*mut flight_sdk::Awd2BlockDispatchEntry
-carrier|4|*mut flight_sdk::Awd2BlockHandler
+carrier|5|*mut flight_sdk::Awd2BlockHandler
 carrier|1|*mut flight_sdk::Awd2CameraEntry
 carrier|1|*mut flight_sdk::Awd2ContainerEntry
 carrier|1|*mut flight_sdk::Awd2GeometryEntry
@@ -796,8 +815,9 @@ carrier|1|*mut flight_sdk::Awd2ParsedContainer
 carrier|1|*mut flight_sdk::Awd2ParsedGeometry
 carrier|1|*mut flight_sdk::Awd2ParsedJoint
 carrier|14|*mut flight_sdk::Awd2ParsedLight
+carrier|1|*mut flight_sdk::Awd2ParsedLightPicker
 carrier|14|*mut flight_sdk::Awd2ParsedMaterial
-carrier|2|*mut flight_sdk::Awd2ParsedMeshInstance
+carrier|3|*mut flight_sdk::Awd2ParsedMeshInstance
 carrier|4|*mut flight_sdk::Awd2ParsedTexture
 carrier|1|*mut flight_sdk::Awd2PropertyEntry
 carrier|2|*mut flight_sdk::Awd2PropertySpan
@@ -810,7 +830,7 @@ carrier|3|*mut flight_sdk::BackendExplanation
 carrier|18|*mut flight_sdk::BinPackOptions
 carrier|18|*mut flight_sdk::BitmapBevelOptions
 carrier|6|*mut flight_sdk::BitmapBoxBlurOptions
-carrier|10|*mut flight_sdk::BitmapConvolutionOptions
+carrier|11|*mut flight_sdk::BitmapConvolutionOptions
 carrier|14|*mut flight_sdk::BitmapDisplacementMapOptions
 carrier|9|*mut flight_sdk::BitmapFontCharRecord
 carrier|4|*mut flight_sdk::BitmapFontData
@@ -846,6 +866,10 @@ carrier|2|*mut flight_sdk::CffIndexEntry
 carrier|4|*mut flight_sdk::ClockOptions
 carrier|2|*mut flight_sdk::CocosPlistFrame
 carrier|1|*mut flight_sdk::CocosPlistMetadata
+carrier|1|*mut flight_sdk::ColladaBuildContext
+carrier|4|*mut flight_sdk::ColladaDecodedAnimationChannel
+carrier|1|*mut flight_sdk::ColladaDecodedMorph
+carrier|1|*mut flight_sdk::ColladaDecodedSkin
 carrier|1|*mut flight_sdk::ColladaDeferredCameraBinding
 carrier|3|*mut flight_sdk::ColladaDeferredControllerBinding
 carrier|1|*mut flight_sdk::ColladaDeferredLightBinding
@@ -858,6 +882,8 @@ carrier|2|*mut flight_sdk::ColladaParseContext
 carrier|6|*mut flight_sdk::ColladaPerspectiveCameraDefinition
 carrier|1|*mut flight_sdk::ColladaSkinInfluence
 carrier|14|*mut flight_sdk::CollatorOptions
+carrier|1|*mut flight_sdk::CollisionConvex3D
+carrier|1|*mut flight_sdk::CollisionPolygon2D
 carrier|2|*mut flight_sdk::ColorBlindSimulationAdjustmentOptions
 carrier|18|*mut flight_sdk::ColorGradeAdjustmentOptions
 carrier|2|*mut flight_sdk::ComboBoxControllerOptions
@@ -867,7 +893,6 @@ carrier|4|*mut flight_sdk::CreateExternalTextureOptions
 carrier|18|*mut flight_sdk::CreateRenderTextureOptions
 carrier|10|*mut flight_sdk::CreateTextureCommonOptions
 carrier|40|*mut flight_sdk::DateTimeFormatOptions
-carrier|2|*mut flight_sdk::DecodedImage
 carrier|2|*mut flight_sdk::DialogImage
 carrier|1|*mut flight_sdk::DialogVideo
 carrier|28|*mut flight_sdk::DirectionalLightOptions
@@ -918,13 +943,13 @@ carrier|3|*mut flight_sdk::GlPbrExtensionShaderContribution
 carrier|3|*mut flight_sdk::GlPbrTransmissionSceneColor
 carrier|7|*mut flight_sdk::GlQuadBatchShader
 carrier|1|*mut flight_sdk::GlRenderPassHandle
-carrier|23|*mut flight_sdk::GlRenderStateRuntime
+carrier|25|*mut flight_sdk::GlRenderStateRuntime
 carrier|6|*mut flight_sdk::GlRenderStats
 carrier|5|*mut flight_sdk::GlRenderTargetSnapshot
 carrier|1|*mut flight_sdk::GlScene3DForwardLightList
 carrier|4|*mut flight_sdk::GlScissorRect
 carrier|2|*mut flight_sdk::GlShaderLocations
-carrier|2|*mut flight_sdk::GlShapeMesh
+carrier|4|*mut flight_sdk::GlShapeMesh
 carrier|1|*mut flight_sdk::GlShapeMeshBinding
 carrier|1|*mut flight_sdk::GlShapeMeshColorScaleBiasShader
 carrier|5|*mut flight_sdk::GlShapeRendererData
@@ -978,14 +1003,14 @@ carrier|8|*mut flight_sdk::GltfPunctualLight
 carrier|4|*mut flight_sdk::GltfPunctualLightSpot
 carrier|8|*mut flight_sdk::GltfSampler
 carrier|4|*mut flight_sdk::GltfScene3D
-carrier|6|*mut flight_sdk::GltfSkin
+carrier|7|*mut flight_sdk::GltfSkin
 carrier|4|*mut flight_sdk::GltfTexture
 carrier|1|*mut flight_sdk::GltfTextureBasisu
 carrier|3|*mut flight_sdk::GltfTextureInfo
 carrier|8|*mut flight_sdk::GltfTextureTransform
 carrier|2|*mut flight_sdk::GlyphAtlasEntryGuardNotice
 carrier|15|*mut flight_sdk::GlyphAtlasOptions
-carrier|13|*mut flight_sdk::GlyphAtlasRuntime
+carrier|15|*mut flight_sdk::GlyphAtlasRuntime
 carrier|3|*mut flight_sdk::GlyphAtlasShelf
 carrier|3|*mut flight_sdk::GlyphRasterizeOptions
 carrier|5|*mut flight_sdk::GlyphRasterizedBitmap
@@ -1026,28 +1051,33 @@ carrier|5|*mut flight_sdk::KeyboardEventData
 carrier|1|*mut flight_sdk::KindMap<flight_sdk::TilemapFormatEntry>
 carrier|1|*mut flight_sdk::KindMap<flight_sdk::TilesetFormatEntry>
 carrier|1|*mut flight_sdk::LayoutNode
-carrier|6|*mut flight_sdk::LibgdxActiveRangeValue
+carrier|8|*mut flight_sdk::LibgdxActiveRangeValue
 carrier|2|*mut flight_sdk::LibgdxAtlasParseOptions
 carrier|2|*mut flight_sdk::LibgdxParseOptions
 carrier|5|*mut flight_sdk::LibgdxParticleDocument
-carrier|5|*mut flight_sdk::LibgdxRangeValue
+carrier|7|*mut flight_sdk::LibgdxRangeValue
 carrier|2|*mut flight_sdk::LibgdxSerializeOptions
+carrier|1|*mut flight_sdk::LibgdxTint
 carrier|6|*mut flight_sdk::LiftGammaGainAdjustmentOptions
 carrier|4|*mut flight_sdk::ListControllerOptions
 carrier|6|*mut flight_sdk::ListFormatOptions
 carrier|2|*mut flight_sdk::LoadProgress
 carrier|3|*mut flight_sdk::LogEntry
 carrier|2|*mut flight_sdk::LookupTableGradeAdjustmentOptions
+carrier|3|*mut flight_sdk::LottieGradientPaint
 carrier|1|*mut flight_sdk::LottieShapePath
 carrier|4|*mut flight_sdk::Material2DFields
 carrier|1|*mut flight_sdk::Md5DropTally
 carrier|8|*mut flight_sdk::Md5Joint
+carrier|1|*mut flight_sdk::Md5Mesh
 carrier|4|*mut flight_sdk::Md5Vertex
 carrier|5|*mut flight_sdk::Md5Weight
 carrier|6|*mut flight_sdk::MediaSessionActionDetails
 carrier|4|*mut flight_sdk::MediaSessionArtwork
-carrier|4|*mut flight_sdk::MeshGeometryFromAttributesOptions
-carrier|4|*mut flight_sdk::MeshGeometryOptions
+carrier|5|*mut flight_sdk::MeshGeometryFromAttributesOptions
+carrier|5|*mut flight_sdk::MeshGeometryOptions
+carrier|1|*mut flight_sdk::MeshMorph
+carrier|1|*mut flight_sdk::MeshMorphTarget
 carrier|2|*mut flight_sdk::MeshSubset
 carrier|4|*mut flight_sdk::MeshTriangleVertexIndices
 carrier|14|*mut flight_sdk::MessageDialogOptions
@@ -1057,8 +1087,8 @@ carrier|1|*mut flight_sdk::MidiInputMessage
 carrier|6|*mut flight_sdk::MidiInputPort
 carrier|6|*mut flight_sdk::MidiOutputPort
 carrier|3|*mut flight_sdk::MorphShapeColorEndpoint
-carrier|2|*mut flight_sdk::MorphShapeGradientEndpoint
-carrier|3|*mut flight_sdk::MorphShapeGradientPaintBinding
+carrier|5|*mut flight_sdk::MorphShapeGradientEndpoint
+carrier|9|*mut flight_sdk::MorphShapeGradientPaintBinding
 carrier|4|*mut flight_sdk::MorphShapeLineEndpoint
 carrier|1|*mut flight_sdk::MorphShapePathBinding
 carrier|1|*mut flight_sdk::MorphShapeTexturePaintBinding
@@ -1087,7 +1117,7 @@ carrier|44|*mut flight_sdk::ParticleDesignerDocument
 carrier|2|*mut flight_sdk::ParticleDesignerParseOptions
 carrier|2|*mut flight_sdk::ParticleDesignerSerializeOptions
 carrier|94|*mut flight_sdk::ParticleEmitterConfigOptions
-carrier|2|*mut flight_sdk::ParticleEmitterData
+carrier|8|*mut flight_sdk::ParticleEmitterData
 carrier|13|*mut flight_sdk::ParticleObject
 carrier|2|*mut flight_sdk::ParticleObjectsUpdateOptions
 carrier|4|*mut flight_sdk::PathBooleanOptions
@@ -1145,7 +1175,7 @@ carrier|4|*mut flight_sdk::PressureReading
 carrier|8|*mut flight_sdk::ProgressBarControllerOptions
 carrier|6|*mut flight_sdk::PromptDialogOptions
 carrier|5|*mut flight_sdk::ProximityReading
-carrier|1|*mut flight_sdk::QuadBatchData
+carrier|3|*mut flight_sdk::QuadBatchData
 carrier|2|*mut flight_sdk::QuadBatchRuntime
 carrier|2|*mut flight_sdk::RadioGroupControllerOptions
 carrier|3|*mut flight_sdk::RateLimitedLogSinkOptions
@@ -1169,7 +1199,7 @@ carrier|15|*mut flight_sdk::RichTextData
 carrier|99|*mut flight_sdk::RigidBody3D
 carrier|7|*mut flight_sdk::RimModifierOptions
 carrier|5|*mut flight_sdk::RiveAnimationClip
-carrier|2|*mut flight_sdk::RiveArtboardGraph
+carrier|3|*mut flight_sdk::RiveArtboardGraph
 carrier|2|*mut flight_sdk::RiveArtboardImport
 carrier|1|*mut flight_sdk::RiveCoreObject
 carrier|1|*mut flight_sdk::RiveCoreObjectHandlerEntry
@@ -1177,6 +1207,7 @@ carrier|3|*mut flight_sdk::RiveDocumentHeader
 carrier|2|*mut flight_sdk::RiveFileAsset
 carrier|1|*mut flight_sdk::RiveProperty
 carrier|1|*mut flight_sdk::RivePropertyFieldType
+carrier|1|*mut flight_sdk::RiveSkeleton2DImport
 carrier|1|*mut flight_sdk::RiveStateMachineState
 carrier|3|*mut flight_sdk::RiveWeightedPoint
 carrier|5|*mut flight_sdk::RotationRateReading
@@ -1197,9 +1228,9 @@ carrier|1|*mut flight_sdk::Scene3DDocumentAnimationChannel
 carrier|6|*mut flight_sdk::Scene3DDocumentCamera
 carrier|4|*mut flight_sdk::Scene3DDocumentLight
 carrier|2|*mut flight_sdk::Scene3DDocumentMaterialFields
-carrier|4|*mut flight_sdk::Scene3DDocumentMesh
-carrier|4|*mut flight_sdk::Scene3DDocumentNode
-carrier|2|*mut flight_sdk::Scene3DDocumentScene
+carrier|5|*mut flight_sdk::Scene3DDocumentMesh
+carrier|5|*mut flight_sdk::Scene3DDocumentNode
+carrier|3|*mut flight_sdk::Scene3DDocumentScene
 carrier|1|*mut flight_sdk::Scene3DGuardState
 carrier|6|*mut flight_sdk::Scene3DLightBlock
 carrier|6|*mut flight_sdk::Scene3DMetadata
@@ -1240,9 +1271,11 @@ carrier|4|*mut flight_sdk::SignalTrackedConnectOptions
 carrier|5|*mut flight_sdk::Skeleton2DAnimationTargetBinderRegistry
 carrier|1|*mut flight_sdk::Skeleton2DDeformAnimationTarget
 carrier|2|*mut flight_sdk::Skeleton2DDeformLengthMismatch
-carrier|5|*mut flight_sdk::Skeleton2DIkConstraint
-carrier|7|*mut flight_sdk::Skeleton2DPathConstraint
-carrier|14|*mut flight_sdk::Skeleton2DTransformConstraint
+carrier|2|*mut flight_sdk::Skeleton2DDrawOrderTimeline
+carrier|6|*mut flight_sdk::Skeleton2DIkConstraint
+carrier|8|*mut flight_sdk::Skeleton2DPathConstraint
+carrier|1|*mut flight_sdk::Skeleton2DSlotDeform
+carrier|15|*mut flight_sdk::Skeleton2DTransformConstraint
 carrier|1|*mut flight_sdk::Skeleton3DGuardState
 carrier|3|*mut flight_sdk::SkinInfluence
 carrier|10|*mut flight_sdk::SliderControllerOptions
@@ -1251,6 +1284,7 @@ carrier|1|*mut flight_sdk::SocketGuardState
 carrier|1|*mut flight_sdk::SocketMessage
 carrier|2|*mut flight_sdk::SocketRuntime
 carrier|4|*mut flight_sdk::SpatialIndexingNotice
+carrier|2|*mut flight_sdk::SpineBinaryValueTimeline
 carrier|2|*mut flight_sdk::SpineDrawOrderMove
 carrier|4|*mut flight_sdk::SpineParticleDocument
 carrier|1|*mut flight_sdk::SpineTintKeyframe
@@ -1292,6 +1326,7 @@ carrier|9|*mut flight_sdk::SvgGradient
 carrier|2|*mut flight_sdk::SvgPathDataFormatOptions
 carrier|7|*mut flight_sdk::SvgStyle
 carrier|8|*mut flight_sdk::SvgViewportOptions
+carrier|1|*mut flight_sdk::SyntheticCidOptions
 carrier|8|*mut flight_sdk::SyntheticFontOptions
 carrier|3|*mut flight_sdk::SyntheticGlyphPoint
 carrier|2|*mut flight_sdk::TabBarControllerOptions
@@ -1322,16 +1357,17 @@ carrier|3|*mut flight_sdk::TextureSourceFields
 carrier|2|*mut flight_sdk::ThreeDsChunkCount
 carrier|1|*mut flight_sdk::ThreeDsChunkDispatch
 carrier|1|*mut flight_sdk::ThreeDsChunkDispatchEntry
+carrier|1|*mut flight_sdk::ThreeDsChunkHandler
 carrier|1|*mut flight_sdk::ThreeDsDropTally
 carrier|2|*mut flight_sdk::TiledImageLayerData
 carrier|9|*mut flight_sdk::TiledLayerBase
 carrier|11|*mut flight_sdk::TiledObject
-carrier|2|*mut flight_sdk::TiledTileLayerData
+carrier|3|*mut flight_sdk::TiledTileLayerData
 carrier|2|*mut flight_sdk::TiledTilesetLayout
 carrier|3|*mut flight_sdk::TiledTilesetRef
 carrier|5|*mut flight_sdk::TiledTilesetTile
 carrier|2|*mut flight_sdk::TiledTilesetTileFrame
-carrier|4|*mut flight_sdk::TilemapData
+carrier|5|*mut flight_sdk::TilemapData
 carrier|6|*mut flight_sdk::TimelineOptions
 carrier|3|*mut flight_sdk::TimelineSource
 carrier|6|*mut flight_sdk::TimelineSourceOptions
@@ -1366,12 +1402,15 @@ carrier|4|*mut flight_sdk::WgpuAdapterCapabilities
 carrier|1|*mut flight_sdk::WgpuBindGroupEntryRecord
 carrier|3|*mut flight_sdk::WgpuBufferBindingRecord
 carrier|1|*mut flight_sdk::WgpuBufferRecord
-carrier|1|*mut flight_sdk::WgpuBufferWriteRecord
+carrier|2|*mut flight_sdk::WgpuBufferWriteRecord
 carrier|2|*mut flight_sdk::WgpuCanvasConfiguration
 carrier|4|*mut flight_sdk::WgpuClearColorRecord
 carrier|2|*mut flight_sdk::WgpuClipContourEntry
 carrier|1|*mut flight_sdk::WgpuColorAdjustmentFlush
+carrier|1|*mut flight_sdk::WgpuColorAdjustmentFlushF32
+carrier|1|*mut flight_sdk::WgpuColorAdjustmentFlushU32
 carrier|1|*mut flight_sdk::WgpuColorLutTextureCache
+carrier|1|*mut flight_sdk::WgpuColorScaleBiasValues
 carrier|3|*mut flight_sdk::WgpuCompressedTextureSupport
 carrier|2|*mut flight_sdk::WgpuDepthRenderPassBeginRecord
 carrier|1|*mut flight_sdk::WgpuDeviceRuntime
@@ -1387,7 +1426,7 @@ carrier|2|*mut flight_sdk::WgpuRenderPassRecord
 carrier|2|*mut flight_sdk::WgpuRenderPassViewport
 carrier|4|*mut flight_sdk::WgpuRenderPipelineDescriptorRecord
 carrier|6|*mut flight_sdk::WgpuRenderStateOptions
-carrier|24|*mut flight_sdk::WgpuRenderStateRuntime
+carrier|27|*mut flight_sdk::WgpuRenderStateRuntime
 carrier|4|*mut flight_sdk::WgpuRenderStats
 carrier|1|*mut flight_sdk::WgpuSamplerRecord
 carrier|2|*mut flight_sdk::WgpuSavedPassState
@@ -1395,13 +1434,14 @@ carrier|1|*mut flight_sdk::WgpuScene3DForwardLightList
 carrier|4|*mut flight_sdk::WgpuScissorRect
 carrier|4|*mut flight_sdk::WgpuScissorRectRecord
 carrier|2|*mut flight_sdk::WgpuScreenRenderTargetOptions
-carrier|1|*mut flight_sdk::WgpuSetBindGroupRecord
+carrier|2|*mut flight_sdk::WgpuSetBindGroupRecord
 carrier|1|*mut flight_sdk::WgpuSetVertexBufferRecord
-carrier|2|*mut flight_sdk::WgpuShapeMesh
+carrier|4|*mut flight_sdk::WgpuShapeMesh
+carrier|2|*mut flight_sdk::WgpuShapeMeshBuffers
 carrier|5|*mut flight_sdk::WgpuShapeRendererData
 carrier|2|*mut flight_sdk::WgpuTextureRecord
 carrier|6|*mut flight_sdk::WgpuTextureRenderTargetDescriptor
-carrier|5|*mut flight_sdk::WgpuTextureWriteRecord
+carrier|6|*mut flight_sdk::WgpuTextureWriteRecord
 carrier|1|*mut flight_sdk::WgpuVertexBufferLayoutRecord
 carrier|3|*mut flight_sdk::WgpuVideoTextureState
 carrier|8|*mut flight_sdk::WindowControllerOptions
@@ -1436,20 +1476,20 @@ carrier|1|Box<Vec<flight_sdk::ThreeDsPivotEntry>>
 carrier|8|Box<Vec<i32>>
 carrier|1|Box<Vec<u32>>
 carrier|4|Box<flight_sdk::AbcFile>
-carrier|4|Box<flight_sdk::AnimationBlendTree>
+carrier|6|Box<flight_sdk::AnimationBlendTree>
 carrier|4|Box<flight_sdk::AnimationBlendTreeInput>
 carrier|2|Box<flight_sdk::AnimationChannel>
-carrier|9|Box<flight_sdk::AnimationCrossfade>
+carrier|13|Box<flight_sdk::AnimationCrossfade>
 carrier|8|Box<flight_sdk::AnimationLayer>
-carrier|4|Box<flight_sdk::AnimationLayerStack>
+carrier|6|Box<flight_sdk::AnimationLayerStack>
 carrier|17|Box<flight_sdk::AnimationPlayer>
-carrier|3|Box<flight_sdk::AnimationRootMotionExtractor>
+carrier|17|Box<flight_sdk::AnimationRootMotionExtractor>
 carrier|12|Box<flight_sdk::ArrayBufferView>
 carrier|2|Box<flight_sdk::AssetLoadExplanation>
 carrier|3|Box<flight_sdk::AudioResourceReference>
 carrier|2|Box<flight_sdk::AudioResourceReferenceResolutionExplanation>
 carrier|10|Box<flight_sdk::Awd2Header>
-carrier|2|Box<flight_sdk::BitmapTextMissingGlyphs>
+carrier|4|Box<flight_sdk::BitmapTextMissingGlyphs>
 carrier|3|Box<flight_sdk::BufferedLogSink>
 carrier|4|Box<flight_sdk::ButtonController>
 carrier|2|Box<flight_sdk::CffIndex>
@@ -1457,11 +1497,12 @@ carrier|6|Box<flight_sdk::CollisionColliderShape3D>
 carrier|13|Box<flight_sdk::CollisionShape2D>
 carrier|10|Box<flight_sdk::CollisionTestExplanation2D>
 carrier|10|Box<flight_sdk::CollisionTestExplanation3D>
-carrier|3|Box<flight_sdk::ColorLut>
+carrier|5|Box<flight_sdk::ColorLut>
 carrier|1|Box<flight_sdk::ColorTransformFunction>
 carrier|4|Box<flight_sdk::ComboBoxController>
 carrier|1|Box<flight_sdk::CommandBindingRef>
 carrier|6|Box<flight_sdk::CommandDispatchExplanation>
+carrier|6|Box<flight_sdk::DecodedImage>
 carrier|7|Box<flight_sdk::FilePermissions>
 carrier|10|Box<flight_sdk::FileStat>
 carrier|4|Box<flight_sdk::FileSystemUsage>
@@ -1470,7 +1511,7 @@ carrier|4|Box<flight_sdk::FlightDocumentScene>
 carrier|17|Box<flight_sdk::FontMetrics>
 carrier|14|Box<flight_sdk::GizmoState>
 carrier|7|Box<flight_sdk::GlCubeRenderTarget>
-carrier|4|Box<flight_sdk::GlEffectApplicationExplanation>
+carrier|6|Box<flight_sdk::GlEffectApplicationExplanation>
 carrier|1|Box<flight_sdk::GlEffectRunner>
 carrier|10|Box<flight_sdk::GlyphAtlasEntryExplanation>
 carrier|9|Box<flight_sdk::GlyphExtents>
@@ -1494,7 +1535,7 @@ carrier|2|Box<flight_sdk::NetResponseExplanation>
 carrier|1|Box<flight_sdk::NodeInteractiveStateBinding>
 carrier|4|Box<flight_sdk::NodeInteractiveStateExplanation>
 carrier|4|Box<flight_sdk::NotificationScheduleOutcome>
-carrier|1|Box<flight_sdk::PathMorph>
+carrier|7|Box<flight_sdk::PathMorph>
 carrier|3|Box<flight_sdk::Physics3DColliderRef>
 carrier|3|Box<flight_sdk::ProgressBarController>
 carrier|4|Box<flight_sdk::RadioGroupController>
@@ -1515,7 +1556,7 @@ carrier|11|Box<flight_sdk::Ref<flight_sdk::AssetLibrary>>
 carrier|33|Box<flight_sdk::Ref<flight_sdk::AudioChannel>>
 carrier|11|Box<flight_sdk::Ref<flight_sdk::AudioMixer>>
 carrier|4|Box<flight_sdk::Ref<flight_sdk::AudioResourceFailure>>
-carrier|11|Box<flight_sdk::Ref<flight_sdk::BitmapFont>>
+carrier|15|Box<flight_sdk::Ref<flight_sdk::BitmapFont>>
 carrier|7|Box<flight_sdk::Ref<flight_sdk::CameraGuardState>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::CanvasSurface>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::ColladaElementDecoder>>
@@ -1551,7 +1592,7 @@ carrier|10|Box<flight_sdk::Ref<flight_sdk::Physics2DCollider>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>>
 carrier|2|Box<flight_sdk::Ref<flight_sdk::RenderCache>>
 carrier|13|Box<flight_sdk::Ref<flight_sdk::ResourceLoader>>
-carrier|3|Box<flight_sdk::Ref<flight_sdk::Scene2DResourceFailureGuardState>>
+carrier|4|Box<flight_sdk::Ref<flight_sdk::Scene2DResourceFailureGuardState>>
 carrier|4|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
 carrier|7|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 carrier|4|Box<flight_sdk::Ref<flight_sdk::SetNodePropertyCommand>>
@@ -1563,7 +1604,7 @@ carrier|3|Box<flight_sdk::Ref<flight_sdk::Skeleton3DGuardState>>
 carrier|7|Box<flight_sdk::Ref<flight_sdk::Socket>>
 carrier|2|Box<flight_sdk::Ref<flight_sdk::SocketGuardState>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::Spritesheet>>
-carrier|12|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
+carrier|24|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::StatechartRaw>>
 carrier|20|Box<flight_sdk::Ref<flight_sdk::TrayIcon>>
 carrier|6|Box<flight_sdk::Ref<flight_sdk::TreeViewControllerItem>>
@@ -1577,13 +1618,15 @@ carrier|1|Box<flight_sdk::Ref<flight_sdk::text::contract::TextLayoutContext>>
 carrier|6|Box<flight_sdk::ResourceLoadBytes>
 carrier|8|Box<flight_sdk::ResourceLoadCounts>
 carrier|1|Box<flight_sdk::RiveDocument>
-carrier|3|Box<flight_sdk::RivePathRecord>
+carrier|7|Box<flight_sdk::RivePathRecord>
+carrier|2|Box<flight_sdk::Scene3DDocumentSkin>
 carrier|4|Box<flight_sdk::ScrollBarController>
 carrier|5|Box<flight_sdk::ScrollViewController>
 carrier|11|Box<flight_sdk::SfntTableDirectory>
-carrier|12|Box<flight_sdk::Skeleton2D>
+carrier|18|Box<flight_sdk::Skeleton2D>
 carrier|11|Box<flight_sdk::Skeleton3D>
 carrier|6|Box<flight_sdk::Skeleton3DValidationDiagnostic>
+carrier|4|Box<flight_sdk::Skin2D>
 carrier|4|Box<flight_sdk::SliderController>
 carrier|1|Box<flight_sdk::Snapshot>
 carrier|4|Box<flight_sdk::SplitPaneController>
@@ -1607,7 +1650,7 @@ carrier|29|Box<flight_sdk::TiledTileset>
 carrier|4|Box<flight_sdk::ToggleController>
 carrier|3|Box<flight_sdk::TooltipController>
 carrier|4|Box<flight_sdk::TreeViewController>
-carrier|4|Box<flight_sdk::WgpuEffectApplicationExplanation>
+carrier|6|Box<flight_sdk::WgpuEffectApplicationExplanation>
 carrier|1|Box<flight_sdk::WgpuEffectRunner>
 carrier|2|Box<flight_sdk::WgpuQuadMaterialRenderer>
 carrier|4|Box<flight_sdk::WindowController>
@@ -1681,6 +1724,7 @@ exempt|flight_create_image_resource_from_bitmap|host_capability|*const flight_sd
 exempt|flight_create_swf_lossless_bitmap|host_capability|*const flight_sdk::HostDecompressDeflateCapability
 exempt|flight_create_texture_atlas_from_image_resource|host_capability|transitive
 exempt|flight_create_web_image_resource_fetch|host_capability|*const flight_sdk::HostImageCapability
+exempt|flight_decode_swf_image|host_capability|*const flight_sdk::HostDecompressDeflateCapability
 exempt|flight_destroy_accessibility|host_capability|*const flight_sdk::HostAccessibilityCapability
 exempt|flight_destroy_app_menu|host_capability|Box<flight_sdk::Ref<flight_sdk::HostAppMenuCapability>>
 exempt|flight_destroy_connectivity|host_capability|*const flight_sdk::HostConnectivityChangeCapability
@@ -1860,6 +1904,7 @@ exempt|flight_is_video_resource_empty|host_capability|*const flight_sdk::HostVid
 exempt|flight_is_video_resource_ready|host_capability|*const flight_sdk::HostVideoCapability
 exempt|flight_load_bytes|host_capability|*const flight_sdk::HostNetCapability
 exempt|flight_load_image_resource_from_base64|host_capability|*const flight_sdk::HostImageCapability
+exempt|flight_load_image_resource_from_bytes|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_load_image_resource_from_url|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_load_scene3d_document_bytes_from_url|host_capability|*const flight_sdk::HostNetCapability
 exempt|flight_load_scene3d_document_from_3ds_url|host_capability|*const flight_sdk::HostNetCapability
@@ -1870,6 +1915,7 @@ exempt|flight_load_scene3d_document_from_md5_mesh_url|host_capability|*const fli
 exempt|flight_load_scene3d_document_text_from_url|host_capability|*const flight_sdk::HostNetCapability
 exempt|flight_load_text|host_capability|*const flight_sdk::HostNetCapability
 exempt|flight_load_texture_atlas_from_base64|host_capability|*const flight_sdk::HostImageCapability
+exempt|flight_load_texture_atlas_from_bytes|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_load_texture_atlas_from_url|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_load_video_resource_from_url|host_capability|*const flight_sdk::HostVideoCapability
 exempt|flight_load_video_resource_from_urls|host_capability|*const flight_sdk::HostVideoCapability
@@ -3786,7 +3832,7 @@ unreachable|flight_create_spritesheet_from_grid|*const flight_sdk::GridSliceOpti
 unreachable|flight_create_spritesheet_timeline_source|Box<flight_sdk::Ref<flight_sdk::Spritesheet>>
 unreachable|flight_create_statechart_instance|Box<flight_sdk::Ref<flight_sdk::StatechartRaw>>
 unreachable|flight_create_swf_glyph_shape|*mut flight_sdk::swf::contract::SwfReader
-unreachable|flight_create_swf_jpeg_alpha_bitmap|*const flight_sdk::DecodedImage
+unreachable|flight_create_swf_jpeg_alpha_bitmap|*const flight_sdk::swf::contract::SwfJpegAlphaPayload
 unreachable|flight_create_swf_morph_shape|*mut flight_sdk::swf::contract::SwfReader
 unreachable|flight_create_swf_shape|*mut flight_sdk::swf::contract::SwfReader
 unreachable|flight_create_swf_text_shape|*mut flight_sdk::swf::contract::SwfReader
@@ -3799,6 +3845,8 @@ unreachable|flight_create_tooltip_controller|*const flight_sdk::TooltipControlle
 unreachable|flight_create_tray_icon|*const flight_sdk::TrayIconOptions
 unreachable|flight_create_tree_view_controller|*const flight_sdk::TreeViewControllerOptions
 unreachable|flight_create_window_controller|*const flight_sdk::WindowControllerOptions
+unreachable|flight_decode_image|*const flight_sdk::HostImageDecodeCapabilities
+unreachable|flight_decode_image_premultiplied|*const flight_sdk::HostImageDecodeCapabilities
 unreachable|flight_deform_skeleton_2d_mesh_attachment|*const flight_sdk::skeleton2d::contract::MeshAttachment2D
 unreachable|flight_deform_skeleton_2d_path_attachment|*const flight_sdk::skeleton2d::contract::PathAttachment2D
 unreachable|flight_describe_graph_hit|*mut flight_sdk::HitTestResult
@@ -3919,6 +3967,7 @@ unreachable|flight_enable_texture_atlas_guards|*mut flight_sdk::TextureAtlasGuar
 unreachable|flight_enable_tilemap_formats_guards|Box<flight_sdk::Ref<flight_sdk::LogState>>
 unreachable|flight_enable_tray_guards|*mut flight_sdk::TrayAnimationState
 unreachable|flight_enable_video_channel_signals|Box<flight_sdk::Ref<flight_sdk::VideoChannel>>
+unreachable|flight_encode_image|*const flight_sdk::HostImageEncodeCapabilities
 unreachable|flight_encode_sfnt_composite_glyph|*const flight_sdk::SfntGlyphBounds
 unreachable|flight_encode_sfnt_simple_glyph|*const flight_sdk::SfntGlyphBounds
 unreachable|flight_encode_synthetic_cff|*const Box<flight_sdk::Uint8Array>
@@ -4009,6 +4058,7 @@ unreachable|flight_get_abc_file_major_version|Box<flight_sdk::AbcFile>
 unreachable|flight_get_abc_file_minor_version|Box<flight_sdk::AbcFile>
 unreachable|flight_get_abc_instruction_offset|*const flight_sdk::AbcInstruction
 unreachable|flight_get_abc_instruction_opcode|*const flight_sdk::AbcInstruction
+unreachable|flight_get_abc_instruction_operands|*const flight_sdk::AbcInstruction
 unreachable|flight_get_accelerator_modifiers|Box<Vec<flight_sdk::ShortcutModifier>>
 unreachable|flight_get_accessibility_descriptor_label|*const flight_sdk::AccessibilityDescriptor
 unreachable|flight_get_accessibility_descriptor_role|*const flight_sdk::AccessibilityDescriptor
@@ -4044,17 +4094,21 @@ unreachable|flight_get_anchor_layout_item_style_width|*const flight_sdk::AnchorL
 unreachable|flight_get_animated_normal_modifier_options_strength|*const flight_sdk::AnimatedNormalModifierOptions
 unreachable|flight_get_animation_blend_tree_input_additive|Box<flight_sdk::AnimationBlendTreeInput>
 unreachable|flight_get_animation_blend_tree_input_weight|Box<flight_sdk::AnimationBlendTreeInput>
+unreachable|flight_get_animation_blend_tree_sample_scratch|Box<flight_sdk::AnimationBlendTree>
 unreachable|flight_get_animation_clip_duration|Box<flight_sdk::Ref<flight_sdk::AnimationClip>>
 unreachable|flight_get_animation_crossfade_channel_from_index|*const flight_sdk::AnimationCrossfadeChannel
 unreachable|flight_get_animation_crossfade_channel_to_index|*const flight_sdk::AnimationCrossfadeChannel
 unreachable|flight_get_animation_crossfade_duration|Box<flight_sdk::AnimationCrossfade>
 unreachable|flight_get_animation_crossfade_elapsed|Box<flight_sdk::AnimationCrossfade>
+unreachable|flight_get_animation_crossfade_from_sample|Box<flight_sdk::AnimationCrossfade>
+unreachable|flight_get_animation_crossfade_to_sample|Box<flight_sdk::AnimationCrossfade>
 unreachable|flight_get_animation_crossfade_weight|Box<flight_sdk::AnimationCrossfade>
 unreachable|flight_get_animation_layer_additive|Box<flight_sdk::AnimationLayer>
 unreachable|flight_get_animation_layer_channel_indices|Box<flight_sdk::AnimationLayer>
 unreachable|flight_get_animation_layer_options_additive|*const flight_sdk::AnimationLayerOptions
 unreachable|flight_get_animation_layer_options_channel_indices|*const flight_sdk::AnimationLayerOptions
 unreachable|flight_get_animation_layer_options_weight|*const flight_sdk::AnimationLayerOptions
+unreachable|flight_get_animation_layer_stack_sample_scratch|Box<flight_sdk::AnimationLayerStack>
 unreachable|flight_get_animation_layer_weight|Box<flight_sdk::AnimationLayer>
 unreachable|flight_get_animation_player_loop_enabled|Box<flight_sdk::AnimationPlayer>
 unreachable|flight_get_animation_player_normalized_time|Box<flight_sdk::AnimationPlayer>
@@ -4063,8 +4117,17 @@ unreachable|flight_get_animation_player_repeat_count|Box<flight_sdk::AnimationPl
 unreachable|flight_get_animation_player_speed|Box<flight_sdk::AnimationPlayer>
 unreachable|flight_get_animation_player_time|Box<flight_sdk::AnimationPlayer>
 unreachable|flight_get_animation_root_motion_extractor_channel_index|Box<flight_sdk::AnimationRootMotionExtractor>
+unreachable|flight_get_animation_root_motion_extractor_cycle_delta|Box<flight_sdk::AnimationRootMotionExtractor>
+unreachable|flight_get_animation_root_motion_extractor_from_motion|Box<flight_sdk::AnimationRootMotionExtractor>
+unreachable|flight_get_animation_root_motion_extractor_from_sample|Box<flight_sdk::AnimationRootMotionExtractor>
+unreachable|flight_get_animation_root_motion_extractor_power_scratch|Box<flight_sdk::AnimationRootMotionExtractor>
+unreachable|flight_get_animation_root_motion_extractor_start_sample|Box<flight_sdk::AnimationRootMotionExtractor>
+unreachable|flight_get_animation_root_motion_extractor_to_motion|Box<flight_sdk::AnimationRootMotionExtractor>
+unreachable|flight_get_animation_root_motion_extractor_to_sample|Box<flight_sdk::AnimationRootMotionExtractor>
 unreachable|flight_get_animation_state_machine_current_state|*const flight_sdk::AnimationStateMachine
 unreachable|flight_get_animation_state_machine_current_state_index|*const flight_sdk::AnimationStateMachine
+unreachable|flight_get_animation_state_machine_from_sample|*const flight_sdk::AnimationStateMachine
+unreachable|flight_get_animation_state_machine_to_sample|*const flight_sdk::AnimationStateMachine
 unreachable|flight_get_animation_state_machine_transition_duration|*const flight_sdk::AnimationStateMachine
 unreachable|flight_get_animation_state_machine_transition_elapsed|*const flight_sdk::AnimationStateMachine
 unreachable|flight_get_animation_state_machine_transition_from_state_index|*const flight_sdk::AnimationStateMachine
@@ -4151,6 +4214,7 @@ unreachable|flight_get_awd2_block_data_end|*const flight_sdk::Awd2Block
 unreachable|flight_get_awd2_block_data_start|*const flight_sdk::Awd2Block
 unreachable|flight_get_awd2_block_dispatch_entry_block_type|*const flight_sdk::Awd2BlockDispatchEntry
 unreachable|flight_get_awd2_block_geometry_wide|*const flight_sdk::Awd2Block
+unreachable|flight_get_awd2_block_handler_block_types|*const flight_sdk::Awd2BlockHandler
 unreachable|flight_get_awd2_block_handler_build_phase|*const flight_sdk::Awd2BlockHandler
 unreachable|flight_get_awd2_block_handler_deferred|*const flight_sdk::Awd2BlockHandler
 unreachable|flight_get_awd2_block_matrix_wide|*const flight_sdk::Awd2Block
@@ -4189,6 +4253,7 @@ unreachable|flight_get_awd2_parsed_light_fall_off|*const flight_sdk::Awd2ParsedL
 unreachable|flight_get_awd2_parsed_light_has_radius|*const flight_sdk::Awd2ParsedLight
 unreachable|flight_get_awd2_parsed_light_light_type|*const flight_sdk::Awd2ParsedLight
 unreachable|flight_get_awd2_parsed_light_parent_id|*const flight_sdk::Awd2ParsedLight
+unreachable|flight_get_awd2_parsed_light_picker_light_ids|*const flight_sdk::Awd2ParsedLightPicker
 unreachable|flight_get_awd2_parsed_light_radius|*const flight_sdk::Awd2ParsedLight
 unreachable|flight_get_awd2_parsed_light_rgb|*const flight_sdk::Awd2ParsedLight
 unreachable|flight_get_awd2_parsed_light_specular|*const flight_sdk::Awd2ParsedLight
@@ -4202,6 +4267,7 @@ unreachable|flight_get_awd2_parsed_material_specular_color|*const flight_sdk::Aw
 unreachable|flight_get_awd2_parsed_material_specular_strength|*const flight_sdk::Awd2ParsedMaterial
 unreachable|flight_get_awd2_parsed_material_specular_texture_id|*const flight_sdk::Awd2ParsedMaterial
 unreachable|flight_get_awd2_parsed_mesh_instance_geometry_id|*const flight_sdk::Awd2ParsedMeshInstance
+unreachable|flight_get_awd2_parsed_mesh_instance_material_ids|*const flight_sdk::Awd2ParsedMeshInstance
 unreachable|flight_get_awd2_parsed_mesh_instance_parent_id|*const flight_sdk::Awd2ParsedMeshInstance
 unreachable|flight_get_awd2_parsed_texture_mime_type|*const flight_sdk::Awd2ParsedTexture
 unreachable|flight_get_awd2_parsed_texture_url|*const flight_sdk::Awd2ParsedTexture
@@ -4240,6 +4306,7 @@ unreachable|flight_get_bitmap_box_blur_options_radius_y|*const flight_sdk::Bitma
 unreachable|flight_get_bitmap_convolution_options_bias|*const flight_sdk::BitmapConvolutionOptions
 unreachable|flight_get_bitmap_convolution_options_divisor|*const flight_sdk::BitmapConvolutionOptions
 unreachable|flight_get_bitmap_convolution_options_edge|*const flight_sdk::BitmapConvolutionOptions
+unreachable|flight_get_bitmap_convolution_options_matrix|*const flight_sdk::BitmapConvolutionOptions
 unreachable|flight_get_bitmap_convolution_options_matrix_x|*const flight_sdk::BitmapConvolutionOptions
 unreachable|flight_get_bitmap_convolution_options_matrix_y|*const flight_sdk::BitmapConvolutionOptions
 unreachable|flight_get_bitmap_convolution_options_preserve_alpha|*const flight_sdk::BitmapConvolutionOptions
@@ -4277,7 +4344,9 @@ unreachable|flight_get_bitmap_font_glyph_data_page|*const flight_sdk::BitmapFont
 unreachable|flight_get_bitmap_font_glyph_data_width|*const flight_sdk::BitmapFontGlyphData
 unreachable|flight_get_bitmap_font_glyph_data_x|*const flight_sdk::BitmapFontGlyphData
 unreachable|flight_get_bitmap_font_glyph_data_y|*const flight_sdk::BitmapFontGlyphData
+unreachable|flight_get_bitmap_font_glyph_order|Box<flight_sdk::Ref<flight_sdk::BitmapFont>>
 unreachable|flight_get_bitmap_font_kerning|Box<flight_sdk::Ref<flight_sdk::BitmapFont>>
+unreachable|flight_get_bitmap_font_kerning_order|Box<flight_sdk::Ref<flight_sdk::BitmapFont>>
 unreachable|flight_get_bitmap_font_kerning_record_amount|*const flight_sdk::BitmapFontKerningRecord
 unreachable|flight_get_bitmap_font_kerning_record_first|*const flight_sdk::BitmapFontKerningRecord
 unreachable|flight_get_bitmap_font_kerning_record_second|*const flight_sdk::BitmapFontKerningRecord
@@ -4305,6 +4374,7 @@ unreachable|flight_get_bitmap_text_data_letter_spacing|*const flight_sdk::Bitmap
 unreachable|flight_get_bitmap_text_data_line_height|*const flight_sdk::BitmapTextData
 unreachable|flight_get_bitmap_text_data_max_lines|*const flight_sdk::BitmapTextData
 unreachable|flight_get_bitmap_text_data_wrap_width|*const flight_sdk::BitmapTextData
+unreachable|flight_get_bitmap_text_missing_glyphs_missing_codepoints|Box<flight_sdk::BitmapTextMissingGlyphs>
 unreachable|flight_get_bitmap_text_missing_glyphs_total_codepoints|Box<flight_sdk::BitmapTextMissingGlyphs>
 unreachable|flight_get_bitmap_text_options_align|*const flight_sdk::BitmapTextOptions
 unreachable|flight_get_bitmap_text_options_ellipsis|*const flight_sdk::BitmapTextOptions
@@ -4355,6 +4425,13 @@ unreachable|flight_get_clock_options_scale|*const flight_sdk::ClockOptions
 unreachable|flight_get_cocos_plist_frame_sprite_trimmed|*const flight_sdk::CocosPlistFrame
 unreachable|flight_get_cocos_plist_frame_texture_rotated|*const flight_sdk::CocosPlistFrame
 unreachable|flight_get_cocos_plist_metadata_format|*const flight_sdk::CocosPlistMetadata
+unreachable|flight_get_collada_build_context_root_node_indices|*const flight_sdk::ColladaBuildContext
+unreachable|flight_get_collada_decoded_animation_channel_in_tangents|*const flight_sdk::ColladaDecodedAnimationChannel
+unreachable|flight_get_collada_decoded_animation_channel_out_tangents|*const flight_sdk::ColladaDecodedAnimationChannel
+unreachable|flight_get_collada_decoded_animation_channel_times|*const flight_sdk::ColladaDecodedAnimationChannel
+unreachable|flight_get_collada_decoded_animation_channel_values|*const flight_sdk::ColladaDecodedAnimationChannel
+unreachable|flight_get_collada_decoded_morph_weights|*const flight_sdk::ColladaDecodedMorph
+unreachable|flight_get_collada_decoded_skin_bind_shape_matrix|*const flight_sdk::ColladaDecodedSkin
 unreachable|flight_get_collada_deferred_camera_binding_node_index|*const flight_sdk::ColladaDeferredCameraBinding
 unreachable|flight_get_collada_deferred_controller_binding_node_index|*const flight_sdk::ColladaDeferredControllerBinding
 unreachable|flight_get_collada_deferred_controller_binding_skeleton_root|*const flight_sdk::ColladaDeferredControllerBinding
@@ -4388,6 +4465,8 @@ unreachable|flight_get_collator_options_locale_matcher|*const flight_sdk::Collat
 unreachable|flight_get_collator_options_numeric|*const flight_sdk::CollatorOptions
 unreachable|flight_get_collator_options_sensitivity|*const flight_sdk::CollatorOptions
 unreachable|flight_get_collator_options_usage|*const flight_sdk::CollatorOptions
+unreachable|flight_get_collision_convex3_d_points|*const flight_sdk::CollisionConvex3D
+unreachable|flight_get_collision_polygon2_d_points|*const flight_sdk::CollisionPolygon2D
 unreachable|flight_get_collision_shape_contains_point2d|Box<flight_sdk::CollisionShape2D>
 unreachable|flight_get_collision_shape_contains_point3d|*const flight_sdk::CollisionShape3D
 unreachable|flight_get_collision_shape_validation_status2d|Box<flight_sdk::CollisionShape2D>
@@ -4408,6 +4487,7 @@ unreachable|flight_get_color_grade_adjustment_options_lift|*const flight_sdk::Co
 unreachable|flight_get_color_grade_adjustment_options_saturation|*const flight_sdk::ColorGradeAdjustmentOptions
 unreachable|flight_get_color_grade_adjustment_options_temperature|*const flight_sdk::ColorGradeAdjustmentOptions
 unreachable|flight_get_color_grade_adjustment_options_tint|*const flight_sdk::ColorGradeAdjustmentOptions
+unreachable|flight_get_color_lut_samples|Box<flight_sdk::ColorLut>
 unreachable|flight_get_color_lut_size|Box<flight_sdk::ColorLut>
 unreachable|flight_get_combo_box_controller_options_open|*const flight_sdk::ComboBoxControllerOptions
 unreachable|flight_get_combo_box_controller_signals|Box<flight_sdk::ComboBoxController>
@@ -4455,8 +4535,9 @@ unreachable|flight_get_date_time_format_options_time_zone|*const flight_sdk::Dat
 unreachable|flight_get_date_time_format_options_time_zone_name|*const flight_sdk::DateTimeFormatOptions
 unreachable|flight_get_date_time_format_options_weekday|*const flight_sdk::DateTimeFormatOptions
 unreachable|flight_get_date_time_format_options_year|*const flight_sdk::DateTimeFormatOptions
-unreachable|flight_get_decoded_image_height|*const flight_sdk::DecodedImage
-unreachable|flight_get_decoded_image_width|*const flight_sdk::DecodedImage
+unreachable|flight_get_decoded_image_data|Box<flight_sdk::DecodedImage>
+unreachable|flight_get_decoded_image_height|Box<flight_sdk::DecodedImage>
+unreachable|flight_get_decoded_image_width|Box<flight_sdk::DecodedImage>
 unreachable|flight_get_dialog_image_height|*const flight_sdk::DialogImage
 unreachable|flight_get_dialog_image_width|*const flight_sdk::DialogImage
 unreachable|flight_get_dialog_video_duration|*const flight_sdk::DialogVideo
@@ -4615,6 +4696,7 @@ unreachable|flight_get_gl_cube_render_target_options_depth|*const flight_sdk::Gl
 unreachable|flight_get_gl_cube_render_target_size|Box<flight_sdk::GlCubeRenderTarget>
 unreachable|flight_get_gl_effect_application_explanation_registered_count|Box<flight_sdk::GlEffectApplicationExplanation>
 unreachable|flight_get_gl_effect_application_explanation_requested_count|Box<flight_sdk::GlEffectApplicationExplanation>
+unreachable|flight_get_gl_effect_application_explanation_unresolved_indexes|Box<flight_sdk::GlEffectApplicationExplanation>
 unreachable|flight_get_gl_environment_capture_options_far|*const flight_sdk::GlEnvironmentCaptureOptions
 unreachable|flight_get_gl_environment_capture_options_near|*const flight_sdk::GlEnvironmentCaptureOptions
 unreachable|flight_get_gl_fullscreen_program_loc_position|*const flight_sdk::GlFullscreenProgram
@@ -4656,6 +4738,8 @@ unreachable|flight_get_gl_render_state_runtime_quad_batch_writer_color_scale_bia
 unreachable|flight_get_gl_render_state_runtime_quad_batch_writer_color_scale_bias_mode|*const flight_sdk::GlRenderStateRuntime
 unreachable|flight_get_gl_render_state_runtime_quad_batch_writer_color_tint_data|*const flight_sdk::GlRenderStateRuntime
 unreachable|flight_get_gl_render_state_runtime_quad_batch_writer_count|*const flight_sdk::GlRenderStateRuntime
+unreachable|flight_get_gl_render_state_runtime_quad_batch_writer_instance_data|*const flight_sdk::GlRenderStateRuntime
+unreachable|flight_get_gl_render_state_runtime_quad_batch_writer_material_data|*const flight_sdk::GlRenderStateRuntime
 unreachable|flight_get_gl_render_state_runtime_quad_batch_writer_material_floats|*const flight_sdk::GlRenderStateRuntime
 unreachable|flight_get_gl_render_state_runtime_quad_batch_writer_smoothing|*const flight_sdk::GlRenderStateRuntime
 unreachable|flight_get_gl_render_state_runtime_quad_batch_writer_straight_alpha|*const flight_sdk::GlRenderStateRuntime
@@ -4681,6 +4765,8 @@ unreachable|flight_get_gl_shape_mesh_alpha|*const flight_sdk::GlShapeMesh
 unreachable|flight_get_gl_shape_mesh_binding_position_location|*const flight_sdk::GlShapeMeshBinding
 unreachable|flight_get_gl_shape_mesh_color|*const flight_sdk::GlShapeMesh
 unreachable|flight_get_gl_shape_mesh_color_scale_bias_shader_position_location|*const flight_sdk::GlShapeMeshColorScaleBiasShader
+unreachable|flight_get_gl_shape_mesh_indices|*const flight_sdk::GlShapeMesh
+unreachable|flight_get_gl_shape_mesh_vertices|*const flight_sdk::GlShapeMesh
 unreachable|flight_get_gl_shape_renderer_data_last_content_id|*const flight_sdk::GlShapeRendererData
 unreachable|flight_get_gl_shape_renderer_data_last_h|*const flight_sdk::GlShapeRendererData
 unreachable|flight_get_gl_shape_renderer_data_last_pixel_ratio|*const flight_sdk::GlShapeRendererData
@@ -4810,6 +4896,7 @@ unreachable|flight_get_gltf_sampler_wrap_t|*const flight_sdk::GltfSampler
 unreachable|flight_get_gltf_scene3_d_name|*const flight_sdk::GltfScene3D
 unreachable|flight_get_gltf_scene3_d_nodes|*const flight_sdk::GltfScene3D
 unreachable|flight_get_gltf_skin_inverse_bind_matrices|*const flight_sdk::GltfSkin
+unreachable|flight_get_gltf_skin_joints|*const flight_sdk::GltfSkin
 unreachable|flight_get_gltf_skin_name|*const flight_sdk::GltfSkin
 unreachable|flight_get_gltf_skin_skeleton|*const flight_sdk::GltfSkin
 unreachable|flight_get_gltf_texture_basisu_source|*const flight_sdk::GltfTextureBasisu
@@ -4848,7 +4935,9 @@ unreachable|flight_get_glyph_atlas_runtime_dirty_max_x|*const flight_sdk::GlyphA
 unreachable|flight_get_glyph_atlas_runtime_dirty_max_y|*const flight_sdk::GlyphAtlasRuntime
 unreachable|flight_get_glyph_atlas_runtime_dirty_min_x|*const flight_sdk::GlyphAtlasRuntime
 unreachable|flight_get_glyph_atlas_runtime_dirty_min_y|*const flight_sdk::GlyphAtlasRuntime
+unreachable|flight_get_glyph_atlas_runtime_entry_order|*const flight_sdk::GlyphAtlasRuntime
 unreachable|flight_get_glyph_atlas_runtime_layout_version|*const flight_sdk::GlyphAtlasRuntime
+unreachable|flight_get_glyph_atlas_runtime_lru|*const flight_sdk::GlyphAtlasRuntime
 unreachable|flight_get_glyph_atlas_runtime_max_area|*const flight_sdk::GlyphAtlasRuntime
 unreachable|flight_get_glyph_atlas_runtime_max_bytes|*const flight_sdk::GlyphAtlasRuntime
 unreachable|flight_get_glyph_atlas_runtime_max_glyphs|*const flight_sdk::GlyphAtlasRuntime
@@ -5003,6 +5092,8 @@ unreachable|flight_get_libgdx_active_range_value_high_min|*const flight_sdk::Lib
 unreachable|flight_get_libgdx_active_range_value_low_max|*const flight_sdk::LibgdxActiveRangeValue
 unreachable|flight_get_libgdx_active_range_value_low_min|*const flight_sdk::LibgdxActiveRangeValue
 unreachable|flight_get_libgdx_active_range_value_relative|*const flight_sdk::LibgdxActiveRangeValue
+unreachable|flight_get_libgdx_active_range_value_scaling|*const flight_sdk::LibgdxActiveRangeValue
+unreachable|flight_get_libgdx_active_range_value_timeline|*const flight_sdk::LibgdxActiveRangeValue
 unreachable|flight_get_libgdx_atlas_parse_options_frame_duration|*const flight_sdk::LibgdxAtlasParseOptions
 unreachable|flight_get_libgdx_parse_options_texture_size|*const flight_sdk::LibgdxParseOptions
 unreachable|flight_get_libgdx_particle_document_additive|*const flight_sdk::LibgdxParticleDocument
@@ -5015,7 +5106,10 @@ unreachable|flight_get_libgdx_range_value_high_min|*const flight_sdk::LibgdxRang
 unreachable|flight_get_libgdx_range_value_low_max|*const flight_sdk::LibgdxRangeValue
 unreachable|flight_get_libgdx_range_value_low_min|*const flight_sdk::LibgdxRangeValue
 unreachable|flight_get_libgdx_range_value_relative|*const flight_sdk::LibgdxRangeValue
+unreachable|flight_get_libgdx_range_value_scaling|*const flight_sdk::LibgdxRangeValue
+unreachable|flight_get_libgdx_range_value_timeline|*const flight_sdk::LibgdxRangeValue
 unreachable|flight_get_libgdx_serialize_options_texture_size|*const flight_sdk::LibgdxSerializeOptions
+unreachable|flight_get_libgdx_tint_timeline|*const flight_sdk::LibgdxTint
 unreachable|flight_get_lift_gamma_gain_adjustment_options_gain|*const flight_sdk::LiftGammaGainAdjustmentOptions
 unreachable|flight_get_lift_gamma_gain_adjustment_options_gamma|*const flight_sdk::LiftGammaGainAdjustmentOptions
 unreachable|flight_get_lift_gamma_gain_adjustment_options_lift|*const flight_sdk::LiftGammaGainAdjustmentOptions
@@ -5040,6 +5134,9 @@ unreachable|flight_get_log_span_id|Box<flight_sdk::LogSpan>
 unreachable|flight_get_lookup_table_grade_adjustment_options_strength|*const flight_sdk::LookupTableGradeAdjustmentOptions
 unreachable|flight_get_lottie_document_import_result_duration|Box<flight_sdk::LottieDocumentImportResult>
 unreachable|flight_get_lottie_document_import_result_frame_rate|Box<flight_sdk::LottieDocumentImportResult>
+unreachable|flight_get_lottie_gradient_paint_alphas|*const flight_sdk::LottieGradientPaint
+unreachable|flight_get_lottie_gradient_paint_colors|*const flight_sdk::LottieGradientPaint
+unreachable|flight_get_lottie_gradient_paint_ratios|*const flight_sdk::LottieGradientPaint
 unreachable|flight_get_lottie_layer_handler|*const flight_sdk::LottieLayerKind
 unreachable|flight_get_lottie_shape_path_c|*const flight_sdk::LottieShapePath
 unreachable|flight_get_md5_drop_tally_count|*const flight_sdk::Md5DropTally
@@ -5051,6 +5148,7 @@ unreachable|flight_get_md5_joint_parent_index|*const flight_sdk::Md5Joint
 unreachable|flight_get_md5_joint_position_x|*const flight_sdk::Md5Joint
 unreachable|flight_get_md5_joint_position_y|*const flight_sdk::Md5Joint
 unreachable|flight_get_md5_joint_position_z|*const flight_sdk::Md5Joint
+unreachable|flight_get_md5_mesh_indices|*const flight_sdk::Md5Mesh
 unreachable|flight_get_md5_vertex_count_weights|*const flight_sdk::Md5Vertex
 unreachable|flight_get_md5_vertex_start_weight|*const flight_sdk::Md5Vertex
 unreachable|flight_get_md5_vertex_u|*const flight_sdk::Md5Vertex
@@ -5066,13 +5164,17 @@ unreachable|flight_get_media_session_action_details_seek_time|*const flight_sdk:
 unreachable|flight_get_media_session_artwork_sizes|*const flight_sdk::MediaSessionArtwork
 unreachable|flight_get_media_session_artwork_type_|*const flight_sdk::MediaSessionArtwork
 unreachable|flight_get_mesh_geometry_from_attributes_options_normals|*const flight_sdk::MeshGeometryFromAttributesOptions
+unreachable|flight_get_mesh_geometry_from_attributes_options_positions|*const flight_sdk::MeshGeometryFromAttributesOptions
 unreachable|flight_get_mesh_geometry_from_attributes_options_uvs|*const flight_sdk::MeshGeometryFromAttributesOptions
 unreachable|flight_get_mesh_geometry_options_subsets_index_count|*const flight_sdk::MeshGeometryOptions
 unreachable|flight_get_mesh_geometry_options_subsets_index_offset|*const flight_sdk::MeshGeometryOptions
 unreachable|flight_get_mesh_geometry_options_subsets_len|*const flight_sdk::MeshGeometryOptions
 unreachable|flight_get_mesh_geometry_options_topology|*const flight_sdk::MeshGeometryOptions
+unreachable|flight_get_mesh_geometry_options_vertices|*const flight_sdk::MeshGeometryOptions
 unreachable|flight_get_mesh_geometry_triangle_vertex_indices|*mut flight_sdk::MeshTriangleVertexIndices
 unreachable|flight_get_mesh_geometry_uv_set_explanation_samples_at_origin|Box<flight_sdk::MeshGeometryUvSetExplanation>
+unreachable|flight_get_mesh_morph_target_position_deltas|*const flight_sdk::MeshMorphTarget
+unreachable|flight_get_mesh_morph_weights|*const flight_sdk::MeshMorph
 unreachable|flight_get_mesh_skin_conservative_bounds|Box<flight_sdk::Skeleton3D>
 unreachable|flight_get_mesh_skin_exact_bounds|Box<flight_sdk::Skeleton3D>
 unreachable|flight_get_mesh_subset_index_count|*const flight_sdk::MeshSubset
@@ -5109,11 +5211,20 @@ unreachable|flight_get_modifier_define_key|Box<flight_sdk::Ref<dyn flight_sdk::M
 unreachable|flight_get_morph_shape_color_endpoint_alpha|*const flight_sdk::MorphShapeColorEndpoint
 unreachable|flight_get_morph_shape_color_endpoint_color|*const flight_sdk::MorphShapeColorEndpoint
 unreachable|flight_get_morph_shape_data_progress|Box<flight_sdk::MorphShapeData>
+unreachable|flight_get_morph_shape_gradient_endpoint_alphas|*const flight_sdk::MorphShapeGradientEndpoint
+unreachable|flight_get_morph_shape_gradient_endpoint_colors|*const flight_sdk::MorphShapeGradientEndpoint
 unreachable|flight_get_morph_shape_gradient_endpoint_focal_point_ratio|*const flight_sdk::MorphShapeGradientEndpoint
 unreachable|flight_get_morph_shape_gradient_endpoint_issue|*const flight_sdk::MorphShapeGradientEndpoint
+unreachable|flight_get_morph_shape_gradient_endpoint_ratios|*const flight_sdk::MorphShapeGradientEndpoint
 unreachable|flight_get_morph_shape_gradient_paint_binding_command_index|*const flight_sdk::MorphShapeGradientPaintBinding
+unreachable|flight_get_morph_shape_gradient_paint_binding_end_alphas|*const flight_sdk::MorphShapeGradientPaintBinding
+unreachable|flight_get_morph_shape_gradient_paint_binding_end_colors|*const flight_sdk::MorphShapeGradientPaintBinding
 unreachable|flight_get_morph_shape_gradient_paint_binding_end_focal_point_ratio|*const flight_sdk::MorphShapeGradientPaintBinding
+unreachable|flight_get_morph_shape_gradient_paint_binding_end_ratios|*const flight_sdk::MorphShapeGradientPaintBinding
+unreachable|flight_get_morph_shape_gradient_paint_binding_start_alphas|*const flight_sdk::MorphShapeGradientPaintBinding
+unreachable|flight_get_morph_shape_gradient_paint_binding_start_colors|*const flight_sdk::MorphShapeGradientPaintBinding
 unreachable|flight_get_morph_shape_gradient_paint_binding_start_focal_point_ratio|*const flight_sdk::MorphShapeGradientPaintBinding
+unreachable|flight_get_morph_shape_gradient_paint_binding_start_ratios|*const flight_sdk::MorphShapeGradientPaintBinding
 unreachable|flight_get_morph_shape_line_endpoint_alpha|*const flight_sdk::MorphShapeLineEndpoint
 unreachable|flight_get_morph_shape_line_endpoint_color|*const flight_sdk::MorphShapeLineEndpoint
 unreachable|flight_get_morph_shape_line_endpoint_thickness|*const flight_sdk::MorphShapeLineEndpoint
@@ -5329,7 +5440,13 @@ unreachable|flight_get_particle_emitter_config_options_speed_min|*const flight_s
 unreachable|flight_get_particle_emitter_config_options_spread|*const flight_sdk::ParticleEmitterConfigOptions
 unreachable|flight_get_particle_emitter_config_options_velocity_inheritance|*const flight_sdk::ParticleEmitterConfigOptions
 unreachable|flight_get_particle_emitter_config_options_world_space|*const flight_sdk::ParticleEmitterConfigOptions
+unreachable|flight_get_particle_emitter_data_alphas|*const flight_sdk::ParticleEmitterData
+unreachable|flight_get_particle_emitter_data_colors|*const flight_sdk::ParticleEmitterData
+unreachable|flight_get_particle_emitter_data_ids|*const flight_sdk::ParticleEmitterData
 unreachable|flight_get_particle_emitter_data_particle_count|*const flight_sdk::ParticleEmitterData
+unreachable|flight_get_particle_emitter_data_positions_z|*const flight_sdk::ParticleEmitterData
+unreachable|flight_get_particle_emitter_data_transforms|*const flight_sdk::ParticleEmitterData
+unreachable|flight_get_particle_emitter_data_velocities|*const flight_sdk::ParticleEmitterData
 unreachable|flight_get_particle_emitter_data_world_space|*const flight_sdk::ParticleEmitterData
 unreachable|flight_get_particle_object_alpha|*const flight_sdk::ParticleObject
 unreachable|flight_get_particle_object_blend_mode|*const flight_sdk::ParticleObject
@@ -5344,6 +5461,9 @@ unreachable|flight_get_particle_objects_update_options_emitter_x|*const flight_s
 unreachable|flight_get_particle_objects_update_options_emitter_y|*const flight_sdk::ParticleObjectsUpdateOptions
 unreachable|flight_get_path_boolean_options_fill_rule|*const flight_sdk::PathBooleanOptions
 unreachable|flight_get_path_boolean_options_tolerance|*const flight_sdk::PathBooleanOptions
+unreachable|flight_get_path_morph_commands|Box<flight_sdk::PathMorph>
+unreachable|flight_get_path_morph_end_data|Box<flight_sdk::PathMorph>
+unreachable|flight_get_path_morph_start_data|Box<flight_sdk::PathMorph>
 unreachable|flight_get_path_offset_options_arc_tolerance|*const flight_sdk::PathOffsetOptions
 unreachable|flight_get_path_offset_options_end|*const flight_sdk::PathOffsetOptions
 unreachable|flight_get_path_offset_options_join|*const flight_sdk::PathOffsetOptions
@@ -5714,7 +5834,9 @@ unreachable|flight_get_proximity_reading_interval|*const flight_sdk::ProximityRe
 unreachable|flight_get_proximity_reading_max|*const flight_sdk::ProximityReading
 unreachable|flight_get_proximity_reading_near|*const flight_sdk::ProximityReading
 unreachable|flight_get_proximity_reading_timestamp|*const flight_sdk::ProximityReading
+unreachable|flight_get_quad_batch_data_ids|*const flight_sdk::QuadBatchData
 unreachable|flight_get_quad_batch_data_instance_count|*const flight_sdk::QuadBatchData
+unreachable|flight_get_quad_batch_data_transforms|*const flight_sdk::QuadBatchData
 unreachable|flight_get_quad_batch_runtime_instance_velocities|*const flight_sdk::QuadBatchRuntime
 unreachable|flight_get_radio_group_controller_options_selected_index|*const flight_sdk::RadioGroupControllerOptions
 unreachable|flight_get_radio_group_controller_selected_index|Box<flight_sdk::RadioGroupController>
@@ -5858,6 +5980,7 @@ unreachable|flight_get_rim_modifier_options_power|*const flight_sdk::RimModifier
 unreachable|flight_get_rive_animation_clip_speed|*const flight_sdk::RiveAnimationClip
 unreachable|flight_get_rive_animation_clip_work_area_end|*const flight_sdk::RiveAnimationClip
 unreachable|flight_get_rive_animation_clip_work_area_start|*const flight_sdk::RiveAnimationClip
+unreachable|flight_get_rive_artboard_graph_parent_indices|*const flight_sdk::RiveArtboardGraph
 unreachable|flight_get_rive_artboard_graph_stream_end|*const flight_sdk::RiveArtboardGraph
 unreachable|flight_get_rive_artboard_graph_stream_start|*const flight_sdk::RiveArtboardGraph
 unreachable|flight_get_rive_artboard_import_height|*const flight_sdk::RiveArtboardImport
@@ -5869,9 +5992,12 @@ unreachable|flight_get_rive_document_header_major_version|*const flight_sdk::Riv
 unreachable|flight_get_rive_document_header_minor_version|*const flight_sdk::RiveDocumentHeader
 unreachable|flight_get_rive_file_asset_height|*const flight_sdk::RiveFileAsset
 unreachable|flight_get_rive_file_asset_width|*const flight_sdk::RiveFileAsset
+unreachable|flight_get_rive_path_record_commands|Box<flight_sdk::RivePathRecord>
+unreachable|flight_get_rive_path_record_data|Box<flight_sdk::RivePathRecord>
 unreachable|flight_get_rive_path_record_path_index|Box<flight_sdk::RivePathRecord>
 unreachable|flight_get_rive_property_field_type_key|*const flight_sdk::RivePropertyFieldType
 unreachable|flight_get_rive_property_key|*const flight_sdk::RiveProperty
+unreachable|flight_get_rive_skeleton2_dimport_bone_indices|*const flight_sdk::RiveSkeleton2DImport
 unreachable|flight_get_rive_state_machine_state_animation_id|*const flight_sdk::RiveStateMachineState
 unreachable|flight_get_rive_weighted_point_vertex|*const flight_sdk::RiveWeightedPoint
 unreachable|flight_get_rive_weighted_point_x|*const flight_sdk::RiveWeightedPoint
@@ -5914,11 +6040,15 @@ unreachable|flight_get_scene3_ddocument_camera_node|*const flight_sdk::Scene3DDo
 unreachable|flight_get_scene3_ddocument_light_name|*const flight_sdk::Scene3DDocumentLight
 unreachable|flight_get_scene3_ddocument_light_node|*const flight_sdk::Scene3DDocumentLight
 unreachable|flight_get_scene3_ddocument_material_fields_name|*const flight_sdk::Scene3DDocumentMaterialFields
+unreachable|flight_get_scene3_ddocument_mesh_materials|*const flight_sdk::Scene3DDocumentMesh
 unreachable|flight_get_scene3_ddocument_mesh_name|*const flight_sdk::Scene3DDocumentMesh
 unreachable|flight_get_scene3_ddocument_mesh_skin|*const flight_sdk::Scene3DDocumentMesh
+unreachable|flight_get_scene3_ddocument_node_children|*const flight_sdk::Scene3DDocumentNode
 unreachable|flight_get_scene3_ddocument_node_mesh|*const flight_sdk::Scene3DDocumentNode
 unreachable|flight_get_scene3_ddocument_node_name|*const flight_sdk::Scene3DDocumentNode
 unreachable|flight_get_scene3_ddocument_scene_name|*const flight_sdk::Scene3DDocumentScene
+unreachable|flight_get_scene3_ddocument_scene_root_nodes|*const flight_sdk::Scene3DDocumentScene
+unreachable|flight_get_scene3_ddocument_skin_joints|Box<flight_sdk::Scene3DDocumentSkin>
 unreachable|flight_get_scene3_dguard_state_enabled|*const flight_sdk::Scene3DGuardState
 unreachable|flight_get_scene3_dlight_block_ambient_count|*const flight_sdk::Scene3DLightBlock
 unreachable|flight_get_scene3_dlight_block_directional_count|*const flight_sdk::Scene3DLightBlock
@@ -6034,14 +6164,21 @@ unreachable|flight_get_signal_throttle_options_leading|*const flight_sdk::Signal
 unreachable|flight_get_signal_throttle_options_trailing|*const flight_sdk::SignalThrottleOptions
 unreachable|flight_get_signal_tracked_connect_options_once|*const flight_sdk::SignalTrackedConnectOptions
 unreachable|flight_get_signal_tracked_connect_options_priority|*const flight_sdk::SignalTrackedConnectOptions
+unreachable|flight_get_skeleton2_d_bone_matrices|Box<flight_sdk::Skeleton2D>
+unreachable|flight_get_skeleton2_d_inverse_bind_matrices|Box<flight_sdk::Skeleton2D>
+unreachable|flight_get_skeleton2_d_world_matrices|Box<flight_sdk::Skeleton2D>
 unreachable|flight_get_skeleton2_ddeform_animation_target_slot_index|*const flight_sdk::Skeleton2DDeformAnimationTarget
 unreachable|flight_get_skeleton2_ddeform_length_mismatch_addressed|*const flight_sdk::Skeleton2DDeformLengthMismatch
 unreachable|flight_get_skeleton2_ddeform_length_mismatch_offsets|*const flight_sdk::Skeleton2DDeformLengthMismatch
+unreachable|flight_get_skeleton2_ddraw_order_timeline_orderings|*const flight_sdk::Skeleton2DDrawOrderTimeline
+unreachable|flight_get_skeleton2_ddraw_order_timeline_times|*const flight_sdk::Skeleton2DDrawOrderTimeline
 unreachable|flight_get_skeleton2_dik_constraint_bend_positive|*const flight_sdk::Skeleton2DIkConstraint
+unreachable|flight_get_skeleton2_dik_constraint_bone_indices|*const flight_sdk::Skeleton2DIkConstraint
 unreachable|flight_get_skeleton2_dik_constraint_compress|*const flight_sdk::Skeleton2DIkConstraint
 unreachable|flight_get_skeleton2_dik_constraint_mix|*const flight_sdk::Skeleton2DIkConstraint
 unreachable|flight_get_skeleton2_dik_constraint_stretch|*const flight_sdk::Skeleton2DIkConstraint
 unreachable|flight_get_skeleton2_dik_constraint_target_bone_index|*const flight_sdk::Skeleton2DIkConstraint
+unreachable|flight_get_skeleton2_dpath_constraint_bone_indices|*const flight_sdk::Skeleton2DPathConstraint
 unreachable|flight_get_skeleton2_dpath_constraint_mix|*const flight_sdk::Skeleton2DPathConstraint
 unreachable|flight_get_skeleton2_dpath_constraint_mix_rotate|*const flight_sdk::Skeleton2DPathConstraint
 unreachable|flight_get_skeleton2_dpath_constraint_mix_x|*const flight_sdk::Skeleton2DPathConstraint
@@ -6049,6 +6186,8 @@ unreachable|flight_get_skeleton2_dpath_constraint_mix_y|*const flight_sdk::Skele
 unreachable|flight_get_skeleton2_dpath_constraint_position|*const flight_sdk::Skeleton2DPathConstraint
 unreachable|flight_get_skeleton2_dpath_constraint_spacing|*const flight_sdk::Skeleton2DPathConstraint
 unreachable|flight_get_skeleton2_dpath_constraint_target_slot_index|*const flight_sdk::Skeleton2DPathConstraint
+unreachable|flight_get_skeleton2_dslot_deform_offsets|*const flight_sdk::Skeleton2DSlotDeform
+unreachable|flight_get_skeleton2_dtransform_constraint_bone_indices|*const flight_sdk::Skeleton2DTransformConstraint
 unreachable|flight_get_skeleton2_dtransform_constraint_mix|*const flight_sdk::Skeleton2DTransformConstraint
 unreachable|flight_get_skeleton2_dtransform_constraint_mix_rotate|*const flight_sdk::Skeleton2DTransformConstraint
 unreachable|flight_get_skeleton2_dtransform_constraint_mix_scale_x|*const flight_sdk::Skeleton2DTransformConstraint
@@ -6077,6 +6216,8 @@ unreachable|flight_get_skeleton_2d_bone_world_matrix|Box<flight_sdk::Skeleton2D>
 unreachable|flight_get_skeleton_2d_clipping_attachment_slot_range|*const flight_sdk::skeleton2d::contract::ClippingAttachment2D
 unreachable|flight_get_skeleton_2d_skin|Box<flight_sdk::Skeleton2D>
 unreachable|flight_get_skeleton_2d_slot_deform_offsets|*const flight_sdk::skeleton2d::contract::Slot2D
+unreachable|flight_get_skin2_d_influence_counts|Box<flight_sdk::Skin2D>
+unreachable|flight_get_skin2_d_influences|Box<flight_sdk::Skin2D>
 unreachable|flight_get_skin_influence_joint_index|*const flight_sdk::SkinInfluence
 unreachable|flight_get_skin_influence_weight|*const flight_sdk::SkinInfluence
 unreachable|flight_get_slider_controller_options_maximum|*const flight_sdk::SliderControllerOptions
@@ -6096,6 +6237,8 @@ unreachable|flight_get_socket_runtime_disposed|*const flight_sdk::SocketRuntime
 unreachable|flight_get_spatial_indexing_notice_cell_size|*const flight_sdk::SpatialIndexingNotice
 unreachable|flight_get_spatial_indexing_notice_reason|*const flight_sdk::SpatialIndexingNotice
 unreachable|flight_get_spatial_indexing_notice_would_occupy_bucket_count|*const flight_sdk::SpatialIndexingNotice
+unreachable|flight_get_spine_binary_value_timeline_times|*const flight_sdk::SpineBinaryValueTimeline
+unreachable|flight_get_spine_binary_value_timeline_values|*const flight_sdk::SpineBinaryValueTimeline
 unreachable|flight_get_spine_draw_order_move_offset|*const flight_sdk::SpineDrawOrderMove
 unreachable|flight_get_spine_draw_order_move_slot_index|*const flight_sdk::SpineDrawOrderMove
 unreachable|flight_get_spine_particle_document_continuous|*const flight_sdk::SpineParticleDocument
@@ -6214,6 +6357,12 @@ unreachable|flight_get_starling_sub_texture_y|*const flight_sdk::StarlingSubText
 unreachable|flight_get_statechart_input_index|*const flight_sdk::StatechartRaw
 unreachable|flight_get_statechart_input_initial_value|*const flight_sdk::StatechartInput
 unreachable|flight_get_statechart_input_name|*const flight_sdk::StatechartInput
+unreachable|flight_get_statechart_instance_raw_input_values|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
+unreachable|flight_get_statechart_instance_raw_region_blend|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
+unreachable|flight_get_statechart_instance_raw_region_duration|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
+unreachable|flight_get_statechart_instance_raw_region_elapsed|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
+unreachable|flight_get_statechart_instance_raw_region_states|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
+unreachable|flight_get_statechart_instance_raw_region_transitions|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
 unreachable|flight_get_statechart_raw_name|*const flight_sdk::StatechartRaw
 unreachable|flight_get_statechart_region_blend|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
 unreachable|flight_get_statechart_region_initial_state_index|*const flight_sdk::StatechartRegion
@@ -6274,6 +6423,7 @@ unreachable|flight_get_svg_viewport_options_height|*const flight_sdk::SvgViewpor
 unreachable|flight_get_svg_viewport_options_width|*const flight_sdk::SvgViewportOptions
 unreachable|flight_get_svg_viewport_options_x|*const flight_sdk::SvgViewportOptions
 unreachable|flight_get_svg_viewport_options_y|*const flight_sdk::SvgViewportOptions
+unreachable|flight_get_synthetic_cid_options_fd_select|*const flight_sdk::SyntheticCidOptions
 unreachable|flight_get_synthetic_font_options_advances|*const flight_sdk::SyntheticFontOptions
 unreachable|flight_get_synthetic_font_options_flavor|*const flight_sdk::SyntheticFontOptions
 unreachable|flight_get_synthetic_font_options_omit_table|*const flight_sdk::SyntheticFontOptions
@@ -6411,6 +6561,7 @@ unreachable|flight_get_three_ds_camera_roll|Box<flight_sdk::ThreeDsCamera>
 unreachable|flight_get_three_ds_chunk_count_chunk_id|*const flight_sdk::ThreeDsChunkCount
 unreachable|flight_get_three_ds_chunk_count_count|*const flight_sdk::ThreeDsChunkCount
 unreachable|flight_get_three_ds_chunk_dispatch_entry_chunk_id|*const flight_sdk::ThreeDsChunkDispatchEntry
+unreachable|flight_get_three_ds_chunk_handler_chunk_ids|*const flight_sdk::ThreeDsChunkHandler
 unreachable|flight_get_three_ds_drop_tally_count|*const flight_sdk::ThreeDsDropTally
 unreachable|flight_get_three_ds_light_enabled|Box<flight_sdk::ThreeDsLight>
 unreachable|flight_get_three_ds_light_falloff|Box<flight_sdk::ThreeDsLight>
@@ -6456,6 +6607,7 @@ unreachable|flight_get_tiled_object_visible|*const flight_sdk::TiledObject
 unreachable|flight_get_tiled_object_width|*const flight_sdk::TiledObject
 unreachable|flight_get_tiled_object_x|*const flight_sdk::TiledObject
 unreachable|flight_get_tiled_object_y|*const flight_sdk::TiledObject
+unreachable|flight_get_tiled_tile_layer_data_data|*const flight_sdk::TiledTileLayerData
 unreachable|flight_get_tiled_tile_layer_data_height|*const flight_sdk::TiledTileLayerData
 unreachable|flight_get_tiled_tile_layer_data_width|*const flight_sdk::TiledTileLayerData
 unreachable|flight_get_tiled_tileset_columns|Box<flight_sdk::TiledTileset>
@@ -6490,6 +6642,7 @@ unreachable|flight_get_tilemap_data_columns|*const flight_sdk::TilemapData
 unreachable|flight_get_tilemap_data_rows|*const flight_sdk::TilemapData
 unreachable|flight_get_tilemap_data_tile_height|*const flight_sdk::TilemapData
 unreachable|flight_get_tilemap_data_tile_width|*const flight_sdk::TilemapData
+unreachable|flight_get_tilemap_data_tiles|*const flight_sdk::TilemapData
 unreachable|flight_get_tilemap_format|*const flight_sdk::KindMap<flight_sdk::TilemapFormatEntry>
 unreachable|flight_get_tilemap_format_kinds|*const flight_sdk::KindMap<flight_sdk::TilemapFormatEntry>
 unreachable|flight_get_tileset_format|*const flight_sdk::KindMap<flight_sdk::TilesetFormatEntry>
@@ -6607,6 +6760,7 @@ unreachable|flight_get_wgpu_bind_group_entry_record_binding|*const flight_sdk::W
 unreachable|flight_get_wgpu_buffer_binding_record_offset|*const flight_sdk::WgpuBufferBindingRecord
 unreachable|flight_get_wgpu_buffer_binding_record_size|*const flight_sdk::WgpuBufferBindingRecord
 unreachable|flight_get_wgpu_buffer_record_size|*const flight_sdk::WgpuBufferRecord
+unreachable|flight_get_wgpu_buffer_write_record_data|*const flight_sdk::WgpuBufferWriteRecord
 unreachable|flight_get_wgpu_buffer_write_record_offset|*const flight_sdk::WgpuBufferWriteRecord
 unreachable|flight_get_wgpu_canvas_configuration_height|*const flight_sdk::WgpuCanvasConfiguration
 unreachable|flight_get_wgpu_canvas_configuration_width|*const flight_sdk::WgpuCanvasConfiguration
@@ -6616,8 +6770,11 @@ unreachable|flight_get_wgpu_clear_color_record_g|*const flight_sdk::WgpuClearCol
 unreachable|flight_get_wgpu_clear_color_record_r|*const flight_sdk::WgpuClearColorRecord
 unreachable|flight_get_wgpu_clip_contour_entry_depth|*const flight_sdk::WgpuClipContourEntry
 unreachable|flight_get_wgpu_clip_contour_entry_vertex_count|*const flight_sdk::WgpuClipContourEntry
+unreachable|flight_get_wgpu_color_adjustment_flush_f32_data|*const flight_sdk::WgpuColorAdjustmentFlushF32
 unreachable|flight_get_wgpu_color_adjustment_flush_floats|*const flight_sdk::WgpuColorAdjustmentFlush
+unreachable|flight_get_wgpu_color_adjustment_flush_u32_data|*const flight_sdk::WgpuColorAdjustmentFlushU32
 unreachable|flight_get_wgpu_color_lut_texture_cache_size|*const flight_sdk::WgpuColorLutTextureCache
+unreachable|flight_get_wgpu_color_scale_bias_values_values|*const flight_sdk::WgpuColorScaleBiasValues
 unreachable|flight_get_wgpu_compressed_texture_support_astc|*const flight_sdk::WgpuCompressedTextureSupport
 unreachable|flight_get_wgpu_compressed_texture_support_bc|*const flight_sdk::WgpuCompressedTextureSupport
 unreachable|flight_get_wgpu_compressed_texture_support_etc2|*const flight_sdk::WgpuCompressedTextureSupport
@@ -6632,6 +6789,7 @@ unreachable|flight_get_wgpu_draw_record_instance_count|*const flight_sdk::WgpuDr
 unreachable|flight_get_wgpu_draw_record_vertex_count|*const flight_sdk::WgpuDrawRecord
 unreachable|flight_get_wgpu_effect_application_explanation_registered_count|Box<flight_sdk::WgpuEffectApplicationExplanation>
 unreachable|flight_get_wgpu_effect_application_explanation_requested_count|Box<flight_sdk::WgpuEffectApplicationExplanation>
+unreachable|flight_get_wgpu_effect_application_explanation_unresolved_indexes|Box<flight_sdk::WgpuEffectApplicationExplanation>
 unreachable|flight_get_wgpu_host_acquisition_options_power_preference|*const flight_sdk::WgpuHostAcquisitionOptions
 unreachable|flight_get_wgpu_mesh_instance_buffer_slot_capacity|*const flight_sdk::WgpuMeshInstanceBufferSlot
 unreachable|flight_get_wgpu_mesh_upload_index_count|*const flight_sdk::WgpuMeshUpload
@@ -6666,8 +6824,11 @@ unreachable|flight_get_wgpu_render_state_runtime_quad_batch_writer_color_scale_b
 unreachable|flight_get_wgpu_render_state_runtime_quad_batch_writer_color_scale_bias_mode|*const flight_sdk::WgpuRenderStateRuntime
 unreachable|flight_get_wgpu_render_state_runtime_quad_batch_writer_color_tint_data|*const flight_sdk::WgpuRenderStateRuntime
 unreachable|flight_get_wgpu_render_state_runtime_quad_batch_writer_count|*const flight_sdk::WgpuRenderStateRuntime
+unreachable|flight_get_wgpu_render_state_runtime_quad_batch_writer_instance_data|*const flight_sdk::WgpuRenderStateRuntime
+unreachable|flight_get_wgpu_render_state_runtime_quad_batch_writer_material_data|*const flight_sdk::WgpuRenderStateRuntime
 unreachable|flight_get_wgpu_render_state_runtime_quad_batch_writer_material_floats|*const flight_sdk::WgpuRenderStateRuntime
 unreachable|flight_get_wgpu_render_state_runtime_quad_batch_writer_smoothing|*const flight_sdk::WgpuRenderStateRuntime
+unreachable|flight_get_wgpu_render_state_runtime_uniform_data|*const flight_sdk::WgpuRenderStateRuntime
 unreachable|flight_get_wgpu_render_state_runtime_uniform_offset|*const flight_sdk::WgpuRenderStateRuntime
 unreachable|flight_get_wgpu_render_state_runtime_uniform_stride|*const flight_sdk::WgpuRenderStateRuntime
 unreachable|flight_get_wgpu_render_stats_batch_flush_count|*const flight_sdk::WgpuRenderStats
@@ -6688,9 +6849,14 @@ unreachable|flight_get_wgpu_scissor_rect_x|*const flight_sdk::WgpuScissorRect
 unreachable|flight_get_wgpu_scissor_rect_y|*const flight_sdk::WgpuScissorRect
 unreachable|flight_get_wgpu_screen_render_target_options_color_space|*const flight_sdk::WgpuScreenRenderTargetOptions
 unreachable|flight_get_wgpu_set_bind_group_record_index|*const flight_sdk::WgpuSetBindGroupRecord
+unreachable|flight_get_wgpu_set_bind_group_record_offsets|*const flight_sdk::WgpuSetBindGroupRecord
 unreachable|flight_get_wgpu_set_vertex_buffer_record_slot|*const flight_sdk::WgpuSetVertexBufferRecord
 unreachable|flight_get_wgpu_shape_mesh_alpha|*const flight_sdk::WgpuShapeMesh
+unreachable|flight_get_wgpu_shape_mesh_buffers_index_capacities|*const flight_sdk::WgpuShapeMeshBuffers
+unreachable|flight_get_wgpu_shape_mesh_buffers_vertex_capacities|*const flight_sdk::WgpuShapeMeshBuffers
 unreachable|flight_get_wgpu_shape_mesh_color|*const flight_sdk::WgpuShapeMesh
+unreachable|flight_get_wgpu_shape_mesh_indices|*const flight_sdk::WgpuShapeMesh
+unreachable|flight_get_wgpu_shape_mesh_vertices|*const flight_sdk::WgpuShapeMesh
 unreachable|flight_get_wgpu_shape_renderer_data_last_content_id|*const flight_sdk::WgpuShapeRendererData
 unreachable|flight_get_wgpu_shape_renderer_data_last_h|*const flight_sdk::WgpuShapeRendererData
 unreachable|flight_get_wgpu_shape_renderer_data_last_pixel_ratio|*const flight_sdk::WgpuShapeRendererData
@@ -6706,6 +6872,7 @@ unreachable|flight_get_wgpu_texture_render_target_descriptor_height|*const fligh
 unreachable|flight_get_wgpu_texture_render_target_descriptor_sample_count|*const flight_sdk::WgpuTextureRenderTargetDescriptor
 unreachable|flight_get_wgpu_texture_render_target_descriptor_width|*const flight_sdk::WgpuTextureRenderTargetDescriptor
 unreachable|flight_get_wgpu_texture_write_record_bytes_per_row|*const flight_sdk::WgpuTextureWriteRecord
+unreachable|flight_get_wgpu_texture_write_record_data|*const flight_sdk::WgpuTextureWriteRecord
 unreachable|flight_get_wgpu_texture_write_record_mip_level|*const flight_sdk::WgpuTextureWriteRecord
 unreachable|flight_get_wgpu_texture_write_record_rows_per_image|*const flight_sdk::WgpuTextureWriteRecord
 unreachable|flight_get_wgpu_vertex_buffer_layout_record_array_stride|*const flight_sdk::WgpuVertexBufferLayoutRecord
@@ -8084,6 +8251,8 @@ unreachable|flight_itemize_text|Box<Vec<flight_sdk::TextItem>>
 unreachable|flight_iterate_instanced_mesh_instances|*const flight_sdk::InstancedMeshVisitor
 unreachable|flight_libgdx_atlas_spritesheet_format|*const flight_sdk::SpritesheetFormatRegistry
 unreachable|flight_load_asset_group|Box<flight_sdk::Ref<flight_sdk::AssetLibrary>>
+unreachable|flight_load_scene2d_audio_resources|Box<flight_sdk::Ref<flight_sdk::Scene2DResourceFailureGuardState>>
+unreachable|flight_load_scene2d_image_resources|*const flight_sdk::HostImageDecodeCapabilities
 unreachable|flight_load_scene3d_document_from_glb_url_with_core_feature_handlers|Box<flight_sdk::Ref<flight_sdk::GltfCoreFeatureHandler>>
 unreachable|flight_load_scene3d_document_from_gltf_url_with_core_feature_handlers|Box<flight_sdk::Ref<flight_sdk::GltfCoreFeatureHandler>>
 unreachable|flight_load_scene3d_resources|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
@@ -8305,6 +8474,7 @@ unreachable|flight_set_abc_file_major_version|Box<flight_sdk::AbcFile>
 unreachable|flight_set_abc_file_minor_version|Box<flight_sdk::AbcFile>
 unreachable|flight_set_abc_instruction_offset|*mut flight_sdk::AbcInstruction
 unreachable|flight_set_abc_instruction_opcode|*mut flight_sdk::AbcInstruction
+unreachable|flight_set_abc_instruction_operands|*mut flight_sdk::AbcInstruction
 unreachable|flight_set_accessibility_descriptor_label|*mut flight_sdk::AccessibilityDescriptor
 unreachable|flight_set_accessibility_descriptor_role|*mut flight_sdk::AccessibilityDescriptor
 unreachable|flight_set_accessibility_descriptor_tab_focusable|*mut flight_sdk::AccessibilityDescriptor
@@ -8339,17 +8509,21 @@ unreachable|flight_set_anchor_layout_item_style_width|*mut flight_sdk::AnchorLay
 unreachable|flight_set_animated_normal_modifier_options_strength|*mut flight_sdk::AnimatedNormalModifierOptions
 unreachable|flight_set_animation_blend_tree_input_additive|Box<flight_sdk::AnimationBlendTreeInput>
 unreachable|flight_set_animation_blend_tree_input_weight|Box<flight_sdk::AnimationBlendTree>
+unreachable|flight_set_animation_blend_tree_sample_scratch|Box<flight_sdk::AnimationBlendTree>
 unreachable|flight_set_animation_clip_duration|Box<flight_sdk::Ref<flight_sdk::AnimationClip>>
 unreachable|flight_set_animation_crossfade_channel_from_index|*mut flight_sdk::AnimationCrossfadeChannel
 unreachable|flight_set_animation_crossfade_channel_to_index|*mut flight_sdk::AnimationCrossfadeChannel
 unreachable|flight_set_animation_crossfade_duration|Box<flight_sdk::AnimationCrossfade>
 unreachable|flight_set_animation_crossfade_elapsed|Box<flight_sdk::AnimationCrossfade>
+unreachable|flight_set_animation_crossfade_from_sample|Box<flight_sdk::AnimationCrossfade>
+unreachable|flight_set_animation_crossfade_to_sample|Box<flight_sdk::AnimationCrossfade>
 unreachable|flight_set_animation_crossfade_weight|Box<flight_sdk::AnimationCrossfade>
 unreachable|flight_set_animation_layer_additive|Box<flight_sdk::AnimationLayer>
 unreachable|flight_set_animation_layer_channel_indices|Box<flight_sdk::AnimationLayer>
 unreachable|flight_set_animation_layer_options_additive|*mut flight_sdk::AnimationLayerOptions
 unreachable|flight_set_animation_layer_options_channel_indices|*mut flight_sdk::AnimationLayerOptions
 unreachable|flight_set_animation_layer_options_weight|*mut flight_sdk::AnimationLayerOptions
+unreachable|flight_set_animation_layer_stack_sample_scratch|Box<flight_sdk::AnimationLayerStack>
 unreachable|flight_set_animation_layer_weight|Box<flight_sdk::AnimationLayerStack>
 unreachable|flight_set_animation_player_loop_enabled|Box<flight_sdk::AnimationPlayer>
 unreachable|flight_set_animation_player_playing|Box<flight_sdk::AnimationPlayer>
@@ -8357,7 +8531,16 @@ unreachable|flight_set_animation_player_repeat_count|Box<flight_sdk::AnimationPl
 unreachable|flight_set_animation_player_speed|Box<flight_sdk::AnimationPlayer>
 unreachable|flight_set_animation_player_time|Box<flight_sdk::AnimationPlayer>
 unreachable|flight_set_animation_root_motion_extractor_channel_index|Box<flight_sdk::AnimationRootMotionExtractor>
+unreachable|flight_set_animation_root_motion_extractor_cycle_delta|Box<flight_sdk::AnimationRootMotionExtractor>
+unreachable|flight_set_animation_root_motion_extractor_from_motion|Box<flight_sdk::AnimationRootMotionExtractor>
+unreachable|flight_set_animation_root_motion_extractor_from_sample|Box<flight_sdk::AnimationRootMotionExtractor>
+unreachable|flight_set_animation_root_motion_extractor_power_scratch|Box<flight_sdk::AnimationRootMotionExtractor>
+unreachable|flight_set_animation_root_motion_extractor_start_sample|Box<flight_sdk::AnimationRootMotionExtractor>
+unreachable|flight_set_animation_root_motion_extractor_to_motion|Box<flight_sdk::AnimationRootMotionExtractor>
+unreachable|flight_set_animation_root_motion_extractor_to_sample|Box<flight_sdk::AnimationRootMotionExtractor>
 unreachable|flight_set_animation_state_machine_current_state_index|*mut flight_sdk::AnimationStateMachine
+unreachable|flight_set_animation_state_machine_from_sample|*mut flight_sdk::AnimationStateMachine
+unreachable|flight_set_animation_state_machine_to_sample|*mut flight_sdk::AnimationStateMachine
 unreachable|flight_set_animation_state_machine_transition_duration|*mut flight_sdk::AnimationStateMachine
 unreachable|flight_set_animation_state_machine_transition_elapsed|*mut flight_sdk::AnimationStateMachine
 unreachable|flight_set_animation_state_machine_transition_from_state_index|*mut flight_sdk::AnimationStateMachine
@@ -8435,6 +8618,7 @@ unreachable|flight_set_awd2_block_data_end|*mut flight_sdk::Awd2Block
 unreachable|flight_set_awd2_block_data_start|*mut flight_sdk::Awd2Block
 unreachable|flight_set_awd2_block_dispatch_entry_block_type|*mut flight_sdk::Awd2BlockDispatchEntry
 unreachable|flight_set_awd2_block_geometry_wide|*mut flight_sdk::Awd2Block
+unreachable|flight_set_awd2_block_handler_block_types|*mut flight_sdk::Awd2BlockHandler
 unreachable|flight_set_awd2_block_handler_build_phase|*mut flight_sdk::Awd2BlockHandler
 unreachable|flight_set_awd2_block_handler_deferred|*mut flight_sdk::Awd2BlockHandler
 unreachable|flight_set_awd2_block_matrix_wide|*mut flight_sdk::Awd2Block
@@ -8473,6 +8657,7 @@ unreachable|flight_set_awd2_parsed_light_fall_off|*mut flight_sdk::Awd2ParsedLig
 unreachable|flight_set_awd2_parsed_light_has_radius|*mut flight_sdk::Awd2ParsedLight
 unreachable|flight_set_awd2_parsed_light_light_type|*mut flight_sdk::Awd2ParsedLight
 unreachable|flight_set_awd2_parsed_light_parent_id|*mut flight_sdk::Awd2ParsedLight
+unreachable|flight_set_awd2_parsed_light_picker_light_ids|*mut flight_sdk::Awd2ParsedLightPicker
 unreachable|flight_set_awd2_parsed_light_radius|*mut flight_sdk::Awd2ParsedLight
 unreachable|flight_set_awd2_parsed_light_rgb|*mut flight_sdk::Awd2ParsedLight
 unreachable|flight_set_awd2_parsed_light_specular|*mut flight_sdk::Awd2ParsedLight
@@ -8486,6 +8671,7 @@ unreachable|flight_set_awd2_parsed_material_specular_color|*mut flight_sdk::Awd2
 unreachable|flight_set_awd2_parsed_material_specular_strength|*mut flight_sdk::Awd2ParsedMaterial
 unreachable|flight_set_awd2_parsed_material_specular_texture_id|*mut flight_sdk::Awd2ParsedMaterial
 unreachable|flight_set_awd2_parsed_mesh_instance_geometry_id|*mut flight_sdk::Awd2ParsedMeshInstance
+unreachable|flight_set_awd2_parsed_mesh_instance_material_ids|*mut flight_sdk::Awd2ParsedMeshInstance
 unreachable|flight_set_awd2_parsed_mesh_instance_parent_id|*mut flight_sdk::Awd2ParsedMeshInstance
 unreachable|flight_set_awd2_parsed_texture_mime_type|*mut flight_sdk::Awd2ParsedTexture
 unreachable|flight_set_awd2_parsed_texture_url|*mut flight_sdk::Awd2ParsedTexture
@@ -8524,6 +8710,7 @@ unreachable|flight_set_bitmap_box_blur_options_radius_y|*mut flight_sdk::BitmapB
 unreachable|flight_set_bitmap_convolution_options_bias|*mut flight_sdk::BitmapConvolutionOptions
 unreachable|flight_set_bitmap_convolution_options_divisor|*mut flight_sdk::BitmapConvolutionOptions
 unreachable|flight_set_bitmap_convolution_options_edge|*mut flight_sdk::BitmapConvolutionOptions
+unreachable|flight_set_bitmap_convolution_options_matrix|*mut flight_sdk::BitmapConvolutionOptions
 unreachable|flight_set_bitmap_convolution_options_matrix_x|*mut flight_sdk::BitmapConvolutionOptions
 unreachable|flight_set_bitmap_convolution_options_matrix_y|*mut flight_sdk::BitmapConvolutionOptions
 unreachable|flight_set_bitmap_convolution_options_preserve_alpha|*mut flight_sdk::BitmapConvolutionOptions
@@ -8554,6 +8741,8 @@ unreachable|flight_set_bitmap_font_glyph_data_page|*mut flight_sdk::BitmapFontGl
 unreachable|flight_set_bitmap_font_glyph_data_width|*mut flight_sdk::BitmapFontGlyphData
 unreachable|flight_set_bitmap_font_glyph_data_x|*mut flight_sdk::BitmapFontGlyphData
 unreachable|flight_set_bitmap_font_glyph_data_y|*mut flight_sdk::BitmapFontGlyphData
+unreachable|flight_set_bitmap_font_glyph_order|Box<flight_sdk::Ref<flight_sdk::BitmapFont>>
+unreachable|flight_set_bitmap_font_kerning_order|Box<flight_sdk::Ref<flight_sdk::BitmapFont>>
 unreachable|flight_set_bitmap_font_kerning_record_amount|*mut flight_sdk::BitmapFontKerningRecord
 unreachable|flight_set_bitmap_font_kerning_record_first|*mut flight_sdk::BitmapFontKerningRecord
 unreachable|flight_set_bitmap_font_kerning_record_second|*mut flight_sdk::BitmapFontKerningRecord
@@ -8577,6 +8766,7 @@ unreachable|flight_set_bitmap_text_data_letter_spacing|*mut flight_sdk::BitmapTe
 unreachable|flight_set_bitmap_text_data_line_height|*mut flight_sdk::BitmapTextData
 unreachable|flight_set_bitmap_text_data_max_lines|*mut flight_sdk::BitmapTextData
 unreachable|flight_set_bitmap_text_data_wrap_width|*mut flight_sdk::BitmapTextData
+unreachable|flight_set_bitmap_text_missing_glyphs_missing_codepoints|Box<flight_sdk::BitmapTextMissingGlyphs>
 unreachable|flight_set_bitmap_text_missing_glyphs_total_codepoints|Box<flight_sdk::BitmapTextMissingGlyphs>
 unreachable|flight_set_bitmap_text_options_align|*mut flight_sdk::BitmapTextOptions
 unreachable|flight_set_bitmap_text_options_ellipsis|*mut flight_sdk::BitmapTextOptions
@@ -8627,6 +8817,13 @@ unreachable|flight_set_clock_options_scale|*mut flight_sdk::ClockOptions
 unreachable|flight_set_cocos_plist_frame_sprite_trimmed|*mut flight_sdk::CocosPlistFrame
 unreachable|flight_set_cocos_plist_frame_texture_rotated|*mut flight_sdk::CocosPlistFrame
 unreachable|flight_set_cocos_plist_metadata_format|*mut flight_sdk::CocosPlistMetadata
+unreachable|flight_set_collada_build_context_root_node_indices|*mut flight_sdk::ColladaBuildContext
+unreachable|flight_set_collada_decoded_animation_channel_in_tangents|*mut flight_sdk::ColladaDecodedAnimationChannel
+unreachable|flight_set_collada_decoded_animation_channel_out_tangents|*mut flight_sdk::ColladaDecodedAnimationChannel
+unreachable|flight_set_collada_decoded_animation_channel_times|*mut flight_sdk::ColladaDecodedAnimationChannel
+unreachable|flight_set_collada_decoded_animation_channel_values|*mut flight_sdk::ColladaDecodedAnimationChannel
+unreachable|flight_set_collada_decoded_morph_weights|*mut flight_sdk::ColladaDecodedMorph
+unreachable|flight_set_collada_decoded_skin_bind_shape_matrix|*mut flight_sdk::ColladaDecodedSkin
 unreachable|flight_set_collada_deferred_camera_binding_node_index|*mut flight_sdk::ColladaDeferredCameraBinding
 unreachable|flight_set_collada_deferred_controller_binding_node_index|*mut flight_sdk::ColladaDeferredControllerBinding
 unreachable|flight_set_collada_deferred_controller_binding_skeleton_root|*mut flight_sdk::ColladaDeferredControllerBinding
@@ -8660,6 +8857,8 @@ unreachable|flight_set_collator_options_locale_matcher|*mut flight_sdk::Collator
 unreachable|flight_set_collator_options_numeric|*mut flight_sdk::CollatorOptions
 unreachable|flight_set_collator_options_sensitivity|*mut flight_sdk::CollatorOptions
 unreachable|flight_set_collator_options_usage|*mut flight_sdk::CollatorOptions
+unreachable|flight_set_collision_convex3_d_points|*mut flight_sdk::CollisionConvex3D
+unreachable|flight_set_collision_polygon2_d_points|*mut flight_sdk::CollisionPolygon2D
 unreachable|flight_set_collision_test_explanation2_d_kind|Box<flight_sdk::CollisionTestExplanation2D>
 unreachable|flight_set_collision_test_explanation2_d_overlapping|Box<flight_sdk::CollisionTestExplanation2D>
 unreachable|flight_set_collision_test_explanation2_d_shape_index|Box<flight_sdk::CollisionTestExplanation2D>
@@ -8676,6 +8875,7 @@ unreachable|flight_set_color_grade_adjustment_options_lift|*mut flight_sdk::Colo
 unreachable|flight_set_color_grade_adjustment_options_saturation|*mut flight_sdk::ColorGradeAdjustmentOptions
 unreachable|flight_set_color_grade_adjustment_options_temperature|*mut flight_sdk::ColorGradeAdjustmentOptions
 unreachable|flight_set_color_grade_adjustment_options_tint|*mut flight_sdk::ColorGradeAdjustmentOptions
+unreachable|flight_set_color_lut_samples|Box<flight_sdk::ColorLut>
 unreachable|flight_set_color_lut_size|Box<flight_sdk::ColorLut>
 unreachable|flight_set_combo_box_controller_open|Box<flight_sdk::ComboBoxController>
 unreachable|flight_set_combo_box_controller_options_open|*mut flight_sdk::ComboBoxControllerOptions
@@ -8722,8 +8922,9 @@ unreachable|flight_set_date_time_format_options_time_zone|*mut flight_sdk::DateT
 unreachable|flight_set_date_time_format_options_time_zone_name|*mut flight_sdk::DateTimeFormatOptions
 unreachable|flight_set_date_time_format_options_weekday|*mut flight_sdk::DateTimeFormatOptions
 unreachable|flight_set_date_time_format_options_year|*mut flight_sdk::DateTimeFormatOptions
-unreachable|flight_set_decoded_image_height|*mut flight_sdk::DecodedImage
-unreachable|flight_set_decoded_image_width|*mut flight_sdk::DecodedImage
+unreachable|flight_set_decoded_image_data|Box<flight_sdk::DecodedImage>
+unreachable|flight_set_decoded_image_height|Box<flight_sdk::DecodedImage>
+unreachable|flight_set_decoded_image_width|Box<flight_sdk::DecodedImage>
 unreachable|flight_set_dialog_image_height|*mut flight_sdk::DialogImage
 unreachable|flight_set_dialog_image_width|*mut flight_sdk::DialogImage
 unreachable|flight_set_dialog_video_duration|*mut flight_sdk::DialogVideo
@@ -8886,6 +9087,7 @@ unreachable|flight_set_gl_cube_render_target_options_depth|*mut flight_sdk::GlCu
 unreachable|flight_set_gl_cube_render_target_size|Box<flight_sdk::GlCubeRenderTarget>
 unreachable|flight_set_gl_effect_application_explanation_registered_count|Box<flight_sdk::GlEffectApplicationExplanation>
 unreachable|flight_set_gl_effect_application_explanation_requested_count|Box<flight_sdk::GlEffectApplicationExplanation>
+unreachable|flight_set_gl_effect_application_explanation_unresolved_indexes|Box<flight_sdk::GlEffectApplicationExplanation>
 unreachable|flight_set_gl_environment_capture_options_far|*mut flight_sdk::GlEnvironmentCaptureOptions
 unreachable|flight_set_gl_environment_capture_options_near|*mut flight_sdk::GlEnvironmentCaptureOptions
 unreachable|flight_set_gl_fullscreen_program_loc_position|*mut flight_sdk::GlFullscreenProgram
@@ -8927,6 +9129,8 @@ unreachable|flight_set_gl_render_state_runtime_quad_batch_writer_color_scale_bia
 unreachable|flight_set_gl_render_state_runtime_quad_batch_writer_color_scale_bias_mode|*mut flight_sdk::GlRenderStateRuntime
 unreachable|flight_set_gl_render_state_runtime_quad_batch_writer_color_tint_data|*mut flight_sdk::GlRenderStateRuntime
 unreachable|flight_set_gl_render_state_runtime_quad_batch_writer_count|*mut flight_sdk::GlRenderStateRuntime
+unreachable|flight_set_gl_render_state_runtime_quad_batch_writer_instance_data|*mut flight_sdk::GlRenderStateRuntime
+unreachable|flight_set_gl_render_state_runtime_quad_batch_writer_material_data|*mut flight_sdk::GlRenderStateRuntime
 unreachable|flight_set_gl_render_state_runtime_quad_batch_writer_material_floats|*mut flight_sdk::GlRenderStateRuntime
 unreachable|flight_set_gl_render_state_runtime_quad_batch_writer_smoothing|*mut flight_sdk::GlRenderStateRuntime
 unreachable|flight_set_gl_render_state_runtime_quad_batch_writer_straight_alpha|*mut flight_sdk::GlRenderStateRuntime
@@ -8952,6 +9156,8 @@ unreachable|flight_set_gl_shape_mesh_alpha|*mut flight_sdk::GlShapeMesh
 unreachable|flight_set_gl_shape_mesh_binding_position_location|*mut flight_sdk::GlShapeMeshBinding
 unreachable|flight_set_gl_shape_mesh_color|*mut flight_sdk::GlShapeMesh
 unreachable|flight_set_gl_shape_mesh_color_scale_bias_shader_position_location|*mut flight_sdk::GlShapeMeshColorScaleBiasShader
+unreachable|flight_set_gl_shape_mesh_indices|*mut flight_sdk::GlShapeMesh
+unreachable|flight_set_gl_shape_mesh_vertices|*mut flight_sdk::GlShapeMesh
 unreachable|flight_set_gl_shape_renderer_data_last_content_id|*mut flight_sdk::GlShapeRendererData
 unreachable|flight_set_gl_shape_renderer_data_last_h|*mut flight_sdk::GlShapeRendererData
 unreachable|flight_set_gl_shape_renderer_data_last_pixel_ratio|*mut flight_sdk::GlShapeRendererData
@@ -9080,6 +9286,7 @@ unreachable|flight_set_gltf_sampler_wrap_t|*mut flight_sdk::GltfSampler
 unreachable|flight_set_gltf_scene3_d_name|*mut flight_sdk::GltfScene3D
 unreachable|flight_set_gltf_scene3_d_nodes|*mut flight_sdk::GltfScene3D
 unreachable|flight_set_gltf_skin_inverse_bind_matrices|*mut flight_sdk::GltfSkin
+unreachable|flight_set_gltf_skin_joints|*mut flight_sdk::GltfSkin
 unreachable|flight_set_gltf_skin_name|*mut flight_sdk::GltfSkin
 unreachable|flight_set_gltf_skin_skeleton|*mut flight_sdk::GltfSkin
 unreachable|flight_set_gltf_texture_basisu_source|*mut flight_sdk::GltfTextureBasisu
@@ -9112,7 +9319,9 @@ unreachable|flight_set_glyph_atlas_runtime_dirty_max_x|*mut flight_sdk::GlyphAtl
 unreachable|flight_set_glyph_atlas_runtime_dirty_max_y|*mut flight_sdk::GlyphAtlasRuntime
 unreachable|flight_set_glyph_atlas_runtime_dirty_min_x|*mut flight_sdk::GlyphAtlasRuntime
 unreachable|flight_set_glyph_atlas_runtime_dirty_min_y|*mut flight_sdk::GlyphAtlasRuntime
+unreachable|flight_set_glyph_atlas_runtime_entry_order|*mut flight_sdk::GlyphAtlasRuntime
 unreachable|flight_set_glyph_atlas_runtime_layout_version|*mut flight_sdk::GlyphAtlasRuntime
+unreachable|flight_set_glyph_atlas_runtime_lru|*mut flight_sdk::GlyphAtlasRuntime
 unreachable|flight_set_glyph_atlas_runtime_max_area|*mut flight_sdk::GlyphAtlasRuntime
 unreachable|flight_set_glyph_atlas_runtime_max_bytes|*mut flight_sdk::GlyphAtlasRuntime
 unreachable|flight_set_glyph_atlas_runtime_max_glyphs|*mut flight_sdk::GlyphAtlasRuntime
@@ -9264,6 +9473,8 @@ unreachable|flight_set_libgdx_active_range_value_high_min|*mut flight_sdk::Libgd
 unreachable|flight_set_libgdx_active_range_value_low_max|*mut flight_sdk::LibgdxActiveRangeValue
 unreachable|flight_set_libgdx_active_range_value_low_min|*mut flight_sdk::LibgdxActiveRangeValue
 unreachable|flight_set_libgdx_active_range_value_relative|*mut flight_sdk::LibgdxActiveRangeValue
+unreachable|flight_set_libgdx_active_range_value_scaling|*mut flight_sdk::LibgdxActiveRangeValue
+unreachable|flight_set_libgdx_active_range_value_timeline|*mut flight_sdk::LibgdxActiveRangeValue
 unreachable|flight_set_libgdx_atlas_parse_options_frame_duration|*mut flight_sdk::LibgdxAtlasParseOptions
 unreachable|flight_set_libgdx_parse_options_texture_size|*mut flight_sdk::LibgdxParseOptions
 unreachable|flight_set_libgdx_particle_document_additive|*mut flight_sdk::LibgdxParticleDocument
@@ -9276,7 +9487,10 @@ unreachable|flight_set_libgdx_range_value_high_min|*mut flight_sdk::LibgdxRangeV
 unreachable|flight_set_libgdx_range_value_low_max|*mut flight_sdk::LibgdxRangeValue
 unreachable|flight_set_libgdx_range_value_low_min|*mut flight_sdk::LibgdxRangeValue
 unreachable|flight_set_libgdx_range_value_relative|*mut flight_sdk::LibgdxRangeValue
+unreachable|flight_set_libgdx_range_value_scaling|*mut flight_sdk::LibgdxRangeValue
+unreachable|flight_set_libgdx_range_value_timeline|*mut flight_sdk::LibgdxRangeValue
 unreachable|flight_set_libgdx_serialize_options_texture_size|*mut flight_sdk::LibgdxSerializeOptions
+unreachable|flight_set_libgdx_tint_timeline|*mut flight_sdk::LibgdxTint
 unreachable|flight_set_lift_gamma_gain_adjustment_options_gain|*mut flight_sdk::LiftGammaGainAdjustmentOptions
 unreachable|flight_set_lift_gamma_gain_adjustment_options_gamma|*mut flight_sdk::LiftGammaGainAdjustmentOptions
 unreachable|flight_set_lift_gamma_gain_adjustment_options_lift|*mut flight_sdk::LiftGammaGainAdjustmentOptions
@@ -9301,6 +9515,9 @@ unreachable|flight_set_log_span_id|Box<flight_sdk::LogSpan>
 unreachable|flight_set_lookup_table_grade_adjustment_options_strength|*mut flight_sdk::LookupTableGradeAdjustmentOptions
 unreachable|flight_set_lottie_document_import_result_duration|Box<flight_sdk::LottieDocumentImportResult>
 unreachable|flight_set_lottie_document_import_result_frame_rate|Box<flight_sdk::LottieDocumentImportResult>
+unreachable|flight_set_lottie_gradient_paint_alphas|*mut flight_sdk::LottieGradientPaint
+unreachable|flight_set_lottie_gradient_paint_colors|*mut flight_sdk::LottieGradientPaint
+unreachable|flight_set_lottie_gradient_paint_ratios|*mut flight_sdk::LottieGradientPaint
 unreachable|flight_set_lottie_shape_path_c|*mut flight_sdk::LottieShapePath
 unreachable|flight_set_md5_drop_tally_count|*mut flight_sdk::Md5DropTally
 unreachable|flight_set_md5_joint_orientation_w|*mut flight_sdk::Md5Joint
@@ -9311,6 +9528,7 @@ unreachable|flight_set_md5_joint_parent_index|*mut flight_sdk::Md5Joint
 unreachable|flight_set_md5_joint_position_x|*mut flight_sdk::Md5Joint
 unreachable|flight_set_md5_joint_position_y|*mut flight_sdk::Md5Joint
 unreachable|flight_set_md5_joint_position_z|*mut flight_sdk::Md5Joint
+unreachable|flight_set_md5_mesh_indices|*mut flight_sdk::Md5Mesh
 unreachable|flight_set_md5_vertex_count_weights|*mut flight_sdk::Md5Vertex
 unreachable|flight_set_md5_vertex_start_weight|*mut flight_sdk::Md5Vertex
 unreachable|flight_set_md5_vertex_u|*mut flight_sdk::Md5Vertex
@@ -9326,11 +9544,15 @@ unreachable|flight_set_media_session_action_details_seek_time|*mut flight_sdk::M
 unreachable|flight_set_media_session_artwork_sizes|*mut flight_sdk::MediaSessionArtwork
 unreachable|flight_set_media_session_artwork_type_|*mut flight_sdk::MediaSessionArtwork
 unreachable|flight_set_mesh_geometry_from_attributes_options_normals|*mut flight_sdk::MeshGeometryFromAttributesOptions
+unreachable|flight_set_mesh_geometry_from_attributes_options_positions|*mut flight_sdk::MeshGeometryFromAttributesOptions
 unreachable|flight_set_mesh_geometry_from_attributes_options_uvs|*mut flight_sdk::MeshGeometryFromAttributesOptions
 unreachable|flight_set_mesh_geometry_options_subsets|*mut flight_sdk::MeshGeometryOptions
 unreachable|flight_set_mesh_geometry_options_topology|*mut flight_sdk::MeshGeometryOptions
+unreachable|flight_set_mesh_geometry_options_vertices|*mut flight_sdk::MeshGeometryOptions
 unreachable|flight_set_mesh_geometry_subsets|*const flight_sdk::MeshSubset
 unreachable|flight_set_mesh_geometry_uv_set_explanation_samples_at_origin|Box<flight_sdk::MeshGeometryUvSetExplanation>
+unreachable|flight_set_mesh_morph_target_position_deltas|*mut flight_sdk::MeshMorphTarget
+unreachable|flight_set_mesh_morph_weights|*mut flight_sdk::MeshMorph
 unreachable|flight_set_mesh_subset_index_count|*mut flight_sdk::MeshSubset
 unreachable|flight_set_mesh_subset_index_offset|*mut flight_sdk::MeshSubset
 unreachable|flight_set_mesh_triangle_vertex_indices_i0|*mut flight_sdk::MeshTriangleVertexIndices
@@ -9360,10 +9582,19 @@ unreachable|flight_set_midi_subscription_attach_outcome_release_failed|Box<fligh
 unreachable|flight_set_morph_shape_color_endpoint_alpha|*mut flight_sdk::MorphShapeColorEndpoint
 unreachable|flight_set_morph_shape_color_endpoint_color|*mut flight_sdk::MorphShapeColorEndpoint
 unreachable|flight_set_morph_shape_data_progress|Box<flight_sdk::MorphShapeData>
+unreachable|flight_set_morph_shape_gradient_endpoint_alphas|*mut flight_sdk::MorphShapeGradientEndpoint
+unreachable|flight_set_morph_shape_gradient_endpoint_colors|*mut flight_sdk::MorphShapeGradientEndpoint
 unreachable|flight_set_morph_shape_gradient_endpoint_focal_point_ratio|*mut flight_sdk::MorphShapeGradientEndpoint
+unreachable|flight_set_morph_shape_gradient_endpoint_ratios|*mut flight_sdk::MorphShapeGradientEndpoint
 unreachable|flight_set_morph_shape_gradient_paint_binding_command_index|*mut flight_sdk::MorphShapeGradientPaintBinding
+unreachable|flight_set_morph_shape_gradient_paint_binding_end_alphas|*mut flight_sdk::MorphShapeGradientPaintBinding
+unreachable|flight_set_morph_shape_gradient_paint_binding_end_colors|*mut flight_sdk::MorphShapeGradientPaintBinding
 unreachable|flight_set_morph_shape_gradient_paint_binding_end_focal_point_ratio|*mut flight_sdk::MorphShapeGradientPaintBinding
+unreachable|flight_set_morph_shape_gradient_paint_binding_end_ratios|*mut flight_sdk::MorphShapeGradientPaintBinding
+unreachable|flight_set_morph_shape_gradient_paint_binding_start_alphas|*mut flight_sdk::MorphShapeGradientPaintBinding
+unreachable|flight_set_morph_shape_gradient_paint_binding_start_colors|*mut flight_sdk::MorphShapeGradientPaintBinding
 unreachable|flight_set_morph_shape_gradient_paint_binding_start_focal_point_ratio|*mut flight_sdk::MorphShapeGradientPaintBinding
+unreachable|flight_set_morph_shape_gradient_paint_binding_start_ratios|*mut flight_sdk::MorphShapeGradientPaintBinding
 unreachable|flight_set_morph_shape_line_endpoint_alpha|*mut flight_sdk::MorphShapeLineEndpoint
 unreachable|flight_set_morph_shape_line_endpoint_color|*mut flight_sdk::MorphShapeLineEndpoint
 unreachable|flight_set_morph_shape_line_endpoint_thickness|*mut flight_sdk::MorphShapeLineEndpoint
@@ -9577,7 +9808,13 @@ unreachable|flight_set_particle_emitter_config_options_speed_min|*mut flight_sdk
 unreachable|flight_set_particle_emitter_config_options_spread|*mut flight_sdk::ParticleEmitterConfigOptions
 unreachable|flight_set_particle_emitter_config_options_velocity_inheritance|*mut flight_sdk::ParticleEmitterConfigOptions
 unreachable|flight_set_particle_emitter_config_options_world_space|*mut flight_sdk::ParticleEmitterConfigOptions
+unreachable|flight_set_particle_emitter_data_alphas|*mut flight_sdk::ParticleEmitterData
+unreachable|flight_set_particle_emitter_data_colors|*mut flight_sdk::ParticleEmitterData
+unreachable|flight_set_particle_emitter_data_ids|*mut flight_sdk::ParticleEmitterData
 unreachable|flight_set_particle_emitter_data_particle_count|*mut flight_sdk::ParticleEmitterData
+unreachable|flight_set_particle_emitter_data_positions_z|*mut flight_sdk::ParticleEmitterData
+unreachable|flight_set_particle_emitter_data_transforms|*mut flight_sdk::ParticleEmitterData
+unreachable|flight_set_particle_emitter_data_velocities|*mut flight_sdk::ParticleEmitterData
 unreachable|flight_set_particle_emitter_data_world_space|*mut flight_sdk::ParticleEmitterData
 unreachable|flight_set_particle_object_alpha|*mut flight_sdk::ParticleObject
 unreachable|flight_set_particle_object_blend_mode|*mut flight_sdk::ParticleObject
@@ -9592,6 +9829,9 @@ unreachable|flight_set_particle_objects_update_options_emitter_x|*mut flight_sdk
 unreachable|flight_set_particle_objects_update_options_emitter_y|*mut flight_sdk::ParticleObjectsUpdateOptions
 unreachable|flight_set_path_boolean_options_fill_rule|*mut flight_sdk::PathBooleanOptions
 unreachable|flight_set_path_boolean_options_tolerance|*mut flight_sdk::PathBooleanOptions
+unreachable|flight_set_path_morph_commands|Box<flight_sdk::PathMorph>
+unreachable|flight_set_path_morph_end_data|Box<flight_sdk::PathMorph>
+unreachable|flight_set_path_morph_start_data|Box<flight_sdk::PathMorph>
 unreachable|flight_set_path_offset_options_arc_tolerance|*mut flight_sdk::PathOffsetOptions
 unreachable|flight_set_path_offset_options_end|*mut flight_sdk::PathOffsetOptions
 unreachable|flight_set_path_offset_options_join|*mut flight_sdk::PathOffsetOptions
@@ -9960,7 +10200,9 @@ unreachable|flight_set_proximity_reading_interval|*mut flight_sdk::ProximityRead
 unreachable|flight_set_proximity_reading_max|*mut flight_sdk::ProximityReading
 unreachable|flight_set_proximity_reading_near|*mut flight_sdk::ProximityReading
 unreachable|flight_set_proximity_reading_timestamp|*mut flight_sdk::ProximityReading
+unreachable|flight_set_quad_batch_data_ids|*mut flight_sdk::QuadBatchData
 unreachable|flight_set_quad_batch_data_instance_count|*mut flight_sdk::QuadBatchData
+unreachable|flight_set_quad_batch_data_transforms|*mut flight_sdk::QuadBatchData
 unreachable|flight_set_quad_batch_runtime_instance_velocities|*mut flight_sdk::QuadBatchRuntime
 unreachable|flight_set_radio_group_controller_options_selected_index|*mut flight_sdk::RadioGroupControllerOptions
 unreachable|flight_set_radio_group_controller_selected_index|Box<flight_sdk::RadioGroupController>
@@ -10099,6 +10341,7 @@ unreachable|flight_set_rim_modifier_options_power|*mut flight_sdk::RimModifierOp
 unreachable|flight_set_rive_animation_clip_speed|*mut flight_sdk::RiveAnimationClip
 unreachable|flight_set_rive_animation_clip_work_area_end|*mut flight_sdk::RiveAnimationClip
 unreachable|flight_set_rive_animation_clip_work_area_start|*mut flight_sdk::RiveAnimationClip
+unreachable|flight_set_rive_artboard_graph_parent_indices|*mut flight_sdk::RiveArtboardGraph
 unreachable|flight_set_rive_artboard_graph_stream_end|*mut flight_sdk::RiveArtboardGraph
 unreachable|flight_set_rive_artboard_graph_stream_start|*mut flight_sdk::RiveArtboardGraph
 unreachable|flight_set_rive_artboard_import_height|*mut flight_sdk::RiveArtboardImport
@@ -10110,9 +10353,12 @@ unreachable|flight_set_rive_document_header_major_version|*mut flight_sdk::RiveD
 unreachable|flight_set_rive_document_header_minor_version|*mut flight_sdk::RiveDocumentHeader
 unreachable|flight_set_rive_file_asset_height|*mut flight_sdk::RiveFileAsset
 unreachable|flight_set_rive_file_asset_width|*mut flight_sdk::RiveFileAsset
+unreachable|flight_set_rive_path_record_commands|Box<flight_sdk::RivePathRecord>
+unreachable|flight_set_rive_path_record_data|Box<flight_sdk::RivePathRecord>
 unreachable|flight_set_rive_path_record_path_index|Box<flight_sdk::RivePathRecord>
 unreachable|flight_set_rive_property_field_type_key|*mut flight_sdk::RivePropertyFieldType
 unreachable|flight_set_rive_property_key|*mut flight_sdk::RiveProperty
+unreachable|flight_set_rive_skeleton2_dimport_bone_indices|*mut flight_sdk::RiveSkeleton2DImport
 unreachable|flight_set_rive_state_machine_state_animation_id|*mut flight_sdk::RiveStateMachineState
 unreachable|flight_set_rive_weighted_point_vertex|*mut flight_sdk::RiveWeightedPoint
 unreachable|flight_set_rive_weighted_point_x|*mut flight_sdk::RiveWeightedPoint
@@ -10153,11 +10399,15 @@ unreachable|flight_set_scene3_ddocument_camera_node|*mut flight_sdk::Scene3DDocu
 unreachable|flight_set_scene3_ddocument_light_name|*mut flight_sdk::Scene3DDocumentLight
 unreachable|flight_set_scene3_ddocument_light_node|*mut flight_sdk::Scene3DDocumentLight
 unreachable|flight_set_scene3_ddocument_material_fields_name|*mut flight_sdk::Scene3DDocumentMaterialFields
+unreachable|flight_set_scene3_ddocument_mesh_materials|*mut flight_sdk::Scene3DDocumentMesh
 unreachable|flight_set_scene3_ddocument_mesh_name|*mut flight_sdk::Scene3DDocumentMesh
 unreachable|flight_set_scene3_ddocument_mesh_skin|*mut flight_sdk::Scene3DDocumentMesh
+unreachable|flight_set_scene3_ddocument_node_children|*mut flight_sdk::Scene3DDocumentNode
 unreachable|flight_set_scene3_ddocument_node_mesh|*mut flight_sdk::Scene3DDocumentNode
 unreachable|flight_set_scene3_ddocument_node_name|*mut flight_sdk::Scene3DDocumentNode
 unreachable|flight_set_scene3_ddocument_scene_name|*mut flight_sdk::Scene3DDocumentScene
+unreachable|flight_set_scene3_ddocument_scene_root_nodes|*mut flight_sdk::Scene3DDocumentScene
+unreachable|flight_set_scene3_ddocument_skin_joints|Box<flight_sdk::Scene3DDocumentSkin>
 unreachable|flight_set_scene3_dguard_state_enabled|*mut flight_sdk::Scene3DGuardState
 unreachable|flight_set_scene3_dlight_block_ambient_count|*mut flight_sdk::Scene3DLightBlock
 unreachable|flight_set_scene3_dlight_block_directional_count|*mut flight_sdk::Scene3DLightBlock
@@ -10264,14 +10514,21 @@ unreachable|flight_set_signal_throttle_options_trailing|*mut flight_sdk::SignalT
 unreachable|flight_set_signal_timeout|Box<flight_sdk::Ref<flight_sdk::SignalTimerState>>
 unreachable|flight_set_signal_tracked_connect_options_once|*mut flight_sdk::SignalTrackedConnectOptions
 unreachable|flight_set_signal_tracked_connect_options_priority|*mut flight_sdk::SignalTrackedConnectOptions
+unreachable|flight_set_skeleton2_d_bone_matrices|Box<flight_sdk::Skeleton2D>
+unreachable|flight_set_skeleton2_d_inverse_bind_matrices|Box<flight_sdk::Skeleton2D>
+unreachable|flight_set_skeleton2_d_world_matrices|Box<flight_sdk::Skeleton2D>
 unreachable|flight_set_skeleton2_ddeform_animation_target_slot_index|*mut flight_sdk::Skeleton2DDeformAnimationTarget
 unreachable|flight_set_skeleton2_ddeform_length_mismatch_addressed|*mut flight_sdk::Skeleton2DDeformLengthMismatch
 unreachable|flight_set_skeleton2_ddeform_length_mismatch_offsets|*mut flight_sdk::Skeleton2DDeformLengthMismatch
+unreachable|flight_set_skeleton2_ddraw_order_timeline_orderings|*mut flight_sdk::Skeleton2DDrawOrderTimeline
+unreachable|flight_set_skeleton2_ddraw_order_timeline_times|*mut flight_sdk::Skeleton2DDrawOrderTimeline
 unreachable|flight_set_skeleton2_dik_constraint_bend_positive|*mut flight_sdk::Skeleton2DIkConstraint
+unreachable|flight_set_skeleton2_dik_constraint_bone_indices|*mut flight_sdk::Skeleton2DIkConstraint
 unreachable|flight_set_skeleton2_dik_constraint_compress|*mut flight_sdk::Skeleton2DIkConstraint
 unreachable|flight_set_skeleton2_dik_constraint_mix|*mut flight_sdk::Skeleton2DIkConstraint
 unreachable|flight_set_skeleton2_dik_constraint_stretch|*mut flight_sdk::Skeleton2DIkConstraint
 unreachable|flight_set_skeleton2_dik_constraint_target_bone_index|*mut flight_sdk::Skeleton2DIkConstraint
+unreachable|flight_set_skeleton2_dpath_constraint_bone_indices|*mut flight_sdk::Skeleton2DPathConstraint
 unreachable|flight_set_skeleton2_dpath_constraint_mix|*mut flight_sdk::Skeleton2DPathConstraint
 unreachable|flight_set_skeleton2_dpath_constraint_mix_rotate|*mut flight_sdk::Skeleton2DPathConstraint
 unreachable|flight_set_skeleton2_dpath_constraint_mix_x|*mut flight_sdk::Skeleton2DPathConstraint
@@ -10279,6 +10536,8 @@ unreachable|flight_set_skeleton2_dpath_constraint_mix_y|*mut flight_sdk::Skeleto
 unreachable|flight_set_skeleton2_dpath_constraint_position|*mut flight_sdk::Skeleton2DPathConstraint
 unreachable|flight_set_skeleton2_dpath_constraint_spacing|*mut flight_sdk::Skeleton2DPathConstraint
 unreachable|flight_set_skeleton2_dpath_constraint_target_slot_index|*mut flight_sdk::Skeleton2DPathConstraint
+unreachable|flight_set_skeleton2_dslot_deform_offsets|*mut flight_sdk::Skeleton2DSlotDeform
+unreachable|flight_set_skeleton2_dtransform_constraint_bone_indices|*mut flight_sdk::Skeleton2DTransformConstraint
 unreachable|flight_set_skeleton2_dtransform_constraint_mix|*mut flight_sdk::Skeleton2DTransformConstraint
 unreachable|flight_set_skeleton2_dtransform_constraint_mix_rotate|*mut flight_sdk::Skeleton2DTransformConstraint
 unreachable|flight_set_skeleton2_dtransform_constraint_mix_scale_x|*mut flight_sdk::Skeleton2DTransformConstraint
@@ -10301,6 +10560,8 @@ unreachable|flight_set_skeleton3d_bind_pose|Box<flight_sdk::Ref<flight_sdk::Skel
 unreachable|flight_set_skeleton_2d_bind_pose|Box<flight_sdk::Skeleton2D>
 unreachable|flight_set_skeleton_2d_skin|*const flight_sdk::skeleton2d::contract::AttachmentSkin2D
 unreachable|flight_set_skeleton_2d_slot_deform|*mut flight_sdk::skeleton2d::contract::Slot2D
+unreachable|flight_set_skin2_d_influence_counts|Box<flight_sdk::Skin2D>
+unreachable|flight_set_skin2_d_influences|Box<flight_sdk::Skin2D>
 unreachable|flight_set_skin_influence_joint_index|*mut flight_sdk::SkinInfluence
 unreachable|flight_set_skin_influence_weight|*mut flight_sdk::SkinInfluence
 unreachable|flight_set_slider_controller_options_maximum|*mut flight_sdk::SliderControllerOptions
@@ -10318,6 +10579,8 @@ unreachable|flight_set_socket_runtime_disposed|*mut flight_sdk::SocketRuntime
 unreachable|flight_set_spatial_indexing_notice_cell_size|*mut flight_sdk::SpatialIndexingNotice
 unreachable|flight_set_spatial_indexing_notice_reason|*mut flight_sdk::SpatialIndexingNotice
 unreachable|flight_set_spatial_indexing_notice_would_occupy_bucket_count|*mut flight_sdk::SpatialIndexingNotice
+unreachable|flight_set_spine_binary_value_timeline_times|*mut flight_sdk::SpineBinaryValueTimeline
+unreachable|flight_set_spine_binary_value_timeline_values|*mut flight_sdk::SpineBinaryValueTimeline
 unreachable|flight_set_spine_draw_order_move_offset|*mut flight_sdk::SpineDrawOrderMove
 unreachable|flight_set_spine_draw_order_move_slot_index|*mut flight_sdk::SpineDrawOrderMove
 unreachable|flight_set_spine_particle_document_continuous|*mut flight_sdk::SpineParticleDocument
@@ -10433,6 +10696,12 @@ unreachable|flight_set_starling_sub_texture_y|*mut flight_sdk::StarlingSubTextur
 unreachable|flight_set_statechart_boolean_input|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
 unreachable|flight_set_statechart_input_initial_value|*mut flight_sdk::StatechartInput
 unreachable|flight_set_statechart_input_name|*mut flight_sdk::StatechartInput
+unreachable|flight_set_statechart_instance_raw_input_values|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
+unreachable|flight_set_statechart_instance_raw_region_blend|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
+unreachable|flight_set_statechart_instance_raw_region_duration|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
+unreachable|flight_set_statechart_instance_raw_region_elapsed|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
+unreachable|flight_set_statechart_instance_raw_region_states|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
+unreachable|flight_set_statechart_instance_raw_region_transitions|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
 unreachable|flight_set_statechart_number_input|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
 unreachable|flight_set_statechart_raw_name|*mut flight_sdk::StatechartRaw
 unreachable|flight_set_statechart_region_duration|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
@@ -10492,6 +10761,7 @@ unreachable|flight_set_svg_viewport_options_height|*mut flight_sdk::SvgViewportO
 unreachable|flight_set_svg_viewport_options_width|*mut flight_sdk::SvgViewportOptions
 unreachable|flight_set_svg_viewport_options_x|*mut flight_sdk::SvgViewportOptions
 unreachable|flight_set_svg_viewport_options_y|*mut flight_sdk::SvgViewportOptions
+unreachable|flight_set_synthetic_cid_options_fd_select|*mut flight_sdk::SyntheticCidOptions
 unreachable|flight_set_synthetic_font_options_advances|*mut flight_sdk::SyntheticFontOptions
 unreachable|flight_set_synthetic_font_options_flavor|*mut flight_sdk::SyntheticFontOptions
 unreachable|flight_set_synthetic_font_options_omit_table|*mut flight_sdk::SyntheticFontOptions
@@ -10622,6 +10892,7 @@ unreachable|flight_set_three_ds_camera_roll|Box<flight_sdk::ThreeDsCamera>
 unreachable|flight_set_three_ds_chunk_count_chunk_id|*mut flight_sdk::ThreeDsChunkCount
 unreachable|flight_set_three_ds_chunk_count_count|*mut flight_sdk::ThreeDsChunkCount
 unreachable|flight_set_three_ds_chunk_dispatch_entry_chunk_id|*mut flight_sdk::ThreeDsChunkDispatchEntry
+unreachable|flight_set_three_ds_chunk_handler_chunk_ids|*mut flight_sdk::ThreeDsChunkHandler
 unreachable|flight_set_three_ds_drop_tally_count|*mut flight_sdk::ThreeDsDropTally
 unreachable|flight_set_three_ds_light_enabled|Box<flight_sdk::ThreeDsLight>
 unreachable|flight_set_three_ds_light_falloff|Box<flight_sdk::ThreeDsLight>
@@ -10659,6 +10930,7 @@ unreachable|flight_set_tiled_object_visible|*mut flight_sdk::TiledObject
 unreachable|flight_set_tiled_object_width|*mut flight_sdk::TiledObject
 unreachable|flight_set_tiled_object_x|*mut flight_sdk::TiledObject
 unreachable|flight_set_tiled_object_y|*mut flight_sdk::TiledObject
+unreachable|flight_set_tiled_tile_layer_data_data|*mut flight_sdk::TiledTileLayerData
 unreachable|flight_set_tiled_tile_layer_data_height|*mut flight_sdk::TiledTileLayerData
 unreachable|flight_set_tiled_tile_layer_data_width|*mut flight_sdk::TiledTileLayerData
 unreachable|flight_set_tiled_tileset_columns|Box<flight_sdk::TiledTileset>
@@ -10685,6 +10957,7 @@ unreachable|flight_set_tilemap_data_columns|*mut flight_sdk::TilemapData
 unreachable|flight_set_tilemap_data_rows|*mut flight_sdk::TilemapData
 unreachable|flight_set_tilemap_data_tile_height|*mut flight_sdk::TilemapData
 unreachable|flight_set_tilemap_data_tile_width|*mut flight_sdk::TilemapData
+unreachable|flight_set_tilemap_data_tiles|*mut flight_sdk::TilemapData
 unreachable|flight_set_timeline_options_current_frame|*mut flight_sdk::TimelineOptions
 unreachable|flight_set_timeline_options_is_playing|*mut flight_sdk::TimelineOptions
 unreachable|flight_set_timeline_options_play_mode|*mut flight_sdk::TimelineOptions
@@ -10796,6 +11069,7 @@ unreachable|flight_set_wgpu_bind_group_entry_record_binding|*mut flight_sdk::Wgp
 unreachable|flight_set_wgpu_buffer_binding_record_offset|*mut flight_sdk::WgpuBufferBindingRecord
 unreachable|flight_set_wgpu_buffer_binding_record_size|*mut flight_sdk::WgpuBufferBindingRecord
 unreachable|flight_set_wgpu_buffer_record_size|*mut flight_sdk::WgpuBufferRecord
+unreachable|flight_set_wgpu_buffer_write_record_data|*mut flight_sdk::WgpuBufferWriteRecord
 unreachable|flight_set_wgpu_buffer_write_record_offset|*mut flight_sdk::WgpuBufferWriteRecord
 unreachable|flight_set_wgpu_canvas_configuration_height|*mut flight_sdk::WgpuCanvasConfiguration
 unreachable|flight_set_wgpu_canvas_configuration_width|*mut flight_sdk::WgpuCanvasConfiguration
@@ -10805,8 +11079,11 @@ unreachable|flight_set_wgpu_clear_color_record_g|*mut flight_sdk::WgpuClearColor
 unreachable|flight_set_wgpu_clear_color_record_r|*mut flight_sdk::WgpuClearColorRecord
 unreachable|flight_set_wgpu_clip_contour_entry_depth|*mut flight_sdk::WgpuClipContourEntry
 unreachable|flight_set_wgpu_clip_contour_entry_vertex_count|*mut flight_sdk::WgpuClipContourEntry
+unreachable|flight_set_wgpu_color_adjustment_flush_f32_data|*mut flight_sdk::WgpuColorAdjustmentFlushF32
 unreachable|flight_set_wgpu_color_adjustment_flush_floats|*mut flight_sdk::WgpuColorAdjustmentFlush
+unreachable|flight_set_wgpu_color_adjustment_flush_u32_data|*mut flight_sdk::WgpuColorAdjustmentFlushU32
 unreachable|flight_set_wgpu_color_lut_texture_cache_size|*mut flight_sdk::WgpuColorLutTextureCache
+unreachable|flight_set_wgpu_color_scale_bias_values_values|*mut flight_sdk::WgpuColorScaleBiasValues
 unreachable|flight_set_wgpu_compressed_texture_support_astc|*mut flight_sdk::WgpuCompressedTextureSupport
 unreachable|flight_set_wgpu_compressed_texture_support_bc|*mut flight_sdk::WgpuCompressedTextureSupport
 unreachable|flight_set_wgpu_compressed_texture_support_etc2|*mut flight_sdk::WgpuCompressedTextureSupport
@@ -10821,6 +11098,7 @@ unreachable|flight_set_wgpu_draw_record_instance_count|*mut flight_sdk::WgpuDraw
 unreachable|flight_set_wgpu_draw_record_vertex_count|*mut flight_sdk::WgpuDrawRecord
 unreachable|flight_set_wgpu_effect_application_explanation_registered_count|Box<flight_sdk::WgpuEffectApplicationExplanation>
 unreachable|flight_set_wgpu_effect_application_explanation_requested_count|Box<flight_sdk::WgpuEffectApplicationExplanation>
+unreachable|flight_set_wgpu_effect_application_explanation_unresolved_indexes|Box<flight_sdk::WgpuEffectApplicationExplanation>
 unreachable|flight_set_wgpu_host_acquisition_options_power_preference|*mut flight_sdk::WgpuHostAcquisitionOptions
 unreachable|flight_set_wgpu_mesh_instance_buffer_slot_capacity|*mut flight_sdk::WgpuMeshInstanceBufferSlot
 unreachable|flight_set_wgpu_mesh_upload_index_count|*mut flight_sdk::WgpuMeshUpload
@@ -10855,8 +11133,11 @@ unreachable|flight_set_wgpu_render_state_runtime_quad_batch_writer_color_scale_b
 unreachable|flight_set_wgpu_render_state_runtime_quad_batch_writer_color_scale_bias_mode|*mut flight_sdk::WgpuRenderStateRuntime
 unreachable|flight_set_wgpu_render_state_runtime_quad_batch_writer_color_tint_data|*mut flight_sdk::WgpuRenderStateRuntime
 unreachable|flight_set_wgpu_render_state_runtime_quad_batch_writer_count|*mut flight_sdk::WgpuRenderStateRuntime
+unreachable|flight_set_wgpu_render_state_runtime_quad_batch_writer_instance_data|*mut flight_sdk::WgpuRenderStateRuntime
+unreachable|flight_set_wgpu_render_state_runtime_quad_batch_writer_material_data|*mut flight_sdk::WgpuRenderStateRuntime
 unreachable|flight_set_wgpu_render_state_runtime_quad_batch_writer_material_floats|*mut flight_sdk::WgpuRenderStateRuntime
 unreachable|flight_set_wgpu_render_state_runtime_quad_batch_writer_smoothing|*mut flight_sdk::WgpuRenderStateRuntime
+unreachable|flight_set_wgpu_render_state_runtime_uniform_data|*mut flight_sdk::WgpuRenderStateRuntime
 unreachable|flight_set_wgpu_render_state_runtime_uniform_offset|*mut flight_sdk::WgpuRenderStateRuntime
 unreachable|flight_set_wgpu_render_state_runtime_uniform_stride|*mut flight_sdk::WgpuRenderStateRuntime
 unreachable|flight_set_wgpu_render_stats_batch_flush_count|*mut flight_sdk::WgpuRenderStats
@@ -10877,9 +11158,14 @@ unreachable|flight_set_wgpu_scissor_rect_x|*mut flight_sdk::WgpuScissorRect
 unreachable|flight_set_wgpu_scissor_rect_y|*mut flight_sdk::WgpuScissorRect
 unreachable|flight_set_wgpu_screen_render_target_options_color_space|*mut flight_sdk::WgpuScreenRenderTargetOptions
 unreachable|flight_set_wgpu_set_bind_group_record_index|*mut flight_sdk::WgpuSetBindGroupRecord
+unreachable|flight_set_wgpu_set_bind_group_record_offsets|*mut flight_sdk::WgpuSetBindGroupRecord
 unreachable|flight_set_wgpu_set_vertex_buffer_record_slot|*mut flight_sdk::WgpuSetVertexBufferRecord
 unreachable|flight_set_wgpu_shape_mesh_alpha|*mut flight_sdk::WgpuShapeMesh
+unreachable|flight_set_wgpu_shape_mesh_buffers_index_capacities|*mut flight_sdk::WgpuShapeMeshBuffers
+unreachable|flight_set_wgpu_shape_mesh_buffers_vertex_capacities|*mut flight_sdk::WgpuShapeMeshBuffers
 unreachable|flight_set_wgpu_shape_mesh_color|*mut flight_sdk::WgpuShapeMesh
+unreachable|flight_set_wgpu_shape_mesh_indices|*mut flight_sdk::WgpuShapeMesh
+unreachable|flight_set_wgpu_shape_mesh_vertices|*mut flight_sdk::WgpuShapeMesh
 unreachable|flight_set_wgpu_shape_renderer_data_last_content_id|*mut flight_sdk::WgpuShapeRendererData
 unreachable|flight_set_wgpu_shape_renderer_data_last_h|*mut flight_sdk::WgpuShapeRendererData
 unreachable|flight_set_wgpu_shape_renderer_data_last_pixel_ratio|*mut flight_sdk::WgpuShapeRendererData
@@ -10895,6 +11181,7 @@ unreachable|flight_set_wgpu_texture_render_target_descriptor_height|*mut flight_
 unreachable|flight_set_wgpu_texture_render_target_descriptor_sample_count|*mut flight_sdk::WgpuTextureRenderTargetDescriptor
 unreachable|flight_set_wgpu_texture_render_target_descriptor_width|*mut flight_sdk::WgpuTextureRenderTargetDescriptor
 unreachable|flight_set_wgpu_texture_write_record_bytes_per_row|*mut flight_sdk::WgpuTextureWriteRecord
+unreachable|flight_set_wgpu_texture_write_record_data|*mut flight_sdk::WgpuTextureWriteRecord
 unreachable|flight_set_wgpu_texture_write_record_mip_level|*mut flight_sdk::WgpuTextureWriteRecord
 unreachable|flight_set_wgpu_texture_write_record_rows_per_image|*mut flight_sdk::WgpuTextureWriteRecord
 unreachable|flight_set_wgpu_vertex_buffer_layout_record_array_stride|*mut flight_sdk::WgpuVertexBufferLayoutRecord

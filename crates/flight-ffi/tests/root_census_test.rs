@@ -1,9 +1,9 @@
 //! Pins the TypeScript-root census: every root-lane value is generated and reachable, accepted by
 //! design with a reason that proves it has no C ABI meaning, or listed in the committed actionable
 //! residual under the cause the generator derives. The residual must equal the derived one exactly
-//! and may only shrink relative to the base it is merged onto. A host-winit or host-sdl build derives
-//! the default residual less the rows its committed delta lists, and checks both against that build's
-//! residual.
+//! and may only shrink relative to the base it is merged onto. A host-winit, host-sdl or
+//! host-image-codecs build derives the default residual less the rows its committed delta lists, and
+//! checks both against that build's residual.
 
 #[path = "../public_perimeter.rs"]
 #[allow(dead_code)]
@@ -33,7 +33,8 @@ const ASYNC_LOWERING_PROGRESS: (&str, &str) =
     ("skip:async_uncapturable_argument", "unreachable_carrier");
 // A host build whose scan makes rows of the default residual reachable derives the default residual
 // less the rows of its committed delta, given here with its path. Winit's input carriers reach the
-// input attach and detach rows; the SDL host's GL backend scan reaches the GL crates' rows.
+// input attach and detach rows; the SDL host's GL backend scan reaches the GL crates' rows; the
+// native image codec host's decode capabilities reach the image decoders.
 #[cfg(feature = "host-winit")]
 const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
     include_str!("ffi_root_census_residual_host_winit.delta"),
@@ -44,7 +45,19 @@ const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
     include_str!("ffi_root_census_residual_host_sdl.delta"),
     "crates/flight-ffi/tests/ffi_root_census_residual_host_sdl.delta",
 ));
-#[cfg(not(any(feature = "host-sdl", feature = "host-winit")))]
+#[cfg(all(
+    feature = "host-image-codecs",
+    not(any(feature = "host-sdl", feature = "host-winit"))
+))]
+const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
+    include_str!("ffi_root_census_residual_host_image_codecs.delta"),
+    "crates/flight-ffi/tests/ffi_root_census_residual_host_image_codecs.delta",
+));
+#[cfg(not(any(
+    feature = "host-image-codecs",
+    feature = "host-sdl",
+    feature = "host-winit"
+)))]
 const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = None;
 
 // Causes the generator derives. A skip cause carries the generator's skip category.

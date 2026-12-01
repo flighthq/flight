@@ -4,11 +4,24 @@ use std::collections::{BTreeMap, BTreeSet};
 // baseline by the committed delta below.
 #[cfg(not(any(
     feature = "host-headless",
+    feature = "host-image-codecs",
     feature = "host-net",
     feature = "host-sdl",
     feature = "host-winit"
 )))]
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
+// The native image codec host supplies the decode and encode capabilities the image consumers take
+// and adds its own carriers.
+#[cfg(all(
+    feature = "host-image-codecs",
+    not(any(
+        feature = "host-headless",
+        feature = "host-net",
+        feature = "host-sdl",
+        feature = "host-winit"
+    ))
+))]
+const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_image_codecs.tsv");
 // The native HTTP host supplies the net capability the URL loaders consume and adds its own
 // response carriers.
 #[cfg(all(
@@ -39,6 +52,7 @@ const HOST_BASELINE_DELTA: Option<&str> =
     feature = "host-sdl-services",
     not(any(
         feature = "host-headless",
+        feature = "host-image-codecs",
         feature = "host-net",
         feature = "host-sdl",
         feature = "host-winit"
@@ -53,6 +67,7 @@ const HOST_BASELINE_DELTA: Option<&str> = Some(include_str!(
         feature = "host-sdl-services",
         not(any(
             feature = "host-headless",
+            feature = "host-image-codecs",
             feature = "host-net",
             feature = "host-sdl",
             feature = "host-winit"
