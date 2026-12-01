@@ -32,6 +32,23 @@ static void check_scalars(void) {
   expect(flight_lerp_color(0x112233ffu, 0xccddeeffu, 1.0f) == 0xccddeeffu, "lerp_color at t=1 returns end");
 }
 
+/* Public Rust constants cross as zero-argument accessors: scalars keep their width, checked enums
+ * read as their u32 discriminant, and text is an owned copy released with flight_free_string. */
+static void check_constant_values(void) {
+  expect(flight_get_awd2_format_version() == 2u, "u8 constant reads its Rust value");
+  expect(flight_get_awd2_block_camera() == 42u, "u8 block constant reads its Rust value");
+  expect(flight_get_awd2_header_bytes() == (size_t)12, "usize constant crosses as size_t");
+  expect(flight_get_awd2_light_default_radius() == 90000.0, "f64 constant crosses as double");
+  expect(flight_get_scene3d_animation_path_scale() == 1u, "enum constant reads its u32 discriminant");
+  expect(flight_get_scene3d_animation_path_weights() == 3u, "enum constant reads its last discriminant");
+  char *kind = flight_get_node3d_kind();
+  expect(kind != NULL && strcmp(kind, "Node3D") == 0, "text constant returns an owned copy");
+  char *again = flight_get_node3d_kind();
+  expect(again != NULL && again != kind && strcmp(again, kind) == 0, "each text read is a fresh copy");
+  flight_free_string(again);
+  flight_free_string(kind);
+}
+
 static void check_handles(void) {
   void *a = flight_create_rectangle(0.0f, 0.0f, 10.0f, 20.0f);
   void *b = flight_create_rectangle(5.0f, 5.0f, 10.0f, 10.0f);
@@ -862,6 +879,7 @@ static void check_node_carriers(void) {
 
 int main(void) {
   check_scalars();
+  check_constant_values();
   check_handles();
   check_strings();
   check_owned_byte_readers();

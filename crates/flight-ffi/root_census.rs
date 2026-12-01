@@ -87,7 +87,7 @@ struct RustFunction {
 #[derive(Default)]
 struct RustItems {
     functions: BTreeMap<String, RustFunction>,
-    constants: BTreeSet<String>,
+    constants: BTreeMap<String, String>,
     types: BTreeSet<String>,
 }
 
@@ -194,14 +194,18 @@ fn visit_items(file_items: &[syn::Item], items: &mut RustItems) {
                     });
             }
             syn::Item::Const(constant) if is_public(&constant.vis) => {
-                items.constants.insert(public_perimeter::get_export_key(
-                    &constant.ident.to_string(),
-                ));
-            }
-            syn::Item::Static(value) if is_public(&value.vis) => {
+                let name = constant.ident.to_string();
                 items
                     .constants
-                    .insert(public_perimeter::get_export_key(&value.ident.to_string()));
+                    .entry(public_perimeter::get_export_key(&name))
+                    .or_insert(name);
+            }
+            syn::Item::Static(value) if is_public(&value.vis) => {
+                let name = value.ident.to_string();
+                items
+                    .constants
+                    .entry(public_perimeter::get_export_key(&name))
+                    .or_insert(name);
             }
             syn::Item::Struct(value) if is_public(&value.vis) => {
                 items
@@ -294,11 +298,12 @@ pub fn classify(
         let function = items.functions.get(&key).cloned();
         // A value counts as generated only when some wrapper of it is reachable from C: every
         // carrier it consumes has a producer. A wrapper nothing can call is not a counterpart.
-        let wrappers = function.as_ref().and_then(|function| {
-            decisions
-                .generated
-                .get(&format!("{crate_dir}|{}", function.name))
-        });
+        // A constant counts through the value accessor the generator projected for it.
+        let wrappers = function
+            .as_ref()
+            .map(|function| &function.name)
+            .or_else(|| items.constants.get(&key))
+            .and_then(|name| decisions.generated.get(&format!("{crate_dir}|{name}")));
         if let Some(wrappers) = wrappers
             && wrappers
                 .iter()
@@ -338,7 +343,7 @@ pub fn classify(
                 None if function.is_generic => "generic_function".to_string(),
                 None => "undiscovered_function".to_string(),
             }
-        } else if items.constants.contains(&key) {
+        } else if items.constants.contains_key(&key) {
             "constant_value".to_string()
         } else if items.types.contains(&key) {
             "type_value".to_string()
@@ -498,9 +503,12 @@ pub fn collect_module_function_exports(src_dir: &Path, module: &Path) -> BTreeSe
     return collect_module_exports(src_dir, module).functions;
 }
 
-/// The value and type names a crate module exposes, split by Rust naming case.
+/// The value and type names a crate module exposes, split by Rust naming case. `constants` holds
+/// the `const` and `static` items a module defines or glob re-exports; a constant re-exported by
+/// name is indistinguishable from a type there and lands in `types`.
 #[derive(Default)]
 pub struct ModuleExports {
+    pub constants: BTreeSet<String>,
     pub functions: BTreeSet<String>,
     pub types: BTreeSet<String>,
 }
@@ -564,6 +572,12 @@ fn collect_module_items(
             }
             syn::Item::Trait(value) if is_public(&value.vis) => {
                 out.types.insert(value.ident.to_string());
+            }
+            syn::Item::Const(value) if is_public(&value.vis) => {
+                out.constants.insert(value.ident.to_string());
+            }
+            syn::Item::Static(value) if is_public(&value.vis) => {
+                out.constants.insert(value.ident.to_string());
             }
             syn::Item::Use(item) if is_public(&item.vis) => {
                 let mut path = Vec::new();

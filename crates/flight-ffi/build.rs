@@ -2263,6 +2263,7 @@ fn main() {
     let mut stats_non_public_fns = 0usize;
     let mut stats_generated_sources = 0usize;
     let mut stats_generated_wrappers = 0usize;
+    let mut stats_constant_values = 0usize;
     let mut stats_sdk_contract_decisions = BTreeMap::new();
     let mut stats_public_skips = BTreeMap::new();
     let mut census_decisions = root_census::Decisions::default();
@@ -2593,6 +2594,21 @@ fn main() {
                 crate_used = true;
             }
         }
+        for constant in collect_constant_values(&src_dir) {
+            let ffi_name = format!("flight_get_{}", constant.name.to_lowercase());
+            assert!(
+                seen_names.insert(ffi_name.clone()),
+                "constant {} projects to {ffi_name}, which collides with an existing FFI symbol",
+                constant.name
+            );
+            crate_output.push_str(&generate_constant_value_accessor(&constant, &ffi_name));
+            crate_used = true;
+            stats_constant_values += 1;
+            census_decisions.generated.insert(
+                format!("{dir_name}|{}", constant.name),
+                BTreeSet::from([ffi_name]),
+            );
+        }
         if crate_used {
             writeln!(all_output, "// {dir_name}").unwrap();
             all_output.push_str(&crate_output);
@@ -2782,6 +2798,11 @@ fn main() {
     writeln!(
         stats_file,
         "FFI public census: {stats_public_fns} TypeScript-public, {stats_non_public_fns} non-public"
+    )
+    .unwrap();
+    writeln!(
+        stats_file,
+        "FFI constant values: {stats_constant_values} projected"
     )
     .unwrap();
     writeln!(
@@ -4169,6 +4190,102 @@ fn parse_single_param(param: &str) -> Option<Param> {
     }
     let ty = param[colon + 1..].trim().to_string();
     Some(Param { name, ty })
+}
+
+// A TypeScript-public Rust constant whose value crosses C as a scalar, checked enum or text.
+struct ConstantValue {
+    name: String,
+    ty: String,
+    path: String,
+}
+
+// Every TypeScript-public `pub const` of a scanned crate whose type crosses C by value: a scalar,
+// a checked unit enum (as u32), or text. Handler registries, tables and other composite values stay
+// with their own lowerings. Each constant is read through the SDK module that re-exports it.
+fn collect_constant_values(src_dir: &Path) -> Vec<ConstantValue> {
+    let lib_path = src_dir.join("lib.rs");
+    if !lib_path.exists() {
+        return Vec::new();
+    }
+    let ts_public = collect_ts_exports(src_dir).public;
+    let value_names = |module: &Path| {
+        let exports = root_census::collect_module_exports(src_dir, module);
+        return exports
+            .constants
+            .union(&exports.types)
+            .cloned()
+            .collect::<BTreeSet<_>>();
+    };
+    let root_names = value_names(&lib_path);
+    let contract_path = src_dir.join("contract.rs");
+    let contract_names = if contract_path.exists() {
+        value_names(&contract_path)
+    } else {
+        BTreeSet::new()
+    };
+    let module = package_module_name(src_dir);
+    let mut entries: Vec<_> = fs::read_dir(src_dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| root_census::is_library_path(&e.path()))
+        .collect();
+    entries.sort_by_key(|e| e.file_name());
+    let mut out = Vec::new();
+    for entry in entries {
+        let fname = entry.file_name().to_string_lossy().to_string();
+        if fname == "contract.rs" || fname == "lib.rs" {
+            continue;
+        }
+        let content = fs::read_to_string(entry.path()).unwrap();
+        let Ok(file) = syn::parse_file(&content) else {
+            continue;
+        };
+        for item in &file.items {
+            let syn::Item::Const(constant) = item else {
+                continue;
+            };
+            if !matches!(constant.vis, syn::Visibility::Public(_)) {
+                continue;
+            }
+            let name = constant.ident.to_string();
+            if !ts_public.contains(&public_perimeter::get_export_key(&name)) {
+                continue;
+            }
+            let ty = normalize_token_type(&constant.ty.to_token_stream().to_string())
+                .replace("&'static str", "&str");
+            if !is_scalar(&ty) && ty != "&str" && !is_known_enum(&ty) {
+                continue;
+            }
+            let path = if root_names.contains(&name) {
+                format!("flight_sdk::{module}::{name}")
+            } else if contract_names.contains(&name) {
+                format!("flight_sdk::{module}::contract::{name}")
+            } else {
+                continue;
+            };
+            out.push(ConstantValue { name, ty, path });
+        }
+    }
+    return out;
+}
+
+// A zero-argument accessor returning one constant's value: scalars as themselves, checked enums as
+// u32, and text as an owned copy the caller releases with `flight_free_string`.
+fn generate_constant_value_accessor(constant: &ConstantValue, ffi_name: &str) -> String {
+    let ConstantValue { name, ty, path } = constant;
+    if ty == "&str" {
+        return format!(
+            "#[doc = \"flight-ffi contract|Returns an owned copy of the {name} constant text; call flight_free_string when done.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}() -> *mut std::ffi::c_char {{\n    std::ffi::CString::new({path}).unwrap_or_default().into_raw()\n}}\n"
+        );
+    }
+    if is_known_enum(ty) {
+        return format!(
+            "#[doc = \"flight-ffi contract|Returns the {name} constant as its {ty} u32 value.\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}() -> u32 {{\n    {path} as u32\n}}\n"
+        );
+    }
+    return format!(
+        "#[doc = \"flight-ffi contract|Returns the {name} constant.\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}() -> {ty} {{\n    {path}\n}}\n"
+    );
 }
 
 fn collect_pub_structs(src_dir: &Path) -> Vec<ParsedStruct> {

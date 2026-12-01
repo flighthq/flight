@@ -509,7 +509,7 @@ mod discovery {
                 ),
                 (
                     "b.rs",
-                    "pub fn bravo() {}\npub struct Bravo;\nfn private() {}\n",
+                    "pub fn bravo() {}\npub struct Bravo;\npub const BRAVO_SIZE: usize = 2;\npub static BRAVO_TABLE: [u8; 1] = [0];\nconst HIDDEN_SIZE: usize = 1;\nfn private() {}\n",
                 ),
                 ("c.rs", "pub fn gamma() {}\n"),
             ],
@@ -522,6 +522,10 @@ mod discovery {
         assert_eq!(
             exports.types,
             BTreeSet::from(["Beta", "Bravo"].map(String::from))
+        );
+        assert_eq!(
+            exports.constants,
+            BTreeSet::from(["BRAVO_SIZE", "BRAVO_TABLE"].map(String::from))
         );
     }
 

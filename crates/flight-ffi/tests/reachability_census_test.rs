@@ -324,10 +324,11 @@ fn carrier_graph_preserves_thin_fat_raw_and_policy_distinctions() {
         })
         .collect();
     // Root-census discovery adds the SDK's get_node3d_signals, get_node3d_world_alpha,
-    // get_node3d_world_bounds and set_node3d_look_at beside the 25 field accessors.
+    // get_node3d_world_bounds and set_node3d_look_at beside the 25 field accessors, and the
+    // NODE3D_KIND constant projects to flight_get_node3d_kind.
     assert_eq!(
         node3d_accessors.len(),
-        29,
+        30,
         "the canonical invalidating alpha setter and raw alpha field setter are distinct surfaces"
     );
     // get_node3d_world_alpha borrows a Scene3DAppearanceState nothing produces yet; the root
