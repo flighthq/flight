@@ -157,6 +157,19 @@ mod compute_text_bounds_width {
     }
 }
 
+mod create_text_bounds_spec {
+    use super::*;
+
+    #[test]
+    fn preserves_required_fields_and_leaves_word_wrap_absent() {
+        let spec = create_text_bounds_spec(TextAutoSize::Right, 80.0, 120.0);
+        assert_eq!(spec.auto_size, TextAutoSize::Right);
+        assert_eq!(spec.height, 80.0);
+        assert_eq!(spec.width, 120.0);
+        assert_eq!(spec.word_wrap, None);
+    }
+}
+
 mod text_bounds_gutter {
     use super::*;
 

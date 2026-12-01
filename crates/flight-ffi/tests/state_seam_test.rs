@@ -1834,3 +1834,69 @@ fn marked_tiled_authoring_producers_unlock_map_and_tileset_accessors() {
         );
     }
 }
+
+#[test]
+fn marked_text_bounds_spec_seeds_only_its_owned_carrier() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_text_bounds_spec\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_text_bounds_spec(auto_size: u32, height: f32, width: f32) -> *mut flight_sdk::TextBoundsSpec {"
+    ));
+    assert!(wrappers.contains(
+        "flight_sdk::textlayout::contract::create_text_bounds_spec(auto_size_enum, height, width)"
+    ));
+    assert!(header.contains(
+        "/* Caller owns the return value; call flight_free_text_bounds_spec when done. */\nvoid * flight_create_text_bounds_spec(uint32_t arg0, float arg1, float arg2);"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_text_bounds_spec|surface|reachable|-\nproduce|flight_create_text_bounds_spec|Box<flight_sdk::TextBoundsSpec>\n"
+    ));
+
+    for name in [
+        "flight_clear_text_bounds_spec_word_wrap",
+        "flight_compute_text_bounds_height",
+        "flight_compute_text_bounds_offset_x",
+        "flight_compute_text_bounds_rectangle",
+        "flight_compute_text_bounds_width",
+        "flight_get_text_bounds_spec_height",
+        "flight_get_text_bounds_spec_width",
+        "flight_get_text_bounds_spec_word_wrap",
+        "flight_has_text_bounds_spec_word_wrap",
+        "flight_set_text_bounds_spec_height",
+        "flight_set_text_bounds_spec_width",
+        "flight_set_text_bounds_spec_word_wrap",
+    ] {
+        assert!(
+            graph.contains(&format!("function|{name}|surface|reachable|-\n")),
+            "TextBoundsSpec surface remains unreachable: {name}"
+        );
+    }
+    for export in [
+        "computeTextBoundsHeight",
+        "computeTextBoundsOffsetX",
+        "computeTextBoundsRectangle",
+        "computeTextBoundsWidth",
+    ] {
+        let row = format!("textlayout\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "TextBoundsSpec root row was not removed from the residual: {export}"
+        );
+    }
+    for export in [
+        "computeTextLayout",
+        "getRichTextSelectionRectangles",
+        "isTextLayoutTruncated",
+    ] {
+        let row = format!("textlayout\t{export}\tactionable\tunreachable_carrier");
+        assert!(
+            census.lines().any(|line| line == row),
+            "the bounds seam must not claim an unrelated layout carrier: {export}"
+        );
+    }
+}
