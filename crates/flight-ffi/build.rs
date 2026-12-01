@@ -4157,6 +4157,7 @@ fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
                 let name = field.ident.as_ref()?.to_string();
                 let ty = normalize_token_type(&field.ty.to_token_stream().to_string());
                 (is_scalar(&ty)
+                    || is_text_field_type(&ty)
                     || get_scalar_list_field_element(&ty).is_some()
                     || ty.starts_with("Option<"))
                 .then_some(StructField { name, ty })
@@ -5878,6 +5879,17 @@ fn generate_field_accessors(
             }
             continue;
         }
+        if is_text_field_type(&field.ty) {
+            for (name, code) in
+                generate_string_field_accessors(&snake, &qualified, ref_only, &field.name)
+            {
+                if seen_names.insert(name) {
+                    output.push_str(&code);
+                    output.push('\n');
+                }
+            }
+            continue;
+        }
         let getter_name = format!("flight_get_{snake}_{}", field.name);
         let setter_name = format!("flight_set_{snake}_{}", field.name);
 
@@ -5989,6 +6001,61 @@ fn generate_scalar_list_field_accessors(
             set.clone(),
             format!(
                 "#[doc = \"flight-ffi contract|Replaces {c_field} with a copy of len elements and returns true; a NULL handle, or NULL values with a nonzero len, returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {set}({set_param}, values: *const {element}, len: usize) -> bool {{\n    if ptr.is_null() || (values.is_null() && len != 0) {{ return false; }}\n    let values = {collect};\n{write}    value.{field} = values;\n    true\n}}"
+            ),
+        ),
+    ];
+}
+
+// Whether a required record field is plain text: `String` or an alias of it. A `Kind` is excluded: a
+// kind identifier is the identity kind dispatch reads, assigned when the value is created.
+fn is_text_field_type(ty: &str) -> bool {
+    return ty != "Kind" && resolve_type_alias(ty) == "String";
+}
+
+// Accessors for one required `String` field: `get` returns an owned copy of the text, released with
+// `flight_free_string`, and NULL for a NULL handle; `set` copies borrowed UTF-8 text into the field
+// and returns true, while a NULL handle, NULL text or invalid UTF-8 returns false and changes
+// nothing. The text is read before the handle is locked, so a caller may pass text the field holds.
+fn generate_string_field_accessors(
+    snake: &str,
+    qualified: &str,
+    ref_only: bool,
+    field: &str,
+) -> Vec<(String, String)> {
+    // A raw identifier (`r#type`) keeps its prefix for the field access and drops it from C names.
+    let c_field = field.trim_start_matches("r#");
+    let get = format!("flight_get_{snake}_{c_field}");
+    let set = format!("flight_set_{snake}_{c_field}");
+    let (get_param, read, set_param, write) = if ref_only {
+        (
+            "ptr: *const std::ffi::c_void".to_string(),
+            format!(
+                "    let value = unsafe {{ &*(ptr as *const flight_sdk::Ref<{qualified}>) }}.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n"
+            ),
+            "ptr: *mut std::ffi::c_void".to_string(),
+            format!(
+                "    let mut value = unsafe {{ &*(ptr as *const flight_sdk::Ref<{qualified}>) }}.write().unwrap_or_else(std::sync::PoisonError::into_inner);\n"
+            ),
+        )
+    } else {
+        (
+            format!("ptr: *const {qualified}"),
+            "    let value = unsafe { &*ptr };\n".to_string(),
+            format!("ptr: *mut {qualified}"),
+            "    let value = unsafe { &mut *ptr };\n".to_string(),
+        )
+    };
+    return vec![
+        (
+            get.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Returns an owned copy of the {c_field} text, or NULL for a NULL handle.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {get}({get_param}) -> *mut std::ffi::c_char {{\n    if ptr.is_null() {{ return std::ptr::null_mut(); }}\n{read}    std::ffi::CString::new(value.{field}.as_str()).unwrap_or_default().into_raw()\n}}"
+            ),
+        ),
+        (
+            set.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Copies the borrowed UTF-8 text into {c_field} and returns true; a NULL handle, NULL text or invalid UTF-8 returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {set}({set_param}, text: *const std::ffi::c_char) -> bool {{\n    if ptr.is_null() {{ return false; }}\n    let Some(text) = (unsafe {{ ffi_c_str(text) }}) else {{ return false; }};\n    let text = text.to_string();\n{write}    value.{field} = text;\n    true\n}}"
             ),
         ),
     ];
@@ -10880,6 +10947,7 @@ fn resolve_type_alias(ty: &str) -> String {
         ("SpatialObjectId", "i32"),
         ("SourceId", "u64"),
         ("Kind", "String"),
+        ("NetMethod", "String"),
         ("AnimationPlayerRef", "Ref<AnimationPlayer>"),
         ("AnimationStateMachineRef", "Ref<AnimationStateMachine>"),
         ("CameraGuardStateRef", "Ref<CameraGuardState>"),
