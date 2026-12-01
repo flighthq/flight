@@ -261,6 +261,62 @@ pub enum CollisionColliderShape3D {
     Heightfield(Ref<CollisionHeightfield3D>),
 }
 
+/// Creates an empty authorable convex descriptor; callers fill `points` through the public field.
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source discriminated-union member object
+// flight-ffi: root-state-seam
+pub fn create_collision_convex3d() -> CollisionConvex3D {
+    return CollisionConvex3D::default();
+}
+
+/// Creates the discriminated-union carrier for an authored AABB descriptor.
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source discriminated-union object
+// flight-ffi: root-state-seam
+pub fn create_collision_shape3d_from_aabb(shape: &CollisionAabb3D) -> CollisionShape3D {
+    return CollisionShape3D::Aabb(*shape);
+}
+
+/// Creates the discriminated-union carrier for an authored oriented-box descriptor.
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source discriminated-union object
+// flight-ffi: root-state-seam
+pub fn create_collision_shape3d_from_box(shape: &CollisionBox3D) -> CollisionShape3D {
+    return CollisionShape3D::Box(*shape);
+}
+
+/// Creates the discriminated-union carrier for an authored capsule descriptor.
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source discriminated-union object
+// flight-ffi: root-state-seam
+pub fn create_collision_shape3d_from_capsule(shape: &CollisionCapsule3D) -> CollisionShape3D {
+    return CollisionShape3D::Capsule(*shape);
+}
+
+/// Creates the discriminated-union carrier for an authored cone descriptor.
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source discriminated-union object
+// flight-ffi: root-state-seam
+pub fn create_collision_shape3d_from_cone(shape: &CollisionCone3D) -> CollisionShape3D {
+    return CollisionShape3D::Cone(*shape);
+}
+
+/// Creates the discriminated-union carrier for an authored convex-hull descriptor.
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source discriminated-union object
+// flight-ffi: root-state-seam
+pub fn create_collision_shape3d_from_convex(shape: &CollisionConvex3D) -> CollisionShape3D {
+    return CollisionShape3D::Convex(shape.clone());
+}
+
+/// Creates the discriminated-union carrier for an authored cylinder descriptor.
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source discriminated-union object
+// flight-ffi: root-state-seam
+pub fn create_collision_shape3d_from_cylinder(shape: &CollisionCylinder3D) -> CollisionShape3D {
+    return CollisionShape3D::Cylinder(*shape);
+}
+
+/// Creates the discriminated-union carrier for an authored sphere descriptor.
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source discriminated-union object
+// flight-ffi: root-state-seam
+pub fn create_collision_shape3d_from_sphere(shape: &CollisionSphere3D) -> CollisionShape3D {
+    return CollisionShape3D::Sphere(*shape);
+}
+
 // Manifold types
 
 #[derive(Debug, Clone, PartialEq, Default)]

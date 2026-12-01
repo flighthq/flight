@@ -92,6 +92,31 @@ mod collision_collider_shape3d {
         };
         assert_eq!(first.read().unwrap().points[0], 7.0);
     }
+
+    #[test]
+    fn creates_every_builtin_discriminated_union_variant() {
+        let shapes = [
+            create_collision_shape3d_from_aabb(&CollisionAabb3D::default()),
+            create_collision_shape3d_from_box(&CollisionBox3D::default()),
+            create_collision_shape3d_from_capsule(&CollisionCapsule3D::default()),
+            create_collision_shape3d_from_cone(&CollisionCone3D::default()),
+            create_collision_shape3d_from_convex(&create_collision_convex3d()),
+            create_collision_shape3d_from_cylinder(&CollisionCylinder3D::default()),
+            create_collision_shape3d_from_sphere(&CollisionSphere3D::default()),
+        ];
+        assert_eq!(
+            shapes.map(|shape| get_collision_shape3d_kind(&shape)),
+            [
+                CollisionShapeKind3D::Aabb,
+                CollisionShapeKind3D::Box,
+                CollisionShapeKind3D::Capsule,
+                CollisionShapeKind3D::Cone,
+                CollisionShapeKind3D::Convex,
+                CollisionShapeKind3D::Cylinder,
+                CollisionShapeKind3D::Sphere,
+            ]
+        );
+    }
 }
 
 use flight_collision::contract::*;
