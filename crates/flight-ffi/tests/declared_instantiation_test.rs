@@ -156,7 +156,7 @@ fn projects_render_state_generics_onto_each_backend_state() {
         "bool flight_are_wgpu_color_adjustments_enabled(void * arg0);",
         "void flight_enable_wgpu_color_adjustments(void * arg0);",
         "void flight_register_wgpu_blur_effect_padding_resolver(void * arg0);",
-        "void flight_compute_wgpu_effect_padding(void * arg0, void * arg1, void * arg2, size_t arg3);",
+        "void flight_compute_wgpu_effect_padding(void * arg0, void * arg1, const void * const * arg2, size_t arg3);",
         "void * flight_explain_wgpu_render_registries_misses(void * arg0);",
         "/* Caller owns the return value; call flight_free_render_registry_signals when done. */",
         "void * flight_enable_wgpu_render_registry_signals(void * arg0);",
@@ -246,5 +246,39 @@ fn dispatches_node_trait_generics_over_every_implementer() {
     assert_line(
         &stats,
         "  declared: flight_append_shape_path = flight-shape::append_shape_path does not lower",
+    );
+}
+
+// Each implementer of an upcast trait crosses to an owned `Ref<dyn Trait>` handle released by the
+// alias's free, and consumers of `&[EffectRef]` take arrays of those handles, never raw fat values.
+#[test]
+fn upcasts_effect_implementers_to_owned_effect_handles() {
+    let header = generated("flight_ffi.h");
+    for line in [
+        "void * flight_upcast_blur_effect(void * arg0);",
+        "void flight_free_effect_ref(void * arg0);",
+        "void flight_compute_wgpu_effect_padding(void * arg0, void * arg1, const void * const * arg2, size_t arg3);",
+        "int32_t flight_validate_effect_list(const void * const * arg0, size_t arg1, void * arg2, size_t arg3);",
+    ] {
+        assert_line(&header, line);
+    }
+    let shim = generated("flight_hl.c");
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_BYTES, flight_upcast_blur_effect, _BYTES);",
+    );
+    let wrappers = generated("ffi_generated.rs");
+    assert_line(
+        &wrappers,
+        "pub unsafe extern \"C\" fn flight_upcast_blur_effect(handle: *const flight_sdk::Ref<flight_sdk::BlurEffect>) -> *mut flight_sdk::EffectRef {",
+    );
+    assert!(!wrappers.contains("effects_ptr: *const flight_sdk::EffectRef,"));
+    let stats = generated("ffi_stats.txt");
+    assert!(
+        stats
+            .lines()
+            .any(|line| line.starts_with("FFI dyn upcasts: Effect: ")
+                && line.ends_with(" upcasts to EffectRef, released by flight_free_effect_ref")),
+        "upcast report"
     );
 }

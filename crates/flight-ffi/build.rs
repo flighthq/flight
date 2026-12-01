@@ -511,6 +511,7 @@ const DYN_OPAQUE_TRAITS: &[(&str, &str)] = &[
     ("Node", "NodeRef"),
     ("Node2D", "Node2DRef"),
     ("Node3D", "Node3DRef"),
+    ("Effect", "EffectRef"),
     ("Surface", "SurfaceRef"),
     ("TextureSource", "TextureSourceRef"),
 ];
@@ -1937,7 +1938,10 @@ fn collect_trait_implementers(crates_dir: &Path, trait_name: &str) -> Vec<String
         .collect();
     let mut implementers = BTreeSet::new();
     let mut macros = BTreeSet::new();
-    let expansion = format!("impl {trait_name} for $");
+    // Token text is spaced (`impl $crate :: contract :: Effect for $t`); compare it unspaced so a
+    // path-qualified trait matches as well as a bare one.
+    let bare = format!("impl{trait_name}for$");
+    let qualified = format!("::{trait_name}for$");
     for file in &parsed {
         for item in &file.items {
             match item {
@@ -1955,8 +1959,8 @@ fn collect_trait_implementers(crates_dir: &Path, trait_name: &str) -> Vec<String
                     }
                 }
                 syn::Item::Macro(item) if item.ident.is_some() => {
-                    let body = item.mac.tokens.to_string().replace("$ ", "$");
-                    if body.contains(&expansion) {
+                    let body = item.mac.tokens.to_string().replace(' ', "");
+                    if body.contains(&bare) || body.contains(&qualified) {
                         macros.insert(item.ident.as_ref().unwrap().to_string());
                     }
                 }
@@ -2163,6 +2167,58 @@ fn dispatch_node_trait_wrapper(wrapper: &str, dispatch: &NodeTraitDispatch) -> S
     out.push(format!("    }} else {failure}"));
     out.push("}".to_string());
     return out.join("\n");
+}
+
+// Opaque dyn traits whose `Ref<dyn Trait>` handles a C caller builds from concrete handles. Each
+// scanned implementer gets one upcast, `flight_upcast_<implementer>`, returning an owned alias handle
+// released by the alias's own free; consumers take arrays of those handles.
+const DYN_UPCAST_TRAITS: &[&str] = &["Effect"];
+
+// Emits every DYN_UPCAST_TRAITS upcast and registers the alias carrier for its paired free.
+fn generate_dyn_upcasts(
+    crates_dir: &Path,
+    seen_names: &mut BTreeSet<String>,
+    boxed_types: &mut BTreeSet<String>,
+) -> DeclaredOutput {
+    let mut output = String::new();
+    let mut report = Vec::new();
+    for trait_name in DYN_UPCAST_TRAITS {
+        let (_, alias) = DYN_OPAQUE_TRAITS
+            .iter()
+            .find(|(known, _)| known == trait_name)
+            .unwrap_or_else(|| panic!("{trait_name} must be an opaque dyn trait to upcast"));
+        let qualified_alias = qualify_type(alias);
+        let free = format!("flight_free_{}", boxed_free_suffix(&qualified_alias));
+        boxed_types.insert(qualified_alias.clone());
+        let implementers = collect_trait_implementers(crates_dir, trait_name);
+        assert!(
+            !implementers.is_empty(),
+            "{trait_name} must have scanned implementers to upcast"
+        );
+        for implementer in &implementers {
+            let name = format!("flight_upcast_{}", to_snake_case(implementer));
+            let concrete = format!("flight_sdk::Ref<{}>", qualify_type(implementer));
+            assert!(
+                seen_names.insert(name.clone()),
+                "{name} collides with an existing FFI symbol"
+            );
+            writeln!(
+                output,
+                "#[doc = \"flight-ffi contract|Returns a new {alias} handle sharing the {implementer} the handle names; the caller keeps and still frees its own handle. NULL returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|{qualified_alias}\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}(handle: *const {concrete}) -> *mut {qualified_alias} {{\n    if handle.is_null() {{\n        return std::ptr::null_mut();\n    }}\n    let shared: {qualified_alias} = unsafe {{ &*handle }}.clone();\n    return Box::into_raw(Box::new(shared));\n}}"
+            )
+            .unwrap();
+        }
+        report.push(format!(
+            "{trait_name}: {} upcasts to {alias}, released by {free}",
+            implementers.len()
+        ));
+    }
+    return DeclaredOutput {
+        output,
+        report,
+        generated: Vec::new(),
+        boxed_types: BTreeSet::new(),
+    };
 }
 
 fn collect_node_types(crates_dir: &Path) -> BTreeMap<String, NodeKind> {
@@ -2981,6 +3037,10 @@ fn main() {
     all_output.push_str(&declared.output);
     writeln!(all_output).unwrap();
     boxed_types.extend(declared.boxed_types.iter().cloned());
+    let upcasts = generate_dyn_upcasts(crates_dir, &mut seen_names, &mut boxed_types);
+    writeln!(all_output, "// dyn upcasts").unwrap();
+    all_output.push_str(&upcasts.output);
+    writeln!(all_output).unwrap();
 
     // Built-in renderers and presets cross as borrowed handles: one producer per static, and every
     // wrapper that consumes one resolves it against its own family first.
@@ -3206,6 +3266,9 @@ fn main() {
     .unwrap();
     for line in &declared.report {
         writeln!(stats_file, "  declared: {line}").unwrap();
+    }
+    for line in &upcasts.report {
+        writeln!(stats_file, "FFI dyn upcasts: {line}").unwrap();
     }
     writeln!(
         stats_file,
@@ -13579,13 +13642,20 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
 
     // &[Ref<T>] -> array of opaque Ref handles + length. Preserve caller ownership by cloning
     // each boxed Ref handle for the duration of the SDK call.
+    // A slice of an opaque dyn alias (`&[EffectRef]`) is the same array of `Ref<dyn Trait>` handles,
+    // never a raw run of fat `Arc` values a C caller cannot build.
     if let Some(inner) = ty.strip_prefix("&[") {
         if let Some(inner) = inner.strip_suffix(']') {
-            if let Some(ref_inner) = supported_ref_inner(inner.trim()) {
+            let opaque_alias = DYN_OPAQUE_TRAITS
+                .iter()
+                .find(|(_, alias)| *alias == inner.trim())
+                .map(|(_, alias)| qualify_type(alias));
+            let ref_element = supported_ref_inner(inner.trim())
+                .map(|ref_inner| format!("flight_sdk::Ref<{}>", qualify_type(ref_inner)));
+            if let Some(element_ty) = ref_element.or(opaque_alias) {
                 let ptr_name = format!("{name}_ptr");
                 let len_name = format!("{name}_len");
                 let binding_name = format!("{}_refs", name.trim_start_matches('_'));
-                let element_ty = format!("flight_sdk::Ref<{}>", qualify_type(ref_inner));
                 return Some(MappedParam {
                     ffi_params: vec![
                         (

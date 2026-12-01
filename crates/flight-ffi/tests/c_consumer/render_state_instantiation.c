@@ -42,6 +42,30 @@ int main(void) {
   flight_register_wgpu_drop_shadow_effect_padding_resolver(state);
   flight_register_wgpu_blur_effect_padding_resolver(NULL);
 
+  /* A concrete effect handle upcasts to an owned EffectRef; consumers take arrays of those. The
+   * blur resolver registered above pads by the blur, and an unregistered state does not. */
+  void *blur = flight_create_blur_effect();
+  ok &= check(flight_set_blur_effect_blur_x(blur, 8.0) && flight_set_blur_effect_blur_y(blur, 8.0),
+              "blur fields");
+  void *blur_effect = flight_upcast_blur_effect(blur);
+  ok &= check(blur_effect != NULL && flight_upcast_blur_effect(NULL) == NULL, "effect upcast");
+  const void *effects[1] = {blur_effect};
+  void *padding = flight_create_effect_padding();
+  flight_compute_wgpu_effect_padding(padding, state, effects, 1);
+  ok &= check(flight_get_effect_padding_left(padding) > 0.0 &&
+                  flight_get_effect_padding_top(padding) > 0.0,
+              "the registered blur resolver pads");
+  void *bare = flight_stand_in_create_wgpu_render_state();
+  void *unpadded = flight_create_effect_padding();
+  flight_compute_wgpu_effect_padding(unpadded, bare, effects, 1);
+  ok &= check(flight_get_effect_padding_left(unpadded) == 0.0, "an unregistered state does not pad");
+  flight_free_effect_padding(unpadded);
+  flight_stand_in_destroy_wgpu_render_state(bare);
+  flight_free_effect_padding(padding);
+  /* The upcast shares the effect: freeing the concrete handle first leaves the EffectRef live. */
+  flight_free_blur_effect_ref(blur);
+  flight_free_effect_ref(blur_effect);
+
   /* Owned returns cross with their paired frees; a NULL state returns NULL. */
   void *misses = flight_explain_wgpu_render_registries_misses(state);
   ok &= check(misses != NULL, "registry miss explanation");
