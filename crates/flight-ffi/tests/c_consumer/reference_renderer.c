@@ -47,8 +47,8 @@
   } while (0)
 
 /* Shapes and text use the same coordinates and packed colours as REFERENCE_RENDERER_SCENE. The
- * four quadrant rectangles are the pixel oracle for the authored Sprite texture. They remain in
- * the SVG until the generated C surface can assign a texture to SpriteData. */
+ * quadrant image is authored below as a Bitmap and reaches the renderer only through a real
+ * TextureSourceRef, Texture and SpriteData.texture ownership chain. */
 static const char SCENE_SVG[] =
     "<svg xmlns='http://www.w3.org/2000/svg' width='480' height='320'>"
     "<rect x='0' y='0' width='480' height='320' fill='#101827'/>"
@@ -56,12 +56,6 @@ static const char SCENE_SVG[] =
     "<path d='M170 190 L222 112 L282 190 Z' fill='#18c9c3'/>"
     "<rect x='24' y='118' width='124' height='72' fill='none' stroke='#e23aa8' "
     "stroke-width='10'/>"
-    "<g id='sprite-oracle'>"
-    "<rect x='202' y='24' width='32' height='32' fill='#f24848'/>"
-    "<rect x='234' y='24' width='32' height='32' fill='#f6cf3a'/>"
-    "<rect x='202' y='56' width='32' height='32' fill='#45d36b'/>"
-    "<rect x='234' y='56' width='32' height='32' fill='#8c62ea'/>"
-    "</g>"
     "<path fill='#ffc94a' d='"
     "M24 218h3v3h-3z M28 218h3v3h-3z M32 218h3v3h-3z M36 218h3v3h-3z "
     "M40 218h3v3h-3z M24 222h3v3h-3z M24 226h3v3h-3z M24 230h3v3h-3z "
@@ -212,6 +206,42 @@ static bool write_frame(const char *path, const unsigned char *frame) {
   return fclose(file) == 0 && ok;
 }
 
+static bool assign_sprite_texture(FlightNode *sprite) {
+  void *bitmap = flight_create_bitmap(64u, 64u, -1);
+  if (bitmap == NULL) {
+    return false;
+  }
+  for (unsigned y = 0; y < 64u; ++y) {
+    for (unsigned x = 0; x < 64u; ++x) {
+      uint32_t color;
+      if (y < 32u) {
+        color = x < 32u ? SPRITE_RED : SPRITE_YELLOW;
+      } else {
+        color = x < 32u ? SPRITE_GREEN : SPRITE_PURPLE;
+      }
+      flight_set_bitmap_pixel(bitmap, x, y, color);
+    }
+  }
+
+  void *source = flight_bitmap_as_texture_source(bitmap);
+  void *texture = flight_create_texture(NULL);
+  bool ok = source != NULL && texture != NULL;
+  if (ok) {
+    flight_set_texture_source__texture(texture, source);
+    ok = flight_set_sprite_texture(sprite, texture);
+  }
+
+  flight_free_texture_ref(texture);
+  flight_free_texture_source_ref(source);
+  flight_free_bitmap_ref(bitmap);
+  if (ok) {
+    void *retained = flight_get_sprite_texture(sprite);
+    ok = retained != NULL;
+    flight_free_texture_ref(retained);
+  }
+  return ok;
+}
+
 #if defined(FLIGHT_HOST_WINIT)
 
 static bool capture_winit_frame(unsigned char *frame) {
@@ -262,17 +292,19 @@ static int run_winit(const char *initial_path, const char *final_path) {
   void *proxies = flight_create_wgpu_scene_2d_render_proxies();
   FlightNode *root = flight_create_scene2d_from_svg_document(SCENE_SVG, NULL, NULL);
   CHECK(state && proxies && root);
-  CHECK(flight_get_node_child_count(root) == 8u);
-  FlightNode *initial = flight_get_node_child_at(root, 6u);
-  FlightNode *active = flight_get_node_child_at(root, 7u);
+  CHECK(flight_get_node_child_count(root) == 7u);
+  FlightNode *initial = flight_get_node_child_at(root, 5u);
+  FlightNode *active = flight_get_node_child_at(root, 6u);
   FlightNode *sprite = flight_create_sprite();
   CHECK(initial && active && sprite);
   CHECK(flight_set_node_enabled(active, false));
   CHECK(flight_set_node2d_x(sprite, 202.0));
   CHECK(flight_set_node2d_y(sprite, 24.0));
+  CHECK(assign_sprite_texture(sprite));
   FlightNode *added = flight_add_node_child(root, sprite);
   CHECK(added != NULL);
   flight_free_node(added);
+  CHECK(flight_get_node_child_count(root) == 8u);
 
   flight_register_wgpu_standard_material(state);
   flight_register_standard_wgpu_texture_resolvers(state);
