@@ -5903,6 +5903,16 @@ fn generate_field_accessors(
 
     for field in fields {
         if field.ty.starts_with("Option<") {
+            for (name, code) in generate_node_data_optional_ref_accessors(
+                struct_name,
+                &field.name,
+                &field.ty,
+            ) {
+                if seen_names.insert(name) {
+                    output.push_str(&code);
+                    output.push('\n');
+                }
+            }
             for (name, code) in generate_optional_field_accessors(
                 &snake,
                 &qualified,
@@ -5985,6 +5995,58 @@ fn generate_field_accessors(
         }
     }
     output
+}
+
+// A node kind's public `data: KindData` is reached through FlightNode, never by exposing a second
+// pointer to the concrete node allocation. Optional canonical `Ref<T>` fields clone one shared
+// handle in each direction: get returns an owned handle, set borrows and retains its own clone, and
+// NULL clears the field. The `KindData` suffix convention is admitted only when Kind is in the
+// discovered Node inventory, so unrelated records ending in Data keep their ordinary accessors.
+fn generate_node_data_optional_ref_accessors(
+    struct_name: &str,
+    field: &str,
+    ty: &str,
+) -> Vec<(String, String)> {
+    let Some(node_name) = struct_name.strip_suffix("Data") else {
+        return Vec::new();
+    };
+    if !NODE_TYPES
+        .get()
+        .is_some_and(|nodes| nodes.contains_key(node_name))
+    {
+        return Vec::new();
+    }
+    let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+    if !resolved.starts_with("Option<") {
+        return Vec::new();
+    }
+    let Some(carrier) = simple_ref_inner(&resolved) else {
+        return Vec::new();
+    };
+    if !is_canonical_ref_carrier(&carrier) {
+        return Vec::new();
+    }
+
+    let node_snake = to_snake_case(node_name);
+    let carrier_snake = to_snake_case(&carrier);
+    let getter = format!("flight_get_{node_snake}_{field}");
+    let setter = format!("flight_set_{node_snake}_{field}");
+    let node_ty = qualify_type(node_name);
+    let carrier_ty = qualify_type(&carrier);
+    return vec![
+        (
+            getter.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Returns an owned clone of {node_name}.data.{field}, or NULL when absent, the node handle is NULL, or the node has another kind. Release a non-NULL result with flight_free_{carrier_snake}_ref.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_{carrier_snake}_ref|flight_sdk::Ref<{carrier_ty}>\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(node: *const FlightNode) -> *mut std::ffi::c_void {{\n    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return std::ptr::null_mut(); }};\n    let Some(view) = ffi_node_concrete::<{node_ty}>(node) else {{ return std::ptr::null_mut(); }};\n    let value = view.read().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field}.clone();\n    match value {{\n        Some(value) => Box::into_raw(Box::new(value)) as *mut std::ffi::c_void,\n        None => std::ptr::null_mut(),\n    }}\n}}"
+            ),
+        ),
+        (
+            setter.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Assigns {node_name}.data.{field} without implicit invalidation. NULL clears it; a non-NULL {carrier} handle remains caller-owned and is cloned. A NULL or wrong-kind node handle returns false and changes nothing; true means assigned or cleared.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, value: *const std::ffi::c_void) -> bool {{\n    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return false; }};\n    let Some(view) = ffi_node_concrete::<{node_ty}>(node) else {{ return false; }};\n    let value = if value.is_null() {{ None }} else {{ Some(unsafe {{ &*(value as *const flight_sdk::Ref<{carrier_ty}>) }}.clone()) }};\n    view.write().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field} = value;\n    true\n}}"
+            ),
+        ),
+    ];
 }
 
 // The scalar element of a required list field, `Vec<T>` or `Box<[T]>`, and whether it is boxed.

@@ -108,6 +108,57 @@ fn generated_node_wrappers_have_no_raw_fat_ref_casts() {
 }
 
 #[test]
+fn node_data_optional_ref_accessors_pin_handle_ownership_and_reachability() {
+    let header = generated("flight_ffi.h");
+    let wrappers = generated("ffi_generated.rs");
+
+    for line in [
+        "void * flight_get_sprite_texture(const FlightNode * arg0);",
+        "bool flight_set_sprite_texture(FlightNode * arg0, void * arg1);",
+        "void * flight_get_scale9_sprite_texture(const FlightNode * arg0);",
+        "bool flight_set_scale9_sprite_texture(FlightNode * arg0, void * arg1);",
+    ] {
+        assert!(header.lines().any(|actual| actual == line), "missing {line}");
+    }
+    for contract in [
+        "Returns an owned clone of Sprite.data.texture",
+        "Release a non-NULL result with flight_free_texture_ref",
+        "a non-NULL Texture handle remains caller-owned and is cloned",
+    ] {
+        assert!(header.contains(contract), "missing contract: {contract}");
+    }
+
+    let getter = wrapper(&wrappers, "flight_get_sprite_texture");
+    assert!(getter.contains("ffi_node_concrete::<flight_sdk::Sprite>(node)"));
+    assert!(getter.contains("data.texture.clone()"));
+    assert!(getter.contains("Box::into_raw(Box::new(value))"));
+    let setter = wrapper(&wrappers, "flight_set_sprite_texture");
+    assert!(setter.contains("ffi_node_concrete::<flight_sdk::Sprite>(node)"));
+    assert!(setter.contains(
+        "value as *const flight_sdk::Ref<flight_sdk::Texture>"
+    ));
+    assert!(setter.contains("data.texture = value"));
+
+    for row in [
+        "function|flight_get_sprite_texture|surface|reachable|-",
+        "consume|flight_get_sprite_texture|Box<FlightNode>",
+        "function|flight_set_sprite_texture|surface|reachable|-",
+        "consume|flight_set_sprite_texture|Box<FlightNode>",
+        "consume|flight_set_sprite_texture|Box<flight_sdk::Ref<flight_sdk::Texture>>",
+        "function|flight_get_scale9_sprite_texture|surface|reachable|-",
+        "consume|flight_get_scale9_sprite_texture|Box<FlightNode>",
+        "function|flight_set_scale9_sprite_texture|surface|reachable|-",
+        "consume|flight_set_scale9_sprite_texture|Box<FlightNode>",
+        "consume|flight_set_scale9_sprite_texture|Box<flight_sdk::Ref<flight_sdk::Texture>>",
+    ] {
+        assert!(
+            GENERATED_REACHABILITY_GRAPH.lines().any(|actual| actual == row),
+            "missing reachability row: {row}"
+        );
+    }
+}
+
+#[test]
 fn node_consumer_census_has_exact_expected_outcomes() {
     let mut fixture = NODE_CONSUMER_MIGRATION.lines();
     assert_eq!(fixture.next(), Some("format|ffi-node-consumer-migration|1"));

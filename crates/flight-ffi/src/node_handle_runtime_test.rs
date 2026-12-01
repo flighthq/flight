@@ -450,6 +450,56 @@ fn node_field_access_recovers_from_a_poisoned_view_lock() {
 }
 
 #[test]
+fn node_data_optional_ref_accessors_clone_handles_and_survive_each_owner_release() {
+    unsafe {
+        let sprite = flight_create_sprite();
+        let shape = flight_create_shape();
+        let texture = flight_create_texture(std::ptr::null());
+        assert!(!sprite.is_null());
+        assert!(!shape.is_null());
+        assert!(!texture.is_null());
+        assert!(flight_get_sprite_texture(sprite).is_null());
+        assert!(flight_get_sprite_texture(shape).is_null());
+        assert!(flight_get_sprite_texture(std::ptr::null()).is_null());
+        assert!(!flight_set_sprite_texture(
+            std::ptr::null_mut(),
+            texture,
+        ));
+
+        let texture_ref = &*texture.cast::<flight_sdk::Ref<flight_sdk::Texture>>();
+        assert_eq!(Arc::strong_count(texture_ref), 1);
+        assert!(!flight_set_sprite_texture(shape, texture));
+        assert_eq!(Arc::strong_count(texture_ref), 1);
+        assert!(flight_set_sprite_texture(sprite, texture));
+        assert_eq!(Arc::strong_count(texture_ref), 2);
+
+        let retained = flight_get_sprite_texture(sprite);
+        assert!(!retained.is_null());
+        let retained_ref = &*retained.cast::<flight_sdk::Ref<flight_sdk::Texture>>();
+        assert!(Arc::ptr_eq(texture_ref, retained_ref));
+        assert_eq!(Arc::strong_count(retained_ref), 3);
+        flight_free_texture_ref(texture.cast());
+        assert_eq!(Arc::strong_count(retained_ref), 2);
+
+        assert!(flight_set_sprite_texture(sprite, std::ptr::null()));
+        assert!(flight_get_sprite_texture(sprite).is_null());
+        assert_eq!(Arc::strong_count(retained_ref), 1);
+        assert!(flight_set_sprite_texture(sprite, retained));
+        assert_eq!(Arc::strong_count(retained_ref), 2);
+        flight_free_texture_ref(retained.cast());
+
+        let graph_owned = flight_get_sprite_texture(sprite);
+        assert!(!graph_owned.is_null());
+        let graph_owned_ref = &*graph_owned.cast::<flight_sdk::Ref<flight_sdk::Texture>>();
+        assert_eq!(Arc::strong_count(graph_owned_ref), 2);
+        flight_free_node(sprite);
+        assert_eq!(Arc::strong_count(graph_owned_ref), 1);
+        flight_free_texture_ref(graph_owned.cast());
+        flight_free_node(shape);
+    }
+}
+
+#[test]
 fn node_field_mutation_is_locked_explicit_and_kind_safe() {
     unsafe {
         let sprite = flight_create_sprite();
