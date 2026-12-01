@@ -576,3 +576,56 @@ fn census_covers_the_named_omissions() {
         "no root function may be left undiscovered"
     );
 }
+
+#[test]
+fn wasm_facade_operations_follow_the_native_owner() {
+    let rows: BTreeMap<_, _> = GENERATED_CENSUS
+        .lines()
+        .skip(2)
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            Some(((fields.next()?, fields.next()?), (fields.next()?, fields.next()?)))
+        })
+        .collect();
+    for (facade, native, operation) in [
+        ("bitmap-wasm", "bitmap", "applyBitmapCurve"),
+        ("bitmap-wasm", "bitmap", "getBitmapHistogram"),
+        ("compression-wasm", "compression", "compressDeflate"),
+        ("compression-wasm", "compression", "decompressLzma"),
+        ("compression-wasm", "compression", "sdkHostCompressDeflate"),
+    ] {
+        let facade_status = rows[&(facade, operation)];
+        assert_eq!(facade_status, rows[&(native, operation)]);
+        assert_ne!(facade_status.0, "by_design");
+        assert_ne!(facade_status.1, "unscanned_crate");
+    }
+    for (facade, operation) in [
+        ("bitmap-wasm", "initBitmapWasm"),
+        ("compression-wasm", "initCompressionWasm"),
+        ("physics2d-abi-wasm", "createPhysics2DAbi"),
+        ("physics2d-abi-wasm", "initPhysics2DAbiWasm"),
+        ("physics3d-abi-wasm", "createPhysics3DAbi"),
+        ("physics3d-abi-wasm", "initPhysics3DAbiWasm"),
+    ] {
+        assert_eq!(rows[&(facade, operation)].0, "by_design");
+    }
+}
+
+#[cfg(feature = "host-sdl")]
+#[test]
+fn sdl_builtins_have_reachable_gl_wrappers() {
+    for (package, operation) in [
+        ("effects-gl", "createGlEffectState"),
+        ("render-gl", "createGlTextureRenderTarget"),
+        ("scene2d-gl", "renderGlScene2D"),
+        ("scene3d-gl", "bakeGlEnvironmentIbl"),
+    ] {
+        let expected = format!("{package}\t{operation}\tgenerated");
+        assert!(
+            GENERATED_CENSUS.lines().any(|line| {
+                line.strip_prefix(&expected).is_some_and(|suffix| suffix.starts_with('\t'))
+            }),
+            "{package}/{operation} must be generated and reachable under host-sdl"
+        );
+    }
+}
