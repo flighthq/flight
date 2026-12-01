@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|605|unreachable|9439|blocking-carriers|1775
+summary|policy-exempt|605|unreachable|9433|blocking-carriers|1774
 carrier|1|*const Box<flight_sdk::Uint8Array>
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -1617,7 +1617,6 @@ carrier|1|Box<flight_sdk::ColorTransformFunction>
 carrier|4|Box<flight_sdk::ComboBoxController>
 carrier|1|Box<flight_sdk::CommandBindingRef>
 carrier|6|Box<flight_sdk::CommandDispatchExplanation>
-carrier|6|Box<flight_sdk::DecodedImage>
 carrier|7|Box<flight_sdk::FilePermissions>
 carrier|10|Box<flight_sdk::FileStat>
 carrier|4|Box<flight_sdk::FileSystemUsage>
@@ -4685,9 +4684,6 @@ unreachable|flight_get_date_time_format_options_time_zone|*const flight_sdk::Dat
 unreachable|flight_get_date_time_format_options_time_zone_name|*const flight_sdk::DateTimeFormatOptions
 unreachable|flight_get_date_time_format_options_weekday|*const flight_sdk::DateTimeFormatOptions
 unreachable|flight_get_date_time_format_options_year|*const flight_sdk::DateTimeFormatOptions
-unreachable|flight_get_decoded_image_data|Box<flight_sdk::DecodedImage>
-unreachable|flight_get_decoded_image_height|Box<flight_sdk::DecodedImage>
-unreachable|flight_get_decoded_image_width|Box<flight_sdk::DecodedImage>
 unreachable|flight_get_dialog_image_data_url|*const flight_sdk::DialogImage
 unreachable|flight_get_dialog_image_height|*const flight_sdk::DialogImage
 unreachable|flight_get_dialog_image_mime_type|*const flight_sdk::DialogImage
@@ -9243,9 +9239,6 @@ unreachable|flight_set_date_time_format_options_time_zone|*mut flight_sdk::DateT
 unreachable|flight_set_date_time_format_options_time_zone_name|*mut flight_sdk::DateTimeFormatOptions
 unreachable|flight_set_date_time_format_options_weekday|*mut flight_sdk::DateTimeFormatOptions
 unreachable|flight_set_date_time_format_options_year|*mut flight_sdk::DateTimeFormatOptions
-unreachable|flight_set_decoded_image_data|Box<flight_sdk::DecodedImage>
-unreachable|flight_set_decoded_image_height|Box<flight_sdk::DecodedImage>
-unreachable|flight_set_decoded_image_width|Box<flight_sdk::DecodedImage>
 unreachable|flight_set_dialog_image_data_url|*mut flight_sdk::DialogImage
 unreachable|flight_set_dialog_image_height|*mut flight_sdk::DialogImage
 unreachable|flight_set_dialog_image_mime_type|*mut flight_sdk::DialogImage

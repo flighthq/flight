@@ -63,6 +63,7 @@ effects-gl	setGlEffectApplicationGuard	unscanned_crate
 effects-gl	setGlEffectStateSkipGuard	unscanned_crate
 image-codec	decodeImage	unreachable_carrier
 image-codec	decodeImagePremultiplied	unreachable_carrier
+image-codec	encodeImage	unreachable_carrier
 render-gl	acquireGlRenderTexture	unscanned_crate
 render-gl	buildGlRenderRegistries	unscanned_crate
 render-gl	clearGlRenderTexture	unscanned_crate
