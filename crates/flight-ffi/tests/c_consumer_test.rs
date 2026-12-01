@@ -16,6 +16,9 @@ use std::process::Command;
 #[cfg(feature = "host-sdl")]
 #[path = "sdl_gl_render_test.rs"]
 mod sdl_gl_render_test;
+#[cfg(feature = "host-sdl-services")]
+#[path = "sdl_services_test.rs"]
+mod sdl_services_test;
 #[cfg(feature = "host-winit")]
 #[path = "winit_window_test.rs"]
 mod winit_window_test;
@@ -700,6 +703,11 @@ fn build_static_library(library: Library) -> PathBuf {
             command.args(["--locked", "--features", "host-sdl"]);
             None
         }
+        #[cfg(feature = "host-sdl-services")]
+        Library::HostSdlServices => {
+            command.args(["--locked", "--features", "host-sdl-services"]);
+            None
+        }
         #[cfg(feature = "host-winit")]
         Library::HostWinit => {
             command.args(["--locked", "--features", "host-winit"]);
@@ -1030,6 +1038,8 @@ enum Library {
     HostNet,
     #[cfg(feature = "host-sdl")]
     HostSdl,
+    #[cfg(feature = "host-sdl-services")]
+    HostSdlServices,
     #[cfg(feature = "host-winit")]
     HostWinit,
     StandInWgpuHost,

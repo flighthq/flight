@@ -36,6 +36,9 @@ host-net = ["dep:flight-host-net"]
 # and the GL render state, targets, passes and registrations driven through it, in the header's
 # FLIGHT_HOST_SDL section. Builds SDL3 from source, so it needs a C toolchain and CMake.
 host-sdl = ["dep:flight-host-sdl", "dep:glow"]
+# Independently links the SDL core services and exposes the creator-thread owner and its borrowed
+# capabilities under FLIGHT_HOST_SDL_SERVICES.
+host-sdl-services = ["dep:flight-host-sdl", "flight-host-sdl/native-services"]
 # Links and scans the native wgpu window seam declared under FLIGHT_HOST_WINIT.
 host-winit = ["dep:flight-host-winit"]
 
