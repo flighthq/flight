@@ -1101,6 +1101,55 @@ fn marked_flow_guard_state_preserves_shared_handle_ownership() {
 }
 
 #[test]
+fn debug_state_uses_one_shared_handle_representation() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let reachability = generated("ffi_reachability_baseline.tsv");
+    let dual_produced = generated("ffi_dual_produced_types.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_debug_state() -> *mut std::ffi::c_void {\n    let arc = flight_sdk::create_debug_state();\n    return Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void;\n}"
+    ));
+    assert!(header.contains(
+        "Caller owns the return value; call flight_free_debug_state_ref when done."
+    ));
+    assert!(header.contains("void flight_free_debug_state_ref(void * arg0);"));
+    assert!(graph.contains(
+        "function|flight_create_debug_state|surface|reachable|-\nproduce|flight_create_debug_state|Box<flight_sdk::Ref<flight_sdk::DebugState>>\n"
+    ));
+    assert!(!graph.contains("produce|flight_create_debug_state|Box<flight_sdk::DebugState>\n"));
+    assert!(!dual_produced.contains("DebugState"));
+
+    for export in [
+        "beginDebugSpan",
+        "disableDebug",
+        "enableDebug",
+        "isDebugEnabled",
+        "markDebugFrame",
+        "unregisterDebugSubsystem",
+    ] {
+        let row = format!("debug\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "Debug root row was not unlocked by the shared state carrier: {export}"
+        );
+    }
+
+    assert!(census
+        .lines()
+        .any(|line| line == "debug\tregisterDebugSubsystem\tactionable\tunreachable_carrier"));
+    assert!(graph.contains(
+        "function|flight_register_debug_subsystem|surface|unreachable|*const flight_sdk::DebugSubsystemHooks\nconsume|flight_register_debug_subsystem|*const flight_sdk::DebugSubsystemHooks\nconsume|flight_register_debug_subsystem|Box<flight_sdk::Ref<flight_sdk::DebugState>>\n"
+    ));
+    assert!(reachability.contains(
+        "unreachable|flight_register_debug_subsystem|*const flight_sdk::DebugSubsystemHooks\n"
+    ));
+    assert!(!reachability.contains("*const flight_sdk::Ref<flight_sdk::DebugState>"));
+}
+
+#[test]
 fn marked_ref_returning_socket_guard_preserves_shared_handle_ownership() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
