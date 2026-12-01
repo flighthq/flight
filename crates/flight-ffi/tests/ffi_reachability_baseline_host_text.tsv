@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|647|unreachable|8594|blocking-carriers|1681
+summary|policy-exempt|647|unreachable|8402|blocking-carriers|1679
 carrier|1|*const Box<flight_sdk::Uint8Array>
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -473,7 +473,6 @@ carrier|6|*const flight_sdk::ResourceLoadReport
 carrier|2|*const flight_sdk::ResourceLoaderContext
 carrier|20|*const flight_sdk::ResourceLoaderOptions
 carrier|16|*const flight_sdk::RichTextData
-carrier|94|*const flight_sdk::RigidBody3D
 carrier|7|*const flight_sdk::RimModifierOptions
 carrier|1|*const flight_sdk::RiveAdvancedBlend
 carrier|6|*const flight_sdk::RiveAnimationClip
@@ -1166,7 +1165,7 @@ carrier|1|*mut flight_sdk::Physics2DRopeJointOptions
 carrier|26|*mut flight_sdk::Physics2DSolverConfigOptions
 carrier|2|*mut flight_sdk::Physics2DWeldJointOptions
 carrier|16|*mut flight_sdk::Physics2DWheelJointOptions
-carrier|1|*mut flight_sdk::Physics3DCollider
+carrier|2|*mut flight_sdk::Physics3DCollider
 carrier|1|*mut flight_sdk::Physics3DCollisionExplanation
 carrier|3|*mut flight_sdk::Physics3DCollisionFilter
 carrier|18|*mut flight_sdk::Physics3DConeTwistJointOptions
@@ -1220,7 +1219,6 @@ carrier|2|*mut flight_sdk::RequirementDisposition
 carrier|6|*mut flight_sdk::ResourceLoadReport
 carrier|20|*mut flight_sdk::ResourceLoaderOptions
 carrier|16|*mut flight_sdk::RichTextData
-carrier|99|*mut flight_sdk::RigidBody3D
 carrier|7|*mut flight_sdk::RimModifierOptions
 carrier|1|*mut flight_sdk::RiveAdvancedBlend
 carrier|6|*mut flight_sdk::RiveAnimationClip
@@ -2371,13 +2369,9 @@ unreachable|flight_apply_particle_forces|*const flight_sdk::ParticleForce
 unreachable|flight_apply_particle_import_options|*const flight_sdk::ParticleImportOptions
 unreachable|flight_apply_particle_object_collisions|*const flight_sdk::ParticleCollider
 unreachable|flight_apply_particle_object_forces|*const flight_sdk::ParticleForce
-unreachable|flight_apply_physics_3d_joint_angular_impulse|*mut flight_sdk::RigidBody3D
-unreachable|flight_apply_physics_3d_joint_impulse|*mut flight_sdk::RigidBody3D
-unreachable|flight_apply_physics_3d_joint_row_impulse|*mut flight_sdk::RigidBody3D
 unreachable|flight_apply_pointer_selection_policy|*const flight_sdk::SelectionModifierState
 unreachable|flight_apply_pointer_up_selection_policy|*const flight_sdk::SelectionModifierState
 unreachable|flight_apply_rive_import_options|*const flight_sdk::RiveImportOptions
-unreachable|flight_apply_row|*mut flight_sdk::RigidBody3D
 unreachable|flight_apply_spritesheet_import_options|*const flight_sdk::SpritesheetImportOptions
 unreachable|flight_apply_texture_atlas_import_options|*const flight_sdk::TextureAtlasImportOptions
 unreachable|flight_are_asset_guards_enabled|Box<flight_sdk::Ref<flight_sdk::AssetLibrary>>
@@ -2386,7 +2380,6 @@ unreachable|flight_are_statechart_guards_enabled|Box<flight_sdk::Ref<flight_sdk:
 unreachable|flight_aseprite_spritesheet_format|*const flight_sdk::SpritesheetFormatRegistry
 unreachable|flight_assemble_sfnt_font|*const flight_sdk::SfntFontTable
 unreachable|flight_assert_all_interactive_state_bindings_used|*const std::collections::HashSet<String>
-unreachable|flight_assert_physics_3d_body_not_stepping|*const flight_sdk::RigidBody3D
 unreachable|flight_attach_clipboard_watch|*const flight_sdk::HostClipboardChangeSubscriber
 unreachable|flight_attach_gamepad_input|*const flight_sdk::InputIngressSource
 unreachable|flight_attach_global_shortcut|*const flight_sdk::ShortcutState
@@ -3234,7 +3227,6 @@ unreachable|flight_clear_resource_loader_options_retry_base_delay_ms|*mut flight
 unreachable|flight_clear_resource_loader_options_retry_max_delay_ms|*mut flight_sdk::ResourceLoaderOptions
 unreachable|flight_clear_resource_loader_options_streaming|*mut flight_sdk::ResourceLoaderOptions
 unreachable|flight_clear_resource_loader_options_timeout_ms|*mut flight_sdk::ResourceLoaderOptions
-unreachable|flight_clear_rigid_body_3d_forces|*mut flight_sdk::RigidBody3D
 unreachable|flight_clear_rim_modifier_options_bias|*mut flight_sdk::RimModifierOptions
 unreachable|flight_clear_rim_modifier_options_intensity|*mut flight_sdk::RimModifierOptions
 unreachable|flight_clear_rim_modifier_options_power|*mut flight_sdk::RimModifierOptions
@@ -5474,8 +5466,6 @@ unreachable|flight_get_physics3_dstep_explanation_substeps_valid|*const flight_s
 unreachable|flight_get_physics3_dstep_explanation_timestep_valid|*const flight_sdk::Physics3DStepExplanation
 unreachable|flight_get_physics3_dstep_explanation_velocity_iterations_valid|*const flight_sdk::Physics3DStepExplanation
 unreachable|flight_get_physics3d_abi_set_collider_command_byte_length|*const flight_sdk::Physics3DCollider
-unreachable|flight_get_physics_3d_joint_row_mass|*const flight_sdk::RigidBody3D
-unreachable|flight_get_physics_3d_joint_row_velocity|*const flight_sdk::RigidBody3D
 unreachable|flight_get_plural_rules_options_locale_matcher|*const flight_sdk::PluralRulesOptions
 unreachable|flight_get_plural_rules_options_maximum_fraction_digits|*const flight_sdk::PluralRulesOptions
 unreachable|flight_get_plural_rules_options_maximum_significant_digits|*const flight_sdk::PluralRulesOptions
@@ -5623,57 +5613,6 @@ unreachable|flight_get_rich_text_data_width|*const flight_sdk::RichTextData
 unreachable|flight_get_rich_text_data_word_wrap|*const flight_sdk::RichTextData
 unreachable|flight_get_rich_text_format_ranges_in|Box<Vec<flight_sdk::TextFormatRange>>
 unreachable|flight_get_rich_text_selection_rectangles|Box<Vec<flight_sdk::TextSelectionRectangle>>
-unreachable|flight_get_rigid_body3_d_angular_damping|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_angular_velocity_x|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_angular_velocity_y|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_angular_velocity_z|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_bullet|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_center_x|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_center_y|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_center_z|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_fixed_rotation|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_force_x|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_force_y|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_force_z|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_gravity_scale|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_index|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inertia_xx|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inertia_xy|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inertia_xz|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inertia_yy|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inertia_yz|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inertia_zz|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inverse_inertia_world_xx|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inverse_inertia_world_xy|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inverse_inertia_world_xz|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inverse_inertia_world_yy|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inverse_inertia_world_yz|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inverse_inertia_world_zz|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inverse_inertia_xx|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inverse_inertia_xy|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inverse_inertia_xz|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inverse_inertia_yy|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inverse_inertia_yz|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inverse_inertia_zz|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_inverse_mass|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_linear_damping|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_mass|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_orientation_w|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_orientation_x|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_orientation_y|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_orientation_z|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_sleep_enabled|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_sleep_timer|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_sleeping|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_torque_x|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_torque_y|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_torque_z|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_velocity_x|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_velocity_y|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_velocity_z|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_x|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_y|*const flight_sdk::RigidBody3D
-unreachable|flight_get_rigid_body3_d_z|*const flight_sdk::RigidBody3D
 unreachable|flight_get_rim_modifier_options_bias|*const flight_sdk::RimModifierOptions
 unreachable|flight_get_rim_modifier_options_color|*const flight_sdk::RimModifierOptions
 unreachable|flight_get_rim_modifier_options_intensity|*const flight_sdk::RimModifierOptions
@@ -5720,8 +5659,6 @@ unreachable|flight_get_rotation_rate_reading_beta|*const flight_sdk::RotationRat
 unreachable|flight_get_rotation_rate_reading_gamma|*const flight_sdk::RotationRateReading
 unreachable|flight_get_rotation_rate_reading_interval|*const flight_sdk::RotationRateReading
 unreachable|flight_get_rotation_rate_reading_timestamp|*const flight_sdk::RotationRateReading
-unreachable|flight_get_row_mass|*const flight_sdk::RigidBody3D
-unreachable|flight_get_row_velocity|*const flight_sdk::RigidBody3D
 unreachable|flight_get_scene2_daudio_resource_load_progress_loaded|*const flight_sdk::Scene2DAudioResourceLoadProgress
 unreachable|flight_get_scene2_daudio_resource_load_progress_total|*const flight_sdk::Scene2DAudioResourceLoadProgress
 unreachable|flight_get_scene2_ddocument_fetch_progress_loaded|*const flight_sdk::Scene2DDocumentFetchProgress
@@ -7810,8 +7747,6 @@ unreachable|flight_init_clip_trait|*mut flight_sdk::HasClip
 unreachable|flight_init_material_trait|*mut flight_sdk::HasMaterial
 unreachable|flight_init_transform3d_runtime_trait|*mut flight_sdk::HasTransform3DRuntime
 unreachable|flight_init_transform3d_trait|*mut flight_sdk::HasTransform3D
-unreachable|flight_integrate_rigid_body_3d_pose|*mut flight_sdk::RigidBody3D
-unreachable|flight_integrate_rigid_body_3d_velocity|*mut flight_sdk::RigidBody3D
 unreachable|flight_interpolate_snapshots|*const flight_sdk::SnapshotValue
 unreachable|flight_invalidate_physics2d_collider|Box<flight_sdk::Ref<flight_sdk::Physics2DCollider>>
 unreachable|flight_invalidate_physics2d_joint|*const flight_sdk::Physics2DJointRef
@@ -7829,7 +7764,6 @@ unreachable|flight_is_mesh|*const flight_sdk::Unknown
 unreachable|flight_is_modifier_stack_valid|Box<flight_sdk::Ref<dyn flight_sdk::Modifier>>
 unreachable|flight_is_particle_objects_complete|*const flight_sdk::ParticleObject
 unreachable|flight_is_physics2d_contact_valid|*const flight_sdk::Physics2DContact
-unreachable|flight_is_rigid_body_3d_pair_awake|*const flight_sdk::RigidBody3D
 unreachable|flight_is_share_file_valid|*const flight_sdk::ShareFile
 unreachable|flight_is_shell_url_allowed|*const flight_sdk::ShellExternalUrlPolicy
 unreachable|flight_is_text_layout_truncated|Box<flight_sdk::TextLayoutParams>
@@ -7897,14 +7831,6 @@ unreachable|flight_play_audio_resource|*const flight_sdk::AudioDeviceHandle
 unreachable|flight_play_video_resource|Box<flight_sdk::Ref<flight_sdk::VideoResource>>
 unreachable|flight_pop_status_bar_style_entry|Box<flight_sdk::StatusBarStyleEntryHandle>
 unreachable|flight_popup_tray_context_menu|Box<flight_sdk::Ref<flight_sdk::TrayIcon>>
-unreachable|flight_prepare_angular_block|*const flight_sdk::RigidBody3D
-unreachable|flight_prepare_point_block__physics3_dball_and_socket_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_prepare_point_block__physics3_dcone_twist_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_prepare_point_block__physics3_ddistance_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_prepare_point_block__physics3_dfixed_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_prepare_point_block__physics3_dgeneric6_dof_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_prepare_point_block__physics3_dhinge_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_prepare_point_block__physics3_dslider_joint|*const flight_sdk::RigidBody3D
 unreachable|flight_prepare_wgpu_scene3d_forward_lights|*const flight_sdk::Scene3DRenderList
 unreachable|flight_push_flow_state|Box<flight_sdk::Ref<flight_sdk::FlowState>>
 unreachable|flight_push_status_bar_style_entry|*const flight_sdk::StatusBarStyleEntry
@@ -7947,7 +7873,6 @@ unreachable|flight_read_swf_morph_shape_paths|*mut flight_sdk::swf::contract::Sw
 unreachable|flight_read_woff2_glyf_streams|Box<flight_sdk::ArrayBufferView>
 unreachable|flight_read_woff_checksum_mismatches|*const flight_sdk::Decompressor
 unreachable|flight_read_woff_font|*const flight_sdk::Decompressor
-unreachable|flight_refresh_rigid_body_3d_world_inertia|*mut flight_sdk::RigidBody3D
 unreachable|flight_refresh_wgpu_render_cache|Box<flight_sdk::Ref<flight_sdk::RenderCache>>
 unreachable|flight_register_asset_descriptor|Box<flight_sdk::Ref<flight_sdk::AssetDescriptor>>
 unreachable|flight_register_asset_manifest|*const flight_sdk::AssetManifest
@@ -9786,58 +9711,6 @@ unreachable|flight_set_rich_text_data_text|*mut flight_sdk::RichTextData
 unreachable|flight_set_rich_text_data_text_color|*mut flight_sdk::RichTextData
 unreachable|flight_set_rich_text_data_width|*mut flight_sdk::RichTextData
 unreachable|flight_set_rich_text_data_word_wrap|*mut flight_sdk::RichTextData
-unreachable|flight_set_rigid_body3_d_angular_damping|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_angular_velocity_x|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_angular_velocity_y|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_angular_velocity_z|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_bullet|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_center_x|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_center_y|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_center_z|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_fixed_rotation|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_force_x|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_force_y|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_force_z|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_gravity_scale|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_index|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inertia_xx|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inertia_xy|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inertia_xz|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inertia_yy|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inertia_yz|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inertia_zz|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inverse_inertia_world_xx|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inverse_inertia_world_xy|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inverse_inertia_world_xz|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inverse_inertia_world_yy|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inverse_inertia_world_yz|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inverse_inertia_world_zz|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inverse_inertia_xx|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inverse_inertia_xy|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inverse_inertia_xz|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inverse_inertia_yy|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inverse_inertia_yz|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inverse_inertia_zz|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_inverse_mass|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_linear_damping|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_mass|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_orientation_w|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_orientation_x|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_orientation_y|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_orientation_z|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_sleep_enabled|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_sleep_timer|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_sleeping|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_torque_x|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_torque_y|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_torque_z|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_velocity_x|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_velocity_y|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_velocity_z|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_x|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_y|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body3_d_z|*mut flight_sdk::RigidBody3D
-unreachable|flight_set_rigid_body_3d_mass_data|*mut flight_sdk::RigidBody3D
 unreachable|flight_set_rim_modifier_options_bias|*mut flight_sdk::RimModifierOptions
 unreachable|flight_set_rim_modifier_options_color|*mut flight_sdk::RimModifierOptions
 unreachable|flight_set_rim_modifier_options_intensity|*mut flight_sdk::RimModifierOptions
@@ -10788,29 +10661,6 @@ unreachable|flight_share_content_with_result|Box<flight_sdk::Ref<flight_sdk::Sha
 unreachable|flight_share_files|Box<flight_sdk::Ref<flight_sdk::ShareFile>>
 unreachable|flight_skin_mesh_geometry|Box<flight_sdk::Skeleton3D>
 unreachable|flight_skin_skeleton_2d_attachment_points|Box<flight_sdk::Skeleton2D>
-unreachable|flight_solve_angular_block__physics3_dball_and_socket_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_angular_block__physics3_dcone_twist_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_angular_block__physics3_ddistance_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_angular_block__physics3_dfixed_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_angular_block__physics3_dgeneric6_dof_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_angular_block__physics3_dhinge_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_angular_block__physics3_dslider_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_equality_row__physics3_dball_and_socket_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_equality_row__physics3_dcone_twist_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_equality_row__physics3_ddistance_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_equality_row__physics3_dfixed_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_equality_row__physics3_dgeneric6_dof_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_equality_row__physics3_dhinge_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_equality_row__physics3_dslider_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_lower_limit_row|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_motor_row|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_point_block__physics3_dball_and_socket_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_point_block__physics3_dcone_twist_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_point_block__physics3_ddistance_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_point_block__physics3_dfixed_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_point_block__physics3_dgeneric6_dof_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_point_block__physics3_dhinge_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_solve_point_block__physics3_dslider_joint|*mut flight_sdk::RigidBody3D
 unreachable|flight_solve_skeleton_2d_constraints|*const flight_sdk::Skeleton2DConstraintRef
 unreachable|flight_solve_skeleton_2d_ik_constraint__skeleton2_dik_constraint|*const flight_sdk::Skeleton2DIkConstraint
 unreachable|flight_solve_skeleton_2d_ik_constraint__skeleton2_dpath_constraint|*const flight_sdk::Skeleton2DPathConstraint
@@ -10821,7 +10671,6 @@ unreachable|flight_solve_skeleton_2d_path_constraint__skeleton2_dtransform_const
 unreachable|flight_solve_skeleton_2d_transform_constraint__skeleton2_dik_constraint|*const flight_sdk::Skeleton2DIkConstraint
 unreachable|flight_solve_skeleton_2d_transform_constraint__skeleton2_dpath_constraint|*const flight_sdk::Skeleton2DPathConstraint
 unreachable|flight_solve_skeleton_2d_transform_constraint__skeleton2_dtransform_constraint|*const flight_sdk::Skeleton2DTransformConstraint
-unreachable|flight_solve_upper_limit_row|*mut flight_sdk::RigidBody3D
 unreachable|flight_spritesheet_all_formats|*const flight_sdk::SpritesheetFormatRegistry
 unreachable|flight_starling_spritesheet_format|*const flight_sdk::SpritesheetFormatRegistry
 unreachable|flight_start_resource_load|Box<flight_sdk::Ref<flight_sdk::ResourceLoader>>
@@ -10838,7 +10687,6 @@ unreachable|flight_support_collision_polygon2d|*const flight_sdk::CollisionPolyg
 unreachable|flight_swap_physics_3d_joint_frames|*mut flight_sdk::Physics3DJointFrames
 unreachable|flight_sweep_collision_shape2d|Box<flight_sdk::CollisionShape2D>
 unreachable|flight_sweep_physics_3d_collider_shapes|Box<flight_sdk::CollisionColliderShape3D>
-unreachable|flight_sync_physics_3d_body_to_node_3d|*const flight_sdk::RigidBody3D
 unreachable|flight_tessellate_stroke_path|*const flight_sdk::StrokeStyle
 unreachable|flight_test_aabb_polygon_collision2d|*const flight_sdk::CollisionPolygon2D
 unreachable|flight_test_circle_polygon_collision2d|*const flight_sdk::CollisionPolygon2D
@@ -10863,8 +10711,7 @@ unreachable|flight_unroute_audio_channel_from_mixer_bus|Box<flight_sdk::Ref<flig
 unreachable|flight_update_gizmo|Box<flight_sdk::GizmoState>
 unreachable|flight_update_particle_objects|*mut flight_sdk::ParticleObject
 unreachable|flight_update_physics2d_collider_world_shape|Box<flight_sdk::Ref<flight_sdk::Physics2DCollider>>
-unreachable|flight_update_physics_3d_collider_world_shape|*const flight_sdk::RigidBody3D
-unreachable|flight_update_rigid_body_3d_mass_data|*mut flight_sdk::RigidBody3D
+unreachable|flight_update_physics_3d_collider_world_shape|*mut flight_sdk::Physics3DCollider
 unreachable|flight_update_scene3d_resource_streaming|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
 unreachable|flight_validate_animation_track|Box<Vec<flight_sdk::AnimationTrackValidationDiagnostic>>
 unreachable|flight_validate_effect_list|*const flight_sdk::EffectInput
@@ -10874,56 +10721,15 @@ unreachable|flight_validate_skeleton_2d|Box<flight_sdk::Skeleton2D>
 unreachable|flight_validate_spritesheet|Box<Vec<flight_sdk::SpritesheetValidationDiagnostic>>
 unreachable|flight_validate_spritesheet_data|Box<Vec<flight_sdk::SpritesheetValidationDiagnostic>>
 unreachable|flight_wait_for_scene3d_resource_resolver|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
-unreachable|flight_warm_start_angular_block__physics3_dball_and_socket_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_warm_start_angular_block__physics3_dcone_twist_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_warm_start_angular_block__physics3_ddistance_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_warm_start_angular_block__physics3_dfixed_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_warm_start_angular_block__physics3_dgeneric6_dof_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_warm_start_angular_block__physics3_dhinge_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_warm_start_angular_block__physics3_dslider_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_warm_start_point_block__physics3_dball_and_socket_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_warm_start_point_block__physics3_dcone_twist_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_warm_start_point_block__physics3_ddistance_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_warm_start_point_block__physics3_dfixed_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_warm_start_point_block__physics3_dgeneric6_dof_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_warm_start_point_block__physics3_dhinge_joint|*mut flight_sdk::RigidBody3D
-unreachable|flight_warm_start_point_block__physics3_dslider_joint|*mut flight_sdk::RigidBody3D
 unreachable|flight_write_clipboard|*const flight_sdk::ClipboardWriteItem
 unreachable|flight_write_dialog_handle_binary_file|Box<flight_sdk::Ref<flight_sdk::FileDialogHandle>>
 unreachable|flight_write_dialog_handle_text_file|Box<flight_sdk::Ref<flight_sdk::FileDialogHandle>>
 unreachable|flight_write_flight_document_layout_bindings|*const flight_sdk::FlightDocumentLayoutBinding
 unreachable|flight_write_physics2d_abi_set_collider_command|Box<flight_sdk::Ref<flight_sdk::Physics2DCollider>>
 unreachable|flight_write_physics2d_collider_bounds|Box<flight_sdk::Ref<flight_sdk::Physics2DCollider>>
-unreachable|flight_write_physics3d_abi_set_body_command|*const flight_sdk::RigidBody3D
 unreachable|flight_write_physics3d_abi_set_collider_command|*const flight_sdk::Physics3DCollider
 unreachable|flight_write_physics_3d_collider_bounds|*const flight_sdk::Physics3DCollider
-unreachable|flight_write_physics_3d_joint_anchor_velocity__physics3_dball_and_socket_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_anchor_velocity__physics3_dcone_twist_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_anchor_velocity__physics3_ddistance_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_anchor_velocity__physics3_dfixed_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_anchor_velocity__physics3_dgeneric6_dof_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_anchor_velocity__physics3_dhinge_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_anchor_velocity__physics3_dslider_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_anchors__physics3_dball_and_socket_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_anchors__physics3_dcone_twist_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_anchors__physics3_ddistance_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_anchors__physics3_dfixed_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_anchors__physics3_dgeneric6_dof_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_anchors__physics3_dhinge_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_anchors__physics3_dslider_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_angular_mass|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_frame_basis|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_frame_rotation|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_point_mass|*const flight_sdk::RigidBody3D
 unreachable|flight_write_physics_3d_joint_reaction|*const flight_sdk::Physics3DJointRef
-unreachable|flight_write_physics_3d_joint_separation__physics3_dball_and_socket_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_separation__physics3_dcone_twist_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_separation__physics3_ddistance_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_separation__physics3_dfixed_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_separation__physics3_dgeneric6_dof_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_separation__physics3_dhinge_joint|*const flight_sdk::RigidBody3D
-unreachable|flight_write_physics_3d_joint_separation__physics3_dslider_joint|*const flight_sdk::RigidBody3D
 unreachable|flight_write_physics_3d_rotational_ccd_envelope|*mut flight_sdk::Physics3DRotationalCcdEnvelope
-unreachable|flight_write_rigid_body_3d_world_center|*const flight_sdk::RigidBody3D
 unreachable|flight_write_shape_geometry_command_end|*const flight_sdk::ShapeCommandToken
 unreachable|flight_write_shell_shortcut_link|*const flight_sdk::ShellShortcutLink
