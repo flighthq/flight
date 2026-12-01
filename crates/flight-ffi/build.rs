@@ -25,6 +25,10 @@ use quote::ToTokens;
 // A name two crates both define is not known: an enum's identity is its owning crate plus name, so
 // a same-named enum elsewhere can never stand in for it.
 static KNOWN_ENUMS: OnceLock<BTreeMap<String, KnownEnum>> = OnceLock::new();
+// Enums whose variants are each a unit or carry one unnamed payload, by name, with each variant and
+// its payload type in declaration order. A name two crates both define is left out, as for
+// `KNOWN_ENUMS`.
+static PAYLOAD_ENUMS: OnceLock<BTreeMap<String, Vec<(String, Option<String>)>>> = OnceLock::new();
 
 #[derive(Debug)]
 struct KnownEnum {
@@ -2177,6 +2181,7 @@ fn main() {
     let mut enum_definitions: BTreeMap<String, Vec<KnownEnum>> = BTreeMap::new();
     let mut type_definitions = BTreeMap::new();
     let mut callback_definitions = BTreeMap::new();
+    let mut payload_definitions = BTreeMap::<String, Vec<Vec<(String, Option<String>)>>>::new();
     for dir_name in get_scan_crates() {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
@@ -2209,12 +2214,21 @@ fn main() {
                 panic!("failed to parse {}: {error}", entry.path().display())
             });
             callback_alias::collect_callback_aliases(&file, dir_name, &mut callback_definitions);
+            collect_payload_enums(&file, &mut payload_definitions);
         }
     }
     let callback_aliases =
         callback_alias::check_callback_aliases(&callback_definitions, LOWERED_CALLBACK_ALIASES)
             .unwrap_or_else(|error| panic!("{error}"));
     let _ = CALLBACK_ALIASES.set(callback_aliases);
+    let _ = PAYLOAD_ENUMS.set(
+        payload_definitions
+            .into_iter()
+            .filter_map(|(name, mut definitions)| {
+                (definitions.len() == 1).then(|| (name, definitions.remove(0)))
+            })
+            .collect(),
+    );
     let known_enums: BTreeMap<String, KnownEnum> = enum_definitions
         .into_iter()
         .filter_map(|(name, mut definitions)| {
@@ -5746,6 +5760,42 @@ fn get_param_ownership_note(ty: &str) -> Option<&'static str> {
     }
 }
 
+// Every public non-generic enum in `file` with at least one payload variant, whose variants are each
+// a unit or one unnamed field, as its variants and payload types in declaration order.
+fn collect_payload_enums(
+    file: &syn::File,
+    out: &mut BTreeMap<String, Vec<Vec<(String, Option<String>)>>>,
+) {
+    for item in &file.items {
+        let syn::Item::Enum(value) = item else {
+            continue;
+        };
+        if !matches!(value.vis, syn::Visibility::Public(_)) || !value.generics.params.is_empty() {
+            continue;
+        }
+        let mut variants = Vec::new();
+        let mut shaped = true;
+        for variant in &value.variants {
+            let payload = match &variant.fields {
+                syn::Fields::Unit => None,
+                syn::Fields::Unnamed(fields) if fields.unnamed.len() == 1 => Some(
+                    normalize_token_type(&fields.unnamed[0].ty.to_token_stream().to_string()),
+                ),
+                _ => {
+                    shaped = false;
+                    break;
+                }
+            };
+            variants.push((variant.ident.to_string(), payload));
+        }
+        if shaped && variants.iter().any(|(_, payload)| payload.is_some()) {
+            out.entry(value.ident.to_string())
+                .or_default()
+                .push(variants);
+        }
+    }
+}
+
 fn parse_simple_enums(content: &str, owner: &str, out: &mut BTreeMap<String, Vec<KnownEnum>>) {
     let lines: Vec<&str> = content.lines().collect();
     let mut i = 0;
@@ -6184,6 +6234,38 @@ fn generate_optional_field_accessors(
         out.push((set.clone(), format!(
             "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {set}({handle_param}, present: *const std::ffi::c_char) -> bool {{\n    let Some(present) = (unsafe {{ ffi_c_str(present) }}) else {{ return false; }};\n{access}    value.{field} = Some(present.to_string());\n    true\n}}"
         )));
+        return out;
+    }
+    if let Some(variants) = PAYLOAD_ENUMS.get().and_then(|enums| enums.get(inner)) {
+        // A payload enum lowers read-only, as its variant index, -1 when absent, plus one reader
+        // per variant whose payload C can hold: text as an owned copy, an `ArrayBuffer` copied out.
+        // No `clear`: these fields include renderer runtime state C must not reset.
+        out.retain(|(name, _)| *name != clear);
+        let enum_ty = qualify_type(inner);
+        out.push(wrapper(&format!("{get}_kind"), false, "", "i64", "-1", &format!(
+            "    match &value.{field} {{\n        Some(present) => match present {{\n{}\n        }},\n        None => -1,\n    }}",
+            variants
+                .iter()
+                .enumerate()
+                .map(|(index, (variant, payload))| {
+                    let pattern = if payload.is_some() { "(_)" } else { "" };
+                    format!("            {enum_ty}::{variant}{pattern} => {index},")
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        )));
+        for (variant, payload) in variants {
+            let reader = format!("{get}_{}", to_snake_case(variant));
+            match payload.as_deref() {
+                Some("String") => out.push(wrapper(&reader, false, "", "*mut std::ffi::c_char", "std::ptr::null_mut()", &format!(
+                    "    match &value.{field} {{\n        Some({enum_ty}::{variant}(text)) => std::ffi::CString::new(text.as_str()).unwrap_or_default().into_raw(),\n        _ => std::ptr::null_mut(),\n    }}"
+                ))),
+                Some("ArrayBuffer") => out.push(wrapper(&reader, false, "out: *mut u8, capacity: usize, len: *mut usize", "bool", "false", &format!(
+                    "    let Some({enum_ty}::{variant}(buffer)) = &value.{field} else {{ return false; }};\n    let storage = flight_sdk::get_array_buffer_storage(buffer);\n    let bytes = storage.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    if !len.is_null() {{ unsafe {{ *len = bytes.len(); }} }}\n    if !out.is_null() {{\n        for (index, byte) in bytes.iter().take(capacity).enumerate() {{ unsafe {{ *out.add(index) = *byte; }} }}\n    }}\n    true"
+                ))),
+                _ => {}
+            }
+        }
         return out;
     }
     let (list, shared) = match inner
