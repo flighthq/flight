@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|614|unreachable|9197|blocking-carriers|1738
+summary|policy-exempt|614|unreachable|9193|blocking-carriers|1736
 carrier|1|*const Box<flight_sdk::Uint8Array>
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -442,7 +442,6 @@ carrier|6|*const flight_sdk::Physics3DDebugSphere
 carrier|14|*const flight_sdk::Physics3DDistanceJointOptions
 carrier|30|*const flight_sdk::Physics3DGeneric6DofJointOptions
 carrier|1|*const flight_sdk::Physics3DGuardClock
-carrier|2|*const flight_sdk::Physics3DGuardState
 carrier|18|*const flight_sdk::Physics3DHingeJointOptions
 carrier|4|*const flight_sdk::Physics3DJointExplanation
 carrier|25|*const flight_sdk::Physics3DJointFields
@@ -1212,7 +1211,6 @@ carrier|8|*mut flight_sdk::Physics3DDebugLine
 carrier|6|*mut flight_sdk::Physics3DDebugSphere
 carrier|14|*mut flight_sdk::Physics3DDistanceJointOptions
 carrier|30|*mut flight_sdk::Physics3DGeneric6DofJointOptions
-carrier|2|*mut flight_sdk::Physics3DGuardState
 carrier|18|*mut flight_sdk::Physics3DHingeJointOptions
 carrier|4|*mut flight_sdk::Physics3DJointExplanation
 carrier|25|*mut flight_sdk::Physics3DJointFields
@@ -2408,7 +2406,6 @@ unreachable|flight_apply_spritesheet_import_options|*const flight_sdk::Spriteshe
 unreachable|flight_apply_texture_atlas_import_options|*const flight_sdk::TextureAtlasImportOptions
 unreachable|flight_are_asset_guards_enabled|Box<flight_sdk::Ref<flight_sdk::AssetLibrary>>
 unreachable|flight_are_physics2d_guards_enabled|*const flight_sdk::Physics2DGuardState
-unreachable|flight_are_physics_3d_guards_enabled|*const flight_sdk::Physics3DGuardState
 unreachable|flight_are_scene3d_guards_enabled|*const flight_sdk::Scene3DGuardStateRef
 unreachable|flight_are_scene3d_resource_failure_guards_enabled|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 unreachable|flight_are_shape_bounds_guards_enabled|Box<flight_sdk::Ref<flight_sdk::ShapeBoundsState>>
@@ -3873,7 +3870,6 @@ unreachable|flight_disable_debug|Box<flight_sdk::Ref<flight_sdk::DebugState>>
 unreachable|flight_disable_flow_guards|Box<flight_sdk::Ref<flight_sdk::FlowGuardState>>
 unreachable|flight_disable_glyph_atlas_guards|Box<flight_sdk::Ref<flight_sdk::GlyphAtlas>>
 unreachable|flight_disable_physics2d_guards|*mut flight_sdk::Physics2DGuardState
-unreachable|flight_disable_physics_3d_guards|*mut flight_sdk::Physics3DGuardState
 unreachable|flight_disable_scene3d_guards|*const flight_sdk::Scene3DGuardStateRef
 unreachable|flight_disable_scene3d_resource_failure_guards|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 unreachable|flight_disable_shape_bounds_guards|Box<flight_sdk::Ref<flight_sdk::ShapeBoundsState>>
@@ -5653,7 +5649,6 @@ unreachable|flight_get_physics3_dgeneric6_dof_joint_options_upper_angular_z|*con
 unreachable|flight_get_physics3_dgeneric6_dof_joint_options_upper_linear_x|*const flight_sdk::Physics3DGeneric6DofJointOptions
 unreachable|flight_get_physics3_dgeneric6_dof_joint_options_upper_linear_y|*const flight_sdk::Physics3DGeneric6DofJointOptions
 unreachable|flight_get_physics3_dgeneric6_dof_joint_options_upper_linear_z|*const flight_sdk::Physics3DGeneric6DofJointOptions
-unreachable|flight_get_physics3_dguard_state_enabled|*const flight_sdk::Physics3DGuardState
 unreachable|flight_get_physics3_dhinge_joint_options_enable_limit|*const flight_sdk::Physics3DHingeJointOptions
 unreachable|flight_get_physics3_dhinge_joint_options_enable_limit_spring|*const flight_sdk::Physics3DHingeJointOptions
 unreachable|flight_get_physics3_dhinge_joint_options_enable_motor|*const flight_sdk::Physics3DHingeJointOptions
@@ -10091,7 +10086,6 @@ unreachable|flight_set_physics3_dgeneric6_dof_joint_options_upper_angular_z|*mut
 unreachable|flight_set_physics3_dgeneric6_dof_joint_options_upper_linear_x|*mut flight_sdk::Physics3DGeneric6DofJointOptions
 unreachable|flight_set_physics3_dgeneric6_dof_joint_options_upper_linear_y|*mut flight_sdk::Physics3DGeneric6DofJointOptions
 unreachable|flight_set_physics3_dgeneric6_dof_joint_options_upper_linear_z|*mut flight_sdk::Physics3DGeneric6DofJointOptions
-unreachable|flight_set_physics3_dguard_state_enabled|*mut flight_sdk::Physics3DGuardState
 unreachable|flight_set_physics3_dhinge_joint_options_enable_limit|*mut flight_sdk::Physics3DHingeJointOptions
 unreachable|flight_set_physics3_dhinge_joint_options_enable_limit_spring|*mut flight_sdk::Physics3DHingeJointOptions
 unreachable|flight_set_physics3_dhinge_joint_options_enable_motor|*mut flight_sdk::Physics3DHingeJointOptions
