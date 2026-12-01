@@ -33,11 +33,7 @@ fn constructors_preserve_required_nodes_and_leave_optional_fields_absent() {
     assert!(Arc::ptr_eq(&slider.track, &second));
     assert!(slider.step.is_none());
 
-    let split = create_split_pane_controller_options(
-        first.clone(),
-        second.clone(),
-        third.clone(),
-    );
+    let split = create_split_pane_controller_options(first.clone(), second.clone(), third.clone());
     assert!(Arc::ptr_eq(&split.divider, &first));
     assert!(Arc::ptr_eq(&split.first_region, &second));
     assert!(Arc::ptr_eq(&split.second_region, &third));
