@@ -1,5 +1,5 @@
-//! Root-exported Rust-only D5 constructors use the same owned state-seam lowering as contract-only
-//! constructors, without making the constructor part of the TypeScript public perimeter.
+//! Exported Rust-only D5 constructors use the same owned state-seam lowering without making the
+//! constructor part of the TypeScript public perimeter.
 
 use std::fs;
 use std::path::Path;
@@ -484,5 +484,42 @@ fn marked_texture_atlas_guard_state_seeds_its_owned_carrier() {
         census.lines().any(|line| line
             == "textureatlas\tcreateTextureAtlasFromGrid\tactionable\tunreachable_carrier"),
         "the guard-state seam must not claim ownership of grid-construction options"
+    );
+}
+
+#[test]
+fn marked_contract_only_shape_state_seeds_its_shared_carrier() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_shape_bounds_state\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_shape_bounds_state() -> *mut std::ffi::c_void {\n    let arc = flight_sdk::shape::contract::create_shape_bounds_state();\n    return Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void;\n}"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_shape_bounds_state|surface|reachable|-\nproduce|flight_create_shape_bounds_state|Box<flight_sdk::Ref<flight_sdk::ShapeBoundsState>>\n"
+    ));
+    for export in [
+        "areShapeBoundsGuardsEnabled",
+        "clearShapeBoundsCommands",
+        "disableShapeBoundsGuards",
+        "enableShapeBoundsGuards",
+        "getShapeBoundsCommand",
+        "getShapeBoundsCommandRegistryRevision",
+        "registerDefaultShapeBoundsCommands",
+        "unregisterShapeBoundsCommand",
+    ] {
+        let row = format!("shape\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "Shape bounds-state root row was not removed from the residual: {export}"
+        );
+    }
+    assert!(
+        census.lines().any(|line| line
+            == "shape\tregisterShapeBoundsCommand\tactionable\tunreachable_carrier"),
+        "an optional command return must not seed ShapeBoundsCommand input ownership"
     );
 }

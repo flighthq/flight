@@ -2032,11 +2032,12 @@ fn is_state_seam_constructor(func: &ParsedFn) -> bool {
     return is_unseeded_borrowed_state(&ty);
 }
 
-// A crate-root marker is an explicit opt-in, so unlike automatic state-seam discovery it may name
-// the required parameters C must supply. Its owned return still has to be state public functions
-// borrow and no non-null public producer can already seed. A shared `Ref<T>` return follows the
-// same rule against public `&Ref<T>` borrowers and keeps the SDK's shared-handle ownership intact.
-fn is_marked_root_state_seam_constructor(func: &ParsedFn) -> bool {
+// An explicit marker may opt in a crate-root or contract-only constructor, so unlike automatic
+// state-seam discovery it may name the required parameters C must supply. Its owned return still
+// has to be state public functions borrow and no non-null public producer can already seed. A
+// shared `Ref<T>` return follows the same rule against public `&Ref<T>` borrowers and keeps the
+// SDK's shared-handle ownership intact.
+fn is_marked_state_seam_constructor(func: &ParsedFn) -> bool {
     if func.is_async || !func.name.starts_with("create_") {
         return false;
     }
@@ -3328,13 +3329,13 @@ fn collect_pub_fns(src_dir: &Path) -> Vec<ParsedFn> {
                 && !ts_exports.public.contains(&export_key)
                 && (exported_names.contains(&f.name) || contract_names.contains(&f.name))
                 && is_state_seam_constructor(&f);
-            let root_state_seam = exported_names.contains(&f.name)
-                && f.root_state_seam
+            let marked_state_seam = f.root_state_seam
                 && !ts_exports.public.contains(&export_key)
-                && is_marked_root_state_seam_constructor(&f);
+                && is_marked_state_seam_constructor(&f);
+            let root_state_seam = exported_names.contains(&f.name) && marked_state_seam;
             let contract_state_seam = !exported_names.contains(&f.name)
                 && contract_names.contains(&f.name)
-                && rust_only_state_seam;
+                && (rust_only_state_seam || marked_state_seam);
             // A TypeScript-root function its crate root does not re-export is still public: the
             // SDK reaches it through the crate's contract module, which the census requires.
             let contract_only = !exported_names.contains(&f.name)
@@ -3477,7 +3478,7 @@ fn parse_pub_fns(content: &str, out: &mut Vec<ParsedFn>) {
 
 const ROOT_STATE_SEAM_MARKER: &str = "// flight-ffi: root-state-seam";
 
-// Explicit source opt-ins for crate-root Rust-only state seams. The directive is deliberately
+// Explicit source opt-ins for exported Rust-only state seams. The directive is deliberately
 // adjacent to its function so admission cannot spread to unrelated `create_*` exports merely
 // because their carriers happen to satisfy the same structural ownership test.
 fn collect_root_state_seam_opt_ins(content: &str) -> BTreeSet<String> {

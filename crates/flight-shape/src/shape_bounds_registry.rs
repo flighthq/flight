@@ -9,6 +9,7 @@ use crate::types::*;
 
 /// Allocates an empty caller-owned bounds registry and guard state (Rust-only D5 constructor).
 // flight-lint: allow(conform-extra) D5: caller-owned registry state replaces the TS module globals
+// flight-ffi: root-state-seam
 pub fn create_shape_bounds_state() -> ShapeBoundsStateRef {
     return Arc::new(std::sync::RwLock::new(ShapeBoundsState::default()));
 }
