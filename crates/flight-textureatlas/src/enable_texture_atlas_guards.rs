@@ -13,6 +13,7 @@ use crate::types::*;
 /// Creates an independent caller-owned guard state: guards disabled, no region-texture guard
 /// installed.
 // flight-lint: allow(conform-extra) D5: caller-owned TextureAtlasGuardState replaces the TS module-level guard slot and enabled flag
+// flight-ffi: root-state-seam
 pub fn create_texture_atlas_guard_state() -> TextureAtlasGuardState {
     return TextureAtlasGuardState::default();
 }

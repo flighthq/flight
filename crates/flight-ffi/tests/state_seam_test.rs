@@ -454,3 +454,35 @@ fn marked_swf_guard_state_seeds_its_shared_alias_carrier() {
         "the guard-state seam must not claim ownership of SWF parser state"
     );
 }
+
+#[test]
+fn marked_texture_atlas_guard_state_seeds_its_owned_carrier() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_texture_atlas_guard_state\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_texture_atlas_guard_state() -> *mut flight_sdk::TextureAtlasGuardState {\n    return Box::into_raw(Box::new(flight_sdk::create_texture_atlas_guard_state()));\n}"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_texture_atlas_guard_state|surface|reachable|-\nproduce|flight_create_texture_atlas_guard_state|Box<flight_sdk::TextureAtlasGuardState>\n"
+    ));
+    for export in [
+        "areTextureAtlasGuardsEnabled",
+        "disableTextureAtlasGuards",
+        "enableTextureAtlasGuards",
+    ] {
+        let row = format!("textureatlas\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "TextureAtlas guard root row was not removed from the residual: {export}"
+        );
+    }
+    assert!(
+        census.lines().any(|line| line
+            == "textureatlas\tcreateTextureAtlasFromGrid\tactionable\tunreachable_carrier"),
+        "the guard-state seam must not claim ownership of grid-construction options"
+    );
+}
