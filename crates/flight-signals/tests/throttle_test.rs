@@ -2,7 +2,8 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use flight_entity::Ref;
 use flight_signals::contract::{
-    connect_signal_at_frame_rate_tracked, initialize_signal_timer_state,
+    connect_signal_at_frame_rate_tracked, create_signal_timer_state_ref,
+    initialize_signal_timer_state,
 };
 use flight_signals::*;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -16,7 +17,7 @@ struct PairEvent {
 }
 
 fn timer_state() -> TimerRef {
-    return Arc::new(RwLock::new(create_signal_timer_state()));
+    return create_signal_timer_state_ref();
 }
 
 fn now(state: &TimerRef) -> f64 {
@@ -503,6 +504,18 @@ mod create_signal_timer_state {
         let state = create_signal_timer_state();
         assert_eq!(state.now_ms, 0.0);
         assert!(state.timers.is_empty());
+    }
+}
+
+mod create_signal_timer_state_ref {
+    use super::*;
+
+    #[test]
+    fn shares_the_explicit_timer_state_with_every_holder() {
+        let state = create_signal_timer_state_ref();
+        let alias = state.clone();
+        advance_signal_timers(&state, 25.0);
+        assert_eq!(alias.read().unwrap().now_ms, 25.0);
     }
 }
 

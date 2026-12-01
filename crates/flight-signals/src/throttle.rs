@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 use flight_entity::{Ref, allocate_entity};
 
@@ -160,6 +160,12 @@ pub fn create_signal_timer_state() -> SignalTimerState {
     let mut out: SignalTimerState = allocate_entity();
     initialize_signal_timer_state(&mut out);
     return out;
+}
+
+// flight-lint: allow(conform-extra) D5: native callers need a shared owner for the explicit timer state
+// flight-ffi: root-state-seam
+pub fn create_signal_timer_state_ref() -> Ref<SignalTimerState> {
+    return Arc::new(RwLock::new(create_signal_timer_state()));
 }
 
 // flight-lint: allow(conform-extra) D5: explicit timer state replaces hidden TS platform timers
