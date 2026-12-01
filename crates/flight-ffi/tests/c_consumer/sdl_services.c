@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <threads.h>
 
 #include "flight_ffi.h"
 
@@ -39,15 +40,36 @@ static void complete_text(void *context, char *value, char *error) {
   result->error = error;
 }
 
+static int reject_wrong_thread(void *context) {
+  FlightSdlServiceHost *host = context;
+  CHECK(!flight_pump_sdl_service_host(host));
+  CHECK(!flight_destroy_sdl_service_host(host));
+  CHECK(flight_get_sdl_service_host_clipboard_text(host) == NULL);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   CHECK(argc == 2);
+  CHECK(flight_create_sdl_service_host("relative", "strict-c") == NULL);
   FlightSdlServiceHost *host = flight_create_sdl_service_host(argv[1], "strict-c");
   CHECK(host != NULL);
   const void *clipboard = flight_get_sdl_service_host_clipboard_text(host);
   CHECK(clipboard != NULL);
   CHECK(flight_get_sdl_service_host_clipboard_text(host) == clipboard);
-  CHECK(flight_get_sdl_service_host_audio_device(host) != NULL);
+  const void *audio = flight_get_sdl_service_host_audio_device(host);
+  CHECK(audio != NULL);
   CHECK(flight_get_sdl_service_host_audio_mixer(host) != NULL);
+
+  thrd_t worker;
+  CHECK(thrd_create(&worker, reject_wrong_thread, host) == thrd_success);
+  int worker_result = 1;
+  CHECK(thrd_join(worker, &worker_result) == thrd_success);
+  CHECK(worker_result == 0);
+
+  struct text_result wrong_kind = {0};
+  flight_read_clipboard_text(audio, complete_text, &wrong_kind);
+  CHECK(wrong_kind.calls == 1 && wrong_kind.value == NULL && wrong_kind.error != NULL);
+  flight_free_string(wrong_kind.error);
 
   struct bool_result written = {0};
   flight_write_clipboard_text(clipboard, "Flight SDL service", complete_bool, &written);
