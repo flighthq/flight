@@ -2264,6 +2264,7 @@ fn main() {
     let mut stats_generated_sources = 0usize;
     let mut stats_generated_wrappers = 0usize;
     let mut stats_constant_values = 0usize;
+    let mut pending_constants = Vec::new();
     let mut stats_sdk_contract_decisions = BTreeMap::new();
     let mut stats_public_skips = BTreeMap::new();
     let mut census_decisions = root_census::Decisions::default();
@@ -2594,21 +2595,13 @@ fn main() {
                 crate_used = true;
             }
         }
-        for constant in collect_constant_values(&src_dir) {
-            let ffi_name = format!("flight_get_{}", constant.name.to_lowercase());
-            assert!(
-                seen_names.insert(ffi_name.clone()),
-                "constant {} projects to {ffi_name}, which collides with an existing FFI symbol",
-                constant.name
-            );
-            crate_output.push_str(&generate_constant_value_accessor(&constant, &ffi_name));
-            crate_used = true;
-            stats_constant_values += 1;
-            census_decisions.generated.insert(
-                format!("{dir_name}|{}", constant.name),
-                BTreeSet::from([ffi_name]),
-            );
-        }
+        // Constants project after every wrapper has claimed its name, so a function always keeps
+        // its own symbol and a constant yields to it.
+        pending_constants.extend(
+            collect_constant_values(&src_dir)
+                .into_iter()
+                .map(|constant| (dir_name, constant)),
+        );
         if crate_used {
             writeln!(all_output, "// {dir_name}").unwrap();
             all_output.push_str(&crate_output);
@@ -2684,6 +2677,30 @@ fn main() {
     let brackets = generate_borrow_erased_brackets(crates_dir, &mut seen_names);
     writeln!(all_output, "// borrow-erased brackets").unwrap();
     all_output.push_str(&brackets.output);
+    writeln!(all_output).unwrap();
+
+    // A constant reads as `flight_get_<name>`, or `flight_get_<name>_constant` where a wrapper
+    // already owns that symbol (NODE3D_KIND beside a node's kind accessor, say).
+    writeln!(all_output, "// constant values").unwrap();
+    for (dir_name, constant) in pending_constants {
+        let base = format!("flight_get_{}", constant.name.to_lowercase());
+        let ffi_name = if seen_names.contains(&base) {
+            format!("{base}_constant")
+        } else {
+            base
+        };
+        assert!(
+            seen_names.insert(ffi_name.clone()),
+            "constant {} projects to {ffi_name}, which collides with an existing FFI symbol",
+            constant.name
+        );
+        all_output.push_str(&generate_constant_value_accessor(&constant, &ffi_name));
+        stats_constant_values += 1;
+        census_decisions.generated.insert(
+            format!("{dir_name}|{}", constant.name),
+            BTreeSet::from([ffi_name]),
+        );
+    }
     writeln!(all_output).unwrap();
 
     // Each enabled host feature scans its crate exactly and lowers it into a guarded section that
