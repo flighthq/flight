@@ -30,8 +30,9 @@ const RESIDUAL_PATH: &str = "crates/flight-ffi/tests/ffi_root_census_residual.ts
 // The exact forward cause changes the shrink check accepts, each a row moving to a more specific
 // cause that stays in the actionable residual: async lowering that now succeeds and leaves the
 // generated wrapper a separate reachability gap; a real compiled owner implementation that is
-// generic; and a native owner resolved for a constant or for a callable whose carrier is missing.
-// Every other cause change, every reversal and every added row is growth.
+// generic; a native owner resolved for a constant or for a callable whose carrier is missing; and
+// a generic function projected onto concrete instantiations whose carrier is missing. Every other
+// cause change, every reversal and every added row is growth.
 // The host-sdl and native builds scan the four active GL crates, so their first real classification
 // replaces unscanned_crate. These forward transitions are accepted only for those crates and only in
 // those builds; each row stays actionable.
@@ -52,6 +53,7 @@ const FORWARD_CAUSE_TRANSITIONS: &[(&str, &str)] = &[
     ("no_rust_implementation", "generic_function"),
     ("unscanned_crate", "constant_value"),
     ("unscanned_crate", "unreachable_carrier"),
+    ("generic_function", "unreachable_carrier"),
 ];
 // A host build whose scan makes rows of the default residual reachable derives the default residual
 // less the rows of its committed delta, given here with its path. Winit's input carriers reach the
@@ -505,6 +507,26 @@ mod census_residual {
         assert_eq!(
             residual_growth(&base, &added),
             vec!["added n\tz\tgeneric_function".to_string()]
+        );
+    }
+
+    #[test]
+    fn shrink_check_accepts_a_projected_generic_left_with_a_carrier_gap() {
+        let base = residual_rows("# h\nr\tg\tgeneric_function\nr\th\tunreachable_carrier\n");
+        let projected =
+            residual_rows("# h\nr\tg\tunreachable_carrier\nr\th\tunreachable_carrier\n");
+        assert!(residual_growth_in_build(&base, &projected, false).is_empty());
+        let reversed = residual_rows("# h\nr\tg\tgeneric_function\nr\th\tgeneric_function\n");
+        assert_eq!(
+            residual_growth_in_build(&base, &reversed, false),
+            vec!["cause of r\th changed from unreachable_carrier to generic_function".to_string()]
+        );
+        let added = residual_rows(
+            "# h\nr\tg\tgeneric_function\nr\th\tunreachable_carrier\nr\tn\tunreachable_carrier\n",
+        );
+        assert_eq!(
+            residual_growth_in_build(&base, &added, false),
+            vec!["added r\tn\tunreachable_carrier".to_string()]
         );
     }
 
