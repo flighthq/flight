@@ -17,10 +17,13 @@ pub use gui_controller::{
 
 mod controller_options;
 pub use controller_options::{
-    create_button_controller_options, create_progress_bar_controller_options,
-    create_scroll_bar_controller_options, create_scroll_view_controller_options,
-    create_slider_controller_options, create_split_pane_controller_options,
-    create_toggle_controller_options, create_tooltip_controller_options,
+    create_button_controller_options, create_combo_box_controller_options,
+    create_list_controller_options, create_progress_bar_controller_options,
+    create_radio_group_controller_options, create_scroll_bar_controller_options,
+    create_scroll_view_controller_options, create_slider_controller_options,
+    create_split_pane_controller_options, create_tab_bar_controller_options,
+    create_text_input_controller_options, create_toggle_controller_options,
+    create_tooltip_controller_options, create_tree_view_controller_options,
     create_window_controller_options,
 };
 pub use gui_test_helper::*;

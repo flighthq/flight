@@ -1,14 +1,21 @@
 //! flight-compiler: target-native
 
-//! Native constructors for GUI controller options whose required node references prevent a
-//! meaningful `Default` implementation.
+//! Native constructors for GUI controller source objects whose required references and collection
+//! defaults prevent a meaningful `Default` implementation.
+
+use std::sync::{Arc, RwLock};
 
 use crate::{
-    ButtonControllerOptions, ProgressBarControllerOptions, ScrollBarControllerOptions,
-    ScrollViewControllerOptions, SliderControllerOptions, SplitPaneControllerOptions,
-    ToggleControllerOptions, TooltipControllerOptions, WindowControllerOptions,
+    ButtonController, ButtonControllerOptions, ComboBoxControllerOptions, ListController,
+    ListControllerOptions, ProgressBarControllerOptions, RadioGroupControllerOptions,
+    ScrollBarControllerOptions, ScrollViewControllerOptions, SliderControllerOptions,
+    SplitPaneControllerOptions, TabBarControllerOptions, TextInputControllerOptions,
+    ToggleControllerOptions, TooltipControllerOptions, TreeViewControllerOptions,
+    WindowControllerOptions,
 };
+use flight_entity::Ref;
 use flight_scene2d::Node2DRef;
+use flight_text::RichText;
 
 // flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
 /// Creates button options with the required up-state visual and every optional field absent.
@@ -171,6 +178,88 @@ pub fn create_window_controller_options(frame: Node2DRef) -> WindowControllerOpt
         resizable: None,
         resize_handle: None,
         title_bar: None,
+        transition: None,
+    };
+}
+
+// flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
+/// Creates combo-box options by adopting the required button and list controllers.
+// flight-ffi: root-state-seam
+pub fn create_combo_box_controller_options(
+    button: ButtonController,
+    list: ListController,
+) -> ComboBoxControllerOptions {
+    return ComboBoxControllerOptions {
+        button: Arc::new(RwLock::new(button)),
+        display: None,
+        list: Arc::new(RwLock::new(list)),
+        open: None,
+        transition: None,
+    };
+}
+
+// flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
+/// Creates list options with the required content and viewport and no initial items.
+// flight-ffi: root-state-seam
+pub fn create_list_controller_options(
+    content: Node2DRef,
+    viewport: Node2DRef,
+) -> ListControllerOptions {
+    return ListControllerOptions {
+        content,
+        items: Vec::new(),
+        scroll_bar: None,
+        selectable: None,
+        selected_index: None,
+        viewport,
+        transition: None,
+    };
+}
+
+// flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
+/// Creates radio-group options with no toggles or initial selection.
+// flight-ffi: root-state-seam
+pub fn create_radio_group_controller_options() -> RadioGroupControllerOptions {
+    return RadioGroupControllerOptions {
+        selected_index: None,
+        toggles: Vec::new(),
+    };
+}
+
+// flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
+/// Creates tab-bar options with no tabs or initial selection.
+// flight-ffi: root-state-seam
+pub fn create_tab_bar_controller_options() -> TabBarControllerOptions {
+    return TabBarControllerOptions {
+        selected_index: None,
+        tabs: Vec::new(),
+        transition: None,
+    };
+}
+
+// flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
+/// Creates text-input options with the required rich-text field.
+// flight-ffi: root-state-seam
+pub fn create_text_input_controller_options(
+    text_field: Ref<RichText>,
+) -> TextInputControllerOptions {
+    return TextInputControllerOptions {
+        background: None,
+        caret: None,
+        input: None,
+        manager: None,
+        text_field,
+        transition: None,
+    };
+}
+
+// flight-lint: allow(conform-extra) D5 native callers need an authorable counterpart for the TS options literal
+/// Creates tree-view options with no root items or initial selection.
+// flight-ffi: root-state-seam
+pub fn create_tree_view_controller_options() -> TreeViewControllerOptions {
+    return TreeViewControllerOptions {
+        items: Vec::new(),
+        selected_item: None,
         transition: None,
     };
 }

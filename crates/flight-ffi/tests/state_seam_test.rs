@@ -1900,3 +1900,161 @@ fn marked_text_bounds_spec_seeds_only_its_owned_carrier() {
         );
     }
 }
+
+#[test]
+fn marked_gui_controller_options_seed_exactly_their_controller_families() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    for seam in [
+        "flight_create_combo_box_controller_options",
+        "flight_create_list_controller_options",
+        "flight_create_radio_group_controller_options",
+        "flight_create_tab_bar_controller_options",
+        "flight_create_text_input_controller_options",
+        "flight_create_tree_view_controller_options",
+    ] {
+        assert!(
+            stats.contains(&format!("  state seam: {seam}\n")),
+            "missing GUI options state seam: {seam}"
+        );
+        assert!(
+            graph.contains(&format!("function|{seam}|surface|reachable|-\n")),
+            "GUI options producer remains unreachable: {seam}"
+        );
+    }
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_combo_box_controller_options(button: *mut flight_sdk::ButtonController, list: *mut flight_sdk::ListController) -> *mut flight_sdk::ComboBoxControllerOptions {"
+    ));
+    assert!(header.contains(
+        "void * flight_create_combo_box_controller_options(void * arg0 /* ownership transferred; do not use or free after call */, void * arg1 /* ownership transferred; do not use or free after call */);"
+    ));
+    assert!(graph.contains(
+        "consume|flight_create_combo_box_controller_options|Box<flight_sdk::ButtonController>\nconsume|flight_create_combo_box_controller_options|Box<flight_sdk::ListController>\nproduce|flight_create_combo_box_controller_options|Box<flight_sdk::ComboBoxControllerOptions>\n"
+    ));
+
+    for name in [
+        "flight_blur_text_input_controller",
+        "flight_clear_combo_box_controller_options_open",
+        "flight_clear_list_controller_options_selectable",
+        "flight_clear_list_controller_options_selected_index",
+        "flight_clear_radio_group_controller_options_selected_index",
+        "flight_clear_tab_bar_controller_options_selected_index",
+        "flight_create_combo_box_controller",
+        "flight_create_combo_box_controller_options",
+        "flight_create_list_controller",
+        "flight_create_list_controller_options",
+        "flight_create_radio_group_controller",
+        "flight_create_radio_group_controller_options",
+        "flight_create_tab_bar_controller",
+        "flight_create_tab_bar_controller_options",
+        "flight_create_text_input_controller",
+        "flight_create_text_input_controller_options",
+        "flight_create_tree_view_controller",
+        "flight_create_tree_view_controller_options",
+        "flight_dispatch_text_input_controller_key_down",
+        "flight_dispatch_text_input_controller_text",
+        "flight_dispose_combo_box_controller",
+        "flight_dispose_list_controller",
+        "flight_dispose_radio_group_controller",
+        "flight_dispose_tab_bar_controller",
+        "flight_dispose_text_input_controller",
+        "flight_dispose_tree_view_controller",
+        "flight_focus_text_input_controller",
+        "flight_get_combo_box_controller_options_open",
+        "flight_get_combo_box_controller_signals",
+        "flight_get_list_controller_options_selectable",
+        "flight_get_list_controller_options_selected_index",
+        "flight_get_list_controller_selected_index",
+        "flight_get_list_controller_signals",
+        "flight_get_radio_group_controller_options_selected_index",
+        "flight_get_radio_group_controller_selected_index",
+        "flight_get_radio_group_controller_signals",
+        "flight_get_tab_bar_controller_options_selected_index",
+        "flight_get_tab_bar_controller_selected_index",
+        "flight_get_tab_bar_controller_signals",
+        "flight_get_text_input_controller_signals",
+        "flight_get_tree_view_controller_selected_item",
+        "flight_get_tree_view_controller_signals",
+        "flight_has_combo_box_controller_options_open",
+        "flight_has_list_controller_options_selectable",
+        "flight_has_list_controller_options_selected_index",
+        "flight_has_radio_group_controller_options_selected_index",
+        "flight_has_tab_bar_controller_options_selected_index",
+        "flight_is_combo_box_controller_open",
+        "flight_set_combo_box_controller_open",
+        "flight_set_combo_box_controller_options_open",
+        "flight_set_list_controller_options_selectable",
+        "flight_set_list_controller_options_selected_index",
+        "flight_set_list_controller_selected_index",
+        "flight_set_list_controller_visible",
+        "flight_set_radio_group_controller_options_selected_index",
+        "flight_set_radio_group_controller_selected_index",
+        "flight_set_tab_bar_controller_options_selected_index",
+        "flight_set_tab_bar_controller_selected_index",
+        "flight_set_tree_view_controller_selected_item",
+    ] {
+        assert!(
+            graph.contains(&format!("function|{name}|surface|reachable|-\n")),
+            "GUI controller surface remains unreachable: {name}"
+        );
+    }
+
+    for export in [
+        "blurTextInputController",
+        "createComboBoxController",
+        "createListController",
+        "createRadioGroupController",
+        "createTabBarController",
+        "createTextInputController",
+        "createTreeViewController",
+        "dispatchTextInputControllerKeyDown",
+        "dispatchTextInputControllerText",
+        "disposeComboBoxController",
+        "disposeListController",
+        "disposeRadioGroupController",
+        "disposeTabBarController",
+        "disposeTextInputController",
+        "disposeTreeViewController",
+        "focusTextInputController",
+        "getComboBoxControllerSignals",
+        "getListControllerSelectedIndex",
+        "getListControllerSignals",
+        "getRadioGroupControllerSelectedIndex",
+        "getRadioGroupControllerSignals",
+        "getTabBarControllerSelectedIndex",
+        "getTabBarControllerSignals",
+        "getTextInputControllerSignals",
+        "getTreeViewControllerSelectedItem",
+        "getTreeViewControllerSignals",
+        "isComboBoxControllerOpen",
+        "setComboBoxControllerOpen",
+        "setListControllerSelectedIndex",
+        "setListControllerVisible",
+        "setRadioGroupControllerSelectedIndex",
+        "setTabBarControllerSelectedIndex",
+        "setTreeViewControllerSelectedItem",
+    ] {
+        let row = format!("gui\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "GUI root row was not removed from the residual: {export}"
+        );
+    }
+    for export in [
+        "closeGuiDialog",
+        "enqueueGuiDialog",
+        "isTreeViewControllerItemExpanded",
+        "setTreeViewControllerItemExpanded",
+        "toggleTreeViewControllerItem",
+    ] {
+        let row = format!("gui\t{export}\tactionable\tunreachable_carrier");
+        assert!(
+            census.lines().any(|line| line == row),
+            "GUI options seams must not claim an unrelated carrier: {export}"
+        );
+    }
+}

@@ -53,4 +53,32 @@ fn constructors_preserve_required_nodes_and_leave_optional_fields_absent() {
     let window = create_window_controller_options(first.clone());
     assert!(Arc::ptr_eq(&window.frame, &first));
     assert!(window.close_button.is_none());
+
+    let list = create_list_controller_options(first.clone(), second.clone());
+    assert!(Arc::ptr_eq(&list.content, &first));
+    assert!(Arc::ptr_eq(&list.viewport, &second));
+    assert!(list.items.is_empty());
+
+    let radio_group = create_radio_group_controller_options();
+    assert!(radio_group.toggles.is_empty());
+    assert!(radio_group.selected_index.is_none());
+
+    let tab_bar = create_tab_bar_controller_options();
+    assert!(tab_bar.tabs.is_empty());
+    assert!(tab_bar.selected_index.is_none());
+
+    let text_field = flight_text::create_rich_text(None);
+    let text_input = create_text_input_controller_options(text_field.clone());
+    assert!(Arc::ptr_eq(&text_input.text_field, &text_field));
+    assert!(text_input.input.is_none());
+
+    let tree_view = create_tree_view_controller_options();
+    assert!(tree_view.items.is_empty());
+    assert!(tree_view.selected_item.is_none());
+
+    let button_controller = create_button_controller(&button);
+    let list_controller = create_list_controller(&list);
+    let combo_box = create_combo_box_controller_options(button_controller, list_controller);
+    assert!(combo_box.display.is_none());
+    assert!(combo_box.open.is_none());
 }
