@@ -17,6 +17,7 @@ pub fn create_spritesheet_player() -> Ref<SpritesheetPlayer> {
 /// Creates an independent caller-owned player pool, initially empty, so the first acquire allocates a
 /// new player.
 // flight-lint: allow(conform-extra) D5: caller-owned SpritesheetPlayerPool replaces the TS module-level player pool
+// flight-ffi: root-state-seam
 pub fn create_spritesheet_player_pool() -> SpritesheetPlayerPool {
     return SpritesheetPlayerPool::default();
 }

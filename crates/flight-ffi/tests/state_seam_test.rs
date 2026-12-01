@@ -589,3 +589,31 @@ fn marked_text_shaper_pool_seeds_its_owned_carrier() {
         "the shaped-run pool seam must not claim ownership of TextItem arrays"
     );
 }
+
+#[test]
+fn marked_spritesheet_player_pool_seeds_its_owned_carrier() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_spritesheet_player_pool\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_spritesheet_player_pool() -> *mut flight_sdk::SpritesheetPlayerPool {\n    return Box::into_raw(Box::new(flight_sdk::create_spritesheet_player_pool()));\n}"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_spritesheet_player_pool|surface|reachable|-\nproduce|flight_create_spritesheet_player_pool|Box<flight_sdk::SpritesheetPlayerPool>\n"
+    ));
+    for export in ["acquireSpritesheetPlayer", "releaseSpritesheetPlayer"] {
+        let row = format!("spritesheet\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "Spritesheet player-pool root row was not removed from the residual: {export}"
+        );
+    }
+    assert!(
+        census.lines().any(|line| line
+            == "spritesheet\tcreateSpritesheetFromGrid\tactionable\tunreachable_carrier"),
+        "the player-pool seam must not claim ownership of SpritesheetGridOptions"
+    );
+}
