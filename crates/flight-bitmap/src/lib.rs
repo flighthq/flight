@@ -134,6 +134,7 @@ pub use contract::copy_bitmap_channel;
 pub use contract::copy_bitmap_pixels;
 pub use contract::create_bitmap;
 pub use contract::create_bitmap_bevel_options;
+pub use contract::create_bitmap_box_blur_options;
 pub use contract::create_bitmap_convolution_options;
 pub use contract::create_bitmap_displacement_map_options;
 pub use contract::create_bitmap_fingerprint;

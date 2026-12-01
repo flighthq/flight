@@ -4,6 +4,13 @@ use crate::bitmap_composite::extract_bitmap_pixels;
 use crate::types::*;
 use flight_entity::Uint8Array;
 
+// flight-lint: allow(conform-extra) D5: Rust callers construct the TS options literal through an explicit empty options value
+/// Creates box blur options with every field absent, so the effect applies its documented defaults.
+// flight-ffi: root-state-seam
+pub fn create_bitmap_box_blur_options() -> BitmapBoxBlurOptions {
+    return BitmapBoxBlurOptions::default();
+}
+
 /// Single horizontal box blur pass using a sliding-window accumulator.
 // flight-lint: allow(conform-array) pixel ruling (agents/rust/ir-vocabulary.md): no clamped array in the IR; TS Uint8ClampedArray pixel buffers become Uint8Array, stores clamp explicitly
 // flight-lint: allow(f64) integer channel sums over a region exceed f32 exact range (2^24) on large bitmaps; averaged in double before rounding, as TS number does
