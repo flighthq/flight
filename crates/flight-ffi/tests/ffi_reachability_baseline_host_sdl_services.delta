@@ -1,4 +1,4 @@
-summary|policy-exempt|574|unreachable|8871|blocking-carriers|1702
+summary|policy-exempt|581|unreachable|8629|blocking-carriers|1686
 exempt|flight_append_text_file|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_attach_storage|host_capability|*const flight_sdk::HostPreferencesChangeCapability
 exempt|flight_can_access_file|host_capability|*const flight_sdk::HostFileSystemCapability
@@ -54,10 +54,15 @@ exempt|flight_set_storage_boolean|host_capability|*const flight_sdk::HostPrefere
 exempt|flight_set_storage_item|host_capability|*const flight_sdk::HostPreferencesCapability
 exempt|flight_set_storage_items|host_capability|*const flight_sdk::HostPreferencesCapability
 exempt|flight_set_storage_number|host_capability|*const flight_sdk::HostPreferencesCapability
+exempt|flight_show_confirm_dialog|host_capability|*const flight_sdk::HostMessageDialogCapability
 exempt|flight_show_error_box|host_capability|*const flight_sdk::HostMessageDialogCapability
+exempt|flight_show_error_dialog|host_capability|*const flight_sdk::HostMessageDialogCapability
+exempt|flight_show_info_dialog|host_capability|*const flight_sdk::HostMessageDialogCapability
+exempt|flight_show_message_dialog|host_capability|*const flight_sdk::HostMessageDialogCapability
 exempt|flight_show_open_directory_dialog|host_capability|*const flight_sdk::HostDirectoryOpenDialogCapability
 exempt|flight_show_open_file_dialog|host_capability|*const flight_sdk::HostFileOpenDialogCapability
 exempt|flight_show_save_file_dialog|host_capability|*const flight_sdk::HostFileSaveDialogCapability
+exempt|flight_show_warning_dialog|host_capability|*const flight_sdk::HostMessageDialogCapability
 exempt|flight_stat_file|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_write_binary_file|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_write_clipboard_text|host_capability|*const flight_sdk::HostClipboardTextCapability
