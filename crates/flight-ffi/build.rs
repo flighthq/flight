@@ -310,6 +310,9 @@ enum NodeKind {
 struct BorrowProduction {
     ref_producers: BTreeMap<String, BTreeSet<String>>,
     owned_producers: BTreeMap<String, BTreeSet<String>>,
+    // The owned producers whose return is `Option<T>`: a nullable return cannot establish that C
+    // obtains the value, so the reachability graph never seeds from one, and neither does the seam rule.
+    optional_owned_producers: BTreeMap<String, BTreeSet<String>>,
     borrowers: BTreeMap<String, BTreeSet<String>>,
 }
 
@@ -1965,6 +1968,12 @@ fn collect_borrow_production(crates_dir: &Path) -> BorrowProduction {
                         .or_default()
                         .insert(function.name.clone());
                 } else if let Some(ty) = simple_owned_return(ret) {
+                    if strip_crate_paths(&resolve_type_alias(ret.trim())).starts_with("Option<") {
+                        out.optional_owned_producers
+                            .entry(ty.clone())
+                            .or_default()
+                            .insert(function.name.clone());
+                    }
                     out.owned_producers
                         .entry(ty)
                         .or_default()
@@ -1985,7 +1994,7 @@ fn collect_borrow_production(crates_dir: &Path) -> BorrowProduction {
 }
 
 // `create_X() -> X` with no parameters, where public functions borrow `X` and no public function
-// produces it. TypeScript keeps such state in its module; Rust makes it an explicit value, and C
+// produces it, or only as a nullable `Option<X>` return the reachability graph does not seed from. TypeScript keeps such state in its module; Rust makes it an explicit value, and C
 // needs the one constructor to call the public functions at all.
 fn is_state_seam_constructor(func: &ParsedFn) -> bool {
     if !func.name.starts_with("create_") || !func.params.is_empty() {
@@ -1997,9 +2006,15 @@ fn is_state_seam_constructor(func: &ParsedFn) -> bool {
     let Some(inventory) = BORROW_PRODUCTION.get() else {
         return false;
     };
+    let only_optional_owned = inventory.owned_producers.get(&ty).is_none_or(|producers| {
+        return inventory
+            .optional_owned_producers
+            .get(&ty)
+            .is_some_and(|optional| producers.is_subset(optional));
+    });
     return inventory.borrowers.contains_key(&ty)
         && !inventory.ref_producers.contains_key(&ty)
-        && !inventory.owned_producers.contains_key(&ty);
+        && only_optional_owned;
 }
 
 // Types C holds only as one shared `Ref` handle: every producer returns that handle (an owned value
