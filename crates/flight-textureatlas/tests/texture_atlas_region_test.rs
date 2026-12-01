@@ -64,6 +64,32 @@ fn close(a: impl Into<f64>, b: f64) -> bool {
     return (a.into() - b).abs() < 1e-5;
 }
 
+mod create_texture_atlas_region_options {
+    use super::*;
+
+    #[test]
+    fn starts_with_every_authored_field_absent() {
+        let options = create_texture_atlas_region_options();
+        assert!(
+            options.height.is_none()
+                && options.id.is_none()
+                && options.name.is_none()
+                && options.original_height.is_none()
+                && options.original_width.is_none()
+                && options.page_name.is_none()
+                && options.pivot_x.is_none()
+                && options.pivot_y.is_none()
+                && options.rotation.is_none()
+                && options.source_x.is_none()
+                && options.source_y.is_none()
+                && options.trimmed.is_none()
+                && options.width.is_none()
+                && options.x.is_none()
+                && options.y.is_none()
+        );
+    }
+}
+
 mod add_texture_atlas_region {
     use super::*;
 

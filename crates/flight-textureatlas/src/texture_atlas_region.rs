@@ -16,6 +16,13 @@ use crate::types::*;
 // flight-lint: allow(f64) D1: ordinals are JS numbers accumulated digit by digit
 const NO_ORDINAL_SORT_KEY: f64 = 9007199254740991.0;
 
+// flight-lint: allow(conform-extra) D5: native callers need an owned partial region record before setting its supported fields
+/// Creates region options with every authored field absent.
+// flight-ffi: root-state-seam
+pub fn create_texture_atlas_region_options() -> TextureAtlasRegionOptions {
+    return TextureAtlasRegionOptions::default();
+}
+
 // flight-lint: allow(conform-params) Principal c0f9227c D23 callers assign authored region fields after canonical construction
 pub fn create_texture_atlas_region() -> Ref<TextureAtlasRegion> {
     let mut out: TextureAtlasRegion = allocate_entity();
