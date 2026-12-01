@@ -205,6 +205,63 @@ fn node_carriers_watchdog_aliased_ref_only_wrappers_finish_for_identical_cloned_
 }
 
 #[test]
+fn physics3d_ref_wrappers_lock_handles_and_finish_for_aliased_bodies() {
+    unsafe {
+        let body_a = flight_create_rigid_body_3d();
+        let body_b = flight_create_rigid_body_3d();
+        assert!(!body_a.is_null());
+        assert!(!body_b.is_null());
+
+        let same_allocation = Box::into_raw(Box::new(
+            (&*body_a.cast::<flight_sdk::Ref<flight_sdk::RigidBody3D>>()).clone(),
+        ))
+        .cast::<std::ffi::c_void>();
+
+        assert_eq!(flight_set_rigid_body3_d_x(body_a, 3.5), 3.5);
+        assert_eq!(flight_get_rigid_body3_d_x(body_a), 3.5);
+        flight_update_rigid_body_3d_mass_data(body_a);
+
+        for (left, right) in [
+            (body_a as usize, body_a as usize),
+            (body_a as usize, same_allocation as usize),
+            (body_a as usize, body_b as usize),
+        ] {
+            aliased_borrow_watchdog(move || {
+                flight_apply_physics_3d_joint_impulse(
+                    left as *mut std::ffi::c_void,
+                    right as *mut std::ffi::c_void,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                );
+            });
+            aliased_borrow_watchdog(move || {
+                let _ = flight_is_rigid_body_3d_pair_awake(
+                    left as *const std::ffi::c_void,
+                    right as *const std::ffi::c_void,
+                );
+            });
+        }
+
+        drop(Box::from_raw(
+            same_allocation.cast::<flight_sdk::Ref<flight_sdk::RigidBody3D>>(),
+        ));
+        drop(Box::from_raw(
+            body_a.cast::<flight_sdk::Ref<flight_sdk::RigidBody3D>>(),
+        ));
+        drop(Box::from_raw(
+            body_b.cast::<flight_sdk::Ref<flight_sdk::RigidBody3D>>(),
+        ));
+    }
+}
+
+#[test]
 fn node_carriers_watchdog_concurrent_pairs_share_one_allocation_order() {
     const ITERATIONS: usize = 25_000;
     unsafe {

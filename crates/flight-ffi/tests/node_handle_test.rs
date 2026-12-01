@@ -457,6 +457,98 @@ fn aliased_ref_only_borrows_compare_allocations_before_locking() {
 }
 
 #[test]
+fn physics3d_body_alias_borrows_the_shared_ref_handle_without_raw_inner_pointers() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+
+    for (name, lock) in [
+        ("flight_assert_physics_3d_body_not_stepping", ".read()"),
+        ("flight_clear_rigid_body_3d_forces", ".write()"),
+        ("flight_integrate_rigid_body_3d_pose", ".write()"),
+        ("flight_refresh_rigid_body_3d_world_inertia", ".write()"),
+        ("flight_get_rigid_body3_d_x", ".read()"),
+        ("flight_set_rigid_body3_d_x", ".write()"),
+    ] {
+        let body = wrapper(&wrappers, name);
+        assert!(
+            body.contains("flight_sdk::Ref<flight_sdk::RigidBody3D>"),
+            "{name} does not borrow the shared RigidBody3D handle"
+        );
+        assert!(body.contains(lock), "{name} does not take the expected lock");
+        assert!(
+            !body.contains("*const flight_sdk::RigidBody3D")
+                && !body.contains("*mut flight_sdk::RigidBody3D"),
+            "{name} exposes the unlocked inner body"
+        );
+    }
+
+    let mutable_pair = wrapper(&wrappers, "flight_apply_physics_3d_joint_impulse");
+    assert!(mutable_pair.contains("std::sync::Arc::ptr_eq(arc_a, arc_b) { return; }"));
+    assert!(mutable_pair.contains("std::sync::Arc::as_ptr(arc_a)"));
+    assert!(mutable_pair.contains("std::sync::Arc::as_ptr(arc_b)"));
+
+    let read_pair = wrapper(&wrappers, "flight_is_rigid_body_3d_pair_awake");
+    assert!(read_pair.contains("std::sync::Arc::ptr_eq(arc_a, arc_b)"));
+    assert!(read_pair.contains("std::sync::Arc::as_ptr(arc_a)"));
+    assert!(read_pair.contains("std::sync::Arc::as_ptr(arc_b)"));
+    assert!(read_pair.contains(".as_deref().unwrap_or(&guard_"));
+
+    assert!(
+        !graph.contains("|*const flight_sdk::RigidBody3D\n")
+            && !graph.contains("|*mut flight_sdk::RigidBody3D\n"),
+        "reachability graph still publishes unlocked RigidBody3D pointers"
+    );
+}
+
+#[test]
+fn physics3d_ref_lowering_makes_body_consumers_and_accessors_reachable() {
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    for function in [
+        "flight_assert_physics_3d_body_not_stepping",
+        "flight_clear_rigid_body_3d_forces",
+        "flight_integrate_rigid_body_3d_pose",
+        "flight_integrate_rigid_body_3d_velocity",
+        "flight_is_rigid_body_3d_pair_awake",
+        "flight_refresh_rigid_body_3d_world_inertia",
+        "flight_update_rigid_body_3d_mass_data",
+        "flight_write_rigid_body_3d_world_center",
+        "flight_get_rigid_body3_d_x",
+        "flight_set_rigid_body3_d_x",
+    ] {
+        assert!(
+            graph.contains(&format!("function|{function}|surface|reachable|-\n")),
+            "RigidBody3D consumer remains unreachable: {function}"
+        );
+        assert!(
+            graph.contains(&format!(
+                "consume|{function}|Box<flight_sdk::Ref<flight_sdk::RigidBody3D>>\n"
+            )),
+            "RigidBody3D consumer lacks its shared-handle edge: {function}"
+        );
+    }
+
+    for export in [
+        "assertPhysics3DBodyNotStepping",
+        "clearRigidBody3DForces",
+        "integrateRigidBody3DPose",
+        "integrateRigidBody3DVelocity",
+        "isRigidBody3DPairAwake",
+        "refreshRigidBody3DWorldInertia",
+        "updateRigidBody3DMassData",
+        "writeRigidBody3DWorldCenter",
+    ] {
+        assert!(
+            census
+                .lines()
+                .any(|line| line == format!("physics3d\t{export}\tgenerated\t")),
+            "Physics3D root row was not removed from the residual: {export}"
+        );
+    }
+}
+
+#[test]
 fn node_carrier_support_has_no_side_registry_or_leaked_static_state() {
     let wrappers = generated("ffi_generated.rs");
     let support = wrappers
