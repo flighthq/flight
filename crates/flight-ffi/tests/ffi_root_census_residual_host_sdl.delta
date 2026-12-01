@@ -3,6 +3,7 @@ effects-gl	createGlEffectState	unscanned_crate
 effects-gl	destroyGlEffectState	unscanned_crate
 effects-gl	disableGlEffectGuards	unscanned_crate
 effects-gl	enableGlEffectGuards	unscanned_crate
+effects-gl	explainGlEffectApplication	unscanned_crate
 effects-gl	getGlCustomShaderSource	unscanned_crate
 effects-gl	getGlEffectRunner	unscanned_crate
 effects-gl	hasGlEffectRunner	unscanned_crate
@@ -109,6 +110,7 @@ scene2d-gl	enableGlTextInput	unscanned_crate
 scene2d-gl	glRenderInfrastructure	unscanned_crate
 scene2d-gl	glScene2DRenderPreset	unscanned_crate
 scene2d-gl	hasGlScene2DCoverage	unscanned_crate
+scene2d-gl	refreshGlRenderCache	unscanned_crate
 scene2d-gl	registerGlColorAdjustmentMaterialFeature	unscanned_crate
 scene2d-gl	registerGlStandardMaterial	unscanned_crate
 scene2d-gl	renderGlScene2D	unscanned_crate
@@ -174,7 +176,6 @@ scene3d-gl	setGlScene3DTime	unscanned_crate
 ~effects-gl	applyGlEffectsToRenderTexture	unscanned_crate	skip:safety_policy_skip
 ~effects-gl	beginGlEffectPass	unscanned_crate	skip:nested_bracket_policy_skip
 ~effects-gl	endGlEffectPass	unscanned_crate	skip:nested_bracket_policy_skip
-~effects-gl	explainGlEffectApplication	unscanned_crate	unreachable_carrier
 ~effects-gl	glBevelEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glBitmapDisplacementEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glBlendEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
@@ -262,7 +263,6 @@ scene3d-gl	setGlScene3DTime	unscanned_crate
 ~scene2d-gl	glSpriteRenderer	unscanned_crate	constant_value
 ~scene2d-gl	glTextLabelRenderer	unscanned_crate	constant_value
 ~scene2d-gl	glTilemapRenderer	unscanned_crate	constant_value
-~scene2d-gl	refreshGlRenderCache	unscanned_crate	unreachable_carrier
 ~scene2d-gl	registerGlShapeRasterizer	unscanned_crate	skip:backend_behavior_policy_skip
 ~scene2d-gl	registerGlVelocityWriter	unscanned_crate	unreachable_carrier
 ~scene2d-gl	standardGlQuadMaterialRenderer	unscanned_crate	constant_value
