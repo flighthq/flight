@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|637|unreachable|9264|blocking-carriers|1744
+summary|policy-exempt|637|unreachable|9259|blocking-carriers|1743
 carrier|1|*const Box<flight_sdk::Uint8Array>
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -1681,7 +1681,6 @@ carrier|10|Box<flight_sdk::Ref<flight_sdk::Physics2DCollider>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::RenderCache>>
 carrier|13|Box<flight_sdk::Ref<flight_sdk::ResourceLoader>>
-carrier|5|Box<flight_sdk::Ref<flight_sdk::Scene2DResourceFailureGuardState>>
 carrier|4|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
 carrier|7|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 carrier|4|Box<flight_sdk::Ref<flight_sdk::SetNodePropertyCommand>>
@@ -2441,7 +2440,6 @@ unreachable|flight_are_asset_guards_enabled|Box<flight_sdk::Ref<flight_sdk::Asse
 unreachable|flight_are_camera_guards_enabled|Box<flight_sdk::Ref<flight_sdk::CameraGuardState>>
 unreachable|flight_are_physics2d_guards_enabled|*const flight_sdk::Physics2DGuardState
 unreachable|flight_are_physics_3d_guards_enabled|*const flight_sdk::Physics3DGuardState
-unreachable|flight_are_scene2d_resource_failure_guards_enabled|Box<flight_sdk::Ref<flight_sdk::Scene2DResourceFailureGuardState>>
 unreachable|flight_are_scene3d_guards_enabled|*const flight_sdk::Scene3DGuardStateRef
 unreachable|flight_are_scene3d_resource_failure_guards_enabled|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 unreachable|flight_are_shape_bounds_guards_enabled|Box<flight_sdk::Ref<flight_sdk::ShapeBoundsState>>
@@ -3863,7 +3861,6 @@ unreachable|flight_create_rive_path_record|*const flight_sdk::RiveArtboardGraph
 unreachable|flight_create_rive_rich_text|*const flight_sdk::RiveArtboardGraph
 unreachable|flight_create_rive_skin_2d|*const flight_sdk::RiveArtboardGraph
 unreachable|flight_create_sampled_log_sink|Box<flight_sdk::LogSink>
-unreachable|flight_create_scene2d_document_from_bytes|Box<flight_sdk::Ref<flight_sdk::Scene2DResourceFailureGuardState>>
 unreachable|flight_create_scene2d_from_lottie_document|*const serde_json::Value
 unreachable|flight_create_scene2d_from_lottie_document_with_registry|*const serde_json::Value
 unreachable|flight_create_scene2d_from_swf|Box<flight_sdk::Ref<Box<flight_sdk::Uint8Array>>>
@@ -3924,7 +3921,6 @@ unreachable|flight_disable_flow_guards|Box<flight_sdk::Ref<flight_sdk::FlowGuard
 unreachable|flight_disable_glyph_atlas_guards|Box<flight_sdk::Ref<flight_sdk::GlyphAtlas>>
 unreachable|flight_disable_physics2d_guards|*mut flight_sdk::Physics2DGuardState
 unreachable|flight_disable_physics_3d_guards|*mut flight_sdk::Physics3DGuardState
-unreachable|flight_disable_scene2d_resource_failure_guards|Box<flight_sdk::Ref<flight_sdk::Scene2DResourceFailureGuardState>>
 unreachable|flight_disable_scene3d_guards|*const flight_sdk::Scene3DGuardStateRef
 unreachable|flight_disable_scene3d_resource_failure_guards|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 unreachable|flight_disable_shape_bounds_guards|Box<flight_sdk::Ref<flight_sdk::ShapeBoundsState>>
@@ -8377,9 +8373,7 @@ unreachable|flight_load_audio_resource_from_base64|*const flight_sdk::HostAudioD
 unreachable|flight_load_audio_resource_from_bytes|*const flight_sdk::HostAudioDecodeCapabilities
 unreachable|flight_load_audio_resource_from_url|*const flight_sdk::HostAudioDecodeCapabilities
 unreachable|flight_load_audio_resource_from_urls|*const flight_sdk::AudioResourceUrl
-unreachable|flight_load_scene2d_audio_resources|Box<flight_sdk::Ref<flight_sdk::Scene2DResourceFailureGuardState>>
 unreachable|flight_load_scene2d_document_from_url|*const flight_sdk::Scene2DDocumentFetcher
-unreachable|flight_load_scene2d_image_resources|Box<flight_sdk::Ref<flight_sdk::Scene2DResourceFailureGuardState>>
 unreachable|flight_load_scene3d_document_from_glb_url_with_core_feature_handlers|Box<flight_sdk::Ref<flight_sdk::GltfCoreFeatureHandler>>
 unreachable|flight_load_scene3d_document_from_gltf_url_with_core_feature_handlers|Box<flight_sdk::Ref<flight_sdk::GltfCoreFeatureHandler>>
 unreachable|flight_load_scene3d_resources|Box<flight_sdk::Ref<flight_sdk::Scene3D>>

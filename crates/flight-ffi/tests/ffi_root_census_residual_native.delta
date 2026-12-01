@@ -110,6 +110,7 @@ scene2d-gl	registerGlColorAdjustmentMaterialFeature	unscanned_crate
 scene2d-gl	registerGlStandardMaterial	unscanned_crate
 scene2d-gl	renderGlScene2D	unscanned_crate
 scene2d-gl	renderGlVelocity	unscanned_crate
+scene2d-resources	loadScene2DImageResources	unreachable_carrier
 scene3d-gl	areGlPbrExtensionGuardsEnabled	unscanned_crate
 scene3d-gl	areGlScene3DColorSpaceGuardsEnabled	unscanned_crate
 scene3d-gl	areGlScene3DCustomShaderGuardsEnabled	unscanned_crate
