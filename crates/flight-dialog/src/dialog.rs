@@ -11,6 +11,12 @@ pub fn create_message_dialog_options() -> MessageDialogOptions {
     return MessageDialogOptions::default();
 }
 
+/// Creates prompt-dialog options with an empty required message and every optional field absent.
+// flight-lint: allow(conform-extra) supplies an owned native carrier for the borrowed prompt options
+pub fn create_prompt_dialog_options() -> PromptDialogOptions {
+    return PromptDialogOptions::default();
+}
+
 #[cfg(all(test, feature = "object-api"))]
 mod sugar_tests {
     use std::future::Future;

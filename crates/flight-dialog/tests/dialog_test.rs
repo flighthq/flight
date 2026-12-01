@@ -92,6 +92,23 @@ mod create_message_dialog_options {
     }
 }
 
+mod create_prompt_dialog_options {
+    use super::*;
+
+    #[test]
+    fn starts_with_an_empty_message_and_every_optional_field_absent() {
+        let options = create_prompt_dialog_options();
+        assert_eq!(options.message, "");
+        assert!(
+            options.title.is_none()
+                && options.default_value.is_none()
+                && options.placeholder.is_none()
+                && options.parent_window.is_none()
+                && options.signal.is_none()
+        );
+    }
+}
+
 mod get_message_dialog_kind_string {
     use super::*;
 
