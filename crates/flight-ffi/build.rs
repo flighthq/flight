@@ -5904,11 +5904,9 @@ fn generate_field_accessors(
 
     for field in fields {
         if field.ty.starts_with("Option<") {
-            for (name, code) in generate_node_data_optional_ref_accessors(
-                struct_name,
-                &field.name,
-                &field.ty,
-            ) {
+            for (name, code) in
+                generate_node_data_optional_ref_accessors(struct_name, &field.name, &field.ty)
+            {
                 if seen_names.insert(name) {
                     output.push_str(&code);
                     output.push('\n');

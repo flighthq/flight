@@ -461,10 +461,7 @@ fn node_data_optional_ref_accessors_clone_handles_and_survive_each_owner_release
         assert!(flight_get_sprite_texture(sprite).is_null());
         assert!(flight_get_sprite_texture(shape).is_null());
         assert!(flight_get_sprite_texture(std::ptr::null()).is_null());
-        assert!(!flight_set_sprite_texture(
-            std::ptr::null_mut(),
-            texture,
-        ));
+        assert!(!flight_set_sprite_texture(std::ptr::null_mut(), texture,));
 
         let texture_ref = &*texture.cast::<flight_sdk::Ref<flight_sdk::Texture>>();
         assert_eq!(Arc::strong_count(texture_ref), 1);
