@@ -3639,14 +3639,18 @@ fn main() {
         .iter()
         .find(|(feature, _)| feature.feature == "host-sdl")
     {
-        let surface: BTreeMap<_, _> = sdl
-            .surface
-            .iter()
-            .filter_map(|wrapper| {
-                let name = wrapper.strip_prefix("flight_")?;
-                Some((public_perimeter::get_export_key(name), wrapper))
-            })
-            .collect();
+        let mut surface = BTreeMap::<_, Vec<_>>::new();
+        for wrapper in &sdl.surface {
+            let Some(name) = wrapper.strip_prefix("flight_") else {
+                continue;
+            };
+            // Typed C overloads use a double-underscore suffix on the Rust export name.
+            let name = name.split_once("__").map_or(name, |(name, _)| name);
+            surface
+                .entry(public_perimeter::get_export_key(name))
+                .or_default()
+                .push(wrapper);
+        }
         for (source, reason) in &census_decisions.skipped {
             let Some((crate_dir, name)) = source.split_once('|') else {
                 continue;
@@ -3654,13 +3658,13 @@ fn main() {
             if GL_SCAN_CRATES.contains(&crate_dir)
                 && (reason.starts_with("host_seam_policy_skip(")
                     || reason.starts_with("bracket_policy_skip("))
-                && let Some(wrapper) = surface.get(&public_perimeter::get_export_key(name))
+                && let Some(wrappers) = surface.get(&public_perimeter::get_export_key(name))
             {
                 census_decisions
                     .generated
                     .entry(source.clone())
                     .or_default()
-                    .insert((**wrapper).clone());
+                    .extend(wrappers.iter().map(|wrapper| (**wrapper).clone()));
             }
         }
     }
