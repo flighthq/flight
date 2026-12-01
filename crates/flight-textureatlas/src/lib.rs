@@ -31,6 +31,7 @@ pub use contract::add_texture_atlas_region_vector2;
 pub use contract::are_texture_atlas_guards_enabled;
 pub use contract::build_texture_atlas_region_index;
 pub use contract::clear_texture_atlas_regions;
+pub use contract::create_grid_slice_options;
 pub use contract::create_texture_atlas;
 pub use contract::create_texture_atlas_from_grid;
 pub use contract::create_texture_atlas_from_image_resource;

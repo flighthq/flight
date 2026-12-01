@@ -30,6 +30,29 @@ fn rects(atlas: &Ref<TextureAtlas>) -> Vec<(f32, f32, f32, f32)> {
         .collect();
 }
 
+mod create_grid_slice_options {
+    use super::*;
+
+    #[test]
+    fn starts_empty_for_the_caller_to_populate() {
+        let options = create_grid_slice_options();
+        assert_eq!(options.columns, 0);
+        assert_eq!(options.image_file, "");
+        assert_eq!(options.image_height, 0.0);
+        assert_eq!(options.image_width, 0.0);
+        assert_eq!(options.rows, 0);
+        assert!(
+            options.frame_height.is_none()
+                && options.frame_width.is_none()
+                && options.margin_x.is_none()
+                && options.margin_y.is_none()
+                && options.name_prefix.is_none()
+                && options.spacing_x.is_none()
+                && options.spacing_y.is_none()
+        );
+    }
+}
+
 mod create_texture_atlas_from_grid {
     use super::*;
 

@@ -7,6 +7,13 @@ use crate::texture_atlas::create_texture_atlas;
 use crate::texture_atlas_region::create_texture_atlas_region;
 use crate::types::*;
 
+// flight-lint: allow(conform-extra) D5: native callers need an owned grid options value before setting required and optional TS record fields
+/// Creates an empty grid slice options carrier for callers to populate before slicing.
+// flight-ffi: root-state-seam
+pub fn create_grid_slice_options() -> GridSliceOptions {
+    return GridSliceOptions::default();
+}
+
 /// Row-major regions for a regular grid, numbered from 0 and named `name_prefix` + id. Per-axis
 /// margins and spacing stay explicit; an omitted frame size is the floor of the remaining extent per
 /// cell. The optional page texture is attached as given.
