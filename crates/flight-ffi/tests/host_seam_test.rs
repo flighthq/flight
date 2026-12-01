@@ -359,6 +359,7 @@ mod headless_build_section {
             [
                 "flight_attach_window_render_state",
                 "flight_begin_wgpu_render_pass",
+                "flight_create_wgpu_acquisition",
                 "flight_create_wgpu_device_state",
                 "flight_create_wgpu_render_state",
                 "flight_create_wgpu_screen_render_target",
