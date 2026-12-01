@@ -70,6 +70,28 @@ fn aborted(signal: &Option<AbortSignal>) -> bool {
     return signal.as_ref().is_some_and(is_abort_signal_aborted);
 }
 
+mod create_message_dialog_options {
+    use super::*;
+
+    #[test]
+    fn starts_with_an_empty_message_and_every_optional_field_absent() {
+        let options = create_message_dialog_options();
+        assert_eq!(options.message, "");
+        assert!(
+            options.title.is_none()
+                && options.detail.is_none()
+                && options.buttons.is_none()
+                && options.kind.is_none()
+                && options.checkbox_label.is_none()
+                && options.checkbox_checked.is_none()
+                && options.default_id.is_none()
+                && options.cancel_id.is_none()
+                && options.parent_window.is_none()
+                && options.signal.is_none()
+        );
+    }
+}
+
 mod get_message_dialog_kind_string {
     use super::*;
 

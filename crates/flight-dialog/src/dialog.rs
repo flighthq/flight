@@ -4,6 +4,13 @@ use flight_stream::AbortSignal;
 
 use crate::types::*;
 
+// flight-lint: allow(conform-extra) D5: native callers need an owned message options record before setting supported fields
+/// Creates message-dialog options with an empty required message and every optional field absent.
+// flight-ffi: root-state-seam
+pub fn create_message_dialog_options() -> MessageDialogOptions {
+    return MessageDialogOptions::default();
+}
+
 #[cfg(all(test, feature = "object-api"))]
 mod sugar_tests {
     use std::future::Future;

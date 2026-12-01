@@ -55,6 +55,7 @@ pub use contract::PromptDialogOptions;
 pub use contract::SaveFileDialogOptions;
 pub use contract::VideoCaptureDialogResult;
 pub use contract::create_file_dialog_handle;
+pub use contract::create_message_dialog_options;
 pub use contract::get_file_dialog_handle_kind_string;
 pub use contract::get_file_dialog_handle_operations;
 pub use contract::get_media_capture_dialog_facing_mode_string;
