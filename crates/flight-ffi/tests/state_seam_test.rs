@@ -2058,3 +2058,32 @@ fn marked_gui_controller_options_seed_exactly_their_controller_families() {
         );
     }
 }
+
+#[test]
+fn marked_shared_render_cache_promotes_only_the_owned_cache_carrier() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_shared_render_cache\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_shared_render_cache(cache: *mut flight_sdk::RenderCache) -> *mut std::ffi::c_void {\n    assert!(!cache.is_null(), \"cache must be an owned RenderCache handle\");\n    let arc = flight_sdk::create_shared_render_cache(*unsafe { Box::from_raw(cache) });\n    return Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void;\n}"
+    ));
+    assert!(header.contains(
+        "/* Caller owns the return value; call flight_free_render_cache_ref when done. */\nvoid * flight_create_shared_render_cache(void * arg0 /* ownership transferred; do not use or free after call */);"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_shared_render_cache|surface|reachable|-\nconsume|flight_create_shared_render_cache|Box<flight_sdk::RenderCache>\nproduce|flight_create_shared_render_cache|Box<flight_sdk::Ref<flight_sdk::RenderCache>>\n"
+    ));
+    assert!(graph.contains(
+        "function|flight_refresh_wgpu_render_cache|surface|policy-exempt|provisional_wgpu_host\n"
+    ));
+    assert!(graph.contains(
+        "consume|flight_refresh_wgpu_render_cache|Box<flight_sdk::Ref<flight_sdk::RenderCache>>\n"
+    ));
+    assert!(census
+        .lines()
+        .any(|line| line == "scene2d-wgpu\trefreshWgpuRenderCache\tgenerated\t"));
+}

@@ -110,6 +110,20 @@ mod create_render_cache_adapter {
     }
 }
 
+mod create_shared_render_cache {
+    use super::*;
+
+    #[test]
+    fn moves_the_owned_cache_into_a_shared_handle() {
+        let mut cache = create_render_cache();
+        cache.transform.tx = 12.0;
+        let cache = create_shared_render_cache(cache);
+        let cache = cache.read().unwrap();
+        assert_eq!(cache.kind, RENDER_CACHE_KIND);
+        assert_eq!(cache.transform.tx, 12.0);
+    }
+}
+
 mod enable_render_cache_adapter_signals {
     use super::*;
 

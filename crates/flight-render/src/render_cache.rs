@@ -35,6 +35,13 @@ pub fn create_render_cache_adapter<S: RenderState>(
     return Arc::new(RwLock::new(adapter));
 }
 
+/// Moves an owned render cache into the shared handle retained by render adapters.
+// flight-lint: allow(conform-extra) D5: native callers must promote the source-owned cache before a render state retains it
+// flight-ffi: root-state-seam
+pub fn create_shared_render_cache(cache: RenderCache) -> Ref<RenderCache> {
+    return Arc::new(RwLock::new(cache));
+}
+
 pub fn initialize_render_cache(out: &mut RenderCache) {
     out.kind = RENDER_CACHE_KIND.to_string();
     out.transform = create_matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
