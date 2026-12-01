@@ -48,7 +48,10 @@ fn sdl_services_consumer_preserves_clipboard_completion_and_lifetimes() {
     ) else {
         return;
     };
-    let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
     let root = consumer.executable.parent().unwrap().join(format!(
         "sdl-service-storage-{}-{timestamp}",
         std::process::id()

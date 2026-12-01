@@ -33,31 +33,40 @@ fn ffi_find_sdl_service_host(token: usize) -> Option<std::rc::Rc<FfiSdlServiceEn
     if !ffi_is_registry_token(token, FFI_SDL_SERVICE_HOST_TOKEN_TAG) {
         return None;
     }
-    FFI_SDL_SERVICE_HOSTS.try_with(|hosts| hosts.try_borrow().ok()?.get(&token).cloned())
-        .ok().flatten()
+    FFI_SDL_SERVICE_HOSTS
+        .try_with(|hosts| hosts.try_borrow().ok()?.get(&token).cloned())
+        .ok()
+        .flatten()
 }
 
 fn ffi_find_sdl_service_carrier(token: usize) -> Option<FfiSdlServiceCarrier> {
     if !ffi_is_registry_token(token, FFI_SDL_SERVICE_CARRIER_TOKEN_TAG) {
         return None;
     }
-    FFI_SDL_SERVICE_HOSTS.try_with(|hosts| {
-        hosts.try_borrow().ok()?.values().find_map(|entry| {
-            entry.carriers.iter().find_map(|(candidate, carrier)| {
-                (*candidate == token).then(|| carrier.clone())
+    FFI_SDL_SERVICE_HOSTS
+        .try_with(|hosts| {
+            hosts.try_borrow().ok()?.values().find_map(|entry| {
+                entry
+                    .carriers
+                    .iter()
+                    .find_map(|(candidate, carrier)| (*candidate == token).then(|| carrier.clone()))
             })
         })
-    }).ok().flatten()
+        .ok()
+        .flatten()
 }
 
 fn ffi_sdl_service_operation<T>(operation: impl FnOnce() -> Option<T>) -> Option<T> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(operation)).ok().flatten()
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(operation))
+        .ok()
+        .flatten()
 }
 
 fn ffi_resolve_sdl_service_audio_device(
     handle: *const flight_sdk::HostAudioDeviceCapability,
 ) -> Option<flight_sdk::HostAudioDeviceCapability> {
-    let FfiSdlServiceCarrier::AudioDevice(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+    let FfiSdlServiceCarrier::AudioDevice(carrier) = ffi_find_sdl_service_carrier(handle.addr())?
+    else {
         return None;
     };
     Some(carrier)
@@ -66,7 +75,8 @@ fn ffi_resolve_sdl_service_audio_device(
 fn ffi_resolve_sdl_service_audio_mixer(
     handle: *const flight_sdk::HostAudioMixerCapability,
 ) -> Option<flight_sdk::HostAudioMixerCapability> {
-    let FfiSdlServiceCarrier::AudioMixer(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+    let FfiSdlServiceCarrier::AudioMixer(carrier) = ffi_find_sdl_service_carrier(handle.addr())?
+    else {
         return None;
     };
     Some(carrier)
@@ -75,7 +85,9 @@ fn ffi_resolve_sdl_service_audio_mixer(
 fn ffi_resolve_sdl_service_clipboard_change(
     handle: *const flight_sdk::HostClipboardChangeCapability,
 ) -> Option<flight_sdk::HostClipboardChangeCapability> {
-    let FfiSdlServiceCarrier::ClipboardChange(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+    let FfiSdlServiceCarrier::ClipboardChange(carrier) =
+        ffi_find_sdl_service_carrier(handle.addr())?
+    else {
         return None;
     };
     Some(carrier)
@@ -84,7 +96,8 @@ fn ffi_resolve_sdl_service_clipboard_change(
 fn ffi_resolve_sdl_service_clipboard_text(
     handle: *const flight_sdk::HostClipboardTextCapability,
 ) -> Option<flight_sdk::HostClipboardTextCapability> {
-    let FfiSdlServiceCarrier::ClipboardText(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+    let FfiSdlServiceCarrier::ClipboardText(carrier) = ffi_find_sdl_service_carrier(handle.addr())?
+    else {
         return None;
     };
     Some(carrier)
@@ -93,7 +106,9 @@ fn ffi_resolve_sdl_service_clipboard_text(
 fn ffi_resolve_sdl_service_directory_open_dialog(
     handle: *const flight_sdk::HostDirectoryOpenDialogCapability,
 ) -> Option<flight_sdk::HostDirectoryOpenDialogCapability> {
-    let FfiSdlServiceCarrier::DirectoryOpenDialog(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+    let FfiSdlServiceCarrier::DirectoryOpenDialog(carrier) =
+        ffi_find_sdl_service_carrier(handle.addr())?
+    else {
         return None;
     };
     Some(carrier)
@@ -102,7 +117,9 @@ fn ffi_resolve_sdl_service_directory_open_dialog(
 fn ffi_resolve_sdl_service_file_open_dialog(
     handle: *const flight_sdk::HostFileOpenDialogCapability,
 ) -> Option<flight_sdk::HostFileOpenDialogCapability> {
-    let FfiSdlServiceCarrier::FileOpenDialog(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+    let FfiSdlServiceCarrier::FileOpenDialog(carrier) =
+        ffi_find_sdl_service_carrier(handle.addr())?
+    else {
         return None;
     };
     Some(carrier)
@@ -111,7 +128,9 @@ fn ffi_resolve_sdl_service_file_open_dialog(
 fn ffi_resolve_sdl_service_file_save_dialog(
     handle: *const flight_sdk::HostFileSaveDialogCapability,
 ) -> Option<flight_sdk::HostFileSaveDialogCapability> {
-    let FfiSdlServiceCarrier::FileSaveDialog(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+    let FfiSdlServiceCarrier::FileSaveDialog(carrier) =
+        ffi_find_sdl_service_carrier(handle.addr())?
+    else {
         return None;
     };
     Some(carrier)
@@ -120,7 +139,8 @@ fn ffi_resolve_sdl_service_file_save_dialog(
 fn ffi_resolve_sdl_service_file_system(
     handle: *const flight_sdk::HostFileSystemCapability,
 ) -> Option<flight_sdk::HostFileSystemCapability> {
-    let FfiSdlServiceCarrier::FileSystem(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+    let FfiSdlServiceCarrier::FileSystem(carrier) = ffi_find_sdl_service_carrier(handle.addr())?
+    else {
         return None;
     };
     Some(carrier)
@@ -129,7 +149,8 @@ fn ffi_resolve_sdl_service_file_system(
 fn ffi_resolve_sdl_service_message_dialog(
     handle: *const flight_sdk::HostMessageDialogCapability,
 ) -> Option<flight_sdk::HostMessageDialogCapability> {
-    let FfiSdlServiceCarrier::MessageDialog(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+    let FfiSdlServiceCarrier::MessageDialog(carrier) = ffi_find_sdl_service_carrier(handle.addr())?
+    else {
         return None;
     };
     Some(carrier)
@@ -138,7 +159,8 @@ fn ffi_resolve_sdl_service_message_dialog(
 fn ffi_resolve_sdl_service_preferences(
     handle: *const flight_sdk::HostPreferencesCapability,
 ) -> Option<flight_sdk::HostPreferencesCapability> {
-    let FfiSdlServiceCarrier::Preferences(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+    let FfiSdlServiceCarrier::Preferences(carrier) = ffi_find_sdl_service_carrier(handle.addr())?
+    else {
         return None;
     };
     Some(carrier)
@@ -147,7 +169,9 @@ fn ffi_resolve_sdl_service_preferences(
 fn ffi_resolve_sdl_service_preferences_change(
     handle: *const flight_sdk::HostPreferencesChangeCapability,
 ) -> Option<flight_sdk::HostPreferencesChangeCapability> {
-    let FfiSdlServiceCarrier::PreferencesChange(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+    let FfiSdlServiceCarrier::PreferencesChange(carrier) =
+        ffi_find_sdl_service_carrier(handle.addr())?
+    else {
         return None;
     };
     Some(carrier)
@@ -174,9 +198,14 @@ pub unsafe extern "C" fn flight_create_sdl_service_host(
         if storage_root.is_null() || preferences_namespace.is_null() {
             return None;
         }
-        let storage_root = unsafe { std::ffi::CStr::from_ptr(storage_root) }.to_str().ok()?;
-        let namespace = unsafe { std::ffi::CStr::from_ptr(preferences_namespace) }.to_str().ok()?;
-        let options = flight_host_sdl::create_sdl_service_host_options(storage_root.into(), namespace);
+        let storage_root = unsafe { std::ffi::CStr::from_ptr(storage_root) }
+            .to_str()
+            .ok()?;
+        let namespace = unsafe { std::ffi::CStr::from_ptr(preferences_namespace) }
+            .to_str()
+            .ok()?;
+        let options =
+            flight_host_sdl::create_sdl_service_host_options(storage_root.into(), namespace);
         let host = flight_host_sdl::create_sdl_service_host(&options).ok()?;
         let token = ffi_mint_registry_token(FFI_SDL_SERVICE_HOST_TOKEN_TAG)?;
         let mut carriers = Vec::new();
@@ -191,56 +220,83 @@ pub unsafe extern "C" fn flight_create_sdl_service_host(
         if let Some(value) = &flight_host_sdl::get_sdl_service_audio_capabilities(&host).mixer {
             lend(FfiSdlServiceCarrier::AudioMixer(value.clone()))?;
         }
-        if let Some(value) = &flight_host_sdl::get_sdl_service_clipboard_capabilities(&host).change {
+        if let Some(value) = &flight_host_sdl::get_sdl_service_clipboard_capabilities(&host).change
+        {
             lend(FfiSdlServiceCarrier::ClipboardChange(value.clone()))?;
         }
         if let Some(value) = &flight_host_sdl::get_sdl_service_clipboard_capabilities(&host).text {
             lend(FfiSdlServiceCarrier::ClipboardText(value.clone()))?;
         }
-        if let Some(value) = &flight_host_sdl::get_sdl_service_dialog_capabilities(&host).directory_open {
+        if let Some(value) =
+            &flight_host_sdl::get_sdl_service_dialog_capabilities(&host).directory_open
+        {
             lend(FfiSdlServiceCarrier::DirectoryOpenDialog(value.clone()))?;
         }
-        if let Some(value) = &flight_host_sdl::get_sdl_service_dialog_capabilities(&host).file_open {
+        if let Some(value) = &flight_host_sdl::get_sdl_service_dialog_capabilities(&host).file_open
+        {
             lend(FfiSdlServiceCarrier::FileOpenDialog(value.clone()))?;
         }
-        if let Some(value) = &flight_host_sdl::get_sdl_service_dialog_capabilities(&host).file_save {
+        if let Some(value) = &flight_host_sdl::get_sdl_service_dialog_capabilities(&host).file_save
+        {
             lend(FfiSdlServiceCarrier::FileSaveDialog(value.clone()))?;
         }
-        if let Some(value) = &flight_host_sdl::get_sdl_service_file_system_capabilities(&host).access {
+        if let Some(value) =
+            &flight_host_sdl::get_sdl_service_file_system_capabilities(&host).access
+        {
             lend(FfiSdlServiceCarrier::FileSystem(value.clone()))?;
         }
         if let Some(value) = &flight_host_sdl::get_sdl_service_dialog_capabilities(&host).message {
             lend(FfiSdlServiceCarrier::MessageDialog(value.clone()))?;
         }
-        if let Some(value) = &flight_host_sdl::get_sdl_service_preferences_capabilities(&host).local {
+        if let Some(value) = &flight_host_sdl::get_sdl_service_preferences_capabilities(&host).local
+        {
             lend(FfiSdlServiceCarrier::Preferences(value.clone()))?;
         }
-        if let Some(value) = &flight_host_sdl::get_sdl_service_preferences_capabilities(&host).change {
+        if let Some(value) =
+            &flight_host_sdl::get_sdl_service_preferences_capabilities(&host).change
+        {
             lend(FfiSdlServiceCarrier::PreferencesChange(value.clone()))?;
         }
-        lend(FfiSdlServiceCarrier::Timer(flight_host_sdl::get_sdl_service_timer_capability(&host).clone()))?;
-        let entry = FfiSdlServiceEntry { host: std::cell::RefCell::new(Some(host)), carriers };
-        FFI_SDL_SERVICE_HOSTS.try_with(|hosts| {
-            hosts.try_borrow_mut().ok()?.insert(token, std::rc::Rc::new(entry));
-            Some(std::ptr::without_provenance_mut(token))
-        }).ok().flatten()
-    }).unwrap_or(std::ptr::null_mut())
+        lend(FfiSdlServiceCarrier::Timer(
+            flight_host_sdl::get_sdl_service_timer_capability(&host).clone(),
+        ))?;
+        let entry = FfiSdlServiceEntry {
+            host: std::cell::RefCell::new(Some(host)),
+            carriers,
+        };
+        FFI_SDL_SERVICE_HOSTS
+            .try_with(|hosts| {
+                hosts
+                    .try_borrow_mut()
+                    .ok()?
+                    .insert(token, std::rc::Rc::new(entry));
+                Some(std::ptr::without_provenance_mut(token))
+            })
+            .ok()
+            .flatten()
+    })
+    .unwrap_or(std::ptr::null_mut())
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
 #[doc = "flight-ffi contract|Invalidates all lent tokens and releases the SDL service owner on its creator thread. Returns false for a stale, wrong-thread or currently pumping owner."]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_destroy_sdl_service_host(host: *mut FfiSdlServiceHostHandle) -> bool {
+pub unsafe extern "C" fn flight_destroy_sdl_service_host(
+    host: *mut FfiSdlServiceHostHandle,
+) -> bool {
     ffi_sdl_service_operation(|| {
         let token = host.addr();
         let entry = ffi_find_sdl_service_host(token)?;
         let mut slot = entry.host.try_borrow_mut().ok()?;
-        FFI_SDL_SERVICE_HOSTS.try_with(|hosts| hosts.try_borrow_mut().ok()?.remove(&token))
-            .ok().flatten()?;
+        FFI_SDL_SERVICE_HOSTS
+            .try_with(|hosts| hosts.try_borrow_mut().ok()?.remove(&token))
+            .ok()
+            .flatten()?;
         let owner = slot.take()?;
         drop(slot);
         flight_host_sdl::destroy_sdl_service_host(owner).ok()
-    }).is_some()
+    })
+    .is_some()
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
@@ -258,7 +314,8 @@ pub unsafe extern "C" fn flight_pump_sdl_service_host(host: *mut FfiSdlServiceHo
         let entry = ffi_find_sdl_service_host(host.addr())?;
         let mut slot = entry.host.try_borrow_mut().ok()?;
         flight_host_sdl::pump_sdl_service_host(slot.as_mut()?).ok()
-    }).is_some()
+    })
+    .is_some()
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
@@ -271,9 +328,14 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_audio_device(
     let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
         return std::ptr::null();
     };
-    entry.carriers.iter().find_map(|(token, carrier)| {
-        matches!(carrier, FfiSdlServiceCarrier::AudioDevice(_)).then(|| std::ptr::without_provenance(*token))
-    }).unwrap_or(std::ptr::null())
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::AudioDevice(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
@@ -286,9 +348,14 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_audio_mixer(
     let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
         return std::ptr::null();
     };
-    entry.carriers.iter().find_map(|(token, carrier)| {
-        matches!(carrier, FfiSdlServiceCarrier::AudioMixer(_)).then(|| std::ptr::without_provenance(*token))
-    }).unwrap_or(std::ptr::null())
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::AudioMixer(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
@@ -301,9 +368,14 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_clipboard_change(
     let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
         return std::ptr::null();
     };
-    entry.carriers.iter().find_map(|(token, carrier)| {
-        matches!(carrier, FfiSdlServiceCarrier::ClipboardChange(_)).then(|| std::ptr::without_provenance(*token))
-    }).unwrap_or(std::ptr::null())
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::ClipboardChange(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
@@ -316,9 +388,14 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_clipboard_text(
     let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
         return std::ptr::null();
     };
-    entry.carriers.iter().find_map(|(token, carrier)| {
-        matches!(carrier, FfiSdlServiceCarrier::ClipboardText(_)).then(|| std::ptr::without_provenance(*token))
-    }).unwrap_or(std::ptr::null())
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::ClipboardText(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
@@ -331,9 +408,14 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_directory_open_dialog(
     let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
         return std::ptr::null();
     };
-    entry.carriers.iter().find_map(|(token, carrier)| {
-        matches!(carrier, FfiSdlServiceCarrier::DirectoryOpenDialog(_)).then(|| std::ptr::without_provenance(*token))
-    }).unwrap_or(std::ptr::null())
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::DirectoryOpenDialog(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
@@ -346,9 +428,14 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_file_open_dialog(
     let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
         return std::ptr::null();
     };
-    entry.carriers.iter().find_map(|(token, carrier)| {
-        matches!(carrier, FfiSdlServiceCarrier::FileOpenDialog(_)).then(|| std::ptr::without_provenance(*token))
-    }).unwrap_or(std::ptr::null())
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::FileOpenDialog(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
@@ -361,9 +448,14 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_file_save_dialog(
     let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
         return std::ptr::null();
     };
-    entry.carriers.iter().find_map(|(token, carrier)| {
-        matches!(carrier, FfiSdlServiceCarrier::FileSaveDialog(_)).then(|| std::ptr::without_provenance(*token))
-    }).unwrap_or(std::ptr::null())
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::FileSaveDialog(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
@@ -376,9 +468,14 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_file_system(
     let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
         return std::ptr::null();
     };
-    entry.carriers.iter().find_map(|(token, carrier)| {
-        matches!(carrier, FfiSdlServiceCarrier::FileSystem(_)).then(|| std::ptr::without_provenance(*token))
-    }).unwrap_or(std::ptr::null())
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::FileSystem(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
@@ -391,9 +488,14 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_message_dialog(
     let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
         return std::ptr::null();
     };
-    entry.carriers.iter().find_map(|(token, carrier)| {
-        matches!(carrier, FfiSdlServiceCarrier::MessageDialog(_)).then(|| std::ptr::without_provenance(*token))
-    }).unwrap_or(std::ptr::null())
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::MessageDialog(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
@@ -406,9 +508,14 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_preferences(
     let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
         return std::ptr::null();
     };
-    entry.carriers.iter().find_map(|(token, carrier)| {
-        matches!(carrier, FfiSdlServiceCarrier::Preferences(_)).then(|| std::ptr::without_provenance(*token))
-    }).unwrap_or(std::ptr::null())
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::Preferences(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
@@ -421,9 +528,14 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_preferences_change(
     let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
         return std::ptr::null();
     };
-    entry.carriers.iter().find_map(|(token, carrier)| {
-        matches!(carrier, FfiSdlServiceCarrier::PreferencesChange(_)).then(|| std::ptr::without_provenance(*token))
-    }).unwrap_or(std::ptr::null())
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::PreferencesChange(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
@@ -436,7 +548,12 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_timer(
     let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
         return std::ptr::null();
     };
-    entry.carriers.iter().find_map(|(token, carrier)| {
-        matches!(carrier, FfiSdlServiceCarrier::Timer(_)).then(|| std::ptr::without_provenance(*token))
-    }).unwrap_or(std::ptr::null())
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::Timer(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
 }
