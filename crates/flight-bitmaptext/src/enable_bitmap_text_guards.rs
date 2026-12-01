@@ -10,6 +10,13 @@ use crate::update_bitmap_text::{
     set_bitmap_text_layout_guard, set_bitmap_text_missing_glyph_guard,
 };
 
+/// Creates an independent caller-owned state for the opt-in BitmapText diagnostics.
+// flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard slots
+// flight-ffi: root-state-seam
+pub fn create_bitmap_text_guard_state() -> BitmapTextGuardState {
+    return BitmapTextGuardState::default();
+}
+
 /// Uninstalls both BitmapText callbacks from the explicit caller-owned guard state (TS
 /// `disableBitmapTextGuards`).
 // flight-lint: allow(conform-params) D5: caller-owned guard state replaces source module slots

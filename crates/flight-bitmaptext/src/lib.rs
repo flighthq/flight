@@ -28,6 +28,7 @@ pub use contract::GlyphSourceBitmapTextMethods;
 
 pub use contract::compute_bitmap_text_local_bounds_rectangle;
 pub use contract::create_bitmap_text;
+pub use contract::create_bitmap_text_guard_state;
 pub use contract::disable_bitmap_text_guards;
 pub use contract::enable_bitmap_text_guards;
 pub use contract::explain_bitmap_text_missing_glyphs;
