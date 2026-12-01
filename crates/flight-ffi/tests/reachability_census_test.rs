@@ -55,9 +55,16 @@ const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_im
 // response carriers.
 #[cfg(all(
     feature = "host-net",
-    not(any(feature = "host-headless", feature = "host-winit"))
+    not(any(feature = "host-headless", feature = "host-winit", feature = "native"))
 ))]
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_net.tsv");
+// The bundled native library: the SDL host with its native services and the net, image codec, audio
+// codec and text hosts in one build.
+#[cfg(all(
+    feature = "native",
+    not(any(feature = "host-headless", feature = "host-winit"))
+))]
+const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_native.tsv");
 // The SDL host's GL backend scan adds its own carriers and reachable wrappers.
 #[cfg(all(
     feature = "host-sdl",

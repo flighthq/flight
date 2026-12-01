@@ -41,7 +41,10 @@ const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
     include_str!("ffi_root_census_residual_host_winit.delta"),
     "crates/flight-ffi/tests/ffi_root_census_residual_host_winit.delta",
 ));
-#[cfg(all(feature = "host-sdl", not(feature = "host-winit")))]
+#[cfg(all(
+    feature = "host-sdl",
+    not(any(feature = "host-winit", feature = "native"))
+))]
 const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
     include_str!("ffi_root_census_residual_host_sdl.delta"),
     "crates/flight-ffi/tests/ffi_root_census_residual_host_sdl.delta",
@@ -53,6 +56,12 @@ const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
 const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
     include_str!("ffi_root_census_residual_host_image_codecs.delta"),
     "crates/flight-ffi/tests/ffi_root_census_residual_host_image_codecs.delta",
+));
+// The bundled native build removes the rows of every host it bundles.
+#[cfg(all(feature = "native", not(feature = "host-winit")))]
+const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
+    include_str!("ffi_root_census_residual_native.delta"),
+    "crates/flight-ffi/tests/ffi_root_census_residual_native.delta",
 ));
 #[cfg(all(
     feature = "host-audio-codecs",
