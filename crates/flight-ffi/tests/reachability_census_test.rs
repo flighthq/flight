@@ -355,6 +355,50 @@ fn carrier_graph_preserves_thin_fat_raw_and_policy_distinctions() {
 }
 
 #[test]
+fn bitmap_view_produces_the_texture_source_handle_that_texture_assignment_requires() {
+    let functions = function_rows();
+    assert_eq!(
+        edge_rows("consume", "flight_bitmap_as_texture_source"),
+        ["Box<flight_sdk::Ref<flight_sdk::Bitmap>>"]
+            .into_iter()
+            .collect()
+    );
+    assert_eq!(
+        edge_rows("produce", "flight_bitmap_as_texture_source"),
+        ["Box<flight_sdk::TextureSourceRef>"]
+            .into_iter()
+            .collect()
+    );
+    for function in [
+        "flight_bitmap_as_texture_source",
+        "flight_set_texture_source__texture",
+        "flight_free_texture_source_ref",
+    ] {
+        assert_eq!(functions[function].classification, "reachable");
+        assert_eq!(functions[function].blocker, "-");
+    }
+    assert_eq!(
+        edge_rows("consume", "flight_set_texture_source__texture"),
+        [
+            "Box<flight_sdk::Ref<flight_sdk::Texture>>",
+            "Box<flight_sdk::TextureSourceRef>",
+        ]
+        .into_iter()
+        .collect()
+    );
+    for function in [
+        "flight_bitmap_as_texture_source",
+        "flight_set_texture_source__texture",
+        "flight_free_texture_source_ref",
+    ] {
+        assert!(
+            !GENERATED_BASELINE.contains(&format!("unreachable|{function}|")),
+            "{function} remained unreachable"
+        );
+    }
+}
+
+#[test]
 fn provisional_wgpu_host_carriers_reach_the_declared_render_sequence() {
     let expected_seeds = [
         "*const flight_sdk::SurfaceRef",

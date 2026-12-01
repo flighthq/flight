@@ -2808,6 +2808,7 @@ fn main() {
     all_output.push_str(generate_import_diagnostic_append_support());
     all_output.push_str(generate_capture_baseline_provenance_support());
     all_output.push_str(generate_texture_container_support());
+    all_output.push_str(generate_bitmap_texture_source_support());
     all_output.push_str(generate_accessibility_node_support());
     all_output.push_str(&generate_typed_array_ref_support());
     all_output.push_str(&generate_registered_handle_support());
@@ -6710,6 +6711,19 @@ pub unsafe extern "C" fn flight_create_texture_container(format: *const std::ffi
         supercompression: flight_sdk::TextureContainerSupercompression::None,
         levels: Vec::new(),
     }))
+}
+"#
+}
+
+fn generate_bitmap_texture_source_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Returns an owned TextureSourceRef view of the same Bitmap allocation. The Bitmap handle remains caller-owned; either handle keeps the allocation alive independently. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_texture_source_ref|flight_sdk::TextureSourceRef"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_bitmap_as_texture_source(bitmap: *const std::ffi::c_void) -> *mut std::ffi::c_void {
+    if bitmap.is_null() { return std::ptr::null_mut(); }
+    let bitmap = unsafe { &*(bitmap as *const flight_sdk::Ref<flight_sdk::Bitmap>) };
+    let source: flight_sdk::TextureSourceRef = bitmap.clone();
+    Box::into_raw(Box::new(source)) as *mut std::ffi::c_void
 }
 "#
 }

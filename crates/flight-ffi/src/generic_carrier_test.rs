@@ -816,6 +816,52 @@ mod flight_split_bitmap_channels {
     }
 }
 
+mod flight_bitmap_as_texture_source {
+    use super::*;
+
+    #[test]
+    fn preserves_one_allocation_and_independent_handle_ownership() {
+        unsafe {
+            let bitmap = flight_create_bitmap(2, 3, 0x10203040);
+            assert!(!bitmap.is_null());
+            let bitmap_ref = &*bitmap.cast::<flight_sdk::Ref<flight_sdk::Bitmap>>();
+            assert_eq!(Arc::strong_count(bitmap_ref), 1);
+
+            let source = flight_bitmap_as_texture_source(bitmap);
+            assert!(!source.is_null());
+            let source_ref = &*source.cast::<flight_sdk::TextureSourceRef>();
+            assert!(std::ptr::addr_eq(
+                Arc::as_ptr(bitmap_ref),
+                Arc::as_ptr(source_ref)
+            ));
+            assert_eq!(Arc::strong_count(bitmap_ref), 2);
+            let observer = source_ref.clone();
+            assert_eq!(Arc::strong_count(&observer), 3);
+
+            flight_free_bitmap_ref(bitmap.cast());
+            assert_eq!(Arc::strong_count(&observer), 2);
+            assert_eq!(observer.read().unwrap().texture_source_fields().width, 2);
+            assert_eq!(observer.read().unwrap().texture_source_fields().height, 3);
+
+            let texture = flight_create_texture(std::ptr::null());
+            flight_set_texture_source__texture(texture, source);
+            assert_eq!(Arc::strong_count(&observer), 3);
+            flight_free_texture_source_ref(source.cast());
+            assert_eq!(Arc::strong_count(&observer), 2);
+            flight_free_texture_ref(texture.cast());
+            assert_eq!(Arc::strong_count(&observer), 1);
+        }
+    }
+
+    #[test]
+    fn null_bitmap_has_no_texture_source_view() {
+        unsafe {
+            assert!(flight_bitmap_as_texture_source(std::ptr::null()).is_null());
+            flight_free_texture_source_ref(std::ptr::null_mut());
+        }
+    }
+}
+
 mod owned_ref_return_lifecycle {
     use super::*;
 
