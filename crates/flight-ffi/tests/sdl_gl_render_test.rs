@@ -27,6 +27,10 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         "flight_read_sdl_host_gl_pixels",
         "flight_present_sdl_host_gl",
         "flight_destroy_sdl_host",
+        "flight_attach_sdl_host_pointer_input",
+        "flight_detach_sdl_host_pointer_input",
+        "flight_bitmap_as_texture_source",
+        "flight_set_sprite_texture",
     ] {
         assert!(
             graph.lines().any(|line| {
@@ -36,6 +40,38 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
             "{function} is not reachable with host-sdl",
         );
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sdl_gl_reference_consumer_compiles_as_strict_c() {
+    let compiler = cc::Build::new()
+        .cargo_metadata(false)
+        .target(env!("FLIGHT_FFI_TARGET"))
+        .host(env!("FLIGHT_FFI_HOST"))
+        .opt_level(0)
+        .debug(false)
+        .out_dir(env!("OUT_DIR"))
+        .get_compiler();
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/c_consumer/reference_renderer.c");
+    run(
+        compiler
+            .to_command()
+            .args([
+                "-std=c11",
+                "-Wall",
+                "-Wextra",
+                "-Wpedantic",
+                "-Werror",
+                "-DFLIGHT_HOST_SDL=1",
+                "-fsyntax-only",
+                "-I",
+                env!("OUT_DIR"),
+            ])
+            .arg(source),
+        "compile the SDL GL reference C program against the generated header",
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -142,4 +178,84 @@ fn gl_window_renders_by_kind_and_presents_through_c() {
         String::from_utf8_lossy(&output.stdout).lines().last(),
         Some("flight-ffi sdl gl render: ok")
     );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sdl_gl_reference_renders_and_activates_through_c() {
+    for tool in ["xvfb-run", "xdotool", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP SDL GL reference C program: {tool} is unavailable");
+            return;
+        }
+    }
+    let Some(consumer) = z_compile_and_link(
+        Library::HostSdl,
+        "reference_renderer.c",
+        "reference_renderer_sdl_gl",
+        false,
+        false,
+        |_| vec!["-DFLIGHT_HOST_SDL=1".to_string()],
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let display_dir = executable
+        .parent()
+        .unwrap()
+        .join(format!("reference-x11-{}-{timestamp}", std::process::id()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&display_dir)
+        .unwrap();
+    let initial = display_dir.join("c-sdl-gl-initial.rgba");
+    let final_frame = display_dir.join("c-sdl-gl-final.rgba");
+    let mut command = Command::new("timeout");
+    command
+        .args([
+            "-k",
+            "5s",
+            "60s",
+            "xvfb-run",
+            "-a",
+            "-n",
+            "246",
+            "-e",
+            "/dev/stderr",
+            "-s",
+            "-screen 0 1280x900x24 -nolisten tcp -fbdir .",
+        ])
+        .arg(&executable)
+        .arg(&initial)
+        .arg(&final_frame)
+        .current_dir(&display_dir)
+        .env("FLIGHT_FFI_PRIVATE_X11", "1")
+        .env("LIBGL_ALWAYS_SOFTWARE", "1")
+        .env("SDL_VIDEO_DRIVER", "x11")
+        .env("TMPDIR", &display_dir)
+        .env("XDG_RUNTIME_DIR", &display_dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET");
+    let output = command.output().expect("run the SDL GL C reference program");
+    assert!(
+        output.status.success(),
+        "SDL GL C reference failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi C reference SDL GL: ok")
+    );
+    let initial_bytes = std::fs::read(&initial).unwrap();
+    let final_bytes = std::fs::read(&final_frame).unwrap();
+    assert_eq!(initial_bytes.len(), 480 * 320 * 4);
+    assert_eq!(final_bytes.len(), initial_bytes.len());
+    assert_ne!(initial_bytes, final_bytes, "pointer activation changed no pixels");
+    std::fs::remove_dir_all(&display_dir).unwrap();
 }

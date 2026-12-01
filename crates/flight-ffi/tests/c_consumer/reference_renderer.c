@@ -242,6 +242,59 @@ static bool assign_sprite_texture(FlightNode *sprite) {
   return ok;
 }
 
+typedef struct ReferenceScene {
+  FlightNode *root;
+  FlightNode *initial;
+  FlightNode *active;
+  FlightNode *sprite;
+} ReferenceScene;
+
+static void free_reference_scene(ReferenceScene *scene) {
+  if (scene->sprite != NULL) {
+    flight_free_node(scene->sprite);
+  }
+  if (scene->active != NULL) {
+    flight_free_node(scene->active);
+  }
+  if (scene->initial != NULL) {
+    flight_free_node(scene->initial);
+  }
+  if (scene->root != NULL) {
+    flight_free_node(scene->root);
+  }
+  memset(scene, 0, sizeof *scene);
+}
+
+static bool create_reference_scene(ReferenceScene *scene) {
+  memset(scene, 0, sizeof *scene);
+  scene->root = flight_create_scene2d_from_svg_document(SCENE_SVG, NULL, NULL);
+  if (scene->root == NULL || flight_get_node_child_count(scene->root) != 7u) {
+    free_reference_scene(scene);
+    return false;
+  }
+  scene->initial = flight_get_node_child_at(scene->root, 5u);
+  scene->active = flight_get_node_child_at(scene->root, 6u);
+  scene->sprite = flight_create_sprite();
+  if (scene->initial == NULL || scene->active == NULL || scene->sprite == NULL ||
+      !flight_set_node_enabled(scene->active, false) ||
+      !flight_set_node2d_x(scene->sprite, 202.0) ||
+      !flight_set_node2d_y(scene->sprite, 24.0) || !assign_sprite_texture(scene->sprite)) {
+    free_reference_scene(scene);
+    return false;
+  }
+  FlightNode *added = flight_add_node_child(scene->root, scene->sprite);
+  if (added == NULL) {
+    free_reference_scene(scene);
+    return false;
+  }
+  flight_free_node(added);
+  if (flight_get_node_child_count(scene->root) != 8u) {
+    free_reference_scene(scene);
+    return false;
+  }
+  return true;
+}
+
 #if defined(FLIGHT_HOST_WINIT)
 
 static bool capture_winit_frame(unsigned char *frame) {
@@ -290,21 +343,8 @@ static int run_winit(const char *initial_path, const char *final_path) {
 
   void *state = flight_create_wgpu_render_state(device, NULL);
   void *proxies = flight_create_wgpu_scene_2d_render_proxies();
-  FlightNode *root = flight_create_scene2d_from_svg_document(SCENE_SVG, NULL, NULL);
-  CHECK(state && proxies && root);
-  CHECK(flight_get_node_child_count(root) == 7u);
-  FlightNode *initial = flight_get_node_child_at(root, 5u);
-  FlightNode *active = flight_get_node_child_at(root, 6u);
-  FlightNode *sprite = flight_create_sprite();
-  CHECK(initial && active && sprite);
-  CHECK(flight_set_node_enabled(active, false));
-  CHECK(flight_set_node2d_x(sprite, 202.0));
-  CHECK(flight_set_node2d_y(sprite, 24.0));
-  CHECK(assign_sprite_texture(sprite));
-  FlightNode *added = flight_add_node_child(root, sprite);
-  CHECK(added != NULL);
-  flight_free_node(added);
-  CHECK(flight_get_node_child_count(root) == 8u);
+  ReferenceScene scene;
+  CHECK(state && proxies && create_reference_scene(&scene));
 
   flight_register_wgpu_standard_material(state);
   flight_register_standard_wgpu_texture_resolvers(state);
@@ -312,7 +352,7 @@ static int run_winit(const char *initial_path, const char *final_path) {
 
   void *app = flight_create_app_loop();
   void *input = flight_create_input_manager();
-  InteractionObservation observation = {initial, active, 0u, 0u, 0u};
+  InteractionObservation observation = {scene.initial, scene.active, 0u, 0u, 0u};
   void *down_connection =
       flight_connect_input_manager_on_pointer_down(input, pointer_down, &observation, NULL, 0, false, NULL);
   void *up_connection =
@@ -325,7 +365,7 @@ static int run_winit(const char *initial_path, const char *final_path) {
   unsigned char *final_frame = malloc(FRAME_BYTES);
   unsigned char *repeat_frame = malloc(FRAME_BYTES);
   CHECK(initial_frame && final_frame && repeat_frame);
-  CHECK(render_winit_frame(host, state, target, proxies, root));
+  CHECK(render_winit_frame(host, state, target, proxies, scene.root));
   thrd_sleep(&delay, NULL);
   CHECK(capture_winit_frame(initial_frame));
 
@@ -338,10 +378,10 @@ static int run_winit(const char *initial_path, const char *final_path) {
   CHECK(observation.pointer_down == 1u && observation.pointer_up == 1u &&
         observation.activated == 1u);
 
-  CHECK(render_winit_frame(host, state, target, proxies, root));
+  CHECK(render_winit_frame(host, state, target, proxies, scene.root));
   thrd_sleep(&delay, NULL);
   CHECK(capture_winit_frame(final_frame));
-  CHECK(render_winit_frame(host, state, target, proxies, root));
+  CHECK(render_winit_frame(host, state, target, proxies, scene.root));
   thrd_sleep(&delay, NULL);
   CHECK(capture_winit_frame(repeat_frame));
   CHECK(memcmp(final_frame, repeat_frame, FRAME_BYTES) == 0);
@@ -361,12 +401,113 @@ static int run_winit(const char *initial_path, const char *final_path) {
   flight_destroy_wgpu_render_state(state, proxies);
   flight_free_wgpu_scene_2d_render_proxies(proxies);
   flight_free_wgpu_render_state(state);
-  flight_free_node(sprite);
-  flight_free_node(active);
-  flight_free_node(initial);
-  flight_free_node(root);
+  free_reference_scene(&scene);
   CHECK(flight_destroy_winit_host(host));
   puts("flight-ffi C reference wgpu: ok");
+  return 0;
+}
+
+#endif
+
+#if defined(FLIGHT_HOST_SDL)
+
+static void flip_sdl_frame(unsigned char *frame) {
+  unsigned char row[WIDTH * 4u];
+  for (unsigned y = 0; y < HEIGHT / 2u; ++y) {
+    unsigned char *top = frame + (size_t)y * WIDTH * 4u;
+    unsigned char *bottom = frame + (size_t)(HEIGHT - 1u - y) * WIDTH * 4u;
+    memcpy(row, top, sizeof row);
+    memcpy(top, bottom, sizeof row);
+    memcpy(bottom, row, sizeof row);
+  }
+}
+
+static bool render_sdl_frame(FlightSdlGlHost *host, void *state, void *target, void *proxies,
+                             const FlightNode *root, unsigned char *frame) {
+  if (!flight_prepare_gl_scene_2d_render(state, proxies, root)) {
+    return false;
+  }
+  void *pass = flight_begin_gl_render_pass(state, target, NULL);
+  if (pass == NULL) {
+    return false;
+  }
+  flight_render_gl_scene2d(state, proxies, pass, root, NULL);
+  bool ok = flight_end_gl_render_pass(state, pass);
+  flight_free_gl_render_pass(pass);
+  if (!ok || !flight_read_sdl_host_gl_pixels(host, 0, 0, (int)WIDTH, (int)HEIGHT, frame,
+                                             FRAME_BYTES)) {
+    return false;
+  }
+  flip_sdl_frame(frame);
+  return true;
+}
+
+static int run_sdl(const char *initial_path, const char *final_path) {
+  const struct timespec delay = {0, 20000000};
+  CHECK(getenv("FLIGHT_FFI_PRIVATE_X11") != NULL);
+  void *options = flight_create_sdl_host_options(TITLE, WIDTH, HEIGHT, true);
+  CHECK(options != NULL);
+  FlightSdlGlHost *host = flight_create_sdl_host(options);
+  flight_free_sdl_host_options(options);
+  CHECK(host != NULL);
+  CHECK(flight_make_sdl_host_gl_context_current(host));
+
+  void *state_options = flight_gl_scene2d_render_preset();
+  CHECK(state_options != NULL);
+  void *state = flight_create_gl_render_state(host, state_options);
+  flight_free_gl_render_state_options(state_options);
+  void *target = flight_create_gl_screen_render_target(host, WIDTH, HEIGHT);
+  void *proxies = flight_create_gl_scene_2d_render_proxies(host);
+  ReferenceScene scene;
+  CHECK(state && target && proxies && create_reference_scene(&scene));
+
+  void *input = flight_create_input_manager();
+  InteractionObservation observation = {scene.initial, scene.active, 0u, 0u, 0u};
+  void *down_connection = flight_connect_input_manager_on_pointer_down(
+      input, pointer_down, &observation, NULL, 0, false, NULL);
+  void *up_connection = flight_connect_input_manager_on_pointer_up(
+      input, pointer_up, &observation, NULL, 0, false, NULL);
+  CHECK(input && down_connection && up_connection);
+  CHECK(flight_attach_sdl_host_pointer_input(host, input));
+
+  unsigned char *initial_frame = malloc(FRAME_BYTES);
+  unsigned char *final_frame = malloc(FRAME_BYTES);
+  unsigned char *repeat_frame = malloc(FRAME_BYTES);
+  CHECK(initial_frame && final_frame && repeat_frame);
+  CHECK(render_sdl_frame(host, state, target, proxies, scene.root, initial_frame));
+  CHECK(flight_present_sdl_host_gl(host));
+  thrd_sleep(&delay, NULL);
+
+  CHECK(system("xdotool search --onlyvisible --name '^" TITLE
+               "$' mousemove --window %1 416 248 mousedown 1 mouseup 1") == 0);
+  for (unsigned attempt = 0; attempt < 20u && observation.activated == 0u; ++attempt) {
+    CHECK(flight_pump_sdl_host(host, NULL) == 0);
+    thrd_sleep(&delay, NULL);
+  }
+  CHECK(observation.pointer_down == 1u && observation.pointer_up == 1u &&
+        observation.activated == 1u);
+
+  CHECK(render_sdl_frame(host, state, target, proxies, scene.root, final_frame));
+  CHECK(flight_present_sdl_host_gl(host));
+  CHECK(render_sdl_frame(host, state, target, proxies, scene.root, repeat_frame));
+  CHECK(memcmp(final_frame, repeat_frame, FRAME_BYTES) == 0);
+  CHECK(frame_matches_oracle(initial_frame, final_frame));
+  CHECK(write_frame(initial_path, initial_frame));
+  CHECK(write_frame(final_path, final_frame));
+
+  free(repeat_frame);
+  free(final_frame);
+  free(initial_frame);
+  CHECK(flight_detach_sdl_host_pointer_input(host, input));
+  flight_free_signal_connection(up_connection);
+  flight_free_signal_connection(down_connection);
+  flight_free_input_manager_ref(input);
+  flight_free_gl_screen_render_target(target);
+  flight_free_gl_scene_2d_render_proxies(proxies);
+  flight_free_gl_render_state(state);
+  free_reference_scene(&scene);
+  flight_destroy_sdl_host(host);
+  puts("flight-ffi C reference SDL GL: ok");
   return 0;
 }
 
@@ -379,8 +520,6 @@ int main(int argc, char **argv) {
 #if defined(FLIGHT_HOST_WINIT)
   return run_winit(initial_path, final_path);
 #else
-  (void)initial_path;
-  (void)final_path;
-  return 1;
+  return run_sdl(initial_path, final_path);
 #endif
 }
