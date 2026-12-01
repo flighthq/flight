@@ -871,6 +871,7 @@ name = "flight-ffi"
 version = "0.6.0"
 dependencies = [
  "cc",
+ "flight-host-audio-codecs",
  "flight-host-headless",
  "flight-host-image-codecs",
  "flight-host-net",

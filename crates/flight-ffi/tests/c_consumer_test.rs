@@ -187,6 +187,31 @@ fn headless_host_section_links_and_runs_under_sanitizers() {
     }
 }
 
+// WAV and Ogg Vorbis decode from strict C through the SDK's own audio loader, on the decode group an
+// audio codecs host lends. The fixtures are generated here and decoded by the Rust host for the
+// expected samples.
+#[cfg(feature = "host-audio-codecs")]
+#[test]
+fn audio_codecs_host_section_decodes_through_the_lent_group_under_sanitizers() {
+    let fixtures = audio_codecs_fixtures::write();
+    if let Some(output) = z_compile_link_and_run_with_args(
+        Library::HostAudioCodecs,
+        "audio_codecs_host.c",
+        "audio_codecs_host",
+        true,
+        false,
+        &[
+            fixtures.wav.as_path(),
+            fixtures.ogg.as_path(),
+            fixtures.wav_samples.as_path(),
+            fixtures.ogg_samples.as_path(),
+        ],
+    ) {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(stdout.trim(), "flight-ffi audio codecs host: ok");
+    }
+}
+
 // PNG and JPEG decode and PNG encode from strict C through the SDK's own image consumers, on the
 // capability groups an image codecs host lends. The fixtures are generated and encoded here.
 #[cfg(feature = "host-image-codecs")]
@@ -718,6 +743,8 @@ fn build_static_library(library: Library) -> PathBuf {
     let isolated_build = match library {
         Library::Default => None,
         Library::HostHeadless => Some(("host-headless", "flight-ffi-host-headless")),
+        #[cfg(feature = "host-audio-codecs")]
+        Library::HostAudioCodecs => Some(("host-audio-codecs", "flight-ffi-host-audio-codecs")),
         #[cfg(feature = "host-image-codecs")]
         Library::HostImageCodecs => Some(("host-image-codecs", "flight-ffi-host-image-codecs")),
         #[cfg(feature = "host-net")]
@@ -874,6 +901,10 @@ fn z_compile_and_link(
     }
 
     let host_section = library == Library::HostHeadless;
+    #[cfg(feature = "host-audio-codecs")]
+    let audio_codecs_section = library == Library::HostAudioCodecs;
+    #[cfg(not(feature = "host-audio-codecs"))]
+    let audio_codecs_section = false;
     #[cfg(feature = "host-image-codecs")]
     let image_codecs_section = library == Library::HostImageCodecs;
     #[cfg(not(feature = "host-image-codecs"))]
@@ -946,6 +977,9 @@ fn z_compile_and_link(
     }
     if host_section {
         compile.arg("-DFLIGHT_HOST_HEADLESS");
+    }
+    if audio_codecs_section {
+        compile.arg("-DFLIGHT_HOST_AUDIO_CODECS");
     }
     if image_codecs_section {
         compile.arg("-DFLIGHT_HOST_IMAGE_CODECS");
@@ -1065,6 +1099,8 @@ fn z_write_census_includes(work_dir: &Path, through_hashlink: bool) -> Vec<Strin
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Library {
     Default,
+    #[cfg(feature = "host-audio-codecs")]
+    HostAudioCodecs,
     HostHeadless,
     #[cfg(feature = "host-image-codecs")]
     HostImageCodecs,
@@ -1206,6 +1242,78 @@ fn find_software_vulkan_icd() -> Option<PathBuf> {
 // The exit status a sanitizer reports a finding with: distinct from a consumer's own failure
 // status (1), so a detected leak is never confused with a program that failed its checks.
 const SANITIZER_EXIT_CODE: i32 = 23;
+
+// The audio codecs consumer's fixtures: a generated stereo 16-bit WAV and a generated mono Ogg
+// Vorbis stream, with the samples the Rust host decodes from each, channel after channel as
+// little-endian f32, written to a fresh directory.
+// The audio codecs crate's own byte generators: plain std code, so this test can include them.
+#[cfg(feature = "host-audio-codecs")]
+#[allow(dead_code)]
+#[path = "../../flight-host-audio-codecs/tests/generated_media.rs"]
+mod audio_generated_media;
+
+#[cfg(feature = "host-audio-codecs")]
+mod audio_codecs_fixtures {
+    use std::path::PathBuf;
+
+    use super::audio_generated_media as generated_media;
+
+    pub struct Fixtures {
+        pub wav: PathBuf,
+        pub ogg: PathBuf,
+        pub wav_samples: PathBuf,
+        pub ogg_samples: PathBuf,
+    }
+
+    fn decoded_samples(bytes: &[u8], mime_type: &str) -> Vec<u8> {
+        let host = flight_host_audio_codecs::create_audio_codecs_host(None)
+            .expect("default options are valid");
+        let buffer = flight_host_audio_codecs::decode_audio_with_audio_codecs_host(
+            &host, bytes, mime_type, None,
+        )
+        .expect("the Rust host decodes the generated audio");
+        let buffer = buffer.read().unwrap();
+        let mut out = Vec::new();
+        for channel in buffer.channels.iter() {
+            for sample in channel.read().unwrap().iter() {
+                out.extend_from_slice(&sample.to_le_bytes());
+            }
+        }
+        return out;
+    }
+
+    pub fn write() -> Fixtures {
+        let samples: Vec<i16> = (0..2 * 500)
+            .map(|index: i32| (((index * 137) % 2001) - 1000) as i16 * 23)
+            .collect();
+        let wav = generated_media::encode_wav(
+            1,
+            2,
+            44_100,
+            16,
+            &generated_media::interleave_i16(&samples),
+            None,
+        );
+        let ogg =
+            generated_media::encode_ogg_vorbis(&generated_media::create_vorbis_stream_shape(vec![
+                generated_media::VorbisChannelContent::Tone { bin: 4, level: 200 },
+            ]));
+        let dir =
+            std::env::temp_dir().join(format!("flight-ffi-audio-codecs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fixtures = Fixtures {
+            wav: dir.join("pattern.wav"),
+            ogg: dir.join("tone.ogg"),
+            wav_samples: dir.join("pattern-wav.f32"),
+            ogg_samples: dir.join("tone-ogg.f32"),
+        };
+        std::fs::write(&fixtures.wav_samples, decoded_samples(&wav, "audio/wav")).unwrap();
+        std::fs::write(&fixtures.ogg_samples, decoded_samples(&ogg, "audio/ogg")).unwrap();
+        std::fs::write(&fixtures.wav, &wav).unwrap();
+        std::fs::write(&fixtures.ogg, &ogg).unwrap();
+        return fixtures;
+    }
+}
 
 // The image codecs consumer's fixtures: a generated RGBA pattern encoded as PNG and as JPEG by the
 // Rust host, and the JPEG's pixels as the Rust host decodes them, written to a fresh directory.

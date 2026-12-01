@@ -25,6 +25,22 @@ mod check_host_scan_membership {
     }
 
     #[test]
+    fn accepts_exactly_the_public_functions_of_the_audio_codecs_crate() {
+        let feature = host_feature("host-audio-codecs");
+        let mut exports = crate_exports("flight-host-audio-codecs");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.insert("encode_audio_with_audio_codecs_host".to_string());
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("unaccounted [\"encode_audio_with_audio_codecs_host\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn accepts_exactly_the_public_functions_of_the_image_codecs_crate() {
         let feature = host_feature("host-image-codecs");
         let mut exports = crate_exports("flight-host-image-codecs");
@@ -233,6 +249,7 @@ mod guard_lent_carrier_consumers {
 }
 
 #[cfg(not(any(
+    feature = "host-audio-codecs",
     feature = "host-headless",
     feature = "host-image-codecs",
     feature = "host-net",
@@ -354,6 +371,70 @@ mod headless_build_section {
                 STATS.contains(&format!("  host: host-headless {name} <- {source}\n")),
                 "{name}"
             );
+        }
+    }
+}
+
+#[cfg(feature = "host-audio-codecs")]
+mod audio_codecs_build_section {
+    use super::*;
+
+    #[test]
+    fn records_every_lowering_and_omission_in_the_census() {
+        let feature = host_feature("host-audio-codecs");
+        assert!(STATS.contains(&format!(
+            "FFI host feature host-audio-codecs: {} crate functions lowered from flight-host-audio-codecs\n",
+            feature.lowerings.len()
+        )));
+        for (source, name) in feature.lowerings {
+            assert!(
+                STATS.contains(&format!("  host: host-audio-codecs {name} <- {source}\n")),
+                "{name}"
+            );
+        }
+        for omitted in [
+            "decode_audio_with_audio_codecs_host",
+            "get_audio_codecs_host_provider",
+        ] {
+            assert!(
+                STATS.contains(&format!("  host: host-audio-codecs omitted {omitted}: ")),
+                "{omitted}"
+            );
+        }
+    }
+
+    #[test]
+    fn resolves_the_lent_handles_in_the_audio_consumers() {
+        for (name, resolver) in [
+            (
+                "flight_load_audio_resource_from_bytes",
+                "ffi_resolve_audio_codecs_lent_decode(audio_decode)",
+            ),
+            (
+                "flight_can_play_audio_type",
+                "ffi_resolve_audio_codecs_lent_codec(host_audio_codec)",
+            ),
+        ] {
+            let start = GENERATED
+                .find(&format!("pub unsafe extern \"C\" fn {name}("))
+                .unwrap();
+            let body = &GENERATED[start..start + GENERATED[start..].find("\n}\n").unwrap()];
+            assert!(body.contains(resolver), "{name}");
+        }
+    }
+
+    #[test]
+    fn wraps_every_audio_codecs_host_declaration_in_one_guarded_section() {
+        let section = HEADER
+            .split_once(
+                "#ifdef FLIGHT_HOST_AUDIO_CODECS\ntypedef struct FlightAudioCodecsHost FlightAudioCodecsHost;\n",
+            )
+            .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_HOST_AUDIO_CODECS */"))
+            .map(|(section, _)| section)
+            .expect("the header has one guarded audio codecs host section");
+        for (_, name) in host_feature("host-audio-codecs").lowerings {
+            assert!(section.contains(&format!(" {name}(")), "{name}");
+            assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
         }
     }
 }
