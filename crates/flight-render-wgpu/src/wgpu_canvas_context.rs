@@ -29,6 +29,19 @@ pub struct WgpuCanvasConfiguration {
 pub struct WgpuCanvasFrame {
     pub texture: wgpu::Texture,
     pub(crate) surface_texture: Option<wgpu::SurfaceTexture>,
+    // Drop after the texture lease so a host can release its own surface reference mid-frame.
+    surface_owner: Option<Arc<wgpu::Surface<'static>>>,
+}
+
+impl WgpuCanvasFrame {
+    /// Acquires a frame that keeps its host-owned surface alive until the frame is retired.
+    pub fn acquire_from_owned_surface(
+        surface: Arc<wgpu::Surface<'static>>,
+    ) -> Result<Self, WgpuCanvasFrameError> {
+        let mut frame = acquire_wgpu_native_surface_frame(&surface)?;
+        frame.surface_owner = Some(surface);
+        return Ok(frame);
+    }
 }
 
 /// Why a native acquisition produced no frame (wgpu's surface errors, D17).
@@ -57,6 +70,7 @@ pub fn create_wgpu_canvas_frame(texture: wgpu::Texture) -> WgpuCanvasFrame {
     return WgpuCanvasFrame {
         texture,
         surface_texture: None,
+        surface_owner: None,
     };
 }
 
@@ -83,6 +97,7 @@ pub fn acquire_wgpu_native_surface_frame(
         | wgpu::CurrentSurfaceTexture::Suboptimal(surface_texture) => Ok(WgpuCanvasFrame {
             texture: surface_texture.texture.clone(),
             surface_texture: Some(surface_texture),
+            surface_owner: None,
         }),
         wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
             Err(WgpuCanvasFrameError::Timeout)

@@ -13,10 +13,11 @@ process and keep it for the process lifetime.
 
 ## Destroy and held capabilities
 
-`destroy_winit_host` releases the wgpu surface and then the native window, and pumps the still-live
-event loop so the display server destroys the window before the loop is dropped. A host that is
-dropped without `destroy_winit_host` releases the same way. When `run_winit_host` returns, its
-consumed loop has already released the window.
+`destroy_winit_host` revokes access to the wgpu surface and native window and pumps pending native
+window destruction. If a frame is open, its acquired texture keeps the surface and window alive
+until that frame is retired. A host dropped without `destroy_winit_host` releases its resources the
+same way. When `run_winit_host` returns, its consumed loop has already released the host's window
+reference.
 
 Capability records cloned out of the host stay valid values after destroy, and every one of them
 fails closed: window verbs do nothing, `get_bounds` leaves its output untouched, `request_frame`

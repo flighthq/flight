@@ -199,7 +199,11 @@ int main(void) {
   CHECK(open_pass);
   CHECK(flight_render_wgpu_scene2d(open_pass, proxies, root, NULL));
   CHECK(flight_destroy_winit_host(host));
+  /* Host access is revoked while the acquired frame can still be retired. */
+  CHECK(flight_create_winit_host_surface(host) == NULL);
+  CHECK(flight_get_winit_host_wgpu_device(host) == NULL);
   CHECK(flight_end_wgpu_render_pass(open_pass));
+  CHECK(!flight_end_wgpu_render_pass(open_pass));
   flight_free_wgpu_render_pass_handle(open_pass);
 
   CHECK(!flight_destroy_winit_host(host));

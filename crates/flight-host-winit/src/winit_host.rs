@@ -32,7 +32,7 @@ use flight_lifecycle::{
 };
 use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrame, WgpuCanvasFrameError,
-    WgpuNativeDevice, acquire_wgpu_native_surface_frame, configure_wgpu_native_surface,
+    WgpuNativeDevice, configure_wgpu_native_surface,
     create_wgpu_native_device, create_wgpu_surface_context, get_wgpu_texture_format,
     get_wgpu_texture_format_name, present_wgpu_native_surface_frame,
 };
@@ -892,9 +892,9 @@ fn attach_input(state: Arc<ProviderState>, kind: InputAttachmentKind) -> InputIn
     });
 }
 
-/// Ends the host's lifetime on its creator thread: the wgpu surface and native window are released
-/// and the event loop is pumped so the platform destroys the window before the loop is dropped.
-/// Capability clones held afterwards fail closed.
+/// Ends the host's lifetime on its creator thread and pumps pending native window destruction.
+/// Capability clones fail closed immediately. An acquired frame keeps its surface and native
+/// window alive until the frame is retired.
 pub fn destroy_winit_host(host: WinitHost) -> Result<(), WinitHostFailure> {
     require_creator_thread(&host)?;
     drop(host);
@@ -1242,7 +1242,7 @@ impl WgpuCanvasContext for WinitCanvasContext {
         let Some(surface) = state.surface() else {
             return Err(WgpuCanvasFrameError::Timeout);
         };
-        return acquire_wgpu_native_surface_frame(&surface);
+        return WgpuCanvasFrame::acquire_from_owned_surface(surface);
     }
 
     fn present(&self, device: &WgpuNativeDevice, frame: WgpuCanvasFrame) {
@@ -1349,8 +1349,7 @@ impl ProviderState {
         surface.configure(&self.gpu.native.device, &configuration);
     }
 
-    // Releases the surface before the window it presents to. Afterwards every capability fails
-    // closed; the caller pumps the event loop so the platform processes the window destruction.
+    // Revoke window and surface access. An outstanding frame owns its surface until retirement.
     fn release_native(&self) {
         self.alive.store(false, Ordering::Release);
         self.frame_callbacks.lock().unwrap().clear();
@@ -1670,9 +1669,8 @@ impl WinitApplication {
 }
 
 impl Drop for WinitHost {
-    // `WinitHost` is !Send, so this always runs on the creator thread. The window must be released
-    // while the event loop is alive and the loop pumped afterwards: winit queues the native destroy
-    // request and only the loop flushes it to the display server.
+    // `WinitHost` is !Send, so this runs on the creator thread. Pump any native window destruction
+    // queued when the host releases its references.
     fn drop(&mut self) {
         self.application.state.release_native();
         let Some(mut event_loop) = self.event_loop.take() else {
