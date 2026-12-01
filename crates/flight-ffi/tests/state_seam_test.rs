@@ -222,3 +222,33 @@ fn marked_ref_returning_scene2d_resource_guard_seeds_its_public_state() {
         );
     }
 }
+
+#[test]
+fn marked_ref_returning_camera_guard_seeds_its_public_state() {
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_camera_guard_state\n"));
+    assert!(graph.contains(
+        "function|flight_create_camera_guard_state|surface|reachable|-\nproduce|flight_create_camera_guard_state|Box<flight_sdk::Ref<flight_sdk::CameraGuardState>>\n"
+    ));
+
+    for (package, export) in [
+        ("camera", "areCameraGuardsEnabled"),
+        ("camera", "disableCameraGuards"),
+        ("camera", "getCamera2DVisibleBounds"),
+        ("camera", "setCamera3DViewMatrix4FromMatrix4"),
+        ("camera-controls", "updateCamera2DFollow"),
+        (
+            "scene-document",
+            "createFlightDocumentScene3DMaterializationFromText",
+        ),
+    ] {
+        let row = format!("{package}\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "camera guard root row was not removed from the residual: {package}.{export}"
+        );
+    }
+}

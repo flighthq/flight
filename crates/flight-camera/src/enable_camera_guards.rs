@@ -15,6 +15,7 @@ use crate::visible_bounds::set_camera_2d_visible_bounds_guard;
 
 /// Creates the caller-owned state that replaces the source module's camera guard slots.
 // flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard slots
+// flight-ffi: root-state-seam
 pub fn create_camera_guard_state() -> CameraGuardStateRef {
     return Arc::new(RwLock::new(CameraGuardState::default()));
 }
