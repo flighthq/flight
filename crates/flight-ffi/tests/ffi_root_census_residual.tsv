@@ -2075,12 +2075,10 @@ snapshot	enableSnapshotGuards	unreachable_carrier
 snapshot	equalsSnapshot	unreachable_carrier
 snapshot	interpolateSnapshots	unreachable_carrier
 snapshot	restoreSnapshot	unreachable_carrier
-socket	areSocketGuardsEnabled	unreachable_carrier
 socket	attachSocket	unreachable_carrier
 socket	closeSocket	unreachable_carrier
 socket	createSocket	unreachable_carrier
 socket	detachSocket	unreachable_carrier
-socket	disableSocketGuards	unreachable_carrier
 socket	disposeSocket	unreachable_carrier
 socket	enableSocketGuards	unreachable_carrier
 socket	enableSocketSignals	unreachable_carrier
