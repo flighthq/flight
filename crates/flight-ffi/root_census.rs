@@ -288,7 +288,7 @@ pub fn classify(
                 .entry((*owner).to_string())
                 .or_insert_with(|| collect_rust_items(&crates_dir.join(owner).join("src")));
             items.functions.contains_key(&key)
-                || items.constants.contains(&key)
+                || items.constants.contains_key(&key)
                 || items.types.contains(&key)
         });
         let crate_dir = native_owner.map_or_else(|| format!("flight-{package}"), str::to_owned);
