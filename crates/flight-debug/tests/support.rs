@@ -12,7 +12,7 @@ use flight_log::{
 pub fn states() -> (DebugStateRef, LogStateRef) {
     let log_state: LogStateRef = Arc::new(RwLock::new(create_log_state()));
     set_log_level(&log_state, LogLevel::Verbose);
-    return (Arc::new(RwLock::new(create_debug_state())), log_state);
+    return (create_debug_state(), log_state);
 }
 
 pub fn entries(sink: &MemoryLogSink) -> Vec<LogEntry> {

@@ -13,16 +13,17 @@ use flight_log::{
 };
 use flight_render::{RenderState, enable_color_adjustment_guards, enable_render_registries_guards};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::sync::{Arc, RwLock};
 
 use crate::types::*;
 
 /// Creates an empty debug state: no registered subsystems and no active session (D5: the source
 /// module's globals, owned by the caller).
 // flight-lint: allow(conform-extra) D5: the caller-owned state replaces the source module globals
-pub fn create_debug_state() -> DebugState {
+pub fn create_debug_state() -> DebugStateRef {
     let mut out: DebugState = allocate_entity();
     initialize_debug_state(&mut out);
-    return out;
+    return Arc::new(RwLock::new(out));
 }
 
 /// Resets a debug state to the source module's initial values (the construction initializer of
