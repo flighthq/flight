@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|637|unreachable|9188|blocking-carriers|1734
+summary|policy-exempt|637|unreachable|9186|blocking-carriers|1732
 carrier|1|*const Box<flight_sdk::Uint8Array>
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -805,7 +805,6 @@ carrier|1|*const flight_sdk::skeleton2d::contract::MeshAttachment2D
 carrier|1|*const flight_sdk::skeleton2d::contract::PathAttachment2D
 carrier|2|*const flight_sdk::skeleton2d::contract::PointAttachment2D
 carrier|1|*const flight_sdk::skeleton2d::contract::RegionAttachment2D
-carrier|1|*const flight_sdk::skeleton2d::contract::Skeleton2DGuardState
 carrier|2|*const flight_sdk::skeleton2d::contract::Slot2D
 carrier|4|*const flight_sdk::swf::contract::SwfGuardStateRef
 carrier|1|*const flight_sdk::swf::contract::SwfJpegAlphaPayload
@@ -1536,7 +1535,6 @@ carrier|3|*mut flight_sdk::WgpuVideoTextureState
 carrier|36|*mut flight_sdk::WindowOptions
 carrier|5|*mut flight_sdk::Woff2TableEntry
 carrier|3|*mut flight_sdk::WoffChecksumMismatch
-carrier|2|*mut flight_sdk::skeleton2d::contract::Skeleton2DGuardState
 carrier|1|*mut flight_sdk::skeleton2d::contract::Slot2D
 carrier|9|*mut flight_sdk::swf::contract::SwfReader
 carrier|1|*mut std::collections::HashSet<String>
@@ -1700,7 +1698,7 @@ carrier|7|Box<flight_sdk::RivePathRecord>
 carrier|2|Box<flight_sdk::Scene3DDocumentSkin>
 carrier|11|Box<flight_sdk::SfntTableDirectory>
 carrier|2|Box<flight_sdk::ShapeBoundsCommand>
-carrier|18|Box<flight_sdk::Skeleton2D>
+carrier|19|Box<flight_sdk::Skeleton2D>
 carrier|2|Box<flight_sdk::Skeleton2DJsonAnalysis>
 carrier|11|Box<flight_sdk::Skeleton3D>
 carrier|8|Box<flight_sdk::Skeleton3DValidationDiagnostic>
@@ -3893,7 +3891,6 @@ unreachable|flight_disable_scene3d_guards|*const flight_sdk::Scene3DGuardStateRe
 unreachable|flight_disable_scene3d_resource_failure_guards|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 unreachable|flight_disable_shape_bounds_guards|Box<flight_sdk::Ref<flight_sdk::ShapeBoundsState>>
 unreachable|flight_disable_skeleton3d_guards|Box<flight_sdk::Ref<flight_sdk::Skeleton3DGuardState>>
-unreachable|flight_disable_skeleton_2d_guards|*mut flight_sdk::skeleton2d::contract::Skeleton2DGuardState
 unreachable|flight_disable_statechart_guards|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
 unreachable|flight_disable_swf_guards|*const flight_sdk::swf::contract::SwfGuardStateRef
 unreachable|flight_disable_text_label_guards|Box<flight_sdk::Ref<flight_sdk::text::contract::TextLayoutContext>>
@@ -3942,7 +3939,6 @@ unreachable|flight_enable_scene3d_guards|*const flight_sdk::Scene3DGuardClock
 unreachable|flight_enable_scene3d_resource_signals|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 unreachable|flight_enable_shape_bounds_guards|Box<flight_sdk::Ref<flight_sdk::ShapeBoundsState>>
 unreachable|flight_enable_skeleton3d_guards|Box<flight_sdk::Ref<flight_sdk::Skeleton3DGuardState>>
-unreachable|flight_enable_skeleton_2d_guards|*mut flight_sdk::skeleton2d::contract::Skeleton2DGuardState
 unreachable|flight_enable_socket_signals|Box<flight_sdk::Ref<flight_sdk::Socket>>
 unreachable|flight_enable_statechart_signals|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
 unreachable|flight_enable_swf_guards|*const flight_sdk::swf::contract::SwfGuardStateRef
@@ -11411,7 +11407,7 @@ unreachable|flight_show_notification|*const flight_sdk::NotificationRequest
 unreachable|flight_show_prompt_dialog|*const flight_sdk::PromptDialogOptions
 unreachable|flight_show_warning_dialog|*const flight_sdk::MessageDialogOptions
 unreachable|flight_skin_mesh_geometry|Box<flight_sdk::Skeleton3D>
-unreachable|flight_skin_skeleton_2d_attachment_points|*const flight_sdk::skeleton2d::contract::Skeleton2DGuardState
+unreachable|flight_skin_skeleton_2d_attachment_points|Box<flight_sdk::Skeleton2D>
 unreachable|flight_solve_angular_block__physics3_dball_and_socket_joint|*mut flight_sdk::RigidBody3D
 unreachable|flight_solve_angular_block__physics3_dcone_twist_joint|*mut flight_sdk::RigidBody3D
 unreachable|flight_solve_angular_block__physics3_ddistance_joint|*mut flight_sdk::RigidBody3D
