@@ -26,6 +26,13 @@ pub enum LocaleInput {
     List(LocaleList),
 }
 
+/// Creates the single-locale arm of the locale-input union.
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source string-or-list union
+// flight-ffi: root-state-seam
+pub fn create_locale_input(locale: &str) -> LocaleInput {
+    return LocaleInput::Single(locale.to_string());
+}
+
 /// A date input (TS `Date | number`): either a `Date`'s epoch-millisecond time or an epoch-millisecond
 /// number. Both reduce to the millisecond value; `NaN` is the source's invalid-date sentinel.
 // flight-lint: allow(f64) D1: epoch milliseconds need the 53-bit JS number range; f32 cannot represent calendar instants

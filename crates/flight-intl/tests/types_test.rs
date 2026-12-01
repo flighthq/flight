@@ -1,8 +1,9 @@
 //! flight-compiler: rust-only
 
 use flight_intl::{
-    IntlPluralCategory, IntlRelativeTimeUnit, LocaleInput, get_intl_plural_category_string,
-    get_intl_relative_time_unit_string, parse_intl_plural_category, parse_intl_relative_time_unit,
+    IntlPluralCategory, IntlRelativeTimeUnit, LocaleInput, create_locale_input,
+    get_intl_plural_category_string, get_intl_relative_time_unit_string, parse_intl_plural_category,
+    parse_intl_relative_time_unit,
 };
 
 mod get_intl_plural_category_string {
@@ -124,6 +125,14 @@ mod locale_input {
             LocaleInput::List(LocaleList {
                 locales: vec!["fr".to_string()]
             })
+        );
+    }
+
+    #[test]
+    fn creates_the_single_locale_arm() {
+        assert_eq!(
+            create_locale_input("fr-CA"),
+            LocaleInput::Single("fr-CA".to_string())
         );
     }
 }

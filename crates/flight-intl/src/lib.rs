@@ -22,6 +22,7 @@ pub mod contract;
 // Public lane: the functions exported by pinned TS `index.ts`, plus the locally owned types their
 // signatures use. The cache helpers stay contract-only, as in the source `index.ts`.
 pub use contract::compare_strings;
+pub use contract::create_locale_input;
 pub use contract::format_compact_number;
 pub use contract::format_currency;
 pub use contract::format_date;
