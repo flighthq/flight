@@ -149,6 +149,7 @@ pub use contract::create_physics2d_collider_world_shape;
 pub use contract::create_physics2d_debug_geometry;
 pub use contract::create_physics2d_distance_joint;
 pub use contract::create_physics2d_gear_joint;
+pub use contract::create_physics2d_guard_state;
 pub use contract::create_physics2d_joint_reaction;
 pub use contract::create_physics2d_mouse_joint;
 pub use contract::create_physics2d_prismatic_joint;
