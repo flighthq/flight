@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|470|unreachable|8402|blocking-carriers|1679
+summary|policy-exempt|470|unreachable|8399|blocking-carriers|1678
 carrier|1|*const Box<flight_sdk::Uint8Array>
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -1625,7 +1625,6 @@ carrier|7|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 carrier|4|Box<flight_sdk::Ref<flight_sdk::SetNodePropertyCommand>>
 carrier|3|Box<flight_sdk::Ref<flight_sdk::ShareContent>>
 carrier|2|Box<flight_sdk::Ref<flight_sdk::ShareFile>>
-carrier|3|Box<flight_sdk::Ref<flight_sdk::SignalTimerState>>
 carrier|9|Box<flight_sdk::Ref<flight_sdk::Socket>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::Spritesheet>>
 carrier|24|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
@@ -2167,7 +2166,6 @@ unreachable|flight_advance_animation_crossfade|Box<flight_sdk::AnimationCrossfad
 unreachable|flight_advance_animation_layer_stack|Box<flight_sdk::AnimationLayerStack>
 unreachable|flight_advance_animation_player|Box<flight_sdk::AnimationPlayer>
 unreachable|flight_advance_animation_state_machine|*mut flight_sdk::AnimationStateMachine
-unreachable|flight_advance_signal_timers|Box<flight_sdk::Ref<flight_sdk::SignalTimerState>>
 unreachable|flight_advance_statechart_instance|Box<flight_sdk::Ref<flight_sdk::StatechartInstanceRaw>>
 unreachable|flight_append_collada_materials|Box<Vec<flight_sdk::ImageResourceReference>>
 unreachable|flight_append_morph_shape_begin_fill|*const flight_sdk::MorphShapeColorEndpoint
@@ -3120,7 +3118,6 @@ unreachable|flight_clear_signal_connect_options_once|*mut flight_sdk::SignalConn
 unreachable|flight_clear_signal_connect_options_priority|*mut flight_sdk::SignalConnectOptions
 unreachable|flight_clear_signal_throttle_options_leading|*mut flight_sdk::SignalThrottleOptions
 unreachable|flight_clear_signal_throttle_options_trailing|*mut flight_sdk::SignalThrottleOptions
-unreachable|flight_clear_signal_timeout|Box<flight_sdk::Ref<flight_sdk::SignalTimerState>>
 unreachable|flight_clear_signal_tracked_connect_options_once|*mut flight_sdk::SignalTrackedConnectOptions
 unreachable|flight_clear_signal_tracked_connect_options_priority|*mut flight_sdk::SignalTrackedConnectOptions
 unreachable|flight_clear_spatial_indexing_notice_reason|*mut flight_sdk::SpatialIndexingNotice
@@ -9726,7 +9723,6 @@ unreachable|flight_set_signal_connect_options_once|*mut flight_sdk::SignalConnec
 unreachable|flight_set_signal_connect_options_priority|*mut flight_sdk::SignalConnectOptions
 unreachable|flight_set_signal_throttle_options_leading|*mut flight_sdk::SignalThrottleOptions
 unreachable|flight_set_signal_throttle_options_trailing|*mut flight_sdk::SignalThrottleOptions
-unreachable|flight_set_signal_timeout|Box<flight_sdk::Ref<flight_sdk::SignalTimerState>>
 unreachable|flight_set_signal_tracked_connect_options_once|*mut flight_sdk::SignalTrackedConnectOptions
 unreachable|flight_set_signal_tracked_connect_options_priority|*mut flight_sdk::SignalTrackedConnectOptions
 unreachable|flight_set_skeleton2_d_bone_matrices|Box<flight_sdk::Skeleton2D>

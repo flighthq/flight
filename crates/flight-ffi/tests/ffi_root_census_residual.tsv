@@ -1473,10 +1473,8 @@ shortcut	attachGlobalShortcut	unreachable_carrier
 shortcut	detachGlobalShortcut	unreachable_carrier
 shortcut	disposeGlobalShortcut	unreachable_carrier
 shortcut	getAcceleratorModifiers	unreachable_carrier
-signals	advanceSignalTimers	unreachable_carrier
 signals	cancelSignal	generic_function
 signals	clearSignal	generic_function
-signals	clearSignalTimeout	unreachable_carrier
 signals	connectSignal	generic_function
 signals	connectSignalDebounced	generic_function
 signals	connectSignalThrottled	generic_function
@@ -1487,7 +1485,6 @@ signals	emitSignal	generic_function
 signals	emitSignalSafe	generic_function
 signals	hasSignalSlots	generic_function
 signals	isSlotConnected	generic_function
-signals	setSignalTimeout	unreachable_carrier
 skeleton2d	Skeleton2DAnimationPath	no_rust_implementation
 skeleton2d	Skeleton2DAnimationTargetKind	no_rust_implementation
 skeleton2d	Skeleton2DConstraintKind	no_rust_implementation
