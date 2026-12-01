@@ -8,7 +8,8 @@ mod renderer_handles;
 
 use renderer_handles::{
     GL_STATE_CONTRACT, RendererFamily, StaticForm, classify_static, collect_builtin_renderers,
-    guard_node_renderer_instantiation, validate_kind,
+    guard_node_renderer_instantiation, guard_render_cache_node_renderer_instantiation,
+    validate_kind,
 };
 
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
@@ -622,7 +623,7 @@ mod generate_renderer_handles {
         } else {
             0
         };
-        assert_eq!(checked, INVENTORY.len() + 6 + 5 + host_sdl_extra);
+        assert_eq!(checked, INVENTORY.len() + 7 + 5 + host_sdl_extra);
         assert!(
             SHIM.contains("DEFINE_PRIM(_VOID, flight_free_wgpu_quad_material_renderer, _BYTES);")
         );
@@ -880,6 +881,37 @@ mod guard_node_renderer_instantiation {
     fn refuses_a_wrapper_whose_renderer_is_no_longer_erased() {
         let _ = guard_node_renderer_instantiation(
             "pub unsafe extern \"C\" fn f(state: *mut S, kind: *const std::ffi::c_char, renderer: *const R) {\n}",
+            "WgpuRenderState",
+        );
+    }
+}
+
+mod guard_render_cache_node_renderer_instantiation {
+    use super::*;
+
+    const WGPU_WRAPPER: &str = "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_register_render_cache_node_renderer(state: *mut flight_sdk::WgpuRenderState, renderer: *const std::ffi::c_void) {\n    flight_sdk::register_render_cache_node_renderer::<flight_sdk::WgpuRenderState>(unsafe { &mut *state }, unsafe { &*(renderer as *const flight_sdk::NodeRenderer<flight_sdk::WgpuRenderState>) });\n}";
+
+    #[test]
+    fn resolves_the_typed_borrowed_family_before_calling_the_sdk() {
+        let wrapper = guard_render_cache_node_renderer_instantiation(
+            WGPU_WRAPPER,
+            "WgpuRenderState",
+        );
+        assert!(wrapper.contains("renderer: *const FfiBuiltinWgpuNodeRenderer)"));
+        assert!(wrapper.contains(
+            "let Some(renderer) = ffi_resolve_wgpu_node_renderer(renderer) else {"
+        ));
+        assert!(wrapper.contains(
+            "flight_sdk::register_render_cache_node_renderer::<flight_sdk::WgpuRenderState>(unsafe { &mut *state }, renderer);"
+        ));
+        assert!(!wrapper.contains("renderer as *const flight_sdk::NodeRenderer"));
+    }
+
+    #[test]
+    #[should_panic(expected = "changed shape")]
+    fn refuses_a_wrapper_whose_renderer_is_no_longer_erased() {
+        let _ = guard_render_cache_node_renderer_instantiation(
+            "pub unsafe extern \"C\" fn f(state: *mut S, renderer: *const R) {\n}",
             "WgpuRenderState",
         );
     }

@@ -477,6 +477,72 @@ mod flight_register_wgpu_quad_material_renderer {
     }
 }
 
+mod flight_register_wgpu_render_cache_node_renderer {
+    use super::*;
+
+    // Every producer's result offered to the fixed-kind registrar: only the wgpu node family
+    // binds, and the registry retains the exact borrowed static rather than an owned copy.
+    #[test]
+    fn registers_only_producers_of_its_own_family() {
+        for (producer, own, handle) in
+            every_producer_as::<FfiBuiltinWgpuNodeRenderer>("wgpu_node_renderer")
+        {
+            let mut state = noop_render_state();
+            let before = flight_sdk::RenderState::render_registries(&state)
+                .node_renderers
+                .key_order
+                .clone();
+            unsafe { flight_register_wgpu_render_cache_node_renderer(&mut state, handle) };
+            let renderers = &flight_sdk::RenderState::render_registries(&state).node_renderers;
+            if own {
+                assert!(
+                    is_address_of(
+                        handle,
+                        *renderers
+                            .entries
+                            .get(flight_sdk::render::contract::RENDER_CACHE_KIND)
+                            .unwrap()
+                    ),
+                    "{producer}"
+                );
+            } else {
+                assert_eq!(renderers.key_order, before, "{producer}");
+            }
+        }
+    }
+
+    #[test]
+    fn refuses_foreign_forged_and_null_handles_without_reading_them() {
+        let mut state = noop_render_state();
+        let before = flight_sdk::RenderState::render_registries(&state)
+            .node_renderers
+            .key_order
+            .clone();
+        for foreign in [
+            unsafe { flight_get_gl_render_cache_renderer() }.cast(),
+            unsafe { flight_get_wgpu_unlit_mesh_material_renderer() }.cast(),
+            unsafe { flight_get_wgpu_scene2d_render_preset() }.cast(),
+            unsafe { flight_get_wgpu_render_cache_renderer() }.wrapping_byte_add(1),
+            std::ptr::without_provenance(8),
+            null(),
+        ] {
+            unsafe { flight_register_wgpu_render_cache_node_renderer(&mut state, foreign) };
+        }
+        assert_eq!(
+            flight_sdk::RenderState::render_registries(&state)
+                .node_renderers
+                .key_order,
+            before
+        );
+        unsafe {
+            flight_register_wgpu_render_cache_node_renderer(
+                null_mut(),
+                flight_get_wgpu_render_cache_renderer(),
+            )
+        };
+    }
+}
+
 mod flight_register_wgpu_render_preset {
     use super::*;
 

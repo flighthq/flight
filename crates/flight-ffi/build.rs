@@ -4377,14 +4377,22 @@ fn generate_declared_instantiations(
                     turbofish.join(", ")
                 ),
             );
-        // Built-in renderers cross only as typed borrowed handles; a projection that would read
-        // one through an erased pointer is refused and stays a census row.
+        // Built-in renderers cross only as typed borrowed handles. The fixed render-cache
+        // registrar resolves the same family carrier as the kind-taking registrar; any other
+        // projection that would read a renderer through an erased pointer stays a census row.
         if !entry.declared && wrapper.contains("as *const flight_sdk::NodeRenderer<") {
-            report.push(format!(
-                "{} = {}::{} reads a renderer through an erased pointer",
-                entry.ffi_name, entry.crate_dir, entry.function
-            ));
-            continue;
+            if entry.function == "register_render_cache_node_renderer" {
+                wrapper = renderer_handles::guard_render_cache_node_renderer_instantiation(
+                    &wrapper,
+                    &entry.type_args[0].1,
+                );
+            } else {
+                report.push(format!(
+                    "{} = {}::{} reads a renderer through an erased pointer",
+                    entry.ffi_name, entry.crate_dir, entry.function
+                ));
+                continue;
+            }
         }
         // The renderer of a node-renderer registrar is a borrowed built-in handle, resolved
         // against its backend's statics before use, never an erased pointer read on trust.

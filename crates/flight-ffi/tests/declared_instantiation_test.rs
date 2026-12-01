@@ -88,7 +88,7 @@ fn calls_each_generic_with_its_explicit_backend() {
 fn reports_declared_instantiations_outside_the_source_census() {
     let stats = generated("ffi_stats.txt");
     for line in [
-        "FFI declared instantiations: 4 table wrappers, 59 derived wrappers, 1 carriers",
+        "FFI declared instantiations: 4 table wrappers, 60 derived wrappers, 1 carriers",
         "  declared: flight_register_gl_node_renderer = flight-render::register_node_renderer<S = GlRenderState>",
         "  declared: flight_register_wgpu_node_renderer = flight-render::register_node_renderer<S = WgpuRenderState>",
         "  declared: flight_prepare_wgpu_scene_2d_render = flight-render::prepare_scene_2d_render<S = WgpuRenderState>",
@@ -156,6 +156,7 @@ fn projects_render_state_generics_onto_each_backend_state() {
         "bool flight_are_wgpu_color_adjustments_enabled(void * arg0);",
         "void flight_enable_wgpu_color_adjustments(void * arg0);",
         "void flight_register_wgpu_blur_effect_padding_resolver(void * arg0);",
+        "void flight_register_wgpu_render_cache_node_renderer(void * arg0, const FlightBuiltinWgpuNodeRenderer * arg1);",
         "void flight_compute_wgpu_effect_padding(void * arg0, void * arg1, const void * const * arg2, size_t arg3);",
         "void * flight_explain_wgpu_render_registries_misses(void * arg0);",
         "/* Caller owns the return value; call flight_free_render_registry_signals when done. */",
@@ -168,6 +169,7 @@ fn projects_render_state_generics_onto_each_backend_state() {
     for line in [
         "DEFINE_PRIM(_BOOL, flight_are_wgpu_color_adjustments_enabled, _BYTES);",
         "DEFINE_PRIM(_VOID, flight_register_wgpu_blur_effect_padding_resolver, _BYTES);",
+        "DEFINE_PRIM(_VOID, flight_register_wgpu_render_cache_node_renderer, _BYTES _ABSTRACT(FlightBuiltinWgpuNodeRenderer));",
         "DEFINE_PRIM(_BYTES, flight_enable_wgpu_render_registry_signals, _BYTES);",
     ] {
         assert_line(&shim, line);
@@ -195,8 +197,25 @@ fn projects_render_state_generics_onto_each_backend_state() {
     );
     assert_line(
         &stats,
-        "  declared: flight_register_wgpu_render_cache_node_renderer = flight-render::register_render_cache_node_renderer reads a renderer through an erased pointer",
+        "  declared: flight_register_wgpu_render_cache_node_renderer = flight-render::register_render_cache_node_renderer<S = WgpuRenderState>",
     );
+    let signature = "pub unsafe extern \"C\" fn flight_register_wgpu_render_cache_node_renderer(state: *mut flight_sdk::WgpuRenderState, renderer: *const FfiBuiltinWgpuNodeRenderer) {";
+    let registrar = &wrappers[wrappers.find(signature).unwrap()..];
+    let claim = registrar
+        .find("let Some(_bracket_state_claim) = ffi_claim_wgpu_render_state(state, true)")
+        .unwrap();
+    let resolve = registrar
+        .find("let Some(renderer) = ffi_resolve_wgpu_node_renderer(renderer) else {")
+        .unwrap();
+    let call = registrar
+        .find("flight_sdk::register_render_cache_node_renderer::<flight_sdk::WgpuRenderState>")
+        .unwrap();
+    assert!(claim < resolve && resolve < call);
+    assert!(!wrappers.contains(
+        "renderer as *const flight_sdk::NodeRenderer<flight_sdk::WgpuRenderState>"
+    ));
+    assert!(header.contains("The renderer remains a borrowed static owned by the SDK."));
+    assert!(header.contains("another call on any thread holds state"));
 }
 
 // A public function generic over one node trait, using it only through one `&Ref<T>` parameter,

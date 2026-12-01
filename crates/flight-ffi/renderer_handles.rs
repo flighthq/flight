@@ -334,6 +334,9 @@ const PRESET_REGISTRAR: &str = "#[doc = \"flight-ffi contract|Registers a built-
 /// The header contract of the declared node-renderer registrars.
 pub const NODE_REGISTRAR_CONTRACT: &str = "Binds a built-in node renderer to kind on state, so nodes of that kind, a standard one or the caller's own, draw with it; registering the renderer a kind already holds changes nothing. A renderer handle that is NULL, of another backend or family, stale or forged, a NULL kind, or a kind that is not valid UTF-8, is refused without being read, and state is left unchanged. The empty kind is a valid kind of its own.";
 
+/// The fixed-kind counterpart of `NODE_REGISTRAR_CONTRACT` for the render-cache registrar.
+pub const RENDER_CACHE_REGISTRAR_CONTRACT: &str = "Binds a built-in node renderer to the render-cache kind on state; registering a renderer when that kind is already bound changes nothing. The renderer remains a borrowed static owned by the SDK. A renderer handle that is NULL, of another backend or family, stale or forged is refused without being read, and state is left unchanged.";
+
 /// The header contract of the GL node-renderer registrar's state: GL render states are owned raw
 /// pointers until a GL host supplies opaque state handles.
 pub const GL_STATE_CONTRACT: &str = "A NULL state is refused before anything is read. Any other state must be a live GlRenderState the caller owns; GL states are owned pointers, not registry handles, so a forged or freed state pointer cannot be detected.";
@@ -408,6 +411,62 @@ pub fn guard_node_renderer_instantiation(wrapper: &str, state_type: &str) -> Str
         family.resolver()
     );
     let mut contract = format!("#[doc = \"flight-ffi contract|{NODE_REGISTRAR_CONTRACT}\"]\n");
+    if family == RendererFamily::GlNode {
+        contract.push_str(&format!(
+            "#[doc = \"flight-ffi contract|{GL_STATE_CONTRACT}\"]\n"
+        ));
+    }
+    return contract
+        + &wrapper
+            .replace(erased, &typed)
+            .replace(&borrow, "renderer")
+            .replacen(entry, &guard, 1);
+}
+
+/// Rewrites a backend-projected `register_render_cache_node_renderer` so its erased renderer
+/// payload is the backend's borrowed built-in node-renderer handle. The resolver compares the
+/// address with the inventoried statics before returning the reference; it never reads a foreign
+/// or forged pointer.
+pub fn guard_render_cache_node_renderer_instantiation(
+    wrapper: &str,
+    state_type: &str,
+) -> String {
+    let family = match state_type {
+        "GlRenderState" => RendererFamily::GlNode,
+        "WgpuRenderState" => RendererFamily::WgpuNode,
+        _ => panic!(
+            "register_render_cache_node_renderer has no built-in handle family for {state_type}"
+        ),
+    };
+    let carrier = family.carrier();
+    let erased = "renderer: *const std::ffi::c_void)";
+    let typed = format!("renderer: *const {})", family.borrowed());
+    let borrow = format!("unsafe {{ &*(renderer as *const {carrier}) }}");
+    let entry = ") {\n";
+    for (needle, what) in [
+        (erased, "the erased renderer parameter"),
+        (borrow.as_str(), "the unchecked renderer borrow"),
+        (entry, "the wrapper body"),
+    ] {
+        assert_eq!(
+            wrapper.matches(needle).count(),
+            1,
+            "register_render_cache_node_renderer for {state_type}: {what} changed shape"
+        );
+    }
+    // A wgpu state is claimed, NULL included, by the render-pass bracket's state guard ahead of
+    // this body; a GL state has no such guard, so its NULL check comes first here.
+    let state_check = if family == RendererFamily::GlNode {
+        "    if state.is_null() {\n        return;\n    }\n"
+    } else {
+        ""
+    };
+    let guard = format!(
+        ") {{\n{state_check}    let Some(renderer) = {}(renderer) else {{\n        return;\n    }};\n",
+        family.resolver()
+    );
+    let mut contract =
+        format!("#[doc = \"flight-ffi contract|{RENDER_CACHE_REGISTRAR_CONTRACT}\"]\n");
     if family == RendererFamily::GlNode {
         contract.push_str(&format!(
             "#[doc = \"flight-ffi contract|{GL_STATE_CONTRACT}\"]\n"

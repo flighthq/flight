@@ -29,6 +29,9 @@
 #define REGISTER_WGPU_NODE(state, kind, handle)                                                     \
   flight_hl_flight_register_wgpu_node_renderer((vbyte *)(state), (vbyte *)(kind),                  \
                                                (const FlightBuiltinWgpuNodeRenderer *)(handle))
+#define REGISTER_WGPU_RENDER_CACHE(state, handle)                                                   \
+  flight_hl_flight_register_wgpu_render_cache_node_renderer(                                       \
+      (vbyte *)(state), (const FlightBuiltinWgpuNodeRenderer *)(handle))
 #define REGISTER_GL_NODE(state, kind, handle)                                                       \
   flight_hl_flight_register_gl_node_renderer((vbyte *)(state), (vbyte *)(kind),                    \
                                              (const FlightBuiltinGlNodeRenderer *)(handle))
@@ -49,6 +52,9 @@
 #define PRODUCE(producer) producer()
 #define REGISTER_WGPU_NODE(state, kind, handle)                                                     \
   flight_register_wgpu_node_renderer((state), (kind), (const FlightBuiltinWgpuNodeRenderer *)(handle))
+#define REGISTER_WGPU_RENDER_CACHE(state, handle)                                                   \
+  flight_register_wgpu_render_cache_node_renderer(                                                 \
+      (state), (const FlightBuiltinWgpuNodeRenderer *)(handle))
 #define REGISTER_GL_NODE(state, kind, handle)                                                       \
   flight_register_gl_node_renderer((state), (kind), (const FlightBuiltinGlNodeRenderer *)(handle))
 #define REGISTER_WGPU_MESH(state, kind, handle)                                                     \
@@ -202,6 +208,7 @@ int main(void) {
     char kind[32];
     snprintf(kind, sizeof kind, "probe.Matrix%zu", index);
     REGISTER_WGPU_NODE(frame.state, kind, producer->handle);
+    REGISTER_WGPU_RENDER_CACHE(frame.state, producer->handle);
     REGISTER_GL_NODE(gl_state, kind, producer->handle);
     REGISTER_WGPU_QUAD(frame.state, kind, producer->handle);
     REGISTER_WGPU_MESH(frame.state, kind, producer->handle);

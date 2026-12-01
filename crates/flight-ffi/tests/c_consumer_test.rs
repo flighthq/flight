@@ -672,6 +672,10 @@ fn builtin_renderer_handles_of_another_family_do_not_compile() {
             "flight_register_wgpu_node_renderer(state, \"probe\", HANDLE);",
         ),
         (
+            "FlightBuiltinWgpuNodeRenderer",
+            "flight_register_wgpu_render_cache_node_renderer(state, HANDLE);",
+        ),
+        (
             "FlightBuiltinGlNodeRenderer",
             "flight_register_gl_node_renderer(state, \"probe\", HANDLE);",
         ),
@@ -741,7 +745,7 @@ fn builtin_renderer_handles_of_another_family_do_not_compile() {
             }
         }
     }
-    assert_eq!(accepted, 6);
+    assert_eq!(accepted, 7);
 }
 
 #[test]

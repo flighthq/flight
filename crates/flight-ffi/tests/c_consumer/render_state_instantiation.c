@@ -66,6 +66,10 @@ int main(void) {
   flight_free_blur_effect_ref(blur);
   flight_free_effect_ref(blur_effect);
 
+  /* Fixed-kind renderer registration borrows the SDK's static and never takes ownership. */
+  flight_register_wgpu_render_cache_node_renderer(state, flight_get_wgpu_render_cache_renderer());
+  flight_register_wgpu_render_cache_node_renderer(NULL, flight_get_wgpu_render_cache_renderer());
+
   /* Owned returns cross with their paired frees; a NULL state returns NULL. */
   void *misses = flight_explain_wgpu_render_registries_misses(state);
   ok &= check(misses != NULL, "registry miss explanation");
