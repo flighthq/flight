@@ -328,6 +328,78 @@ fn marked_bitmap_box_blur_options_unlock_the_complete_options_family() {
 }
 
 #[test]
+fn marked_grid_slice_options_unlock_texture_atlas_and_spritesheet_grid_creation() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let reachability = generated("ffi_reachability_baseline.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_grid_slice_options\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_grid_slice_options() -> *mut flight_sdk::GridSliceOptions {\n    return Box::into_raw(Box::new(flight_sdk::create_grid_slice_options()));\n}"
+    ));
+    assert!(header.contains(
+        "Caller owns the return value; call flight_free_grid_slice_options when done."
+    ));
+    assert!(graph.contains(
+        "function|flight_create_grid_slice_options|surface|reachable|-\nproduce|flight_create_grid_slice_options|Box<flight_sdk::GridSliceOptions>\n"
+    ));
+
+    let assert_reachable = |name: &str| {
+        assert!(
+            graph.contains(&format!("function|{name}|surface|reachable|-\n")),
+            "grid slice wrapper remains unreachable: {name}"
+        );
+        assert!(
+            !reachability
+                .lines()
+                .any(|line| line.starts_with(&format!("unreachable|{name}|"))),
+            "grid slice wrapper remains in the unreachable baseline: {name}"
+        );
+    };
+    for name in [
+        "flight_create_spritesheet_from_grid",
+        "flight_create_texture_atlas_from_grid",
+    ] {
+        assert_reachable(name);
+    }
+    for operation in ["get", "set"] {
+        for field in [
+            "columns",
+            "image_file",
+            "image_height",
+            "image_width",
+            "rows",
+        ] {
+            assert_reachable(&format!("flight_{operation}_grid_slice_options_{field}"));
+        }
+    }
+    for operation in ["clear", "get", "has", "set"] {
+        for field in [
+            "frame_height",
+            "frame_width",
+            "margin_x",
+            "margin_y",
+            "name_prefix",
+            "spacing_x",
+            "spacing_y",
+        ] {
+            assert_reachable(&format!("flight_{operation}_grid_slice_options_{field}"));
+        }
+    }
+
+    for row in [
+        "spritesheet\tcreateSpritesheetFromGrid\tgenerated\t",
+        "textureatlas\tcreateTextureAtlasFromGrid\tgenerated\t",
+    ] {
+        assert!(census.lines().any(|line| line == row));
+    }
+    assert!(!reachability.contains("flight_sdk::GridSliceOptions"));
+}
+
+#[test]
 fn marked_parameterized_gui_producers_unlock_their_controller_families() {
     let graph = generated("ffi_reachability_graph.tsv");
     let census = generated("ffi_root_census.tsv");
@@ -757,9 +829,10 @@ fn marked_texture_atlas_guard_state_seeds_its_owned_carrier() {
         );
     }
     assert!(
-        census.lines().any(|line| line
-            == "textureatlas\tcreateTextureAtlasFromGrid\tactionable\tunreachable_carrier"),
-        "the guard-state seam must not claim ownership of grid-construction options"
+        !graph.contains(
+            "produce|flight_create_texture_atlas_guard_state|Box<flight_sdk::GridSliceOptions>\n"
+        ),
+        "the guard-state seam must not produce grid-construction options"
     );
 }
 
@@ -888,9 +961,10 @@ fn marked_spritesheet_player_pool_seeds_its_owned_carrier() {
         );
     }
     assert!(
-        census.lines().any(|line| line
-            == "spritesheet\tcreateSpritesheetFromGrid\tactionable\tunreachable_carrier"),
-        "the player-pool seam must not claim ownership of SpritesheetGridOptions"
+        !graph.contains(
+            "produce|flight_create_spritesheet_player_pool|Box<flight_sdk::GridSliceOptions>\n"
+        ),
+        "the player-pool seam must not produce grid-construction options"
     );
 }
 
