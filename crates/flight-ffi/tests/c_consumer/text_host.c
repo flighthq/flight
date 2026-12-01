@@ -1,0 +1,180 @@
+/* Strict C coverage for the text host section of the header: options, the opaque host, the shaper
+ * and font-loading capabilities it lends, loading a font from bytes through the host, production
+ * shaping through the SDK's flight_shape_text_run on the lent shaper, the operation explanations,
+ * and disposal. argv[1] is a generated font whose 'A' glyph has a fixed advance; argv[2] and
+ * argv[3] are the glyph count and advance width the Rust API shapes "AAA" to at 20 px. Every call
+ * on a disposed, repeated, unknown or foreign handle must fail closed. */
+
+#define _POSIX_C_SOURCE 200809L
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "flight_ffi.h"
+
+#define CHECK(condition)                                                                          \
+  do {                                                                                            \
+    if (!(condition)) {                                                                           \
+      fprintf(stderr, "check failed at line %d: %s\n", __LINE__, #condition);                    \
+      return 1;                                                                                   \
+    }                                                                                             \
+  } while (0)
+
+static uint8_t *read_file(const char *path, size_t *length) {
+  FILE *file = fopen(path, "rb");
+  if (file == NULL) {
+    return NULL;
+  }
+  uint8_t *bytes = NULL;
+  size_t used = 0;
+  size_t capacity = 0;
+  for (;;) {
+    if (used == capacity) {
+      capacity = capacity == 0 ? 4096u : capacity * 2u;
+      uint8_t *grown = realloc(bytes, capacity);
+      if (grown == NULL) {
+        free(bytes);
+        fclose(file);
+        return NULL;
+      }
+      bytes = grown;
+    }
+    size_t read = fread(bytes + used, 1, capacity - used, file);
+    used += read;
+    if (read == 0) {
+      break;
+    }
+  }
+  fclose(file);
+  *length = used;
+  return bytes;
+}
+
+/* Returns the explanation's reason and releases it. */
+static uint32_t take_reason(void *explanation) {
+  uint32_t reason = flight_get_text_host_operation_explanation_reason(explanation);
+  flight_free_text_host_operation_explanation(explanation);
+  return reason;
+}
+
+static void *create_format(const char *family) {
+  void *format = flight_create_text_format();
+  if (format != NULL &&
+      (!flight_set_text_format_font(format, family) || !flight_set_text_format_size(format, 20.0f))) {
+    flight_free_text_format_ref(format);
+    return NULL;
+  }
+  return format;
+}
+
+static int check_options(void) {
+  void *options = flight_create_text_host_options();
+  CHECK(options != NULL);
+  CHECK(flight_get_text_host_options_max_faces(options) == 64u);
+  CHECK(flight_get_text_host_options_max_font_size(options) == 512.0f);
+  CHECK(flight_get_text_host_options_max_font_bytes(options) == 32u * 1024u * 1024u);
+  CHECK(flight_set_text_host_options_max_faces(options, 2) == 2);
+  CHECK(flight_set_text_host_options_max_font_size(options, 64.0f) == 64.0f);
+  CHECK(flight_get_text_host_options_max_faces(NULL) == 0);
+  CHECK(flight_set_text_host_options_max_faces(NULL, 9) == 0);
+  void *face_options = flight_create_text_host_face_options();
+  CHECK(face_options != NULL);
+  CHECK(flight_get_text_host_face_options_face_index(face_options) == 0);
+  CHECK(flight_set_text_host_face_options_face_index(face_options, 1) == 1);
+  CHECK(flight_get_text_host_face_options_face_index(NULL) == 0);
+  FlightTextHost *host = flight_create_text_host(options);
+  flight_free_text_host_options(options);
+  flight_free_text_host_options(NULL);
+  CHECK(host != NULL);
+  CHECK(!flight_is_text_host_disposed(host));
+  /* Empty input is refused before any face is parsed, whatever face the options select. */
+  uint8_t empty = 0;
+  CHECK(!flight_load_font_bytes_with_text_host(host, "Empty", &empty, 0, face_options));
+  CHECK(take_reason(flight_explain_text_host_load(host, "Empty", &empty, 0, face_options)) == 2);
+  flight_free_text_host_face_options(face_options);
+  flight_free_text_host_face_options(NULL);
+  flight_dispose_text_host(host);
+  CHECK(flight_is_text_host_disposed(host));
+  return 0;
+}
+
+static int check_shaping(const char *font_path, size_t expected_glyphs, float expected_advance) {
+  size_t font_length = 0;
+  uint8_t *font = read_file(font_path, &font_length);
+  CHECK(font != NULL && font_length > 0);
+
+  FlightTextHost *host = flight_create_text_host(NULL);
+  CHECK(host != NULL);
+  void *shaper = (void *)flight_get_text_host_shaper_capabilities(host);
+  void *loader = (void *)flight_get_text_host_font_capabilities(host);
+  CHECK(shaper != NULL && loader != NULL);
+  CHECK(flight_get_text_host_shaper_capabilities(host) == shaper);
+  CHECK(flight_get_text_host_font_capabilities(host) == loader);
+
+  /* Load the font from bytes through the host, then shape through the lent shaper. */
+  CHECK(take_reason(flight_explain_text_host_load(host, "Synthetic", font, font_length, NULL)) == 0);
+  CHECK(flight_load_font_bytes_with_text_host(host, "Synthetic", font, font_length, NULL));
+  CHECK(flight_is_font_loaded(loader, "Synthetic", NULL));
+  CHECK(!flight_is_font_loaded(loader, "Missing", NULL));
+  CHECK(!flight_load_font_bytes_with_text_host(host, "Broken", font, 16, NULL));
+  CHECK(take_reason(flight_explain_text_host_load(host, "Broken", font, 16, NULL)) != 0);
+  CHECK(!flight_load_font_bytes_with_text_host(host, NULL, font, font_length, NULL));
+  CHECK(!flight_load_font_bytes_with_text_host(host, "Synthetic", NULL, 4, NULL));
+
+  void *format = create_format("Synthetic");
+  CHECK(format != NULL);
+  void *run = flight_shape_text_run(shaper, "AAA", format, NULL);
+  CHECK(run != NULL);
+  CHECK(flight_get_shaped_run_glyph_count(run) == expected_glyphs);
+  CHECK(flight_get_shaped_run_advance_width(run) == expected_advance);
+  flight_free_shaped_run_ref(run);
+  CHECK(take_reason(flight_explain_text_host_shape(host, "AAA", format, NULL)) == 0);
+  CHECK(take_reason(flight_explain_text_host_metrics(host, format)) == 0);
+
+  void *missing = create_format("Missing");
+  CHECK(missing != NULL);
+  CHECK(take_reason(flight_explain_text_host_shape(host, "AAA", missing, NULL)) == 8);
+  flight_free_text_format_ref(missing);
+  CHECK(flight_explain_text_host_shape(host, NULL, format, NULL) == NULL);
+  CHECK(flight_explain_text_host_metrics(host, NULL) == NULL);
+  CHECK(flight_explain_text_host_rasterize(host, 65, NULL) == NULL);
+  CHECK(flight_get_text_host_operation_explanation_reason(NULL) == 4294967295u);
+  CHECK(flight_get_text_host_operation_explanation_message(NULL) == NULL);
+  flight_free_text_host_operation_explanation(NULL);
+
+  /* A disposed host's lent shaper, and a forged one, are refused before anything is shaped. */
+  flight_dispose_text_host(host);
+  flight_dispose_text_host(host);
+  CHECK(flight_is_text_host_disposed(host));
+  CHECK(flight_get_text_host_shaper_capabilities(host) == NULL);
+  CHECK(flight_get_text_host_font_capabilities(host) == NULL);
+  CHECK(!flight_load_font_bytes_with_text_host(host, "Synthetic", font, font_length, NULL));
+  CHECK(flight_explain_text_host_shape(host, "AAA", format, NULL) == NULL);
+  CHECK(flight_shape_text_run(shaper, "AAA", format, NULL) == NULL);
+  CHECK(flight_shape_text_run((void *)(uintptr_t)0x1004du, "AAA", format, NULL) == NULL);
+  CHECK(!flight_is_font_loaded(loader, "Synthetic", NULL));
+  CHECK(flight_get_text_host_shaper_capabilities(NULL) == NULL);
+  CHECK(flight_is_text_host_disposed(NULL));
+  flight_dispose_text_host(NULL);
+
+  flight_free_text_format_ref(format);
+  free(font);
+  return 0;
+}
+
+int main(int argc, char **argv) {
+  if (argc != 4) {
+    fprintf(stderr, "usage: text_host <font> <glyph count> <advance width>\n");
+    return 2;
+  }
+  size_t expected_glyphs = (size_t)strtoul(argv[2], NULL, 10);
+  float expected_advance = strtof(argv[3], NULL);
+  if (check_options() != 0 || check_shaping(argv[1], expected_glyphs, expected_advance) != 0) {
+    return 1;
+  }
+  printf("flight-ffi text host: ok\n");
+  return 0;
+}

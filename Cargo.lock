@@ -876,6 +876,7 @@ dependencies = [
  "flight-host-image-codecs",
  "flight-host-net",
  "flight-host-sdl",
+ "flight-host-text",
  "flight-host-winit",
  "flight-sdk",
  "glow 0.18.0",

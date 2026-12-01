@@ -16,6 +16,8 @@ mod image_codecs_host_section;
 mod net_host_section;
 #[path = "sdl_services_section.rs"]
 mod sdl_services_section;
+#[path = "text_host_section.rs"]
+mod text_host_section;
 #[path = "winit_host_section.rs"]
 mod winit_host_section;
 
@@ -61,6 +63,7 @@ pub const HOST_FEATURES: &[HostFeature] = &[
     net_host_section::FEATURE,
     SDL_FEATURE,
     sdl_services_section::FEATURE,
+    text_host_section::FEATURE,
     winit_host_section::FEATURE,
 ];
 
@@ -362,6 +365,9 @@ pub fn check_host_scan_membership(
     if feature.feature == sdl_services_section::FEATURE.feature {
         return sdl_services_section::check_exports(exports);
     }
+    if feature.feature == text_host_section::FEATURE.feature {
+        return text_host_section::check_exports(exports);
+    }
     if feature.feature == winit_host_section::FEATURE.feature {
         return winit_host_section::check_exports(exports);
     }
@@ -419,6 +425,9 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
     }
     if feature.feature == sdl_services_section::FEATURE.feature {
         return sdl_services_section::generate();
+    }
+    if feature.feature == text_host_section::FEATURE.feature {
+        return text_host_section::generate();
     }
     if feature.feature == winit_host_section::FEATURE.feature {
         return winit_host_section::generate();

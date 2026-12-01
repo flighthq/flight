@@ -57,6 +57,22 @@ mod check_host_scan_membership {
     }
 
     #[test]
+    fn accepts_exactly_the_public_functions_of_the_text_crate() {
+        let feature = host_feature("host-text");
+        let mut exports = crate_exports("flight-host-text");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.remove("shape_text_with_text_host");
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("missing [\"shape_text_with_text_host\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn accepts_exactly_the_public_functions_of_the_net_crate() {
         let feature = host_feature("host-net");
         let mut exports = crate_exports("flight-host-net");
@@ -255,6 +271,7 @@ mod guard_lent_carrier_consumers {
     feature = "host-net",
     feature = "host-sdl",
     feature = "host-sdl-services",
+    feature = "host-text",
     feature = "host-winit"
 )))]
 mod default_build_isolation {
@@ -558,6 +575,72 @@ mod net_build_section {
             .map(|(section, _)| section)
             .expect("the header has one guarded net host section");
         for (_, name) in host_feature("host-net").lowerings {
+            assert!(section.contains(&format!(" {name}(")), "{name}");
+            assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
+        }
+    }
+}
+
+#[cfg(feature = "host-text")]
+mod text_build_section {
+    use super::*;
+
+    #[test]
+    fn records_every_lowering_and_omission_in_the_census() {
+        let feature = host_feature("host-text");
+        assert!(STATS.contains(&format!(
+            "FFI host feature host-text: {} crate functions lowered from flight-host-text\n",
+            feature.lowerings.len()
+        )));
+        for (source, name) in feature.lowerings {
+            assert!(
+                STATS.contains(&format!("  host: host-text {name} <- {source}\n")),
+                "{name}"
+            );
+        }
+        for omitted in [
+            "get_text_host_font_variation_axes",
+            "get_text_host_glyph_capabilities",
+            "measure_font_with_text_host",
+            "rasterize_glyph_with_text_host",
+            "shape_text_with_text_host",
+        ] {
+            assert!(
+                STATS.contains(&format!("  host: host-text omitted {omitted}: ")),
+                "{omitted}"
+            );
+        }
+    }
+
+    #[test]
+    fn resolves_the_lent_capabilities_in_the_text_consumers() {
+        for (name, resolver) in [
+            (
+                "flight_shape_text_run",
+                "ffi_resolve_text_lent_shaper(host_text_shaper)",
+            ),
+            (
+                "flight_get_font_metrics",
+                "ffi_resolve_text_lent_shaper(host_text_shaper)",
+            ),
+            ("flight_is_font_loaded", "ffi_resolve_text_lent_loader("),
+        ] {
+            let start = GENERATED
+                .find(&format!("pub unsafe extern \"C\" fn {name}("))
+                .unwrap();
+            let body = &GENERATED[start..start + GENERATED[start..].find("\n}\n").unwrap()];
+            assert!(body.contains(resolver), "{name}");
+        }
+    }
+
+    #[test]
+    fn wraps_every_text_host_declaration_in_one_guarded_section() {
+        let section = HEADER
+            .split_once("#ifdef FLIGHT_HOST_TEXT\ntypedef struct FlightTextHost FlightTextHost;\n")
+            .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_HOST_TEXT */"))
+            .map(|(section, _)| section)
+            .expect("the header has one guarded text host section");
+        for (_, name) in host_feature("host-text").lowerings {
             assert!(section.contains(&format!(" {name}(")), "{name}");
             assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
         }

@@ -212,6 +212,32 @@ fn audio_codecs_host_section_decodes_through_the_lent_group_under_sanitizers() {
     }
 }
 
+// A font loaded from bytes through a text host from strict C, shaped through the SDK's own
+// flight_shape_text_run on the shaper that host lends, against the Rust API's shaping of the same
+// generated font.
+#[cfg(feature = "host-text")]
+#[test]
+fn text_host_section_loads_and_shapes_through_the_lent_shaper_under_sanitizers() {
+    let fixture = text_fixture::write();
+    let glyphs = fixture.glyph_count.to_string();
+    let advance = fixture.advance_width.to_string();
+    if let Some(output) = z_compile_link_and_run_with_args(
+        Library::HostText,
+        "text_host.c",
+        "text_host",
+        true,
+        false,
+        &[
+            fixture.font.as_path(),
+            Path::new(&glyphs),
+            Path::new(&advance),
+        ],
+    ) {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(stdout.trim(), "flight-ffi text host: ok");
+    }
+}
+
 // PNG and JPEG decode and PNG encode from strict C through the SDK's own image consumers, on the
 // capability groups an image codecs host lends. The fixtures are generated and encoded here.
 #[cfg(feature = "host-image-codecs")]
@@ -760,6 +786,8 @@ fn build_static_library(library: Library) -> PathBuf {
             command.args(["--locked", "--features", "host-sdl-services"]);
             None
         }
+        #[cfg(feature = "host-text")]
+        Library::HostText => Some(("host-text", "flight-ffi-host-text")),
         #[cfg(feature = "host-winit")]
         Library::HostWinit => {
             command.args(["--locked", "--features", "host-winit"]);
@@ -901,6 +929,10 @@ fn z_compile_and_link(
     }
 
     let host_section = library == Library::HostHeadless;
+    #[cfg(feature = "host-text")]
+    let text_section = library == Library::HostText;
+    #[cfg(not(feature = "host-text"))]
+    let text_section = false;
     #[cfg(feature = "host-audio-codecs")]
     let audio_codecs_section = library == Library::HostAudioCodecs;
     #[cfg(not(feature = "host-audio-codecs"))]
@@ -977,6 +1009,9 @@ fn z_compile_and_link(
     }
     if host_section {
         compile.arg("-DFLIGHT_HOST_HEADLESS");
+    }
+    if text_section {
+        compile.arg("-DFLIGHT_HOST_TEXT");
     }
     if audio_codecs_section {
         compile.arg("-DFLIGHT_HOST_AUDIO_CODECS");
@@ -1110,6 +1145,8 @@ enum Library {
     HostSdl,
     #[cfg(feature = "host-sdl-services")]
     HostSdlServices,
+    #[cfg(feature = "host-text")]
+    HostText,
     #[cfg(feature = "host-winit")]
     HostWinit,
     StandInWgpuHost,
@@ -1312,6 +1349,56 @@ mod audio_codecs_fixtures {
         std::fs::write(&fixtures.wav, &wav).unwrap();
         std::fs::write(&fixtures.ogg, &ogg).unwrap();
         return fixtures;
+    }
+}
+
+// The text host consumer's fixture: a generated font whose 'A' is a 600-unit square glyph, and the
+// glyph count and advance width the Rust API shapes "AAA" to at 20 px through a Rust text host.
+#[cfg(feature = "host-text")]
+mod text_fixture {
+    use std::path::PathBuf;
+
+    pub struct Fixture {
+        pub font: PathBuf,
+        pub glyph_count: usize,
+        pub advance_width: f32,
+    }
+
+    pub fn write() -> Fixture {
+        let font = flight_sdk::create_synthetic_font(Some(&flight_sdk::SyntheticFontOptions {
+            advances: Some(vec![500.0, 600.0]),
+            codepoints: Some(vec![(65.0, 1.0)]),
+            glyphs: Some(vec![
+                flight_sdk::empty_synthetic_glyph(),
+                flight_sdk::square_synthetic_glyph(700.0),
+            ]),
+            units_per_em: Some(1_000.0),
+            ..flight_sdk::SyntheticFontOptions::default()
+        }));
+        let host = flight_host_text::create_text_host(None);
+        flight_host_text::load_font_bytes_with_text_host(&host, "Synthetic", &font, None)
+            .expect("the Rust host loads the generated font");
+        let shaper = flight_host_text::get_text_host_shaper_capabilities(&host)
+            .shaper
+            .clone()
+            .expect("the host fills its shaper slot");
+        let format = flight_sdk::TextFormat {
+            font: Some("Synthetic".to_string()),
+            size: Some(20.0),
+            ..flight_sdk::TextFormat::default()
+        };
+        let run = flight_sdk::shape_text_run(&shaper, "AAA", &format, None)
+            .expect("the Rust API shapes the generated font");
+        let run = run.read().unwrap();
+        let dir = std::env::temp_dir().join(format!("flight-ffi-text-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("synthetic.ttf");
+        std::fs::write(&path, &font).unwrap();
+        return Fixture {
+            font: path,
+            glyph_count: run.glyph_count,
+            advance_width: run.advance_width,
+        };
     }
 }
 

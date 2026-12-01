@@ -205,6 +205,21 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_AUDIO_CODECS_CODEC_TOKEN_TAG",
         tag: 73,
     },
+    TokenFamily {
+        name: "text host handle",
+        tag_const: "FFI_TEXT_HOST_TOKEN_TAG",
+        tag: 75,
+    },
+    TokenFamily {
+        name: "text host lent shaper capability",
+        tag_const: "FFI_TEXT_SHAPER_TOKEN_TAG",
+        tag: 77,
+    },
+    TokenFamily {
+        name: "text host lent font-loading capability",
+        tag_const: "FFI_TEXT_LOADER_TOKEN_TAG",
+        tag: 79,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

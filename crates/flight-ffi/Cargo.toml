@@ -48,6 +48,9 @@ host-sdl = ["dep:flight-host-sdl", "dep:glow"]
 # capabilities under FLIGHT_HOST_SDL_SERVICES.
 host-sdl-services = ["dep:flight-host-sdl", "flight-host-sdl/native-services"]
 # Links and scans the native wgpu window seam declared under FLIGHT_HOST_WINIT.
+# Links and scans flight-host-text: an opaque native text host and the shaper and font-loading
+# capabilities it lends to the SDK's text consumers, in the header's FLIGHT_HOST_TEXT section.
+host-text = ["dep:flight-host-text"]
 host-winit = ["dep:flight-host-winit"]
 
 [dependencies]
@@ -56,6 +59,7 @@ flight-host-headless = { path = "../flight-host-headless", version = "0.6.0", op
 flight-host-image-codecs = { path = "../flight-host-image-codecs", version = "0.6.0", optional = true }
 flight-host-net = { path = "../flight-host-net", version = "0.6.0", optional = true }
 flight-host-sdl = { path = "../flight-host-sdl", version = "0.6.0", optional = true }
+flight-host-text = { path = "../flight-host-text", version = "0.6.0", optional = true }
 flight-host-winit = { path = "../flight-host-winit", version = "0.6.0", optional = true }
 flight-sdk = { workspace = true }
 glow = { version = "0.18.0", optional = true }
