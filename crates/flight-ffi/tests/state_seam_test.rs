@@ -252,3 +252,33 @@ fn marked_ref_returning_camera_guard_seeds_its_public_state() {
         );
     }
 }
+
+#[test]
+fn marked_bitmap_font_guard_alias_seeds_its_shared_handle() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_bitmap_font_guard_state\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_bitmap_font_guard_state() -> *mut flight_sdk::BitmapFontGuardStateRef {\n    return Box::into_raw(Box::new(flight_sdk::create_bitmap_font_guard_state()));\n}"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_bitmap_font_guard_state|surface|reachable|-\nproduce|flight_create_bitmap_font_guard_state|Box<flight_sdk::BitmapFontGuardStateRef>\n"
+    ));
+
+    for (package, export) in [
+        ("bitmapfont", "disableBitmapFontGuards"),
+        ("bitmapfont-formats", "parseBitmapFontBinary"),
+        ("bitmapfont-formats", "parseBitmapFontFnt"),
+        ("bitmapfont-formats", "parseBitmapFontJson"),
+        ("bitmapfont-formats", "parseBitmapFontXml"),
+    ] {
+        let row = format!("{package}\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "BitmapFont guard root row was not removed from the residual: {package}.{export}"
+        );
+    }
+}

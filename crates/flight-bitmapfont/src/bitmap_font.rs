@@ -23,6 +23,7 @@ pub fn create_bitmap_font(
 }
 
 // flight-lint: allow(conform-extra) D5: Rust callers need an explicit owner for the source module guard slot
+// flight-ffi: root-state-seam
 pub fn create_bitmap_font_guard_state() -> BitmapFontGuardStateRef {
     return Arc::new(RwLock::new(BitmapFontGuardState::default()));
 }
