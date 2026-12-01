@@ -52,6 +52,56 @@ fn root_exported_effect_padding_constructor_owns_the_borrowed_carrier() {
 }
 
 #[test]
+fn app_login_item_like_carrier_unlocks_partial_login_settings() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let reachability = generated("ffi_reachability_baseline.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_app_login_item_like\n"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_app_login_item_like() -> *mut flight_sdk::AppLoginItemLike {\n    return Box::into_raw(Box::new(flight_sdk::app::contract::create_app_login_item_like()));\n}"
+    ));
+    assert!(header.contains(
+        "Caller owns the return value; call flight_free_app_login_item_like when done."
+    ));
+    assert!(graph.contains(
+        "function|flight_create_app_login_item_like|surface|reachable|-\nproduce|flight_create_app_login_item_like|Box<flight_sdk::AppLoginItemLike>\n"
+    ));
+
+    for operation in ["clear", "get", "has", "set"] {
+        for field in ["open_as_hidden", "open_at_login", "path"] {
+            let name = format!("flight_{operation}_app_login_item_like_{field}");
+            assert!(
+                graph.contains(&format!("function|{name}|surface|reachable|-\n")),
+                "login item settings accessor remains unreachable: {name}"
+            );
+            assert!(
+                !reachability
+                    .lines()
+                    .any(|line| line.starts_with(&format!("unreachable|{name}|"))),
+                "login item settings accessor remains in the unreachable baseline: {name}"
+            );
+        }
+    }
+
+    assert!(graph.contains(
+        "function|flight_set_app_login_item|surface|policy-exempt|host_capability\nconsume|flight_set_app_login_item|*const flight_sdk::HostAppLoginItemCapability\nconsume|flight_set_app_login_item|Box<flight_sdk::AppLoginItemLike>\n"
+    ));
+    assert!(!reachability
+        .lines()
+        .any(|line| line.starts_with("unreachable|flight_set_app_login_item|")));
+    assert!(census
+        .lines()
+        .any(|line| line == "app\tsetAppLoginItem\tgenerated\t"));
+    assert!(!wrappers.contains("app_login_item_like_args"));
+    assert!(!header.contains("app_login_item_like_args"));
+    assert!(!reachability.contains("flight_sdk::AppLoginItemLike"));
+}
+
+#[test]
 fn marked_bitmap_convolution_options_unlock_the_complete_options_family() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
