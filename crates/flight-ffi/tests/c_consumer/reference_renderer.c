@@ -349,6 +349,7 @@ static int run_winit(const char *initial_path, const char *final_path) {
   flight_register_wgpu_standard_material(state);
   flight_register_standard_wgpu_texture_resolvers(state);
   flight_register_wgpu_scene2d_render_preset(state);
+  flight_enable_wgpu_stroke_path_tessellation(state);
 
   void *app = flight_create_app_loop();
   void *input = flight_create_input_manager();
