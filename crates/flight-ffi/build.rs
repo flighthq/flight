@@ -3835,6 +3835,7 @@ fn main() {
     all_output.push_str(generate_animation_player_ref_support());
     all_output.push_str(generate_animation_blend_tree_ref_support());
     all_output.push_str(generate_animation_state_machine_carrier_support());
+    all_output.push_str(generate_animation_track_carrier_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -11683,6 +11684,37 @@ pub unsafe extern "C" fn flight_free_animation_state_machine_ref(machine: *mut f
 "#
 }
 
+fn generate_animation_track_carrier_support() -> &'static str {
+    r#"#[doc = "ffi-param track: ownership transferred; do not use or free after call"]
+#[doc = "flight-ffi contract|Consumes one non-NULL caller-owned AnimationTrack value and moves it into a shared Ref handle for animation channels. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_animation_track_ref|flight_sdk::Ref<flight_sdk::AnimationTrack>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_animation_track_into_ref(track: *mut flight_sdk::AnimationTrack) -> *mut flight_sdk::Ref<flight_sdk::AnimationTrack> {
+    if track.is_null() { return std::ptr::null_mut(); }
+    let track = *unsafe { Box::from_raw(track) };
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(track))))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_animation_track_ref(track: *mut flight_sdk::Ref<flight_sdk::AnimationTrack>) {
+    if !track.is_null() {
+        unsafe { drop(Box::from_raw(track)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned null animation TargetRef value for channels that address their target through a binder-provided context."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_animation_target_ref|flight_sdk::TargetRef"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_animation_target_ref() -> *mut flight_sdk::TargetRef {
+    Box::into_raw(Box::new(None))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_animation_target_ref(target: *mut flight_sdk::TargetRef) {
+    if !target.is_null() {
+        unsafe { drop(Box::from_raw(target)); }
+    }
+}
+"#
+}
+
 fn generate_skeleton2d_animation_registry_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates the caller-owned Skeleton2D animation-target binder registry with its canonical bone and slot binders pre-registered."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_skeleton_2d_animation_target_registry|flight_sdk::Skeleton2DAnimationTargetBinderRegistry"]
@@ -12788,6 +12820,7 @@ enum VecHandleShape {
 // video list consumers. Every consumer of one of these elements takes its handle, so each element
 // type has one C representation; other element types keep their existing lowering.
 const VEC_HANDLE_ELEMENTS: &[&str] = &[
+    "AnimationTrackValidationDiagnostic",
     "BidiRun",
     "PackableRectangle",
     "Scene3DHit",

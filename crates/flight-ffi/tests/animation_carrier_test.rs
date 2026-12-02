@@ -162,3 +162,36 @@ fn state_machine_carriers_unlock_direct_and_layer_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn track_carriers_unlock_channels_and_validation() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_animation_track_into_ref("));
+    assert!(wrappers.contains("fn flight_create_empty_animation_target_ref("));
+    assert!(wrappers.contains("fn flight_vec_animation_track_validation_diagnostic_create("));
+    assert!(header.contains("flight_free_animation_track_ref"));
+    assert!(header.contains("flight_free_animation_target_ref"));
+    assert!(header.contains("flight_vec_animation_track_validation_diagnostic_free"));
+
+    for row in [
+        "function|flight_animation_track_into_ref|support|reachable|-",
+        "produce|flight_animation_track_into_ref|Box<flight_sdk::Ref<flight_sdk::AnimationTrack>>",
+        "function|flight_create_empty_animation_target_ref|support|reachable|-",
+        "produce|flight_create_empty_animation_target_ref|Box<flight_sdk::TargetRef>",
+        "function|flight_create_animation_channel|surface|reachable|-",
+        "function|flight_validate_animation_track|surface|reachable|-",
+        "function|flight_free_animation_track_ref|support|reachable|-",
+        "function|flight_free_animation_target_ref|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in ["createAnimationChannel", "validateAnimationTrack"] {
+        let row = format!("animation\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

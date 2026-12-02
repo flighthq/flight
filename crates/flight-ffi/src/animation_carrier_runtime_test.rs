@@ -126,3 +126,30 @@ fn state_machine_carriers_reach_direct_and_layer_consumers() {
         flight_free_animation_blend_tree_ref(tree);
     }
 }
+
+#[test]
+fn track_carriers_reach_channel_and_validation_consumers() {
+    unsafe {
+        let track = flight_create_animation_track();
+        let diagnostics = flight_vec_animation_track_validation_diagnostic_create();
+        assert!(!track.is_null());
+        assert!(!diagnostics.is_null());
+        assert!(!flight_validate_animation_track(diagnostics, track));
+        assert_eq!(
+            flight_vec_animation_track_validation_diagnostic_len(diagnostics),
+            0,
+        );
+
+        let shared_track = flight_animation_track_into_ref(track);
+        let target = flight_create_empty_animation_target_ref();
+        assert!(!shared_track.is_null());
+        assert!(!target.is_null());
+        let channel = flight_create_animation_channel(shared_track.cast(), target);
+        assert!(!channel.is_null());
+
+        flight_free_animation_channel(channel);
+        flight_free_animation_target_ref(target);
+        flight_free_animation_track_ref(shared_track);
+        flight_vec_animation_track_validation_diagnostic_free(diagnostics);
+    }
+}
