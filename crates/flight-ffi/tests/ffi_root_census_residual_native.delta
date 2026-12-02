@@ -131,6 +131,7 @@ scene3d-gl	enableGlScene3DColorSpaceGuards	unscanned_crate
 scene3d-gl	enableGlScene3DCustomShaderGuards	unscanned_crate
 scene3d-gl	enableGlScene3DDeformGuards	unscanned_crate
 scene3d-gl	enableGlScene3DForwardLightSelectionGuards	unscanned_crate
+scene3d-gl	explainGlMeshGeometryUvSets	unscanned_crate
 scene3d-gl	explainGlScene3DForwardLightSelection	unscanned_crate
 scene3d-gl	getGlCustomMaterialShaderSource	unscanned_crate
 scene3d-gl	getGlMeshMaterialRenderer	unscanned_crate
@@ -274,7 +275,6 @@ scene3d-gl	setGlScene3DTime	unscanned_crate
 ~scene3d-gl	dissolveGlModifierSnippet	unscanned_crate	constant_value
 ~scene3d-gl	emissiveGlModifierSnippet	unscanned_crate	constant_value
 ~scene3d-gl	envReflectGlModifierSnippet	unscanned_crate	constant_value
-~scene3d-gl	explainGlMeshGeometryUvSets	unscanned_crate	unreachable_carrier
 ~scene3d-gl	explainGlPbrExtensions	unscanned_crate	unreachable_carrier
 ~scene3d-gl	explainGlScene3DCoverage	unscanned_crate	unreachable_carrier
 ~scene3d-gl	fogGlModifierSnippet	unscanned_crate	constant_value
