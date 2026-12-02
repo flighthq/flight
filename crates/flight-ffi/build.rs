@@ -3736,6 +3736,7 @@ fn main() {
     ));
     all_output.push_str(generate_video_resource_ref_support());
     all_output.push_str(generate_video_channel_outcome_support());
+    all_output.push_str(generate_skeleton2d_carrier_support());
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     all_output.push_str(generate_requirement_list_support());
@@ -11492,6 +11493,16 @@ pub unsafe extern "C" fn flight_video_channel_outcome_free(outcome: *mut FfiVide
     if !outcome.is_null() {
         unsafe { drop(Box::from_raw(outcome)); }
     }
+}
+"#
+}
+
+fn generate_skeleton2d_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a valid empty Skeleton2D through the canonical constructor. The caller owns the result and releases it with flight_free_skeleton2_d."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton2_d|flight_sdk::Skeleton2D"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_skeleton_2d() -> *mut flight_sdk::Skeleton2D {
+    Box::into_raw(Box::new(flight_sdk::skeleton2d::contract::create_skeleton_2d(Vec::new())))
 }
 "#
 }

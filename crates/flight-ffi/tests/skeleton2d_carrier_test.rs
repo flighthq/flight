@@ -1,0 +1,58 @@
+//! The canonical empty rig is the root carrier for Skeleton2D value APIs.
+
+use std::fs;
+use std::path::Path;
+
+fn generated(name: &str) -> String {
+    return fs::read_to_string(Path::new(env!("OUT_DIR")).join(name)).unwrap();
+}
+
+#[test]
+fn empty_skeleton_unlocks_owned_skeleton_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    let create = wrappers
+        .split_once("fn flight_create_empty_skeleton_2d(")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+    assert!(create.contains("create_skeleton_2d(Vec::new())"));
+    assert!(create.contains("Box::into_raw"));
+    assert!(header.contains("flight_create_empty_skeleton_2d"));
+
+    for row in [
+        "function|flight_create_empty_skeleton_2d|support|reachable|-",
+        "produce|flight_create_empty_skeleton_2d|Box<flight_sdk::Skeleton2D>",
+        "function|flight_clone_skeleton_2d|surface|reachable|-",
+        "function|flight_compute_skeleton_2d_world_transforms|surface|reachable|-",
+        "function|flight_equals_skeleton_2d|surface|reachable|-",
+        "function|flight_free_skeleton2_d|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "cloneSkeleton2D",
+        "computeSkeleton2DBoneMatrices",
+        "computeSkeleton2DBoneWorldTransform",
+        "computeSkeleton2DWorldTransforms",
+        "disposeSkeleton2D",
+        "equalsSkeleton2D",
+        "getSkeleton2DBoneIndexByName",
+        "getSkeleton2DBoneWorldMatrix",
+        "getSkeleton2DSkin",
+        "resetSkeleton2DToSetup",
+        "setSkeleton2DBindPose",
+        "setSkeleton2DSkin",
+        "skinSkeleton2DAttachmentPoints",
+        "validateSkeleton2D",
+    ] {
+        let row = format!("skeleton2d\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
