@@ -94,3 +94,56 @@ fn animation_target_registry_unlocks_binder_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn concrete_constraint_carriers_unlock_matching_solvers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    for (create, default) in [
+        (
+            "flight_create_skeleton_2d_ik_constraint",
+            "Skeleton2DIkConstraint::default()",
+        ),
+        (
+            "flight_create_skeleton_2d_path_constraint",
+            "Skeleton2DPathConstraint::default()",
+        ),
+        (
+            "flight_create_skeleton_2d_transform_constraint",
+            "Skeleton2DTransformConstraint::default()",
+        ),
+    ] {
+        assert!(wrappers.contains(&format!("fn {create}(")));
+        assert!(wrappers.contains(default));
+        assert!(header.contains(create));
+    }
+
+    for row in [
+        "function|flight_create_skeleton_2d_ik_constraint|support|reachable|-",
+        "produce|flight_create_skeleton_2d_ik_constraint|Box<flight_sdk::Skeleton2DIkConstraint>",
+        "function|flight_create_skeleton_2d_path_constraint|support|reachable|-",
+        "produce|flight_create_skeleton_2d_path_constraint|Box<flight_sdk::Skeleton2DPathConstraint>",
+        "function|flight_create_skeleton_2d_transform_constraint|support|reachable|-",
+        "produce|flight_create_skeleton_2d_transform_constraint|Box<flight_sdk::Skeleton2DTransformConstraint>",
+        "function|flight_solve_skeleton_2d_ik_constraint__skeleton2_dik_constraint|surface|reachable|-",
+        "function|flight_solve_skeleton_2d_path_constraint__skeleton2_dpath_constraint|surface|reachable|-",
+        "function|flight_solve_skeleton_2d_transform_constraint__skeleton2_dtransform_constraint|surface|reachable|-",
+        "function|flight_free_skeleton2_dik_constraint|support|reachable|-",
+        "function|flight_free_skeleton2_dpath_constraint|support|reachable|-",
+        "function|flight_free_skeleton2_dtransform_constraint|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "solveSkeleton2DIkConstraint",
+        "solveSkeleton2DPathConstraint",
+        "solveSkeleton2DTransformConstraint",
+    ] {
+        let row = format!("skeleton2d\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

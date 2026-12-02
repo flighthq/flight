@@ -37,3 +37,35 @@ fn animation_target_registry_reaches_kind_and_draw_order_consumers() {
         flight_free_skeleton_2d_animation_target_registry(registry);
     }
 }
+
+#[test]
+fn concrete_constraints_reach_matching_solver_consumers() {
+    unsafe {
+        let skeleton = flight_create_empty_skeleton_2d();
+        let ik = flight_create_skeleton_2d_ik_constraint();
+        let path = flight_create_skeleton_2d_path_constraint();
+        let transform = flight_create_skeleton_2d_transform_constraint();
+
+        assert!(!skeleton.is_null());
+        assert!(!ik.is_null());
+        assert!(!path.is_null());
+        assert!(!transform.is_null());
+        assert_eq!(flight_get_skeleton2_dik_constraint_target_bone_index(ik), -1);
+        assert_eq!(flight_get_skeleton2_dpath_constraint_target_slot_index(path), -1);
+        assert_eq!(
+            flight_get_skeleton2_dtransform_constraint_target_bone_index(transform),
+            -1
+        );
+
+        flight_solve_skeleton_2d_ik_constraint__skeleton2_dik_constraint(skeleton, ik);
+        flight_solve_skeleton_2d_path_constraint__skeleton2_dpath_constraint(skeleton, path);
+        flight_solve_skeleton_2d_transform_constraint__skeleton2_dtransform_constraint(
+            skeleton, transform,
+        );
+
+        flight_free_skeleton2_dik_constraint(ik);
+        flight_free_skeleton2_dpath_constraint(path);
+        flight_free_skeleton2_dtransform_constraint(transform);
+        flight_free_skeleton2_d(skeleton);
+    }
+}
