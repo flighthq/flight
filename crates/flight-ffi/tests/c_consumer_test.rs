@@ -252,6 +252,18 @@ fn interaction_signal_rejection_links_static_library_and_runs() {
     }
 }
 
+#[test]
+fn node_signal_connect_emit_disconnect_runs_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("node_signal.c", "node_signal", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi node signal: ok"
+        );
+    }
+}
+
 #[cfg(feature = "host-headless")]
 #[test]
 fn headless_host_section_links_and_runs_under_sanitizers() {
