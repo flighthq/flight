@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|754|unreachable|3624|blocking-carriers|1058
+summary|policy-exempt|754|unreachable|3573|blocking-carriers|1050
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -258,10 +258,7 @@ carrier|1|*const flight_sdk::MidiInputMessage
 carrier|7|*const flight_sdk::MidiInputPort
 carrier|7|*const flight_sdk::MidiOutputPort
 carrier|6|*const flight_sdk::MidiPort
-carrier|4|*const flight_sdk::MorphShapeColorEndpoint
-carrier|9|*const flight_sdk::MorphShapeGradientEndpoint
 carrier|10|*const flight_sdk::MorphShapeGradientPaintBinding
-carrier|5|*const flight_sdk::MorphShapeLineEndpoint
 carrier|1|*const flight_sdk::MorphShapePathBinding
 carrier|2|*const flight_sdk::MorphShapeTexturePaintBinding
 carrier|3|*const flight_sdk::NativeTextData
@@ -366,8 +363,8 @@ carrier|8|*const flight_sdk::SceneDocumentYamlSubsetRefusal
 carrier|1|*const flight_sdk::ScheduledNotification
 carrier|2|*const flight_sdk::SelectionModifierState
 carrier|2|*const flight_sdk::SfntTableRange
-carrier|10|*const flight_sdk::ShapeCommandToken
 carrier|2|*const flight_sdk::ShapeFillRegion
+carrier|1|*const flight_sdk::ShapeScale9Mapper
 carrier|2|*const flight_sdk::ShapeStrokeRegion
 carrier|4|*const flight_sdk::ShareFile
 carrier|6|*const flight_sdk::ShareFilesContent
@@ -721,10 +718,7 @@ carrier|2|*mut flight_sdk::MidiEventBackendAttachOutcome
 carrier|1|*mut flight_sdk::MidiInputMessage
 carrier|7|*mut flight_sdk::MidiInputPort
 carrier|7|*mut flight_sdk::MidiOutputPort
-carrier|3|*mut flight_sdk::MorphShapeColorEndpoint
-carrier|5|*mut flight_sdk::MorphShapeGradientEndpoint
 carrier|10|*mut flight_sdk::MorphShapeGradientPaintBinding
-carrier|4|*mut flight_sdk::MorphShapeLineEndpoint
 carrier|1|*mut flight_sdk::MorphShapePathBinding
 carrier|2|*mut flight_sdk::MorphShapeTexturePaintBinding
 carrier|3|*mut flight_sdk::NativeTextData
@@ -944,6 +938,7 @@ carrier|1|*mut flight_sdk::WgpuVertexBufferLayoutRecord
 carrier|3|*mut flight_sdk::WgpuVideoTextureState
 carrier|5|*mut flight_sdk::Woff2TableEntry
 carrier|3|*mut flight_sdk::WoffChecksumMismatch
+carrier|1|*mut flight_sdk::shape::contract::ShapeGeometryEnd
 carrier|1|*mut flight_sdk::skeleton2d::contract::Slot2D
 carrier|1|Box<Vec<flight_sdk::CommandRef>>
 carrier|1|Box<Vec<flight_sdk::GlyphExtents>>
@@ -983,12 +978,10 @@ carrier|1|Box<flight_sdk::LottieShapeItemHandler>
 carrier|4|Box<flight_sdk::MidiPortConnectionOutcome>
 carrier|4|Box<flight_sdk::MidiPortStateOutcome>
 carrier|8|Box<flight_sdk::MidiSubscriptionAttachOutcome>
-carrier|3|Box<flight_sdk::MorphShapeData>
 carrier|6|Box<flight_sdk::NetResponseExplanation>
 carrier|1|Box<flight_sdk::NodeInteractiveStateBinding>
 carrier|6|Box<flight_sdk::NodeInteractiveStateExplanation>
 carrier|6|Box<flight_sdk::ParsedProtocolUrl>
-carrier|7|Box<flight_sdk::PathMorph>
 carrier|3|Box<flight_sdk::Physics3DColliderRef>
 carrier|2|Box<flight_sdk::Ref<Vec<Option<flight_sdk::Ref<dyn flight_sdk::Node>>>>>
 carrier|1|Box<flight_sdk::Ref<dyn flight_sdk::Adjustment>>
@@ -1014,7 +1007,6 @@ carrier|1|Box<flight_sdk::Ref<flight_sdk::MidiInputPort>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::MidiOutputPort>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::ModifierDefinition>>
 carrier|4|Box<flight_sdk::Ref<flight_sdk::ParticleEmitter3D>>
-carrier|3|Box<flight_sdk::Ref<flight_sdk::PathMorph>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>>
 carrier|13|Box<flight_sdk::Ref<flight_sdk::ResourceLoader>>
 carrier|4|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
@@ -1822,12 +1814,6 @@ unreachable|flight_add_movie_clip_frame_script|Box<flight_sdk::FrameScript>
 unreachable|flight_add_node_color_adjustment|*const flight_sdk::node::contract::AdjustmentRef
 unreachable|flight_add_physics_3d_collider|Box<flight_sdk::Physics3DColliderRef>
 unreachable|flight_add_timeline_frame_script|Box<flight_sdk::FrameScript>
-unreachable|flight_append_morph_shape_begin_fill|*const flight_sdk::MorphShapeColorEndpoint
-unreachable|flight_append_morph_shape_begin_gradient_fill|*const flight_sdk::MorphShapeGradientEndpoint
-unreachable|flight_append_morph_shape_line_gradient_style|*const flight_sdk::MorphShapeGradientEndpoint
-unreachable|flight_append_morph_shape_line_style|*const flight_sdk::MorphShapeLineEndpoint
-unreachable|flight_append_morph_shape_path|Box<flight_sdk::Ref<flight_sdk::PathMorph>>
-unreachable|flight_append_shape_geometry_command|*const flight_sdk::ShapeCommandToken
 unreachable|flight_apply_node_interactive_states|*const flight_sdk::NodeInteractiveStateFlags
 unreachable|flight_apply_particle_collisions|*const flight_sdk::ParticleCollider
 unreachable|flight_apply_particle_forces|*const flight_sdk::ParticleForce
@@ -2014,9 +2000,6 @@ unreachable|flight_clear_midi_port_connection_outcome_connection|Box<flight_sdk:
 unreachable|flight_clear_midi_port_state_outcome_state|Box<flight_sdk::MidiPortStateOutcome>
 unreachable|flight_clear_midi_subscription_attach_outcome_attach_failed|Box<flight_sdk::MidiSubscriptionAttachOutcome>
 unreachable|flight_clear_midi_subscription_attach_outcome_release_failed|Box<flight_sdk::MidiSubscriptionAttachOutcome>
-unreachable|flight_clear_morph_shape_color_endpoint_alpha|*mut flight_sdk::MorphShapeColorEndpoint
-unreachable|flight_clear_morph_shape_gradient_endpoint_focal_point_ratio|*mut flight_sdk::MorphShapeGradientEndpoint
-unreachable|flight_clear_morph_shape_line_endpoint_alpha|*mut flight_sdk::MorphShapeLineEndpoint
 unreachable|flight_clear_node_interactive_state_explanation_property|Box<flight_sdk::NodeInteractiveStateExplanation>
 unreachable|flight_clear_notification_action_icon|*mut flight_sdk::NotificationAction
 unreachable|flight_clear_notification_event_backend_attach_result_release_failed|*mut flight_sdk::NotificationEventBackendAttachResult
@@ -2210,8 +2193,6 @@ unreachable|flight_create_instanced_mesh|*const flight_sdk::MeshMaterials
 unreachable|flight_create_light_probe_grid|Box<flight_sdk::Ref<flight_sdk::LightProbe>>
 unreachable|flight_create_locale_input_from_list|*const flight_sdk::intl::contract::LocaleList
 unreachable|flight_create_mesh|*const flight_sdk::MeshMaterials
-unreachable|flight_create_morph_shape|Box<flight_sdk::Ref<flight_sdk::PathMorph>>
-unreachable|flight_create_morph_shape_data|Box<flight_sdk::Ref<flight_sdk::PathMorph>>
 unreachable|flight_create_node_interactive_state_binding|*const flight_sdk::FlightDocumentInteractiveStates
 unreachable|flight_create_photo_capture_dialog_result_from_selected|*const flight_sdk::DialogPhotoSelection
 unreachable|flight_create_physics_3d_collider|Box<flight_sdk::CollisionColliderShape3D>
@@ -2327,11 +2308,9 @@ unreachable|flight_explain_command_dispatch|*const flight_sdk::CommandRef
 unreachable|flight_explain_flight_document_scene_token_resolution|Box<flight_sdk::FlightDocumentScene>
 unreachable|flight_explain_flight_document_scene_token_substitution|Box<flight_sdk::FlightDocumentScene>
 unreachable|flight_explain_layout_resolution|*const flight_sdk::LayoutTree
-unreachable|flight_explain_morph_shape_gradient_endpoints|*const flight_sdk::MorphShapeGradientEndpoint
 unreachable|flight_explain_node_interactive_state_binding|*const flight_sdk::FlightDocumentInteractiveStates
 unreachable|flight_explain_physics_3d_joints|Box<Vec<flight_sdk::Physics3DJointExplanation>>
 unreachable|flight_explain_scene3d_resource_coverage|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
-unreachable|flight_explain_shape_tessellation|*const flight_sdk::ShapeCommandToken
 unreachable|flight_explain_wgpu_effect_application|*const ()
 unreachable|flight_explain_wgpu_effect_padding|*mut flight_sdk::EffectPaddingExplanation
 unreachable|flight_find_audio_resource_reference_by_name|Box<flight_sdk::AudioResourceReference>
@@ -2921,14 +2900,6 @@ unreachable|flight_get_midi_port_state_outcome_state|Box<flight_sdk::MidiPortSta
 unreachable|flight_get_midi_subscription_attach_outcome_attach_failed|Box<flight_sdk::MidiSubscriptionAttachOutcome>
 unreachable|flight_get_midi_subscription_attach_outcome_release_failed|Box<flight_sdk::MidiSubscriptionAttachOutcome>
 unreachable|flight_get_modifier_define_key|Box<flight_sdk::Ref<dyn flight_sdk::Modifier>>
-unreachable|flight_get_morph_shape_color_endpoint_alpha|*const flight_sdk::MorphShapeColorEndpoint
-unreachable|flight_get_morph_shape_color_endpoint_color|*const flight_sdk::MorphShapeColorEndpoint
-unreachable|flight_get_morph_shape_data_progress|Box<flight_sdk::MorphShapeData>
-unreachable|flight_get_morph_shape_gradient_endpoint_alphas|*const flight_sdk::MorphShapeGradientEndpoint
-unreachable|flight_get_morph_shape_gradient_endpoint_colors|*const flight_sdk::MorphShapeGradientEndpoint
-unreachable|flight_get_morph_shape_gradient_endpoint_focal_point_ratio|*const flight_sdk::MorphShapeGradientEndpoint
-unreachable|flight_get_morph_shape_gradient_endpoint_issue|*const flight_sdk::MorphShapeGradientEndpoint
-unreachable|flight_get_morph_shape_gradient_endpoint_ratios|*const flight_sdk::MorphShapeGradientEndpoint
 unreachable|flight_get_morph_shape_gradient_paint_binding_command_index|*const flight_sdk::MorphShapeGradientPaintBinding
 unreachable|flight_get_morph_shape_gradient_paint_binding_command_key|*const flight_sdk::MorphShapeGradientPaintBinding
 unreachable|flight_get_morph_shape_gradient_paint_binding_end_alphas|*const flight_sdk::MorphShapeGradientPaintBinding
@@ -2939,9 +2910,6 @@ unreachable|flight_get_morph_shape_gradient_paint_binding_start_alphas|*const fl
 unreachable|flight_get_morph_shape_gradient_paint_binding_start_colors|*const flight_sdk::MorphShapeGradientPaintBinding
 unreachable|flight_get_morph_shape_gradient_paint_binding_start_focal_point_ratio|*const flight_sdk::MorphShapeGradientPaintBinding
 unreachable|flight_get_morph_shape_gradient_paint_binding_start_ratios|*const flight_sdk::MorphShapeGradientPaintBinding
-unreachable|flight_get_morph_shape_line_endpoint_alpha|*const flight_sdk::MorphShapeLineEndpoint
-unreachable|flight_get_morph_shape_line_endpoint_color|*const flight_sdk::MorphShapeLineEndpoint
-unreachable|flight_get_morph_shape_line_endpoint_thickness|*const flight_sdk::MorphShapeLineEndpoint
 unreachable|flight_get_morph_shape_path_binding_command_index|*const flight_sdk::MorphShapePathBinding
 unreachable|flight_get_morph_shape_texture_paint_binding_command_index|*const flight_sdk::MorphShapeTexturePaintBinding
 unreachable|flight_get_morph_shape_texture_paint_binding_command_key|*const flight_sdk::MorphShapeTexturePaintBinding
@@ -3030,9 +2998,6 @@ unreachable|flight_get_particle_object_scale_y|*const flight_sdk::ParticleObject
 unreachable|flight_get_particle_object_visible|*const flight_sdk::ParticleObject
 unreachable|flight_get_particle_object_x|*const flight_sdk::ParticleObject
 unreachable|flight_get_particle_object_y|*const flight_sdk::ParticleObject
-unreachable|flight_get_path_morph_commands|Box<flight_sdk::PathMorph>
-unreachable|flight_get_path_morph_end_data|Box<flight_sdk::PathMorph>
-unreachable|flight_get_path_morph_start_data|Box<flight_sdk::PathMorph>
 unreachable|flight_get_physics2_dbroken_joint_force_x|*const flight_sdk::Physics2DBrokenJoint
 unreachable|flight_get_physics2_dbroken_joint_force_y|*const flight_sdk::Physics2DBrokenJoint
 unreachable|flight_get_physics2_dbroken_joint_torque|*const flight_sdk::Physics2DBrokenJoint
@@ -3312,11 +3277,8 @@ unreachable|flight_get_sfnt_table_range_offset|*const flight_sdk::SfntTableRange
 unreachable|flight_get_shape_bounds_command_key|Box<flight_sdk::ShapeBoundsCommand>
 unreachable|flight_get_shape_fill_region_alpha|*const flight_sdk::ShapeFillRegion
 unreachable|flight_get_shape_fill_region_color|*const flight_sdk::ShapeFillRegion
-unreachable|flight_get_shape_fill_regions|*const flight_sdk::ShapeCommandToken
-unreachable|flight_get_shape_stroke_outline_regions|*const flight_sdk::ShapeCommandToken
 unreachable|flight_get_shape_stroke_region_alpha|*const flight_sdk::ShapeStrokeRegion
 unreachable|flight_get_shape_stroke_region_color|*const flight_sdk::ShapeStrokeRegion
-unreachable|flight_get_shape_stroke_regions|*const flight_sdk::ShapeCommandToken
 unreachable|flight_get_share_file_data_url|*const flight_sdk::ShareFile
 unreachable|flight_get_share_file_mime_type|*const flight_sdk::ShareFile
 unreachable|flight_get_share_file_name|*const flight_sdk::ShareFile
@@ -3850,12 +3812,7 @@ unreachable|flight_has_midi_port_connection_outcome_connection|Box<flight_sdk::M
 unreachable|flight_has_midi_port_state_outcome_state|Box<flight_sdk::MidiPortStateOutcome>
 unreachable|flight_has_midi_subscription_attach_outcome_attach_failed|Box<flight_sdk::MidiSubscriptionAttachOutcome>
 unreachable|flight_has_midi_subscription_attach_outcome_release_failed|Box<flight_sdk::MidiSubscriptionAttachOutcome>
-unreachable|flight_has_morph_shape_color_endpoint_alpha|*const flight_sdk::MorphShapeColorEndpoint
-unreachable|flight_has_morph_shape_gradient_endpoint_focal_point_ratio|*const flight_sdk::MorphShapeGradientEndpoint
-unreachable|flight_has_morph_shape_line_endpoint_alpha|*const flight_sdk::MorphShapeLineEndpoint
 unreachable|flight_has_node_interactive_state_explanation_property|Box<flight_sdk::NodeInteractiveStateExplanation>
-unreachable|flight_has_non_solid_shape_fill|*const flight_sdk::ShapeCommandToken
-unreachable|flight_has_non_solid_shape_stroke|*const flight_sdk::ShapeCommandToken
 unreachable|flight_has_notification_action_icon|*const flight_sdk::NotificationAction
 unreachable|flight_has_notification_event_backend_attach_result_release_failed|*const flight_sdk::NotificationEventBackendAttachResult
 unreachable|flight_has_notification_subscription_attach_outcome_attach_failed|*const flight_sdk::NotificationSubscriptionAttachOutcome
@@ -3892,7 +3849,6 @@ unreachable|flight_has_scene3_drender_proxy_instance_count|*const flight_sdk::Sc
 unreachable|flight_has_scene3_drender_proxy_instance_matrices|*const flight_sdk::Scene3DRenderProxy
 unreachable|flight_has_scene_document_yaml_subset_refusal_actual|*const flight_sdk::SceneDocumentYamlSubsetRefusal
 unreachable|flight_has_scene_document_yaml_subset_refusal_limit|*const flight_sdk::SceneDocumentYamlSubsetRefusal
-unreachable|flight_has_shape_fill|*const flight_sdk::ShapeCommandToken
 unreachable|flight_has_share_content_fields|Box<flight_sdk::ShareContent>
 unreachable|flight_has_share_files_content_text|*const flight_sdk::ShareFilesContent
 unreachable|flight_has_share_files_content_title|*const flight_sdk::ShareFilesContent
@@ -3989,7 +3945,7 @@ unreachable|flight_load_scene2d_image_resources|*const flight_sdk::HostImageDeco
 unreachable|flight_load_scene3d_resources|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
 unreachable|flight_load_video_resource_from_blob|Box<std::sync::Arc<flight_sdk::Blob>>
 unreachable|flight_lock_app_input_pointer|Box<flight_sdk::Ref<flight_sdk::AppPointerLockState>>
-unreachable|flight_map_scale9_shape_commands|*const flight_sdk::ShapeCommandToken
+unreachable|flight_map_scale9_shape_commands|*const flight_sdk::ShapeScale9Mapper
 unreachable|flight_merge_wgpu_render_options|Box<flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState>>
 unreachable|flight_on_ipc_invoke|*const flight_sdk::IpcInvokeHandler
 unreachable|flight_on_ipc_message|*const flight_sdk::IpcMessageListener
@@ -4058,8 +4014,6 @@ unreachable|flight_retry_failed_scene3d_resources|Box<flight_sdk::Ref<flight_sdk
 unreachable|flight_reveal_scene3d_resources_on_resolve|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 unreachable|flight_sample_color_lut|Box<flight_sdk::ColorLut>
 unreachable|flight_sample_light_probe_grid|Box<flight_sdk::LightProbeGrid>
-unreachable|flight_sample_morph_shape_paint_bindings|Box<flight_sdk::MorphShapeData>
-unreachable|flight_sample_path_morph|Box<flight_sdk::PathMorph>
 unreachable|flight_segment_graphemes|Box<Vec<flight_sdk::TextSegment>>
 unreachable|flight_segment_sentences|Box<Vec<flight_sdk::TextSegment>>
 unreachable|flight_segment_words|Box<Vec<flight_sdk::TextSegment>>
@@ -4632,13 +4586,6 @@ unreachable|flight_set_midi_port_connection_outcome_connection|Box<flight_sdk::M
 unreachable|flight_set_midi_port_state_outcome_state|Box<flight_sdk::MidiPortStateOutcome>
 unreachable|flight_set_midi_subscription_attach_outcome_attach_failed|Box<flight_sdk::MidiSubscriptionAttachOutcome>
 unreachable|flight_set_midi_subscription_attach_outcome_release_failed|Box<flight_sdk::MidiSubscriptionAttachOutcome>
-unreachable|flight_set_morph_shape_color_endpoint_alpha|*mut flight_sdk::MorphShapeColorEndpoint
-unreachable|flight_set_morph_shape_color_endpoint_color|*mut flight_sdk::MorphShapeColorEndpoint
-unreachable|flight_set_morph_shape_data_progress|Box<flight_sdk::MorphShapeData>
-unreachable|flight_set_morph_shape_gradient_endpoint_alphas|*mut flight_sdk::MorphShapeGradientEndpoint
-unreachable|flight_set_morph_shape_gradient_endpoint_colors|*mut flight_sdk::MorphShapeGradientEndpoint
-unreachable|flight_set_morph_shape_gradient_endpoint_focal_point_ratio|*mut flight_sdk::MorphShapeGradientEndpoint
-unreachable|flight_set_morph_shape_gradient_endpoint_ratios|*mut flight_sdk::MorphShapeGradientEndpoint
 unreachable|flight_set_morph_shape_gradient_paint_binding_command_index|*mut flight_sdk::MorphShapeGradientPaintBinding
 unreachable|flight_set_morph_shape_gradient_paint_binding_command_key|*mut flight_sdk::MorphShapeGradientPaintBinding
 unreachable|flight_set_morph_shape_gradient_paint_binding_end_alphas|*mut flight_sdk::MorphShapeGradientPaintBinding
@@ -4649,9 +4596,6 @@ unreachable|flight_set_morph_shape_gradient_paint_binding_start_alphas|*mut flig
 unreachable|flight_set_morph_shape_gradient_paint_binding_start_colors|*mut flight_sdk::MorphShapeGradientPaintBinding
 unreachable|flight_set_morph_shape_gradient_paint_binding_start_focal_point_ratio|*mut flight_sdk::MorphShapeGradientPaintBinding
 unreachable|flight_set_morph_shape_gradient_paint_binding_start_ratios|*mut flight_sdk::MorphShapeGradientPaintBinding
-unreachable|flight_set_morph_shape_line_endpoint_alpha|*mut flight_sdk::MorphShapeLineEndpoint
-unreachable|flight_set_morph_shape_line_endpoint_color|*mut flight_sdk::MorphShapeLineEndpoint
-unreachable|flight_set_morph_shape_line_endpoint_thickness|*mut flight_sdk::MorphShapeLineEndpoint
 unreachable|flight_set_morph_shape_path_binding_command_index|*mut flight_sdk::MorphShapePathBinding
 unreachable|flight_set_morph_shape_texture_paint_binding_command_index|*mut flight_sdk::MorphShapeTexturePaintBinding
 unreachable|flight_set_morph_shape_texture_paint_binding_command_key|*mut flight_sdk::MorphShapeTexturePaintBinding
@@ -4759,9 +4703,6 @@ unreachable|flight_set_particle_object_scale_y|*mut flight_sdk::ParticleObject
 unreachable|flight_set_particle_object_visible|*mut flight_sdk::ParticleObject
 unreachable|flight_set_particle_object_x|*mut flight_sdk::ParticleObject
 unreachable|flight_set_particle_object_y|*mut flight_sdk::ParticleObject
-unreachable|flight_set_path_morph_commands|Box<flight_sdk::PathMorph>
-unreachable|flight_set_path_morph_end_data|Box<flight_sdk::PathMorph>
-unreachable|flight_set_path_morph_start_data|Box<flight_sdk::PathMorph>
 unreachable|flight_set_physics2_dbroken_joint_force_x|*mut flight_sdk::Physics2DBrokenJoint
 unreachable|flight_set_physics2_dbroken_joint_force_y|*mut flight_sdk::Physics2DBrokenJoint
 unreachable|flight_set_physics2_dbroken_joint_torque|*mut flight_sdk::Physics2DBrokenJoint
@@ -5440,4 +5381,4 @@ unreachable|flight_write_dialog_handle_binary_file|Box<flight_sdk::Ref<flight_sd
 unreachable|flight_write_dialog_handle_text_file|Box<flight_sdk::Ref<flight_sdk::FileDialogHandle>>
 unreachable|flight_write_physics3d_abi_set_collider_command|*const flight_sdk::Physics3DCollider
 unreachable|flight_write_physics_3d_collider_bounds|*const flight_sdk::Physics3DCollider
-unreachable|flight_write_shape_geometry_command_end|*const flight_sdk::ShapeCommandToken
+unreachable|flight_write_shape_geometry_command_end|*mut flight_sdk::shape::contract::ShapeGeometryEnd

@@ -369,22 +369,22 @@ fn shape_node_data_accessors_clone_supported_refs_and_preserve_blocked_fields() 
 
     for root in [
         "MorphShape.data.bounds_state",
+        "MorphShape.data.commands",
         "MorphShape.data.path",
         "MorphShape.data.progress",
         "Scale9Shape.data.bounds_state",
+        "Scale9Shape.data.commands",
+        "Scale9Shape.data.scale9_grid",
         "Shape.data.bounds_state",
+        "Shape.data.commands",
     ] {
         let row = format!("shape\t{root}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
     for root in [
-        "MorphShape.data.commands",
         "MorphShape.data.morph",
         "MorphShape.data.paint_bindings",
         "MorphShape.data.path_bindings",
-        "Scale9Shape.data.commands",
-        "Scale9Shape.data.scale9_grid",
-        "Shape.data.commands",
     ] {
         let row = format!("shape\t{root}\tactionable\tnode_data_field_accessor");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
