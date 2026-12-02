@@ -1,3 +1,8 @@
+audio	getAudioDecodeSlot	unreachable_carrier
+audio	hasAudioDecodeSlot	unreachable_carrier
+audio	loadAudioResourceFromBase64	unreachable_carrier
+audio	loadAudioResourceFromBytes	unreachable_carrier
+audio	loadAudioResourceFromUrl	unreachable_carrier
 effects-gl	areGlEffectGuardsEnabled	unscanned_crate
 effects-gl	createGlEffectState	unscanned_crate
 effects-gl	destroyGlEffectState	unscanned_crate
@@ -58,6 +63,10 @@ effects-gl	registerGlWhiteBalanceEffect	unscanned_crate
 effects-gl	setGlCustomShaderSourceGuard	unscanned_crate
 effects-gl	setGlEffectApplicationGuard	unscanned_crate
 effects-gl	setGlEffectStateSkipGuard	unscanned_crate
+image	resolveImageResourceReference	unreachable_carrier
+image-codec	decodeImage	unreachable_carrier
+image-codec	decodeImagePremultiplied	unreachable_carrier
+image-codec	encodeImage	unreachable_carrier
 render-gl	acquireGlRenderTexture	unscanned_crate
 render-gl	beginGlRenderPass	unscanned_crate
 render-gl	buildGlRenderRegistries	unscanned_crate
@@ -97,6 +106,7 @@ render-gl	registerGlCompressedTextureDecoder	unscanned_crate
 render-gl	registerGlImageTextureResolver	unscanned_crate
 render-gl	registerGlQuadMaterialRenderer	unscanned_crate
 render-gl	registerGlRenderTextureResolver	unscanned_crate
+render-gl	registerGlTextureResolver	unscanned_crate
 render-gl	registerStandardGlTextureResolvers	unscanned_crate
 render-gl	releaseGlRenderTexture	unscanned_crate
 render-gl	resizeGlRenderViewResources	unscanned_crate
@@ -119,6 +129,7 @@ scene2d-gl	registerGlColorAdjustmentMaterialFeature	unscanned_crate
 scene2d-gl	registerGlStandardMaterial	unscanned_crate
 scene2d-gl	renderGlScene2D	unscanned_crate
 scene2d-gl	renderGlVelocity	unscanned_crate
+scene2d-resources	loadScene2DImageResources	unreachable_carrier
 scene3d-gl	areGlPbrExtensionGuardsEnabled	unscanned_crate
 scene3d-gl	areGlScene3DColorSpaceGuardsEnabled	unscanned_crate
 scene3d-gl	areGlScene3DCustomShaderGuardsEnabled	unscanned_crate
@@ -243,7 +254,6 @@ scene3d-gl	setGlScene3DTime	unscanned_crate
 ~render-gl	detachWindowRenderContext	unscanned_crate	no_rust_implementation
 ~render-gl	endGlCubeRenderFace	unscanned_crate	skip:nested_bracket_policy_skip
 ~render-gl	registerGlCompressedTextureUpload	unscanned_crate	skip:backend_behavior_policy_skip
-~render-gl	registerGlTextureResolver	unscanned_crate	unreachable_carrier
 ~render-gl	renderIntoGlRenderTexture	unscanned_crate	generic_function
 ~render-gl	resolveGlTexture	unscanned_crate	skip:native_layout_policy_skip
 ~render-gl	withGlRenderState	unscanned_crate	generic_function

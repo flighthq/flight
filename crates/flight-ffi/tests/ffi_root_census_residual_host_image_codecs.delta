@@ -1,0 +1,5 @@
+image	resolveImageResourceReference	unreachable_carrier
+image-codec	decodeImage	unreachable_carrier
+image-codec	decodeImagePremultiplied	unreachable_carrier
+image-codec	encodeImage	unreachable_carrier
+scene2d-resources	loadScene2DImageResources	unreachable_carrier

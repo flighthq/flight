@@ -97,6 +97,7 @@ render-gl	registerGlCompressedTextureDecoder	unscanned_crate
 render-gl	registerGlImageTextureResolver	unscanned_crate
 render-gl	registerGlQuadMaterialRenderer	unscanned_crate
 render-gl	registerGlRenderTextureResolver	unscanned_crate
+render-gl	registerGlTextureResolver	unscanned_crate
 render-gl	registerStandardGlTextureResolvers	unscanned_crate
 render-gl	releaseGlRenderTexture	unscanned_crate
 render-gl	resizeGlRenderViewResources	unscanned_crate
@@ -243,7 +244,6 @@ scene3d-gl	setGlScene3DTime	unscanned_crate
 ~render-gl	detachWindowRenderContext	unscanned_crate	no_rust_implementation
 ~render-gl	endGlCubeRenderFace	unscanned_crate	skip:nested_bracket_policy_skip
 ~render-gl	registerGlCompressedTextureUpload	unscanned_crate	skip:backend_behavior_policy_skip
-~render-gl	registerGlTextureResolver	unscanned_crate	unreachable_carrier
 ~render-gl	renderIntoGlRenderTexture	unscanned_crate	generic_function
 ~render-gl	resolveGlTexture	unscanned_crate	skip:native_layout_policy_skip
 ~render-gl	withGlRenderState	unscanned_crate	generic_function
