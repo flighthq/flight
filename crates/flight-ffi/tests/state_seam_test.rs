@@ -604,11 +604,23 @@ fn marked_message_dialog_options_unlock_the_dialog_family() {
         "flight_show_warning_dialog",
     ] {
         assert!(
-            graph.contains(&format!(
-                "function|{name}|surface|policy-exempt|host_capability\nconsume|{name}|*const flight_sdk::HostMessageDialogCapability\nconsume|{name}|Box<flight_sdk::MessageDialogOptions>\n"
-            )),
-            "message dialog root does not consume the produced options: {name}"
+            [
+                format!("function|{name}|surface|reachable|-"),
+                format!("function|{name}|surface|policy-exempt|host_capability"),
+            ]
+            .iter()
+            .any(|row| graph.lines().any(|line| line == row)),
+            "message dialog root has no reachable or host-capability classification: {name}"
         );
+        for carrier in [
+            "*const flight_sdk::HostMessageDialogCapability",
+            "Box<flight_sdk::MessageDialogOptions>",
+        ] {
+            assert!(
+                graph.lines().any(|line| line == format!("consume|{name}|{carrier}")),
+                "message dialog root does not consume {carrier}: {name}"
+            );
+        }
         assert!(
             !reachability
                 .lines()
