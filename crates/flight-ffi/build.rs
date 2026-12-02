@@ -11954,6 +11954,18 @@ pub unsafe extern "C" fn flight_create_synthetic_sfnt_table_directory() -> *mut 
         .expect("the canonical synthetic SFNT font has a complete table directory");
     Box::into_raw(Box::new(directory))
 }
+#[doc = "flight-ffi contract|Creates caller-owned SFNT glyph bounds from authored coordinates. Release it with flight_free_sfnt_glyph_bounds."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_sfnt_glyph_bounds|flight_sdk::SfntGlyphBounds"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_sfnt_glyph_bounds(x_min: f32, y_min: f32, x_max: f32, y_max: f32) -> *mut flight_sdk::SfntGlyphBounds {
+    Box::into_raw(Box::new(flight_sdk::SfntGlyphBounds { x_max, x_min, y_max, y_min }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_sfnt_glyph_bounds(bounds: *mut flight_sdk::SfntGlyphBounds) {
+    if !bounds.is_null() {
+        unsafe { drop(Box::from_raw(bounds)); }
+    }
+}
 "#
 }
 

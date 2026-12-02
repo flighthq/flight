@@ -50,3 +50,31 @@ fn synthetic_sfnt_directory_unlocks_open_type_readers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn glyph_bounds_unlock_sfnt_glyph_encoders() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_sfnt_glyph_bounds("));
+    assert!(wrappers.contains("SfntGlyphBounds {"));
+    assert!(header.contains("flight_create_sfnt_glyph_bounds"));
+    assert!(header.contains("flight_free_sfnt_glyph_bounds"));
+
+    for row in [
+        "function|flight_create_sfnt_glyph_bounds|support|reachable|-",
+        "produce|flight_create_sfnt_glyph_bounds|Box<flight_sdk::SfntGlyphBounds>",
+        "function|flight_encode_sfnt_composite_glyph|surface|reachable|-",
+        "function|flight_encode_sfnt_simple_glyph|surface|reachable|-",
+        "function|flight_free_sfnt_glyph_bounds|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in ["encodeSfntCompositeGlyph", "encodeSfntSimpleGlyph"] {
+        let row = format!("font-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

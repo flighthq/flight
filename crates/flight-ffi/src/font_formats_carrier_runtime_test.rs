@@ -30,3 +30,29 @@ fn synthetic_directory_reaches_metrics_and_advance_consumers() {
         flight_create_synthetic_font_result_free(font.cast());
     }
 }
+
+#[test]
+fn glyph_bounds_reach_composite_encoder() {
+    unsafe {
+        let bounds = flight_create_sfnt_glyph_bounds(1.0, 2.0, 3.0, 4.0);
+        assert!(!bounds.is_null());
+
+        let encoded = flight_encode_sfnt_composite_glyph(
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            bounds,
+            false,
+        );
+        assert!(!encoded.is_null());
+        assert_eq!(flight_encode_sfnt_composite_glyph_result_len(encoded), 10);
+        let bytes = (0..10)
+            .map(|index| *flight_encode_sfnt_composite_glyph_result_get(encoded, index))
+            .collect::<Vec<_>>();
+        assert_eq!(bytes, [0xff, 0xff, 0, 1, 0, 2, 0, 3, 0, 4]);
+
+        flight_encode_sfnt_composite_glyph_result_free(encoded.cast());
+        flight_free_sfnt_glyph_bounds(bounds);
+    }
+}
