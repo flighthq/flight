@@ -10734,7 +10734,15 @@ fn generate_hash_map_result_helpers(ffi_name: &str, spec: &HashMapReturnSpec) ->
     let value = &spec.value_ty;
     let container = format!("std::collections::HashMap<{key}, {value}>");
     let borrowed = borrowed_ownership_doc(&format!("the {ffi_name} result handle remains alive"));
-    let accessors = if key == "String" {
+    let scalar_vector_element = value
+        .strip_prefix("Vec<")
+        .and_then(|rest| rest.strip_suffix('>'))
+        .filter(|element| is_scalar(element));
+    let accessors = if let Some(element) = scalar_vector_element {
+        format!(
+            "#[doc = \"flight-ffi contract|Returns the number of scalar values stored for key, or zero for a NULL result or missing key.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_get_len(result: *const std::ffi::c_void, key: {key}) -> usize {{\n    if result.is_null() {{ return 0; }}\n    return unsafe {{ &*(result as *const {container}) }}.get(&key).map_or(0, Vec::len);\n}}\n#[doc = \"flight-ffi contract|Copies one scalar value for key and index into out_value and returns true. NULL results or outputs, missing keys, and out-of-range indices return false without writing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_get(result: *const std::ffi::c_void, key: {key}, index: usize, out_value: *mut {element}) -> bool {{\n    if result.is_null() || out_value.is_null() {{ return false; }}\n    let Some(value) = unsafe {{ &*(result as *const {container}) }}.get(&key).and_then(|values| values.get(index)) else {{ return false; }};\n    unsafe {{ *out_value = *value; }}\n    true\n}}\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_get_key(result: *const std::ffi::c_void, index: usize, out_key: *mut {key}) -> bool {{\n    if result.is_null() || out_key.is_null() {{ return false; }}\n    let mut keys: Vec<{key}> = unsafe {{ &*(result as *const {container}) }}.keys().copied().collect();\n    keys.sort_unstable();\n    let Some(key) = keys.get(index) else {{ return false; }};\n    unsafe {{ *out_key = *key; }}\n    true\n}}\n"
+        )
+    } else if key == "String" {
         let owned_key = ownership_doc("owned-return", "flight_free_string", "std::ffi::c_char");
         format!(
             "{borrowed}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_get(result: *const std::ffi::c_void, key: *const std::ffi::c_char) -> *const {value} {{\n    if result.is_null() || key.is_null() {{ return std::ptr::null(); }}\n    let key = unsafe {{ std::ffi::CStr::from_ptr(key) }}.to_str().unwrap_or(\"\");\n    match unsafe {{ &*(result as *const {container}) }}.get(key) {{\n        Some(value) => value as *const _,\n        None => std::ptr::null(),\n    }}\n}}\n{owned_key}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_get_key(result: *const std::ffi::c_void, index: usize) -> *mut std::ffi::c_char {{\n    if result.is_null() {{ return std::ptr::null_mut(); }}\n    match unsafe {{ &*(result as *const {container}) }}.keys().nth(index) {{\n        Some(key) => std::ffi::CString::new(key.as_str()).unwrap_or_default().into_raw(),\n        None => std::ptr::null_mut(),\n    }}\n}}\n"
@@ -17313,7 +17321,9 @@ fn map_return_to_ffi(ty: &str) -> Option<(String, FfiReturn)> {
     if let Some((outer, arguments)) = outer_generic_parts(hash_map_ty) {
         if outer.rsplit("::").next().unwrap_or(outer) == "HashMap" {
             let arguments = split_generic_arguments(arguments)?;
-            if arguments.len() == 2 && matches!(arguments[0].trim(), "String" | "u32") {
+            if arguments.len() == 2
+                && matches!(arguments[0].trim(), "String" | "u32" | "usize")
+            {
                 let key_ty = arguments[0].trim();
                 let value_ty = arguments[1].trim();
                 let spec = HashMapReturnSpec {
