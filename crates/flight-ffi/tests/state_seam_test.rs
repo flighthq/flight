@@ -1416,10 +1416,14 @@ fn marked_skeleton3d_guard_state_seeds_its_shared_carrier() {
             "Skeleton3D guard root row was not removed from the residual: {export}"
         );
     }
-    assert!(
-        census.lines().any(|line| line
-            == "skeleton3d\tsetSkeleton3DBindPose\tactionable\tunreachable_carrier"),
-        "the guard-state seam must not claim ownership of a Skeleton3D rig"
+    let guard_products: Vec<_> = graph
+        .lines()
+        .filter(|line| line.starts_with("produce|flight_create_skeleton3d_guard_state|"))
+        .collect();
+    assert_eq!(
+        guard_products,
+        ["produce|flight_create_skeleton3d_guard_state|Box<flight_sdk::Ref<flight_sdk::Skeleton3DGuardState>>"],
+        "the guard-state seam must produce only the shared Skeleton3D guard-state carrier"
     );
 }
 
