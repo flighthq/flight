@@ -86,6 +86,31 @@ mod acquire_asset {
         assert!(actual_ids.is_empty());
     }
 }
+mod create_asset_descriptor {
+    use super::*;
+    #[test]
+    fn creates_a_shared_descriptor_without_groups_that_a_library_registers() {
+        let host = MockHost::new();
+        let library = library(&host);
+        let descriptor = create_asset_descriptor("hero", "hero.png", "image");
+        {
+            let value = descriptor.read().unwrap();
+            assert_eq!(value.id, "hero");
+            assert_eq!(value.url, "hero.png");
+            assert_eq!(value.r#type, "image");
+            assert_eq!(value.groups, None);
+        }
+        assert_eq!(
+            explain_asset_load(&library, "hero").status,
+            AssetLoadStatus::MissingDescriptor
+        );
+        register_asset_descriptor(&library, &descriptor);
+        let explanation = explain_asset_load(&library, "hero");
+        assert_eq!(explanation.status, AssetLoadStatus::MissingLoader);
+        assert_eq!(explanation.r#type.as_deref(), Some("image"));
+    }
+}
+
 mod create_asset_library {
     use super::*;
     #[test]

@@ -972,6 +972,20 @@ fn tilemap_registries_open_through_generic_state_seams_under_sanitizers() {
     }
 }
 
+// The asset descriptor's one C representation is its shared handle: accessors lock it and one free
+// releases it.
+#[test]
+fn asset_descriptors_cross_as_one_shared_handle_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("asset_descriptor.c", "asset_descriptor", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi asset descriptor: ok"
+        );
+    }
+}
+
 // A union is built in C from a concrete value through its variant constructor: the union owns a
 // copy, so the value is freed first, and colliders built from it carry its size into physics.
 #[test]

@@ -3115,6 +3115,7 @@ fn has_no_nonoptional_producer(
 // against a registry of issued tokens.
 const CANONICAL_REF_CARRIERS: &[&str] = &[
     "AnimationClip",
+    "AssetDescriptor",
     "Bitmap",
     "LogState",
     "NetRequest",

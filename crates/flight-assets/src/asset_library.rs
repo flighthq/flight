@@ -20,6 +20,20 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, RwLock};
 use std::task::Poll;
 
+/// Creates a shared asset descriptor with no groups (TS: the `AssetDescriptor` object literal). The
+/// descriptor is shared by every library and manifest it is registered with; assign `groups`
+/// through the public field.
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source AssetDescriptor object literal
+// flight-ffi: root-state-seam
+pub fn create_asset_descriptor(id: &str, url: &str, asset_type: &str) -> Ref<AssetDescriptor> {
+    return Arc::new(RwLock::new(AssetDescriptor {
+        id: id.to_string(),
+        url: url.to_string(),
+        r#type: asset_type.to_string(),
+        groups: None,
+    }));
+}
+
 // flight-lint: allow(conform-params) D5 retained canonical scheduler context replaces ambient execution in group and acquisition continuations
 pub fn create_asset_library(context: &ResourceLoaderContext) -> Ref<AssetLibrary> {
     let mut out: AssetLibrary = allocate_entity();

@@ -2013,6 +2013,22 @@ fn connectivity_reachability_options_use_the_sdk_constructor_signature() {
 }
 
 #[test]
+fn asset_descriptors_have_one_shared_handle_representation() {
+    let (header, _) = generated();
+    assert_line(
+        &header,
+        "void * flight_create_asset_descriptor(const char * arg0, const char * arg1, const char * arg2);",
+    );
+    assert_line(
+        &header,
+        "void flight_free_asset_descriptor_ref(void * arg0);",
+    );
+    let wrappers = generated_wrappers();
+    assert!(!wrappers.contains("*const flight_sdk::AssetDescriptor)"));
+    assert!(!wrappers.contains("-> *mut flight_sdk::AssetDescriptor "));
+}
+
+#[test]
 fn default_struct_constructors_cover_plain_pointer_structs_only() {
     let (header, shim) = generated();
     assert_line(&header, "void * flight_create_spot_light_options(void);");
