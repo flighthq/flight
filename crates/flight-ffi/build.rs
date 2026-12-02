@@ -3836,6 +3836,7 @@ fn main() {
     all_output.push_str(generate_animation_blend_tree_ref_support());
     all_output.push_str(generate_animation_state_machine_carrier_support());
     all_output.push_str(generate_animation_track_carrier_support());
+    all_output.push_str(generate_gltf_draco_registry_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -11710,6 +11711,22 @@ pub unsafe extern "C" fn flight_create_empty_animation_target_ref() -> *mut flig
 pub unsafe extern "C" fn flight_free_animation_target_ref(target: *mut flight_sdk::TargetRef) {
     if !target.is_null() {
         unsafe { drop(Box::from_raw(target)); }
+    }
+}
+"#
+}
+
+fn generate_gltf_draco_registry_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates an empty caller-owned glTF Draco decoder registry. Registering a decoder replaces its optional slot; unregistering restores the empty state."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gltf_draco_registry|flight_sdk::GltfDracoRegistry"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_gltf_draco_registry() -> *mut flight_sdk::GltfDracoRegistry {
+    Box::into_raw(Box::new(flight_sdk::GltfDracoRegistry { decoder: None }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gltf_draco_registry(registry: *mut flight_sdk::GltfDracoRegistry) {
+    if !registry.is_null() {
+        unsafe { drop(Box::from_raw(registry)); }
     }
 }
 "#
