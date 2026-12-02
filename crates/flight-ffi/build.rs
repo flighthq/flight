@@ -7140,8 +7140,9 @@ fn generate_bitmap_text_node_data_accessors(
     accessors
 }
 
-// Tilemap's scalar grid metadata and tile ids copy directly through FlightNode. Its optional atlas
-// uses the existing caller-owned cloned TextureAtlas carrier; material_data remains blocked until
+// Tilemap's scalar grid metadata and tile ids copy through FlightNode. Its optional atlas uses the
+// existing caller-owned cloned TextureAtlas carrier. columns and rows delegate writes to the
+// established resize verb so they update together with tiles; material_data remains blocked until
 // its nested optional trait-object list has a tagged carrier.
 fn generate_tilemap_node_data_accessors(
     struct_name: &str,
@@ -7152,6 +7153,22 @@ fn generate_tilemap_node_data_accessors(
         return Vec::new();
     }
     let mut accessors = generate_node_data_value_accessors("Tilemap", field, ty);
+    if matches!(field, "columns" | "rows") {
+        accessors.retain(|(name, _)| name.starts_with("flight_get_"));
+        let setter = format!("flight_set_tilemap_{field}");
+        let other = if field == "columns" { "rows" } else { "columns" };
+        let arguments = if field == "columns" {
+            "value, other"
+        } else {
+            "other, value"
+        };
+        accessors.push((
+            setter.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Resizes Tilemap.data.{field} through the SDK resize verb so columns, rows and tiles remain coherent. Negative or overflowing dimensions, or a NULL or wrong-kind node handle, return false and change nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, value: i32) -> bool {{\n    if value < 0 {{ return false; }}\n    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return false; }};\n    let Some(view) = ffi_node_concrete::<flight_sdk::Tilemap>(node) else {{ return false; }};\n    let mut target = view.write().unwrap_or_else(std::sync::PoisonError::into_inner);\n    let other = target.data.{other};\n    if other < 0 || value.checked_mul(other).is_none() {{ return false; }}\n    flight_sdk::resize_tilemap(&mut *target, {arguments});\n    true\n}}"
+            ),
+        ));
+    }
     if accessors.is_empty() {
         accessors = generate_node_data_optional_ref_accessors_for_node(
             "Tilemap",
@@ -7163,9 +7180,11 @@ fn generate_tilemap_node_data_accessors(
     accessors
 }
 
-// QuadBatch's scalar and instance buffers use copied values through FlightNode. The optional atlas
-// reuses the caller-owned cloned TextureAtlas carrier, and the established SDK transform-type
-// setter remains authoritative for re-striding the buffer. material_data needs a tagged carrier.
+// QuadBatch's coherent scalar fields cross through FlightNode. The optional atlas reuses the
+// caller-owned cloned TextureAtlas carrier, instance_count delegates writes to the SDK resize verb,
+// and the SDK transform-type setter remains authoritative for re-striding the buffer. Raw ids and
+// transforms stay blocked because whole-buffer replacement lacks an invariant-preserving contract;
+// material_data still needs a tagged carrier.
 fn generate_quad_batch_node_data_accessors(
     struct_name: &str,
     field: &str,
@@ -7174,7 +7193,18 @@ fn generate_quad_batch_node_data_accessors(
     if struct_name != "QuadBatchData" {
         return Vec::new();
     }
+    if matches!(field, "ids" | "transforms") {
+        return Vec::new();
+    }
     let mut accessors = generate_node_data_value_accessors("QuadBatch", field, ty);
+    if field == "instance_count" {
+        accessors.retain(|(name, _)| name.starts_with("flight_get_"));
+        accessors.push((
+            "flight_set_quad_batch_instance_count".to_string(),
+            "#[doc = \"flight-ffi contract|Resizes QuadBatch.data.instance_count through the SDK resize verb so ids and transforms retain sufficient capacity. A NULL or wrong-kind node handle returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_set_quad_batch_instance_count(node: *mut FlightNode, value: usize) -> bool {\n    let Some(node) = (unsafe { ffi_node_handle(node) }) else { return false; };\n    let Some(view) = ffi_node_concrete::<flight_sdk::QuadBatch>(node) else { return false; };\n    let mut target = view.write().unwrap_or_else(std::sync::PoisonError::into_inner);\n    flight_sdk::resize_quad_batch(&mut *target, value);\n    true\n}"
+                .to_string(),
+        ));
+    }
     if accessors.is_empty() {
         accessors = generate_node_data_optional_ref_accessors_for_node(
             "QuadBatch",

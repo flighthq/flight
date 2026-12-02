@@ -484,6 +484,15 @@ fn tilemap_node_data_accessors_copy_supported_values_and_preserve_material_block
     let tiles_setter = wrapper(&wrappers, "flight_set_tilemap_tiles");
     assert!(tiles_setter.contains("flight_sdk::set_tilemap_tiles"));
     assert!(tiles_setter.contains("ffi_slice_from_raw_parts(ids_ptr, ids_len)"));
+    let resize = wrapper(&wrappers, "flight_resize_tilemap");
+    assert!(resize.contains("flight_sdk::resize_tilemap"));
+    for setter in ["flight_set_tilemap_columns", "flight_set_tilemap_rows"] {
+        let body = wrapper(&wrappers, setter);
+        assert!(body.contains("value.checked_mul(other)"));
+        assert!(body.contains("flight_sdk::resize_tilemap"));
+        assert!(!body.contains("data.columns = value"));
+        assert!(!body.contains("data.rows = value"));
+    }
 }
 
 #[test]
@@ -492,25 +501,19 @@ fn quad_batch_node_data_accessors_copy_supported_values_and_preserve_material_bl
     let wrappers = generated("ffi_generated.rs");
     let census = generated("ffi_root_census.tsv");
 
-    for field in [
-        "atlas",
-        "ids",
-        "instance_count",
-        "transform_type",
-        "transforms",
-    ] {
+    for field in ["atlas", "instance_count", "transform_type"] {
         let row = format!("quadbatch\tQuadBatch.data.{field}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
-    assert!(census.lines().any(|actual| {
-        actual == "quadbatch\tQuadBatch.data.material_data\tactionable\tnode_data_field_accessor"
-    }));
+    for field in ["ids", "material_data", "transforms"] {
+        let row =
+            format!("quadbatch\tQuadBatch.data.{field}\tactionable\tnode_data_field_accessor");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
 
     for contract in [
         "Returns an owned clone of QuadBatch.data.atlas",
         "call flight_free_texture_atlas_ref when done",
-        "Reports the QuadBatch.data.ids length",
-        "Replaces QuadBatch.data.transforms with a copy",
         "Returns QuadBatch.data.instance_count",
         "Returns the QuadBatch.data.transform_type discriminant",
     ] {
@@ -521,19 +524,23 @@ fn quad_batch_node_data_accessors_copy_supported_values_and_preserve_material_bl
     assert!(atlas_getter.contains("data.atlas.clone()"));
     assert!(atlas_getter.contains("Box::into_raw(Box::new(value))"));
 
-    let ids_setter = wrapper(&wrappers, "flight_set_quad_batch_ids");
-    let ids_copy = ids_setter
-        .find("ffi_slice_from_raw_parts(values, len) }.to_vec()")
-        .unwrap();
-    let ids_lookup = ids_setter.find("ffi_node_handle(node)").unwrap();
-    assert!(ids_copy < ids_lookup);
-    let transforms_getter = wrapper(&wrappers, "flight_get_quad_batch_transforms");
-    assert!(transforms_getter.contains("value.data.transforms.iter().take(capacity)"));
-
     let transform_type_getter = wrapper(&wrappers, "flight_get_quad_batch_transform_type");
     assert!(transform_type_getter.contains("data.transform_type as u32"));
     let transform_type_setter = wrapper(&wrappers, "flight_set_quad_batch_transform_type");
     assert!(transform_type_setter.contains("flight_sdk::set_quad_batch_transform_type"));
+    let append = wrapper(&wrappers, "flight_append_quad_batch_instance");
+    assert!(append.contains("flight_sdk::append_quad_batch_instance"));
+    let instance_count_setter = wrapper(&wrappers, "flight_set_quad_batch_instance_count");
+    assert!(instance_count_setter.contains("flight_sdk::resize_quad_batch"));
+    assert!(!instance_count_setter.contains("data.instance_count = value"));
+    for forbidden in [
+        "flight_get_quad_batch_ids(",
+        "flight_set_quad_batch_ids(",
+        "flight_get_quad_batch_transforms(",
+        "flight_set_quad_batch_transforms(",
+    ] {
+        assert!(!header.contains(forbidden), "unsafe field setter {forbidden}");
+    }
 }
 
 #[test]

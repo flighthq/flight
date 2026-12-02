@@ -849,15 +849,16 @@ fn tilemap_node_data_accessors_copy_values_and_retain_atlas_ownership() {
         let tilemap = flight_create_tilemap();
         let wrong_kind = flight_create_shape();
 
-        assert!(flight_set_tilemap_columns(tilemap, 7));
-        assert!(flight_set_tilemap_rows(tilemap, 5));
         assert!(flight_set_tilemap_tile_width(tilemap, 16.0));
         assert!(flight_set_tilemap_tile_height(tilemap, 24.0));
+        assert!(flight_set_tilemap_columns(tilemap, 7));
+        assert!(flight_set_tilemap_rows(tilemap, 5));
         assert_eq!(flight_get_tilemap_columns(tilemap), 7);
         assert_eq!(flight_get_tilemap_rows(tilemap), 5);
         assert_eq!(flight_get_tilemap_tile_width(tilemap), 16.0);
         assert_eq!(flight_get_tilemap_tile_height(tilemap), 24.0);
         assert!(!flight_set_tilemap_columns(wrong_kind, 9));
+        assert!(!flight_set_tilemap_rows(tilemap, -1));
         assert_eq!(flight_get_tilemap_columns(wrong_kind), 0);
 
         flight_resize_tilemap(tilemap, 2, 2);
@@ -906,45 +907,14 @@ fn quad_batch_node_data_accessors_copy_values_and_retain_atlas_ownership() {
         let batch = flight_create_quad_batch();
         let wrong_kind = flight_create_shape();
 
-        let mut ids = [11_u16, 13];
-        assert!(flight_set_quad_batch_ids(batch, ids.as_ptr(), ids.len()));
-        ids[0] = 17;
-        assert!(!flight_set_quad_batch_ids(
-            wrong_kind,
-            ids.as_ptr(),
-            ids.len(),
-        ));
-        assert!(!flight_set_quad_batch_ids(batch, std::ptr::null(), 1));
-        let mut copied_ids = [0_u16; 2];
-        let mut ids_len = 0;
-        assert!(flight_get_quad_batch_ids(
-            batch,
-            copied_ids.as_mut_ptr(),
-            copied_ids.len(),
-            &mut ids_len,
-        ));
-        assert_eq!(ids_len, 2);
-        assert_eq!(copied_ids, [11, 13]);
-
-        let mut transforms = [1.0_f32, 2.0, 3.0, 4.0];
-        assert!(flight_set_quad_batch_transforms(
-            batch,
-            transforms.as_ptr(),
-            transforms.len(),
-        ));
-        transforms[0] = 9.0;
+        assert_eq!(flight_append_quad_batch_instance(batch, 11, 1.0, 2.0), 0);
+        assert_eq!(flight_append_quad_batch_instance(batch, 13, 3.0, 4.0), 1);
+        assert_eq!(flight_get_quad_batch_instance_count(batch), 2);
+        assert!(flight_set_quad_batch_instance_count(batch, 1));
+        assert_eq!(flight_get_quad_batch_instance_count(batch), 1);
         assert!(flight_set_quad_batch_instance_count(batch, 2));
         assert_eq!(flight_get_quad_batch_instance_count(batch), 2);
-        let mut copied_transforms = [0.0_f32; 4];
-        let mut transforms_len = 0;
-        assert!(flight_get_quad_batch_transforms(
-            batch,
-            copied_transforms.as_mut_ptr(),
-            copied_transforms.len(),
-            &mut transforms_len,
-        ));
-        assert_eq!(transforms_len, 4);
-        assert_eq!(copied_transforms, [1.0, 2.0, 3.0, 4.0]);
+        assert!(!flight_set_quad_batch_instance_count(wrong_kind, 3));
 
         flight_set_quad_batch_transform_type(
             batch,
