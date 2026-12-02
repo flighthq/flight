@@ -60,6 +60,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_service_host_preferences_change",
         ),
         (
+            "get_sdl_service_spawn_capability",
+            "flight_get_sdl_service_host_spawn",
+        ),
+        (
             "get_sdl_service_timer_capability",
             "flight_get_sdl_service_host_timer",
         ),
@@ -109,6 +113,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
         (
             "*const flight_sdk::HostPreferencesChangeCapability",
             "ffi_resolve_sdl_service_preferences_change",
+        ),
+        (
+            "*const flight_sdk::HostSpawnCapability",
+            "ffi_resolve_sdl_service_spawn",
         ),
         (
             "*const flight_sdk::HostTimerCapability",

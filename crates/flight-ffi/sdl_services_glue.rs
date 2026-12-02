@@ -16,6 +16,7 @@ enum FfiSdlServiceCarrier {
     MessageDialog(flight_sdk::HostMessageDialogCapability),
     Preferences(flight_sdk::HostPreferencesCapability),
     PreferencesChange(flight_sdk::HostPreferencesChangeCapability),
+    Spawn(flight_sdk::HostSpawnCapability),
     Timer(flight_sdk::HostTimerCapability),
 }
 
@@ -177,6 +178,15 @@ fn ffi_resolve_sdl_service_preferences_change(
     Some(carrier)
 }
 
+fn ffi_resolve_sdl_service_spawn(
+    handle: *const flight_sdk::HostSpawnCapability,
+) -> Option<flight_sdk::HostSpawnCapability> {
+    let FfiSdlServiceCarrier::Spawn(carrier) = ffi_find_sdl_service_carrier(handle.addr())? else {
+        return None;
+    };
+    Some(carrier)
+}
+
 fn ffi_resolve_sdl_service_timer(
     handle: *const flight_sdk::HostTimerCapability,
 ) -> Option<flight_sdk::HostTimerCapability> {
@@ -257,6 +267,9 @@ pub unsafe extern "C" fn flight_create_sdl_service_host(
         {
             lend(FfiSdlServiceCarrier::PreferencesChange(value.clone()))?;
         }
+        lend(FfiSdlServiceCarrier::Spawn(
+            flight_host_sdl::get_sdl_service_spawn_capability(&host).clone(),
+        ))?;
         lend(FfiSdlServiceCarrier::Timer(
             flight_host_sdl::get_sdl_service_timer_capability(&host).clone(),
         ))?;
@@ -533,6 +546,26 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_preferences_change(
         .iter()
         .find_map(|(token, carrier)| {
             matches!(carrier, FfiSdlServiceCarrier::PreferencesChange(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable spawn capability token. Spawned work runs only on the host's creator thread inside flight_pump_sdl_service_host. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_spawn(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostSpawnCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::Spawn(_))
                 .then(|| std::ptr::without_provenance(*token))
         })
         .unwrap_or(std::ptr::null())
