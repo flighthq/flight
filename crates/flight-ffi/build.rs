@@ -3737,6 +3737,7 @@ fn main() {
     all_output.push_str(generate_video_resource_ref_support());
     all_output.push_str(generate_video_channel_outcome_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
+    all_output.push_str(generate_skeleton2d_animation_registry_support());
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     all_output.push_str(generate_requirement_list_support());
@@ -11503,6 +11504,22 @@ fn generate_skeleton2d_carrier_support() -> &'static str {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_empty_skeleton_2d() -> *mut flight_sdk::Skeleton2D {
     Box::into_raw(Box::new(flight_sdk::skeleton2d::contract::create_skeleton_2d(Vec::new())))
+}
+"#
+}
+
+fn generate_skeleton2d_animation_registry_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates the caller-owned Skeleton2D animation-target binder registry with its canonical bone and slot binders pre-registered."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton_2d_animation_target_registry|flight_sdk::Skeleton2DAnimationTargetBinderRegistry"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_skeleton_2d_animation_target_registry() -> *mut flight_sdk::Skeleton2DAnimationTargetBinderRegistry {
+    Box::into_raw(Box::new(flight_sdk::create_skeleton_2d_animation_target_registry()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_skeleton_2d_animation_target_registry(registry: *mut flight_sdk::Skeleton2DAnimationTargetBinderRegistry) {
+    if !registry.is_null() {
+        unsafe { drop(Box::from_raw(registry)); }
+    }
 }
 "#
 }

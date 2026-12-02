@@ -56,3 +56,41 @@ fn empty_skeleton_unlocks_owned_skeleton_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn animation_target_registry_unlocks_binder_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_skeleton_2d_animation_target_registry("));
+    assert!(
+        wrappers.contains("create_skeleton_2d_animation_target_registry()")
+    );
+    assert!(header.contains("flight_create_skeleton_2d_animation_target_registry"));
+    assert!(header.contains("flight_free_skeleton_2d_animation_target_registry"));
+
+    for row in [
+        "function|flight_create_skeleton_2d_animation_target_registry|support|reachable|-",
+        "produce|flight_create_skeleton_2d_animation_target_registry|Box<flight_sdk::Skeleton2DAnimationTargetBinderRegistry>",
+        "function|flight_get_skeleton_2d_animation_target_binder_kinds|surface|reachable|-",
+        "function|flight_register_skeleton_2d_draw_order_animation_binder|surface|reachable|-",
+        "function|flight_unregister_skeleton_2d_draw_order_animation_binder|surface|reachable|-",
+        "function|flight_free_skeleton_2d_animation_target_registry|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "getSkeleton2DAnimationTargetBinder",
+        "getSkeleton2DAnimationTargetBinderKinds",
+        "registerSkeleton2DDeformAnimationTarget",
+        "registerSkeleton2DDrawOrderAnimationBinder",
+        "unregisterSkeleton2DAnimationTargetBinder",
+        "unregisterSkeleton2DDrawOrderAnimationBinder",
+    ] {
+        let row = format!("skeleton2d\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
