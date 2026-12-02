@@ -3932,6 +3932,9 @@ fn main() {
     all_output.push_str(&generate_audio_channel_ref_accessor_support(
         &vec_ref_handle_specs,
     ));
+    all_output.push_str(&generate_tray_icon_ref_accessor_support(
+        &vec_ref_handle_specs,
+    ));
     all_output.push_str(generate_video_resource_ref_support());
     all_output.push_str(generate_video_channel_outcome_support());
     all_output.push_str(generate_array_buffer_view_support());
@@ -11760,6 +11763,33 @@ pub unsafe extern "C" fn flight_vec_ref_audio_channel_clone(handle: *const FfiVe
     if handle.tag != {tag} {{ return std::ptr::null_mut(); }}
     if index >= handle.values.len() {{ return std::ptr::null_mut(); }}
     Box::into_raw(Box::new(handle.values[index].clone()))
+}}
+"#
+    );
+}
+
+fn generate_tray_icon_ref_accessor_support(specs: &BTreeSet<VecRefHandleSpec>) -> String {
+    let spec = specs
+        .iter()
+        .find(|spec| spec.slug == "tray_icon")
+        .expect("TrayIcon vector output requires its typed owned accessor");
+    let tag = spec.tag;
+    return format!(
+        r#"#[doc = "flight-ffi contract|Returns an owned clone of one TrayIcon from a live tagged host-populated tray vector, or NULL for a NULL handle, a wrong handle type, or an out-of-range index. The vector remains caller-owned. Release a non-NULL result with flight_free_tray_icon_ref."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_tray_icon_ref|flight_sdk::Ref<flight_sdk::TrayIcon>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_ref_tray_icon_clone(handle: *const FfiVecRefHandle<flight_sdk::TrayIcon>, index: usize) -> *mut flight_sdk::Ref<flight_sdk::TrayIcon> {{
+    if handle.is_null() {{ return std::ptr::null_mut(); }}
+    let handle = unsafe {{ &*handle }};
+    if handle.tag != {tag} {{ return std::ptr::null_mut(); }}
+    if index >= handle.values.len() {{ return std::ptr::null_mut(); }}
+    Box::into_raw(Box::new(handle.values[index].clone()))
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_tray_icon_ref(tray: *mut flight_sdk::Ref<flight_sdk::TrayIcon>) {{
+    if !tray.is_null() {{
+        unsafe {{ drop(Box::from_raw(tray)); }}
+    }}
 }}
 "#
     );
