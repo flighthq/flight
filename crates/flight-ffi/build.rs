@@ -6896,6 +6896,14 @@ fn generate_field_accessors(
                 output.push('\n');
             }
         }
+        for (name, code) in
+            generate_tilemap_node_data_accessors(struct_name, &field.name, &field.ty)
+        {
+            if seen_names.insert(name) {
+                output.push_str(&code);
+                output.push('\n');
+            }
+        }
         if is_text_node_data_special_field(struct_name, &field.ty)
             || is_bitmap_text_node_data_special_field(struct_name, &field.ty)
             || is_shape_node_data_special_field(struct_name, &field.ty)
@@ -7113,6 +7121,29 @@ fn generate_bitmap_text_node_data_accessors(
             field,
             ty,
             &["GlyphSource"],
+        );
+    }
+    accessors
+}
+
+// Tilemap's scalar grid metadata and tile ids copy directly through FlightNode. Its optional atlas
+// uses the existing caller-owned cloned TextureAtlas carrier; material_data remains blocked until
+// its nested optional trait-object list has a tagged carrier.
+fn generate_tilemap_node_data_accessors(
+    struct_name: &str,
+    field: &str,
+    ty: &str,
+) -> Vec<(String, String)> {
+    if struct_name != "TilemapData" {
+        return Vec::new();
+    }
+    let mut accessors = generate_node_data_value_accessors("Tilemap", field, ty);
+    if accessors.is_empty() {
+        accessors = generate_node_data_optional_ref_accessors_for_node(
+            "Tilemap",
+            field,
+            ty,
+            &["TextureAtlas"],
         );
     }
     accessors

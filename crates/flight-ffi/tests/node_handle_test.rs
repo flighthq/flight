@@ -440,6 +440,53 @@ fn bitmap_text_node_data_getters_match_sdk_setter_contracts() {
 }
 
 #[test]
+fn tilemap_node_data_accessors_copy_supported_values_and_preserve_material_blocker() {
+    let header = generated("flight_ffi.h");
+    let wrappers = generated("ffi_generated.rs");
+    let census = generated("ffi_root_census.tsv");
+
+    for field in [
+        "atlas",
+        "columns",
+        "rows",
+        "tile_height",
+        "tile_width",
+        "tiles",
+    ] {
+        let row = format!("tilemap\tTilemap.data.{field}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+    assert!(census.lines().any(|actual| {
+        actual == "tilemap\tTilemap.data.material_data\tactionable\tnode_data_field_accessor"
+    }));
+
+    for contract in [
+        "Returns an owned clone of Tilemap.data.atlas",
+        "call flight_free_texture_atlas_ref when done",
+        "Returns Tilemap.data.columns",
+        "Reports the Tilemap.data.tiles length",
+    ] {
+        assert!(header.contains(contract), "missing contract: {contract}");
+    }
+
+    let atlas_getter = wrapper(&wrappers, "flight_get_tilemap_atlas");
+    assert!(atlas_getter.contains("data.atlas.clone()"));
+    assert!(atlas_getter.contains("Box::into_raw(Box::new(value))"));
+    let atlas_setter = wrapper(&wrappers, "flight_set_tilemap_atlas");
+    let atlas_clone = atlas_setter
+        .find("value as *const flight_sdk::Ref<flight_sdk::TextureAtlas>")
+        .unwrap();
+    let atlas_lock = atlas_setter.find("view.write()").unwrap();
+    assert!(atlas_clone < atlas_lock);
+
+    let tiles_getter = wrapper(&wrappers, "flight_get_tilemap_tiles");
+    assert!(tiles_getter.contains("value.data.tiles.iter().take(capacity)"));
+    let tiles_setter = wrapper(&wrappers, "flight_set_tilemap_tiles");
+    assert!(tiles_setter.contains("flight_sdk::set_tilemap_tiles"));
+    assert!(tiles_setter.contains("ffi_slice_from_raw_parts(ids_ptr, ids_len)"));
+}
+
+#[test]
 fn node_consumer_census_has_exact_expected_outcomes() {
     let mut fixture = NODE_CONSUMER_MIGRATION.lines();
     assert_eq!(fixture.next(), Some("format|ffi-node-consumer-migration|1"));

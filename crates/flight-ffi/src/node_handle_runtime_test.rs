@@ -844,6 +844,63 @@ fn bitmap_text_node_data_getters_match_sdk_setters_and_retain_glyph_source() {
 }
 
 #[test]
+fn tilemap_node_data_accessors_copy_values_and_retain_atlas_ownership() {
+    unsafe {
+        let tilemap = flight_create_tilemap();
+        let wrong_kind = flight_create_shape();
+
+        assert!(flight_set_tilemap_columns(tilemap, 7));
+        assert!(flight_set_tilemap_rows(tilemap, 5));
+        assert!(flight_set_tilemap_tile_width(tilemap, 16.0));
+        assert!(flight_set_tilemap_tile_height(tilemap, 24.0));
+        assert_eq!(flight_get_tilemap_columns(tilemap), 7);
+        assert_eq!(flight_get_tilemap_rows(tilemap), 5);
+        assert_eq!(flight_get_tilemap_tile_width(tilemap), 16.0);
+        assert_eq!(flight_get_tilemap_tile_height(tilemap), 24.0);
+        assert!(!flight_set_tilemap_columns(wrong_kind, 9));
+        assert_eq!(flight_get_tilemap_columns(wrong_kind), 0);
+
+        flight_resize_tilemap(tilemap, 2, 2);
+        let mut tiles = [1_i16, 3, 5, 7];
+        flight_set_tilemap_tiles(tilemap, tiles.as_ptr(), tiles.len(), 0, 0, 2, 2);
+        tiles[0] = 9;
+        flight_set_tilemap_tiles(wrong_kind, tiles.as_ptr(), tiles.len(), 0, 0, 2, 2);
+        let mut copied = [0_i16; 4];
+        let mut len = 0;
+        assert!(flight_get_tilemap_tiles(
+            tilemap,
+            copied.as_mut_ptr(),
+            copied.len(),
+            &mut len,
+        ));
+        assert_eq!(len, 4);
+        assert_eq!(copied, [1, 3, 5, 7]);
+
+        let atlas = flight_create_texture_atlas();
+        let atlas_ref = &*atlas.cast::<flight_sdk::Ref<flight_sdk::TextureAtlas>>();
+        assert_eq!(Arc::strong_count(atlas_ref), 1);
+        assert!(flight_get_tilemap_atlas(tilemap).is_null());
+        assert!(flight_set_tilemap_atlas(tilemap, atlas));
+        assert_eq!(Arc::strong_count(atlas_ref), 2);
+        assert!(!flight_set_tilemap_atlas(wrong_kind, atlas));
+
+        let retained = flight_get_tilemap_atlas(tilemap);
+        assert!(!retained.is_null());
+        let retained_ref = &*retained.cast::<flight_sdk::Ref<flight_sdk::TextureAtlas>>();
+        assert!(Arc::ptr_eq(atlas_ref, retained_ref));
+        assert_eq!(Arc::strong_count(retained_ref), 3);
+        flight_free_texture_atlas_ref(atlas.cast());
+        assert_eq!(Arc::strong_count(retained_ref), 2);
+        assert!(flight_set_tilemap_atlas(tilemap, std::ptr::null()));
+        assert_eq!(Arc::strong_count(retained_ref), 1);
+
+        flight_free_node(tilemap);
+        flight_free_texture_atlas_ref(retained.cast());
+        flight_free_node(wrong_kind);
+    }
+}
+
+#[test]
 fn node_field_mutation_is_locked_explicit_and_kind_safe() {
     unsafe {
         let sprite = flight_create_sprite();
