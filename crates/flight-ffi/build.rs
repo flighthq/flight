@@ -3837,6 +3837,7 @@ fn main() {
     all_output.push_str(generate_animation_state_machine_carrier_support());
     all_output.push_str(generate_animation_track_carrier_support());
     all_output.push_str(generate_gltf_draco_registry_support());
+    all_output.push_str(generate_obj_material_library_accessor_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -11727,6 +11728,25 @@ pub unsafe extern "C" fn flight_create_gltf_draco_registry() -> *mut flight_sdk:
 pub unsafe extern "C" fn flight_free_gltf_draco_registry(registry: *mut flight_sdk::GltfDracoRegistry) {
     if !registry.is_null() {
         unsafe { drop(Box::from_raw(registry)); }
+    }
+}
+"#
+}
+
+fn generate_obj_material_library_accessor_support() -> &'static str {
+    r#"#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_obj_material_library_length(library: *const flight_sdk::ObjMaterialLibrary) -> usize {
+    if library.is_null() { return 0; }
+    unsafe { &*library }.materials.len()
+}
+#[doc = "flight-ffi contract|Returns the material at index as a borrowed pointer, or NULL for a NULL library or an out-of-range index."]
+#[doc = "flight-ffi ownership|borrowed|the ObjMaterialLibrary input handle remains alive and unmodified"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_obj_material_library_material(library: *const flight_sdk::ObjMaterialLibrary, index: usize) -> *const flight_sdk::ObjMaterial {
+    if library.is_null() { return std::ptr::null(); }
+    match unsafe { &*library }.materials.get(index) {
+        Some(entry) => std::ptr::from_ref(&entry.value),
+        None => std::ptr::null(),
     }
 }
 "#

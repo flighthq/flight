@@ -39,3 +39,36 @@ fn gltf_draco_registry_unlocks_decoder_slot_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn obj_material_library_accessor_unlocks_material_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_get_obj_material_library_length("));
+    assert!(wrappers.contains("fn flight_get_obj_material_library_material("));
+    assert!(header.contains("flight_get_obj_material_library_length"));
+    assert!(header.contains("flight_get_obj_material_library_material"));
+
+    for row in [
+        "function|flight_get_obj_material_library_length|support|reachable|-",
+        "function|flight_get_obj_material_library_material|support|reachable|-",
+        "produce|flight_get_obj_material_library_material|*const flight_sdk::ObjMaterial",
+        "function|flight_has_obj_pbr_directives|surface|reachable|-",
+        "function|flight_obj_material_to_blinn_phong|surface|reachable|-",
+        "function|flight_obj_material_to_standard_pbr|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "hasObjPbrDirectives",
+        "objMaterialToBlinnPhong",
+        "objMaterialToStandardPbr",
+    ] {
+        let row = format!("scene3d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
