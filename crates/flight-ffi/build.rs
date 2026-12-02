@@ -11957,6 +11957,25 @@ pub unsafe extern "C" fn flight_free_cff_index_entry(entry: *mut flight_sdk::Cff
         unsafe { drop(Box::from_raw(entry)); }
     }
 }
+#[doc = "flight-ffi contract|Creates caller-owned WOFF2 glyf streams by parsing a canonical blank one-glyph transformed table. Release it with flight_free_woff2_glyf_streams."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_woff2_glyf_streams|flight_sdk::Woff2GlyfStreams"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_synthetic_woff2_glyf_streams() -> *mut flight_sdk::Woff2GlyfStreams {
+    let mut bytes = vec![0_u8; 38];
+    bytes[4..6].copy_from_slice(&1_u16.to_be_bytes());
+    bytes[8..12].copy_from_slice(&2_u32.to_be_bytes());
+    let buffer = flight_sdk::create_array_buffer_from_bytes(bytes.into_boxed_slice());
+    let transformed = flight_sdk::create_array_buffer_view(
+        &buffer,
+        0,
+        38,
+        flight_sdk::ArrayBufferViewKind::Uint8Array,
+    )
+    .expect("the canonical WOFF2 transformed table fits its backing buffer");
+    let streams = flight_sdk::read_woff2_glyf_streams(&transformed)
+        .expect("the canonical WOFF2 transformed table has a complete stream directory");
+    Box::into_raw(Box::new(streams))
+}
 #[doc = "flight-ffi contract|Creates the caller-owned table directory for the canonical default synthetic SFNT font. Use it with bytes from flight_create_synthetic_font(NULL); release it with flight_free_sfnt_table_directory."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_sfnt_table_directory|flight_sdk::SfntTableDirectory"]
 #[unsafe(no_mangle)]

@@ -146,3 +146,31 @@ fn sfnt_table_list_unlocks_font_assembly() {
             .any(|actual| actual == "font-formats\tassembleSfntFont\tgenerated\t")
     );
 }
+
+#[test]
+fn synthetic_woff2_streams_unlock_reverse_transform() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_synthetic_woff2_glyf_streams("));
+    assert!(wrappers.contains("read_woff2_glyf_streams(&transformed)"));
+    assert!(header.contains("flight_create_synthetic_woff2_glyf_streams"));
+    assert!(header.contains("flight_free_woff2_glyf_streams"));
+    assert!(header.contains("flight_free_woff2_reversed_tables"));
+
+    for row in [
+        "function|flight_create_synthetic_woff2_glyf_streams|support|reachable|-",
+        "produce|flight_create_synthetic_woff2_glyf_streams|Box<flight_sdk::Woff2GlyfStreams>",
+        "function|flight_reverse_woff2_glyf_transform|surface|reachable|-",
+        "function|flight_free_woff2_glyf_streams|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    assert!(
+        census.lines().any(|actual| actual
+            == "font-formats\treverseWoff2GlyfTransform\tgenerated\t")
+    );
+}

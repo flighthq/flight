@@ -126,3 +126,25 @@ fn sfnt_table_list_reaches_font_assembly() {
         flight_free_sfnt_font_table(table);
     }
 }
+
+#[test]
+fn synthetic_woff2_streams_reach_reverse_transform() {
+    unsafe {
+        let streams = flight_create_synthetic_woff2_glyf_streams();
+        assert!(!streams.is_null());
+        assert_eq!(flight_get_woff2_glyf_streams_glyph_count(streams), 1);
+        assert_eq!(flight_get_woff2_glyf_streams_index_format(streams), 0);
+
+        let reversed = flight_reverse_woff2_glyf_transform(streams);
+        assert!(!reversed.is_null());
+        assert_eq!((*reversed).glyf.byte_length, 0);
+        assert_eq!((*reversed).loca.byte_length, 4);
+        let storage = flight_sdk::get_array_buffer_storage(&(*reversed).loca.buffer);
+        let storage = storage.read().unwrap();
+        let start = (*reversed).loca.byte_offset;
+        assert_eq!(&storage[start..start + 4], &[0, 0, 0, 0]);
+
+        flight_free_woff2_reversed_tables(reversed);
+        flight_free_woff2_glyf_streams(streams);
+    }
+}
