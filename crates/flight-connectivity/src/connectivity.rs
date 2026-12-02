@@ -231,6 +231,7 @@ pub fn create_connectivity_reachability() -> ConnectivityReachability {
 /// through the Rust contract before dispatch; the C ABI can still author the URL and timeout
 /// independently of the async provider seam.
 // flight-lint: allow(conform-extra) Rust and C callers need an authorable counterpart for the TS ConnectivityReachabilityOptions object literal
+// flight-ffi: root-state-seam
 pub fn create_connectivity_reachability_options(
     url: &str,
     timeout: Option<f32>,

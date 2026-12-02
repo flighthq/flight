@@ -1994,6 +1994,19 @@ fn kind_aliases_cross_as_c_text() {
 }
 
 #[test]
+fn connectivity_reachability_options_use_the_sdk_constructor_signature() {
+    let (header, _) = generated();
+    assert_line(
+        &header,
+        "void * flight_create_connectivity_reachability_options(const char * arg0, float arg1);",
+    );
+    let stats = generated_stats();
+    assert!(stats.contains("  state seam: flight_create_connectivity_reachability_options\n"));
+    // The SDK producer constructs the type, so the generated options rule leaves it alone.
+    assert!(!stats.contains("options constructor not lowered: ConnectivityReachabilityOptions"));
+}
+
+#[test]
 fn default_struct_constructors_cover_plain_pointer_structs_only() {
     let (header, shim) = generated();
     assert_line(&header, "void * flight_create_spot_light_options(void);");

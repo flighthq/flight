@@ -938,6 +938,23 @@ fn format_registries_take_kinds_as_c_text_under_sanitizers() {
     }
 }
 
+// The SDK's own reachability options constructor crosses with its real signature: the url is
+// copied and a NaN timeout is absent; every generated accessor reads and rewrites the result.
+#[test]
+fn connectivity_reachability_options_cross_through_the_sdk_constructor_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "connectivity_reachability_options.c",
+        "connectivity_reachability_options",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi connectivity reachability options: ok"
+        );
+    }
+}
+
 // A union is built in C from a concrete value through its variant constructor: the union owns a
 // copy, so the value is freed first, and colliders built from it carry its size into physics.
 #[test]
