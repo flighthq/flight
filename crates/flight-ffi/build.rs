@@ -3488,6 +3488,9 @@ fn main() {
 
     validate_required_vec_ref_handle_specs(&vec_ref_handle_specs);
     all_output.push_str(&generate_vec_ref_handle_support(&vec_ref_handle_specs));
+    all_output.push_str(&generate_audio_channel_ref_accessor_support(
+        &vec_ref_handle_specs,
+    ));
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     all_output.push_str(generate_requirement_list_support());
@@ -11041,6 +11044,27 @@ pub unsafe extern "C" fn flight_vec_ref_{slug}_free(handle: *mut FfiVecRefHandle
         .unwrap();
     }
     output
+}
+
+fn generate_audio_channel_ref_accessor_support(specs: &BTreeSet<VecRefHandleSpec>) -> String {
+    let spec = specs
+        .iter()
+        .find(|spec| spec.slug == "audio_channel")
+        .expect("AudioChannel vector output requires its typed owned accessor");
+    let tag = spec.tag;
+    return format!(
+        r#"#[doc = "flight-ffi contract|Returns an owned clone of one AudioChannel from a live tagged active-channel vector. The handle must be non-NULL and index must be below flight_vec_ref_audio_channel_len; violating either precondition is a programmer error. The vector remains caller-owned. Release the result with flight_free_audio_channel_ref."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_audio_channel_ref|flight_sdk::Ref<flight_sdk::AudioChannel>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_ref_audio_channel_clone(handle: *const FfiVecRefHandle<flight_sdk::AudioChannel>, index: usize) -> *mut flight_sdk::Ref<flight_sdk::AudioChannel> {{
+    assert!(!handle.is_null(), "AudioChannel vector handle must be non-NULL");
+    let handle = unsafe {{ &*handle }};
+    assert_eq!(handle.tag, {tag}, "wrong Vec<Ref<audio_channel>> handle type");
+    let value = handle.values.get(index).expect("AudioChannel vector index out of range");
+    Box::into_raw(Box::new(value.clone()))
+}}
+"#
+    );
 }
 
 fn categorize_skip(func: &ParsedFn) -> String {

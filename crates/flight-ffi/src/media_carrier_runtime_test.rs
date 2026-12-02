@@ -68,3 +68,42 @@ fn audio_device_handle_reaches_a_mixer_consumer_and_destroys_once() {
         flight_free_audio_device_handle(device);
     }
 }
+
+#[test]
+fn active_channel_vector_clones_an_owned_handle_for_channel_consumers() {
+    unsafe {
+        let destroyed = Arc::new(AtomicI32::new(0));
+        let created_device = Arc::new(AtomicI32::new(0));
+        let audio_host = audio_device_host(destroyed.clone());
+        let mixer_host = audio_mixer_host(created_device);
+        let device = flight_create_audio_device_handle(&audio_host, 48_000.0);
+        let mixer = flight_create_audio_mixer(&mixer_host, device, std::ptr::null());
+        let bus = flight_create_audio_bus();
+        let buffer = flight_create_audio_buffer(4, 1, 48_000.0);
+        let resource = flight_create_audio_resource(buffer);
+        let channel = flight_play_audio_resource(&audio_host, device, resource, std::ptr::null());
+        assert!(!channel.is_null());
+        flight_route_audio_channel_to_mixer_bus(&mixer_host, mixer, channel, bus);
+
+        let channels = flight_vec_ref_audio_channel_create();
+        flight_get_audio_mixer_active_channels(channels, mixer);
+        assert_eq!(flight_vec_ref_audio_channel_len(channels), 1);
+        let owned = flight_vec_ref_audio_channel_clone(channels, 0);
+        assert!(!owned.is_null());
+        assert_eq!(flight_get_audio_channel_current_time(owned.cast()), 0.0);
+
+        flight_vec_ref_audio_channel_free(channels);
+        flight_unroute_audio_channel_from_mixer_bus(&mixer_host, mixer, channel);
+        flight_destroy_audio_mixer(&mixer_host, mixer);
+        flight_destroy_audio_channel(channel);
+        flight_free_audio_channel_ref(channel.cast());
+        flight_free_audio_channel_ref(owned);
+        flight_free_audio_bus_ref(bus.cast());
+        flight_free_audio_mixer_ref(mixer.cast());
+        flight_free_audio_resource_ref(resource.cast());
+        flight_free_audio_buffer_ref(buffer.cast());
+        flight_destroy_audio_device(&audio_host, device);
+        flight_free_audio_device_handle(device);
+        assert_eq!(destroyed.load(Ordering::SeqCst), 48_000);
+    }
+}

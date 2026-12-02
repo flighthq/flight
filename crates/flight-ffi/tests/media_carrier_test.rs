@@ -51,3 +51,59 @@ fn audio_device_handle_producer_unlocks_mixer_and_play_roots() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn typed_active_channel_accessor_unlocks_audio_channel_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    let clone = wrappers
+        .split_once("fn flight_vec_ref_audio_channel_clone(")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+    assert!(clone.contains("handle.values.get(index)"));
+    assert!(clone.contains("Box::into_raw(Box::new(value.clone()))"));
+    assert!(header.contains("flight_vec_ref_audio_channel_clone"));
+
+    for row in [
+        "function|flight_vec_ref_audio_channel_clone|support|reachable|-",
+        "consume|flight_vec_ref_audio_channel_clone|Box<FfiVecRefHandle<flight_sdk::AudioChannel>>",
+        "produce|flight_vec_ref_audio_channel_clone|Box<flight_sdk::Ref<flight_sdk::AudioChannel>>",
+        "function|flight_get_audio_channel_current_time|surface|reachable|-",
+        "function|flight_free_audio_channel_ref|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "clearAudioChannelLoopRegion",
+        "destroyAudioChannel",
+        "enableAudioChannelSignals",
+        "fadeAudioChannelGain",
+        "getAudioChannelCurrentTime",
+        "getAudioChannelDuration",
+        "getAudioChannelSignals",
+        "getAudioChannelSourceHandle",
+        "isAudioChannelMuted",
+        "isAudioChannelPlaying",
+        "pauseAudioChannel",
+        "resumeAudioChannel",
+        "routeAudioChannelToMixerBus",
+        "setAudioChannelCurrentTime",
+        "setAudioChannelGain",
+        "setAudioChannelLoopRegion",
+        "setAudioChannelMuted",
+        "setAudioChannelPan",
+        "setAudioChannelPlaybackRate",
+        "stopAudioChannel",
+        "unrouteAudioChannelFromMixerBus",
+    ] {
+        let row = format!("media\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
