@@ -2,7 +2,7 @@
  * a collision shape union is expected, and C builds that union from the concrete value. The
  * constructor copies the borrowed value into an owned union released by the union's own free, so
  * the concrete value may be freed first; colliders built from the union carry its size into the
- * physics world. */
+ * physics world. A union with a shared-handle arm gets no value constructors. */
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -36,26 +36,12 @@ static double circle_collider_width(void *shape) {
   return width;
 }
 
-static void *sphere_collider_shape(double radius) {
+static void *sphere_shape(double radius) {
   void *sphere = flight_create_collision_sphere_3d();
   flight_set_collision_sphere3_d_radius(sphere, radius);
-  void *built_in = flight_create_collision_shape_3d_from_sphere(sphere);
+  void *shape = flight_create_collision_shape_3d_from_sphere(sphere);
   flight_free_collision_sphere3_d(sphere);
-  void *collider_shape = flight_create_collision_collider_shape_3d_from_built_in(built_in);
-  flight_free_collision_shape3_d(built_in);
-  return collider_shape;
-}
-
-static double sphere_body_mass(void *world, double radius) {
-  void *collider_shape = sphere_collider_shape(radius);
-  void *collider = flight_create_physics_3d_collider(collider_shape);
-  flight_free_collision_collider_shape3_d(collider_shape);
-  void *body = flight_create_rigid_body_3d();
-  flight_add_physics_3d_collider(world, body, collider);
-  double mass = flight_get_rigid_body3_d_mass(body);
-  flight_free_physics3_dcollider_ref(collider);
-  flight_free_rigid_body3_d_ref(body);
-  return mass;
+  return shape;
 }
 
 int main(void) {
@@ -75,13 +61,12 @@ int main(void) {
   flight_free_collision_shape2_d(double_size);
   flight_free_collision_shape2_d(unit);
 
-  /* A built-in 3D shape nests inside the collider shape union, each level copied. */
-  void *world = flight_create_physics_3d_world();
-  double unit_sphere = sphere_body_mass(world, 1.0);
-  double double_sphere = sphere_body_mass(world, 2.0);
-  ok &= check(unit_sphere > 0.0 && absolute(double_sphere / unit_sphere - 8.0) < 1e-9,
-              "a body takes its mass from the sphere inside the nested union");
-  flight_free_physics3_dworld(world);
+  /* The 3D union copies its sphere the same way. */
+  void *sphere = sphere_shape(2.0);
+  ok &= check(sphere != NULL && flight_get_collision_shape_contains_point3d(sphere, 0.0, 1.9, 0.0) &&
+                  !flight_get_collision_shape_contains_point3d(sphere, 0.0, 2.1, 0.0),
+              "the 3D union keeps the sphere's radius after the sphere is freed");
+  flight_free_collision_shape3_d(sphere);
 
   /* Scalar and text variants cross by value; NULL payloads make nothing. */
   void *frame = flight_create_timeline_frame_arg_from_frame(3);

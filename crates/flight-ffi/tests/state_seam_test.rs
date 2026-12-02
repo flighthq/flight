@@ -1149,15 +1149,18 @@ fn debug_state_uses_one_shared_handle_representation() {
         );
     }
 
+    // The hooks are caller data (every field optional, a TypeScript literal), so the default struct
+    // constructor makes them; registration then needs only the shared state carrier.
     assert!(census
         .lines()
-        .any(|line| line == "debug\tregisterDebugSubsystem\tactionable\tunreachable_carrier"));
+        .any(|line| line == "debug\tregisterDebugSubsystem\tgenerated\t"));
     assert!(graph.contains(
-        "function|flight_register_debug_subsystem|surface|unreachable|*const flight_sdk::DebugSubsystemHooks\nconsume|flight_register_debug_subsystem|*const flight_sdk::DebugSubsystemHooks\nconsume|flight_register_debug_subsystem|Box<flight_sdk::Ref<flight_sdk::DebugState>>\n"
+        "function|flight_register_debug_subsystem|surface|reachable|-\nconsume|flight_register_debug_subsystem|Box<flight_sdk::DebugSubsystemHooks>\nconsume|flight_register_debug_subsystem|Box<flight_sdk::Ref<flight_sdk::DebugState>>\n"
     ));
-    assert!(reachability.contains(
-        "unreachable|flight_register_debug_subsystem|*const flight_sdk::DebugSubsystemHooks\n"
+    assert!(graph.contains(
+        "produce|flight_create_debug_subsystem_hooks|Box<flight_sdk::DebugSubsystemHooks>\n"
     ));
+    assert!(!reachability.contains("|flight_register_debug_subsystem|"));
     assert!(!reachability.contains("*const flight_sdk::Ref<flight_sdk::DebugState>"));
 }
 
@@ -1639,15 +1642,24 @@ fn marked_status_bar_style_stacks_seeds_only_its_owned_carrier() {
             .any(|line| line == "statusbar\tclearStatusBarStyleStack\tgenerated\t"),
         "the status-bar style-stack root row was not removed from the residual"
     );
+    // The stack seam produces only the stacks; the style entry is caller data (every field
+    // optional, a TypeScript literal) made by its own default constructor, and push hands back the
+    // integer handle has and pop take.
+    assert!(!graph.contains(
+        "produce|flight_create_status_bar_style_stacks|Box<flight_sdk::StatusBarStyleEntry>"
+    ));
+    assert!(graph.contains(
+        "produce|flight_create_status_bar_style_entry|Box<flight_sdk::StatusBarStyleEntry>\n"
+    ));
     for export in [
         "hasStatusBarStyleEntry",
         "popStatusBarStyleEntry",
         "pushStatusBarStyleEntry",
     ] {
-        let row = format!("statusbar\t{export}\tactionable\tunreachable_carrier");
+        let row = format!("statusbar\t{export}\tgenerated\t");
         assert!(
             census.lines().any(|line| line == row),
-            "the stack seam must not claim ownership of the style-entry handle chain: {export}"
+            "the style-entry constructor did not unlock the stack operation: {export}"
         );
     }
 }

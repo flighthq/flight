@@ -2423,6 +2423,18 @@ fn generate_enum_variant_constructors(
         if !pointer_types.contains(name) || CANONICAL_REF_CARRIERS.contains(&name.as_str()) {
             continue;
         }
+        // A union with a shared-handle arm is a mixed value/handle carrier: whatever reads it back
+        // can hand C an entity handle outside the claim and registry guards, so no value arm may
+        // be the union's first producer until its handle arms are lowered with those guards.
+        if let Some((variant, Some(ty))) = variants
+            .iter()
+            .find(|(_, payload)| payload.as_deref().is_some_and(|ty| ty.starts_with("Ref<")))
+        {
+            report.push(format!(
+                "not lowered: {name}: mixed value/handle union ({variant}({ty}))"
+            ));
+            continue;
+        }
         let qualified = qualify_type(name);
         let free = format!("flight_free_{}", boxed_free_suffix(&qualified));
         let mut emitted = 0;
@@ -2489,6 +2501,47 @@ fn generate_enum_variant_constructors(
         generated: Vec::new(),
         boxed_types: BTreeSet::new(),
     };
+}
+
+// Every struct a scanned `*Runtime` struct embeds by value as a field: package-private substate
+// its owner fills during an update pass, never caller data, so it gets no generated default.
+fn collect_runtime_field_types(crates_dir: &Path) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for crate_dir in get_scan_crates() {
+        let Ok(entries) = fs::read_dir(crates_dir.join(crate_dir).join("src")) else {
+            continue;
+        };
+        let mut paths: Vec<_> = entries
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let Ok(file) = syn::parse_file(&fs::read_to_string(&path).unwrap()) else {
+                continue;
+            };
+            for item in &file.items {
+                let syn::Item::Struct(item) = item else {
+                    continue;
+                };
+                if !item.ident.to_string().ends_with("Runtime") {
+                    continue;
+                }
+                for field in &item.fields {
+                    let syn::Type::Path(ty) = &field.ty else {
+                        continue;
+                    };
+                    if let Some(segment) = ty.path.segments.last()
+                        && segment.arguments.is_empty()
+                    {
+                        out.insert(segment.ident.to_string());
+                    }
+                }
+            }
+        }
+    }
+    return out;
 }
 
 // Every scanned struct with an `EntityRuntimeSlot` field: an entity, built only by its own
@@ -3707,7 +3760,8 @@ fn main() {
     // TypeScript passes it as a literal, so every such type that derives `Default` and has no
     // constructor gets `flight_create_<type>` returning an owned default, released by its boxed
     // free. Canonical carriers keep their shared-handle constructor above, entities are built only
-    // by their own `create*`, and package-private `*Runtime` state is never built by a caller.
+    // by their own `create*`, and package-private `*Runtime` state and the substate a `*Runtime`
+    // embeds are never built by a caller.
     let mut pointer_types = BTreeSet::new();
     for line in all_output.lines() {
         let Some(signature) = line.strip_prefix("pub unsafe extern \"C\" fn ") else {
@@ -3782,6 +3836,7 @@ fn main() {
     }
     writeln!(all_output, "// default struct constructors").unwrap();
     let entity_types = collect_entity_types(crates_dir);
+    let runtime_field_types = collect_runtime_field_types(crates_dir);
     let mut default_constructors = Vec::new();
     for ty in &pointer_types {
         if !default_types.contains(ty.as_str())
@@ -3789,6 +3844,7 @@ fn main() {
             || entity_types.contains(ty.as_str())
             || constructed_types.contains(ty.as_str())
             || ty.ends_with("Runtime")
+            || runtime_field_types.contains(ty.as_str())
         {
             continue;
         }
