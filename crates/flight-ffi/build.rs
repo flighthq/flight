@@ -13442,9 +13442,18 @@ struct VecRefHandleSpec {
     tag: u64,
 }
 
+const VEC_REF_ALIAS_INNERS: &[(&str, &str)] = &[
+    ("EffectRef", "Ref<dyn Effect>"),
+    ("SwfAdjustmentRef", "Ref<dyn Adjustment>"),
+];
+
 fn vec_ref_handle_spec(ty: &str) -> Option<VecRefHandleSpec> {
     let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
     let inner = ty.strip_prefix("&mut Vec<")?.strip_suffix('>')?.trim();
+    let inner = VEC_REF_ALIAS_INNERS
+        .iter()
+        .find_map(|(alias, resolved)| (*alias == inner).then_some(*resolved))
+        .unwrap_or(inner);
     let ref_inner = supported_ref_inner(inner)?;
     let (dyn_prefix, bare_inner) = match ref_inner.strip_prefix("dyn ") {
         Some(inner) => ("dyn_", inner),
@@ -13793,6 +13802,8 @@ fn validate_required_vec_ref_handle_specs(specs: &BTreeSet<VecRefHandleSpec>) {
     let expected: BTreeSet<_> = [
         ("app_window", "flight_sdk::AppWindow"),
         ("audio_channel", "flight_sdk::AudioChannel"),
+        ("dyn_adjustment", "dyn flight_sdk::Adjustment"),
+        ("dyn_effect", "dyn flight_sdk::Effect"),
         ("dyn_material3_d", "dyn flight_sdk::Material3D"),
         ("dyn_modifier", "dyn flight_sdk::Modifier"),
         ("flow_state", "flight_sdk::FlowState"),

@@ -86,7 +86,6 @@ fn reader_carrier_unlocks_swf_record_consumers() {
         "function|flight_read_swf_frame_actions|surface|reachable|-",
         "function|flight_read_swf_morph_shape_paths|surface|reachable|-",
         "function|flight_create_swf_text_shape|surface|unreachable|Box<std::collections::HashMap<u32,std::sync::Arc<flight_sdk::GlyphOutlineSource>>>",
-        "function|flight_read_swf_filter_list|surface|unreachable|Box<Vec<flight_sdk::EffectRef>>",
     ] {
         assert!(graph.lines().any(|actual| actual == row), "missing {row}");
     }
@@ -104,4 +103,56 @@ fn reader_carrier_unlocks_swf_record_consumers() {
         let row = format!("swf\t{root}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
+}
+
+#[test]
+fn tagged_filter_outputs_unlock_filter_list() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    let read = wrappers
+        .split_once("fn flight_read_swf_filter_list(")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+    assert!(read.contains("out_effects: *mut FfiVecRefHandle<dyn flight_sdk::Effect>"));
+    assert!(read.contains(
+        "out_adjustments: *mut FfiVecRefHandle<dyn flight_sdk::Adjustment>",
+    ));
+    assert!(read.contains("ffi_vec_ref_dyn_effect_values(out_effects)"));
+    assert!(read.contains("ffi_vec_ref_dyn_adjustment_values(out_adjustments)"));
+
+    for function in [
+        "flight_vec_ref_dyn_effect_create",
+        "flight_vec_ref_dyn_effect_len",
+        "flight_vec_ref_dyn_effect_get",
+        "flight_vec_ref_dyn_effect_free",
+        "flight_vec_ref_dyn_adjustment_create",
+        "flight_vec_ref_dyn_adjustment_len",
+        "flight_vec_ref_dyn_adjustment_get",
+        "flight_vec_ref_dyn_adjustment_free",
+    ] {
+        assert!(wrappers.contains(&format!("fn {function}(")));
+        assert!(header.contains(function));
+    }
+
+    for row in [
+        "produce|flight_vec_ref_dyn_effect_create|Box<FfiVecRefHandle<dyn flight_sdk::Effect>>",
+        "produce|flight_vec_ref_dyn_adjustment_create|Box<FfiVecRefHandle<dyn flight_sdk::Adjustment>>",
+        "consume|flight_read_swf_filter_list|Box<FfiVecRefHandle<dyn flight_sdk::Effect>>",
+        "consume|flight_read_swf_filter_list|Box<FfiVecRefHandle<dyn flight_sdk::Adjustment>>",
+        "function|flight_read_swf_filter_list|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == "swf\treadSwfFilterList\tgenerated\t"),
+    );
 }

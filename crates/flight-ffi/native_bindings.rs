@@ -905,6 +905,16 @@ fn validate_vec_ref_handles(file: &syn::File) {
             "flight_get_audio_mixer_active_channels",
         ),
         (
+            "dyn_adjustment",
+            "FfiVecRefHandle<dyn flight_sdk::Adjustment>",
+            "flight_read_swf_filter_list",
+        ),
+        (
+            "dyn_effect",
+            "FfiVecRefHandle<dyn flight_sdk::Effect>",
+            "flight_read_swf_filter_list",
+        ),
+        (
             "dyn_material3_d",
             "FfiVecRefHandle<dyn flight_sdk::Material3D>",
             "flight_get_scene3d_materials",
