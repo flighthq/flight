@@ -1,0 +1,52 @@
+//! Focused reachability proofs for font-formats carrier families.
+
+use std::fs;
+use std::path::Path;
+
+fn generated(name: &str) -> String {
+    return fs::read_to_string(Path::new(env!("OUT_DIR")).join(name)).unwrap();
+}
+
+#[test]
+fn synthetic_sfnt_directory_unlocks_open_type_readers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_synthetic_sfnt_table_directory("));
+    assert!(wrappers.contains("create_synthetic_font(None)"));
+    assert!(wrappers.contains("read_sfnt_table_directory(&bytes)"));
+    assert!(header.contains("flight_create_synthetic_sfnt_table_directory"));
+    assert!(header.contains("flight_free_sfnt_table_directory"));
+
+    for row in [
+        "function|flight_create_synthetic_sfnt_table_directory|support|reachable|-",
+        "produce|flight_create_synthetic_sfnt_table_directory|Box<flight_sdk::SfntTableDirectory>",
+        "function|flight_read_cff_table|surface|reachable|-",
+        "function|flight_read_open_type_advances|surface|reachable|-",
+        "function|flight_read_open_type_codepoint_map|surface|reachable|-",
+        "function|flight_read_open_type_glyph_count|surface|reachable|-",
+        "function|flight_read_open_type_glyph_outline|surface|reachable|-",
+        "function|flight_read_open_type_glyph_ranges|surface|reachable|-",
+        "function|flight_read_open_type_loca_format|surface|reachable|-",
+        "function|flight_read_open_type_metrics|surface|reachable|-",
+        "function|flight_free_sfnt_table_directory|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "readCffTable",
+        "readOpenTypeAdvances",
+        "readOpenTypeCodepointMap",
+        "readOpenTypeGlyphCount",
+        "readOpenTypeGlyphOutline",
+        "readOpenTypeGlyphRanges",
+        "readOpenTypeLocaFormat",
+        "readOpenTypeMetrics",
+    ] {
+        let row = format!("font-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

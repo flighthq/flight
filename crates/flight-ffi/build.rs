@@ -3952,6 +3952,7 @@ fn main() {
     all_output.push_str(generate_video_resource_ref_support());
     all_output.push_str(generate_video_channel_outcome_support());
     all_output.push_str(generate_array_buffer_view_support());
+    all_output.push_str(generate_font_formats_carrier_support());
     all_output.push_str(generate_animation_clip_carrier_support());
     all_output.push_str(generate_animation_player_ref_support());
     all_output.push_str(generate_animation_blend_tree_ref_support());
@@ -11939,6 +11940,19 @@ pub unsafe extern "C" fn flight_create_array_buffer_view_from_bytes(bytes: *cons
     let view = flight_sdk::create_array_buffer_view(&buffer, 0, length, flight_sdk::ArrayBufferViewKind::Uint8Array)
         .expect("a full-range view must fit its backing buffer");
     Box::into_raw(Box::new(view))
+}
+"#
+}
+
+fn generate_font_formats_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates the caller-owned table directory for the canonical default synthetic SFNT font. Use it with bytes from flight_create_synthetic_font(NULL); release it with flight_free_sfnt_table_directory."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_sfnt_table_directory|flight_sdk::SfntTableDirectory"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_synthetic_sfnt_table_directory() -> *mut flight_sdk::SfntTableDirectory {
+    let bytes = flight_sdk::create_synthetic_font(None);
+    let directory = flight_sdk::read_sfnt_table_directory(&bytes)
+        .expect("the canonical synthetic SFNT font has a complete table directory");
+    Box::into_raw(Box::new(directory))
 }
 "#
 }

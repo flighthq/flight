@@ -18,6 +18,8 @@ mod declared_instantiation_test;
 #[cfg(test)]
 mod enum_parameter_test;
 #[cfg(test)]
+mod font_formats_carrier_runtime_test;
+#[cfg(test)]
 mod generic_carrier_test;
 #[cfg(test)]
 mod hit_test_claim_runtime_test;
