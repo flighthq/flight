@@ -434,10 +434,18 @@ mod portable_module_tests {
                 "enable_text_shaper_guards",
                 "enable_texture_atlas_guards",
                 "enable_tray_guards",
+                "explain_shape_tessellation",
                 "explain_unpacked_rectangles",
                 "find_requirement_catalog_entries",
                 "for_each_path_segment",
                 "format_import_diagnostic",
+                "get_shape_fill_regions",
+                "get_shape_stroke_outline_regions",
+                "get_shape_stroke_regions",
+                "has_non_solid_shape_fill",
+                "has_non_solid_shape_stroke",
+                "has_shape_fill",
+                "map_scale9_shape_commands",
                 "pack_rectangles",
                 "particle_color_curve_from_keyframes",
                 "particle_curve_from_keyframes",
@@ -447,6 +455,7 @@ mod portable_module_tests {
                 "start_input_key_repeat_timer",
                 "watch_geolocation_position",
                 "watch_path",
+                "write_shape_geometry_command_end",
             ]
         );
         let never: Vec<&str> = NATIVE_NEVER_ACCESSORS.iter().map(|(key, _)| *key).collect();
@@ -647,6 +656,10 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     ("enable_texture_atlas_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_tray_guards", RETAINED_CALLBACK_SKIP_REASON),
     (
+        "explain_shape_tessellation",
+        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
+    ),
+    (
         "explain_unpacked_rectangles",
         "flight-ffi lowers the output and rectangle slice to live `FfiVecHandle` carriers, so the generic extern would add a nonexistent rectangle length parameter",
     ),
@@ -661,6 +674,34 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     (
         "format_import_diagnostic",
         "flight-ffi formats an indexed item of a live `FfiImportDiagnosticList` as `(list, index)`, not the generic single `ImportDiagnostic` handle",
+    ),
+    (
+        "get_shape_fill_regions",
+        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
+    ),
+    (
+        "get_shape_stroke_outline_regions",
+        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
+    ),
+    (
+        "get_shape_stroke_regions",
+        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
+    ),
+    (
+        "has_non_solid_shape_fill",
+        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
+    ),
+    (
+        "has_non_solid_shape_stroke",
+        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
+    ),
+    (
+        "has_shape_fill",
+        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
+    ),
+    (
+        "map_scale9_shape_commands",
+        "flight-ffi lowers both the mutable output Vec and ShapeCommandToken source slice to live `FfiVecHandle` carriers instead of generic pointers and lengths",
     ),
     (
         "pack_rectangles",
@@ -689,6 +730,10 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     ),
     ("watch_geolocation_position", RETAINED_CALLBACK_SKIP_REASON),
     ("watch_path", RETAINED_CALLBACK_SKIP_REASON),
+    (
+        "write_shape_geometry_command_end",
+        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
+    ),
 ];
 
 // Reviewed accessor directions bound as `never`: a symbol with the accessor's name exists but is an
