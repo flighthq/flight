@@ -3962,6 +3962,7 @@ fn main() {
     all_output.push_str(generate_gltf_handler_ref_support());
     all_output.push_str(generate_scene3d_parser_handler_ref_support());
     all_output.push_str(generate_scene3d_mutable_record_support());
+    all_output.push_str(generate_scene_coverage_catalog_support());
     all_output.push_str(generate_md5_joint_support());
     all_output.push_str(&generate_pbr_extension_ref_support());
     all_output.push_str(generate_obj_material_library_accessor_support());
@@ -12188,6 +12189,53 @@ pub extern "C" fn flight_create_skin_influence(joint_index: f64, weight: f64) ->
 pub unsafe extern "C" fn flight_free_skin_influence(influence: *mut flight_sdk::SkinInfluence) {
     if !influence.is_null() {
         unsafe { drop(Box::from_raw(influence)); }
+    }
+}
+"#
+}
+
+fn generate_scene_coverage_catalog_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned empty scene coverage catalog. An empty catalog is valid and reports uncovered kinds as unavailable; release it with flight_free_scene_coverage_catalog."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_scene_coverage_catalog|flight_sdk::SceneCoverageCatalog"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_scene_coverage_catalog() -> *mut flight_sdk::SceneCoverageCatalog {
+    Box::into_raw(Box::new(Vec::new()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_scene_coverage_catalog(catalog: *mut flight_sdk::SceneCoverageCatalog) {
+    if !catalog.is_null() {
+        unsafe { drop(Box::from_raw(catalog)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned output list for scene coverage explanations. Explanation calls replace its contents; inspect the result with the length and clone accessors, then release it with flight_free_scene_coverage_entry_list."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_scene_coverage_entry_list|Vec<flight_sdk::SceneCoverageEntry>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_scene_coverage_entry_list() -> *mut Vec<flight_sdk::SceneCoverageEntry> {
+    Box::into_raw(Box::new(Vec::new()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_scene_coverage_entry_list_length(entries: *const Vec<flight_sdk::SceneCoverageEntry>) -> usize {
+    if entries.is_null() { return 0; }
+    unsafe { &*entries }.len()
+}
+#[doc = "flight-ffi contract|Returns a caller-owned clone of one scene coverage entry, or NULL for a NULL list or out-of-range index. The list remains caller-owned. Release a non-NULL result with flight_free_scene_coverage_entry."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_scene_coverage_entry|flight_sdk::SceneCoverageEntry"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_scene_coverage_entry_list_item(entries: *const Vec<flight_sdk::SceneCoverageEntry>, index: usize) -> *mut flight_sdk::SceneCoverageEntry {
+    if entries.is_null() { return std::ptr::null_mut(); }
+    let Some(entry) = unsafe { &*entries }.get(index) else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(entry.clone()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_scene_coverage_entry(entry: *mut flight_sdk::SceneCoverageEntry) {
+    if !entry.is_null() {
+        unsafe { drop(Box::from_raw(entry)); }
+    }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_scene_coverage_entry_list(entries: *mut Vec<flight_sdk::SceneCoverageEntry>) {
+    if !entries.is_null() {
+        unsafe { drop(Box::from_raw(entries)); }
     }
 }
 "#
