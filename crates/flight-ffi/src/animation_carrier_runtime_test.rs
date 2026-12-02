@@ -18,7 +18,7 @@ fn empty_animation_clip_reaches_clip_player_and_skeleton_consumers() {
         let setup = flight_create_empty_skeleton_2d();
         let pose = flight_clone_skeleton_2d(setup);
         let registry = flight_create_skeleton_2d_animation_target_registry();
-        let guards = flight_create_skeleton_2_d_guard_state();
+        let guards = flight_create_skeleton_2d_guard_state();
         assert!(!setup.is_null());
         assert!(!pose.is_null());
         assert!(!registry.is_null());
