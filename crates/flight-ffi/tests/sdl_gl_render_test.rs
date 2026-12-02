@@ -17,6 +17,7 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         "flight_make_sdl_host_gl_context_current",
         "flight_gl_render_infrastructure",
         "flight_create_gl_render_state",
+        "flight_explain_gl_mesh_geometry_uv_sets",
         "flight_register_gl_node_renderer",
         "flight_get_gl_shape_renderer",
         "flight_create_gl_screen_render_target",

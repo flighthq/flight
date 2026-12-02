@@ -90,6 +90,19 @@ static bool draw_frame(FlightSdlGlHost *host, void *state, void *target, const F
 }
 
 int main(void) {
+  void *geometry = flight_create_quad_mesh_geometry(1.0, 1.0);
+  CHECK(geometry != NULL);
+  const uint32_t uv0[] = {0};
+  const uint32_t uv0_and_uv1[] = {0, 1};
+  void *served = flight_explain_gl_mesh_geometry_uv_sets(geometry, uv0, 1);
+  void *unserved = flight_explain_gl_mesh_geometry_uv_sets(geometry, uv0_and_uv1, 2);
+  CHECK(served != NULL && unserved != NULL);
+  CHECK(!flight_get_mesh_geometry_uv_set_explanation_samples_at_origin(served));
+  CHECK(flight_get_mesh_geometry_uv_set_explanation_samples_at_origin(unserved));
+  flight_free_mesh_geometry_uv_set_explanation(served);
+  flight_free_mesh_geometry_uv_set_explanation(unserved);
+  flight_free_mesh_geometry(geometry);
+
   void *options = flight_create_sdl_host_options("flight-ffi sdl gl render", SCENE_WIDTH,
                                                  SCENE_HEIGHT, true);
   CHECK(options != NULL);
