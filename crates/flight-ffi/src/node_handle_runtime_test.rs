@@ -581,11 +581,11 @@ fn text_node_data_accessors_copy_text_and_retain_format_ownership() {
         assert!(!retained.is_null());
         let retained_ref = &*ffi_resolve_text_format(retained).unwrap();
         assert!(Arc::ptr_eq(&format_ref, retained_ref));
-        flight_free_text_format_ref(format);
+        flight_free_text_format_ref(format.cast());
         assert!(ffi_resolve_text_format(retained).is_some());
         flight_free_node(label);
         assert!(ffi_resolve_text_format(retained).is_some());
-        flight_free_text_format_ref(retained);
+        flight_free_text_format_ref(retained.cast());
 
         let rich_text = flight_create_rich_text(std::ptr::null());
         let format = flight_create_text_format();
@@ -603,7 +603,7 @@ fn text_node_data_accessors_copy_text_and_retain_format_ownership() {
         let snapshot = flight_get_rich_text_text_format_ranges(rich_text);
         assert_eq!(flight_vec_text_format_range_len(snapshot), 1);
         flight_vec_text_format_range_free(ranges);
-        flight_free_text_format_ref(format);
+        flight_free_text_format_ref(format.cast());
         flight_free_node(rich_text);
         let retained_range = flight_vec_text_format_range_get(snapshot, 0);
         assert!(!retained_range.is_null());
