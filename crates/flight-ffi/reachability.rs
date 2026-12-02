@@ -394,7 +394,7 @@ struct CastVisitor<'a> {
     parameters: &'a BTreeSet<String>,
     aliases: &'a BTreeMap<String, String>,
     casts: BTreeMap<String, Vec<syn::TypePtr>>,
-    all_casts: Vec<syn::TypePtr>,
+    all_casts: Vec<(Option<String>, syn::TypePtr)>,
 }
 
 impl<'ast> Visit<'ast> for CastVisitor<'_> {
@@ -405,10 +405,10 @@ impl<'ast> Visit<'ast> for CastVisitor<'_> {
         };
         let pointee = type_fingerprint_with_aliases(&pointer.elem, self.aliases);
         if !is_void(&pointee) && pointee != "_" {
-            self.all_casts.push(pointer.clone());
-            if let Some(parameter) = root_parameter(&cast.expr)
-                && self.parameters.contains(&parameter)
-            {
+            let parameter = root_parameter(&cast.expr)
+                .filter(|parameter| self.parameters.contains(parameter));
+            self.all_casts.push((parameter.clone(), pointer.clone()));
+            if let Some(parameter) = parameter {
                 self.casts
                     .entry(parameter)
                     .or_default()
@@ -477,7 +477,11 @@ fn collect_function_carriers(
         if let Type::Ptr(inner) = &*pointer.elem {
             let inner_pointee = type_fingerprint_with_aliases(&inner.elem, aliases);
             if is_void(&inner_pointee) {
-                for cast in &visitor.all_casts {
+                for (_, cast) in visitor
+                    .all_casts
+                    .iter()
+                    .filter(|(parameter, _)| parameter.as_ref().is_none_or(|parameter| parameter == &name))
+                {
                     if let Some(carrier) =
                         carrier_for_pointer(cast, owned_types, caller_producible, aliases)
                     {
@@ -916,6 +920,39 @@ mod tests {
         assert!(!reports.graph.contains("consume|flight_nullable_consumer|"));
         assert!(reports.graph.contains(
             "function|flight_required_consumer|surface|unreachable|*const flight_sdk::Unproducible"
+        ));
+    }
+
+    #[test]
+    fn erased_pointer_arrays_do_not_claim_casts_rooted_in_other_parameters() {
+        let source = r#"
+            #[doc = "flight-ffi nullable|diagnostics"]
+            pub unsafe extern "C" fn flight_mixed_erased_consumer(
+                handlers: *const *const std::ffi::c_void,
+                diagnostics: *const std::ffi::c_void,
+            ) {
+                let _handler = unsafe {
+                    &*(*handlers as *const flight_sdk::Ref<flight_sdk::Handler>)
+                };
+                let _diagnostics = if diagnostics.is_null() {
+                    None
+                } else {
+                    Some(unsafe {
+                        &*(diagnostics as *const flight_sdk::Ref<Vec<flight_sdk::Diagnostic>>)
+                    })
+                };
+            }
+        "#;
+        let surface = BTreeSet::from(["flight_mixed_erased_consumer".to_string()]);
+        let reports = generate(source, &BTreeSet::new(), &BTreeMap::new(), &surface);
+        assert!(reports.graph.contains(
+            "consume|flight_mixed_erased_consumer|Box<flight_sdk::Ref<flight_sdk::Handler>>"
+        ));
+        assert!(reports.graph.contains(
+            "optional|flight_mixed_erased_consumer|Box<flight_sdk::Ref<Vec<flight_sdk::Diagnostic>>>"
+        ));
+        assert!(!reports.graph.contains(
+            "consume|flight_mixed_erased_consumer|Box<flight_sdk::Ref<Vec<flight_sdk::Diagnostic>>>"
         ));
     }
 

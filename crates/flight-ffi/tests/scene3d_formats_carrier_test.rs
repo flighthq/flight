@@ -348,8 +348,11 @@ fn byte_backed_array_buffer_view_unlocks_glb_consumers() {
         "function|flight_create_array_buffer_view_from_bytes|support|reachable|-",
         "produce|flight_create_array_buffer_view_from_bytes|Box<flight_sdk::ArrayBufferView>",
         "function|flight_create_scene3d_from_glb|surface|reachable|-",
+        "function|flight_create_scene3d_from_glb_with_core_feature_handlers|surface|reachable|-",
         "function|flight_create_scene3ds_from_glb|surface|reachable|-",
         "function|flight_parse_glb|surface|reachable|-",
+        "function|flight_parse_glb_with_core_feature_handlers|surface|reachable|-",
+        "optional|flight_parse_glb_with_core_feature_handlers|Box<flight_sdk::Ref<Vec<flight_sdk::ImportDiagnostic>>>",
         "function|flight_free_array_buffer_view|support|reachable|-",
     ] {
         assert!(graph.lines().any(|actual| actual == row), "missing {row}");
@@ -357,8 +360,10 @@ fn byte_backed_array_buffer_view_unlocks_glb_consumers() {
 
     for root in [
         "createScene3DFromGlb",
+        "createScene3DFromGlbWithCoreFeatureHandlers",
         "createScene3DsFromGlb",
         "parseGlb",
+        "parseGlbWithCoreFeatureHandlers",
     ] {
         let row = format!("scene3d-formats\t{root}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
