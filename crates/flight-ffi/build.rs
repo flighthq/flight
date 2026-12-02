@@ -4010,6 +4010,7 @@ fn main() {
     all_output.push_str(generate_font_formats_carrier_support());
     all_output.push_str(generate_scene2d_formats_carrier_support());
     all_output.push_str(generate_scene_document_carrier_support());
+    all_output.push_str(generate_movieclip_carrier_support());
     all_output.push_str(generate_animation_clip_carrier_support());
     all_output.push_str(generate_animation_player_ref_support());
     all_output.push_str(generate_animation_blend_tree_ref_support());
@@ -7727,6 +7728,14 @@ fn generate_field_accessors(
                 output.push('\n');
             }
         }
+        for (name, code) in
+            generate_movieclip_node_data_accessors(struct_name, &field.name, &field.ty)
+        {
+            if seen_names.insert(name) {
+                output.push_str(&code);
+                output.push('\n');
+            }
+        }
         if is_text_node_data_special_field(struct_name, &field.ty)
             || is_bitmap_text_node_data_special_field(struct_name, &field.ty)
             || is_quad_batch_node_data_special_field(struct_name, &field.ty)
@@ -8068,6 +8077,22 @@ fn generate_scene2d_node_data_accessors(
                     .to_string(),
             ),
         ];
+    }
+    return Vec::new();
+}
+
+fn generate_movieclip_node_data_accessors(
+    struct_name: &str,
+    field: &str,
+    ty: &str,
+) -> Vec<(String, String)> {
+    if struct_name == "MovieClipData" && field == "timeline" {
+        return generate_node_data_optional_ref_accessors_for_node(
+            "MovieClip",
+            field,
+            ty,
+            &["Timeline"],
+        );
     }
     return Vec::new();
 }
@@ -12432,6 +12457,24 @@ pub unsafe extern "C" fn flight_create_scene3d_document_light() -> *mut flight_s
 pub unsafe extern "C" fn flight_free_scene3d_document_light(light: *mut flight_sdk::Scene3DDocumentLight) {
     if !light.is_null() {
         unsafe { drop(Box::from_raw(light)); }
+    }
+}
+"#
+}
+
+fn generate_movieclip_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned shared empty Spritesheet handle for APIs that retain spritesheet identity. The caller owns the result; call flight_free_spritesheet_ref when done."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_spritesheet_ref|flight_sdk::Ref<flight_sdk::Spritesheet>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_spritesheet_ref() -> *mut flight_sdk::Ref<flight_sdk::Spritesheet> {
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(
+        flight_sdk::create_spritesheet(),
+    ))))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_spritesheet_ref(spritesheet: *mut flight_sdk::Ref<flight_sdk::Spritesheet>) {
+    if !spritesheet.is_null() {
+        unsafe { drop(Box::from_raw(spritesheet)); }
     }
 }
 "#
