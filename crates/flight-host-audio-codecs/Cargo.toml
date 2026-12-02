@@ -7,7 +7,6 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 description = "Rust-native WAV and Ogg Vorbis decode provider for Flight audio"
-publish = false
 autotests = false
 
 [features]

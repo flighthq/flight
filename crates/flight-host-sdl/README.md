@@ -10,7 +10,7 @@ pump it on the creating thread, and destroy it on that same thread. Capability r
 cloned by consumers, but every operation fails closed after its owner is destroyed.
 
 SDL 3 is pinned, built from source, and statically linked. The crate is not a default workspace
-member and has `publish = false`. A default workspace build, the default `flight-ffi`, and npm
+member. A default workspace build, the default `flight-ffi`, and npm
 builds therefore do not acquire SDL, CMake, or a C compiler.
 
 ## Cargo features

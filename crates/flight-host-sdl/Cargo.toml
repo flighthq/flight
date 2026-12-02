@@ -7,7 +7,6 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 description = "SDL3 native window, input, GL and wgpu capability provider for Flight"
-publish = false
 
 [features]
 default = []

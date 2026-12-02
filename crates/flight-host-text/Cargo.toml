@@ -7,7 +7,6 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 description = "Rust-native font loading, shaping and glyph rasterization capabilities for Flight"
-publish = false
 autotests = false
 
 [features]
