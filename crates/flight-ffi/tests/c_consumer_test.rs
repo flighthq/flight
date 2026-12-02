@@ -214,6 +214,18 @@ fn shape_command_snapshots_run_under_sanitizers() {
 }
 
 #[test]
+fn scale9_shape_grid_copies_run_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("scale9_shape_grid.c", "scale9_shape_grid", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi scale9 shape grid: ok"
+        );
+    }
+}
+
+#[test]
 fn interaction_signal_rejection_links_static_library_and_runs() {
     if let Some(stdout) = z_compile_link_and_run(
         "interaction_signal_rejection.c",

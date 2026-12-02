@@ -23,6 +23,8 @@ mod flight_ffi_morph_shape_carrier_test;
 mod flight_ffi_morph_shape_endpoint_carrier_test;
 #[path = "shape_command_carrier_test.rs"]
 mod flight_ffi_shape_command_carrier_test;
+#[path = "shape_scale9_grid_carrier_test.rs"]
+mod flight_ffi_shape_scale9_grid_carrier_test;
 #[path = "node_handle_test.rs"]
 mod flight_ffi_node_handle_test;
 #[path = "opaque_handle_census_test.rs"]

@@ -5945,7 +5945,10 @@ fn is_shape_node_data_special_field(struct_name: &str, ty: &str) -> bool {
         return false;
     }
     let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
-    resolved == "Vec<ShapeCommandToken>"
+    matches!(
+        resolved.as_str(),
+        "ShapeScale9Grid" | "Vec<ShapeCommandToken>"
+    )
         || (!resolved.starts_with("Option<")
             && simple_ref_inner(&resolved)
                 .is_some_and(|carrier| matches!(carrier.as_str(), "Path" | "ShapeBoundsState")))
@@ -7938,6 +7941,33 @@ fn generate_shape_node_data_accessors(
                 setter.clone(),
                 format!(
                     "#[doc = \"flight-ffi contract|Replaces {node_name}.data.{field} with a cloned snapshot and returns true. The caller retains its list handle. The SDK clear path first clears dependent paint bindings and invalidates cached content; NULL, another list family, or a NULL or wrong-kind node returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, values: *const {handle}) -> bool {{\n    let Some(values) = (unsafe {{ ffi_vec_{slug}_values_ref(values) }}) else {{ return false; }};\n    let values = values.clone();\n{}    flight_sdk::clear_shape_commands(&view);\n    view.write().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field} = values;\n    true\n}}",
+                    access.replace("FAIL", "false")
+                ),
+            ),
+        ];
+    }
+    if resolved == "ShapeScale9Grid" {
+        let node_snake = to_snake_case(node_name);
+        let node_ty = qualify_type(node_name);
+        let grid_ty = qualify_type(&resolved);
+        let getter = format!("flight_get_{node_snake}_{field}");
+        let setter = format!("flight_set_{node_snake}_{field}");
+        let owned = ownership_doc("owned-return", "flight_free_shape_scale9_grid", &grid_ty);
+        let access = format!(
+            "    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return FAIL; }};\n    let Some(view) = ffi_node_concrete::<{node_ty}>(node) else {{ return FAIL; }};\n"
+        );
+        return vec![
+            (
+                getter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Returns an owned copy of {node_name}.data.{field}, or NULL for a NULL or wrong-kind node.\"]\n{owned}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(node: *const FlightNode) -> *mut {grid_ty} {{\n{}    let value = view.read().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field};\n    Box::into_raw(Box::new(value))\n}}",
+                    access.replace("FAIL", "std::ptr::null_mut()")
+                ),
+            ),
+            (
+                setter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Copies value into {node_name}.data.{field}, invalidates node content and returns true. The caller retains value; NULL values and NULL or wrong-kind nodes return false and change nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, value: *const {grid_ty}) -> bool {{\n{}    let Some(value) = (unsafe {{ value.as_ref() }}).copied() else {{ return false; }};\n    view.write().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field} = value;\n    let target: flight_sdk::NodeRef = view.clone();\n    flight_sdk::invalidate_content(&target);\n    true\n}}",
                     access.replace("FAIL", "false")
                 ),
             ),
