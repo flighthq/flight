@@ -383,6 +383,63 @@ fn shape_node_data_accessors_clone_supported_refs_and_preserve_blocked_fields() 
 }
 
 #[test]
+fn bitmap_text_node_data_getters_match_sdk_setter_contracts() {
+    let header = generated("flight_ffi.h");
+    let wrappers = generated("ffi_generated.rs");
+    let census = generated("ffi_root_census.tsv");
+
+    for field in [
+        "align",
+        "ellipsis",
+        "glyph_source",
+        "letter_spacing",
+        "line_height",
+        "max_lines",
+        "text",
+        "wrap_width",
+    ] {
+        let row = format!("bitmaptext\tBitmapText.data.{field}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for contract in [
+        "Returns an owned copy of BitmapText.data.ellipsis",
+        "Returns an owned copy of BitmapText.data.text",
+        "Release it with flight_free_string",
+        "Returns an owned clone of BitmapText.data.glyph_source",
+        "call flight_free_glyph_source_ref when done",
+        "Returns BitmapText.data.max_lines, or -1 when absent",
+        "Returns BitmapText.data.wrap_width, or NaN when absent",
+    ] {
+        assert!(header.contains(contract), "missing contract: {contract}");
+    }
+
+    let align = wrapper(&wrappers, "flight_get_bitmap_text_align");
+    assert!(align.contains("data.align as u32"));
+    let ellipsis = wrapper(&wrappers, "flight_get_bitmap_text_ellipsis");
+    assert!(ellipsis.contains("data.ellipsis.clone()"));
+    assert!(ellipsis.contains("CString::new(text)"));
+    let glyph_source = wrapper(&wrappers, "flight_get_bitmap_text_glyph_source");
+    assert!(glyph_source.contains("data.glyph_source.clone()"));
+    assert!(glyph_source.contains("Box::into_raw(Box::new(value))"));
+    let max_lines = wrapper(&wrappers, "flight_get_bitmap_text_max_lines");
+    assert!(max_lines.contains("value.map_or(-1"));
+    assert!(max_lines.contains("i64::try_from(value).unwrap_or(i64::MAX)"));
+    let wrap_width = wrapper(&wrappers, "flight_get_bitmap_text_wrap_width");
+    assert!(wrap_width.contains("value.unwrap_or(f32::NAN)"));
+
+    let align_setter = wrapper(&wrappers, "flight_set_bitmap_text_align");
+    assert!(align_setter.contains("flight_sdk::set_bitmap_text_align"));
+    let glyph_setter = wrapper(&wrappers, "flight_set_bitmap_text_glyph_source");
+    assert!(glyph_setter.contains("flight_sdk::set_bitmap_text_glyph_source"));
+    assert!(glyph_setter.contains("Ref<flight_sdk::GlyphSource>"));
+    let max_lines_setter = wrapper(&wrappers, "flight_set_bitmap_text_max_lines");
+    assert!(max_lines_setter.contains("if max_lines < 0 { None }"));
+    let wrap_width_setter = wrapper(&wrappers, "flight_set_bitmap_text_wrap_width");
+    assert!(wrap_width_setter.contains("if wrap_width.is_nan() { None }"));
+}
+
+#[test]
 fn node_consumer_census_has_exact_expected_outcomes() {
     let mut fixture = NODE_CONSUMER_MIGRATION.lines();
     assert_eq!(fixture.next(), Some("format|ffi-node-consumer-migration|1"));

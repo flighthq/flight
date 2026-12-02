@@ -777,6 +777,73 @@ fn shape_node_data_accessors_retain_supported_ref_ownership() {
 }
 
 #[test]
+fn bitmap_text_node_data_getters_match_sdk_setters_and_retain_glyph_source() {
+    unsafe {
+        let bitmap_text = flight_create_bitmap_text(std::ptr::null());
+        let wrong_kind = flight_create_shape();
+
+        flight_set_bitmap_text_align(bitmap_text, flight_sdk::BitmapTextAlign::Right as u32);
+        assert_eq!(
+            flight_get_bitmap_text_align(bitmap_text),
+            flight_sdk::BitmapTextAlign::Right as u32
+        );
+        assert_eq!(flight_get_bitmap_text_align(wrong_kind), 0);
+
+        let ellipsis = CString::new("...").unwrap();
+        let text = CString::new("bitmap text").unwrap();
+        flight_set_bitmap_text_ellipsis(bitmap_text, ellipsis.as_ptr());
+        flight_set_bitmap_text_text(bitmap_text, text.as_ptr());
+        let owned_ellipsis = flight_get_bitmap_text_ellipsis(bitmap_text);
+        let owned_text = flight_get_bitmap_text_text(bitmap_text);
+        assert_eq!(CStr::from_ptr(owned_ellipsis).to_bytes(), b"...");
+        assert_eq!(CStr::from_ptr(owned_text).to_bytes(), b"bitmap text");
+        flight_free_string(owned_ellipsis);
+        flight_free_string(owned_text);
+
+        flight_set_bitmap_text_letter_spacing(bitmap_text, 1.25);
+        flight_set_bitmap_text_line_height(bitmap_text, 18.5);
+        assert_eq!(flight_get_bitmap_text_letter_spacing(bitmap_text), 1.25);
+        assert_eq!(flight_get_bitmap_text_line_height(bitmap_text), 18.5);
+
+        flight_set_bitmap_text_max_lines(bitmap_text, 4);
+        assert_eq!(flight_get_bitmap_text_max_lines(bitmap_text), 4);
+        flight_set_bitmap_text_max_lines(bitmap_text, -1);
+        assert_eq!(flight_get_bitmap_text_max_lines(bitmap_text), -1);
+        assert_eq!(flight_get_bitmap_text_max_lines(wrong_kind), -1);
+
+        flight_set_bitmap_text_wrap_width(bitmap_text, 320.0);
+        assert_eq!(flight_get_bitmap_text_wrap_width(bitmap_text), 320.0);
+        flight_set_bitmap_text_wrap_width(bitmap_text, f32::NAN);
+        assert!(flight_get_bitmap_text_wrap_width(bitmap_text).is_nan());
+        assert!(flight_get_bitmap_text_wrap_width(wrong_kind).is_nan());
+
+        let glyph_source: flight_sdk::Ref<flight_sdk::GlyphSource> =
+            Arc::new(std::sync::RwLock::new(flight_sdk::GlyphSource::default()));
+        let glyph_source = Box::into_raw(Box::new(glyph_source));
+        let glyph_source_ref = &*glyph_source;
+        assert_eq!(Arc::strong_count(glyph_source_ref), 1);
+        flight_set_bitmap_text_glyph_source(bitmap_text, glyph_source.cast());
+        assert_eq!(Arc::strong_count(glyph_source_ref), 2);
+        assert!(flight_get_bitmap_text_glyph_source(wrong_kind).is_null());
+
+        let retained = flight_get_bitmap_text_glyph_source(bitmap_text);
+        assert!(!retained.is_null());
+        let retained_ref = &*retained.cast::<flight_sdk::Ref<flight_sdk::GlyphSource>>();
+        assert!(Arc::ptr_eq(glyph_source_ref, retained_ref));
+        assert_eq!(Arc::strong_count(retained_ref), 3);
+        flight_free_glyph_source_ref(glyph_source);
+        assert_eq!(Arc::strong_count(retained_ref), 2);
+        flight_set_bitmap_text_glyph_source(bitmap_text, std::ptr::null());
+        assert_eq!(Arc::strong_count(retained_ref), 1);
+
+        flight_free_node(bitmap_text);
+        assert_eq!(Arc::strong_count(retained_ref), 1);
+        flight_free_glyph_source_ref(retained.cast());
+        flight_free_node(wrong_kind);
+    }
+}
+
+#[test]
 fn node_field_mutation_is_locked_explicit_and_kind_safe() {
     unsafe {
         let sprite = flight_create_sprite();

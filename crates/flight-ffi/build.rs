@@ -5110,6 +5110,7 @@ fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
                     || get_scalar_list_field_element(&ty).is_some()
                     || ty.starts_with("Option<")
                     || is_text_node_data_special_field(&struct_name, &ty)
+                    || is_bitmap_text_node_data_special_field(&struct_name, &ty)
                     || is_shape_node_data_special_field(&struct_name, &ty))
                 .then_some(StructField { name, ty })
             })
@@ -5143,6 +5144,10 @@ fn is_shape_node_data_special_field(struct_name: &str, ty: &str) -> bool {
     !resolved.starts_with("Option<")
         && simple_ref_inner(&resolved)
             .is_some_and(|carrier| matches!(carrier.as_str(), "Path" | "ShapeBoundsState"))
+}
+
+fn is_bitmap_text_node_data_special_field(struct_name: &str, ty: &str) -> bool {
+    struct_name == "BitmapTextData" && ty == "BitmapTextAlign"
 }
 
 // A type's token text in source spelling: `Option < Vec < f32 > >` -> `Option<Vec<f32>>`.
@@ -6883,7 +6888,16 @@ fn generate_field_accessors(
                 output.push('\n');
             }
         }
+        for (name, code) in
+            generate_bitmap_text_node_data_accessors(struct_name, &field.name, &field.ty)
+        {
+            if seen_names.insert(name) {
+                output.push_str(&code);
+                output.push('\n');
+            }
+        }
         if is_text_node_data_special_field(struct_name, &field.ty)
+            || is_bitmap_text_node_data_special_field(struct_name, &field.ty)
             || is_shape_node_data_special_field(struct_name, &field.ty)
         {
             continue;
@@ -7053,6 +7067,55 @@ fn generate_shape_node_data_accessors(
         ty,
         &["ShapeBoundsState"],
     )
+}
+
+// BitmapText's public SDK setters already encode invalidation and optional-value semantics. Fill
+// only their missing getters here: copied values, owned strings, and a caller-owned cloned
+// GlyphSource handle. Optional scalars preserve the SDK setters' established sentinels.
+fn generate_bitmap_text_node_data_accessors(
+    struct_name: &str,
+    field: &str,
+    ty: &str,
+) -> Vec<(String, String)> {
+    if struct_name != "BitmapTextData" {
+        return Vec::new();
+    }
+
+    let node_name = "BitmapText";
+    let getter = format!("flight_get_bitmap_text_{field}");
+    let access = "    let Some(node) = (unsafe { ffi_node_handle(node) }) else { return FAIL; };\n    let Some(view) = ffi_node_concrete::<flight_sdk::BitmapText>(node) else { return FAIL; };\n";
+    match field {
+        "max_lines" => {
+            return vec![(
+                getter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Returns BitmapText.data.max_lines, or -1 when absent or for a NULL or wrong-kind node handle. Values above i64::MAX saturate to i64::MAX.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(node: *const FlightNode) -> i64 {{\n{}    let value = view.read().unwrap_or_else(std::sync::PoisonError::into_inner).data.max_lines;\n    value.map_or(-1, |value| i64::try_from(value).unwrap_or(i64::MAX))\n}}",
+                    access.replace("FAIL", "-1")
+                ),
+            )];
+        }
+        "wrap_width" => {
+            return vec![(
+                getter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Returns BitmapText.data.wrap_width, or NaN when absent or for a NULL or wrong-kind node handle.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(node: *const FlightNode) -> f32 {{\n{}    let value = view.read().unwrap_or_else(std::sync::PoisonError::into_inner).data.wrap_width;\n    value.unwrap_or(f32::NAN)\n}}",
+                    access.replace("FAIL", "f32::NAN")
+                ),
+            )];
+        }
+        _ => {}
+    }
+
+    let mut accessors = generate_node_data_value_accessors(node_name, field, ty);
+    if accessors.is_empty() {
+        accessors = generate_node_data_optional_ref_accessors_for_node(
+            node_name,
+            field,
+            ty,
+            &["GlyphSource"],
+        );
+    }
+    accessors
 }
 
 fn generate_node_data_value_accessors(
