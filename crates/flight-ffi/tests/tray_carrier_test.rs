@@ -85,3 +85,34 @@ fn animation_state_carrier_unlocks_guard_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn tray_icon_source_alias_uses_c_string_arrays() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let residual = generated("ffi_root_census_residual.tsv");
+
+    let start = wrappers
+        .split_once("fn flight_start_tray_icon_animation(")
+        .unwrap()
+        .1
+        .split_once("\n}\n")
+        .unwrap()
+        .0;
+    assert!(start.contains("frames_ptr: *const *const std::ffi::c_char"));
+    assert!(start.contains("ffi_owned_c_string_array(frames_ptr, frames_len)"));
+    assert!(start.contains("&frames_strings"));
+    assert!(!start.contains("*const flight_sdk::TrayIconSource"));
+
+    assert!(graph.lines().any(|actual| {
+        actual
+            == "function|flight_start_tray_icon_animation|surface|policy-exempt|host_capability"
+    }));
+    assert!(census
+        .lines()
+        .any(|actual| actual == "tray\tstartTrayIconAnimation\tgenerated\t"));
+    assert!(!residual
+        .lines()
+        .any(|actual| actual.starts_with("tray\t")));
+}

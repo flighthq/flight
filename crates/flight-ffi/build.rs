@@ -15703,10 +15703,12 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         }
     }
 
-    // &[String] and the open PermissionName string alias -> arrays of validated NUL-terminated C
-    // strings copied into Rust-owned Strings for the call. Never reinterpret caller memory as Rust
-    // String structs.
-    if matches!(ty, "&[String]" | "&[PermissionName]") {
+    // &[String] and open string aliases -> arrays of validated NUL-terminated C strings copied
+    // into Rust-owned Strings for the call. Never reinterpret caller memory as Rust String structs.
+    if matches!(
+        ty,
+        "&[String]" | "&[PermissionName]" | "&[TrayIconSource]"
+    ) {
         let ptr_name = format!("{name}_ptr");
         let len_name = format!("{name}_len");
         let binding_name = format!("{}_strings", name.trim_start_matches('_'));
