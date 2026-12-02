@@ -1448,11 +1448,14 @@ fn marked_swf_guard_state_seeds_its_shared_alias_carrier() {
             "SWF guard root row was not removed from the residual: {export}"
         );
     }
-    assert!(
-        census
-            .lines()
-            .any(|line| line == "swf\tparseSwfHeader\tactionable\tunreachable_carrier"),
-        "the guard-state seam must not claim ownership of SWF parser state"
+    let guard_products: Vec<_> = graph
+        .lines()
+        .filter(|line| line.starts_with("produce|flight_create_swf_guard_state|"))
+        .collect();
+    assert_eq!(
+        guard_products,
+        ["produce|flight_create_swf_guard_state|Box<flight_sdk::swf::contract::SwfGuardStateRef>"],
+        "the guard-state seam must produce only the shared SWF guard-state carrier"
     );
 }
 
