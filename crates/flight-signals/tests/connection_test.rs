@@ -221,6 +221,22 @@ mod disconnect_signal_connection {
     }
 
     #[test]
+    fn resets_the_owning_signal_emitter_after_the_last_tracked_disconnect() {
+        let signal: Signal<()> = create_signal();
+        let connection = connect_signal_tracked(&signal, Arc::new(|_: &()| {}), None);
+        let custom_calls = Arc::new(AtomicUsize::new(0));
+        let counted = custom_calls.clone();
+        *signal.emit.write().unwrap() = Arc::new(move |_| {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+
+        disconnect_signal_connection(&connection);
+        emit_signal(&signal, &());
+
+        assert_eq!(custom_calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
     fn drops_the_slot_after_releasing_the_data_lock() {
         z_run_within_deadline(|| {
             let signal: Signal<()> = create_signal();

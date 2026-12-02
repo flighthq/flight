@@ -23,8 +23,10 @@ pub fn connect_signal_tracked<T: 'static>(
 
     // The handle reaches the registration state weakly: a retained connection never keeps the
     // signal alive, and once the last signal handle drops, every operation is a no-op and
-    // `is_connected` reports false.
+    // `is_connected` reports false. The weak emit-cell reference lets the last disconnect reset
+    // the owning signal's actual emitter without turning the connection into a signal owner.
     let disconnect_data = Arc::downgrade(&signal.data);
+    let disconnect_emit = Arc::downgrade(&signal.emit);
     let pause_data = disconnect_data.clone();
     let connected_data = disconnect_data.clone();
     let connection = SignalConnection {
@@ -32,7 +34,8 @@ pub fn connect_signal_tracked<T: 'static>(
             let Some(data) = disconnect_data.upgrade() else {
                 return;
             };
-            let removed = remove_signal_slot(&data, None, id);
+            let emit = disconnect_emit.upgrade();
+            let removed = remove_signal_slot(&data, emit.as_ref(), id);
             drop(removed);
         }),
         set_paused: Arc::new(move |paused| {
