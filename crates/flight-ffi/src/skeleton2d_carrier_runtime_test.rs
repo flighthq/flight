@@ -63,9 +63,9 @@ fn concrete_constraints_reach_matching_solver_consumers() {
             skeleton, transform,
         );
 
-        flight_free_skeleton2_dik_constraint(ik);
-        flight_free_skeleton2_dpath_constraint(path);
-        flight_free_skeleton2_dtransform_constraint(transform);
+        flight_free_skeleton_2d_ik_constraint(ik);
+        flight_free_skeleton_2d_path_constraint(path);
+        flight_free_skeleton_2d_transform_constraint(transform);
         flight_free_skeleton2_d(skeleton);
     }
 }
@@ -87,7 +87,7 @@ fn point_attachment_reaches_world_space_consumers() {
         );
 
         flight_free_vector2(out);
-        flight_free_point_attachment2_d(attachment);
+        flight_free_point_attachment_2d(attachment);
         flight_free_skeleton2_d(skeleton);
     }
 }

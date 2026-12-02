@@ -131,9 +131,9 @@ fn concrete_constraint_carriers_unlock_matching_solvers() {
         "function|flight_solve_skeleton_2d_ik_constraint__skeleton2_dik_constraint|surface|reachable|-",
         "function|flight_solve_skeleton_2d_path_constraint__skeleton2_dpath_constraint|surface|reachable|-",
         "function|flight_solve_skeleton_2d_transform_constraint__skeleton2_dtransform_constraint|surface|reachable|-",
-        "function|flight_free_skeleton2_dik_constraint|support|reachable|-",
-        "function|flight_free_skeleton2_dpath_constraint|support|reachable|-",
-        "function|flight_free_skeleton2_dtransform_constraint|support|reachable|-",
+        "function|flight_free_skeleton_2d_ik_constraint|support|reachable|-",
+        "function|flight_free_skeleton_2d_path_constraint|support|reachable|-",
+        "function|flight_free_skeleton_2d_transform_constraint|support|reachable|-",
     ] {
         assert!(graph.lines().any(|actual| actual == row), "missing {row}");
     }
@@ -165,14 +165,14 @@ fn point_attachment_carrier_unlocks_world_space_consumers() {
     assert!(create.contains("PointAttachment2D::default()"));
     assert!(create.contains("point_attachment_2d_kind()"));
     assert!(header.contains("flight_create_point_attachment_2d"));
-    assert!(header.contains("flight_free_point_attachment2_d"));
+    assert!(header.contains("flight_free_point_attachment_2d"));
 
     for row in [
         "function|flight_create_point_attachment_2d|support|reachable|-",
         "produce|flight_create_point_attachment_2d|Box<flight_sdk::skeleton2d::contract::PointAttachment2D>",
         "function|flight_compute_skeleton_2d_point_attachment_position|surface|reachable|-",
         "function|flight_compute_skeleton_2d_point_attachment_rotation|surface|reachable|-",
-        "function|flight_free_point_attachment2_d|support|reachable|-",
+        "function|flight_free_point_attachment_2d|support|reachable|-",
     ] {
         assert!(graph.lines().any(|actual| actual == row), "missing {row}");
     }

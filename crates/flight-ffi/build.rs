@@ -11528,37 +11528,37 @@ pub unsafe extern "C" fn flight_free_skeleton_2d_animation_target_registry(regis
 
 fn generate_skeleton2d_constraint_carrier_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates a caller-owned Skeleton2D IK constraint at its canonical default. Fill its fields through the generated accessors before solving it."]
-#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton2_dik_constraint|flight_sdk::Skeleton2DIkConstraint"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton_2d_ik_constraint|flight_sdk::Skeleton2DIkConstraint"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_skeleton_2d_ik_constraint() -> *mut flight_sdk::Skeleton2DIkConstraint {
     Box::into_raw(Box::new(flight_sdk::Skeleton2DIkConstraint::default()))
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_free_skeleton2_dik_constraint(constraint: *mut flight_sdk::Skeleton2DIkConstraint) {
+pub unsafe extern "C" fn flight_free_skeleton_2d_ik_constraint(constraint: *mut flight_sdk::Skeleton2DIkConstraint) {
     if !constraint.is_null() {
         unsafe { drop(Box::from_raw(constraint)); }
     }
 }
 #[doc = "flight-ffi contract|Creates a caller-owned Skeleton2D path constraint at its canonical default. Fill its fields through the generated accessors before solving it."]
-#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton2_dpath_constraint|flight_sdk::Skeleton2DPathConstraint"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton_2d_path_constraint|flight_sdk::Skeleton2DPathConstraint"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_skeleton_2d_path_constraint() -> *mut flight_sdk::Skeleton2DPathConstraint {
     Box::into_raw(Box::new(flight_sdk::Skeleton2DPathConstraint::default()))
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_free_skeleton2_dpath_constraint(constraint: *mut flight_sdk::Skeleton2DPathConstraint) {
+pub unsafe extern "C" fn flight_free_skeleton_2d_path_constraint(constraint: *mut flight_sdk::Skeleton2DPathConstraint) {
     if !constraint.is_null() {
         unsafe { drop(Box::from_raw(constraint)); }
     }
 }
 #[doc = "flight-ffi contract|Creates a caller-owned Skeleton2D transform constraint at its canonical default. Fill its fields through the generated accessors before solving it."]
-#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton2_dtransform_constraint|flight_sdk::Skeleton2DTransformConstraint"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton_2d_transform_constraint|flight_sdk::Skeleton2DTransformConstraint"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_skeleton_2d_transform_constraint() -> *mut flight_sdk::Skeleton2DTransformConstraint {
     Box::into_raw(Box::new(flight_sdk::Skeleton2DTransformConstraint::default()))
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_free_skeleton2_dtransform_constraint(constraint: *mut flight_sdk::Skeleton2DTransformConstraint) {
+pub unsafe extern "C" fn flight_free_skeleton_2d_transform_constraint(constraint: *mut flight_sdk::Skeleton2DTransformConstraint) {
     if !constraint.is_null() {
         unsafe { drop(Box::from_raw(constraint)); }
     }
@@ -11568,7 +11568,7 @@ pub unsafe extern "C" fn flight_free_skeleton2_dtransform_constraint(constraint:
 
 fn generate_skeleton2d_point_attachment_carrier_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates a caller-owned PointAttachment2D at its canonical kind and default transform. Fill its fields through the generated accessors before computing it."]
-#[doc = "flight-ffi ownership|owned-return|flight_free_point_attachment2_d|flight_sdk::skeleton2d::contract::PointAttachment2D"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_point_attachment_2d|flight_sdk::skeleton2d::contract::PointAttachment2D"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_point_attachment_2d() -> *mut flight_sdk::skeleton2d::contract::PointAttachment2D {
     let mut attachment = flight_sdk::skeleton2d::contract::PointAttachment2D::default();
@@ -11576,7 +11576,7 @@ pub unsafe extern "C" fn flight_create_point_attachment_2d() -> *mut flight_sdk:
     Box::into_raw(Box::new(attachment))
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_free_point_attachment2_d(attachment: *mut flight_sdk::skeleton2d::contract::PointAttachment2D) {
+pub unsafe extern "C" fn flight_free_point_attachment_2d(attachment: *mut flight_sdk::skeleton2d::contract::PointAttachment2D) {
     if !attachment.is_null() {
         unsafe { drop(Box::from_raw(attachment)); }
     }
