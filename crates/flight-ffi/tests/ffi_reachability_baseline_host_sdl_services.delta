@@ -1,4 +1,4 @@
-summary|policy-exempt|692|unreachable|3749|blocking-carriers|1092
+summary|policy-exempt|692|unreachable|3627|blocking-carriers|1061
 exempt|flight_add_audio_bus_to_mixer|host_capability|*const flight_sdk::HostAudioMixerCapability
 exempt|flight_append_text_file|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_attach_storage|host_capability|*const flight_sdk::HostPreferencesChangeCapability
