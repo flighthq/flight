@@ -2462,10 +2462,11 @@ mod native_abi_tests {
                 }
             }
         }
-        // Scalar and kind aliases cross by value or as text, so they synthesize no free.
-        assert_eq!(synthesized_count, 444);
-        assert_eq!(unique_owner_count, 197);
-        assert_eq!(zero_owner_count, 247);
+        // Scalar and kind aliases cross by value or as text, so they synthesize no free; the five
+        // owned statechart authoring records each synthesize one.
+        assert_eq!(synthesized_count, 449);
+        assert_eq!(unique_owner_count, 201);
+        assert_eq!(zero_owner_count, 248);
         assert_eq!(multiple_owner_count, 0);
         assert_eq!(mismatches, Vec::new());
 

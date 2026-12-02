@@ -411,6 +411,10 @@ mod portable_module_tests {
                 "collect_import_diagnostics",
                 "connect_interaction_signal",
                 "create_requirement_set",
+                "create_statechart",
+                "create_statechart_region",
+                "create_statechart_state",
+                "create_statechart_transition",
                 "enable_audio_mixer_guards",
                 "enable_bitmap_text_guards",
                 "enable_camera_guards",
@@ -585,6 +589,8 @@ mod portable_module_tests {
 
 // Reviewed HashLink/hxcpp module-function skips: flight-ffi hand-lowers these wrappers, so their
 // generic native externs would bind the wrong ABI. JS/ESM still exports each one.
+const STATECHART_RECORD_LIST_SKIP_REASON: &str = "flight-ffi lowers each statechart record slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent record length parameter";
+
 pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     (
         "build_particle_color_curve",
@@ -598,6 +604,19 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     (
         "create_requirement_set",
         "flight-ffi lowers covers to a canonical string array plus length and requirements to one live `FfiRequirementList`, not two generic pointer-plus-length slices",
+    ),
+    ("create_statechart", STATECHART_RECORD_LIST_SKIP_REASON),
+    (
+        "create_statechart_region",
+        STATECHART_RECORD_LIST_SKIP_REASON,
+    ),
+    (
+        "create_statechart_state",
+        STATECHART_RECORD_LIST_SKIP_REASON,
+    ),
+    (
+        "create_statechart_transition",
+        STATECHART_RECORD_LIST_SKIP_REASON,
     ),
     ("enable_audio_mixer_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_bitmap_text_guards", RETAINED_CALLBACK_SKIP_REASON),
