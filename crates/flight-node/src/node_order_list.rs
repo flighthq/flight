@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 use flight_entity::allocate_entity;
-use flight_signals::emit_signal;
+use flight_signals::{emit_signal, retain_signal};
 
 use crate::types::*;
 
@@ -92,7 +92,8 @@ pub fn apply_node_order_list(target: &NodeRef, list: &NodeOrderList) {
         runtime.node_signals.clone()
     };
     if let Some(signals) = signal {
-        emit_signal(&signals.read().unwrap().on_children_order_changed, &());
+        let signal = retain_signal(&signals.read().unwrap().on_children_order_changed);
+        emit_signal(&signal, &());
     }
 }
 

@@ -303,6 +303,35 @@ mod apply_node_order_list {
         apply_node_order_list(&container, &list);
         assert_eq!(*calls.lock().unwrap(), 1);
     }
+
+    #[test]
+    fn releases_the_signal_group_lock_before_emitting_order_changed() {
+        let (container, a, b, _) = nodes();
+        add_node_child(&container, &a);
+        add_node_child(&container, &b);
+        let signals = enable_node_signals(&container);
+        let callback_signals = signals.clone();
+        let wrote_group = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let wrote = wrote_group.clone();
+        let slot: flight_signals::SignalSlot<()> = Arc::new(move |_| {
+            let _guard = callback_signals
+                .try_write()
+                .expect("signal group must be unlocked during callbacks");
+            wrote.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        flight_signals::connect_signal(
+            &signals.read().unwrap().on_children_order_changed,
+            slot,
+            None,
+        );
+        let mut list = create_node_order_list();
+        add_node_order_list_entry(&mut list, &a, 20.0);
+        add_node_order_list_entry(&mut list, &b, 10.0);
+
+        apply_node_order_list(&container, &list);
+
+        assert!(wrote_group.load(std::sync::atomic::Ordering::SeqCst));
+    }
 }
 
 mod clear_node_order_list {
