@@ -304,18 +304,18 @@ fn three_ds_output_lists_unlock_collectors() {
     let graph = generated("ffi_reachability_graph.tsv");
     let census = generated("ffi_root_census.tsv");
 
-    assert!(wrappers.contains("fn flight_create_three_ds_chunk_count_list("));
-    assert!(wrappers.contains("fn flight_get_three_ds_chunk_count_list_item("));
-    assert!(wrappers.contains("fn flight_create_three_ds_pivot_list("));
-    assert!(wrappers.contains("fn flight_get_three_ds_pivot_list_item("));
-    assert!(header.contains("flight_free_three_ds_chunk_count_list"));
-    assert!(header.contains("flight_free_three_ds_pivot_list"));
+    assert!(wrappers.contains("fn flight_vec_three_ds_chunk_count_create("));
+    assert!(wrappers.contains("fn flight_vec_three_ds_chunk_count_get("));
+    assert!(wrappers.contains("fn flight_vec_three_ds_pivot_entry_create("));
+    assert!(wrappers.contains("fn flight_vec_three_ds_pivot_entry_get("));
+    assert!(header.contains("flight_vec_three_ds_chunk_count_free"));
+    assert!(header.contains("flight_vec_three_ds_pivot_entry_free"));
 
     for row in [
-        "function|flight_create_three_ds_chunk_count_list|support|reachable|-",
-        "produce|flight_create_three_ds_chunk_count_list|Box<Vec<flight_sdk::ThreeDsChunkCount>>",
-        "function|flight_create_three_ds_pivot_list|support|reachable|-",
-        "produce|flight_create_three_ds_pivot_list|Box<Vec<flight_sdk::ThreeDsPivotEntry>>",
+        "function|flight_vec_three_ds_chunk_count_create|support|reachable|-",
+        "produce|flight_vec_three_ds_chunk_count_create|Box<FfiVecHandle<flight_sdk::ThreeDsChunkCount>>",
+        "function|flight_vec_three_ds_pivot_entry_create|support|reachable|-",
+        "produce|flight_vec_three_ds_pivot_entry_create|Box<FfiVecHandle<flight_sdk::ThreeDsPivotEntry>>",
         "function|flight_collect_three_ds_chunk_counts|surface|reachable|-",
         "function|flight_collect_three_ds_pivots|surface|reachable|-",
     ] {
