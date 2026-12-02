@@ -3737,6 +3737,7 @@ fn main() {
     all_output.push_str(generate_video_resource_ref_support());
     all_output.push_str(generate_video_channel_outcome_support());
     all_output.push_str(generate_animation_clip_carrier_support());
+    all_output.push_str(generate_animation_player_ref_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -11519,6 +11520,24 @@ pub unsafe extern "C" fn flight_create_empty_animation_clip() -> *mut std::ffi::
     let clip = flight_sdk::create_animation_clip(Vec::new(), None, &[]);
     let handle: flight_sdk::Ref<flight_sdk::AnimationClip> = std::sync::Arc::new(std::sync::RwLock::new(clip));
     Box::into_raw(Box::new(handle)) as *mut std::ffi::c_void
+}
+"#
+}
+
+fn generate_animation_player_ref_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Consumes one non-NULL caller-owned AnimationPlayer value and moves it into a shared Ref handle for crossfades and blend trees. NULL returns NULL. After success the input pointer is invalid and must not be used with flight_free_animation_player."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_animation_player_ref|flight_sdk::Ref<flight_sdk::AnimationPlayer>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_animation_player_into_ref(player: *mut flight_sdk::AnimationPlayer) -> *mut flight_sdk::Ref<flight_sdk::AnimationPlayer> {
+    if player.is_null() { return std::ptr::null_mut(); }
+    let player = *unsafe { Box::from_raw(player) };
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(player))))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_animation_player_ref(player: *mut flight_sdk::Ref<flight_sdk::AnimationPlayer>) {
+    if !player.is_null() {
+        unsafe { drop(Box::from_raw(player)); }
+    }
 }
 "#
 }

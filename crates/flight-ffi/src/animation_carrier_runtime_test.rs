@@ -36,3 +36,33 @@ fn empty_animation_clip_reaches_clip_player_and_skeleton_consumers() {
         flight_free_animation_clip_ref(clip.cast());
     }
 }
+
+#[test]
+fn shared_animation_players_reach_crossfade_and_blend_consumers() {
+    unsafe {
+        let from_clip = flight_create_empty_animation_clip();
+        let to_clip = flight_create_empty_animation_clip();
+        let from = flight_animation_player_into_ref(flight_create_animation_player(from_clip));
+        let to = flight_animation_player_into_ref(flight_create_animation_player(to_clip));
+        assert!(!from.is_null());
+        assert!(!to.is_null());
+
+        let input = flight_create_animation_blend_tree_input(from.cast());
+        let crossfade = flight_create_animation_crossfade(
+            from.cast(),
+            to.cast(),
+            1.0,
+            std::ptr::null(),
+        );
+        assert!(!input.is_null());
+        assert!(!crossfade.is_null());
+        assert!(!flight_is_animation_crossfade_complete(crossfade));
+
+        flight_free_animation_crossfade(crossfade);
+        flight_free_animation_blend_tree_input(input);
+        flight_free_animation_player_ref(to);
+        flight_free_animation_player_ref(from);
+        flight_free_animation_clip_ref(to_clip.cast());
+        flight_free_animation_clip_ref(from_clip.cast());
+    }
+}

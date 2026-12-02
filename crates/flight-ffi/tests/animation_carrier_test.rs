@@ -51,3 +51,37 @@ fn empty_animation_clip_unlocks_clip_player_and_skeleton_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn shared_animation_player_unlocks_crossfade_and_blend_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_animation_player_into_ref("));
+    assert!(wrappers.contains("Arc::new(std::sync::RwLock::new(player))"));
+    assert!(header.contains("flight_animation_player_into_ref"));
+    assert!(header.contains("flight_free_animation_player_ref"));
+
+    for row in [
+        "function|flight_animation_player_into_ref|support|reachable|-",
+        "produce|flight_animation_player_into_ref|Box<flight_sdk::Ref<flight_sdk::AnimationPlayer>>",
+        "function|flight_create_animation_blend_tree_input|surface|reachable|-",
+        "function|flight_create_animation_crossfade|surface|reachable|-",
+        "function|flight_is_animation_crossfade_complete|surface|reachable|-",
+        "function|flight_free_animation_player_ref|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "createAnimationBlendTreeInput",
+        "createAnimationCrossfade",
+        "isAnimationCrossfadeComplete",
+        "sampleAnimationCrossfade",
+    ] {
+        let row = format!("animation\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
