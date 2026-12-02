@@ -68,6 +68,18 @@ pub struct SignalPayloadSpec<'a> {
     pub class: SignalPayloadClass<'a>,
 }
 
+/// Fully resolved input for one signal field owned by a public SDK record.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignalFieldSpec<'a> {
+    pub owner: &'a str,
+    pub owner_rust_type: &'a str,
+    pub field: &'a str,
+    pub signal_rust_type: &'a str,
+    pub payload_stem: &'a str,
+    pub optional: bool,
+    pub shared: bool,
+}
+
 /// Chooses the callback and emit carrier for one inventoried payload.
 pub fn classify_signal_payload<'a>(
     payload: &'a str,
@@ -134,6 +146,23 @@ pub fn signal_payload_stem(payload: &str) -> String {
     return identifiers.join("_");
 }
 
+/// The existing generator-compatible owner and field stem.
+pub fn signal_owner_field_stem(owner: &str, field: &str) -> String {
+    let mut owner_stem = String::new();
+    let characters: Vec<char> = owner.chars().collect();
+    for (index, &character) in characters.iter().enumerate() {
+        if character.is_ascii_uppercase()
+            && index > 0
+            && !characters[index - 1].is_ascii_uppercase()
+            && characters[index - 1] != '_'
+        {
+            owner_stem.push('_');
+        }
+        owner_stem.push(character.to_ascii_lowercase());
+    }
+    return format!("{owner_stem}_{field}");
+}
+
 fn snake_identifier(identifier: &str) -> String {
     let characters: Vec<char> = identifier.chars().collect();
     let mut out = String::new();
@@ -174,6 +203,76 @@ pub fn generate_signal_payload_operations(
         );
         generate_connect_wrapper(&mut out, spec);
         generate_signal_operations(&mut out, spec, context);
+    }
+    return out;
+}
+
+/// Emits one owner-backed retained signal accessor per inventoried signal field.
+///
+/// The accessor shares the field's emit and slot cells, but owns an independent signal handle that
+/// remains valid after every owner and field lock is released.
+pub fn generate_signal_field_retainers(
+    fields: &[SignalFieldSpec<'_>],
+    context: &SignalLoweringContext<'_>,
+) -> String {
+    let mut out = String::new();
+    let mut names = BTreeSet::new();
+    for field in fields {
+        let base = signal_owner_field_stem(field.owner, field.field);
+        assert!(
+            names.insert(base.clone()),
+            "duplicate retained signal field `{base}`"
+        );
+        let owner_type = field.owner_rust_type;
+        let signal_type = field.signal_rust_type;
+        let ref_owned = context.ref_owned_owners.contains(field.owner);
+        let owner_parameter = if ref_owned {
+            "*const std::ffi::c_void".to_string()
+        } else {
+            format!("*const {owner_type}")
+        };
+        let owner_bind = if ref_owned {
+            format!(
+                "let owner = unsafe {{ &*(owner as *const flight_sdk::Ref<{owner_type}>) }};\n    let owner = owner.read().unwrap();"
+            )
+        } else {
+            "let owner = unsafe { &*owner };".to_string()
+        };
+        let field_bind = if field.optional {
+            format!(
+                "let Some(signal) = &owner.{} else {{ return std::ptr::null_mut(); }};",
+                field.field
+            )
+        } else {
+            format!("let signal = &owner.{};", field.field)
+        };
+        let shared_bind = if field.shared {
+            "let signal = signal.read().unwrap();\n    let signal = &*signal;"
+        } else {
+            ""
+        };
+        writeln!(
+            out,
+            "#[doc = \"flight-ffi contract|Retains the {owner}.{field} signal with the owner's exact emit and slot cells. NULL owner{absent} returns NULL. The returned handle is independent of the owner and must be released with flight_free_{stem}_signal.\"]\n\
+             #[doc = \"flight-ffi ownership|owned-return|flight_free_{stem}_signal|flight_sdk::Signal<{signal_type}>\"]\n\
+             #[unsafe(no_mangle)]\n\
+             pub unsafe extern \"C\" fn flight_retain_{base}(owner: {owner_parameter}) -> *mut flight_sdk::Signal<{signal_type}> {{\n    \
+                 if owner.is_null() {{ return std::ptr::null_mut(); }}\n    \
+                 {owner_bind}\n    \
+                 {field_bind}\n    \
+                 {shared_bind}\n    \
+                 return Box::into_raw(Box::new(flight_sdk::retain_signal(signal)));\n\
+             }}",
+            owner = field.owner,
+            field = field.field,
+            absent = if field.optional {
+                " or absent signal"
+            } else {
+                ""
+            },
+            stem = field.payload_stem,
+        )
+        .unwrap();
     }
     return out;
 }

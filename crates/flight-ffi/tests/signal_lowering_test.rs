@@ -4,9 +4,9 @@ mod signal_lowering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use signal_lowering::{
-    SignalLoweringContext, SignalPayloadClass, SignalPayloadSpec,
-    classify_signal_payload, generate_signal_connection_query, generate_signal_payload_operations,
-    signal_payload_stem,
+    SignalFieldSpec, SignalLoweringContext, SignalPayloadClass, SignalPayloadSpec,
+    classify_signal_payload, generate_signal_connection_query, generate_signal_field_retainers,
+    generate_signal_payload_operations, signal_owner_field_stem, signal_payload_stem,
 };
 
 const INVENTORY: &str = include_str!("../signal_inventory.txt");
@@ -173,6 +173,113 @@ fn connection_query_is_null_safe_and_reads_the_tracked_handle() {
     assert!(generated.contains("fn flight_is_signal_connection_connected("));
     assert!(generated.contains("!connection.is_null()"));
     assert!(generated.contains("flight_sdk::is_signal_connection_connected"));
+}
+
+#[test]
+fn field_retainers_release_owner_and_shared_field_locks_before_returning() {
+    let fields = [
+        SignalFieldSpec {
+            owner: "NodeSignals",
+            owner_rust_type: "flight_sdk::NodeSignals",
+            field: "on_children_changed",
+            signal_rust_type: "()",
+            payload_stem: "unit",
+            optional: false,
+            shared: false,
+        },
+        SignalFieldSpec {
+            owner: "LoadOptions",
+            owner_rust_type: "flight_sdk::LoadOptions",
+            field: "progress",
+            signal_rust_type: "flight_sdk::Ref<flight_sdk::LoadProgress>",
+            payload_stem: "load_progress",
+            optional: true,
+            shared: true,
+        },
+    ];
+    let ref_owned_owners = BTreeSet::from(["NodeSignals".to_string()]);
+    let enum_variants = BTreeMap::new();
+    let context = SignalLoweringContext {
+        ref_owned_owners: &ref_owned_owners,
+        enum_variants: &enum_variants,
+    };
+
+    let generated = generate_signal_field_retainers(&fields, &context);
+    syn::parse_file(&generated).expect("representative field retainers must be valid Rust");
+
+    assert!(
+        generated.contains("fn flight_retain_node_signals_on_children_changed(")
+            && generated.contains("*const flight_sdk::Ref<flight_sdk::NodeSignals>")
+            && generated.contains("let owner = owner.read().unwrap()")
+    );
+    assert!(
+        generated.contains("fn flight_retain_load_options_progress(")
+            && generated.contains("let Some(signal) = &owner.progress")
+            && generated.contains("let signal = signal.read().unwrap()")
+    );
+    assert_eq!(generated.matches("retain_signal(signal)").count(), 2);
+}
+
+#[test]
+fn every_actual_inventory_signal_field_receives_a_retained_accessor() {
+    let fields: Vec<_> = INVENTORY
+        .lines()
+        .filter_map(|line| line.strip_prefix("signal|"))
+        .filter_map(|line| {
+            let mut parts = line.split('|');
+            let _crate_name = parts.next().unwrap();
+            let _source = parts.next().unwrap();
+            let item = parts.next().unwrap();
+            let declared = parts.next().unwrap();
+            let payload = parts.next().unwrap();
+            let (owner, field) = item.split_once('.')?;
+            let supported = declared.starts_with("Signal<")
+                || declared.starts_with("Ref<Signal<")
+                || declared.starts_with("Option<Signal<")
+                || declared.starts_with("Option<Ref<Signal<");
+            supported.then_some((owner, field, declared, payload))
+        })
+        .collect();
+    assert_eq!(fields.len(), 248);
+
+    let ref_owned_owners: BTreeSet<_> = INVENTORY
+        .lines()
+        .filter_map(|line| line.strip_prefix("producer|"))
+        .filter_map(|line| {
+            let mut parts = line.split('|');
+            let owner = parts.next().unwrap();
+            let _item = parts.next().unwrap();
+            (parts.next() == Some("ref-connect")).then(|| owner.to_string())
+        })
+        .collect();
+    let enum_variants = BTreeMap::new();
+    let context = SignalLoweringContext {
+        ref_owned_owners: &ref_owned_owners,
+        enum_variants: &enum_variants,
+    };
+    let specs: Vec<_> = fields
+        .iter()
+        .enumerate()
+        .map(|(index, (owner, field, declared, payload))| SignalFieldSpec {
+            owner,
+            owner_rust_type: Box::leak(format!("ResolvedSignalOwner{index}").into_boxed_str()),
+            field,
+            signal_rust_type: Box::leak(format!("ResolvedFieldPayload{index}").into_boxed_str()),
+            payload_stem: Box::leak(signal_payload_stem(payload).into_boxed_str()),
+            optional: declared.starts_with("Option<"),
+            shared: declared.contains("Ref<Signal<"),
+        })
+        .collect();
+    let generated = generate_signal_field_retainers(&specs, &context);
+    syn::parse_file(&generated).expect("inventory field retainers must be valid Rust");
+
+    for (owner, field, _, _) in fields {
+        let base = signal_owner_field_stem(owner, field);
+        assert!(
+            generated.contains(&format!("fn flight_retain_{base}(")),
+            "retainer missing for {owner}.{field}"
+        );
+    }
 }
 
 fn inventory_class<'a>(payload: &'a str, class: &str) -> SignalPayloadClass<'a> {
