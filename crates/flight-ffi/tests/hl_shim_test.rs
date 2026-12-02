@@ -1849,6 +1849,31 @@ fn enum_variant_constructors_lower_each_single_value_variant() {
 }
 
 #[test]
+fn trait_bound_generics_project_onto_each_dyn_upcast_implementer() {
+    let (header, _) = generated();
+    assert_line(
+        &header,
+        "void flight_add_physics_3d_joint_physics_3d_hinge_joint(void * arg0, void * arg1);",
+    );
+    assert_line(
+        &header,
+        "void * flight_upcast_physics_3d_hinge_joint(void * arg0);",
+    );
+    let wrappers = generated_wrappers();
+    assert_line(
+        &wrappers,
+        "    flight_sdk::add_physics_3d_joint::<flight_sdk::Physics3DHingeJoint>(unsafe { &mut *world }, unsafe { &*(joint as *const flight_sdk::Ref<flight_sdk::Physics3DHingeJoint>) });",
+    );
+    let stats = generated_stats();
+    assert!(stats.contains(
+        "  declared: flight_add_physics_3d_joint_physics_3d_slider_joint = flight-physics3d::add_physics_3d_joint<T = Physics3DSliderJoint>"
+    ));
+    assert!(stats.contains(
+        "FFI dyn upcasts: Physics3DJoint: 7 upcasts to Physics3DJointRef, released by flight_free_physics3_djoint_ref"
+    ));
+}
+
+#[test]
 fn default_struct_constructors_cover_plain_pointer_structs_only() {
     let (header, shim) = generated();
     assert_line(&header, "void * flight_create_spot_light_options(void);");

@@ -514,6 +514,7 @@ const DYN_OPAQUE_TRAITS: &[(&str, &str)] = &[
     ("Effect", "EffectRef"),
     ("Surface", "SurfaceRef"),
     ("TextureSource", "TextureSourceRef"),
+    ("Physics3DJoint", "Physics3DJointRef"),
 ];
 
 const DYN_MONO_TRAITS: &[(&str, &[&str])] = &[
@@ -2002,6 +2003,116 @@ fn collect_trait_implementers(crates_dir: &Path, trait_name: &str) -> Vec<String
     return implementers.into_iter().collect();
 }
 
+// A generic function whose only type parameter is bounded by one trait and appears exactly once,
+// as the referent of a single `&Ref<T>` or `&mut Ref<T>` parameter.
+struct TraitBoundRefGeneric {
+    function: String,
+    type_param: String,
+    trait_name: String,
+    param: String,
+}
+
+fn parse_trait_bound_ref_generic(sig: &str) -> Option<TraitBoundRefGeneric> {
+    let after_fn = sig.trim().strip_prefix("pub fn ")?;
+    let (generics_start, params_start) = (after_fn.find('<')?, after_fn.find('(')?);
+    if generics_start > params_start {
+        return None;
+    }
+    let function = &after_fn[..generics_start];
+    let generics_end = after_fn[..params_start].rfind('>').unwrap();
+    let generics = after_fn[generics_start + 1..generics_end].trim();
+    let (param_ty, bound) = generics.split_once(':')?;
+    if generics.contains(',') {
+        return None;
+    }
+    let param_ty = param_ty.trim();
+    let bound = bound.trim();
+    let trait_name = bound.strip_suffix("+ 'static").unwrap_or(bound).trim();
+    if !trait_name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
+    let rest = &after_fn[params_start..];
+    let marked = replace_type_parameter(rest, param_ty, "\u{1}");
+    if marked.matches('\u{1}').count() != 1 {
+        return None;
+    }
+    let func = parse_fn_signature(&format!("pub fn {function}{rest}"))?;
+    let carrier: Vec<&String> = func
+        .params
+        .iter()
+        .filter(|param| {
+            let ty = param.ty.replace(' ', "");
+            return ty == format!("&Ref<{param_ty}>") || ty == format!("&mutRef<{param_ty}>");
+        })
+        .map(|param| &param.name)
+        .collect();
+    let [param] = carrier.as_slice() else {
+        return None;
+    };
+    return Some(TraitBoundRefGeneric {
+        function: function.to_string(),
+        type_param: param_ty.to_string(),
+        trait_name: trait_name.to_string(),
+        param: param.to_string(),
+    });
+}
+
+// Projects every TypeScript-public generic bounded by a DYN_UPCAST_TRAITS trait, whose type
+// parameter is the referent of its one `&Ref<T>` parameter, onto each scanned implementer:
+// `flight_<function>_<implementer>` takes that implementer's own handle. A generic needs `T: Sized`,
+// so the erased alias handle cannot stand in; the concrete handle a factory returned is the input.
+fn collect_dyn_upcast_instantiations(crates_dir: &Path) -> Vec<Instantiation> {
+    let mut implementers_by_trait: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut out = Vec::new();
+    for crate_dir in get_scan_crates() {
+        let src_dir = crates_dir.join(crate_dir).join("src");
+        let mut files: Vec<_> = fs::read_dir(&src_dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|path| {
+                path.extension().is_some_and(|ext| ext == "rs")
+                    && root_census::is_library_path(path)
+            })
+            .collect();
+        files.sort();
+        let ts_exports = collect_ts_exports(&src_dir);
+        for path in files {
+            let content = fs::read_to_string(&path).unwrap();
+            for sig in collect_pub_fn_signatures(&content) {
+                let Some(generic) = parse_trait_bound_ref_generic(&sig) else {
+                    continue;
+                };
+                if !DYN_UPCAST_TRAITS.contains(&generic.trait_name.as_str())
+                    || !ts_exports
+                        .public
+                        .contains(&public_perimeter::get_export_key(&generic.function))
+                {
+                    continue;
+                }
+                let implementers = implementers_by_trait
+                    .entry(generic.trait_name.clone())
+                    .or_insert_with(|| collect_trait_implementers(crates_dir, &generic.trait_name))
+                    .clone();
+                for implementer in implementers {
+                    out.push(Instantiation {
+                        crate_dir: crate_dir.to_string(),
+                        function: generic.function.clone(),
+                        ffi_name: format!(
+                            "flight_{}_{}",
+                            generic.function,
+                            type_name_snake_case(&implementer)
+                        ),
+                        type_args: vec![(generic.type_param.clone(), implementer)],
+                        declared: false,
+                    });
+                }
+            }
+        }
+    }
+    return out;
+}
+
 // Finds every NodeTraitDispatch candidate across the scanned crates. A trait qualifies only when
 // each of its implementers is a node type the FFI can select from a FlightNode; anything else stays
 // a generic_function census row.
@@ -2024,59 +2135,27 @@ fn collect_node_trait_dispatches(crates_dir: &Path) -> Vec<NodeTraitDispatch> {
         for path in files {
             let content = fs::read_to_string(&path).unwrap();
             for sig in collect_pub_fn_signatures(&content) {
-                let Some(after_fn) = sig.trim().strip_prefix("pub fn ") else {
+                let Some(generic) = parse_trait_bound_ref_generic(&sig) else {
                     continue;
                 };
-                let (Some(generics_start), Some(params_start)) =
-                    (after_fn.find('<'), after_fn.find('('))
-                else {
-                    continue;
-                };
-                if generics_start > params_start {
-                    continue;
-                }
-                let function = &after_fn[..generics_start];
-                let generics_end = after_fn[..params_start].rfind('>').unwrap();
-                let generics = after_fn[generics_start + 1..generics_end].trim();
-                let Some((param_ty, bound)) = generics.split_once(':') else {
-                    continue;
-                };
-                if generics.contains(',') {
-                    continue;
-                }
-                let param_ty = param_ty.trim();
-                let bound = bound.trim();
-                let trait_name = bound.strip_suffix("+ 'static").unwrap_or(bound).trim();
-                if !trait_name.chars().all(|c| c.is_alphanumeric() || c == '_') {
-                    continue;
-                }
                 if !ts_exports
                     .public
-                    .contains(&public_perimeter::get_export_key(function))
+                    .contains(&public_perimeter::get_export_key(&generic.function))
                 {
                     continue;
                 }
-                let rest = &after_fn[params_start..];
-                let marked = replace_type_parameter(rest, param_ty, "\u{1}");
-                if marked.matches('\u{1}').count() != 1 {
-                    continue;
-                }
-                let Some(func) = parse_fn_signature(&format!("pub fn {function}{rest}")) else {
-                    continue;
-                };
-                let carrier: Vec<&String> = func
-                    .params
-                    .iter()
-                    .filter(|param| {
-                        let ty = param.ty.replace(' ', "");
-                        return ty == format!("&Ref<{param_ty}>")
-                            || ty == format!("&mutRef<{param_ty}>");
-                    })
-                    .map(|param| &param.name)
-                    .collect();
-                let [param] = carrier.as_slice() else {
-                    continue;
-                };
+                let TraitBoundRefGeneric {
+                    function,
+                    type_param: param_ty,
+                    trait_name,
+                    param,
+                } = generic;
+                let (function, param_ty, trait_name, param) = (
+                    function.as_str(),
+                    param_ty.as_str(),
+                    trait_name.as_str(),
+                    &param,
+                );
                 let implementers = implementers_by_trait
                     .entry(trait_name.to_string())
                     .or_insert_with(|| collect_trait_implementers(crates_dir, trait_name))
@@ -2177,7 +2256,7 @@ fn dispatch_node_trait_wrapper(wrapper: &str, dispatch: &NodeTraitDispatch) -> S
 // Opaque dyn traits whose `Ref<dyn Trait>` handles a C caller builds from concrete handles. Each
 // scanned implementer gets one upcast, `flight_upcast_<implementer>`, returning an owned alias handle
 // released by the alias's own free; consumers take arrays of those handles.
-const DYN_UPCAST_TRAITS: &[&str] = &["Effect"];
+const DYN_UPCAST_TRAITS: &[&str] = &["Effect", "Physics3DJoint"];
 
 // Emits every DYN_UPCAST_TRAITS upcast and registers the alias carrier for its paired free.
 fn generate_dyn_upcasts(
@@ -2201,7 +2280,7 @@ fn generate_dyn_upcasts(
             "{trait_name} must have scanned implementers to upcast"
         );
         for implementer in &implementers {
-            let name = format!("flight_upcast_{}", to_snake_case(implementer));
+            let name = format!("flight_upcast_{}", type_name_snake_case(implementer));
             let concrete = format!("flight_sdk::Ref<{}>", qualify_type(implementer));
             assert!(
                 seen_names.insert(name.clone()),
@@ -4704,6 +4783,7 @@ fn generate_declared_instantiations(
         })
         .collect();
     instantiations.extend(collect_render_state_instantiations(crates_dir));
+    instantiations.extend(collect_dyn_upcast_instantiations(crates_dir));
     for entry in &instantiations {
         let func = instantiate_generic_fn(crates_dir, entry);
         let Some((wrapper, boxed)) = generate_ffi_wrapper(&func) else {
@@ -7239,9 +7319,7 @@ fn generate_field_accessors(
     let mut output = String::new();
 
     for field in fields {
-        for (name, code) in
-            generate_text_node_data_accessors(struct_name, &field.name, &field.ty)
-        {
+        for (name, code) in generate_text_node_data_accessors(struct_name, &field.name, &field.ty) {
             if seen_names.insert(name) {
                 output.push_str(&code);
                 output.push('\n');
@@ -7716,11 +7794,7 @@ fn generate_node_data_value_accessors(
         let elem_ty = spec.elem_ty;
         let tag = spec.tag;
         let handle = format!("FfiVecHandle<{elem_ty}>");
-        let owned = ownership_doc(
-            "owned-return",
-            &format!("flight_vec_{slug}_free"),
-            &handle,
-        );
+        let owned = ownership_doc("owned-return", &format!("flight_vec_{slug}_free"), &handle);
         return vec![
             (
                 getter.clone(),

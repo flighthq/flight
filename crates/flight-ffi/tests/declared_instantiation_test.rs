@@ -88,7 +88,8 @@ fn calls_each_generic_with_its_explicit_backend() {
 fn reports_declared_instantiations_outside_the_source_census() {
     let stats = generated("ffi_stats.txt");
     for line in [
-        "FFI declared instantiations: 4 table wrappers, 60 derived wrappers, 1 carriers",
+        // 67 derived: the render-state projections plus one addPhysics3DJoint per joint kind.
+        "FFI declared instantiations: 4 table wrappers, 67 derived wrappers, 1 carriers",
         "  declared: flight_register_gl_node_renderer = flight-render::register_node_renderer<S = GlRenderState>",
         "  declared: flight_register_wgpu_node_renderer = flight-render::register_node_renderer<S = WgpuRenderState>",
         "  declared: flight_prepare_wgpu_scene_2d_render = flight-render::prepare_scene_2d_render<S = WgpuRenderState>",

@@ -853,6 +853,24 @@ fn default_struct_constructors_fill_and_release_options_under_sanitizers() {
     }
 }
 
+// A 3D joint crosses as its concrete handle into its kind's add and as an upcast erased handle
+// into remove, invalidate and break; the world matches by identity, and the erased handle keeps the
+// joint alive after the concrete handle is freed.
+#[test]
+fn physics3d_joints_cross_as_concrete_and_upcast_handles_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "physics3d_joint_handle.c",
+        "physics3d_joint_handle",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi physics3d joint handle: ok"
+        );
+    }
+}
+
 // A union is built in C from a concrete value through its variant constructor: the union owns a
 // copy, so the value is freed first, and colliders built from it carry its size into physics.
 #[test]
