@@ -156,6 +156,37 @@ fn canonical_parser_handler_refs_unlock_section_parsers() {
 }
 
 #[test]
+fn mutable_scene3d_records_unlock_collectors_and_packers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_stl_features_output("));
+    assert!(wrappers.contains("variant: flight_sdk::StlVariant::Ascii"));
+    assert!(wrappers.contains("fn flight_create_skin_influence("));
+    assert!(wrappers.contains("SkinInfluence { joint_index, weight }"));
+    assert!(header.contains("flight_free_stl_features"));
+    assert!(header.contains("flight_free_skin_influence"));
+
+    for row in [
+        "produce|flight_create_stl_features_output|Box<flight_sdk::StlFeatures>",
+        "produce|flight_create_skin_influence|Box<flight_sdk::SkinInfluence>",
+        "function|flight_collect_stl_features|surface|reachable|-",
+        "function|flight_pack_skin_influences|surface|reachable|-",
+        "function|flight_get_stl_features_triangle_count|surface|reachable|-",
+        "function|flight_get_skin_influence_weight|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in ["collectStlFeatures", "packSkinInfluences"] {
+        let row = format!("scene3d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
+
+#[test]
 fn obj_material_library_accessor_unlocks_material_consumers() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");

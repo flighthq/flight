@@ -3842,6 +3842,7 @@ fn main() {
     all_output.push_str(generate_gltf_draco_registry_support());
     all_output.push_str(generate_gltf_handler_ref_support());
     all_output.push_str(generate_scene3d_parser_handler_ref_support());
+    all_output.push_str(generate_scene3d_mutable_record_support());
     all_output.push_str(generate_obj_material_library_accessor_support());
     all_output.push_str(generate_awd2_parse_options_support());
     all_output.push_str(generate_awd2_properties_read_accessor_support());
@@ -11838,6 +11839,37 @@ pub extern "C" fn flight_clone_obj_blinn_phong_material_handler() -> *mut flight
 pub unsafe extern "C" fn flight_free_obj_material_handler_ref(handler: *mut flight_sdk::Ref<flight_sdk::ObjMaterialHandler>) {
     if !handler.is_null() {
         unsafe { drop(Box::from_raw(handler)); }
+    }
+}
+"#
+}
+
+fn generate_scene3d_mutable_record_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned STL feature output initialized to zero ASCII triangles for collectStlFeatures."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_stl_features|flight_sdk::StlFeatures"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_stl_features_output() -> *mut flight_sdk::StlFeatures {
+    Box::into_raw(Box::new(flight_sdk::StlFeatures {
+        triangle_count: 0,
+        variant: flight_sdk::StlVariant::Ascii,
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_stl_features(features: *mut flight_sdk::StlFeatures) {
+    if !features.is_null() {
+        unsafe { drop(Box::from_raw(features)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates one caller-owned skin influence value with the supplied joint index and weight."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skin_influence|flight_sdk::SkinInfluence"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_skin_influence(joint_index: f64, weight: f64) -> *mut flight_sdk::SkinInfluence {
+    Box::into_raw(Box::new(flight_sdk::SkinInfluence { joint_index, weight }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_skin_influence(influence: *mut flight_sdk::SkinInfluence) {
+    if !influence.is_null() {
+        unsafe { drop(Box::from_raw(influence)); }
     }
 }
 "#
