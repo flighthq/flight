@@ -1891,6 +1891,23 @@ fn trait_bound_generics_project_onto_each_dyn_upcast_implementer() {
 }
 
 #[test]
+fn physics2d_joint_implementers_upcast_to_the_erased_joint_handle() {
+    let (header, _) = generated();
+    assert_line(
+        &header,
+        "void * flight_upcast_physics_2d_weld_joint(void * arg0);",
+    );
+    assert_line(
+        &header,
+        "void flight_add_physics2d_joint(void * arg0, void * arg1);",
+    );
+    let stats = generated_stats();
+    assert!(stats.contains(
+        "FFI dyn upcasts: Physics2DJoint: 9 upcasts to Physics2DJointRef, released by flight_free_physics2_djoint_ref"
+    ));
+}
+
+#[test]
 fn default_struct_constructors_cover_plain_pointer_structs_only() {
     let (header, shim) = generated();
     assert_line(&header, "void * flight_create_spot_light_options(void);");

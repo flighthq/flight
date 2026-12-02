@@ -519,6 +519,7 @@ const DYN_OPAQUE_TRAITS: &[(&str, &str)] = &[
     ("Effect", "EffectRef"),
     ("Surface", "SurfaceRef"),
     ("TextureSource", "TextureSourceRef"),
+    ("Physics2DJoint", "Physics2DJointRef"),
     ("Physics3DJoint", "Physics3DJointRef"),
 ];
 
@@ -2261,7 +2262,7 @@ fn dispatch_node_trait_wrapper(wrapper: &str, dispatch: &NodeTraitDispatch) -> S
 // Opaque dyn traits whose `Ref<dyn Trait>` handles a C caller builds from concrete handles. Each
 // scanned implementer gets one upcast, `flight_upcast_<implementer>`, returning an owned alias handle
 // released by the alias's own free; consumers take arrays of those handles.
-const DYN_UPCAST_TRAITS: &[&str] = &["Effect", "Physics3DJoint"];
+const DYN_UPCAST_TRAITS: &[&str] = &["Effect", "Physics2DJoint", "Physics3DJoint"];
 
 // Emits every DYN_UPCAST_TRAITS upcast and registers the alias carrier for its paired free.
 fn generate_dyn_upcasts(

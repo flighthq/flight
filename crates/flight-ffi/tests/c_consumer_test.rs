@@ -871,6 +871,24 @@ fn physics3d_joints_cross_as_concrete_and_upcast_handles_under_sanitizers() {
     }
 }
 
+// A 2D joint crosses as its concrete factory handle and, through a per-kind upcast, as the erased
+// handle add, remove and invalidate take; the world matches by identity, and the erased handle keeps
+// the joint alive after the concrete handle is freed.
+#[test]
+fn physics2d_joints_cross_as_concrete_and_upcast_handles_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "physics2d_joint_handle.c",
+        "physics2d_joint_handle",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi physics2d joint handle: ok"
+        );
+    }
+}
+
 // A union is built in C from a concrete value through its variant constructor: the union owns a
 // copy, so the value is freed first, and colliders built from it carry its size into physics.
 #[test]
