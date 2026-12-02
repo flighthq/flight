@@ -43,6 +43,8 @@ mod flight_ffi_signal_ref_connect_test;
 mod flight_ffi_signal_timer_state_carrier_test;
 #[path = "state_seam_test.rs"]
 mod flight_ffi_state_seam_test;
+#[path = "swf_carrier_test.rs"]
+mod flight_ffi_swf_carrier_test;
 #[path = "task_s_capability_constructor_test.rs"]
 mod flight_ffi_task_s_capability_constructor_test;
 #[path = "vec_handle_test.rs"]

@@ -3955,6 +3955,7 @@ fn main() {
     all_output.push_str(generate_awd2_parse_options_support());
     all_output.push_str(generate_awd2_properties_read_accessor_support());
     all_output.push_str(generate_three_ds_chunk_dispatch_support());
+    all_output.push_str(generate_swf_parse_options_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -12327,6 +12328,20 @@ pub unsafe extern "C" fn flight_free_three_ds_chunk_handler_ref(handler: *mut fl
     if !handler.is_null() {
         unsafe { drop(Box::from_raw(handler)); }
     }
+}
+"#
+}
+
+fn generate_swf_parse_options_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates caller-owned SWF parse options with every canonical tag handler and no host decompression capabilities."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_swf_parse_options|flight_sdk::swf::contract::SwfParseOptions"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_swf_parse_options_with_all_handlers() -> *mut flight_sdk::swf::contract::SwfParseOptions {
+    Box::into_raw(Box::new(flight_sdk::swf::contract::SwfParseOptions {
+        deflate: None,
+        lzma: None,
+        tags: Some(flight_sdk::swf::contract::SWF_ALL_TAG_HANDLERS.clone()),
+    }))
 }
 "#
 }

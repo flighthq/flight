@@ -46,6 +46,8 @@ mod skeleton2d_carrier_runtime_test;
 #[cfg(test)]
 mod signal_connection_runtime_test;
 #[cfg(test)]
+mod swf_carrier_runtime_test;
+#[cfg(test)]
 mod task_k_runtime_test;
 #[cfg(test)]
 mod task_m_runtime_test;
