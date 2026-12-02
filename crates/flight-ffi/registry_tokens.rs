@@ -220,6 +220,11 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_TEXT_LOADER_TOKEN_TAG",
         tag: 79,
     },
+    TokenFamily {
+        name: "SDL window host lent carrier",
+        tag_const: "FFI_SDL_WINDOW_CARRIER_TOKEN_TAG",
+        tag: 81,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

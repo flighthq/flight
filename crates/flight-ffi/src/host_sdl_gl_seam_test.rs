@@ -13,6 +13,11 @@ mod flight_sdl_gl_host_section {
         for host in [std::ptr::null_mut(), forged_host(), other_family_host()] {
             let manager = std::ptr::dangling::<std::ffi::c_void>();
             assert!(unsafe { flight_create_gl_render_state(host, std::ptr::null_mut()) }.is_null());
+            assert!(unsafe { flight_get_sdl_host_wgpu_device(host) }.is_null());
+            assert!(unsafe { flight_create_sdl_host_render_target(host) }.is_null());
+            assert!(unsafe { flight_get_sdl_host_input_source(host) }.is_null());
+            assert!(unsafe { flight_get_sdl_host_window_geometry_capability(host) }.is_null());
+            assert!(!unsafe { flight_run_sdl_host(host, None, std::ptr::null_mut()) });
             assert!(unsafe { flight_create_gl_screen_render_target(host, 4, 4) }.is_null());
             assert!(unsafe { flight_create_gl_scene_2d_render_proxies(host) }.is_null());
             assert!(unsafe { flight_create_gl_render_texture_pool(host) }.is_null());
@@ -29,6 +34,30 @@ mod flight_sdl_gl_host_section {
             unsafe { flight_destroy_sdl_host(host) };
         }
         assert_eq!(crate::count_sdl_gl_objects(), 0);
+    }
+
+    #[test]
+    fn reports_destroy_refusal_while_the_gl_pump_borrows_the_registry() {
+        let host = forged_host();
+        let window = FfiSdlWindowEntry {
+            wgpu_host: None,
+            run_active: std::cell::Cell::new(false),
+            carriers: std::cell::RefCell::new(std::collections::BTreeMap::new()),
+        };
+        ffi_insert_sdl_window(host.addr(), window).unwrap();
+
+        ffi_with_sdl_gl_registry(|_| {
+            unsafe { flight_destroy_sdl_host(host) };
+            let failure = unsafe { flight_explain_sdl_host_failure() };
+            assert!(!failure.is_null());
+            assert_eq!(
+                unsafe { std::ffi::CStr::from_ptr(failure) }.to_bytes(),
+                b"return from the SDL GL pump before destroying the host"
+            );
+            unsafe { flight_free_string(failure) };
+        })
+        .unwrap();
+        assert!(ffi_take_sdl_window(host.addr()).is_some());
     }
 
     // Begin, end, the current-pass lookup and free refuse forged, other-family and NULL state and

@@ -163,12 +163,31 @@ const SDL_FEATURE: HostFeature = HostFeature {
         ),
         ("present_sdl_host_gl", "flight_present_sdl_host_gl"),
         ("pump_sdl_host", "flight_pump_sdl_host"),
+        ("get_sdl_host_app_loop_capability", "flight_get_sdl_host_app_loop_capability"),
+        ("get_sdl_host_input_ingress_capability", "flight_get_sdl_host_input_ingress_capability"),
+        ("get_sdl_host_input_source", "flight_get_sdl_host_input_source"),
+        ("get_sdl_host_lifecycle_capability", "flight_get_sdl_host_lifecycle_capability"),
+        ("get_sdl_host_wgpu_capability", "flight_get_sdl_host_wgpu_capability"),
+        ("get_sdl_host_wgpu_device", "flight_get_sdl_host_wgpu_device"),
+        ("get_sdl_host_window_appearance_capability", "flight_get_sdl_host_window_appearance_capability"),
+        ("get_sdl_host_window_focus_capability", "flight_get_sdl_host_window_focus_capability"),
+        ("get_sdl_host_window_fullscreen_capability", "flight_get_sdl_host_window_fullscreen_capability"),
+        ("get_sdl_host_window_geometry_capability", "flight_get_sdl_host_window_geometry_capability"),
+        ("get_sdl_host_window_lifecycle_capability", "flight_get_sdl_host_window_lifecycle_capability"),
+        ("get_sdl_host_window_size_constraints_capability", "flight_get_sdl_host_window_size_constraints_capability"),
+        ("get_sdl_host_window_state_capability", "flight_get_sdl_host_window_state_capability"),
+        ("get_sdl_host_window_visibility_capability", "flight_get_sdl_host_window_visibility_capability"),
+        ("get_sdl_host_window_z_order_capability", "flight_get_sdl_host_window_z_order_capability"),
+        ("get_sdl_host_window_capabilities", "flight_get_sdl_host_window_capabilities"),
+        ("run_sdl_host", "flight_run_sdl_host"),
+        ("create_sdl_host_surface", "flight_create_sdl_host_surface"),
     ],
-    // The SDL GL objects cross as tokens resolved by `guard_consumers`, not lent carriers.
-    lent_carriers: &[],
+    // SDL GL objects use their existing token guards. Common window records use lent carriers.
+    lent_carriers: SDL_WINDOW_LENT_CARRIERS,
     excluded: SDL_HOST_EXCLUDED,
     token_names: &[
         "FFI_SDL_GL_HOST_TOKEN_TAG",
+        "FFI_SDL_WINDOW_CARRIER_TOKEN_TAG",
         "FFI_SDL_GL_RENDER_STATE_TOKEN_TAG",
         "FFI_SDL_GL_TEXTURE_RENDER_TARGET_TOKEN_TAG",
         "FFI_SDL_GL_SCREEN_RENDER_TARGET_TOKEN_TAG",
@@ -184,6 +203,50 @@ const SDL_FEATURE: HostFeature = HostFeature {
     wrappers: SDL_GL_WRAPPERS,
     guard_consumers: Some(guard_sdl_gl_token_carriers),
 };
+
+const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
+    ("*const flight_sdk::HostAppLoopCapability", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::HostInputIngressCapability", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::InputIngressSource", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::HostLifecycleCapability", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::HostWgpuCapability", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::WgpuDevice", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::SurfaceRef", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::WgpuRenderTarget", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::HostWindowAppearanceCapability", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::HostWindowFocusCapability", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::HostWindowFullscreenCapability", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::HostWindowGeometryCapability", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::HostWindowLifecycleCapability", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::HostWindowSizeConstraintsCapability", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::HostWindowStateCapability", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::HostWindowVisibilityCapability", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::HostWindowZOrderCapability", "ffi_resolve_sdl_window_carrier"),
+    ("*const flight_sdk::HostWindowCapabilities", "ffi_resolve_sdl_window_carrier"),
+];
+
+const SDL_WINDOW_SURFACE: &[&str] = &[
+    "flight_create_sdl_host_wgpu_options",
+    "flight_run_sdl_host",
+    "flight_get_sdl_host_window_appearance_capability",
+    "flight_get_sdl_host_window_focus_capability",
+    "flight_get_sdl_host_window_fullscreen_capability",
+    "flight_get_sdl_host_window_geometry_capability",
+    "flight_get_sdl_host_window_lifecycle_capability",
+    "flight_get_sdl_host_window_size_constraints_capability",
+    "flight_get_sdl_host_window_state_capability",
+    "flight_get_sdl_host_window_visibility_capability",
+    "flight_get_sdl_host_window_z_order_capability",
+    "flight_get_sdl_host_window_capabilities",
+    "flight_get_sdl_host_app_loop_capability",
+    "flight_get_sdl_host_input_ingress_capability",
+    "flight_get_sdl_host_input_source",
+    "flight_get_sdl_host_lifecycle_capability",
+    "flight_get_sdl_host_wgpu_capability",
+    "flight_get_sdl_host_wgpu_device",
+    "flight_create_sdl_host_surface",
+    "flight_create_sdl_host_render_target",
+];
 
 const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
     ("capture_sdl_service_audio", SDL_RUST_SERVICE_CAPABILITY),
@@ -242,26 +305,12 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
     ("build_sdl_wheel_data", SDL_INPUT_TRANSLATION),
     ("connect_sdl_gamepad_id", SDL_INPUT_TRANSLATION),
     ("create_sdl_gamepad_id_map", SDL_INPUT_TRANSLATION),
-    (
-        "create_sdl_host_surface",
-        "the section acquires the GL context from the host's own canonical surface",
-    ),
     ("disconnect_sdl_gamepad_id", SDL_INPUT_TRANSLATION),
     ("get_sdl_gamepad_id", SDL_INPUT_TRANSLATION),
-    ("get_sdl_host_app_loop_capability", SDL_WITHDRAWN_CAPABILITY),
     ("get_sdl_host_gl_capabilities", SDL_WITHDRAWN_CAPABILITY),
     (
         "get_sdl_host_gl_capability",
         "the section acquires the GL context through it internally; capability records are withdrawn from the C ABI",
-    ),
-    (
-        "get_sdl_host_input_ingress_capability",
-        SDL_WITHDRAWN_CAPABILITY,
-    ),
-    ("get_sdl_host_input_source", SDL_WITHDRAWN_CAPABILITY),
-    (
-        "get_sdl_host_lifecycle_capability",
-        SDL_WITHDRAWN_CAPABILITY,
     ),
     (
         "get_sdl_host_native_window",
@@ -285,50 +334,15 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
         SDL_WITHDRAWN_CAPABILITY,
     ),
     ("get_sdl_host_wgpu_capabilities", SDL_WGPU_PATH),
-    ("get_sdl_host_wgpu_capability", SDL_WGPU_PATH),
-    ("get_sdl_host_wgpu_device", SDL_WGPU_PATH),
     (
-        "get_sdl_host_window_appearance_capability",
-        SDL_WITHDRAWN_CAPABILITY,
-    ),
-    ("get_sdl_host_window_capabilities", SDL_WITHDRAWN_CAPABILITY),
-    (
-        "get_sdl_host_window_focus_capability",
-        SDL_WITHDRAWN_CAPABILITY,
-    ),
-    (
-        "get_sdl_host_window_fullscreen_capability",
-        SDL_WITHDRAWN_CAPABILITY,
-    ),
-    (
-        "get_sdl_host_window_geometry_capability",
-        SDL_WITHDRAWN_CAPABILITY,
-    ),
-    (
-        "get_sdl_host_window_lifecycle_capability",
-        SDL_WITHDRAWN_CAPABILITY,
-    ),
-    (
-        "get_sdl_host_window_size_constraints_capability",
-        SDL_WITHDRAWN_CAPABILITY,
-    ),
-    (
-        "get_sdl_host_window_state_capability",
-        SDL_WITHDRAWN_CAPABILITY,
-    ),
-    (
-        "get_sdl_host_window_visibility_capability",
-        SDL_WITHDRAWN_CAPABILITY,
-    ),
-    (
-        "get_sdl_host_window_z_order_capability",
-        SDL_WITHDRAWN_CAPABILITY,
+        "get_sdl_host_wgpu_format",
+        "a native format used internally to create the canonical C render target",
     ),
     ("normalize_sdl_gamepad_stick", SDL_INPUT_TRANSLATION),
     ("normalize_sdl_gamepad_trigger", SDL_INPUT_TRANSLATION),
     (
-        "run_sdl_host",
-        "the run loop takes a Rust frame closure; C drives frames with flight_pump_sdl_host",
+        "request_sdl_host_exit",
+        "the C blocking run uses this internally when its callback returns false",
     ),
     ("sdl_timestamp_milliseconds", SDL_INPUT_TRANSLATION),
     ("translate_sdl_gamepad_axis", SDL_INPUT_TRANSLATION),
@@ -344,7 +358,7 @@ const SDL_RUST_SERVICE_CAPABILITY: &str =
 const SDL_INPUT_TRANSLATION: &str =
     "event translation the host applies internally to SDL event values C never holds";
 const SDL_WGPU_PATH: &str =
-    "wgpu reaches C through the headless host; this section serves the SDL GL path";
+    "C borrows the selected WGPU capability from the SDL window host";
 const SDL_WITHDRAWN_CAPABILITY: &str = "host capability records are withdrawn from the C ABI";
 
 /// The generated wrappers of one enabled host feature, and the names that join the reachability
@@ -452,12 +466,20 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
             surface.push(wrapper.name.to_string());
         }
     }
+    let window_surface = if feature.feature == SDL_FEATURE.feature {
+        output.push_str(include_str!("sdl_window_glue.rs"));
+        surface.extend(SDL_WINDOW_SURFACE.iter().map(|name| name.to_string()));
+        SDL_WINDOW_SURFACE
+    } else {
+        &[]
+    };
     let lowered: std::collections::BTreeSet<&str> =
         feature.lowerings.iter().map(|(_, c)| *c).collect();
     let emitted: std::collections::BTreeSet<&str> = feature
         .wrappers
         .iter()
         .map(|wrapper| wrapper.name)
+        .chain(window_surface.iter().copied())
         .collect();
     let missing: Vec<_> = lowered.difference(&emitted).collect();
     assert!(
@@ -1534,11 +1556,11 @@ struct FfiSdlGlObjectEntry {
 struct FfiSdlGlRegistry {
     hosts: std::collections::BTreeMap<usize, FfiSdlGlHostEntry>,
     objects: std::collections::BTreeMap<usize, FfiSdlGlObjectEntry>,
-    last_failure: Option<String>,
 }
 
 thread_local! {
     static FFI_SDL_GL: std::cell::RefCell<FfiSdlGlRegistry> = std::cell::RefCell::new(FfiSdlGlRegistry::default());
+    static FFI_SDL_WINDOW_FAILURE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
 // Runs `body` with this thread's registry. `None` when the registry is unavailable: the thread is
@@ -1551,7 +1573,7 @@ fn ffi_with_sdl_gl_registry<R>(body: impl FnOnce(&mut FfiSdlGlRegistry) -> R) ->
 }
 
 fn ffi_record_sdl_gl_failure(message: String) {
-    let _ = ffi_with_sdl_gl_registry(|registry| registry.last_failure = Some(message));
+    let _ = FFI_SDL_WINDOW_FAILURE.try_with(|failure| *failure.borrow_mut() = Some(message));
 }
 
 // The live host a token names on this thread, with its context current; `None` otherwise.
@@ -1901,7 +1923,7 @@ pub unsafe extern "C" fn flight_free_sdl_host_options(options: *mut flight_host_
     HostWrapper {
         name: "flight_create_sdl_host",
         surface: true,
-        source: r#"#[doc = "flight-ffi contract|Creates the process's SDL host on the calling thread with the GL backend: opens the window, makes its GL context current, acquires it, builds the GL context state and binds the core-profile vertex array every Flight GL draw uses. Returns an opaque host handle, or NULL when SDL, the window or the context fails, another SDL host is live, or options selects another backend; flight_explain_sdl_host_failure says why. NULL options take an 800x600 visible window. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+        source: r#"#[doc = "flight-ffi contract|Creates the process's SDL host on the calling thread with the selected GL or WGPU backend. GL creation makes its context current and initializes Flight drawing. Returns an opaque host handle, or NULL when SDL, its window or the backend fails or another SDL host is live; flight_explain_sdl_host_failure says why. NULL options take an 800x600 visible window. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
 #[doc = "flight-ffi ownership|owned-return|flight_destroy_sdl_host|FfiSdlGlHostHandle"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_sdl_host(options: *const flight_host_sdl::SdlHostOptions) -> *mut FfiSdlGlHostHandle {
@@ -1909,9 +1931,21 @@ pub unsafe extern "C" fn flight_create_sdl_host(options: *const flight_host_sdl:
         Some(options) => options.clone(),
         None => flight_host_sdl::create_sdl_host_options("", 800.0, 600.0, true, flight_host_sdl::SdlHostRenderBackend::Gl),
     };
-    if options.render_backend != flight_host_sdl::SdlHostRenderBackend::Gl {
-        ffi_record_sdl_gl_failure("the SDL GL host section creates GL hosts only".to_string());
-        return std::ptr::null_mut();
+    if options.render_backend == flight_host_sdl::SdlHostRenderBackend::Wgpu {
+        let opened = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            ffi_create_sdl_wgpu_window(&options)
+        }));
+        return match opened {
+            Ok(Ok(token)) => std::ptr::without_provenance_mut(token),
+            Ok(Err(message)) => {
+                ffi_record_sdl_gl_failure(message);
+                std::ptr::null_mut()
+            }
+            Err(_) => {
+                ffi_record_sdl_gl_failure("the SDL WGPU host panicked during creation".to_string());
+                std::ptr::null_mut()
+            }
+        };
     }
     let created = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<FfiSdlGlHostEntry, String> {
         let host = flight_host_sdl::create_sdl_host(&options).map_err(|failure| return flight_host_sdl::explain_sdl_host_failure(&failure))?;
@@ -1940,11 +1974,19 @@ pub unsafe extern "C" fn flight_create_sdl_host(options: *const flight_host_sdl:
         let _ = ffi_destroy_sdl_gl_host_entry(entry, Vec::new());
         return std::ptr::null_mut();
     };
+    if ffi_collect_sdl_window(&entry.host)
+        .and_then(|window| ffi_insert_sdl_window(token, window))
+        .is_none()
+    {
+        let _ = ffi_destroy_sdl_gl_host_entry(entry, Vec::new());
+        return std::ptr::null_mut();
+    }
     let rejected = ffi_with_sdl_gl_registry(move |registry| {
         registry.hosts.insert(token, entry);
         return None::<FfiSdlGlHostEntry>;
     });
     if rejected.is_none() {
+        let _ = ffi_take_sdl_window(token);
         return std::ptr::null_mut();
     }
     return std::ptr::without_provenance_mut(token);
@@ -1953,13 +1995,25 @@ pub unsafe extern "C" fn flight_create_sdl_host(options: *const flight_host_sdl:
     HostWrapper {
         name: "flight_destroy_sdl_host",
         surface: true,
-        source: r#"#[doc = "flight-ffi contract|Destroys the host and every GL object lent through it, exactly once: open passes end, render states are destroyed and GL objects are released newest first with the context current, then the vertex array, the GL context and the window close. Every handle the host lent is stale afterwards. NULL and a forged, stale or already destroyed host are ignored; a failure SDL reports while closing is recorded for flight_explain_sdl_host_failure. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+        source: r#"#[doc = "flight-ffi contract|Destroys the host and every GL object lent through it, exactly once: open passes end, render states are destroyed and GL objects are released newest first with the context current, then the vertex array, the GL context and the window close. Teardown is refused while a pump or run callback is active, or while a WGPU frame is open. Return from the callback or end the frame and retry. Every handle the host lent is stale after successful teardown. NULL and a forged, stale or already destroyed host are ignored; a failure SDL reports while closing is recorded for flight_explain_sdl_host_failure. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
 #[doc = "flight-ffi nullable|host"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_destroy_sdl_host(host: *mut FfiSdlGlHostHandle) {
+    if ffi_find_sdl_window(host.addr()).is_some_and(|entry| entry.run_active.get()) {
+        ffi_record_sdl_gl_failure("return from the SDL run callback before destroying the host".to_string());
+        return;
+    }
+    if ffi_find_sdl_window(host.addr()).is_some_and(|entry| entry.wgpu_host.is_some()) {
+        ffi_destroy_sdl_wgpu_window(host.addr());
+        return;
+    }
     let Some((entry, objects)) = ffi_take_sdl_gl_host(host.addr()) else {
+        if ffi_find_sdl_window(host.addr()).is_some() {
+            ffi_record_sdl_gl_failure("return from the SDL GL pump before destroying the host".to_string());
+        }
         return;
     };
+    let _ = ffi_take_sdl_window(host.addr());
     let _ = ffi_destroy_sdl_gl_host_entry(entry, objects);
 }"#,
     },
@@ -1970,7 +2024,7 @@ pub unsafe extern "C" fn flight_destroy_sdl_host(host: *mut FfiSdlGlHostHandle) 
 #[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_explain_sdl_host_failure() -> *mut std::ffi::c_char {
-    let message = ffi_with_sdl_gl_registry(|registry| return registry.last_failure.clone()).flatten();
+    let message = FFI_SDL_WINDOW_FAILURE.try_with(|failure| failure.borrow().clone()).ok().flatten();
     return message.map_or(std::ptr::null_mut(), |message| return ffi_sdl_gl_owned_c_string(&message));
 }"#,
     },
@@ -1981,14 +2035,10 @@ pub unsafe extern "C" fn flight_explain_sdl_host_failure() -> *mut std::ffi::c_c
 #[doc = "flight-ffi nullable|exit_code"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_pump_sdl_host(host: *mut FfiSdlGlHostHandle, exit_code: *mut i32) -> i32 {
-    let Some(token) = ffi_resolve_sdl_gl_host(host) else {
+    if ffi_find_sdl_window(host.addr()).is_some_and(|window| window.run_active.get()) {
         return -1;
-    };
-    let pumped = ffi_with_sdl_gl_registry(|registry| {
-        let entry = registry.hosts.get_mut(&token)?;
-        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_host_sdl::pump_sdl_host(&mut entry.host))).ok();
-    })
-    .flatten();
+    }
+    let pumped = ffi_pump_sdl_window_once(host);
     return match pumped {
         Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)) => 0,
         Some(Ok(flight_host_sdl::SdlPumpStatus::Exit(code))) => {

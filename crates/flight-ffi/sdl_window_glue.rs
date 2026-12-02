@@ -1,0 +1,417 @@
+// The native SDL window remains on its creator thread. During event dispatch the host is mutably
+// borrowed, while its lent records remain readable from callbacks.
+struct FfiSdlWindowEntry {
+    // The existing GL registry owns the SDL host for GL windows.
+    wgpu_host: Option<std::cell::RefCell<flight_host_sdl::SdlHost>>,
+    run_active: std::cell::Cell<bool>,
+    carriers: std::cell::RefCell<std::collections::BTreeMap<usize, Box<dyn std::any::Any>>>,
+}
+
+thread_local! {
+    static FFI_SDL_WINDOWS: std::cell::RefCell<std::collections::BTreeMap<usize, std::rc::Rc<FfiSdlWindowEntry>>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+impl FfiSdlWindowEntry {
+    fn lend<T: 'static>(&self, value: T) -> Option<usize> {
+        let token = ffi_mint_registry_token(FFI_SDL_WINDOW_CARRIER_TOKEN_TAG)?;
+        self.carriers.try_borrow_mut().ok()?.insert(token, Box::new(value));
+        return Some(token);
+    }
+
+    fn get<T: 'static>(&self) -> Option<usize> {
+        return self.carriers.try_borrow().ok()?.iter().find_map(|(token, value)| {
+            value.is::<T>().then_some(*token)
+        });
+    }
+}
+
+fn ffi_collect_sdl_window(host: &flight_host_sdl::SdlHost) -> Option<FfiSdlWindowEntry> {
+    use flight_host_sdl as sdl;
+    let window = FfiSdlWindowEntry {
+        wgpu_host: None,
+        run_active: std::cell::Cell::new(false),
+        carriers: std::cell::RefCell::new(std::collections::BTreeMap::new()),
+    };
+    window.lend(sdl::get_sdl_host_app_loop_capability(host).clone())?;
+    window.lend(sdl::get_sdl_host_input_ingress_capability(host).clone())?;
+    window.lend(sdl::get_sdl_host_input_source(host).clone())?;
+    window.lend(sdl::get_sdl_host_lifecycle_capability(host).clone())?;
+    window.lend(sdl::create_sdl_host_surface(host))?;
+    if let Some(capability) = sdl::get_sdl_host_window_appearance_capability(host) {
+        window.lend(capability.clone())?;
+    }
+    if let Some(capability) = sdl::get_sdl_host_window_focus_capability(host) {
+        window.lend(capability.clone())?;
+    }
+    if let Some(capability) = sdl::get_sdl_host_window_fullscreen_capability(host) {
+        window.lend(capability.clone())?;
+    }
+    if let Some(capability) = sdl::get_sdl_host_window_geometry_capability(host) {
+        window.lend(capability.clone())?;
+    }
+    if let Some(capability) = sdl::get_sdl_host_window_lifecycle_capability(host) {
+        window.lend(capability.clone())?;
+    }
+    if let Some(capability) = sdl::get_sdl_host_window_size_constraints_capability(host) {
+        window.lend(capability.clone())?;
+    }
+    if let Some(capability) = sdl::get_sdl_host_window_state_capability(host) {
+        window.lend(capability.clone())?;
+    }
+    if let Some(capability) = sdl::get_sdl_host_window_visibility_capability(host) {
+        window.lend(capability.clone())?;
+    }
+    if let Some(capability) = sdl::get_sdl_host_window_z_order_capability(host) {
+        window.lend(capability.clone())?;
+    }
+    window.lend(sdl::get_sdl_host_window_capabilities(host).clone())?;
+    if let Some(capability) = sdl::get_sdl_host_wgpu_capability(host) {
+        window.lend(capability.clone())?;
+    }
+    if let Some(device) = sdl::get_sdl_host_wgpu_device(host) {
+        window.lend(device.clone())?;
+    }
+    return Some(window);
+}
+
+fn ffi_insert_sdl_window(token: usize, window: FfiSdlWindowEntry) -> Option<()> {
+    return FFI_SDL_WINDOWS
+        .try_with(|hosts| {
+            hosts.try_borrow_mut().ok()?.insert(token, std::rc::Rc::new(window));
+            Some(())
+        })
+        .ok()
+        .flatten();
+}
+
+fn ffi_find_sdl_window(token: usize) -> Option<std::rc::Rc<FfiSdlWindowEntry>> {
+    if !ffi_is_registry_token(token, FFI_SDL_GL_HOST_TOKEN_TAG) {
+        return None;
+    }
+    return FFI_SDL_WINDOWS
+        .try_with(|hosts| hosts.try_borrow().ok()?.get(&token).cloned())
+        .ok()
+        .flatten();
+}
+
+fn ffi_take_sdl_window(token: usize) -> Option<FfiSdlWindowEntry> {
+    return FFI_SDL_WINDOWS
+        .try_with(|hosts| {
+            let mut hosts = hosts.try_borrow_mut().ok()?;
+            let window = hosts.get(&token)?;
+            if std::rc::Rc::strong_count(window) != 1 {
+                return None;
+            }
+            if let Some(host) = &window.wgpu_host {
+                let host = host.try_borrow().ok()?;
+                if flight_host_sdl::is_sdl_host_wgpu_frame_open(&host) {
+                    return None;
+                }
+            }
+            std::rc::Rc::try_unwrap(hosts.remove(&token)?).ok()
+        })
+        .ok()
+        .flatten();
+}
+
+fn ffi_get_sdl_window_carrier<T: 'static>(
+    host: *const FfiSdlGlHostHandle,
+) -> *const T {
+    return ffi_find_sdl_window(host.addr())
+        .and_then(|entry| entry.get::<T>())
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+fn ffi_resolve_sdl_window_carrier<T: Clone + 'static>(handle: *const T) -> Option<T> {
+    if !ffi_is_registry_token(handle.addr(), FFI_SDL_WINDOW_CARRIER_TOKEN_TAG) {
+        return None;
+    }
+    return FFI_SDL_WINDOWS
+        .try_with(|hosts| {
+            hosts.try_borrow().ok()?.values().find_map(|entry| {
+                entry.carriers.try_borrow().ok()?.get(&handle.addr())?
+                    .downcast_ref::<T>().cloned()
+            })
+        })
+        .ok()
+        .flatten();
+}
+
+fn ffi_create_sdl_wgpu_window(
+    options: &flight_host_sdl::SdlHostOptions,
+) -> Result<usize, String> {
+    let token = ffi_mint_registry_token(FFI_SDL_GL_HOST_TOKEN_TAG)
+        .ok_or_else(|| "SDL host tokens are exhausted".to_string())?;
+    let host = flight_host_sdl::create_sdl_host(options)
+        .map_err(|failure| flight_host_sdl::explain_sdl_host_failure(&failure))?;
+    let mut entry = ffi_collect_sdl_window(&host)
+        .ok_or_else(|| "could not register SDL window capabilities".to_string())?;
+    entry.wgpu_host = Some(std::cell::RefCell::new(host));
+    ffi_insert_sdl_window(token, entry)
+        .ok_or_else(|| "could not register the SDL WGPU window".to_string())?;
+    return Ok(token);
+}
+
+
+fn ffi_destroy_sdl_wgpu_window(token: usize) {
+    let Some(entry) = ffi_take_sdl_window(token) else {
+        ffi_record_sdl_gl_failure("finish the SDL WGPU frame or return from the pump before destroying the host".to_string());
+        return;
+    };
+    let FfiSdlWindowEntry {
+        wgpu_host, carriers, ..
+    } = entry;
+    drop(carriers);
+    if let Some(host) = wgpu_host {
+        let destroyed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            flight_host_sdl::destroy_sdl_host(host.into_inner())
+        }));
+        match destroyed {
+            Ok(Ok(())) => {}
+            Ok(Err(failure)) => ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure)),
+            Err(_) => ffi_record_sdl_gl_failure("the SDL WGPU host panicked during teardown".to_string()),
+        }
+    }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Returns owned options selecting the WGPU backend for an SDL window of the given logical size. Title is borrowed UTF-8. NULL or invalid UTF-8 selects an empty title."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_sdl_host_options|flight_host_sdl::SdlHostOptions"]
+#[doc = "flight-ffi nullable|title"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_sdl_host_wgpu_options(title: *const std::ffi::c_char, width: f64, height: f64, visible: bool) -> *mut flight_host_sdl::SdlHostOptions {
+    let title = unsafe { ffi_c_str(title) }.unwrap_or("");
+    return Box::into_raw(Box::new(flight_host_sdl::create_sdl_host_options(
+        title, width, height, visible, flight_host_sdl::SdlHostRenderBackend::Wgpu,
+    )));
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends one canonical WGPU render target for the SDL window. Returns NULL for GL, a stale or foreign-thread host, or failed creation. End every open frame before destroying the host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_sdl_host_render_target(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::WgpuRenderTarget {
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let entry = ffi_find_sdl_window(host.addr())?;
+        if let Some(token) = entry.get::<flight_sdk::WgpuRenderTarget>() {
+            return Some(token);
+        }
+        let host = entry.wgpu_host.as_ref()?.try_borrow().ok()?;
+        let options = flight_sdk::WgpuScreenRenderTargetOptions {
+            format: flight_host_sdl::get_sdl_host_wgpu_format(&host),
+            ..Default::default()
+        };
+        let target = flight_sdk::create_wgpu_screen_render_target(
+            flight_host_sdl::get_sdl_host_wgpu_capability(&host)?,
+            flight_host_sdl::get_sdl_host_wgpu_device(&host)?,
+            &flight_host_sdl::create_sdl_host_surface(&host),
+            Some(&options),
+        );
+        entry.lend(flight_sdk::WgpuRenderTarget::Screen(std::sync::Arc::new(std::sync::RwLock::new(target))))
+    }))
+    .ok()
+    .flatten()
+    .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostAppLoopCapability from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_app_loop_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostAppLoopCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostInputIngressCapability from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_input_ingress_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostInputIngressCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the InputIngressSource from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_input_source(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::InputIngressSource {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostLifecycleCapability from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_lifecycle_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostLifecycleCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostWgpuCapability from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_wgpu_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostWgpuCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the WgpuDevice from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_wgpu_device(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::WgpuDevice {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the SurfaceRef from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_sdl_host_surface(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::SurfaceRef {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+fn ffi_pump_sdl_window_once(
+    handle: *const FfiSdlGlHostHandle,
+) -> Option<Result<flight_host_sdl::SdlPumpStatus, flight_host_sdl::SdlHostFailure>> {
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let entry = ffi_find_sdl_window(handle.addr())?;
+        if let Some(host) = &entry.wgpu_host {
+            let mut host = host.try_borrow_mut().ok()?;
+            return Some(flight_host_sdl::pump_sdl_host(&mut host));
+        }
+        return ffi_with_sdl_gl_registry(|registry| {
+            let entry = registry.hosts.get_mut(&handle.addr())?;
+            Some(flight_host_sdl::pump_sdl_host(&mut entry.host))
+        }).flatten();
+    })).ok().flatten();
+}
+
+fn ffi_stop_sdl_window(entry: &FfiSdlWindowEntry, token: usize) -> bool {
+    if let Some(host) = &entry.wgpu_host {
+        return host.try_borrow().ok().is_some_and(|host| flight_host_sdl::request_sdl_host_exit(&host).is_ok());
+    }
+    return ffi_with_sdl_gl_registry(|registry| {
+        registry.hosts.get(&token).is_some_and(|entry| flight_host_sdl::request_sdl_host_exit(&entry.host).is_ok())
+    }).unwrap_or(false);
+}
+
+// Keeps the run active between pumps, when foreign callbacks can access lent records and draw.
+struct FfiSdlRunClaim<'a>(&'a std::cell::Cell<bool>);
+
+impl Drop for FfiSdlRunClaim<'_> {
+    fn drop(&mut self) {
+        self.0.set(false);
+    }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Pumps the SDL window on its creator thread and invokes frame with elapsed milliseconds until it returns false or SDL exits. The callback may draw or query capabilities, but cannot recursively pump, run or destroy the host. Returns false for NULL, refused or busy hosts, NULL callbacks, and SDL failures."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_run_sdl_host(host: *mut FfiSdlGlHostHandle, frame: Option<extern "C" fn(*mut std::ffi::c_void, f64) -> bool>, frame_ctx: *mut std::ffi::c_void) -> bool {
+    let Some(frame) = frame else { return false };
+    let Some(entry) = ffi_find_sdl_window(host.addr()) else { return false };
+    let app_loop = ffi_get_sdl_window_carrier::<flight_sdk::HostAppLoopCapability>(host);
+    let Some(app_loop) = ffi_resolve_sdl_window_carrier(app_loop) else { return false };
+    // A callback during a standalone pump also finds the native host already mutably borrowed.
+    // The first pump below then refuses it without calling the frame callback.
+    if entry.run_active.replace(true) {
+        return false;
+    }
+    let _claim = FfiSdlRunClaim(&entry.run_active);
+    loop {
+        match ffi_pump_sdl_window_once(host) {
+            Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)) => {}
+            Some(Ok(flight_host_sdl::SdlPumpStatus::Exit(_))) => return true,
+            Some(Err(failure)) => {
+                ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure));
+                return false;
+            }
+            None => return false,
+        }
+        if !frame(frame_ctx, (app_loop.now)()) {
+            return ffi_stop_sdl_window(&entry, host.addr());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostWindowAppearanceCapability from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_window_appearance_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostWindowAppearanceCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostWindowFocusCapability from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_window_focus_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostWindowFocusCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostWindowFullscreenCapability from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_window_fullscreen_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostWindowFullscreenCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostWindowGeometryCapability from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_window_geometry_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostWindowGeometryCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostWindowLifecycleCapability from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_window_lifecycle_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostWindowLifecycleCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostWindowSizeConstraintsCapability from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_window_size_constraints_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostWindowSizeConstraintsCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostWindowStateCapability from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_window_state_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostWindowStateCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostWindowVisibilityCapability from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_window_visibility_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostWindowVisibilityCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostWindowZOrderCapability from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_window_z_order_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostWindowZOrderCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostWindowCapabilities from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_window_capabilities(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostWindowCapabilities {
+    return ffi_get_sdl_window_carrier(host);
+}

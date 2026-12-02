@@ -211,6 +211,18 @@ desktop core GL 3.3 on Windows/Linux and core 4.1 forward-compatible GL on macOS
 remain open until disconnect. Shutdown marks the provider dead before clearing listeners and then
 releases renderer, input, event, window, subsystem, and SDL objects in dependency order.
 
+## C window host
+
+The C header's `FLIGHT_HOST_SDL` section uses one SDL window handle for both backends. Existing
+`flight_create_sdl_host_options` selects GL. Use `flight_create_sdl_host_wgpu_options` to select
+WGPU and the same `flight_create_sdl_host` to open the window.
+
+The window lends its surface, WGPU capability and device, input source and ingress, lifecycle,
+app-loop and window capabilities. These tokens are valid on the creator thread until the host is
+destroyed. Use the host's canonical WGPU render target with the WGPU begin/end pass API.
+End an open WGPU frame before destroying the SDL window. Teardown requested during a frame or a
+pump/run callback leaves the host live for a later retry.
+
 ## Native prerequisites and focused gate
 
 The pinned `sdl3` `build-from-source-static` feature needs CMake, a C compiler, and make or Ninja.

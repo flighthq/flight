@@ -306,15 +306,15 @@ fn create_app_loop_capability(state: &Arc<ProviderState>) -> HostAppLoopCapabili
         provider: state.provider.clone(),
         now: Arc::new(move || now_state.now()),
         request_frame: Arc::new(move |callback| {
+            let mut callbacks = request_state.frame_callbacks.lock().unwrap();
+            if !request_state.alive.load(Ordering::Acquire) {
+                return FrameRequestHandle(0);
+            }
             let handle = request_state
                 .next_frame_handle
                 .fetch_add(1, Ordering::AcqRel)
                 .max(1);
-            request_state
-                .frame_callbacks
-                .lock()
-                .unwrap()
-                .insert(handle, callback);
+            callbacks.insert(handle, callback);
             FrameRequestHandle(handle)
         }),
         cancel_frame: Arc::new(move |handle| {
@@ -1295,6 +1295,11 @@ pub fn get_sdl_host_wgpu_device(host: &SdlHost) -> Option<&WgpuDevice> {
     return host.state.gpu.as_ref().map(|gpu| &gpu.device);
 }
 
+/// Returns the configured native presentation format of an SDL WGPU host.
+pub fn get_sdl_host_wgpu_format(host: &SdlHost) -> Option<wgpu::TextureFormat> {
+    return host.state.gpu.as_ref().map(|gpu| gpu.format);
+}
+
 /// Borrows the filled window appearance capability.
 pub fn get_sdl_host_window_appearance_capability(
     host: &SdlHost,
@@ -1480,6 +1485,13 @@ pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure
     });
 }
 
+/// Stops the SDL host's loop on its creator thread. The window is released by destruction.
+pub fn request_sdl_host_exit(host: &SdlHost) -> Result<(), SdlHostFailure> {
+    require_creator_thread(host)?;
+    host.state.alive.store(false, Ordering::Release);
+    return Ok(());
+}
+
 fn require_creator_thread(host: &SdlHost) -> Result<(), SdlHostFailure> {
     if host.created_thread != std::thread::current().id() {
         return Err(failure(
@@ -1501,8 +1513,7 @@ pub fn run_sdl_host(
             return Ok(());
         }
         if !frame(host.state.now()) {
-            host.state.alive.store(false, Ordering::Release);
-            return Ok(());
+            return request_sdl_host_exit(host);
         }
         std::thread::sleep(Duration::from_millis(1));
     }
@@ -1708,9 +1719,7 @@ impl ProviderState {
     }
 
     fn shutdown(&self) {
-        if !self.alive.swap(false, Ordering::AcqRel) {
-            return;
-        }
+        self.alive.store(false, Ordering::Release);
         self.frame_callbacks.lock().unwrap().clear();
         *self.input.lock().unwrap() = InputAttachments::default();
         self.commands.lock().unwrap().clear();
@@ -1776,7 +1785,11 @@ impl SdlHost {
     fn apply_command(&mut self, command: SdlWindowCommand) {
         match command {
             SdlWindowCommand::ReconfigureWgpu(width, height) => {
-                self.native.reconfigure_wgpu(width, height);
+                if is_sdl_host_wgpu_frame_open(self) {
+                    self.state.enqueue(SdlWindowCommand::ReconfigureWgpu(width, height));
+                } else {
+                    self.native.reconfigure_wgpu(width, height);
+                }
                 return;
             }
             SdlWindowCommand::Close => {

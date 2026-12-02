@@ -281,3 +281,54 @@ fn sdl_gl_reference_renders_and_activates_through_c() {
     assert_ne!(initial_bytes, final_bytes, "pointer activation changed no pixels");
     std::fs::remove_dir_all(&display_dir).unwrap();
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sdl_wgpu_window_renders_and_receives_pointer_through_c() {
+    for tool in ["xvfb-run", "xdotool", "xwd", "convert", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP SDL WGPU C consumer: {tool} is unavailable");
+            return;
+        }
+    }
+    let Some(icd) = super::find_software_vulkan_icd() else {
+        eprintln!("SKIP SDL WGPU C consumer: Mesa lavapipe is unavailable");
+        return;
+    };
+    #[cfg(feature = "native")]
+    let library = Library::Native;
+    #[cfg(not(feature = "native"))]
+    let library = Library::HostSdl;
+    let Some(consumer) = z_compile_and_link(
+        library,
+        "sdl_wgpu_window.c",
+        "sdl_wgpu_window",
+        false,
+        false,
+        |_| vec!["-DFLIGHT_HOST_SDL=1".to_string()],
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    let output = Command::new("timeout")
+        .args(["-k", "5s", "60s", "xvfb-run", "-a", "-s", "-screen 0 1280x720x24"])
+        .arg(executable)
+        .env("VK_DRIVER_FILES", icd)
+        .env("WGPU_BACKEND", "vulkan")
+        .env("SDL_VIDEO_DRIVER", "x11")
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .output()
+        .expect("run the strict-C SDL WGPU consumer under Xvfb");
+    assert!(
+        output.status.success(),
+        "SDL WGPU C window failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi SDL WGPU window: ok")
+    );
+}
