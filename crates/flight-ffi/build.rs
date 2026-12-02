@@ -3956,6 +3956,7 @@ fn main() {
     all_output.push_str(generate_awd2_properties_read_accessor_support());
     all_output.push_str(generate_three_ds_chunk_dispatch_support());
     all_output.push_str(generate_swf_parse_options_support());
+    all_output.push_str(generate_swf_reader_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -12342,6 +12343,27 @@ pub extern "C" fn flight_create_swf_parse_options_with_all_handlers() -> *mut fl
         lzma: None,
         tags: Some(flight_sdk::swf::contract::SWF_ALL_TAG_HANDLERS.clone()),
     }))
+}
+"#
+}
+
+fn generate_swf_reader_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned mutable SWF reader over a cloned shared byte-array handle and the supplied byte window. The source remains caller-owned. NULL source returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_swf_reader|flight_sdk::swf::contract::SwfReader"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_swf_reader(source: *const flight_sdk::Ref<Box<[u8]>>, start: usize, end: usize) -> *mut flight_sdk::swf::contract::SwfReader {
+    if source.is_null() { return std::ptr::null_mut(); }
+    Box::into_raw(Box::new(flight_sdk::swf::contract::SwfReader::new(
+        unsafe { &*source }.clone(),
+        start,
+        end,
+    )))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_swf_reader(reader: *mut flight_sdk::swf::contract::SwfReader) {
+    if !reader.is_null() {
+        unsafe { drop(Box::from_raw(reader)); }
+    }
 }
 "#
 }

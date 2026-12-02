@@ -52,3 +52,56 @@ fn parse_options_unlock_swf_document_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn reader_carrier_unlocks_swf_record_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    let create = wrappers
+        .split_once("fn flight_create_swf_reader(")
+        .unwrap()
+        .1
+        .split_once("\n}\n")
+        .unwrap()
+        .0;
+    assert!(create.contains("if source.is_null() { return std::ptr::null_mut(); }"));
+    assert!(create.contains("SwfReader::new("));
+    assert!(create.contains("&*source }.clone()"));
+    assert!(header.contains("flight_create_swf_reader"));
+    assert!(header.contains("flight_free_swf_reader"));
+
+    for row in [
+        "function|flight_create_swf_reader|support|reachable|-",
+        "consume|flight_create_swf_reader|Box<flight_sdk::Ref<Box<[u8]>>>",
+        "produce|flight_create_swf_reader|Box<flight_sdk::swf::contract::SwfReader>",
+        "function|flight_create_swf_glyph_shape|surface|reachable|-",
+        "function|flight_create_swf_morph_shape|surface|reachable|-",
+        "function|flight_create_swf_shape|surface|reachable|-",
+        "function|flight_read_swf_edit_text_factory|surface|reachable|-",
+        "function|flight_read_swf_font_glyph_outline_source|surface|reachable|-",
+        "function|flight_read_swf_font_glyphs|surface|reachable|-",
+        "function|flight_read_swf_frame_actions|surface|reachable|-",
+        "function|flight_read_swf_morph_shape_paths|surface|reachable|-",
+        "function|flight_create_swf_text_shape|surface|unreachable|Box<std::collections::HashMap<u32,std::sync::Arc<flight_sdk::GlyphOutlineSource>>>",
+        "function|flight_read_swf_filter_list|surface|unreachable|Box<Vec<flight_sdk::EffectRef>>",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "createSwfGlyphShape",
+        "createSwfMorphShape",
+        "createSwfShape",
+        "readSwfEditTextFactory",
+        "readSwfFontGlyphOutlineSource",
+        "readSwfFontGlyphs",
+        "readSwfFrameActions",
+        "readSwfMorphShapePaths",
+    ] {
+        let row = format!("swf\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

@@ -22,3 +22,21 @@ fn swf_parse_options_reach_merge_consumer() {
         flight_free_swf_parse_options(options);
     }
 }
+
+#[test]
+fn swf_reader_reaches_frame_action_consumer() {
+    unsafe {
+        let bytes = [0x07, 0x00];
+        let source = flight_create_uint8_array_ref(bytes.as_ptr(), bytes.len());
+        assert!(!source.is_null());
+
+        let reader = flight_create_swf_reader(source.cast(), 0, bytes.len());
+        assert!(!reader.is_null());
+        let actions = flight_read_swf_frame_actions(reader);
+        assert!(!actions.is_null());
+
+        flight_free_frame_script(actions);
+        flight_free_swf_reader(reader);
+        flight_free_uint8_array_ref(source.cast());
+    }
+}
