@@ -3945,6 +3945,7 @@ fn main() {
     all_output.push_str(generate_gltf_handler_ref_support());
     all_output.push_str(generate_scene3d_parser_handler_ref_support());
     all_output.push_str(generate_scene3d_mutable_record_support());
+    all_output.push_str(&generate_pbr_extension_ref_support());
     all_output.push_str(generate_obj_material_library_accessor_support());
     all_output.push_str(generate_awd2_parse_options_support());
     all_output.push_str(generate_awd2_properties_read_accessor_support());
@@ -12097,6 +12098,44 @@ pub unsafe extern "C" fn flight_free_skin_influence(influence: *mut flight_sdk::
     }
 }
 "#
+}
+
+fn generate_pbr_extension_ref_support() -> String {
+    let mut output = String::new();
+    for (slug, ty, variant) in [
+        ("anisotropy", "AnisotropyPbrExtension", "Anisotropy"),
+        ("clearcoat", "ClearcoatPbrExtension", "Clearcoat"),
+        ("iridescence", "IridescencePbrExtension", "Iridescence"),
+        ("sheen", "SheenPbrExtension", "Sheen"),
+        ("specular", "SpecularPbrExtension", "Specular"),
+        (
+            "transmission_volume",
+            "TransmissionVolumePbrExtension",
+            "TransmissionVolume",
+        ),
+        (
+            "wrapped_diffuse",
+            "WrappedDiffusePbrExtension",
+            "WrappedDiffuse",
+        ),
+    ] {
+        writeln!(
+            output,
+            r#"#[doc = "ffi-param extension: ownership transferred; do not use or free after call"]
+#[doc = "flight-ffi contract|Consumes one non-NULL caller-owned {ty} and moves it into a shared PbrExtension handle. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_pbr_extension_ref|flight_sdk::Ref<flight_sdk::PbrExtension>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_{slug}_pbr_extension_into_ref(extension: *mut flight_sdk::{ty}) -> *mut flight_sdk::Ref<flight_sdk::PbrExtension> {{
+    if extension.is_null() {{ return std::ptr::null_mut(); }}
+    let extension = *unsafe {{ Box::from_raw(extension) }};
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(
+        flight_sdk::PbrExtension::{variant}(extension),
+    ))))
+}}"#
+        )
+        .unwrap();
+    }
+    return output;
 }
 
 fn generate_obj_material_library_accessor_support() -> &'static str {

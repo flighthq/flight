@@ -187,6 +187,44 @@ fn mutable_scene3d_records_unlock_collectors_and_packers() {
 }
 
 #[test]
+fn concrete_pbr_extensions_bridge_into_shared_extension_refs() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    for (slug, variant) in [
+        ("anisotropy", "Anisotropy"),
+        ("clearcoat", "Clearcoat"),
+        ("iridescence", "Iridescence"),
+        ("sheen", "Sheen"),
+        ("specular", "Specular"),
+        ("transmission_volume", "TransmissionVolume"),
+        ("wrapped_diffuse", "WrappedDiffuse"),
+    ] {
+        let function = format!("flight_{slug}_pbr_extension_into_ref");
+        assert!(wrappers.contains(&format!("fn {function}(")));
+        assert!(wrappers.contains(&format!("PbrExtension::{variant}(extension)")));
+        assert!(header.contains(&function));
+    }
+    assert!(header.contains("flight_free_pbr_extension_ref"));
+
+    for row in [
+        "function|flight_sheen_pbr_extension_into_ref|support|reachable|-",
+        "consume|flight_sheen_pbr_extension_into_ref|Box<flight_sdk::SheenPbrExtension>",
+        "produce|flight_sheen_pbr_extension_into_ref|Box<flight_sdk::Ref<flight_sdk::PbrExtension>>",
+        "function|flight_attach_gltf_pbr_extension|surface|reachable|-",
+        "function|flight_free_pbr_extension_ref|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    assert!(census.lines().any(
+        |actual| actual == "scene3d-formats\tattachGltfPbrExtension\tgenerated\t"
+    ));
+}
+
+#[test]
 fn obj_material_library_accessor_unlocks_material_consumers() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
