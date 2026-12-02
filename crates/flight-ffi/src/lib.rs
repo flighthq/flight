@@ -44,6 +44,8 @@ mod shape_bounds_context_test;
 #[cfg(test)]
 mod skeleton2d_carrier_runtime_test;
 #[cfg(test)]
+mod skeleton3d_carrier_runtime_test;
+#[cfg(test)]
 mod signal_connection_runtime_test;
 #[cfg(test)]
 mod swf_carrier_runtime_test;

@@ -3974,6 +3974,7 @@ fn main() {
     all_output.push_str(generate_swf_glyph_outline_source_map_support());
     all_output.push_str(generate_swf_jpeg_alpha_payload_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
+    all_output.push_str(generate_skeleton3d_joint_list_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
     all_output.push_str(generate_skeleton2d_point_attachment_carrier_support());
@@ -11948,6 +11949,16 @@ fn generate_skeleton2d_carrier_support() -> &'static str {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_empty_skeleton_2d() -> *mut flight_sdk::Skeleton2D {
     Box::into_raw(Box::new(flight_sdk::skeleton2d::contract::create_skeleton_2d(Vec::new())))
+}
+"#
+}
+
+fn generate_skeleton3d_joint_list_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned shared empty Node3D joint list for the canonical Skeleton3D constructor. The list remains caller-owned after construction; release it with flight_free_node3_dref_vec_ref."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_node3_dref_vec_ref|flight_sdk::Ref<Vec<flight_sdk::Node3DRef>>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_skeleton3d_joint_list() -> *mut flight_sdk::Ref<Vec<flight_sdk::Node3DRef>> {
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(Vec::new()))))
 }
 "#
 }
