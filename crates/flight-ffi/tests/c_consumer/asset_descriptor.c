@@ -24,7 +24,8 @@ static bool text_is(char *text, const char *expected) {
 int main(void) {
   int ok = 1;
   char id[] = "hero";
-  void *descriptor = flight_create_asset_descriptor(id, "hero.png", "image");
+  const char *groups[] = {"level", "boot"};
+  void *descriptor = flight_create_asset_descriptor(id, "hero.png", "image", groups, 2);
   id[0] = 'X';
   ok &= check(descriptor != NULL && text_is(flight_get_asset_descriptor_id(descriptor), "hero"),
               "the id is copied into the shared descriptor");
@@ -38,9 +39,9 @@ int main(void) {
   flight_free_asset_descriptor_ref(descriptor);
   flight_free_asset_descriptor_ref(NULL);
 
-  ok &= check(flight_create_asset_descriptor(NULL, "a", "image") == NULL &&
-                  flight_create_asset_descriptor("a", "\xff", "image") == NULL &&
-                  flight_create_asset_descriptor("a", "b", NULL) == NULL,
+  ok &= check(flight_create_asset_descriptor(NULL, "a", "image", NULL, 0) == NULL &&
+                  flight_create_asset_descriptor("a", "\xff", "image", NULL, 0) == NULL &&
+                  flight_create_asset_descriptor("a", "b", NULL, NULL, 0) == NULL,
               "NULL and invalid UTF-8 fields are refused");
 
   if (ok) {

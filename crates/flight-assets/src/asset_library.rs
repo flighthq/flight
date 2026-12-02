@@ -20,17 +20,23 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, RwLock};
 use std::task::Poll;
 
-/// Creates a shared asset descriptor with no groups (TS: the `AssetDescriptor` object literal). The
-/// descriptor is shared by every library and manifest it is registered with; assign `groups`
-/// through the public field.
+/// Creates a shared asset descriptor in `groups`, copied in order; an empty list means no groups
+/// (TS: the `AssetDescriptor` object literal). The descriptor is shared by every library and
+/// manifest it is registered with.
 // flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source AssetDescriptor object literal
 // flight-ffi: root-state-seam
-pub fn create_asset_descriptor(id: &str, url: &str, asset_type: &str) -> Ref<AssetDescriptor> {
+pub fn create_asset_descriptor(
+    id: &str,
+    url: &str,
+    asset_type: &str,
+    groups: &[&str],
+) -> Ref<AssetDescriptor> {
     return Arc::new(RwLock::new(AssetDescriptor {
         id: id.to_string(),
         url: url.to_string(),
         r#type: asset_type.to_string(),
-        groups: None,
+        groups: (!groups.is_empty())
+            .then(|| groups.iter().map(|group| group.to_string()).collect()),
     }));
 }
 

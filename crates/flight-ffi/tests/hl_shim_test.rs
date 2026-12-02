@@ -2017,7 +2017,7 @@ fn asset_descriptors_have_one_shared_handle_representation() {
     let (header, _) = generated();
     assert_line(
         &header,
-        "void * flight_create_asset_descriptor(const char * arg0, const char * arg1, const char * arg2);",
+        "void * flight_create_asset_descriptor(const char * arg0, const char * arg1, const char * arg2, void * arg3, size_t arg4);",
     );
     assert_line(
         &header,
