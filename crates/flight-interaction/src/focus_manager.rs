@@ -1,6 +1,6 @@
 //! flight-compiler: target-native
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use flight_entity::Ref;
 use flight_node::{NodeRef, get_node_parent, get_node_world_bounds_rectangle};
@@ -20,6 +20,12 @@ pub fn create_focus_manager(root: NodeRef, options: &FocusManagerOptions) -> Foc
         root,
         wrap: options.wrap.unwrap_or(true),
     };
+}
+
+// flight-lint: allow(conform-extra) D5: native callers need one shared owner for connect_focus_navigation and set_focused_node_ref
+// flight-ffi: root-state-seam
+pub fn create_focus_manager_ref(root: NodeRef, options: &FocusManagerOptions) -> Ref<FocusManager> {
+    return Arc::new(RwLock::new(create_focus_manager(root, options)));
 }
 
 pub fn initialize_focus_manager(
@@ -87,11 +93,11 @@ fn collect_focus_stops(node: &NodeRef, out: &mut Vec<NodeRef>) {
     }
 }
 
-// flight-lint: allow(conform-params) D5: returns Arc<dyn Fn> dispose closure; manager is Arc<RwLock> for shared capture by signal slot
+// flight-lint: allow(conform-params) D5: returns Arc<dyn Fn> dispose closure; the slot captures its own clone of the shared manager, so callers keep their handle
 // flight-lint: allow(contract-vocabulary) D5: RwLock is required for shared mutable access from signal slot callbacks
 pub fn connect_focus_navigation(
     input: &crate::types::FocusNavigationInput,
-    manager: Ref<FocusManager>,
+    manager: &Ref<FocusManager>,
     options: &crate::types::FocusNavigationOptions,
 ) -> Arc<dyn Fn() + Send + Sync> {
     let arrow_keys = options.arrow_keys.unwrap_or(false);

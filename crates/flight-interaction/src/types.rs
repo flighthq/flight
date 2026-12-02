@@ -304,6 +304,14 @@ pub fn create_focus_manager_options() -> FocusManagerOptions {
     return FocusManagerOptions { wrap: None };
 }
 
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the key input the host feeds focus navigation
+// flight-ffi: root-state-seam
+pub fn create_focus_navigation_input() -> FocusNavigationInput {
+    return FocusNavigationInput {
+        on_key_down: flight_signals::create_signal(),
+    };
+}
+
 // flight-lint: allow(conform-extra) D5: explicit constructor — TS uses object literal default
 pub fn create_interaction_manager_options() -> InteractionManagerOptions {
     return InteractionManagerOptions {

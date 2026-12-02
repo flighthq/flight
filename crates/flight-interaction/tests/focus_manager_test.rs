@@ -57,7 +57,7 @@ mod connect_focus_navigation {
         )));
         let _dispose = connect_focus_navigation(
             &input,
-            mgr.clone(),
+            &mgr,
             &FocusNavigationOptions { arrow_keys: None },
         );
         flight_signals::emit_signal(&input.on_key_down, &key_event("Tab", false));
@@ -82,7 +82,7 @@ mod connect_focus_navigation {
         )));
         let _dispose = connect_focus_navigation(
             &input,
-            mgr.clone(),
+            &mgr,
             &FocusNavigationOptions { arrow_keys: None },
         );
         flight_signals::emit_signal(&input.on_key_down, &key_event("Tab", true));
@@ -105,7 +105,7 @@ mod connect_focus_navigation {
         )));
         let dispose = connect_focus_navigation(
             &input,
-            mgr.clone(),
+            &mgr,
             &FocusNavigationOptions { arrow_keys: None },
         );
         dispose();
@@ -125,7 +125,7 @@ mod connect_focus_navigation {
         )));
         let dispose = connect_focus_navigation(
             &input,
-            mgr,
+            &mgr,
             &FocusNavigationOptions { arrow_keys: None },
         );
         let custom_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -157,7 +157,7 @@ mod connect_focus_navigation {
         )));
         let _dispose = connect_focus_navigation(
             &input,
-            mgr.clone(),
+            &mgr,
             &FocusNavigationOptions {
                 arrow_keys: Some(false),
             },
@@ -179,6 +179,23 @@ mod create_focus_manager {
         let mgr = create_focus_manager(root, &create_focus_manager_options());
         assert!(mgr.wrap);
         assert!(get_focused_node(&mgr).is_none());
+    }
+}
+
+mod create_focus_manager_ref {
+    use super::*;
+
+    #[test]
+    fn shares_one_manager_between_its_owners() {
+        let root = interaction_fixture::node();
+        let a = interaction_fixture::focusable_node(0);
+        add_node_child(&root, &a);
+        let manager = create_focus_manager_ref(root, &create_focus_manager_options());
+        let other = manager.clone();
+        assert!(set_focused_node_ref(&manager, Some(a.clone())));
+        let focused = get_focused_node(&other.read().unwrap());
+        assert!(Arc::ptr_eq(&focused.unwrap(), &a));
+        assert!(other.read().unwrap().wrap);
     }
 }
 

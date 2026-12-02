@@ -12,6 +12,16 @@ mod create_focus_manager_options {
     }
 }
 
+mod create_focus_navigation_input {
+    use super::*;
+
+    #[test]
+    fn starts_with_an_unconnected_key_down_signal() {
+        let input = create_focus_navigation_input();
+        assert!(!flight_signals::has_signal_slots(&input.on_key_down));
+    }
+}
+
 mod create_interaction_manager_options {
     use super::*;
 
