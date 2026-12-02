@@ -196,3 +196,38 @@ fn awd2_properties_read_accessor_unlocks_property_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn three_ds_dispatch_and_canonical_handlers_unlock_dispatch_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_empty_three_ds_chunk_dispatch("));
+    assert!(wrappers.contains("fn flight_clone_three_ds_camera_chunk_handler("));
+    assert!(wrappers.contains("fn flight_clone_three_ds_all_chunk_handler("));
+    assert!(wrappers.contains("THREE_DS_ALL_CHUNK_HANDLERS.get(index)"));
+    assert!(header.contains("flight_free_three_ds_chunk_dispatch"));
+    assert!(header.contains("flight_free_three_ds_chunk_handler_ref"));
+
+    for row in [
+        "function|flight_create_empty_three_ds_chunk_dispatch|support|reachable|-",
+        "produce|flight_create_empty_three_ds_chunk_dispatch|Box<flight_sdk::ThreeDsChunkDispatch>",
+        "function|flight_clone_three_ds_all_chunk_handler|support|reachable|-",
+        "function|flight_clone_three_ds_camera_chunk_handler|support|reachable|-",
+        "produce|flight_clone_three_ds_camera_chunk_handler|Box<flight_sdk::Ref<flight_sdk::ThreeDsChunkHandler>>",
+        "function|flight_build_three_ds_chunk_dispatch|surface|reachable|-",
+        "function|flight_parse_three_ds_document_with_dispatch|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "buildThreeDsChunkDispatch",
+        "parseThreeDsDocumentWithDispatch",
+    ] {
+        let row = format!("scene3d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

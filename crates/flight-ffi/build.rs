@@ -3842,6 +3842,7 @@ fn main() {
     all_output.push_str(generate_obj_material_library_accessor_support());
     all_output.push_str(generate_awd2_parse_options_support());
     all_output.push_str(generate_awd2_properties_read_accessor_support());
+    all_output.push_str(generate_three_ds_chunk_dispatch_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -11824,6 +11825,47 @@ pub unsafe extern "C" fn flight_get_awd2_properties_read_entry(properties: *cons
     match unsafe { &*properties }.values.get(index) {
         Some(entry) => std::ptr::from_ref(entry),
         None => std::ptr::null(),
+    }
+}
+"#
+}
+
+fn generate_three_ds_chunk_dispatch_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates an empty caller-owned 3DS chunk dispatch. Populate it with flight_build_three_ds_chunk_dispatch before parsing, or leave it empty to parse without registered chunk collectors."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_three_ds_chunk_dispatch|flight_sdk::ThreeDsChunkDispatch"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_three_ds_chunk_dispatch() -> *mut flight_sdk::ThreeDsChunkDispatch {
+    Box::into_raw(Box::new(Vec::new()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_three_ds_chunk_dispatch(dispatch: *mut flight_sdk::ThreeDsChunkDispatch) {
+    if !dispatch.is_null() {
+        unsafe { drop(Box::from_raw(dispatch)); }
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_get_three_ds_all_chunk_handlers_length() -> usize {
+    flight_sdk::THREE_DS_ALL_CHUNK_HANDLERS.len()
+}
+#[doc = "flight-ffi contract|Clones the canonical 3DS camera chunk handler into a caller-owned shared handle."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_three_ds_chunk_handler_ref|flight_sdk::Ref<flight_sdk::ThreeDsChunkHandler>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_clone_three_ds_camera_chunk_handler() -> *mut flight_sdk::Ref<flight_sdk::ThreeDsChunkHandler> {
+    Box::into_raw(Box::new(flight_sdk::THREE_DS_CAMERA_HANDLER.clone()))
+}
+#[doc = "flight-ffi contract|Clones the canonical 3DS chunk handler at index into a caller-owned shared handle, or returns NULL for an out-of-range index."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_three_ds_chunk_handler_ref|flight_sdk::Ref<flight_sdk::ThreeDsChunkHandler>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clone_three_ds_all_chunk_handler(index: usize) -> *mut flight_sdk::Ref<flight_sdk::ThreeDsChunkHandler> {
+    match flight_sdk::THREE_DS_ALL_CHUNK_HANDLERS.get(index) {
+        Some(handler) => Box::into_raw(Box::new(handler.clone())),
+        None => std::ptr::null_mut(),
+    }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_three_ds_chunk_handler_ref(handler: *mut flight_sdk::Ref<flight_sdk::ThreeDsChunkHandler>) {
+    if !handler.is_null() {
+        unsafe { drop(Box::from_raw(handler)); }
     }
 }
 "#
