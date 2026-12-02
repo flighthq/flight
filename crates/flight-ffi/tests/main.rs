@@ -31,6 +31,8 @@ mod flight_ffi_registry_tokens_test;
 mod flight_ffi_render_pass_bracket_test;
 #[path = "renderer_handles_test.rs"]
 mod flight_ffi_renderer_handles_test;
+#[path = "scene_document_carrier_test.rs"]
+mod flight_ffi_scene_document_carrier_test;
 #[path = "residual_skip_census_test.rs"]
 mod flight_ffi_residual_skip_census_test;
 #[path = "root_census_test.rs"]

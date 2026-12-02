@@ -3989,6 +3989,7 @@ fn main() {
     all_output.push_str(generate_array_buffer_view_support());
     all_output.push_str(generate_font_formats_carrier_support());
     all_output.push_str(generate_scene2d_formats_carrier_support());
+    all_output.push_str(generate_scene_document_carrier_support());
     all_output.push_str(generate_animation_clip_carrier_support());
     all_output.push_str(generate_animation_player_ref_support());
     all_output.push_str(generate_animation_blend_tree_ref_support());
@@ -12214,6 +12215,19 @@ pub unsafe extern "C" fn flight_create_rive_path_record_from_commands(
         path_index,
         winding,
     }))
+}
+"#
+}
+
+fn generate_scene_document_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Parses a canonical caller-owned Flight document containing one empty Scene2D. The caller owns the result; call flight_free_flight_document when done."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_flight_document|flight_sdk::FlightDocument"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_synthetic_flight_document() -> *mut flight_sdk::FlightDocument {
+    let source = "flight: 1\ndefaultScene: 0\nscenes:\n  - kind: Scene2D\n    scene:\n      kind: DisplayObject\n";
+    let document = flight_sdk::parse_flight_document_text(source)
+        .expect("the canonical Flight document contains one valid Scene2D");
+    Box::into_raw(Box::new(document))
 }
 "#
 }

@@ -42,6 +42,8 @@ mod renderer_handles_runtime_test;
 #[cfg(test)]
 mod scene2d_formats_carrier_runtime_test;
 #[cfg(test)]
+mod scene_document_carrier_runtime_test;
+#[cfg(test)]
 mod scene3d_formats_carrier_runtime_test;
 #[cfg(test)]
 mod scene3d_resources_carrier_runtime_test;
