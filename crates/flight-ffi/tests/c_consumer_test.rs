@@ -955,6 +955,23 @@ fn connectivity_reachability_options_cross_through_the_sdk_constructor_under_san
     }
 }
 
+// The tilemap and tileset registries are generic kind maps created through marked state seams;
+// detection, lookup and unregistration take kinds as C text.
+#[test]
+fn tilemap_registries_open_through_generic_state_seams_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "tilemap_registry_seam.c",
+        "tilemap_registry_seam",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi tilemap registry seam: ok"
+        );
+    }
+}
+
 // A union is built in C from a concrete value through its variant constructor: the union owns a
 // copy, so the value is freed first, and colliders built from it carry its size into physics.
 #[test]

@@ -64,9 +64,11 @@ fn app_login_item_like_carrier_unlocks_partial_login_settings() {
     assert!(wrappers.contains(
         "pub unsafe extern \"C\" fn flight_create_app_login_item_like() -> *mut flight_sdk::AppLoginItemLike {\n    return Box::into_raw(Box::new(flight_sdk::app::contract::create_app_login_item_like()));\n}"
     ));
-    assert!(header.contains(
-        "Caller owns the return value; call flight_free_app_login_item_like when done."
-    ));
+    assert!(
+        header.contains(
+            "Caller owns the return value; call flight_free_app_login_item_like when done."
+        )
+    );
     assert!(graph.contains(
         "function|flight_create_app_login_item_like|surface|reachable|-\nproduce|flight_create_app_login_item_like|Box<flight_sdk::AppLoginItemLike>\n"
     ));
@@ -90,12 +92,16 @@ fn app_login_item_like_carrier_unlocks_partial_login_settings() {
     assert!(graph.contains(
         "function|flight_set_app_login_item|surface|policy-exempt|host_capability\nconsume|flight_set_app_login_item|*const flight_sdk::HostAppLoginItemCapability\nconsume|flight_set_app_login_item|Box<flight_sdk::AppLoginItemLike>\n"
     ));
-    assert!(!reachability
-        .lines()
-        .any(|line| line.starts_with("unreachable|flight_set_app_login_item|")));
-    assert!(census
-        .lines()
-        .any(|line| line == "app\tsetAppLoginItem\tgenerated\t"));
+    assert!(
+        !reachability
+            .lines()
+            .any(|line| line.starts_with("unreachable|flight_set_app_login_item|"))
+    );
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "app\tsetAppLoginItem\tgenerated\t")
+    );
     assert!(!wrappers.contains("app_login_item_like_args"));
     assert!(!header.contains("app_login_item_like_args"));
     assert!(!reachability.contains("flight_sdk::AppLoginItemLike"));
@@ -211,9 +217,11 @@ fn marked_bitmap_convolution_options_unlock_the_complete_options_family() {
         );
     }
 
-    assert!(census
-        .lines()
-        .any(|line| line == "bitmap\tconvolveBitmap\tgenerated\t"));
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "bitmap\tconvolveBitmap\tgenerated\t")
+    );
     assert!(!reachability.contains("flight_sdk::BitmapConvolutionOptions"));
 }
 
@@ -230,8 +238,9 @@ fn marked_bitmap_bevel_options_unlock_the_complete_options_family() {
     assert!(wrappers.contains(
         "pub unsafe extern \"C\" fn flight_create_bitmap_bevel_options() -> *mut flight_sdk::BitmapBevelOptions {\n    return Box::into_raw(Box::new(flight_sdk::create_bitmap_bevel_options()));\n}"
     ));
-    assert!(header
-        .contains("Caller owns the return value; call flight_free_bitmap_bevel_options when done."));
+    assert!(header.contains(
+        "Caller owns the return value; call flight_free_bitmap_bevel_options when done."
+    ));
     assert!(graph.contains(
         "function|flight_create_bitmap_bevel_options|surface|reachable|-\nproduce|flight_create_bitmap_bevel_options|Box<flight_sdk::BitmapBevelOptions>\n"
     ));
@@ -261,15 +270,15 @@ fn marked_bitmap_bevel_options_unlock_the_complete_options_family() {
             "shadow_color",
             "type_",
         ] {
-            assert_reachable(&format!(
-                "flight_{operation}_bitmap_bevel_options_{field}"
-            ));
+            assert_reachable(&format!("flight_{operation}_bitmap_bevel_options_{field}"));
         }
     }
 
-    assert!(census
-        .lines()
-        .any(|line| line == "bitmap\tbevelBitmap\tgenerated\t"));
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "bitmap\tbevelBitmap\tgenerated\t")
+    );
     assert!(!reachability.contains("flight_sdk::BitmapBevelOptions"));
 }
 
@@ -322,9 +331,11 @@ fn marked_bitmap_gradient_bevel_options_unlock_the_complete_options_family() {
         }
     }
 
-    assert!(census
-        .lines()
-        .any(|line| line == "bitmap\tgradientBevelBitmap\tgenerated\t"));
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "bitmap\tgradientBevelBitmap\tgenerated\t")
+    );
     assert!(!reachability.contains("flight_sdk::BitmapGradientBevelOptions"));
 }
 
@@ -377,9 +388,11 @@ fn marked_bitmap_displacement_options_share_the_map_and_unlock_the_complete_fami
         }
     }
 
-    assert!(census
-        .lines()
-        .any(|line| line == "bitmap\tdisplaceBitmap\tgenerated\t"));
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "bitmap\tdisplaceBitmap\tgenerated\t")
+    );
     assert!(!reachability.contains("flight_sdk::BitmapDisplacementMapOptions"));
 }
 
@@ -424,9 +437,11 @@ fn marked_bitmap_box_blur_options_unlock_the_complete_options_family() {
         }
     }
 
-    assert!(census
-        .lines()
-        .any(|line| line == "bitmap\tboxBlurBitmap\tgenerated\t"));
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "bitmap\tboxBlurBitmap\tgenerated\t")
+    );
     assert!(!reachability.contains("flight_sdk::BitmapBoxBlurOptions"));
 }
 
@@ -443,9 +458,11 @@ fn marked_grid_slice_options_unlock_texture_atlas_and_spritesheet_grid_creation(
     assert!(wrappers.contains(
         "pub unsafe extern \"C\" fn flight_create_grid_slice_options() -> *mut flight_sdk::GridSliceOptions {\n    return Box::into_raw(Box::new(flight_sdk::create_grid_slice_options()));\n}"
     ));
-    assert!(header.contains(
-        "Caller owns the return value; call flight_free_grid_slice_options when done."
-    ));
+    assert!(
+        header.contains(
+            "Caller owns the return value; call flight_free_grid_slice_options when done."
+        )
+    );
     assert!(graph.contains(
         "function|flight_create_grid_slice_options|surface|reachable|-\nproduce|flight_create_grid_slice_options|Box<flight_sdk::GridSliceOptions>\n"
     ));
@@ -558,9 +575,11 @@ fn marked_texture_atlas_region_options_unlock_the_partial_region_setter() {
         }
     }
 
-    assert!(census
-        .lines()
-        .any(|line| line == "textureatlas\tsetTextureAtlasRegion\tgenerated\t"));
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "textureatlas\tsetTextureAtlasRegion\tgenerated\t")
+    );
     assert!(!reachability.contains("flight_sdk::TextureAtlasRegionOptions"));
 }
 
@@ -617,7 +636,9 @@ fn marked_message_dialog_options_unlock_the_dialog_family() {
             "Box<flight_sdk::MessageDialogOptions>",
         ] {
             assert!(
-                graph.lines().any(|line| line == format!("consume|{name}|{carrier}")),
+                graph
+                    .lines()
+                    .any(|line| line == format!("consume|{name}|{carrier}")),
                 "message dialog root does not consume {carrier}: {name}"
             );
         }
@@ -702,24 +723,25 @@ fn prompt_dialog_options_carrier_unlocks_the_prompt_root() {
     }
     for operation in ["clear", "get", "has", "set"] {
         for field in ["default_value", "placeholder", "title"] {
-            assert_reachable(&format!(
-                "flight_{operation}_prompt_dialog_options_{field}"
-            ));
+            assert_reachable(&format!("flight_{operation}_prompt_dialog_options_{field}"));
         }
     }
 
     assert!(graph.contains(
         "function|flight_show_prompt_dialog|surface|policy-exempt|host_capability\nconsume|flight_show_prompt_dialog|*const flight_sdk::HostPromptDialogCapability\nconsume|flight_show_prompt_dialog|Box<flight_sdk::PromptDialogOptions>\n"
     ));
-    assert!(!reachability
-        .lines()
-        .any(|line| line.starts_with("unreachable|flight_show_prompt_dialog|")));
-    assert!(census
-        .lines()
-        .any(|line| line == "dialog\tshowPromptDialog\tgenerated\t"));
+    assert!(
+        !reachability
+            .lines()
+            .any(|line| line.starts_with("unreachable|flight_show_prompt_dialog|"))
+    );
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "dialog\tshowPromptDialog\tgenerated\t")
+    );
     assert!(!reachability.contains("flight_sdk::PromptDialogOptions"));
 }
-
 
 #[test]
 fn notification_request_carrier_unlocks_delivery_and_scheduling() {
@@ -772,9 +794,7 @@ fn notification_request_carrier_unlocks_delivery_and_scheduling() {
             "timestamp",
             "vibrate",
         ] {
-            assert_reachable(&format!(
-                "flight_{operation}_notification_request_{field}"
-            ));
+            assert_reachable(&format!("flight_{operation}_notification_request_{field}"));
         }
     }
 
@@ -839,9 +859,11 @@ fn marked_glyph_atlas_options_unlock_the_atlas_and_downstream_glyph_families() {
     assert!(wrappers.contains(
         "pub unsafe extern \"C\" fn flight_create_glyph_atlas_options(rasterizer_backend: *const flight_sdk::HostGlyphRasterizerCapability) -> *mut flight_sdk::GlyphAtlasOptions {\n    return Box::into_raw(Box::new(flight_sdk::create_glyph_atlas_options(unsafe { &*rasterizer_backend })));\n}"
     ));
-    assert!(header.contains(
-        "Caller owns the return value; call flight_free_glyph_atlas_options when done."
-    ));
+    assert!(
+        header.contains(
+            "Caller owns the return value; call flight_free_glyph_atlas_options when done."
+        )
+    );
     assert!(graph.contains(
         "function|flight_create_glyph_atlas_options|surface|reachable|-\nconsume|flight_create_glyph_atlas_options|Box<flight_sdk::HostGlyphRasterizerCapability>\nproduce|flight_create_glyph_atlas_options|Box<flight_sdk::GlyphAtlasOptions>\n"
     ));
@@ -949,12 +971,18 @@ fn marked_glyph_atlas_options_unlock_the_atlas_and_downstream_glyph_families() {
         "getGlyphAtlasLayoutVersion",
         "getGlyphAtlasMetrics",
     ] {
-        assert!(census
-            .lines()
-            .any(|line| line == format!("glyphatlas\t{export}\tgenerated\t")));
+        assert!(
+            census
+                .lines()
+                .any(|line| line == format!("glyphatlas\t{export}\tgenerated\t"))
+        );
     }
-    assert!(census.lines().any(|line| line
-        == "glyphatlas\tenableGlyphAtlasGuards\tactionable\tunreachable_carrier"));
+    assert!(
+        census
+            .lines()
+            .any(|line| line
+                == "glyphatlas\tenableGlyphAtlasGuards\tactionable\tunreachable_carrier")
+    );
     assert!(!reachability.contains("flight_sdk::GlyphAtlasOptions"));
 }
 
@@ -1124,9 +1152,10 @@ fn debug_state_uses_one_shared_handle_representation() {
     assert!(wrappers.contains(
         "pub unsafe extern \"C\" fn flight_create_debug_state() -> *mut std::ffi::c_void {\n    let arc = flight_sdk::create_debug_state();\n    return Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void;\n}"
     ));
-    assert!(header.contains(
-        "Caller owns the return value; call flight_free_debug_state_ref when done."
-    ));
+    assert!(
+        header
+            .contains("Caller owns the return value; call flight_free_debug_state_ref when done.")
+    );
     assert!(header.contains("void flight_free_debug_state_ref(void * arg0);"));
     assert!(graph.contains(
         "function|flight_create_debug_state|surface|reachable|-\nproduce|flight_create_debug_state|Box<flight_sdk::Ref<flight_sdk::DebugState>>\n"
@@ -1151,9 +1180,11 @@ fn debug_state_uses_one_shared_handle_representation() {
 
     // The hooks are caller data (every field optional, a TypeScript literal), so the default struct
     // constructor makes them; registration then needs only the shared state carrier.
-    assert!(census
-        .lines()
-        .any(|line| line == "debug\tregisterDebugSubsystem\tgenerated\t"));
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "debug\tregisterDebugSubsystem\tgenerated\t")
+    );
     assert!(graph.contains(
         "function|flight_register_debug_subsystem|surface|reachable|-\nconsume|flight_register_debug_subsystem|Box<flight_sdk::DebugSubsystemHooks>\nconsume|flight_register_debug_subsystem|Box<flight_sdk::Ref<flight_sdk::DebugState>>\n"
     ));
@@ -1200,9 +1231,7 @@ fn marked_ref_returning_scene2d_resource_guard_seeds_its_public_state() {
     let census = generated("ffi_root_census.tsv");
     let stats = generated("ffi_stats.txt");
 
-    assert!(
-        stats.contains("  state seam: flight_create_scene2d_resource_failure_guard_state\n")
-    );
+    assert!(stats.contains("  state seam: flight_create_scene2d_resource_failure_guard_state\n"));
     assert!(wrappers.contains(
         "pub unsafe extern \"C\" fn flight_create_scene2d_resource_failure_guard_state() -> *mut std::ffi::c_void {\n    let arc = flight_sdk::create_scene2d_resource_failure_guard_state();\n    return Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void;\n}"
     ));
@@ -1441,11 +1470,7 @@ fn marked_swf_guard_state_seeds_its_shared_alias_carrier() {
     assert!(graph.contains(
         "function|flight_create_swf_guard_state|surface|reachable|-\nproduce|flight_create_swf_guard_state|Box<flight_sdk::swf::contract::SwfGuardStateRef>\n"
     ));
-    for export in [
-        "areSwfGuardsEnabled",
-        "disableSwfGuards",
-        "enableSwfGuards",
-    ] {
+    for export in ["areSwfGuardsEnabled", "disableSwfGuards", "enableSwfGuards"] {
         let row = format!("swf\t{export}\tgenerated\t");
         assert!(
             census.lines().any(|line| line == row),
@@ -1527,8 +1552,9 @@ fn marked_contract_only_shape_state_seeds_its_shared_carrier() {
         );
     }
     assert!(
-        census.lines().any(|line| line
-            == "shape\tregisterShapeBoundsCommand\tactionable\tunreachable_carrier"),
+        census.lines().any(
+            |line| line == "shape\tregisterShapeBoundsCommand\tactionable\tunreachable_carrier"
+        ),
         "an optional command return must not seed ShapeBoundsCommand input ownership"
     );
 }
@@ -1594,8 +1620,9 @@ fn marked_text_shaper_pool_seeds_its_owned_carrier() {
         );
     }
     assert!(
-        census.lines().any(|line| line
-            == "textshaper\titemizeText\tactionable\tunreachable_carrier"),
+        census
+            .lines()
+            .any(|line| line == "textshaper\titemizeText\tactionable\tunreachable_carrier"),
         "the shaped-run pool seam must not claim ownership of TextItem arrays"
     );
 }
@@ -1851,6 +1878,29 @@ fn marked_tiled_authoring_producers_unlock_map_and_tileset_accessors() {
             "Tiled root row was not removed from the residual: {export}"
         );
     }
+    // The format registry chain closes only through the registries' own marked state seams; the
+    // authoring producers never produce a registry.
+    for name in [
+        "flight_create_default_tilemap_registry",
+        "flight_create_default_tileset_registry",
+    ] {
+        assert!(
+            stats.contains(&format!("  state seam: {name}\n")),
+            "missing marked registry seam: {name}"
+        );
+    }
+    for (name, _) in [
+        ("flight_create_tiled_map", "TiledMap"),
+        ("flight_create_tiled_tileset", "TiledTileset"),
+    ] {
+        assert!(
+            !graph.contains(&format!("produce|{name}|Box<flight_sdk::KindMap<")),
+            "authoring producers must not claim the format registry chain: {name}"
+        );
+    }
+    assert!(graph.contains(
+        "produce|flight_create_default_tilemap_registry|Box<flight_sdk::KindMap<flight_sdk::TilemapFormatEntry>>\n"
+    ));
     for export in [
         "detectTilemapFormat",
         "getTilemapFormatKinds",
@@ -1858,10 +1908,10 @@ fn marked_tiled_authoring_producers_unlock_map_and_tileset_accessors() {
         "parseTilemap",
         "parseTileset",
     ] {
-        let row = format!("tilemap-formats\t{export}\tactionable\tunreachable_carrier");
+        let row = format!("tilemap-formats\t{export}\tgenerated\t");
         assert!(
             census.lines().any(|line| line == row),
-            "authoring producers must not claim the format registry chain: {export}"
+            "the registry seam must close the format registry chain: {export}"
         );
     }
 }
@@ -2114,7 +2164,9 @@ fn marked_shared_render_cache_promotes_only_the_owned_cache_carrier() {
     assert!(graph.contains(
         "consume|flight_refresh_wgpu_render_cache|Box<flight_sdk::Ref<flight_sdk::RenderCache>>\n"
     ));
-    assert!(census
-        .lines()
-        .any(|line| line == "scene2d-wgpu\trefreshWgpuRenderCache\tgenerated\t"));
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "scene2d-wgpu\trefreshWgpuRenderCache\tgenerated\t")
+    );
 }

@@ -14,6 +14,7 @@ use crate::tiled_xml_parse::{parse_tiled_tileset, parse_tiled_tmx};
 use crate::types::*;
 
 // flight-lint: allow(conform-extra) D9: convenience constructor builds a registry pre-seeded with all built-in map formats
+// flight-ffi: root-state-seam
 pub fn create_default_tilemap_registry() -> KindMap<TilemapFormatEntry> {
     let mut registry = KindMap {
         entries: std::collections::HashMap::new(),
@@ -34,6 +35,7 @@ pub fn create_default_tilemap_registry() -> KindMap<TilemapFormatEntry> {
 }
 
 // flight-lint: allow(conform-extra) D9: convenience constructor builds a registry pre-seeded with all built-in tileset formats
+// flight-ffi: root-state-seam
 pub fn create_default_tileset_registry() -> KindMap<TilesetFormatEntry> {
     let mut tilemap_reg = KindMap {
         entries: std::collections::HashMap::new(),

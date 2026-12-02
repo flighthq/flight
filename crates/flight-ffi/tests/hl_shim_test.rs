@@ -1991,6 +1991,12 @@ fn kind_aliases_cross_as_c_text() {
     let stats = generated_stats();
     assert!(stats.contains("  state seam: flight_create_spritesheet_format_registry\n"));
     assert!(stats.contains("  state seam: flight_create_bitmap_font_format_registry\n"));
+    // A marked seam may return a single-level generic instance.
+    assert!(stats.contains("  state seam: flight_create_default_tilemap_registry\n"));
+    assert_line(
+        &header,
+        "void * flight_create_default_tileset_registry(void);",
+    );
 }
 
 #[test]

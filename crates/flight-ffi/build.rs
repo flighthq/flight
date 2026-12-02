@@ -2938,6 +2938,38 @@ fn simple_borrowed_type(ty: &str) -> Option<String> {
     return Some(inner.to_string());
 }
 
+// A single-level instance of a scanned generic (`KindMap<TilemapFormatEntry>`): both names plain
+// identifiers. Only an explicitly marked state seam may return one, so automatic discovery stays
+// limited to plain types.
+fn simple_generic_instance(ty: &str) -> Option<String> {
+    let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+    let (name, rest) = resolved.split_once('<')?;
+    let arg = rest.strip_suffix('>')?.trim();
+    let plain = |text: &str| {
+        return !text.is_empty() && text.chars().all(|c| c.is_alphanumeric() || c == '_');
+    };
+    let name = name.trim();
+    if !plain(name)
+        || !plain(arg)
+        || matches!(
+            name,
+            "Option" | "Box" | "Ref" | "Arc" | "Vec" | "RwLock" | "Mutex"
+        )
+        || is_scalar(arg)
+    {
+        return None;
+    }
+    return Some(format!("{name}<{arg}>"));
+}
+
+fn simple_borrowed_generic_instance(ty: &str) -> Option<String> {
+    let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+    let inner = resolved
+        .strip_prefix("&mut ")
+        .or_else(|| resolved.strip_prefix('&'))?;
+    return simple_generic_instance(inner);
+}
+
 fn simple_borrowed_ref_inner(ty: &str) -> Option<String> {
     let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
     let inner = resolved
@@ -2989,7 +3021,9 @@ fn collect_borrow_production(crates_dir: &Path) -> BorrowProduction {
                         .entry(ty)
                         .or_default()
                         .insert(function.name.clone());
-                } else if let Some(ty) = simple_borrowed_type(&parameter.ty) {
+                } else if let Some(ty) = simple_borrowed_type(&parameter.ty)
+                    .or_else(|| simple_borrowed_generic_instance(&parameter.ty))
+                {
                     out.borrowers
                         .entry(ty)
                         .or_default()
@@ -3029,7 +3063,7 @@ fn is_marked_state_seam_constructor(func: &ParsedFn) -> bool {
     if strip_crate_paths(&resolve_type_alias(ret.trim())).starts_with("Option<") {
         return false;
     }
-    if let Some(ty) = simple_owned_return(ret) {
+    if let Some(ty) = simple_owned_return(ret).or_else(|| simple_generic_instance(ret)) {
         return is_unseeded_borrowed_state(&ty);
     }
     let Some(ty) = simple_ref_inner(ret) else {
@@ -15963,10 +15997,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
 
     // &[String] and open string aliases -> arrays of validated NUL-terminated C strings copied
     // into Rust-owned Strings for the call. Never reinterpret caller memory as Rust String structs.
-    if matches!(
-        ty,
-        "&[String]" | "&[PermissionName]" | "&[TrayIconSource]"
-    ) {
+    if matches!(ty, "&[String]" | "&[PermissionName]" | "&[TrayIconSource]") {
         let ptr_name = format!("{name}_ptr");
         let len_name = format!("{name}_len");
         let binding_name = format!("{}_strings", name.trim_start_matches('_'));
@@ -16084,9 +16115,9 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         let clean = get_binding_name(name);
         let slug = &spec.slug;
         let (pointer, accessor) = match shape {
-            VecHandleShape::MutVec
-            | VecHandleShape::OptionMutVec
-            | VecHandleShape::MutSlice => ("*mut", "values"),
+            VecHandleShape::MutVec | VecHandleShape::OptionMutVec | VecHandleShape::MutSlice => {
+                ("*mut", "values")
+            }
             _ => ("*const", "values_ref"),
         };
         let binding = match shape {
