@@ -2,8 +2,66 @@ use std::sync::{Arc, Mutex};
 
 use flight_signals::{
     Signal, SignalConnectOptions, clear_signal, connect_signal, create_signal, disconnect_signal,
-    emit_signal, get_signal_slot_count, has_signal_slots, retain_signal,
+    emit_erased_signal, emit_signal, erase_signal_payload, get_signal_slot_count, has_signal_slots,
+    retain_signal,
 };
+
+#[test]
+fn erased_payload_emits_only_through_a_signal_with_the_same_payload_type() {
+    let matching: Signal<(String, usize, f64)> = create_signal();
+    let mismatched: Signal<Vec<String>> = create_signal();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let output = seen.clone();
+    connect_signal(
+        &matching,
+        Arc::new(move |payload| output.lock().unwrap().push(payload.clone())),
+        None,
+    );
+    let wrong_calls = Arc::new(Mutex::new(0));
+    let wrong_output = wrong_calls.clone();
+    connect_signal(
+        &mismatched,
+        Arc::new(move |_| *wrong_output.lock().unwrap() += 1),
+        None,
+    );
+
+    let payload = ("asset".to_string(), 3, 0.25);
+    let erased = erase_signal_payload(&payload);
+
+    assert!(emit_erased_signal(&matching, &erased));
+    assert!(!emit_erased_signal(&mismatched, &erased));
+    assert_eq!(*seen.lock().unwrap(), [payload]);
+    assert_eq!(*wrong_calls.lock().unwrap(), 0);
+}
+
+#[test]
+fn erased_payload_can_be_relayed_synchronously_without_copying() {
+    let source: Signal<Vec<String>> = create_signal();
+    let target: Signal<Vec<String>> = create_signal();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let output = seen.clone();
+    connect_signal(
+        &target,
+        Arc::new(move |payload| output.lock().unwrap().push(payload.clone())),
+        None,
+    );
+    let target = retain_signal(&target);
+    connect_signal(
+        &source,
+        Arc::new(move |payload| {
+            let erased = erase_signal_payload(payload);
+            assert!(emit_erased_signal(&target, &erased));
+        }),
+        None,
+    );
+
+    emit_signal(&source, &vec!["one".to_string(), "two".to_string()]);
+
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [vec!["one".to_string(), "two".to_string()]]
+    );
+}
 
 #[test]
 fn retain_signal_shares_the_owner_emit_cell_and_slot_data() {

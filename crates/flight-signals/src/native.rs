@@ -1,9 +1,41 @@
 //! flight-compiler: rust-only
 
+use std::any::Any;
+
 use flight_entity::EntityRuntimeSlot;
 
-use crate::Signal;
+use crate::{Signal, emit_signal};
 use crate::slot::count_live_slots;
+
+/// A borrow-scoped, type-erased signal payload.
+///
+/// Native adapters may pass this token through an erased callback and relay it to another signal
+/// during that callback. The token does not own or copy the payload and must not outlive the
+/// payload borrow that created it.
+pub struct SignalPayloadRef<'a> {
+    value: &'a dyn Any,
+}
+
+/// Borrows a typed signal payload as a type-erased token without allocating or copying it.
+pub fn erase_signal_payload<T: 'static>(payload: &T) -> SignalPayloadRef<'_> {
+    return SignalPayloadRef { value: payload };
+}
+
+/// Emits a borrow-scoped payload token when its concrete type matches the signal payload.
+///
+/// Returns `false` without invoking the signal emitter when the token was created from a different
+/// payload type. This check lets native adapters share one erased callback carrier while retaining
+/// the type safety of every `Signal<T>` instantiation.
+pub fn emit_erased_signal<T: 'static>(
+    signal: &Signal<T>,
+    payload: &SignalPayloadRef<'_>,
+) -> bool {
+    let Some(payload) = payload.value.downcast_ref::<T>() else {
+        return false;
+    };
+    emit_signal(signal, payload);
+    return true;
+}
 
 /// Returns the number of live slot registrations on a native signal handle.
 ///
