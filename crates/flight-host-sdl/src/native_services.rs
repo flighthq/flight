@@ -11,7 +11,9 @@
     feature = "timers"
 ))]
 use std::collections::BTreeMap;
+use std::collections::VecDeque;
 use std::fmt;
+use std::future::Future;
 #[cfg(all(unix, feature = "filesystem"))]
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::marker::PhantomData;
@@ -20,15 +22,9 @@ use std::os::unix::fs::PermissionsExt;
 #[cfg(all(unix, feature = "filesystem"))]
 use std::path::Path;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::rc::Rc;
-use std::sync::Arc;
-#[cfg(any(
-    feature = "audio",
-    feature = "clipboard",
-    all(unix, feature = "preferences"),
-    feature = "timers"
-))]
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 #[cfg(feature = "audio")]
 use std::sync::atomic::AtomicI32;
 #[cfg(any(
@@ -38,20 +34,14 @@ use std::sync::atomic::AtomicI32;
 ))]
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::{Context, Wake, Waker};
 use std::thread::ThreadId;
 #[cfg(feature = "timers")]
 use std::time::Instant;
 #[cfg(feature = "timers")]
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-#[cfg(any(
-    feature = "audio",
-    feature = "dialogs",
-    all(unix, feature = "filesystem"),
-    all(unix, feature = "preferences"),
-    feature = "timers"
-))]
-use flight_host::ProviderRef;
+use flight_host::{HostSpawnCapability, ProviderRef};
 #[cfg(feature = "audio")]
 use flight_host::{
     AudioBufferHandle, AudioBusNodeHandle, AudioDeviceHandle, AudioMixerGraphHandle,
@@ -149,14 +139,22 @@ pub enum SdlAudioDeviceStatus {
     Ready,
 }
 
-#[cfg(any(
-    feature = "audio",
-    feature = "dialogs",
-    all(unix, feature = "filesystem"),
-    all(unix, feature = "preferences"),
-    feature = "timers"
-))]
 struct ServiceProviderIdentity;
+
+type ServiceFuture = Pin<Box<dyn Future<Output = ()> + Send>>;
+
+struct ServiceExecutor {
+    // Workers can enqueue, but only the service owner can poll. None closes the queue.
+    incoming: Arc<Mutex<Option<Vec<ServiceFuture>>>>,
+    tasks: VecDeque<ServiceTask>,
+}
+
+struct ServiceTask {
+    future: ServiceFuture,
+    ready: Arc<ServiceTaskWake>,
+}
+
+struct ServiceTaskWake(AtomicBool);
 
 #[cfg(feature = "timers")]
 struct ScheduledTimer {
@@ -168,13 +166,6 @@ struct ScheduledTimer {
 
 struct ServiceState {
     alive: AtomicBool,
-    #[cfg(any(
-        feature = "audio",
-        feature = "dialogs",
-        all(unix, feature = "filesystem"),
-        all(unix, feature = "preferences"),
-        feature = "timers"
-    ))]
     provider: ProviderRef,
     #[cfg(all(unix, any(feature = "filesystem", feature = "preferences")))]
     storage: ServiceStorage,
@@ -330,6 +321,8 @@ pub struct SdlServiceHost {
     file_system_capabilities: HostFileSystemCapabilities,
     #[cfg(feature = "preferences")]
     preferences_capabilities: HostPreferencesCapabilities,
+    executor: ServiceExecutor,
+    spawn_capability: HostSpawnCapability,
     #[cfg(feature = "timers")]
     timer_capability: HostTimerCapability,
     _not_send: PhantomData<Rc<()>>,
@@ -890,23 +883,9 @@ pub fn create_sdl_service_host(
     let audio = sdl.audio().ok();
     #[cfg(any(feature = "clipboard", feature = "dialogs"))]
     let video = sdl.video().ok();
-    #[cfg(any(
-        feature = "audio",
-        feature = "dialogs",
-        all(unix, feature = "filesystem"),
-        all(unix, feature = "preferences"),
-        feature = "timers"
-    ))]
     let provider: ProviderRef = Arc::new(ServiceProviderIdentity);
     let state = Arc::new(ServiceState {
         alive: AtomicBool::new(true),
-        #[cfg(any(
-            feature = "audio",
-            feature = "dialogs",
-            all(unix, feature = "filesystem"),
-            all(unix, feature = "preferences"),
-            feature = "timers"
-        ))]
         provider,
         #[cfg(all(unix, any(feature = "filesystem", feature = "preferences")))]
         storage,
@@ -943,6 +922,8 @@ pub fn create_sdl_service_host(
         #[cfg(feature = "timers")]
         timers: Mutex::new(BTreeMap::new()),
     });
+    let executor = ServiceExecutor::new();
+    let spawn_capability = executor.spawn_capability(&state.provider);
     #[cfg(feature = "timers")]
     let timer_capability = create_timer_capability(&state);
     #[cfg(all(unix, feature = "filesystem"))]
@@ -1000,6 +981,8 @@ pub fn create_sdl_service_host(
         file_system_capabilities,
         #[cfg(feature = "preferences")]
         preferences_capabilities,
+        executor,
+        spawn_capability,
         #[cfg(feature = "timers")]
         timer_capability,
         _not_send: PhantomData,
@@ -1508,6 +1491,12 @@ pub fn get_sdl_service_preferences_capabilities(
     return &host.preferences_capabilities;
 }
 
+/// Borrows the service executor capability. Submissions may come from any thread, but only
+/// the creator-thread pump polls them. Destroying the host drops unfinished work.
+pub fn get_sdl_service_spawn_capability(host: &SdlServiceHost) -> &HostSpawnCapability {
+    return &host.spawn_capability;
+}
+
 #[cfg(feature = "timers")]
 /// Borrows the wall-clock and monotonic scheduling capability.
 pub fn get_sdl_service_timer_capability(host: &SdlServiceHost) -> &HostTimerCapability {
@@ -1705,7 +1694,7 @@ fn provider_future<T: Send + 'static>(
     return Box::pin(async move { result });
 }
 
-/// Runs pending service work on the creator thread.
+/// Runs pending service work on the creator thread. Spawned tasks are polled at most once per pump.
 pub fn pump_sdl_service_host(host: &mut SdlServiceHost) -> Result<(), SdlServiceFailure> {
     require_service_thread(host)?;
     if !host.state.alive.load(Ordering::Acquire) {
@@ -1747,6 +1736,7 @@ pub fn pump_sdl_service_host(host: &mut SdlServiceHost) -> Result<(), SdlService
             }
         }
     }
+    host.executor.pump();
     return Ok(());
 }
 
@@ -2330,9 +2320,80 @@ impl ServiceState {
     }
 }
 
+impl ServiceExecutor {
+    fn new() -> Self {
+        return Self {
+            incoming: Arc::new(Mutex::new(Some(Vec::new()))),
+            tasks: VecDeque::new(),
+        };
+    }
+
+    fn pump(&mut self) {
+        let incoming = {
+            let mut queue = self.incoming.lock().unwrap();
+            queue.as_mut().map(std::mem::take)
+        };
+        for future in incoming.into_iter().flatten() {
+            self.tasks.push_back(ServiceTask {
+                future,
+                ready: Arc::new(ServiceTaskWake(AtomicBool::new(true))),
+            });
+        }
+
+        // Process a snapshot so self-wakes and tasks spawned during a poll wait for the next pump.
+        for _ in 0..self.tasks.len() {
+            let mut task = self.tasks.pop_front().expect("queued task");
+            if task.ready.0.swap(false, Ordering::AcqRel) {
+                let waker = Waker::from(task.ready.clone());
+                if task.future.as_mut().poll(&mut Context::from_waker(&waker)).is_ready() {
+                    continue;
+                }
+            }
+            self.tasks.push_back(task);
+        }
+    }
+
+    fn shutdown(&mut self) {
+        let queued = self.incoming.lock().unwrap().take();
+        // Neither dropping futures nor polling them may hold the queue lock.
+        drop(queued);
+        self.tasks.clear();
+    }
+
+    fn spawn_capability(&self, provider: &ProviderRef) -> HostSpawnCapability {
+        let incoming = Arc::downgrade(&self.incoming);
+        return HostSpawnCapability {
+            provider: provider.clone(),
+            spawn: Arc::new(move |future| {
+                let Some(incoming) = incoming.upgrade() else {
+                    return;
+                };
+                let mut queue = incoming.lock().unwrap();
+                if let Some(queue) = queue.as_mut() {
+                    queue.push(future);
+                    return;
+                }
+                drop(queue);
+                drop(future);
+            }),
+        };
+    }
+}
+
+impl Wake for ServiceTaskWake {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
 impl SdlServiceHost {
     fn shutdown(&mut self) {
         self.state.shutdown();
+        self.executor.shutdown();
         #[cfg(feature = "dialogs")]
         shutdown_service_dialogs(&self.native.dialogs);
         #[cfg(feature = "clipboard")]

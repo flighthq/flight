@@ -8,11 +8,15 @@ fn main() {
 }
 
 #[cfg(unix)]
+use std::future::{Future, pending, poll_fn};
+#[cfg(unix)]
 use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 #[cfg(unix)]
 use std::sync::{Arc, Mutex, RwLock};
+#[cfg(unix)]
+use std::task::Poll;
 #[cfg(unix)]
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -25,11 +29,13 @@ use flight_host_sdl::{
     explain_sdl_service_failure, get_sdl_service_audio_capabilities,
     get_sdl_service_audio_device_status, get_sdl_service_clipboard_capabilities,
     get_sdl_service_dialog_capabilities, get_sdl_service_file_system_capabilities,
-    get_sdl_service_preferences_capabilities, get_sdl_service_timer_capability,
-    pump_sdl_service_host,
+    get_sdl_service_preferences_capabilities, get_sdl_service_spawn_capability,
+    get_sdl_service_timer_capability, pump_sdl_service_host,
 };
 #[cfg(unix)]
 use flight_preferences::{StorageMutationOutcome, StorageValueOutcome};
+#[cfg(unix)]
+use futures::channel::oneshot;
 #[cfg(unix)]
 use futures::executor::block_on;
 
@@ -49,6 +55,7 @@ fn main() {
     let options = create_sdl_service_host_options(root.clone(), "suite-a");
     let mut host = create_sdl_service_host(&options).unwrap();
 
+    test_spawn(&mut host);
     test_timers(&mut host);
     test_file_system(&host, &root);
     test_preferences(&host, &root);
@@ -72,8 +79,18 @@ fn main() {
         .as_ref()
         .unwrap()
         .clone();
+    let stale_spawn = get_sdl_service_spawn_capability(&host).clone();
+    let mut pending_task = queue_pending_task(&stale_spawn);
+    pump_sdl_service_host(&mut host).unwrap();
+    let mut queued_task = queue_pending_task(&stale_spawn);
+    assert_eq!(pending_task.try_recv().unwrap(), None);
+    assert_eq!(queued_task.try_recv().unwrap(), None);
+
     let pending_read = (stale_clipboard.read_text)();
     destroy_sdl_service_host(host).unwrap();
+    assert!(pending_task.try_recv().is_err());
+    assert!(queued_task.try_recv().is_err());
+    assert!(queue_pending_task(&stale_spawn).try_recv().is_err());
     assert!(block_on(pending_read).is_err());
     assert!(block_on((stale_clipboard.read_text)()).is_err());
     assert_eq!((stale_audio.create_device)(48_000.0).0, 0);
@@ -88,6 +105,13 @@ fn main() {
         }),
     );
     assert_eq!(fired.load(Ordering::SeqCst), 0);
+
+    let host = create_sdl_service_host(&options).unwrap();
+    let stale_spawn = get_sdl_service_spawn_capability(&host).clone();
+    let mut queued_task = queue_pending_task(&stale_spawn);
+    drop(host);
+    assert!(queued_task.try_recv().is_err());
+    assert!(queue_pending_task(&stale_spawn).try_recv().is_err());
 
     std::fs::remove_dir_all(root).unwrap();
     println!("sdl services tests passed");
@@ -419,6 +443,80 @@ fn test_preferences(host: &flight_host_sdl::SdlServiceHost, root: &Path) {
 }
 
 #[cfg(unix)]
+fn queue_pending_task(spawn: &flight_host::HostSpawnCapability) -> oneshot::Receiver<()> {
+    let (lifetime, dropped) = oneshot::channel();
+    (spawn.spawn)(Box::pin(async move {
+        let _lifetime = lifetime;
+        pending::<()>().await;
+    }));
+    return dropped;
+}
+
+#[cfg(unix)]
+fn test_spawn(host: &mut flight_host_sdl::SdlServiceHost) {
+    let spawn = get_sdl_service_spawn_capability(host).clone();
+    let timers = get_sdl_service_timer_capability(host).clone();
+    assert!(Arc::ptr_eq(&spawn.provider, &timers.provider));
+
+    let (send, mut receive) = oneshot::channel();
+    let polls = Arc::new(AtomicUsize::new(0));
+    let polled = polls.clone();
+    let creator = std::thread::current().id();
+    let worker_spawn = spawn.clone();
+    std::thread::spawn(move || {
+        (worker_spawn.spawn)(Box::pin(poll_fn(move |context| {
+            assert_eq!(std::thread::current().id(), creator);
+            polled.fetch_add(1, Ordering::SeqCst);
+            return std::pin::Pin::new(&mut receive)
+                .poll(context)
+                .map(|received| received.unwrap());
+        })));
+    })
+    .join()
+    .unwrap();
+
+    assert_eq!(polls.load(Ordering::SeqCst), 0);
+    pump_sdl_service_host(host).unwrap();
+    assert_eq!(polls.load(Ordering::SeqCst), 1);
+    pump_sdl_service_host(host).unwrap();
+    assert_eq!(polls.load(Ordering::SeqCst), 1);
+    std::thread::spawn(move || send.send(()).unwrap()).join().unwrap();
+    pump_sdl_service_host(host).unwrap();
+    assert_eq!(polls.load(Ordering::SeqCst), 2);
+
+    let (timer_send, timer_receive) = oneshot::channel();
+    let (report, mut completed) = oneshot::channel();
+    let nested_spawn = spawn.clone();
+    (spawn.spawn)(Box::pin(async move {
+        timer_receive.await.unwrap();
+        let mut first = true;
+        poll_fn(|context| {
+            if std::mem::take(&mut first) {
+                context.waker().wake_by_ref();
+                return Poll::Pending;
+            }
+            return Poll::Ready(());
+        })
+        .await;
+        (nested_spawn.spawn)(Box::pin(async move { report.send(()).unwrap() }));
+    }));
+    pump_sdl_service_host(host).unwrap();
+    assert_eq!(completed.try_recv().unwrap(), None);
+
+    let timer_send = Mutex::new(Some(timer_send));
+    (timers.set_timeout)(
+        0.0,
+        Arc::new(move || timer_send.lock().unwrap().take().unwrap().send(()).unwrap()),
+    );
+    for _ in 0..2 {
+        pump_sdl_service_host(host).unwrap();
+        assert_eq!(completed.try_recv().unwrap(), None);
+    }
+    pump_sdl_service_host(host).unwrap();
+    assert_eq!(completed.try_recv().unwrap(), Some(()));
+}
+
+#[cfg(unix)]
 fn test_timers(host: &mut flight_host_sdl::SdlServiceHost) {
     let timers = get_sdl_service_timer_capability(host).clone();
     let timeout_count = Arc::new(AtomicUsize::new(0));
@@ -609,6 +707,12 @@ mod get_sdl_service_file_system_capabilities {
 
 #[cfg(unix)]
 mod get_sdl_service_preferences_capabilities {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+#[cfg(unix)]
+mod get_sdl_service_spawn_capability {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }

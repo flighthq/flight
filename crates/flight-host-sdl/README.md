@@ -64,9 +64,9 @@ queues, so producers may call them on worker threads. SDL audio and clipboard va
 the native backing module and are touched only by the creator-thread pump.
 
 `destroy_sdl_service_host` is the explicit teardown. It atomically marks the provider stale,
-cancels timers, drops pending clipboard senders, clears preference subscriptions and audio graph
-state, stops and drops SDL audio streams, releases the SDL audio/video subsystems, and finally drops
-SDL. `Drop` repeats the same idempotent path for unwinding. No service uses module-global state.
+cancels timers, drops pending clipboard senders and spawned futures, clears preference subscriptions
+and audio graph state, stops and drops SDL audio streams, releases the SDL audio/video subsystems,
+and finally drops SDL. `Drop` repeats the same idempotent path for unwinding. No service uses module-global state.
 
 `SdlServiceFailure`, `SdlServiceFailureKind`, and `explain_sdl_service_failure` describe creation,
 thread, disposed, storage, namespace, and audio refusals without consulting SDL's ambient error
@@ -129,6 +129,15 @@ and report cancellation separately from failure. Android content URIs do not car
 authority and cannot produce a native path handle. Filters require explicit filename extensions.
 Destroying the service owner settles queued and in-flight provider futures. SDL does not offer a
 portable way to dismiss a picker already displayed.
+
+### Spawn
+
+`get_sdl_service_spawn_capability` borrows the service host's executor. Its provider identity
+matches the timer capability from the same host. Any thread can enqueue a future. Only the creator
+thread polls it, during `pump_sdl_service_host` after timer callbacks. A pump polls each ready
+future at most once, without waiting for pending tasks. Work enqueued by a task and self-wakes
+are picked up on a later pump. Destroying or dropping the host drops queued and pending futures.
+Submitting through a cloned capability after shutdown drops the future immediately.
 
 ### Timers
 
@@ -217,6 +226,7 @@ cargo clippy -p flight-host-sdl --all-targets --features native-services --no-de
 
 The service test uses a unique repository-local temporary root, deletes it on success, and never
 touches user data. It covers filled and omitted slots, worker-thread producers with creator-thread
-pumping, timer units/cancellation/reentrancy, traversal and symlink refusal, preference namespace
+pumping, spawn wake and shutdown behavior, timer units/cancellation/reentrancy, traversal and
+symlink refusal, preference namespace
 encoding, stale capability refusal, SDL dummy-device creation, exact sample order, mixer gain/pan,
 fade units, source completion, and repeated teardown.
