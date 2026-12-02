@@ -2017,7 +2017,7 @@ fn asset_descriptors_have_one_shared_handle_representation() {
     let (header, _) = generated();
     assert_line(
         &header,
-        "void * flight_create_asset_descriptor(const char * arg0, const char * arg1, const char * arg2, void * arg3, size_t arg4);",
+        "void * flight_create_asset_descriptor(const char * arg0, const char * arg1, const char * arg2);",
     );
     assert_line(
         &header,
@@ -2074,6 +2074,39 @@ fn host_capability_bundles_clone_borrowed_host_capabilities() {
         "function|flight_create_resource_loader_context|surface|policy-exempt|host_capability\n"
     ));
     assert!(!wrappers.contains("fn flight_create_host_"));
+}
+
+#[test]
+fn known_enum_fields_get_discriminant_accessors() {
+    let (header, _) = generated();
+    assert_line(
+        &header,
+        "uint32_t flight_get_asset_load_explanation_status(void * arg0);",
+    );
+    assert_line(
+        &header,
+        "bool flight_set_asset_load_explanation_status(void * arg0, uint32_t arg1);",
+    );
+    assert_line(
+        &header,
+        "uint32_t flight_get_statechart_condition_comparison(void * arg0);",
+    );
+    let wrappers = generated_wrappers();
+    assert!(wrappers.contains("names no variant returns false and changes nothing"));
+}
+
+#[test]
+fn c_byte_loaders_hand_each_load_an_owned_completion() {
+    let (header, _) = generated();
+    assert_line(
+        &header,
+        "bool flight_register_asset_byte_loader(void * arg0, const char * arg1, void (*arg2)(void *, void *, void *), void * arg3, void (*arg4)(void *));",
+    );
+    assert_line(&header, "void flight_free_asset_byte_load(void * arg0);");
+    let wrappers = generated_wrappers();
+    assert!(wrappers.contains(
+        "#[doc = \"flight-ffi ownership|owned-callback|flight_free_asset_byte_load|FfiAssetByteLoad\"]"
+    ));
 }
 
 #[test]

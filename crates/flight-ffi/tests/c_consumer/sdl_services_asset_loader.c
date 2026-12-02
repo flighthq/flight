@@ -1,0 +1,119 @@
+/* Strict C end-to-end asset loading on the SDL service host. The host lends its spawn and timer
+ * capabilities; a loader context, an asset library, a grouped descriptor and a C byte loader are
+ * built from them. A group load reaches the C load callback through the library's loader, the
+ * descriptor reports Loading while the callback's completion is unsettled, and once the completion
+ * is settled the host's pump drives the spawned acquisition to Resident. Replacing the loader and
+ * dropping the library each release one loader context exactly once, and after the host is
+ * destroyed its lent capabilities are refused. */
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#include "flight_ffi.h"
+
+#define CHECK(condition)                                                                        \
+  do {                                                                                          \
+    if (!(condition)) {                                                                         \
+      fprintf(stderr, "check failed at line %d: %s\n", __LINE__, #condition);                    \
+      return 1;                                                                                 \
+    }                                                                                           \
+  } while (0)
+
+/* AssetLoadStatus discriminants, in declaration order. */
+enum { FREED, LOADING, MISSING_DESCRIPTOR, MISSING_LOADER, NEVER_ACQUIRED, RESIDENT };
+
+struct loader_state {
+  unsigned loads;
+  unsigned releases;
+  void *pending;
+};
+
+static void load_bytes(void *context, void *descriptor, void *completion) {
+  struct loader_state *state = context;
+  state->loads++;
+  (void)descriptor;
+  state->pending = completion;
+}
+
+static void release_state(void *context) {
+  struct loader_state *state = context;
+  state->releases++;
+}
+
+static uint32_t status_of(void *library, const char *id) {
+  void *explanation = flight_explain_asset_load(library, id);
+  uint32_t status = flight_get_asset_load_explanation_status(explanation);
+  flight_free_asset_load_explanation(explanation);
+  return status;
+}
+
+int main(int argc, char **argv) {
+  CHECK(argc == 2);
+  FlightSdlServiceHost *host = flight_create_sdl_service_host(argv[1], "strict-c-assets");
+  CHECK(host != NULL);
+  void *spawn = flight_get_sdl_service_host_spawn(host);
+  void *timer = (void *)flight_get_sdl_service_host_timer(host);
+  CHECK(spawn != NULL && timer != NULL);
+  CHECK(flight_get_sdl_service_host_spawn(host) == spawn);
+
+  void *context = flight_create_resource_loader_context(spawn, timer);
+  CHECK(context != NULL);
+  void *library = flight_create_asset_library(context);
+  CHECK(library != NULL);
+  flight_free_resource_loader_context(context);
+
+  CHECK(status_of(library, "hero") == MISSING_DESCRIPTOR);
+  const char *groups[] = {"level"};
+  void *descriptor = flight_create_grouped_asset_descriptor("hero", "hero.bin", "bytes", groups, 1);
+  flight_register_asset_descriptor(library, descriptor);
+  flight_free_asset_descriptor_ref(descriptor);
+  CHECK(status_of(library, "hero") == MISSING_LOADER);
+
+  /* A replaced loader releases its context once; the replacement serves the loads. */
+  struct loader_state replaced = {0};
+  struct loader_state state = {0};
+  CHECK(!flight_register_asset_byte_loader(library, "bytes", NULL, &replaced, release_state));
+  CHECK(replaced.releases == 0);
+  CHECK(flight_register_asset_byte_loader(library, "bytes", load_bytes, &replaced, release_state));
+  CHECK(flight_register_asset_byte_loader(library, "bytes", load_bytes, &state, release_state));
+  CHECK(replaced.releases == 1 && replaced.loads == 0);
+  CHECK(status_of(library, "hero") == NEVER_ACQUIRED);
+
+  void *group = flight_load_asset_group(library, "level", NULL);
+  CHECK(group != NULL);
+  for (int pumps = 0; state.loads == 0 && pumps < 64; pumps++) {
+    CHECK(flight_pump_sdl_service_host(host));
+  }
+  CHECK(state.loads == 1 && state.pending != NULL);
+  CHECK(status_of(library, "hero") == LOADING);
+  CHECK(flight_pump_sdl_service_host(host));
+  CHECK(status_of(library, "hero") == LOADING);
+  CHECK(flight_get_asset_byte_length(library, "hero") == -1);
+
+  uint8_t payload[] = {0x46, 0x4c, 0x49, 0x54};
+  CHECK(!flight_complete_asset_byte_load(NULL, payload, sizeof payload));
+  CHECK(!flight_complete_asset_byte_load(state.pending, NULL, 4));
+  CHECK(flight_complete_asset_byte_load(state.pending, payload, sizeof payload));
+  state.pending = NULL;
+  for (int pumps = 0; status_of(library, "hero") != RESIDENT && pumps < 64; pumps++) {
+    CHECK(flight_pump_sdl_service_host(host));
+  }
+  CHECK(status_of(library, "hero") == RESIDENT);
+  CHECK(flight_get_asset_byte_length(library, "hero") == (int64_t)sizeof payload);
+  CHECK(state.loads == 1);
+
+  flight_free_unit_resource_load_result_shared_future(group);
+  flight_dispose_asset_library(library);
+  flight_free_asset_library_ref(library);
+  for (int pumps = 0; state.releases == 0 && pumps < 64; pumps++) {
+    CHECK(flight_pump_sdl_service_host(host));
+  }
+  CHECK(state.releases == 1 && replaced.releases == 1);
+
+  CHECK(flight_destroy_sdl_service_host(host));
+  CHECK(!flight_pump_sdl_service_host(host));
+  CHECK(flight_get_sdl_service_host_spawn(host) == NULL);
+  CHECK(flight_create_resource_loader_context(spawn, timer) == NULL);
+  return 0;
+}

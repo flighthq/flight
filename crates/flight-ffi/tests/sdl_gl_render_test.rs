@@ -21,6 +21,17 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         "{uv_signature}",
     );
 
+    let color_space_setter = generated
+        .split("fn flight_set_gl_screen_render_target_color_space(")
+        .nth(1)
+        .and_then(|rest| return rest.split("\n}\n").next())
+        .expect("lent GL render target enum setter is emitted");
+    assert!(
+        color_space_setter.contains("ffi_resolve_sdl_gl_screen_render_target(ptr)")
+            && color_space_setter.contains("unsafe { &mut *ffi_gl_ptr }"),
+        "{color_space_setter}",
+    );
+
     let header = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
     assert!(header.contains(
         "void * flight_explain_gl_mesh_geometry_uv_sets(void * arg0, const uint32_t * arg1, size_t arg2);"
@@ -262,7 +273,9 @@ fn sdl_gl_reference_renders_and_activates_through_c() {
         .env("XDG_RUNTIME_DIR", &display_dir)
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("WAYLAND_SOCKET");
-    let output = command.output().expect("run the SDL GL C reference program");
+    let output = command
+        .output()
+        .expect("run the SDL GL C reference program");
     assert!(
         output.status.success(),
         "SDL GL C reference failed ({}):\n{}\n{}",
@@ -278,7 +291,10 @@ fn sdl_gl_reference_renders_and_activates_through_c() {
     let final_bytes = std::fs::read(&final_frame).unwrap();
     assert_eq!(initial_bytes.len(), 480 * 320 * 4);
     assert_eq!(final_bytes.len(), initial_bytes.len());
-    assert_ne!(initial_bytes, final_bytes, "pointer activation changed no pixels");
+    assert_ne!(
+        initial_bytes, final_bytes,
+        "pointer activation changed no pixels"
+    );
     std::fs::remove_dir_all(&display_dir).unwrap();
 }
 

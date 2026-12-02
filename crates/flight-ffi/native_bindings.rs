@@ -717,8 +717,10 @@ fn owned_delivery_pointer<'a>(
     match kind {
         OwnershipKind::OwnedReturn => function_return(function).and_then(pointer_type),
         OwnershipKind::OwnedCallback => {
-            // The completion is a nullable function pointer: `Option<extern "C" fn(..)>`.
-            let mut parameter = function_named_param(function, "complete_fn")?;
+            // The delivering callback is a nullable function pointer, `Option<extern "C" fn(..)>`:
+            // the async `complete_fn`, or a retained `load_fn` that hands the callee a completion.
+            let mut parameter = function_named_param(function, "complete_fn")
+                .or_else(|| function_named_param(function, "load_fn"))?;
             if let Type::Path(path) = parameter
                 && let Some(segment) = path.path.segments.last()
                 && segment.ident == "Option"
@@ -730,11 +732,13 @@ fn owned_delivery_pointer<'a>(
             let Type::BareFn(callback) = parameter else {
                 return None;
             };
+            // The owned pointer is the first mutable pointer after the context argument.
             callback
                 .inputs
                 .iter()
-                .nth(1)
-                .and_then(|argument| pointer_type(&argument.ty))
+                .skip(1)
+                .filter_map(|argument| pointer_type(&argument.ty))
+                .find(|pointer| pointer.mutability.is_some())
         }
         OwnershipKind::OwnedOutput => function_named_param(function, "out_values")
             .and_then(pointer_type)

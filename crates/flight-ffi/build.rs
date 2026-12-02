@@ -4025,6 +4025,7 @@ fn main() {
     all_output.push_str(generate_morph_shape_endpoint_support());
     all_output.push_str(generate_animation_clip_carrier_support());
     all_output.push_str(generate_animation_player_ref_support());
+    all_output.push_str(generate_asset_byte_loader_support());
     all_output.push_str(generate_animation_blend_tree_ref_support());
     all_output.push_str(generate_animation_state_machine_carrier_support());
     all_output.push_str(generate_animation_track_carrier_support());
@@ -5942,6 +5943,7 @@ fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
                 let name = field.ident.as_ref()?.to_string();
                 let ty = normalize_token_type(&field.ty.to_token_stream().to_string());
                 (is_scalar(&ty)
+                    || is_known_enum(&ty)
                     || is_text_field_type(&ty)
                     || get_scalar_list_field_element(&ty).is_some()
                     || ty.starts_with("Option<")
@@ -7695,6 +7697,56 @@ fn parse_simple_enums(content: &str, owner: &str, out: &mut BTreeMap<String, Vec
     }
 }
 
+// Accessors for one known `repr(u32)` enum field: `get` returns its discriminant (0 for a NULL
+// handle) and `set` stores a valid discriminant and returns true, while a NULL handle or a value that
+// names no variant returns false and changes nothing.
+fn generate_enum_field_accessors(
+    snake: &str,
+    qualified: &str,
+    ref_only: bool,
+    field: &str,
+    ty: &str,
+) -> Vec<(String, String)> {
+    let clean = get_binding_name(field);
+    let getter = format!("flight_get_{snake}_{clean}");
+    let setter = format!("flight_set_{snake}_{clean}");
+    let conversion = get_enum_conversion(ty, "value");
+    let (handle, read, write) = if ref_only {
+        (
+            "*const std::ffi::c_void".to_string(),
+            format!(
+                "unsafe {{ &*(ptr as *const flight_sdk::Ref<{qualified}>) }}.read().unwrap_or_else(std::sync::PoisonError::into_inner)"
+            ),
+            format!(
+                "unsafe {{ &*(ptr as *const flight_sdk::Ref<{qualified}>) }}.write().unwrap_or_else(std::sync::PoisonError::into_inner)"
+            ),
+        )
+    } else {
+        (
+            format!("*const {qualified}"),
+            // The plain reborrow forms are the ones host-lent carrier guards rewrite to the
+            // resolved token, so a lent carrier's enum accessors read and write the real value.
+            "unsafe { &*ptr }".to_string(),
+            "unsafe { &mut *ptr }".to_string(),
+        )
+    };
+    let mutable_handle = handle.replace("*const ", "*mut ");
+    return vec![
+        (
+            getter.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Returns the {field} discriminant; 0 for a NULL handle.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(ptr: {handle}) -> u32 {{\n    if ptr.is_null() {{ return 0; }}\n    let value = {read};\n    // A known enum is a fieldless `#[repr(u32)]` enum, so its storage is its discriminant.\n    unsafe {{ *std::ptr::from_ref(&value.{field}).cast::<u32>() }}\n}}"
+            ),
+        ),
+        (
+            setter.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Stores a valid {field} discriminant and returns true; a NULL handle or a value that names no variant returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(ptr: {mutable_handle}, value: u32) -> bool {{\n    if ptr.is_null() {{ return false; }}\n    let Some(value) = {conversion} else {{ return false; }};\n    {write}.{field} = value;\n    true\n}}"
+            ),
+        ),
+    ];
+}
+
 fn generate_field_accessors(
     struct_name: &str,
     fields: &[StructField],
@@ -7829,6 +7881,17 @@ fn generate_field_accessors(
         if is_text_field_type(&field.ty) {
             for (name, code) in
                 generate_string_field_accessors(&snake, &qualified, ref_only, &field.name)
+            {
+                if seen_names.insert(name) {
+                    output.push_str(&code);
+                    output.push('\n');
+                }
+            }
+            continue;
+        }
+        if is_known_enum(&field.ty) {
+            for (name, code) in
+                generate_enum_field_accessors(&snake, &qualified, ref_only, &field.name, &field.ty)
             {
                 if seen_names.insert(name) {
                     output.push_str(&code);
@@ -12700,6 +12763,114 @@ pub unsafe extern "C" fn flight_create_empty_animation_clip() -> *mut std::ffi::
     let clip = flight_sdk::create_animation_clip(Vec::new(), None, &[]);
     let handle: flight_sdk::Ref<flight_sdk::AnimationClip> = std::sync::Arc::new(std::sync::RwLock::new(clip));
     Box::into_raw(Box::new(handle)) as *mut std::ffi::c_void
+}
+"#
+}
+
+// The one typed asset loader C registers: a byte payload loaded by a C callback. The load callback
+// receives a borrowed descriptor and an owned completion it must settle exactly once, possibly
+// later and on another thread; settling only fills a slot, and the library's spawned acquisition
+// observes it when the host pumps. The context follows the retained-callback convention.
+fn generate_asset_byte_loader_support() -> &'static str {
+    r#"// The C loader context: released exactly once, when the library drops the adapter that holds it.
+struct FfiAssetByteLoaderContext {
+    context: usize,
+    release: Option<extern "C" fn(*mut std::ffi::c_void)>,
+}
+impl Drop for FfiAssetByteLoaderContext {
+    fn drop(&mut self) {
+        if let Some(release) = self.release {
+            release(std::ptr::without_provenance_mut(self.context));
+        }
+    }
+}
+// The settled payload or failure message, and the waker of the acquisition awaiting it.
+type FfiAssetByteLoadSlot = std::sync::Arc<std::sync::Mutex<(Option<Result<Vec<u8>, String>>, Option<std::task::Waker>)>>;
+/// An owned completion for one byte load, settled exactly once by flight_complete_asset_byte_load or flight_fail_asset_byte_load.
+pub struct FfiAssetByteLoad {
+    slot: FfiAssetByteLoadSlot,
+}
+struct FfiAssetByteLoadFuture {
+    slot: FfiAssetByteLoadSlot,
+}
+impl std::future::Future for FfiAssetByteLoadFuture {
+    type Output = flight_sdk::ResourceLoadResult<Vec<u8>>;
+    fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Self::Output> {
+        let mut slot = self.slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match slot.0.take() {
+            Some(Ok(bytes)) => std::task::Poll::Ready(Ok(bytes)),
+            Some(Err(message)) => {
+                let error: std::sync::Arc<dyn std::any::Any + Send + Sync> = std::sync::Arc::new(message);
+                std::task::Poll::Ready(Err(Some(error)))
+            }
+            None => {
+                slot.1 = Some(cx.waker().clone());
+                std::task::Poll::Pending
+            }
+        }
+    }
+}
+fn ffi_settle_asset_byte_load(completion: *mut FfiAssetByteLoad, outcome: Result<Vec<u8>, String>) {
+    let completion = unsafe { Box::from_raw(completion) };
+    let waker = {
+        let mut slot = completion.slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        slot.0 = Some(outcome);
+        slot.1.take()
+    };
+    if let Some(waker) = waker {
+        waker.wake();
+    }
+}
+#[doc = "flight-ffi contract|Registers, or replaces, the loader for asset_type on a shared asset library: each acquisition of a descriptor of that type calls load_fn(load_ctx, descriptor, completion) synchronously on the acquiring thread. The descriptor handle is borrowed for the call only. The completion is owned by the callee, which settles it exactly once with flight_complete_asset_byte_load or flight_fail_asset_byte_load, during the call or later on any thread; the acquisition resolves when the library's host pumps its spawned work. release_fn (nullable) receives load_ctx exactly once when the library drops this loader: a later registration for the same type, or the last library handle. NULL library, asset_type or load_fn, or invalid UTF-8, returns false without calling release_fn."]
+#[doc = "flight-ffi ownership|owned-callback|flight_free_asset_byte_load|FfiAssetByteLoad"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_register_asset_byte_loader(library: *const std::ffi::c_void, asset_type: *const std::ffi::c_char, load_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_void, *mut FfiAssetByteLoad)>, load_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> bool {
+    let Some(load_fn) = load_fn else { return false; };
+    if library.is_null() { return false; }
+    let Some(asset_type) = (unsafe { ffi_c_str(asset_type) }) else { return false; };
+    let context = std::sync::Arc::new(FfiAssetByteLoaderContext { context: load_ctx.addr(), release: release_fn });
+    let adapter = flight_sdk::AssetLoaderAdapter::<Vec<u8>> {
+        load: std::sync::Arc::new(move |descriptor: &flight_sdk::Ref<flight_sdk::AssetDescriptor>| {
+            let slot: FfiAssetByteLoadSlot = std::sync::Arc::new(std::sync::Mutex::new((None, None)));
+            let completion = Box::into_raw(Box::new(FfiAssetByteLoad { slot: slot.clone() }));
+            load_fn(std::ptr::without_provenance_mut(context.context), std::ptr::from_ref(descriptor).cast(), completion);
+            return Box::pin(FfiAssetByteLoadFuture { slot }) as flight_sdk::ResourceLoadFuture<Vec<u8>>;
+        }),
+        dispose: std::sync::Arc::new(|_bytes: Vec<u8>| {}),
+    };
+    let library = unsafe { &*(library as *const flight_sdk::Ref<flight_sdk::AssetLibrary>) };
+    flight_sdk::register_asset_loader(library, asset_type, &std::sync::Arc::new(std::sync::RwLock::new(adapter)));
+    true
+}
+#[doc = "flight-ffi contract|Settles a byte load with a copy of len bytes and consumes the completion. A NULL completion, or NULL bytes with a nonzero len, returns false and consumes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_complete_asset_byte_load(completion: *mut FfiAssetByteLoad, bytes: *const u8, len: usize) -> bool {
+    if completion.is_null() || (bytes.is_null() && len != 0) { return false; }
+    let bytes = unsafe { ffi_slice_from_raw_parts(bytes, len) }.to_vec();
+    ffi_settle_asset_byte_load(completion, Ok(bytes));
+    true
+}
+#[doc = "flight-ffi contract|Settles a byte load as failed with a copy of message (NULL or invalid UTF-8 uses a generic message) and consumes the completion. A NULL completion returns false."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_fail_asset_byte_load(completion: *mut FfiAssetByteLoad, message: *const std::ffi::c_char) -> bool {
+    if completion.is_null() { return false; }
+    let message = unsafe { ffi_c_str(message) }.unwrap_or("asset byte load failed").to_string();
+    ffi_settle_asset_byte_load(completion, Err(message));
+    true
+}
+#[doc = "flight-ffi contract|Abandons a byte load: settles it as failed and consumes the completion. NULL is ignored. Settling a completion with flight_complete_asset_byte_load or flight_fail_asset_byte_load also consumes it, so each completion is passed to exactly one of the three."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_asset_byte_load(completion: *mut FfiAssetByteLoad) {
+    if completion.is_null() { return; }
+    ffi_settle_asset_byte_load(completion, Err("asset byte load abandoned".to_string()));
+}
+#[doc = "flight-ffi contract|The byte length of the resident byte payload for id, or -1 when it is not resident or was not loaded as bytes. NULL library or id, or invalid UTF-8, returns -1."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_asset_byte_length(library: *const std::ffi::c_void, id: *const std::ffi::c_char) -> i64 {
+    if library.is_null() { return -1; }
+    let Some(id) = (unsafe { ffi_c_str(id) }) else { return -1; };
+    let library = unsafe { &*(library as *const flight_sdk::Ref<flight_sdk::AssetLibrary>) };
+    flight_sdk::get_asset::<Vec<u8>>(library, id).map_or(-1, |bytes| bytes.len() as i64)
 }
 "#
 }

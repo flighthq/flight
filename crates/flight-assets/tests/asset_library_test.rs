@@ -92,7 +92,7 @@ mod create_asset_descriptor {
     fn creates_a_shared_descriptor_without_groups_that_a_library_registers() {
         let host = MockHost::new();
         let library = library(&host);
-        let descriptor = create_asset_descriptor("hero", "hero.png", "image", &[]);
+        let descriptor = create_asset_descriptor("hero", "hero.png", "image");
         {
             let value = descriptor.read().unwrap();
             assert_eq!(value.id, "hero");
@@ -100,7 +100,8 @@ mod create_asset_descriptor {
             assert_eq!(value.r#type, "image");
             assert_eq!(value.groups, None);
         }
-        let grouped = create_asset_descriptor("map", "map.json", "json", &["level", "boot"]);
+        let grouped =
+            create_grouped_asset_descriptor("map", "map.json", "json", &["level", "boot"]);
         assert_eq!(
             grouped.read().unwrap().groups,
             Some(vec!["level".to_string(), "boot".to_string()])

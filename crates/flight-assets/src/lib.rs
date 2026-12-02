@@ -14,10 +14,10 @@ mod test_host;
 pub mod contract;
 
 pub use asset_library::{
-    acquire_asset, create_asset_descriptor, create_asset_library, dispose_asset_library, get_asset,
-    get_asset_group_ids, get_asset_ids, get_asset_ref_count, load_asset_group,
-    register_asset_descriptor, register_asset_loader, register_asset_manifest, release_asset,
-    release_asset_group,
+    acquire_asset, create_asset_descriptor, create_asset_library, create_grouped_asset_descriptor,
+    dispose_asset_library, get_asset, get_asset_group_ids, get_asset_ids, get_asset_ref_count,
+    load_asset_group, register_asset_descriptor, register_asset_loader, register_asset_manifest,
+    release_asset, release_asset_group,
 };
 pub use enable_asset_guards::{
     are_asset_guards_enabled, disable_asset_guards, enable_asset_guards,
