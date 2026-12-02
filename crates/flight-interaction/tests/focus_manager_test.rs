@@ -114,6 +114,36 @@ mod connect_focus_navigation {
     }
 
     #[test]
+    fn dispose_resets_the_owning_signal_emitter() {
+        let root = interaction_fixture::node();
+        let input = FocusNavigationInput {
+            on_key_down: flight_signals::create_signal(),
+        };
+        let mgr = Arc::new(RwLock::new(create_focus_manager(
+            root,
+            &create_focus_manager_options(),
+        )));
+        let dispose = connect_focus_navigation(
+            &input,
+            mgr,
+            &FocusNavigationOptions { arrow_keys: None },
+        );
+        let custom_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = custom_calls.clone();
+        *input.on_key_down.emit.write().unwrap() = Arc::new(move |_| {
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        });
+
+        dispose();
+        flight_signals::emit_signal(&input.on_key_down, &key_event("Tab", false));
+
+        assert_eq!(
+            custom_calls.load(std::sync::atomic::Ordering::SeqCst),
+            0
+        );
+    }
+
+    #[test]
     fn arrow_keys_ignored_when_disabled() {
         let root = interaction_fixture::node();
         let a = interaction_fixture::focusable_node(0);

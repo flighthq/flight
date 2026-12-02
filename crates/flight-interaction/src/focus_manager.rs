@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use flight_entity::Ref;
 use flight_node::{NodeRef, get_node_parent, get_node_world_bounds_rectangle};
-use flight_signals::{connect_signal, disconnect_signal, emit_signal};
+use flight_signals::{connect_signal, disconnect_signal, emit_signal, retain_signal};
 
 use crate::interaction_manager::get_interaction_signals;
 use crate::node_interaction_state::{get_node_tab_index, is_node_focusable};
@@ -116,7 +116,7 @@ pub fn connect_focus_navigation(
             }
         });
     let slot_id = connect_signal(&input.on_key_down, slot, None);
-    let signal = input.on_key_down.clone();
+    let signal = retain_signal(&input.on_key_down);
     return Arc::new(move || {
         disconnect_signal(&signal, slot_id);
     });
@@ -151,12 +151,13 @@ fn emit_focus_signal(
         data.current_target = Some(node.clone());
         let signals = get_interaction_signals(node);
         if let Some(ref sigs) = signals {
-            // Copy the shared signal handle out so no node guard is held while slots run.
+            // Retain the owner's shared signal handle so no node guard is held while slots run
+            // and emitter installs or teardown still update the owning signal.
             let signal = {
                 let sigs_guard = sigs.read().unwrap();
                 match name {
-                    FocusSignalName::OnFocusIn => sigs_guard.on_focus_in.clone(),
-                    FocusSignalName::OnFocusOut => sigs_guard.on_focus_out.clone(),
+                    FocusSignalName::OnFocusIn => retain_signal(&sigs_guard.on_focus_in),
+                    FocusSignalName::OnFocusOut => retain_signal(&sigs_guard.on_focus_out),
                 }
             };
             emit_signal(&signal, &data);

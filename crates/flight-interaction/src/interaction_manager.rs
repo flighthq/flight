@@ -10,7 +10,7 @@ use flight_node::{NodeRef, for_each_node_child, get_node_parent};
 use flight_signals::{
     SignalConnectOptions, SignalSlot, SlotId, connect_signal, connect_signal_tracked,
     create_signal, disconnect_signal, disconnect_signal_connection, emit_signal, has_signal_slots,
-    is_slot_connected,
+    is_slot_connected, retain_signal,
 };
 
 use crate::hit_tests::{
@@ -429,9 +429,10 @@ pub fn connect_interaction_signal(
         .and_then(|entry| entry.slots.get(&name))
         .and_then(|slots| slots.get(&slot_key))
         .copied();
-    // Connected in place on the group's own signal, never a clone: a clone carries its own emit
-    // cell, so connecting through one could not re-arm a signal whose emitter a clear or a detach
-    // reset. Emission clones the signal and releases the group lock before any slot runs.
+    // Connected in place on the group's own signal, never a spread clone: a spread clone carries
+    // its own emit cell, so connecting through one could not re-arm a signal whose emitter a clear
+    // or a detach reset. Emission retains an owner-backed alias and releases the group lock before
+    // any slot runs.
     let group = signals.read().unwrap();
     let signal = get_signal_by_name_pointer(&group, name);
     if let Some(id) = tracked
@@ -530,7 +531,7 @@ pub fn disconnect_interaction_signal(
     };
     drop(detached);
     if let Some(signals) = get_interaction_signals(target) {
-        let signal = get_signal_by_name_pointer(&signals.read().unwrap(), name).clone();
+        let signal = retain_signal(get_signal_by_name_pointer(&signals.read().unwrap(), name));
         disconnect_signal(&signal, id);
     }
 }
@@ -886,15 +887,15 @@ fn emit_interaction_signal(
     }
 }
 
-// The node's signal is cloned under its group's read lock and emitted after the lock drops, so a
-// slot may reach the same signal group again.
+// An owner-backed signal alias is retained under the group's read lock and emitted after the lock
+// drops, so a slot may reach the same signal group again without losing owner emit-cell identity.
 fn emit_interaction_signal_direct(
     target: &NodeRef,
     name: InteractionSignalName,
     data: &PointerEventData,
 ) {
     let signal = get_interaction_signals(target)
-        .map(|signals| get_signal_by_name_pointer(&signals.read().unwrap(), name).clone());
+        .map(|signals| retain_signal(get_signal_by_name_pointer(&signals.read().unwrap(), name)));
     if let Some(signal) = signal {
         emit_signal(&signal, data);
     }
@@ -908,8 +909,9 @@ fn emit_keyboard_signal(
 ) {
     let mut current: Option<NodeRef> = Some(target.clone());
     while let Some(ref node) = current {
-        let signal = get_interaction_signals(node)
-            .map(|signals| get_signal_by_name_keyboard(&signals.read().unwrap(), name).clone());
+        let signal = get_interaction_signals(node).map(|signals| {
+            retain_signal(get_signal_by_name_keyboard(&signals.read().unwrap(), name))
+        });
         if let Some(signal) = signal {
             emit_signal(&signal, data);
         }

@@ -578,6 +578,28 @@ mod disconnect_interaction_signal {
     }
 
     #[test]
+    fn disconnect_resets_the_owning_signal_emitter() {
+        let (manager, child) = z_captured_manager();
+        let (_, slot) = z_counting_slot();
+        let id = connect_interaction_signal(&manager, &child, OnPointerDown, slot, None).unwrap();
+        let signals = interaction_fixture::signals_for(&child);
+        let custom_calls = Arc::new(AtomicUsize::new(0));
+        let counted = custom_calls.clone();
+        *signals.read().unwrap().on_pointer_down.emit.write().unwrap() =
+            Arc::new(move |_| {
+                counted.fetch_add(1, SeqCst);
+            });
+
+        disconnect_interaction_signal(&manager, &child, OnPointerDown, id);
+        flight_signals::emit_signal(
+            &signals.read().unwrap().on_pointer_down,
+            &PointerEventData::new(),
+        );
+
+        assert_eq!(custom_calls.load(SeqCst), 0);
+    }
+
+    #[test]
     fn ignores_ids_it_did_not_connect() {
         let (manager, child) = z_captured_manager();
         let (calls, slot) = z_counting_slot();
