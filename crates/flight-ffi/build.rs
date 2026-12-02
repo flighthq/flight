@@ -12264,6 +12264,60 @@ pub unsafe extern "C" fn flight_free_flight_document_binding_key_set(keys: *mut 
         unsafe { drop(Box::from_raw(keys)); }
     }
 }
+#[doc = "flight-ffi contract|Creates a caller-owned Flight document layout descriptor with empty targets and an empty authored tree. The caller owns the result; call flight_free_flight_document_layout_descriptor when done."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_flight_document_layout_descriptor|flight_sdk::FlightDocumentLayoutDescriptor"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_flight_document_layout_descriptor() -> *mut flight_sdk::FlightDocumentLayoutDescriptor {
+    Box::into_raw(Box::new(flight_sdk::FlightDocumentLayoutDescriptor {
+        targets: Vec::new(),
+        tree: std::sync::Arc::new(flight_sdk::FlightDocumentLayoutTree { nodes: Vec::new() }),
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_flight_document_layout_descriptor(descriptor: *mut flight_sdk::FlightDocumentLayoutDescriptor) {
+    if !descriptor.is_null() {
+        unsafe { drop(Box::from_raw(descriptor)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned Flight document layout binding with empty targets and an empty authored tree. The caller owns the result; call flight_free_flight_document_layout_binding when done."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_flight_document_layout_binding|flight_sdk::FlightDocumentLayoutBinding"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_flight_document_layout_binding() -> *mut flight_sdk::FlightDocumentLayoutBinding {
+    Box::into_raw(Box::new(flight_sdk::FlightDocumentLayoutBinding {
+        targets: Vec::new(),
+        tree: std::sync::Arc::new(flight_sdk::FlightDocumentLayoutTree { nodes: Vec::new() }),
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_flight_document_layout_binding(binding: *mut flight_sdk::FlightDocumentLayoutBinding) {
+    if !binding.is_null() {
+        unsafe { drop(Box::from_raw(binding)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates an empty caller-owned Flight document materialized-node map. The caller owns the result; call flight_free_flight_document_materialized_nodes when done."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_flight_document_materialized_nodes|flight_sdk::FlightDocumentMaterializedNodes"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_flight_document_materialized_nodes() -> *mut flight_sdk::FlightDocumentMaterializedNodes {
+    Box::into_raw(Box::new(std::collections::HashMap::new()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_flight_document_materialized_nodes(nodes: *mut flight_sdk::FlightDocumentMaterializedNodes) {
+    if !nodes.is_null() {
+        unsafe { drop(Box::from_raw(nodes)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates an empty caller-owned Flight document written-node map. The caller owns the result; call flight_free_flight_document_written_nodes when done."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_flight_document_written_nodes|flight_sdk::FlightDocumentWrittenNodes"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_flight_document_written_nodes() -> *mut flight_sdk::FlightDocumentWrittenNodes {
+    Box::into_raw(Box::new(std::collections::HashMap::new()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_flight_document_written_nodes(nodes: *mut flight_sdk::FlightDocumentWrittenNodes) {
+    if !nodes.is_null() {
+        unsafe { drop(Box::from_raw(nodes)); }
+    }
+}
 "#
 }
 

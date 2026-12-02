@@ -1,6 +1,54 @@
 use super::*;
 
 #[test]
+fn empty_layout_carriers_reach_layout_consumers() {
+    unsafe {
+        let descriptor = flight_create_empty_flight_document_layout_descriptor();
+        let document_node = flight_create_flight_document_node();
+        let materialized_nodes = flight_create_empty_flight_document_materialized_nodes();
+        assert!(!descriptor.is_null());
+        assert!(!document_node.is_null());
+        assert!(!materialized_nodes.is_null());
+
+        let refusal = flight_check_flight_document_layout_targets(descriptor, 1, document_node, 0);
+        assert!(!refusal.is_null());
+        let bindings = flight_create_flight_document_layout_bindings(
+            descriptor,
+            1,
+            document_node,
+            materialized_nodes,
+        );
+        assert!(!bindings.is_null());
+        assert_eq!(flight_create_flight_document_layout_bindings_result_len(bindings), 1);
+
+        let live_root = flight_create_sprite();
+        let binding = flight_create_empty_flight_document_layout_binding();
+        let written_nodes = flight_create_empty_flight_document_written_nodes();
+        assert!(!live_root.is_null());
+        assert!(!binding.is_null());
+        assert!(!written_nodes.is_null());
+        let written = flight_write_flight_document_layout_bindings(
+            std::ptr::null(),
+            0,
+            live_root,
+            written_nodes,
+        );
+        assert!(!written.is_null());
+        assert_eq!(flight_write_flight_document_layout_bindings_result_len(written), 0);
+
+        flight_write_flight_document_layout_bindings_result_free(written.cast());
+        flight_free_flight_document_written_nodes(written_nodes);
+        flight_free_flight_document_layout_binding(binding);
+        flight_free_node(live_root);
+        flight_create_flight_document_layout_bindings_result_free(bindings.cast());
+        flight_free_flight_document_refusal_explanation(refusal);
+        flight_free_flight_document_materialized_nodes(materialized_nodes);
+        flight_free_flight_document_node(document_node);
+        flight_free_flight_document_layout_descriptor(descriptor);
+    }
+}
+
+#[test]
 fn interactive_state_binding_reaches_metadata_consumers() {
     unsafe {
         let node = flight_create_sprite();

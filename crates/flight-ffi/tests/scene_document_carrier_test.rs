@@ -8,6 +8,52 @@ fn generated(name: &str) -> String {
 }
 
 #[test]
+fn empty_layout_carriers_unlock_layout_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_empty_flight_document_layout_descriptor("));
+    assert!(wrappers.contains("fn flight_create_empty_flight_document_layout_binding("));
+    assert!(wrappers.contains("fn flight_create_empty_flight_document_materialized_nodes("));
+    assert!(wrappers.contains("fn flight_create_empty_flight_document_written_nodes("));
+    assert!(header.contains("flight_free_flight_document_layout_descriptor"));
+    assert!(header.contains("flight_free_flight_document_layout_binding"));
+    assert!(header.contains("flight_free_flight_document_materialized_nodes"));
+    assert!(header.contains("flight_free_flight_document_written_nodes"));
+
+    for row in [
+        "function|flight_create_empty_flight_document_layout_descriptor|support|reachable|-",
+        "produce|flight_create_empty_flight_document_layout_descriptor|Box<flight_sdk::FlightDocumentLayoutDescriptor>",
+        "function|flight_create_empty_flight_document_layout_binding|support|reachable|-",
+        "produce|flight_create_empty_flight_document_layout_binding|Box<flight_sdk::FlightDocumentLayoutBinding>",
+        "function|flight_create_empty_flight_document_materialized_nodes|support|reachable|-",
+        "produce|flight_create_empty_flight_document_materialized_nodes|Box<flight_sdk::FlightDocumentMaterializedNodes>",
+        "function|flight_create_empty_flight_document_written_nodes|support|reachable|-",
+        "produce|flight_create_empty_flight_document_written_nodes|Box<flight_sdk::FlightDocumentWrittenNodes>",
+        "function|flight_check_flight_document_layout_targets|surface|reachable|-",
+        "function|flight_create_flight_document_layout_bindings|surface|reachable|-",
+        "function|flight_write_flight_document_layout_bindings|surface|reachable|-",
+        "function|flight_free_flight_document_layout_descriptor|support|reachable|-",
+        "function|flight_free_flight_document_layout_binding|support|reachable|-",
+        "function|flight_free_flight_document_materialized_nodes|support|reachable|-",
+        "function|flight_free_flight_document_written_nodes|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "checkFlightDocumentLayoutTargets",
+        "createFlightDocumentLayoutBindings",
+        "writeFlightDocumentLayoutBindings",
+    ] {
+        let row = format!("scene-document\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
+
+#[test]
 fn interactive_state_binding_unlocks_metadata_consumers() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
