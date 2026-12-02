@@ -12911,8 +12911,9 @@ enum VecHandleShape {
 }
 
 // The element types the plain `Vec<T>` handle family serves: the picking, binpack, textbidi and
-// video list consumers. Every consumer of one of these elements takes its handle, so each element
-// type has one C representation; other element types keep their existing lowering.
+// video list consumers, and the `i32` id lists spatial queries and timeline frame scripts fill.
+// Every consumer of one of these elements takes its handle, so each element type has one C
+// representation; other element types keep their existing lowering.
 const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "AnimationTrackValidationDiagnostic",
     "BidiRun",
@@ -12921,6 +12922,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "TextFormatRange",
     "UnpackedRectangleExplanation",
     "VideoResourceUrl",
+    "i32",
     "u8",
     "usize",
 ];

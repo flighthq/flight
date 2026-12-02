@@ -889,6 +889,20 @@ fn physics2d_joints_cross_as_concrete_and_upcast_handles_under_sanitizers() {
     }
 }
 
+// Spatial queries fill a caller-owned Vec<i32> handle: each query replaces the list with the
+// matching ids, and another list family or NULL is refused without effect.
+#[test]
+fn spatial_queries_fill_caller_owned_id_lists_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("spatial_query_ids.c", "spatial_query_ids", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi spatial query ids: ok"
+        );
+    }
+}
+
 // A union is built in C from a concrete value through its variant constructor: the union owns a
 // copy, so the value is freed first, and colliders built from it carry its size into physics.
 #[test]

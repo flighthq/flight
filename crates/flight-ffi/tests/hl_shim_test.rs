@@ -1908,6 +1908,26 @@ fn physics2d_joint_implementers_upcast_to_the_erased_joint_handle() {
 }
 
 #[test]
+fn i32_id_lists_cross_as_the_plain_vec_handle() {
+    let (header, _) = generated();
+    assert_line(&header, "void * flight_vec_i32_create(void);");
+    assert_line(
+        &header,
+        "void flight_query_spatial_point_2d(void * arg0, void * arg1, double arg2, double arg3);",
+    );
+    let wrappers = generated_wrappers();
+    assert_line(
+        &wrappers,
+        "pub unsafe extern \"C\" fn flight_query_spatial_point_2d(out: *mut FfiVecHandle<i32>, index: *mut flight_sdk::SpatialIndex2D, x: f64, y: f64) {",
+    );
+    assert_line(
+        &wrappers,
+        "    let Some(out_values) = (unsafe { ffi_vec_i32_values(out) }) else { return; };",
+    );
+    assert!(!wrappers.contains("as *mut Vec<i32>"));
+}
+
+#[test]
 fn default_struct_constructors_cover_plain_pointer_structs_only() {
     let (header, shim) = generated();
     assert_line(&header, "void * flight_create_spot_light_options(void);");
