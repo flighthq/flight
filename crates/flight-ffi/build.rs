@@ -4013,6 +4013,7 @@ fn main() {
     all_output.push_str(generate_scene_document_carrier_support());
     all_output.push_str(generate_movieclip_carrier_support());
     all_output.push_str(generate_path_morph_carrier_support());
+    all_output.push_str(generate_morph_shape_endpoint_support());
     all_output.push_str(generate_animation_clip_carrier_support());
     all_output.push_str(generate_animation_player_ref_support());
     all_output.push_str(generate_animation_blend_tree_ref_support());
@@ -12531,6 +12532,42 @@ fn generate_path_morph_carrier_support() -> &'static str {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_empty_path_morph_ref() -> *mut flight_sdk::Ref<flight_sdk::PathMorph> {
     Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(Default::default()))))
+}
+"#
+}
+
+fn generate_morph_shape_endpoint_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned MorphShape color endpoint with absent alpha and zero color. Populate it with the generated field setters; release it with flight_free_morph_shape_color_endpoint."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_morph_shape_color_endpoint|flight_sdk::MorphShapeColorEndpoint"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_morph_shape_color_endpoint() -> *mut flight_sdk::MorphShapeColorEndpoint {
+    Box::into_raw(Box::new(flight_sdk::MorphShapeColorEndpoint { alpha: None, color: 0 }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_morph_shape_color_endpoint(endpoint: *mut flight_sdk::MorphShapeColorEndpoint) {
+    if !endpoint.is_null() { unsafe { drop(Box::from_raw(endpoint)); } }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned MorphShape gradient endpoint with empty stop vectors and absent optional fields. Populate it with the generated field setters; release it with flight_free_morph_shape_gradient_endpoint."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_morph_shape_gradient_endpoint|flight_sdk::MorphShapeGradientEndpoint"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_morph_shape_gradient_endpoint() -> *mut flight_sdk::MorphShapeGradientEndpoint {
+    Box::into_raw(Box::new(flight_sdk::MorphShapeGradientEndpoint {
+        alphas: Vec::new(), colors: Vec::new(), focal_point_ratio: None, matrix: None, ratios: Vec::new(),
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_morph_shape_gradient_endpoint(endpoint: *mut flight_sdk::MorphShapeGradientEndpoint) {
+    if !endpoint.is_null() { unsafe { drop(Box::from_raw(endpoint)); } }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned MorphShape line endpoint with absent alpha, zero color and zero thickness. Populate it with the generated field setters; release it with flight_free_morph_shape_line_endpoint."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_morph_shape_line_endpoint|flight_sdk::MorphShapeLineEndpoint"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_morph_shape_line_endpoint() -> *mut flight_sdk::MorphShapeLineEndpoint {
+    Box::into_raw(Box::new(flight_sdk::MorphShapeLineEndpoint { alpha: None, color: 0, thickness: 0.0 }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_morph_shape_line_endpoint(endpoint: *mut flight_sdk::MorphShapeLineEndpoint) {
+    if !endpoint.is_null() { unsafe { drop(Box::from_raw(endpoint)); } }
 }
 "#
 }
