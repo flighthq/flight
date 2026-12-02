@@ -1,0 +1,53 @@
+//! An empty canonical clip is the root carrier for shared animation APIs.
+
+use std::fs;
+use std::path::Path;
+
+fn generated(name: &str) -> String {
+    return fs::read_to_string(Path::new(env!("OUT_DIR")).join(name)).unwrap();
+}
+
+#[test]
+fn empty_animation_clip_unlocks_clip_player_and_skeleton_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    let create = wrappers
+        .split_once("fn flight_create_empty_animation_clip(")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+    assert!(create.contains("create_animation_clip(Vec::new(), None, &[])"));
+    assert!(create.contains("Ref<flight_sdk::AnimationClip>"));
+    assert!(header.contains("flight_create_empty_animation_clip"));
+    assert!(header.contains("flight_free_animation_clip_ref"));
+
+    for row in [
+        "function|flight_create_empty_animation_clip|support|reachable|-",
+        "produce|flight_create_empty_animation_clip|Box<flight_sdk::Ref<flight_sdk::AnimationClip>>",
+        "function|flight_clone_animation_clip|surface|reachable|-",
+        "function|flight_create_animation_player|surface|reachable|-",
+        "function|flight_get_animation_clip_duration|surface|reachable|-",
+        "function|flight_play_animation_player|surface|reachable|-",
+        "function|flight_sample_animation_clip|surface|reachable|-",
+        "function|flight_free_animation_clip_ref|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for (package, root) in [
+        ("animation", "cloneAnimationClip"),
+        ("animation", "createAnimationPlayer"),
+        ("animation", "getAnimationClipDuration"),
+        ("animation", "playAnimationPlayer"),
+        ("animation", "sampleAnimationClip"),
+        ("skeleton2d", "applyAnimationClipToSkeleton2D"),
+    ] {
+        let row = format!("{package}\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

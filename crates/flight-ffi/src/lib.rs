@@ -10,6 +10,8 @@ mod import_diagnostic_list;
 mod stand_in_wgpu_host;
 
 #[cfg(test)]
+mod animation_carrier_runtime_test;
+#[cfg(test)]
 mod by_value_ownership_test;
 #[cfg(test)]
 mod declared_instantiation_test;

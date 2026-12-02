@@ -3736,6 +3736,7 @@ fn main() {
     ));
     all_output.push_str(generate_video_resource_ref_support());
     all_output.push_str(generate_video_channel_outcome_support());
+    all_output.push_str(generate_animation_clip_carrier_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -11506,6 +11507,18 @@ fn generate_skeleton2d_carrier_support() -> &'static str {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_empty_skeleton_2d() -> *mut flight_sdk::Skeleton2D {
     Box::into_raw(Box::new(flight_sdk::skeleton2d::contract::create_skeleton_2d(Vec::new())))
+}
+"#
+}
+
+fn generate_animation_clip_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned shared AnimationClip through the canonical constructor with no channels, inferred zero duration, and no events."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_animation_clip_ref|flight_sdk::Ref<flight_sdk::AnimationClip>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_animation_clip() -> *mut std::ffi::c_void {
+    let clip = flight_sdk::create_animation_clip(Vec::new(), None, &[]);
+    let handle: flight_sdk::Ref<flight_sdk::AnimationClip> = std::sync::Arc::new(std::sync::RwLock::new(clip));
+    Box::into_raw(Box::new(handle)) as *mut std::ffi::c_void
 }
 "#
 }
