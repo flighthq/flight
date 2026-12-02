@@ -3735,6 +3735,7 @@ fn main() {
         &vec_ref_handle_specs,
     ));
     all_output.push_str(generate_video_resource_ref_support());
+    all_output.push_str(generate_video_channel_outcome_support());
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     all_output.push_str(generate_requirement_list_support());
@@ -11446,6 +11447,50 @@ pub unsafe extern "C" fn flight_destroy_video_resource_ref(host_video: *const fl
 pub unsafe extern "C" fn flight_free_video_resource_ref(resource: *mut flight_sdk::Ref<flight_sdk::VideoResource>) {
     if !resource.is_null() {
         unsafe { drop(Box::from_raw(resource)); }
+    }
+}
+"#
+}
+
+fn generate_video_channel_outcome_support() -> &'static str {
+    r#"#[repr(C)]
+pub struct FfiVideoChannelOutcome {
+    value: Option<flight_sdk::Ref<flight_sdk::VideoChannel>>,
+}
+#[doc = "flight-ffi contract|Runs video playback and returns a non-NULL caller-owned outcome even when the source has no element. Inspect it with flight_video_channel_outcome_has_channel, transfer a present channel once with flight_video_channel_outcome_take, then release the outcome with flight_video_channel_outcome_free. NULL required inputs return NULL without starting playback."]
+#[doc = "flight-ffi nullable|options"]
+#[doc = "flight-ffi ownership|owned-return|flight_video_channel_outcome_free|FfiVideoChannelOutcome"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_play_video_resource_outcome(host_video: *const flight_sdk::HostVideoCapability, host_spawn: *const flight_sdk::HostSpawnCapability, runtime_state: *const flight_sdk::VideoChannelRuntimeStateRef, source: *const flight_sdk::Ref<flight_sdk::VideoResource>, options: *const flight_sdk::VideoPlayOptions) -> *mut FfiVideoChannelOutcome {
+    if host_video.is_null() || host_spawn.is_null() || runtime_state.is_null() || source.is_null() {
+        return std::ptr::null_mut();
+    }
+    let value = flight_sdk::play_video_resource(
+        unsafe { &*host_video },
+        unsafe { &*host_spawn },
+        unsafe { &*runtime_state },
+        unsafe { &*source },
+        if options.is_null() { None } else { Some(unsafe { &*options }) },
+    );
+    Box::into_raw(Box::new(FfiVideoChannelOutcome { value }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_video_channel_outcome_has_channel(outcome: *const FfiVideoChannelOutcome) -> bool {
+    !outcome.is_null() && unsafe { &*outcome }.value.is_some()
+}
+#[doc = "flight-ffi contract|Transfers the outcome's channel into a new caller-owned handle exactly once. NULL, an absent channel, or a previously taken channel returns NULL. The outcome remains caller-owned."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_video_channel_ref|flight_sdk::Ref<flight_sdk::VideoChannel>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_video_channel_outcome_take(outcome: *mut FfiVideoChannelOutcome) -> *mut flight_sdk::Ref<flight_sdk::VideoChannel> {
+    if outcome.is_null() { return std::ptr::null_mut(); }
+    let outcome = unsafe { &mut *outcome };
+    let Some(channel) = outcome.value.take() else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(channel))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_video_channel_outcome_free(outcome: *mut FfiVideoChannelOutcome) {
+    if !outcome.is_null() {
+        unsafe { drop(Box::from_raw(outcome)); }
     }
 }
 "#

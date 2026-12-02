@@ -181,3 +181,68 @@ fn owned_video_resource_moves_into_ref_and_reaches_playback() {
         flight_free_video_channel_runtime_state_ref(runtime_state);
     }
 }
+
+#[test]
+fn optional_video_playback_outcome_transfers_channel_once() {
+    unsafe {
+        let host_video = video_host();
+        let host_spawn = flight_sdk::HostSpawnCapability {
+            provider: Arc::new(()),
+            spawn: Arc::new(|_| panic!("a host without video.play must not spawn")),
+        };
+        let runtime_state = flight_create_video_channel_runtime_state();
+
+        let empty_resource = flight_video_resource_into_ref(flight_create_video_resource());
+        let empty_outcome = flight_play_video_resource_outcome(
+            &host_video,
+            &host_spawn,
+            runtime_state,
+            empty_resource,
+            std::ptr::null(),
+        );
+        assert!(!empty_outcome.is_null());
+        assert!(!flight_video_channel_outcome_has_channel(empty_outcome));
+        assert!(flight_video_channel_outcome_take(empty_outcome).is_null());
+        flight_video_channel_outcome_free(empty_outcome);
+        flight_destroy_video_resource_ref(&host_video, empty_resource);
+        flight_free_video_resource_ref(empty_resource);
+
+        assert!(
+            flight_play_video_resource_outcome(
+                &host_video,
+                &host_spawn,
+                runtime_state,
+                std::ptr::null(),
+                std::ptr::null(),
+            )
+            .is_null()
+        );
+        let raw_resource = flight_create_video_resource();
+        (*raw_resource).element = Some(Arc::new(flight_sdk::HostImageSource {
+            provider: Arc::new(()),
+            handle: Arc::new(9_i32),
+        }));
+        let resource = flight_video_resource_into_ref(raw_resource);
+        let outcome = flight_play_video_resource_outcome(
+            &host_video,
+            &host_spawn,
+            runtime_state,
+            resource,
+            std::ptr::null(),
+        );
+        assert!(!outcome.is_null());
+        assert!(flight_video_channel_outcome_has_channel(outcome));
+        let channel = flight_video_channel_outcome_take(outcome);
+        assert!(!channel.is_null());
+        assert!(!flight_video_channel_outcome_has_channel(outcome));
+        assert!(flight_video_channel_outcome_take(outcome).is_null());
+        assert_eq!(flight_get_video_channel_duration(channel.cast()), 4_000.0);
+
+        flight_video_channel_outcome_free(outcome);
+        flight_destroy_video_channel(&host_video, channel.cast());
+        flight_free_video_channel_ref(channel);
+        flight_destroy_video_resource_ref(&host_video, resource);
+        flight_free_video_resource_ref(resource);
+        flight_free_video_channel_runtime_state_ref(runtime_state);
+    }
+}
