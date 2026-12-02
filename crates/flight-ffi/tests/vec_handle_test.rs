@@ -6,10 +6,11 @@
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 
-const FAMILIES: [(&str, &str); 7] = [
+const FAMILIES: [(&str, &str); 8] = [
     ("bidi_run", "flight_sdk::textbidi::contract::BidiRun"),
     ("packable_rectangle", "flight_sdk::PackableRectangle"),
     ("scene3_dhit", "flight_sdk::Scene3DHit"),
+    ("text_format_range", "flight_sdk::TextFormatRange"),
     ("u8", "u8"),
     (
         "unpacked_rectangle_explanation",
@@ -117,6 +118,12 @@ mod vec_handle_family {
                 "out",
                 "*mut FfiVecHandle<flight_sdk::textbidi::contract::BidiRun>",
                 "ffi_vec_bidi_run_values(out)",
+            ),
+            (
+                "flight_get_rich_text_format_ranges_in",
+                "out",
+                "*mut FfiVecHandle<flight_sdk::TextFormatRange>",
+                "ffi_vec_text_format_range_values(out)",
             ),
             (
                 "flight_reorder_bidi_line",

@@ -162,6 +162,112 @@ fn node_data_optional_ref_accessors_pin_handle_ownership_and_reachability() {
 }
 
 #[test]
+fn text_node_data_accessors_copy_values_and_keep_owned_carriers() {
+    let header = generated("flight_ffi.h");
+    let wrappers = generated("ffi_generated.rs");
+    let census = generated("ffi_root_census.tsv");
+
+    for (node, fields) in [
+        (
+            "NativeText",
+            &["auto_size", "height", "text", "vertical_align", "width"][..],
+        ),
+        (
+            "RichText",
+            &[
+                "auto_size",
+                "background",
+                "background_color",
+                "border",
+                "border_color",
+                "condense_white",
+                "height",
+                "max_chars",
+                "mouse_wheel_enabled",
+                "multiline",
+                "scroll_h",
+                "scroll_v",
+                "selectable",
+                "text",
+                "text_color",
+                "text_format",
+                "text_format_ranges",
+                "vertical_align",
+                "width",
+                "word_wrap",
+            ][..],
+        ),
+        (
+            "TextLabel",
+            &[
+                "auto_size",
+                "height",
+                "text",
+                "text_format",
+                "vertical_align",
+                "width",
+            ][..],
+        ),
+    ] {
+        for field in fields {
+            let row = format!("text\t{node}.data.{field}\tgenerated\t");
+            assert!(census.lines().any(|actual| actual == row), "missing {row}");
+        }
+    }
+
+    for contract in [
+        "Returns an owned copy of TextLabel.data.text",
+        "Release it with flight_free_string",
+        "Returns an owned clone of TextLabel.data.text_format",
+        "Caller owns the return value; call flight_free_text_format_ref when done.",
+        "Returns an owned snapshot of RichText.data.text_format_ranges",
+        "Caller owns the return value; call flight_vec_text_format_range_free when done.",
+    ] {
+        assert!(header.contains(contract), "missing contract: {contract}");
+    }
+
+    let text_getter = wrapper(&wrappers, "flight_get_text_label_text");
+    assert!(text_getter.contains("data.text.clone()"));
+    assert!(text_getter.contains("CString::new(text)"));
+    let text_setter = wrapper(&wrappers, "flight_set_text_label_text");
+    let text_copy = text_setter.find("let text = text.to_string();").unwrap();
+    let text_lock = text_setter.find("view.write()").unwrap();
+    assert!(text_copy < text_lock, "borrowed text is copied after locking the node");
+
+    let format_setter = wrapper(&wrappers, "flight_set_text_label_text_format");
+    let resolved = format_setter.find("ffi_resolve_text_format(value)").unwrap();
+    let format_lock = format_setter.find("view.write()").unwrap();
+    assert!(resolved < format_lock, "TextFormat is not validated before node mutation");
+    assert!(!format_setter.contains("value as *const flight_sdk::Ref"));
+    let format_getter = wrapper(&wrappers, "flight_get_text_label_text_format");
+    assert!(format_getter.contains("data.text_format.clone()"));
+    assert!(format_getter.contains("ffi_issue_text_format(value)"));
+
+    let ranges_setter = wrapper(&wrappers, "flight_set_rich_text_text_format_ranges");
+    let list_copy = ranges_setter.find("let values = values.clone();").unwrap();
+    let list_lock = ranges_setter.find("view.write()").unwrap();
+    assert!(list_copy < list_lock, "range records are cloned after locking the node");
+    let ranges_getter = wrapper(&wrappers, "flight_get_rich_text_text_format_ranges");
+    assert!(ranges_getter.contains("data.text_format_ranges.clone()"));
+    assert!(ranges_getter.contains("FfiVecHandle { tag:"));
+
+    for row in [
+        "function|flight_get_text_label_text|surface|reachable|-",
+        "function|flight_get_text_label_text_format|surface|reachable|-",
+        "produce|flight_get_text_label_text_format|Box<flight_sdk::Ref<flight_sdk::TextFormat>>",
+        "function|flight_get_rich_text_text_format_ranges|surface|reachable|-",
+        "function|flight_set_rich_text_text_format_ranges|surface|reachable|-",
+    ] {
+        assert!(
+            GENERATED_REACHABILITY_GRAPH
+                .lines()
+                .any(|actual| actual == row),
+            "missing reachability row: {row}"
+        );
+    }
+}
+
+#[test]
 fn node_consumer_census_has_exact_expected_outcomes() {
     let mut fixture = NODE_CONSUMER_MIGRATION.lines();
     assert_eq!(fixture.next(), Some("format|ffi-node-consumer-migration|1"));

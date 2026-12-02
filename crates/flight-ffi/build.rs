@@ -5097,6 +5097,7 @@ fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
         let syn::Fields::Named(named) = &value.fields else {
             continue;
         };
+        let struct_name = value.ident.to_string();
         let fields = named
             .named
             .iter()
@@ -5107,15 +5108,27 @@ fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
                 (is_scalar(&ty)
                     || is_text_field_type(&ty)
                     || get_scalar_list_field_element(&ty).is_some()
-                    || ty.starts_with("Option<"))
+                    || ty.starts_with("Option<")
+                    || is_text_node_data_special_field(&struct_name, &ty))
                 .then_some(StructField { name, ty })
             })
             .collect();
         out.push(ParsedStruct {
-            name: value.ident.to_string(),
+            name: struct_name,
             fields,
         });
     }
+}
+
+// These text-node fields need discovery so the FlightNode accessors below can serve them, but
+// their enums and owned carriers must never fall through to the ordinary raw-record ABI path.
+fn is_text_node_data_special_field(struct_name: &str, ty: &str) -> bool {
+    matches!(
+        struct_name,
+        "NativeTextData" | "RichTextData" | "TextLabelData"
+    ) && (is_known_enum(ty)
+        || simple_ref_inner(ty).as_deref() == Some("TextFormat")
+        || ty == "Vec<TextFormatRange>")
 }
 
 // A type's token text in source spelling: `Option < Vec < f32 > >` -> `Option<Vec<f32>>`.
@@ -6832,6 +6845,17 @@ fn generate_field_accessors(
     let mut output = String::new();
 
     for field in fields {
+        for (name, code) in
+            generate_text_node_data_accessors(struct_name, &field.name, &field.ty)
+        {
+            if seen_names.insert(name) {
+                output.push_str(&code);
+                output.push('\n');
+            }
+        }
+        if is_text_node_data_special_field(struct_name, &field.ty) {
+            continue;
+        }
         if field.ty.starts_with("Option<") {
             for (name, code) in
                 generate_node_data_optional_ref_accessors(struct_name, &field.name, &field.ty)
@@ -6923,6 +6947,152 @@ fn generate_field_accessors(
         }
     }
     output
+}
+
+// The first complete node-data batch: text node records. These accessors cross through FlightNode,
+// never through a second pointer to the concrete node allocation. Scalar and enum fields copy;
+// strings return owned copies; TextFormat fields retain registry-validated shared handles; and the
+// TextFormatRange list crosses as one tagged, caller-owned Vec handle whose getter and setter clone
+// the records (and therefore each record's TextFormat Ref). Existing public SDK functions keep
+// their exact symbol and this fills only the missing half of a field pair.
+fn generate_text_node_data_accessors(
+    struct_name: &str,
+    field: &str,
+    ty: &str,
+) -> Vec<(String, String)> {
+    const TEXT_NODE_TYPES: &[&str] = &["NativeText", "RichText", "TextLabel"];
+
+    let Some(node_name) = struct_name.strip_suffix("Data") else {
+        return Vec::new();
+    };
+    if !TEXT_NODE_TYPES.contains(&node_name) {
+        return Vec::new();
+    }
+    assert!(
+        NODE_TYPES
+            .get()
+            .is_some_and(|nodes| nodes.contains_key(node_name)),
+        "{node_name}Data is in the text node-data batch but {node_name} is not a discovered node"
+    );
+
+    let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+    let node_snake = to_snake_case(node_name);
+    let node_ty = qualify_type(node_name);
+    let getter = format!("flight_get_{node_snake}_{field}");
+    let setter = format!("flight_set_{node_snake}_{field}");
+    let access = format!(
+        "    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return FAIL; }};\n    let Some(view) = ffi_node_concrete::<{node_ty}>(node) else {{ return FAIL; }};\n"
+    );
+
+    if is_scalar(&resolved) {
+        return vec![
+            (
+                getter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Returns {node_name}.data.{field}, or its zero value for a NULL or wrong-kind node handle.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(node: *const FlightNode) -> {resolved} {{\n{}    let value = view.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    value.data.{field}\n}}",
+                    access.replace("FAIL", "Default::default()")
+                ),
+            ),
+            (
+                setter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Assigns {node_name}.data.{field} and returns true; a NULL or wrong-kind node handle returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, value: {resolved}) -> bool {{\n{}    view.write().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field} = value;\n    true\n}}",
+                    access.replace("FAIL", "false")
+                ),
+            ),
+        ];
+    }
+
+    if is_known_enum(&resolved) {
+        let conversion = get_enum_conversion(&resolved, "value");
+        return vec![
+            (
+                getter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Returns the {node_name}.data.{field} discriminant, or 0 for a NULL or wrong-kind node handle.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(node: *const FlightNode) -> u32 {{\n{}    let value = view.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    value.data.{field} as u32\n}}",
+                    access.replace("FAIL", "0")
+                ),
+            ),
+            (
+                setter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Assigns a valid {node_name}.data.{field} discriminant and returns true; an unknown discriminant or NULL or wrong-kind node handle returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, value: u32) -> bool {{\n    let Some(value) = {conversion} else {{ return false; }};\n{}    view.write().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field} = value;\n    true\n}}",
+                    access.replace("FAIL", "false")
+                ),
+            ),
+        ];
+    }
+
+    if is_text_field_type(&resolved) {
+        return vec![
+            (
+                getter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Returns an owned copy of {node_name}.data.{field}, or NULL for a NULL or wrong-kind node handle. Release it with flight_free_string.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(node: *const FlightNode) -> *mut std::ffi::c_char {{\n{}    let text = view.read().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field}.clone();\n    std::ffi::CString::new(text).unwrap_or_default().into_raw()\n}}",
+                    access.replace("FAIL", "std::ptr::null_mut()")
+                ),
+            ),
+            (
+                setter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Copies borrowed UTF-8 text into {node_name}.data.{field} and returns true; NULL text, invalid UTF-8, or a NULL or wrong-kind node handle returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, text: *const std::ffi::c_char) -> bool {{\n    let Some(text) = (unsafe {{ ffi_c_str(text) }}) else {{ return false; }};\n    let text = text.to_string();\n{}    view.write().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field} = text;\n    true\n}}",
+                    access.replace("FAIL", "false")
+                ),
+            ),
+        ];
+    }
+
+    if simple_ref_inner(&resolved).as_deref() == Some("TextFormat") {
+        let registry_contract = "Handles are registry tokens, never pointers, and no token is ever reissued: a NULL, freed, forged or other-family handle is refused with the failure value and nothing is read or changed.";
+        return vec![
+            (
+                getter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|{registry_contract}\"]\n#[doc = \"flight-ffi contract|Returns an owned clone of {node_name}.data.{field}, or NULL for a NULL or wrong-kind node handle.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_text_format_ref|flight_sdk::Ref<flight_sdk::TextFormat>\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(node: *const FlightNode) -> *mut std::ffi::c_void {{\n{}    let value = view.read().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field}.clone();\n    ffi_issue_text_format(value)\n}}",
+                    access.replace("FAIL", "std::ptr::null_mut()")
+                ),
+            ),
+            (
+                setter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|{registry_contract}\"]\n#[doc = \"flight-ffi contract|Assigns {node_name}.data.{field} from a cloned TextFormat handle and returns true. The caller retains its handle; a stale, forged or other-family value, or a NULL or wrong-kind node handle, returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, value: *const std::ffi::c_void) -> bool {{\n    let Some(value) = ffi_resolve_text_format(value) else {{ return false; }};\n    let value = unsafe {{ &*value }}.clone();\n{}    view.write().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field} = value;\n    true\n}}",
+                    access.replace("FAIL", "false")
+                ),
+            ),
+        ];
+    }
+
+    if resolved == "Vec<TextFormatRange>" {
+        let spec = vec_handle_element("TextFormatRange")
+            .unwrap_or_else(|reason| panic!("text node-data range list has no carrier: {reason}"));
+        let slug = spec.slug;
+        let elem_ty = spec.elem_ty;
+        let tag = spec.tag;
+        let handle = format!("FfiVecHandle<{elem_ty}>");
+        let owned = ownership_doc(
+            "owned-return",
+            &format!("flight_vec_{slug}_free"),
+            &handle,
+        );
+        return vec![
+            (
+                getter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Returns an owned snapshot of {node_name}.data.{field}; each record and its TextFormat handle are cloned. NULL or wrong-kind nodes return NULL.\"]\n{owned}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(node: *const FlightNode) -> *mut {handle} {{\n{}    let values = view.read().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field}.clone();\n    Box::into_raw(Box::new(FfiVecHandle {{ tag: {tag}, values }}))\n}}",
+                    access.replace("FAIL", "std::ptr::null_mut()")
+                ),
+            ),
+            (
+                setter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Replaces {node_name}.data.{field} with a cloned snapshot and returns true. The caller retains its list handle; NULL, another list family, or a NULL or wrong-kind node returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, values: *const {handle}) -> bool {{\n    let Some(values) = (unsafe {{ ffi_vec_{slug}_values_ref(values) }}) else {{ return false; }};\n    let values = values.clone();\n{}    view.write().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field} = values;\n    true\n}}",
+                    access.replace("FAIL", "false")
+                ),
+            ),
+        ];
+    }
+
+    Vec::new()
 }
 
 // A node kind's public `data: KindData` is reached through FlightNode, never by exposing a second
@@ -11532,6 +11702,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "BidiRun",
     "PackableRectangle",
     "Scene3DHit",
+    "TextFormatRange",
     "UnpackedRectangleExplanation",
     "VideoResourceUrl",
     "u8",

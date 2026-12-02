@@ -554,6 +554,68 @@ fn node_data_optional_ref_accessors_clone_handles_and_survive_each_owner_release
 }
 
 #[test]
+fn text_node_data_accessors_copy_text_and_retain_format_ownership() {
+    unsafe {
+        let label = flight_create_text_label(std::ptr::null());
+        let shape = flight_create_shape();
+        let text = CString::new("owned after node release").unwrap();
+        assert!(flight_set_text_label_text(label, text.as_ptr()));
+        assert!(!flight_set_text_label_text(shape, text.as_ptr()));
+        assert!(!flight_set_text_label_text(label, std::ptr::null()));
+        let owned_text = flight_get_text_label_text(label);
+        assert!(!owned_text.is_null());
+        flight_free_node(label);
+        assert_eq!(CStr::from_ptr(owned_text).to_str().unwrap(), text.to_str().unwrap());
+        flight_free_string(owned_text);
+
+        let label = flight_create_text_label(std::ptr::null());
+        let format = flight_create_text_format();
+        let format_ref = (&*ffi_resolve_text_format(format).unwrap()).clone();
+        assert!(flight_set_text_label_text_format(label, format));
+        assert!(!flight_set_text_label_text_format(shape, format));
+        assert!(!flight_set_text_label_text_format(
+            label,
+            std::ptr::without_provenance(8),
+        ));
+        let retained = flight_get_text_label_text_format(label);
+        assert!(!retained.is_null());
+        let retained_ref = &*ffi_resolve_text_format(retained).unwrap();
+        assert!(Arc::ptr_eq(&format_ref, retained_ref));
+        flight_free_text_format_ref(format);
+        assert!(ffi_resolve_text_format(retained).is_some());
+        flight_free_node(label);
+        assert!(ffi_resolve_text_format(retained).is_some());
+        flight_free_text_format_ref(retained);
+
+        let rich_text = flight_create_rich_text(std::ptr::null());
+        let format = flight_create_text_format();
+        let format_ref = (&*ffi_resolve_text_format(format).unwrap()).clone();
+        let range = flight_create_text_format_range(format, 3, 9);
+        let ranges = flight_vec_text_format_range_create();
+        assert!(flight_vec_text_format_range_push(ranges, range));
+        flight_free_text_format_range(range);
+        assert!(flight_set_rich_text_text_format_ranges(rich_text, ranges));
+        assert!(!flight_set_rich_text_text_format_ranges(shape, ranges));
+        assert!(!flight_set_rich_text_text_format_ranges(
+            rich_text,
+            std::ptr::null(),
+        ));
+        let snapshot = flight_get_rich_text_text_format_ranges(rich_text);
+        assert_eq!(flight_vec_text_format_range_len(snapshot), 1);
+        flight_vec_text_format_range_free(ranges);
+        flight_free_text_format_ref(format);
+        flight_free_node(rich_text);
+        let retained_range = flight_vec_text_format_range_get(snapshot, 0);
+        assert!(!retained_range.is_null());
+        assert_eq!((*retained_range).start, 3);
+        assert_eq!((*retained_range).end, 9);
+        assert!(Arc::ptr_eq(&format_ref, &(*retained_range).format));
+        flight_vec_text_format_range_free(snapshot);
+        flight_free_node(shape);
+    }
+}
+
+#[test]
 fn node_field_mutation_is_locked_explicit_and_kind_safe() {
     unsafe {
         let sprite = flight_create_sprite();
