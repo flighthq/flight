@@ -3839,6 +3839,7 @@ fn main() {
     all_output.push_str(generate_animation_state_machine_carrier_support());
     all_output.push_str(generate_animation_track_carrier_support());
     all_output.push_str(generate_gltf_draco_registry_support());
+    all_output.push_str(generate_gltf_handler_ref_support());
     all_output.push_str(generate_obj_material_library_accessor_support());
     all_output.push_str(generate_awd2_parse_options_support());
     all_output.push_str(generate_awd2_properties_read_accessor_support());
@@ -11751,6 +11752,34 @@ pub unsafe extern "C" fn flight_create_gltf_draco_registry() -> *mut flight_sdk:
 pub unsafe extern "C" fn flight_free_gltf_draco_registry(registry: *mut flight_sdk::GltfDracoRegistry) {
     if !registry.is_null() {
         unsafe { drop(Box::from_raw(registry)); }
+    }
+}
+"#
+}
+
+fn generate_gltf_handler_ref_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Clones the canonical glTF animations core-feature handler into a caller-owned shared handle."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gltf_core_feature_handler_ref|flight_sdk::Ref<flight_sdk::GltfCoreFeatureHandler>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_clone_gltf_animations_core_feature_handler() -> *mut flight_sdk::Ref<flight_sdk::GltfCoreFeatureHandler> {
+    Box::into_raw(Box::new(flight_sdk::scene3d_formats::contract::GLTF_ANIMATIONS_CORE_FEATURE_HANDLER.clone()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gltf_core_feature_handler_ref(handler: *mut flight_sdk::Ref<flight_sdk::GltfCoreFeatureHandler>) {
+    if !handler.is_null() {
+        unsafe { drop(Box::from_raw(handler)); }
+    }
+}
+#[doc = "flight-ffi contract|Clones the canonical glTF unlit extension handler into a caller-owned shared handle."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gltf_extension_handler_ref|flight_sdk::Ref<flight_sdk::GltfExtensionHandler>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_clone_gltf_unlit_extension_handler() -> *mut flight_sdk::Ref<flight_sdk::GltfExtensionHandler> {
+    Box::into_raw(Box::new(flight_sdk::scene3d_formats::contract::GLTF_UNLIT_EXTENSION_HANDLER.clone()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gltf_extension_handler_ref(handler: *mut flight_sdk::Ref<flight_sdk::GltfExtensionHandler>) {
+    if !handler.is_null() {
+        unsafe { drop(Box::from_raw(handler)); }
     }
 }
 "#

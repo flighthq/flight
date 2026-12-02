@@ -41,6 +41,40 @@ fn gltf_draco_registry_unlocks_decoder_slot_consumers() {
 }
 
 #[test]
+fn gltf_handler_refs_unlock_direct_registrars() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_clone_gltf_animations_core_feature_handler("));
+    assert!(wrappers.contains("GLTF_ANIMATIONS_CORE_FEATURE_HANDLER.clone()"));
+    assert!(wrappers.contains("fn flight_clone_gltf_unlit_extension_handler("));
+    assert!(wrappers.contains("GLTF_UNLIT_EXTENSION_HANDLER.clone()"));
+    assert!(header.contains("flight_free_gltf_core_feature_handler_ref"));
+    assert!(header.contains("flight_free_gltf_extension_handler_ref"));
+
+    for row in [
+        "function|flight_clone_gltf_animations_core_feature_handler|support|reachable|-",
+        "produce|flight_clone_gltf_animations_core_feature_handler|Box<flight_sdk::Ref<flight_sdk::GltfCoreFeatureHandler>>",
+        "function|flight_clone_gltf_unlit_extension_handler|support|reachable|-",
+        "produce|flight_clone_gltf_unlit_extension_handler|Box<flight_sdk::Ref<flight_sdk::GltfExtensionHandler>>",
+        "function|flight_register_gltf_core_feature_handler|surface|reachable|-",
+        "function|flight_register_gltf_extension_handler|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "registerGltfCoreFeatureHandler",
+        "registerGltfExtensionHandler",
+    ] {
+        let row = format!("scene3d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
+
+#[test]
 fn obj_material_library_accessor_unlocks_material_consumers() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
