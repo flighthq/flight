@@ -12088,6 +12088,43 @@ pub unsafe extern "C" fn flight_free_rive_core_object(object: *mut flight_sdk::R
         unsafe { drop(Box::from_raw(object)); }
     }
 }
+#[doc = "flight-ffi contract|Creates a caller-owned Rive artboard graph with one points path and its empty skin child. Release it with flight_free_rive_artboard_graph."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_rive_artboard_graph|flight_sdk::RiveArtboardGraph"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_synthetic_rive_skin_artboard_graph() -> *mut flight_sdk::RiveArtboardGraph {
+    Box::into_raw(Box::new(flight_sdk::RiveArtboardGraph {
+        objects: vec![
+            flight_sdk::RiveCoreObject { properties: Vec::new(), type_key: 16 },
+            flight_sdk::RiveCoreObject { properties: Vec::new(), type_key: 43 },
+        ],
+        parent_indices: vec![-1, 0],
+        stream_end: 2,
+        stream_start: 0,
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_rive_artboard_graph(artboard: *mut flight_sdk::RiveArtboardGraph) {
+    if !artboard.is_null() {
+        unsafe { drop(Box::from_raw(artboard)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned Rive weighted point. Returns NULL for an unknown point kind. Release it with flight_free_rive_weighted_point."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_rive_weighted_point|flight_sdk::RiveWeightedPoint"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_rive_weighted_point(kind: u32, vertex: usize, x: f64, y: f64) -> *mut flight_sdk::RiveWeightedPoint {
+    let Some(kind) = ffi_enum_from_u32!(kind, [
+        flight_sdk::RiveWeightedPointKind::Point,
+        flight_sdk::RiveWeightedPointKind::In,
+        flight_sdk::RiveWeightedPointKind::Out,
+    ]) else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(flight_sdk::RiveWeightedPoint { kind, vertex, x, y }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_rive_weighted_point(point: *mut flight_sdk::RiveWeightedPoint) {
+    if !point.is_null() {
+        unsafe { drop(Box::from_raw(point)); }
+    }
+}
 #[doc = "flight-ffi contract|Copies authored path commands and coordinates into a caller-owned Rive path record. NULL is accepted only with the corresponding length zero. Returns NULL for an unknown winding. Release it with flight_free_rive_path_record."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_rive_path_record|flight_sdk::RivePathRecord"]
 #[unsafe(no_mangle)]
@@ -13775,6 +13812,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "ImageResourceReference",
     "PackableRectangle",
     "RivePathRecord",
+    "RiveWeightedPoint",
     "SceneCoverageEntry",
     "Scene3DHit",
     "Scene3DDocumentMaterial",

@@ -100,3 +100,37 @@ fn synthetic_rive_parametric_object_unlocks_path_creation() {
             .any(|actual| actual == "scene2d-formats\tcreateRivePath\tgenerated\t")
     );
 }
+
+#[test]
+fn rive_weighted_point_unlocks_skin_creation() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_rive_weighted_point("));
+    assert!(wrappers.contains("fn flight_create_synthetic_rive_skin_artboard_graph("));
+    assert!(wrappers.contains(
+        "fn flight_create_rive_skin_2d(artboard: *const flight_sdk::RiveArtboardGraph, skinnable_index: usize, bone_indices_ptr: *const i32, bone_indices_len: usize, points: *const FfiVecHandle<flight_sdk::RiveWeightedPoint>"
+    ));
+    assert!(header.contains("flight_vec_rive_weighted_point_create"));
+    assert!(header.contains("flight_free_rive_weighted_point"));
+
+    for row in [
+        "function|flight_create_rive_weighted_point|support|reachable|-",
+        "produce|flight_create_rive_weighted_point|Box<flight_sdk::RiveWeightedPoint>",
+        "function|flight_create_synthetic_rive_skin_artboard_graph|support|reachable|-",
+        "function|flight_vec_rive_weighted_point_create|support|reachable|-",
+        "produce|flight_vec_rive_weighted_point_create|Box<FfiVecHandle<flight_sdk::RiveWeightedPoint>>",
+        "function|flight_create_rive_skin_2d|surface|reachable|-",
+        "function|flight_free_rive_weighted_point|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == "scene2d-formats\tcreateRiveSkin2D\tgenerated\t")
+    );
+}

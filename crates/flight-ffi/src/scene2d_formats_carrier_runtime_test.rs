@@ -50,6 +50,38 @@ fn synthetic_rive_parametric_object_reaches_path_consumer() {
 }
 
 #[test]
+fn rive_weighted_point_reaches_skin_consumer() {
+    unsafe {
+        let point = flight_create_rive_weighted_point(0, 0, 4.0, 5.0);
+        assert!(!point.is_null());
+        assert_eq!(flight_get_rive_weighted_point_vertex(point), 0);
+
+        let points = flight_vec_rive_weighted_point_create();
+        assert!(!points.is_null());
+        assert!(flight_vec_rive_weighted_point_push(points, point));
+
+        let artboard = flight_create_synthetic_rive_skin_artboard_graph();
+        assert!(!artboard.is_null());
+        let skin = flight_create_rive_skin_2d(
+            artboard,
+            0,
+            std::ptr::null(),
+            0,
+            points,
+            std::ptr::null_mut(),
+        );
+        assert!(!skin.is_null());
+        assert_eq!((*skin).influence_counts, [0]);
+        assert!((*skin).influences.is_empty());
+
+        flight_free_skin2_d(skin);
+        flight_free_rive_artboard_graph(artboard);
+        flight_vec_rive_weighted_point_free(points);
+        flight_free_rive_weighted_point(point);
+    }
+}
+
+#[test]
 fn rive_path_record_reaches_shape_geometry_and_paint_consumers() {
     unsafe {
         let commands = [1_u8, 2, 7];
