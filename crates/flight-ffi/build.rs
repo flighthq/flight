@@ -315,6 +315,9 @@ enum NodeKind {
 
 #[derive(Default)]
 struct BorrowProduction {
+    // Every scanned public SDK function, lowered or not: a generated accessor never takes a name an
+    // SDK function owns, so a binding derived from that function cannot meet a different wrapper.
+    function_names: BTreeSet<String>,
     ref_producers: BTreeMap<String, BTreeSet<String>>,
     // The Ref producers whose return is nullable cannot seed a required shared handle by
     // themselves, just as nullable owned-value producers cannot seed an owned carrier.
@@ -3003,6 +3006,7 @@ fn collect_borrow_production(crates_dir: &Path) -> BorrowProduction {
             continue;
         }
         for function in collect_pub_fns(&src_dir) {
+            out.function_names.insert(function.name.clone());
             // An explicitly marked state seam borrows the records its list parameters take, though
             // it has no TypeScript export; only those borrows count, never its return.
             if function.root_state_seam && explicit_skip_category(&function.name).is_none() {
@@ -7710,6 +7714,16 @@ fn generate_enum_field_accessors(
     let clean = get_binding_name(field);
     let getter = format!("flight_get_{snake}_{clean}");
     let setter = format!("flight_set_{snake}_{clean}");
+    let owned_by_sdk = |name: &str| {
+        return BORROW_PRODUCTION.get().is_some_and(|inventory| {
+            inventory
+                .function_names
+                .contains(name.trim_start_matches("flight_"))
+        });
+    };
+    if owned_by_sdk(&getter) || owned_by_sdk(&setter) {
+        return Vec::new();
+    }
     let conversion = get_enum_conversion(ty, "value");
     let (handle, read, write) = if ref_only {
         (
@@ -13711,8 +13725,7 @@ fn result_container_type(value: &FfiReturn) -> Option<String> {
         }
         FfiReturn::HashMapReturn(spec) | FfiReturn::OptionHashMapReturn(spec) => Some(format!(
             "std::collections::HashMap<{}, {}>",
-            spec.key_ty,
-            spec.value_ty
+            spec.key_ty, spec.value_ty
         )),
         FfiReturn::BoxSliceReturn(element) | FfiReturn::OptionBoxSliceReturn(element) => {
             Some(format!("Box<[{element}]>"))
