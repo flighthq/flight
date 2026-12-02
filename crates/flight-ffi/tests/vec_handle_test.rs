@@ -1,12 +1,12 @@
-// The plain Vec<T> handle family: each admitted element type has one tagged FfiVecHandle<T> with
-// an owned create, len, a borrowed get and free, plus a copying push when T is Clone. Every
-// consumer of that element, as a `&mut Vec<T>`, `&Vec<T>` or struct slice, takes that same handle
-// and refuses a NULL or other-family handle before reading it.
+// The tagged Vec<T> handle family: each admitted element type has one FfiVecHandle<T> with
+// an owned create, len, a borrowed get and free, plus a copying push for C-supplyable Clone values.
+// Every consumer of that element, as a `&mut Vec<T>`, `&Vec<T>` or struct slice, takes that same
+// handle and refuses a NULL or other-family handle before reading it.
 
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 
-const FAMILIES: [(&str, &str, bool); 16] = [
+const FAMILIES: [(&str, &str, bool); 17] = [
     ("bidi_run", "flight_sdk::textbidi::contract::BidiRun", true),
     (
         "collada_element_count",
@@ -30,6 +30,11 @@ const FAMILIES: [(&str, &str, bool); 16] = [
     (
         "scene3_ddocument_material",
         "flight_sdk::Scene3DDocumentMaterial",
+        false,
+    ),
+    (
+        "shape_command_token",
+        "flight_sdk::ShapeCommandToken",
         false,
     ),
     ("text_format_range", "flight_sdk::TextFormatRange", true),

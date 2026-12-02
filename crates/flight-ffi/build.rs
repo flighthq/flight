@@ -1639,8 +1639,9 @@ const SIGNAL_PAYLOAD_POLICIES: &[(&str, &str)] = &[
 // The default shape-bounds handler values: each decodes one command's arguments from a
 // `&dyn ShapeCommandArgumentCursor` into calls on a `&mut dyn ShapeBoundsContext`. Their purpose is
 // to compose `ShapeBoundsCommand` registrations, an extension point. The only cursor implementation
-// is private to flight-shape and no wrapper yields `ShapeCommandToken` storage, so C could supply a
-// cursor only as its own behavior object, and the call would route caller data to caller callbacks.
+// is private to flight-shape. C may borrow opaque tokens from a tagged command snapshot, but cannot
+// inspect them or turn them into that private cursor; supplying a cursor remains a behavior-object
+// contract that would route caller data to caller callbacks.
 const SHAPE_BOUNDS_HANDLER_FNS: &[&str] = &[
     "default_shape_bounds_cubic_curve_to",
     "default_shape_bounds_draw_circle",
@@ -5944,9 +5945,10 @@ fn is_shape_node_data_special_field(struct_name: &str, ty: &str) -> bool {
         return false;
     }
     let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
-    !resolved.starts_with("Option<")
-        && simple_ref_inner(&resolved)
-            .is_some_and(|carrier| matches!(carrier.as_str(), "Path" | "ShapeBoundsState"))
+    resolved == "Vec<ShapeCommandToken>"
+        || (!resolved.starts_with("Option<")
+            && simple_ref_inner(&resolved)
+                .is_some_and(|carrier| matches!(carrier.as_str(), "Path" | "ShapeBoundsState")))
 }
 
 fn is_bitmap_text_node_data_special_field(struct_name: &str, ty: &str) -> bool {
@@ -7891,7 +7893,8 @@ fn generate_particle_emitter_node_data_accessors(
 }
 
 // The Shape package has three concrete node/data pairs. Serve only fields whose existing carrier
-// contract is complete: copied scalars and caller-owned cloned Path/ShapeBoundsState Ref handles.
+// contract is complete: copied scalars, caller-owned cloned Path/ShapeBoundsState Ref handles, and
+// an opaque tagged snapshot of the mixed ShapeCommandToken union.
 fn generate_shape_node_data_accessors(
     struct_name: &str,
     field: &str,
@@ -7906,6 +7909,39 @@ fn generate_shape_node_data_accessors(
     let accessors = generate_node_data_value_accessors(node_name, field, ty);
     if !accessors.is_empty() {
         return accessors;
+    }
+    let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+    if resolved == "Vec<ShapeCommandToken>" {
+        let spec = vec_handle_element("ShapeCommandToken")
+            .unwrap_or_else(|reason| panic!("shape command snapshot has no carrier: {reason}"));
+        let node_snake = to_snake_case(node_name);
+        let node_ty = qualify_type(node_name);
+        let getter = format!("flight_get_{node_snake}_{field}");
+        let setter = format!("flight_set_{node_snake}_{field}");
+        let slug = spec.slug;
+        let elem_ty = spec.elem_ty;
+        let tag = spec.tag;
+        let handle = format!("FfiVecHandle<{elem_ty}>");
+        let owned = ownership_doc("owned-return", &format!("flight_vec_{slug}_free"), &handle);
+        let access = format!(
+            "    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return FAIL; }};\n    let Some(view) = ffi_node_concrete::<{node_ty}>(node) else {{ return FAIL; }};\n"
+        );
+        return vec![
+            (
+                getter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Returns an owned snapshot of {node_name}.data.{field}. Its mixed-union elements remain opaque to C and may only be borrowed through flight_vec_{slug}_get or passed back to ShapeCommandToken consumers. NULL or wrong-kind nodes return NULL.\"]\n{owned}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(node: *const FlightNode) -> *mut {handle} {{\n{}    let values = view.read().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field}.clone();\n    Box::into_raw(Box::new(FfiVecHandle {{ tag: {tag}, values }}))\n}}",
+                    access.replace("FAIL", "std::ptr::null_mut()")
+                ),
+            ),
+            (
+                setter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Replaces {node_name}.data.{field} with a cloned snapshot and returns true. The caller retains its list handle. The SDK clear path first clears dependent paint bindings and invalidates cached content; NULL, another list family, or a NULL or wrong-kind node returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, values: *const {handle}) -> bool {{\n    let Some(values) = (unsafe {{ ffi_vec_{slug}_values_ref(values) }}) else {{ return false; }};\n    let values = values.clone();\n{}    flight_sdk::clear_shape_commands(&view);\n    view.write().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field} = values;\n    true\n}}",
+                    access.replace("FAIL", "false")
+                ),
+            ),
+        ];
     }
     generate_node_data_required_ref_accessors_for_node(node_name, field, ty, &["ShapeBoundsState"])
 }
@@ -14199,14 +14235,16 @@ fn collect_vec_ref_handle_specs(func: &ParsedFn, specs: &mut BTreeSet<VecRefHand
     );
 }
 
-// One plain `Vec<T>` handle family: `FfiVecHandle<T>` with its create/push/len/get/free, tagged by
-// the element type so a handle of another family is refused before its values are read.
+// One owned `Vec<T>` handle family: `FfiVecHandle<T>` with its create/push/len/get/free, tagged by
+// the element type so a handle of another family is refused before its values are read. Most
+// elements are plain values; ShapeCommandToken is deliberately opaque and read-only to C.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct VecHandleSpec {
     slug: String,
     elem_ty: String,
     tag: u64,
-    // Whether C can push a copy: only Clone elements get flight_vec_<slug>_push.
+    // Whether C can push a copy: only admitted, C-supplyable Clone elements get
+    // flight_vec_<slug>_push.
     clone: bool,
 }
 
@@ -14221,9 +14259,9 @@ enum VecHandleShape {
     OptionSlice,
 }
 
-// The element types the plain `Vec<T>` handle family serves: the picking, binpack, textbidi and
-// video list consumers, the statechart authoring records, and the `i32` id lists spatial queries
-// and timeline frame scripts fill.
+// The element types the tagged `Vec<T>` handle family serves: the picking, binpack, textbidi and
+// video list consumers, the statechart authoring records, the `i32` id lists spatial queries and
+// timeline frame scripts fill, and opaque ShapeCommandToken snapshots produced by shape nodes.
 // Every consumer of one of these elements takes its handle, so each element type has one C
 // representation; other element types keep their existing lowering.
 const VEC_HANDLE_ELEMENTS: &[&str] = &[
@@ -14241,6 +14279,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "SceneCoverageEntry",
     "Scene3DHit",
     "Scene3DDocumentMaterial",
+    "ShapeCommandToken",
     "SfntFontTable",
     "StatechartCondition",
     "StatechartInput",
@@ -14257,7 +14296,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "usize",
 ];
 
-// The plain `Vec<T>` handle family a parameter consumes and how: a `&mut Vec<T>`,
+// The tagged `Vec<T>` handle family a parameter consumes and how: a `&mut Vec<T>`,
 // `Option<&mut Vec<T>>` or `&Vec<T>`, or a `&[T]`, `&mut [T]` or `Option<&[T]>` of a non-scalar
 // element (scalar slices keep their native pointer and length), when the element resolves to a
 // VEC_HANDLE_ELEMENTS type. An admitted element whose ownership the family cannot carry stops
@@ -14316,15 +14355,17 @@ fn vec_handle_param_spec(ty: &str) -> Option<(VecHandleShape, VecHandleSpec)> {
     return Some((shape, spec));
 }
 
-// A supported plain element, classified by what its alias resolves to so one Rust type has one
-// handle family: a scalar, a known enum, or an SDK value type with no generic, borrowed, shared or
-// string ownership of its own. Anything else is refused with the reason.
+// A supported element, classified by what its alias resolves to so one Rust type has one handle
+// family: a scalar, a known enum, an SDK value type with no generic, borrowed, shared or string
+// ownership of its own, or the explicitly opaque ShapeCommandToken snapshot element. Anything else
+// is refused with the reason.
 fn vec_handle_element(inner: &str) -> Result<VecHandleSpec, String> {
     let resolved = resolve_vec_element_alias(inner)?;
     let resolved = resolved.as_str();
     let bare = resolved.rsplit("::").next().unwrap_or(resolved);
+    let opaque_snapshot = bare == "ShapeCommandToken";
     let plain = is_scalar(resolved) || is_known_enum(resolved);
-    if !plain {
+    if !plain && !opaque_snapshot {
         if matches!(resolved, "String" | "str") {
             return Err(format!("{inner} elements own text C cannot hold by value"));
         }
@@ -14349,10 +14390,13 @@ fn vec_handle_element(inner: &str) -> Result<VecHandleSpec, String> {
     }
     let elem_ty = qualify_type(resolved);
     let slug = to_snake_case(bare);
-    let clone = plain
-        || CLONE_TYPES
-            .get()
-            .is_some_and(|types| return types.contains(bare));
+    // C cannot construct or lay out the mixed ShapeCommandToken union. Populated handles come only
+    // from SDK producers, and omitting push keeps every borrowed token read-only to the caller.
+    let clone = !opaque_snapshot
+        && (plain
+            || CLONE_TYPES
+                .get()
+                .is_some_and(|types| return types.contains(bare)));
     let tag =
         format!("vec:{elem_ty}")
             .as_bytes()
@@ -14446,7 +14490,7 @@ fn generate_vec_handle_support(specs: &BTreeSet<VecHandleSpec>) -> String {
         return String::new();
     }
     let mut output = String::from(
-        "// Exact, tagged handle families for caller-owned plain Vec<T> values. A consumer of a\n\
+        "// Exact, tagged handle families for caller-owned Vec<T> values. A consumer of a\n\
          // `&mut Vec<T>`, `&Vec<T>` or `&[T]` takes the same handle; a NULL handle or one of another\n\
          // family returns the consumer's failure value before any value is read.\n\
          #[repr(C)]\n\

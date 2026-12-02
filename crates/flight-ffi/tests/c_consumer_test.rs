@@ -202,6 +202,18 @@ fn morph_shape_paint_endpoints_run_under_sanitizers() {
 }
 
 #[test]
+fn shape_command_snapshots_run_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("shape_command_snapshot.c", "shape_command_snapshot", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi shape command snapshot: ok"
+        );
+    }
+}
+
+#[test]
 fn interaction_signal_rejection_links_static_library_and_runs() {
     if let Some(stdout) = z_compile_link_and_run(
         "interaction_signal_rejection.c",
