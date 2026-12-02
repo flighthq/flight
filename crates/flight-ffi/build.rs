@@ -14140,6 +14140,8 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "CffIndexEntry",
     "ColladaElementCount",
     "ColladaIndexEntry",
+    "ColorKeyframe",
+    "CurveKeyframe",
     "ImageResourceReference",
     "PackableRectangle",
     "RivePathRecord",

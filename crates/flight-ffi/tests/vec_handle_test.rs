@@ -6,7 +6,7 @@
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 
-const FAMILIES: [(&str, &str, bool); 14] = [
+const FAMILIES: [(&str, &str, bool); 16] = [
     ("bidi_run", "flight_sdk::textbidi::contract::BidiRun", true),
     (
         "collada_element_count",
@@ -18,6 +18,8 @@ const FAMILIES: [(&str, &str, bool); 14] = [
         "flight_sdk::scene3d_formats::contract::ColladaIndexEntry",
         false,
     ),
+    ("color_keyframe", "flight_sdk::ColorKeyframe", true),
+    ("curve_keyframe", "flight_sdk::CurveKeyframe", true),
     (
         "image_resource_reference",
         "flight_sdk::ImageResourceReference",
@@ -145,6 +147,18 @@ mod vec_handle_family {
                 "out",
                 "*mut FfiVecHandle<flight_sdk::textbidi::contract::BidiRun>",
                 "ffi_vec_bidi_run_values(out)",
+            ),
+            (
+                "flight_particle_color_curve_to_keyframes",
+                "out",
+                "*mut FfiVecHandle<flight_sdk::ColorKeyframe>",
+                "ffi_vec_color_keyframe_values(out)",
+            ),
+            (
+                "flight_particle_curve_to_keyframes",
+                "out",
+                "*mut FfiVecHandle<flight_sdk::CurveKeyframe>",
+                "ffi_vec_curve_keyframe_values(out)",
             ),
             (
                 "flight_get_rich_text_format_ranges_in",

@@ -21,6 +21,8 @@ mod flight_ffi_node_handle_test;
 mod flight_ffi_opaque_handle_census_test;
 #[path = "out_alias_test.rs"]
 mod flight_ffi_out_alias_test;
+#[path = "particle_carrier_test.rs"]
+mod flight_ffi_particle_carrier_test;
 #[path = "public_perimeter_test.rs"]
 mod flight_ffi_public_perimeter_test;
 #[path = "reachability_census_test.rs"]

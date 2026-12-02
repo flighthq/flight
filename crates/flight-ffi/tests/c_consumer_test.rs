@@ -158,6 +158,18 @@ fn vec_handles_fill_read_and_refuse_other_families_under_sanitizers() {
 }
 
 #[test]
+fn particle_curve_handles_run_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("particle_curve.c", "particle_curve", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi particle curve: ok"
+        );
+    }
+}
+
+#[test]
 fn interaction_signal_rejection_links_static_library_and_runs() {
     if let Some(stdout) = z_compile_link_and_run(
         "interaction_signal_rejection.c",
