@@ -6,6 +6,11 @@ use std::sync::OnceLock;
 static KNOWN_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
 static ALL_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
 static NUMERIC_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
+// `pub type X = <scalar>;` and family kind (`pub type X = Kind;`) aliases by name, with the rule
+// flight-ffi applies: a handle or id alias crosses as its scalar and a kind alias as `Kind` text, so
+// a generic extern spells each the way the flight-ffi wrapper does. A name defined more than once
+// (struct, enum or another alias) is left out.
+static SCALAR_ALIASES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
 
 pub fn is_known_enum(ty: &str) -> bool {
     KNOWN_ENUMS.get().map(|s| s.contains(ty)).unwrap_or(false)
@@ -451,6 +456,7 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
     let mut enum_names = BTreeSet::new();
     let mut all_enum_names = BTreeSet::new();
     let mut numeric_enum_names = BTreeSet::new();
+    let mut scalar_alias_definitions: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for dir_name in SCAN_CRATES {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
@@ -474,8 +480,18 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
             parse_simple_enums(&content, &mut enum_names);
             collect_all_pub_enum_names(&content, &mut all_enum_names);
             collect_numeric_enum_names(&content, &mut numeric_enum_names);
+            collect_scalar_alias_definitions(&content, &mut scalar_alias_definitions);
         }
     }
+    let _ = SCALAR_ALIASES.set(
+        scalar_alias_definitions
+            .into_iter()
+            .filter_map(|(name, mut definitions)| {
+                (definitions.len() == 1 && (is_scalar(&definitions[0]) || definitions[0] == "Kind"))
+                    .then(|| (name, definitions.remove(0)))
+            })
+            .collect(),
+    );
     let enum_count = enum_names.len();
     let _ = KNOWN_ENUMS.set(enum_names);
     let _ = ALL_ENUMS.set(all_enum_names);
@@ -782,9 +798,61 @@ fn strip_crate_path(ty: &str) -> String {
     result
 }
 
+// Records every top-level type name a file defines: a public non-generic alias with its target
+// name, and a struct, an enum or any other alias with an empty marker, so a shared name resolves to
+// nothing.
+fn collect_scalar_alias_definitions(content: &str, out: &mut BTreeMap<String, Vec<String>>) {
+    for line in content.lines() {
+        if line.starts_with(char::is_whitespace) {
+            continue;
+        }
+        let (public, rest) = match line.strip_prefix("pub ") {
+            Some(rest) => (true, rest),
+            None => (false, line.strip_prefix("pub(crate) ").unwrap_or(line)),
+        };
+        let ident_end = |text: &str| {
+            return text
+                .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .unwrap_or(text.len());
+        };
+        if let Some(rest) = rest
+            .strip_prefix("struct ")
+            .or_else(|| rest.strip_prefix("enum "))
+        {
+            let name = &rest[..ident_end(rest)];
+            if !name.is_empty() {
+                out.entry(name.to_string()).or_default().push(String::new());
+            }
+            continue;
+        }
+        let Some(rest) = rest.strip_prefix("type ") else {
+            continue;
+        };
+        let name = &rest[..ident_end(rest)];
+        if name.is_empty() {
+            continue;
+        }
+        let after = rest[name.len()..].trim_start();
+        let target = after
+            .strip_prefix('=')
+            .and_then(|target| target.trim().strip_suffix(';'))
+            .map(str::trim)
+            .filter(|target| {
+                return public
+                    && !target.is_empty()
+                    && target.chars().all(|c| c.is_alphanumeric() || c == '_');
+            })
+            .unwrap_or_default();
+        out.entry(name.to_string())
+            .or_default()
+            .push(target.to_string());
+    }
+}
+
 fn resolve_type_alias(ty: &str) -> String {
     let ty = &strip_crate_path(ty);
-    let ty = ty.as_str();
+    let resolved = substitute_scalar_aliases(ty);
+    let ty = resolved.as_str();
     let slice_aliases: &[(&str, &str)] = &[
         ("Uint8Array", "[u8]"),
         ("Int8Array", "[i8]"),
@@ -941,12 +1009,41 @@ fn resolve_type_alias(ty: &str) -> String {
     ty.to_string()
 }
 
+// Replaces every whole-identifier use of a scalar or kind alias with its target.
+fn substitute_scalar_aliases(ty: &str) -> String {
+    let Some(aliases) = SCALAR_ALIASES.get() else {
+        return ty.to_string();
+    };
+    let mut out = String::new();
+    let mut identifier = String::new();
+    for c in ty.chars().chain(std::iter::once('\0')) {
+        if c.is_alphanumeric() || c == '_' {
+            identifier.push(c);
+            continue;
+        }
+        if !identifier.is_empty() {
+            out.push_str(
+                aliases
+                    .get(&identifier)
+                    .map_or(identifier.as_str(), String::as_str),
+            );
+            identifier.clear();
+        }
+        if c != '\0' {
+            out.push(c);
+        }
+    }
+    return out;
+}
+
 pub fn classify_param(ty: &str) -> Option<ParamKind> {
     let raw_ty = strip_lifetimes(ty.trim());
     let ty = strip_lifetimes(&resolve_type_alias(ty.trim()));
     let ty = ty.as_str();
 
-    if ty == "&str" {
+    // A borrowed `String` (a `Kind` or kind alias resolves to one) crosses as C text, as flight-ffi
+    // lowers it.
+    if ty == "&str" || ty == "&String" {
         return Some(ParamKind::StrRef);
     }
     if ty == "Option<f32>" {
@@ -974,7 +1071,7 @@ pub fn classify_param(ty: &str) -> Option<ParamKind> {
     if ty == "Option<bool>" {
         return Some(ParamKind::OptionBool);
     }
-    if ty == "Option<&str>" {
+    if ty == "Option<&str>" || ty == "Option<&String>" {
         return Some(ParamKind::OptionStr);
     }
     if ty == "Option<String>" {
@@ -2365,9 +2462,10 @@ mod native_abi_tests {
                 }
             }
         }
-        assert_eq!(synthesized_count, 449);
+        // Scalar and kind aliases cross by value or as text, so they synthesize no free.
+        assert_eq!(synthesized_count, 444);
         assert_eq!(unique_owner_count, 197);
-        assert_eq!(zero_owner_count, 252);
+        assert_eq!(zero_owner_count, 247);
         assert_eq!(multiple_owner_count, 0);
         assert_eq!(mismatches, Vec::new());
 
