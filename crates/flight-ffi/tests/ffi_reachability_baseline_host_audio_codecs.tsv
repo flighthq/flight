@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|698|unreachable|8329|blocking-carriers|1660
+summary|policy-exempt|702|unreachable|8321|blocking-carriers|1657
 carrier|1|*const ()
 carrier|1|*const Box<flight_sdk::Uint8Array>
 carrier|1|*const Option<String>
@@ -52,7 +52,7 @@ carrier|1|*const flight_sdk::Awd2LightPickerEntry
 carrier|1|*const flight_sdk::Awd2MaterialEntry
 carrier|1|*const flight_sdk::Awd2MeshInstanceEntry
 carrier|2|*const flight_sdk::Awd2NodeIndexEntry
-carrier|2|*const flight_sdk::Awd2ParseOptions
+carrier|3|*const flight_sdk::Awd2ParseOptions
 carrier|1|*const flight_sdk::Awd2ParseOptionsFragment
 carrier|8|*const flight_sdk::Awd2ParsedCamera
 carrier|2|*const flight_sdk::Awd2ParsedContainer
@@ -458,7 +458,6 @@ carrier|5|*const flight_sdk::RenderStateFields
 carrier|3|*const flight_sdk::RenderStateStats
 carrier|8|*const flight_sdk::RenderTarget
 carrier|4|*const flight_sdk::RenderTargetAxes
-carrier|4|*const flight_sdk::RenderTargetClear
 carrier|2|*const flight_sdk::RenderTargetSize
 carrier|6|*const flight_sdk::ReplaceTextInputOptions
 carrier|1|*const flight_sdk::Requirement
@@ -1199,7 +1198,6 @@ carrier|5|*mut flight_sdk::RenderStateFields
 carrier|3|*mut flight_sdk::RenderStateStats
 carrier|8|*mut flight_sdk::RenderTarget
 carrier|4|*mut flight_sdk::RenderTargetAxes
-carrier|4|*mut flight_sdk::RenderTargetClear
 carrier|2|*mut flight_sdk::RenderTargetSize
 carrier|6|*mut flight_sdk::ReplaceTextInputOptions
 carrier|1|*mut flight_sdk::Requirement
@@ -1499,7 +1497,6 @@ carrier|1|Box<Vec<flight_sdk::Physics3DJointExplanation>>
 carrier|1|Box<Vec<flight_sdk::ScreenInfo>>
 carrier|1|Box<Vec<flight_sdk::ShortcutModifier>>
 carrier|2|Box<Vec<flight_sdk::SpritesheetValidationDiagnostic>>
-carrier|1|Box<Vec<flight_sdk::TextFormatRange>>
 carrier|1|Box<Vec<flight_sdk::TextItem>>
 carrier|3|Box<Vec<flight_sdk::TextSegment>>
 carrier|2|Box<Vec<flight_sdk::TextSelectionRectangle>>
@@ -1950,6 +1947,7 @@ exempt|flight_load_scene3d_document_from_glb_url|host_capability|*const flight_s
 exempt|flight_load_scene3d_document_from_gltf_url|host_capability|*const flight_sdk::HostNetCapability
 exempt|flight_load_scene3d_document_from_md2_url|host_capability|*const flight_sdk::HostNetCapability
 exempt|flight_load_scene3d_document_from_md5_mesh_url|host_capability|*const flight_sdk::HostNetCapability
+exempt|flight_load_scene3d_document_from_obj_url|host_capability|*const flight_sdk::HostNetCapability
 exempt|flight_load_scene3d_document_text_from_url|host_capability|*const flight_sdk::HostNetCapability
 exempt|flight_load_text|host_capability|*const flight_sdk::HostNetCapability
 exempt|flight_load_texture_atlas_from_base64|host_capability|*const flight_sdk::HostImageCapability
@@ -2298,6 +2296,7 @@ exempt|flight_register_wgpu_pixelate_effect|provisional_wgpu_host|transitive
 exempt|flight_register_wgpu_posterize_effect|provisional_wgpu_host|transitive
 exempt|flight_register_wgpu_quad_material_renderer|provisional_wgpu_host|transitive
 exempt|flight_register_wgpu_radial_blur_effect|provisional_wgpu_host|transitive
+exempt|flight_register_wgpu_render_cache_node_renderer|provisional_wgpu_host|transitive
 exempt|flight_register_wgpu_render_preset|provisional_wgpu_host|transitive
 exempt|flight_register_wgpu_render_texture_resolver|provisional_wgpu_host|transitive
 exempt|flight_register_wgpu_scanlines_effect|provisional_wgpu_host|transitive
@@ -2328,6 +2327,8 @@ exempt|flight_render_wgpu_scene3d|provisional_wgpu_host|transitive
 exempt|flight_render_wgpu_scene3d_shadow_map|provisional_wgpu_host|transitive
 exempt|flight_render_wgpu_velocity|provisional_wgpu_host|transitive
 exempt|flight_resize_surface|provisional_wgpu_host|*const flight_sdk::SurfaceRef
+exempt|flight_resize_wgpu_texture_render_target|provisional_wgpu_host|transitive
+exempt|flight_resize_wgpu_texture_render_view|provisional_wgpu_host|transitive
 exempt|flight_resolve_wgpu_mesh_material_renderer__material3_dfields|provisional_wgpu_host|transitive
 exempt|flight_resolve_wgpu_mesh_material_renderer__material_fields|provisional_wgpu_host|transitive
 exempt|flight_resolve_wgpu_mesh_material_renderer__shaded_material|provisional_wgpu_host|transitive
@@ -3232,8 +3233,6 @@ unreachable|flight_clear_relative_time_format_options_style|*mut flight_sdk::Rel
 unreachable|flight_clear_render_cache_refresh_options_min_height|*mut flight_sdk::RenderCacheRefreshOptions
 unreachable|flight_clear_render_cache_refresh_options_min_width|*mut flight_sdk::RenderCacheRefreshOptions
 unreachable|flight_clear_render_cache_refresh_options_padding|*mut flight_sdk::RenderCacheRefreshOptions
-unreachable|flight_clear_render_target_clear_depth|*mut flight_sdk::RenderTargetClear
-unreachable|flight_clear_render_target_clear_stencil|*mut flight_sdk::RenderTargetClear
 unreachable|flight_clear_render_target_color_attachments|*mut flight_sdk::RenderTarget
 unreachable|flight_clear_render_target_depth|*mut flight_sdk::RenderTarget
 unreachable|flight_clear_render_target_format|*mut flight_sdk::RenderTarget
@@ -5545,8 +5544,6 @@ unreachable|flight_get_render_target_axes_color_attachments|*const flight_sdk::R
 unreachable|flight_get_render_target_axes_height|*const flight_sdk::RenderTargetAxes
 unreachable|flight_get_render_target_axes_sample_count|*const flight_sdk::RenderTargetAxes
 unreachable|flight_get_render_target_axes_width|*const flight_sdk::RenderTargetAxes
-unreachable|flight_get_render_target_clear_depth|*const flight_sdk::RenderTargetClear
-unreachable|flight_get_render_target_clear_stencil|*const flight_sdk::RenderTargetClear
 unreachable|flight_get_render_target_color_attachments|*const flight_sdk::RenderTarget
 unreachable|flight_get_render_target_depth|*const flight_sdk::RenderTarget
 unreachable|flight_get_render_target_format|*const flight_sdk::RenderTarget
@@ -5605,7 +5602,6 @@ unreachable|flight_get_rich_text_data_text|*const flight_sdk::RichTextData
 unreachable|flight_get_rich_text_data_text_color|*const flight_sdk::RichTextData
 unreachable|flight_get_rich_text_data_width|*const flight_sdk::RichTextData
 unreachable|flight_get_rich_text_data_word_wrap|*const flight_sdk::RichTextData
-unreachable|flight_get_rich_text_format_ranges_in|Box<Vec<flight_sdk::TextFormatRange>>
 unreachable|flight_get_rich_text_selection_rectangles|Box<Vec<flight_sdk::TextSelectionRectangle>>
 unreachable|flight_get_rim_modifier_options_bias|*const flight_sdk::RimModifierOptions
 unreachable|flight_get_rim_modifier_options_color|*const flight_sdk::RimModifierOptions
@@ -7367,8 +7363,6 @@ unreachable|flight_has_relative_time_format_options_style|*const flight_sdk::Rel
 unreachable|flight_has_render_cache_refresh_options_min_height|*const flight_sdk::RenderCacheRefreshOptions
 unreachable|flight_has_render_cache_refresh_options_min_width|*const flight_sdk::RenderCacheRefreshOptions
 unreachable|flight_has_render_cache_refresh_options_padding|*const flight_sdk::RenderCacheRefreshOptions
-unreachable|flight_has_render_target_clear_depth|*const flight_sdk::RenderTargetClear
-unreachable|flight_has_render_target_clear_stencil|*const flight_sdk::RenderTargetClear
 unreachable|flight_has_render_target_color_attachments|*const flight_sdk::RenderTarget
 unreachable|flight_has_render_target_depth|*const flight_sdk::RenderTarget
 unreachable|flight_has_render_target_format|*const flight_sdk::RenderTarget
@@ -7757,6 +7751,7 @@ unreachable|flight_load_audio_resource_from_bytes|Box<flight_sdk::Ref<Box<flight
 unreachable|flight_load_audio_resource_from_urls|*const flight_sdk::AudioResourceUrl
 unreachable|flight_load_scene2d_document_from_url|*const flight_sdk::Scene2DDocumentFetcher
 unreachable|flight_load_scene2d_image_resources|*const flight_sdk::HostImageDecodeCapabilities
+unreachable|flight_load_scene3d_document_from_awd2_url|*const flight_sdk::Awd2ParseOptions
 unreachable|flight_load_scene3d_document_from_glb_url_with_core_feature_handlers|Box<flight_sdk::Ref<flight_sdk::GltfCoreFeatureHandler>>
 unreachable|flight_load_scene3d_document_from_gltf_url_with_core_feature_handlers|Box<flight_sdk::Ref<flight_sdk::GltfCoreFeatureHandler>>
 unreachable|flight_load_scene3d_resources|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
@@ -9619,8 +9614,6 @@ unreachable|flight_set_render_target_axes_color_attachments|*mut flight_sdk::Ren
 unreachable|flight_set_render_target_axes_height|*mut flight_sdk::RenderTargetAxes
 unreachable|flight_set_render_target_axes_sample_count|*mut flight_sdk::RenderTargetAxes
 unreachable|flight_set_render_target_axes_width|*mut flight_sdk::RenderTargetAxes
-unreachable|flight_set_render_target_clear_depth|*mut flight_sdk::RenderTargetClear
-unreachable|flight_set_render_target_clear_stencil|*mut flight_sdk::RenderTargetClear
 unreachable|flight_set_render_target_color_attachments|*mut flight_sdk::RenderTarget
 unreachable|flight_set_render_target_depth|*mut flight_sdk::RenderTarget
 unreachable|flight_set_render_target_format|*mut flight_sdk::RenderTarget

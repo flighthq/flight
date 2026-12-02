@@ -68,6 +68,8 @@ image-codec	encodeImage	unreachable_carrier
 render-gl	acquireGlRenderTexture	unscanned_crate
 render-gl	beginGlRenderPass	unscanned_crate
 render-gl	buildGlRenderRegistries	unscanned_crate
+render-gl	clearGlRenderTarget	unscanned_crate
+render-gl	clearGlRenderTargetAttachments	unscanned_crate
 render-gl	clearGlRenderTexture	unscanned_crate
 render-gl	createGlCubeRenderTarget	unscanned_crate
 render-gl	createGlRenderState	unscanned_crate
@@ -75,6 +77,7 @@ render-gl	createGlRenderTexturePool	unscanned_crate
 render-gl	createGlRenderViewResources	unscanned_crate
 render-gl	createGlScreenRenderTarget	unscanned_crate
 render-gl	createGlTextureRenderTarget	unscanned_crate
+render-gl	destroyGlCubeRenderTarget	unscanned_crate
 render-gl	destroyGlRenderState	unscanned_crate
 render-gl	destroyGlRenderTexture	unscanned_crate
 render-gl	destroyGlRenderTexturePool	unscanned_crate
@@ -104,6 +107,7 @@ render-gl	registerGlRenderTextureResolver	unscanned_crate
 render-gl	registerStandardGlTextureResolvers	unscanned_crate
 render-gl	releaseGlRenderTexture	unscanned_crate
 render-gl	resizeGlRenderViewResources	unscanned_crate
+render-gl	resolveGlQuadMaterialRenderer	unscanned_crate
 render-gl	standardGlBlendRealizations	unscanned_crate
 render-gl	standardGlTextureResolvers	unscanned_crate
 scene2d-gl	areGlColorAdjustmentGuardsEnabled	unscanned_crate
@@ -128,6 +132,7 @@ scene3d-gl	areGlScene3DColorSpaceGuardsEnabled	unscanned_crate
 scene3d-gl	areGlScene3DCustomShaderGuardsEnabled	unscanned_crate
 scene3d-gl	areGlScene3DDeformGuardsEnabled	unscanned_crate
 scene3d-gl	areGlScene3DForwardLightSelectionGuardsEnabled	unscanned_crate
+scene3d-gl	bakeGlEnvironmentCaptureIbl	unscanned_crate
 scene3d-gl	bakeGlEnvironmentIbl	unscanned_crate
 scene3d-gl	enableGlPbrExtensionGuards	unscanned_crate
 scene3d-gl	enableGlScene3DColorSpaceGuards	unscanned_crate
@@ -172,6 +177,7 @@ scene3d-gl	registerGlUnlitMaterial	unscanned_crate
 scene3d-gl	registerGlVertexColorMaterial	unscanned_crate
 scene3d-gl	registerGlWireframeMaterial	unscanned_crate
 scene3d-gl	registerGlWrappedDiffusePbrExtension	unscanned_crate
+scene3d-gl	renderGlEnvironmentCapture	unscanned_crate
 scene3d-gl	renderGlEnvironmentSkybox	unscanned_crate
 scene3d-gl	renderGlScene3D	unscanned_crate
 scene3d-gl	renderGlScene3DShadowMap	unscanned_crate
@@ -239,16 +245,12 @@ scene3d-gl	setGlScene3DTime	unscanned_crate
 ~effects-gl	setGlEffectVelocityTexture	unscanned_crate	skip:native_layout_policy_skip
 ~render-gl	attachWindowRenderContext	unscanned_crate	no_rust_implementation
 ~render-gl	beginGlCubeRenderFace	unscanned_crate	skip:nested_bracket_policy_skip
-~render-gl	clearGlRenderTarget	unscanned_crate	unreachable_carrier
-~render-gl	clearGlRenderTargetAttachments	unscanned_crate	unreachable_carrier
 ~render-gl	createExternalGlTexture	unscanned_crate	skip:native_layout_policy_skip
-~render-gl	destroyGlCubeRenderTarget	unscanned_crate	unreachable_carrier
 ~render-gl	detachWindowRenderContext	unscanned_crate	no_rust_implementation
 ~render-gl	endGlCubeRenderFace	unscanned_crate	skip:nested_bracket_policy_skip
 ~render-gl	registerGlCompressedTextureUpload	unscanned_crate	skip:backend_behavior_policy_skip
 ~render-gl	registerGlTextureResolver	unscanned_crate	unreachable_carrier
 ~render-gl	renderIntoGlRenderTexture	unscanned_crate	generic_function
-~render-gl	resolveGlQuadMaterialRenderer	unscanned_crate	skip:host_seam_policy_skip
 ~render-gl	resolveGlTexture	unscanned_crate	skip:native_layout_policy_skip
 ~render-gl	withGlRenderState	unscanned_crate	generic_function
 ~render-gl	withGlRenderTextures	unscanned_crate	generic_function
@@ -276,7 +278,6 @@ scene3d-gl	setGlScene3DTime	unscanned_crate
 ~scene2d-gl	standardGlQuadMaterialRenderer	unscanned_crate	constant_value
 ~scene3d-gl	animatedNormalGlModifierSnippet	unscanned_crate	constant_value
 ~scene3d-gl	anisotropyPbrGlExtension	unscanned_crate	constant_value
-~scene3d-gl	bakeGlEnvironmentCaptureIbl	unscanned_crate	unreachable_carrier
 ~scene3d-gl	clearcoatPbrGlExtension	unscanned_crate	constant_value
 ~scene3d-gl	dissolveGlModifierSnippet	unscanned_crate	constant_value
 ~scene3d-gl	emissiveGlModifierSnippet	unscanned_crate	constant_value
@@ -304,7 +305,6 @@ scene3d-gl	setGlScene3DTime	unscanned_crate
 ~scene3d-gl	glWireframeMeshMaterialRenderer	unscanned_crate	constant_value
 ~scene3d-gl	iridescencePbrGlExtension	unscanned_crate	constant_value
 ~scene3d-gl	prepareGlScene3DForwardLights	unscanned_crate	unreachable_carrier
-~scene3d-gl	renderGlEnvironmentCapture	unscanned_crate	unreachable_carrier
 ~scene3d-gl	rimGlModifierSnippet	unscanned_crate	constant_value
 ~scene3d-gl	sheenPbrGlExtension	unscanned_crate	constant_value
 ~scene3d-gl	specularPbrGlExtension	unscanned_crate	constant_value

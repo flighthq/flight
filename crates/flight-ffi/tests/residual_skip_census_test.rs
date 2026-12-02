@@ -451,17 +451,17 @@ const BACKEND_SCAN_TOTAL_SOURCES: usize =
 // The wgpu backend scan's generated sources, less the fixed-kind wgpu node renderer registrars that
 // the kind-taking registrar with a borrowed built-in renderer handle replaced.
 const BACKEND_SCAN_GENERATED_SOURCES: usize =
-    167 - REMOVED_FIXED_KIND_RENDERER_REGISTRARS + HOST_SDL_SCAN_GENERATED_SOURCES;
-const BACKEND_SCAN_SKIPPED_SOURCES: usize = 65 + HOST_SDL_SCAN_SKIPPED_SOURCES;
+    168 - REMOVED_FIXED_KIND_RENDERER_REGISTRARS + HOST_SDL_SCAN_GENERATED_SOURCES;
+const BACKEND_SCAN_SKIPPED_SOURCES: usize = 64 + HOST_SDL_SCAN_SKIPPED_SOURCES;
 const BACKEND_SCAN_PUBLIC_SOURCES: usize =
     BACKEND_SCAN_TOTAL_SOURCES - BACKEND_SCAN_NON_PUBLIC_SOURCES;
-const BACKEND_SCAN_NON_PUBLIC_SOURCES: usize = 2 + HOST_SDL_SCAN_NON_PUBLIC_SOURCES;
+const BACKEND_SCAN_NON_PUBLIC_SOURCES: usize = 1 + HOST_SDL_SCAN_NON_PUBLIC_SOURCES;
 const BACKEND_SCAN_MONOMORPHIZED_EXTRAS: usize = 8 + HOST_SDL_SCAN_MONOMORPHIZED_EXTRAS;
-// The host-sdl build also scans the GL backend crates through the SDL host section: 173
-// TypeScript-public sources generate, 81 are public backend, safety or host-seam policy skips, 99
+// The host-sdl build also scans the GL backend crates through the SDL host section: 172
+// TypeScript-public sources generate, 82 are public backend, safety or host-seam policy skips, 99
 // are non-public, and 4 more monomorphized extras emit. Every other build adds none.
-const HOST_SDL_SCAN_GENERATED_SOURCES: usize = if cfg!(feature = "host-sdl") { 173 } else { 0 };
-const HOST_SDL_SCAN_SKIPPED_SOURCES: usize = if cfg!(feature = "host-sdl") { 180 } else { 0 };
+const HOST_SDL_SCAN_GENERATED_SOURCES: usize = if cfg!(feature = "host-sdl") { 172 } else { 0 };
+const HOST_SDL_SCAN_SKIPPED_SOURCES: usize = if cfg!(feature = "host-sdl") { 181 } else { 0 };
 const HOST_SDL_SCAN_NON_PUBLIC_SOURCES: usize = if cfg!(feature = "host-sdl") { 99 } else { 0 };
 const HOST_SDL_SCAN_MONOMORPHIZED_EXTRAS: usize = if cfg!(feature = "host-sdl") { 4 } else { 0 };
 
@@ -472,12 +472,12 @@ const HOST_SDL_SCAN_MONOMORPHIZED_EXTRAS: usize = if cfg!(feature = "host-sdl") 
 // generated, never skipped.
 const ROOT_DISCOVERY_TOTAL_SOURCES: usize = 1823 + STATE_SEAM_SOURCES;
 const ROOT_DISCOVERY_GENERATED_SOURCES: usize =
-    1447 + STATE_SEAM_SOURCES - CANONICAL_CARRIER_SKIPPED_SOURCES;
+    1449 + STATE_SEAM_SOURCES - CANONICAL_CARRIER_SKIPPED_SOURCES;
 // Canonical carriers have no borrowed `&T` return or `&[&T]` element form; these three sources
 // became actionable skips when C began holding them only as their one shared handle.
 const CANONICAL_CARRIER_SKIPPED_SOURCES: usize = 3;
 const STATE_SEAM_SOURCES: usize = 120;
-const ROOT_DISCOVERY_SKIPPED_SOURCES: usize = 376 + CANONICAL_CARRIER_SKIPPED_SOURCES;
+const ROOT_DISCOVERY_SKIPPED_SOURCES: usize = 374 + CANONICAL_CARRIER_SKIPPED_SOURCES;
 const ROOT_DISCOVERY_MONOMORPHIZED_EXTRAS: usize = 142;
 #[allow(dead_code)]
 const ROOT_DISCOVERY_PUBLIC_SOURCES: usize = 1503;
@@ -485,12 +485,12 @@ const ROOT_DISCOVERY_PUBLIC_SOURCES: usize = 1503;
 const ROOT_DISCOVERY_NON_PUBLIC_SOURCES: usize = 320;
 #[allow(dead_code)]
 const ROOT_DISCOVERY_NON_PUBLIC_GENERATED: usize = STATE_SEAM_SOURCES;
-// Of the 59 public skips discovery adds, 11 are ownership policy and 48 are actionable lowering
+// Of the 57 public skips discovery adds, 11 are ownership policy and 46 are actionable lowering
 // gaps, each recorded in the root census residual.
 #[allow(dead_code)]
 const ROOT_DISCOVERY_PUBLIC_POLICY_SKIPS: usize = 11;
 #[allow(dead_code)]
-const ROOT_DISCOVERY_PUBLIC_ACTIONABLE_SKIPS: usize = 45 + CANONICAL_CARRIER_SKIPPED_SOURCES;
+const ROOT_DISCOVERY_PUBLIC_ACTIONABLE_SKIPS: usize = 43 + CANONICAL_CARRIER_SKIPPED_SOURCES;
 const BACKEND_SCAN_PUBLIC_POLICY_SKIPS: usize =
     BACKEND_SCAN_SKIPPED_SOURCES - BACKEND_SCAN_NON_PUBLIC_SOURCES;
 // the bitmap region work adds one TypeScript-public source, `share_bitmap`, which generates. It is added to the
