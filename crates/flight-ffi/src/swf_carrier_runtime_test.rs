@@ -73,3 +73,42 @@ fn swf_filter_outputs_reach_filter_list_consumer() {
         flight_free_uint8_array_ref(source.cast());
     }
 }
+
+#[test]
+fn swf_glyph_outline_map_reaches_text_shape_consumer() {
+    unsafe {
+        let swf = [
+            0x46, 0x57, 0x53, 0x09, 0x10, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x18,
+            0x01, 0x00, 0x00, 0x00,
+        ];
+        let source = flight_create_uint8_array_ref(swf.as_ptr(), swf.len());
+        let options = flight_create_swf_parse_options_with_all_handlers();
+        let fonts = flight_create_glyph_outline_sources_from_swf(
+            source.cast(),
+            options,
+            std::ptr::null_mut(),
+        );
+        assert!(!source.is_null());
+        assert!(!options.is_null());
+        assert!(!fonts.is_null());
+        assert_eq!(
+            flight_create_glyph_outline_sources_from_swf_result_len(fonts),
+            0,
+        );
+
+        let text = [0x00, 0x00, 0x00];
+        let text_source = flight_create_uint8_array_ref(text.as_ptr(), text.len());
+        let reader = flight_create_swf_reader(text_source.cast(), 0, text.len());
+        let shape = flight_create_swf_text_shape(reader, 1, fonts);
+        assert!(!text_source.is_null());
+        assert!(!reader.is_null());
+        assert!(!shape.is_null());
+
+        flight_free_node(shape);
+        flight_free_swf_reader(reader);
+        flight_free_uint8_array_ref(text_source.cast());
+        flight_create_glyph_outline_sources_from_swf_result_free(fonts.cast());
+        flight_free_swf_parse_options(options);
+        flight_free_uint8_array_ref(source.cast());
+    }
+}

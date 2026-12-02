@@ -85,7 +85,6 @@ fn reader_carrier_unlocks_swf_record_consumers() {
         "function|flight_read_swf_font_glyphs|surface|reachable|-",
         "function|flight_read_swf_frame_actions|surface|reachable|-",
         "function|flight_read_swf_morph_shape_paths|surface|reachable|-",
-        "function|flight_create_swf_text_shape|surface|unreachable|Box<std::collections::HashMap<u32,std::sync::Arc<flight_sdk::GlyphOutlineSource>>>",
     ] {
         assert!(graph.lines().any(|actual| actual == row), "missing {row}");
     }
@@ -100,6 +99,44 @@ fn reader_carrier_unlocks_swf_record_consumers() {
         "readSwfFrameActions",
         "readSwfMorphShapePaths",
     ] {
+        let row = format!("swf\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
+
+#[test]
+fn glyph_outline_source_map_unlocks_text_shape() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    let create = wrappers
+        .split_once("fn flight_create_glyph_outline_sources_from_swf(")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+    assert!(create.contains("Box::into_raw(Box::new(vec))"));
+    assert!(wrappers.contains("fn flight_create_glyph_outline_sources_from_swf_result_len("));
+    assert!(wrappers.contains("fn flight_create_glyph_outline_sources_from_swf_result_get("));
+    assert!(wrappers.contains("fn flight_create_glyph_outline_sources_from_swf_result_get_key("));
+    assert!(wrappers.contains("fn flight_create_glyph_outline_sources_from_swf_result_free("));
+    assert!(wrappers.contains("fn flight_create_empty_swf_glyph_outline_source_map("));
+    assert!(header.contains("flight_create_glyph_outline_sources_from_swf_result_free"));
+    assert!(header.contains("flight_create_empty_swf_glyph_outline_source_map"));
+
+    for row in [
+        "produce|flight_create_empty_swf_glyph_outline_source_map|Box<std::collections::HashMap<u32,std::sync::Arc<flight_sdk::GlyphOutlineSource>>>",
+        "consume|flight_create_swf_text_shape|Box<std::collections::HashMap<u32,std::sync::Arc<flight_sdk::GlyphOutlineSource>>>",
+        "function|flight_create_glyph_outline_sources_from_swf|surface|reachable|-",
+        "function|flight_create_swf_text_shape|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in ["createGlyphOutlineSourcesFromSwf", "createSwfTextShape"] {
         let row = format!("swf\t{root}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }

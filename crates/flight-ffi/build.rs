@@ -3970,6 +3970,7 @@ fn main() {
     all_output.push_str(generate_three_ds_chunk_dispatch_support());
     all_output.push_str(generate_swf_parse_options_support());
     all_output.push_str(generate_swf_reader_support());
+    all_output.push_str(generate_swf_glyph_outline_source_map_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -9914,6 +9915,7 @@ struct NodeReturnSpec {
 }
 
 struct HashMapReturnSpec {
+    key_ty: String,
     value_ty: String,
 }
 
@@ -10579,15 +10581,25 @@ fn generate_vec_result_helpers(ffi_name: &str, call_wrap: &FfiReturn) -> String 
     )
 }
 
-// A boxed `HashMap<String, V>` result exposes borrowed value pointers and independently owned key
-// strings. The map owns every value until `_result_free`; each key copy uses `flight_free_string`.
+// A boxed `HashMap<K, V>` result exposes borrowed value pointers. String keys cross as independent
+// owned copies; scalar keys cross directly. The map owns every value until `_result_free`.
 fn generate_hash_map_result_helpers(ffi_name: &str, spec: &HashMapReturnSpec) -> String {
+    let key = &spec.key_ty;
     let value = &spec.value_ty;
-    let container = format!("std::collections::HashMap<String, {value}>");
+    let container = format!("std::collections::HashMap<{key}, {value}>");
     let borrowed = borrowed_ownership_doc(&format!("the {ffi_name} result handle remains alive"));
-    let owned_key = ownership_doc("owned-return", "flight_free_string", "std::ffi::c_char");
+    let accessors = if key == "String" {
+        let owned_key = ownership_doc("owned-return", "flight_free_string", "std::ffi::c_char");
+        format!(
+            "{borrowed}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_get(result: *const std::ffi::c_void, key: *const std::ffi::c_char) -> *const {value} {{\n    if result.is_null() || key.is_null() {{ return std::ptr::null(); }}\n    let key = unsafe {{ std::ffi::CStr::from_ptr(key) }}.to_str().unwrap_or(\"\");\n    match unsafe {{ &*(result as *const {container}) }}.get(key) {{\n        Some(value) => value as *const _,\n        None => std::ptr::null(),\n    }}\n}}\n{owned_key}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_get_key(result: *const std::ffi::c_void, index: usize) -> *mut std::ffi::c_char {{\n    if result.is_null() {{ return std::ptr::null_mut(); }}\n    match unsafe {{ &*(result as *const {container}) }}.keys().nth(index) {{\n        Some(key) => std::ffi::CString::new(key.as_str()).unwrap_or_default().into_raw(),\n        None => std::ptr::null_mut(),\n    }}\n}}\n"
+        )
+    } else {
+        format!(
+            "{borrowed}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_get(result: *const std::ffi::c_void, key: {key}) -> *const {value} {{\n    if result.is_null() {{ return std::ptr::null(); }}\n    match unsafe {{ &*(result as *const {container}) }}.get(&key) {{\n        Some(value) => value as *const _,\n        None => std::ptr::null(),\n    }}\n}}\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_get_key(result: *const std::ffi::c_void, index: usize, out_key: *mut {key}) -> bool {{\n    if result.is_null() || out_key.is_null() {{ return false; }}\n    let mut keys: Vec<{key}> = unsafe {{ &*(result as *const {container}) }}.keys().copied().collect();\n    keys.sort_unstable();\n    let Some(key) = keys.get(index) else {{ return false; }};\n    unsafe {{ *out_key = *key; }}\n    true\n}}\n"
+        )
+    };
     format!(
-        "\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_len(result: *const std::ffi::c_void) -> usize {{\n    if result.is_null() {{ return 0; }}\n    return unsafe {{ &*(result as *const {container}) }}.len();\n}}\n{borrowed}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_get(result: *const std::ffi::c_void, key: *const std::ffi::c_char) -> *const {value} {{\n    if result.is_null() || key.is_null() {{ return std::ptr::null(); }}\n    let key = unsafe {{ std::ffi::CStr::from_ptr(key) }}.to_str().unwrap_or(\"\");\n    match unsafe {{ &*(result as *const {container}) }}.get(key) {{\n        Some(value) => value as *const _,\n        None => std::ptr::null(),\n    }}\n}}\n{owned_key}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_get_key(result: *const std::ffi::c_void, index: usize) -> *mut std::ffi::c_char {{\n    if result.is_null() {{ return std::ptr::null_mut(); }}\n    match unsafe {{ &*(result as *const {container}) }}.keys().nth(index) {{\n        Some(key) => std::ffi::CString::new(key.as_str()).unwrap_or_default().into_raw(),\n        None => std::ptr::null_mut(),\n    }}\n}}\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_free(result: *mut {container}) {{\n    if !result.is_null() {{ unsafe {{ drop(Box::from_raw(result)); }} }}\n}}"
+        "\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_len(result: *const std::ffi::c_void) -> usize {{\n    if result.is_null() {{ return 0; }}\n    return unsafe {{ &*(result as *const {container}) }}.len();\n}}\n{accessors}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_free(result: *mut {container}) {{\n    if !result.is_null() {{ unsafe {{ drop(Box::from_raw(result)); }} }}\n}}"
     )
 }
 
@@ -12394,6 +12406,16 @@ pub unsafe extern "C" fn flight_free_swf_reader(reader: *mut flight_sdk::swf::co
 "#
 }
 
+fn generate_swf_glyph_outline_source_map_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates an empty caller-owned SWF glyph-outline source map. It can be passed to flight_create_swf_text_shape for text records that do not reference embedded fonts."]
+#[doc = "flight-ffi ownership|owned-return|flight_create_glyph_outline_sources_from_swf_result_free|std::collections::HashMap<u32, std::sync::Arc<flight_sdk::GlyphOutlineSource>>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_empty_swf_glyph_outline_source_map() -> *mut std::collections::HashMap<u32, std::sync::Arc<flight_sdk::GlyphOutlineSource>> {
+    Box::into_raw(Box::new(std::collections::HashMap::new()))
+}
+"#
+}
+
 fn generate_skeleton2d_animation_registry_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates the caller-owned Skeleton2D animation-target binder registry with its canonical bone and slot binders pre-registered."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_skeleton_2d_animation_target_registry|flight_sdk::Skeleton2DAnimationTargetBinderRegistry"]
@@ -12724,7 +12746,8 @@ fn result_container_type(value: &FfiReturn) -> Option<String> {
             Some(format!("Vec<{}>", spec.element_ty))
         }
         FfiReturn::HashMapReturn(spec) | FfiReturn::OptionHashMapReturn(spec) => Some(format!(
-            "std::collections::HashMap<String, {}>",
+            "std::collections::HashMap<{}, {}>",
+            spec.key_ty,
             spec.value_ty
         )),
         FfiReturn::BoxSliceReturn(element) | FfiReturn::OptionBoxSliceReturn(element) => {
@@ -16679,9 +16702,11 @@ fn map_return_to_ffi(ty: &str) -> Option<(String, FfiReturn)> {
     if let Some((outer, arguments)) = outer_generic_parts(hash_map_ty) {
         if outer.rsplit("::").next().unwrap_or(outer) == "HashMap" {
             let arguments = split_generic_arguments(arguments)?;
-            if arguments.len() == 2 && arguments[0].trim() == "String" {
+            if arguments.len() == 2 && matches!(arguments[0].trim(), "String" | "u32") {
+                let key_ty = arguments[0].trim();
                 let value_ty = arguments[1].trim();
                 let spec = HashMapReturnSpec {
+                    key_ty: key_ty.to_string(),
                     value_ty: qualify_opaque_type(value_ty)?,
                 };
                 return Some((
