@@ -1,7 +1,3 @@
-audio	getAudioDecodeSlot	unreachable_carrier
-audio	hasAudioDecodeSlot	unreachable_carrier
-audio	loadAudioResourceFromBase64	unreachable_carrier
-audio	loadAudioResourceFromUrl	unreachable_carrier
 effects-gl	areGlEffectGuardsEnabled	unscanned_crate
 effects-gl	createGlEffectState	unscanned_crate
 effects-gl	destroyGlEffectState	unscanned_crate
@@ -62,9 +58,6 @@ effects-gl	registerGlWhiteBalanceEffect	unscanned_crate
 effects-gl	setGlCustomShaderSourceGuard	unscanned_crate
 effects-gl	setGlEffectApplicationGuard	unscanned_crate
 effects-gl	setGlEffectStateSkipGuard	unscanned_crate
-image-codec	decodeImage	unreachable_carrier
-image-codec	decodeImagePremultiplied	unreachable_carrier
-image-codec	encodeImage	unreachable_carrier
 render-gl	acquireGlRenderTexture	unscanned_crate
 render-gl	beginGlRenderPass	unscanned_crate
 render-gl	buildGlRenderRegistries	unscanned_crate
@@ -126,7 +119,6 @@ scene2d-gl	registerGlColorAdjustmentMaterialFeature	unscanned_crate
 scene2d-gl	registerGlStandardMaterial	unscanned_crate
 scene2d-gl	renderGlScene2D	unscanned_crate
 scene2d-gl	renderGlVelocity	unscanned_crate
-scene2d-resources	loadScene2DImageResources	unreachable_carrier
 scene3d-gl	areGlPbrExtensionGuardsEnabled	unscanned_crate
 scene3d-gl	areGlScene3DColorSpaceGuardsEnabled	unscanned_crate
 scene3d-gl	areGlScene3DCustomShaderGuardsEnabled	unscanned_crate
