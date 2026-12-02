@@ -1955,7 +1955,7 @@ fn options_without_a_derived_default_take_only_representable_required_fields() {
 
 #[test]
 fn kind_aliases_cross_as_c_text() {
-    let (header, _) = generated();
+    let (header, shim) = generated();
     assert_line(
         &header,
         "void * flight_get_spritesheet_format(void * arg0, const char * arg1);",
@@ -1970,6 +1970,24 @@ fn kind_aliases_cross_as_c_text() {
         "    match flight_sdk::get_spritesheet_format(unsafe { &*registry }, &ffi_text_kind.to_string()) {",
     );
     assert!(!wrappers.contains("kind: *const String"));
+    // A returned kind is owned C text released with flight_free_string, in every binding.
+    assert_line(
+        &header,
+        "/* Caller owns the return value; call flight_free_string when done. */",
+    );
+    assert_line(
+        &header,
+        "char * flight_read_bitmap_font_format_kind(void * arg0, size_t arg1);",
+    );
+    assert_line(
+        &wrappers,
+        "#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]",
+    );
+    assert_line(
+        &shim,
+        "DEFINE_PRIM(_BYTES, flight_read_bitmap_font_format_kind, _BYTES _I32);",
+    );
+    assert!(!header.contains("flight_free_spritesheet_format_kind"));
     let stats = generated_stats();
     assert!(stats.contains("  state seam: flight_create_spritesheet_format_registry\n"));
     assert!(stats.contains("  state seam: flight_create_bitmap_font_format_registry\n"));

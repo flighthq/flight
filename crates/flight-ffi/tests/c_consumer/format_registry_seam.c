@@ -1,10 +1,13 @@
 /* Strict C use of the spritesheet and bitmap font format registries through their state seams. A
  * format kind crosses as C text: it is read for the call only, NULL and invalid UTF-8 are refused,
- * and lookups by an unknown or unregistered kind return NULL. The bitmap font registry keeps its own
- * share of the guard state it was built with. */
+ * and lookups by an unknown or unregistered kind return NULL. A returned kind is owned C text: it is
+ * used as a later lookup's input and released with flight_free_string. The bitmap font registry
+ * keeps its own share of the guard state it was built with. */
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "flight_ffi.h"
 
@@ -19,6 +22,15 @@ int main(void) {
   int ok = 1;
 
   void *sheets = flight_create_spritesheet_format_registry();
+  /* A detected kind is owned text that names the format it detected. */
+  char *detected =
+      flight_detect_spritesheet_format(sheets, "{\"meta\": {\"app\": \"https://www.aseprite.org/\"}}");
+  ok &= check(detected != NULL && strcmp(detected, "Aseprite") == 0, "detected spritesheet kind");
+  void *detected_entry = flight_get_spritesheet_format(sheets, detected);
+  ok &= check(detected_entry != NULL, "a detected kind looks up its own format");
+  flight_free_spritesheet_format_entry_arc(detected_entry);
+  flight_free_string(detected);
+  ok &= check(flight_detect_spritesheet_format(sheets, "plain text") == NULL, "no detected kind");
   char kind[] = "Aseprite";
   void *aseprite = flight_get_spritesheet_format(sheets, kind);
   ok &= check(aseprite != NULL, "a built-in spritesheet kind is found by its text");
@@ -39,6 +51,17 @@ int main(void) {
   void *guards = flight_create_bitmap_font_guard_state();
   void *fonts = flight_create_bitmap_font_format_registry(guards);
   flight_free_bitmap_font_guard_state_ref(guards);
+  static const uint8_t binary[] = {66, 77, 70, 3};
+  char *read_kind = flight_read_bitmap_font_format_kind((void *)binary, sizeof binary);
+  char *detected_kind = flight_detect_bitmap_font_format(fonts, (void *)binary, sizeof binary);
+  ok &= check(read_kind != NULL && strcmp(read_kind, "BmFontBinary") == 0 &&
+                  detected_kind != NULL && strcmp(detected_kind, read_kind) == 0,
+              "read and detected bitmap font kinds");
+  void *binary_entry = flight_get_bitmap_font_format(fonts, read_kind);
+  ok &= check(binary_entry != NULL, "a read kind looks up its own format");
+  flight_free_bitmap_font_format_entry(binary_entry);
+  flight_free_string(detected_kind);
+  flight_free_string(read_kind);
   void *text = flight_get_bitmap_font_format(fonts, "BmFontText");
   ok &= check(text != NULL, "a built-in bitmap font kind is found by its text");
   flight_free_bitmap_font_format_entry(text);
@@ -50,6 +73,16 @@ int main(void) {
   ok &= check(json != NULL, "other bitmap font kinds stay registered");
   flight_free_bitmap_font_format_entry(json);
   flight_free_bitmap_font_format_registry(fonts);
+
+  /* A kind constant is owned text too, and names a format the default atlas registry holds. */
+  void *atlases = flight_create_texture_atlas_format_registry();
+  char *aseprite_kind = flight_texture_atlas_format_kind_aseprite();
+  ok &= check(aseprite_kind != NULL && strcmp(aseprite_kind, "aseprite") == 0, "atlas kind constant");
+  void *atlas_entry = flight_get_texture_atlas_format(atlases, aseprite_kind);
+  ok &= check(atlas_entry != NULL, "a kind constant looks up its format");
+  flight_free_texture_atlas_format_entry_arc(atlas_entry);
+  flight_free_string(aseprite_kind);
+  flight_free_texture_atlas_format_registry(atlases);
 
   if (ok) {
     printf("flight-ffi format registry seam: ok\n");
