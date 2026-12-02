@@ -12062,6 +12062,32 @@ pub unsafe extern "C" fn flight_create_synthetic_rive_document() -> *mut flight_
         .expect("the canonical Rive document has a supported header and one complete artboard");
     Box::into_raw(Box::new(document))
 }
+#[doc = "flight-ffi contract|Creates a caller-owned 10 by 10 Rive parametric-path core object. Release it with flight_free_rive_core_object."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_rive_core_object|flight_sdk::RiveCoreObject"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_synthetic_rive_parametric_path_object() -> *mut flight_sdk::RiveCoreObject {
+    Box::into_raw(Box::new(flight_sdk::RiveCoreObject {
+        properties: vec![
+            flight_sdk::RiveProperty {
+                key: 20,
+                r#type: flight_sdk::RiveFieldType::Double,
+                value: flight_sdk::RiveValue::Double(10.0),
+            },
+            flight_sdk::RiveProperty {
+                key: 21,
+                r#type: flight_sdk::RiveFieldType::Double,
+                value: flight_sdk::RiveValue::Double(10.0),
+            },
+        ],
+        type_key: 15,
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_rive_core_object(object: *mut flight_sdk::RiveCoreObject) {
+    if !object.is_null() {
+        unsafe { drop(Box::from_raw(object)); }
+    }
+}
 #[doc = "flight-ffi contract|Copies authored path commands and coordinates into a caller-owned Rive path record. NULL is accepted only with the corresponding length zero. Returns NULL for an unknown winding. Release it with flight_free_rive_path_record."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_rive_path_record|flight_sdk::RivePathRecord"]
 #[unsafe(no_mangle)]

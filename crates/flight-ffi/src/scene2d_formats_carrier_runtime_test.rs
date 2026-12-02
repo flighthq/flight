@@ -21,6 +21,35 @@ fn synthetic_rive_document_reaches_object_graph_consumer() {
 }
 
 #[test]
+fn synthetic_rive_parametric_object_reaches_path_consumer() {
+    unsafe {
+        let object = flight_create_synthetic_rive_parametric_path_object();
+        assert!(!object.is_null());
+        assert_eq!((*object).type_key, 15);
+
+        let artboard = flight_create_rive_artboard_graph();
+        assert!(!artboard.is_null());
+        let path = flight_create_rive_path(object, artboard, 0, std::ptr::null_mut());
+        assert!(!path.is_null());
+
+        let mut commands = [0_u8; 5];
+        let mut command_len = 0;
+        assert!(flight_get_path_commands(
+            path,
+            commands.as_mut_ptr(),
+            commands.len(),
+            &mut command_len,
+        ));
+        assert_eq!(command_len, 5);
+        assert_eq!(commands, [1, 2, 2, 2, 7]);
+
+        flight_free_path_ref(path.cast());
+        flight_free_rive_artboard_graph(artboard);
+        flight_free_rive_core_object(object);
+    }
+}
+
+#[test]
 fn rive_path_record_reaches_shape_geometry_and_paint_consumers() {
     unsafe {
         let commands = [1_u8, 2, 7];

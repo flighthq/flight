@@ -72,3 +72,31 @@ fn synthetic_rive_document_unlocks_object_graph() {
             .any(|actual| actual == "scene2d-formats\tcreateRiveObjectGraph\tgenerated\t")
     );
 }
+
+#[test]
+fn synthetic_rive_parametric_object_unlocks_path_creation() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_synthetic_rive_parametric_path_object("));
+    assert!(wrappers.contains("type_key: 15"));
+    assert!(header.contains("flight_create_synthetic_rive_parametric_path_object"));
+    assert!(header.contains("flight_free_rive_core_object"));
+
+    for row in [
+        "function|flight_create_synthetic_rive_parametric_path_object|support|reachable|-",
+        "produce|flight_create_synthetic_rive_parametric_path_object|Box<flight_sdk::RiveCoreObject>",
+        "function|flight_create_rive_path|surface|reachable|-",
+        "function|flight_free_rive_core_object|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == "scene2d-formats\tcreateRivePath\tgenerated\t")
+    );
+}
