@@ -14967,9 +14967,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                     && !inner.contains('[')
                     && !inner.starts_with('&'))
             {
-                // PbrUvSet is a u32 alias. Expose the scalar element so C can
-                // pass caller-owned indices and reachability can see that input.
-                let qualified = qualify_type(if inner == "PbrUvSet" { "u32" } else { inner });
+                let qualified = qualify_type(inner);
                 let ptr_name = format!("{name}_ptr");
                 let len_name = format!("{name}_len");
                 return Some(MappedParam {
@@ -14997,7 +14995,9 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                     && !inner.contains('[')
                     && !inner.starts_with('&'))
             {
-                let qualified = qualify_type(inner);
+                // PbrUvSet is a u32 alias. Expose the scalar element so C can
+                // pass caller-owned indices and reachability can see that input.
+                let qualified = qualify_type(if inner == "PbrUvSet" { "u32" } else { inner });
                 let ptr_name = format!("{name}_ptr");
                 let len_name = format!("{name}_len");
                 return Some(MappedParam {

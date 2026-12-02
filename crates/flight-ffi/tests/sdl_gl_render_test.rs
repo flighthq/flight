@@ -11,6 +11,16 @@ use std::process::Command;
 
 #[test]
 fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
+    let generated = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
+    let uv_signature = generated
+        .lines()
+        .find(|line| line.contains("fn flight_explain_gl_mesh_geometry_uv_sets("))
+        .expect("SDL GL UV diagnostic is emitted");
+    assert!(
+        uv_signature.contains("requested_uv_sets_ptr: *const u32, requested_uv_sets_len: usize"),
+        "{uv_signature}",
+    );
+
     let graph = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
     for function in [
         "flight_create_sdl_host",
