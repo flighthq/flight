@@ -3427,6 +3427,10 @@ fn main() {
     let mut shape_bounds_handlers_seen = BTreeSet::new();
     let mut actual_produced_types = BTreeSet::new();
     let mut actual_consumed_types = BTreeSet::new();
+    // Every scanned public SDK function, lowered or skipped: a generated constructor never takes a
+    // name an SDK function already owns, so a binding derived from that function's own signature
+    // cannot meet a different wrapper under the same symbol.
+    let mut scanned_fn_names = BTreeSet::new();
     for dir_name in get_scan_crates() {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
@@ -3435,6 +3439,7 @@ fn main() {
         println!("cargo::rerun-if-changed={}", src_dir.display());
 
         let fns = collect_pub_fns(&src_dir);
+        scanned_fn_names.extend(fns.iter().map(|func| func.name.clone()));
         let structs = collect_pub_structs(&src_dir);
 
         let mut crate_output = String::new();
@@ -4122,6 +4127,13 @@ fn main() {
             || entity_types.contains(ty.as_str())
             || constructed_types.contains(ty.as_str())
         {
+            continue;
+        }
+        let sdk_constructor = format!("create_{}", type_name_snake_case(ty));
+        if scanned_fn_names.contains(&sdk_constructor) {
+            options_refusals.push(format!(
+                "{ty}: the SDK's own {sdk_constructor} is not lowered"
+            ));
             continue;
         }
         if manual_default_types.contains(ty.as_str()) {
