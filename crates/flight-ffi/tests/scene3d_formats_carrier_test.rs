@@ -161,3 +161,38 @@ fn awd2_options_unlock_parse_scene_and_merge_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn awd2_properties_read_accessor_unlocks_property_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_get_awd2_properties_read_length("));
+    assert!(wrappers.contains("fn flight_get_awd2_properties_read_entry("));
+    assert!(header.contains("flight_get_awd2_properties_read_length"));
+    assert!(header.contains("flight_get_awd2_properties_read_entry"));
+
+    for row in [
+        "function|flight_get_awd2_properties_read_length|support|reachable|-",
+        "function|flight_get_awd2_properties_read_entry|support|reachable|-",
+        "produce|flight_get_awd2_properties_read_entry|*const flight_sdk::Awd2PropertyEntry",
+        "function|flight_read_awd_property_float32|surface|reachable|-",
+        "function|flight_read_awd_property_number|surface|reachable|-",
+        "function|flight_read_awd_property_uint32|surface|reachable|-",
+        "function|flight_read_awd_property_uint8|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "readAwdPropertyFloat32",
+        "readAwdPropertyNumber",
+        "readAwdPropertyUint32",
+        "readAwdPropertyUint8",
+    ] {
+        let row = format!("scene3d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

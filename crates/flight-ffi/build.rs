@@ -3841,6 +3841,7 @@ fn main() {
     all_output.push_str(generate_gltf_draco_registry_support());
     all_output.push_str(generate_obj_material_library_accessor_support());
     all_output.push_str(generate_awd2_parse_options_support());
+    all_output.push_str(generate_awd2_properties_read_accessor_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -11804,6 +11805,25 @@ pub unsafe extern "C" fn flight_create_empty_awd2_parse_options_fragment() -> *m
 pub unsafe extern "C" fn flight_free_awd2_parse_options_fragment(fragment: *mut flight_sdk::Awd2ParseOptionsFragment) {
     if !fragment.is_null() {
         unsafe { drop(Box::from_raw(fragment)); }
+    }
+}
+"#
+}
+
+fn generate_awd2_properties_read_accessor_support() -> &'static str {
+    r#"#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_awd2_properties_read_length(properties: *const flight_sdk::Awd2PropertiesRead) -> usize {
+    if properties.is_null() { return 0; }
+    unsafe { &*properties }.values.len()
+}
+#[doc = "flight-ffi contract|Returns the AWD2 property entry at index as a borrowed pointer, or NULL for a NULL properties result or an out-of-range index."]
+#[doc = "flight-ffi ownership|borrowed|the Awd2PropertiesRead input handle remains alive and unmodified"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_awd2_properties_read_entry(properties: *const flight_sdk::Awd2PropertiesRead, index: usize) -> *const flight_sdk::Awd2PropertyEntry {
+    if properties.is_null() { return std::ptr::null(); }
+    match unsafe { &*properties }.values.get(index) {
+        Some(entry) => std::ptr::from_ref(entry),
+        None => std::ptr::null(),
     }
 }
 "#
