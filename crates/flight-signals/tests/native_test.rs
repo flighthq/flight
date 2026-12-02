@@ -1,8 +1,8 @@
 use std::sync::{Arc, Mutex};
 
 use flight_signals::{
-    Signal, clear_signal, connect_signal, create_signal, emit_signal, has_signal_slots,
-    retain_signal,
+    Signal, SignalConnectOptions, clear_signal, connect_signal, create_signal, disconnect_signal,
+    emit_signal, get_signal_slot_count, has_signal_slots, retain_signal,
 };
 
 #[test]
@@ -51,4 +51,31 @@ fn retained_alias_observes_owner_custom_emitter_replacement() {
     emit_signal(&retained, &11);
 
     assert_eq!(*seen.lock().unwrap(), [11]);
+}
+
+#[test]
+fn signal_slot_count_tracks_connect_disconnect_and_once_dispatch() {
+    let signal: Signal<()> = create_signal();
+    let repeating = connect_signal(&signal, Arc::new(|_| {}), None);
+    let during_once = Arc::new(Mutex::new(None));
+    let observed = during_once.clone();
+    let callback_signal = retain_signal(&signal);
+    connect_signal(
+        &signal,
+        Arc::new(move |_| {
+            *observed.lock().unwrap() = Some(get_signal_slot_count(&callback_signal));
+        }),
+        Some(&SignalConnectOptions {
+            priority: Some(1),
+            once: Some(true),
+        }),
+    );
+
+    assert_eq!(get_signal_slot_count(&signal), 2);
+    emit_signal(&signal, &());
+    assert_eq!(*during_once.lock().unwrap(), Some(1));
+    assert_eq!(get_signal_slot_count(&signal), 1);
+
+    disconnect_signal(&signal, repeating);
+    assert_eq!(get_signal_slot_count(&signal), 0);
 }

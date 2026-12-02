@@ -51,4 +51,5 @@ pub use contract::SignalTimerState;
 pub use contract::SignalTrackedConnectOptions;
 pub use contract::SlotId;
 pub use contract::TimerId;
+pub use native::get_signal_slot_count;
 pub use native::retain_signal;
