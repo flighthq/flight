@@ -439,6 +439,8 @@ mod portable_module_tests {
                 "for_each_path_segment",
                 "format_import_diagnostic",
                 "pack_rectangles",
+                "particle_color_curve_from_keyframes",
+                "particle_curve_from_keyframes",
                 "register_wgpu_mesh_material_renderer",
                 "set_signal_timeout",
                 "set_storage_items",
@@ -663,6 +665,14 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     (
         "pack_rectangles",
         "flight-ffi lowers the rectangle slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent rectangle length parameter",
+    ),
+    (
+        "particle_color_curve_from_keyframes",
+        "flight-ffi lowers the ColorKeyframe slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent keyframe-count parameter",
+    ),
+    (
+        "particle_curve_from_keyframes",
+        "flight-ffi lowers the CurveKeyframe slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent keyframe-count parameter",
     ),
     (
         "register_wgpu_mesh_material_renderer",
