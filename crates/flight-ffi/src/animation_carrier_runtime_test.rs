@@ -29,8 +29,8 @@ fn empty_animation_clip_reaches_clip_player_and_skeleton_consumers() {
 
         flight_free_skeleton2_dguard_state(guards);
         flight_free_skeleton_2d_animation_target_registry(registry);
-        flight_free_skeleton2_d(pose);
-        flight_free_skeleton2_d(setup);
+        flight_free_skeleton_2d(pose);
+        flight_free_skeleton_2d(setup);
         flight_free_animation_player(player);
         flight_free_animation_clip_ref(cloned.cast());
         flight_free_animation_clip_ref(clip.cast());

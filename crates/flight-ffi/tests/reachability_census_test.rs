@@ -507,7 +507,9 @@ fn nested_alias_carriers_join_the_real_fixed_point() {
             "flight_get_skeleton_2d_animation_target_binder_kinds"
         ),
         [
-            "*const flight_sdk::Skeleton2DAnimationTargetBinderRegistry",
+            // The registry now has a caller-owned producer, so its borrowed parameter joins the
+            // fixed point through that owned Box carrier rather than remaining a raw blocker.
+            "Box<flight_sdk::Skeleton2DAnimationTargetBinderRegistry>",
             "Box<Vec<String>>",
         ]
         .into_iter()
@@ -515,7 +517,7 @@ fn nested_alias_carriers_join_the_real_fixed_point() {
     );
     assert_eq!(
         functions["flight_get_skeleton_2d_animation_target_binder_kinds"].blocker,
-        "*const flight_sdk::Skeleton2DAnimationTargetBinderRegistry"
+        "-"
     );
     assert!(!GENERATED_GRAPH.contains("Box<Vec<flight_sdk::Kind>>"));
 }

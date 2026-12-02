@@ -12,8 +12,8 @@ fn empty_skeleton_reaches_compute_clone_and_equals_consumers() {
         assert!(!clone.is_null());
         assert!(flight_equals_skeleton_2d(skeleton, clone));
 
-        flight_free_skeleton2_d(clone);
-        flight_free_skeleton2_d(skeleton);
+        flight_free_skeleton_2d(clone);
+        flight_free_skeleton_2d(skeleton);
     }
 }
 
@@ -66,7 +66,7 @@ fn concrete_constraints_reach_matching_solver_consumers() {
         flight_free_skeleton_2d_ik_constraint(ik);
         flight_free_skeleton_2d_path_constraint(path);
         flight_free_skeleton_2d_transform_constraint(transform);
-        flight_free_skeleton2_d(skeleton);
+        flight_free_skeleton_2d(skeleton);
     }
 }
 
@@ -88,6 +88,6 @@ fn point_attachment_reaches_world_space_consumers() {
 
         flight_free_vector2(out);
         flight_free_point_attachment_2d(attachment);
-        flight_free_skeleton2_d(skeleton);
+        flight_free_skeleton_2d(skeleton);
     }
 }

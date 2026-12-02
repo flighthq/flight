@@ -11434,7 +11434,8 @@ pub unsafe extern "C" fn flight_vec_ref_audio_channel_clone(handle: *const FfiVe
 }
 
 fn generate_video_resource_ref_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Consumes one non-NULL caller-owned VideoResource value and moves it into its canonical shared Ref handle. NULL returns NULL. After a successful call the input pointer is invalid and must not be used with flight_destroy_video_resource or flight_free_video_resource. Release the returned handle with flight_free_video_resource_ref after calling flight_destroy_video_resource_ref when teardown is required."]
+    r#"#[doc = "ffi-param resource: ownership transferred; do not use or free after call"]
+#[doc = "flight-ffi contract|Consumes one non-NULL caller-owned VideoResource value and moves it into its canonical shared Ref handle. NULL returns NULL. After a successful call the input pointer is invalid and must not be used with flight_destroy_video_resource or flight_free_video_resource. Release the returned handle with flight_free_video_resource_ref after calling flight_destroy_video_resource_ref when teardown is required."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_video_resource_ref|flight_sdk::Ref<flight_sdk::VideoResource>"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_video_resource_into_ref(resource: *mut flight_sdk::VideoResource) -> *mut flight_sdk::Ref<flight_sdk::VideoResource> {
@@ -11503,11 +11504,17 @@ pub unsafe extern "C" fn flight_video_channel_outcome_free(outcome: *mut FfiVide
 }
 
 fn generate_skeleton2d_carrier_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Creates a valid empty Skeleton2D through the canonical constructor. The caller owns the result and releases it with flight_free_skeleton2_d."]
-#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton2_d|flight_sdk::Skeleton2D"]
+    r#"#[doc = "flight-ffi contract|Creates a valid empty Skeleton2D through the canonical constructor. The caller owns the result; call flight_free_skeleton_2d when done."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton_2d|flight_sdk::Skeleton2D"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_empty_skeleton_2d() -> *mut flight_sdk::Skeleton2D {
     Box::into_raw(Box::new(flight_sdk::skeleton2d::contract::create_skeleton_2d(Vec::new())))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_skeleton_2d(skeleton: *mut flight_sdk::Skeleton2D) {
+    if !skeleton.is_null() {
+        unsafe { drop(Box::from_raw(skeleton)); }
+    }
 }
 "#
 }
@@ -11525,7 +11532,8 @@ pub unsafe extern "C" fn flight_create_empty_animation_clip() -> *mut std::ffi::
 }
 
 fn generate_animation_player_ref_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Consumes one non-NULL caller-owned AnimationPlayer value and moves it into a shared Ref handle for crossfades and blend trees. NULL returns NULL. After success the input pointer is invalid and must not be used with flight_free_animation_player."]
+    r#"#[doc = "ffi-param player: ownership transferred; do not use or free after call"]
+#[doc = "flight-ffi contract|Consumes one non-NULL caller-owned AnimationPlayer value and moves it into a shared Ref handle for crossfades and blend trees. NULL returns NULL. After success the input pointer is invalid and must not be used with flight_free_animation_player."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_animation_player_ref|flight_sdk::Ref<flight_sdk::AnimationPlayer>"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_animation_player_into_ref(player: *mut flight_sdk::AnimationPlayer) -> *mut flight_sdk::Ref<flight_sdk::AnimationPlayer> {

@@ -31,7 +31,7 @@ fn empty_skeleton_unlocks_owned_skeleton_consumers() {
         "function|flight_clone_skeleton_2d|surface|reachable|-",
         "function|flight_compute_skeleton_2d_world_transforms|surface|reachable|-",
         "function|flight_equals_skeleton_2d|surface|reachable|-",
-        "function|flight_free_skeleton2_d|support|reachable|-",
+        "function|flight_free_skeleton_2d|support|reachable|-",
     ] {
         assert!(graph.lines().any(|actual| actual == row), "missing {row}");
     }
