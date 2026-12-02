@@ -2,6 +2,7 @@
  * remains sampleable after the caller releases the original handle. Run under the sanitizers. */
 
 #include <stdbool.h>
+#include <math.h>
 #include <stddef.h>
 #include <stdio.h>
 
@@ -14,6 +15,10 @@ static void check(bool ok, const char *what) {
     printf("flight-ffi morph shape: FAILED %s\n", what);
     failures += 1;
   }
+}
+
+static bool close_enough(double actual, double expected) {
+  return fabs(actual - expected) < 1e-12;
 }
 
 int main(void) {
@@ -45,11 +50,20 @@ int main(void) {
   check(flight_get_morph_shape_progress(shape) == 0.5,
         "retained morph remains usable after caller release");
   void *sampled_path = flight_get_morph_shape_path(shape);
-  double data[4] = {0.0, 0.0, 0.0, 0.0};
+  double data[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
   size_t data_len = 0;
-  check(flight_get_path_data(sampled_path, data, 4, &data_len), "sampled path data copies out");
-  check(data_len == 4 && data[0] == 0.0 && data[1] == 0.0 && data[2] == 3.0 && data[3] == 4.0,
-        "half progress interpolates path coordinates");
+  check(flight_get_path_data(sampled_path, data, 8, &data_len), "sampled path data copies out");
+  const double expected[8] = {0.0, 0.0, 1.0, 4.0 / 3.0, 2.0, 8.0 / 3.0, 3.0, 4.0};
+  bool half_sample_ok = data_len == 8;
+  for (size_t i = 0; i < 8; i += 1) {
+    half_sample_ok = half_sample_ok && close_enough(data[i], expected[i]);
+  }
+  if (!half_sample_ok) {
+    printf("flight-ffi morph shape: sampled len=%zu "
+           "data={%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g}\n",
+           data_len, data[0], data[1], data[2], data[3], data[4], data[5], data[6], data[7]);
+  }
+  check(half_sample_ok, "half progress interpolates canonical cubic path coordinates");
 
   flight_free_path_ref(sampled_path);
   flight_free_node(shape);
