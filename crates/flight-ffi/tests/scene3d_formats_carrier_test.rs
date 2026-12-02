@@ -215,6 +215,52 @@ fn empty_md5_joint_unlocks_skeleton_builder_and_fields() {
 }
 
 #[test]
+fn tagged_collada_output_lists_unlock_material_collection() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    for slug in [
+        "collada_index_entry",
+        "image_resource_reference",
+        "scene3_ddocument_material",
+    ] {
+        assert!(wrappers.contains(&format!("fn flight_vec_{slug}_create(")));
+        assert!(wrappers.contains(&format!("fn flight_vec_{slug}_get(")));
+        assert!(header.contains(&format!("flight_vec_{slug}_free")));
+    }
+
+    for row in [
+        "produce|flight_vec_collada_index_entry_create|Box<FfiVecHandle<flight_sdk::scene3d_formats::contract::ColladaIndexEntry>>",
+        "produce|flight_vec_image_resource_reference_create|Box<FfiVecHandle<flight_sdk::ImageResourceReference>>",
+        "produce|flight_vec_scene3_ddocument_material_create|Box<FfiVecHandle<flight_sdk::Scene3DDocumentMaterial>>",
+        "function|flight_append_collada_materials|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    let body = wrappers
+        .split_once("fn flight_append_collada_materials(")
+        .unwrap()
+        .1
+        .split_once("\n}\n")
+        .unwrap()
+        .0;
+    for helper in [
+        "ffi_vec_collada_index_entry_values(material_indices)",
+        "ffi_vec_image_resource_reference_values(resources)",
+        "ffi_vec_scene3_ddocument_material_values(materials)",
+    ] {
+        assert!(body.contains(helper), "missing {helper}");
+    }
+
+    assert!(census.lines().any(
+        |actual| actual == "scene3d-formats\tappendColladaMaterials\tgenerated\t"
+    ));
+}
+
+#[test]
 fn concrete_pbr_extensions_bridge_into_shared_extension_refs() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");

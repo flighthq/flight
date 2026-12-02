@@ -13375,6 +13375,7 @@ struct VecHandleSpec {
 #[derive(Clone, Copy, PartialEq)]
 enum VecHandleShape {
     MutVec,
+    OptionMutVec,
     Vec,
     Slice,
     MutSlice,
@@ -13389,8 +13390,11 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "AnimationTrackValidationDiagnostic",
     "BidiRun",
     "ColladaElementCount",
+    "ColladaIndexEntry",
+    "ImageResourceReference",
     "PackableRectangle",
     "Scene3DHit",
+    "Scene3DDocumentMaterial",
     "TextFormatRange",
     "ThreeDsChunkCount",
     "ThreeDsPivotEntry",
@@ -13401,22 +13405,30 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "usize",
 ];
 
-// The plain `Vec<T>` handle family a parameter consumes and how: a `&mut Vec<T>` or `&Vec<T>`, or
-// a `&[T]`, `&mut [T]` or `Option<&[T]>` of a non-scalar element (scalar slices keep their native
-// pointer and length), when the element resolves to a VEC_HANDLE_ELEMENTS type. An admitted
-// element whose ownership the family cannot carry stops generation with the refusal.
+// The plain `Vec<T>` handle family a parameter consumes and how: a `&mut Vec<T>`,
+// `Option<&mut Vec<T>>` or `&Vec<T>`, or a `&[T]`, `&mut [T]` or `Option<&[T]>` of a non-scalar
+// element (scalar slices keep their native pointer and length), when the element resolves to a
+// VEC_HANDLE_ELEMENTS type. An admitted element whose ownership the family cannot carry stops
+// generation with the refusal.
 fn vec_handle_param_spec(ty: &str) -> Option<(VecHandleShape, VecHandleSpec)> {
     let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
     if vec_ref_handle_spec(&ty).is_some() {
         return None;
     }
     let vec = [
+        ("Option<&mut Vec<", VecHandleShape::OptionMutVec),
         ("&mut Vec<", VecHandleShape::MutVec),
         ("&Vec<", VecHandleShape::Vec),
     ]
     .into_iter()
     .find_map(|(prefix, shape)| {
-        return Some((shape, ty.strip_prefix(prefix)?.strip_suffix('>')?.trim()));
+        let rest = ty.strip_prefix(prefix)?;
+        let inner = if shape == VecHandleShape::OptionMutVec {
+            rest.strip_suffix(">>")?
+        } else {
+            rest.strip_suffix('>')?
+        };
+        return Some((shape, inner.trim()));
     });
     let (shape, inner) = match vec {
         Some(found) => found,
@@ -15754,23 +15766,28 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         return Some(mapped);
     }
 
-    // &mut Vec<T>, &Vec<T> and non-scalar &[T], &mut [T] and Option<&[T]> of a VEC_HANDLE_ELEMENTS
-    // element -> the plain Vec<T> handle family, so that element has one C representation.
+    // &mut Vec<T>, Option<&mut Vec<T>>, &Vec<T> and non-scalar &[T], &mut [T] and Option<&[T]>
+    // of a VEC_HANDLE_ELEMENTS element -> the plain Vec<T> handle family, so that element has one
+    // C representation.
     if let Some((shape, spec)) = vec_handle_param_spec(ty) {
         let clean = get_binding_name(name);
         let slug = &spec.slug;
         let (pointer, accessor) = match shape {
-            VecHandleShape::MutVec | VecHandleShape::MutSlice => ("*mut", "values"),
+            VecHandleShape::MutVec
+            | VecHandleShape::OptionMutVec
+            | VecHandleShape::MutSlice => ("*mut", "values"),
             _ => ("*const", "values_ref"),
         };
-        let binding = if shape == VecHandleShape::OptionSlice {
-            format!(
+        let binding = match shape {
+            VecHandleShape::OptionMutVec => format!(
+                "    let {clean}_values = if {name}.is_null() {{ None }} else {{ let Some(values) = (unsafe {{ ffi_vec_{slug}_{accessor}({name}) }}) else {{ {INVALID_NODE_RETURN} }}; Some(values) }};"
+            ),
+            VecHandleShape::OptionSlice => format!(
                 "    let {clean}_values = if {name}.is_null() {{ None }} else {{ let Some(values) = (unsafe {{ ffi_vec_{slug}_{accessor}({name}) }}) else {{ {INVALID_NODE_RETURN} }}; Some(values.as_slice()) }};"
-            )
-        } else {
-            format!(
+            ),
+            _ => format!(
                 "    let Some({clean}_values) = (unsafe {{ ffi_vec_{slug}_{accessor}({name}) }}) else {{ {INVALID_NODE_RETURN} }};"
-            )
+            ),
         };
         let call_expr = match shape {
             VecHandleShape::Slice => format!("{clean}_values.as_slice()"),

@@ -6,15 +6,30 @@
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 
-const FAMILIES: [(&str, &str, bool); 11] = [
+const FAMILIES: [(&str, &str, bool); 14] = [
     ("bidi_run", "flight_sdk::textbidi::contract::BidiRun", true),
     (
         "collada_element_count",
         "flight_sdk::ColladaElementCount",
         false,
     ),
+    (
+        "collada_index_entry",
+        "flight_sdk::scene3d_formats::contract::ColladaIndexEntry",
+        false,
+    ),
+    (
+        "image_resource_reference",
+        "flight_sdk::ImageResourceReference",
+        true,
+    ),
     ("packable_rectangle", "flight_sdk::PackableRectangle", true),
     ("scene3_dhit", "flight_sdk::Scene3DHit", true),
+    (
+        "scene3_ddocument_material",
+        "flight_sdk::Scene3DDocumentMaterial",
+        false,
+    ),
     ("text_format_range", "flight_sdk::TextFormatRange", true),
     ("three_ds_chunk_count", "flight_sdk::ThreeDsChunkCount", false),
     ("three_ds_pivot_entry", "flight_sdk::ThreeDsPivotEntry", false),
@@ -168,6 +183,23 @@ mod vec_handle_family {
                 refused_at < call_at,
                 "{wrapper} calls before refusing {parameter}"
             );
+        }
+    }
+
+    #[test]
+    fn optional_mutable_vectors_use_the_same_tagged_family() {
+        for wrapper in [
+            "flight_create_embedded_texture_ref",
+            "flight_create_external_texture_ref",
+        ] {
+            let body = body(wrapper);
+            assert!(body.contains(
+                "resources: *mut FfiVecHandle<flight_sdk::ImageResourceReference>"
+            ));
+            assert!(body.contains(
+                "if resources.is_null() { None } else { let Some(values) = (unsafe { ffi_vec_image_resource_reference_values(resources) }) else { return std::ptr::null_mut(); }; Some(values) }"
+            ));
+            assert!(body.contains("resources_values"));
         }
     }
 
