@@ -3140,6 +3140,7 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
     "NetRequest",
     "NetResponse",
     "Path",
+    "PathMorph",
     "Scene3DDocument",
     "StatechartRaw",
     "TextFormat",
@@ -4011,6 +4012,7 @@ fn main() {
     all_output.push_str(generate_scene2d_formats_carrier_support());
     all_output.push_str(generate_scene_document_carrier_support());
     all_output.push_str(generate_movieclip_carrier_support());
+    all_output.push_str(generate_path_morph_carrier_support());
     all_output.push_str(generate_animation_clip_carrier_support());
     all_output.push_str(generate_animation_player_ref_support());
     all_output.push_str(generate_animation_blend_tree_ref_support());
@@ -12519,6 +12521,16 @@ pub unsafe extern "C" fn flight_free_spritesheet_ref(spritesheet: *mut flight_sd
     if !spritesheet.is_null() {
         unsafe { drop(Box::from_raw(spritesheet)); }
     }
+}
+"#
+}
+
+fn generate_path_morph_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned shared empty PathMorph handle. It is a valid zero-command morph and seeds APIs that retain PathMorph identity; release it with flight_free_path_morph_ref."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_path_morph_ref|flight_sdk::Ref<flight_sdk::PathMorph>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_path_morph_ref() -> *mut flight_sdk::Ref<flight_sdk::PathMorph> {
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(Default::default()))))
 }
 "#
 }

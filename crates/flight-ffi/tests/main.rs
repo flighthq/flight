@@ -17,6 +17,8 @@ mod flight_ffi_hl_shim_test;
 mod flight_ffi_host_seam_test;
 #[path = "movieclip_carrier_test.rs"]
 mod flight_ffi_movieclip_carrier_test;
+#[path = "morph_shape_carrier_test.rs"]
+mod flight_ffi_morph_shape_carrier_test;
 #[path = "node_handle_test.rs"]
 mod flight_ffi_node_handle_test;
 #[path = "opaque_handle_census_test.rs"]
