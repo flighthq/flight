@@ -3844,6 +3844,7 @@ fn main() {
     all_output.push_str(generate_awd2_parse_options_support());
     all_output.push_str(generate_awd2_properties_read_accessor_support());
     all_output.push_str(generate_three_ds_chunk_dispatch_support());
+    all_output.push_str(generate_three_ds_collector_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -11895,6 +11896,64 @@ pub unsafe extern "C" fn flight_clone_three_ds_all_chunk_handler(index: usize) -
 pub unsafe extern "C" fn flight_free_three_ds_chunk_handler_ref(handler: *mut flight_sdk::Ref<flight_sdk::ThreeDsChunkHandler>) {
     if !handler.is_null() {
         unsafe { drop(Box::from_raw(handler)); }
+    }
+}
+"#
+}
+
+fn generate_three_ds_collector_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates an empty caller-owned 3DS chunk-count output list."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_three_ds_chunk_count_list|Vec<flight_sdk::ThreeDsChunkCount>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_three_ds_chunk_count_list() -> *mut Vec<flight_sdk::ThreeDsChunkCount> {
+    Box::into_raw(Box::new(Vec::new()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_three_ds_chunk_count_list_length(values: *const Vec<flight_sdk::ThreeDsChunkCount>) -> usize {
+    if values.is_null() { return 0; }
+    unsafe { &*values }.len()
+}
+#[doc = "flight-ffi contract|Returns the 3DS chunk count at index as a borrowed pointer, or NULL for a NULL list or an out-of-range index."]
+#[doc = "flight-ffi ownership|borrowed|the 3DS chunk-count list remains alive and unmodified"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_three_ds_chunk_count_list_item(values: *const Vec<flight_sdk::ThreeDsChunkCount>, index: usize) -> *const flight_sdk::ThreeDsChunkCount {
+    if values.is_null() { return std::ptr::null(); }
+    match unsafe { &*values }.get(index) {
+        Some(value) => std::ptr::from_ref(value),
+        None => std::ptr::null(),
+    }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_three_ds_chunk_count_list(values: *mut Vec<flight_sdk::ThreeDsChunkCount>) {
+    if !values.is_null() {
+        unsafe { drop(Box::from_raw(values)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates an empty caller-owned 3DS pivot output list."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_three_ds_pivot_list|Vec<flight_sdk::ThreeDsPivotEntry>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_three_ds_pivot_list() -> *mut Vec<flight_sdk::ThreeDsPivotEntry> {
+    Box::into_raw(Box::new(Vec::new()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_three_ds_pivot_list_length(values: *const Vec<flight_sdk::ThreeDsPivotEntry>) -> usize {
+    if values.is_null() { return 0; }
+    unsafe { &*values }.len()
+}
+#[doc = "flight-ffi contract|Returns the 3DS pivot at index as a borrowed pointer, or NULL for a NULL list or an out-of-range index."]
+#[doc = "flight-ffi ownership|borrowed|the 3DS pivot list remains alive and unmodified"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_three_ds_pivot_list_item(values: *const Vec<flight_sdk::ThreeDsPivotEntry>, index: usize) -> *const flight_sdk::ThreeDsPivotEntry {
+    if values.is_null() { return std::ptr::null(); }
+    match unsafe { &*values }.get(index) {
+        Some(value) => std::ptr::from_ref(value),
+        None => std::ptr::null(),
+    }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_three_ds_pivot_list(values: *mut Vec<flight_sdk::ThreeDsPivotEntry>) {
+    if !values.is_null() {
+        unsafe { drop(Box::from_raw(values)); }
     }
 }
 "#

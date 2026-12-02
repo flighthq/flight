@@ -265,3 +265,34 @@ fn three_ds_dispatch_and_canonical_handlers_unlock_dispatch_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn three_ds_output_lists_unlock_collectors() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_three_ds_chunk_count_list("));
+    assert!(wrappers.contains("fn flight_get_three_ds_chunk_count_list_item("));
+    assert!(wrappers.contains("fn flight_create_three_ds_pivot_list("));
+    assert!(wrappers.contains("fn flight_get_three_ds_pivot_list_item("));
+    assert!(header.contains("flight_free_three_ds_chunk_count_list"));
+    assert!(header.contains("flight_free_three_ds_pivot_list"));
+
+    for row in [
+        "function|flight_create_three_ds_chunk_count_list|support|reachable|-",
+        "produce|flight_create_three_ds_chunk_count_list|Box<Vec<flight_sdk::ThreeDsChunkCount>>",
+        "function|flight_create_three_ds_pivot_list|support|reachable|-",
+        "produce|flight_create_three_ds_pivot_list|Box<Vec<flight_sdk::ThreeDsPivotEntry>>",
+        "function|flight_collect_three_ds_chunk_counts|surface|reachable|-",
+        "function|flight_collect_three_ds_pivots|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in ["collectThreeDsChunkCounts", "collectThreeDsPivots"] {
+        let row = format!("scene3d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
