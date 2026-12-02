@@ -903,6 +903,24 @@ fn spatial_queries_fill_caller_owned_id_lists_under_sanitizers() {
     }
 }
 
+// Options structs with no derived default are built from their required fields with every optional
+// field absent; strings are copied and values holding shared handles are cloned, so the options
+// outlive the caller's inputs.
+#[test]
+fn options_field_constructors_copy_required_fields_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "options_field_constructor.c",
+        "options_field_constructor",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi options field constructor: ok"
+        );
+    }
+}
+
 // A union is built in C from a concrete value through its variant constructor: the union owns a
 // copy, so the value is freed first, and colliders built from it carry its size into physics.
 #[test]

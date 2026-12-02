@@ -2629,6 +2629,108 @@ fn collect_runtime_field_types(crates_dir: &Path) -> BTreeSet<String> {
     return out;
 }
 
+// Every scanned type with a hand-written, non-generic `impl Default for X`.
+fn collect_manual_default_types(crates_dir: &Path) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for crate_dir in get_scan_crates() {
+        let Ok(entries) = fs::read_dir(crates_dir.join(crate_dir).join("src")) else {
+            continue;
+        };
+        let mut paths: Vec<_> = entries
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|path| root_census::is_library_path(path))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let Ok(file) = syn::parse_file(&fs::read_to_string(&path).unwrap_or_default()) else {
+                continue;
+            };
+            for item in &file.items {
+                let syn::Item::Impl(item) = item else {
+                    continue;
+                };
+                let Some((_, trait_path, _)) = &item.trait_ else {
+                    continue;
+                };
+                if !item.generics.params.is_empty()
+                    || !trait_path
+                        .segments
+                        .last()
+                        .is_some_and(|s| s.ident == "Default")
+                {
+                    continue;
+                }
+                if let syn::Type::Path(ty) = &*item.self_ty
+                    && let Some(segment) = ty.path.segments.last()
+                    && segment.arguments.is_empty()
+                {
+                    out.insert(segment.ident.to_string());
+                }
+            }
+        }
+    }
+    return out;
+}
+
+// Every scanned non-generic struct with named fields, by name: its fields in declaration order with
+// types as compact text, or None when any field is private. A name defined twice maps to None.
+fn collect_plain_struct_fields(
+    crates_dir: &Path,
+) -> BTreeMap<String, Option<Vec<(String, String)>>> {
+    let mut out: BTreeMap<String, Option<Vec<(String, String)>>> = BTreeMap::new();
+    for crate_dir in get_scan_crates() {
+        let Ok(entries) = fs::read_dir(crates_dir.join(crate_dir).join("src")) else {
+            continue;
+        };
+        let mut paths: Vec<_> = entries
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|path| root_census::is_library_path(path))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let Ok(file) = syn::parse_file(&fs::read_to_string(&path).unwrap_or_default()) else {
+                continue;
+            };
+            for item in &file.items {
+                let syn::Item::Struct(item) = item else {
+                    continue;
+                };
+                let name = item.ident.to_string();
+                let syn::Fields::Named(named) = &item.fields else {
+                    out.insert(name, None);
+                    continue;
+                };
+                let fields = (item.generics.params.is_empty()
+                    && named
+                        .named
+                        .iter()
+                        .all(|field| matches!(field.vis, syn::Visibility::Public(_))))
+                .then(|| {
+                    return named
+                        .named
+                        .iter()
+                        .map(|field| {
+                            return (
+                                field.ident.as_ref().unwrap().to_string(),
+                                field.ty.to_token_stream().to_string().replace(' ', ""),
+                            );
+                        })
+                        .collect();
+                });
+                let fields = if out.contains_key(&name) {
+                    None
+                } else {
+                    fields
+                };
+                out.insert(name, fields);
+            }
+        }
+    }
+    return out;
+}
+
 // Every scanned struct with an `EntityRuntimeSlot` field: an entity, built only by its own
 // `create*` under the allocate-initialize model, never by a generated default.
 fn collect_entity_types(crates_dir: &Path) -> BTreeSet<String> {
@@ -3987,6 +4089,128 @@ fn main() {
     .unwrap();
     for name in &default_constructors {
         writeln!(stats_file, "  default constructor: {name}").unwrap();
+    }
+
+    // Options structs without a derived default. One with a hand-written `impl Default` is created
+    // from it. Otherwise one constructor takes every required field in declaration order and starts
+    // every `Option` field absent, as the TypeScript literal that names only required fields; the
+    // optional fields are then set through their accessors. A required field is admitted only when
+    // fully representable: a scalar by value, a `String` as a C string, a shared `Ref<T>` handle C
+    // can already own (cloned, so the options share the caller's entity and outlive the caller's
+    // handle), or a `Clone` value C can already own (copied). Any other required field leaves the
+    // struct unconstructed and reported.
+    writeln!(all_output, "// options field constructors").unwrap();
+    let plain_struct_fields = collect_plain_struct_fields(crates_dir);
+    let manual_default_types = collect_manual_default_types(crates_dir);
+    let clone_types = collect_derive_types(crates_dir, &["Clone"]);
+    let mut options_constructors = Vec::new();
+    let mut options_refusals = Vec::new();
+    for ty in &pointer_types {
+        if !ty.ends_with("Options")
+            || default_types.contains(ty.as_str())
+            || CANONICAL_REF_CARRIERS.contains(&ty.as_str())
+            || entity_types.contains(ty.as_str())
+            || constructed_types.contains(ty.as_str())
+        {
+            continue;
+        }
+        if manual_default_types.contains(ty.as_str()) {
+            let name = format!("flight_create_{}", type_name_snake_case(ty));
+            if all_output.contains(&format!(" fn {name}(")) || !seen_names.insert(name.clone()) {
+                continue;
+            }
+            let qualified = qualify_type(ty);
+            let free = format!("flight_free_{}", boxed_free_suffix(&qualified));
+            writeln!(
+                all_output,
+                "#[doc = \"flight-ffi contract|Creates a {ty} at its own default; fill it field by field.\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|{qualified}\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}() -> *mut {qualified} {{\n    let value: {qualified} = Default::default();\n    return Box::into_raw(Box::new(value));\n}}"
+            )
+            .unwrap();
+            boxed_types.insert(qualified);
+            options_constructors.push(name);
+            continue;
+        }
+        let Some(Some(fields)) = plain_struct_fields.get(ty.as_str()) else {
+            options_refusals.push(format!("{ty}: generic, private or tuple fields"));
+            continue;
+        };
+        let name = format!("flight_create_{}", type_name_snake_case(ty));
+        if all_output.contains(&format!(" fn {name}(")) {
+            continue;
+        }
+        let mut params = Vec::new();
+        let mut reads = String::new();
+        let mut inits = Vec::new();
+        let mut refused = None;
+        for (field, field_ty) in fields {
+            let ref_inner = field_ty
+                .strip_prefix("Ref<")
+                .and_then(|rest| rest.strip_suffix('>'))
+                .filter(|inner| inner.chars().all(|c| c.is_alphanumeric() || c == '_'));
+            if field_ty.starts_with("Option<") {
+                inits.push(format!("{field}: None"));
+            } else if is_scalar(field_ty) {
+                params.push(format!("{field}: {field_ty}"));
+                inits.push(format!("{field}"));
+            } else if field_ty == "String" {
+                params.push(format!("{field}: *const std::ffi::c_char"));
+                reads.push_str(&format!("    let Some({field}) = (unsafe {{ ffi_c_str({field}) }}) else {{ return std::ptr::null_mut(); }};\n"));
+                inits.push(format!("{field}: {field}.to_string()"));
+            } else if let Some(inner) = ref_inner
+                && !CANONICAL_REF_CARRIERS.contains(&inner)
+                && all_output.contains(&format!(
+                    "-> *mut flight_sdk::Ref<{}> {{",
+                    qualify_type(inner)
+                ))
+            {
+                let handle = format!("flight_sdk::Ref<{}>", qualify_type(inner));
+                params.push(format!("{field}: *const {handle}"));
+                reads.push_str(&format!("    if {field}.is_null() {{ return std::ptr::null_mut(); }}\n    let {field}: {handle} = unsafe {{ &*{field} }}.clone();\n"));
+                inits.push(format!("{field}"));
+            } else if clone_types.contains(field_ty.as_str())
+                && !CANONICAL_REF_CARRIERS.contains(&field_ty.as_str())
+                && field_ty.chars().all(|c| c.is_alphanumeric() || c == '_')
+                && all_output.contains(&format!("-> *mut {} {{", qualify_type(field_ty)))
+            {
+                let value_ty = qualify_type(field_ty);
+                params.push(format!("{field}: *const {value_ty}"));
+                reads.push_str(&format!("    if {field}.is_null() {{ return std::ptr::null_mut(); }}\n    let {field}: {value_ty} = unsafe {{ &*{field} }}.clone();\n"));
+                inits.push(format!("{field}"));
+            } else {
+                refused = Some(format!("{ty}.{field} ({field_ty})"));
+                break;
+            }
+        }
+        if let Some(reason) = refused {
+            options_refusals.push(reason);
+            continue;
+        }
+        if !seen_names.insert(name.clone()) {
+            continue;
+        }
+        let qualified = qualify_type(ty);
+        let free = format!("flight_free_{}", boxed_free_suffix(&qualified));
+        writeln!(
+            all_output,
+            "#[doc = \"flight-ffi contract|Creates a {ty} from its required fields with every optional field absent. Handle fields are borrowed: the options keep their own shared handle, so the caller keeps and still frees its handles. Value fields are copied. A NULL handle or value, or a NULL or invalid UTF-8 string, returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|{qualified}\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}({}) -> *mut {qualified} {{\n{reads}    let value = {qualified} {{ {} }};\n    return Box::into_raw(Box::new(value));\n}}",
+            params.join(", "),
+            inits.join(", ")
+        )
+        .unwrap();
+        boxed_types.insert(qualified);
+        options_constructors.push(name);
+    }
+    writeln!(
+        stats_file,
+        "FFI options field constructors: {}",
+        options_constructors.len()
+    )
+    .unwrap();
+    for name in &options_constructors {
+        writeln!(stats_file, "  options constructor: {name}").unwrap();
+    }
+    for reason in &options_refusals {
+        writeln!(stats_file, "  options constructor not lowered: {reason}").unwrap();
     }
 
     // `seen_names` is the exact generated SDK-wrapper surface (including field accessors). The

@@ -1928,6 +1928,31 @@ fn i32_id_lists_cross_as_the_plain_vec_handle() {
 }
 
 #[test]
+fn options_without_a_derived_default_take_only_representable_required_fields() {
+    let (header, _) = generated();
+    assert_line(&header, "void * flight_create_bin_pack_options(void);");
+    assert_line(
+        &header,
+        "void * flight_create_camera_3d_options(double arg0, double arg1, void * arg2);",
+    );
+    assert_line(
+        &header,
+        "void * flight_create_interaction_pointer_options(void);",
+    );
+    let wrappers = generated_wrappers();
+    assert_line(
+        &wrappers,
+        "    let value = flight_sdk::Camera3DOptions { far, near, near_clip_plane: None, projection };",
+    );
+    let stats = generated_stats();
+    // A required shared handle C cannot already own leaves the options unconstructed.
+    assert!(stats.contains(
+        "  options constructor not lowered: GizmoCreateOptions.camera (Ref<Camera2D>)\n"
+    ));
+    assert!(!header.contains("flight_create_gizmo_create_options"));
+}
+
+#[test]
 fn default_struct_constructors_cover_plain_pointer_structs_only() {
     let (header, shim) = generated();
     assert_line(&header, "void * flight_create_spot_light_options(void);");
