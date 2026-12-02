@@ -11945,7 +11945,19 @@ pub unsafe extern "C" fn flight_create_array_buffer_view_from_bytes(bytes: *cons
 }
 
 fn generate_font_formats_carrier_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Creates the caller-owned table directory for the canonical default synthetic SFNT font. Use it with bytes from flight_create_synthetic_font(NULL); release it with flight_free_sfnt_table_directory."]
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned CFF INDEX entry over the authored half-open byte range. Release it with flight_free_cff_index_entry."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_cff_index_entry|flight_sdk::CffIndexEntry"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_cff_index_entry(start: usize, end: usize) -> *mut flight_sdk::CffIndexEntry {
+    Box::into_raw(Box::new(flight_sdk::CffIndexEntry { end, start }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_cff_index_entry(entry: *mut flight_sdk::CffIndexEntry) {
+    if !entry.is_null() {
+        unsafe { drop(Box::from_raw(entry)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates the caller-owned table directory for the canonical default synthetic SFNT font. Use it with bytes from flight_create_synthetic_font(NULL); release it with flight_free_sfnt_table_directory."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_sfnt_table_directory|flight_sdk::SfntTableDirectory"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_synthetic_sfnt_table_directory() -> *mut flight_sdk::SfntTableDirectory {
@@ -13641,6 +13653,7 @@ enum VecHandleShape {
 const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "AnimationTrackValidationDiagnostic",
     "BidiRun",
+    "CffIndexEntry",
     "ColladaElementCount",
     "ColladaIndexEntry",
     "ImageResourceReference",

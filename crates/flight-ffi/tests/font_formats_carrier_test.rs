@@ -8,6 +8,39 @@ fn generated(name: &str) -> String {
 }
 
 #[test]
+fn cff_index_entry_unlocks_charstring_execution() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_cff_index_entry("));
+    assert!(wrappers.contains(
+        "fn flight_run_cff_charstring(out: *mut std::ffi::c_void, bytes_ptr: *const u8, bytes_len: usize, charstring: *const flight_sdk::CffIndexEntry, local_subrs: *const FfiVecHandle<flight_sdk::CffIndexEntry>, global_subrs: *const FfiVecHandle<flight_sdk::CffIndexEntry>)"
+    ));
+    assert!(header.contains("flight_create_cff_index_entry"));
+    assert!(header.contains("flight_free_cff_index_entry"));
+    assert!(header.contains("flight_vec_cff_index_entry_create"));
+
+    for row in [
+        "function|flight_create_cff_index_entry|support|reachable|-",
+        "produce|flight_create_cff_index_entry|Box<flight_sdk::CffIndexEntry>",
+        "function|flight_vec_cff_index_entry_create|support|reachable|-",
+        "produce|flight_vec_cff_index_entry_create|Box<FfiVecHandle<flight_sdk::CffIndexEntry>>",
+        "function|flight_run_cff_charstring|surface|reachable|-",
+        "function|flight_free_cff_index_entry|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == "font-formats\trunCffCharstring\tgenerated\t")
+    );
+}
+
+#[test]
 fn synthetic_sfnt_directory_unlocks_open_type_readers() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
