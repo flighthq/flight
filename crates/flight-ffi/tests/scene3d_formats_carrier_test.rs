@@ -72,3 +72,37 @@ fn obj_material_library_accessor_unlocks_material_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn byte_backed_array_buffer_view_unlocks_glb_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_array_buffer_view_from_bytes("));
+    assert!(wrappers.contains("create_array_buffer_from_bytes"));
+    assert!(wrappers.contains("ArrayBufferViewKind::Uint8Array"));
+    assert!(header.contains("flight_create_array_buffer_view_from_bytes"));
+    assert!(header.contains("flight_free_array_buffer_view"));
+
+    for row in [
+        "function|flight_create_array_buffer_view_from_bytes|support|reachable|-",
+        "produce|flight_create_array_buffer_view_from_bytes|Box<flight_sdk::ArrayBufferView>",
+        "function|flight_create_scene3d_from_glb|surface|reachable|-",
+        "function|flight_create_scene3ds_from_glb|surface|reachable|-",
+        "function|flight_parse_glb|surface|reachable|-",
+        "function|flight_free_array_buffer_view|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "createScene3DFromGlb",
+        "createScene3DsFromGlb",
+        "parseGlb",
+    ] {
+        let row = format!("scene3d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

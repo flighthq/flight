@@ -3831,6 +3831,7 @@ fn main() {
     ));
     all_output.push_str(generate_video_resource_ref_support());
     all_output.push_str(generate_video_channel_outcome_support());
+    all_output.push_str(generate_array_buffer_view_support());
     all_output.push_str(generate_animation_clip_carrier_support());
     all_output.push_str(generate_animation_player_ref_support());
     all_output.push_str(generate_animation_blend_tree_ref_support());
@@ -11592,6 +11593,20 @@ pub unsafe extern "C" fn flight_video_channel_outcome_free(outcome: *mut FfiVide
     if !outcome.is_null() {
         unsafe { drop(Box::from_raw(outcome)); }
     }
+}
+"#
+}
+
+fn generate_array_buffer_view_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Copies bytes into a caller-owned full-length Uint8Array view backed by SDK ArrayBuffer storage. NULL is accepted only with length zero."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_array_buffer_view|flight_sdk::ArrayBufferView"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_array_buffer_view_from_bytes(bytes: *const u8, length: usize) -> *mut flight_sdk::ArrayBufferView {
+    let bytes = unsafe { ffi_slice_from_raw_parts(bytes, length) };
+    let buffer = flight_sdk::create_array_buffer_from_bytes(bytes.to_vec().into_boxed_slice());
+    let view = flight_sdk::create_array_buffer_view(&buffer, 0, length, flight_sdk::ArrayBufferViewKind::Uint8Array)
+        .expect("a full-range view must fit its backing buffer");
+    Box::into_raw(Box::new(view))
 }
 "#
 }

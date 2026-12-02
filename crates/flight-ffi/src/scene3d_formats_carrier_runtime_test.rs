@@ -35,3 +35,26 @@ fn obj_material_library_exposes_borrowed_material_consumers() {
         flight_free_obj_material_library(library);
     }
 }
+
+#[test]
+fn byte_backed_array_buffer_view_reaches_glb_consumers() {
+    unsafe {
+        let view = flight_create_array_buffer_view_from_bytes(std::ptr::null(), 0);
+        assert!(!view.is_null());
+        assert_eq!(flight_get_array_buffer_view_byte_offset(view), 0);
+        assert_eq!(flight_get_array_buffer_view_byte_length(view), 0);
+
+        let document = flight_parse_glb(view, std::ptr::null(), std::ptr::null());
+        let scene = flight_create_scene3d_from_glb(view, std::ptr::null(), std::ptr::null());
+        let scenes =
+            flight_create_scene3ds_from_glb(view, std::ptr::null(), std::ptr::null());
+        assert!(!document.is_null());
+        assert!(!scene.is_null());
+        assert!(!scenes.is_null());
+
+        flight_create_scene3ds_from_glb_result_free(scenes.cast());
+        flight_free_scene3_d(scene);
+        flight_free_scene3_ddocument_ref(document.cast());
+        flight_free_array_buffer_view(view);
+    }
+}
