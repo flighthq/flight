@@ -11411,15 +11411,15 @@ fn generate_audio_channel_ref_accessor_support(specs: &BTreeSet<VecRefHandleSpec
         .expect("AudioChannel vector output requires its typed owned accessor");
     let tag = spec.tag;
     return format!(
-        r#"#[doc = "flight-ffi contract|Returns an owned clone of one AudioChannel from a live tagged active-channel vector. The handle must be non-NULL and index must be below flight_vec_ref_audio_channel_len; violating either precondition is a programmer error. The vector remains caller-owned. Release the result with flight_free_audio_channel_ref."]
+        r#"#[doc = "flight-ffi contract|Returns an owned clone of one AudioChannel from a live tagged active-channel vector, or NULL for a NULL handle, a wrong handle type, or an out-of-range index. The vector remains caller-owned. Release a non-NULL result with flight_free_audio_channel_ref."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_audio_channel_ref|flight_sdk::Ref<flight_sdk::AudioChannel>"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_vec_ref_audio_channel_clone(handle: *const FfiVecRefHandle<flight_sdk::AudioChannel>, index: usize) -> *mut flight_sdk::Ref<flight_sdk::AudioChannel> {{
-    assert!(!handle.is_null(), "AudioChannel vector handle must be non-NULL");
+    if handle.is_null() {{ return std::ptr::null_mut(); }}
     let handle = unsafe {{ &*handle }};
-    assert_eq!(handle.tag, {tag}, "wrong Vec<Ref<audio_channel>> handle type");
-    let value = handle.values.get(index).expect("AudioChannel vector index out of range");
-    Box::into_raw(Box::new(value.clone()))
+    if handle.tag != {tag} {{ return std::ptr::null_mut(); }}
+    if index >= handle.values.len() {{ return std::ptr::null_mut(); }}
+    Box::into_raw(Box::new(handle.values[index].clone()))
 }}
 "#
     );

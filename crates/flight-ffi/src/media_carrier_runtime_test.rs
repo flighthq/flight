@@ -86,8 +86,14 @@ fn active_channel_vector_clones_an_owned_handle_for_channel_consumers() {
         flight_route_audio_channel_to_mixer_bus(&mixer_host, mixer, channel, bus);
 
         let channels = flight_vec_ref_audio_channel_create();
+        assert!(flight_vec_ref_audio_channel_clone(std::ptr::null(), 0).is_null());
         flight_get_audio_mixer_active_channels(channels, mixer);
         assert_eq!(flight_vec_ref_audio_channel_len(channels), 1);
+        assert!(flight_vec_ref_audio_channel_clone(channels, 1).is_null());
+        let tag = (*channels).tag;
+        (*channels).tag = 0;
+        assert!(flight_vec_ref_audio_channel_clone(channels, 0).is_null());
+        (*channels).tag = tag;
         let owned = flight_vec_ref_audio_channel_clone(channels, 0);
         assert!(!owned.is_null());
         assert_eq!(flight_get_audio_channel_current_time(owned.cast()), 0.0);

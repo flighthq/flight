@@ -66,8 +66,14 @@ fn typed_active_channel_accessor_unlocks_audio_channel_consumers() {
         .split_once("\n}")
         .unwrap()
         .0;
-    assert!(clone.contains("handle.values.get(index)"));
-    assert!(clone.contains("Box::into_raw(Box::new(value.clone()))"));
+    assert!(clone.contains("if index >= handle.values.len()"));
+    assert!(clone.contains("Box::into_raw(Box::new(handle.values[index].clone()))"));
+    assert!(clone.contains("if handle.is_null()"));
+    assert!(clone.contains("if handle.tag !="));
+    assert!(clone.contains("return std::ptr::null_mut()"));
+    assert!(!clone.contains("assert!"));
+    assert!(!clone.contains("assert_eq!"));
+    assert!(!clone.contains("expect("));
     assert!(header.contains("flight_vec_ref_audio_channel_clone"));
 
     for row in [
