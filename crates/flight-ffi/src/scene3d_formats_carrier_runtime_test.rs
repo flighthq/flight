@@ -74,3 +74,27 @@ fn uint8_array_ref_reaches_awd2_rehydration() {
         flight_free_uint8_array_ref(source.cast());
     }
 }
+
+#[test]
+fn awd2_options_reach_parse_scene_and_merge_consumers() {
+    unsafe {
+        let source = flight_create_uint8_array_ref(std::ptr::null(), 0);
+        let options = flight_create_awd2_parse_options_with_all_handlers();
+        let fragment = flight_create_empty_awd2_parse_options_fragment();
+        assert!(!source.is_null());
+        assert!(!options.is_null());
+        assert!(!fragment.is_null());
+
+        let document = flight_parse_awd2(source, options, std::ptr::null());
+        let scene = flight_create_scene3d_from_awd2(source, options, std::ptr::null());
+        assert!(!document.is_null());
+        assert!(!scene.is_null());
+        flight_merge_awd2_parse_options(options, fragment, 1);
+
+        flight_free_scene3_d(scene);
+        flight_free_scene3_ddocument_ref(document.cast());
+        flight_free_awd2_parse_options_fragment(fragment);
+        flight_free_awd2_parse_options(options);
+        flight_free_uint8_array_ref(source.cast());
+    }
+}

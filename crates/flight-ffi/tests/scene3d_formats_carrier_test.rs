@@ -127,3 +127,37 @@ fn uint8_array_ref_alias_unlocks_awd2_rehydration() {
             .any(|actual| actual.starts_with("scene3d-formats\trehydrateAwd2Body\tgenerated\t"))
     );
 }
+
+#[test]
+fn awd2_options_unlock_parse_scene_and_merge_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_awd2_parse_options_with_all_handlers("));
+    assert!(wrappers.contains("AWD2_ALL_BLOCK_HANDLERS.iter().cloned().collect()"));
+    assert!(wrappers.contains("fn flight_create_empty_awd2_parse_options_fragment("));
+    assert!(header.contains("flight_free_awd2_parse_options"));
+    assert!(header.contains("flight_free_awd2_parse_options_fragment"));
+
+    for row in [
+        "function|flight_create_awd2_parse_options_with_all_handlers|support|reachable|-",
+        "produce|flight_create_awd2_parse_options_with_all_handlers|Box<flight_sdk::Awd2ParseOptions>",
+        "function|flight_create_empty_awd2_parse_options_fragment|support|reachable|-",
+        "produce|flight_create_empty_awd2_parse_options_fragment|Box<flight_sdk::Awd2ParseOptionsFragment>",
+        "function|flight_create_scene3d_from_awd2|surface|reachable|-",
+        "function|flight_merge_awd2_parse_options|surface|reachable|-",
+        "function|flight_parse_awd2|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+    for root in [
+        "createScene3DFromAwd2",
+        "mergeAwd2ParseOptions",
+        "parseAwd2",
+    ] {
+        let row = format!("scene3d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

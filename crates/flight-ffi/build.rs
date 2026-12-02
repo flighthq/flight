@@ -3839,6 +3839,7 @@ fn main() {
     all_output.push_str(generate_animation_track_carrier_support());
     all_output.push_str(generate_gltf_draco_registry_support());
     all_output.push_str(generate_obj_material_library_accessor_support());
+    all_output.push_str(generate_awd2_parse_options_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -11766,6 +11767,42 @@ pub unsafe extern "C" fn flight_get_obj_material_library_material(library: *cons
     match unsafe { &*library }.materials.get(index) {
         Some(entry) => std::ptr::from_ref(&entry.value),
         None => std::ptr::null(),
+    }
+}
+"#
+}
+
+fn generate_awd2_parse_options_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates caller-owned AWD2 parse options with every canonical block handler and no host decompression capabilities."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_awd2_parse_options|flight_sdk::Awd2ParseOptions"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_awd2_parse_options_with_all_handlers() -> *mut flight_sdk::Awd2ParseOptions {
+    Box::into_raw(Box::new(flight_sdk::Awd2ParseOptions {
+        blocks: flight_sdk::AWD2_ALL_BLOCK_HANDLERS.iter().cloned().collect(),
+        deflate: None,
+        lzma: None,
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_awd2_parse_options(options: *mut flight_sdk::Awd2ParseOptions) {
+    if !options.is_null() {
+        unsafe { drop(Box::from_raw(options)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates an empty caller-owned AWD2 parse-options fragment with every field absent."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_awd2_parse_options_fragment|flight_sdk::Awd2ParseOptionsFragment"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_awd2_parse_options_fragment() -> *mut flight_sdk::Awd2ParseOptionsFragment {
+    Box::into_raw(Box::new(flight_sdk::Awd2ParseOptionsFragment {
+        blocks: None,
+        deflate: None,
+        lzma: None,
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_awd2_parse_options_fragment(fragment: *mut flight_sdk::Awd2ParseOptionsFragment) {
+    if !fragment.is_null() {
+        unsafe { drop(Box::from_raw(fragment)); }
     }
 }
 "#
