@@ -53,6 +53,8 @@ mod flight_ffi_shape_command_carrier_test;
 mod flight_ffi_shape_scale9_grid_carrier_test;
 #[path = "signal_identity_test.rs"]
 mod flight_ffi_signal_identity_test;
+#[path = "signal_lowering_test.rs"]
+mod flight_ffi_signal_lowering_test;
 #[path = "signal_ref_connect_test.rs"]
 mod flight_ffi_signal_ref_connect_test;
 #[path = "signal_timer_state_carrier_test.rs"]

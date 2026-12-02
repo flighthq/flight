@@ -1,0 +1,187 @@
+#[path = "../signal_lowering.rs"]
+mod signal_lowering;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use signal_lowering::{
+    SignalLoweringContext, SignalPayloadClass, SignalPayloadSpec,
+    classify_signal_payload, generate_signal_connection_query, generate_signal_payload_operations,
+    signal_payload_stem,
+};
+
+const INVENTORY: &str = include_str!("../signal_inventory.txt");
+
+#[test]
+fn unit_scalar_and_erased_payloads_emit_their_distinct_c_carriers() {
+    let specs = [
+        SignalPayloadSpec {
+            payload: "()",
+            rust_type: "()",
+            stem: "unit",
+            class: SignalPayloadClass::Unit,
+        },
+        SignalPayloadSpec {
+            payload: "f64",
+            rust_type: "f64",
+            stem: "f64",
+            class: SignalPayloadClass::Scalar { c_type: "f64" },
+        },
+        SignalPayloadSpec {
+            payload: "(String, Unknown)",
+            rust_type: "(String, flight_sdk::Unknown)",
+            stem: "string_unknown",
+            class: SignalPayloadClass::Erased,
+        },
+    ];
+
+    let ref_owned_owners = BTreeSet::new();
+    let enum_variants = BTreeMap::new();
+    let context = SignalLoweringContext {
+        ref_owned_owners: &ref_owned_owners,
+        enum_variants: &enum_variants,
+    };
+    let generated = generate_signal_payload_operations(&specs, &context);
+    syn::parse_file(&generated).expect("representative signal lowering must be valid Rust");
+
+    assert!(
+        generated.contains("fn flight_connect_unit_signal(")
+            && generated.contains("move |ctx, _payload: &()|")
+            && generated.contains("fn flight_emit_unit_signal(")
+            && generated.contains("emit_signal(unsafe { &*signal }, &())")
+    );
+    assert!(
+        generated.contains("fn flight_connect_f64_signal(")
+            && generated.contains("callback(ctx, *payload)")
+            && generated.contains("payload: f64")
+            && generated.contains("emit_signal(unsafe { &*signal }, &payload)")
+    );
+    assert!(
+        generated.contains("fn flight_connect_string_unknown_signal(")
+            && generated.contains("erase_signal_payload(payload)")
+            && generated.contains("fn flight_emit_string_unknown_signal(")
+            && generated.contains("payload as *const flight_sdk::SignalPayloadRef<'_>")
+            && generated.contains("emit_erased_signal(unsafe { &*signal }, payload)")
+    );
+}
+
+#[test]
+fn every_inventory_payload_receives_the_full_signal_operation_set() {
+    let policies: Vec<_> = INVENTORY
+        .lines()
+        .filter_map(|line| line.strip_prefix("policy|"))
+        .map(|line| {
+            let mut parts = line.split('|');
+            let payload = parts.next().unwrap();
+            let decision = parts.next().unwrap();
+            let detail = parts.next().unwrap();
+            (payload, decision, detail)
+        })
+        .collect();
+    assert_eq!(policies.len(), 90);
+
+    let stems: Vec<String> = policies
+        .iter()
+        .map(|(payload, decision, _)| {
+            decision
+                .strip_prefix("flight_connect_")
+                .and_then(|name| name.strip_suffix("_signal"))
+                .map(str::to_string)
+                .unwrap_or_else(|| signal_payload_stem(payload))
+        })
+        .collect();
+    assert_eq!(stems.iter().collect::<BTreeSet<_>>().len(), 90);
+
+    let erased_count = policies
+        .iter()
+        .filter(|(_, decision, _)| *decision == "skip")
+        .count();
+    assert_eq!(erased_count, 25);
+
+    let ref_owned_owners = BTreeSet::new();
+    let enum_variants: BTreeMap<_, _> = policies
+        .iter()
+        .filter(|(_, decision, class)| *decision != "skip" && *class == "enum-u32")
+        .map(|(payload, _, _)| {
+            (
+                (*payload).to_string(),
+                vec![format!("Resolved{payload}::Variant")],
+            )
+        })
+        .collect();
+    let context = SignalLoweringContext {
+        ref_owned_owners: &ref_owned_owners,
+        enum_variants: &enum_variants,
+    };
+    let specs: Vec<_> = policies
+        .iter()
+        .zip(&stems)
+        .enumerate()
+        .map(|(index, ((payload, decision, detail), stem))| {
+            let class = classify_signal_payload(payload, &context);
+            if *decision == "skip" {
+                assert_eq!(class, SignalPayloadClass::Erased, "{payload}");
+            } else {
+                assert_eq!(class, inventory_class(payload, detail), "{payload}");
+            }
+            SignalPayloadSpec {
+                payload,
+                rust_type: Box::leak(format!("ResolvedSignalPayload{index}").into_boxed_str()),
+                stem,
+                class,
+            }
+        })
+        .collect();
+    let generated = generate_signal_payload_operations(&specs, &context);
+    syn::parse_file(&generated).expect("inventory signal lowering must be valid Rust");
+
+    for stem in &stems {
+        for expected in [
+            format!("fn flight_connect_{stem}_signal("),
+            format!("fn flight_retain_{stem}_signal("),
+            format!("fn flight_free_{stem}_signal("),
+            format!("fn flight_emit_{stem}_signal("),
+            format!("fn flight_has_{stem}_signal_slots("),
+            format!("fn flight_get_{stem}_signal_slot_count("),
+        ] {
+            assert!(
+                generated.contains(&expected),
+                "{expected} missing for {stem}"
+            );
+        }
+    }
+    assert_eq!(generated.matches("erase_signal_payload(payload)").count(), 25);
+    assert_eq!(generated.matches("emit_erased_signal(").count(), 25);
+}
+
+#[test]
+fn skipped_structural_payloads_receive_stable_c_identifier_stems() {
+    assert_eq!(signal_payload_stem("(i32, i32, i16)"), "i32_i32_i16");
+    assert_eq!(
+        signal_payload_stem("Option<Ref<GuiDialogEntry>>"),
+        "option_ref_gui_dialog_entry"
+    );
+    assert_eq!(signal_payload_stem("Vec<NodeRef>"), "vec_node_ref");
+    assert_eq!(
+        signal_payload_stem("Ref<AssetLoadProgress>"),
+        "asset_load_progress"
+    );
+}
+
+#[test]
+fn connection_query_is_null_safe_and_reads_the_tracked_handle() {
+    let generated = generate_signal_connection_query();
+    assert!(generated.contains("fn flight_is_signal_connection_connected("));
+    assert!(generated.contains("!connection.is_null()"));
+    assert!(generated.contains("flight_sdk::is_signal_connection_connected"));
+}
+
+fn inventory_class<'a>(payload: &'a str, class: &str) -> SignalPayloadClass<'a> {
+    return match class {
+        "unit" => SignalPayloadClass::Unit,
+        "scalar" => SignalPayloadClass::Scalar { c_type: payload },
+        "enum-u32" => SignalPayloadClass::EnumU32,
+        "borrowed-struct" => SignalPayloadClass::BorrowedStruct,
+        "borrowed-ref-handle" => SignalPayloadClass::BorrowedRefHandle,
+        other => panic!("unknown inventory signal class {other}"),
+    };
+}
