@@ -58,3 +58,19 @@ fn byte_backed_array_buffer_view_reaches_glb_consumers() {
         flight_free_array_buffer_view(view);
     }
 }
+
+#[test]
+fn uint8_array_ref_reaches_awd2_rehydration() {
+    unsafe {
+        let source = flight_create_uint8_array_ref(std::ptr::null(), 0);
+        assert!(!source.is_null());
+        assert!(flight_rehydrate_awd2_body(
+            source,
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+        )
+        .is_null());
+        flight_free_uint8_array_ref(source.cast());
+    }
+}

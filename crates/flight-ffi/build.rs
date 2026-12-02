@@ -6971,7 +6971,7 @@ fn caller_value_type_dependencies(ty: &syn::Type) -> Option<BTreeSet<String>> {
 }
 
 fn collect_reachability_aliases() -> BTreeMap<String, String> {
-    TYPE_DEFINITIONS
+    let mut aliases: BTreeMap<String, String> = TYPE_DEFINITIONS
         .get()
         .unwrap()
         .iter()
@@ -7004,7 +7004,11 @@ fn collect_reachability_aliases() -> BTreeMap<String, String> {
             (proven_target.as_deref() == Some(expected_target.as_str()))
                 .then(|| (name.clone(), expected_target))
         })
-        .collect()
+        .collect();
+    for (alias, scalar) in TYPED_ARRAY_REFS {
+        aliases.insert((*alias).to_string(), format!("[{scalar}]"));
+    }
+    aliases
 }
 
 // Records each `pub struct` / `pub enum` with whether its `#[derive(...)]` list (across any

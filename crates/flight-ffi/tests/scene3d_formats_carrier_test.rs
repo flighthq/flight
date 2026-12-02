@@ -106,3 +106,24 @@ fn byte_backed_array_buffer_view_unlocks_glb_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn uint8_array_ref_alias_unlocks_awd2_rehydration() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("Ref<Box<[u8]>>"));
+    assert!(wrappers.contains("let values: Box<[u8]>"));
+    for row in [
+        "produce|flight_create_uint8_array_ref|Box<flight_sdk::Ref<Box<[u8]>>>",
+        "function|flight_rehydrate_awd2_body|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual.starts_with("scene3d-formats\trehydrateAwd2Body\tgenerated\t"))
+    );
+}
