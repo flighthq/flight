@@ -1848,6 +1848,23 @@ fn enum_variant_constructors_lower_each_single_value_variant() {
     assert!(stats.contains("  variant constructor: flight_create_collision_shape_2d_from_circle"));
 }
 
+// A handle or id spelled as `pub type X = <scalar>` crosses by value as that scalar: push returns
+// the style-entry handle as an int32_t, and has and pop take it back the same way.
+#[test]
+fn scalar_type_aliases_cross_by_value() {
+    let (header, _) = generated();
+    for line in [
+        "int32_t flight_push_status_bar_style_entry(void * arg0, void * arg1, void * arg2, void * arg3, void * arg4, void * arg5, void * arg6);",
+        "bool flight_has_status_bar_style_entry(void * arg0, void * arg1, int32_t arg2);",
+        "void flight_pop_status_bar_style_entry(void * arg0, void * arg1, int32_t arg2);",
+    ] {
+        assert_line(&header, line);
+    }
+    let wrappers = generated_wrappers();
+    assert!(!wrappers.contains("flight_sdk::StatusBarStyleEntryHandle"));
+    assert!(!wrappers.contains("flight_sdk::SpatialObjectId"));
+}
+
 #[test]
 fn trait_bound_generics_project_onto_each_dyn_upcast_implementer() {
     let (header, _) = generated();

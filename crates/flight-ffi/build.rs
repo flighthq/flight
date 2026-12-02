@@ -30,6 +30,11 @@ static KNOWN_ENUMS: OnceLock<BTreeMap<String, KnownEnum>> = OnceLock::new();
 // `KNOWN_ENUMS`.
 static PAYLOAD_ENUMS: OnceLock<BTreeMap<String, Vec<(String, Option<String>)>>> = OnceLock::new();
 
+// `pub type X = <scalar>;` aliases (`StatusBarStyleEntryHandle = i32`) by name: a handle or id
+// spelled as an alias crosses C by value as its scalar, never boxed. A name any scanned crate also
+// gives a struct, an enum or a second alias is left out, so resolution never guesses.
+static SCALAR_ALIASES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+
 #[derive(Debug)]
 struct KnownEnum {
     owner: String,
@@ -3143,6 +3148,7 @@ fn main() {
     let mut type_definitions = BTreeMap::new();
     let mut callback_definitions = BTreeMap::new();
     let mut payload_definitions = BTreeMap::<String, Vec<Vec<(String, Option<String>)>>>::new();
+    let mut scalar_alias_definitions = BTreeMap::<String, Vec<String>>::new();
     for dir_name in get_scan_crates() {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
@@ -3176,8 +3182,18 @@ fn main() {
             });
             callback_alias::collect_callback_aliases(&file, dir_name, &mut callback_definitions);
             collect_payload_enums(&file, &mut payload_definitions);
+            collect_scalar_alias_definitions(&file, &mut scalar_alias_definitions);
         }
     }
+    let _ = SCALAR_ALIASES.set(
+        scalar_alias_definitions
+            .into_iter()
+            .filter_map(|(name, mut definitions)| {
+                (definitions.len() == 1 && is_scalar(&definitions[0]))
+                    .then(|| (name, definitions.remove(0)))
+            })
+            .collect(),
+    );
     let callback_aliases =
         callback_alias::check_callback_aliases(&callback_definitions, LOWERED_CALLBACK_ALIASES)
             .unwrap_or_else(|error| panic!("{error}"));
@@ -7333,8 +7349,7 @@ fn generate_field_accessors(
                 output.push('\n');
             }
         }
-        for (name, code) in
-            generate_shape_node_data_accessors(struct_name, &field.name, &field.ty)
+        for (name, code) in generate_shape_node_data_accessors(struct_name, &field.name, &field.ty)
         {
             if seen_names.insert(name) {
                 output.push_str(&code);
@@ -7531,12 +7546,7 @@ fn generate_shape_node_data_accessors(
     if !accessors.is_empty() {
         return accessors;
     }
-    generate_node_data_required_ref_accessors_for_node(
-        node_name,
-        field,
-        ty,
-        &["ShapeBoundsState"],
-    )
+    generate_node_data_required_ref_accessors_for_node(node_name, field, ty, &["ShapeBoundsState"])
 }
 
 // BitmapText's public SDK setters already encode invalidation and optional-value semantics. Fill
@@ -7604,7 +7614,11 @@ fn generate_tilemap_node_data_accessors(
     if matches!(field, "columns" | "rows") {
         accessors.retain(|(name, _)| name.starts_with("flight_get_"));
         let setter = format!("flight_set_tilemap_{field}");
-        let other = if field == "columns" { "rows" } else { "columns" };
+        let other = if field == "columns" {
+            "rows"
+        } else {
+            "columns"
+        };
         let arguments = if field == "columns" {
             "value, other"
         } else {
@@ -13190,6 +13204,32 @@ fn qualify_type(ty: &str) -> String {
     }
 }
 
+// Records every type name a file defines: a scalar alias with its scalar, and a struct, an enum or
+// any other alias with a non-scalar marker, so a shared name resolves to nothing.
+fn collect_scalar_alias_definitions(file: &syn::File, out: &mut BTreeMap<String, Vec<String>>) {
+    for item in &file.items {
+        let (name, definition) = match item {
+            syn::Item::Struct(item) => (item.ident.to_string(), String::new()),
+            syn::Item::Enum(item) => (item.ident.to_string(), String::new()),
+            syn::Item::Type(item) => {
+                let scalar = match item.ty.as_ref() {
+                    syn::Type::Path(ty)
+                        if matches!(item.vis, syn::Visibility::Public(_))
+                            && item.generics.params.is_empty()
+                            && ty.qself.is_none() =>
+                    {
+                        ty.path.get_ident().map(|ident| ident.to_string())
+                    }
+                    _ => None,
+                };
+                (item.ident.to_string(), scalar.unwrap_or_default())
+            }
+            _ => continue,
+        };
+        out.entry(name).or_default().push(definition);
+    }
+}
+
 fn resolve_type_alias(ty: &str) -> String {
     // Aliases match by bare name, so `&flight_entity::Uint8Array` must lose its path first or it
     // falls through to an opaque pointer to an unsized slice.
@@ -13201,6 +13241,13 @@ fn resolve_type_alias(ty: &str) -> String {
         .and_then(|rest| rest.strip_suffix('>'))
     {
         unqualified = inner.trim().to_string();
+    }
+    if let Some(aliases) = SCALAR_ALIASES.get() {
+        for (alias, scalar) in aliases {
+            if unqualified.contains(alias.as_str()) {
+                unqualified = replace_type_parameter(&unqualified, alias, scalar);
+            }
+        }
     }
     let ty = unqualified.as_str();
     if let Some(resolved) = CALLBACK_ALIASES
