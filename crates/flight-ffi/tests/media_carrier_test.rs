@@ -1,0 +1,53 @@
+//! The provider-issued audio-device identity is the root carrier for mixer and audio-channel APIs.
+
+use std::fs;
+use std::path::Path;
+
+fn generated(name: &str) -> String {
+    return fs::read_to_string(Path::new(env!("OUT_DIR")).join(name)).unwrap();
+}
+
+#[test]
+fn audio_device_handle_producer_unlocks_mixer_and_play_roots() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_audio_device_handle("));
+    assert!(wrappers.contains("&*host }.create_device)(sample_rate)"));
+    assert!(wrappers.contains("fn flight_destroy_audio_device("));
+    assert!(wrappers.contains("&*host }.destroy_device)(unsafe { *handle })"));
+    assert!(wrappers.contains("fn flight_free_audio_device_handle("));
+    assert!(header.contains("flight_create_audio_device_handle"));
+    assert!(header.contains("flight_destroy_audio_device"));
+    assert!(header.contains("flight_free_audio_device_handle"));
+
+    for row in [
+        "function|flight_create_audio_device_handle|support|policy-exempt|host_capability",
+        "produce|flight_create_audio_device_handle|Box<flight_sdk::AudioDeviceHandle>",
+        "function|flight_create_audio_mixer|surface|policy-exempt|host_capability",
+        "function|flight_play_audio_resource|surface|policy-exempt|host_capability",
+        "function|flight_set_audio_mixer_master_gain|surface|policy-exempt|host_capability",
+        "function|flight_free_audio_mixer_ref|support|policy-exempt|host_capability",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "addAudioBusToMixer",
+        "createAudioMixer",
+        "destroyAudioMixer",
+        "fadeAudioBusGain",
+        "getAudioMixerActiveChannels",
+        "pauseAllAudioMixerChannels",
+        "playAudioResource",
+        "resumeAllAudioMixerChannels",
+        "setAudioMixerMasterGain",
+        "setAudioMixerMasterMuted",
+        "stopAllAudioMixerChannels",
+    ] {
+        let row = format!("media\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

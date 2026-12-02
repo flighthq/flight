@@ -3501,6 +3501,7 @@ fn main() {
     all_output.push_str(generate_texture_container_support());
     all_output.push_str(generate_bitmap_texture_source_support());
     all_output.push_str(generate_accessibility_node_support());
+    all_output.push_str(generate_audio_device_handle_support());
     all_output.push_str(&generate_typed_array_ref_support());
     all_output.push_str(&generate_registered_handle_support());
     all_output.push_str(generate_disposer_support());
@@ -8281,6 +8282,29 @@ pub unsafe extern "C" fn flight_create_accessibility_node_handle(id: *const std:
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_free_accessibility_node_handle(node: *mut flight_sdk::AccessibilityNode) {
     if !node.is_null() { unsafe { drop(Box::from_raw(node)); } }
+}
+"#
+}
+
+fn generate_audio_device_handle_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Asks the host audio-device capability to create a device at sample_rate and returns its owned provider-issued handle. NULL host returns NULL. The numeric identity is opaque to C; pass it only to audio APIs. Before releasing it, destroy the provider device with flight_destroy_audio_device."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_audio_device_handle|flight_sdk::AudioDeviceHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_audio_device_handle(host: *const flight_sdk::HostAudioDeviceCapability, sample_rate: f32) -> *mut flight_sdk::AudioDeviceHandle {
+    if host.is_null() { return std::ptr::null_mut(); }
+    let value = (unsafe { &*host }.create_device)(sample_rate);
+    Box::into_raw(Box::new(value))
+}
+#[doc = "flight-ffi contract|Destroys the provider device named by a borrowed AudioDeviceHandle. NULL host or handle is a no-op. The caller retains the handle and must separately release it with flight_free_audio_device_handle."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_destroy_audio_device(host: *const flight_sdk::HostAudioDeviceCapability, handle: *const flight_sdk::AudioDeviceHandle) {
+    if host.is_null() || handle.is_null() { return; }
+    (unsafe { &*host }.destroy_device)(unsafe { *handle });
+}
+#[doc = "flight-ffi contract|Releases a non-NULL owned AudioDeviceHandle wrapper after its provider device has been destroyed. NULL is a no-op."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_audio_device_handle(handle: *mut flight_sdk::AudioDeviceHandle) {
+    if !handle.is_null() { unsafe { drop(Box::from_raw(handle)); } }
 }
 "#
 }

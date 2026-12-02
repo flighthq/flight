@@ -28,6 +28,8 @@ mod interaction_reentry_runtime_test;
 #[cfg(test)]
 mod interaction_signal_runtime_test;
 #[cfg(test)]
+mod media_carrier_runtime_test;
+#[cfg(test)]
 mod node_handle_runtime_test;
 #[cfg(test)]
 mod render_pass_bracket_runtime_test;
