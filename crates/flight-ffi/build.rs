@@ -12053,7 +12053,7 @@ pub unsafe extern "C" fn flight_free_sfnt_font_table(table: *mut flight_sdk::Sfn
 }
 
 fn generate_scene2d_formats_carrier_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Parses a canonical supported Rive document containing one empty artboard. The caller owns the result; release it with flight_free_rive_document."]
+    r#"#[doc = "flight-ffi contract|Parses a canonical supported Rive document containing one empty artboard. The caller owns the result; call flight_free_rive_document when done."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_rive_document|flight_sdk::RiveDocument"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_synthetic_rive_document() -> *mut flight_sdk::RiveDocument {

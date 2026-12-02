@@ -49,15 +49,17 @@ fn synthetic_rive_document_reaches_object_graph_consumer() {
     unsafe {
         let document = flight_create_synthetic_rive_document();
         assert!(!document.is_null());
-        assert_eq!((*document).header.major_version, 7);
-        assert_eq!((*document).objects.len(), 1);
-        assert_eq!((*document).objects[0].type_key, 1);
+        let document_ref = &*document;
+        assert_eq!(document_ref.header.major_version, 7);
+        assert_eq!(document_ref.objects.len(), 1);
+        assert_eq!(document_ref.objects[0].type_key, 1);
 
         let graph = flight_create_rive_object_graph(document, std::ptr::null_mut());
         assert!(!graph.is_null());
-        assert_eq!((*graph).artboards.len(), 1);
-        assert_eq!((*graph).artboards[0].objects.len(), 1);
-        assert_eq!((*graph).artboards[0].parent_indices, [-1]);
+        let graph_ref = &*graph;
+        assert_eq!(graph_ref.artboards.len(), 1);
+        assert_eq!(graph_ref.artboards[0].objects.len(), 1);
+        assert_eq!(graph_ref.artboards[0].parent_indices, [-1]);
 
         flight_free_rive_object_graph(graph);
         flight_free_rive_document(document);
@@ -115,8 +117,9 @@ fn rive_weighted_point_reaches_skin_consumer() {
             std::ptr::null_mut(),
         );
         assert!(!skin.is_null());
-        assert_eq!((*skin).influence_counts, [0]);
-        assert!((*skin).influences.is_empty());
+        let skin_ref = &*skin;
+        assert_eq!(skin_ref.influence_counts, [0]);
+        assert!(skin_ref.influences.is_empty());
 
         flight_free_skin2_d(skin);
         flight_free_rive_artboard_graph(artboard);
