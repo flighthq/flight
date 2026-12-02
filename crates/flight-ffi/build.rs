@@ -4195,6 +4195,9 @@ fn main() {
     let clone_types = collect_derive_types(crates_dir, &["Clone"]);
     let mut options_constructors = Vec::new();
     let mut options_refusals = Vec::new();
+    // Field constructors may borrow a host-lent capability, so they are guarded like every other
+    // lent-carrier consumer before they join the output.
+    let mut options_output = String::new();
     for ty in &pointer_types {
         if !ty.ends_with("Options")
             || default_types.contains(ty.as_str())
@@ -4289,7 +4292,7 @@ fn main() {
         let qualified = qualify_type(ty);
         let free = format!("flight_free_{}", boxed_free_suffix(&qualified));
         writeln!(
-            all_output,
+            options_output,
             "#[doc = \"flight-ffi contract|Creates a {ty} from its required fields with every optional field absent. Handle fields are borrowed: the options keep their own shared handle, so the caller keeps and still frees its handles. Value fields are copied. A NULL handle or value, or a NULL or invalid UTF-8 string, returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|{qualified}\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}({}) -> *mut {qualified} {{\n{reads}    let value = {qualified} {{ {} }};\n    return Box::into_raw(Box::new(value));\n}}",
             params.join(", "),
             inits.join(", ")
@@ -4298,6 +4301,13 @@ fn main() {
         boxed_types.insert(qualified);
         options_constructors.push(name);
     }
+    if !host_sections.is_empty() {
+        let features: Vec<_> = host_sections.iter().map(|(feature, _)| *feature).collect();
+        let (guarded, names) = host_seam::guard_lent_carrier_consumers(&options_output, &features);
+        options_output = guarded;
+        lent_carrier_consumers.extend(names);
+    }
+    all_output.push_str(&options_output);
     writeln!(
         stats_file,
         "FFI options field constructors: {}",
