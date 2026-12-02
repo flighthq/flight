@@ -187,6 +187,34 @@ fn mutable_scene3d_records_unlock_collectors_and_packers() {
 }
 
 #[test]
+fn empty_md5_joint_unlocks_skeleton_builder_and_fields() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_empty_md5_joint("));
+    assert!(wrappers.contains("parent_index: -1"));
+    assert!(header.contains("flight_create_empty_md5_joint"));
+    assert!(header.contains("flight_free_md5_joint"));
+
+    for row in [
+        "function|flight_create_empty_md5_joint|support|reachable|-",
+        "produce|flight_create_empty_md5_joint|Box<flight_sdk::Md5Joint>",
+        "function|flight_build_md5_skeleton_document|surface|reachable|-",
+        "function|flight_get_md5_joint_name|surface|reachable|-",
+        "function|flight_set_md5_joint_parent_index|surface|reachable|-",
+        "function|flight_free_md5_joint|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    assert!(census.lines().any(
+        |actual| actual == "scene3d-formats\tbuildMd5SkeletonDocument\tgenerated\t"
+    ));
+}
+
+#[test]
 fn concrete_pbr_extensions_bridge_into_shared_extension_refs() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");

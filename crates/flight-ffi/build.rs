@@ -3945,6 +3945,7 @@ fn main() {
     all_output.push_str(generate_gltf_handler_ref_support());
     all_output.push_str(generate_scene3d_parser_handler_ref_support());
     all_output.push_str(generate_scene3d_mutable_record_support());
+    all_output.push_str(generate_md5_joint_support());
     all_output.push_str(&generate_pbr_extension_ref_support());
     all_output.push_str(generate_obj_material_library_accessor_support());
     all_output.push_str(generate_awd2_parse_options_support());
@@ -12095,6 +12096,32 @@ pub extern "C" fn flight_create_skin_influence(joint_index: f64, weight: f64) ->
 pub unsafe extern "C" fn flight_free_skin_influence(influence: *mut flight_sdk::SkinInfluence) {
     if !influence.is_null() {
         unsafe { drop(Box::from_raw(influence)); }
+    }
+}
+"#
+}
+
+fn generate_md5_joint_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned zeroed MD5 root joint. Populate its fields with the generated setters before building a skeleton document."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_md5_joint|flight_sdk::Md5Joint"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_empty_md5_joint() -> *mut flight_sdk::Md5Joint {
+    Box::into_raw(Box::new(flight_sdk::Md5Joint {
+        name: String::new(),
+        orientation_w: 0.0,
+        orientation_x: 0.0,
+        orientation_y: 0.0,
+        orientation_z: 0.0,
+        parent_index: -1,
+        position_x: 0.0,
+        position_y: 0.0,
+        position_z: 0.0,
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_md5_joint(joint: *mut flight_sdk::Md5Joint) {
+    if !joint.is_null() {
+        unsafe { drop(Box::from_raw(joint)); }
     }
 }
 "#
