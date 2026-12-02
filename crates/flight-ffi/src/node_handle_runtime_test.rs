@@ -616,6 +616,107 @@ fn text_node_data_accessors_copy_text_and_retain_format_ownership() {
 }
 
 #[test]
+fn particle_emitter_node_data_accessors_copy_lists_and_retain_atlas_ownership() {
+    unsafe {
+        let emitter2d = flight_create_particle_emitter_2d();
+        let emitter3d = flight_create_particle_emitter_3d();
+        let shape = flight_create_shape();
+
+        let mut alphas = [0.25, 0.75];
+        assert!(flight_set_particle_emitter2_d_alphas(
+            emitter2d,
+            alphas.as_ptr(),
+            alphas.len(),
+        ));
+        alphas[0] = 1.0;
+        assert!(!flight_set_particle_emitter2_d_alphas(
+            shape,
+            alphas.as_ptr(),
+            alphas.len(),
+        ));
+        assert!(!flight_set_particle_emitter2_d_alphas(
+            emitter2d,
+            std::ptr::null(),
+            1,
+        ));
+        let mut copied_alphas = [0.0; 2];
+        let mut alpha_len = 0;
+        assert!(flight_get_particle_emitter2_d_alphas(
+            emitter2d,
+            copied_alphas.as_mut_ptr(),
+            copied_alphas.len(),
+            &mut alpha_len,
+        ));
+        assert_eq!(alpha_len, 2);
+        assert_eq!(copied_alphas, [0.25, 0.75]);
+        assert!(!flight_get_particle_emitter2_d_alphas(
+            shape,
+            copied_alphas.as_mut_ptr(),
+            copied_alphas.len(),
+            &mut alpha_len,
+        ));
+
+        let ids = [3, 5, 8];
+        assert!(flight_set_particle_emitter3_d_ids(
+            emitter3d,
+            ids.as_ptr(),
+            ids.len(),
+        ));
+        let mut copied_ids = [0; 3];
+        let mut id_len = 0;
+        assert!(flight_get_particle_emitter3_d_ids(
+            emitter3d,
+            copied_ids.as_mut_ptr(),
+            copied_ids.len(),
+            &mut id_len,
+        ));
+        assert_eq!(id_len, ids.len());
+        assert_eq!(copied_ids, ids);
+
+        assert!(flight_set_particle_emitter2_d_particle_count(emitter2d, 2));
+        assert_eq!(flight_get_particle_emitter2_d_particle_count(emitter2d), 2);
+        assert!(flight_set_particle_emitter3_d_world_space(emitter3d, true));
+        assert!(flight_get_particle_emitter3_d_world_space(emitter3d));
+        assert!(!flight_set_particle_emitter3_d_world_space(shape, false));
+
+        let atlas = flight_create_texture_atlas();
+        let atlas_ref = &*atlas.cast::<flight_sdk::Ref<flight_sdk::TextureAtlas>>();
+        assert_eq!(Arc::strong_count(atlas_ref), 1);
+        assert!(flight_get_particle_emitter2_d_atlas(emitter2d).is_null());
+        assert!(flight_set_particle_emitter2_d_atlas(emitter2d, atlas));
+        assert_eq!(Arc::strong_count(atlas_ref), 2);
+        assert!(!flight_set_particle_emitter2_d_atlas(shape, atlas));
+        assert_eq!(Arc::strong_count(atlas_ref), 2);
+
+        let retained = flight_get_particle_emitter2_d_atlas(emitter2d);
+        assert!(!retained.is_null());
+        let retained_ref = &*retained.cast::<flight_sdk::Ref<flight_sdk::TextureAtlas>>();
+        assert!(Arc::ptr_eq(atlas_ref, retained_ref));
+        assert_eq!(Arc::strong_count(retained_ref), 3);
+        flight_free_texture_atlas_ref(atlas.cast());
+        assert_eq!(Arc::strong_count(retained_ref), 2);
+        assert!(flight_set_particle_emitter2_d_atlas(
+            emitter2d,
+            std::ptr::null(),
+        ));
+        assert_eq!(Arc::strong_count(retained_ref), 1);
+
+        assert!(flight_set_particle_emitter3_d_atlas(emitter3d, retained));
+        assert_eq!(Arc::strong_count(retained_ref), 2);
+        flight_free_texture_atlas_ref(retained.cast());
+        let graph_owned = flight_get_particle_emitter3_d_atlas(emitter3d);
+        let graph_owned_ref = &*graph_owned.cast::<flight_sdk::Ref<flight_sdk::TextureAtlas>>();
+        assert_eq!(Arc::strong_count(graph_owned_ref), 2);
+        flight_free_node(emitter3d);
+        assert_eq!(Arc::strong_count(graph_owned_ref), 1);
+        flight_free_texture_atlas_ref(graph_owned.cast());
+
+        flight_free_node(emitter2d);
+        flight_free_node(shape);
+    }
+}
+
+#[test]
 fn node_field_mutation_is_locked_explicit_and_kind_safe() {
     unsafe {
         let sprite = flight_create_sprite();

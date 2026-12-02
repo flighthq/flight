@@ -6853,6 +6853,14 @@ fn generate_field_accessors(
                 output.push('\n');
             }
         }
+        for (name, code) in
+            generate_particle_emitter_node_data_accessors(struct_name, &field.name, &field.ty)
+        {
+            if seen_names.insert(name) {
+                output.push_str(&code);
+                output.push('\n');
+            }
+        }
         if is_text_node_data_special_field(struct_name, &field.ty) {
             continue;
         }
@@ -6968,11 +6976,46 @@ fn generate_text_node_data_accessors(
     if !TEXT_NODE_TYPES.contains(&node_name) {
         return Vec::new();
     }
+    return generate_node_data_value_accessors(node_name, field, ty);
+}
+
+// ParticleEmitter2D and ParticleEmitter3D share one data record. Reuse the established node-data
+// scalar and optional-Ref ownership rules for both concrete node kinds; only their required scalar
+// lists need an additional copy-in/copy-out lowering.
+fn generate_particle_emitter_node_data_accessors(
+    struct_name: &str,
+    field: &str,
+    ty: &str,
+) -> Vec<(String, String)> {
+    if struct_name != "ParticleEmitterData" {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for node_name in ["ParticleEmitter2D", "ParticleEmitter3D"] {
+        let mut accessors = generate_node_data_value_accessors(node_name, field, ty);
+        if accessors.is_empty() {
+            accessors = generate_node_data_optional_ref_accessors_for_node(
+                node_name,
+                field,
+                ty,
+                &["TextureAtlas"],
+            );
+        }
+        out.extend(accessors);
+    }
+    out
+}
+
+fn generate_node_data_value_accessors(
+    node_name: &str,
+    field: &str,
+    ty: &str,
+) -> Vec<(String, String)> {
     assert!(
         NODE_TYPES
             .get()
             .is_some_and(|nodes| nodes.contains_key(node_name)),
-        "{node_name}Data is in the text node-data batch but {node_name} is not a discovered node"
+        "{node_name} is in a node-data accessor batch but is not a discovered node"
     );
 
     let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
@@ -6997,6 +7040,30 @@ fn generate_text_node_data_accessors(
                 setter.clone(),
                 format!(
                     "#[doc = \"flight-ffi contract|Assigns {node_name}.data.{field} and returns true; a NULL or wrong-kind node handle returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, value: {resolved}) -> bool {{\n{}    view.write().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field} = value;\n    true\n}}",
+                    access.replace("FAIL", "false")
+                ),
+            ),
+        ];
+    }
+
+    if let Some((element, boxed)) = get_scalar_list_field_element(&resolved) {
+        let collect = if boxed {
+            "unsafe { ffi_slice_from_raw_parts(values, len) }.to_vec().into_boxed_slice()"
+        } else {
+            "unsafe { ffi_slice_from_raw_parts(values, len) }.to_vec()"
+        };
+        return vec![
+            (
+                getter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Reports the {node_name}.data.{field} length through len and copies at most capacity elements into out; either may be NULL. Returns false for a NULL or wrong-kind node handle.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(node: *const FlightNode, out: *mut {element}, capacity: usize, len: *mut usize) -> bool {{\n{}    let value = view.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    if !len.is_null() {{ unsafe {{ *len = value.data.{field}.len(); }} }}\n    if !out.is_null() {{\n        for (index, item) in value.data.{field}.iter().take(capacity).enumerate() {{ unsafe {{ *out.add(index) = *item; }} }}\n    }}\n    true\n}}",
+                    access.replace("FAIL", "false")
+                ),
+            ),
+            (
+                setter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Replaces {node_name}.data.{field} with a copy of len elements and returns true; NULL values with nonzero len, or a NULL or wrong-kind node handle, returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, values: *const {element}, len: usize) -> bool {{\n    if values.is_null() && len != 0 {{ return false; }}\n    let values = {collect};\n{}    view.write().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field} = values;\n    true\n}}",
                     access.replace("FAIL", "false")
                 ),
             ),
@@ -7114,6 +7181,15 @@ fn generate_node_data_optional_ref_accessors(
     {
         return Vec::new();
     }
+    return generate_node_data_optional_ref_accessors_for_node(node_name, field, ty, &[]);
+}
+
+fn generate_node_data_optional_ref_accessors_for_node(
+    node_name: &str,
+    field: &str,
+    ty: &str,
+    additional_carriers: &[&str],
+) -> Vec<(String, String)> {
     let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
     if !resolved.starts_with("Option<") {
         return Vec::new();
@@ -7121,7 +7197,7 @@ fn generate_node_data_optional_ref_accessors(
     let Some(carrier) = simple_ref_inner(&resolved) else {
         return Vec::new();
     };
-    if !is_canonical_ref_carrier(&carrier) {
+    if !is_canonical_ref_carrier(&carrier) && !additional_carriers.contains(&carrier.as_str()) {
         return Vec::new();
     }
 

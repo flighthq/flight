@@ -268,6 +268,64 @@ fn text_node_data_accessors_copy_values_and_keep_owned_carriers() {
 }
 
 #[test]
+fn particle_emitter_node_data_accessors_copy_lists_and_clone_atlas_handles() {
+    let header = generated("flight_ffi.h");
+    let wrappers = generated("ffi_generated.rs");
+    let census = generated("ffi_root_census.tsv");
+    let fields = [
+        "alphas",
+        "atlas",
+        "colors",
+        "ids",
+        "particle_count",
+        "positions_z",
+        "transforms",
+        "velocities",
+        "world_space",
+    ];
+
+    for node in ["ParticleEmitter2D", "ParticleEmitter3D"] {
+        for field in fields {
+            let row = format!("particleemitter\t{node}.data.{field}\tgenerated\t");
+            assert!(census.lines().any(|actual| actual == row), "missing {row}");
+        }
+    }
+
+    for contract in [
+        "Reports the ParticleEmitter2D.data.alphas length",
+        "Replaces ParticleEmitter3D.data.ids with a copy",
+        "Returns an owned clone of ParticleEmitter2D.data.atlas",
+        "Caller owns the return value; call flight_free_texture_atlas_ref when done.",
+    ] {
+        assert!(header.contains(contract), "missing contract: {contract}");
+    }
+
+    let list_getter = wrapper(&wrappers, "flight_get_particle_emitter2_d_alphas");
+    assert!(list_getter.contains("ffi_node_concrete::<flight_sdk::ParticleEmitter2D>"));
+    assert!(list_getter.contains("value.data.alphas.iter().take(capacity)"));
+    let list_setter = wrapper(&wrappers, "flight_set_particle_emitter2_d_alphas");
+    let list_copy = list_setter
+        .find("ffi_slice_from_raw_parts(values, len) }.to_vec()")
+        .unwrap();
+    let node_lookup = list_setter.find("ffi_node_handle(node)").unwrap();
+    let list_lock = list_setter.find("view.write()").unwrap();
+    assert!(list_copy < node_lookup && node_lookup < list_lock);
+
+    let atlas_setter = wrapper(&wrappers, "flight_set_particle_emitter3_d_atlas");
+    let kind_check = atlas_setter
+        .find("ffi_node_concrete::<flight_sdk::ParticleEmitter3D>")
+        .unwrap();
+    let atlas_clone = atlas_setter
+        .find("value as *const flight_sdk::Ref<flight_sdk::TextureAtlas>")
+        .unwrap();
+    let atlas_lock = atlas_setter.find("view.write()").unwrap();
+    assert!(kind_check < atlas_clone && atlas_clone < atlas_lock);
+    let atlas_getter = wrapper(&wrappers, "flight_get_particle_emitter3_d_atlas");
+    assert!(atlas_getter.contains("data.atlas.clone()"));
+    assert!(atlas_getter.contains("Box::into_raw(Box::new(value))"));
+}
+
+#[test]
 fn node_consumer_census_has_exact_expected_outcomes() {
     let mut fixture = NODE_CONSUMER_MIGRATION.lines();
     assert_eq!(fixture.next(), Some("format|ffi-node-consumer-migration|1"));
