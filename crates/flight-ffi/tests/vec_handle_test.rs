@@ -1,23 +1,29 @@
 // The plain Vec<T> handle family: each admitted element type has one tagged FfiVecHandle<T> with
-// an owned create, a copying push, len, a borrowed get and free, and every consumer of that
-// element, as a `&mut Vec<T>`, `&Vec<T>` or struct slice, takes that same handle and refuses a
-// NULL or other-family handle before reading it.
+// an owned create, len, a borrowed get and free, plus a copying push when T is Clone. Every
+// consumer of that element, as a `&mut Vec<T>`, `&Vec<T>` or struct slice, takes that same handle
+// and refuses a NULL or other-family handle before reading it.
 
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 
-const FAMILIES: [(&str, &str); 8] = [
-    ("bidi_run", "flight_sdk::textbidi::contract::BidiRun"),
-    ("packable_rectangle", "flight_sdk::PackableRectangle"),
-    ("scene3_dhit", "flight_sdk::Scene3DHit"),
-    ("text_format_range", "flight_sdk::TextFormatRange"),
-    ("u8", "u8"),
+const FAMILIES: [(&str, &str, bool); 9] = [
+    ("bidi_run", "flight_sdk::textbidi::contract::BidiRun", true),
+    (
+        "collada_element_count",
+        "flight_sdk::ColladaElementCount",
+        false,
+    ),
+    ("packable_rectangle", "flight_sdk::PackableRectangle", true),
+    ("scene3_dhit", "flight_sdk::Scene3DHit", true),
+    ("text_format_range", "flight_sdk::TextFormatRange", true),
+    ("u8", "u8", true),
     (
         "unpacked_rectangle_explanation",
         "flight_sdk::UnpackedRectangleExplanation",
+        true,
     ),
-    ("usize", "usize"),
-    ("video_resource_url", "flight_sdk::VideoResourceUrl"),
+    ("usize", "usize", true),
+    ("video_resource_url", "flight_sdk::VideoResourceUrl", true),
 ];
 
 fn body(name: &str) -> &'static str {
@@ -36,23 +42,27 @@ mod vec_handle_family {
     #[test]
     fn generates_exactly_one_tagged_family_per_admitted_element() {
         let mut tags = std::collections::BTreeSet::new();
-        for (slug, element) in FAMILIES {
+        for (slug, element, has_push) in FAMILIES {
             let handle = format!("FfiVecHandle<{element}>");
             assert!(
                 body(&format!("flight_vec_{slug}_create"))
                     .starts_with(&format!(") -> *mut {handle} {{"))
             );
-            let push = body(&format!("flight_vec_{slug}_push"));
-            let copied = push
-                .find(").cloned() else")
-                .unwrap_or_else(|| panic!("{slug} push does not copy"));
-            let mutable = push
-                .find(&format!("ffi_vec_{slug}_values(handle)"))
-                .unwrap();
-            assert!(
-                copied < mutable,
-                "{slug} push borrows the values mutably before copying: {push}"
-            );
+            if has_push {
+                let push = body(&format!("flight_vec_{slug}_push"));
+                let copied = push
+                    .find(").cloned() else")
+                    .unwrap_or_else(|| panic!("{slug} push does not copy"));
+                let mutable = push
+                    .find(&format!("ffi_vec_{slug}_values(handle)"))
+                    .unwrap();
+                assert!(
+                    copied < mutable,
+                    "{slug} push borrows the values mutably before copying: {push}"
+                );
+            } else {
+                assert!(!GENERATED.contains(&format!("fn flight_vec_{slug}_push(")));
+            }
             for part in ["len", "get", "free"] {
                 assert!(
                     HEADER.contains(&format!(" flight_vec_{slug}_{part}(")),
@@ -161,7 +171,7 @@ mod vec_handle_family {
 
     #[test]
     fn leaves_no_admitted_element_on_an_opaque_or_struct_array_representation() {
-        for (_, element) in FAMILIES {
+        for (_, element, _) in FAMILIES {
             for stale in [
                 format!("as *mut Vec<{element}>)"),
                 format!("as *const Vec<{element}>)"),

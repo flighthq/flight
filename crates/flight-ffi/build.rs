@@ -3838,6 +3838,7 @@ fn main() {
     all_output.push_str(generate_animation_blend_tree_ref_support());
     all_output.push_str(generate_animation_state_machine_carrier_support());
     all_output.push_str(generate_animation_track_carrier_support());
+    all_output.push_str(generate_collada_carrier_support());
     all_output.push_str(generate_gltf_draco_registry_support());
     all_output.push_str(generate_gltf_handler_ref_support());
     all_output.push_str(generate_obj_material_library_accessor_support());
@@ -11742,6 +11743,22 @@ pub unsafe extern "C" fn flight_free_animation_target_ref(target: *mut flight_sd
 "#
 }
 
+fn generate_collada_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Clones the canonical COLLADA animation element decoder into a caller-owned shared handle."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_collada_element_decoder_ref|flight_sdk::Ref<flight_sdk::ColladaElementDecoder>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_clone_collada_animation_decoder() -> *mut flight_sdk::Ref<flight_sdk::ColladaElementDecoder> {
+    Box::into_raw(Box::new(flight_sdk::scene3d_formats::contract::COLLADA_ANIMATION_DECODER.clone()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_collada_element_decoder_ref(decoder: *mut flight_sdk::Ref<flight_sdk::ColladaElementDecoder>) {
+    if !decoder.is_null() {
+        unsafe { drop(Box::from_raw(decoder)); }
+    }
+}
+"#
+}
+
 fn generate_gltf_draco_registry_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates an empty caller-owned glTF Draco decoder registry. Registering a decoder replaces its optional slot; unregistering restores the empty state."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_gltf_draco_registry|flight_sdk::GltfDracoRegistry"]
@@ -13067,6 +13084,7 @@ enum VecHandleShape {
 const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "AnimationTrackValidationDiagnostic",
     "BidiRun",
+    "ColladaElementCount",
     "PackableRectangle",
     "Scene3DHit",
     "TextFormatRange",

@@ -8,6 +8,37 @@ fn generated(name: &str) -> String {
 }
 
 #[test]
+fn collada_carriers_unlock_counting_and_decoder_parse() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_clone_collada_animation_decoder("));
+    assert!(wrappers.contains("COLLADA_ANIMATION_DECODER.clone()"));
+    assert!(wrappers.contains("fn flight_vec_collada_element_count_create("));
+    assert!(wrappers.contains("fn flight_vec_collada_element_count_get("));
+    assert!(header.contains("flight_free_collada_element_decoder_ref"));
+    assert!(header.contains("flight_vec_collada_element_count_free"));
+
+    for row in [
+        "function|flight_clone_collada_animation_decoder|support|reachable|-",
+        "produce|flight_clone_collada_animation_decoder|Box<flight_sdk::Ref<flight_sdk::ColladaElementDecoder>>",
+        "function|flight_vec_collada_element_count_create|support|reachable|-",
+        "produce|flight_vec_collada_element_count_create|Box<FfiVecHandle<flight_sdk::ColladaElementCount>>",
+        "function|flight_collect_collada_element_counts|surface|reachable|-",
+        "function|flight_parse_collada_with_decoders|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in ["collectColladaElementCounts", "parseColladaWithDecoders"] {
+        let row = format!("scene3d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
+
+#[test]
 fn gltf_draco_registry_unlocks_decoder_slot_consumers() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
