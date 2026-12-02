@@ -2631,6 +2631,12 @@ fn collect_runtime_field_types(crates_dir: &Path) -> BTreeSet<String> {
     return out;
 }
 
+// A `Host*` value is supplied by a host backend, never built by a C caller: host capability
+// construction is withdrawn from the alpha ABI (Task S), so no generated constructor names one.
+fn is_host_supplied_type(ty: &str) -> bool {
+    return ty.starts_with("Host") && ty[4..].starts_with(char::is_uppercase);
+}
+
 // Every scanned type with a hand-written, non-generic `impl Default for X`.
 fn collect_manual_default_types(crates_dir: &Path) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
@@ -4079,6 +4085,7 @@ fn main() {
             || constructed_types.contains(ty.as_str())
             || ty.ends_with("Runtime")
             || runtime_field_types.contains(ty.as_str())
+            || is_host_supplied_type(ty)
         {
             continue;
         }
@@ -4126,6 +4133,7 @@ fn main() {
             || CANONICAL_REF_CARRIERS.contains(&ty.as_str())
             || entity_types.contains(ty.as_str())
             || constructed_types.contains(ty.as_str())
+            || is_host_supplied_type(ty)
         {
             continue;
         }
