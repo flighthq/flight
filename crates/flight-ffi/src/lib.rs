@@ -40,6 +40,8 @@ mod renderer_handles_runtime_test;
 #[cfg(test)]
 mod scene3d_formats_carrier_runtime_test;
 #[cfg(test)]
+mod scene3d_resources_carrier_runtime_test;
+#[cfg(test)]
 mod shape_bounds_context_test;
 #[cfg(test)]
 mod skeleton2d_carrier_runtime_test;

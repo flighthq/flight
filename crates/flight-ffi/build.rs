@@ -12218,37 +12218,6 @@ pub unsafe extern "C" fn flight_free_scene_coverage_catalog(catalog: *mut flight
         unsafe { drop(Box::from_raw(catalog)); }
     }
 }
-#[doc = "flight-ffi contract|Creates a caller-owned output list for scene coverage explanations. Explanation calls replace its contents; inspect the result with the length and clone accessors, then release it with flight_free_scene_coverage_entry_list."]
-#[doc = "flight-ffi ownership|owned-return|flight_free_scene_coverage_entry_list|Vec<flight_sdk::SceneCoverageEntry>"]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_create_scene_coverage_entry_list() -> *mut Vec<flight_sdk::SceneCoverageEntry> {
-    Box::into_raw(Box::new(Vec::new()))
-}
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_get_scene_coverage_entry_list_length(entries: *const Vec<flight_sdk::SceneCoverageEntry>) -> usize {
-    if entries.is_null() { return 0; }
-    unsafe { &*entries }.len()
-}
-#[doc = "flight-ffi contract|Returns a caller-owned clone of one scene coverage entry, or NULL for a NULL list or out-of-range index. The list remains caller-owned. Release a non-NULL result with flight_free_scene_coverage_entry."]
-#[doc = "flight-ffi ownership|owned-return|flight_free_scene_coverage_entry|flight_sdk::SceneCoverageEntry"]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_get_scene_coverage_entry_list_item(entries: *const Vec<flight_sdk::SceneCoverageEntry>, index: usize) -> *mut flight_sdk::SceneCoverageEntry {
-    if entries.is_null() { return std::ptr::null_mut(); }
-    let Some(entry) = unsafe { &*entries }.get(index) else { return std::ptr::null_mut(); };
-    Box::into_raw(Box::new(entry.clone()))
-}
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_free_scene_coverage_entry(entry: *mut flight_sdk::SceneCoverageEntry) {
-    if !entry.is_null() {
-        unsafe { drop(Box::from_raw(entry)); }
-    }
-}
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_free_scene_coverage_entry_list(entries: *mut Vec<flight_sdk::SceneCoverageEntry>) {
-    if !entries.is_null() {
-        unsafe { drop(Box::from_raw(entries)); }
-    }
-}
 "#
 }
 
@@ -13634,6 +13603,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "ColladaIndexEntry",
     "ImageResourceReference",
     "PackableRectangle",
+    "SceneCoverageEntry",
     "Scene3DHit",
     "Scene3DDocumentMaterial",
     "TextFormatRange",
