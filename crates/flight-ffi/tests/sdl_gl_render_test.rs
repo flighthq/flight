@@ -33,6 +33,8 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         "flight_gl_render_infrastructure",
         "flight_create_gl_render_state",
         "flight_explain_gl_mesh_geometry_uv_sets",
+        "flight_explain_gl_scene2d_coverage",
+        "flight_explain_gl_scene3d_coverage",
         "flight_register_gl_node_renderer",
         "flight_get_gl_shape_renderer",
         "flight_create_gl_screen_render_target",

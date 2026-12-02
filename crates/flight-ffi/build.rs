@@ -4046,6 +4046,7 @@ fn main() {
     all_output.push_str(&generate_import_diagnostic_list_support());
     all_output.push_str(generate_import_diagnostic_append_support());
     all_output.push_str(generate_capture_baseline_provenance_support());
+    all_output.push_str(generate_scene_coverage_registration_support());
     all_output.push_str(generate_render_target_clear_support());
     all_output.push_str(generate_texture_container_support());
     all_output.push_str(generate_bitmap_texture_source_support());
@@ -9069,6 +9070,40 @@ fn generate_empty_requirement_catalog_support() -> &'static str {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_empty_requirement_catalog() -> *mut flight_sdk::RequirementCatalog {
     Box::into_raw(Box::new(flight_sdk::create_requirement_catalog(&[], &[], &[])))
+}
+"#
+}
+
+fn generate_scene_coverage_registration_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Adds a registration for the given kind and RenderRegistryTable value. Copies all three UTF-8 strings. The diagnostics use the first registration for each kind and registry. The caller retains ownership and serializes access to this catalog while it is being modified. Returns false without changing the catalog for NULL, invalid text or an unknown registry value."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_append_scene_coverage_catalog_registration(catalog: *mut flight_sdk::SceneCoverageCatalog, kind: *const std::ffi::c_char, registry: u8, module: *const std::ffi::c_char, registrar: *const std::ffi::c_char) -> bool {
+    use flight_sdk::RenderRegistryTable::*;
+    let Some(registry) = [
+        BlendRealization, EffectPaddingResolver, MaterialRenderer, MaterialTextureLister,
+        ModifierSnippet, NodeRenderer, ShapeCommandHandler, ShapeRasterizer, TextureResolver,
+    ].into_iter().find(|value| *value as u8 == registry) else {
+        return false;
+    };
+    let (Some(kind), Some(module), Some(registrar)) = (unsafe {
+        (ffi_c_str(kind), ffi_c_str(module), ffi_c_str(registrar))
+    }) else {
+        return false;
+    };
+    let registration = flight_sdk::CatalogRegistration {
+        module: module.to_owned(),
+        registrar: registrar.to_owned(),
+    };
+    let kind = kind.to_owned();
+    let Some(catalog) = (unsafe { catalog.as_mut() }) else {
+        return false;
+    };
+    if let Some(entry) = catalog.iter_mut().find(|entry| entry.kind == kind && entry.registry == registry) {
+        entry.registrations.push(registration);
+    } else {
+        catalog.push(flight_sdk::CatalogEntry { kind, registrations: vec![registration], registry });
+    }
+    true
 }
 "#
 }

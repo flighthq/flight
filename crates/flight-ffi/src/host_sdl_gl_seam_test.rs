@@ -196,3 +196,45 @@ mod flight_sdl_gl_host_section {
         ];
     }
 }
+
+#[test]
+fn scene_coverage_catalog_copies_and_groups_registrations() {
+    let catalog = unsafe { flight_create_empty_scene_coverage_catalog() };
+    let kind = std::ffi::CString::new("ExampleNode").unwrap();
+    let registry = flight_sdk::RenderRegistryTable::NodeRenderer as u8;
+    assert!(unsafe {
+        flight_append_scene_coverage_catalog_registration(
+            catalog,
+            kind.as_ptr(),
+            registry,
+            c"example".as_ptr(),
+            c"first".as_ptr(),
+        )
+    });
+    assert!(unsafe {
+        flight_append_scene_coverage_catalog_registration(
+            catalog,
+            kind.as_ptr(),
+            registry,
+            c"other".as_ptr(),
+            c"second".as_ptr(),
+        )
+    });
+    assert!(!unsafe {
+        flight_append_scene_coverage_catalog_registration(
+            catalog,
+            kind.as_ptr(),
+            u8::MAX,
+            c"bad".as_ptr(),
+            c"bad".as_ptr(),
+        )
+    });
+    drop(kind);
+    let entries = unsafe { &*catalog };
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].kind, "ExampleNode");
+    assert_eq!(entries[0].registrations.len(), 2);
+    assert_eq!(entries[0].registrations[0].module, "example");
+    assert_eq!(entries[0].registrations[0].registrar, "first");
+    unsafe { flight_free_scene_coverage_catalog(catalog) };
+}

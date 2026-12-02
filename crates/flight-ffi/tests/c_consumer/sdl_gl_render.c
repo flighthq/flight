@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "flight_ffi.h"
 
@@ -89,6 +90,45 @@ static bool draw_frame(FlightSdlGlHost *host, void *state, void *target, const F
                                                  (size_t)SCENE_WIDTH * SCENE_HEIGHT * 4);
 }
 
+static int verify_scene_coverage(void *state) {
+  void *scene = flight_create_scene2d();
+  void *usage = flight_create_scene2d_kind_usage();
+  void *catalog = flight_create_empty_scene_coverage_catalog();
+  void *entries = flight_vec_scene_coverage_entry_create();
+  CHECK(scene != NULL && usage != NULL && catalog != NULL && entries != NULL);
+  flight_get_scene2d_kind_usage(usage, scene);
+
+  flight_explain_gl_scene2d_coverage(entries, state, usage, catalog);
+  CHECK(flight_vec_scene_coverage_entry_len(entries) == 1);
+  void *entry = flight_vec_scene_coverage_entry_get(entries, 0);
+  CHECK(entry != NULL && !flight_has_scene_coverage_entry_registrar(entry));
+
+  int64_t registry = flight_render_registry_table("NodeRenderer");
+  CHECK(registry >= 0 && registry <= UINT8_MAX);
+  char module[] = "@flight-test/gl";
+  char registrar[] = "registerTestDisplayObject";
+  CHECK(flight_append_scene_coverage_catalog_registration(
+      catalog, "DisplayObject", (uint8_t)registry, module, registrar));
+  module[0] = '!';
+  registrar[0] = '!';
+  flight_explain_gl_scene2d_coverage(entries, state, usage, catalog);
+  CHECK(flight_vec_scene_coverage_entry_len(entries) == 1);
+  entry = flight_vec_scene_coverage_entry_get(entries, 0);
+  CHECK(entry != NULL);
+  char *reported_module = flight_get_scene_coverage_entry_module(entry);
+  char *reported_registrar = flight_get_scene_coverage_entry_registrar(entry);
+  CHECK(reported_module != NULL && strcmp(reported_module, "@flight-test/gl") == 0);
+  CHECK(reported_registrar != NULL && strcmp(reported_registrar, "registerTestDisplayObject") == 0);
+  flight_free_string(reported_module);
+  flight_free_string(reported_registrar);
+
+  flight_vec_scene_coverage_entry_free(entries);
+  flight_free_scene_coverage_catalog(catalog);
+  flight_free_scene2_dkind_usage(usage);
+  flight_free_scene2_d_ref(scene);
+  return 0;
+}
+
 int main(void) {
   void *geometry = flight_create_quad_mesh_geometry(1.0, 1.0);
   CHECK(geometry != NULL);
@@ -122,6 +162,7 @@ int main(void) {
   void *state = flight_create_gl_render_state(host, state_options);
   flight_free_gl_render_state_options(state_options);
   CHECK(state != NULL);
+  CHECK(verify_scene_coverage(state) == 0);
   flight_register_gl_standard_material(state);
   flight_register_standard_gl_texture_resolvers(state);
   void *target = flight_create_gl_screen_render_target(host, SCENE_WIDTH, SCENE_HEIGHT);
