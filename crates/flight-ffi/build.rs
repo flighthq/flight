@@ -12082,10 +12082,64 @@ pub unsafe extern "C" fn flight_create_synthetic_rive_parametric_path_object() -
         type_key: 15,
     }))
 }
+#[doc = "flight-ffi contract|Creates a caller-owned synthetic Rive linear-animation core object named walk with a two-second duration and 1.5 playback speed. Release it with flight_free_rive_core_object."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_rive_core_object|flight_sdk::RiveCoreObject"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_synthetic_rive_linear_animation_object() -> *mut flight_sdk::RiveCoreObject {
+    Box::into_raw(Box::new(flight_sdk::RiveCoreObject {
+        properties: vec![
+            flight_sdk::RiveProperty {
+                key: 55,
+                r#type: flight_sdk::RiveFieldType::String,
+                value: flight_sdk::RiveValue::String("walk".to_string()),
+            },
+            flight_sdk::RiveProperty {
+                key: 56,
+                r#type: flight_sdk::RiveFieldType::Double,
+                value: flight_sdk::RiveValue::Double(30.0),
+            },
+            flight_sdk::RiveProperty {
+                key: 57,
+                r#type: flight_sdk::RiveFieldType::Double,
+                value: flight_sdk::RiveValue::Double(60.0),
+            },
+            flight_sdk::RiveProperty {
+                key: 58,
+                r#type: flight_sdk::RiveFieldType::Double,
+                value: flight_sdk::RiveValue::Double(1.5),
+            },
+        ],
+        type_key: 31,
+    }))
+}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_free_rive_core_object(object: *mut flight_sdk::RiveCoreObject) {
     if !object.is_null() {
         unsafe { drop(Box::from_raw(object)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned half-open Rive object range. Release it with flight_free_rive_object_range."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_rive_object_range|flight_sdk::RiveObjectRange"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_rive_object_range(start: usize, end: usize) -> *mut flight_sdk::RiveObjectRange {
+    Box::into_raw(Box::new(flight_sdk::RiveObjectRange { end, start }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_rive_object_range(range: *mut flight_sdk::RiveObjectRange) {
+    if !range.is_null() {
+        unsafe { drop(Box::from_raw(range)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates an empty caller-owned Rive rebuild map for animation clips that do not contain mutable targets. Release it with flight_free_rive_rebuild_map."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_rive_rebuild_map|std::collections::HashMap<usize, flight_sdk::RiveRebuild>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_rive_rebuild_map() -> *mut std::collections::HashMap<usize, flight_sdk::RiveRebuild> {
+    Box::into_raw(Box::new(std::collections::HashMap::new()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_rive_rebuild_map(rebuilds: *mut std::collections::HashMap<usize, flight_sdk::RiveRebuild>) {
+    if !rebuilds.is_null() {
+        unsafe { drop(Box::from_raw(rebuilds)); }
     }
 }
 #[doc = "flight-ffi contract|Creates a caller-owned Rive artboard graph with one points path and its empty skin child. Release it with flight_free_rive_artboard_graph."]

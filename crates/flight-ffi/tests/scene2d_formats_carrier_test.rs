@@ -8,6 +8,44 @@ fn generated(name: &str) -> String {
 }
 
 #[test]
+fn synthetic_rive_linear_animation_unlocks_clip_creation() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_synthetic_rive_linear_animation_object("));
+    assert!(wrappers.contains("fn flight_create_rive_object_range("));
+    assert!(wrappers.contains("fn flight_create_empty_rive_rebuild_map("));
+    assert!(wrappers.contains(
+        "fn flight_create_rive_animation_clips(objects_ptr: *const flight_sdk::RiveCoreObject"
+    ));
+    assert!(header.contains("flight_create_synthetic_rive_linear_animation_object"));
+    assert!(header.contains("flight_free_rive_object_range"));
+    assert!(header.contains("flight_free_rive_rebuild_map"));
+
+    for row in [
+        "function|flight_create_synthetic_rive_linear_animation_object|support|reachable|-",
+        "produce|flight_create_synthetic_rive_linear_animation_object|Box<flight_sdk::RiveCoreObject>",
+        "function|flight_create_rive_object_range|support|reachable|-",
+        "produce|flight_create_rive_object_range|Box<flight_sdk::RiveObjectRange>",
+        "function|flight_create_empty_rive_rebuild_map|support|reachable|-",
+        "produce|flight_create_empty_rive_rebuild_map|Box<std::collections::HashMap<usize,flight_sdk::RiveRebuild>>",
+        "function|flight_create_rive_animation_clips|surface|reachable|-",
+        "function|flight_free_rive_object_range|support|reachable|-",
+        "function|flight_free_rive_rebuild_map|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == "scene2d-formats\tcreateRiveAnimationClips\tgenerated\t")
+    );
+}
+
+#[test]
 fn rive_path_record_unlocks_shape_consumers() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");

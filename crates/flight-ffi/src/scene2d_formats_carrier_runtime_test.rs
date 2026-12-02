@@ -1,6 +1,50 @@
 use super::*;
 
 #[test]
+fn synthetic_rive_linear_animation_reaches_clip_consumer() {
+    unsafe {
+        let object = flight_create_synthetic_rive_linear_animation_object();
+        assert!(!object.is_null());
+        assert_eq!((*object).type_key, 31);
+
+        let range = flight_create_rive_object_range(0, 1);
+        let artboard = flight_create_rive_artboard_graph();
+        let rebuilds = flight_create_empty_rive_rebuild_map();
+        assert!(!range.is_null());
+        assert!(!artboard.is_null());
+        assert!(!rebuilds.is_null());
+
+        let result = flight_create_rive_animation_clips(
+            object,
+            1,
+            range,
+            std::ptr::null(),
+            0,
+            artboard,
+            rebuilds.cast(),
+            std::ptr::null(),
+            std::ptr::null_mut(),
+        );
+        assert!(!result.is_null());
+        assert_eq!(flight_create_rive_animation_clips_result_len(result), 1);
+
+        let clip = flight_create_rive_animation_clips_result_get(result, 0);
+        assert!(!clip.is_null());
+        assert_eq!(flight_get_rive_animation_clip_speed(clip), 1.5);
+        let name = flight_get_rive_animation_clip_name(clip);
+        assert!(!name.is_null());
+        assert_eq!(std::ffi::CStr::from_ptr(name).to_str().unwrap(), "walk");
+
+        flight_free_string(name);
+        flight_create_rive_animation_clips_result_free(result.cast());
+        flight_free_rive_rebuild_map(rebuilds);
+        flight_free_rive_artboard_graph(artboard);
+        flight_free_rive_object_range(range);
+        flight_free_rive_core_object(object);
+    }
+}
+
+#[test]
 fn synthetic_rive_document_reaches_object_graph_consumer() {
     unsafe {
         let document = flight_create_synthetic_rive_document();
