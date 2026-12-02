@@ -3935,6 +3935,7 @@ fn main() {
     all_output.push_str(&generate_tray_icon_ref_accessor_support(
         &vec_ref_handle_specs,
     ));
+    all_output.push_str(generate_tray_animation_state_support());
     all_output.push_str(generate_video_resource_ref_support());
     all_output.push_str(generate_video_channel_outcome_support());
     all_output.push_str(generate_array_buffer_view_support());
@@ -11793,6 +11794,26 @@ pub unsafe extern "C" fn flight_free_tray_icon_ref(tray: *mut flight_sdk::Ref<fl
 }}
 "#
     );
+}
+
+fn generate_tray_animation_state_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned tray animation state from one host spawn capability and one shared signal-timer state. Both inputs are cloned and remain caller-owned. NULL inputs return NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_tray_animation_state|flight_sdk::TrayAnimationState"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_tray_animation_state_carrier(host_spawn: *const flight_sdk::HostSpawnCapability, timers: *const flight_sdk::Ref<flight_sdk::SignalTimerState>) -> *mut flight_sdk::TrayAnimationState {
+    if host_spawn.is_null() || timers.is_null() { return std::ptr::null_mut(); }
+    Box::into_raw(Box::new(flight_sdk::create_tray_animation_state(
+        unsafe { &*host_spawn }.clone(),
+        unsafe { &*timers }.clone(),
+    )))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_tray_animation_state(state: *mut flight_sdk::TrayAnimationState) {
+    if !state.is_null() {
+        unsafe { drop(Box::from_raw(state)); }
+    }
+}
+"#
 }
 
 fn generate_video_resource_ref_support() -> &'static str {
