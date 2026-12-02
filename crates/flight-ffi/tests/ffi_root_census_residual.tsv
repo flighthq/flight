@@ -293,7 +293,6 @@ font	loadFontResourceFromName	skip:unmapped_return
 font	loadFontResourceFromUrl	skip:unmapped_return
 font	loadFontResourceFromUrls	skip:unmapped_return
 font	whenFontsReady	skip:unmapped_return
-font-formats	readCffDict	skip:unmapped_return
 font-formats	readWoffChecksumMismatches	unreachable_carrier
 font-formats	readWoffFont	unreachable_carrier
 gizmo	createGizmoState	unreachable_carrier
@@ -443,9 +442,7 @@ midi	getMidiPortState	unreachable_carrier
 midi	openMidiPort	unreachable_carrier
 midi	sendMidiMessage	unreachable_carrier
 movieclip	MovieClip.data.runtime	node_data_field_accessor
-movieclip	MovieClip.data.timeline	node_data_field_accessor
 movieclip	addMovieClipFrameScript	unreachable_carrier
-movieclip	createSpritesheetTimelineSource	unreachable_carrier
 net	enableNetGuards	unreachable_carrier
 node	AppearanceFlags	no_rust_implementation
 node	NullScene3D	no_rust_implementation
@@ -493,8 +490,6 @@ particles	applyParticleForces	unreachable_carrier
 particles	applyParticleObjectCollisions	unreachable_carrier
 particles	applyParticleObjectForces	unreachable_carrier
 particles	isParticleObjectsComplete	unreachable_carrier
-particles	particleColorCurveToKeyframes	unreachable_carrier
-particles	particleCurveToKeyframes	unreachable_carrier
 particles	stepParticleObjects	unreachable_carrier
 particles	updateParticleObjects	unreachable_carrier
 particles	validateParticleEmitterConfig	unreachable_carrier
@@ -664,8 +659,6 @@ scene-document	checkFlightDocumentFields	unreachable_carrier
 scene-document	getFlightDocumentResourceDependencies	skip:unmapped_return
 scene-document	selectFlightDocumentScene	skip:unmapped_return
 scene2d	HtmlView.data.element	node_data_field_accessor
-scene2d	HtmlView.data.height	node_data_field_accessor
-scene2d	HtmlView.data.width	node_data_field_accessor
 scene2d	Node2DAnimationPathAlpha	no_rust_implementation
 scene2d	Node2DAnimationPathPivot	no_rust_implementation
 scene2d	Node2DAnimationPathPivotX	no_rust_implementation
@@ -682,7 +675,6 @@ scene2d	Node2DAnimationPathVisible	no_rust_implementation
 scene2d	Node2DAnimationPathX	no_rust_implementation
 scene2d	Node2DAnimationPathY	no_rust_implementation
 scene2d	Node2DFieldsKey	no_rust_implementation
-scene2d	Scale9Sprite.data.scale9_grid	node_data_field_accessor
 scene2d	createNode2D	generic_function
 scene2d-formats	LottieLayerKind	no_rust_implementation
 scene2d-formats	LottieMaskKind	no_rust_implementation

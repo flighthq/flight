@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|754|unreachable|3627|blocking-carriers|1061
+summary|policy-exempt|754|unreachable|3624|blocking-carriers|1058
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -945,9 +945,7 @@ carrier|3|*mut flight_sdk::WgpuVideoTextureState
 carrier|5|*mut flight_sdk::Woff2TableEntry
 carrier|3|*mut flight_sdk::WoffChecksumMismatch
 carrier|1|*mut flight_sdk::skeleton2d::contract::Slot2D
-carrier|1|Box<Vec<flight_sdk::ColorKeyframe>>
 carrier|1|Box<Vec<flight_sdk::CommandRef>>
-carrier|1|Box<Vec<flight_sdk::CurveKeyframe>>
 carrier|1|Box<Vec<flight_sdk::GlyphExtents>>
 carrier|1|Box<Vec<flight_sdk::ParticleConfigIssue>>
 carrier|1|Box<Vec<flight_sdk::ParticleFormatKind>>
@@ -1024,7 +1022,6 @@ carrier|9|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 carrier|4|Box<flight_sdk::Ref<flight_sdk::SetNodePropertyCommand>>
 carrier|3|Box<flight_sdk::Ref<flight_sdk::ShareContent>>
 carrier|2|Box<flight_sdk::Ref<flight_sdk::ShareFile>>
-carrier|1|Box<flight_sdk::Ref<flight_sdk::Spritesheet>>
 carrier|6|Box<flight_sdk::Ref<flight_sdk::TreeViewControllerItem>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::WgpuScreenRenderTarget>>
 carrier|10|Box<flight_sdk::Ref<flight_sdk::WgpuTextureEntry>>
@@ -2240,7 +2237,6 @@ unreachable|flight_create_socket_message_data_from_binary|*const flight_sdk::Arr
 unreachable|flight_create_spritesheet_animation_from_frame_names|Box<flight_sdk::SpritesheetFramePattern>
 unreachable|flight_create_spritesheet_frame_pattern_from_name|*const flight_sdk::SpritesheetFramePatternName
 unreachable|flight_create_spritesheet_frame_pattern_from_pattern|*const flight_sdk::SpritesheetFramePatternRegExp
-unreachable|flight_create_spritesheet_timeline_source|Box<flight_sdk::Ref<flight_sdk::Spritesheet>>
 unreachable|flight_create_texture_atlas_aseprite_document_from_array|*const flight_sdk::TextureAtlasAsepriteArrayDocumentValue
 unreachable|flight_create_texture_atlas_aseprite_document_from_hash|*const flight_sdk::TextureAtlasAsepriteHashDocumentValue
 unreachable|flight_create_texture_atlas_scale_from_string|*const flight_sdk::TextureAtlasScaleString
@@ -4002,8 +3998,6 @@ unreachable|flight_open_midi_port|*const flight_sdk::MidiPort
 unreachable|flight_order_modifier_stack|Box<flight_sdk::Ref<dyn flight_sdk::Modifier>>
 unreachable|flight_parse_texture_atlas_aseprite_document|Box<flight_sdk::TextureAtlasAsepriteDocument>
 unreachable|flight_parse_texture_packer_atlas_document|Box<flight_sdk::TexturePackerAtlasDocument>
-unreachable|flight_particle_color_curve_to_keyframes|Box<Vec<flight_sdk::ColorKeyframe>>
-unreachable|flight_particle_curve_to_keyframes|Box<Vec<flight_sdk::CurveKeyframe>>
 unreachable|flight_pause_resource_load|Box<flight_sdk::Ref<flight_sdk::ResourceLoader>>
 unreachable|flight_prepare_wgpu_scene3d_forward_lights|*const flight_sdk::Scene3DRenderList
 unreachable|flight_push_flow_state|Box<flight_sdk::Ref<flight_sdk::FlowState>>

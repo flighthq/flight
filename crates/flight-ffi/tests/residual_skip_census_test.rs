@@ -472,12 +472,12 @@ const HOST_SDL_SCAN_MONOMORPHIZED_EXTRAS: usize = if cfg!(feature = "host-sdl") 
 // generated, never skipped.
 const ROOT_DISCOVERY_TOTAL_SOURCES: usize = 1818 + STATE_SEAM_SOURCES;
 const ROOT_DISCOVERY_GENERATED_SOURCES: usize =
-    1451 + STATE_SEAM_SOURCES - CANONICAL_CARRIER_SKIPPED_SOURCES;
+    1452 + STATE_SEAM_SOURCES - CANONICAL_CARRIER_SKIPPED_SOURCES;
 // Canonical carriers have no borrowed `&T` return or `&[&T]` element form; these three sources
 // became actionable skips when C began holding them only as their one shared handle.
 const CANONICAL_CARRIER_SKIPPED_SOURCES: usize = 3;
 const STATE_SEAM_SOURCES: usize = 132;
-const ROOT_DISCOVERY_SKIPPED_SOURCES: usize = 367 + CANONICAL_CARRIER_SKIPPED_SOURCES;
+const ROOT_DISCOVERY_SKIPPED_SOURCES: usize = 366 + CANONICAL_CARRIER_SKIPPED_SOURCES;
 const ROOT_DISCOVERY_MONOMORPHIZED_EXTRAS: usize = 142;
 #[allow(dead_code)]
 const ROOT_DISCOVERY_PUBLIC_SOURCES: usize = 1503;
@@ -485,12 +485,12 @@ const ROOT_DISCOVERY_PUBLIC_SOURCES: usize = 1503;
 const ROOT_DISCOVERY_NON_PUBLIC_SOURCES: usize = 315;
 #[allow(dead_code)]
 const ROOT_DISCOVERY_NON_PUBLIC_GENERATED: usize = STATE_SEAM_SOURCES;
-// Of the 55 public skips discovery adds, 11 are ownership policy and 44 are actionable lowering
+// Of the 54 public skips discovery adds, 11 are ownership policy and 43 are actionable lowering
 // gaps, each recorded in the root census residual.
 #[allow(dead_code)]
 const ROOT_DISCOVERY_PUBLIC_POLICY_SKIPS: usize = 11;
 #[allow(dead_code)]
-const ROOT_DISCOVERY_PUBLIC_ACTIONABLE_SKIPS: usize = 41 + CANONICAL_CARRIER_SKIPPED_SOURCES;
+const ROOT_DISCOVERY_PUBLIC_ACTIONABLE_SKIPS: usize = 40 + CANONICAL_CARRIER_SKIPPED_SOURCES;
 const BACKEND_SCAN_PUBLIC_POLICY_SKIPS: usize =
     BACKEND_SCAN_SKIPPED_SOURCES - BACKEND_SCAN_NON_PUBLIC_SOURCES;
 // the bitmap region work adds one TypeScript-public source, `share_bitmap`, which generates. It is added to the
