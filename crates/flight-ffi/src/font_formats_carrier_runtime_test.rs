@@ -56,3 +56,34 @@ fn glyph_bounds_reach_composite_encoder() {
         flight_free_sfnt_glyph_bounds(bounds);
     }
 }
+
+#[test]
+fn sfnt_table_list_reaches_font_assembly() {
+    unsafe {
+        let data = [1_u8, 2, 3];
+        let table = flight_create_sfnt_font_table(0x7465_7374, data.as_ptr(), data.len());
+        assert!(!table.is_null());
+
+        let tables = flight_vec_sfnt_font_table_create();
+        assert!(!tables.is_null());
+        assert!(flight_vec_sfnt_font_table_push(tables, table));
+        assert_eq!(flight_vec_sfnt_font_table_len(tables), 1);
+        assert!(!flight_vec_sfnt_font_table_get(tables, 0).is_null());
+
+        let assembled = flight_assemble_sfnt_font(0x0001_0000, tables);
+        assert!(!assembled.is_null());
+        assert_eq!(flight_assemble_sfnt_font_result_len(assembled), 32);
+        let bytes = (0..32)
+            .map(|index| *flight_assemble_sfnt_font_result_get(assembled, index))
+            .collect::<Vec<_>>();
+        assert_eq!(&bytes[0..4], &[0, 1, 0, 0]);
+        assert_eq!(&bytes[12..16], b"test");
+        assert_eq!(&bytes[20..24], &[0, 0, 0, 28]);
+        assert_eq!(&bytes[24..28], &[0, 0, 0, 3]);
+        assert_eq!(&bytes[28..32], &[1, 2, 3, 0]);
+
+        flight_assemble_sfnt_font_result_free(assembled.cast());
+        flight_vec_sfnt_font_table_free(tables);
+        flight_free_sfnt_font_table(table);
+    }
+}

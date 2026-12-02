@@ -78,3 +78,38 @@ fn glyph_bounds_unlock_sfnt_glyph_encoders() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn sfnt_table_list_unlocks_font_assembly() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_sfnt_font_table("));
+    assert!(wrappers.contains(
+        "fn flight_assemble_sfnt_font(flavor: u32, tables: *const FfiVecHandle<flight_sdk::SfntFontTable>)"
+    ));
+    assert!(header.contains("flight_create_sfnt_font_table"));
+    assert!(header.contains("flight_free_sfnt_font_table"));
+    assert!(header.contains("flight_vec_sfnt_font_table_create"));
+    assert!(header.contains("flight_vec_sfnt_font_table_push"));
+
+    for row in [
+        "function|flight_create_sfnt_font_table|support|reachable|-",
+        "produce|flight_create_sfnt_font_table|Box<flight_sdk::SfntFontTable>",
+        "function|flight_vec_sfnt_font_table_create|support|reachable|-",
+        "produce|flight_vec_sfnt_font_table_create|Box<FfiVecHandle<flight_sdk::SfntFontTable>>",
+        "function|flight_vec_sfnt_font_table_push|support|reachable|-",
+        "function|flight_assemble_sfnt_font|surface|reachable|-",
+        "function|flight_free_sfnt_font_table|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == "font-formats\tassembleSfntFont\tgenerated\t")
+    );
+}

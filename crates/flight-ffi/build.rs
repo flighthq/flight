@@ -11966,6 +11966,22 @@ pub unsafe extern "C" fn flight_free_sfnt_glyph_bounds(bounds: *mut flight_sdk::
         unsafe { drop(Box::from_raw(bounds)); }
     }
 }
+#[doc = "flight-ffi contract|Copies authored bytes into a caller-owned SFNT table. NULL is accepted only with length zero. Release it with flight_free_sfnt_font_table."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_sfnt_font_table|flight_sdk::SfntFontTable"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_sfnt_font_table(tag: u32, data: *const u8, data_len: usize) -> *mut flight_sdk::SfntFontTable {
+    let data = unsafe { ffi_slice_from_raw_parts(data, data_len) };
+    Box::into_raw(Box::new(flight_sdk::SfntFontTable {
+        data: data.to_vec().into_boxed_slice(),
+        tag,
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_sfnt_font_table(table: *mut flight_sdk::SfntFontTable) {
+    if !table.is_null() {
+        unsafe { drop(Box::from_raw(table)); }
+    }
+}
 "#
 }
 
@@ -13632,6 +13648,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "SceneCoverageEntry",
     "Scene3DHit",
     "Scene3DDocumentMaterial",
+    "SfntFontTable",
     "TextFormatRange",
     "ThreeDsChunkCount",
     "ThreeDsPivotEntry",
