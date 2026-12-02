@@ -112,3 +112,53 @@ fn swf_glyph_outline_map_reaches_text_shape_consumer() {
         flight_free_uint8_array_ref(source.cast());
     }
 }
+
+#[test]
+fn swf_jpeg_alpha_payload_reaches_bitmap_consumer() {
+    unsafe {
+        let image_bytes = flight_create_uint8_array_ref(std::ptr::null(), 0);
+        let reference = flight_create_embedded_image_resource_reference(image_bytes);
+        let compressed_alpha = [0u8];
+        let payload = flight_create_swf_jpeg_alpha_payload(
+            7,
+            compressed_alpha.as_ptr(),
+            compressed_alpha.len(),
+            true,
+            3,
+            1,
+            reference.cast(),
+            1,
+        );
+        assert!(!image_bytes.is_null());
+        assert!(!reference.is_null());
+        assert!(!payload.is_null());
+        assert_eq!((*payload).character_id, 7);
+        assert_eq!((*payload).deblocking_parameter_raw, Some(3));
+
+        let decoded = flight_create_decoded_image();
+        let rgba = [0x11, 0x22, 0x33, 0xff];
+        assert!(!decoded.is_null());
+        assert!(flight_set_decoded_image_data(
+            decoded,
+            rgba.as_ptr(),
+            rgba.len(),
+        ));
+        flight_set_decoded_image_width(decoded, 1);
+        flight_set_decoded_image_height(decoded, 1);
+        let deflate = flight_sdk::HostDecompressDeflateCapability {
+            decompress: std::sync::Arc::new(|_, uncompressed_len, _| {
+                Some(vec![0x80; uncompressed_len].into_boxed_slice())
+            }),
+        };
+        let bitmap = flight_create_swf_jpeg_alpha_bitmap(decoded, payload, &deflate);
+        assert!(!bitmap.is_null());
+        let bitmap_ref = &*(bitmap as *const flight_sdk::Ref<flight_sdk::Bitmap>);
+        assert_eq!(&*bitmap_ref.read().unwrap().data, &[0x11, 0x22, 0x33, 0x80]);
+
+        flight_free_bitmap_ref(bitmap.cast());
+        flight_free_decoded_image(decoded);
+        flight_free_swf_jpeg_alpha_payload(payload);
+        flight_free_embedded_image_resource_reference_ref(reference.cast());
+        flight_free_uint8_array_ref(image_bytes.cast());
+    }
+}

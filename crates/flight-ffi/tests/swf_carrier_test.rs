@@ -143,6 +143,33 @@ fn glyph_outline_source_map_unlocks_text_shape() {
 }
 
 #[test]
+fn jpeg_alpha_payload_reaches_host_backed_bitmap_consumer() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_swf_jpeg_alpha_payload("));
+    assert!(wrappers.contains("fn flight_free_swf_jpeg_alpha_payload("));
+    assert!(header.contains("flight_create_swf_jpeg_alpha_payload"));
+    assert!(header.contains("flight_free_swf_jpeg_alpha_payload"));
+
+    for row in [
+        "produce|flight_create_swf_jpeg_alpha_payload|Box<flight_sdk::swf::contract::SwfJpegAlphaPayload>",
+        "consume|flight_create_swf_jpeg_alpha_bitmap|Box<flight_sdk::swf::contract::SwfJpegAlphaPayload>",
+        "function|flight_create_swf_jpeg_alpha_bitmap|surface|policy-exempt|host_capability",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == "swf\tcreateSwfJpegAlphaBitmap\tgenerated\t")
+    );
+}
+
+#[test]
 fn tagged_filter_outputs_unlock_filter_list() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");

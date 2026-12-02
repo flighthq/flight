@@ -3971,6 +3971,7 @@ fn main() {
     all_output.push_str(generate_swf_parse_options_support());
     all_output.push_str(generate_swf_reader_support());
     all_output.push_str(generate_swf_glyph_outline_source_map_support());
+    all_output.push_str(generate_swf_jpeg_alpha_payload_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -12412,6 +12413,41 @@ fn generate_swf_glyph_outline_source_map_support() -> &'static str {
 #[unsafe(no_mangle)]
 pub extern "C" fn flight_create_empty_swf_glyph_outline_source_map() -> *mut std::collections::HashMap<u32, std::sync::Arc<flight_sdk::GlyphOutlineSource>> {
     Box::into_raw(Box::new(std::collections::HashMap::new()))
+}
+"#
+}
+
+fn generate_swf_jpeg_alpha_payload_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned SWF JPEG-alpha payload by copying the compressed alpha bytes and cloning the embedded-image reference. NULL reference, or NULL bytes with a nonzero length, returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_swf_jpeg_alpha_payload|flight_sdk::swf::contract::SwfJpegAlphaPayload"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_swf_jpeg_alpha_payload(
+    character_id: u32,
+    compressed_alpha_bytes: *const u8,
+    compressed_alpha_len: usize,
+    deblocking_parameter_present: bool,
+    deblocking_parameter_raw: u16,
+    height: u32,
+    reference: *const flight_sdk::Ref<flight_sdk::EmbeddedImageResourceReference>,
+    width: u32,
+) -> *mut flight_sdk::swf::contract::SwfJpegAlphaPayload {
+    if reference.is_null() || (compressed_alpha_bytes.is_null() && compressed_alpha_len != 0) {
+        return std::ptr::null_mut();
+    }
+    Box::into_raw(Box::new(flight_sdk::swf::contract::SwfJpegAlphaPayload {
+        character_id,
+        compressed_alpha_bytes: unsafe { ffi_slice_from_raw_parts(compressed_alpha_bytes, compressed_alpha_len) }.into(),
+        deblocking_parameter_raw: deblocking_parameter_present.then_some(deblocking_parameter_raw),
+        height,
+        reference: unsafe { &*reference }.clone(),
+        width,
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_swf_jpeg_alpha_payload(payload: *mut flight_sdk::swf::contract::SwfJpegAlphaPayload) {
+    if !payload.is_null() {
+        unsafe { drop(Box::from_raw(payload)); }
+    }
 }
 "#
 }
