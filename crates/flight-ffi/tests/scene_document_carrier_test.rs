@@ -8,6 +8,44 @@ fn generated(name: &str) -> String {
 }
 
 #[test]
+fn interactive_state_binding_unlocks_metadata_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_flight_document_interactive_state_binding("));
+    assert!(wrappers.contains("fn flight_create_flight_document_binding_key_set("));
+    assert!(wrappers.contains("fn flight_create_interactive_state_binding_lookup("));
+    assert!(header.contains("flight_free_flight_document_interactive_state_binding"));
+    assert!(header.contains("flight_free_flight_document_binding_key_set"));
+
+    for row in [
+        "function|flight_create_flight_document_interactive_state_binding|support|reachable|-",
+        "produce|flight_create_flight_document_interactive_state_binding|Box<flight_sdk::FlightDocumentInteractiveStateBinding>",
+        "function|flight_create_flight_document_binding_key_set|support|reachable|-",
+        "produce|flight_create_flight_document_binding_key_set|Box<std::collections::HashSet<String>>",
+        "function|flight_create_interactive_state_binding_lookup|surface|reachable|-",
+        "function|flight_read_interactive_state_binding_metadata|surface|reachable|-",
+        "function|flight_assert_all_interactive_state_bindings_used|surface|reachable|-",
+        "function|flight_free_flight_document_interactive_state_binding|support|reachable|-",
+        "function|flight_free_flight_document_binding_key_set|support|reachable|-",
+        "function|flight_free_flight_document_interactive_state_binding_lookup|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "assertAllInteractiveStateBindingsUsed",
+        "createInteractiveStateBindingLookup",
+        "readInteractiveStateBindingMetadata",
+    ] {
+        let row = format!("scene-document\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
+
+#[test]
 fn synthetic_flight_document_unlocks_document_consumers() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");

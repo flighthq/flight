@@ -12235,6 +12235,35 @@ pub unsafe extern "C" fn flight_create_synthetic_flight_document() -> *mut fligh
         .expect("the canonical Flight document contains one valid Scene2D");
     Box::into_raw(Box::new(document))
 }
+#[doc = "flight-ffi contract|Creates a caller-owned Flight document interactive-state binding with empty state metadata for the supplied live node. NULL or a foreign node handle returns NULL. The caller owns the result; call flight_free_flight_document_interactive_state_binding when done."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_flight_document_interactive_state_binding|flight_sdk::FlightDocumentInteractiveStateBinding"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_flight_document_interactive_state_binding(node: *const FlightNode) -> *mut flight_sdk::FlightDocumentInteractiveStateBinding {
+    let Some(node) = (unsafe { ffi_node_handle(node) }) else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(flight_sdk::FlightDocumentInteractiveStateBinding {
+        interactive_states: flight_sdk::FlightDocumentInteractiveStates::default(),
+        node: node.node.clone(),
+        transition: None,
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_flight_document_interactive_state_binding(binding: *mut flight_sdk::FlightDocumentInteractiveStateBinding) {
+    if !binding.is_null() {
+        unsafe { drop(Box::from_raw(binding)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates an empty caller-owned string set for Flight document binding-use tracking. The caller owns the result; call flight_free_flight_document_binding_key_set when done."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_flight_document_binding_key_set|std::collections::HashSet<String>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_flight_document_binding_key_set() -> *mut std::collections::HashSet<String> {
+    Box::into_raw(Box::new(std::collections::HashSet::new()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_flight_document_binding_key_set(keys: *mut std::collections::HashSet<String>) {
+    if !keys.is_null() {
+        unsafe { drop(Box::from_raw(keys)); }
+    }
+}
 "#
 }
 
