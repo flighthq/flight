@@ -12157,6 +12157,12 @@ pub unsafe extern "C" fn flight_free_rive_rebuild_map(rebuilds: *mut std::collec
         unsafe { drop(Box::from_raw(rebuilds)); }
     }
 }
+#[doc = "flight-ffi contract|Creates an empty caller-owned Rive artboard graph. The caller owns the result; call flight_free_rive_artboard_graph when done."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_rive_artboard_graph|flight_sdk::RiveArtboardGraph"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_rive_artboard_graph() -> *mut flight_sdk::RiveArtboardGraph {
+    Box::into_raw(Box::new(flight_sdk::RiveArtboardGraph::default()))
+}
 #[doc = "flight-ffi contract|Creates a caller-owned Rive artboard graph with one points path and its empty skin child. Release it with flight_free_rive_artboard_graph."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_rive_artboard_graph|flight_sdk::RiveArtboardGraph"]
 #[unsafe(no_mangle)]

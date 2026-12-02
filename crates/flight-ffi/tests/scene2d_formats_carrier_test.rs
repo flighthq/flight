@@ -156,13 +156,17 @@ fn synthetic_rive_parametric_object_unlocks_path_creation() {
     let census = generated("ffi_root_census.tsv");
 
     assert!(wrappers.contains("fn flight_create_synthetic_rive_parametric_path_object("));
+    assert!(wrappers.contains("fn flight_create_rive_artboard_graph("));
     assert!(wrappers.contains("type_key: 15"));
+    assert!(header.contains("flight_create_rive_artboard_graph"));
     assert!(header.contains("flight_create_synthetic_rive_parametric_path_object"));
     assert!(header.contains("flight_free_rive_core_object"));
 
     for row in [
         "function|flight_create_synthetic_rive_parametric_path_object|support|reachable|-",
         "produce|flight_create_synthetic_rive_parametric_path_object|Box<flight_sdk::RiveCoreObject>",
+        "function|flight_create_rive_artboard_graph|support|reachable|-",
+        "produce|flight_create_rive_artboard_graph|Box<flight_sdk::RiveArtboardGraph>",
         "function|flight_create_rive_path|surface|reachable|-",
         "function|flight_free_rive_core_object|support|reachable|-",
     ] {
