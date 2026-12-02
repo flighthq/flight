@@ -67,6 +67,7 @@ pub use contract::get_sdl_host_window_state_capability;
 pub use contract::get_sdl_host_window_visibility_capability;
 pub use contract::get_sdl_host_window_z_order_capability;
 pub use contract::is_sdl_host_gl_context_current;
+pub use contract::is_sdl_host_wgpu_frame_open;
 pub use contract::make_sdl_host_gl_context_current;
 pub use contract::present_sdl_host_gl;
 pub use contract::pump_sdl_host;

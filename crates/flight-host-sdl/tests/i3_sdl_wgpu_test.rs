@@ -109,7 +109,9 @@ fn main() {
         ),
         (200, 150)
     );
-    drop(resized_frame);
+    assert!(is_sdl_host_wgpu_frame_open(&host));
+    std::thread::spawn(move || drop(resized_frame)).join().unwrap();
+    assert!(!is_sdl_host_wgpu_frame_open(&host));
 
     enable_wgpu_screen_render_target_capture(&mut screen.write().unwrap());
     end_wgpu_render_pass(begin_wgpu_render_pass(

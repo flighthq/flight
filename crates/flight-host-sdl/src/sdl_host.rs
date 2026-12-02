@@ -10,7 +10,7 @@ use std::ffi::{CString, c_void};
 use std::fmt;
 use std::marker::PhantomData;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
@@ -39,7 +39,7 @@ use flight_lifecycle::{
 use flight_render_gl::GlContextToken;
 use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrame, WgpuCanvasFrameError,
-    WgpuNativeDevice, acquire_wgpu_native_surface_frame, configure_wgpu_native_surface,
+    WgpuNativeDevice, configure_wgpu_native_surface,
     create_wgpu_native_device, create_wgpu_surface_context, get_wgpu_texture_format,
     get_wgpu_texture_format_name, present_wgpu_native_surface_frame,
 };
@@ -201,6 +201,7 @@ enum SdlWindowCommand {
 
 struct SdlWgpuSurfaceOwner {
     surface: wgpu::Surface<'static>,
+    frame_lease: Arc<AtomicUsize>,
 }
 
 #[derive(Clone)]
@@ -445,7 +446,10 @@ fn create_gpu_resources(
     }
     surface.configure(&device, &configuration);
     let format = configuration.format;
-    let owner = Arc::new(SdlWgpuSurfaceOwner { surface });
+    let owner = Arc::new(SdlWgpuSurfaceOwner {
+        surface,
+        frame_lease: Arc::new(AtomicUsize::new(0)),
+    });
     let configuration = Arc::new(Mutex::new(configuration));
     let native = create_wgpu_native_device(device, queue, create_host_spawn(provider.clone()));
     let device = WgpuDevice {
@@ -1377,6 +1381,16 @@ pub fn is_sdl_host_gl_context_current(host: &SdlHost) -> bool {
         .is_some_and(|context| return context.is_current());
 }
 
+/// Reports an acquired WGPU frame that must retire before a caller tears down the SDL window.
+/// A GL host never has a WGPU frame.
+pub fn is_sdl_host_wgpu_frame_open(host: &SdlHost) -> bool {
+    return host
+        .native
+        .gpu
+        .as_ref()
+        .is_some_and(|gpu| gpu.owner.frame_lease.load(Ordering::Acquire) != 0);
+}
+
 /// Makes the selected SDL OpenGL context current on the creator thread.
 pub fn make_sdl_host_gl_context_current(host: &SdlHost) -> Result<(), SdlHostFailure> {
     require_creator_thread(host)?;
@@ -1580,7 +1594,7 @@ impl WgpuCanvasContext for SdlWgpuCanvasContext {
         let owner = self
             .owner_on_creator_thread()
             .ok_or(WgpuCanvasFrameError::Lost)?;
-        return acquire_wgpu_native_surface_frame(&owner.surface);
+        return WgpuCanvasFrame::acquire_with_host_lease(&owner.surface, &owner.frame_lease);
     }
 
     fn present(&self, device: &WgpuNativeDevice, frame: WgpuCanvasFrame) {

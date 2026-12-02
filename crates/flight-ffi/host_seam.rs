@@ -228,6 +228,10 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
         SDL_RUST_SERVICE_CAPABILITY,
     ),
     ("pump_sdl_service_host", SDL_RUST_SERVICE_CAPABILITY),
+    (
+        "is_sdl_host_wgpu_frame_open",
+        "an internal host readiness check used before releasing a window",
+    ),
     ("build_sdl_gamepad_axis_data", SDL_INPUT_TRANSLATION),
     ("build_sdl_gamepad_button_data", SDL_INPUT_TRANSLATION),
     ("build_sdl_keyboard_data", SDL_INPUT_TRANSLATION),
