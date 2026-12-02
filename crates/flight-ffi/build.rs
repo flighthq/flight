@@ -3833,6 +3833,7 @@ fn main() {
     all_output.push_str(generate_video_channel_outcome_support());
     all_output.push_str(generate_animation_clip_carrier_support());
     all_output.push_str(generate_animation_player_ref_support());
+    all_output.push_str(generate_animation_blend_tree_ref_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -11633,6 +11634,22 @@ pub unsafe extern "C" fn flight_animation_player_into_ref(player: *mut flight_sd
 pub unsafe extern "C" fn flight_free_animation_player_ref(player: *mut flight_sdk::Ref<flight_sdk::AnimationPlayer>) {
     if !player.is_null() {
         unsafe { drop(Box::from_raw(player)); }
+    }
+}
+"#
+}
+
+fn generate_animation_blend_tree_ref_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned shared AnimationBlendTree through the canonical constructor with no inputs or channels."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_animation_blend_tree_ref|flight_sdk::Ref<flight_sdk::AnimationBlendTree>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_animation_blend_tree_ref() -> *mut flight_sdk::Ref<flight_sdk::AnimationBlendTree> {
+    Box::into_raw(Box::new(flight_sdk::animation::contract::create_animation_blend_tree_ref(&[])))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_animation_blend_tree_ref(tree: *mut flight_sdk::Ref<flight_sdk::AnimationBlendTree>) {
+    if !tree.is_null() {
+        unsafe { drop(Box::from_raw(tree)); }
     }
 }
 "#

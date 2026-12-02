@@ -66,3 +66,31 @@ fn shared_animation_players_reach_crossfade_and_blend_consumers() {
         flight_free_animation_clip_ref(from_clip.cast());
     }
 }
+
+#[test]
+fn shared_blend_tree_reaches_layer_stack_consumers() {
+    unsafe {
+        let tree = flight_create_empty_animation_blend_tree_ref();
+        assert!(!tree.is_null());
+        let layer = flight_create_animation_blend_tree_layer(tree.cast(), std::ptr::null());
+        let state = flight_create_animation_state_machine_state(tree.cast());
+        assert!(!layer.is_null());
+        assert!(!state.is_null());
+
+        let stack = flight_create_animation_layer_stack(layer, 1);
+        assert!(!stack.is_null());
+        flight_advance_animation_layer_stack(stack, 0.0);
+        assert!(flight_set_animation_layer_weight(stack, 0, 0.5));
+        assert!(!flight_sample_animation_layer_stack_channel(
+            std::ptr::null_mut(),
+            0,
+            stack,
+            0,
+        ));
+
+        flight_free_animation_layer_stack(stack);
+        flight_free_animation_state_machine_state(state);
+        flight_free_animation_layer(layer);
+        flight_free_animation_blend_tree_ref(tree);
+    }
+}

@@ -85,3 +85,41 @@ fn shared_animation_player_unlocks_crossfade_and_blend_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn shared_blend_tree_unlocks_layers_stacks_and_state_records() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_empty_animation_blend_tree_ref("));
+    assert!(wrappers.contains("create_animation_blend_tree_ref(&[])"));
+    assert!(header.contains("flight_create_empty_animation_blend_tree_ref"));
+    assert!(header.contains("flight_free_animation_blend_tree_ref"));
+
+    for row in [
+        "function|flight_create_empty_animation_blend_tree_ref|support|reachable|-",
+        "produce|flight_create_empty_animation_blend_tree_ref|Box<flight_sdk::Ref<flight_sdk::AnimationBlendTree>>",
+        "function|flight_create_animation_blend_tree_layer|surface|reachable|-",
+        "function|flight_create_animation_layer_stack|surface|reachable|-",
+        "function|flight_create_animation_state_machine_state|surface|reachable|-",
+        "function|flight_sample_animation_layer_stack_channel|surface|reachable|-",
+        "function|flight_free_animation_blend_tree_ref|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "advanceAnimationLayerStack",
+        "createAnimationBlendTreeLayer",
+        "createAnimationLayerStack",
+        "createAnimationStateMachineState",
+        "sampleAnimationLayerStack",
+        "sampleAnimationLayerStackChannel",
+        "setAnimationLayerWeight",
+    ] {
+        let row = format!("animation\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
