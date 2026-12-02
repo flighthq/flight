@@ -42,6 +42,40 @@ fn concurrent_borrow_watchdog(operations: Vec<Box<dyn FnOnce() + Send>>) {
 }
 
 #[test]
+fn scene2d_value_node_data_accessors_preserve_sdk_contracts() {
+    unsafe {
+        let html_view = flight_create_html_view();
+        assert!(!html_view.is_null());
+        assert_eq!(flight_get_html_view_width(html_view), 100.0);
+        assert_eq!(flight_get_html_view_height(html_view), 100.0);
+        assert!(flight_set_html_view_width(html_view, 320.0));
+        assert!(flight_set_html_view_height(html_view, 240.0));
+        assert_eq!(flight_get_html_view_width(html_view), 320.0);
+        assert_eq!(flight_get_html_view_height(html_view), 240.0);
+
+        let first_grid = flight_create_rectangle(1.0, 2.0, 3.0, 4.0);
+        let scale9_sprite = flight_create_scale9_sprite(first_grid);
+        let first_copy = flight_get_scale9_sprite_scale9_grid(scale9_sprite);
+        assert_eq!(&*first_copy, &*first_grid);
+
+        let second_grid = flight_create_rectangle(5.0, 6.0, 7.0, 8.0);
+        assert!(flight_set_scale9_sprite_scale9_grid(
+            scale9_sprite,
+            second_grid
+        ));
+        let second_copy = flight_get_scale9_sprite_scale9_grid(scale9_sprite);
+        assert_eq!(&*second_copy, &*second_grid);
+
+        flight_free_rectangle(second_copy);
+        flight_free_rectangle(second_grid);
+        flight_free_rectangle(first_copy);
+        flight_free_rectangle(first_grid);
+        flight_free_node(scale9_sprite);
+        flight_free_node(html_view);
+    }
+}
+
+#[test]
 fn node_carriers_preserve_identity_hierarchy_and_free_order() {
     unsafe {
         let parent = flight_create_display_object();

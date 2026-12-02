@@ -5908,7 +5908,8 @@ fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
                     || is_text_node_data_special_field(&struct_name, &ty)
                     || is_bitmap_text_node_data_special_field(&struct_name, &ty)
                     || is_quad_batch_node_data_special_field(&struct_name, &ty)
-                    || is_shape_node_data_special_field(&struct_name, &ty))
+                    || is_shape_node_data_special_field(&struct_name, &ty)
+                    || is_scene2d_node_data_special_field(&struct_name, &ty))
                 .then_some(StructField { name, ty })
             })
             .collect();
@@ -5949,6 +5950,10 @@ fn is_bitmap_text_node_data_special_field(struct_name: &str, ty: &str) -> bool {
 
 fn is_quad_batch_node_data_special_field(struct_name: &str, ty: &str) -> bool {
     struct_name == "QuadBatchData" && ty == "QuadTransformType"
+}
+
+fn is_scene2d_node_data_special_field(struct_name: &str, ty: &str) -> bool {
+    struct_name == "Scale9SpriteData" && ty == "Rectangle"
 }
 
 // A type's token text in source spelling: `Option < Vec < f32 > >` -> `Option<Vec<f32>>`.
@@ -7714,10 +7719,19 @@ fn generate_field_accessors(
                 output.push('\n');
             }
         }
+        for (name, code) in
+            generate_scene2d_node_data_accessors(struct_name, &field.name, &field.ty)
+        {
+            if seen_names.insert(name) {
+                output.push_str(&code);
+                output.push('\n');
+            }
+        }
         if is_text_node_data_special_field(struct_name, &field.ty)
             || is_bitmap_text_node_data_special_field(struct_name, &field.ty)
             || is_quad_batch_node_data_special_field(struct_name, &field.ty)
             || is_shape_node_data_special_field(struct_name, &field.ty)
+            || is_scene2d_node_data_special_field(struct_name, &field.ty)
         {
             continue;
         }
@@ -8010,6 +8024,52 @@ fn generate_quad_batch_node_data_accessors(
         );
     }
     accessors
+}
+
+fn generate_scene2d_node_data_accessors(
+    struct_name: &str,
+    field: &str,
+    ty: &str,
+) -> Vec<(String, String)> {
+    if struct_name == "HtmlViewData" && matches!(field, "height" | "width") && ty == "f64" {
+        let getter = format!("flight_get_html_view_{field}");
+        let setter = format!("flight_set_html_view_{field}");
+        let other = if field == "height" { "width" } else { "height" };
+        let arguments = if field == "height" {
+            "other, value"
+        } else {
+            "value, other"
+        };
+        return vec![
+            (
+                getter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Returns HtmlView.data.{field}, or 0 for a NULL or wrong-kind node handle.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(node: *const FlightNode) -> f64 {{\n    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return 0.0; }};\n    let Some(view) = ffi_node_concrete::<flight_sdk::HtmlView>(node) else {{ return 0.0; }};\n    let value = view.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    value.data.{field}\n}}"
+                ),
+            ),
+            (
+                setter.clone(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Assigns HtmlView.data.{field} through set_html_view_size so local bounds are invalidated. A NULL or wrong-kind node handle returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, value: f64) -> bool {{\n    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return false; }};\n    let Some(view) = ffi_node_concrete::<flight_sdk::HtmlView>(node) else {{ return false; }};\n    let other = view.read().unwrap_or_else(std::sync::PoisonError::into_inner).data.{other};\n    flight_sdk::set_html_view_size(&view, {arguments});\n    true\n}}"
+                ),
+            ),
+        ];
+    }
+    if struct_name == "Scale9SpriteData" && field == "scale9_grid" && ty == "Rectangle" {
+        return vec![
+            (
+                "flight_get_scale9_sprite_scale9_grid".to_string(),
+                "#[doc = \"flight-ffi contract|Returns a caller-owned copy of Scale9Sprite.data.scale9_grid, or NULL for a NULL or wrong-kind node handle. Release it with flight_free_rectangle.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_rectangle|flight_sdk::Rectangle\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_get_scale9_sprite_scale9_grid(node: *const FlightNode) -> *mut flight_sdk::Rectangle {\n    let Some(node) = (unsafe { ffi_node_handle(node) }) else { return std::ptr::null_mut(); };\n    let Some(view) = ffi_node_concrete::<flight_sdk::Scale9Sprite>(node) else { return std::ptr::null_mut(); };\n    let value = view.read().unwrap_or_else(std::sync::PoisonError::into_inner).data.scale9_grid.clone();\n    Box::into_raw(Box::new(value))\n}"
+                    .to_string(),
+            ),
+            (
+                "flight_set_scale9_sprite_scale9_grid".to_string(),
+                "#[doc = \"flight-ffi contract|Copies scale9_grid into Scale9Sprite.data.scale9_grid and returns true. The rectangle remains caller-owned; a NULL rectangle, or a NULL or wrong-kind node handle, returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_set_scale9_sprite_scale9_grid(node: *mut FlightNode, scale9_grid: *const flight_sdk::Rectangle) -> bool {\n    if scale9_grid.is_null() { return false; }\n    let Some(node) = (unsafe { ffi_node_handle(node) }) else { return false; };\n    let Some(view) = ffi_node_concrete::<flight_sdk::Scale9Sprite>(node) else { return false; };\n    let value = unsafe { &*scale9_grid }.clone();\n    view.write().unwrap_or_else(std::sync::PoisonError::into_inner).data.scale9_grid = value;\n    true\n}"
+                    .to_string(),
+            ),
+        ];
+    }
+    return Vec::new();
 }
 
 fn generate_node_data_value_accessors(

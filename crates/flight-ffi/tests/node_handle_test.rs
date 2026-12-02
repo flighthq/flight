@@ -162,6 +162,42 @@ fn node_data_optional_ref_accessors_pin_handle_ownership_and_reachability() {
 }
 
 #[test]
+fn scene2d_value_node_data_accessors_use_owned_copies_and_sdk_setters() {
+    let header = generated("flight_ffi.h");
+    let wrappers = generated("ffi_generated.rs");
+    let census = generated("ffi_root_census.tsv");
+
+    for root in [
+        "HtmlView.data.height",
+        "HtmlView.data.width",
+        "Scale9Sprite.data.scale9_grid",
+    ] {
+        let row = format!("scene2d\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+    assert!(census.lines().any(|actual| {
+        actual == "scene2d\tHtmlView.data.element\tactionable\tnode_data_field_accessor"
+    }));
+
+    for contract in [
+        "Assigns HtmlView.data.height through set_html_view_size",
+        "Assigns HtmlView.data.width through set_html_view_size",
+        "Returns a caller-owned copy of Scale9Sprite.data.scale9_grid",
+        "call flight_free_rectangle when done",
+    ] {
+        assert!(header.contains(contract), "missing contract: {contract}");
+    }
+    for setter in ["flight_set_html_view_height", "flight_set_html_view_width"] {
+        assert!(wrapper(&wrappers, setter).contains("flight_sdk::set_html_view_size(&view"));
+    }
+    let grid_getter = wrapper(&wrappers, "flight_get_scale9_sprite_scale9_grid");
+    assert!(grid_getter.contains("data.scale9_grid.clone()"));
+    assert!(grid_getter.contains("Box::into_raw(Box::new(value))"));
+    let grid_setter = wrapper(&wrappers, "flight_set_scale9_sprite_scale9_grid");
+    assert!(grid_setter.contains("let value = unsafe { &*scale9_grid }.clone()"));
+}
+
+#[test]
 fn text_node_data_accessors_copy_values_and_keep_owned_carriers() {
     let header = generated("flight_ffi.h");
     let wrappers = generated("ffi_generated.rs");
