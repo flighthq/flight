@@ -407,6 +407,7 @@ mod portable_module_tests {
         assert_eq!(
             skips,
             [
+                "append_rive_shape_geometry",
                 "build_particle_color_curve",
                 "collect_import_diagnostics",
                 "connect_interaction_signal",
@@ -592,6 +593,10 @@ mod portable_module_tests {
 const STATECHART_RECORD_LIST_SKIP_REASON: &str = "flight-ffi lowers each statechart record slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent record length parameter";
 
 pub const NATIVE_SKIPS: &[(&str, &str)] = &[
+    (
+        "append_rive_shape_geometry",
+        "flight-ffi lowers the RivePathRecord slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent path-count parameter",
+    ),
     (
         "build_particle_color_curve",
         "flight-ffi returns the `&mut Vec<f32>` output as an owned pointer and drops the out parameter",
