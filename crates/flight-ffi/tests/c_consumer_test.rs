@@ -1081,6 +1081,22 @@ fn statecharts_are_authored_and_run_from_c_under_sanitizers() {
     }
 }
 
+// A host capability bundle is built only from borrowed host capabilities; NULL ones are refused.
+#[test]
+fn resource_loader_context_refuses_missing_host_capabilities_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "resource_loader_context.c",
+        "resource_loader_context",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi resource loader context: ok"
+        );
+    }
+}
+
 // A union is built in C from a concrete value through its variant constructor: the union owns a
 // copy, so the value is freed first, and colliders built from it carry its size into physics.
 #[test]

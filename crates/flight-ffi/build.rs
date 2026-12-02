@@ -2632,6 +2632,14 @@ fn collect_runtime_field_types(crates_dir: &Path) -> BTreeSet<String> {
     return out;
 }
 
+// A host-supplied capability value (`HostSpawnCapability`): C borrows one from its host, never
+// constructs it.
+fn is_host_capability_type(ty: &str) -> bool {
+    return is_host_supplied_type(ty)
+        && ty.ends_with("Capability")
+        && ty.chars().all(|c| c.is_alphanumeric() || c == '_');
+}
+
 // A `Host*` value is supplied by a host backend, never built by a C caller: host capability
 // construction is withdrawn from the alpha ABI (Task S), so no generated constructor names one.
 fn is_host_supplied_type(ty: &str) -> bool {
@@ -4188,7 +4196,9 @@ fn main() {
     // fully representable: a scalar by value, a `String` as a C string, a shared `Ref<T>` handle C
     // can already own (cloned, so the options share the caller's entity and outlive the caller's
     // handle), or a `Clone` value C can already own (copied). Any other required field leaves the
-    // struct unconstructed and reported.
+    // struct unconstructed and reported. A host capability bundle (a struct whose every field is a
+    // `Host*Capability`, such as a loader context) is built the same way: each capability is a
+    // borrowed host-supplied handle the bundle clones, exactly as a wrapper parameter takes one.
     writeln!(all_output, "// options field constructors").unwrap();
     let plain_struct_fields = collect_plain_struct_fields(crates_dir);
     let manual_default_types = collect_manual_default_types(crates_dir);
@@ -4199,7 +4209,16 @@ fn main() {
     // lent-carrier consumer before they join the output.
     let mut options_output = String::new();
     for ty in &pointer_types {
-        if !ty.ends_with("Options")
+        let host_capability_bundle = plain_struct_fields
+            .get(ty.as_str())
+            .and_then(Option::as_ref)
+            .is_some_and(|fields| {
+                return !fields.is_empty()
+                    && fields
+                        .iter()
+                        .all(|(_, field_ty)| is_host_capability_type(field_ty));
+            });
+        if !(ty.ends_with("Options") || host_capability_bundle)
             || default_types.contains(ty.as_str())
             || CANONICAL_REF_CARRIERS.contains(&ty.as_str())
             || entity_types.contains(ty.as_str())
@@ -4257,6 +4276,11 @@ fn main() {
                 params.push(format!("{field}: *const std::ffi::c_char"));
                 reads.push_str(&format!("    let Some({field}) = (unsafe {{ ffi_c_str({field}) }}) else {{ return std::ptr::null_mut(); }};\n"));
                 inits.push(format!("{field}: {field}.to_string()"));
+            } else if is_host_capability_type(field_ty) {
+                let capability = qualify_type(field_ty);
+                params.push(format!("{field}: *const {capability}"));
+                reads.push_str(&format!("    if {field}.is_null() {{ return std::ptr::null_mut(); }}\n    let {field}: {capability} = unsafe {{ &*{field} }}.clone();\n"));
+                inits.push(format!("{field}"));
             } else if let Some(inner) = ref_inner
                 && !CANONICAL_REF_CARRIERS.contains(&inner)
                 && all_output.contains(&format!(

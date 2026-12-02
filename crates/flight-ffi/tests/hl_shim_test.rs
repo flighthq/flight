@@ -2053,6 +2053,30 @@ fn statechart_authoring_records_cross_through_typed_lists_into_one_shared_chart(
 }
 
 #[test]
+fn host_capability_bundles_clone_borrowed_host_capabilities() {
+    let wrappers = generated_wrappers();
+    assert_line(
+        &wrappers,
+        "pub unsafe extern \"C\" fn flight_create_resource_loader_context(spawn: *const flight_sdk::HostSpawnCapability, timers: *const flight_sdk::HostTimerCapability) -> *mut flight_sdk::ResourceLoaderContext {",
+    );
+    assert_line(
+        &wrappers,
+        "    let spawn: flight_sdk::HostSpawnCapability = unsafe { &*spawn }.clone();",
+    );
+    assert_line(
+        &wrappers,
+        "    if timers.is_null() { return std::ptr::null_mut(); }",
+    );
+    // The bundle's own producer is host-capability policy, as every host capability consumer is.
+    let graph =
+        fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();
+    assert!(graph.contains(
+        "function|flight_create_resource_loader_context|surface|policy-exempt|host_capability\n"
+    ));
+    assert!(!wrappers.contains("fn flight_create_host_"));
+}
+
+#[test]
 fn default_struct_constructors_cover_plain_pointer_structs_only() {
     let (header, shim) = generated();
     assert_line(&header, "void * flight_create_spot_light_options(void);");
