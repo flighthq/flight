@@ -106,6 +106,56 @@ fn gltf_handler_refs_unlock_direct_registrars() {
 }
 
 #[test]
+fn canonical_parser_handler_refs_unlock_section_parsers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    for (function, canonical, free) in [
+        (
+            "flight_clone_md2_animation_section_handler",
+            "MD2_ANIMATION_HANDLER.clone()",
+            "flight_free_md2_section_handler_ref",
+        ),
+        (
+            "flight_clone_md5_skeleton_section_handler",
+            "MD5_SKELETON_HANDLER.clone()",
+            "flight_free_md5_section_handler_ref",
+        ),
+        (
+            "flight_clone_obj_blinn_phong_material_handler",
+            "OBJ_BLINN_PHONG_MATERIAL_HANDLER.clone()",
+            "flight_free_obj_material_handler_ref",
+        ),
+    ] {
+        assert!(wrappers.contains(&format!("fn {function}(")));
+        assert!(wrappers.contains(canonical));
+        assert!(header.contains(free));
+    }
+
+    for row in [
+        "produce|flight_clone_md2_animation_section_handler|Box<flight_sdk::Ref<flight_sdk::Md2SectionHandler>>",
+        "produce|flight_clone_md5_skeleton_section_handler|Box<flight_sdk::Ref<flight_sdk::Md5SectionHandler>>",
+        "produce|flight_clone_obj_blinn_phong_material_handler|Box<flight_sdk::Ref<flight_sdk::ObjMaterialHandler>>",
+        "function|flight_parse_md2_with_section_handlers|surface|reachable|-",
+        "function|flight_parse_md5_mesh_with_section_handlers|surface|reachable|-",
+        "function|flight_parse_obj_with_material_handlers|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "parseMd2WithSectionHandlers",
+        "parseMd5MeshWithSectionHandlers",
+        "parseObjWithMaterialHandlers",
+    ] {
+        let row = format!("scene3d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
+
+#[test]
 fn obj_material_library_accessor_unlocks_material_consumers() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");

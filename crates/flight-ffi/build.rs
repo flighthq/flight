@@ -3841,6 +3841,7 @@ fn main() {
     all_output.push_str(generate_collada_carrier_support());
     all_output.push_str(generate_gltf_draco_registry_support());
     all_output.push_str(generate_gltf_handler_ref_support());
+    all_output.push_str(generate_scene3d_parser_handler_ref_support());
     all_output.push_str(generate_obj_material_library_accessor_support());
     all_output.push_str(generate_awd2_parse_options_support());
     all_output.push_str(generate_awd2_properties_read_accessor_support());
@@ -11795,6 +11796,46 @@ pub extern "C" fn flight_clone_gltf_unlit_extension_handler() -> *mut flight_sdk
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_free_gltf_extension_handler_ref(handler: *mut flight_sdk::Ref<flight_sdk::GltfExtensionHandler>) {
+    if !handler.is_null() {
+        unsafe { drop(Box::from_raw(handler)); }
+    }
+}
+"#
+}
+
+fn generate_scene3d_parser_handler_ref_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Clones the canonical MD2 animation section handler into a caller-owned shared handle."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_md2_section_handler_ref|flight_sdk::Ref<flight_sdk::Md2SectionHandler>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_clone_md2_animation_section_handler() -> *mut flight_sdk::Ref<flight_sdk::Md2SectionHandler> {
+    Box::into_raw(Box::new(flight_sdk::scene3d_formats::contract::MD2_ANIMATION_HANDLER.clone()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_md2_section_handler_ref(handler: *mut flight_sdk::Ref<flight_sdk::Md2SectionHandler>) {
+    if !handler.is_null() {
+        unsafe { drop(Box::from_raw(handler)); }
+    }
+}
+#[doc = "flight-ffi contract|Clones the canonical MD5 skeleton section handler into a caller-owned shared handle."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_md5_section_handler_ref|flight_sdk::Ref<flight_sdk::Md5SectionHandler>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_clone_md5_skeleton_section_handler() -> *mut flight_sdk::Ref<flight_sdk::Md5SectionHandler> {
+    Box::into_raw(Box::new(flight_sdk::scene3d_formats::contract::MD5_SKELETON_HANDLER.clone()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_md5_section_handler_ref(handler: *mut flight_sdk::Ref<flight_sdk::Md5SectionHandler>) {
+    if !handler.is_null() {
+        unsafe { drop(Box::from_raw(handler)); }
+    }
+}
+#[doc = "flight-ffi contract|Clones the canonical OBJ Blinn-Phong material handler into a caller-owned shared handle."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_obj_material_handler_ref|flight_sdk::Ref<flight_sdk::ObjMaterialHandler>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_clone_obj_blinn_phong_material_handler() -> *mut flight_sdk::Ref<flight_sdk::ObjMaterialHandler> {
+    Box::into_raw(Box::new(flight_sdk::scene3d_formats::contract::OBJ_BLINN_PHONG_MATERIAL_HANDLER.clone()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_obj_material_handler_ref(handler: *mut flight_sdk::Ref<flight_sdk::ObjMaterialHandler>) {
     if !handler.is_null() {
         unsafe { drop(Box::from_raw(handler)); }
     }
