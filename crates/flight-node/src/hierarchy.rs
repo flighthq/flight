@@ -12,7 +12,7 @@ use flight_geometry::contract::{
     Matrix, acquire_matrix, copy_matrix, decompose_matrix_to_transform2d, inverse_matrix,
     multiply_matrix, release_matrix,
 };
-use flight_signals::emit_signal;
+use flight_signals::{Signal, emit_signal, retain_signal};
 
 use crate::node::get_node_runtime;
 use crate::node_transform2d::{ensure_node_world_matrix, get_node_world_matrix};
@@ -98,13 +98,13 @@ pub fn add_node_child_at(target: &NodeRef, child: &NodeRef, index: i32) -> NodeR
     if !was_child {
         invalidate_node_world_bounds(target);
     }
-    emit_unit_signal(target, |signals| signals.on_children_changed.clone());
+    emit_unit_signal(target, |signals| &signals.on_children_changed);
 
     if !parent_is_target {
         child.write().unwrap().node_runtime_mut().parent = Some(Arc::downgrade(target));
         invalidate_node_subtree_world_revisions(child);
-        emit_node_signal(target, |signals| signals.on_child_added.clone(), child);
-        emit_unit_signal(child, |signals| signals.on_parent_changed.clone());
+        emit_node_signal(target, |signals| &signals.on_child_added, child);
+        emit_unit_signal(child, |signals| &signals.on_parent_changed);
         invalidate_node_parent_reference(child);
     }
     return child.clone();
@@ -143,25 +143,28 @@ pub fn contains_node_child(source: &NodeRef, child: &NodeRef) -> bool {
 
 fn emit_node_signal<T>(
     target: &NodeRef,
-    pick: impl Fn(&NodeSignals) -> flight_signals::Signal<T>,
+    pick: impl for<'a> Fn(&'a NodeSignals) -> &'a Signal<T>,
     value: &T,
 ) {
     let signals = target.read().unwrap().node_runtime().node_signals.clone();
     if let Some(signals) = signals {
         let signal = {
             let guard = signals.read().unwrap();
-            pick(&*guard)
+            retain_signal(pick(&guard))
         };
         emit_signal(&signal, value);
     }
 }
 
-fn emit_unit_signal(target: &NodeRef, pick: impl Fn(&NodeSignals) -> flight_signals::Signal<()>) {
+fn emit_unit_signal(
+    target: &NodeRef,
+    pick: impl for<'a> Fn(&'a NodeSignals) -> &'a Signal<()>,
+) {
     let signals = target.read().unwrap().node_runtime().node_signals.clone();
     if let Some(signals) = signals {
         let signal = {
             let guard = signals.read().unwrap();
-            pick(&*guard)
+            retain_signal(pick(&guard))
         };
         emit_signal(&signal, &());
     }
@@ -332,7 +335,7 @@ pub fn remove_node_child(target: &NodeRef, child: &NodeRef) -> NodeRef {
     if is_child && has_children {
         child.write().unwrap().node_runtime_mut().parent = None;
         invalidate_node_subtree_world_revisions(child);
-        emit_unit_signal(child, |signals| signals.on_parent_changed.clone());
+        emit_unit_signal(child, |signals| &signals.on_parent_changed);
         invalidate_node_parent_reference(child);
         let removed = {
             let mut guard = target.write().unwrap();
@@ -350,8 +353,8 @@ pub fn remove_node_child(target: &NodeRef, child: &NodeRef) -> NodeRef {
         if removed {
             invalidate_node_world_bounds(target);
         }
-        emit_node_signal(target, |signals| signals.on_child_removed.clone(), child);
-        emit_unit_signal(target, |signals| signals.on_children_changed.clone());
+        emit_node_signal(target, |signals| &signals.on_child_removed, child);
+        emit_unit_signal(target, |signals| &signals.on_children_changed);
     }
     return child.clone();
 }
@@ -486,7 +489,7 @@ pub fn set_node_child_index(target: &NodeRef, child: &NodeRef, index: i32) {
         children.insert(destination, entry);
         runtime.children_id = runtime.children_id.wrapping_add(1);
         drop(guard);
-        emit_unit_signal(target, |signals| signals.on_children_order_changed.clone());
+        emit_unit_signal(target, |signals| &signals.on_children_order_changed);
     }
 }
 
@@ -528,7 +531,7 @@ pub fn swap_node_children(target: &NodeRef, child1: &NodeRef, child2: &NodeRef) 
     children.swap(index1, index2);
     runtime.children_id = runtime.children_id.wrapping_add(1);
     drop(guard);
-    emit_unit_signal(target, |signals| signals.on_children_order_changed.clone());
+    emit_unit_signal(target, |signals| &signals.on_children_order_changed);
 }
 
 /// Swaps the z-order of the children at two indices (TS `swapNodeChildrenAt`).
@@ -549,7 +552,7 @@ pub fn swap_node_children_at(target: &NodeRef, index1: i32, index2: i32) {
     children.swap(index1 as usize, index2 as usize);
     runtime.children_id = runtime.children_id.wrapping_add(1);
     drop(guard);
-    emit_unit_signal(target, |signals| signals.on_children_order_changed.clone());
+    emit_unit_signal(target, |signals| &signals.on_children_order_changed);
 }
 
 fn throw_out_of_bounds_error() {
