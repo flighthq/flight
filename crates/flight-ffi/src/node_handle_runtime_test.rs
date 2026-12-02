@@ -717,6 +717,66 @@ fn particle_emitter_node_data_accessors_copy_lists_and_retain_atlas_ownership() 
 }
 
 #[test]
+fn shape_node_data_accessors_retain_supported_ref_ownership() {
+    unsafe {
+        let shape = flight_create_shape();
+        let morph_seed: flight_sdk::Ref<flight_sdk::PathMorph> =
+            Arc::new(std::sync::RwLock::new(flight_sdk::PathMorph::default()));
+        let morph_shape = flight_create_morph_shape(std::ptr::from_ref(&morph_seed).cast());
+        let grid = flight_sdk::ShapeScale9Grid::default();
+        let scale9_shape = flight_create_scale9_shape(std::ptr::from_ref(&grid));
+        let wrong_kind = flight_create_sprite();
+
+        let state = flight_create_shape_bounds_state();
+        let state_ref = &*state.cast::<flight_sdk::Ref<flight_sdk::ShapeBoundsState>>();
+        assert_eq!(Arc::strong_count(state_ref), 1);
+        assert!(flight_set_shape_bounds_state(shape, state));
+        assert!(flight_set_morph_shape_bounds_state(morph_shape, state));
+        assert!(flight_set_scale9_shape_bounds_state(scale9_shape, state));
+        assert_eq!(Arc::strong_count(state_ref), 4);
+        assert!(!flight_set_shape_bounds_state(wrong_kind, state));
+        assert!(!flight_set_shape_bounds_state(shape, std::ptr::null()));
+        assert_eq!(Arc::strong_count(state_ref), 4);
+
+        let retained_state = flight_get_morph_shape_bounds_state(morph_shape);
+        let retained_state_ref =
+            &*retained_state.cast::<flight_sdk::Ref<flight_sdk::ShapeBoundsState>>();
+        assert!(Arc::ptr_eq(state_ref, retained_state_ref));
+        assert_eq!(Arc::strong_count(retained_state_ref), 5);
+        flight_free_shape_bounds_state_ref(state.cast());
+        assert_eq!(Arc::strong_count(retained_state_ref), 4);
+
+        let path = flight_create_path(-1);
+        let path_ref = &*path.cast::<flight_sdk::Ref<flight_sdk::Path>>();
+        assert_eq!(Arc::strong_count(path_ref), 1);
+        assert!(flight_set_morph_shape_path(morph_shape, path));
+        assert!(!flight_set_morph_shape_path(wrong_kind, path));
+        assert_eq!(Arc::strong_count(path_ref), 2);
+        let retained_path = flight_get_morph_shape_path(morph_shape);
+        let retained_path_ref = &*retained_path.cast::<flight_sdk::Ref<flight_sdk::Path>>();
+        assert!(Arc::ptr_eq(path_ref, retained_path_ref));
+        assert_eq!(Arc::strong_count(retained_path_ref), 3);
+        flight_free_path_ref(path.cast());
+        assert_eq!(Arc::strong_count(retained_path_ref), 2);
+
+        flight_set_morph_shape_progress(morph_shape, 0.625);
+        assert_eq!(flight_get_morph_shape_progress(morph_shape), 0.625);
+        assert_eq!(flight_get_morph_shape_progress(wrong_kind), 0.0);
+
+        flight_free_node(shape);
+        assert_eq!(Arc::strong_count(retained_state_ref), 3);
+        flight_free_node(scale9_shape);
+        assert_eq!(Arc::strong_count(retained_state_ref), 2);
+        flight_free_node(morph_shape);
+        assert_eq!(Arc::strong_count(retained_state_ref), 1);
+        assert_eq!(Arc::strong_count(retained_path_ref), 1);
+        flight_free_shape_bounds_state_ref(retained_state.cast());
+        flight_free_path_ref(retained_path.cast());
+        flight_free_node(wrong_kind);
+    }
+}
+
+#[test]
 fn node_field_mutation_is_locked_explicit_and_kind_safe() {
     unsafe {
         let sprite = flight_create_sprite();

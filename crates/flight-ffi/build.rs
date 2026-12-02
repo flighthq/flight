@@ -5109,7 +5109,8 @@ fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
                     || is_text_field_type(&ty)
                     || get_scalar_list_field_element(&ty).is_some()
                     || ty.starts_with("Option<")
-                    || is_text_node_data_special_field(&struct_name, &ty))
+                    || is_text_node_data_special_field(&struct_name, &ty)
+                    || is_shape_node_data_special_field(&struct_name, &ty))
                 .then_some(StructField { name, ty })
             })
             .collect();
@@ -5129,6 +5130,19 @@ fn is_text_node_data_special_field(struct_name: &str, ty: &str) -> bool {
     ) && (is_known_enum(ty)
         || simple_ref_inner(ty).as_deref() == Some("TextFormat")
         || ty == "Vec<TextFormatRange>")
+}
+
+fn is_shape_node_data_special_field(struct_name: &str, ty: &str) -> bool {
+    if !matches!(
+        struct_name,
+        "ShapeData" | "MorphShapeData" | "Scale9ShapeData"
+    ) {
+        return false;
+    }
+    let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+    !resolved.starts_with("Option<")
+        && simple_ref_inner(&resolved)
+            .is_some_and(|carrier| matches!(carrier.as_str(), "Path" | "ShapeBoundsState"))
 }
 
 // A type's token text in source spelling: `Option < Vec < f32 > >` -> `Option<Vec<f32>>`.
@@ -6861,7 +6875,17 @@ fn generate_field_accessors(
                 output.push('\n');
             }
         }
-        if is_text_node_data_special_field(struct_name, &field.ty) {
+        for (name, code) in
+            generate_shape_node_data_accessors(struct_name, &field.name, &field.ty)
+        {
+            if seen_names.insert(name) {
+                output.push_str(&code);
+                output.push('\n');
+            }
+        }
+        if is_text_node_data_special_field(struct_name, &field.ty)
+            || is_shape_node_data_special_field(struct_name, &field.ty)
+        {
             continue;
         }
         if field.ty.starts_with("Option<") {
@@ -7004,6 +7028,31 @@ fn generate_particle_emitter_node_data_accessors(
         out.extend(accessors);
     }
     out
+}
+
+// The Shape package has three concrete node/data pairs. Serve only fields whose existing carrier
+// contract is complete: copied scalars and caller-owned cloned Path/ShapeBoundsState Ref handles.
+fn generate_shape_node_data_accessors(
+    struct_name: &str,
+    field: &str,
+    ty: &str,
+) -> Vec<(String, String)> {
+    let node_name = match struct_name {
+        "ShapeData" => "Shape",
+        "MorphShapeData" => "MorphShape",
+        "Scale9ShapeData" => "Scale9Shape",
+        _ => return Vec::new(),
+    };
+    let accessors = generate_node_data_value_accessors(node_name, field, ty);
+    if !accessors.is_empty() {
+        return accessors;
+    }
+    generate_node_data_required_ref_accessors_for_node(
+        node_name,
+        field,
+        ty,
+        &["ShapeBoundsState"],
+    )
 }
 
 fn generate_node_data_value_accessors(
@@ -7160,6 +7209,45 @@ fn generate_node_data_value_accessors(
     }
 
     Vec::new()
+}
+
+fn generate_node_data_required_ref_accessors_for_node(
+    node_name: &str,
+    field: &str,
+    ty: &str,
+    additional_carriers: &[&str],
+) -> Vec<(String, String)> {
+    let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+    if resolved.starts_with("Option<") {
+        return Vec::new();
+    }
+    let Some(carrier) = simple_ref_inner(&resolved) else {
+        return Vec::new();
+    };
+    if !is_canonical_ref_carrier(&carrier) && !additional_carriers.contains(&carrier.as_str()) {
+        return Vec::new();
+    }
+
+    let node_snake = to_snake_case(node_name);
+    let carrier_snake = to_snake_case(&carrier);
+    let getter = format!("flight_get_{node_snake}_{field}");
+    let setter = format!("flight_set_{node_snake}_{field}");
+    let node_ty = qualify_type(node_name);
+    let carrier_ty = qualify_type(&carrier);
+    return vec![
+        (
+            getter.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Returns an owned clone of {node_name}.data.{field}, or NULL for a NULL or wrong-kind node handle. Release it with flight_free_{carrier_snake}_ref.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_{carrier_snake}_ref|flight_sdk::Ref<{carrier_ty}>\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(node: *const FlightNode) -> *mut std::ffi::c_void {{\n    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return std::ptr::null_mut(); }};\n    let Some(view) = ffi_node_concrete::<{node_ty}>(node) else {{ return std::ptr::null_mut(); }};\n    let value = view.read().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field}.clone();\n    Box::into_raw(Box::new(value)) as *mut std::ffi::c_void\n}}"
+            ),
+        ),
+        (
+            setter.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Assigns {node_name}.data.{field} from a cloned {carrier} handle and returns true. The caller retains its handle; NULL values, or a NULL or wrong-kind node handle, return false and change nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, value: *const std::ffi::c_void) -> bool {{\n    if value.is_null() {{ return false; }}\n    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return false; }};\n    let Some(view) = ffi_node_concrete::<{node_ty}>(node) else {{ return false; }};\n    let value = unsafe {{ &*(value as *const flight_sdk::Ref<{carrier_ty}>) }}.clone();\n    view.write().unwrap_or_else(std::sync::PoisonError::into_inner).data.{field} = value;\n    true\n}}"
+            ),
+        ),
+    ];
 }
 
 // A node kind's public `data: KindData` is reached through FlightNode, never by exposing a second

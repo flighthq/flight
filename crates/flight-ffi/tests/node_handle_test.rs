@@ -326,6 +326,63 @@ fn particle_emitter_node_data_accessors_copy_lists_and_clone_atlas_handles() {
 }
 
 #[test]
+fn shape_node_data_accessors_clone_supported_refs_and_preserve_blocked_fields() {
+    let header = generated("flight_ffi.h");
+    let wrappers = generated("ffi_generated.rs");
+    let census = generated("ffi_root_census.tsv");
+
+    for root in [
+        "MorphShape.data.bounds_state",
+        "MorphShape.data.path",
+        "MorphShape.data.progress",
+        "Scale9Shape.data.bounds_state",
+        "Shape.data.bounds_state",
+    ] {
+        let row = format!("shape\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+    for root in [
+        "MorphShape.data.commands",
+        "MorphShape.data.morph",
+        "MorphShape.data.paint_bindings",
+        "MorphShape.data.path_bindings",
+        "Scale9Shape.data.commands",
+        "Scale9Shape.data.scale9_grid",
+        "Shape.data.commands",
+    ] {
+        let row = format!("shape\t{root}\tactionable\tnode_data_field_accessor");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for contract in [
+        "Returns an owned clone of Shape.data.bounds_state",
+        "call flight_free_shape_bounds_state_ref when done",
+        "Returns an owned clone of MorphShape.data.path",
+        "call flight_free_path_ref when done",
+        "Returns MorphShape.data.progress",
+    ] {
+        assert!(header.contains(contract), "missing contract: {contract}");
+    }
+
+    let state_setter = wrapper(&wrappers, "flight_set_scale9_shape_bounds_state");
+    let state_kind = state_setter
+        .find("ffi_node_concrete::<flight_sdk::Scale9Shape>")
+        .unwrap();
+    let state_clone = state_setter
+        .find("value as *const flight_sdk::Ref<flight_sdk::ShapeBoundsState>")
+        .unwrap();
+    let state_lock = state_setter.find("view.write()").unwrap();
+    assert!(state_kind < state_clone && state_clone < state_lock);
+
+    let path_setter = wrapper(&wrappers, "flight_set_morph_shape_path");
+    assert!(path_setter.contains("ffi_node_concrete::<flight_sdk::MorphShape>"));
+    assert!(path_setter.contains("flight_sdk::Ref<flight_sdk::Path>"));
+    let progress_setter = wrapper(&wrappers, "flight_set_morph_shape_progress");
+    assert!(progress_setter.contains("ffi_node_concrete::<flight_sdk::MorphShape>"));
+    assert!(progress_setter.contains("flight_sdk::set_morph_shape_progress"));
+}
+
+#[test]
 fn node_consumer_census_has_exact_expected_outcomes() {
     let mut fixture = NODE_CONSUMER_MIGRATION.lines();
     assert_eq!(fixture.next(), Some("format|ffi-node-consumer-migration|1"));
