@@ -1810,6 +1810,39 @@ fn generated_wrappers() -> String {
 // A plain struct a wrapper takes by pointer and that derives Default gets an owned default
 // constructor; entities and runtime state never do, and a name a wrapper already owns is kept.
 #[test]
+fn enum_variant_constructors_lower_each_single_value_variant() {
+    let (header, _) = generated();
+    assert_line(
+        &header,
+        "void * flight_create_collision_shape_2d_from_circle(void * arg0);",
+    );
+    assert_line(
+        &header,
+        "void * flight_create_timeline_frame_arg_from_frame(int32_t arg0);",
+    );
+    assert_line(
+        &header,
+        "void * flight_create_timeline_frame_arg_from_label(const char * arg0);",
+    );
+    let wrappers = generated_wrappers();
+    assert_line(
+        &wrappers,
+        "pub unsafe extern \"C\" fn flight_create_collision_collider_shape_3d_from_built_in(value: *const flight_sdk::CollisionShape3D) -> *mut flight_sdk::CollisionColliderShape3D {",
+    );
+    assert_line(
+        &wrappers,
+        "    let out: flight_sdk::CollisionShape2D = flight_sdk::CollisionShape2D::Circle(unsafe { &*value }.clone());",
+    );
+    // Shared-handle payloads cross C as guarded handles, so their variants are reported, not lowered.
+    assert!(!wrappers.contains("fn flight_create_collision_collider_shape_3d_from_triangle_mesh("));
+    let stats = generated_stats();
+    assert!(stats.contains(
+        "  not lowered: CollisionColliderShape3D::TriangleMesh(Ref<CollisionTriangleMesh3D>)"
+    ));
+    assert!(stats.contains("  variant constructor: flight_create_collision_shape_2d_from_circle"));
+}
+
+#[test]
 fn default_struct_constructors_cover_plain_pointer_structs_only() {
     let (header, shim) = generated();
     assert_line(&header, "void * flight_create_spot_light_options(void);");
@@ -1823,7 +1856,16 @@ fn default_struct_constructors_cover_plain_pointer_structs_only() {
         &wrappers,
         "pub unsafe extern \"C\" fn flight_create_spot_light_options() -> *mut flight_sdk::SpotLightOptions {",
     );
+    // A dimension suffix stays one word in the constructor name.
+    assert_line(
+        &wrappers,
+        "pub unsafe extern \"C\" fn flight_create_physics_2d_mass_data() -> *mut flight_sdk::Physics2DMassData {",
+    );
+    // A type that already has a constructor (`flight_create_velocity2d`) gets no second one.
+    assert!(wrappers.contains("fn flight_create_velocity2d("));
     for absent in [
+        "fn flight_create_physics2_dmass_data()",
+        "fn flight_create_velocity_2d()",
         "fn flight_create_collision_raycast_hit_3d()",
         "fn flight_create_wgpu_render_state_runtime()",
     ] {

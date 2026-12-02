@@ -853,6 +853,23 @@ fn default_struct_constructors_fill_and_release_options_under_sanitizers() {
     }
 }
 
+// A union is built in C from a concrete value through its variant constructor: the union owns a
+// copy, so the value is freed first, and colliders built from it carry its size into physics.
+#[test]
+fn enum_variant_constructors_copy_concrete_values_into_owned_unions_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "enum_variant_constructor.c",
+        "enum_variant_constructor",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi enum variant constructor: ok"
+        );
+    }
+}
+
 // The render view lowering from strict C: one call borrows state, target and viewport together,
 // resizes to the device extent, refuses NULL parts, contains a backend panic, and retains nothing.
 #[test]

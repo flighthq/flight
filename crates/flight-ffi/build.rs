@@ -2342,6 +2342,155 @@ fn generate_render_view_resizes(
     };
 }
 
+// Whether a signature fragment names `flight_sdk::<name>` as a whole type name.
+fn mentions_sdk_type(text: &str, name: &str) -> bool {
+    let needle = format!("flight_sdk::{name}");
+    return text.match_indices(&needle).any(|(index, _)| {
+        return !text[index + needle.len()..]
+            .starts_with(|c: char| c.is_alphanumeric() || c == '_');
+    });
+}
+
+// Every scanned enum whose variants each wrap exactly one value (unit variants allowed, at least one
+// wrapping), keyed by name, with each variant's payload type (None for a unit variant).
+fn collect_single_value_enums(
+    crates_dir: &Path,
+) -> BTreeMap<String, Vec<(String, Option<String>)>> {
+    let mut out = BTreeMap::new();
+    for crate_dir in get_scan_crates() {
+        let Ok(entries) = fs::read_dir(crates_dir.join(crate_dir).join("src")) else {
+            continue;
+        };
+        let mut paths: Vec<_> = entries
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|path| root_census::is_library_path(path))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let Ok(file) = syn::parse_file(&fs::read_to_string(&path).unwrap_or_default()) else {
+                continue;
+            };
+            for item in &file.items {
+                let syn::Item::Enum(item) = item else {
+                    continue;
+                };
+                if !matches!(item.vis, syn::Visibility::Public(_))
+                    || !item.generics.params.is_empty()
+                {
+                    continue;
+                }
+                let mut variants = Vec::new();
+                let mut lowerable = true;
+                for variant in &item.variants {
+                    match &variant.fields {
+                        syn::Fields::Unit => variants.push((variant.ident.to_string(), None)),
+                        syn::Fields::Unnamed(fields) if fields.unnamed.len() == 1 => {
+                            let ty = fields.unnamed[0]
+                                .ty
+                                .to_token_stream()
+                                .to_string()
+                                .replace(' ', "");
+                            variants.push((variant.ident.to_string(), Some(ty)));
+                        }
+                        _ => lowerable = false,
+                    }
+                }
+                if lowerable && variants.iter().any(|(_, payload)| payload.is_some()) {
+                    out.entry(item.ident.to_string()).or_insert(variants);
+                }
+            }
+        }
+    }
+    return out;
+}
+
+// One owned constructor per variant of every single-value enum a wrapper takes by pointer. A scalar
+// payload crosses by value, a `String` as a C string, and a `Clone` struct or enum as a borrowed
+// pointer that is cloned; a unit variant takes nothing. Other payloads (shared handles,
+// collections) are reported and not lowered.
+fn generate_enum_variant_constructors(
+    crates_dir: &Path,
+    pointer_types: &BTreeSet<String>,
+    seen_names: &mut BTreeSet<String>,
+    boxed_types: &mut BTreeSet<String>,
+) -> DeclaredOutput {
+    let enums = collect_single_value_enums(crates_dir);
+    let clone_types = collect_derive_types(crates_dir, &["Clone"]);
+    let mut output = String::new();
+    let mut report = Vec::new();
+    for (name, variants) in &enums {
+        if !pointer_types.contains(name) || CANONICAL_REF_CARRIERS.contains(&name.as_str()) {
+            continue;
+        }
+        let qualified = qualify_type(name);
+        let free = format!("flight_free_{}", boxed_free_suffix(&qualified));
+        let mut emitted = 0;
+        for (variant, payload) in variants {
+            let ffi_name = format!(
+                "flight_create_{}_from_{}",
+                type_name_snake_case(name),
+                type_name_snake_case(variant)
+            );
+            let (params, read, value, contract) = match payload.as_deref() {
+                None => (
+                    String::new(),
+                    String::new(),
+                    format!("{qualified}::{variant}"),
+                    format!("Creates the {variant} {name}."),
+                ),
+                Some(ty) if is_scalar(ty) => (
+                    format!("value: {ty}"),
+                    String::new(),
+                    format!("{qualified}::{variant}(value)"),
+                    format!("Creates a {variant} {name} holding value."),
+                ),
+                Some("String") => (
+                    "value: *const std::ffi::c_char".to_string(),
+                    "    let Some(text) = (unsafe { ffi_c_str(value) }) else { return std::ptr::null_mut(); };\n".to_string(),
+                    format!("{qualified}::{variant}(text.to_string())"),
+                    format!("Creates a {variant} {name} holding a copy of the text. NULL or invalid UTF-8 returns NULL."),
+                ),
+                Some(ty) if clone_types.contains(ty) && !CANONICAL_REF_CARRIERS.contains(&ty) => {
+                    let payload_ty = qualify_type(ty);
+                    (
+                        format!("value: *const {payload_ty}"),
+                        "    if value.is_null() {\n        return std::ptr::null_mut();\n    }\n".to_string(),
+                        format!("{qualified}::{variant}(unsafe {{ &*value }}.clone())"),
+                        format!("Creates a {variant} {name} holding a copy of the {ty}; the caller keeps and still frees its own value. NULL returns NULL."),
+                    )
+                }
+                Some(ty) => {
+                    report.push(format!("not lowered: {name}::{variant}({ty})"));
+                    continue;
+                }
+            };
+            if !seen_names.insert(ffi_name.clone()) {
+                report.push(format!(
+                    "not lowered: {name}::{variant}: {ffi_name} already exists"
+                ));
+                continue;
+            }
+            writeln!(
+                output,
+                "#[doc = \"flight-ffi contract|{contract}\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|{qualified}\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}({params}) -> *mut {qualified} {{\n{read}    let out: {qualified} = {value};\n    return Box::into_raw(Box::new(out));\n}}"
+            )
+            .unwrap();
+            report.push(format!("variant constructor: {ffi_name}"));
+            emitted += 1;
+        }
+        if emitted > 0 {
+            boxed_types.insert(qualified);
+        }
+    }
+    return DeclaredOutput {
+        output,
+        report,
+        generated: Vec::new(),
+        boxed_types: BTreeSet::new(),
+    };
+}
+
 // Every scanned struct with an `EntityRuntimeSlot` field: an entity, built only by its own
 // `create*` under the allocate-initialize model, never by a generated default.
 fn collect_entity_types(crates_dir: &Path) -> BTreeSet<String> {
@@ -3577,6 +3726,60 @@ fn main() {
             }
         }
     }
+    // A TypeScript union of concrete values is a Rust enum whose variants each wrap one value: a
+    // TypeScript caller passes the concrete value where the union is expected, so every such enum
+    // a wrapper takes by pointer gets one `flight_create_<enum>_from_<variant>` per lowerable
+    // variant, returning an owned enum released by the enum's boxed free. A struct or enum payload
+    // is cloned from a borrowed pointer, so the caller keeps and still frees its own value.
+    writeln!(all_output, "// enum variant constructors").unwrap();
+    let variant_constructors = generate_enum_variant_constructors(
+        crates_dir,
+        &pointer_types,
+        &mut seen_names,
+        &mut boxed_types,
+    );
+    all_output.push_str(&variant_constructors.output);
+    writeln!(
+        stats_file,
+        "FFI enum variant constructors: {}",
+        variant_constructors
+            .report
+            .iter()
+            .filter(|line| line.starts_with("variant constructor: "))
+            .count()
+    )
+    .unwrap();
+    for line in &variant_constructors.report {
+        writeln!(stats_file, "  {line}").unwrap();
+    }
+    for line in variant_constructors.output.lines() {
+        let Some(signature) = line.strip_prefix("pub unsafe extern \"C\" fn ") else {
+            continue;
+        };
+        if let Some(index) = signature.find("value: *const flight_sdk::") {
+            let name: String = signature[index + "value: *const flight_sdk::".len()..]
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            pointer_types.insert(name);
+        }
+    }
+    let mut constructed_types = BTreeSet::new();
+    for line in all_output.lines() {
+        let Some(signature) = line.strip_prefix("pub unsafe extern \"C\" fn flight_create_") else {
+            continue;
+        };
+        if let Some((params, returned)) = signature.rsplit_once(") -> *mut flight_sdk::") {
+            let name = returned.trim_end_matches(" {").trim();
+            // A create that consumes the type itself (`create_x_world_shape(local: &X)`) is not
+            // a way to make one.
+            if !mentions_sdk_type(params, name)
+                && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+            {
+                constructed_types.insert(name.to_string());
+            }
+        }
+    }
     writeln!(all_output, "// default struct constructors").unwrap();
     let entity_types = collect_entity_types(crates_dir);
     let mut default_constructors = Vec::new();
@@ -3584,12 +3787,12 @@ fn main() {
         if !default_types.contains(ty.as_str())
             || CANONICAL_REF_CARRIERS.contains(&ty.as_str())
             || entity_types.contains(ty.as_str())
+            || constructed_types.contains(ty.as_str())
             || ty.ends_with("Runtime")
         {
             continue;
         }
-        let snake = to_snake_case(ty);
-        let name = format!("flight_create_{snake}");
+        let name = format!("flight_create_{}", type_name_snake_case(ty));
         if all_output.contains(&format!(" fn {name}(")) || !seen_names.insert(name.clone()) {
             continue;
         }
@@ -11259,6 +11462,29 @@ const SCALARS: &[&str] = &[
 
 fn is_scalar(ty: &str) -> bool {
     SCALARS.contains(&ty)
+}
+
+// The snake form of a type name as it appears in an SDK function name: a dimension suffix and an
+// acronym stay whole words, so `Physics2DContactPoint` is `physics_2d_contact_point` and
+// `HTMLViewData` is `html_view_data`.
+fn type_name_snake_case(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::new();
+    for (i, &c) in chars.iter().enumerate() {
+        if i > 0 {
+            let prev = chars[i - 1];
+            let next_lower = chars.get(i + 1).is_some_and(|n| n.is_lowercase());
+            let boundary = (c.is_ascii_digit() && prev.is_alphabetic())
+                || (c.is_uppercase() && prev.is_lowercase())
+                || (c.is_uppercase() && prev.is_uppercase() && next_lower)
+                || (c.is_uppercase() && prev.is_ascii_digit() && next_lower);
+            if boundary && prev != '_' {
+                out.push('_');
+            }
+        }
+        out.push(c.to_ascii_lowercase());
+    }
+    return out;
 }
 
 fn to_snake_case(s: &str) -> String {
