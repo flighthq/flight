@@ -227,16 +227,29 @@ fn git(arguments: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).to_string());
 }
 
-// The residual on the base this tree merges onto: `FLIGHT_FFI_CENSUS_BASE` when set, otherwise the
-// merge base with `origin/develop`. `None` when the base predates the residual. A host build with a
+// The base this tree merges onto: `FLIGHT_FFI_CENSUS_BASE` when set, otherwise the merge base with
+// `origin/develop`.
+fn census_base() -> Option<String> {
+    return match std::env::var("FLIGHT_FFI_CENSUS_BASE") {
+        Ok(base) => Some(base),
+        Err(_) => Some(
+            git(&["merge-base", "HEAD", "origin/develop"])?
+                .trim()
+                .to_string(),
+        ),
+    };
+}
+
+// The generator source on the census base, or `None` when there is no base.
+fn base_generator() -> Option<String> {
+    let base = census_base()?;
+    return git(&["show", &format!("{base}:{GENERATOR_PATH}")]);
+}
+
+// The residual on the census base. `None` when the base predates the residual. A host build with a
 // delta applies the base's copy of that delta when the base has one.
 fn base_residual() -> Option<String> {
-    let base = match std::env::var("FLIGHT_FFI_CENSUS_BASE") {
-        Ok(base) => base,
-        Err(_) => git(&["merge-base", "HEAD", "origin/develop"])?
-            .trim()
-            .to_string(),
-    };
+    let base = census_base()?;
     let residual = git(&["show", &format!("{base}:{RESIDUAL_PATH}")])?;
     if let Some((_, delta_path)) = HOST_RESIDUAL_DELTA
         && let Some(delta) = git(&["show", &format!("{base}:{delta_path}")])
@@ -244,6 +257,51 @@ fn base_residual() -> Option<String> {
         return Some(apply_residual_delta(&residual, &delta));
     }
     return Some(residual);
+}
+
+// Task S withdrew the host capability constructors the default struct constructor rule had
+// generated. They were the only producers of the host-supplied capability carriers in a build
+// without a codec host, so the ten roots they alone closed return to the actionable residual. The
+// shrink check accepts exactly those rows, each newly added as unreachable_carrier, only while the
+// base predates the fix: once a base carries TASK_S_FIX_MARKER in its generator, the rows are part
+// of its residual and the allowance no longer applies. A native build bundles the codec hosts that
+// supply these carriers, so it never accepts them.
+const TASK_S_REOPENED_ROWS: &[(&str, &str)] = &[
+    ("audio", "getAudioDecodeSlot"),
+    ("audio", "hasAudioDecodeSlot"),
+    ("audio", "loadAudioResourceFromBase64"),
+    ("audio", "loadAudioResourceFromBytes"),
+    ("audio", "loadAudioResourceFromUrl"),
+    ("image", "resolveImageResourceReference"),
+    ("image-codec", "decodeImage"),
+    ("image-codec", "decodeImagePremultiplied"),
+    ("image-codec", "encodeImage"),
+    ("scene2d-resources", "loadScene2DImageResources"),
+];
+const TASK_S_FIX_MARKER: &str = "fn is_host_supplied_type(";
+const GENERATOR_PATH: &str = "crates/flight-ffi/build.rs";
+const NATIVE_BUILD: bool = cfg!(feature = "native");
+
+// Whether the shrink check accepts the Task S reopenings: only against a base whose generator
+// predates the fix, and never in a native build.
+fn task_s_reopening_applies(base_generator: &str, native: bool) -> bool {
+    return !native && !base_generator.contains(TASK_S_FIX_MARKER);
+}
+
+// `growth` less the additions of exactly the Task S reopened rows as unreachable_carrier, when the
+// reopening applies. Any other cause for one of those rows, and every other row, stays growth.
+fn without_task_s_reopenings(growth: Vec<String>, applies: bool) -> Vec<String> {
+    if !applies {
+        return growth;
+    }
+    return growth
+        .into_iter()
+        .filter(|line| {
+            !TASK_S_REOPENED_ROWS.iter().any(|(package, export)| {
+                *line == format!("added {package}\t{export}\tunreachable_carrier")
+            })
+        })
+        .collect();
 }
 
 // Rows of `head` absent from `base`, and rows whose cause differs, except the exact forward
@@ -365,7 +423,12 @@ mod census_residual {
         let Some(base) = base_residual() else {
             return;
         };
-        let growth = residual_growth(&residual_rows(&base), &residual_rows(&expected_residual()));
+        let reopening =
+            task_s_reopening_applies(&base_generator().unwrap_or_default(), NATIVE_BUILD);
+        let growth = without_task_s_reopenings(
+            residual_growth(&residual_rows(&base), &residual_rows(&expected_residual())),
+            reopening,
+        );
         assert!(
             growth.is_empty(),
             "the actionable residual may only shrink: {growth:#?}"
@@ -407,6 +470,51 @@ mod census_residual {
             });
             assert!(rejected.is_err(), "{delta:?} was accepted");
         }
+    }
+
+    #[test]
+    fn shrink_check_accepts_the_task_s_reopenings_only_against_a_pre_fix_base_outside_native() {
+        let base = residual_rows("# h\nother\th\tunreachable_carrier\n");
+        let mut reopened = String::from("# h\nother\th\tunreachable_carrier\n");
+        for (package, export) in TASK_S_REOPENED_ROWS {
+            reopened.push_str(&format!("{package}\t{export}\tunreachable_carrier\n"));
+        }
+        let head = residual_rows(&reopened);
+        let pre_fix = task_s_reopening_applies("fn other() {}", false);
+        let fixed = task_s_reopening_applies("fn is_host_supplied_type(name: &str)", false);
+        let native = task_s_reopening_applies("fn other() {}", true);
+        assert!(pre_fix && !fixed && !native);
+        assert!(without_task_s_reopenings(residual_growth(&base, &head), pre_fix).is_empty());
+        assert_eq!(
+            without_task_s_reopenings(residual_growth(&base, &head), fixed).len(),
+            TASK_S_REOPENED_ROWS.len()
+        );
+        assert_eq!(
+            without_task_s_reopenings(residual_growth(&base, &head), native).len(),
+            TASK_S_REOPENED_ROWS.len()
+        );
+        let unrelated = residual_rows(&format!(
+            "{reopened}audio\tplayAudio\tunreachable_carrier\n"
+        ));
+        assert_eq!(
+            without_task_s_reopenings(residual_growth(&base, &unrelated), pre_fix),
+            vec!["added audio\tplayAudio\tunreachable_carrier".to_string()]
+        );
+        let other_cause = residual_rows(&reopened.replace(
+            "image-codec\tdecodeImage\tunreachable_carrier",
+            "image-codec\tdecodeImage\tgeneric_function",
+        ));
+        assert_eq!(
+            without_task_s_reopenings(residual_growth(&base, &other_cause), pre_fix),
+            vec!["added image-codec\tdecodeImage\tgeneric_function".to_string()]
+        );
+        let base_with_row = residual_rows(
+            "# h\nother\th\tunreachable_carrier\nimage\tresolveImageResourceReference\tconstant_value\n",
+        );
+        assert_eq!(
+            without_task_s_reopenings(residual_growth(&base_with_row, &head), pre_fix).len(),
+            1
+        );
     }
 
     #[test]
