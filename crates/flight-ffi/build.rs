@@ -3734,6 +3734,7 @@ fn main() {
     all_output.push_str(&generate_audio_channel_ref_accessor_support(
         &vec_ref_handle_specs,
     ));
+    all_output.push_str(generate_video_resource_ref_support());
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     all_output.push_str(generate_requirement_list_support());
@@ -11423,6 +11424,31 @@ pub unsafe extern "C" fn flight_vec_ref_audio_channel_clone(handle: *const FfiVe
 }}
 "#
     );
+}
+
+fn generate_video_resource_ref_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Consumes one non-NULL caller-owned VideoResource value and moves it into its canonical shared Ref handle. NULL returns NULL. After a successful call the input pointer is invalid and must not be used with flight_destroy_video_resource or flight_free_video_resource. Release the returned handle with flight_free_video_resource_ref after calling flight_destroy_video_resource_ref when teardown is required."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_video_resource_ref|flight_sdk::Ref<flight_sdk::VideoResource>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_video_resource_into_ref(resource: *mut flight_sdk::VideoResource) -> *mut flight_sdk::Ref<flight_sdk::VideoResource> {
+    if resource.is_null() { return std::ptr::null_mut(); }
+    let resource = *unsafe { Box::from_raw(resource) };
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(resource))))
+}
+#[doc = "flight-ffi contract|Runs VideoResource provider teardown through a live shared handle without consuming that handle. NULL changes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_destroy_video_resource_ref(host_video: *const flight_sdk::HostVideoCapability, resource: *const flight_sdk::Ref<flight_sdk::VideoResource>) {
+    if host_video.is_null() || resource.is_null() { return; }
+    let resource = unsafe { &*resource };
+    flight_sdk::destroy_video_resource(unsafe { &*host_video }, &mut resource.write().unwrap_or_else(std::sync::PoisonError::into_inner));
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_video_resource_ref(resource: *mut flight_sdk::Ref<flight_sdk::VideoResource>) {
+    if !resource.is_null() {
+        unsafe { drop(Box::from_raw(resource)); }
+    }
+}
+"#
 }
 
 fn categorize_skip(func: &ParsedFn) -> String {

@@ -113,3 +113,42 @@ fn typed_active_channel_accessor_unlocks_audio_channel_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn owned_video_resource_moves_into_playback_ref() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    let bridge = wrappers
+        .split_once("fn flight_video_resource_into_ref(")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+    assert!(bridge.contains("if resource.is_null()"));
+    assert!(bridge.contains("Box::from_raw(resource)"));
+    assert!(bridge.contains("std::sync::Arc::new(std::sync::RwLock::new(resource))"));
+    assert!(header.contains("flight_video_resource_into_ref"));
+    assert!(header.contains("flight_destroy_video_resource_ref"));
+    assert!(header.contains("flight_free_video_resource_ref"));
+
+    for row in [
+        "function|flight_video_resource_into_ref|support|reachable|-",
+        "consume|flight_video_resource_into_ref|Box<flight_sdk::VideoResource>",
+        "produce|flight_video_resource_into_ref|Box<flight_sdk::Ref<flight_sdk::VideoResource>>",
+        "function|flight_play_video_resource|surface|policy-exempt|host_capability",
+        "function|flight_destroy_video_resource_ref|support|policy-exempt|host_capability",
+        "function|flight_free_video_resource_ref|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == "media\tplayVideoResource\tgenerated\t")
+    );
+}
