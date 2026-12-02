@@ -4,6 +4,8 @@ mod flight_signals_connection_test;
 mod flight_signals_emitter_test;
 #[path = "internal_test.rs"]
 mod flight_signals_internal_test;
+#[path = "native_test.rs"]
+mod flight_signals_native_test;
 #[path = "safe_test.rs"]
 mod flight_signals_safe_test;
 #[path = "scope_test.rs"]

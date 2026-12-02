@@ -59,7 +59,7 @@ pub struct Signal<T> {
     /// Source-required emission callback. A spread clone may replace it while sharing data.
     pub emit: Ref<Arc<dyn Fn(&T) + Send + Sync>>,
     pub data: Ref<Option<SignalData<T>>>,
-    runtime: EntityRuntimeSlot,
+    pub(crate) runtime: EntityRuntimeSlot,
 }
 
 /// Options for `connect_signal`.

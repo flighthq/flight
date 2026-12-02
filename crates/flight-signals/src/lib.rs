@@ -1,6 +1,7 @@
 mod connection;
 mod emitter;
 mod internal;
+mod native;
 mod safe;
 mod scope;
 mod signal;
@@ -50,3 +51,4 @@ pub use contract::SignalTimerState;
 pub use contract::SignalTrackedConnectOptions;
 pub use contract::SlotId;
 pub use contract::TimerId;
+pub use native::retain_signal;
