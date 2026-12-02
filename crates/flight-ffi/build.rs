@@ -11599,12 +11599,6 @@ fn generate_skeleton2d_carrier_support() -> &'static str {
 pub unsafe extern "C" fn flight_create_empty_skeleton_2d() -> *mut flight_sdk::Skeleton2D {
     Box::into_raw(Box::new(flight_sdk::skeleton2d::contract::create_skeleton_2d(Vec::new())))
 }
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_free_skeleton_2d(skeleton: *mut flight_sdk::Skeleton2D) {
-    if !skeleton.is_null() {
-        unsafe { drop(Box::from_raw(skeleton)); }
-    }
-}
 "#
 }
 
@@ -11919,6 +11913,9 @@ fn boxed_free_suffix(qualified_type: &str) -> String {
     let type_name = qualified_type.rsplit("::").next().unwrap_or(qualified_type);
     if type_name == "Signal<()>" {
         return "unit_signal".to_string();
+    }
+    if type_name == "Skeleton2D" {
+        return "skeleton_2d".to_string();
     }
     return opaque_type_slug(qualified_type);
 }

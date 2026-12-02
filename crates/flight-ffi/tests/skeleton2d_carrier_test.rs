@@ -24,6 +24,16 @@ fn empty_skeleton_unlocks_owned_skeleton_consumers() {
     assert!(create.contains("create_skeleton_2d(Vec::new())"));
     assert!(create.contains("Box::into_raw"));
     assert!(header.contains("flight_create_empty_skeleton_2d"));
+    assert_eq!(
+        header
+            .lines()
+            .filter(|line| line.starts_with("void flight_free_skeleton_2d("))
+            .count(),
+        1
+    );
+    assert!(!header
+        .lines()
+        .any(|line| line.starts_with("void flight_free_skeleton2_d(")));
 
     for row in [
         "function|flight_create_empty_skeleton_2d|support|reachable|-",
