@@ -21,6 +21,11 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         "{uv_signature}",
     );
 
+    let header = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
+    assert!(header.contains(
+        "void * flight_explain_gl_mesh_geometry_uv_sets(void * arg0, const uint32_t * arg1, size_t arg2);"
+    ));
+
     let graph = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
     for function in [
         "flight_create_sdl_host",

@@ -376,6 +376,9 @@ fn uses_typed_scalar_pointer(function: &str, parameter: &str) -> bool {
                 | "flight_detect_video_mime_type"
                 | "flight_write_file_atomic",
             "data_ptr"
+        ) | (
+            "flight_explain_gl_mesh_geometry_uv_sets",
+            "requested_uv_sets_ptr"
         )
     );
 }
