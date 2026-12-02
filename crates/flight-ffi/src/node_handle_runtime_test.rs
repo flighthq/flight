@@ -901,6 +901,85 @@ fn tilemap_node_data_accessors_copy_values_and_retain_atlas_ownership() {
 }
 
 #[test]
+fn quad_batch_node_data_accessors_copy_values_and_retain_atlas_ownership() {
+    unsafe {
+        let batch = flight_create_quad_batch();
+        let wrong_kind = flight_create_shape();
+
+        let mut ids = [11_u16, 13];
+        assert!(flight_set_quad_batch_ids(batch, ids.as_ptr(), ids.len()));
+        ids[0] = 17;
+        assert!(!flight_set_quad_batch_ids(
+            wrong_kind,
+            ids.as_ptr(),
+            ids.len(),
+        ));
+        assert!(!flight_set_quad_batch_ids(batch, std::ptr::null(), 1));
+        let mut copied_ids = [0_u16; 2];
+        let mut ids_len = 0;
+        assert!(flight_get_quad_batch_ids(
+            batch,
+            copied_ids.as_mut_ptr(),
+            copied_ids.len(),
+            &mut ids_len,
+        ));
+        assert_eq!(ids_len, 2);
+        assert_eq!(copied_ids, [11, 13]);
+
+        let mut transforms = [1.0_f32, 2.0, 3.0, 4.0];
+        assert!(flight_set_quad_batch_transforms(
+            batch,
+            transforms.as_ptr(),
+            transforms.len(),
+        ));
+        transforms[0] = 9.0;
+        assert!(flight_set_quad_batch_instance_count(batch, 2));
+        assert_eq!(flight_get_quad_batch_instance_count(batch), 2);
+        let mut copied_transforms = [0.0_f32; 4];
+        let mut transforms_len = 0;
+        assert!(flight_get_quad_batch_transforms(
+            batch,
+            copied_transforms.as_mut_ptr(),
+            copied_transforms.len(),
+            &mut transforms_len,
+        ));
+        assert_eq!(transforms_len, 4);
+        assert_eq!(copied_transforms, [1.0, 2.0, 3.0, 4.0]);
+
+        flight_set_quad_batch_transform_type(
+            batch,
+            flight_sdk::QuadTransformType::Matrix3x2 as u32,
+        );
+        assert_eq!(
+            flight_get_quad_batch_transform_type(batch),
+            flight_sdk::QuadTransformType::Matrix3x2 as u32
+        );
+
+        let atlas = flight_create_texture_atlas();
+        let atlas_ref = &*atlas.cast::<flight_sdk::Ref<flight_sdk::TextureAtlas>>();
+        assert_eq!(Arc::strong_count(atlas_ref), 1);
+        assert!(flight_get_quad_batch_atlas(batch).is_null());
+        assert!(flight_set_quad_batch_atlas(batch, atlas));
+        assert_eq!(Arc::strong_count(atlas_ref), 2);
+        assert!(!flight_set_quad_batch_atlas(wrong_kind, atlas));
+
+        let retained = flight_get_quad_batch_atlas(batch);
+        assert!(!retained.is_null());
+        let retained_ref = &*retained.cast::<flight_sdk::Ref<flight_sdk::TextureAtlas>>();
+        assert!(Arc::ptr_eq(atlas_ref, retained_ref));
+        assert_eq!(Arc::strong_count(retained_ref), 3);
+        flight_free_texture_atlas_ref(atlas.cast());
+        assert_eq!(Arc::strong_count(retained_ref), 2);
+        assert!(flight_set_quad_batch_atlas(batch, std::ptr::null()));
+        assert_eq!(Arc::strong_count(retained_ref), 1);
+
+        flight_free_node(batch);
+        flight_free_texture_atlas_ref(retained.cast());
+        flight_free_node(wrong_kind);
+    }
+}
+
+#[test]
 fn node_field_mutation_is_locked_explicit_and_kind_safe() {
     unsafe {
         let sprite = flight_create_sprite();

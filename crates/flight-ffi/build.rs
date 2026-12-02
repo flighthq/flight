@@ -5111,6 +5111,7 @@ fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
                     || ty.starts_with("Option<")
                     || is_text_node_data_special_field(&struct_name, &ty)
                     || is_bitmap_text_node_data_special_field(&struct_name, &ty)
+                    || is_quad_batch_node_data_special_field(&struct_name, &ty)
                     || is_shape_node_data_special_field(&struct_name, &ty))
                 .then_some(StructField { name, ty })
             })
@@ -5148,6 +5149,10 @@ fn is_shape_node_data_special_field(struct_name: &str, ty: &str) -> bool {
 
 fn is_bitmap_text_node_data_special_field(struct_name: &str, ty: &str) -> bool {
     struct_name == "BitmapTextData" && ty == "BitmapTextAlign"
+}
+
+fn is_quad_batch_node_data_special_field(struct_name: &str, ty: &str) -> bool {
+    struct_name == "QuadBatchData" && ty == "QuadTransformType"
 }
 
 // A type's token text in source spelling: `Option < Vec < f32 > >` -> `Option<Vec<f32>>`.
@@ -6904,8 +6909,17 @@ fn generate_field_accessors(
                 output.push('\n');
             }
         }
+        for (name, code) in
+            generate_quad_batch_node_data_accessors(struct_name, &field.name, &field.ty)
+        {
+            if seen_names.insert(name) {
+                output.push_str(&code);
+                output.push('\n');
+            }
+        }
         if is_text_node_data_special_field(struct_name, &field.ty)
             || is_bitmap_text_node_data_special_field(struct_name, &field.ty)
+            || is_quad_batch_node_data_special_field(struct_name, &field.ty)
             || is_shape_node_data_special_field(struct_name, &field.ty)
         {
             continue;
@@ -7141,6 +7155,29 @@ fn generate_tilemap_node_data_accessors(
     if accessors.is_empty() {
         accessors = generate_node_data_optional_ref_accessors_for_node(
             "Tilemap",
+            field,
+            ty,
+            &["TextureAtlas"],
+        );
+    }
+    accessors
+}
+
+// QuadBatch's scalar and instance buffers use copied values through FlightNode. The optional atlas
+// reuses the caller-owned cloned TextureAtlas carrier, and the established SDK transform-type
+// setter remains authoritative for re-striding the buffer. material_data needs a tagged carrier.
+fn generate_quad_batch_node_data_accessors(
+    struct_name: &str,
+    field: &str,
+    ty: &str,
+) -> Vec<(String, String)> {
+    if struct_name != "QuadBatchData" {
+        return Vec::new();
+    }
+    let mut accessors = generate_node_data_value_accessors("QuadBatch", field, ty);
+    if accessors.is_empty() {
+        accessors = generate_node_data_optional_ref_accessors_for_node(
+            "QuadBatch",
             field,
             ty,
             &["TextureAtlas"],

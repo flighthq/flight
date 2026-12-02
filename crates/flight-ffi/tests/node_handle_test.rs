@@ -487,6 +487,56 @@ fn tilemap_node_data_accessors_copy_supported_values_and_preserve_material_block
 }
 
 #[test]
+fn quad_batch_node_data_accessors_copy_supported_values_and_preserve_material_blocker() {
+    let header = generated("flight_ffi.h");
+    let wrappers = generated("ffi_generated.rs");
+    let census = generated("ffi_root_census.tsv");
+
+    for field in [
+        "atlas",
+        "ids",
+        "instance_count",
+        "transform_type",
+        "transforms",
+    ] {
+        let row = format!("quadbatch\tQuadBatch.data.{field}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+    assert!(census.lines().any(|actual| {
+        actual == "quadbatch\tQuadBatch.data.material_data\tactionable\tnode_data_field_accessor"
+    }));
+
+    for contract in [
+        "Returns an owned clone of QuadBatch.data.atlas",
+        "call flight_free_texture_atlas_ref when done",
+        "Reports the QuadBatch.data.ids length",
+        "Replaces QuadBatch.data.transforms with a copy",
+        "Returns QuadBatch.data.instance_count",
+        "Returns the QuadBatch.data.transform_type discriminant",
+    ] {
+        assert!(header.contains(contract), "missing contract: {contract}");
+    }
+
+    let atlas_getter = wrapper(&wrappers, "flight_get_quad_batch_atlas");
+    assert!(atlas_getter.contains("data.atlas.clone()"));
+    assert!(atlas_getter.contains("Box::into_raw(Box::new(value))"));
+
+    let ids_setter = wrapper(&wrappers, "flight_set_quad_batch_ids");
+    let ids_copy = ids_setter
+        .find("ffi_slice_from_raw_parts(values, len) }.to_vec()")
+        .unwrap();
+    let ids_lookup = ids_setter.find("ffi_node_handle(node)").unwrap();
+    assert!(ids_copy < ids_lookup);
+    let transforms_getter = wrapper(&wrappers, "flight_get_quad_batch_transforms");
+    assert!(transforms_getter.contains("value.data.transforms.iter().take(capacity)"));
+
+    let transform_type_getter = wrapper(&wrappers, "flight_get_quad_batch_transform_type");
+    assert!(transform_type_getter.contains("data.transform_type as u32"));
+    let transform_type_setter = wrapper(&wrappers, "flight_set_quad_batch_transform_type");
+    assert!(transform_type_setter.contains("flight_sdk::set_quad_batch_transform_type"));
+}
+
+#[test]
 fn node_consumer_census_has_exact_expected_outcomes() {
     let mut fixture = NODE_CONSUMER_MIGRATION.lines();
     assert_eq!(fixture.next(), Some("format|ffi-node-consumer-migration|1"));
