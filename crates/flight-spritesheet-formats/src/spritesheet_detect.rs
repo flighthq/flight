@@ -14,6 +14,7 @@ use crate::texture_packer_parse::parse_texture_packer_spritesheet;
 use crate::types::*;
 
 // flight-lint: allow(conform-extra) D5: explicit registry state replaces the source hidden singleton
+// flight-ffi: root-state-seam
 pub fn create_spritesheet_format_registry() -> SpritesheetFormatRegistry {
     let aseprite = SpritesheetFormatDescriptor {
         entry: Arc::new(SpritesheetFormatEntry {

@@ -955,12 +955,13 @@ fn shared_arc_returns_lower_to_owned_inner_carriers() {
         assert_line(&header, line);
     }
 
+    // The format kind is a `Kind` alias and crosses as C text.
     for line in [
         "/* Caller owns the return value; call flight_free_spritesheet_format_entry_arc when done. */",
-        "void * flight_get_spritesheet_format(void * arg0, void * arg1);",
+        "void * flight_get_spritesheet_format(void * arg0, const char * arg1);",
         "void flight_free_spritesheet_format_entry_arc(void * arg0);",
         "/* Caller owns the return value; call flight_free_texture_atlas_format_entry_arc when done. */",
-        "void * flight_get_texture_atlas_format(void * arg0, void * arg1);",
+        "void * flight_get_texture_atlas_format(void * arg0, const char * arg1);",
         "void flight_free_texture_atlas_format_entry_arc(void * arg0);",
     ] {
         assert_line(&header, line);
@@ -1950,6 +1951,28 @@ fn options_without_a_derived_default_take_only_representable_required_fields() {
         "  options constructor not lowered: GizmoCreateOptions.camera (Ref<Camera2D>)\n"
     ));
     assert!(!header.contains("flight_create_gizmo_create_options"));
+}
+
+#[test]
+fn kind_aliases_cross_as_c_text() {
+    let (header, _) = generated();
+    assert_line(
+        &header,
+        "void * flight_get_spritesheet_format(void * arg0, const char * arg1);",
+    );
+    assert_line(
+        &header,
+        "void * flight_get_wgpu_quad_material_renderer(void * arg0, const char * arg1);",
+    );
+    let wrappers = generated_wrappers();
+    assert_line(
+        &wrappers,
+        "    match flight_sdk::get_spritesheet_format(unsafe { &*registry }, &ffi_text_kind.to_string()) {",
+    );
+    assert!(!wrappers.contains("kind: *const String"));
+    let stats = generated_stats();
+    assert!(stats.contains("  state seam: flight_create_spritesheet_format_registry\n"));
+    assert!(stats.contains("  state seam: flight_create_bitmap_font_format_registry\n"));
 }
 
 #[test]

@@ -16,6 +16,7 @@ use crate::bitmap_font_xml::parse_bitmap_font_xml;
 use crate::types::*;
 
 // flight-lint: allow(conform-extra) D5: explicit registry and guard state replace source module state
+// flight-ffi: root-state-seam
 pub fn create_bitmap_font_format_registry(
     guard_state: &BitmapFontGuardStateRef,
 ) -> BitmapFontFormatRegistry {

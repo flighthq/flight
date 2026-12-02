@@ -921,6 +921,23 @@ fn options_field_constructors_copy_required_fields_under_sanitizers() {
     }
 }
 
+// The spritesheet and bitmap font format registries are created through their state seams, and a
+// format kind crosses as C text that is refused when NULL or invalid UTF-8.
+#[test]
+fn format_registries_take_kinds_as_c_text_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "format_registry_seam.c",
+        "format_registry_seam",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi format registry seam: ok"
+        );
+    }
+}
+
 // A union is built in C from a concrete value through its variant constructor: the union owns a
 // copy, so the value is freed first, and colliders built from it carry its size into physics.
 #[test]

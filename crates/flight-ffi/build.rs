@@ -31,8 +31,10 @@ static KNOWN_ENUMS: OnceLock<BTreeMap<String, KnownEnum>> = OnceLock::new();
 static PAYLOAD_ENUMS: OnceLock<BTreeMap<String, Vec<(String, Option<String>)>>> = OnceLock::new();
 
 // `pub type X = <scalar>;` aliases (`StatusBarStyleEntryHandle = i32`) by name: a handle or id
-// spelled as an alias crosses C by value as its scalar, never boxed. A name any scanned crate also
-// gives a struct, an enum or a second alias is left out, so resolution never guesses.
+// spelled as an alias crosses C by value as its scalar, never boxed. A family kind alias
+// (`SpritesheetFormatKind = Kind`) resolves to `Kind`, so it crosses as the kind's text. A name any
+// scanned crate also gives a struct, an enum or a second alias is left out, so resolution never
+// guesses.
 static SCALAR_ALIASES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
 
 #[derive(Debug)]
@@ -3292,7 +3294,7 @@ fn main() {
         scalar_alias_definitions
             .into_iter()
             .filter_map(|(name, mut definitions)| {
-                (definitions.len() == 1 && is_scalar(&definitions[0]))
+                (definitions.len() == 1 && (is_scalar(&definitions[0]) || definitions[0] == "Kind"))
                     .then(|| (name, definitions.remove(0)))
             })
             .collect(),
@@ -8253,10 +8255,14 @@ fn generate_scalar_list_field_accessors(
     ];
 }
 
-// Whether a required record field is plain text: `String` or an alias of it. A `Kind` is excluded: a
-// kind identifier is the identity kind dispatch reads, assigned when the value is created.
+// Whether a required record field is plain text: `String` or an alias of it. A `Kind`, or a family
+// alias of it, is excluded: a kind identifier is the identity kind dispatch reads, assigned when the
+// value is created.
 fn is_text_field_type(ty: &str) -> bool {
-    return ty != "Kind" && resolve_type_alias(ty) == "String";
+    let kind_alias = SCALAR_ALIASES
+        .get()
+        .is_some_and(|aliases| aliases.get(ty).is_some_and(|target| target == "Kind"));
+    return ty != "Kind" && !kind_alias && resolve_type_alias(ty) == "String";
 }
 
 // Accessors for one required `String` field: `get` returns an owned copy of the text, released with
@@ -15437,6 +15443,14 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         return Some(required_text_param(name, false));
     }
 
+    // &String / &Kind -> *const c_char, refused the same way; the text is copied into a String that
+    // lives for the call, so a kind or label crosses as text rather than a Rust String pointer.
+    if ty == "&String" || ty == "&Kind" {
+        let mut mapped = required_text_param(name, true);
+        mapped.call_expr = format!("&{}", mapped.call_expr);
+        return Some(mapped);
+    }
+
     // Option<f64> -> f64 with NaN sentinel
     if ty == "Option<f64>" {
         return mapped_single(
@@ -15478,6 +15492,19 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             } else {
                 format!("ffi_text_{clean}")
             },
+        });
+    }
+
+    // Option<&String> / Option<&Kind> -> nullable *const c_char: NULL is None; invalid UTF-8 is
+    // refused; present text is copied into a String that lives for the call.
+    if ty == "Option<&String>" || ty == "Option<&Kind>" {
+        let clean = get_binding_name(name);
+        return Some(MappedParam {
+            ffi_params: vec![(name.to_string(), "*const std::ffi::c_char".to_string())],
+            bindings: vec![format!(
+                "    let ffi_owned_{clean} = if {name}.is_null() {{ None }} else {{ match unsafe {{ ffi_c_str({name}) }} {{ Some(text) => Some(text.to_string()), None => {{ {INVALID_NODE_RETURN} }} }} }};"
+            )],
+            call_expr: format!("ffi_owned_{clean}.as_ref()"),
         });
     }
 
