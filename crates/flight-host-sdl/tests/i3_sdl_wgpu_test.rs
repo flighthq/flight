@@ -90,6 +90,15 @@ fn main() {
         .downcast_ref::<Arc<dyn flight_render_wgpu::WgpuCanvasContext>>()
         .expect("native wgpu canvas context")
         .clone();
+    let worker_context = Arc::clone(&native_context);
+    assert!(std::thread::spawn(move || {
+        matches!(
+            worker_context.get_current_texture(),
+            Err(flight_render_wgpu::WgpuCanvasFrameError::Lost)
+        )
+    })
+    .join()
+    .unwrap());
     let resized_frame = native_context
         .get_current_texture()
         .expect("first frame after host-driven resize is configured");

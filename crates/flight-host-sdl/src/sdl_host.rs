@@ -223,6 +223,7 @@ struct SdlWgpuNativeResources {
 struct SdlWgpuCanvasContext {
     owner: Weak<SdlWgpuSurfaceOwner>,
     alive: Arc<AtomicBool>,
+    creator_thread: ThreadId,
 }
 
 struct ProviderState {
@@ -454,6 +455,7 @@ fn create_gpu_resources(
     let canvas: Arc<dyn WgpuCanvasContext> = Arc::new(SdlWgpuCanvasContext {
         owner: Arc::downgrade(&owner),
         alive: alive.clone(),
+        creator_thread: std::thread::current().id(),
     });
     let context = create_wgpu_surface_context(provider, canvas);
     let shared = SdlWgpuShared {
@@ -1569,29 +1571,37 @@ impl InputAttachments {
 
 impl WgpuCanvasContext for SdlWgpuCanvasContext {
     fn configure(&self, configuration: &WgpuCanvasConfiguration) {
-        if !self.alive.load(Ordering::Acquire) {
-            return;
-        }
-        if let Some(owner) = self.owner.upgrade() {
+        if let Some(owner) = self.owner_on_creator_thread() {
             configure_wgpu_native_surface(&owner.surface, configuration);
         }
     }
 
     fn get_current_texture(&self) -> Result<WgpuCanvasFrame, WgpuCanvasFrameError> {
-        if !self.alive.load(Ordering::Acquire) {
-            return Err(WgpuCanvasFrameError::Lost);
-        }
-        let owner = self.owner.upgrade().ok_or(WgpuCanvasFrameError::Lost)?;
+        let owner = self
+            .owner_on_creator_thread()
+            .ok_or(WgpuCanvasFrameError::Lost)?;
         return acquire_wgpu_native_surface_frame(&owner.surface);
     }
 
     fn present(&self, device: &WgpuNativeDevice, frame: WgpuCanvasFrame) {
-        if self.alive.load(Ordering::Acquire) && self.owner.upgrade().is_some() {
+        if self.owner_on_creator_thread().is_some() {
             present_wgpu_native_surface_frame(device, frame);
         }
     }
 
     fn unconfigure(&self) {}
+}
+
+impl SdlWgpuCanvasContext {
+    fn owner_on_creator_thread(&self) -> Option<Arc<SdlWgpuSurfaceOwner>> {
+        // The wgpu surface borrows raw SDL window handles released by this thread.
+        if self.creator_thread != std::thread::current().id()
+            || !self.alive.load(Ordering::Acquire)
+        {
+            return None;
+        }
+        return self.owner.upgrade();
+    }
 }
 
 impl ProviderState {
