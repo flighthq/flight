@@ -143,7 +143,11 @@ int main(void) {
   ok &= check(!flight_render_wgpu_scene2d(foreign, proxies, root, NULL), "foreign draw refused");
   flight_free_wgpu_render_pass_handle(foreign);
 
-  FlightWgpuRenderPassHandle *next = flight_begin_wgpu_render_pass(state, target, NULL);
+  void *clear = flight_create_render_target_clear_color(0.0f, 0.0f, 0.0f, 1.0f);
+  ok &= check(clear != NULL, "caller-owned clear");
+  FlightWgpuRenderPassHandle *next = flight_begin_wgpu_render_pass(state, target, clear);
+  /* Begin borrows the clear only for the call. The frame is still active here. */
+  flight_free_render_target_clear(clear);
   ok &= check(next != NULL && next != pass, "second frame begins with a new handle");
   ok &= check(!flight_end_wgpu_render_pass(pass), "released handle cannot end the new pass");
   ok &= check(flight_render_wgpu_scene2d(next, proxies, root, NULL), "second frame draw");

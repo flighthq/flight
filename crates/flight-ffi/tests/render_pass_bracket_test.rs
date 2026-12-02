@@ -840,8 +840,17 @@ mod reachability {
         let mut expected: Vec<_> = z_bracket_symbols().into_iter().skip(1).collect();
         expected.sort();
         assert_eq!(consumers, expected);
+        // The graph names the caller-owned allocation. Begin takes a const pointer and borrows it
+        // for the call, even though reachability now traces it to the shared boxed producer.
+        assert!(GENERATED.lines().any(|line| {
+            line.starts_with("pub unsafe extern \"C\" fn flight_begin_wgpu_render_pass(")
+                && line.contains("clear: *const flight_sdk::RenderTargetClear")
+        }));
+        assert!(GRAPH.lines().any(|line| {
+            line == "produce|flight_create_render_target_clear_color|Box<flight_sdk::RenderTargetClear>"
+        }));
         for optional in [
-            "optional|flight_begin_wgpu_render_pass|*const flight_sdk::RenderTargetClear",
+            "optional|flight_begin_wgpu_render_pass|Box<flight_sdk::RenderTargetClear>",
             "optional|flight_render_wgpu_scene2d|Box<flight_sdk::Matrix>",
         ] {
             assert!(GRAPH.lines().any(|line| line == optional), "{optional}");
