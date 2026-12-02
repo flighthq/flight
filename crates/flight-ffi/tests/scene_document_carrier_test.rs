@@ -8,6 +8,38 @@ fn generated(name: &str) -> String {
 }
 
 #[test]
+fn scene3d_document_records_unlock_scene_export() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_scene3d_document_camera("));
+    assert!(wrappers.contains("fn flight_create_scene3d_document_light("));
+    assert!(wrappers.contains("fn flight_create_flight_document_from_scene3d("));
+    assert!(header.contains("flight_free_scene3d_document_camera"));
+    assert!(header.contains("flight_free_scene3d_document_light"));
+
+    for row in [
+        "function|flight_create_scene3d_document_camera|support|reachable|-",
+        "produce|flight_create_scene3d_document_camera|Box<flight_sdk::Scene3DDocumentCamera>",
+        "function|flight_create_scene3d_document_light|support|reachable|-",
+        "produce|flight_create_scene3d_document_light|Box<flight_sdk::Scene3DDocumentLight>",
+        "function|flight_create_flight_document_from_scene3d|surface|reachable|-",
+        "function|flight_free_scene3d_document_camera|support|reachable|-",
+        "function|flight_free_scene3d_document_light|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == "scene-document\tcreateFlightDocumentFromScene3D\tgenerated\t")
+    );
+}
+
+#[test]
 fn empty_layout_carriers_unlock_layout_consumers() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");

@@ -1,6 +1,26 @@
 use super::*;
 
 #[test]
+fn scene3d_document_records_reach_generated_accessors() {
+    unsafe {
+        let camera = flight_create_scene3d_document_camera();
+        assert!(!camera.is_null());
+        assert_eq!(flight_get_scene3_ddocument_camera_far(camera), 1000.0);
+        assert_eq!(flight_get_scene3_ddocument_camera_near(camera), 0.1);
+        assert!(!flight_has_scene3_ddocument_camera_name(camera));
+        assert!(!flight_has_scene3_ddocument_camera_node(camera));
+
+        let light = flight_create_scene3d_document_light();
+        assert!(!light.is_null());
+        assert!(!flight_has_scene3_ddocument_light_name(light));
+        assert!(!flight_has_scene3_ddocument_light_node(light));
+
+        flight_free_scene3d_document_light(light);
+        flight_free_scene3d_document_camera(camera);
+    }
+}
+
+#[test]
 fn empty_layout_carriers_reach_layout_consumers() {
     unsafe {
         let descriptor = flight_create_empty_flight_document_layout_descriptor();

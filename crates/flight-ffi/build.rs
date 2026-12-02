@@ -12318,6 +12318,42 @@ pub unsafe extern "C" fn flight_free_flight_document_written_nodes(nodes: *mut f
         unsafe { drop(Box::from_raw(nodes)); }
     }
 }
+#[doc = "flight-ffi contract|Creates a caller-owned Scene3D document camera with a perspective projection, identity transform, and canonical near and far planes. The caller owns the result; call flight_free_scene3d_document_camera when done."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_scene3d_document_camera|flight_sdk::Scene3DDocumentCamera"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_scene3d_document_camera() -> *mut flight_sdk::Scene3DDocumentCamera {
+    Box::into_raw(Box::new(flight_sdk::Scene3DDocumentCamera {
+        far: 1000.0,
+        name: None,
+        near: 0.1,
+        node: None,
+        projection: flight_sdk::Projection::Perspective(flight_sdk::create_perspective_projection()),
+        transform: flight_sdk::create_transform3d(),
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_scene3d_document_camera(camera: *mut flight_sdk::Scene3DDocumentCamera) {
+    if !camera.is_null() {
+        unsafe { drop(Box::from_raw(camera)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned Scene3D document light containing the canonical ambient-light descriptor at the identity transform. The caller owns the result; call flight_free_scene3d_document_light when done."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_scene3d_document_light|flight_sdk::Scene3DDocumentLight"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_scene3d_document_light() -> *mut flight_sdk::Scene3DDocumentLight {
+    Box::into_raw(Box::new(flight_sdk::Scene3DDocumentLight {
+        descriptor: std::sync::Arc::new(std::sync::RwLock::new(flight_sdk::create_ambient_light())),
+        name: None,
+        node: None,
+        transform: flight_sdk::create_transform3d(),
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_scene3d_document_light(light: *mut flight_sdk::Scene3DDocumentLight) {
+    if !light.is_null() {
+        unsafe { drop(Box::from_raw(light)); }
+    }
+}
 "#
 }
 
