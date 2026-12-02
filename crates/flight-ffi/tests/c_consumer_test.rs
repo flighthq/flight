@@ -986,6 +986,23 @@ fn asset_descriptors_cross_as_one_shared_handle_under_sanitizers() {
     }
 }
 
+// A statechart is authored in C from typed record constructors and list handles, finished as one
+// shared chart, and run by an instance after the caller releases its chart handle.
+#[test]
+fn statecharts_are_authored_and_run_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "statechart_authoring.c",
+        "statechart_authoring",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi statechart authoring: ok"
+        );
+    }
+}
+
 // A union is built in C from a concrete value through its variant constructor: the union owns a
 // copy, so the value is freed first, and colliders built from it carry its size into physics.
 #[test]

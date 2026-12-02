@@ -15,7 +15,13 @@ pub mod contract;
 // signatures require. Diagnostics constructors (`initialize_*`) stay contract-only.
 pub use contract::advance_statechart_instance;
 pub use contract::are_statechart_guards_enabled;
+pub use contract::create_statechart;
+pub use contract::create_statechart_condition;
+pub use contract::create_statechart_input;
 pub use contract::create_statechart_instance;
+pub use contract::create_statechart_region;
+pub use contract::create_statechart_state;
+pub use contract::create_statechart_transition;
 pub use contract::disable_statechart_guards;
 pub use contract::enable_statechart_guards;
 pub use contract::enable_statechart_signals;

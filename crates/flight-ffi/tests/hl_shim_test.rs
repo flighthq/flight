@@ -2029,6 +2029,30 @@ fn asset_descriptors_have_one_shared_handle_representation() {
 }
 
 #[test]
+fn statechart_authoring_records_cross_through_typed_lists_into_one_shared_chart() {
+    let (header, _) = generated();
+    assert_line(
+        &header,
+        "void * flight_create_statechart(void * arg0, void * arg1);",
+    );
+    assert_line(&header, "void * flight_vec_statechart_region_create(void);");
+    let wrappers = generated_wrappers();
+    assert!(!wrappers.contains("*const flight_sdk::StatechartRaw,"));
+    assert!(!wrappers.contains("*const flight_sdk::StatechartRaw)"));
+    let stats = generated_stats();
+    for name in [
+        "flight_create_statechart",
+        "flight_create_statechart_condition",
+        "flight_create_statechart_input",
+        "flight_create_statechart_region",
+        "flight_create_statechart_state",
+        "flight_create_statechart_transition",
+    ] {
+        assert!(stats.contains(&format!("  state seam: {name}\n")), "{name}");
+    }
+}
+
+#[test]
 fn default_struct_constructors_cover_plain_pointer_structs_only() {
     let (header, shim) = generated();
     assert_line(&header, "void * flight_create_spot_light_options(void);");

@@ -2970,6 +2970,13 @@ fn simple_borrowed_generic_instance(ty: &str) -> Option<String> {
     return simple_generic_instance(inner);
 }
 
+// The plain record element of a borrowed `&[T]` list parameter.
+fn simple_borrowed_slice_element(ty: &str) -> Option<String> {
+    let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+    let element = resolved.strip_prefix("&[")?.strip_suffix(']')?.trim();
+    return simple_borrowed_type(&format!("&{element}"));
+}
+
 fn simple_borrowed_ref_inner(ty: &str) -> Option<String> {
     let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
     let inner = resolved
@@ -2987,6 +2994,18 @@ fn collect_borrow_production(crates_dir: &Path) -> BorrowProduction {
             continue;
         }
         for function in collect_pub_fns(&src_dir) {
+            // An explicitly marked state seam borrows the records its list parameters take, though
+            // it has no TypeScript export; only those borrows count, never its return.
+            if function.root_state_seam && explicit_skip_category(&function.name).is_none() {
+                for parameter in &function.params {
+                    if let Some(element) = simple_borrowed_slice_element(&parameter.ty) {
+                        out.borrowers
+                            .entry(element)
+                            .or_default()
+                            .insert(function.name.clone());
+                    }
+                }
+            }
             if function.lacks_public_export || explicit_skip_category(&function.name).is_some() {
                 continue;
             }
@@ -3122,6 +3141,7 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
     "NetResponse",
     "Path",
     "Scene3DDocument",
+    "StatechartRaw",
     "TextFormat",
     "TextLayoutResult",
     "Texture",
@@ -14007,7 +14027,8 @@ enum VecHandleShape {
 }
 
 // The element types the plain `Vec<T>` handle family serves: the picking, binpack, textbidi and
-// video list consumers, and the `i32` id lists spatial queries and timeline frame scripts fill.
+// video list consumers, the statechart authoring records, and the `i32` id lists spatial queries
+// and timeline frame scripts fill.
 // Every consumer of one of these elements takes its handle, so each element type has one C
 // representation; other element types keep their existing lowering.
 const VEC_HANDLE_ELEMENTS: &[&str] = &[
@@ -14024,6 +14045,11 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "Scene3DHit",
     "Scene3DDocumentMaterial",
     "SfntFontTable",
+    "StatechartCondition",
+    "StatechartInput",
+    "StatechartRegion",
+    "StatechartState",
+    "StatechartTransition",
     "TextFormatRange",
     "ThreeDsChunkCount",
     "ThreeDsPivotEntry",

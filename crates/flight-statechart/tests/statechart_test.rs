@@ -398,6 +398,55 @@ mod advance_statechart_instance {
 // create_statechart_instance
 // ============================================================================
 
+mod create_statechart_tests {
+    use super::*;
+
+    fn authored_chart(target_state_index: i32) -> Ref<StatechartRaw> {
+        let speed = create_statechart_input(StatechartInputKind::Number, 0.0);
+        let fast = create_statechart_condition(0, StatechartComparison::GreaterThan, 0.5);
+        let to_run = create_statechart_transition(target_state_index, 0.0, -1.0, &[fast]);
+        let idle = create_statechart_state(StatechartAtomicStateKind, &[to_run]);
+        let run = create_statechart_state(StatechartAtomicStateKind, &[]);
+        let region = create_statechart_region(0, &[idle, run]);
+        return create_statechart(&[speed], &[region]);
+    }
+
+    #[test]
+    fn builds_a_shared_chart_an_instance_runs() {
+        let chart = authored_chart(1);
+        {
+            let value = chart.read().unwrap();
+            assert_eq!(value.inputs.len(), 1);
+            assert_eq!(value.regions[0].states.len(), 2);
+            assert_eq!(
+                value.regions[0].states[0].transitions[0].conditions.len(),
+                1
+            );
+            assert_eq!(value.name, None);
+        }
+        let instance = create_statechart_instance(&chart);
+        assert_eq!(get_statechart_region_state(&instance, 0), 0);
+        set_statechart_number_input(&instance, 0, 1.0);
+        advance_statechart_instance(&instance, 16.0);
+        assert_eq!(get_statechart_region_state(&instance, 0), 1);
+    }
+
+    #[test]
+    #[should_panic]
+    fn refuses_a_transition_target_outside_its_region() {
+        authored_chart(2);
+    }
+
+    #[test]
+    #[should_panic]
+    fn refuses_a_condition_on_a_missing_input() {
+        let missing = create_statechart_condition(3, StatechartComparison::Equal, 1.0);
+        let transition = create_statechart_transition(0, 0.0, -1.0, &[missing]);
+        let state = create_statechart_state(StatechartAtomicStateKind, &[transition]);
+        create_statechart(&[], &[create_statechart_region(0, &[state])]);
+    }
+}
+
 mod create_statechart_instance_tests {
     use super::*;
 

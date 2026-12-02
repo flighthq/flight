@@ -291,10 +291,102 @@ mod sugar_tests {
     }
 }
 
+/// Creates a validated shared chart from its inputs and regions, copied in order (TS: the
+/// `Statechart` object literal). An index outside its list or an invalid duration throws as
+/// instance creation does, so an invalid chart never exists.
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source Statechart object literal
+// flight-ffi: root-state-seam
+pub fn create_statechart(
+    inputs: &[StatechartInput],
+    regions: &[StatechartRegion],
+) -> Ref<StatechartRaw> {
+    let chart = StatechartRaw {
+        inputs: inputs.to_vec(),
+        name: None,
+        regions: regions.to_vec(),
+    };
+    validate_statechart(&chart);
+    return Ref::new(RwLock::new(chart));
+}
+
+/// Creates one transition condition (TS: the `StatechartCondition` object literal).
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source StatechartCondition object literal
+// flight-ffi: root-state-seam
+pub fn create_statechart_condition(
+    input_index: i32,
+    comparison: StatechartComparison,
+    value: f64,
+) -> StatechartCondition {
+    return StatechartCondition {
+        comparison,
+        input_index,
+        value,
+    };
+}
+
+/// Creates one unnamed input (TS: the `StatechartInput` object literal).
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source StatechartInput object literal
+// flight-ffi: root-state-seam
+pub fn create_statechart_input(kind: StatechartInputKind, initial_value: f64) -> StatechartInput {
+    return StatechartInput {
+        initial_value,
+        kind,
+        name: None,
+    };
+}
+
 pub fn create_statechart_instance(chart: &Ref<StatechartRaw>) -> Ref<StatechartInstanceRaw> {
     let mut out: StatechartInstanceRaw = allocate_entity();
     initialize_statechart_instance_portable(&mut out, chart);
     return Ref::new(RwLock::new(out));
+}
+
+/// Creates one unnamed region from its states, copied in order (TS: the `StatechartRegion` object
+/// literal).
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source StatechartRegion object literal
+// flight-ffi: root-state-seam
+pub fn create_statechart_region(
+    initial_state_index: i32,
+    states: &[StatechartState],
+) -> StatechartRegion {
+    return StatechartRegion {
+        initial_state_index,
+        name: None,
+        states: states.to_vec(),
+    };
+}
+
+/// Creates one unnamed state of `kind` from its transitions, copied in order (TS: the
+/// `StatechartState` object literal).
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source StatechartState object literal
+// flight-ffi: root-state-seam
+pub fn create_statechart_state(
+    kind: &str,
+    transitions: &[StatechartTransition],
+) -> StatechartState {
+    return StatechartState {
+        kind: kind.to_string(),
+        name: None,
+        transitions: transitions.to_vec(),
+    };
+}
+
+/// Creates one transition from its conditions, copied in order (TS: the `StatechartTransition`
+/// object literal).
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source StatechartTransition object literal
+// flight-ffi: root-state-seam
+pub fn create_statechart_transition(
+    target_state_index: i32,
+    duration_ms: f64,
+    exit_time_ratio: f64,
+    conditions: &[StatechartCondition],
+) -> StatechartTransition {
+    return StatechartTransition {
+        conditions: conditions.to_vec(),
+        duration_ms,
+        exit_time_ratio,
+        target_state_index,
+    };
 }
 
 pub fn initialize_statechart_instance_portable(

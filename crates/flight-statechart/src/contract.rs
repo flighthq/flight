@@ -2,7 +2,9 @@
 
 pub use crate::enable_statechart_guards::*;
 pub use crate::statechart::{
-    advance_statechart_instance, create_statechart_instance, explain_statechart_transition,
+    advance_statechart_instance, create_statechart, create_statechart_condition,
+    create_statechart_input, create_statechart_instance, create_statechart_region,
+    create_statechart_state, create_statechart_transition, explain_statechart_transition,
     fire_statechart_trigger, get_statechart_input_index, get_statechart_region_blend,
     get_statechart_region_state, set_statechart_boolean_input, set_statechart_number_input,
     set_statechart_region_duration,
