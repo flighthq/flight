@@ -121,6 +121,7 @@ scene2d-gl	enableGlColorAdjustmentGuards	unscanned_crate
 scene2d-gl	enableGlRenderCache	unscanned_crate
 scene2d-gl	enableGlStrokePathTessellation	unscanned_crate
 scene2d-gl	enableGlTextInput	unscanned_crate
+scene2d-gl	explainGlScene2DCoverage	unscanned_crate
 scene2d-gl	glRenderInfrastructure	unscanned_crate
 scene2d-gl	glScene2DRenderPreset	unscanned_crate
 scene2d-gl	hasGlScene2DCoverage	unscanned_crate
@@ -144,6 +145,7 @@ scene3d-gl	enableGlScene3DDeformGuards	unscanned_crate
 scene3d-gl	enableGlScene3DForwardLightSelectionGuards	unscanned_crate
 scene3d-gl	explainGlMeshGeometryUvSets	unscanned_crate
 scene3d-gl	explainGlPbrExtensions	unscanned_crate
+scene3d-gl	explainGlScene3DCoverage	unscanned_crate
 scene3d-gl	explainGlScene3DForwardLightSelection	unscanned_crate
 scene3d-gl	getGlCustomMaterialShaderSource	unscanned_crate
 scene3d-gl	getGlMeshMaterialRenderer	unscanned_crate
@@ -258,7 +260,6 @@ scene3d-gl	setGlScene3DTime	unscanned_crate
 ~render-gl	resolveGlTexture	unscanned_crate	skip:native_layout_policy_skip
 ~render-gl	withGlRenderState	unscanned_crate	generic_function
 ~render-gl	withGlRenderTextures	unscanned_crate	generic_function
-~scene2d-gl	explainGlScene2DCoverage	unscanned_crate	unreachable_carrier
 ~scene2d-gl	getGlShapeRasterizer	unscanned_crate	skip:backend_behavior_policy_skip
 ~scene2d-gl	glBitmapTextRenderer	unscanned_crate	constant_value
 ~scene2d-gl	glMeshShapeRenderer	unscanned_crate	constant_value
@@ -286,7 +287,6 @@ scene3d-gl	setGlScene3DTime	unscanned_crate
 ~scene3d-gl	dissolveGlModifierSnippet	unscanned_crate	constant_value
 ~scene3d-gl	emissiveGlModifierSnippet	unscanned_crate	constant_value
 ~scene3d-gl	envReflectGlModifierSnippet	unscanned_crate	constant_value
-~scene3d-gl	explainGlScene3DCoverage	unscanned_crate	unreachable_carrier
 ~scene3d-gl	fogGlModifierSnippet	unscanned_crate	constant_value
 ~scene3d-gl	getGlEnvironmentCaptureTexture	unscanned_crate	skip:native_layout_policy_skip
 ~scene3d-gl	glBlinnPhongMeshMaterialRenderer	unscanned_crate	constant_value
