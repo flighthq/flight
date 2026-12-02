@@ -3739,6 +3739,7 @@ fn main() {
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
+    all_output.push_str(generate_skeleton2d_point_attachment_carrier_support());
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     all_output.push_str(generate_requirement_list_support());
@@ -11560,6 +11561,24 @@ pub unsafe extern "C" fn flight_create_skeleton_2d_transform_constraint() -> *mu
 pub unsafe extern "C" fn flight_free_skeleton2_dtransform_constraint(constraint: *mut flight_sdk::Skeleton2DTransformConstraint) {
     if !constraint.is_null() {
         unsafe { drop(Box::from_raw(constraint)); }
+    }
+}
+"#
+}
+
+fn generate_skeleton2d_point_attachment_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned PointAttachment2D at its canonical kind and default transform. Fill its fields through the generated accessors before computing it."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_point_attachment2_d|flight_sdk::skeleton2d::contract::PointAttachment2D"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_point_attachment_2d() -> *mut flight_sdk::skeleton2d::contract::PointAttachment2D {
+    let mut attachment = flight_sdk::skeleton2d::contract::PointAttachment2D::default();
+    attachment.kind = String::from(flight_sdk::point_attachment_2d_kind());
+    Box::into_raw(Box::new(attachment))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_point_attachment2_d(attachment: *mut flight_sdk::skeleton2d::contract::PointAttachment2D) {
+    if !attachment.is_null() {
+        unsafe { drop(Box::from_raw(attachment)); }
     }
 }
 "#

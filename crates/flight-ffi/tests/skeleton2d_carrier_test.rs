@@ -147,3 +147,41 @@ fn concrete_constraint_carriers_unlock_matching_solvers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn point_attachment_carrier_unlocks_world_space_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    let create = wrappers
+        .split_once("fn flight_create_point_attachment_2d(")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+    assert!(create.contains("PointAttachment2D::default()"));
+    assert!(create.contains("point_attachment_2d_kind()"));
+    assert!(header.contains("flight_create_point_attachment_2d"));
+    assert!(header.contains("flight_free_point_attachment2_d"));
+
+    for row in [
+        "function|flight_create_point_attachment_2d|support|reachable|-",
+        "produce|flight_create_point_attachment_2d|Box<flight_sdk::skeleton2d::contract::PointAttachment2D>",
+        "function|flight_compute_skeleton_2d_point_attachment_position|surface|reachable|-",
+        "function|flight_compute_skeleton_2d_point_attachment_rotation|surface|reachable|-",
+        "function|flight_free_point_attachment2_d|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "computeSkeleton2DPointAttachmentPosition",
+        "computeSkeleton2DPointAttachmentRotation",
+    ] {
+        let row = format!("skeleton2d\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

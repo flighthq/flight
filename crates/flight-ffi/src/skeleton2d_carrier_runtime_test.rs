@@ -69,3 +69,25 @@ fn concrete_constraints_reach_matching_solver_consumers() {
         flight_free_skeleton2_d(skeleton);
     }
 }
+
+#[test]
+fn point_attachment_reaches_world_space_consumers() {
+    unsafe {
+        let skeleton = flight_create_empty_skeleton_2d();
+        let attachment = flight_create_point_attachment_2d();
+        let out = flight_create_vector2(0.0, 0.0);
+
+        assert!(!skeleton.is_null());
+        assert!(!attachment.is_null());
+        assert!(!out.is_null());
+        flight_compute_skeleton_2d_point_attachment_position(out, attachment, skeleton, -1);
+        assert_eq!(
+            flight_compute_skeleton_2d_point_attachment_rotation(attachment, skeleton, -1),
+            0.0
+        );
+
+        flight_free_vector2(out);
+        flight_free_point_attachment2_d(attachment);
+        flight_free_skeleton2_d(skeleton);
+    }
+}
