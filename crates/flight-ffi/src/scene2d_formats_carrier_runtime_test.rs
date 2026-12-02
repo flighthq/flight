@@ -1,6 +1,51 @@
 use super::*;
 
 #[test]
+fn json_value_reaches_lottie_document_consumers() {
+    unsafe {
+        let source = std::ffi::CString::new(
+            r#"{"v":"5.0.0","fr":30,"ip":0,"op":30,"w":1,"h":1,"layers":[]}"#,
+        )
+        .unwrap();
+        let value = flight_create_json_value(source.as_ptr());
+        assert!(!value.is_null());
+
+        let imported = flight_create_scene2d_from_lottie_document(
+            value,
+            std::ptr::null_mut(),
+            std::ptr::null(),
+        );
+        assert!(!imported.is_null());
+        assert_eq!(flight_get_lottie_document_import_result_duration(imported), 1.0);
+        assert_eq!(flight_get_lottie_document_import_result_frame_rate(imported), 30.0);
+
+        let registry = flight_create_lottie_registry();
+        assert!(!registry.is_null());
+        flight_register_all_lottie_handlers(registry);
+        let imported_with_registry = flight_create_scene2d_from_lottie_document_with_registry(
+            value,
+            registry,
+            std::ptr::null_mut(),
+            std::ptr::null(),
+        );
+        assert!(!imported_with_registry.is_null());
+        assert_eq!(
+            flight_get_lottie_document_import_result_duration(imported_with_registry),
+            1.0,
+        );
+        assert_eq!(
+            flight_get_lottie_document_import_result_frame_rate(imported_with_registry),
+            30.0,
+        );
+
+        flight_free_lottie_document_import_result(imported_with_registry);
+        flight_free_lottie_registry(registry);
+        flight_free_lottie_document_import_result(imported);
+        flight_free_json_value(value);
+    }
+}
+
+#[test]
 fn synthetic_rive_linear_animation_reaches_clip_consumer() {
     unsafe {
         let object = flight_create_synthetic_rive_linear_animation_object();

@@ -12053,7 +12053,21 @@ pub unsafe extern "C" fn flight_free_sfnt_font_table(table: *mut flight_sdk::Sfn
 }
 
 fn generate_scene2d_formats_carrier_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Parses a canonical supported Rive document containing one empty artboard. The caller owns the result; call flight_free_rive_document when done."]
+    r#"#[doc = "flight-ffi contract|Parses borrowed UTF-8 JSON into a caller-owned value. NULL, invalid UTF-8, or invalid JSON returns NULL. The caller owns a non-NULL result; call flight_free_json_value when done."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_json_value|serde_json::Value"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_json_value(source: *const std::ffi::c_char) -> *mut serde_json::Value {
+    let Some(source) = (unsafe { ffi_c_str(source) }) else { return std::ptr::null_mut(); };
+    let Ok(value) = serde_json::from_str(source) else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(value))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_json_value(value: *mut serde_json::Value) {
+    if !value.is_null() {
+        unsafe { drop(Box::from_raw(value)); }
+    }
+}
+#[doc = "flight-ffi contract|Parses a canonical supported Rive document containing one empty artboard. The caller owns the result; call flight_free_rive_document when done."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_rive_document|flight_sdk::RiveDocument"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_synthetic_rive_document() -> *mut flight_sdk::RiveDocument {

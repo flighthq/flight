@@ -8,6 +8,43 @@ fn generated(name: &str) -> String {
 }
 
 #[test]
+fn json_value_unlocks_lottie_document_creation() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_json_value("));
+    assert!(wrappers.contains(
+        "fn flight_create_scene2d_from_lottie_document(source: *const serde_json::Value"
+    ));
+    assert!(wrappers.contains(
+        "fn flight_create_scene2d_from_lottie_document_with_registry(source: *const serde_json::Value"
+    ));
+    assert!(header.contains("flight_create_json_value"));
+    assert!(header.contains("flight_free_json_value"));
+
+    for row in [
+        "function|flight_create_json_value|support|reachable|-",
+        "produce|flight_create_json_value|Box<serde_json::Value>",
+        "function|flight_create_scene2d_from_lottie_document|surface|reachable|-",
+        "function|flight_create_scene2d_from_lottie_document_with_registry|surface|reachable|-",
+        "function|flight_free_json_value|support|reachable|-",
+        "function|flight_free_lottie_document_import_result|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "createScene2DFromLottieDocument",
+        "createScene2DFromLottieDocumentWithRegistry",
+    ] {
+        let row = format!("scene2d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
+
+#[test]
 fn synthetic_rive_linear_animation_unlocks_clip_creation() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
