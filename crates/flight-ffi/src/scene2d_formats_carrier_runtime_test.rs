@@ -1,6 +1,26 @@
 use super::*;
 
 #[test]
+fn synthetic_rive_document_reaches_object_graph_consumer() {
+    unsafe {
+        let document = flight_create_synthetic_rive_document();
+        assert!(!document.is_null());
+        assert_eq!((*document).header.major_version, 7);
+        assert_eq!((*document).objects.len(), 1);
+        assert_eq!((*document).objects[0].type_key, 1);
+
+        let graph = flight_create_rive_object_graph(document, std::ptr::null_mut());
+        assert!(!graph.is_null());
+        assert_eq!((*graph).artboards.len(), 1);
+        assert_eq!((*graph).artboards[0].objects.len(), 1);
+        assert_eq!((*graph).artboards[0].parent_indices, [-1]);
+
+        flight_free_rive_object_graph(graph);
+        flight_free_rive_document(document);
+    }
+}
+
+#[test]
 fn rive_path_record_reaches_shape_geometry_and_paint_consumers() {
     unsafe {
         let commands = [1_u8, 2, 7];

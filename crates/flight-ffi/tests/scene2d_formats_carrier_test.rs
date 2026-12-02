@@ -42,3 +42,33 @@ fn rive_path_record_unlocks_shape_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn synthetic_rive_document_unlocks_object_graph() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_synthetic_rive_document("));
+    assert!(wrappers.contains("parse_rive_document(&source, None)"));
+    assert!(header.contains("flight_create_synthetic_rive_document"));
+    assert!(header.contains("flight_free_rive_document"));
+    assert!(header.contains("flight_free_rive_object_graph"));
+
+    for row in [
+        "function|flight_create_synthetic_rive_document|support|reachable|-",
+        "produce|flight_create_synthetic_rive_document|Box<flight_sdk::RiveDocument>",
+        "function|flight_create_rive_object_graph|surface|reachable|-",
+        "function|flight_free_rive_document|support|reachable|-",
+        "function|flight_free_rive_object_graph|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == "scene2d-formats\tcreateRiveObjectGraph\tgenerated\t")
+    );
+}

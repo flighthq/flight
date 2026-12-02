@@ -12053,7 +12053,16 @@ pub unsafe extern "C" fn flight_free_sfnt_font_table(table: *mut flight_sdk::Sfn
 }
 
 fn generate_scene2d_formats_carrier_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Copies authored path commands and coordinates into a caller-owned Rive path record. NULL is accepted only with the corresponding length zero. Returns NULL for an unknown winding. Release it with flight_free_rive_path_record."]
+    r#"#[doc = "flight-ffi contract|Parses a canonical supported Rive document containing one empty artboard. The caller owns the result; release it with flight_free_rive_document."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_rive_document|flight_sdk::RiveDocument"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_synthetic_rive_document() -> *mut flight_sdk::RiveDocument {
+    let source = [0x52_u8, 0x49, 0x56, 0x45, 7, 0, 0, 0, 1, 0];
+    let document = flight_sdk::parse_rive_document(&source, None)
+        .expect("the canonical Rive document has a supported header and one complete artboard");
+    Box::into_raw(Box::new(document))
+}
+#[doc = "flight-ffi contract|Copies authored path commands and coordinates into a caller-owned Rive path record. NULL is accepted only with the corresponding length zero. Returns NULL for an unknown winding. Release it with flight_free_rive_path_record."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_rive_path_record|flight_sdk::RivePathRecord"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_rive_path_record_from_commands(
