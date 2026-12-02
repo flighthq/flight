@@ -123,3 +123,42 @@ fn shared_blend_tree_unlocks_layers_stacks_and_state_records() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn state_machine_carriers_unlock_direct_and_layer_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_animation_state_machine_from_blend_tree("));
+    assert!(wrappers.contains("create_animation_state_machine(&[state], None)"));
+    assert!(wrappers.contains("fn flight_animation_state_machine_into_ref("));
+    assert!(header.contains("flight_free_animation_state_machine_ref"));
+
+    for row in [
+        "function|flight_create_animation_state_machine_from_blend_tree|support|reachable|-",
+        "produce|flight_create_animation_state_machine_from_blend_tree|Box<flight_sdk::AnimationStateMachine>",
+        "function|flight_animation_state_machine_into_ref|support|reachable|-",
+        "produce|flight_animation_state_machine_into_ref|Box<flight_sdk::Ref<flight_sdk::AnimationStateMachine>>",
+        "function|flight_advance_animation_state_machine|surface|reachable|-",
+        "function|flight_create_animation_state_machine_layer|surface|reachable|-",
+        "function|flight_sample_animation_state_machine_channel|surface|reachable|-",
+        "function|flight_free_animation_state_machine|support|reachable|-",
+        "function|flight_free_animation_state_machine_ref|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "advanceAnimationStateMachine",
+        "createAnimationStateMachineLayer",
+        "getAnimationStateMachineCurrentState",
+        "isAnimationStateMachineTransitioning",
+        "sampleAnimationStateMachine",
+        "sampleAnimationStateMachineChannel",
+    ] {
+        let row = format!("animation\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

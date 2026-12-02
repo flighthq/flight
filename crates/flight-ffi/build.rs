@@ -3834,6 +3834,7 @@ fn main() {
     all_output.push_str(generate_animation_clip_carrier_support());
     all_output.push_str(generate_animation_player_ref_support());
     all_output.push_str(generate_animation_blend_tree_ref_support());
+    all_output.push_str(generate_animation_state_machine_carrier_support());
     all_output.push_str(generate_skeleton2d_carrier_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
@@ -11644,6 +11645,39 @@ pub unsafe extern "C" fn flight_create_empty_animation_blend_tree_ref() -> *mut 
 pub unsafe extern "C" fn flight_free_animation_blend_tree_ref(tree: *mut flight_sdk::Ref<flight_sdk::AnimationBlendTree>) {
     if !tree.is_null() {
         unsafe { drop(Box::from_raw(tree)); }
+    }
+}
+"#
+}
+
+fn generate_animation_state_machine_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned AnimationStateMachine with one unnamed state backed by the supplied shared blend tree. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_animation_state_machine|flight_sdk::AnimationStateMachine"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_animation_state_machine_from_blend_tree(tree: *const flight_sdk::Ref<flight_sdk::AnimationBlendTree>) -> *mut flight_sdk::AnimationStateMachine {
+    if tree.is_null() { return std::ptr::null_mut(); }
+    let state = flight_sdk::create_animation_state_machine_state(unsafe { &*tree }.clone());
+    Box::into_raw(Box::new(flight_sdk::animation::contract::create_animation_state_machine(&[state], None)))
+}
+#[doc = "ffi-param machine: ownership transferred; do not use or free after call"]
+#[doc = "flight-ffi contract|Consumes one non-NULL caller-owned AnimationStateMachine value and moves it into a shared Ref handle for layer nesting. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_animation_state_machine_ref|flight_sdk::Ref<flight_sdk::AnimationStateMachine>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_animation_state_machine_into_ref(machine: *mut flight_sdk::AnimationStateMachine) -> *mut flight_sdk::Ref<flight_sdk::AnimationStateMachine> {
+    if machine.is_null() { return std::ptr::null_mut(); }
+    let machine = *unsafe { Box::from_raw(machine) };
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(machine))))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_animation_state_machine(machine: *mut flight_sdk::AnimationStateMachine) {
+    if !machine.is_null() {
+        unsafe { drop(Box::from_raw(machine)); }
+    }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_animation_state_machine_ref(machine: *mut flight_sdk::Ref<flight_sdk::AnimationStateMachine>) {
+    if !machine.is_null() {
+        unsafe { drop(Box::from_raw(machine)); }
     }
 }
 "#

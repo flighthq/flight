@@ -94,3 +94,35 @@ fn shared_blend_tree_reaches_layer_stack_consumers() {
         flight_free_animation_blend_tree_ref(tree);
     }
 }
+
+#[test]
+fn state_machine_carriers_reach_direct_and_layer_consumers() {
+    unsafe {
+        let tree = flight_create_empty_animation_blend_tree_ref();
+        let machine = flight_create_animation_state_machine_from_blend_tree(tree);
+        assert!(!tree.is_null());
+        assert!(!machine.is_null());
+        assert!(!flight_get_animation_state_machine_current_state(machine).is_null());
+        assert!(!flight_is_animation_state_machine_transitioning(machine));
+        flight_advance_animation_state_machine(machine, 0.0);
+        assert!(!flight_sample_animation_state_machine_channel(
+            std::ptr::null_mut(),
+            0,
+            machine,
+            0,
+        ));
+
+        let shared_machine = flight_animation_state_machine_into_ref(
+            flight_create_animation_state_machine_from_blend_tree(tree),
+        );
+        assert!(!shared_machine.is_null());
+        let layer =
+            flight_create_animation_state_machine_layer(shared_machine.cast(), std::ptr::null());
+        assert!(!layer.is_null());
+
+        flight_free_animation_layer(layer);
+        flight_free_animation_state_machine_ref(shared_machine);
+        flight_free_animation_state_machine(machine);
+        flight_free_animation_blend_tree_ref(tree);
+    }
+}
