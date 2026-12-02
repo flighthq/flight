@@ -1,0 +1,44 @@
+//! Focused reachability proofs for scene2d-formats carrier families.
+
+use std::fs;
+use std::path::Path;
+
+fn generated(name: &str) -> String {
+    return fs::read_to_string(Path::new(env!("OUT_DIR")).join(name)).unwrap();
+}
+
+#[test]
+fn rive_path_record_unlocks_shape_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("fn flight_create_rive_path_record_from_commands("));
+    assert!(wrappers.contains(
+        "fn flight_append_rive_shape_geometry(shape: *const FlightNode, paths: *const FfiVecHandle<flight_sdk::RivePathRecord>)"
+    ));
+    assert!(wrappers.contains(
+        "fn flight_append_rive_shape_paint(shape: *const FlightNode, artboard: *const flight_sdk::RiveArtboardGraph, shape_index: usize, paths: *const FfiVecHandle<flight_sdk::RivePathRecord>"
+    ));
+    assert!(header.contains("flight_create_rive_path_record_from_commands"));
+    assert!(header.contains("flight_vec_rive_path_record_create"));
+    assert!(header.contains("flight_free_rive_path_record"));
+
+    for row in [
+        "function|flight_create_rive_path_record_from_commands|support|reachable|-",
+        "produce|flight_create_rive_path_record_from_commands|Box<flight_sdk::RivePathRecord>",
+        "function|flight_vec_rive_path_record_create|support|reachable|-",
+        "produce|flight_vec_rive_path_record_create|Box<FfiVecHandle<flight_sdk::RivePathRecord>>",
+        "function|flight_append_rive_shape_geometry|surface|reachable|-",
+        "function|flight_append_rive_shape_paint|surface|reachable|-",
+        "function|flight_free_rive_path_record|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in ["appendRiveShapeGeometry", "appendRiveShapePaint"] {
+        let row = format!("scene2d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

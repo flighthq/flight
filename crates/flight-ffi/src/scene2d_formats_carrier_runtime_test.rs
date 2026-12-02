@@ -1,0 +1,42 @@
+use super::*;
+
+#[test]
+fn rive_path_record_reaches_shape_geometry_and_paint_consumers() {
+    unsafe {
+        let commands = [1_u8, 2, 7];
+        let data = [0.0_f64, 0.0, 10.0, 0.0];
+        let record = flight_create_rive_path_record_from_commands(
+            commands.as_ptr(),
+            commands.len(),
+            data.as_ptr(),
+            data.len(),
+            3,
+            0,
+        );
+        assert!(!record.is_null());
+        assert_eq!(flight_get_rive_path_record_path_index(record), 3);
+
+        let records = flight_vec_rive_path_record_create();
+        assert!(!records.is_null());
+        assert!(flight_vec_rive_path_record_push(records, record));
+        assert_eq!(flight_vec_rive_path_record_len(records), 1);
+
+        let shape = flight_create_shape();
+        assert!(!shape.is_null());
+        assert!(flight_is_shape_empty(shape));
+        flight_append_rive_shape_geometry(shape, records);
+        let geometry_count = flight_get_shape_command_count(shape);
+        assert!(geometry_count > 0);
+        assert!(!flight_is_shape_empty(shape));
+
+        let artboard = flight_create_rive_artboard_graph();
+        assert!(!artboard.is_null());
+        flight_append_rive_shape_paint(shape, artboard, 0, records, std::ptr::null_mut());
+        assert!(flight_get_shape_command_count(shape) > geometry_count);
+
+        flight_free_rive_artboard_graph(artboard);
+        flight_free_node(shape);
+        flight_vec_rive_path_record_free(records);
+        flight_free_rive_path_record(record);
+    }
+}

@@ -3988,6 +3988,7 @@ fn main() {
     all_output.push_str(generate_video_channel_outcome_support());
     all_output.push_str(generate_array_buffer_view_support());
     all_output.push_str(generate_font_formats_carrier_support());
+    all_output.push_str(generate_scene2d_formats_carrier_support());
     all_output.push_str(generate_animation_clip_carrier_support());
     all_output.push_str(generate_animation_player_ref_support());
     all_output.push_str(generate_animation_blend_tree_ref_support());
@@ -12051,6 +12052,32 @@ pub unsafe extern "C" fn flight_free_sfnt_font_table(table: *mut flight_sdk::Sfn
 "#
 }
 
+fn generate_scene2d_formats_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Copies authored path commands and coordinates into a caller-owned Rive path record. NULL is accepted only with the corresponding length zero. Returns NULL for an unknown winding. Release it with flight_free_rive_path_record."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_rive_path_record|flight_sdk::RivePathRecord"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_rive_path_record_from_commands(
+    commands: *const u8,
+    command_len: usize,
+    data: *const f64,
+    data_len: usize,
+    path_index: usize,
+    winding: u32,
+) -> *mut flight_sdk::RivePathRecord {
+    let Some(winding) = ffi_enum_from_u32!(winding, [
+        flight_sdk::PathWinding::NonZero,
+        flight_sdk::PathWinding::EvenOdd,
+    ]) else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(flight_sdk::RivePathRecord {
+        commands: unsafe { ffi_slice_from_raw_parts(commands, command_len) }.to_vec(),
+        data: unsafe { ffi_slice_from_raw_parts(data, data_len) }.to_vec(),
+        path_index,
+        winding,
+    }))
+}
+"#
+}
+
 fn generate_skeleton2d_carrier_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates a valid empty Skeleton2D through the canonical constructor. The caller owns the result; call flight_free_skeleton_2d when done."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_skeleton_2d|flight_sdk::Skeleton2D"]
@@ -13712,6 +13739,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "ColladaIndexEntry",
     "ImageResourceReference",
     "PackableRectangle",
+    "RivePathRecord",
     "SceneCoverageEntry",
     "Scene3DHit",
     "Scene3DDocumentMaterial",
