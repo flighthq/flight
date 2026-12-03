@@ -23,9 +23,13 @@ use root_census::{
 
 const COMMITTED_RESIDUAL: &str = include_str!("ffi_root_census_residual.tsv");
 const COMMITTED_BY_DESIGN: &str = include_str!("ffi_root_census_by_design.tsv");
-const GENERATED_RESIDUAL: &str =
-    include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
-const GENERATED_CENSUS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census.tsv"));
+fn generated_residual() -> &'static str {
+    crate::generated("ffi_root_census_residual.tsv")
+}
+
+fn generated_census() -> &'static str {
+    crate::generated("ffi_root_census.tsv")
+}
 const RESIDUAL_PATH: &str = "crates/flight-ffi/tests/ffi_root_census_residual.tsv";
 // The exact forward cause changes the shrink check accepts, each a row moving to a more specific
 // cause that stays in the actionable residual: async lowering that now succeeds and leaves the
@@ -352,7 +356,7 @@ mod census_residual {
     fn derived_residual_stays_within_the_committed_ceiling() {
         let growth = residual_growth(
             &residual_rows(&expected_residual()),
-            &residual_rows(GENERATED_RESIDUAL),
+            &residual_rows(generated_residual()),
         );
         assert!(
             growth.is_empty(),
@@ -393,12 +397,12 @@ mod census_residual {
 
     #[test]
     fn actionable_count_stays_visible_until_burned_down() {
-        let residual = residual_rows(GENERATED_RESIDUAL).len();
+        let residual = residual_rows(generated_residual()).len();
         assert!(
             residual <= residual_rows(&expected_residual()).len(),
             "the actionable residual grew past the committed ceiling"
         );
-        let summary = GENERATED_CENSUS
+        let summary = generated_census()
             .lines()
             .find(|line| line.starts_with("summary|"))
             .expect("census summary");
@@ -406,7 +410,7 @@ mod census_residual {
             summary.ends_with(&format!("|{residual} actionable")),
             "census summary `{summary}` must report the {residual} residual rows"
         );
-        let actionable = GENERATED_CENSUS
+        let actionable = generated_census()
             .lines()
             .filter(|line| line.split('\t').nth(2) == Some("actionable"))
             .count();
@@ -736,7 +740,7 @@ mod discovery {
     use super::*;
 
     fn fixture(name: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
-        let root = std::env::temp_dir()
+        let root = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
             .join("flight-ffi-root-census")
             .join(name);
         let _ = std::fs::remove_dir_all(&root);
@@ -807,7 +811,7 @@ mod discovery {
 
 #[test]
 fn census_covers_the_named_omissions() {
-    let census: BTreeMap<(String, String), String> = GENERATED_CENSUS
+    let census: BTreeMap<(String, String), String> = generated_census()
         .lines()
         .skip(2)
         .map(|line| {
@@ -829,14 +833,14 @@ fn census_covers_the_named_omissions() {
         );
     }
     assert!(
-        !GENERATED_CENSUS.contains("\tundiscovered_function"),
+        !generated_census().contains("\tundiscovered_function"),
         "no root function may be left undiscovered"
     );
 }
 
 #[test]
 fn wasm_facade_operations_follow_the_native_owner() {
-    let rows: BTreeMap<_, _> = GENERATED_CENSUS
+    let rows: BTreeMap<_, _> = generated_census()
         .lines()
         .skip(2)
         .filter_map(|line| {
@@ -888,7 +892,7 @@ fn sdl_builtins_have_reachable_gl_wrappers() {
     ] {
         let expected = format!("{package}\t{operation}\tgenerated");
         assert!(
-            GENERATED_CENSUS.lines().any(|line| {
+            generated_census().lines().any(|line| {
                 line.strip_prefix(&expected)
                     .is_some_and(|suffix| suffix.starts_with('\t'))
             }),
@@ -896,7 +900,7 @@ fn sdl_builtins_have_reachable_gl_wrappers() {
         );
     }
     assert!(
-        GENERATED_RESIDUAL.lines().all(|line| {
+        generated_residual().lines().all(|line| {
             let mut fields = line.split('\t');
             let package = fields.next().unwrap_or_default();
             let _ = fields.next();

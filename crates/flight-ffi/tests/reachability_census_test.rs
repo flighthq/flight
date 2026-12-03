@@ -117,9 +117,13 @@ const HOST_BASELINE_DELTA: Option<&str> = Some(include_str!(
 const HOST_BASELINE_DELTA: Option<&str> = None;
 #[cfg(feature = "host-headless")]
 const DEFAULT_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
-const GENERATED_BASELINE: &str =
-    include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_baseline.tsv"));
-const GENERATED_GRAPH: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
+fn generated_baseline() -> &'static str {
+    crate::generated("ffi_reachability_baseline.tsv")
+}
+
+fn generated_graph() -> &'static str {
+    crate::generated("ffi_reachability_graph.tsv")
+}
 const REACHABLE_FLOOR: &str = include_str!("ffi_reachable_floor.txt");
 
 // The committed baseline is a ceiling, not a snapshot. A build may only shed rows or move a
@@ -234,7 +238,7 @@ fn committed_ceiling() -> String {
 
 #[test]
 fn generated_reachability_stays_within_the_committed_ceiling() {
-    let regressions = baseline_regressions(&committed_ceiling(), GENERATED_BASELINE);
+    let regressions = baseline_regressions(&committed_ceiling(), generated_baseline());
     assert!(
         regressions.is_empty(),
         "FFI reachability regressed against the committed ceiling ({} findings):\n{}",
@@ -278,7 +282,7 @@ fn reachable_floor_functions_stay_reachable() {
 
 #[test]
 fn gate_rejects_regressions_and_accepts_improvements() {
-    let generated = GENERATED_BASELINE;
+    let generated = generated_baseline();
     let ceiling = committed_ceiling();
     let summary = generated
         .lines()
@@ -362,7 +366,7 @@ struct FunctionRow<'a> {
 }
 
 fn function_rows() -> BTreeMap<&'static str, FunctionRow<'static>> {
-    GENERATED_GRAPH
+    generated_graph()
         .lines()
         .filter_map(|line| {
             let mut fields = line.split('|');
@@ -387,7 +391,7 @@ fn function_rows() -> BTreeMap<&'static str, FunctionRow<'static>> {
 }
 
 fn edge_rows(edge: &str, function: &str) -> BTreeSet<&'static str> {
-    GENERATED_GRAPH
+    generated_graph()
         .lines()
         .filter_map(|line| {
             let mut fields = line.split('|');
@@ -519,10 +523,10 @@ fn carrier_graph_preserves_thin_fat_raw_and_policy_distinctions() {
         functions["flight_set_interaction_connect_guard"].classification,
         "reachable"
     );
-    assert!(GENERATED_GRAPH.lines().any(|line| line
+    assert!(generated_graph().lines().any(|line| line
         == "optional|flight_set_interaction_connect_guard|*const flight_sdk::InteractionConnectGuard"));
 
-    assert!(GENERATED_BASELINE.contains(
+    assert!(generated_baseline().contains(
         "policy|host_capability|feature-gated native host crates supply borrowed Host*Capability carriers"
     ));
 }
@@ -563,7 +567,7 @@ fn bitmap_view_produces_the_texture_source_handle_that_texture_assignment_requir
         "flight_free_texture_source_ref",
     ] {
         assert!(
-            !GENERATED_BASELINE.contains(&format!("unreachable|{function}|")),
+            !generated_baseline().contains(&format!("unreachable|{function}|")),
             "{function} remained unreachable"
         );
     }
@@ -578,7 +582,7 @@ fn provisional_wgpu_host_carriers_reach_the_declared_render_sequence() {
     ]
     .into_iter()
     .collect::<BTreeSet<_>>();
-    for report in [GENERATED_GRAPH, GENERATED_BASELINE] {
+    for report in [generated_graph(), generated_baseline()] {
         let seeds = report
             .lines()
             .filter_map(|line| line.strip_prefix("seed|provisional_wgpu_host|"))
@@ -666,7 +670,7 @@ fn nested_alias_carriers_join_the_real_fixed_point() {
         functions["flight_get_skeleton_2d_animation_target_binder_kinds"].blocker,
         "-"
     );
-    assert!(!GENERATED_GRAPH.contains("Box<Vec<flight_sdk::Kind>>"));
+    assert!(!generated_graph().contains("Box<Vec<flight_sdk::Kind>>"));
 }
 
 #[test]
@@ -677,11 +681,11 @@ fn graph_and_baseline_have_one_stable_classification_per_surface_wrapper() {
         .filter(|(_, row)| row.kind == "surface")
         .map(|(name, _)| *name)
         .collect();
-    let unreachable: BTreeSet<_> = GENERATED_BASELINE
+    let unreachable: BTreeSet<_> = generated_baseline()
         .lines()
         .filter_map(|line| line.strip_prefix("unreachable|")?.split('|').next())
         .collect();
-    let exempt: BTreeSet<_> = GENERATED_BASELINE
+    let exempt: BTreeSet<_> = generated_baseline()
         .lines()
         .filter_map(|line| line.strip_prefix("exempt|")?.split('|').next())
         .collect();
@@ -732,7 +736,7 @@ fn headless_host_feature_produces_the_provisional_wgpu_host_carriers() {
         provisional(COMMITTED_BASELINE).is_empty(),
         "a function still relies on the provisional host policy"
     );
-    let reachable: BTreeSet<String> = GENERATED_GRAPH
+    let reachable: BTreeSet<String> = generated_graph()
         .lines()
         .filter_map(|line| line.strip_prefix("function|"))
         .filter(|row| row.contains("|reachable|"))
@@ -777,7 +781,7 @@ fn headless_host_feature_produces_the_provisional_wgpu_host_carriers() {
             "{function} is not reachable with the host"
         );
     }
-    let produced: BTreeSet<(String, String)> = GENERATED_GRAPH
+    let produced: BTreeSet<(String, String)> = generated_graph()
         .lines()
         .filter_map(|line| line.strip_prefix("produce|"))
         .filter_map(|row| row.split_once('|'))

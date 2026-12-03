@@ -1114,15 +1114,15 @@ const HANDLER_EXTENSION_POLICY_SKIPS: &[&str] = &[
 ];
 
 fn generated_wrappers() -> &'static str {
-    include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"))
+    crate::generated("ffi_generated.rs")
 }
 
 fn generated_header() -> &'static str {
-    include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"))
+    crate::generated("flight_ffi.h")
 }
 
 fn generated_stats() -> &'static str {
-    include_str!(concat!(env!("OUT_DIR"), "/ffi_stats.txt"))
+    crate::generated("ffi_stats.txt")
 }
 
 fn source_census(stats: &str) -> (usize, usize, usize) {

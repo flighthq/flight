@@ -8,6 +8,27 @@ homepage.workspace = true
 authors.workspace = true
 description = "Flight C FFI generator — scans the SDK crates and emits the flight-ffi bindings, header, census and reachability, shared by the flight-ffi build script and a standalone CLI"
 publish = false
+autotests = false
+
+[features]
+default = []
+host-audio-codecs = []
+host-headless = []
+host-image-codecs = []
+host-net = []
+host-sdl = []
+host-sdl-services = []
+host-text = []
+host-winit = []
+native = [
+    "host-audio-codecs",
+    "host-image-codecs",
+    "host-net",
+    "host-sdl",
+    "host-sdl-services",
+    "host-text",
+]
+stand-in-wgpu-host = []
 
 # The generator source stays beside the crate it generates for and is this library's crate root,
 # so its child modules resolve from that directory as they do for a build script.
@@ -18,6 +39,10 @@ path = "../flight-ffi/build.rs"
 [[bin]]
 name = "flight-ffi-gen"
 path = "src/main.rs"
+
+[[test]]
+name = "census"
+path = "../flight-ffi/tests/generator_census_main.rs"
 
 [dependencies]
 quote = "1"
