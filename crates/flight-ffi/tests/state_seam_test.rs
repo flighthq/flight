@@ -2127,9 +2127,30 @@ fn marked_gui_controller_options_seed_exactly_their_controller_families() {
             "GUI root row was not removed from the residual: {export}"
         );
     }
+
+    // Signal lowering independently seeds the exact entry and close-result carriers that the
+    // dialog roots consume. Its C proof enqueues and closes a dialog with these handles, so both
+    // roots are reachable without any GUI controller-options seam.
+    assert!(graph.contains(
+        "function|flight_create_gui_dialog_close_result|support|reachable|-\nproduce|flight_create_gui_dialog_close_result|Box<flight_sdk::Ref<flight_sdk::GuiDialogCloseResult>>\n"
+    ));
+    assert!(graph.contains(
+        "consume|flight_close_gui_dialog|Box<flight_sdk::Ref<flight_sdk::GuiDialogCloseResult>>\n"
+    ));
+    assert!(graph.contains(
+        "function|flight_create_gui_dialog_entry|support|reachable|-\nconsume|flight_create_gui_dialog_entry|Box<FlightNode>\nproduce|flight_create_gui_dialog_entry|Box<flight_sdk::Ref<flight_sdk::GuiDialogEntry>>\n"
+    ));
+    assert!(graph.contains(
+        "consume|flight_enqueue_gui_dialog|Box<flight_sdk::Ref<flight_sdk::GuiDialogEntry>>\n"
+    ));
+    for export in ["closeGuiDialog", "enqueueGuiDialog"] {
+        let row = format!("gui\t{export}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == row),
+            "signal producer did not claim its dialog root: {export}"
+        );
+    }
     for export in [
-        "closeGuiDialog",
-        "enqueueGuiDialog",
         "isTreeViewControllerItemExpanded",
         "setTreeViewControllerItemExpanded",
         "toggleTreeViewControllerItem",
