@@ -128,7 +128,7 @@ pub fn publish_node3d<T: Node3D>(value: T) -> Ref<T> {
         let mut node = published.write().unwrap();
         let mut bound = false;
         if let Some(traits) = node.node_runtime_mut().traits.as_mut() {
-            if Arc::ptr_eq(&traits.key, &NODE3D_TRAITS_KEY) {
+            if Arc::ptr_eq(&traits.key, &NODE3D_FIELDS_KEY) {
                 if let Some(narrow) = Arc::get_mut(&mut traits.narrow)
                     .and_then(|value| value.downcast_mut::<Node3DNarrow>())
                 {
