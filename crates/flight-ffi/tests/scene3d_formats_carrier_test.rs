@@ -307,13 +307,17 @@ fn obj_material_library_accessor_unlocks_material_consumers() {
 
     assert!(wrappers.contains("fn flight_get_obj_material_library_length("));
     assert!(wrappers.contains("fn flight_get_obj_material_library_material("));
+    assert!(wrappers.contains("fn flight_get_obj_material_library_material_mut("));
     assert!(header.contains("flight_get_obj_material_library_length"));
     assert!(header.contains("flight_get_obj_material_library_material"));
+    assert!(header.contains("flight_get_obj_material_library_material_mut"));
 
     for row in [
         "function|flight_get_obj_material_library_length|support|reachable|-",
         "function|flight_get_obj_material_library_material|support|reachable|-",
         "produce|flight_get_obj_material_library_material|*const flight_sdk::ObjMaterial",
+        "function|flight_get_obj_material_library_material_mut|support|reachable|-",
+        "produce|flight_get_obj_material_library_material_mut|*mut flight_sdk::ObjMaterial",
         "function|flight_has_obj_pbr_directives|surface|reachable|-",
         "function|flight_obj_material_to_blinn_phong|surface|reachable|-",
         "function|flight_obj_material_to_standard_pbr|surface|reachable|-",
@@ -329,6 +333,18 @@ fn obj_material_library_accessor_unlocks_material_consumers() {
         let row = format!("scene3d-formats\t{root}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
+
+    let lines: Vec<_> = graph.lines().collect();
+    let mutable_material_consumers: Vec<_> = lines
+        .windows(2)
+        .filter(|pair| pair[1].ends_with("|*mut flight_sdk::ObjMaterial"))
+        .map(|pair| pair[0])
+        .filter(|line| line.starts_with("function|"))
+        .collect();
+    assert_eq!(mutable_material_consumers.len(), 36);
+    assert!(mutable_material_consumers
+        .iter()
+        .all(|line| line.ends_with("|surface|reachable|-")));
 }
 
 #[test]

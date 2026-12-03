@@ -189,6 +189,18 @@ fn particle_object_pool_copies_simulates_and_releases_under_sanitizers() {
 }
 
 #[test]
+fn obj_material_library_lends_mutable_materials_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("obj_material_library.c", "obj_material_library", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi OBJ material library: ok"
+        );
+    }
+}
+
+#[test]
 fn layout_tree_resolves_and_explains_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("layout_tree.c", "layout_tree", true, false) {
         assert_eq!(

@@ -15073,6 +15073,16 @@ pub unsafe extern "C" fn flight_get_obj_material_library_material(library: *cons
         None => std::ptr::null(),
     }
 }
+#[doc = "flight-ffi contract|Lends the material at index for writing through its field accessors, or returns NULL for a NULL library or an out-of-range index."]
+#[doc = "flight-ffi ownership|borrowed|the ObjMaterialLibrary input handle remains alive and no call changes its materials vector"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_obj_material_library_material_mut(library: *mut flight_sdk::ObjMaterialLibrary, index: usize) -> *mut flight_sdk::ObjMaterial {
+    if library.is_null() { return std::ptr::null_mut(); }
+    match unsafe { &mut *library }.materials.get_mut(index) {
+        Some(entry) => std::ptr::from_mut(&mut entry.value),
+        None => std::ptr::null_mut(),
+    }
+}
 "#
 }
 
