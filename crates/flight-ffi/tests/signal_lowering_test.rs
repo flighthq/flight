@@ -364,8 +364,16 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
             declared: "Signal<KeyboardEventData>".to_string(),
             payload: "KeyboardEventData".to_string(),
         },
+        SignalInventoryEntry {
+            item: "GuiDialogSignals.on_active_change".to_string(),
+            declared: "Ref<Signal<Option<Ref<GuiDialogEntry>>>>".to_string(),
+            payload: "Option<Ref<GuiDialogEntry>>".to_string(),
+        },
     ];
-    let ref_owned_owners = BTreeSet::from(["NodeSignals".to_string()]);
+    let ref_owned_owners = BTreeSet::from([
+        "GuiDialogSignals".to_string(),
+        "NodeSignals".to_string(),
+    ]);
     let enum_variants = BTreeMap::new();
     let context = SignalLoweringContext {
         ref_owned_owners: &ref_owned_owners,
@@ -389,6 +397,12 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
     ));
     assert!(generated.contains(
         "fn flight_free_keyboard_event_data(data: *mut flight_sdk::KeyboardEventData)"
+    ));
+    assert!(generated.contains(
+        "fn flight_create_gui_dialog_entry(id: *const std::ffi::c_char, root: *const FlightNode) -> *mut std::ffi::c_void"
+    ));
+    assert!(generated.contains(
+        "flight-ffi ownership|owned-return|flight_free_gui_dialog_entry_ref|flight_sdk::Ref<flight_sdk::GuiDialogEntry>"
     ));
     assert!(!generated.contains("fn flight_free_unit_signal("));
     assert!(!generated.contains("fn flight_free_frame_tick_signal("));

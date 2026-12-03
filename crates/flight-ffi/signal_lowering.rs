@@ -428,6 +428,28 @@ pub unsafe extern "C" fn flight_free_keyboard_event_data(data: *mut flight_sdk::
 "#,
         );
     }
+    if specs
+        .iter()
+        .any(|spec| spec.payload == "Option<Ref<GuiDialogEntry>>")
+    {
+        out.push_str(
+            r#"#[doc = "flight-ffi contract|Creates a shared GuiDialogEntry for a C caller to enqueue and produce Option<Ref<GuiDialogEntry>> signal payloads. The id is copied and root is cloned; NULL, invalid UTF-8 or a non-2D root returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gui_dialog_entry_ref|flight_sdk::Ref<flight_sdk::GuiDialogEntry>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_gui_dialog_entry(id: *const std::ffi::c_char, root: *const FlightNode) -> *mut std::ffi::c_void {
+    let Some(id) = (unsafe { ffi_c_str(id) }) else { return std::ptr::null_mut(); };
+    let Some(root) = (unsafe { ffi_node_handle(root) }).and_then(|node| node.node2d.clone()) else { return std::ptr::null_mut(); };
+    let entry: flight_sdk::Ref<flight_sdk::GuiDialogEntry> = std::sync::Arc::new(std::sync::RwLock::new(flight_sdk::GuiDialogEntry {
+        dismiss_on_backdrop: None,
+        id: id.to_string(),
+        initial_focus: None,
+        root,
+    }));
+    return Box::into_raw(Box::new(entry)).cast();
+}
+"#,
+        );
+    }
     return out;
 }
 
