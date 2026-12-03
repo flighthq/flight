@@ -19368,11 +19368,13 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             return None;
         }
         let qualified = qualify_type(inner);
-        return mapped_single(
-            name,
-            &format!("*mut {qualified}"),
-            format!("unsafe {{ &mut *{name} }}"),
-        );
+        return Some(MappedParam {
+            ffi_params: vec![(name.to_string(), format!("*mut {qualified}"))],
+            bindings: vec![format!(
+                "    if {name}.is_null() {{ {INVALID_NODE_RETURN} }}"
+            )],
+            call_expr: format!("unsafe {{ &mut *{name} }}"),
+        });
     }
 
     // &T -> *const T
@@ -19382,11 +19384,13 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             return None;
         }
         let qualified = qualify_type(inner);
-        return mapped_single(
-            name,
-            &format!("*const {qualified}"),
-            format!("unsafe {{ &*{name} }}"),
-        );
+        return Some(MappedParam {
+            ffi_params: vec![(name.to_string(), format!("*const {qualified}"))],
+            bindings: vec![format!(
+                "    if {name}.is_null() {{ {INVALID_NODE_RETURN} }}"
+            )],
+            call_expr: format!("unsafe {{ &*{name} }}"),
+        });
     }
 
     // String param -> *const c_char; NULL or invalid UTF-8 is refused, never read as "".

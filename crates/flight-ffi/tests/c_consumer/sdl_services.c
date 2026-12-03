@@ -73,6 +73,17 @@ int main(int argc, char **argv) {
   flight_free_string(copied_prefix);
   CHECK(flight_create_storage_namespace(NULL) == NULL);
 
+  /* Every required borrowed namespace refuses NULL before the generic &T lowering dereferences
+   * it. A constructor failure value is therefore safe to pass through any namespaced operation. */
+  CHECK(flight_set_namespaced_storage_item(preferences, NULL, "answer", "42", NULL) == NULL);
+  CHECK(flight_get_namespaced_storage_item(preferences, NULL, "answer") == NULL);
+  CHECK(flight_get_namespaced_storage_item_presence(preferences, NULL, "answer") == NULL);
+  CHECK(flight_get_namespaced_storage_byte_size(preferences, NULL) == NULL);
+  CHECK(flight_get_namespaced_storage_entries(preferences, NULL) == NULL);
+  CHECK(flight_get_namespaced_storage_keys(preferences, NULL) == NULL);
+  CHECK(flight_remove_namespaced_storage_item(preferences, NULL, "answer", NULL) == NULL);
+  CHECK(flight_clear_storage_namespace(preferences, NULL, NULL) == NULL);
+
   void *set_item = flight_set_namespaced_storage_item(
       preferences, storage_namespace, "answer", "42", NULL);
   CHECK(set_item != NULL);

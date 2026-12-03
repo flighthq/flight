@@ -526,6 +526,10 @@ pub fn guard_builtin_material_registrars(generated: &str) -> (String, Vec<String
         wrapper = wrapper
             .replace(before_param, after_param)
             .replace(before_arg, after_arg)
+            // The ordinary required-reference lowering guards the raw pointer. This rewriter's
+            // family resolver performs the stronger typed-handle validation before shadowing the
+            // parameter with `&'static Renderer`, so the later raw-pointer check must not survive.
+            .replace("    if renderer.is_null() { return; }\n", "")
             .replace(
                 "    assert!(!renderer.is_null(), \"renderer must be an owned WgpuQuadMaterialRenderer handle\");\n",
                 "",

@@ -29,19 +29,42 @@ fn storage_namespace_unlocks_every_public_namespaced_operation() {
     assert!(GRAPH.contains(
         "function|flight_create_storage_namespace|surface|reachable|-\nproduce|flight_create_storage_namespace|Box<flight_sdk::StorageNamespace>"
     ));
-    for export in [
-        "clearStorageNamespace",
-        "getNamespacedStorageByteSize",
-        "getNamespacedStorageEntries",
-        "getNamespacedStorageItem",
-        "getNamespacedStorageItemPresence",
-        "getNamespacedStorageKeys",
-        "removeNamespacedStorageItem",
-        "setNamespacedStorageItem",
+    for (rust_name, export) in [
+        ("clear_storage_namespace", "clearStorageNamespace"),
+        (
+            "get_namespaced_storage_byte_size",
+            "getNamespacedStorageByteSize",
+        ),
+        (
+            "get_namespaced_storage_entries",
+            "getNamespacedStorageEntries",
+        ),
+        ("get_namespaced_storage_item", "getNamespacedStorageItem"),
+        (
+            "get_namespaced_storage_item_presence",
+            "getNamespacedStorageItemPresence",
+        ),
+        ("get_namespaced_storage_keys", "getNamespacedStorageKeys"),
+        (
+            "remove_namespaced_storage_item",
+            "removeNamespacedStorageItem",
+        ),
+        ("set_namespaced_storage_item", "setNamespacedStorageItem"),
     ] {
         assert!(
             ROOT_CENSUS.contains(&format!("preferences\t{export}\tgenerated\t")),
             "{export} remains unreachable",
+        );
+        let body = GENERATED
+            .split_once(&format!("fn flight_{rust_name}("))
+            .unwrap()
+            .1
+            .split_once("\n}")
+            .unwrap()
+            .0;
+        assert!(
+            body.contains("if namespace.is_null() { return std::ptr::null_mut(); }"),
+            "{export} dereferences a NULL namespace",
         );
     }
 }
