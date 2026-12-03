@@ -66,6 +66,9 @@ pub struct SignalPayloadSpec<'a> {
     pub rust_type: &'a str,
     pub stem: &'a str,
     pub class: SignalPayloadClass<'a>,
+    /// Whether this module must emit the boxed free. Function-return signal families already have
+    /// a generator-owned free and must not duplicate it.
+    pub emit_free: bool,
 }
 
 /// Fully resolved input for one signal field owned by a public SDK record.
@@ -194,6 +197,14 @@ pub fn generate_signal_payload_operations(
     context: &SignalLoweringContext<'_>,
 ) -> String {
     let mut out = String::new();
+    if specs
+        .iter()
+        .any(|spec| matches!(spec.class, SignalPayloadClass::Erased))
+    {
+        out.push_str(
+            "pub struct FfiSignalPayloadRef {\n    _private: [u8; 0],\n}\n",
+        );
+    }
     let mut stems = BTreeSet::new();
     for spec in specs {
         assert!(
@@ -305,9 +316,9 @@ fn generate_connect_wrapper(out: &mut String, spec: &SignalPayloadSpec<'_>) {
             ),
         ),
         SignalPayloadClass::Erased => (
-            ", *const std::ffi::c_void".to_string(),
+            ", *const FfiSignalPayloadRef".to_string(),
             "payload",
-            "let payload = flight_sdk::erase_signal_payload(payload);\n        callback(ctx, &payload as *const flight_sdk::SignalPayloadRef<'_> as *const std::ffi::c_void);".to_string(),
+            "let payload = flight_sdk::erase_signal_payload(payload);\n        callback(ctx, &payload as *const flight_sdk::SignalPayloadRef<'_> as *const FfiSignalPayloadRef);".to_string(),
         ),
     };
 
@@ -344,10 +355,6 @@ fn generate_signal_operations(
              return Box::into_raw(Box::new(flight_sdk::retain_signal(unsafe {{ &*signal }})));\n\
          }}\n\
          #[unsafe(no_mangle)]\n\
-         pub unsafe extern \"C\" fn flight_free_{stem}_signal(signal: *mut flight_sdk::Signal<{rust_type}>) {{\n    \
-             if !signal.is_null() {{ unsafe {{ drop(Box::from_raw(signal)); }} }}\n\
-         }}\n\
-         #[unsafe(no_mangle)]\n\
          pub unsafe extern \"C\" fn flight_has_{stem}_signal_slots(signal: *const flight_sdk::Signal<{rust_type}>) -> bool {{\n    \
              return !signal.is_null() && flight_sdk::has_signal_slots(unsafe {{ &*signal }});\n\
          }}\n\
@@ -358,6 +365,16 @@ fn generate_signal_operations(
          }}"
     )
     .unwrap();
+    if spec.emit_free {
+        writeln!(
+            out,
+            "#[unsafe(no_mangle)]\n\
+             pub unsafe extern \"C\" fn flight_free_{stem}_signal(signal: *mut flight_sdk::Signal<{rust_type}>) {{\n    \
+                 if !signal.is_null() {{ unsafe {{ drop(Box::from_raw(signal)); }} }}\n\
+             }}"
+        )
+        .unwrap();
+    }
 
     match &spec.class {
         SignalPayloadClass::Unit => writeln!(
@@ -402,7 +419,7 @@ fn generate_signal_operations(
         SignalPayloadClass::Erased => writeln!(
             out,
             "#[unsafe(no_mangle)]\n\
-             pub unsafe extern \"C\" fn flight_emit_{stem}_signal(signal: *const flight_sdk::Signal<{rust_type}>, payload: *const std::ffi::c_void) -> bool {{\n    \
+             pub unsafe extern \"C\" fn flight_emit_{stem}_signal(signal: *const flight_sdk::Signal<{rust_type}>, payload: *const FfiSignalPayloadRef) -> bool {{\n    \
                  if signal.is_null() || payload.is_null() {{ return false; }}\n    \
                  let payload = unsafe {{ &*(payload as *const flight_sdk::SignalPayloadRef<'_>) }};\n    \
                  return flight_sdk::emit_erased_signal(unsafe {{ &*signal }}, payload);\n\

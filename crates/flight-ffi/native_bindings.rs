@@ -206,6 +206,13 @@ fn carrier(ty: &Type) -> Carrier {
                         segment.ident == "FfiShapeBoundsContextVTable"
                     })
             );
+            let is_signal_payload_ref = matches!(
+                &*pointer.elem,
+                Type::Path(p)
+                    if p.path.segments.last().is_some_and(|segment| {
+                        segment.ident == "FfiSignalPayloadRef"
+                    })
+            );
             let opaque_name = match &*pointer.elem {
                 Type::Path(path) => path.path.segments.last().and_then(|segment| {
                     matches!(
@@ -263,6 +270,12 @@ fn carrier(ty: &Type) -> Carrier {
                 "FlightWgpuRenderPassHandle *".to_string()
             } else if let Some(feature) = host_handle {
                 format!("{} *", feature.c_handle)
+            } else if is_signal_payload_ref {
+                if pointer.const_token.is_some() {
+                    "const FlightSignalPayloadRef *".to_string()
+                } else {
+                    "FlightSignalPayloadRef *".to_string()
+                }
             } else if is_shape_bounds_vtable {
                 if pointer.const_token.is_some() {
                     "const FlightShapeBoundsContextVTable *".to_string()
@@ -1220,6 +1233,13 @@ typedef struct FlightShapeBoundsContextVTable {\n\
 typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
 #ifdef __cplusplus\nextern \"C\" {\n#endif\n",
     );
+    if source.contains("pub struct FfiSignalPayloadRef") {
+        header = header.replacen(
+            "typedef struct FlightNodeArray FlightNodeArray;\n",
+            "typedef struct FlightNodeArray FlightNodeArray;\ntypedef struct FlightSignalPayloadRef FlightSignalPayloadRef;\n",
+            1,
+        );
+    }
     // Each built-in renderer family's borrowed handle is an opaque C type of its own.
     let mut builtin_typedefs = String::new();
     for family in crate::renderer_handles::RendererFamily::ALL {

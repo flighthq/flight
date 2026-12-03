@@ -19,18 +19,21 @@ fn unit_scalar_and_erased_payloads_emit_their_distinct_c_carriers() {
             rust_type: "()",
             stem: "unit",
             class: SignalPayloadClass::Unit,
+            emit_free: false,
         },
         SignalPayloadSpec {
             payload: "f64",
             rust_type: "f64",
             stem: "f64",
             class: SignalPayloadClass::Scalar { c_type: "f64" },
+            emit_free: true,
         },
         SignalPayloadSpec {
             payload: "(String, Unknown)",
             rust_type: "(String, flight_sdk::Unknown)",
             stem: "string_unknown",
             class: SignalPayloadClass::Erased,
+            emit_free: true,
         },
     ];
 
@@ -58,8 +61,9 @@ fn unit_scalar_and_erased_payloads_emit_their_distinct_c_carriers() {
     assert!(
         generated.contains("fn flight_connect_string_unknown_signal(")
             && generated.contains("erase_signal_payload(payload)")
+            && generated.contains("payload: *const FfiSignalPayloadRef")
             && generated.contains("fn flight_emit_string_unknown_signal(")
-            && generated.contains("payload as *const flight_sdk::SignalPayloadRef<'_>")
+            && generated.contains("as *const FfiSignalPayloadRef")
             && generated.contains("emit_erased_signal(unsafe { &*signal }, payload)")
     );
 }
@@ -128,21 +132,25 @@ fn every_inventory_payload_receives_the_full_signal_operation_set() {
                 rust_type: Box::leak(format!("ResolvedSignalPayload{index}").into_boxed_str()),
                 stem,
                 class,
+                emit_free: !matches!(*payload, "()" | "FrameTick"),
             }
         })
         .collect();
     let generated = generate_signal_payload_operations(&specs, &context);
     syn::parse_file(&generated).expect("inventory signal lowering must be valid Rust");
 
-    for stem in &stems {
-        for expected in [
+    for ((payload, _, _), stem) in policies.iter().zip(&stems) {
+        let mut expected = vec![
             format!("fn flight_connect_{stem}_signal("),
             format!("fn flight_retain_{stem}_signal("),
-            format!("fn flight_free_{stem}_signal("),
             format!("fn flight_emit_{stem}_signal("),
             format!("fn flight_has_{stem}_signal_slots("),
             format!("fn flight_get_{stem}_signal_slot_count("),
-        ] {
+        ];
+        if !matches!(*payload, "()" | "FrameTick") {
+            expected.push(format!("fn flight_free_{stem}_signal("));
+        }
+        for expected in expected {
             assert!(
                 generated.contains(&expected),
                 "{expected} missing for {stem}"
