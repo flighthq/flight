@@ -54,9 +54,12 @@ fn empty_joint_list_unlocks_skeleton3d_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 
+    // Still blocked on its carrier, or out of the residual and generated once a producer lands.
     assert!(
-        residual
+        residual.lines().any(
+            |actual| actual == "skeleton3d\tcloneSkeleton3DJointHierarchy\tunreachable_carrier"
+        ) || census
             .lines()
-            .any(|actual| actual == "skeleton3d\tcloneSkeleton3DJointHierarchy\tunreachable_carrier")
+            .any(|actual| actual == "skeleton3d\tcloneSkeleton3DJointHierarchy\tgenerated\t")
     );
 }

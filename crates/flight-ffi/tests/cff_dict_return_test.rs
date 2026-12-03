@@ -29,11 +29,16 @@ fn cff_dict_uses_a_typed_owned_map_result() {
     );
     for row in [
         "function|flight_read_cff_dict|surface|reachable|-",
-        "function|flight_read_cff_dict_result_free|support|unreachable|Box<std::collections::HashMap<usize,Vec<f32>>>",
         "consume|flight_read_cff_dict_result_free|Box<std::collections::HashMap<usize,Vec<f32>>>",
     ] {
         assert!(graph.lines().any(|actual| actual == row), "missing {row}");
     }
+    // The result free waits on its boxed map carrier, or is reachable once the graph produces it.
+    assert!(graph.lines().any(|actual| {
+        actual
+            == "function|flight_read_cff_dict_result_free|support|unreachable|Box<std::collections::HashMap<usize,Vec<f32>>>"
+            || actual == "function|flight_read_cff_dict_result_free|support|reachable|-"
+    }));
 
     let read = wrapper(&wrappers, "flight_read_cff_dict");
     assert!(read.contains("Box::into_raw(Box::new(vec))"));

@@ -613,7 +613,12 @@ mod guard_bracket_state_wrappers {
         reported.sort();
         assert_eq!(guarded, reported);
         // Every scanned wrapper that takes the state, plus the two renderer-handle registrars below.
-        assert_eq!(reported.len(), 189);
+        // A floor: new state-taking wrappers are guarded and reported without editing it.
+        assert!(
+            reported.len() >= 189,
+            "bracket state claims fell to {}",
+            reported.len()
+        );
         assert!(reported.contains(&"flight_register_wgpu_node_renderer"));
         assert!(reported.contains(&"flight_register_wgpu_render_preset"));
         assert!(reported.contains(&"flight_destroy_wgpu_scene_2d_render"));

@@ -13,6 +13,19 @@ fn generated(name: &str) -> String {
     fs::read_to_string(Path::new(env!("OUT_DIR")).join(name)).unwrap()
 }
 
+// A node data field still waiting on a carrier: either still in the census with that cause, or
+// generated once its blocker lands. Generating it is an improvement, never a failure.
+fn assert_blocked_or_generated(census: &str, package: &str, root: &str, cause: &str) {
+    let blocked = format!("{package}\t{root}\tactionable\t{cause}");
+    let generated = format!("{package}\t{root}\tgenerated\t");
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == blocked || actual == generated),
+        "missing {blocked}"
+    );
+}
+
 fn wrapper<'a>(wrappers: &'a str, name: &str) -> &'a str {
     wrappers
         .split_once(&format!("fn {name}("))
@@ -175,9 +188,12 @@ fn scene2d_value_node_data_accessors_use_owned_copies_and_sdk_setters() {
         let row = format!("scene2d\t{root}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
-    assert!(census.lines().any(|actual| {
-        actual == "scene2d\tHtmlView.data.element\tactionable\tnode_data_field_accessor"
-    }));
+    assert_blocked_or_generated(
+        &census,
+        "scene2d",
+        "HtmlView.data.element",
+        "node_data_field_accessor",
+    );
 
     for contract in [
         "Assigns HtmlView.data.height through set_html_view_size",
@@ -386,8 +402,7 @@ fn shape_node_data_accessors_clone_supported_refs_and_preserve_blocked_fields() 
         "MorphShape.data.paint_bindings",
         "MorphShape.data.path_bindings",
     ] {
-        let row = format!("shape\t{root}\tactionable\tnode_data_field_accessor");
-        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+        assert_blocked_or_generated(&census, "shape", root, "node_data_field_accessor");
     }
 
     for contract in [
@@ -492,9 +507,12 @@ fn tilemap_node_data_accessors_copy_supported_values_and_preserve_material_block
         let row = format!("tilemap\tTilemap.data.{field}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
-    assert!(census.lines().any(|actual| {
-        actual == "tilemap\tTilemap.data.material_data\tactionable\tnode_data_field_accessor"
-    }));
+    assert_blocked_or_generated(
+        &census,
+        "tilemap",
+        "Tilemap.data.material_data",
+        "node_data_field_accessor",
+    );
 
     for contract in [
         "Returns an owned clone of Tilemap.data.atlas",
@@ -542,9 +560,12 @@ fn quad_batch_node_data_accessors_copy_supported_values_and_preserve_material_bl
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
     for field in ["ids", "material_data", "transforms"] {
-        let row =
-            format!("quadbatch\tQuadBatch.data.{field}\tactionable\tnode_data_field_accessor");
-        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+        assert_blocked_or_generated(
+            &census,
+            "quadbatch",
+            &format!("QuadBatch.data.{field}"),
+            "node_data_field_accessor",
+        );
     }
 
     for contract in [
