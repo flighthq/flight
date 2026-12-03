@@ -164,6 +164,17 @@ int main(void) {
   CHECK(state != NULL);
   CHECK(verify_scene_coverage(state) == 0);
 
+  /* The value constructor and backend pools share the canonical owned Ref<Texture2D> family. */
+  void *render_texture_options = flight_create_create_render_texture_options();
+  CHECK(render_texture_options != NULL);
+  flight_set_create_render_texture_options_width(render_texture_options, 4);
+  flight_set_create_render_texture_options_height(render_texture_options, 4);
+  void *render_texture = flight_create_render_texture(render_texture_options);
+  flight_free_create_render_texture_options(render_texture_options);
+  CHECK(render_texture != NULL);
+  CHECK(flight_clear_gl_render_texture(state, render_texture));
+  flight_free_texture2_d_ref(render_texture);
+
   /* Built-in effect runners cross only as SDK-owned borrowed handles. The kind-taking registrar
    * copies the selected function value into the state, so releasing an owned lookup copy does not
    * unregister it or affect the borrowed handle. */
