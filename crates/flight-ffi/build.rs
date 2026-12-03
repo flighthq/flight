@@ -5946,6 +5946,13 @@ fn collect_ts_exports(src_dir: &Path) -> TsExportPerimeter {
             }
         }
     }
+    if package == "particles-formats" {
+        for &(name, native) in public_perimeter::PARTICLE_FORMAT_NATIVE_NAMES {
+            if perimeter.public.contains(&public_perimeter::get_export_key(name)) {
+                perimeter.public.insert(public_perimeter::get_export_key(native));
+            }
+        }
+    }
     return perimeter;
 }
 

@@ -56,6 +56,17 @@ pub const TEXTURE_NATIVE_OWNERS: &[(&str, &str)] = &[
     ("setVideoTextureSource", "flight-video"),
 ];
 
+// Rust factories supply the callback-bearing values that TypeScript initializes as descriptors.
+pub const PARTICLE_FORMAT_NATIVE_NAMES: &[(&str, &str)] = &[
+    ("libgdxParticleFormat", "get_libgdx_particle_format"),
+    ("particleAllFormats", "create_particle_all_formats"),
+    ("particleDesignerParticleFormat", "get_particle_designer_particle_format"),
+    ("pixiParticleFormat", "get_pixi_particle_format"),
+    ("spineParticleFormat", "get_spine_particle_format"),
+    ("starlingPexParticleFormat", "get_starling_pex_particle_format"),
+    ("unityParticleFormat", "get_unity_particle_format"),
+];
+
 // The value names `entry` exports, and every module file read while resolving them.
 // A module graph is read once per generation: every later call for the same entry shares the first
 // result, since the sources do not change while generation runs.

@@ -1002,6 +1002,15 @@ fn texture_operations_follow_their_native_owners() {
     assert!(!rust.contains("fn flight_set_video_texture_source__texture("));
 }
 
+#[test]
+fn particle_descriptors_use_their_native_factories() {
+    let census = generated_census();
+    for &(name, _) in public_perimeter::PARTICLE_FORMAT_NATIVE_NAMES {
+        let generated = format!("particles-formats\t{name}\tgenerated\t");
+        assert!(census.lines().any(|line| line == generated), "{name}");
+    }
+}
+
 #[cfg(feature = "host-sdl")]
 #[test]
 fn sdl_builtins_have_reachable_gl_wrappers() {
