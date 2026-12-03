@@ -2,16 +2,32 @@
 bitmap-wasm	initBitmapWasm	javascript_runtime: instantiates the bundled bitmap WebAssembly module through the JavaScript loader
 compression-wasm	initCompressionWasm	javascript_runtime: instantiates the bundled compression WebAssembly module through the JavaScript loader
 effects-canvas	*	browser_runtime: applies effects through a Canvas 2D context filter string, a browser object
+entity	Entity	javascript_runtime: JavaScript compatibility class attaches a wrapper to raw object identity in a WeakMap. Native entity APIs hold the concrete entity directly
 host-capacitor	*	javascript_runtime: binds Capacitor plugin APIs inside a mobile web view
 host-electron	*	javascript_runtime: binds Electron main and renderer process APIs
 host-tauri	*	javascript_runtime: binds the Tauri JavaScript bridge
 host-web	*	browser_runtime: fills host capabilities from window, document and other browser APIs
+node	NullScene3D	javascript_runtime: unique JavaScript Symbol sentinel with no native payload or consumer
+physics2d	physics2DBodyOwners	javascript_runtime: WeakMap records JavaScript body identity. The Rust body stores its owner link
+physics2d	physics2DColliderOwners	javascript_runtime: WeakMap records JavaScript collider identity. The Rust collider stores its owner link
+physics2d	physics2DJointOwners	javascript_runtime: WeakMap records JavaScript joint identity. The Rust joint stores its owner link
+physics2d	steppingPhysics2DWorlds	javascript_runtime: WeakSet tracks active JavaScript world objects. The Rust world owns its stepping flag
 physics2d-abi-wasm	createPhysics2DAbi	javascript_runtime: binds a JavaScript object to a WebAssembly instance and its linear memory
 physics2d-abi-wasm	initPhysics2DAbiWasm	javascript_runtime: instantiates the bundled physics WebAssembly module through the JavaScript loader
+physics3d	frameABasis	javascript_runtime: mutable JavaScript scratch for the A-frame basis. Native frame computation writes to a caller-supplied buffer
+physics3d	frameARotation	javascript_runtime: mutable JavaScript scratch for the A-frame rotation. Native frame computation writes to a caller-supplied buffer
+physics3d	frameBBasis	javascript_runtime: mutable JavaScript scratch for the B-frame basis. Native frame computation writes to a caller-supplied buffer
+physics3d	frameBRotation	javascript_runtime: mutable JavaScript scratch for the B-frame rotation. Native frame computation writes to a caller-supplied buffer
+physics3d	physics3DBodyOwners	javascript_runtime: WeakMap records JavaScript body identity. The Rust body stores its owner link
+physics3d	physics3DColliderOwners	javascript_runtime: WeakMap records JavaScript collider identity. The Rust collider stores its owner link
+physics3d	physics3DJointOwners	javascript_runtime: WeakMap records JavaScript joint identity. The Rust joint stores its owner link
+physics3d	steppingPhysics3DWorlds	javascript_runtime: WeakSet tracks active JavaScript world objects. The Rust world owns its stepping flag
 physics3d-abi-wasm	createPhysics3DAbi	javascript_runtime: binds a JavaScript object to a WebAssembly instance and its linear memory
 physics3d-abi-wasm	initPhysics3DAbiWasm	javascript_runtime: instantiates the bundled physics WebAssembly module through the JavaScript loader
 scene2d-canvas	*	browser_runtime: draws through a Canvas 2D rendering context
 scene2d-dom	*	browser_runtime: draws by creating and styling DOM elements
+statechart	Statechart	javascript_runtime: JavaScript wrapper class attaches to StatechartRaw, which C already constructs and passes directly
+statechart	StatechartInstance	javascript_runtime: JavaScript wrapper class attaches to StatechartInstanceRaw, which C already constructs and updates directly
 tool-capture	*	build_tooling: drives browser capture of examples during development
 tool-manifest	*	build_tooling: writes asset manifests at build time
 tool-pipeline	*	build_tooling: runs the asset pipeline at build time
