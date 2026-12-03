@@ -396,12 +396,18 @@ fn residual_growth_in_build(
                             | "WgpuShaderStage"
                             | "WgpuTextureUsage"
                     );
+                let physics2d_abi_namespace = key.0 == "physics2d-abi"
+                    && matches!(
+                        key.1.as_str(),
+                        "Physics2DAbiQueryValue" | "Physics2DAbiSolverConfigValue"
+                    );
                 let rust_value_alias = (spine_reader
                     || node_fields_key
                     || skeleton_kind_namespace
                     || skeleton2d_namespace
                     || scene2d_format_namespace
-                    || wgpu_flag_namespace)
+                    || wgpu_flag_namespace
+                    || physics2d_abi_namespace)
                     && transition == ("no_rust_implementation", "constant_value");
                 let texture_native_owner = key.0 == "texture"
                     && public_perimeter::TEXTURE_NATIVE_OWNERS

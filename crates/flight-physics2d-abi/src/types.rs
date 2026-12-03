@@ -13,6 +13,51 @@ use flight_entity::{EntityRuntimeSlot, Float64Array, Ref, Uint8Array, Uint32Arra
 use flight_physics2d::Physics2DQueryFilter;
 use flight_spatial::SpatialAabb2D;
 
+use crate::physics2d_abi_layout::{
+    PHYSICS2D_ABI_QUERY_VALUE_FRACTION, PHYSICS2D_ABI_QUERY_VALUE_NORMAL_X,
+    PHYSICS2D_ABI_QUERY_VALUE_NORMAL_Y, PHYSICS2D_ABI_QUERY_VALUE_X, PHYSICS2D_ABI_QUERY_VALUE_Y,
+    PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_PENETRATION_SLOP,
+    PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_POSITION_CORRECTION,
+    PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_RESTITUTION_THRESHOLD,
+    PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_SLEEP_ANGULAR_THRESHOLD,
+    PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_SLEEP_LINEAR_THRESHOLD,
+    PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_TIME_TO_SLEEP,
+};
+
+/// Named scalar positions in a query result row.
+pub const PHYSICS2D_ABI_QUERY_VALUE: &[(&str, usize)] = &[
+    ("Fraction", PHYSICS2D_ABI_QUERY_VALUE_FRACTION),
+    ("X", PHYSICS2D_ABI_QUERY_VALUE_X),
+    ("Y", PHYSICS2D_ABI_QUERY_VALUE_Y),
+    ("NormalX", PHYSICS2D_ABI_QUERY_VALUE_NORMAL_X),
+    ("NormalY", PHYSICS2D_ABI_QUERY_VALUE_NORMAL_Y),
+];
+
+/// Named scalar positions in the solver configuration payload.
+pub const PHYSICS2D_ABI_SOLVER_CONFIG_VALUE: &[(&str, usize)] = &[
+    (
+        "SleepLinearThreshold",
+        PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_SLEEP_LINEAR_THRESHOLD,
+    ),
+    (
+        "SleepAngularThreshold",
+        PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_SLEEP_ANGULAR_THRESHOLD,
+    ),
+    ("TimeToSleep", PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_TIME_TO_SLEEP),
+    (
+        "PenetrationSlop",
+        PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_PENETRATION_SLOP,
+    ),
+    (
+        "PositionCorrection",
+        PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_POSITION_CORRECTION,
+    ),
+    (
+        "RestitutionThreshold",
+        PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_RESTITUTION_THRESHOLD,
+    ),
+];
+
 /// A world handle (TS `Physics2DAbiWorldHandle`): a non-zero unsigned 32-bit integer allocated by
 /// the implementation and never reused by that ABI instance; `0` is the allocation-failure sentinel.
 pub type Physics2DAbiWorldHandle = u32;

@@ -456,14 +456,14 @@ mod physics2d_abi_query_value {
     fn carries_fraction_point_and_normal_in_five_slots() {
         assert_eq!(PHYSICS2D_ABI_QUERY_VALUE_STRIDE, 5);
         assert_eq!(
-            [
-                PHYSICS2D_ABI_QUERY_VALUE_FRACTION,
-                PHYSICS2D_ABI_QUERY_VALUE_X,
-                PHYSICS2D_ABI_QUERY_VALUE_Y,
-                PHYSICS2D_ABI_QUERY_VALUE_NORMAL_X,
-                PHYSICS2D_ABI_QUERY_VALUE_NORMAL_Y,
-            ],
-            [0, 1, 2, 3, 4]
+            flight_physics2d_abi::PHYSICS2D_ABI_QUERY_VALUE,
+            &[
+                ("Fraction", 0),
+                ("X", 1),
+                ("Y", 2),
+                ("NormalX", 3),
+                ("NormalY", 4),
+            ]
         );
     }
 }
@@ -514,15 +514,15 @@ mod physics2d_abi_solver_config_flag {
         );
         assert_eq!(PHYSICS2D_ABI_SET_SOLVER_CONFIG_PAYLOAD_OFFSET_RESERVED0, 4);
         assert_eq!(
-            [
-                PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_SLEEP_LINEAR_THRESHOLD,
-                PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_SLEEP_ANGULAR_THRESHOLD,
-                PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_TIME_TO_SLEEP,
-                PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_PENETRATION_SLOP,
-                PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_POSITION_CORRECTION,
-                PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_RESTITUTION_THRESHOLD,
-            ],
-            [0, 1, 2, 3, 4, 5]
+            flight_physics2d_abi::PHYSICS2D_ABI_SOLVER_CONFIG_VALUE,
+            &[
+                ("SleepLinearThreshold", 0),
+                ("SleepAngularThreshold", 1),
+                ("TimeToSleep", 2),
+                ("PenetrationSlop", 3),
+                ("PositionCorrection", 4),
+                ("RestitutionThreshold", 5),
+            ]
         );
     }
 }
