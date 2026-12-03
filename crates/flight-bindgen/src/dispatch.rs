@@ -13,6 +13,9 @@ use crate::haxe_common::{
     native_node_return, native_node_type, native_optional_list_handle, native_signature_for,
     tuple_element_storage, tuple_struct_type,
 };
+use crate::list_handle::{
+    NATIVE_LIST_HANDLE_ELEMENTS, enforce_list_handle_families, list_type, view_type,
+};
 use crate::parse::{
     CrateExports, ParamKind, ParsedEnum, ParsedFn, ReturnKind, classify_param, classify_return,
     to_camel_case,
@@ -65,6 +68,23 @@ pub fn generate(
         );
         written.insert(BYTE_RESULT_TYPE.to_string());
         total_files += 1;
+    }
+
+    if let Some(surface) = ffi_surface {
+        let bound =
+            enforce_list_handle_families(crate_exports, surface, NATIVE_LIST_HANDLE_ELEMENTS).bound;
+        for element in &bound {
+            for ty in [list_type(element), view_type(element)] {
+                // JavaScript binds the TypeScript SDK, which takes plain arrays: no list handle.
+                let output = emit_type_dispatch(&ty).replace(
+                    &format!("typedef {ty} = flight._js.{ty};"),
+                    &format!("extern class {ty} {{}}"),
+                );
+                write_if_changed(&flight_dir.join(format!("{ty}.hx")), &output);
+                written.insert(ty);
+                total_files += 1;
+            }
+        }
     }
 
     let types_that_are_modules: BTreeSet<&String> = all_opaque_types

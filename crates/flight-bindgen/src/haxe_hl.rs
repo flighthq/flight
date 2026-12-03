@@ -17,6 +17,10 @@ use crate::haxe_common::{
     native_optional_list_handle, native_signature_for, resolve_ffi_field_access, scalar_to_haxe,
     to_snake_case, tuple_element_storage, write_if_changed,
 };
+use crate::list_handle::{
+    NATIVE_LIST_HANDLE_ELEMENTS, NativeListTarget, enforce_list_handle_families,
+    list_handle_source, list_type, splice_owned_element_api, view_source, view_type,
+};
 use crate::offsets::FieldOffsets;
 use crate::parse::{
     CrateExports, ParamKind, ParsedFn, ParsedStruct, ReturnKind, classify_param, classify_return,
@@ -223,6 +227,39 @@ pub fn generate(
     }
 
     let struct_map = build_struct_map(crate_exports);
+    let list_elements: BTreeSet<String> = ffi_surface
+        .map(|surface| {
+            enforce_list_handle_families(crate_exports, surface, NATIVE_LIST_HANDLE_ELEMENTS).bound
+        })
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    for element in &list_elements {
+        let fields: Vec<(String, String)> = struct_map
+            .get(element.as_str())
+            .map(|parsed| {
+                parsed
+                    .fields
+                    .iter()
+                    .filter(|field| resolve_ffi_field_access(element, field, ffi_surface).get)
+                    .map(|field| {
+                        (
+                            to_camel_case(&field.name),
+                            scalar_to_haxe(&field.ty).to_string(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        write_if_changed(
+            &hl_dir.join(format!("{}.hx", list_type(element))),
+            &list_handle_source(PKG, element, NativeListTarget::Hl),
+        );
+        write_if_changed(
+            &hl_dir.join(format!("{}.hx", view_type(element))),
+            &view_source(PKG, element, &fields, NativeListTarget::Hl),
+        );
+    }
     let type_methods = build_type_methods(crate_exports, &all_opaque_types);
 
     let mut total_files = 0usize;
@@ -240,6 +277,13 @@ pub fn generate(
             struct_offsets,
             ffi_surface,
         );
+        let type_output = if list_elements.contains(ty) {
+            splice_owned_element_api(&type_output, ty, NativeListTarget::Hl).unwrap_or_else(|| {
+                panic!("{ty}.hx has no _Ffi class or abstract to receive its owned create and free")
+            })
+        } else {
+            type_output
+        };
         let type_path = hl_dir.join(format!("{ty}.hx"));
         write_if_changed(&type_path, &type_output);
         total_files += 1;

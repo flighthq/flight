@@ -8,6 +8,7 @@ mod haxe_hl;
 mod haxe_host;
 mod haxe_js;
 mod haxe_js_typed;
+mod list_handle;
 mod offsets;
 mod parse;
 
@@ -90,6 +91,27 @@ fn main() {
             byte_results.len()
         );
     }
+    let list_handles = match ffi_surface.as_ref() {
+        None => Vec::new(),
+        Some(surface) => {
+            let families = list_handle::enforce_list_handle_families(
+                &exports,
+                surface,
+                list_handle::NATIVE_LIST_HANDLE_ELEMENTS,
+            );
+            if !families.errors.is_empty() {
+                for error in &families.errors {
+                    eprintln!("list handles: {error}");
+                }
+                eprintln!(
+                    "{} list handle violation(s); generation refused",
+                    families.errors.len()
+                );
+                std::process::exit(1);
+            }
+            families.bound
+        }
+    };
 
     let total_fns: usize = exports.iter().map(|e| e.fns.len()).sum();
     let total_crates = exports.len();
@@ -170,6 +192,18 @@ fn main() {
         eprintln!(
             "verified {} byte results: triple, subclass and module placement on every native backend",
             byte_results.len()
+        );
+        let list_errors = list_handle::verify_list_handle_modules(&out_dir, &list_handles);
+        if !list_errors.is_empty() {
+            for error in &list_errors {
+                eprintln!("list handle: {error}");
+            }
+            eprintln!("{} generated list handle error(s)", list_errors.len());
+            std::process::exit(1);
+        }
+        eprintln!(
+            "verified {} list handles: owned list, borrowed view and owned element on every native backend",
+            list_handles.len()
         );
     }
 }
