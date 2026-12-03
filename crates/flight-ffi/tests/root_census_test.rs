@@ -405,6 +405,8 @@ fn residual_growth_in_build(
                 let composite_namespace = key.0 == "effects"
                     && matches!(key.1.as_str(), "AdvancedBlendMode" | "CompositeOperator");
                 let modifier_slot_namespace = key.0 == "shading" && key.1 == "ModifierSlot";
+                let interactive_state_namespace =
+                    key.0 == "interaction" && key.1 == "NodeInteractiveStateRefusalReason";
                 let rust_value_alias = (spine_reader
                     || node_fields_key
                     || skeleton_kind_namespace
@@ -414,7 +416,8 @@ fn residual_growth_in_build(
                     || physics2d_abi_namespace
                     || blend_mode_namespace
                     || composite_namespace
-                    || modifier_slot_namespace)
+                    || modifier_slot_namespace
+                    || interactive_state_namespace)
                     && transition == ("no_rust_implementation", "constant_value");
                 let texture_native_owner = key.0 == "texture"
                     && public_perimeter::TEXTURE_NATIVE_OWNERS

@@ -139,5 +139,6 @@ pub use types::InteractionPointerState;
 pub use types::InteractionSignalName;
 pub use types::InteractionSignals;
 pub use types::KeyboardEventData;
+pub use types::NODE_INTERACTIVE_STATE_REFUSAL_REASON;
 pub use types::NodeInteractionState;
 pub use types::PointerEventData;

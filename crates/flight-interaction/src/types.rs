@@ -20,6 +20,34 @@ pub use flight_scene_document::NodeInteractiveStateTransition;
 pub use flight_scene_document::NodeInteractiveStateTransitionRequest;
 pub use flight_scene_document::NodeInteractiveStateTransitionValue;
 
+/// Named refusal reasons shared with the scene document binding runtime.
+pub const NODE_INTERACTIVE_STATE_REFUSAL_REASON: &[(&str, NodeInteractiveStateRefusalReason)] = &[
+    (
+        "ExtensionCreationFailed",
+        NodeInteractiveStateRefusalReason::ExtensionCreationFailed,
+    ),
+    (
+        "ExtensionKindUnregistered",
+        NodeInteractiveStateRefusalReason::ExtensionKindUnregistered,
+    ),
+    (
+        "ExtensionTargetUnsupported",
+        NodeInteractiveStateRefusalReason::ExtensionTargetUnsupported,
+    ),
+    (
+        "PropertyTargetUnsupported",
+        NodeInteractiveStateRefusalReason::PropertyTargetUnsupported,
+    ),
+    (
+        "TransitionCreationFailed",
+        NodeInteractiveStateRefusalReason::TransitionCreationFailed,
+    ),
+    (
+        "TransitionKindUnregistered",
+        NodeInteractiveStateRefusalReason::TransitionKindUnregistered,
+    ),
+];
+
 // ── Cursor ──
 
 pub type Cursor = String;

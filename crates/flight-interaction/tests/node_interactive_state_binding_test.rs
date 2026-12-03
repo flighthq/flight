@@ -14,6 +14,40 @@ use flight_scene_document::{
     NodeInteractiveStateTransitionApply,
 };
 
+#[test]
+fn exposes_the_document_refusal_reasons_under_their_public_names() {
+    use flight_scene_document::contract::get_node_interactive_state_refusal_reason_string;
+
+    let reasons = flight_interaction::NODE_INTERACTIVE_STATE_REFUSAL_REASON;
+    let labels: Vec<_> = reasons.iter().map(|(label, _)| *label).collect();
+    let strings: Vec<_> = reasons
+        .iter()
+        .map(|(_, reason)| get_node_interactive_state_refusal_reason_string(*reason))
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "ExtensionCreationFailed",
+            "ExtensionKindUnregistered",
+            "ExtensionTargetUnsupported",
+            "PropertyTargetUnsupported",
+            "TransitionCreationFailed",
+            "TransitionKindUnregistered",
+        ]
+    );
+    assert_eq!(
+        strings,
+        [
+            "node-interactive-state.extension.creation-failed",
+            "node-interactive-state.extension-kind.unregistered",
+            "node-interactive-state.extension.target-unsupported",
+            "node-interactive-state.property.target-unsupported",
+            "node-interactive-state.transition.creation-failed",
+            "node-interactive-state.transition-kind.unregistered",
+        ]
+    );
+}
+
 fn empty_states() -> FlightDocumentInteractiveStates {
     return FlightDocumentInteractiveStates {
         disabled: None,
