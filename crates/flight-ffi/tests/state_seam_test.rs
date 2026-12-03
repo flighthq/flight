@@ -350,7 +350,7 @@ fn marked_bitmap_displacement_options_share_the_map_and_unlock_the_complete_fami
 
     assert!(stats.contains("  state seam: flight_create_bitmap_displacement_map_options\n"));
     assert!(wrappers.contains(
-        "pub unsafe extern \"C\" fn flight_create_bitmap_displacement_map_options(map: *const flight_sdk::BitmapRegion) -> *mut flight_sdk::BitmapDisplacementMapOptions {\n    return Box::into_raw(Box::new(flight_sdk::create_bitmap_displacement_map_options(unsafe { &*map })));\n}"
+        "pub unsafe extern \"C\" fn flight_create_bitmap_displacement_map_options(map: *const flight_sdk::BitmapRegion) -> *mut flight_sdk::BitmapDisplacementMapOptions {\n    if map.is_null() { return std::ptr::null_mut(); }\n    return Box::into_raw(Box::new(flight_sdk::create_bitmap_displacement_map_options(unsafe { &*map })));\n}"
     ));
     assert!(header.contains(
         "Caller owns the return value; call flight_free_bitmap_displacement_map_options when done."
@@ -857,7 +857,7 @@ fn marked_glyph_atlas_options_unlock_the_atlas_and_downstream_glyph_families() {
 
     assert!(stats.contains("  state seam: flight_create_glyph_atlas_options\n"));
     assert!(wrappers.contains(
-        "pub unsafe extern \"C\" fn flight_create_glyph_atlas_options(rasterizer_backend: *const flight_sdk::HostGlyphRasterizerCapability) -> *mut flight_sdk::GlyphAtlasOptions {\n    return Box::into_raw(Box::new(flight_sdk::create_glyph_atlas_options(unsafe { &*rasterizer_backend })));\n}"
+        "pub unsafe extern \"C\" fn flight_create_glyph_atlas_options(rasterizer_backend: *const flight_sdk::HostGlyphRasterizerCapability) -> *mut flight_sdk::GlyphAtlasOptions {\n    if rasterizer_backend.is_null() { return std::ptr::null_mut(); }\n    return Box::into_raw(Box::new(flight_sdk::create_glyph_atlas_options(unsafe { &*rasterizer_backend })));\n}"
     ));
     assert!(
         header.contains(
@@ -1778,7 +1778,7 @@ fn marked_collision_shape_producers_unlock_3d_queries_without_the_mixed_union() 
         "pub unsafe extern \"C\" fn flight_create_collision_convex3d() -> *mut flight_sdk::CollisionConvex3D {\n    return Box::into_raw(Box::new(flight_sdk::create_collision_convex3d()));\n}"
     ));
     assert!(wrappers.contains(
-        "pub unsafe extern \"C\" fn flight_create_collision_shape3d_from_sphere(shape: *const flight_sdk::CollisionSphere3D) -> *mut flight_sdk::CollisionShape3D {\n    return Box::into_raw(Box::new(flight_sdk::create_collision_shape3d_from_sphere(unsafe { &*shape })));\n}"
+        "pub unsafe extern \"C\" fn flight_create_collision_shape3d_from_sphere(shape: *const flight_sdk::CollisionSphere3D) -> *mut flight_sdk::CollisionShape3D {\n    if shape.is_null() { return std::ptr::null_mut(); }\n    return Box::into_raw(Box::new(flight_sdk::create_collision_shape3d_from_sphere(unsafe { &*shape })));\n}"
     ));
 
     for export in [
