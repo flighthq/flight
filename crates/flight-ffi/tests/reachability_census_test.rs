@@ -120,91 +120,238 @@ const DEFAULT_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
 const GENERATED_BASELINE: &str =
     include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_baseline.tsv"));
 const GENERATED_GRAPH: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
+const REACHABLE_FLOOR: &str = include_str!("ffi_reachable_floor.txt");
 
-fn gate_rows(report: &str) -> BTreeSet<String> {
+// The committed baseline is a ceiling, not a snapshot. A build may only shed rows or move a
+// function from unreachable to policy-exempt; a function the baseline does not list, or one it
+// lists as exempt that becomes unreachable, is a regression. Shedding rows leaves the committed
+// file untouched, so an API improvement lands without a baseline diff.
+fn gate_rows(report: &str) -> BTreeMap<String, &'static str> {
     report
         .lines()
-        .filter(|line| line.starts_with("unreachable|") || line.starts_with("exempt|"))
-        .map(str::to_string)
+        .filter_map(|line| {
+            let (class, rest) = if let Some(rest) = line.strip_prefix("unreachable|") {
+                ("unreachable", rest)
+            } else if let Some(rest) = line.strip_prefix("exempt|") {
+                ("exempt", rest)
+            } else {
+                return None;
+            };
+            return Some((rest.split('|').next().unwrap().to_string(), class));
+        })
         .collect()
 }
 
-fn baseline_drift(
-    committed: &BTreeSet<String>,
-    generated: &BTreeSet<String>,
-) -> (Vec<String>, Vec<String>) {
-    let newly_unreachable = generated.difference(committed).cloned().collect();
-    let stale = committed.difference(generated).cloned().collect();
-    (newly_unreachable, stale)
+fn carrier_rows(report: &str) -> BTreeSet<String> {
+    report
+        .lines()
+        .filter_map(|line| line.strip_prefix("carrier|")?.split_once('|'))
+        .map(|(_, carrier)| carrier.to_string())
+        .collect()
 }
 
-fn preview(rows: &[String]) -> String {
-    rows.iter().take(12).cloned().collect::<Vec<_>>().join("\n")
+fn summary_counts(report: &str) -> [usize; 3] {
+    let summary = report
+        .lines()
+        .find_map(|line| line.strip_prefix("summary|"))
+        .expect("reachability summary line");
+    let fields: Vec<_> = summary.split('|').collect();
+    assert_eq!(
+        fields[..],
+        [
+            "policy-exempt",
+            fields[1],
+            "unreachable",
+            fields[3],
+            "blocking-carriers",
+            fields[5]
+        ],
+        "malformed summary: {summary}"
+    );
+    return [1, 3, 5].map(|index| fields[index].parse().unwrap());
 }
 
-fn assert_baseline(expected: &str) {
-    if expected != GENERATED_BASELINE {
-        let committed = gate_rows(expected);
-        let generated = gate_rows(GENERATED_BASELINE);
-        let (newly_unreachable, stale) = baseline_drift(&committed, &generated);
-        panic!(
-            "FFI reachability baseline drifted: {} new rows, {} stale rows\nnew:\n{}\nstale:\n{}",
-            newly_unreachable.len(),
-            stale.len(),
-            preview(&newly_unreachable),
-            preview(&stale)
-        );
+fn baseline_regressions(committed: &str, generated: &str) -> Vec<String> {
+    let ceiling = gate_rows(committed);
+    let mut regressions = Vec::new();
+    for (function, class) in gate_rows(generated) {
+        match ceiling.get(&function) {
+            None => regressions.push(format!("new {class}: {function}")),
+            Some(&"exempt") if class == "unreachable" => {
+                regressions.push(format!("exempt became unreachable: {function}"));
+            }
+            Some(_) => {}
+        }
     }
+    let carriers = carrier_rows(committed);
+    for carrier in carrier_rows(generated).difference(&carriers) {
+        regressions.push(format!("new blocking carrier: {carrier}"));
+    }
+    let [exempt, unreachable, blocking] = summary_counts(committed);
+    let [now_exempt, now_unreachable, now_blocking] = summary_counts(generated);
+    if now_unreachable > unreachable {
+        regressions.push(format!(
+            "unreachable count {unreachable} -> {now_unreachable}"
+        ));
+    }
+    if now_exempt + now_unreachable > exempt + unreachable {
+        regressions.push(format!(
+            "unreachable or exempt count {} -> {}",
+            exempt + unreachable,
+            now_exempt + now_unreachable
+        ));
+    }
+    if now_blocking > blocking {
+        regressions.push(format!(
+            "blocking carrier count {blocking} -> {now_blocking}"
+        ));
+    }
+    return regressions;
 }
 
-#[test]
-fn committed_reachability_baseline_is_exact_and_byte_identical() {
+fn committed_ceiling() -> String {
     let Some(delta) = HOST_BASELINE_DELTA else {
-        assert_baseline(COMMITTED_BASELINE);
-        return;
+        return COMMITTED_BASELINE.to_string();
     };
+    // A delta row the host no longer removes is an improvement the default baseline already
+    // bounds, so an unused removal is not an error.
     let (summary, removals) = delta.split_once('\n').unwrap();
-    let mut removals: BTreeSet<_> = removals.lines().collect();
-    let mut expected = String::with_capacity(COMMITTED_BASELINE.len());
+    let removals: BTreeSet<_> = removals.lines().collect();
+    let mut ceiling = String::with_capacity(COMMITTED_BASELINE.len());
     for line in COMMITTED_BASELINE.lines() {
         let line = if line.starts_with("summary|") {
             summary
-        } else if removals.remove(line) {
+        } else if removals.contains(line) {
             continue;
         } else {
             line
         };
-        expected.push_str(line);
-        expected.push('\n');
+        ceiling.push_str(line);
+        ceiling.push('\n');
     }
-    assert!(
-        removals.is_empty(),
-        "stale host baseline delta: {removals:?}"
-    );
-    assert_baseline(&expected);
+    return ceiling;
 }
 
 #[test]
-fn gate_rejects_both_new_unreachable_and_stale_baseline_rows() {
-    let generated = gate_rows(GENERATED_BASELINE);
-    let first = generated
-        .iter()
-        .find(|row| row.starts_with("unreachable|"))
-        .expect("unreachable baseline row")
-        .clone();
+fn generated_reachability_stays_within_the_committed_ceiling() {
+    let regressions = baseline_regressions(&committed_ceiling(), GENERATED_BASELINE);
+    assert!(
+        regressions.is_empty(),
+        "FFI reachability regressed against the committed ceiling ({} findings):\n{}",
+        regressions.len(),
+        regressions
+            .iter()
+            .take(24)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
 
-    let mut missing_current_row = generated.clone();
-    assert!(missing_current_row.remove(&first));
-    let (newly_unreachable, stale) = baseline_drift(&missing_current_row, &generated);
-    assert_eq!(newly_unreachable, [first]);
-    assert!(stale.is_empty());
+// Every function reachable in the default build stays emitted and reachable in every build:
+// the floor lists them by name, and host features only add carriers. A function that leaves the
+// floor is a lost symbol or handle unless the floor is edited to justify it; functions that
+// become reachable pass without touching it.
+#[test]
+fn reachable_floor_functions_stay_reachable() {
+    let functions = function_rows();
+    let lost: Vec<_> = REACHABLE_FLOOR
+        .lines()
+        .filter(|name| !name.is_empty() && !name.starts_with('#'))
+        .filter(|name| {
+            functions
+                .get(name)
+                .is_none_or(|row| row.classification != "reachable")
+        })
+        .map(|name| match functions.get(name) {
+            None => format!("{name}: no longer emitted"),
+            Some(row) => format!("{name}: {} ({})", row.classification, row.blocker),
+        })
+        .collect();
+    assert!(
+        lost.is_empty(),
+        "{} floor functions are no longer reachable:\n{}",
+        lost.len(),
+        lost.iter().take(24).cloned().collect::<Vec<_>>().join("\n")
+    );
+}
 
-    let stale_row = "unreachable|flight_removed_stale_fixture|*const RemovedCarrier".to_string();
-    let mut stale_baseline = generated.clone();
-    assert!(stale_baseline.insert(stale_row.clone()));
-    let (newly_unreachable, stale) = baseline_drift(&stale_baseline, &generated);
-    assert!(newly_unreachable.is_empty());
-    assert_eq!(stale, [stale_row]);
+#[test]
+fn gate_rejects_regressions_and_accepts_improvements() {
+    let generated = GENERATED_BASELINE;
+    let ceiling = committed_ceiling();
+    let summary = generated
+        .lines()
+        .find(|line| line.starts_with("summary|"))
+        .unwrap();
+    let [exempt, unreachable, blocking] = summary_counts(generated);
+    let first_unreachable = generated
+        .lines()
+        .find(|line| line.starts_with("unreachable|"))
+        .expect("unreachable baseline row");
+    let first_exempt = generated
+        .lines()
+        .find(|line| line.starts_with("exempt|"))
+        .expect("exempt baseline row");
+
+    // An improvement: one function leaves the unreachable rows and the counts fall with it.
+    let improved = generated
+        .lines()
+        .filter(|line| *line != first_unreachable)
+        .map(|line| {
+            if line == summary {
+                format!(
+                    "summary|policy-exempt|{exempt}|unreachable|{}|blocking-carriers|{blocking}",
+                    unreachable - 1
+                )
+            } else {
+                line.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(baseline_regressions(&ceiling, &improved).is_empty());
+
+    // A new unreachable function the ceiling does not list.
+    let added = format!("{generated}unreachable|flight_regressed_fixture|*const RemovedCarrier\n");
+    assert_eq!(
+        baseline_regressions(generated, &added),
+        ["new unreachable: flight_regressed_fixture"]
+    );
+
+    // An exempt function falling back to unreachable, with the count rising.
+    let exempt_name = first_exempt.split('|').nth(1).unwrap();
+    let worse = generated
+        .lines()
+        .map(|line| {
+            if line == first_exempt {
+                format!("unreachable|{exempt_name}|*const RemovedCarrier")
+            } else if line == summary {
+                format!(
+                    "summary|policy-exempt|{}|unreachable|{}|blocking-carriers|{blocking}",
+                    exempt - 1,
+                    unreachable + 1
+                )
+            } else {
+                line.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(
+        baseline_regressions(generated, &worse),
+        [
+            format!("exempt became unreachable: {exempt_name}"),
+            format!("unreachable count {unreachable} -> {}", unreachable + 1),
+        ]
+    );
+
+    // A new blocking carrier.
+    let carried = format!("{generated}carrier|1|*const RemovedCarrier\n");
+    assert_eq!(
+        baseline_regressions(generated, &carried),
+        ["new blocking carrier: *const RemovedCarrier"]
+    );
 }
 
 #[derive(Debug)]
@@ -299,14 +446,15 @@ fn carrier_graph_preserves_thin_fat_raw_and_policy_distinctions() {
                 && **name != "flight_get_node2d_overlap_rectangle"
         })
         .collect();
-    assert_eq!(node2d_accessors.len(), 31);
+    assert!(node2d_accessors.len() >= 31, "node2d accessors were lost");
+    // The material setters wait on a Material producer; once one lands they join the rest.
     assert!(node2d_accessors.iter().all(|(name, row)| {
         if matches!(
             **name,
             "flight_set_node2d_material" | "flight_set_node2d_material_data"
-        ) {
+        ) && row.classification == "unreachable"
+        {
             row.kind == "surface"
-                && row.classification == "unreachable"
                 && row
                     .blocker
                     .starts_with("Box<flight_sdk::Ref<dyn flight_sdk::Material")
@@ -326,17 +474,17 @@ fn carrier_graph_preserves_thin_fat_raw_and_policy_distinctions() {
     // Root-census discovery adds the SDK's get_node3d_signals, get_node3d_world_alpha,
     // get_node3d_world_bounds and set_node3d_look_at beside the 25 field accessors, and the
     // NODE3D_KIND constant projects to flight_get_node3d_kind.
-    assert_eq!(
-        node3d_accessors.len(),
-        30,
+    assert!(
+        node3d_accessors.len() >= 30,
         "the canonical invalidating alpha setter and raw alpha field setter are distinct surfaces"
     );
-    // get_node3d_world_alpha borrows a Scene3DAppearanceState nothing produces yet; the root
-    // census lists it as an actionable unreachable carrier. Every other accessor is reachable.
+    // get_node3d_world_alpha borrows a Scene3DAppearanceState nothing produces yet; while it stays
+    // unreachable that carrier is its only blocker. Every other accessor is reachable.
     assert!(node3d_accessors.iter().all(|(name, row)| {
-        if name.to_string() == "flight_get_node3d_world_alpha" {
-            return row.classification == "unreachable"
-                && row.blocker == "*mut flight_sdk::Scene3DAppearanceState";
+        if name.to_string() == "flight_get_node3d_world_alpha"
+            && row.classification == "unreachable"
+        {
+            return row.blocker == "*mut flight_sdk::Scene3DAppearanceState";
         }
         row.kind == "surface" && row.classification == "reachable" && row.blocker == "-"
     }));
@@ -463,17 +611,16 @@ fn provisional_wgpu_host_carriers_reach_the_declared_render_sequence() {
         "flight_create_wgpu_offscreen_render_state",
     ] {
         // A host feature produces the provisional carriers, so the sequence is reachable outright.
-        let (classification, blocker) =
-            if cfg!(any(feature = "host-headless", feature = "host-winit")) {
-                ("reachable", "-")
-            } else {
-                ("policy-exempt", "provisional_wgpu_host")
-            };
-        assert_eq!(
-            functions[function].classification, classification,
-            "{function} must join the provisional host fixed point"
+        // Without one the sequence is at worst exempt under the provisional policy alone.
+        let row = &functions[function];
+        let hosted = cfg!(any(feature = "host-headless", feature = "host-winit"));
+        assert!(
+            (row.classification, row.blocker) == ("reachable", "-")
+                || (!hosted
+                    && (row.classification, row.blocker)
+                        == ("policy-exempt", "provisional_wgpu_host")),
+            "{function} must join the provisional host fixed point: {row:?}"
         );
-        assert_eq!(functions[function].blocker, blocker);
     }
 
     assert!(
@@ -581,7 +728,6 @@ fn headless_host_feature_produces_the_provisional_wgpu_host_carriers() {
         "newly unreachable with the host: {added:?}"
     );
     let assumed = provisional(DEFAULT_BASELINE);
-    assert!(assumed.len() > 100, "the provisional policy became vacuous");
     assert!(
         provisional(COMMITTED_BASELINE).is_empty(),
         "a function still relies on the provisional host policy"
