@@ -38,7 +38,6 @@ mod gl_texture_upload;
 mod gl_texture_video_upload;
 mod types;
 mod window_render_context;
-mod window_render_context;
 
 pub mod contract;
 
