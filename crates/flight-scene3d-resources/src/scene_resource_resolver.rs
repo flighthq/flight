@@ -5,9 +5,10 @@ use std::sync::{Arc, RwLock};
 
 use flight_entity::{Ref, allocate_entity};
 use flight_image::HostImageCapability;
+use flight_image::ImageResolverState;
 use flight_loader::{
-    ResourceLoaderOptions, cancel_resource_load, create_resource_loader, dispose_resource_loader,
-    start_resource_load,
+    ResourceLoaderContext, ResourceLoaderOptions, cancel_resource_load, create_resource_loader,
+    dispose_resource_loader, start_resource_load,
 };
 use flight_stream::abort_controller;
 
@@ -17,6 +18,20 @@ use crate::scene_material_texture_registry::{
     register_standard_pbr_scene3d_material_textures, register_unlit_scene3d_material_textures,
 };
 use crate::types::*;
+
+/// Builds the resolver's owned context from the host image resolver state and loader services C
+/// can hold separately. The state and loader capabilities are cloned, so the returned context is
+/// independent of the borrowed input records while sharing their provider callbacks.
+// flight-ffi: root-state-seam
+pub fn create_scene3d_resource_resolver_context(
+    image_resolver: &ImageResolverState,
+    loader: &ResourceLoaderContext,
+) -> Scene3DResourceResolverContext {
+    return Scene3DResourceResolverContext {
+        image_resolver: Arc::new(RwLock::new(image_resolver.clone())),
+        loader: loader.clone(),
+    };
+}
 
 /// Explicit preconfigured assembly for the common Standard PBR + Unlit path. The primitive
 /// constructor stays empty, so creating it never pulls material families into a custom lane.

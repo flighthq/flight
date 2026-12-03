@@ -3,6 +3,7 @@
 use std::sync::{Arc, RwLock};
 
 use flight_image::ImageResourceFetch;
+use flight_image::create_image_resolver_state;
 use flight_loader::get_resource_load_counts;
 use flight_materials::{STANDARD_PBR_MATERIAL_KIND, UNLIT_MATERIAL_KIND};
 use flight_resource::ResourceResolutionState;
@@ -28,6 +29,28 @@ mod create_built_in_scene3d_resource_resolver {
             assert!(listers.contains_key(STANDARD_PBR_MATERIAL_KIND));
             assert!(listers.contains_key(UNLIT_MATERIAL_KIND));
         }
+        dispose_scene3d_resource_resolver(&resolver);
+    }
+}
+
+mod create_scene3d_resource_resolver_context {
+    use super::*;
+
+    #[test]
+    fn clones_the_callers_image_state_and_loader_services() {
+        let host = MockHost::new();
+        let original = context(&host);
+        let image_resolver = create_image_resolver_state();
+        let context = create_scene3d_resource_resolver_context(&image_resolver, &original.loader);
+        assert!(Arc::ptr_eq(
+            &context.loader.spawn.provider,
+            &original.loader.spawn.provider
+        ));
+        assert!(Arc::ptr_eq(
+            &context.loader.timers.provider,
+            &original.loader.timers.provider
+        ));
+        let resolver = create_scene3d_resource_resolver(&host_image(), None, &context);
         dispose_scene3d_resource_resolver(&resolver);
     }
 }
