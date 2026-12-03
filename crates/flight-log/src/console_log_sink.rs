@@ -10,15 +10,17 @@ use std::sync::Arc;
 
 use crate::log::{
     LogEntry, LogFormatter, LogLevel, LogSink, LogStateRef, TextLogFormatterOptions,
-    create_text_log_formatter,
+    create_text_log_formatter, format_console_capture_envelope, format_log_data_text,
+    get_log_console_level,
 };
 
 #[cfg(test)]
 mod console_tests {
     use super::*;
+    use std::collections::HashMap;
     use std::sync::Mutex;
 
-    use crate::log::{LogData, create_log_state};
+    use crate::log::{LogData, LogValue, create_log_state, set_log_console_level, set_log_sink};
 
     fn entry(level: LogLevel, channel: Option<&str>, data: &str) -> LogEntry {
         return LogEntry {
@@ -76,9 +78,58 @@ mod console_tests {
         assert_eq!(console_method(LogLevel::Debug), ConsoleMethod::Debug);
         assert_eq!(console_method(LogLevel::Verbose), ConsoleMethod::Log);
     }
+
+    #[test]
+    fn captures_structured_data_at_every_threshold_and_reads_the_live_state() {
+        let state: LogStateRef = Arc::new(std::sync::RwLock::new(create_log_state()));
+        let entry = LogEntry {
+            level: LogLevel::Verbose,
+            channel: Some("render".to_string()),
+            data: LogData::Record(HashMap::from([("frame".to_string(), LogValue::Number(7.0))])),
+            timestamp_ms: 8.0,
+        };
+        let lines = Mutex::new(Vec::new());
+        let write = |level, text: &str| lines.lock().unwrap().push((level, text.to_string()));
+        let formatter: LogFormatter = Arc::new(format_console_capture_envelope);
+        let json = r#"{"__flight":true,"t":8,"level":"verbose","channel":"render","data":{"frame":7}}"#;
+
+        set_log_console_level(&state, LogLevel::None);
+        write_console_capture_entry(Some(&state), &entry, &formatter, &write);
+        assert_eq!(*lines.lock().unwrap(), [(LogLevel::Debug, json.to_string())]);
+
+        set_log_console_level(&state, LogLevel::Verbose);
+        write_console_capture_entry(Some(&state), &entry, &formatter, &write);
+        assert_eq!(
+            *lines.lock().unwrap(),
+            [
+                (LogLevel::Debug, json.to_string()),
+                (LogLevel::Debug, json.to_string()),
+                (LogLevel::Verbose, "[render] {\"frame\":7}".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn wraps_message_text_in_the_default_envelope() {
+        let entry = entry(LogLevel::Error, None, "a \"quoted\" message");
+        assert_eq!(
+            format_console_capture_envelope(&entry),
+            r#"{"__flight":true,"t":0,"level":"error","channel":null,"data":{"msg":"a \"quoted\" message"}}"#
+        );
+    }
+
+    #[test]
+    fn installing_the_capture_sink_does_not_retain_the_log_state() {
+        let state: LogStateRef = Arc::new(std::sync::RwLock::new(create_log_state()));
+        let weak = Arc::downgrade(&state);
+        let sink = create_console_capture_sink(&state, None);
+        set_log_sink(&state, Some(sink));
+        drop(state);
+        assert!(weak.upgrade().is_none());
+    }
 }
 
-/// Options for create_console_log_sink (TS `{ formatter?: LogFormatter }`).
+/// Formatter options for both console sinks.
 #[derive(Clone, Default)]
 pub struct ConsoleLogSinkOptions {
     pub formatter: Option<LogFormatter>,
@@ -92,6 +143,20 @@ enum ConsoleMethod {
     Info,
     Log,
     Warn,
+}
+
+/// Emits a tagged JSON line for capture and a readable line at the current console threshold.
+pub fn create_console_capture_sink(
+    state: &LogStateRef,
+    options: Option<&ConsoleLogSinkOptions>,
+) -> LogSink {
+    let format = options
+        .and_then(|options| options.formatter.clone())
+        .unwrap_or_else(|| Arc::new(format_console_capture_envelope));
+    let state = Arc::downgrade(state);
+    return Arc::new(move |entry: &LogEntry| {
+        write_console_capture_entry(state.upgrade().as_ref(), entry, &format, &write_console);
+    });
 }
 
 /// Creates a sink that writes each entry, formatted, to the console method matching its level (TS
@@ -148,6 +213,24 @@ fn write_console(level: LogLevel, text: &str) {
             writeln!(io::stdout().lock(), "{}", text)
         }
     };
+}
+
+fn write_console_capture_entry(
+    state: Option<&LogStateRef>,
+    entry: &LogEntry,
+    format: &LogFormatter,
+    write: &dyn Fn(LogLevel, &str),
+) {
+    write(LogLevel::Debug, &format(entry));
+    if entry.level != LogLevel::None
+        && state.is_some_and(|state| get_log_console_level(state) >= entry.level)
+    {
+        let channel = entry.channel.as_deref().unwrap_or("flight");
+        write(
+            entry.level,
+            &format!("[{channel}] {}", format_log_data_text(&entry.data)),
+        );
+    }
 }
 
 // The source `_writeConsoleLogEntry`: formats the entry, then writes it at its level. `write` is

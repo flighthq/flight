@@ -319,19 +319,8 @@ pub fn create_json_log_formatter(state: &LogStateRef) -> LogFormatter {
         };
         let serialized = apply_serializers(&log_state, data_record);
         let redacted = apply_redaction(&log_state, serialized);
-        let level_str = level_name(entry.level);
-        let channel_str = match &entry.channel {
-            Some(ch) => format!("\"{}\"", escape_json_string(ch)),
-            None => "null".to_string(),
-        };
         let data_json = log_value_to_json(&LogValue::Record(redacted));
-        return format!(
-            "{{\"__flight\":true,\"t\":{},\"level\":\"{}\",\"channel\":{},\"data\":{}}}",
-            log_number_to_json(entry.timestamp_ms),
-            level_str,
-            channel_str,
-            data_json
-        );
+        return format_log_envelope(entry, &data_json);
     });
 }
 
@@ -419,10 +408,7 @@ pub fn create_text_log_formatter(
                 parts.push("  ".repeat(depth as usize));
             }
         }
-        match &entry.data {
-            LogData::Message(msg) => parts.push(msg.clone()),
-            LogData::Record(rec) => parts.push(log_value_to_json(&LogValue::Record(rec.clone()))),
-        }
+        parts.push(format_log_data_text(&entry.data));
         return parts.join(" ");
     });
 }
@@ -905,6 +891,36 @@ fn flush_buffered_state(state: &Arc<Mutex<BufferedLogSinkState>>) {
 /// Flushes a buffered sink immediately.
 pub fn flush_log_sink(handle: &BufferedLogSink) {
     flush_buffered_state(&handle.state);
+}
+
+pub(crate) fn format_console_capture_envelope(entry: &LogEntry) -> String {
+    let data_json = match &entry.data {
+        LogData::Message(message) => format!("{{\"msg\":\"{}\"}}", escape_json_string(message)),
+        LogData::Record(record) => log_value_to_json(&LogValue::Record(record.clone())),
+    };
+    return format_log_envelope(entry, &data_json);
+}
+
+fn format_log_envelope(entry: &LogEntry, data_json: &str) -> String {
+    let level_str = level_name(entry.level);
+    let channel_str = match &entry.channel {
+        Some(ch) => format!("\"{}\"", escape_json_string(ch)),
+        None => "null".to_string(),
+    };
+    return format!(
+        "{{\"__flight\":true,\"t\":{},\"level\":\"{}\",\"channel\":{},\"data\":{}}}",
+        log_number_to_json(entry.timestamp_ms),
+        level_str,
+        channel_str,
+        data_json
+    );
+}
+
+pub(crate) fn format_log_data_text(data: &LogData) -> String {
+    return match data {
+        LogData::Message(message) => message.clone(),
+        LogData::Record(record) => log_value_to_json(&LogValue::Record(record.clone())),
+    };
 }
 
 /// Returns the per-channel level override, or None if not set.
