@@ -1944,12 +1944,16 @@ fn options_without_a_derived_default_take_only_representable_required_fields() {
         &wrappers,
         "    let value = flight_sdk::Camera3DOptions { far, near, near_clip_plane: None, projection };",
     );
-    let stats = generated_stats();
-    // A required shared handle C cannot already own leaves the options unconstructed.
-    assert!(stats.contains(
-        "  options constructor not lowered: GizmoCreateOptions.camera (Ref<Camera2D>)\n"
-    ));
-    assert!(!header.contains("flight_create_gizmo_create_options"));
+    // A required field C holds only as its shared handle (a canonical Camera2D or SelectionState,
+    // a Ref-only Scene2D) crosses as that opaque handle, which the options clone.
+    assert_line(
+        &header,
+        "void * flight_create_gizmo_create_options(void * arg0, void * arg1, void * arg2, void * arg3, double arg4, double arg5);",
+    );
+    assert_line(
+        &wrappers,
+        "    let camera: flight_sdk::Ref<flight_sdk::Camera2D> = unsafe { &*(camera as *const flight_sdk::Ref<flight_sdk::Camera2D>) }.clone();",
+    );
 }
 
 #[test]

@@ -5047,6 +5047,16 @@ pub fn generate(config: GenerateConfig) {
                 reads.push_str(&format!("    if {field}.is_null() {{ return std::ptr::null_mut(); }}\n    let {field}: {capability} = unsafe {{ &*{field} }}.clone();\n"));
                 inits.push(format!("{field}"));
             } else if let Some(inner) = ref_inner
+                && (CANONICAL_REF_CARRIERS.contains(&inner) || is_ref_only_borrow_type(inner))
+                && all_output.contains(&format!("|flight_sdk::Ref<{}>\"]", qualify_type(inner)))
+            {
+                // A value C holds only as its shared handle crosses as an opaque pointer to its
+                // Ref, which some generated producer already returns as an owned handle.
+                let handle = format!("flight_sdk::Ref<{}>", qualify_type(inner));
+                params.push(format!("{field}: *const std::ffi::c_void"));
+                reads.push_str(&format!("    if {field}.is_null() {{ return std::ptr::null_mut(); }}\n    let {field}: {handle} = unsafe {{ &*({field} as *const {handle}) }}.clone();\n"));
+                inits.push(format!("{field}"));
+            } else if let Some(inner) = ref_inner
                 && !CANONICAL_REF_CARRIERS.contains(&inner)
                 && all_output.contains(&format!(
                     "-> *mut flight_sdk::Ref<{}> {{",
