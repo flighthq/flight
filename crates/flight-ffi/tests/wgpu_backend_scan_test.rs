@@ -121,62 +121,6 @@ fn renderer_registrations_are_non_generic_generated_externs() {
 }
 
 #[test]
-fn render_texture_constructor_and_pool_share_the_texture2d_handle() {
-    let graph = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
-    for symbol in [
-        "flight_create_render_texture",
-        "flight_acquire_wgpu_render_texture",
-    ] {
-        let expected = format!("produce|{symbol}|Box<flight_sdk::Ref<flight_sdk::Texture2D>>");
-        assert!(
-            graph.lines().any(|line| line == expected),
-            "{symbol}: {expected}"
-        );
-    }
-    let census = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census.tsv"));
-    assert!(
-        census
-            .lines()
-            .any(|line| line == "texture\tcreateRenderTexture\tgenerated\t")
-    );
-}
-
-#[cfg(feature = "host-sdl")]
-#[test]
-fn gl_render_texture_destroy_and_explain_take_the_pool_handle_type() {
-    for operation in ["destroy", "explain"] {
-        let symbol = format!("flight_{operation}_gl_render_texture__texture2_d");
-        let body = wrapper(&symbol);
-        assert!(body.contains("flight_sdk::Ref<flight_sdk::Texture2D>"));
-        assert!(!GENERATED.contains(&format!("fn flight_{operation}_gl_render_texture__texture(")));
-    }
-}
-
-#[test]
-fn wgpu_render_texture_pool_rejects_null_inputs_and_contains_panics() {
-    for (symbol, input, refusal) in [
-        (
-            "flight_acquire_wgpu_render_texture",
-            "descriptor",
-            "return std::ptr::null_mut();",
-        ),
-        (
-            "flight_release_wgpu_render_texture",
-            "render_texture",
-            "return;",
-        ),
-        ("flight_destroy_wgpu_render_texture_pool", "pool", "return;"),
-    ] {
-        let body = wrapper(symbol);
-        let (guard, invocation) = body.split_once("std::panic::catch_unwind").unwrap();
-        assert!(guard.contains("state.is_null() || pool.is_null()"));
-        assert!(guard.contains(&format!("{input}.is_null()")));
-        assert!(guard.contains(refusal));
-        assert!(invocation.contains(&format!("Err(_) => {{ {refusal} }}")));
-    }
-}
-
-#[test]
 fn ref_only_wgpu_borrows_rely_on_guard_auto_deref() {
     let expected = [
         (

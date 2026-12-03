@@ -1107,6 +1107,72 @@ fn texture_operations_follow_their_native_owners() {
     assert!(!rust.contains("fn flight_set_video_texture_source__texture("));
 }
 
+fn generated_wrapper(name: &str) -> &'static str {
+    return crate::generated("ffi_generated.rs")
+        .split_once(&format!("fn {name}("))
+        .unwrap_or_else(|| panic!("missing generated wrapper {name}"))
+        .1
+        .split("#[unsafe(no_mangle)]")
+        .next()
+        .unwrap();
+}
+
+#[test]
+fn render_texture_constructor_and_pool_share_the_texture2d_handle() {
+    let graph = crate::generated("ffi_reachability_graph.tsv");
+    for symbol in [
+        "flight_create_render_texture",
+        "flight_acquire_wgpu_render_texture",
+    ] {
+        let expected = format!("produce|{symbol}|Box<flight_sdk::Ref<flight_sdk::Texture2D>>");
+        assert!(
+            graph.lines().any(|line| line == expected),
+            "{symbol}: {expected}"
+        );
+    }
+    let census = generated_census();
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "texture\tcreateRenderTexture\tgenerated\t")
+    );
+}
+
+#[cfg(feature = "host-sdl")]
+#[test]
+fn gl_render_texture_destroy_and_explain_take_the_pool_handle_type() {
+    for operation in ["destroy", "explain"] {
+        let symbol = format!("flight_{operation}_gl_render_texture__texture2_d");
+        let body = generated_wrapper(&symbol);
+        assert!(body.contains("flight_sdk::Ref<flight_sdk::Texture2D>"));
+        assert!(!crate::generated("ffi_generated.rs").contains(&format!("fn flight_{operation}_gl_render_texture__texture(")));
+    }
+}
+
+#[test]
+fn wgpu_render_texture_pool_rejects_null_inputs_and_contains_panics() {
+    for (symbol, input, refusal) in [
+        (
+            "flight_acquire_wgpu_render_texture",
+            "descriptor",
+            "return std::ptr::null_mut();",
+        ),
+        (
+            "flight_release_wgpu_render_texture",
+            "render_texture",
+            "return;",
+        ),
+        ("flight_destroy_wgpu_render_texture_pool", "pool", "return;"),
+    ] {
+        let body = generated_wrapper(symbol);
+        let (guard, invocation) = body.split_once("std::panic::catch_unwind").unwrap();
+        assert!(guard.contains("state.is_null() || pool.is_null()"));
+        assert!(guard.contains(&format!("{input}.is_null()")));
+        assert!(guard.contains(refusal));
+        assert!(invocation.contains(&format!("Err(_) => {{ {refusal} }}")));
+    }
+}
+
 #[test]
 fn wrappers_wait_for_their_native_carriers() {
     let rust = crate::generated("ffi_generated.rs");
