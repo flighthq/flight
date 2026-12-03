@@ -326,6 +326,12 @@ pub fn create_interaction_manager_options() -> InteractionManagerOptions {
     };
 }
 
+// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the pointer event payload hosts and tests fill field by field
+// flight-ffi: root-state-seam
+pub fn create_pointer_event_data() -> PointerEventData {
+    return PointerEventData::new();
+}
+
 // ── Impl blocks ──
 
 // flight-lint: allow(sugar-delegates) D13: data struct default constructor

@@ -38,3 +38,30 @@ mod create_interaction_manager_options {
         assert!(opts.tracked_subscribers_only.is_none());
     }
 }
+
+mod create_pointer_event_data {
+    use super::*;
+
+    #[test]
+    fn returns_the_empty_mouse_event() {
+        let data = create_pointer_event_data();
+        assert!(!data.alt_key);
+        assert_eq!(data.button, 0);
+        assert_eq!(data.buttons, 0);
+        assert!(!data.ctrl_key);
+        assert!(data.current_target.is_none());
+        assert_eq!(data.delta_x, 0.0);
+        assert_eq!(data.delta_y, 0.0);
+        assert_eq!(data.local_x, 0.0);
+        assert_eq!(data.local_y, 0.0);
+        assert!(!data.meta_key);
+        assert_eq!(data.pointer_id, 0);
+        assert_eq!(data.pointer_type, flight_input::PointerType::Mouse);
+        assert!(!data.shift_key);
+        assert!(data.target.is_none());
+        assert_eq!(data.world_x, 0.0);
+        assert_eq!(data.world_y, 0.0);
+        assert_eq!(data.x, 0.0);
+        assert_eq!(data.y, 0.0);
+    }
+}
