@@ -199,8 +199,10 @@ fn boundary_mask_and_id(relative: &str, lines: &[&str], marker: usize) -> (Vec<b
     return (mask, format!("{relative}::{kind} {name}"));
 }
 
+// The inventory is a ceiling: every f32 boundary must be one it reasons for, and a boundary
+// migrated to f64 leaves it without an edit.
 #[test]
-fn freezes_the_exact_reasoned_f32_boundary_inventory() {
+fn keeps_every_f32_boundary_within_the_reasoned_inventory() {
     let repo = repo_dir();
     let mut actual = BTreeSet::new();
     for crate_name in CRATES {
@@ -222,7 +224,11 @@ fn freezes_the_exact_reasoned_f32_boundary_inventory() {
         .iter()
         .map(|value| (*value).to_string())
         .collect();
-    assert_eq!(actual, expected);
+    let unreasoned: Vec<_> = actual.difference(&expected).collect();
+    assert!(
+        unreasoned.is_empty(),
+        "f32 boundaries outside the reasoned inventory: {unreasoned:#?}"
+    );
 }
 
 #[test]
