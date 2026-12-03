@@ -7,6 +7,7 @@ use flight_image::create_image_resolver_state;
 use flight_loader::get_resource_load_counts;
 use flight_materials::{STANDARD_PBR_MATERIAL_KIND, UNLIT_MATERIAL_KIND};
 use flight_resource::ResourceResolutionState;
+use flight_scene3d::{Scene3DDocument, Scene3DDocumentScene};
 use flight_scene3d_resources::contract::*;
 use flight_stream::{create_abort_controller, create_shared_future, is_abort_signal_aborted};
 
@@ -52,6 +53,34 @@ mod create_scene3d_resource_resolver_context {
         ));
         let resolver = create_scene3d_resource_resolver(&host_image(), None, &context);
         dispose_scene3d_resource_resolver(&resolver);
+    }
+}
+
+mod create_scene3d_resource_streaming_scene {
+    use super::*;
+
+    #[test]
+    fn creates_the_shared_scene_carrier_progressive_resolution_requires() {
+        let document = Arc::new(RwLock::new(Scene3DDocument {
+            animations: Vec::new(),
+            cameras: Vec::new(),
+            lights: Vec::new(),
+            materials: Vec::new(),
+            meshes: Vec::new(),
+            metadata: None,
+            nodes: Vec::new(),
+            resources: Vec::new(),
+            scenes: vec![Scene3DDocumentScene {
+                name: Some("main".to_string()),
+                root_nodes: Vec::new(),
+            }],
+            skins: Vec::new(),
+        }));
+        let scene = create_scene3d_resource_streaming_scene(&document, Some(0));
+        let mut textures = vec![attach_texture(&embedded_reference(None))];
+        get_scene3d_resource_textures(&mut textures, &scene);
+        assert!(textures.is_empty());
+        assert!(scene.read().unwrap().resources.is_empty());
     }
 }
 

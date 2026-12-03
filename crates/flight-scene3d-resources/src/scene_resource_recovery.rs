@@ -21,10 +21,10 @@ pub fn retry_failed_scene3d_resources(
     options: Option<&UpdateScene3DResourceStreamingOptions>,
 ) -> usize {
     let mut reset: HashSet<usize> = HashSet::new();
+    let mut textures = Vec::new();
+    get_scene3d_resource_textures(&mut textures, scene);
     {
         let scene = scene.read().unwrap();
-        let mut textures = Vec::new();
-        get_scene3d_resource_textures(&mut textures, &scene);
         for texture in &textures {
             let Some(reference) = get_scene3d_texture_resource_reference(&scene, texture) else {
                 continue;

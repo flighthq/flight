@@ -85,6 +85,9 @@ fn enabled_features() -> Vec<&'static str> {
     if cfg!(feature = "host-image-codecs") {
         features.push("host-image-codecs");
     }
+    if cfg!(feature = "host-image-wgpu") {
+        features.push("host-image-wgpu");
+    }
     if cfg!(feature = "host-net") {
         features.push("host-net");
     }

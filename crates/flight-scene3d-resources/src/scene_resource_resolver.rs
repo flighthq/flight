@@ -10,6 +10,7 @@ use flight_loader::{
     ResourceLoaderContext, ResourceLoaderOptions, cancel_resource_load, create_resource_loader,
     dispose_resource_loader, start_resource_load,
 };
+use flight_scene3d::{Scene3D, Scene3DDocument, create_scene3d_from_document};
 use flight_stream::abort_controller;
 
 use crate::image_resource_fetch::create_web_image_resource_fetch;
@@ -18,6 +19,18 @@ use crate::scene_material_texture_registry::{
     register_standard_pbr_scene3d_material_textures, register_unlit_scene3d_material_textures,
 };
 use crate::types::*;
+
+/// Creates the shared scene carrier the progressive resource APIs require directly from a loaded
+/// document. The document remains caller-owned; the returned scene owns its document-derived node,
+/// material and resource references.
+// flight-ffi: root-state-seam
+pub fn create_scene3d_resource_streaming_scene(
+    document: &Ref<Scene3DDocument>,
+    scene_index: Option<i32>,
+) -> Ref<Scene3D> {
+    let scene = create_scene3d_from_document(&document.read().unwrap(), scene_index);
+    return Arc::new(RwLock::new(scene));
+}
 
 /// Builds the resolver's owned context from the host image resolver state and loader services C
 /// can hold separately. The state and loader capabilities are cloned, so the returned context is

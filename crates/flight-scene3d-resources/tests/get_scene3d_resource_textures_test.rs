@@ -32,11 +32,11 @@ mod get_scene3d_resource_textures {
         add_scene_mesh(&scene, &root);
 
         let mut out = Vec::new();
-        let scene = scene.read().unwrap();
         get_scene3d_resource_textures(&mut out, &scene);
         assert!(out.iter().any(|texture| Arc::ptr_eq(texture, &root_map)));
         assert!(out.iter().any(|texture| Arc::ptr_eq(texture, &child_map)));
         assert_eq!(out.len(), 2);
+        let scene = scene.read().unwrap();
         let found = get_scene3d_texture_resource_reference(&scene, &root_map).unwrap();
         assert!(same_reference(&found, &root_reference));
     }
@@ -59,7 +59,7 @@ mod get_scene3d_resource_textures {
         add_scene_mesh(&scene, &b);
 
         let mut out = Vec::new();
-        get_scene3d_resource_textures(&mut out, &scene.read().unwrap());
+        get_scene3d_resource_textures(&mut out, &scene);
         assert!(same_textures(&out, &[&shared]));
     }
 
@@ -75,7 +75,7 @@ mod get_scene3d_resource_textures {
         add_scene_mesh(&scene, &mesh_of(vec![Arc::new(RwLock::new(material))]));
 
         let mut out = Vec::new();
-        get_scene3d_resource_textures(&mut out, &scene.read().unwrap());
+        get_scene3d_resource_textures(&mut out, &scene);
         assert!(same_textures(&out, &[&pending]));
     }
 
@@ -91,7 +91,7 @@ mod get_scene3d_resource_textures {
         add_scene_mesh(&scene, &mesh_of(vec![Arc::new(RwLock::new(material))]));
 
         let mut out = Vec::new();
-        get_scene3d_resource_textures(&mut out, &scene.read().unwrap());
+        get_scene3d_resource_textures(&mut out, &scene);
         assert!(same_textures(&out, &[&map]));
     }
 
@@ -106,7 +106,7 @@ mod get_scene3d_resource_textures {
         add_scene_mesh(&scene, &unlit_mesh(&attached));
 
         let mut out = Vec::new();
-        get_scene3d_resource_textures(&mut out, &scene.read().unwrap());
+        get_scene3d_resource_textures(&mut out, &scene);
         assert!(same_textures(&out, &[&attached, &orphan]));
     }
 
@@ -117,7 +117,7 @@ mod get_scene3d_resource_textures {
         let scene = scene_with(vec![reference]);
         add_scene_mesh(&scene, &unlit_mesh(&map));
         let mut out = vec![create_shared_texture(), create_shared_texture()];
-        get_scene3d_resource_textures(&mut out, &scene.read().unwrap());
+        get_scene3d_resource_textures(&mut out, &scene);
         assert!(same_textures(&out, &[&map]));
     }
 }

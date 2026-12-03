@@ -63,6 +63,7 @@ pub use contract::are_scene3d_resource_failure_guards_enabled;
 pub use contract::create_built_in_scene3d_resource_resolver;
 pub use contract::create_scene3d_resource_resolver;
 pub use contract::create_scene3d_resource_resolver_context;
+pub use contract::create_scene3d_resource_streaming_scene;
 pub use contract::create_web_image_resource_fetch;
 pub use contract::disable_scene3d_resource_failure_guards;
 pub use contract::dispose_scene3d_resource_resolver;

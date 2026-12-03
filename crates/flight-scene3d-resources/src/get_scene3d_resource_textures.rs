@@ -27,9 +27,10 @@ pub(crate) fn get_image_resource_reference_textures(
 /// Clears `out`, then fills it with the unique textures reachable through the scene's resource
 /// back-edges. A texture shared by several meshes is deduped by identity, so a resolver requests each
 /// pending image at most once. Order is resource order, then per-resource texture order.
-pub fn get_scene3d_resource_textures(out: &mut Vec<Ref<Texture>>, scene: &Scene3D) {
+pub fn get_scene3d_resource_textures(out: &mut Vec<Ref<Texture>>, scene: &Ref<Scene3D>) {
     out.clear();
     let mut seen: HashSet<usize> = HashSet::new();
+    let scene = scene.read().unwrap();
     for resource in &scene.resources {
         for texture in get_image_resource_reference_textures(resource) {
             if !seen.insert(get_texture_identity(&texture)) {

@@ -57,6 +57,22 @@ mod check_host_scan_membership {
     }
 
     #[test]
+    fn accepts_exactly_the_public_functions_of_the_wgpu_image_crate() {
+        let feature = host_feature("host-image-wgpu");
+        let mut exports = crate_exports("flight-host-image-wgpu");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.remove("get_wgpu_image_host_provider");
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("missing [\"get_wgpu_image_host_provider\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn accepts_exactly_the_public_functions_of_the_text_crate() {
         let feature = host_feature("host-text");
         let mut exports = crate_exports("flight-host-text");
@@ -268,6 +284,7 @@ mod guard_lent_carrier_consumers {
     feature = "host-audio-codecs",
     feature = "host-headless",
     feature = "host-image-codecs",
+    feature = "host-image-wgpu",
     feature = "host-net",
     feature = "host-sdl",
     feature = "host-sdl-services",
@@ -519,6 +536,72 @@ mod image_codecs_build_section {
             .map(|(section, _)| section)
             .expect("the header has one guarded image codecs host section");
         for (_, name) in host_feature("host-image-codecs").lowerings {
+            assert!(section.contains(&format!(" {name}(")), "{name}");
+            assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
+        }
+    }
+}
+
+#[cfg(feature = "host-image-wgpu")]
+mod image_wgpu_build_section {
+    use super::*;
+
+    #[test]
+    fn records_every_lowering_and_provider_omission_in_the_census() {
+        let feature = host_feature("host-image-wgpu");
+        assert!(STATS.contains(&format!(
+            "FFI host feature host-image-wgpu: {} crate functions lowered from flight-host-image-wgpu\n",
+            feature.lowerings.len()
+        )));
+        for (source, name) in feature.lowerings {
+            assert!(
+                STATS.contains(&format!("  host: host-image-wgpu {name} <- {source}\n")),
+                "{name}"
+            );
+        }
+        assert!(STATS.contains(
+            "  host: host-image-wgpu omitted get_wgpu_image_host_provider: provider identity is compared inside Rust; C has no provider carrier\n"
+        ));
+    }
+
+    #[test]
+    fn resolves_the_lent_capability_and_resolver_in_image_consumers() {
+        for (name, resolver) in [
+            (
+                "flight_create_image_resource_from_bitmap",
+                "ffi_resolve_wgpu_image_lent_capability(host_image)",
+            ),
+            (
+                "flight_load_image_resource_from_url",
+                "ffi_resolve_wgpu_image_lent_capability(host_image)",
+            ),
+            (
+                "flight_create_built_in_scene3d_resource_resolver",
+                "ffi_resolve_wgpu_image_lent_capability(host_image)",
+            ),
+            (
+                "flight_create_scene3d_resource_resolver_context",
+                "ffi_resolve_wgpu_image_lent_resolver(image_resolver)",
+            ),
+        ] {
+            let start = GENERATED
+                .find(&format!("pub unsafe extern \"C\" fn {name}("))
+                .unwrap();
+            let body = &GENERATED[start..start + GENERATED[start..].find("\n}\n").unwrap()];
+            assert!(body.contains(resolver), "{name}");
+        }
+    }
+
+    #[test]
+    fn wraps_every_image_host_declaration_in_one_guarded_section() {
+        let section = HEADER
+            .split_once(
+                "#ifdef FLIGHT_HOST_IMAGE_WGPU\ntypedef struct FlightWgpuImageHost FlightWgpuImageHost;\n",
+            )
+            .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_HOST_IMAGE_WGPU */"))
+            .map(|(section, _)| section)
+            .expect("the header has one guarded WGPU image host section");
+        for (_, name) in host_feature("host-image-wgpu").lowerings {
             assert!(section.contains(&format!(" {name}(")), "{name}");
             assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
         }

@@ -44,7 +44,7 @@ host-image-codecs = ["dep:flight-host-image-codecs"]
 # capability plus matching resolver state it lends, in the header's FLIGHT_HOST_IMAGE_WGPU section.
 host-image-wgpu = ["dep:flight-host-image-wgpu"]
 # The bundled native build C and Haxe consumers link: the SDL host with its native services and the
-# four role hosts (net, image codecs, audio codecs, text) in one library and one header.
+# five role hosts (net, image codecs, WGPU image, audio codecs, text) in one library and one header.
 native = [
     "host-audio-codecs",
     "host-image-codecs",

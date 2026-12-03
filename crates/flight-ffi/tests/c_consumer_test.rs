@@ -679,6 +679,64 @@ fn net_host_section_fetches_from_a_loopback_server_under_sanitizers() {
     }
 }
 
+// The WGPU image owner from strict C: a glTF document and its external PNG cross two independent
+// loopback HTTP owners, the Scene3D resolver emits its availability signal, every owning resolver
+// and host is torn down, and the completed immutable source is first uploaded only afterwards by a
+// headless WGPU render. The stale capability is also refused before another request can leave.
+#[cfg(all(
+    feature = "host-headless",
+    feature = "host-image-codecs",
+    feature = "host-image-wgpu",
+    feature = "host-net",
+    feature = "host-sdl-services"
+))]
+#[test]
+fn wgpu_image_host_loads_signals_survives_shutdown_and_renders_from_strict_c() {
+    let png = image_codecs_fixtures::solid_png();
+    let server = wgpu_image_scene3d_loopback::start(png);
+    let url = format!("http://{}", server.address);
+    let Some(consumer) = z_compile_and_link(
+        Library::HostImageWgpuScene3d,
+        "wgpu_image_host_scene3d.c",
+        "wgpu_image_host_scene3d",
+        true,
+        false,
+        |_| Vec::new(),
+    ) else {
+        return;
+    };
+    let root = consumer
+        .executable
+        .parent()
+        .unwrap()
+        .join(format!("wgpu-image-scene3d-storage-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let result = consumer
+        .command()
+        .arg(&url)
+        .arg(root.canonicalize().unwrap())
+        .env("SDL_AUDIODRIVER", "dummy")
+        .env("SDL_VIDEODRIVER", "dummy")
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(root).unwrap();
+    assert!(
+        result.status.success(),
+        "WGPU image Scene3D C consumer failed:\n{}{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&result.stdout).trim(),
+        "flight-ffi WGPU image Scene3D: ok"
+    );
+    assert_eq!(
+        server.paths(),
+        ["/scene.gltf", "/pattern.png"],
+        "the image host must use its own HTTP owner and refuse the stale loan before another request"
+    );
+}
+
 // Render objects outliving their host, under the sanitizers: a pass open on a non-empty scene
 // across the destroy, and states drawing on other threads while it happens.
 #[cfg(feature = "host-headless")]
@@ -1421,6 +1479,17 @@ fn build_static_library(library: Library) -> PathBuf {
         Library::HostAudioCodecs => Some(("host-audio-codecs", "flight-ffi-host-audio-codecs")),
         #[cfg(feature = "host-image-codecs")]
         Library::HostImageCodecs => Some(("host-image-codecs", "flight-ffi-host-image-codecs")),
+        #[cfg(all(
+            feature = "host-headless",
+            feature = "host-image-codecs",
+            feature = "host-image-wgpu",
+            feature = "host-net",
+            feature = "host-sdl-services"
+        ))]
+        Library::HostImageWgpuScene3d => Some((
+            "host-headless,host-image-wgpu,host-net,host-sdl-services",
+            "flight-ffi-host-image-wgpu-scene3d",
+        )),
         #[cfg(feature = "host-net")]
         Library::HostNet => Some(("host-net", "flight-ffi-host-net")),
         Library::StandInWgpuHost => Some(("stand-in-wgpu-host", "flight-ffi-stand-in-wgpu-host")),
@@ -1578,7 +1647,6 @@ fn z_compile_and_link(
         return None;
     }
 
-    let host_section = library == Library::HostHeadless;
     // The native library carries every service section, so its consumers define every guard.
     #[cfg(feature = "native")]
     let native = library == Library::Native;
@@ -1596,6 +1664,23 @@ fn z_compile_and_link(
     let image_codecs_section = library == Library::HostImageCodecs;
     #[cfg(not(feature = "host-image-codecs"))]
     let image_codecs_section = false;
+    #[cfg(all(
+        feature = "host-headless",
+        feature = "host-image-codecs",
+        feature = "host-image-wgpu",
+        feature = "host-net",
+        feature = "host-sdl-services"
+    ))]
+    let image_wgpu_scene3d = library == Library::HostImageWgpuScene3d;
+    #[cfg(not(all(
+        feature = "host-headless",
+        feature = "host-image-codecs",
+        feature = "host-image-wgpu",
+        feature = "host-net",
+        feature = "host-sdl-services"
+    )))]
+    let image_wgpu_scene3d = false;
+    let host_section = library == Library::HostHeadless || image_wgpu_scene3d;
     #[cfg(feature = "host-net")]
     let net_section = library == Library::HostNet;
     #[cfg(not(feature = "host-net"))]
@@ -1667,6 +1752,8 @@ fn z_compile_and_link(
     }
     if native {
         compile.args(["-DFLIGHT_HOST_SDL", "-DFLIGHT_HOST_SDL_SERVICES"]);
+    } else if image_wgpu_scene3d {
+        compile.arg("-DFLIGHT_HOST_SDL_SERVICES");
     }
     if text_section || native {
         compile.arg("-DFLIGHT_HOST_TEXT");
@@ -1677,7 +1764,10 @@ fn z_compile_and_link(
     if image_codecs_section || native {
         compile.arg("-DFLIGHT_HOST_IMAGE_CODECS");
     }
-    if net_section || native {
+    if image_wgpu_scene3d || native {
+        compile.arg("-DFLIGHT_HOST_IMAGE_WGPU");
+    }
+    if net_section || image_wgpu_scene3d || native {
         compile.arg("-DFLIGHT_HOST_NET");
     }
     compile.args(extra(&work_dir));
@@ -1797,6 +1887,14 @@ enum Library {
     HostHeadless,
     #[cfg(feature = "host-image-codecs")]
     HostImageCodecs,
+    #[cfg(all(
+        feature = "host-headless",
+        feature = "host-image-codecs",
+        feature = "host-image-wgpu",
+        feature = "host-net",
+        feature = "host-sdl-services"
+    ))]
+    HostImageWgpuScene3d,
     #[cfg(feature = "host-net")]
     HostNet,
     #[cfg(feature = "host-sdl")]
@@ -2129,6 +2227,143 @@ mod image_codecs_fixtures {
         std::fs::write(&fixtures.jpeg, &jpeg).unwrap();
         std::fs::write(&fixtures.jpeg_pixels, &decoded.data).unwrap();
         return fixtures;
+    }
+
+    pub fn solid_png() -> Vec<u8> {
+        let image = flight_sdk::DecodedImage {
+            data: vec![37, 149, 223, 255]
+                .into_iter()
+                .cycle()
+                .take(4 * 4 * 4)
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
+            height: 4,
+            width: 4,
+        };
+        let host = flight_host_image_codecs::create_image_codecs_host(None);
+        return flight_host_image_codecs::encode_image_with_image_codecs_host(
+            &host,
+            &image,
+            "image/png",
+            None,
+        )
+        .expect("the Rust host encodes the solid PNG")
+        .into_vec();
+    }
+}
+
+#[cfg(all(
+    feature = "host-headless",
+    feature = "host-image-codecs",
+    feature = "host-image-wgpu",
+    feature = "host-net",
+    feature = "host-sdl-services"
+))]
+mod wgpu_image_scene3d_loopback {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::sync::{Arc, Mutex};
+
+    pub struct LoopbackServer {
+        pub address: SocketAddr,
+        paths: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl LoopbackServer {
+        pub fn paths(&self) -> Vec<String> {
+            return self.paths.lock().unwrap().clone();
+        }
+    }
+
+    pub fn start(png: Vec<u8>) -> LoopbackServer {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let paths = Arc::new(Mutex::new(Vec::new()));
+        let recorded = paths.clone();
+        let gltf = gltf_document();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                serve(stream, &recorded, gltf.as_bytes(), &png);
+            }
+        });
+        return LoopbackServer { address, paths };
+    }
+
+    fn base64(bytes: &[u8]) -> String {
+        let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for chunk in bytes.chunks(3) {
+            let word = ((chunk[0] as u32) << 16)
+                | ((chunk.get(1).copied().unwrap_or(0) as u32) << 8)
+                | chunk.get(2).copied().unwrap_or(0) as u32;
+            out.push(alphabet[((word >> 18) & 63) as usize] as char);
+            out.push(alphabet[((word >> 12) & 63) as usize] as char);
+            out.push(if chunk.len() > 1 {
+                alphabet[((word >> 6) & 63) as usize] as char
+            } else {
+                '='
+            });
+            out.push(if chunk.len() > 2 {
+                alphabet[(word & 63) as usize] as char
+            } else {
+                '='
+            });
+        }
+        return out;
+    }
+
+    fn gltf_document() -> String {
+        let positions: Vec<u8> = [0.0_f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+            .into_iter()
+            .flat_map(f32::to_le_bytes)
+            .collect();
+        return format!(
+            concat!(
+                r#"{{"asset":{{"version":"2.0"}},"buffers":[{{"byteLength":36,"uri":"data:application/octet-stream;base64,{}"}}],"#,
+                r#""bufferViews":[{{"buffer":0,"byteLength":36,"target":34962}}],"#,
+                r#""accessors":[{{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}}],"#,
+                r#""images":[{{"uri":"pattern.png"}}],"textures":[{{"source":0}}],"#,
+                r#""materials":[{{"pbrMetallicRoughness":{{"baseColorTexture":{{"index":0}}}}}}],"#,
+                r#""meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}},"material":0}}]}}],"#,
+                r#""nodes":[{{"mesh":0}}],"scenes":[{{"nodes":[0]}}],"scene":0}}"#
+            ),
+            base64(&positions)
+        );
+    }
+
+    fn serve(stream: TcpStream, paths: &Mutex<Vec<String>>, gltf: &[u8], png: &[u8]) {
+        let mut reader = BufReader::new(stream);
+        let mut request_line = String::new();
+        if reader.read_line(&mut request_line).is_err() {
+            return;
+        }
+        loop {
+            let mut line = String::new();
+            match reader.read_line(&mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) if line == "\r\n" => break,
+                Ok(_) => {}
+            }
+        }
+        let path = request_line
+            .split_whitespace()
+            .nth(1)
+            .unwrap_or_default()
+            .to_string();
+        paths.lock().unwrap().push(path.clone());
+        let (status, content_type, body) = match path.as_str() {
+            "/scene.gltf" => ("200 OK", "model/gltf+json", gltf),
+            "/pattern.png" => ("200 OK", "image/png", png),
+            _ => ("404 Not Found", "text/plain", b"missing".as_slice()),
+        };
+        let mut stream = reader.into_inner();
+        let head = format!(
+            "HTTP/1.1 {status}\r\ncontent-type: {content_type}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+            body.len()
+        );
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.write_all(body);
+        let _ = stream.flush();
     }
 }
 

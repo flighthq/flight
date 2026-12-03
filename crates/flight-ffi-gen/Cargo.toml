@@ -15,6 +15,7 @@ default = []
 host-audio-codecs = []
 host-headless = []
 host-image-codecs = []
+host-image-wgpu = []
 host-net = []
 host-sdl = []
 host-sdl-services = []
@@ -23,6 +24,7 @@ host-winit = []
 native = [
     "host-audio-codecs",
     "host-image-codecs",
+    "host-image-wgpu",
     "host-net",
     "host-sdl",
     "host-sdl-services",

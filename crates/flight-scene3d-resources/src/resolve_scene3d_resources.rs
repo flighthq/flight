@@ -15,8 +15,8 @@ use flight_resource::ResourceResolutionState;
 use flight_scene3d::Scene3D;
 use flight_signals::emit_signal;
 use flight_stream::{
-    AbortSignal, abort_controller, add_abort_listener, create_abort_controller,
-    create_shared_future, get_abort_signal_reason, is_abort_signal_aborted,
+    AbortCallback, AbortSignal, abort_controller, add_abort_listener, create_abort_controller,
+    create_shared_future, get_abort_signal_reason, is_abort_signal_aborted, remove_abort_listener,
 };
 use flight_texture::{Texture, TextureSourceRef, set_texture_source};
 use futures::FutureExt;
@@ -340,9 +340,9 @@ pub fn resolve_scene3d_resources(
     let mut textures = Vec::new();
     let mut working: Scene3DResourceWorkingMap = Vec::new();
     let mut working_index: HashMap<usize, usize> = HashMap::new();
+    get_scene3d_resource_textures(&mut textures, scene);
     {
         let scene = scene.read().unwrap();
-        get_scene3d_resource_textures(&mut textures, &scene);
         for texture in &textures {
             let Some(reference) = get_scene3d_texture_resource_reference(&scene, texture) else {
                 continue;
@@ -483,23 +483,23 @@ fn start_scene3d_resource_resolution(
             load: Arc::new(move |loader_signal, _report_bytes| {
                 // Wire the loader's own cancellation (dispose/cancel) into this request's controller.
                 let controller_entry = load_entry.clone();
-                let forward_signal = loader_signal.clone();
-                if is_abort_signal_aborted(&loader_signal) {
+                let abort_listener = if is_abort_signal_aborted(&loader_signal) {
                     abort_controller(
                         &controller_entry.read().unwrap().controller,
                         get_abort_signal_reason(&loader_signal),
                     );
+                    None
                 } else {
-                    add_abort_listener(
-                        &loader_signal,
-                        Arc::new(move || {
-                            abort_controller(
-                                &controller_entry.read().unwrap().controller,
-                                get_abort_signal_reason(&forward_signal),
-                            );
-                        }),
-                    );
-                }
+                    let forward_signal = loader_signal.clone();
+                    let listener: AbortCallback = Arc::new(move || {
+                        abort_controller(
+                            &controller_entry.read().unwrap().controller,
+                            get_abort_signal_reason(&forward_signal),
+                        );
+                    });
+                    add_abort_listener(&loader_signal, listener.clone());
+                    Some(listener)
+                };
                 let resolver = load_resolver.clone();
                 let reference = load_reference.clone();
                 let signal = signal.clone();
@@ -509,6 +509,9 @@ fn start_scene3d_resource_resolution(
                     ))
                     .catch_unwind()
                     .await;
+                    if let Some(listener) = &abort_listener {
+                        remove_abort_listener(&loader_signal, listener);
+                    }
                     return result.map_err(unknown_from_panic);
                 });
             }),
