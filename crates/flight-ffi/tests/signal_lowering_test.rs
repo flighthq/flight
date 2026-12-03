@@ -24,6 +24,7 @@ fn get_signal_payload_stem(payload: &str) -> String {
     match payload {
         "()" => "unit".to_string(),
         "FrameTick" => "frame_tick".to_string(),
+        "KeyboardEventData" => "keyboard_event_data".to_string(),
         other => panic!("unexpected historical payload {other}"),
     }
 }
@@ -358,6 +359,11 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
             declared: "Signal<(RenderRegistryTable, Kind)>".to_string(),
             payload: "(RenderRegistryTable, Kind)".to_string(),
         },
+        SignalInventoryEntry {
+            item: "FocusNavigationInput.on_key_down".to_string(),
+            declared: "Signal<KeyboardEventData>".to_string(),
+            payload: "KeyboardEventData".to_string(),
+        },
     ];
     let ref_owned_owners = BTreeSet::from(["NodeSignals".to_string()]);
     let enum_variants = BTreeMap::new();
@@ -377,6 +383,12 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
     ));
     assert!(generated.contains(
         "Signal<(flight_sdk::RenderRegistryTable, flight_sdk::Kind)>"
+    ));
+    assert!(generated.contains(
+        "fn flight_create_keyboard_event_data() -> *mut flight_sdk::KeyboardEventData"
+    ));
+    assert!(generated.contains(
+        "fn flight_free_keyboard_event_data(data: *mut flight_sdk::KeyboardEventData)"
     ));
     assert!(!generated.contains("fn flight_free_unit_signal("));
     assert!(!generated.contains("fn flight_free_frame_tick_signal("));

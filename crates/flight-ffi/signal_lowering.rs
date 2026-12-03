@@ -410,6 +410,24 @@ pub fn generate_signal_payload_operations(
         generate_connect_wrapper(&mut out, spec);
         generate_signal_operations(&mut out, spec, context);
     }
+    if specs
+        .iter()
+        .any(|spec| spec.payload == "KeyboardEventData")
+    {
+        out.push_str(
+            r#"#[doc = "flight-ffi contract|Creates empty KeyboardEventData for a C caller to fill with the generated field setters and pass to flight_emit_keyboard_event_data_signal."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_keyboard_event_data|flight_sdk::KeyboardEventData"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_keyboard_event_data() -> *mut flight_sdk::KeyboardEventData {
+    return Box::into_raw(Box::new(flight_sdk::KeyboardEventData::new()));
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_keyboard_event_data(data: *mut flight_sdk::KeyboardEventData) {
+    if !data.is_null() { unsafe { drop(Box::from_raw(data)); } }
+}
+"#,
+        );
+    }
     return out;
 }
 
