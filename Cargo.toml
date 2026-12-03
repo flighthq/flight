@@ -344,6 +344,13 @@ flight-tokens = { path = "crates/flight-tokens", version = "0.6.0" }
 flight-updater = { path = "crates/flight-updater", version = "0.6.0" }
 flight-webcam = { path = "crates/flight-webcam", version = "0.6.0" }
 
+# flight-ffi compiles about nine megabytes of generated wrappers, which nobody steps through. Without
+# their debug info each dev build writes about 340 MB less (static archive 2.16 to 1.91 GB, shared
+# library 727 to 639 MB). Test builds inherit the dev profile, so the C consumer tests link the same
+# library.
+[profile.dev.package.flight-ffi]
+debug = false
+
 # The flight-ffi generator runs in every flight-ffi build. Unoptimized it spends a minute walking the
 # SDK sources, so it and its parser are optimized in dev builds too.
 [profile.dev.package.flight-ffi-gen]
