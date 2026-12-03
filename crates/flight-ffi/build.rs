@@ -4478,6 +4478,13 @@ pub fn generate(config: GenerateConfig) {
             "{name} collides with an existing FFI symbol"
         );
     }
+    // A built-in's producer is its root-lane value's C counterpart.
+    for builtin in &builtin_renderers {
+        census_decisions.generated.insert(
+            format!("{}|{}", builtin.crate_dir, builtin.name),
+            BTreeSet::from([builtin.producer()]),
+        );
+    }
     writeln!(all_output, "// built-in renderer handles").unwrap();
     all_output.push_str(&renderer_handles.output);
     writeln!(all_output).unwrap();
@@ -4560,24 +4567,41 @@ pub fn generate(config: GenerateConfig) {
     // A constant reads as `flight_get_<name>`, or `flight_get_<name>_constant` where a wrapper
     // already owns that symbol (NODE3D_KIND beside a node's kind accessor, say).
     writeln!(all_output, "// constant values").unwrap();
+    let mut constant_boxed_types = BTreeSet::new();
+    // Their bodies are emitted once every owned carrier is known, below.
+    let mut deferred_constants = Vec::new();
     for (dir_name, constant) in pending_constants {
+        // A built-in renderer static already crosses as its family's borrowed handle.
+        if census_decisions
+            .generated
+            .contains_key(&format!("{dir_name}|{}", constant.name))
+        {
+            continue;
+        }
         let base = format!("flight_get_{}", constant.name.to_lowercase());
-        let ffi_name = if seen_names.contains(&base) {
+        let ffi_name = if get_constant_value_symbols(&constant, &base)
+            .iter()
+            .any(|symbol| seen_names.contains(symbol))
+        {
             format!("{base}_constant")
         } else {
             base
         };
-        assert!(
-            seen_names.insert(ffi_name.clone()),
-            "constant {} projects to {ffi_name}, which collides with an existing FFI symbol",
-            constant.name
-        );
-        all_output.push_str(&generate_constant_value_accessor(&constant, &ffi_name));
+        let symbols = get_constant_value_symbols(&constant, &ffi_name);
+        for symbol in &symbols {
+            assert!(
+                seen_names.insert(symbol.clone()),
+                "constant {} projects to {symbol}, which collides with an existing FFI symbol",
+                constant.name
+            );
+        }
+        constant_boxed_types.extend(get_constant_value_boxed_types(&constant));
         stats_constant_values += 1;
         census_decisions.generated.insert(
             format!("{dir_name}|{}", constant.name),
-            BTreeSet::from([ffi_name]),
+            symbols.into_iter().collect(),
         );
+        deferred_constants.push((constant, ffi_name));
     }
     writeln!(all_output).unwrap();
 
@@ -5255,6 +5279,26 @@ pub fn generate(config: GenerateConfig) {
         reachability_surface.extend(section.surface.iter().cloned());
     }
 
+    // A projected value's `Ref` handle shares the free of any support that already releases it.
+    for qualified_ty in constant_boxed_types {
+        let free = format!("fn flight_free_{}(", boxed_free_suffix(&qualified_ty));
+        if !all_output.contains(&free) {
+            boxed_types.insert(qualified_ty);
+        }
+    }
+    // A record whose type is an owned carrier crosses as a caller-owned copy, never as a borrowed
+    // static: C may free or mutate any value of an owned carrier, which a static must never see.
+    writeln!(all_output, "// constant value accessors").unwrap();
+    for (constant, ffi_name) in &deferred_constants {
+        let is_owned = |qualified: &str| {
+            return boxed_types.contains(qualified)
+                || all_output
+                    .contains(&format!("fn flight_free_{}(", boxed_free_suffix(qualified)));
+        };
+        let accessor = generate_constant_value_accessor(constant, ffi_name, &is_owned);
+        all_output.push_str(&accessor);
+    }
+    writeln!(all_output).unwrap();
     writeln!(all_output, "// free functions").unwrap();
     writeln!(
         all_output,
@@ -6792,16 +6836,47 @@ fn parse_single_param(param: &str) -> Option<Param> {
     Some(Param { name, ty })
 }
 
-// A TypeScript-public Rust constant whose value crosses C as a scalar, checked enum or text.
+// A TypeScript-public Rust constant or static and the shape its value crosses C in.
 struct ConstantValue {
     name: String,
     ty: String,
     path: String,
+    shape: ConstantShape,
 }
 
-// Every TypeScript-public `pub const` of a scanned crate whose type crosses C by value: a scalar,
-// a checked unit enum (as u32), or text. Handler registries, tables and other composite values stay
-// with their own lowerings. Each constant is read through the SDK module that re-exports it.
+// How a public value crosses C. A scalar, checked enum or text is returned by value; a shared `Ref`
+// handle as a new owned handle; a named record, capability or `Arc` payload as a pointer borrowed for
+// the process's lifetime; a list as a length and an indexed element of one of those shapes.
+#[derive(Clone)]
+enum ConstantShape {
+    Value,
+    SharedRef(String),
+    Borrowed(BorrowedValue),
+    List(ListElement),
+}
+
+// A borrowed value: its qualified type, the expression of a `&'static` to it, and whether the value
+// is a `const` item, which has no address of its own until a static holds a copy.
+#[derive(Clone)]
+struct BorrowedValue {
+    ty: String,
+    deref: usize,
+    is_const: bool,
+}
+
+#[derive(Clone)]
+enum ListElement {
+    Text,
+    Scalar(String),
+    SharedRef(String),
+    Borrowed { ty: String, deref: usize },
+}
+
+// Every TypeScript-public `pub const` or `pub static` of a scanned crate whose value crosses C: a
+// scalar, a checked unit enum (as u32) or text by value; a `Ref<T>` handle, a named record or
+// capability, an `Arc<T>` payload, or a list of any of those through the shapes above. Lazy statics
+// are read through their `LazyLock`. Function pointers, tuples and generic values stay with their
+// own lowerings. Each value is read through the SDK module that re-exports it.
 fn collect_constant_values(src_dir: &Path) -> Vec<ConstantValue> {
     let lib_path = src_dir.join("lib.rs");
     if !lib_path.exists() {
@@ -6830,7 +6905,8 @@ fn collect_constant_values(src_dir: &Path) -> Vec<ConstantValue> {
         .filter(|e| root_census::is_library_path(&e.path()))
         .collect();
     entries.sort_by_key(|e| e.file_name());
-    let mut out = Vec::new();
+    let mut files = Vec::new();
+    let mut aliases: BTreeMap<String, syn::Type> = BTreeMap::new();
     for entry in entries {
         let fname = entry.file_name().to_string_lossy().to_string();
         if fname == "contract.rs" || fname == "lib.rs" {
@@ -6841,19 +6917,28 @@ fn collect_constant_values(src_dir: &Path) -> Vec<ConstantValue> {
             continue;
         };
         for item in &file.items {
-            let syn::Item::Const(constant) = item else {
-                continue;
+            if let syn::Item::Type(alias) = item
+                && matches!(alias.vis, syn::Visibility::Public(_))
+                && alias.generics.params.is_empty()
+            {
+                aliases.insert(alias.ident.to_string(), (*alias.ty).clone());
+            }
+        }
+        files.push(file);
+    }
+    let mut out = Vec::new();
+    for file in &files {
+        for item in &file.items {
+            let (vis, ident, item_ty, is_const) = match item {
+                syn::Item::Const(constant) => (&constant.vis, &constant.ident, &*constant.ty, true),
+                syn::Item::Static(value) => (&value.vis, &value.ident, &*value.ty, false),
+                _ => continue,
             };
-            if !matches!(constant.vis, syn::Visibility::Public(_)) {
+            if !matches!(vis, syn::Visibility::Public(_)) {
                 continue;
             }
-            let name = constant.ident.to_string();
+            let name = ident.to_string();
             if !ts_public.contains(&public_perimeter::get_export_key(&name)) {
-                continue;
-            }
-            let ty = normalize_token_type(&constant.ty.to_token_stream().to_string())
-                .replace("&'static str", "&str");
-            if !is_scalar(&ty) && ty != "&str" && !is_known_enum(&ty) {
                 continue;
             }
             let path = if root_names.contains(&name) {
@@ -6863,16 +6948,282 @@ fn collect_constant_values(src_dir: &Path) -> Vec<ConstantValue> {
             } else {
                 continue;
             };
-            out.push(ConstantValue { name, ty, path });
+            let ty = normalize_token_type(&item_ty.to_token_stream().to_string())
+                .replace("&'static str", "&str");
+            let shape = if is_scalar(&ty) || ty == "&str" || is_known_enum(&ty) {
+                ConstantShape::Value
+            } else {
+                match get_constant_shape(item_ty, is_const, &aliases) {
+                    Some(shape) => shape,
+                    None => continue,
+                }
+            };
+            out.push(ConstantValue {
+                name,
+                ty,
+                path,
+                shape,
+            });
         }
     }
     return out;
 }
 
-// A zero-argument accessor returning one constant's value: scalars as themselves, checked enums as
-// u32, and text as an owned copy the caller releases with `flight_free_string`.
-fn generate_constant_value_accessor(constant: &ConstantValue, ffi_name: &str) -> String {
-    let ConstantValue { name, ty, path } = constant;
+// The shape a composite public value crosses C in, or None when it has no projection here.
+fn get_constant_shape(
+    ty: &syn::Type,
+    is_const: bool,
+    aliases: &BTreeMap<String, syn::Type>,
+) -> Option<ConstantShape> {
+    let (inner, lazy) = match get_single_generic(ty, "LazyLock") {
+        Some(inner) => (inner, true),
+        None => (ty.clone(), false),
+    };
+    let inner = resolve_constant_alias(&inner, aliases);
+    if let Some(element) = get_list_element_type(&inner) {
+        // A list of a const item has no address to lend, so only text and scalars cross by copy.
+        let element = get_list_element(&resolve_constant_alias(&element, aliases))?;
+        if is_const && matches!(element, ListElement::Borrowed { .. }) {
+            return None;
+        }
+        return Some(ConstantShape::List(element));
+    }
+    if let Some(target) = get_single_generic(&inner, "Ref") {
+        return Some(ConstantShape::SharedRef(get_plain_type_name(&target)?));
+    }
+    if let Some(target) = get_single_generic(&inner, "Arc") {
+        return Some(ConstantShape::Borrowed(BorrowedValue {
+            ty: qualify_type(&get_plain_type_name(&target)?),
+            deref: usize::from(lazy) + 1,
+            is_const,
+        }));
+    }
+    let name = get_plain_type_name(&inner)?;
+    if is_known_enum(&name) || is_scalar(&name) {
+        return None;
+    }
+    return Some(ConstantShape::Borrowed(BorrowedValue {
+        ty: qualify_type(&name),
+        deref: usize::from(lazy),
+        is_const,
+    }));
+}
+
+fn get_list_element(element: &syn::Type) -> Option<ListElement> {
+    let text = normalize_token_type(&element.to_token_stream().to_string())
+        .replace("&'static str", "&str");
+    if text == "&str" {
+        return Some(ListElement::Text);
+    }
+    if is_scalar(&text) {
+        return Some(ListElement::Scalar(text));
+    }
+    if let Some(target) = get_single_generic(element, "Ref") {
+        return Some(ListElement::SharedRef(get_plain_type_name(&target)?));
+    }
+    if let Some(target) = get_single_generic(element, "Arc") {
+        return Some(ListElement::Borrowed {
+            ty: qualify_type(&get_plain_type_name(&target)?),
+            deref: 1,
+        });
+    }
+    let name = get_plain_type_name(element)?;
+    if is_known_enum(&name) {
+        return None;
+    }
+    return Some(ListElement::Borrowed {
+        ty: qualify_type(&name),
+        deref: 0,
+    });
+}
+
+// The element type of a `Vec<E>`, `[E; N]` or `&[E]`.
+fn get_list_element_type(ty: &syn::Type) -> Option<syn::Type> {
+    match ty {
+        syn::Type::Array(array) => return Some((*array.elem).clone()),
+        syn::Type::Reference(reference) => {
+            if let syn::Type::Slice(slice) = &*reference.elem {
+                return Some((*slice.elem).clone());
+            }
+            return None;
+        }
+        _ => return get_single_generic(ty, "Vec"),
+    }
+}
+
+// The one type argument of `Wrapper<T>` (by last path segment), or None.
+fn get_single_generic(ty: &syn::Type, wrapper: &str) -> Option<syn::Type> {
+    let syn::Type::Path(path) = ty else {
+        return None;
+    };
+    let last = path.path.segments.last()?;
+    if last.ident != wrapper {
+        return None;
+    }
+    let syn::PathArguments::AngleBracketed(arguments) = &last.arguments else {
+        return None;
+    };
+    if arguments.args.len() != 1 {
+        return None;
+    }
+    let syn::GenericArgument::Type(inner) = arguments.args.first()? else {
+        return None;
+    };
+    return Some(inner.clone());
+}
+
+// A bare type name with no generic arguments or lifetimes, such as `Awd2BlockHandler`.
+fn get_plain_type_name(ty: &syn::Type) -> Option<String> {
+    let syn::Type::Path(path) = ty else {
+        return None;
+    };
+    if path.qself.is_some() || path.path.segments.len() != 1 {
+        return None;
+    }
+    let segment = path.path.segments.first()?;
+    if !matches!(segment.arguments, syn::PathArguments::None) {
+        return None;
+    }
+    return Some(segment.ident.to_string());
+}
+
+// A crate-local `pub type Name = T` resolved one level, so `SwfTagHandlerRef` reads as its `Arc`.
+fn resolve_constant_alias(ty: &syn::Type, aliases: &BTreeMap<String, syn::Type>) -> syn::Type {
+    return get_plain_type_name(ty)
+        .and_then(|name| aliases.get(&name).cloned())
+        .unwrap_or_else(|| ty.clone());
+}
+
+// The C symbols one public value projects to, given its base name: one accessor, or for a list a
+// length and an indexed element.
+fn get_constant_value_symbols(constant: &ConstantValue, base: &str) -> Vec<String> {
+    return match constant.shape {
+        ConstantShape::List(_) => vec![format!("{base}_len"), format!("{base}_at")],
+        _ => vec![base.to_string()],
+    };
+}
+
+// The `flight_free_*_ref` release of a shared `Ref<T>` handle.
+fn get_shared_ref_free(target: &str) -> String {
+    return format!(
+        "flight_free_{}",
+        boxed_free_suffix(&format!("flight_sdk::Ref<{}>", qualify_type(target)))
+    );
+}
+
+// The `Ref<T>` carriers the projected values hand out, so the shared free section releases them.
+fn get_constant_value_boxed_types(constant: &ConstantValue) -> Option<String> {
+    return match &constant.shape {
+        ConstantShape::SharedRef(target) | ConstantShape::List(ListElement::SharedRef(target)) => {
+            Some(format!("flight_sdk::Ref<{}>", qualify_type(target)))
+        }
+        _ => None,
+    };
+}
+
+// The accessors of one public value: scalars as themselves, checked enums as u32, text as an owned
+// copy the caller releases with `flight_free_string`, a `Ref` as a new owned handle, a record or
+// payload as a pointer borrowed for the process, and a list as `_len` and `_at`.
+fn generate_constant_value_accessor(
+    constant: &ConstantValue,
+    ffi_name: &str,
+    is_owned: &dyn Fn(&str) -> bool,
+) -> String {
+    let ConstantValue {
+        name,
+        ty,
+        path,
+        shape,
+    } = constant;
+    match shape {
+        ConstantShape::Value => {}
+        ConstantShape::SharedRef(target) => {
+            let qualified = qualify_type(target);
+            let free = get_shared_ref_free(target);
+            return format!(
+                "#[doc = \"flight-ffi contract|Returns a new handle sharing the {name} {target} value; the caller frees it with {free}.\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|flight_sdk::Ref<{qualified}>\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}() -> *mut std::ffi::c_void {{\n    let value: flight_sdk::Ref<{qualified}> = Clone::clone(&*{path});\n    return Box::into_raw(Box::new(value)) as *mut std::ffi::c_void;\n}}\n"
+            );
+        }
+        ConstantShape::Borrowed(BorrowedValue {
+            ty: qualified,
+            deref,
+            is_const,
+        }) => {
+            if is_owned(qualified) {
+                let free = format!("flight_free_{}", boxed_free_suffix(qualified));
+                let value = if *is_const {
+                    format!("    let value: {qualified} = {path};\n")
+                } else {
+                    format!(
+                        "    let value: {qualified} = Clone::clone(&{}{path});\n",
+                        "*".repeat(*deref)
+                    )
+                };
+                return format!(
+                    "#[doc = \"flight-ffi contract|Returns a caller-owned copy of the {name} value; the caller frees it with {free}.\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|{qualified}\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}() -> *mut {qualified} {{\n{value}    return Box::into_raw(Box::new(value));\n}}\n"
+                );
+            }
+            let value = if *is_const {
+                format!(
+                    "    static VALUE: {qualified} = {path};\n    let value: &'static {qualified} = &VALUE;\n"
+                )
+            } else {
+                format!(
+                    "    let value: &'static {qualified} = &{}{path};\n",
+                    "*".repeat(*deref)
+                )
+            };
+            return format!(
+                "#[doc = \"flight-ffi contract|Borrows the {name} value, which lives as long as the process. C never frees it.\"]\n#[doc = \"flight-ffi ownership|borrowed|the process remains alive\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}() -> *const {qualified} {{\n{value}    return std::ptr::from_ref(value);\n}}\n"
+            );
+        }
+        ConstantShape::List(element) => {
+            let len = format!(
+                "#[doc = \"flight-ffi contract|Returns the number of elements of the {name} list.\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_len() -> usize {{\n    return {path}.len();\n}}\n"
+            );
+            let at = match element {
+                ListElement::Text => format!(
+                    "#[doc = \"flight-ffi contract|Returns an owned copy of the {name} element at index, freed with flight_free_string. An index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_at(index: usize) -> *mut std::ffi::c_char {{\n    let Some(text) = {path}.get(index) else {{\n        return std::ptr::null_mut();\n    }};\n    return std::ffi::CString::new(*text).unwrap_or_default().into_raw();\n}}\n"
+                ),
+                ListElement::Scalar(scalar) => format!(
+                    "#[doc = \"flight-ffi contract|Writes the {name} element at index through out and returns true. An index past the end, or NULL out, returns false and writes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_at(index: usize, out: *mut {scalar}) -> bool {{\n    let Some(value) = {path}.get(index) else {{\n        return false;\n    }};\n    if out.is_null() {{\n        return false;\n    }}\n    unsafe {{ *out = *value; }}\n    return true;\n}}\n"
+                ),
+                ListElement::SharedRef(target) => {
+                    let qualified = qualify_type(target);
+                    let free = get_shared_ref_free(target);
+                    format!(
+                        "#[doc = \"flight-ffi contract|Returns a new handle sharing the {name} element at index; the caller frees it with {free}. An index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|flight_sdk::Ref<{qualified}>\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_at(index: usize) -> *mut std::ffi::c_void {{\n    let Some(element) = {path}.get(index) else {{\n        return std::ptr::null_mut();\n    }};\n    let value: flight_sdk::Ref<{qualified}> = Clone::clone(element);\n    return Box::into_raw(Box::new(value)) as *mut std::ffi::c_void;\n}}\n"
+                    )
+                }
+                ListElement::Borrowed {
+                    ty: qualified,
+                    deref,
+                } if is_owned(qualified) => {
+                    let free = format!("flight_free_{}", boxed_free_suffix(qualified));
+                    format!(
+                        "#[doc = \"flight-ffi contract|Returns a caller-owned copy of the {name} element at index; the caller frees it with {free}. An index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|{qualified}\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_at(index: usize) -> *mut {qualified} {{\n    let Some(element) = {path}.get(index) else {{\n        return std::ptr::null_mut();\n    }};\n    let value: {qualified} = Clone::clone({}element);\n    return Box::into_raw(Box::new(value));\n}}\n",
+                        if *deref == 0 {
+                            String::new()
+                        } else {
+                            format!("&{}", "*".repeat(*deref))
+                        }
+                    )
+                }
+                ListElement::Borrowed {
+                    ty: qualified,
+                    deref,
+                } => format!(
+                    "#[doc = \"flight-ffi contract|Borrows the {name} element at index, which lives as long as the process. C never frees it; an index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|borrowed|the process remains alive\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_at(index: usize) -> *const {qualified} {{\n    let Some(element) = {path}.get(index) else {{\n        return std::ptr::null();\n    }};\n    let value: &'static {qualified} = {}element;\n    return std::ptr::from_ref(value);\n}}\n",
+                    if *deref == 0 {
+                        String::new()
+                    } else {
+                        format!("&{}", "*".repeat(*deref))
+                    }
+                ),
+            };
+            return format!("{len}{at}");
+        }
+    }
     if ty == "&str" {
         return format!(
             "#[doc = \"flight-ffi contract|Returns an owned copy of the {name} constant text; call flight_free_string when done.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}() -> *mut std::ffi::c_char {{\n    std::ffi::CString::new({path}).unwrap_or_default().into_raw()\n}}\n"

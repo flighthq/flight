@@ -290,6 +290,21 @@ fn tree_view_controller_item_signals_run_under_sanitizers() {
 }
 
 #[test]
+fn constant_values_cross_as_owned_copies_lent_statics_lists_and_shared_handles_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "constant_value_projection.c",
+        "constant_value_projection",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi constant value projection: ok"
+        );
+    }
+}
+
+#[test]
 fn gizmo_shared_camera_and_selection_outlive_early_caller_release_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "gizmo_camera_identity.c",
