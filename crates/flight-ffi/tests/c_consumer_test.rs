@@ -146,6 +146,18 @@ fn text_input_controller_string_signals_run_under_sanitizers() {
 }
 
 #[test]
+fn gui_dialog_nested_entry_signals_run_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("gui_dialog_signal.c", "gui_dialog_signal", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi gui dialog signal: ok"
+        );
+    }
+}
+
+#[test]
 fn hit_test_registration_runs_on_real_nodes_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "hit_test_registration.c",
