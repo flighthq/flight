@@ -42,6 +42,18 @@ pub use contract::ParticleObjectsState;
 pub use contract::ParticleObjectsUpdateOptions;
 pub use contract::ParticleSpawnEvent;
 
+pub use contract::ATTRACTOR_FORCE_KIND;
+pub use contract::CIRCLE_COLLIDER_KIND;
+pub use contract::CURL_NOISE_FORCE_KIND;
+pub use contract::DRAG_FORCE_KIND;
+pub use contract::PLANE_COLLIDER_KIND;
+pub use contract::POINT_GRAVITY_WELL_FORCE_KIND;
+pub use contract::RECTANGLE_COLLIDER_KIND;
+pub use contract::SPHERE_COLLIDER_KIND;
+pub use contract::TURBULENCE_FORCE_KIND;
+pub use contract::VORTEX_FORCE_KIND;
+pub use contract::WIND_FORCE_KIND;
+
 // particleBlendMode — export *
 pub use contract::particle_blend_mode_as_str;
 

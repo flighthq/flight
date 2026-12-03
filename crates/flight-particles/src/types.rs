@@ -28,6 +28,11 @@ pub struct ColorKeyframe {
 // Collider types
 // ---------------------------------------------------------------------------
 
+pub const CIRCLE_COLLIDER_KIND: &str = "CircleCollider";
+pub const PLANE_COLLIDER_KIND: &str = "PlaneCollider";
+pub const RECTANGLE_COLLIDER_KIND: &str = "RectangleCollider";
+pub const SPHERE_COLLIDER_KIND: &str = "SphereCollider";
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(u8)]
 pub enum ColliderMode {
@@ -106,6 +111,14 @@ pub enum ParticleBlendMode {
 // ---------------------------------------------------------------------------
 // Force types
 // ---------------------------------------------------------------------------
+
+pub const ATTRACTOR_FORCE_KIND: &str = "AttractorForce";
+pub const CURL_NOISE_FORCE_KIND: &str = "CurlNoiseForce";
+pub const DRAG_FORCE_KIND: &str = "DragForce";
+pub const POINT_GRAVITY_WELL_FORCE_KIND: &str = "PointGravityWellForce";
+pub const TURBULENCE_FORCE_KIND: &str = "TurbulenceForce";
+pub const VORTEX_FORCE_KIND: &str = "VortexForce";
+pub const WIND_FORCE_KIND: &str = "WindForce";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(u8)]

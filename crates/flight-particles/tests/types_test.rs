@@ -90,3 +90,18 @@ mod particle_blend_mode_as_str {
         assert_eq!(a, b);
     }
 }
+
+#[test]
+fn public_particle_simulation_kind_values_match_the_source_tags() {
+    assert_eq!(ATTRACTOR_FORCE_KIND, "AttractorForce");
+    assert_eq!(CIRCLE_COLLIDER_KIND, "CircleCollider");
+    assert_eq!(CURL_NOISE_FORCE_KIND, "CurlNoiseForce");
+    assert_eq!(DRAG_FORCE_KIND, "DragForce");
+    assert_eq!(PLANE_COLLIDER_KIND, "PlaneCollider");
+    assert_eq!(POINT_GRAVITY_WELL_FORCE_KIND, "PointGravityWellForce");
+    assert_eq!(RECTANGLE_COLLIDER_KIND, "RectangleCollider");
+    assert_eq!(SPHERE_COLLIDER_KIND, "SphereCollider");
+    assert_eq!(TURBULENCE_FORCE_KIND, "TurbulenceForce");
+    assert_eq!(VORTEX_FORCE_KIND, "VortexForce");
+    assert_eq!(WIND_FORCE_KIND, "WindForce");
+}
