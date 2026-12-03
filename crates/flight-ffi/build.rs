@@ -2600,7 +2600,7 @@ struct RecordListField {
 // Every record list field a C caller can walk. Both sides must cross as raw records: a value C only
 // holds inside a `Ref` never lends a pointer out of its lock, node data crosses through FlightNode,
 // a dyn field view crosses through its trait handle, and `*Runtime` state is package-private.
-fn collect_record_list_fields(crates_dir: &Path) -> Vec<RecordListField> {
+fn collect_record_list_fields(crates_dir: &Path) -> (Vec<RecordListField>, Vec<String>) {
     let mut records = BTreeMap::new();
     for crate_dir in get_scan_crates() {
         let src_dir = crates_dir.join(crate_dir).join("src");
@@ -2664,6 +2664,7 @@ fn collect_record_list_fields(crates_dir: &Path) -> Vec<RecordListField> {
             );
     };
     let mut out = Vec::new();
+    let mut skipped = Vec::new();
     for (record, (_, value)) in &records {
         if !is_raw_record(record) {
             continue;
@@ -2692,8 +2693,15 @@ fn collect_record_list_fields(crates_dir: &Path) -> Vec<RecordListField> {
             else {
                 continue;
             };
-            if !element.chars().all(|c| c.is_alphanumeric() || c == '_') || !is_raw_record(element)
-            {
+            if !element.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                if is_raw_record(element.rsplit("::").next().unwrap_or(element)) {
+                    skipped.push(format!(
+                        "{record}.{ident}: skipped, the path-qualified element {element} is not resolved"
+                    ));
+                }
+                continue;
+            }
+            if !is_raw_record(element) {
                 continue;
             }
             out.push(RecordListField {
@@ -2704,34 +2712,46 @@ fn collect_record_list_fields(crates_dir: &Path) -> Vec<RecordListField> {
             });
         }
     }
-    return out;
+    return (out, skipped);
 }
 
 // Walks every record list field: `flight_get_<record>_<field>_len` counts the elements, and
 // `_at` / `_at_mut` lend the element at an index as the raw record its own field accessors take.
-// The element stays owned by the list, valid until the record is freed or the list changes.
+// The element stays owned by the list, valid until the record is freed or any call takes it
+// mutably, since such a call may rewrite the list.
 fn generate_record_list_element_accessors(
     crates_dir: &Path,
     seen_names: &mut BTreeSet<String>,
 ) -> DeclaredOutput {
     let mut output = String::new();
-    let mut report = Vec::new();
-    for list in collect_record_list_fields(crates_dir) {
+    let (lists, mut report) = collect_record_list_fields(crates_dir);
+    for list in lists {
         let snake = to_snake_case(&list.record);
         let record = qualify_type(&list.record);
         let element = qualify_type(&list.element);
         let field = list.field.trim_start_matches("r#");
         let raw = &list.field;
+        // Only the Vec header is borrowed: a slice over the buffer would invalidate the elements
+        // C already holds, so the element pointer is offset from the buffer's base.
         let (read, write) = if list.optional {
             (
-                format!("value.{raw}.as_deref().unwrap_or(&[])"),
-                format!("value.{raw}.as_deref_mut().unwrap_or(&mut [])"),
+                format!(
+                    "let Some(list) = unsafe {{ &(*ptr).{raw} }}.as_ref() else {{ return std::ptr::null(); }};"
+                ),
+                format!(
+                    "let Some(list) = unsafe {{ &mut (*ptr).{raw} }}.as_mut() else {{ return std::ptr::null_mut(); }};"
+                ),
             )
         } else {
             (
-                format!("value.{raw}.as_slice()"),
-                format!("value.{raw}.as_mut_slice()"),
+                format!("let list = unsafe {{ &(*ptr).{raw} }};"),
+                format!("let list = unsafe {{ &mut (*ptr).{raw} }};"),
             )
+        };
+        let count = if list.optional {
+            format!("unsafe {{ &(*ptr).{raw} }}.as_ref().map_or(0, Vec::len)")
+        } else {
+            format!("unsafe {{ &(*ptr).{raw} }}.len()")
         };
         let len = format!("flight_get_{snake}_{field}_len");
         let at = format!("flight_get_{snake}_{field}_at");
@@ -2748,7 +2768,7 @@ fn generate_record_list_element_accessors(
         seen_names.insert(at_mut.clone());
         writeln!(
             output,
-            "#[doc = \"flight-ffi contract|Returns the number of {field} elements of the record; NULL returns 0.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {len}(ptr: *const {record}) -> usize {{\n    if ptr.is_null() {{\n        return 0;\n    }}\n    let value = unsafe {{ &*ptr }};\n    return {read}.len();\n}}\n#[doc = \"flight-ffi contract|Lends the {field} element at index, for reading with its own accessors. NULL or an index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|borrowed|the record remains alive and its {field} list unchanged\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {at}(ptr: *const {record}, index: usize) -> *const {element} {{\n    if ptr.is_null() {{\n        return std::ptr::null();\n    }}\n    let value = unsafe {{ &*ptr }};\n    return {read}.get(index).map_or(std::ptr::null(), |element| element as *const {element});\n}}\n#[doc = \"flight-ffi contract|Lends the {field} element at index for writing with its own accessors. NULL or an index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|borrowed|the record remains alive and its {field} list unchanged\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {at_mut}(ptr: *mut {record}, index: usize) -> *mut {element} {{\n    if ptr.is_null() {{\n        return std::ptr::null_mut();\n    }}\n    let value = unsafe {{ &mut *ptr }};\n    return {write}.get_mut(index).map_or(std::ptr::null_mut(), |element| element as *mut {element});\n}}"
+            "#[doc = \"flight-ffi contract|Returns the number of {field} elements of the record; NULL returns 0.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {len}(ptr: *const {record}) -> usize {{\n    if ptr.is_null() {{\n        return 0;\n    }}\n    return {count};\n}}\n#[doc = \"flight-ffi contract|Lends the {field} element at index, for reading with its own accessors. NULL or an index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|borrowed|the record remains alive and no call takes it mutably\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {at}(ptr: *const {record}, index: usize) -> *const {element} {{\n    if ptr.is_null() {{\n        return std::ptr::null();\n    }}\n    {read}\n    if index >= list.len() {{\n        return std::ptr::null();\n    }}\n    return unsafe {{ list.as_ptr().add(index) }};\n}}\n#[doc = \"flight-ffi contract|Lends the {field} element at index for writing with its own accessors. NULL or an index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|borrowed|the record remains alive and no call takes it mutably\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {at_mut}(ptr: *mut {record}, index: usize) -> *mut {element} {{\n    if ptr.is_null() {{\n        return std::ptr::null_mut();\n    }}\n    {write}\n    if index >= list.len() {{\n        return std::ptr::null_mut();\n    }}\n    return unsafe {{ list.as_mut_ptr().add(index) }};\n}}"
         )
         .unwrap();
         report.push(format!("{}.{field}: {}", list.record, list.element));
@@ -4451,6 +4471,12 @@ pub fn generate(config: GenerateConfig) {
     }
     for line in &render_views.report {
         writeln!(stats_file, "FFI render view resize: {line}").unwrap();
+    }
+    for line in &field_views.report {
+        writeln!(stats_file, "FFI dyn field view: {line}").unwrap();
+    }
+    for line in &record_elements.report {
+        writeln!(stats_file, "FFI record list: {line}").unwrap();
     }
     writeln!(
         stats_file,

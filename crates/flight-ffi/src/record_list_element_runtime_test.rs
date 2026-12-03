@@ -35,6 +35,15 @@ fn record_list_elements_lend_their_records_by_index() {
         assert_eq!((&(*geometry).lines)[0].x1, 6.5);
         assert!(flight_get_physics3_ddebug_geometry_lines_at_mut(geometry, 5).is_null());
 
+        // The C walk: lend two elements and count the list, then write through the first lend.
+        let a = flight_get_physics3_ddebug_geometry_lines_at_mut(geometry, 0);
+        let b = flight_get_physics3_ddebug_geometry_lines_at_mut(geometry, 1);
+        assert_eq!(flight_get_physics3_ddebug_geometry_lines_len(geometry), 2);
+        assert_eq!(flight_set_physics3_ddebug_line_x1(a, 1.5), 1.5);
+        assert_eq!(flight_set_physics3_ddebug_line_x1(b, 2.5), 2.5);
+        assert_eq!(flight_get_physics3_ddebug_line_x1(a), 1.5);
+        assert_eq!((&(*geometry).lines)[1].x1, 2.5);
+
         flight_free_physics3_ddebug_geometry(geometry);
     }
 }
