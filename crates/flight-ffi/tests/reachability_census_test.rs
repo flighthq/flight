@@ -468,6 +468,61 @@ fn flow_state_producer_unlocks_its_fields_and_stack_transitions() {
 }
 
 #[test]
+fn particle_object_producer_and_pool_unlock_objects_and_their_simulation() {
+    let functions = function_rows();
+    assert_eq!(
+        edge_rows("produce", "flight_create_particle_object"),
+        ["Box<flight_sdk::ParticleObject>"].into_iter().collect()
+    );
+    assert_eq!(
+        edge_rows("produce", "flight_vec_particle_object_create"),
+        ["Box<FfiVecHandle<flight_sdk::ParticleObject>>"]
+            .into_iter()
+            .collect()
+    );
+    let mut unlocked: Vec<String> = [
+        "flight_create_particle_object",
+        "flight_free_particle_object",
+        "flight_is_particle_objects_complete",
+        "flight_step_particle_objects",
+        "flight_update_particle_objects",
+        "flight_vec_particle_object_create",
+        "flight_vec_particle_object_free",
+        "flight_vec_particle_object_get",
+        "flight_vec_particle_object_len",
+        "flight_vec_particle_object_push",
+    ]
+    .map(String::from)
+    .to_vec();
+    for field in [
+        "alpha",
+        "blend_mode",
+        "color_scale_bias",
+        "rotation",
+        "scale_x",
+        "scale_y",
+        "visible",
+        "x",
+        "y",
+    ] {
+        unlocked.push(format!("flight_get_particle_object_{field}"));
+        unlocked.push(format!("flight_set_particle_object_{field}"));
+    }
+    for field in ["blend_mode", "color_scale_bias"] {
+        unlocked.push(format!("flight_clear_particle_object_{field}"));
+        unlocked.push(format!("flight_has_particle_object_{field}"));
+    }
+    for function in &unlocked {
+        let row = &functions[function.as_str()];
+        assert_eq!(
+            (row.classification, row.blocker),
+            ("reachable", "-"),
+            "{function}"
+        );
+    }
+}
+
+#[test]
 fn input_signals_owner_unlocks_all_field_getters_and_retainers() {
     let functions = function_rows();
     for function in ["flight_create_input_signals", "flight_free_input_signals"] {

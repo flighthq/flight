@@ -153,6 +153,18 @@ fn flow_state_handles_drive_a_flow_stack_under_sanitizers() {
 }
 
 #[test]
+fn particle_object_pool_copies_simulates_and_releases_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("particle_objects.c", "particle_objects", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi particle objects: ok"
+        );
+    }
+}
+
+#[test]
 fn input_signals_owner_and_retained_field_run_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("input_signals.c", "input_signals", true, false)

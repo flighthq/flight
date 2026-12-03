@@ -396,6 +396,8 @@ mod portable_module_tests {
             skips,
             [
                 "append_rive_shape_geometry",
+                "apply_particle_object_collisions",
+                "apply_particle_object_forces",
                 "build_particle_color_curve",
                 "collect_import_diagnostics",
                 "connect_interaction_signal",
@@ -433,6 +435,7 @@ mod portable_module_tests {
                 "has_non_solid_shape_fill",
                 "has_non_solid_shape_stroke",
                 "has_shape_fill",
+                "is_particle_objects_complete",
                 "map_scale9_shape_commands",
                 "pack_rectangles",
                 "particle_color_curve_from_keyframes",
@@ -441,6 +444,8 @@ mod portable_module_tests {
                 "set_signal_timeout",
                 "set_storage_items",
                 "start_input_key_repeat_timer",
+                "step_particle_objects",
+                "update_particle_objects",
                 "watch_geolocation_position",
                 "watch_path",
                 "write_shape_geometry_command_end",
@@ -597,6 +602,14 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
         "flight-ffi lowers the RivePathRecord slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent path-count parameter",
     ),
     (
+        "apply_particle_object_collisions",
+        "flight-ffi lowers the ParticleObject slice to one live `FfiVecHandle` pool carrier, so the generic extern would add a nonexistent object-count parameter",
+    ),
+    (
+        "apply_particle_object_forces",
+        "flight-ffi lowers the ParticleObject slice to one live `FfiVecHandle` pool carrier, so the generic extern would add a nonexistent object-count parameter",
+    ),
+    (
         "build_particle_color_curve",
         "flight-ffi returns the `&mut Vec<f32>` output as an owned pointer and drops the out parameter",
     ),
@@ -688,6 +701,10 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
         "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
     ),
     (
+        "is_particle_objects_complete",
+        "flight-ffi lowers the ParticleObject slice to one live `FfiVecHandle` pool carrier, so the generic extern would add a nonexistent object-count parameter",
+    ),
+    (
         "map_scale9_shape_commands",
         "flight-ffi lowers both the mutable output Vec and ShapeCommandToken source slice to live `FfiVecHandle` carriers instead of generic pointers and lengths",
     ),
@@ -715,6 +732,14 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     (
         "start_input_key_repeat_timer",
         RETAINED_CALLBACK_SKIP_REASON,
+    ),
+    (
+        "step_particle_objects",
+        "flight-ffi lowers the ParticleObject slice to one live `FfiVecHandle` pool carrier, so the generic extern would add a nonexistent object-count parameter",
+    ),
+    (
+        "update_particle_objects",
+        "flight-ffi lowers the ParticleObject slice to one live `FfiVecHandle` pool carrier, so the generic extern would add a nonexistent object-count parameter",
     ),
     ("watch_geolocation_position", RETAINED_CALLBACK_SKIP_REASON),
     ("watch_path", RETAINED_CALLBACK_SKIP_REASON),

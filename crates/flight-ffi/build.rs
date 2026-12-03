@@ -4800,6 +4800,12 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_movieclip_carrier_support());
     all_output.push_str(generate_path_morph_carrier_support());
     all_output.push_str(generate_flow_state_carrier_support());
+    all_output.push_str(generate_particle_object_support());
+    assert!(
+        seen_names.insert("flight_create_particle_object".to_string()),
+        "flight_create_particle_object collides with an existing FFI symbol"
+    );
+    boxed_types.insert("flight_sdk::ParticleObject".to_string());
     assert!(
         seen_names.insert("flight_create_empty_flow_state_ref".to_string()),
         "flight_create_empty_flow_state_ref collides with an existing FFI symbol"
@@ -13779,6 +13785,17 @@ pub unsafe extern "C" fn flight_create_empty_flow_state_ref() -> *mut flight_sdk
 "#
 }
 
+fn generate_particle_object_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned ParticleObject at the SDK default: alpha and both scales 1, position and rotation 0, not visible (a free pool slot), no blend mode or color transform. Set its fields, then copy it into a pool with flight_vec_particle_object_push as many times as the pool has slots; the pool keeps its own copies, so release this one with flight_free_particle_object whenever convenient."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_particle_object|flight_sdk::ParticleObject"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_particle_object() -> *mut flight_sdk::ParticleObject {
+    let value: flight_sdk::ParticleObject = Default::default();
+    Box::into_raw(Box::new(value))
+}
+"#
+}
+
 fn generate_morph_shape_endpoint_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates a caller-owned MorphShape color endpoint with absent alpha and zero color. Populate it with the generated field setters; release it with flight_free_morph_shape_color_endpoint."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_morph_shape_color_endpoint|flight_sdk::MorphShapeColorEndpoint"]
@@ -15575,7 +15592,8 @@ enum VecHandleShape {
 
 // The element types the tagged `Vec<T>` handle family serves: the picking, binpack, textbidi and
 // video list consumers, the statechart authoring records, the `i32` id lists spatial queries and
-// timeline frame scripts fill, and opaque ShapeCommandToken snapshots produced by shape nodes.
+// timeline frame scripts fill, opaque ShapeCommandToken snapshots produced by shape nodes, and the
+// caller-owned ParticleObject pools the particle simulation spawns into and updates in place.
 // Every consumer of one of these elements takes its handle, so each element type has one C
 // representation; other element types keep their existing lowering.
 const VEC_HANDLE_ELEMENTS: &[&str] = &[
@@ -15588,6 +15606,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "CurveKeyframe",
     "ImageResourceReference",
     "PackableRectangle",
+    "ParticleObject",
     "RivePathRecord",
     "RiveWeightedPoint",
     "SceneCoverageEntry",
