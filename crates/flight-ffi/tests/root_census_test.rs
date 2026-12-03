@@ -363,7 +363,22 @@ fn residual_growth_in_build(
                             | "SpineJsonSectionKind"
                             | "SpineJsonTimelineKind"
                     );
-                let rust_value_alias = (spine_reader || node2d_fields_key || skeleton_kind_namespace)
+                let skeleton2d_namespace = key.0 == "skeleton2d"
+                    && matches!(
+                        key.1.as_str(),
+                        "Skeleton2DAnimationPath"
+                            | "Skeleton2DAnimationTargetKind"
+                            | "Skeleton2DConstraintKind"
+                            | "Skeleton2DPathPositionMode"
+                            | "Skeleton2DPathRotateMode"
+                            | "Skeleton2DPathSpacingMode"
+                            | "Skeleton2DSlotAnimationPath"
+                            | "TransformMode2D"
+                    );
+                let rust_value_alias = (spine_reader
+                    || node2d_fields_key
+                    || skeleton_kind_namespace
+                    || skeleton2d_namespace)
                     && transition == ("no_rust_implementation", "constant_value");
                 let texture_native_owner = key.0 == "texture"
                     && public_perimeter::TEXTURE_NATIVE_OWNERS

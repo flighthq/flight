@@ -43,14 +43,17 @@ mod create_skeleton_2d_animation_target_handle {
 
     #[test]
     fn keeps_the_target_arc_identity_and_kind() {
-        let target = Arc::new(create_skeleton_2d_bone_animation_target(
-            0,
-            SKELETON_2D_ANIMATION_PATH_ROTATION,
-        ));
-        let handle = create_skeleton_2d_animation_target_handle(
-            SKELETON_2D_ANIMATION_TARGET_KIND_BONE,
-            Some(target.clone()),
-        );
+        let (_, path) = flight_skeleton2d::SKELETON_2D_ANIMATION_PATH
+            .iter()
+            .find(|(name, _)| *name == "Rotation")
+            .unwrap();
+        let (_, kind) = flight_skeleton2d::SKELETON_2D_ANIMATION_TARGET_KIND
+            .iter()
+            .find(|(name, _)| *name == "Bone")
+            .unwrap();
+        let target = Arc::new(create_skeleton_2d_bone_animation_target(0, path));
+        assert_eq!(target.path, SKELETON_2D_ANIMATION_PATH_ROTATION);
+        let handle = create_skeleton_2d_animation_target_handle(kind, Some(target.clone()));
         assert_eq!(handle.kind, SKELETON_2D_ANIMATION_TARGET_KIND_BONE);
         let stored: &Arc<dyn std::any::Any + Send + Sync> = handle.target.as_ref().expect("target");
         assert!(Arc::ptr_eq(

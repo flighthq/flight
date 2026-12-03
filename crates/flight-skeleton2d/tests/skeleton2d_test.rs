@@ -127,8 +127,14 @@ mod compute_skeleton_2d_world_transforms {
 
     #[test]
     fn honors_the_inherit_presets() {
+        let preset = |name| {
+            flight_skeleton2d::TRANSFORM_MODE_2D
+                .iter()
+                .find_map(|&(key, mode)| (key == name).then_some(mode))
+                .unwrap()
+        };
         let mut only_translation = skeleton(vec![root_rotated(90.0), child(0, 2.0, 0.0)], None);
-        only_translation.bones[1].transform_mode = TRANSFORM_MODE_2D_ONLY_TRANSLATION;
+        only_translation.bones[1].transform_mode = preset("OnlyTranslation");
         compute_skeleton_2d_world_transforms(&mut only_translation);
         assert!(close(only_translation.world_matrices[6], 1.0));
         assert!(close(only_translation.world_matrices[6 + 4], 0.0));
@@ -137,7 +143,7 @@ mod compute_skeleton_2d_world_transforms {
         let mut no_scale = skeleton(vec![root_rotated(0.0), child(0, 1.0, 0.0)], None);
         no_scale.bones[0].scale_x = 2.0;
         no_scale.bones[0].scale_y = 1.0;
-        no_scale.bones[1].transform_mode = TRANSFORM_MODE_2D_NO_SCALE;
+        no_scale.bones[1].transform_mode = preset("NoScale");
         compute_skeleton_2d_world_transforms(&mut no_scale);
         assert!(close(no_scale.world_matrices[6], 1.0));
         assert!(close(no_scale.world_matrices[6 + 4], 2.0));

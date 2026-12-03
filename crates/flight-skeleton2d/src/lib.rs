@@ -119,4 +119,14 @@ pub use contract::Skeleton2DSlotAnimationTarget;
 pub use contract::Skeleton2DSlotDeform;
 pub use contract::Skeleton2DTransformConstraint;
 pub use contract::Skin2D;
+
+pub use contract::SKELETON_2D_ANIMATION_PATH;
+pub use contract::SKELETON_2D_ANIMATION_TARGET_KIND;
+pub use contract::SKELETON_2D_CONSTRAINT_KIND;
+pub use contract::SKELETON_2D_PATH_POSITION_MODE;
+pub use contract::SKELETON_2D_PATH_ROTATE_MODE;
+pub use contract::SKELETON_2D_PATH_SPACING_MODE;
+pub use contract::SKELETON_2D_SLOT_ANIMATION_PATH;
+pub use contract::TRANSFORM_MODE_2D;
+
 pub use sugar::Skeleton2DMethods;

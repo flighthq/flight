@@ -137,6 +137,56 @@ pub const TRANSFORM_MODE_2D_NO_SCALE_OR_REFLECTION: TransformInherit2D = Transfo
     translation: true,
 };
 
+// Public namespaces for the built-in path, target, constraint and inheritance values.
+pub const SKELETON_2D_ANIMATION_PATH: &[(&str, &str)] = &[
+    ("Translation", SKELETON_2D_ANIMATION_PATH_TRANSLATION),
+    ("TranslationX", SKELETON_2D_ANIMATION_PATH_TRANSLATION_X),
+    ("TranslationY", SKELETON_2D_ANIMATION_PATH_TRANSLATION_Y),
+    ("Rotation", SKELETON_2D_ANIMATION_PATH_ROTATION),
+    ("Scale", SKELETON_2D_ANIMATION_PATH_SCALE),
+    ("ScaleX", SKELETON_2D_ANIMATION_PATH_SCALE_X),
+    ("ScaleY", SKELETON_2D_ANIMATION_PATH_SCALE_Y),
+    ("Shear", SKELETON_2D_ANIMATION_PATH_SHEAR),
+    ("ShearX", SKELETON_2D_ANIMATION_PATH_SHEAR_X),
+    ("ShearY", SKELETON_2D_ANIMATION_PATH_SHEAR_Y),
+];
+pub const SKELETON_2D_ANIMATION_TARGET_KIND: &[(&str, &str)] = &[
+    ("Bone", SKELETON_2D_ANIMATION_TARGET_KIND_BONE),
+    ("Constraint", SKELETON_2D_ANIMATION_TARGET_KIND_CONSTRAINT),
+    ("Deform", SKELETON_2D_ANIMATION_TARGET_KIND_DEFORM),
+    ("DrawOrder", SKELETON_2D_ANIMATION_TARGET_KIND_DRAW_ORDER),
+    ("Slot", SKELETON_2D_ANIMATION_TARGET_KIND_SLOT),
+];
+pub const SKELETON_2D_CONSTRAINT_KIND: &[(&str, &str)] = &[
+    ("Ik", SKELETON_2D_IK_CONSTRAINT_KIND),
+    ("Path", SKELETON_2D_PATH_CONSTRAINT_KIND),
+    ("Transform", SKELETON_2D_TRANSFORM_CONSTRAINT_KIND),
+];
+pub const SKELETON_2D_PATH_POSITION_MODE: &[(&str, &str)] = &[
+    ("Fixed", SKELETON_2D_PATH_POSITION_MODE_FIXED),
+    ("Percent", SKELETON_2D_PATH_POSITION_MODE_PERCENT),
+];
+pub const SKELETON_2D_PATH_ROTATE_MODE: &[(&str, &str)] = &[
+    ("Chain", SKELETON_2D_PATH_ROTATE_MODE_CHAIN),
+    ("Tangent", SKELETON_2D_PATH_ROTATE_MODE_TANGENT),
+];
+pub const SKELETON_2D_PATH_SPACING_MODE: &[(&str, &str)] = &[
+    ("Fixed", SKELETON_2D_PATH_SPACING_MODE_FIXED),
+    ("Length", SKELETON_2D_PATH_SPACING_MODE_LENGTH),
+    ("Percent", SKELETON_2D_PATH_SPACING_MODE_PERCENT),
+];
+pub const SKELETON_2D_SLOT_ANIMATION_PATH: &[(&str, &str)] = &[
+    ("Attachment", SKELETON_2D_SLOT_ANIMATION_PATH_ATTACHMENT),
+    ("Color", SKELETON_2D_SLOT_ANIMATION_PATH_COLOR),
+];
+pub const TRANSFORM_MODE_2D: &[(&str, TransformInherit2D)] = &[
+    ("Normal", TRANSFORM_MODE_2D_NORMAL),
+    ("OnlyTranslation", TRANSFORM_MODE_2D_ONLY_TRANSLATION),
+    ("NoRotationOrReflection", TRANSFORM_MODE_2D_NO_ROTATION_OR_REFLECTION),
+    ("NoScale", TRANSFORM_MODE_2D_NO_SCALE),
+    ("NoScaleOrReflection", TRANSFORM_MODE_2D_NO_SCALE_OR_REFLECTION),
+];
+
 /// One bone in the flat, parent-before-child ordered array (TS `Bone2D`): local setup transform
 /// (degrees), parent link, inherit mode and length.
 #[derive(Clone, Debug, PartialEq)]
