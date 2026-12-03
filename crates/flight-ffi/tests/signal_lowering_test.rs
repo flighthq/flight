@@ -106,6 +106,36 @@ fn unit_scalar_and_erased_payloads_emit_their_distinct_c_carriers() {
 }
 
 #[test]
+fn pointer_event_payload_emits_canonical_constructor_pair() {
+    let specs = [SignalPayloadSpec {
+        payload: "PointerEventData",
+        rust_type: "flight_sdk::PointerEventData",
+        stem: "pointer_event_data",
+        class: SignalPayloadClass::BorrowedStruct,
+        emit_free: true,
+    }];
+    let ref_owned_owners = BTreeSet::new();
+    let enum_variants = BTreeMap::new();
+    let context = ModuleSignalLoweringContext {
+        ref_owned_owners: &ref_owned_owners,
+        enum_variants: &enum_variants,
+    };
+
+    let generated = generate_signal_payload_operations(&specs, &context);
+    syn::parse_file(&generated).expect("pointer event lowering must be valid Rust");
+
+    assert!(generated.contains(
+        "fn flight_create_pointer_event_data() -> *mut flight_sdk::PointerEventData"
+    ));
+    assert!(generated.contains(
+        "flight_sdk::interaction::contract::create_pointer_event_data()"
+    ));
+    assert!(generated.contains(
+        "fn flight_free_pointer_event_data(data: *mut flight_sdk::PointerEventData)"
+    ));
+}
+
+#[test]
 fn every_inventory_payload_receives_the_full_signal_operation_set() {
     let policies: Vec<_> = INVENTORY
         .lines()

@@ -435,6 +435,24 @@ pub unsafe extern "C" fn flight_free_keyboard_event_data(data: *mut flight_sdk::
     }
     if specs
         .iter()
+        .any(|spec| spec.payload == "PointerEventData")
+    {
+        out.push_str(
+            r#"#[doc = "flight-ffi contract|Creates canonical PointerEventData for a C caller to fill with the generated field setters and pass to flight_emit_pointer_event_data_signal."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_pointer_event_data|flight_sdk::PointerEventData"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_pointer_event_data() -> *mut flight_sdk::PointerEventData {
+    return Box::into_raw(Box::new(flight_sdk::interaction::contract::create_pointer_event_data()));
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_pointer_event_data(data: *mut flight_sdk::PointerEventData) {
+    if !data.is_null() { unsafe { drop(Box::from_raw(data)); } }
+}
+"#,
+        );
+    }
+    if specs
+        .iter()
         .any(|spec| spec.payload == "Option<Ref<GuiDialogEntry>>")
     {
         out.push_str(
