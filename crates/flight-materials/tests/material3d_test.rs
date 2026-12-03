@@ -9,6 +9,21 @@ use flight_materials::pbr_materials::*;
 use flight_materials::unlit_materials::*;
 use flight_materials::*;
 
+#[test]
+fn exposes_the_fixed_function_blend_modes_by_name() {
+    assert_eq!(
+        BLEND_MODE,
+        &[
+            ("Add", "Add"),
+            ("Darken", "Darken"),
+            ("Lighten", "Lighten"),
+            ("Multiply", "Multiply"),
+            ("Normal", "Normal"),
+            ("Screen", "Screen"),
+        ]
+    );
+}
+
 /// A caller-declared 3D material kind (the open family's custom-kind path).
 #[derive(Clone, Debug)]
 pub struct ProbeMaterial {

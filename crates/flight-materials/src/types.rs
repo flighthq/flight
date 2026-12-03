@@ -847,6 +847,16 @@ pub const BLEND_MODE_MULTIPLY: &str = "Multiply";
 pub const BLEND_MODE_NORMAL: &str = "Normal";
 pub const BLEND_MODE_SCREEN: &str = "Screen";
 
+/// The built-in fixed-function blend modes. Custom modes remain open string keys.
+pub const BLEND_MODE: &[(&str, &str)] = &[
+    ("Add", BLEND_MODE_ADD),
+    ("Darken", BLEND_MODE_DARKEN),
+    ("Lighten", BLEND_MODE_LIGHTEN),
+    ("Multiply", BLEND_MODE_MULTIPLY),
+    ("Normal", BLEND_MODE_NORMAL),
+    ("Screen", BLEND_MODE_SCREEN),
+];
+
 pub type BlendMode = String;
 
 // ── PBR UV set ───────────────────────────────────────────────────────────────

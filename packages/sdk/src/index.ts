@@ -641,7 +641,7 @@ export * from '@flighthq/loader';
 export * from '@flighthq/log';
 export { LogLevel } from '@flighthq/log/contract';
 export * from '@flighthq/materials';
-export { BlendMode, MaterialDimensionKey } from '@flighthq/materials/contract';
+export { BlendMode } from '@flighthq/materials/contract';
 export type {
   AnisotropyPbrExtension,
   BlinnPhongMaterial,
@@ -663,6 +663,7 @@ export type {
   MaterialConversionExplanation,
   MaterialConversionGuard,
   MaterialData,
+  MaterialDimensionKey,
   MaterialLike,
   NormalMaterial,
   PbrExtension,
