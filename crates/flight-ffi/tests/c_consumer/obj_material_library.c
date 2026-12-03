@@ -22,12 +22,14 @@ int main(void) {
   ok &= check(library != NULL && flight_get_obj_material_library_length(library) == 1,
               "parse one caller-owned material library");
 
-  void *material = flight_get_obj_material_library_material_mut(library, 0);
-  ok &= check(material != NULL, "borrow its material mutably");
   ok &= check(flight_get_obj_material_library_material_mut(NULL, 0) == NULL &&
                   flight_get_obj_material_library_material_mut(library, 1) == NULL,
               "refuse NULL and out-of-range mutable borrows");
 
+  /* Take the live borrow only after every refusal probe. Calling either material accessor again
+   * ends this mutable lend, so no re-lending occurs until its last write and read are complete. */
+  void *material = flight_get_obj_material_library_material_mut(library, 0);
+  ok &= check(material != NULL, "borrow its material mutably");
   ok &= check(flight_set_obj_material_anisotropy(material, 0.75f) &&
                   flight_has_obj_material_anisotropy(material),
               "set an optional scalar through the mutable borrow");

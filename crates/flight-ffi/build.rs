@@ -15064,7 +15064,7 @@ pub unsafe extern "C" fn flight_get_obj_material_library_length(library: *const 
     unsafe { &*library }.materials.len()
 }
 #[doc = "flight-ffi contract|Returns the material at index as a borrowed pointer, or NULL for a NULL library or an out-of-range index."]
-#[doc = "flight-ffi ownership|borrowed|the ObjMaterialLibrary input handle remains alive and unmodified"]
+#[doc = "flight-ffi ownership|borrowed|the ObjMaterialLibrary input handle remains alive and unmodified, and no mutable material accessor is called"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_obj_material_library_material(library: *const flight_sdk::ObjMaterialLibrary, index: usize) -> *const flight_sdk::ObjMaterial {
     if library.is_null() { return std::ptr::null(); }
@@ -15074,7 +15074,7 @@ pub unsafe extern "C" fn flight_get_obj_material_library_material(library: *cons
     }
 }
 #[doc = "flight-ffi contract|Lends the material at index for writing through its field accessors, or returns NULL for a NULL library or an out-of-range index."]
-#[doc = "flight-ffi ownership|borrowed|the ObjMaterialLibrary input handle remains alive and no call changes its materials vector"]
+#[doc = "flight-ffi ownership|borrowed|the ObjMaterialLibrary input handle remains alive and no material accessor is called again; re-lending or reading a material ends every earlier mutable lend"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_obj_material_library_material_mut(library: *mut flight_sdk::ObjMaterialLibrary, index: usize) -> *mut flight_sdk::ObjMaterial {
     if library.is_null() { return std::ptr::null_mut(); }

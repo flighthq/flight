@@ -311,6 +311,7 @@ fn obj_material_library_accessor_unlocks_material_consumers() {
     assert!(header.contains("flight_get_obj_material_library_length"));
     assert!(header.contains("flight_get_obj_material_library_material"));
     assert!(header.contains("flight_get_obj_material_library_material_mut"));
+    assert!(header.contains("re-lending or reading a material ends every earlier mutable lend"));
 
     for row in [
         "function|flight_get_obj_material_library_length|support|reachable|-",
