@@ -14,8 +14,8 @@ use crate::haxe_common::{
     derive_method_name, field_property_declaration, find_self_param, flight_node_array_source,
     flight_node_source, function_has_native_node, has_native_ffi_function,
     native_node_function_return, native_node_parameter, native_node_return, native_node_type,
-    native_signature_for, resolve_ffi_field_access, scalar_to_haxe, to_snake_case,
-    tuple_element_storage, write_if_changed,
+    native_optional_list_handle, native_signature_for, resolve_ffi_field_access, scalar_to_haxe,
+    to_snake_case, tuple_element_storage, write_if_changed,
 };
 use crate::offsets::FieldOffsets;
 use crate::parse::{
@@ -622,6 +622,10 @@ pub(crate) fn emit_function(func: &ParsedFn, ffi_surface: Option<&FfiSurface>) -
     for param in &func.params {
         let kind = classify_param(&param.ty)?;
         let pname = to_camel_case(&param.name);
+        if native_optional_list_handle(ffi_surface, func, &mut c_index, &kind) {
+            haxe_params.push(format!("{pname}:hl.Bytes"));
+            continue;
+        }
         if let Some(node) = native_node_parameter(signature, &mut c_index, &kind, &param.ty) {
             haxe_params.push(format!(
                 "{pname}:{}",

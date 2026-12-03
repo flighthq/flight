@@ -390,6 +390,106 @@ mod portable_module_tests {
         assert_eq!(gone, Ok(()));
     }
     #[test]
+    fn optional_list_handles_lower_only_reviewed_exact_prototypes_with_a_vec_family() {
+        let family = |element: &str, operations: &[&str]| -> String {
+            return operations
+                .iter()
+                .map(|operation| format!("void * flight_vec_{element}_{operation}(void * arg0);\n"))
+                .collect();
+        };
+        let complete = ["create", "push", "len", "get", "free"];
+        let surface = |header: String| FfiSurface {
+            c: crate::ffi_surface::parse_ffi_header(&header),
+            hl: BTreeMap::new(),
+            native_skips: BTreeSet::new(),
+            host_sections: BTreeMap::new(),
+        };
+        let function = |name: &str| ParsedFn {
+            name: name.to_string(),
+            source_name: None,
+            params: Vec::new(),
+            ret: None,
+        };
+        let prototype = |name: &str, forces: &str| {
+            format!(
+                "void flight_{name}(const FlightNode * arg0, float arg1, {forces}, void * arg4);\n"
+            )
+        };
+        let optional = ParamKind::OptionSliceConst("ParticleForce".to_string());
+        let reviewed = surface(format!(
+            "{}{}",
+            prototype("step_particle_emitter_2d", "void * arg2, void * arg3"),
+            family("particle_force", &complete)
+        ));
+
+        // The reviewed function, a lone pointer and the whole family: one nullable handle.
+        let mut c_index = 2;
+        assert!(native_optional_list_handle(
+            Some(&reviewed),
+            &function("step_particle_emitter_2d"),
+            &mut c_index,
+            &optional
+        ));
+        assert_eq!(c_index, 3);
+
+        let unreviewed = surface(format!(
+            "{}{}",
+            prototype("step_particle_emitter_9d", "void * arg2, void * arg3"),
+            family("particle_force", &complete)
+        ));
+        let counted = surface(format!(
+            "{}{}",
+            prototype("step_particle_emitter_2d", "void * arg2, size_t arg3"),
+            family("particle_force", &complete)
+        ));
+        let partial = surface(format!(
+            "{}{}",
+            prototype("step_particle_emitter_2d", "void * arg2, void * arg3"),
+            family("particle_force", &["create", "len", "get", "free"])
+        ));
+        let required = ParamKind::SliceConst("ParticleForce".to_string());
+        for (what, surface, name, kind) in [
+            (
+                "an unreviewed function",
+                Some(&unreviewed),
+                "step_particle_emitter_9d",
+                &optional,
+            ),
+            (
+                "a pointer and count",
+                Some(&counted),
+                "step_particle_emitter_2d",
+                &optional,
+            ),
+            (
+                "an incomplete family",
+                Some(&partial),
+                "step_particle_emitter_2d",
+                &optional,
+            ),
+            (
+                "a required slice",
+                Some(&reviewed),
+                "step_particle_emitter_2d",
+                &required,
+            ),
+            (
+                "no FFI surface",
+                None,
+                "step_particle_emitter_2d",
+                &optional,
+            ),
+        ] {
+            let mut c_index = 2;
+            assert!(
+                !native_optional_list_handle(surface, &function(name), &mut c_index, kind),
+                "{what} must keep the generic lowering"
+            );
+            assert_eq!(c_index, 2, "{what} must not consume a C parameter");
+        }
+    }
+
+    #[test]
     fn reviewed_native_tables_are_exact_sorted_and_reasoned() {
         let skips: Vec<&str> = NATIVE_SKIPS.iter().map(|(name, _)| *name).collect();
         assert_eq!(
@@ -446,8 +546,6 @@ mod portable_module_tests {
                 "set_signal_timeout",
                 "set_storage_items",
                 "start_input_key_repeat_timer",
-                "step_particle_emitter_2d",
-                "step_particle_emitter_3d",
                 "step_particle_objects",
                 "update_particle_objects",
                 "watch_geolocation_position",
@@ -744,14 +842,6 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     (
         "start_input_key_repeat_timer",
         RETAINED_CALLBACK_SKIP_REASON,
-    ),
-    (
-        "step_particle_emitter_2d",
-        "flight-ffi lowers the optional ParticleForce and ParticleCollider slices to nullable `FfiVecHandle` list carriers, so the generic extern would add nonexistent count parameters",
-    ),
-    (
-        "step_particle_emitter_3d",
-        "flight-ffi lowers the optional ParticleForce and ParticleCollider slices to nullable `FfiVecHandle` list carriers, so the generic extern would add nonexistent count parameters",
     ),
     (
         "step_particle_objects",
@@ -1543,6 +1633,47 @@ pub fn native_node_function_return(signature: Option<&FfiSignature>) -> Option<S
         _ => return None,
     };
     return Some(ty.to_string());
+}
+
+// The reviewed functions whose optional list parameters flight-ffi lowers to one nullable
+// `FfiVecHandle` pointer instead of a pointer and a count. A caller with no list passes null.
+const OPTIONAL_LIST_HANDLE_FUNCTIONS: &[&str] =
+    &["step_particle_emitter_2d", "step_particle_emitter_3d"];
+
+// Whether an optional slice parameter crosses as one nullable list handle: the function is a
+// reviewed optional-list case, the exact generated prototype has a lone pointer at `c_index` (no
+// count follows it), and the element has the complete `flight_vec_<element>` handle family. When it
+// does, `c_index` moves past that one pointer. Anything else keeps the generic pointer-and-count
+// lowering, which the native binding policy then refuses if the prototype disagrees.
+pub fn native_optional_list_handle(
+    surface: Option<&FfiSurface>,
+    func: &ParsedFn,
+    c_index: &mut usize,
+    kind: &ParamKind,
+) -> bool {
+    let (ParamKind::OptionSliceConst(element) | ParamKind::OptionSliceMut(element)) = kind else {
+        return false;
+    };
+    if !OPTIONAL_LIST_HANDLE_FUNCTIONS.contains(&func.name.as_str()) {
+        return false;
+    }
+    let Some(surface) = surface else {
+        return false;
+    };
+    let Some(signature) = native_signature_for(Some(surface), func) else {
+        return false;
+    };
+    let lone_pointer = signature.params.get(*c_index).map(String::as_str) == Some("void *")
+        && signature.params.get(*c_index + 1).map(String::as_str) != Some("size_t");
+    let family = format!("flight_vec_{}", to_snake_case(element));
+    let complete_family = ["create", "push", "len", "get", "free"]
+        .iter()
+        .all(|operation| surface.c.contains_key(&format!("{family}_{operation}")));
+    if !lone_pointer || !complete_family {
+        return false;
+    }
+    *c_index += 1;
+    return true;
 }
 
 pub fn native_node_parameter(
