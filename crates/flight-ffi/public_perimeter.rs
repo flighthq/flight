@@ -66,7 +66,17 @@ pub const SURFACE_NATIVE_OWNERS: &[(&str, &str)] = &[
     ("destroyWgpuSurface", "flight-render-wgpu"),
 ];
 
+// The bitmap facade exposes image-owned readback. Native scene3d owns the mesh node identities.
+pub const BITMAP_NATIVE_OWNERS: &[(&str, &str)] =
+    &[("captureBitmapFromImageResource", "flight-image")];
+pub const MESHGEOMETRY_NATIVE_OWNERS: &[(&str, &str)] = &[
+    ("InstancedMeshKind", "flight-scene3d"),
+    ("MeshKind", "flight-scene3d"),
+];
+
 pub const NATIVE_OWNER_MOVES: &[(&str, &[(&str, &str)])] = &[
+    ("bitmap", BITMAP_NATIVE_OWNERS),
+    ("meshgeometry", MESHGEOMETRY_NATIVE_OWNERS),
     ("surface", SURFACE_NATIVE_OWNERS),
     ("texture", TEXTURE_NATIVE_OWNERS),
 ];

@@ -421,6 +421,11 @@ fn residual_growth_in_build(
                         .iter()
                         .any(|&(name, _)| name == key.1.as_str())
                     && transition == ("no_rust_implementation", "unreachable_carrier");
+                let bitmap_native_owner = key.0 == "bitmap"
+                    && public_perimeter::BITMAP_NATIVE_OWNERS
+                        .iter()
+                        .any(|&(name, _)| name == key.1.as_str())
+                    && transition == ("no_rust_implementation", "unreachable_carrier");
                 let surface_native_owner = key.0 == "surface"
                     && public_perimeter::SURFACE_NATIVE_OWNERS
                         .iter()
@@ -434,6 +439,7 @@ fn residual_growth_in_build(
                 let forward = FORWARD_CAUSE_TRANSITIONS.contains(&transition)
                     || rust_value_alias
                     || texture_native_owner
+                    || bitmap_native_owner
                     || surface_native_owner
                     || (host_gl
                         && HOST_GL_CRATES.contains(&key.0.as_str())
@@ -988,6 +994,20 @@ fn drawable_surface_operations_follow_the_native_renderer() {
         } else {
             assert_ne!(cause.map(String::as_str), Some("no_rust_implementation"));
         }
+    }
+}
+
+#[test]
+fn bitmap_readback_and_mesh_kind_values_follow_the_native_owners() {
+    let census = generated_census();
+    for (package, name) in [
+        ("bitmap", "captureBitmapFromImageResource"),
+        ("meshgeometry", "InstancedMeshKind"),
+        ("meshgeometry", "MeshKind"),
+    ] {
+        let key = format!("{package}\t{name}\t");
+        let row = census.lines().find(|line| line.starts_with(&key)).unwrap();
+        assert!(!row.ends_with("\tno_rust_implementation"), "{row}");
     }
 }
 
