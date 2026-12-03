@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|504|unreachable|3845|blocking-carriers|1108
+summary|policy-exempt|504|unreachable|3844|blocking-carriers|1107
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -133,7 +133,6 @@ carrier|1|*const flight_sdk::FlightDocumentResourceDescriptor
 carrier|1|*const flight_sdk::FlightDocumentToken
 carrier|1|*const flight_sdk::FlightError
 carrier|2|*const flight_sdk::FlowGuardState
-carrier|1|*const flight_sdk::FocusNavigationInput
 carrier|1|*const flight_sdk::FontFace
 carrier|1|*const flight_sdk::FontFaceSourceUrl
 carrier|2|*const flight_sdk::FontVariation
@@ -1964,7 +1963,6 @@ unreachable|flight_compute_skeleton_2d_clipping_attachment_vertices|*const fligh
 unreachable|flight_compute_skeleton_2d_region_attachment_vertices|*const flight_sdk::skeleton2d::contract::RegionAttachment2D
 unreachable|flight_compute_text_layout|Box<flight_sdk::TextLayoutParams>
 unreachable|flight_compute_wgpu_effect_capture_geometry|*mut flight_sdk::EffectCaptureGeometry
-unreachable|flight_connect_focus_navigation|*const flight_sdk::FocusNavigationInput
 unreachable|flight_connect_interaction_dispatch_layer|*const flight_sdk::InteractionDispatchLayer
 unreachable|flight_copy_bitmap_channel|*const flight_sdk::ImageChannel
 unreachable|flight_copy_material__material2_dfields__material2_dfields|*const flight_sdk::Material2DFields
