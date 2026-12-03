@@ -85,6 +85,19 @@ int main(int argc, char **argv) {
   CHECK(flight_set_node2d_y(shapes, SCENE_OFFSET_Y));
   FlightNode *added = flight_add_node_child(root, shapes);
   flight_free_node(added);
+  /* Bake the subtree into a real cache, then attach the backend's native cache adapter to the
+   * visible state. The caller-owned adapter ref can be released immediately: use_render_cache
+   * also retains the same adapter in state, and the exact rendered-pixel comparison proves that
+   * retained adapter still replaces the source subtree with the baked cache at prepare time. */
+  void *owned_cache = flight_create_render_cache();
+  CHECK(owned_cache != NULL);
+  void *render_cache = flight_create_shared_render_cache(owned_cache);
+  CHECK(render_cache != NULL);
+  CHECK(flight_refresh_wgpu_render_cache(state, cache_state, cache_proxies, render_cache, root,
+                                         NULL));
+  void *cache_adapter = flight_use_wgpu_render_cache(state, root, render_cache);
+  CHECK(cache_adapter != NULL);
+  flight_free_wgpu_render_state_render_proxy_adapter_ref(cache_adapter);
   flight_free_node(shapes);
 
   void *proxies = flight_create_wgpu_scene_2d_render_proxies();
@@ -123,6 +136,7 @@ int main(int argc, char **argv) {
   flight_destroy_wgpu_render_state(cache_state, cache_proxies);
   flight_free_wgpu_scene_2d_render_proxies(cache_proxies);
   flight_free_wgpu_render_state(cache_state);
+  flight_free_render_cache_ref(render_cache);
   flight_free_node(root);
 #ifdef FLIGHT_FFI_DELIBERATE_LEAK
   CHECK(flight_create_display_object() != NULL);
