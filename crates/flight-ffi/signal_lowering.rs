@@ -450,6 +450,46 @@ pub unsafe extern "C" fn flight_create_gui_dialog_entry(id: *const std::ffi::c_c
 "#,
         );
     }
+    if specs
+        .iter()
+        .any(|spec| spec.payload == "Ref<GuiDialogCloseResult>")
+    {
+        out.push_str(
+            r#"#[doc = "flight-ffi contract|Creates a shared GuiDialogCloseResult for a C caller to close a dialog and produce Ref<GuiDialogCloseResult> signal payloads. The entry id is copied, value starts absent, and an invalid close-reason discriminant, NULL or invalid UTF-8 returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gui_dialog_close_result_ref|flight_sdk::Ref<flight_sdk::GuiDialogCloseResult>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_gui_dialog_close_result(entry_id: *const std::ffi::c_char, reason: u32) -> *mut std::ffi::c_void {
+    let Some(entry_id) = (unsafe { ffi_c_str(entry_id) }) else { return std::ptr::null_mut(); };
+    let Some(reason) = ffi_enum_from_u32!(reason, [flight_sdk::GuiDialogCloseReason::Accepted, flight_sdk::GuiDialogCloseReason::Cancelled, flight_sdk::GuiDialogCloseReason::Dismissed]) else { return std::ptr::null_mut(); };
+    let result: flight_sdk::Ref<flight_sdk::GuiDialogCloseResult> = std::sync::Arc::new(std::sync::RwLock::new(flight_sdk::GuiDialogCloseResult {
+        entry_id: entry_id.to_string(),
+        reason,
+        value: None,
+    }));
+    return Box::into_raw(Box::new(result)).cast();
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gui_dialog_close_result_ref(result: *mut flight_sdk::Ref<flight_sdk::GuiDialogCloseResult>) {
+    if !result.is_null() { unsafe { drop(Box::from_raw(result)); } }
+}
+#[doc = "flight-ffi contract|Returns an owned copy of entry_id from a borrowed Ref<GuiDialogCloseResult> callback handle, or NULL for NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_gui_dialog_close_result_ref_entry_id(result: *const std::ffi::c_void) -> *mut std::ffi::c_char {
+    if result.is_null() { return std::ptr::null_mut(); }
+    let result = unsafe { &*(result as *const flight_sdk::Ref<flight_sdk::GuiDialogCloseResult>) }.read().unwrap();
+    return std::ffi::CString::new(result.entry_id.as_str()).unwrap_or_default().into_raw();
+}
+#[doc = "flight-ffi contract|Returns the close-reason discriminant from a borrowed Ref<GuiDialogCloseResult> callback handle; NULL returns zero."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_gui_dialog_close_result_ref_reason(result: *const std::ffi::c_void) -> u32 {
+    if result.is_null() { return 0; }
+    let result = unsafe { &*(result as *const flight_sdk::Ref<flight_sdk::GuiDialogCloseResult>) }.read().unwrap();
+    return result.reason as u32;
+}
+"#,
+        );
+    }
     return out;
 }
 

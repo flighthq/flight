@@ -369,6 +369,11 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
             declared: "Ref<Signal<Option<Ref<GuiDialogEntry>>>>".to_string(),
             payload: "Option<Ref<GuiDialogEntry>>".to_string(),
         },
+        SignalInventoryEntry {
+            item: "GuiDialogSignals.on_close".to_string(),
+            declared: "Ref<Signal<Ref<GuiDialogCloseResult>>>".to_string(),
+            payload: "Ref<GuiDialogCloseResult>".to_string(),
+        },
     ];
     let ref_owned_owners = BTreeSet::from([
         "GuiDialogSignals".to_string(),
@@ -403,6 +408,18 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
     ));
     assert!(generated.contains(
         "flight-ffi ownership|owned-return|flight_free_gui_dialog_entry_ref|flight_sdk::Ref<flight_sdk::GuiDialogEntry>"
+    ));
+    assert!(generated.contains(
+        "fn flight_create_gui_dialog_close_result(entry_id: *const std::ffi::c_char, reason: u32) -> *mut std::ffi::c_void"
+    ));
+    assert!(generated.contains(
+        "fn flight_free_gui_dialog_close_result_ref(result: *mut flight_sdk::Ref<flight_sdk::GuiDialogCloseResult>)"
+    ));
+    assert!(generated.contains(
+        "fn flight_get_gui_dialog_close_result_ref_entry_id(result: *const std::ffi::c_void) -> *mut std::ffi::c_char"
+    ));
+    assert!(generated.contains(
+        "fn flight_get_gui_dialog_close_result_ref_reason(result: *const std::ffi::c_void) -> u32"
     ));
     assert!(!generated.contains("fn flight_free_unit_signal("));
     assert!(!generated.contains("fn flight_free_frame_tick_signal("));
