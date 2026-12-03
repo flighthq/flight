@@ -158,6 +158,21 @@ fn gui_dialog_nested_entry_signals_run_under_sanitizers() {
 }
 
 #[test]
+fn tree_view_controller_item_signals_run_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "tree_view_controller_signal.c",
+        "tree_view_controller_signal",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi tree view controller signal: ok"
+        );
+    }
+}
+
+#[test]
 fn hit_test_registration_runs_on_real_nodes_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "hit_test_registration.c",
