@@ -234,6 +234,21 @@ fn tree_view_controller_item_signals_run_under_sanitizers() {
 }
 
 #[test]
+fn gizmo_shared_camera_and_selection_outlive_early_caller_release_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "gizmo_camera_identity.c",
+        "gizmo_camera_identity",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi gizmo camera identity: ok"
+        );
+    }
+}
+
+#[test]
 fn selection_node_collection_signals_run_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("selection_signal.c", "selection_signal", true, false)
