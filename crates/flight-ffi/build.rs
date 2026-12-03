@@ -2811,6 +2811,108 @@ fn generate_record_list_element_accessors(
     return (items, report);
 }
 
+// A record held inline by a value C holds only as its shared `Ref` handle: the record's scalar
+// fields cross through the parent's handle under its lock, as
+// `flight_get_<parent>_<field>_<inner>` and `flight_set_...`, since no pointer may leave the lock.
+// Node kinds, dyn field views, runtime state and the GL crates are left to their own paths.
+fn generate_shared_embedded_record_accessors(
+    crates_dir: &Path,
+    seen_names: &mut BTreeSet<String>,
+) -> (Vec<(String, String)>, Vec<String>) {
+    let views: BTreeSet<&str> = DYN_FIELD_VIEWS
+        .get()
+        .unwrap()
+        .iter()
+        .map(|view| view.fields_struct.as_str())
+        .collect();
+    let mut items = Vec::new();
+    let mut report = Vec::new();
+    for crate_dir in get_scan_crates() {
+        if GL_SCAN_CRATES.contains(&crate_dir) {
+            continue;
+        }
+        let src_dir = crates_dir.join(crate_dir).join("src");
+        for parent in collect_pub_structs(&src_dir) {
+            // Node kinds cross as FlightNode, whose node views and node data have their own
+            // accessors.
+            if !is_ref_only_borrow_type(&parent.name)
+                || parent.name.ends_with("Runtime")
+                || NODE_TYPES.get().unwrap().contains_key(&parent.name)
+            {
+                continue;
+            }
+            for field in collect_struct_public_fields(&src_dir, &parent.name) {
+                let inner = field.ty.as_str();
+                if !inner.chars().all(|c| c.is_alphanumeric() || c == '_')
+                    || views.contains(inner)
+                    || inner.ends_with("Runtime")
+                    || is_scalar(inner)
+                    || is_known_enum(inner)
+                {
+                    continue;
+                }
+                let inner_fields: Vec<StructField> = get_scan_crates()
+                    .into_iter()
+                    .filter(|dir| !GL_SCAN_CRATES.contains(dir))
+                    .map(|dir| {
+                        return collect_struct_public_fields(
+                            &crates_dir.join(dir).join("src"),
+                            inner,
+                        );
+                    })
+                    .find(|fields| !fields.is_empty())
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|inner_field| is_scalar(&inner_field.ty))
+                    .collect();
+                if inner_fields.is_empty() {
+                    continue;
+                }
+                let snake = to_snake_case(&parent.name);
+                let qualified = qualify_type(&parent.name);
+                let outer = field.name.trim_start_matches("r#");
+                let mut emitted = 0;
+                for inner_field in &inner_fields {
+                    let ty = &inner_field.ty;
+                    let name = inner_field.name.trim_start_matches("r#");
+                    let getter = format!("flight_get_{snake}_{outer}_{name}");
+                    let setter = format!("flight_set_{snake}_{outer}_{name}");
+                    if seen_names.contains(&getter) || seen_names.contains(&setter) {
+                        report.push(format!(
+                            "{}.{outer}.{name}: skipped, an SDK symbol already owns a name",
+                            parent.name
+                        ));
+                        continue;
+                    }
+                    seen_names.insert(getter.clone());
+                    seen_names.insert(setter.clone());
+                    let (outer_raw, inner_raw) = (&field.name, &inner_field.name);
+                    items.push((
+                        getter.clone(),
+                        format!(
+                            "#[doc = \"flight-ffi contract|Reads {outer}.{name} through the handle's read lock. NULL returns the field type's default value (0, 0.0, or false).\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(ptr: *const std::ffi::c_void) -> {ty} {{\n    if ptr.is_null() {{\n        return Default::default();\n    }}\n    let value = unsafe {{ &*(ptr as *const flight_sdk::Ref<{qualified}>) }}.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    return value.{outer_raw}.{inner_raw};\n}}"
+                        ),
+                    ));
+                    items.push((
+                        setter.clone(),
+                        format!(
+                            "#[doc = \"flight-ffi contract|Writes {outer}.{name} through the handle's write lock and returns the value written; nothing is invalidated. NULL writes nothing and returns the field type's default value.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(ptr: *mut std::ffi::c_void, value: {ty}) -> {ty} {{\n    if ptr.is_null() {{\n        return Default::default();\n    }}\n    unsafe {{ &*(ptr as *const flight_sdk::Ref<{qualified}>) }}.write().unwrap_or_else(std::sync::PoisonError::into_inner).{outer_raw}.{inner_raw} = value;\n    return value;\n}}"
+                        ),
+                    ));
+                    emitted += 2;
+                }
+                if emitted > 0 {
+                    report.push(format!(
+                        "{}.{outer}: {emitted} accessors on the inline {inner}",
+                        parent.name
+                    ));
+                }
+            }
+        }
+    }
+    return (items, report);
+}
+
 // The record list accessors as emitted source: every item, or with `reachable` only the items
 // that set names. An accessor whose record C cannot reach would only add an unreachable row.
 fn render_record_list_element_accessors(
@@ -4260,8 +4362,12 @@ pub fn generate(config: GenerateConfig) {
     writeln!(all_output, "// dyn field views").unwrap();
     all_output.push_str(&field_views.output);
     writeln!(all_output).unwrap();
-    let (record_list_items, mut record_list_report) =
+    let (mut record_list_items, mut record_list_report) =
         generate_record_list_element_accessors(crates_dir, &mut seen_names);
+    let (embedded_items, embedded_report) =
+        generate_shared_embedded_record_accessors(crates_dir, &mut seen_names);
+    record_list_items.extend(embedded_items);
+    record_list_report.extend(embedded_report);
     // Every candidate joins the output so the reachability solve below sees chains through lists;
     // the unreachable ones are withheld before anything is written.
     let record_list_candidates = render_record_list_element_accessors(&record_list_items, None);

@@ -65,3 +65,30 @@ fn record_list_elements_refuse_null_records() {
         flight_free_physics3_dray_result(result);
     }
 }
+
+#[test]
+fn shared_embedded_records_cross_under_their_owner_lock() {
+    unsafe {
+        let joint = flight_create_physics_3d_hinge_joint();
+        assert!(!joint.is_null());
+        assert_eq!(
+            flight_set_physics3_dhinge_joint_frames_local_rotation_bw(joint, 0.5),
+            0.5
+        );
+        assert_eq!(
+            flight_get_physics3_dhinge_joint_frames_local_rotation_bw(joint),
+            0.5
+        );
+        let concrete = &*(joint as *const flight_sdk::Ref<flight_sdk::Physics3DHingeJoint>);
+        assert_eq!(concrete.read().unwrap().frames.local_rotation_bw, 0.5);
+        assert_eq!(
+            flight_get_physics3_dhinge_joint_frames_local_rotation_ax(std::ptr::null()),
+            0.0
+        );
+        assert_eq!(
+            flight_set_physics3_dhinge_joint_frames_local_rotation_ax(std::ptr::null_mut(), 2.0),
+            0.0
+        );
+        flight_free_physics3_dhinge_joint_ref(joint as *mut _);
+    }
+}
