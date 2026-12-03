@@ -434,6 +434,40 @@ fn edge_rows(edge: &str, function: &str) -> BTreeSet<&'static str> {
 }
 
 #[test]
+fn flow_state_producer_unlocks_its_fields_and_stack_transitions() {
+    let functions = function_rows();
+    assert_eq!(
+        edge_rows("produce", "flight_create_empty_flow_state_ref"),
+        ["Box<flight_sdk::Ref<flight_sdk::FlowState>>"]
+            .into_iter()
+            .collect()
+    );
+    let mut unlocked = vec![
+        "flight_create_empty_flow_state_ref",
+        "flight_free_flow_state_ref",
+        "flight_push_flow_state",
+        "flight_replace_flow_state",
+    ];
+    let fields: Vec<String> = ["name", "render_below", "update_below"]
+        .iter()
+        .flat_map(|field| {
+            ["clear", "get", "has", "set"].map(|verb| format!("flight_{verb}_flow_state_{field}"))
+        })
+        .collect();
+    unlocked.extend(fields.iter().map(String::as_str));
+    for function in unlocked {
+        assert_eq!(
+            (
+                functions[function].classification,
+                functions[function].blocker
+            ),
+            ("reachable", "-"),
+            "{function}"
+        );
+    }
+}
+
+#[test]
 fn input_signals_owner_unlocks_all_field_getters_and_retainers() {
     let functions = function_rows();
     for function in ["flight_create_input_signals", "flight_free_input_signals"] {

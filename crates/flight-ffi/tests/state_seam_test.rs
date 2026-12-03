@@ -1131,11 +1131,25 @@ fn marked_flow_guard_state_preserves_shared_handle_ownership() {
             "Flow guard-state root row was not removed: {export}"
         );
     }
+    // The guard-state seam never produces FlowState: only the dedicated empty-state producer does,
+    // and that producer is what makes push and replace reachable.
+    let flow_state_producers: Vec<_> = graph
+        .lines()
+        .filter(|line| {
+            line.starts_with("produce|")
+                && line.ends_with("|Box<flight_sdk::Ref<flight_sdk::FlowState>>")
+        })
+        .collect();
+    assert_eq!(
+        flow_state_producers,
+        ["produce|flight_create_empty_flow_state_ref|Box<flight_sdk::Ref<flight_sdk::FlowState>>"],
+        "the guard-state seam must not claim the FlowState carrier"
+    );
     for export in ["pushFlowState", "replaceFlowState"] {
-        let row = format!("flow\t{export}\tactionable\tunreachable_carrier");
+        let row = format!("flow\t{export}\tgenerated\t");
         assert!(
             census.lines().any(|line| line == row),
-            "the guard-state seam must not claim the missing FlowState carrier: {export}"
+            "FlowState root row was not removed: {export}"
         );
     }
 }

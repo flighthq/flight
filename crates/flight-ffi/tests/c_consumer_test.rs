@@ -143,6 +143,16 @@ fn pointer_event_data_is_created_mutated_and_freed_under_sanitizers() {
 }
 
 #[test]
+fn flow_state_handles_drive_a_flow_stack_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("flow_state.c", "flow_state", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi flow state: ok"
+        );
+    }
+}
+
+#[test]
 fn input_signals_owner_and_retained_field_run_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("input_signals.c", "input_signals", true, false)

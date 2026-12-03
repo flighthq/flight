@@ -4774,6 +4774,11 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_scene_document_carrier_support());
     all_output.push_str(generate_movieclip_carrier_support());
     all_output.push_str(generate_path_morph_carrier_support());
+    all_output.push_str(generate_flow_state_carrier_support());
+    assert!(
+        seen_names.insert("flight_create_empty_flow_state_ref".to_string()),
+        "flight_create_empty_flow_state_ref collides with an existing FFI symbol"
+    );
     all_output.push_str(generate_morph_shape_endpoint_support());
     all_output.push_str(generate_animation_clip_carrier_support());
     all_output.push_str(generate_animation_player_ref_support());
@@ -13726,6 +13731,25 @@ fn generate_path_morph_carrier_support() -> &'static str {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_empty_path_morph_ref() -> *mut flight_sdk::Ref<flight_sdk::PathMorph> {
     Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(Default::default()))))
+}
+"#
+}
+
+fn generate_flow_state_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned shared FlowState handle with every field absent (no name, no lifecycle callbacks, render_below and update_below unset), the value a TypeScript caller writes as an empty literal. Fill it with the generated field setters; pushing or replacing clones the handle, so the stack and caller share one state identity. Release it with flight_free_flow_state_ref."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_flow_state_ref|flight_sdk::Ref<flight_sdk::FlowState>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_empty_flow_state_ref() -> *mut flight_sdk::Ref<flight_sdk::FlowState> {
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(flight_sdk::FlowState {
+        name: None,
+        on_enter: None,
+        on_exit: None,
+        on_pause: None,
+        on_resume: None,
+        on_update: None,
+        render_below: None,
+        update_below: None,
+    }))))
 }
 "#
 }
