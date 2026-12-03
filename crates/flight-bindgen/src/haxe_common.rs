@@ -396,6 +396,8 @@ mod portable_module_tests {
             skips,
             [
                 "append_rive_shape_geometry",
+                "apply_particle_collisions",
+                "apply_particle_forces",
                 "apply_particle_object_collisions",
                 "apply_particle_object_forces",
                 "build_particle_color_curve",
@@ -444,6 +446,8 @@ mod portable_module_tests {
                 "set_signal_timeout",
                 "set_storage_items",
                 "start_input_key_repeat_timer",
+                "step_particle_emitter_2d",
+                "step_particle_emitter_3d",
                 "step_particle_objects",
                 "update_particle_objects",
                 "watch_geolocation_position",
@@ -602,12 +606,20 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
         "flight-ffi lowers the RivePathRecord slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent path-count parameter",
     ),
     (
+        "apply_particle_collisions",
+        "flight-ffi lowers the ParticleCollider slice to one live `FfiVecHandle` list carrier, so the generic extern would add a nonexistent collider-count parameter",
+    ),
+    (
+        "apply_particle_forces",
+        "flight-ffi lowers the ParticleForce slice to one live `FfiVecHandle` list carrier, so the generic extern would add a nonexistent force-count parameter",
+    ),
+    (
         "apply_particle_object_collisions",
-        "flight-ffi lowers the ParticleObject slice to one live `FfiVecHandle` pool carrier, so the generic extern would add a nonexistent object-count parameter",
+        "flight-ffi lowers the ParticleObject and ParticleCollider slices to live `FfiVecHandle` pool and list carriers, so the generic extern would add nonexistent count parameters",
     ),
     (
         "apply_particle_object_forces",
-        "flight-ffi lowers the ParticleObject slice to one live `FfiVecHandle` pool carrier, so the generic extern would add a nonexistent object-count parameter",
+        "flight-ffi lowers the ParticleObject and ParticleForce slices to live `FfiVecHandle` pool and list carriers, so the generic extern would add nonexistent count parameters",
     ),
     (
         "build_particle_color_curve",
@@ -734,8 +746,16 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
         RETAINED_CALLBACK_SKIP_REASON,
     ),
     (
+        "step_particle_emitter_2d",
+        "flight-ffi lowers the optional ParticleForce and ParticleCollider slices to nullable `FfiVecHandle` list carriers, so the generic extern would add nonexistent count parameters",
+    ),
+    (
+        "step_particle_emitter_3d",
+        "flight-ffi lowers the optional ParticleForce and ParticleCollider slices to nullable `FfiVecHandle` list carriers, so the generic extern would add nonexistent count parameters",
+    ),
+    (
         "step_particle_objects",
-        "flight-ffi lowers the ParticleObject slice to one live `FfiVecHandle` pool carrier, so the generic extern would add a nonexistent object-count parameter",
+        "flight-ffi lowers the ParticleObject slice and the optional ParticleForce and ParticleCollider slices to `FfiVecHandle` pool and nullable list carriers, so the generic extern would add nonexistent count parameters",
     ),
     (
         "update_particle_objects",

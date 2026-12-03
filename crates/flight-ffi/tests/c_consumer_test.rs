@@ -153,6 +153,30 @@ fn flow_state_handles_drive_a_flow_stack_under_sanitizers() {
 }
 
 #[test]
+fn particle_collider_lists_clamp_and_reflect_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("particle_colliders.c", "particle_colliders", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi particle colliders: ok"
+        );
+    }
+}
+
+#[test]
+fn particle_force_lists_accelerate_and_drag_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("particle_forces.c", "particle_forces", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi particle forces: ok"
+        );
+    }
+}
+
+#[test]
 fn particle_object_pool_copies_simulates_and_releases_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("particle_objects.c", "particle_objects", true, false)

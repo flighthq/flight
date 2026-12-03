@@ -468,6 +468,74 @@ fn flow_state_producer_unlocks_its_fields_and_stack_transitions() {
 }
 
 #[test]
+fn particle_collider_producers_and_lists_unlock_collision_resolution() {
+    let functions = function_rows();
+    for variant in ["circle", "plane", "rectangle", "sphere"] {
+        let producer = format!("flight_create_particle_collider_from_{variant}_collider");
+        assert_eq!(
+            edge_rows("produce", &producer),
+            ["Box<flight_sdk::ParticleCollider>"].into_iter().collect(),
+            "{producer}"
+        );
+    }
+    for function in [
+        "flight_apply_particle_collisions",
+        "flight_apply_particle_object_collisions",
+        "flight_free_particle_collider",
+        "flight_vec_particle_collider_create",
+        "flight_vec_particle_collider_free",
+        "flight_vec_particle_collider_get",
+        "flight_vec_particle_collider_len",
+        "flight_vec_particle_collider_push",
+    ] {
+        let row = &functions[function];
+        assert_eq!(
+            (row.classification, row.blocker),
+            ("reachable", "-"),
+            "{function}"
+        );
+    }
+}
+
+// Only the all-scalar force variants have producers; AttractorForce and VortexForce carry an
+// optional falloff and radius and stay unlowered.
+#[test]
+fn particle_force_producers_and_lists_unlock_force_application() {
+    let functions = function_rows();
+    for variant in ["drag", "turbulence", "wind"] {
+        let producer = format!("flight_create_particle_force_from_{variant}_force");
+        assert_eq!(
+            edge_rows("produce", &producer),
+            ["Box<flight_sdk::ParticleForce>"].into_iter().collect(),
+            "{producer}"
+        );
+    }
+    for absent in [
+        "flight_create_particle_force_from_attractor_force",
+        "flight_create_particle_force_from_vortex_force",
+    ] {
+        assert!(!functions.contains_key(absent), "{absent}");
+    }
+    for function in [
+        "flight_apply_particle_forces",
+        "flight_apply_particle_object_forces",
+        "flight_free_particle_force",
+        "flight_vec_particle_force_create",
+        "flight_vec_particle_force_free",
+        "flight_vec_particle_force_get",
+        "flight_vec_particle_force_len",
+        "flight_vec_particle_force_push",
+    ] {
+        let row = &functions[function];
+        assert_eq!(
+            (row.classification, row.blocker),
+            ("reachable", "-"),
+            "{function}"
+        );
+    }
+}
+
+#[test]
 fn particle_object_producer_and_pool_unlock_objects_and_their_simulation() {
     let functions = function_rows();
     assert_eq!(

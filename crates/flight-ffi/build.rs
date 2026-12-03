@@ -4806,6 +4806,31 @@ pub fn generate(config: GenerateConfig) {
         "flight_create_particle_object collides with an existing FFI symbol"
     );
     boxed_types.insert("flight_sdk::ParticleObject".to_string());
+    all_output.push_str(generate_particle_force_support());
+    for name in [
+        "flight_create_particle_force_from_drag_force",
+        "flight_create_particle_force_from_turbulence_force",
+        "flight_create_particle_force_from_wind_force",
+    ] {
+        assert!(
+            seen_names.insert(name.to_string()),
+            "{name} collides with an existing FFI symbol"
+        );
+    }
+    boxed_types.insert("flight_sdk::ParticleForce".to_string());
+    all_output.push_str(generate_particle_collider_support());
+    for name in [
+        "flight_create_particle_collider_from_circle_collider",
+        "flight_create_particle_collider_from_plane_collider",
+        "flight_create_particle_collider_from_rectangle_collider",
+        "flight_create_particle_collider_from_sphere_collider",
+    ] {
+        assert!(
+            seen_names.insert(name.to_string()),
+            "{name} collides with an existing FFI symbol"
+        );
+    }
+    boxed_types.insert("flight_sdk::ParticleCollider".to_string());
     assert!(
         seen_names.insert("flight_create_empty_flow_state_ref".to_string()),
         "flight_create_empty_flow_state_ref collides with an existing FFI symbol"
@@ -13785,6 +13810,63 @@ pub unsafe extern "C" fn flight_create_empty_flow_state_ref() -> *mut flight_sdk
 "#
 }
 
+// Every ParticleCollider variant: scalar fields and a ColliderMode discriminant, validated by
+// ffi_enum_from_u32! so an out-of-range mode returns NULL instead of an invalid enum.
+fn generate_particle_collider_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned CircleCollider ParticleCollider centred at (x, y). mode is the ColliderMode discriminant (0 Contain keeps particles inside, 1 Exclude keeps them outside); any other value returns NULL. Copy it into a collider list with flight_vec_particle_collider_push; release it with flight_free_particle_collider."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_particle_collider|flight_sdk::ParticleCollider"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_particle_collider_from_circle_collider(x: f32, y: f32, radius: f32, mode: u32, restitution: f32, friction: f32) -> *mut flight_sdk::ParticleCollider {
+    let Some(mode) = ffi_enum_from_u32!(mode, [flight_sdk::ColliderMode::Contain, flight_sdk::ColliderMode::Exclude]) else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(flight_sdk::ParticleCollider::CircleCollider { x, y, radius, mode, restitution, friction }))
+}
+#[doc = "flight-ffi contract|Creates a caller-owned PlaneCollider ParticleCollider: the plane with normal (nx, ny, nz) at distance from the origin. Copy it into a collider list with flight_vec_particle_collider_push; release it with flight_free_particle_collider."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_particle_collider|flight_sdk::ParticleCollider"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_particle_collider_from_plane_collider(nx: f32, ny: f32, nz: f32, distance: f32, restitution: f32, friction: f32) -> *mut flight_sdk::ParticleCollider {
+    Box::into_raw(Box::new(flight_sdk::ParticleCollider::PlaneCollider { nx, ny, nz, distance, restitution, friction }))
+}
+#[doc = "flight-ffi contract|Creates a caller-owned RectangleCollider ParticleCollider of width by height centred at (x, y). mode is the ColliderMode discriminant (0 Contain, 1 Exclude); any other value returns NULL. Copy it into a collider list with flight_vec_particle_collider_push; release it with flight_free_particle_collider."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_particle_collider|flight_sdk::ParticleCollider"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_particle_collider_from_rectangle_collider(x: f32, y: f32, width: f32, height: f32, mode: u32, restitution: f32, friction: f32) -> *mut flight_sdk::ParticleCollider {
+    let Some(mode) = ffi_enum_from_u32!(mode, [flight_sdk::ColliderMode::Contain, flight_sdk::ColliderMode::Exclude]) else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(flight_sdk::ParticleCollider::RectangleCollider { x, y, width, height, mode, restitution, friction }))
+}
+#[doc = "flight-ffi contract|Creates a caller-owned SphereCollider ParticleCollider centred at (x, y, z). mode is the ColliderMode discriminant (0 Contain, 1 Exclude); any other value returns NULL. Copy it into a collider list with flight_vec_particle_collider_push; release it with flight_free_particle_collider."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_particle_collider|flight_sdk::ParticleCollider"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_particle_collider_from_sphere_collider(x: f32, y: f32, z: f32, radius: f32, mode: u32, restitution: f32, friction: f32) -> *mut flight_sdk::ParticleCollider {
+    let Some(mode) = ffi_enum_from_u32!(mode, [flight_sdk::ColliderMode::Contain, flight_sdk::ColliderMode::Exclude]) else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(flight_sdk::ParticleCollider::SphereCollider { x, y, z, radius, mode, restitution, friction }))
+}
+"#
+}
+
+// The force variants whose every field is a plain scalar. AttractorForce and VortexForce carry an
+// optional falloff and radius, so they stay unlowered until absence has a C representation.
+fn generate_particle_force_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned DragForce ParticleForce that slows each particle in proportion to its velocity. Copy it into a force list with flight_vec_particle_force_push; release it with flight_free_particle_force."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_particle_force|flight_sdk::ParticleForce"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_particle_force_from_drag_force(strength: f32) -> *mut flight_sdk::ParticleForce {
+    Box::into_raw(Box::new(flight_sdk::ParticleForce::DragForce { strength }))
+}
+#[doc = "flight-ffi contract|Creates a caller-owned TurbulenceForce ParticleForce: deterministic value noise sampled at each particle position times scale, applied with strength. Copy it into a force list with flight_vec_particle_force_push; release it with flight_free_particle_force."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_particle_force|flight_sdk::ParticleForce"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_particle_force_from_turbulence_force(strength: f32, scale: f32) -> *mut flight_sdk::ParticleForce {
+    Box::into_raw(Box::new(flight_sdk::ParticleForce::TurbulenceForce { strength, scale }))
+}
+#[doc = "flight-ffi contract|Creates a caller-owned WindForce ParticleForce: a constant acceleration (x, y, z). Copy it into a force list with flight_vec_particle_force_push; release it with flight_free_particle_force."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_particle_force|flight_sdk::ParticleForce"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_particle_force_from_wind_force(x: f32, y: f32, z: f32) -> *mut flight_sdk::ParticleForce {
+    Box::into_raw(Box::new(flight_sdk::ParticleForce::WindForce { x, y, z }))
+}
+"#
+}
+
 fn generate_particle_object_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates a caller-owned ParticleObject at the SDK default: alpha and both scales 1, position and rotation 0, not visible (a free pool slot), no blend mode or color transform. Set its fields, then copy it into a pool with flight_vec_particle_object_push as many times as the pool has slots; the pool keeps its own copies, so release this one with flight_free_particle_object whenever convenient."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_particle_object|flight_sdk::ParticleObject"]
@@ -15606,6 +15688,8 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "CurveKeyframe",
     "ImageResourceReference",
     "PackableRectangle",
+    "ParticleCollider",
+    "ParticleForce",
     "ParticleObject",
     "RivePathRecord",
     "RiveWeightedPoint",
