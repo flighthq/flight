@@ -586,13 +586,40 @@ fn layout_tree_producers_unlock_resolution_and_explanation() {
         "flight_get_layout_resolution_explanation_node_index",
         "flight_get_layout_resolution_explanation_required_length",
         "flight_get_layout_resolution_explanation_resolver_kind",
+        "flight_get_layout_resolution_explanation_kind",
+        "flight_set_layout_resolution_explanation_kind",
+        "flight_get_flex_layout_container_style_align",
+        "flight_has_flex_layout_container_style_align",
+        "flight_set_flex_layout_container_style_align",
     ] {
         assert_eq!(
-            functions[function].classification,
-            "reachable",
+            functions[function].classification, "reachable",
             "{function}"
         );
     }
+    // `repr(u8)` field enums are read by value, never by reinterpreting `u32` storage, and written
+    // only through the validated discriminant conversion.
+    let wrappers = crate::generated("ffi_generated.rs");
+    let getter = wrappers
+        .split_once("fn flight_get_layout_resolution_explanation_kind(")
+        .unwrap()
+        .1
+        .split("#[unsafe(no_mangle)]")
+        .next()
+        .unwrap();
+    assert!(getter.contains("value.kind as u32"), "{getter}");
+    assert!(!getter.contains("cast::<u32>()"), "{getter}");
+    let setter = wrappers
+        .split_once("fn flight_set_flex_layout_container_style_align(")
+        .unwrap()
+        .1
+        .split("#[unsafe(no_mangle)]")
+        .next()
+        .unwrap();
+    assert!(
+        setter.contains("ffi_enum_from_u32!(present, [flight_sdk::FlexLayoutAlign::Center"),
+        "{setter}"
+    );
 }
 
 #[test]

@@ -26,6 +26,13 @@ use quote::ToTokens;
 // A name two crates both define is not known: an enum's identity is its owning crate plus name, so
 // a same-named enum elsewhere can never stand in for it.
 static KNOWN_ENUMS: OnceLock<BTreeMap<String, KnownEnum>> = OnceLock::new();
+// Fieldless `#[repr(u8)]` unit enums by name. They cross only as struct-field accessors, read by
+// value as their u32 discriminant and written through the same validated conversion as known enums;
+// function parameters and returns of these types keep their existing (unlowered) treatment.
+static FIELD_ENUMS: OnceLock<BTreeMap<String, KnownEnum>> = OnceLock::new();
+// Field-enum accessors, held back from their struct's output so they join the C surface only when
+// the struct itself is reachable (like record-list element accessors).
+static FIELD_ENUM_ACCESSORS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 // Enums whose variants are each a unit or carry one unnamed payload, by name, with each variant and
 // its payload type in declaration order. A name two crates both define is left out, as for
 // `KNOWN_ENUMS`.
@@ -71,6 +78,23 @@ fn known_enum_name(ty: &str) -> Option<String> {
 
 fn is_known_enum(ty: &str) -> bool {
     known_enum_name(ty).is_some()
+}
+
+fn is_field_enum(ty: &str) -> bool {
+    FIELD_ENUMS
+        .get()
+        .is_some_and(|enums| enums.contains_key(ty))
+}
+
+fn get_field_enum_conversion(ty: &str, value: &str) -> String {
+    let known = &FIELD_ENUMS.get().unwrap()[ty];
+    let qualified = qualify_type(ty);
+    let variants: Vec<String> = known
+        .variants
+        .iter()
+        .map(|variant| format!("{qualified}::{variant}"))
+        .collect();
+    format!("ffi_enum_from_u32!({value}, [{}])", variants.join(", "))
 }
 
 // `ffi_enum_from_u32!(value, [Enum::A, Enum::B])` over every variant of the known enum `ty`.
@@ -4033,6 +4057,7 @@ pub fn generate(config: GenerateConfig) {
         std::collections::BTreeMap::new();
 
     let mut enum_definitions: BTreeMap<String, Vec<KnownEnum>> = BTreeMap::new();
+    let mut field_enum_definitions: BTreeMap<String, Vec<KnownEnum>> = BTreeMap::new();
     let mut type_definitions = BTreeMap::new();
     let mut callback_definitions = BTreeMap::new();
     let mut payload_definitions = BTreeMap::<String, Vec<Vec<(String, Option<String>)>>>::new();
@@ -4063,7 +4088,13 @@ pub fn generate(config: GenerateConfig) {
                 continue;
             }
             let content = root_census::read_source_text(entry.path()).unwrap();
-            parse_simple_enums(&content, dir_name, &mut enum_definitions);
+            parse_simple_enums(&content, dir_name, "#[repr(u32)]", &mut enum_definitions);
+            parse_simple_enums(
+                &content,
+                dir_name,
+                "#[repr(u8)]",
+                &mut field_enum_definitions,
+            );
             parse_type_definitions(&content, &exported_types, &mut type_definitions);
             let file = root_census::parse_rust_source(&content).unwrap_or_else(|error| {
                 panic!("failed to parse {}: {error}", entry.path().display())
@@ -4108,6 +4139,14 @@ pub fn generate(config: GenerateConfig) {
             "{name} must stay a #[repr(u32)] unit enum owned by the {module} crate"
         );
     }
+    let field_enums: BTreeMap<String, KnownEnum> = field_enum_definitions
+        .into_iter()
+        .filter(|(name, _)| !known_enums.contains_key(name))
+        .filter_map(|(name, mut definitions)| {
+            (definitions.len() == 1).then(|| (name, definitions.remove(0)))
+        })
+        .collect();
+    let _ = FIELD_ENUMS.set(field_enums);
     let _ = KNOWN_ENUMS.set(known_enums);
     let _ = TYPE_DEFINITIONS.set(type_definitions);
     let _ = CLONE_TYPES.set(collect_clone_types(crates_dir));
@@ -4409,6 +4448,11 @@ pub fn generate(config: GenerateConfig) {
     let record_list_candidates = render_record_list_element_accessors(&record_list_items, None);
     writeln!(all_output, "// record list elements").unwrap();
     all_output.push_str(&record_list_candidates);
+    writeln!(all_output).unwrap();
+    let field_enum_items = std::mem::take(&mut *FIELD_ENUM_ACCESSORS.lock().unwrap());
+    let field_enum_candidates = render_record_list_element_accessors(&field_enum_items, None);
+    writeln!(all_output, "// field enum accessors").unwrap();
+    all_output.push_str(&field_enum_candidates);
     writeln!(all_output).unwrap();
     let render_views = generate_render_view_resizes(crates_dir, &mut seen_names);
     writeln!(all_output, "// render view resizes").unwrap();
@@ -5328,6 +5372,18 @@ pub fn generate(config: GenerateConfig) {
         "record list accessors changed after emission; they cannot be filtered by reachability"
     );
     all_output = all_output.replacen(&record_list_candidates, &record_list_kept, 1);
+    let field_enum_kept =
+        render_record_list_element_accessors(&field_enum_items, Some(&reachable_functions));
+    assert!(
+        all_output.contains(&field_enum_candidates),
+        "field enum accessors changed after emission; they cannot be filtered by reachability"
+    );
+    all_output = all_output.replacen(&field_enum_candidates, &field_enum_kept, 1);
+    for (name, _) in &field_enum_items {
+        if !reachable_functions.contains(name) {
+            reachability_surface.remove(name);
+        }
+    }
     for (name, _) in &record_list_items {
         if !reachable_functions.contains(name) {
             reachability_surface.remove(name);
@@ -6893,6 +6949,7 @@ fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
                 let ty = normalize_token_type(&field.ty.to_token_stream().to_string());
                 (is_scalar(&ty)
                     || is_known_enum(&ty)
+                    || is_field_enum(&ty)
                     || is_text_field_type(&ty)
                     || get_scalar_list_field_element(&ty).is_some()
                     || ty.starts_with("Option<")
@@ -8662,7 +8719,12 @@ fn collect_payload_enums(
     }
 }
 
-fn parse_simple_enums(content: &str, owner: &str, out: &mut BTreeMap<String, Vec<KnownEnum>>) {
+fn parse_simple_enums(
+    content: &str,
+    owner: &str,
+    repr: &str,
+    out: &mut BTreeMap<String, Vec<KnownEnum>>,
+) {
     let lines: Vec<&str> = content.lines().collect();
     let mut i = 0;
     while i < lines.len() {
@@ -8689,7 +8751,7 @@ fn parse_simple_enums(content: &str, owner: &str, out: &mut BTreeMap<String, Vec
             let mut found = false;
             while k >= 0 {
                 let kline = lines[k as usize].trim();
-                if kline == "#[repr(u32)]" {
+                if kline == repr {
                     found = true;
                     break;
                 }
@@ -8744,15 +8806,17 @@ fn parse_simple_enums(content: &str, owner: &str, out: &mut BTreeMap<String, Vec
     }
 }
 
-// Accessors for one known `repr(u32)` enum field: `get` returns its discriminant (0 for a NULL
-// handle) and `set` stores a valid discriminant and returns true, while a NULL handle or a value that
-// names no variant returns false and changes nothing.
+// Accessors for one known `repr(u32)` or field `repr(u8)` enum field: `get` returns its
+// discriminant (0 for a NULL handle) and `set` stores a valid discriminant and returns true, while a
+// NULL handle or a value that names no variant returns false and changes nothing. `by_value` reads a
+// field enum's discriminant by value instead of reinterpreting `u32` storage.
 fn generate_enum_field_accessors(
     snake: &str,
     qualified: &str,
     ref_only: bool,
     field: &str,
     ty: &str,
+    by_value: bool,
 ) -> Vec<(String, String)> {
     let clean = get_binding_name(field);
     let getter = format!("flight_get_{snake}_{clean}");
@@ -8767,7 +8831,18 @@ fn generate_enum_field_accessors(
     if owned_by_sdk(&getter) || owned_by_sdk(&setter) {
         return Vec::new();
     }
-    let conversion = get_enum_conversion(ty, "value");
+    let conversion = if by_value {
+        get_field_enum_conversion(ty, "value")
+    } else {
+        get_enum_conversion(ty, "value")
+    };
+    let discriminant = if by_value {
+        // A field enum is a fieldless `Copy` `#[repr(u8)]` enum: its discriminant is read by value.
+        format!("value.{field} as u32")
+    } else {
+        // A known enum is a fieldless `#[repr(u32)]` enum, so its storage is its discriminant.
+        format!("unsafe {{ *std::ptr::from_ref(&value.{field}).cast::<u32>() }}")
+    };
     let (handle, read, write) = if ref_only {
         (
             "*const std::ffi::c_void".to_string(),
@@ -8792,7 +8867,7 @@ fn generate_enum_field_accessors(
         (
             getter.clone(),
             format!(
-                "#[doc = \"flight-ffi contract|Returns the {field} discriminant; 0 for a NULL handle.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(ptr: {handle}) -> u32 {{\n    if ptr.is_null() {{ return 0; }}\n    let value = {read};\n    // A known enum is a fieldless `#[repr(u32)]` enum, so its storage is its discriminant.\n    unsafe {{ *std::ptr::from_ref(&value.{field}).cast::<u32>() }}\n}}"
+                "#[doc = \"flight-ffi contract|Returns the {field} discriminant; 0 for a NULL handle.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(ptr: {handle}) -> u32 {{\n    if ptr.is_null() {{ return 0; }}\n    let value = {read};\n    {discriminant}\n}}"
             ),
         ),
         (
@@ -8923,6 +8998,11 @@ fn generate_field_accessors(
                     output.push('\n');
                 }
             }
+            let field_enum = field
+                .ty
+                .strip_prefix("Option<")
+                .and_then(|rest| rest.strip_suffix('>'))
+                .is_some_and(|inner| is_field_enum(inner.trim()));
             for (name, code) in generate_optional_field_accessors(
                 &snake,
                 &qualified,
@@ -8930,9 +9010,13 @@ fn generate_field_accessors(
                 &field.name,
                 &field.ty,
             ) {
-                if seen_names.insert(name) {
-                    output.push_str(&code);
-                    output.push('\n');
+                if seen_names.insert(name.clone()) {
+                    if field_enum {
+                        FIELD_ENUM_ACCESSORS.lock().unwrap().push((name, code));
+                    } else {
+                        output.push_str(&code);
+                        output.push('\n');
+                    }
                 }
             }
             continue;
@@ -8964,13 +9048,23 @@ fn generate_field_accessors(
             }
             continue;
         }
-        if is_known_enum(&field.ty) {
-            for (name, code) in
-                generate_enum_field_accessors(&snake, &qualified, ref_only, &field.name, &field.ty)
-            {
-                if seen_names.insert(name) {
-                    output.push_str(&code);
-                    output.push('\n');
+        if is_known_enum(&field.ty) || is_field_enum(&field.ty) {
+            let field_enum = !is_known_enum(&field.ty);
+            for (name, code) in generate_enum_field_accessors(
+                &snake,
+                &qualified,
+                ref_only,
+                &field.name,
+                &field.ty,
+                field_enum,
+            ) {
+                if seen_names.insert(name.clone()) {
+                    if field_enum {
+                        FIELD_ENUM_ACCESSORS.lock().unwrap().push((name, code));
+                    } else {
+                        output.push_str(&code);
+                        output.push('\n');
+                    }
                 }
             }
             continue;
@@ -9827,6 +9921,16 @@ fn generate_optional_field_accessors(
         let conversion = get_enum_conversion(inner, "present");
         out.push(wrapper(&get, false, "out: *mut u32", "bool", "false", &format!(
             "    match &value.{field} {{\n        // A known enum is a fieldless `#[repr(u32)]` enum: its value is its u32 discriminant.\n        Some(present) => {{ if !out.is_null() {{ unsafe {{ *out = *(present as *const _ as *const u32); }} }} true }}\n        None => false,\n    }}"
+        )));
+        out.push(wrapper(&set, true, "present: u32", "bool", "false", &format!(
+            "    let Some(present) = {conversion} else {{ return false; }};\n    value.{field} = Some(present);\n    true"
+        )));
+        return out;
+    }
+    if is_field_enum(inner) {
+        let conversion = get_field_enum_conversion(inner, "present");
+        out.push(wrapper(&get, false, "out: *mut u32", "bool", "false", &format!(
+            "    match value.{field} {{\n        // A field enum is a fieldless `Copy` `#[repr(u8)]` enum: its discriminant is read by value.\n        Some(present) => {{ if !out.is_null() {{ unsafe {{ *out = present as u32; }} }} true }}\n        None => false,\n    }}"
         )));
         out.push(wrapper(&set, true, "present: u32", "bool", "false", &format!(
             "    let Some(present) = {conversion} else {{ return false; }};\n    value.{field} = Some(present);\n    true"

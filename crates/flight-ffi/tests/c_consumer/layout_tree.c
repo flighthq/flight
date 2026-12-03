@@ -1,14 +1,20 @@
 /* Builds a flex LayoutTree from C: styles are wrapped in ContainerStyle and ItemStyle values, nodes
  * copy their kind and styles, and the tree copies each node. It resolves the flight-layout
- * growth case (grow 1 and 2 over 200 units), then explains a too-small output buffer and an
- * unregistered container kind. Every caller-owned value is released exactly once. */
+ * growth case (grow 1 and 2 over 200 units, Start alignment set through its validated enum
+ * accessor), then explains a too-small output buffer and an unregistered container kind, reading
+ * each failure kind. Every caller-owned value is released exactly once. */
 
 #include <math.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "flight_ffi.h"
+
+/* Discriminants in declaration order: FlexLayoutAlign and LayoutResolutionFailureKind. */
+enum { FLEX_ALIGN_START = 2 };
+enum { FAILURE_OUTPUT_TOO_SMALL = 4, FAILURE_UNREGISTERED_KIND = 5 };
 
 static int failures = 0;
 
@@ -37,6 +43,16 @@ int main(void) {
 
   char *kind = flight_flex_layout_kind();
   void *flex_container = flight_create_flex_layout_container_style();
+  uint32_t align = 99;
+  check(!flight_has_flex_layout_container_style_align(flex_container) &&
+            !flight_get_flex_layout_container_style_align(flex_container, &align) && align == 99,
+        "align starts absent and an absent read leaves the out value untouched");
+  check(!flight_set_flex_layout_container_style_align(flex_container, 99) &&
+            !flight_has_flex_layout_container_style_align(flex_container),
+        "a discriminant that names no FlexLayoutAlign is refused and changes nothing");
+  check(flight_set_flex_layout_container_style_align(flex_container, FLEX_ALIGN_START) &&
+            flight_get_flex_layout_container_style_align(flex_container, &align) && align == FLEX_ALIGN_START,
+        "align is set to Start and reads back");
   void *container = flight_create_container_style_from_flex(flex_container);
   flight_free_flex_layout_container_style(flex_container);
   void *root = flight_create_layout_node(kind, -1, container, NULL);
@@ -68,12 +84,12 @@ int main(void) {
   float out[12] = {0};
   check(flight_resolve_layout_tree(out, 12, state, tree, intrinsic, 6, 200.0, 100.0),
         "the flex tree resolves");
-  /* Basis 20 + 20 leaves 160 to grow 1:2, so the items are 73.33 and 126.67 wide; the default
-   * stretch alignment fills the 100-unit cross axis. */
-  check(near(out[4], 0.0f) && near(out[5], 0.0f) && near(out[6], 73.3333f) && near(out[7], 100.0f),
-        "the grow-1 item takes a third of the free space");
-  check(near(out[8], 73.3333f) && near(out[10], 126.6667f) && near(out[11], 100.0f),
-        "the grow-2 item takes two thirds after the first");
+  /* Basis 20 + 20 leaves 160 to grow 1:2, so the items are 73.33 and 126.67 wide; Start alignment
+   * keeps each item at its intrinsic cross size, 10 and 15. */
+  check(near(out[4], 0.0f) && near(out[5], 0.0f) && near(out[6], 73.3333f) && near(out[7], 10.0f),
+        "the grow-1 item takes a third of the free space at its own height");
+  check(near(out[8], 73.3333f) && near(out[10], 126.6667f) && near(out[11], 15.0f),
+        "the grow-2 item takes two thirds after the first at its own height");
   check(flight_explain_layout_resolution(state, tree, -1) == NULL, "a successful resolve has nothing to explain");
 
   /* A too-small output buffer fails and is explained with both lengths. */
@@ -83,6 +99,11 @@ int main(void) {
   check(too_small != NULL && flight_get_layout_resolution_explanation_required_length(too_small) == 12 &&
             flight_get_layout_resolution_explanation_actual_length(too_small) == 4,
         "the explanation names the required and actual output lengths");
+  check(flight_get_layout_resolution_explanation_kind(too_small) == FAILURE_OUTPUT_TOO_SMALL,
+        "the explanation's failure kind is OutputTooSmall");
+  check(!flight_set_layout_resolution_explanation_kind(too_small, 42) &&
+            flight_get_layout_resolution_explanation_kind(too_small) == FAILURE_OUTPUT_TOO_SMALL,
+        "an out-of-range failure kind is refused and changes nothing");
   flight_free_layout_resolution_explanation(too_small);
 
   /* A container kind with no registered resolver is explained without resolving. */
@@ -95,8 +116,9 @@ int main(void) {
   void *unregistered = flight_explain_layout_resolution(fresh_state, unknown_tree, 0);
   char *resolver_kind = unregistered ? flight_get_layout_resolution_explanation_resolver_kind(unregistered) : NULL;
   check(unregistered != NULL && flight_get_layout_resolution_explanation_node_index(unregistered) == 0 &&
+            flight_get_layout_resolution_explanation_kind(unregistered) == FAILURE_UNREGISTERED_KIND &&
             resolver_kind != NULL && strcmp(resolver_kind, "acme.Root") == 0,
-        "an unregistered container kind is explained by its kind");
+        "an unregistered container kind is explained as UnregisteredKind with its kind");
   flight_free_string(resolver_kind);
   flight_free_layout_resolution_explanation(unregistered);
 
