@@ -282,6 +282,18 @@ fn text_format_fields_and_registry_handles_run_under_sanitizers() {
     }
 }
 
+#[test]
+fn text_measure_callback_drives_layout_and_releases_once_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("text_measure_function.c", "text_measure_function", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi text measure function: ok"
+        );
+    }
+}
+
 // A plain Vec<T> handle is filled by a consumer, read, appended to and released from C, and a
 // handle of another family is refused by the consumer and by every accessor without being read.
 #[test]

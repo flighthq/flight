@@ -525,6 +525,37 @@ fn midi_resource_outcomes_and_metadata_carriers_reach_every_port_form() {
 }
 
 #[test]
+fn text_measure_callback_value_reaches_the_real_layout_consumer() {
+    let functions = function_rows();
+    assert_eq!(
+        edge_rows("produce", "flight_create_text_measure_function"),
+        ["Box<flight_sdk::TextMeasureFunction>"]
+            .into_iter()
+            .collect()
+    );
+    for function in [
+        "flight_create_text_measure_function",
+        "flight_build_rich_text_layout_params",
+        "flight_free_text_measure_function",
+    ] {
+        assert_eq!(
+            functions[function].classification, "reachable",
+            "TextMeasureFunction root did not unlock {function}"
+        );
+        assert_eq!(functions[function].blocker, "-");
+    }
+    assert_eq!(
+        edge_rows("consume", "flight_build_rich_text_layout_params"),
+        [
+            "Box<FlightNode>",
+            "Box<flight_sdk::TextMeasureFunction>",
+        ]
+        .into_iter()
+        .collect()
+    );
+}
+
+#[test]
 fn carrier_graph_preserves_thin_fat_raw_and_policy_distinctions() {
     let functions = function_rows();
     assert!(

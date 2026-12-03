@@ -4671,6 +4671,11 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(&generate_registered_handle_support());
     all_output.push_str(generate_disposer_support());
     all_output.push_str(generate_signal_connection_support());
+    assert!(
+        seen_names.insert("flight_create_text_measure_function".to_string()),
+        "flight_create_text_measure_function collides with an existing FFI symbol"
+    );
+    all_output.push_str(generate_text_measure_function_support());
     let signal_lowering_enum_variants = collect_signal_lowering_enum_variants();
     let signal_lowering_context = SignalLoweringContext {
         ref_owned_owners: REF_OWNED_SIGNAL_OWNERS.get().unwrap(),
@@ -12166,6 +12171,7 @@ fn generate_signal_connection_support() -> &'static str {
     ctx: usize,
     release: Option<extern "C" fn(*mut std::ffi::c_void)>,
 }
+
 // Slots read the context through this method so the closure captures the whole guard: a field
 // read (`guard.ctx`) captures only the `usize` under edition 2021+ disjoint capture, which drops
 // the guard, and releases the context, as soon as the connect call returns.
@@ -12216,6 +12222,53 @@ pub unsafe extern "C" fn flight_free_signal_connection(connection: *mut flight_s
     }
     let connection = unsafe { Box::from_raw(connection) };
     flight_sdk::disconnect_signal_connection(&connection);
+}
+"#
+}
+
+// TextMeasureFunction is an SDK-retained callback value rather than a borrowed callback parameter.
+// Its C constructor shares signal slots' release guard, so cloning the Arc never duplicates context
+// ownership and the release hook runs only after the final SDK-held clone disappears. Each call
+// lends C a length-delimited UTF-8 slice and a canonical TextFormat token for a private snapshot;
+// the token is revoked before the Rust call returns, including during unwinding.
+fn generate_text_measure_function_support() -> &'static str {
+    r#"struct FfiTextMeasureFormatHandle(*const std::ffi::c_void);
+impl FfiTextMeasureFormatHandle {
+    fn get(&self) -> *const std::ffi::c_void {
+        self.0
+    }
+}
+impl Drop for FfiTextMeasureFormatHandle {
+    fn drop(&mut self) {
+        ffi_release_text_format(self.0);
+    }
+}
+#[doc = "flight-ffi contract|Creates a retained text measurement callback. callback_fn receives callback_ctx, a UTF-8 byte slice valid only for that call (not NUL-terminated), and a read-only canonical TextFormat snapshot handle valid only for that call; it may use ordinary TextFormat getters but must not retain or free the snapshot, and any mutation affects only the discarded snapshot. Calls run on the invoking thread and may overlap, so callback_fn and callback_ctx must be thread-safe. NULL callback_fn returns NULL without calling release_fn. Otherwise release_fn(callback_ctx) runs exactly once, after the SDK drops the last clone and no callback can run again; freeing the returned handle only releases that handle's clone."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_text_measure_function|flight_sdk::TextMeasureFunction"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_text_measure_function(
+    callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_char, usize, *const std::ffi::c_void) -> f32>,
+    callback_ctx: *mut std::ffi::c_void,
+    release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>,
+) -> *mut flight_sdk::TextMeasureFunction {
+    let Some(callback_fn) = callback_fn else {
+        return std::ptr::null_mut();
+    };
+    let guard = FfiSignalCallbackRelease { ctx: callback_ctx as usize, release: release_fn };
+    let measure: flight_sdk::TextMeasureFunction = std::sync::Arc::new(move |text, format| {
+        let shared = std::sync::Arc::new(std::sync::RwLock::new(format.clone()));
+        let format = FfiTextMeasureFormatHandle(ffi_issue_text_format(shared));
+        if format.get().is_null() {
+            return f32::NAN;
+        }
+        return callback_fn(
+            guard.ctx(),
+            text.as_ptr().cast::<std::ffi::c_char>(),
+            text.len(),
+            format.get(),
+        );
+    });
+    Box::into_raw(Box::new(measure))
 }
 "#
 }
