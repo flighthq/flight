@@ -80,13 +80,16 @@ mod explain_text_shaper_operation {
 
 mod get_text_direction_string {
     use super::*;
+    use flight_textshaper::{
+        TEXT_DIRECTION_LEFT_TO_RIGHT, TEXT_DIRECTION_RIGHT_TO_LEFT, TEXT_DIRECTION_TOP_TO_BOTTOM,
+    };
 
     #[test]
     fn round_trips_every_direction() {
         for (value, text) in [
-            (TextDirection::LeftToRight, "LeftToRight"),
-            (TextDirection::RightToLeft, "RightToLeft"),
-            (TextDirection::TopToBottom, "TopToBottom"),
+            (TEXT_DIRECTION_LEFT_TO_RIGHT, "LeftToRight"),
+            (TEXT_DIRECTION_RIGHT_TO_LEFT, "RightToLeft"),
+            (TEXT_DIRECTION_TOP_TO_BOTTOM, "TopToBottom"),
         ] {
             assert_eq!(get_text_direction_string(value), text);
             assert_eq!(parse_text_direction(text), Some(value));

@@ -51,6 +51,10 @@ pub enum TextDirection {
     TopToBottom,
 }
 
+pub const TEXT_DIRECTION_LEFT_TO_RIGHT: TextDirection = TextDirection::LeftToRight;
+pub const TEXT_DIRECTION_RIGHT_TO_LEFT: TextDirection = TextDirection::RightToLeft;
+pub const TEXT_DIRECTION_TOP_TO_BOTTOM: TextDirection = TextDirection::TopToBottom;
+
 /// Every operation name on the host shaper (TS `TextShaperOperation = keyof HostTextShaperCapability`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u32)]
