@@ -264,6 +264,21 @@ fn node_signal_connect_emit_disconnect_runs_under_sanitizers() {
     }
 }
 
+#[test]
+fn erased_signal_payload_relay_is_type_checked_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "erased_signal_relay.c",
+        "erased_signal_relay",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi erased signal relay: ok"
+        );
+    }
+}
+
 #[cfg(feature = "host-headless")]
 #[test]
 fn headless_host_section_links_and_runs_under_sanitizers() {
