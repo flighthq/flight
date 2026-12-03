@@ -11,6 +11,7 @@ mod render_pass_bracket;
 mod renderer_handles;
 mod root_census;
 mod signal_identity;
+mod signal_lowering;
 mod signal_ref_connect;
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -7096,10 +7097,7 @@ fn generate_signal_lowering(
     inventory: &[SignalInventoryEntry],
     context: &SignalLoweringContext,
 ) -> String {
-    let _ = context;
-    let mut out = generate_signal_connect_wrappers();
-    out.push_str(&generate_signal_field_producers(inventory));
-    return out;
+    return signal_lowering::generate_signal_lowering(inventory, context);
 }
 
 fn generate_signal_inventory_report(inventory: &[SignalInventoryEntry]) -> String {
