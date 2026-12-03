@@ -2340,6 +2340,28 @@ const DYN_FIELD_VIEW_READ_ONLY_FIELDS: &[(&str, &str)] = &[
     ("Physics3DJoint", "body_b"),
 ];
 
+// Runtime objects whose state is package-private (the entity/runtime model in AGENTS.md): each is
+// the opaque runtime half of an entity or a runtime tier, no C producer reaches it in any feature
+// set, and no caller outside the generator names its fields, so its fields get no raw accessors.
+const PACKAGE_PRIVATE_RUNTIME_STATE: &[&str] = &[
+    "BitmapTextRuntime",
+    "EntityRuntime",
+    "GlContextRuntime",
+    "GlRenderStateRuntime",
+    "GlyphAtlasRuntime",
+    "HasAppearanceRuntime",
+    "HasTransform2DRuntime",
+    "HasTransform3DRuntime",
+    "InstancedMeshCullRuntime",
+    "NodeInteractiveStateBindingRuntime",
+    "NodeRuntime",
+    "QuadBatchRuntime",
+    "SocketRuntime",
+    "SpriteRuntime",
+    "WgpuDeviceRuntime",
+    "WgpuRenderStateRuntime",
+];
+
 // One field view of an opaque dyn trait: `fn {view}(&self) -> &{fields_struct}` paired with
 // `fn {view}_mut(&mut self) -> &mut {fields_struct}`, read through the trait's `{alias}` handle.
 struct DynFieldView {
@@ -8488,6 +8510,9 @@ fn generate_field_accessors(
     fields: &[StructField],
     seen_names: &mut BTreeSet<String>,
 ) -> String {
+    if PACKAGE_PRIVATE_RUNTIME_STATE.contains(&struct_name) {
+        return String::new();
+    }
     if DYN_FIELD_VIEWS
         .get()
         .unwrap()
