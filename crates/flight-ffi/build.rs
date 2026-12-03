@@ -4518,6 +4518,7 @@ pub fn generate(config: GenerateConfig) {
         all_output.push_str(&handles.output);
         writeln!(all_output).unwrap();
         all_output = effect_runner_handles::guard_gl_effect_registrar(&all_output);
+        all_output = effect_runner_handles::type_owned_gl_effect_runner(&all_output);
         return (effects, handles);
     });
 
@@ -5450,6 +5451,9 @@ pub fn generate(config: GenerateConfig) {
         !owned_renderer_frees.is_empty(),
         "no owned renderer free to guard: the built-in free guard is unreachable"
     );
+    if gl_effect_handles.is_some() {
+        all_output = effect_runner_handles::type_owned_gl_effect_runner_free(&all_output);
+    }
 
     let caller_producible = collect_caller_producible_value_types(crates_dir);
     let reachability_aliases = collect_reachability_aliases();

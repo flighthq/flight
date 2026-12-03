@@ -126,9 +126,20 @@ fn state_lookup_remains_an_owned_copy_with_its_matching_release() {
         .split_once("\n}\n")
         .unwrap()
         .0;
-    assert!(lookup.contains("Some(v) => Box::into_raw(Box::new(v))"));
+    assert!(lookup.contains("-> *mut FfiGlEffectRunner"));
+    assert!(lookup.contains("Some(v) => Box::into_raw(Box::new(v)).cast()"));
     assert!(GENERATED.contains(
-        "pub unsafe extern \"C\" fn flight_free_gl_effect_runner(ptr: *mut flight_sdk::GlEffectRunner)"
+        "pub unsafe extern \"C\" fn flight_free_gl_effect_runner(ptr: *mut FfiGlEffectRunner)"
     ));
-    assert!(HEADER.contains("void flight_free_gl_effect_runner(void * arg0);"));
+    assert!(GENERATED.contains(
+        "drop(Box::from_raw(ptr.cast::<flight_sdk::GlEffectRunner>()))"
+    ));
+    assert!(HEADER.contains("typedef struct FlightGlEffectRunner FlightGlEffectRunner;"));
+    assert!(HEADER.contains(
+        "FlightGlEffectRunner * flight_get_gl_effect_runner(void * arg0, const char * arg1);"
+    ));
+    assert!(HEADER.contains(
+        "void flight_free_gl_effect_runner(FlightGlEffectRunner * arg0);"
+    ));
+    assert!(!HEADER.contains("void flight_free_gl_effect_runner(void * arg0);"));
 }

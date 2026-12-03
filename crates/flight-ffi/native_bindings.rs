@@ -247,8 +247,12 @@ fn carrier(ty: &Type) -> Carrier {
             let builtin_renderer = match &*pointer.elem {
                 Type::Path(path) => path.path.segments.last().and_then(|segment| {
                     let name = segment.ident.to_string();
-                    name.strip_prefix("FfiBuiltin")
-                        .map(|rest| format!("FlightBuiltin{rest}"))
+                    if name == "FfiGlEffectRunner" {
+                        Some("FlightGlEffectRunner".to_string())
+                    } else {
+                        name.strip_prefix("FfiBuiltin")
+                            .map(|rest| format!("FlightBuiltin{rest}"))
+                    }
                 }),
                 _ => None,
             };
@@ -1248,6 +1252,7 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
         builtin_typedefs.push_str(&format!("typedef struct {0} {0};\n", family.borrowed_c()));
     }
     for (rust, c) in [
+        ("FfiGlEffectRunner", "FlightGlEffectRunner"),
         ("FfiBuiltinGlEffectRunner", "FlightBuiltinGlEffectRunner"),
         (
             "FfiBuiltinGlEffectResolver",

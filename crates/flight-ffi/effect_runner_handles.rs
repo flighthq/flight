@@ -175,6 +175,9 @@ pub fn generate_gl_effect_runner_handles(
         "pub struct FfiBuiltinGlEffectRunner {\n    _borrowed_only: [u8; 0],\n}\n\
          pub struct FfiBuiltinGlEffectResolver {\n    _borrowed_only: [u8; 0],\n}\n",
     );
+    output.push_str(
+        "pub struct FfiGlEffectRunner {\n    _owned_only: [u8; 0],\n}\n",
+    );
     let mut producers = Vec::new();
     let mut report = Vec::new();
     let mut runner_statics = Vec::new();
@@ -256,6 +259,66 @@ pub fn generate_gl_effect_runner_handles(
         producers,
         report,
     };
+}
+
+/// Gives the owned copy returned by get_gl_effect_runner its own opaque family. Without this,
+/// native headers erase that copy to void *, so C can accidentally pass a borrowed built-in
+/// static to its destructor and make Rust attempt to free static storage.
+pub fn type_owned_gl_effect_runner(source: &str) -> String {
+    let mut output = source.to_string();
+    let ownership = "#[doc = \"flight-ffi ownership|owned-return|flight_free_gl_effect_runner|flight_sdk::GlEffectRunner\"]";
+    let typed_ownership =
+        "#[doc = \"flight-ffi ownership|owned-return|flight_free_gl_effect_runner|FfiGlEffectRunner\"]";
+    assert_eq!(output.matches(ownership).count(), 1);
+    output = output.replacen(ownership, typed_ownership, 1);
+    let lookup_signature = "pub unsafe extern \"C\" fn flight_get_gl_effect_runner(state: *const flight_sdk::GlRenderState, kind: *const std::ffi::c_char) -> *mut flight_sdk::GlEffectRunner";
+    let typed_lookup_signature = "pub unsafe extern \"C\" fn flight_get_gl_effect_runner(state: *const flight_sdk::GlRenderState, kind: *const std::ffi::c_char) -> *mut FfiGlEffectRunner";
+    assert_eq!(output.matches(lookup_signature).count(), 1);
+    output = output.replacen(lookup_signature, typed_lookup_signature, 1);
+
+    let owned_return = "Some(v) => Box::into_raw(Box::new(v)),";
+    let typed_owned_return = "Some(v) => Box::into_raw(Box::new(v)).cast(),";
+    let lookup_start = output
+        .find(typed_lookup_signature)
+        .expect("the typed GL effect runner lookup exists");
+    let lookup_end = lookup_start
+        + output[lookup_start..]
+            .find("\n}\n")
+            .expect("the GL effect runner lookup must end")
+        + 3;
+    let mut lookup = output[lookup_start..lookup_end].to_string();
+    assert_eq!(lookup.matches(owned_return).count(), 1);
+    lookup = lookup.replacen(owned_return, typed_owned_return, 1);
+    output.replace_range(lookup_start..lookup_end, &lookup);
+
+    return output;
+}
+
+/// Retypes the matching destructor after the general free-wrapper pass has emitted it.
+pub fn type_owned_gl_effect_runner_free(source: &str) -> String {
+    let mut output = source.to_string();
+    let free_signature = "pub unsafe extern \"C\" fn flight_free_gl_effect_runner(ptr: *mut flight_sdk::GlEffectRunner)";
+    let typed_free_signature =
+        "pub unsafe extern \"C\" fn flight_free_gl_effect_runner(ptr: *mut FfiGlEffectRunner)";
+    let free_start = output
+        .find(free_signature)
+        .expect("the GL effect runner free exists");
+    let free_end = free_start
+        + output[free_start..]
+            .find("\n}\n")
+            .expect("the GL effect runner free must end")
+        + 3;
+    let mut free = output[free_start..free_end].to_string();
+    assert_eq!(free.matches(free_signature).count(), 1);
+    assert_eq!(free.matches("Box::from_raw(ptr)").count(), 1);
+    free = free.replacen(free_signature, typed_free_signature, 1);
+    free = free.replacen(
+        "Box::from_raw(ptr)",
+        "Box::from_raw(ptr.cast::<flight_sdk::GlEffectRunner>())",
+        1,
+    );
+    output.replace_range(free_start..free_end, &free);
+    return output;
 }
 
 /// Replaces register_gl_effect's raw Rust function-pointer parameters with the two borrowed handle

@@ -184,13 +184,17 @@ int main(void) {
   CHECK(!flight_has_gl_effect_runner(state, "flight.ffi.BorrowedBlurEffect"));
   flight_register_gl_effect(state, "flight.ffi.BorrowedBlurEffect", blur_runner, NULL);
   CHECK(flight_has_gl_effect_runner(state, "flight.ffi.BorrowedBlurEffect"));
-  void *owned_blur_runner =
+  FlightGlEffectRunner *owned_blur_runner =
       flight_get_gl_effect_runner(state, "flight.ffi.BorrowedBlurEffect");
   CHECK(owned_blur_runner != NULL);
   flight_free_gl_effect_runner(owned_blur_runner);
   CHECK(flight_has_gl_effect_runner(state, "flight.ffi.BorrowedBlurEffect"));
   flight_register_gl_effect(state, "flight.ffi.RefusedEffect", NULL, NULL);
   CHECK(!flight_has_gl_effect_runner(state, "flight.ffi.RefusedEffect"));
+  const FlightBuiltinGlEffectRunner *forged_runner =
+      (const FlightBuiltinGlEffectRunner *)(uintptr_t)0x12345u;
+  flight_register_gl_effect(state, "flight.ffi.ForgedEffect", forged_runner, NULL);
+  CHECK(!flight_has_gl_effect_runner(state, "flight.ffi.ForgedEffect"));
 
   flight_register_gl_standard_material(state);
   flight_register_standard_gl_texture_resolvers(state);
