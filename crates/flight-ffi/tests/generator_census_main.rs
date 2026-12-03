@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use flight_ffi_gen::{GenerateConfig, get_cargo_feature_suffix};
 
 #[path = "opaque_handle_census_test.rs"]
 mod flight_ffi_opaque_handle_census_test;
@@ -40,24 +41,26 @@ fn generate() -> BTreeMap<String, String> {
         "flight-ffi-gen-census-{}-{nonce}",
         std::process::id()
     ));
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../flight-ffi");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_flight-ffi-gen"));
-    command
-        .arg("--out")
-        .arg(&out_dir)
-        .arg("--manifest-dir")
-        .arg(manifest_dir);
-    let features = enabled_features();
-    if !features.is_empty() {
-        command.arg("--features").arg(features.join(","));
-    }
-    let output = command.output().expect("run flight-ffi-gen");
-    assert!(
-        output.status.success(),
-        "flight-ffi-gen failed\nstdout:\n{}\nstderr:\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
+    std::fs::create_dir_all(&out_dir).unwrap_or_else(|error| {
+        panic!(
+            "create generated test output {}: {error}",
+            out_dir.display()
+        )
+    });
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../flight-ffi")
+        .canonicalize()
+        .expect("canonical flight-ffi manifest directory");
+    flight_ffi_gen::generate(GenerateConfig {
+        manifest_dir,
+        out_dir: out_dir.clone(),
+        features: enabled_features()
+            .into_iter()
+            .map(get_cargo_feature_suffix)
+            .collect(),
+        cargo_directives: false,
+        update_signal_inventory: false,
+    });
     let generated = GENERATED_FILES
         .iter()
         .map(|name| {
