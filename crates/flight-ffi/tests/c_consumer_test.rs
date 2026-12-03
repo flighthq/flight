@@ -167,6 +167,21 @@ fn log_state_owned_signals_deliver_borrowed_entries_under_sanitizers() {
 }
 
 #[test]
+fn global_shortcut_outcome_carrier_and_signal_run_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "global_shortcut_signal.c",
+        "global_shortcut_signal",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi global shortcut signal: ok"
+        );
+    }
+}
+
+#[test]
 fn midi_port_carriers_run_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("midi_port.c", "midi_port", true, false) {
         assert_eq!(

@@ -5,6 +5,8 @@ mod flight_ffi_c_consumer_test;
 mod flight_ffi_callback_alias_test;
 #[path = "canonical_ref_carrier_test.rs"]
 mod flight_ffi_canonical_ref_carrier_test;
+#[path = "global_shortcut_carrier_test.rs"]
+mod flight_ffi_global_shortcut_carrier_test;
 #[path = "cff_dict_return_test.rs"]
 mod flight_ffi_cff_dict_return_test;
 #[path = "claim_guard_test.rs"]

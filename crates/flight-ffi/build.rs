@@ -3774,6 +3774,7 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
     "AnimationClip",
     "AssetDescriptor",
     "Bitmap",
+    "GlobalShortcut",
     "LogState",
     "MidiAccess",
     "MidiInputPort",
@@ -4731,6 +4732,12 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_tray_animation_state_support());
     all_output.push_str(generate_video_resource_ref_support());
     all_output.push_str(generate_video_channel_outcome_support());
+    all_output.push_str(generate_global_shortcut_carrier_support());
+    assert!(
+        seen_names.insert("flight_get_create_global_shortcut_outcome_shortcut".to_string()),
+        "flight_get_create_global_shortcut_outcome_shortcut collides with an existing FFI symbol"
+    );
+    boxed_types.insert("flight_sdk::Ref<flight_sdk::GlobalShortcut>".to_string());
     all_output.push_str(generate_midi_carrier_support());
     for name in [
         "flight_get_midi_access_input_ports_result_get",
@@ -7311,7 +7318,13 @@ fn collect_rust_source_files(dir: &Path) -> Vec<PathBuf> {
 // `Option<Ref<T>>`). C holds such an owner only as that handle, so its signal fields are reached
 // through lock-scoped connects, never through a raw pointer into the unlocked value.
 fn collect_ref_owned_signal_owners(crates_dir: &Path) -> BTreeSet<String> {
-    let mut owners = BTreeSet::new();
+    // Canonical carriers always cross as `Ref<T>`, even when the shared handle is extracted from
+    // an outcome instead of returned by a scanned SDK function. Their signal fields therefore use
+    // the same lock-scoped connect and retained-accessor lowering as explicit `Ref<T>` producers.
+    let mut owners: BTreeSet<String> = CANONICAL_REF_CARRIERS
+        .iter()
+        .map(|owner| (*owner).to_string())
+        .collect();
     for dir_name in get_scan_crates() {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
@@ -13236,6 +13249,20 @@ pub unsafe extern "C" fn flight_create_midi_port_from_output(port: *const std::f
     if port.is_null() { return std::ptr::null_mut(); }
     let port = unsafe { &*(port as *const flight_sdk::Ref<flight_sdk::MidiOutputPort>) }.clone();
     Box::into_raw(Box::new(flight_sdk::MidiPort::Output(port)))
+}
+"#
+}
+
+fn generate_global_shortcut_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Returns a new owned clone of the shortcut handle from a successful create outcome. NULL or an unparseable outcome returns NULL; the outcome remains caller-owned."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_global_shortcut_ref|flight_sdk::Ref<flight_sdk::GlobalShortcut>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_create_global_shortcut_outcome_shortcut(outcome: *const flight_sdk::CreateGlobalShortcutOutcome) -> *mut std::ffi::c_void {
+    if outcome.is_null() { return std::ptr::null_mut(); }
+    match unsafe { &*outcome } {
+        flight_sdk::CreateGlobalShortcutOutcome::Created(created) => Box::into_raw(Box::new(created.shortcut.clone())) as *mut std::ffi::c_void,
+        flight_sdk::CreateGlobalShortcutOutcome::Unparseable(_) => std::ptr::null_mut(),
+    }
 }
 "#
 }
