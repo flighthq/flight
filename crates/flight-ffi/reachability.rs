@@ -459,6 +459,7 @@ fn collect_function_carriers(
     owned_types: &BTreeSet<String>,
     caller_producible: &BTreeSet<String>,
     aliases: &BTreeMap<String, String>,
+    callable_types: &BTreeSet<String>,
 ) -> FunctionCarriers {
     let ownership = function_ownership(function, aliases);
     let parameters: BTreeSet<_> = function
@@ -552,11 +553,14 @@ fn collect_function_carriers(
             // A nullable Option return seeds its carrier only when the generated ABI proves the
             // non-null result is owned: a typed `*mut T` of the owned type built from a fresh box,
             // released by the generated function its doc names (checked once every function is
-            // known). Opaque, borrowed and placeholder nullable returns never seed the fixed point.
+            // known). Opaque, borrowed and placeholder nullable returns never seed the fixed point,
+            // nor does a callable-bearing record: a registry lookup returns only what an earlier
+            // registration supplied, so it cannot be the carrier's first producer.
             if let Some(carrier) = owned_carrier(owned_type) {
                 if !nullable_owned_return {
                     carriers.produces.insert(carrier);
-                } else if returns_fresh_typed_box(function, owned_type, aliases)
+                } else if !callable_types.contains(owned_type)
+                    && returns_fresh_typed_box(function, owned_type, aliases)
                     && let Some(release) = ownership
                         .as_ref()
                         .and_then(|ownership| ownership.release.clone())
@@ -614,8 +618,9 @@ pub fn get_reachable_functions(
     source: &str,
     caller_producible: &BTreeSet<String>,
     aliases: &BTreeMap<String, String>,
+    callable_types: &BTreeSet<String>,
 ) -> BTreeSet<String> {
-    let functions = collect_generated_functions(source, caller_producible, aliases);
+    let functions = collect_generated_functions(source, caller_producible, aliases, callable_types);
     let (reachable, _) = solve(&functions, std::iter::empty());
     return reachable;
 }
@@ -624,6 +629,7 @@ fn collect_generated_functions(
     source: &str,
     caller_producible: &BTreeSet<String>,
     aliases: &BTreeMap<String, String>,
+    callable_types: &BTreeSet<String>,
 ) -> BTreeMap<String, FunctionCarriers> {
     let file = syn::parse_file(source).expect("generated FFI Rust must parse for reachability");
     let generated: BTreeMap<_, _> = file
@@ -648,7 +654,13 @@ fn collect_generated_functions(
         .map(|(name, function)| {
             (
                 name,
-                collect_function_carriers(function, &owned_types, caller_producible, aliases),
+                collect_function_carriers(
+                    function,
+                    &owned_types,
+                    caller_producible,
+                    aliases,
+                    callable_types,
+                ),
             )
         })
         .collect();
@@ -672,9 +684,10 @@ pub fn generate(
     source: &str,
     caller_producible: &BTreeSet<String>,
     aliases: &BTreeMap<String, String>,
+    callable_types: &BTreeSet<String>,
     surface: &BTreeSet<String>,
 ) -> Reports {
-    let functions = collect_generated_functions(source, caller_producible, aliases);
+    let functions = collect_generated_functions(source, caller_producible, aliases, callable_types);
     let missing_surface: Vec<_> = surface
         .iter()
         .filter(|name| !functions.contains_key(*name))
@@ -1029,8 +1042,23 @@ mod tests {
             pub unsafe extern "C" fn flight_read_placeholder(ptr: *const flight_sdk::Placeholder) -> i32 {
                 unreachable!()
             }
+
+            #[doc = "flight-ffi ownership|owned-return|flight_free_handler|flight_sdk::Handler"]
+            pub unsafe extern "C" fn flight_get_handler() -> *mut flight_sdk::Handler {
+                match flight_sdk::get_handler() {
+                    Some(v) => Box::into_raw(Box::new(v)),
+                    None => std::ptr::null_mut(),
+                }
+            }
+            pub unsafe extern "C" fn flight_free_handler(ptr: *mut flight_sdk::Handler) {
+                unsafe { drop(Box::from_raw(ptr)); }
+            }
+            pub unsafe extern "C" fn flight_register_handler(ptr: *const flight_sdk::Handler) {
+                unreachable!()
+            }
         "#;
-        let reachable = get_reachable_functions(source, &BTreeSet::new(), &BTreeMap::new());
+        let reachable =
+            get_reachable_functions(source, &BTreeSet::new(), &BTreeMap::new(), &BTreeSet::new());
         assert!(reachable.contains("flight_read_explained"), "{reachable:?}");
         assert!(reachable.contains("flight_free_explained"), "{reachable:?}");
         for refused in [
@@ -1044,6 +1072,20 @@ mod tests {
                 "{refused} must stay unreachable"
             );
         }
+        // A callable-bearing record is a registry lookup's result: it seeds only while the type is
+        // not known to carry a callable.
+        assert!(
+            reachable.contains("flight_register_handler"),
+            "{reachable:?}"
+        );
+        let callable = BTreeSet::from(["flight_sdk::Handler".to_string()]);
+        let reachable =
+            get_reachable_functions(source, &BTreeSet::new(), &BTreeMap::new(), &callable);
+        assert!(
+            !reachable.contains("flight_register_handler"),
+            "{reachable:?}"
+        );
+        assert!(reachable.contains("flight_read_explained"), "{reachable:?}");
     }
 
     #[test]
@@ -1065,7 +1107,13 @@ mod tests {
             "flight_nullable_consumer".to_string(),
             "flight_required_consumer".to_string(),
         ]);
-        let reports = generate(source, &BTreeSet::new(), &BTreeMap::new(), &surface);
+        let reports = generate(
+            source,
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+            &surface,
+        );
         assert!(
             reports
                 .graph
@@ -1103,7 +1151,13 @@ mod tests {
             }
         "#;
         let surface = BTreeSet::from(["flight_mixed_erased_consumer".to_string()]);
-        let reports = generate(source, &BTreeSet::new(), &BTreeMap::new(), &surface);
+        let reports = generate(
+            source,
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+            &surface,
+        );
         assert!(reports.graph.contains(
             "consume|flight_mixed_erased_consumer|Box<flight_sdk::Ref<flight_sdk::Handler>>"
         ));
@@ -1133,7 +1187,13 @@ mod tests {
             "flight_alias_consumer".to_string(),
             "flight_alias_producer".to_string(),
         ]);
-        let reports = generate(source, &BTreeSet::new(), &aliases, &surface);
+        let reports = generate(
+            source,
+            &BTreeSet::new(),
+            &aliases,
+            &BTreeSet::new(),
+            &surface,
+        );
         assert!(
             reports
                 .graph

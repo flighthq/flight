@@ -5313,10 +5313,13 @@ pub fn generate(config: GenerateConfig) {
 
     let caller_producible = collect_caller_producible_value_types(crates_dir);
     let reachability_aliases = collect_reachability_aliases();
+    let reachability_callable_types =
+        collect_reachability_callable_types(&plain_struct_fields, &reachability_aliases);
     let reachable_functions = reachability::get_reachable_functions(
         &all_output,
         &caller_producible,
         &reachability_aliases,
+        &reachability_callable_types,
     );
     let record_list_kept =
         render_record_list_element_accessors(&record_list_items, Some(&reachable_functions));
@@ -5356,6 +5359,7 @@ pub fn generate(config: GenerateConfig) {
         &out_dir,
         &caller_producible,
         &reachability_aliases,
+        &reachability_callable_types,
         &reachability_surface,
     );
     write_host_surface_metadata(&out_dir, crates_dir, &host_sections);
@@ -8328,6 +8332,64 @@ fn caller_value_type_dependencies(ty: &syn::Type) -> Option<BTreeSet<String>> {
         }
         _ => None,
     }
+}
+
+// Types that carry a callable: aliases whose target is (or names) an `Fn` / `fn` type, and plain
+// structs with such a field. A nullable lookup returning one of these hands back what an earlier
+// registration supplied, so reachability never lets it be the carrier's first producer.
+fn collect_reachability_callable_types(
+    plain_struct_fields: &BTreeMap<String, Option<Vec<(String, String)>>>,
+    aliases: &BTreeMap<String, String>,
+) -> BTreeSet<String> {
+    fn names_callable(ty: &str) -> bool {
+        let compact: String = ty.chars().filter(|c| !c.is_whitespace()).collect();
+        return compact.contains("Fn(") || compact.contains("fn(") || compact.contains("FnMut(");
+    }
+    let definitions = TYPE_DEFINITIONS.get().unwrap();
+    let mut callable_aliases: BTreeSet<String> = BTreeSet::new();
+    loop {
+        let before = callable_aliases.len();
+        for (name, entries) in definitions {
+            let callable = entries.iter().any(|(_, definition)| match definition {
+                TypeDefinition::Alias(target) => {
+                    names_callable(target)
+                        || target
+                            .split(|c: char| !c.is_alphanumeric() && c != '_')
+                            .any(|token| callable_aliases.contains(token))
+                }
+                _ => false,
+            });
+            if callable {
+                callable_aliases.insert(name.clone());
+            }
+        }
+        if callable_aliases.len() == before {
+            break;
+        }
+    }
+    let mut out: BTreeSet<String> = BTreeSet::new();
+    for alias in &callable_aliases {
+        out.insert(reachability::canonical_type_with_aliases(
+            &qualify_type(alias),
+            aliases,
+        ));
+    }
+    for (name, fields) in plain_struct_fields {
+        let Some(fields) = fields else { continue };
+        let callable = fields.iter().any(|(_, ty)| {
+            names_callable(ty)
+                || ty
+                    .split(|c: char| !c.is_alphanumeric() && c != '_')
+                    .any(|token| callable_aliases.contains(token))
+        });
+        if callable {
+            out.insert(reachability::canonical_type_with_aliases(
+                &qualify_type(name),
+                aliases,
+            ));
+        }
+    }
+    return out;
 }
 
 fn collect_reachability_aliases() -> BTreeMap<String, String> {
