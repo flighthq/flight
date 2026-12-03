@@ -3,12 +3,13 @@
 //!
 //! ```text
 //! flight-ffi-gen --out <dir> [--features <a,b>] [--manifest-dir <dir>] [--update-signal-inventory]
-//! flight-ffi-gen --all --out <dir> [--manifest-dir <dir>]
+//! flight-ffi-gen --all --out <dir> [--jobs <n>] [--manifest-dir <dir>]
 //! ```
 //!
 //! `--features` takes flight-ffi feature names and expands them through its `[features]` table as
 //! Cargo does, so `native` also enables each host it bundles. `--all` writes the default set to
-//! `<dir>/default` and each declared feature alone to `<dir>/<feature>`.
+//! `<dir>/default` and each declared feature alone to `<dir>/<feature>`, running `--jobs` sets
+//! (default 4) at once.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -43,12 +44,13 @@ fn expand_features(
     return Ok(enabled);
 }
 
-// Runs each feature set in its own process: the generator keeps process-wide scan state, so one
-// process generates once.
+// Runs each feature set in its own process, `jobs` at a time: the generator keeps process-wide
+// scan state, so one process generates once, and each set writes only its own directory.
 fn generate_all_feature_sets(
     out_dir: &Path,
     manifest_dir: &Path,
     declared: &BTreeMap<String, Vec<String>>,
+    jobs: usize,
 ) -> ExitCode {
     let exe = match std::env::current_exe() {
         Ok(exe) => exe,
@@ -57,27 +59,42 @@ fn generate_all_feature_sets(
             return ExitCode::FAILURE;
         }
     };
-    let sets = std::iter::once(None).chain(declared.keys().map(Some));
+    let mut pending: Vec<Option<&String>> = std::iter::once(None)
+        .chain(declared.keys().map(Some))
+        .collect();
+    pending.reverse();
+    let mut running: Vec<(String, std::process::Child)> = Vec::new();
     let mut failed = Vec::new();
-    for feature in sets {
-        let name = feature.map_or("default", String::as_str);
-        let mut command = Command::new(&exe);
-        command
-            .arg("--out")
-            .arg(out_dir.join(name))
-            .arg("--manifest-dir")
-            .arg(manifest_dir);
-        if let Some(feature) = feature {
-            command.arg("--features").arg(feature);
+    while !pending.is_empty() || !running.is_empty() {
+        while running.len() < jobs.max(1)
+            && let Some(feature) = pending.pop()
+        {
+            let name = feature.map_or("default", String::as_str).to_string();
+            let mut command = Command::new(&exe);
+            command
+                .arg("--out")
+                .arg(out_dir.join(&name))
+                .arg("--manifest-dir")
+                .arg(manifest_dir);
+            if let Some(feature) = feature {
+                command.arg("--features").arg(feature);
+            }
+            match command.spawn() {
+                Ok(child) => running.push((name, child)),
+                Err(_) => failed.push(name),
+            }
         }
-        match command.status() {
+        // The oldest set finishes first often enough; waiting on it keeps the loop free of polling.
+        let (name, mut child) = running.remove(0);
+        match child.wait() {
             Ok(status) if status.success() => {}
-            Ok(_) | Err(_) => failed.push(name.to_string()),
+            Ok(_) | Err(_) => failed.push(name),
         }
     }
     if failed.is_empty() {
         return ExitCode::SUCCESS;
     }
+    failed.sort();
     eprintln!("flight-ffi-gen: failed feature sets: {}", failed.join(", "));
     return ExitCode::FAILURE;
 }
@@ -90,6 +107,8 @@ fn main() -> ExitCode {
     let mut manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../flight-ffi");
     let mut features: Vec<String> = Vec::new();
     let mut all = false;
+    // Each generation holds the parsed SDK, about 1.5 GB, so `--all` runs a few sets at a time.
+    let mut jobs = 4;
     let mut update_signal_inventory = false;
     let mut index = 0;
     while index < args.len() {
@@ -111,6 +130,14 @@ fn main() -> ExitCode {
                         .filter(|feature| return !feature.is_empty())
                         .map(str::to_string),
                 );
+                index += 1;
+            }
+            ("--jobs", Some(value)) => {
+                let Ok(value) = value.parse() else {
+                    eprintln!("flight-ffi-gen: --jobs takes a number, not {value}");
+                    return ExitCode::from(2);
+                };
+                jobs = value;
                 index += 1;
             }
             ("--all", _) => all = true,
@@ -144,7 +171,7 @@ fn main() -> ExitCode {
         }
     };
     if all {
-        return generate_all_feature_sets(&out_dir, &manifest_dir, &declared);
+        return generate_all_feature_sets(&out_dir, &manifest_dir, &declared, jobs);
     }
     let enabled = match expand_features(&features, &declared) {
         Ok(enabled) => enabled,
