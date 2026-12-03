@@ -17,6 +17,73 @@ use std::time::Instant;
 
 use flight_ffi_gen::{GenerateConfig, generate, get_cargo_feature_suffix};
 
+// Every enabled feature: the named ones plus everything they enable, transitively, through
+// flight-ffi's `[features]` table. `dep:` entries and `crate/feature` entries are dependency
+// switches, not flight-ffi features.
+fn expand_features(
+    named: &[String],
+    declared: &BTreeMap<String, Vec<String>>,
+) -> Result<BTreeSet<String>, String> {
+    let mut enabled = BTreeSet::new();
+    let mut pending: Vec<String> = named.to_vec();
+    while let Some(feature) = pending.pop() {
+        let Some(enables) = declared.get(&feature) else {
+            return Err(format!("flight-ffi declares no feature {feature}"));
+        };
+        if !enabled.insert(feature) {
+            continue;
+        }
+        pending.extend(
+            enables
+                .iter()
+                .filter(|entry| return !entry.starts_with("dep:") && !entry.contains('/'))
+                .cloned(),
+        );
+    }
+    return Ok(enabled);
+}
+
+// Runs each feature set in its own process: the generator keeps process-wide scan state, so one
+// process generates once.
+fn generate_all_feature_sets(
+    out_dir: &Path,
+    manifest_dir: &Path,
+    declared: &BTreeMap<String, Vec<String>>,
+) -> ExitCode {
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(error) => {
+            eprintln!("flight-ffi-gen: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let sets = std::iter::once(None).chain(declared.keys().map(Some));
+    let mut failed = Vec::new();
+    for feature in sets {
+        let name = feature.map_or("default", String::as_str);
+        let mut command = Command::new(&exe);
+        command
+            .arg("--out")
+            .arg(out_dir.join(name))
+            .arg("--manifest-dir")
+            .arg(manifest_dir);
+        if let Some(feature) = feature {
+            command.arg("--features").arg(feature);
+        }
+        match command.status() {
+            Ok(status) if status.success() => {}
+            Ok(_) | Err(_) => failed.push(name.to_string()),
+        }
+    }
+    if failed.is_empty() {
+        return ExitCode::SUCCESS;
+    }
+    eprintln!("flight-ffi-gen: failed feature sets: {}", failed.join(", "));
+    return ExitCode::FAILURE;
+}
+
+// flight-lint: allow(hidden-state) the clock only times the run for its report; it never reaches
+// the generated files.
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut out_dir: Option<PathBuf> = None;
@@ -108,71 +175,6 @@ fn main() -> ExitCode {
         started.elapsed().as_secs_f64()
     );
     return ExitCode::SUCCESS;
-}
-
-// Every enabled feature: the named ones plus everything they enable, transitively, through
-// flight-ffi's `[features]` table. `dep:` entries and `crate/feature` entries are dependency
-// switches, not flight-ffi features.
-fn expand_features(
-    named: &[String],
-    declared: &BTreeMap<String, Vec<String>>,
-) -> Result<BTreeSet<String>, String> {
-    let mut enabled = BTreeSet::new();
-    let mut pending: Vec<String> = named.to_vec();
-    while let Some(feature) = pending.pop() {
-        let Some(enables) = declared.get(&feature) else {
-            return Err(format!("flight-ffi declares no feature {feature}"));
-        };
-        if !enabled.insert(feature) {
-            continue;
-        }
-        pending.extend(
-            enables
-                .iter()
-                .filter(|entry| return !entry.starts_with("dep:") && !entry.contains('/'))
-                .cloned(),
-        );
-    }
-    return Ok(enabled);
-}
-
-// Runs each feature set in its own process: the generator keeps process-wide scan state, so one
-// process generates once.
-fn generate_all_feature_sets(
-    out_dir: &Path,
-    manifest_dir: &Path,
-    declared: &BTreeMap<String, Vec<String>>,
-) -> ExitCode {
-    let exe = match std::env::current_exe() {
-        Ok(exe) => exe,
-        Err(error) => {
-            eprintln!("flight-ffi-gen: {error}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let sets = std::iter::once(None).chain(declared.keys().map(Some));
-    let mut failed = Vec::new();
-    for feature in sets {
-        let name = feature.map_or("default", String::as_str);
-        let mut command = Command::new(&exe);
-        command
-            .arg("--out")
-            .arg(out_dir.join(name))
-            .arg("--manifest-dir")
-            .arg(manifest_dir);
-        if let Some(feature) = feature {
-            command.arg("--features").arg(feature);
-        }
-        match command.status() {
-            Ok(status) if status.success() => {}
-            Ok(_) | Err(_) => failed.push(name.to_string()),
-        }
-    }
-    if failed.is_empty() {
-        return ExitCode::SUCCESS;
-    }
-    eprintln!("flight-ffi-gen: failed feature sets: {}", failed.join(", "));
-    return ExitCode::FAILURE;
 }
 
 // flight-ffi's `[features]` table: each feature name and the entries it enables.
