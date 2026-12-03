@@ -295,6 +295,8 @@ static TYPE_DEFINITIONS: OnceLock<BTreeMap<String, Vec<(bool, TypeDefinition)>>>
 static PRODUCIBLE_TYPES: OnceLock<Mutex<BTreeSet<String>>> = OnceLock::new();
 // Signal owners C only holds as a shared `Ref` handle; set once before the signal inventory report.
 static REF_OWNED_SIGNAL_OWNERS: OnceLock<BTreeSet<String>> = OnceLock::new();
+// The one generation this process runs; set first by `generate`.
+static GENERATE_CONFIG: OnceLock<GenerateConfig> = OnceLock::new();
 
 // Node kinds are discovered from the SDK's implementation macros before any ABI lowering. This
 // keeps every concrete node producer on the one FlightNode carrier without a hand-maintained list
@@ -1684,7 +1686,7 @@ fn get_backend_policy_skip(
 
 fn get_backend_policy_skip_fns() -> Vec<&'static (&'static str, &'static str, &'static str)> {
     let mut decisions: Vec<_> = WGPU_BACKEND_POLICY_SKIP_FNS.iter().collect();
-    if std::env::var_os("CARGO_FEATURE_HOST_SDL").is_some() {
+    if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
         decisions.extend(GL_BACKEND_POLICY_SKIP_FNS.iter());
     }
     return decisions;
@@ -1835,7 +1837,7 @@ const RENDER_STATE_BACKENDS: &[(&str, &str)] =
     &[("gl", "GlRenderState"), ("wgpu", "WgpuRenderState")];
 
 fn get_render_state_backends() -> Vec<(&'static str, &'static str)> {
-    let host_sdl = std::env::var_os("CARGO_FEATURE_HOST_SDL").is_some();
+    let host_sdl = is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL");
     return RENDER_STATE_BACKENDS
         .iter()
         .copied()
@@ -3269,14 +3271,28 @@ fn generate_dual_produced_report(inventory: &BorrowProduction) -> String {
 // backend crates when the `host-sdl` feature links a host that can make a GL context current.
 fn get_scan_crates() -> Vec<&'static str> {
     let mut crates = SCAN_CRATES.to_vec();
-    if std::env::var_os("CARGO_FEATURE_HOST_SDL").is_some() {
+    if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
         crates.extend_from_slice(GL_SCAN_CRATES);
         crates.sort_unstable();
     }
     return crates;
 }
 
-fn main() {
+/// One generation run: the flight-ffi manifest directory whose sibling crates are scanned, the
+/// directory every emitted file is written to, and the enabled flight-ffi features by their
+/// `CARGO_FEATURE_*` suffix (`HOST_SDL` for `host-sdl`).
+pub struct GenerateConfig {
+    pub manifest_dir: PathBuf,
+    pub out_dir: PathBuf,
+    pub features: BTreeSet<String>,
+    // Cargo build-script directives are printed only when Cargo runs the generator.
+    pub cargo_directives: bool,
+    // Rewrite the committed signal inventory instead of checking it.
+    pub update_signal_inventory: bool,
+}
+
+/// Generates from the environment Cargo gives the flight-ffi build script.
+pub fn generate_from_cargo_env() {
     // The C consumer test builds and links its executable with the same target and rustc Cargo
     // builds this crate with.
     println!(
@@ -3291,10 +3307,40 @@ fn main() {
         "cargo::rustc-env=FLIGHT_FFI_RUSTC={}",
         env::var("RUSTC").unwrap()
     );
+    let features = env::vars_os()
+        .filter_map(|(key, _)| {
+            return key
+                .to_str()?
+                .strip_prefix("CARGO_FEATURE_")
+                .map(str::to_string);
+        })
+        .collect();
+    generate(GenerateConfig {
+        manifest_dir: PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()),
+        out_dir: PathBuf::from(env::var("OUT_DIR").unwrap()),
+        features,
+        cargo_directives: true,
+        update_signal_inventory: env::var("FLIGHT_FFI_UPDATE_SIGNAL_INVENTORY")
+            .is_ok_and(|value| value == "1"),
+    });
+}
 
-    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+/// The `CARGO_FEATURE_*` suffix of a flight-ffi feature name (`host-sdl` -> `HOST_SDL`).
+pub fn get_cargo_feature_suffix(feature: &str) -> String {
+    return feature.to_ascii_uppercase().replace('-', "_");
+}
+
+/// Writes every generated file for one feature set into `config.out_dir`. The generator keeps
+/// process-wide scan state, so one process runs at most one generation.
+pub fn generate(config: GenerateConfig) {
+    assert!(
+        GENERATE_CONFIG.set(config).is_ok(),
+        "one process runs at most one flight-ffi generation"
+    );
+    let config = GENERATE_CONFIG.get().unwrap();
+    let manifest_dir = config.manifest_dir.clone();
     let crates_dir = manifest_dir.parent().unwrap();
-    let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let out_dir = config.out_dir.clone();
 
     let mut all_output = String::from("use flight_sdk;\n\n");
     all_output.push_str(generate_checked_slice_support());
@@ -3511,7 +3557,7 @@ fn main() {
         if !src_dir.exists() {
             continue;
         }
-        println!("cargo::rerun-if-changed={}", src_dir.display());
+        emit_cargo_directive(&format!("rerun-if-changed={}", src_dir.display()));
 
         let fns = collect_pub_fns(&src_dir);
         scanned_fn_names.extend(fns.iter().map(|func| func.name.clone()));
@@ -4483,7 +4529,7 @@ fn main() {
         .collect();
     let packages_dir = crates_dir.parent().unwrap().join("packages");
     let by_design_path = manifest_dir.join("tests/ffi_root_census_by_design.tsv");
-    println!("cargo::rerun-if-changed={}", by_design_path.display());
+    emit_cargo_directive(&format!("rerun-if-changed={}", by_design_path.display()));
     let by_design = root_census::parse_by_design(&fs::read_to_string(&by_design_path).unwrap())
         .unwrap_or_else(|error| panic!("{error}"));
     // The SDL host section hand-lowers GL functions over host-owned tokens. Credit those
@@ -4520,6 +4566,9 @@ fn main() {
                     .extend(wrappers.iter().map(|wrapper| (**wrapper).clone()));
             }
         }
+    }
+    for (_, index) in root_census::get_package_index_paths(&packages_dir) {
+        emit_cargo_directive(&format!("rerun-if-changed={}", index.display()));
     }
     let census_rows = root_census::classify(
         &packages_dir,
@@ -4618,6 +4667,20 @@ fn main() {
     writeln!(offsets_src, "    print!(\"{{out}}\");").unwrap();
     writeln!(offsets_src, "}}").unwrap();
     fs::write(out_dir.join("offsets_generated.rs"), offsets_src).unwrap();
+}
+
+// Prints one Cargo build-script directive when Cargo runs the generator; a standalone run has no
+// Cargo to read it.
+fn emit_cargo_directive(directive: &str) {
+    if GENERATE_CONFIG.get().unwrap().cargo_directives {
+        println!("cargo::{directive}");
+    }
+}
+
+// Whether this run has the flight-ffi feature behind `feature_env` (`CARGO_FEATURE_HOST_SDL`).
+fn is_cargo_feature_enabled(feature_env: &str) -> bool {
+    let suffix = feature_env.strip_prefix("CARGO_FEATURE_").unwrap();
+    return GENERATE_CONFIG.get().unwrap().features.contains(suffix);
 }
 
 #[derive(Debug)]
@@ -4916,7 +4979,7 @@ fn collect_ts_exports(src_dir: &Path) -> TsExportPerimeter {
     let package_src = packages_dir.join(package).join("src");
     let (names, files) = public_perimeter::collect_ts_module_exports(&package_src.join("index.ts"));
     for file in files {
-        println!("cargo::rerun-if-changed={}", file.display());
+        emit_cargo_directive(&format!("rerun-if-changed={}", file.display()));
     }
     let mut perimeter = TsExportPerimeter::default();
     perimeter.public.extend(
@@ -4926,7 +4989,7 @@ fn collect_ts_exports(src_dir: &Path) -> TsExportPerimeter {
     );
 
     let sdk_index = packages_dir.join("sdk/src/index.ts");
-    println!("cargo::rerun-if-changed={}", sdk_index.display());
+    emit_cargo_directive(&format!("rerun-if-changed={}", sdk_index.display()));
     let contract_source = format!("@flighthq/{package}/contract");
     for name in public_perimeter::collect_ts_external_reexports(&sdk_index, &contract_source) {
         let key = public_perimeter::get_export_key(&name);
@@ -5450,7 +5513,7 @@ fn generate_borrow_erased_brackets(
 // Every top-level `pub fn` signature in a crate's non-test source files.
 fn collect_bracket_crate_signatures(crates_dir: &Path, crate_dir: &str) -> Vec<String> {
     let src_dir = crates_dir.join(crate_dir).join("src");
-    println!("cargo::rerun-if-changed={}", src_dir.display());
+    emit_cargo_directive(&format!("rerun-if-changed={}", src_dir.display()));
     let mut files: Vec<_> = fs::read_dir(&src_dir)
         .unwrap()
         .filter_map(|e| e.ok())
@@ -6128,11 +6191,11 @@ fn generate_host_sections(
 ) -> Vec<(&'static host_seam::HostFeature, host_seam::HostSection)> {
     let mut out = Vec::new();
     for feature in host_seam::HOST_FEATURES {
-        if !host_seam::is_host_feature_enabled(feature) {
+        if !is_cargo_feature_enabled(feature.feature_env) {
             continue;
         }
         let src_dir = crates_dir.join(feature.crate_dir).join("src");
-        println!("cargo::rerun-if-changed={}", src_dir.display());
+        emit_cargo_directive(&format!("rerun-if-changed={}", src_dir.display()));
         let sources: Vec<String> = collect_rust_source_files(&src_dir)
             .iter()
             .map(|path| fs::read_to_string(path).unwrap())
@@ -6475,7 +6538,7 @@ fn collect_builtin_renderer_statics(crates_dir: &Path) -> Vec<renderer_handles::
     let mut sources = Vec::new();
     for crate_dir in renderer_handles::OWNING_CRATES {
         let src_dir = crates_dir.join(crate_dir).join("src");
-        println!("cargo::rerun-if-changed={}", src_dir.display());
+        emit_cargo_directive(&format!("rerun-if-changed={}", src_dir.display()));
         for path in collect_rust_source_files(&src_dir) {
             sources.push((crate_dir.to_string(), fs::read_to_string(path).unwrap()));
         }
@@ -6742,18 +6805,18 @@ fn check_signal_inventory(inventory: &[SignalInventoryEntry], report: &str) {
             );
         }
     }
-    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+    let manifest_dir = &GENERATE_CONFIG.get().unwrap().manifest_dir;
     // The GL scan of the `host-sdl` feature widens the perimeter, so that build keeps its own
     // committed inventory; the default build's file never changes with the feature.
-    let committed_name = if env::var_os("CARGO_FEATURE_HOST_SDL").is_some() {
+    let committed_name = if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
         "signal_inventory_host_sdl.txt"
     } else {
         "signal_inventory.txt"
     };
     let committed_path = manifest_dir.join(committed_name);
-    println!("cargo::rerun-if-changed={}", committed_path.display());
-    println!("cargo::rerun-if-env-changed=FLIGHT_FFI_UPDATE_SIGNAL_INVENTORY");
-    if env::var("FLIGHT_FFI_UPDATE_SIGNAL_INVENTORY").is_ok_and(|value| value == "1") {
+    emit_cargo_directive(&format!("rerun-if-changed={}", committed_path.display()));
+    emit_cargo_directive("rerun-if-env-changed=FLIGHT_FFI_UPDATE_SIGNAL_INVENTORY");
+    if GENERATE_CONFIG.get().unwrap().update_signal_inventory {
         fs::write(&committed_path, report).unwrap();
         return;
     }

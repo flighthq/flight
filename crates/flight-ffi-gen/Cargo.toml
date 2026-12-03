@@ -1,0 +1,27 @@
+[package]
+name = "flight-ffi-gen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Flight C FFI generator — scans the SDK crates and emits the flight-ffi bindings, header, census and reachability, shared by the flight-ffi build script and a standalone CLI"
+publish = false
+
+# The generator source stays beside the crate it generates for and is this library's crate root,
+# so its child modules resolve from that directory as they do for a build script.
+[lib]
+name = "flight_ffi_gen"
+path = "../flight-ffi/build.rs"
+
+[[bin]]
+name = "flight-ffi-gen"
+path = "src/main.rs"
+
+[dependencies]
+quote = "1"
+syn = { version = "2", features = ["fold", "full", "visit"] }
+
+[lints]
+workspace = true

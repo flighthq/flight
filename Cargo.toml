@@ -43,6 +43,7 @@ default-members = [
     "crates/flight-encoding",
     "crates/flight-entity",
     "crates/flight-ffi",
+    "crates/flight-ffi-gen",
     "crates/flight-filesystem",
     "crates/flight-flow",
     "crates/flight-font",

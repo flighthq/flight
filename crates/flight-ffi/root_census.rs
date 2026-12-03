@@ -237,19 +237,8 @@ fn is_cfg_test(attribute: &syn::Attribute) -> bool {
 /// The root-lane values of every package, as `(package, export)`.
 pub fn collect_root_values(packages_dir: &Path) -> BTreeSet<(String, String)> {
     let mut values = BTreeSet::new();
-    let mut packages: Vec<_> = fs::read_dir(packages_dir)
-        .unwrap()
-        .filter_map(Result::ok)
-        .map(|entry| entry.file_name().to_string_lossy().to_string())
-        .collect();
-    packages.sort();
     let sdk_index = packages_dir.join("sdk/src/index.ts");
-    for package in packages {
-        let index = packages_dir.join(&package).join("src/index.ts");
-        if !index.exists() || package == "sdk" {
-            continue;
-        }
-        println!("cargo::rerun-if-changed={}", index.display());
+    for (package, index) in get_package_index_paths(packages_dir) {
         let (names, _) = public_perimeter::collect_ts_module_exports(&index);
         let source = format!("@flighthq/{package}/contract");
         let promoted = public_perimeter::collect_ts_external_reexports(&sdk_index, &source);
@@ -262,6 +251,26 @@ pub fn collect_root_values(packages_dir: &Path) -> BTreeSet<(String, String)> {
 
 // The WASM entry points below accelerate the same public operations. Attribute a root export
 // to its native owner only when that owner has a declaration for the value.
+/// Every package with a root index, other than the SDK barrel, as `(package, index path)` in
+/// package order: the files the census reads root values from.
+pub fn get_package_index_paths(packages_dir: &Path) -> Vec<(String, std::path::PathBuf)> {
+    let mut packages: Vec<_> = fs::read_dir(packages_dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .collect();
+    packages.sort();
+    return packages
+        .into_iter()
+        .filter(|package| return package != "sdk")
+        .map(|package| {
+            let index = packages_dir.join(&package).join("src/index.ts");
+            return (package, index);
+        })
+        .filter(|(_, index)| return index.exists())
+        .collect();
+}
+
 fn native_facade_owner(package: &str) -> Option<&'static str> {
     match package {
         "bitmap-wasm" => Some("flight-bitmap"),

@@ -9,6 +9,9 @@ authors.workspace = true
 description = "C FFI surface for Flight SDK — generated at build time from pub fn signatures"
 publish = false
 autotests = false
+# The generator itself is the flight-ffi-gen library; the build script only hands it Cargo's
+# environment.
+build = "build_entry.rs"
 
 [lib]
 crate-type = ["cdylib", "staticlib"]
@@ -83,8 +86,7 @@ syn = { version = "2", features = ["fold", "full", "visit"] }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "noop"] }
 
 [build-dependencies]
-quote = "1"
-syn = { version = "2", features = ["fold", "full", "visit"] }
+flight-ffi-gen = { path = "../flight-ffi-gen" }
 
 [lints]
 workspace = true

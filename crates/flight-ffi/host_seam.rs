@@ -645,11 +645,6 @@ fn async_completion_empty_value(signature: &str) -> &'static str {
     };
 }
 
-/// Whether the build script for flight-ffi has `feature` enabled.
-pub fn is_host_feature_enabled(feature: &HostFeature) -> bool {
-    return std::env::var_os(feature.feature_env).is_some();
-}
-
 /// One generated C function of a host section: its name, whether it joins the reachability
 /// surface, and its Rust source.
 pub struct HostWrapper {
