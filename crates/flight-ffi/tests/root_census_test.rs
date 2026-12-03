@@ -927,6 +927,21 @@ fn wasm_facade_operations_follow_the_native_owner() {
     }
 }
 
+#[test]
+fn texture_source_kinds_follow_their_native_owners() {
+    let census = generated_census();
+    for name in [
+        "BitmapTextureSourceKind",
+        "CompressedImageTextureSourceKind",
+        "ExternalTextureSourceKind",
+        "ImageTextureSourceKind",
+        "RenderTargetTextureSourceKind",
+    ] {
+        let prefix = format!("texture\t{name}\tgenerated\t");
+        assert!(census.lines().any(|line| line.starts_with(&prefix)), "{name}");
+    }
+}
+
 #[cfg(feature = "host-sdl")]
 #[test]
 fn sdl_builtins_have_reachable_gl_wrappers() {

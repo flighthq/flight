@@ -33,6 +33,16 @@ pub const DISPOSER_FUNCTIONS: &[&str] = &[
     "reveal_scene3d_resources_on_resolve",
 ];
 
+// The TypeScript texture lane names source kinds that Rust declares with each concrete source.
+// Both the generator perimeter and the root census use these explicit ownership moves.
+pub const TEXTURE_NATIVE_OWNERS: &[(&str, &str)] = &[
+    ("BitmapTextureSourceKind", "flight-bitmap"),
+    ("CompressedImageTextureSourceKind", "flight-image"),
+    ("ExternalTextureSourceKind", "flight-render"),
+    ("ImageTextureSourceKind", "flight-image"),
+    ("RenderTargetTextureSourceKind", "flight-render"),
+];
+
 // The value names `entry` exports, and every module file read while resolving them.
 // A module graph is read once per generation: every later call for the same entry shares the first
 // result, since the sources do not change while generation runs.

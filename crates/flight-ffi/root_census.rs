@@ -249,8 +249,6 @@ pub fn collect_root_values(packages_dir: &Path) -> BTreeSet<(String, String)> {
     return values;
 }
 
-// The WASM entry points below accelerate the same public operations. Attribute a root export
-// to its native owner only when that owner has a declaration for the value.
 /// Every package with a root index, other than the SDK barrel, as `(package, index path)` in
 /// package order: the files the census reads root values from.
 pub fn get_package_index_paths(packages_dir: &Path) -> Vec<(String, std::path::PathBuf)> {
@@ -271,10 +269,14 @@ pub fn get_package_index_paths(packages_dir: &Path) -> Vec<(String, std::path::P
         .collect();
 }
 
-fn native_facade_owner(package: &str) -> Option<&'static str> {
+// The caller checks that the owning Rust crate has a declaration for the value.
+fn native_value_owner(package: &str, export: &str) -> Option<&'static str> {
     match package {
         "bitmap-wasm" => Some("flight-bitmap"),
         "compression-wasm" => Some("flight-compression"),
+        "texture" => public_perimeter::TEXTURE_NATIVE_OWNERS
+            .iter()
+            .find_map(|&(name, owner)| (export == name).then_some(owner)),
         _ => None,
     }
 }
@@ -292,7 +294,7 @@ pub fn classify(
     let mut rows = Vec::new();
     for (package, export) in collect_root_values(packages_dir) {
         let key = public_perimeter::get_export_key(&export);
-        let native_owner = native_facade_owner(&package).filter(|owner| {
+        let native_owner = native_value_owner(&package, &export).filter(|owner| {
             let items = crate_items
                 .entry((*owner).to_string())
                 .or_insert_with(|| collect_rust_items(&crates_dir.join(owner).join("src")));
