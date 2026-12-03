@@ -40,6 +40,44 @@ pub const SPINE_TIMELINE_KIND_PATH: &str = "path";
 pub const SPINE_TIMELINE_KIND_SLOT: &str = "slot";
 pub const SPINE_TIMELINE_KIND_TRANSFORM: &str = "transform";
 
+// Public reader namespaces name the built-in values of the open registry keys.
+pub const DRAGON_BONES_SECTION_KIND: &[(&str, &str)] = &[
+    ("Animations", DRAGON_BONES_SECTION_KIND_ANIMATIONS),
+    ("Bones", DRAGON_BONES_SECTION_KIND_BONES),
+    ("IkConstraints", DRAGON_BONES_SECTION_KIND_IK_CONSTRAINTS),
+    ("Skins", DRAGON_BONES_SECTION_KIND_SKINS),
+    ("Slots", DRAGON_BONES_SECTION_KIND_SLOTS),
+];
+pub const DRAGON_BONES_TIMELINE_KIND: &[(&str, &str)] = &[
+    ("Bone", DRAGON_BONES_TIMELINE_KIND_BONE),
+    ("Deform", DRAGON_BONES_TIMELINE_KIND_DEFORM),
+    ("Ik", DRAGON_BONES_TIMELINE_KIND_IK),
+    ("Slot", DRAGON_BONES_TIMELINE_KIND_SLOT),
+    ("ZOrder", DRAGON_BONES_TIMELINE_KIND_Z_ORDER),
+];
+pub const SPINE_BINARY_SECTION_KIND: &[(&str, &str)] = &[
+    ("Animations", SPINE_SECTION_KIND_ANIMATIONS),
+    ("Bones", SPINE_SECTION_KIND_BONES),
+    ("Events", SPINE_SECTION_KIND_EVENTS),
+    ("IkConstraints", SPINE_SECTION_KIND_IK_CONSTRAINTS),
+    ("PathConstraints", SPINE_SECTION_KIND_PATH_CONSTRAINTS),
+    ("Skins", SPINE_SECTION_KIND_SKINS),
+    ("Slots", SPINE_SECTION_KIND_SLOTS),
+    ("TransformConstraints", SPINE_SECTION_KIND_TRANSFORM_CONSTRAINTS),
+];
+pub const SPINE_BINARY_TIMELINE_KIND: &[(&str, &str)] = &[
+    ("Bone", SPINE_TIMELINE_KIND_BONE),
+    ("Deform", SPINE_TIMELINE_KIND_DEFORM),
+    ("DrawOrder", SPINE_TIMELINE_KIND_DRAW_ORDER),
+    ("Event", SPINE_TIMELINE_KIND_EVENT),
+    ("Ik", SPINE_TIMELINE_KIND_IK),
+    ("Path", SPINE_TIMELINE_KIND_PATH),
+    ("Slot", SPINE_TIMELINE_KIND_SLOT),
+    ("Transform", SPINE_TIMELINE_KIND_TRANSFORM),
+];
+pub const SPINE_JSON_SECTION_KIND: &[(&str, &str)] = SPINE_BINARY_SECTION_KIND;
+pub const SPINE_JSON_TIMELINE_KIND: &[(&str, &str)] = SPINE_BINARY_TIMELINE_KIND;
+
 #[derive(Clone, Debug, Default)]
 pub struct JsonRecord(Map<String, Value>);
 

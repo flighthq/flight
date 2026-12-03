@@ -353,7 +353,17 @@ fn residual_growth_in_build(
                     && (key.1.starts_with("spineBinary") || key.1.starts_with("spineJson"))
                     && (key.1.ends_with("SectionReader") || key.1.ends_with("TimelineReader"));
                 let node2d_fields_key = key.0 == "scene2d" && key.1 == "Node2DFieldsKey";
-                let rust_value_alias = (spine_reader || node2d_fields_key)
+                let skeleton_kind_namespace = key.0 == "skeleton2d-formats"
+                    && matches!(
+                        key.1.as_str(),
+                        "DragonBonesSectionKind"
+                            | "DragonBonesTimelineKind"
+                            | "SpineBinarySectionKind"
+                            | "SpineBinaryTimelineKind"
+                            | "SpineJsonSectionKind"
+                            | "SpineJsonTimelineKind"
+                    );
+                let rust_value_alias = (spine_reader || node2d_fields_key || skeleton_kind_namespace)
                     && transition == ("no_rust_implementation", "constant_value");
                 let forward = FORWARD_CAUSE_TRANSITIONS.contains(&transition)
                     || rust_value_alias

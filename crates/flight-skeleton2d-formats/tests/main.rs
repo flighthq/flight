@@ -32,6 +32,8 @@ mod flight_skeleton2d_formats_dragon_bones_slots_handler_test;
 mod flight_skeleton2d_formats_dragon_bones_stub_handlers_test;
 #[path = "dragon_bones_timeline_handlers_test.rs"]
 mod flight_skeleton2d_formats_dragon_bones_timeline_handlers_test;
+#[path = "registry_kinds_test.rs"]
+mod flight_skeleton2d_formats_registry_kinds_test;
 #[path = "skeleton2d_json_analyzer_test.rs"]
 mod flight_skeleton2d_formats_skeleton2d_json_analyzer_test;
 #[path = "skeleton_detect_test.rs"]
