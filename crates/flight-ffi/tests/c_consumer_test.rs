@@ -185,6 +185,18 @@ fn selection_node_collection_signals_run_under_sanitizers() {
 }
 
 #[test]
+fn quad_batch_unit_scalar_and_tuple_signals_run_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("quad_batch_signal.c", "quad_batch_signal", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi quad batch signal: ok"
+        );
+    }
+}
+
+#[test]
 fn hit_test_registration_runs_on_real_nodes_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "hit_test_registration.c",
