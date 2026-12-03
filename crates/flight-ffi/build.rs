@@ -16462,6 +16462,11 @@ fn resolve_type_alias(ty: &str) -> String {
     // Aliases match by bare name, so `&flight_entity::Uint8Array` must lose its path first or it
     // falls through to an opaque pointer to an unsized slice.
     let mut unqualified = strip_crate_paths(ty);
+    // RenderTexture is a Texture2D with a render-target source. Both pool leases and the
+    // standalone constructor use the existing canonical Texture2D handle at the ABI.
+    if unqualified.contains("RenderTexture") {
+        unqualified = replace_type_parameter(&unqualified, "RenderTexture", "Texture2D");
+    }
     // `NonEntityCreateResult<T>` is `pub type NonEntityCreateResult<T> = T`: an identity alias
     // that only documents a non-Entity `create*` result, so the ABI sees `T` itself.
     while let Some(inner) = unqualified

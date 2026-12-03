@@ -121,6 +121,27 @@ fn renderer_registrations_are_non_generic_generated_externs() {
 }
 
 #[test]
+fn render_texture_constructor_and_pool_share_the_texture2d_handle() {
+    let graph = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
+    for symbol in [
+        "flight_create_render_texture",
+        "flight_acquire_wgpu_render_texture",
+    ] {
+        let expected = format!("produce|{symbol}|Box<flight_sdk::Ref<flight_sdk::Texture2D>>");
+        assert!(
+            graph.lines().any(|line| line == expected),
+            "{symbol}: {expected}"
+        );
+    }
+    let census = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census.tsv"));
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "texture\tcreateRenderTexture\tgenerated\t")
+    );
+}
+
+#[test]
 fn ref_only_wgpu_borrows_rely_on_guard_auto_deref() {
     let expected = [
         (
