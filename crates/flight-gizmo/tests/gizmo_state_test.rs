@@ -89,6 +89,50 @@ mod dispose_gizmo_state {
     }
 
     #[test]
+    fn releases_the_last_selection_share_after_unlocking_so_its_drop_may_reenter() {
+        // A slot owned only by the selection re-enters the gizmo when the slot is dropped.
+        struct ReenterOnDrop {
+            reentered: Arc<Mutex<usize>>,
+            state: Arc<GizmoState>,
+        }
+        impl Drop for ReenterOnDrop {
+            fn drop(&mut self) {
+                let _ = get_gizmo_mode(&self.state);
+                *self.reentered.lock().unwrap() += 1;
+            }
+        }
+
+        let selection = Arc::new(RwLock::new(create_selection_state()));
+        let options = GizmoCreateOptions {
+            camera: Arc::new(RwLock::new(create_camera_2d())),
+            features: create_node2d_gizmo_features(),
+            overlay_scene: create_scene2d(),
+            selection: selection.clone(),
+            viewport_height: 600.0,
+            viewport_width: 800.0,
+        };
+        let state = Arc::new(create_gizmo_state(&options));
+        drop(options);
+        let reentered = Arc::new(Mutex::new(0usize));
+        let guard = ReenterOnDrop {
+            reentered: reentered.clone(),
+            state: state.clone(),
+        };
+        connect_signal(
+            &flight_selection::get_selection_signals(&selection.read().unwrap()).on_change,
+            Arc::new(move |_: &Vec<NodeRef>| {
+                let _ = &guard;
+            }),
+            None,
+        );
+        // The gizmo now holds the last share of the selection.
+        drop(selection);
+
+        dispose_gizmo_state(&state);
+        assert_eq!(*reentered.lock().unwrap(), 1);
+    }
+
+    #[test]
     fn detaches_owned_visuals_listeners_and_references_idempotently() {
         let context = create_test_context(&[create_test_node()]);
         let root = get_gizmo_root(&context.overlay);

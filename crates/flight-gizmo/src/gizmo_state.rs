@@ -374,23 +374,30 @@ fn connect_gizmo_handles(runtime: &Ref<GizmoRuntime>) {
 /// `disposeGizmoState`).
 pub fn dispose_gizmo_state(state: &GizmoState) {
     let runtime_ref = get_gizmo_runtime(state);
-    let (end, connections, overlay_root) = {
+    // The retained dependencies leave the runtime under its lock but are dropped after it is
+    // released: the gizmo may hold the last share of the caller's selection or camera, and that
+    // final drop can release callers' callbacks that re-enter this gizmo.
+    let (end, connections, overlay_root, released) = {
         let mut runtime = runtime_ref.write().unwrap();
         if runtime.disposed {
             return;
         }
         let end = finish_gizmo_transform(&mut runtime);
         runtime.disposed = true;
-        runtime.camera = None;
-        runtime.features = None;
-        runtime.overlay = None;
-        runtime.selection = None;
+        let released = (
+            runtime.camera.take(),
+            runtime.features.take(),
+            runtime.overlay.take(),
+            runtime.selection.take(),
+        );
         (
             end,
             std::mem::take(&mut runtime.connections),
             runtime.overlay_root.clone(),
+            released,
         )
     };
+    drop(released);
     if let Some(emission) = end {
         emit_gizmo(emission);
     }
