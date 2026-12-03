@@ -9,6 +9,25 @@ use crate::spine_binary_parse_helpers::{
 use crate::spine_binary_reader::*;
 use crate::types::*;
 
+pub const SPINE_BINARY_DEFORM_TIMELINE_READER: for<'a, 'b> fn(
+    &mut SpineBinaryTimelineContext<'a, 'b>,
+) = spine_binary_deform_timeline_handler;
+
+pub const SPINE_BINARY_EVENT_TIMELINE_READER: for<'a, 'b> fn(
+    &mut SpineBinaryTimelineContext<'a, 'b>,
+) = spine_binary_event_timeline_handler;
+
+pub const SPINE_BINARY_IK_TIMELINE_READER: for<'a, 'b> fn(&mut SpineBinaryTimelineContext<'a, 'b>) =
+    spine_binary_ik_timeline_handler;
+
+pub const SPINE_BINARY_PATH_TIMELINE_READER: for<'a, 'b> fn(
+    &mut SpineBinaryTimelineContext<'a, 'b>,
+) = spine_binary_path_timeline_handler;
+
+pub const SPINE_BINARY_TRANSFORM_TIMELINE_READER: for<'a, 'b> fn(
+    &mut SpineBinaryTimelineContext<'a, 'b>,
+) = spine_binary_transform_timeline_handler;
+
 fn consume_deform(context: &mut SpineBinaryTimelineContext<'_, '_>, modeled: bool) {
     let skins = read_spine_binary_varint(&mut context.section.reader) as usize;
     for _ in 0..skins {

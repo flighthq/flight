@@ -321,7 +321,12 @@ fn residual_growth_in_build(
             None => growth.push(format!("added {}\t{}\t{cause}", key.0, key.1)),
             Some(previous) if previous != cause => {
                 let transition = (previous.as_str(), cause.as_str());
+                let spine_reader_alias = key.0 == "skeleton2d-formats"
+                    && (key.1.starts_with("spineBinary") || key.1.starts_with("spineJson"))
+                    && (key.1.ends_with("SectionReader") || key.1.ends_with("TimelineReader"))
+                    && transition == ("no_rust_implementation", "constant_value");
                 let forward = FORWARD_CAUSE_TRANSITIONS.contains(&transition)
+                    || spine_reader_alias
                     || (host_gl
                         && HOST_GL_CRATES.contains(&key.0.as_str())
                         && HOST_GL_FORWARD_CAUSE_TRANSITIONS.contains(&transition));
@@ -622,6 +627,25 @@ mod census_residual {
             residual_growth(&base, &added),
             vec!["added n\tz\tgeneric_function".to_string()]
         );
+    }
+
+    #[test]
+    fn shrink_check_accepts_spine_reader_aliases_without_refreshing_the_ceiling() {
+        let base = residual_rows(
+            "skeleton2d-formats\tspineBinaryBonesSectionReader\tno_rust_implementation\n\
+             skeleton2d-formats\tspineJsonDeformTimelineReader\tno_rust_implementation\n\
+             skeleton2d-formats\tspineJsonUnrelated\tno_rust_implementation\n",
+        );
+        let aliases = residual_rows(
+            "skeleton2d-formats\tspineBinaryBonesSectionReader\tconstant_value\n\
+             skeleton2d-formats\tspineJsonDeformTimelineReader\tconstant_value\n\
+             skeleton2d-formats\tspineJsonUnrelated\tno_rust_implementation\n",
+        );
+        assert!(residual_growth(&base, &aliases).is_empty());
+        assert_eq!(residual_growth(&aliases, &base).len(), 2);
+
+        let unrelated = residual_rows("skeleton2d-formats\tspineJsonUnrelated\tconstant_value\n");
+        assert_eq!(residual_growth(&base, &unrelated).len(), 1);
     }
 
     #[test]

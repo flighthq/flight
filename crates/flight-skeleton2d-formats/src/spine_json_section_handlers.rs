@@ -2,26 +2,26 @@
 
 use std::sync::Arc;
 
-use crate::spine_json_animations_handler::spine_json_animations_section_handler;
-use crate::spine_json_bones_handler::spine_json_bones_section_handler;
+use crate::spine_json_animations_handler::SPINE_JSON_ANIMATIONS_SECTION_READER;
+use crate::spine_json_bones_handler::SPINE_JSON_BONES_SECTION_READER;
 use crate::spine_json_registry::register_spine_json_section_handler;
-use crate::spine_json_skins_handler::spine_json_skins_section_handler;
-use crate::spine_json_slots_handler::spine_json_slots_section_handler;
+use crate::spine_json_skins_handler::SPINE_JSON_SKINS_SECTION_READER;
+use crate::spine_json_slots_handler::SPINE_JSON_SLOTS_SECTION_READER;
 use crate::spine_json_stub_handlers::{
-    spine_json_events_section_handler, spine_json_ik_constraints_section_handler,
-    spine_json_path_constraints_section_handler, spine_json_transform_constraints_section_handler,
+    SPINE_JSON_EVENTS_SECTION_READER, SPINE_JSON_IK_CONSTRAINTS_SECTION_READER,
+    SPINE_JSON_PATH_CONSTRAINTS_SECTION_READER, SPINE_JSON_TRANSFORM_CONSTRAINTS_SECTION_READER,
 };
 use crate::types::*;
 
 pub const SPINE_JSON_ALL_SECTION_HANDLERS: [for<'a> fn(&mut SpineJsonSectionContext<'a>); 8] = [
-    spine_json_bones_section_handler,
-    spine_json_slots_section_handler,
-    spine_json_skins_section_handler,
-    spine_json_events_section_handler,
-    spine_json_ik_constraints_section_handler,
-    spine_json_path_constraints_section_handler,
-    spine_json_transform_constraints_section_handler,
-    spine_json_animations_section_handler,
+    SPINE_JSON_BONES_SECTION_READER,
+    SPINE_JSON_SLOTS_SECTION_READER,
+    SPINE_JSON_SKINS_SECTION_READER,
+    SPINE_JSON_EVENTS_SECTION_READER,
+    SPINE_JSON_IK_CONSTRAINTS_SECTION_READER,
+    SPINE_JSON_PATH_CONSTRAINTS_SECTION_READER,
+    SPINE_JSON_TRANSFORM_CONSTRAINTS_SECTION_READER,
+    SPINE_JSON_ANIMATIONS_SECTION_READER,
 ];
 
 pub fn register_spine_json_section_handlers(registry: &mut SpineJsonRegistry) {

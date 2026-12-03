@@ -17,6 +17,9 @@ use crate::types::{
     sorted_count_entries,
 };
 
+pub const SPINE_JSON_ANIMATIONS_SECTION_READER: for<'a> fn(&mut SpineJsonSectionContext<'a>) =
+    spine_json_animations_section_handler;
+
 pub fn spine_json_animations_section_handler(context: &mut SpineJsonSectionContext<'_>) {
     let Some(animations) = context.doc.get("animations").and_then(Value::as_object) else {
         return;

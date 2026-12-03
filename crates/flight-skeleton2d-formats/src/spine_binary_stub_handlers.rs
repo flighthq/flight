@@ -6,6 +6,21 @@ use flight_buffer::ByteReader;
 
 use crate::types::SpineBinarySectionContext;
 
+pub const SPINE_BINARY_EVENTS_SECTION_READER: for<'a> fn(&mut SpineBinarySectionContext<'a>) =
+    spine_binary_events_section_handler;
+
+pub const SPINE_BINARY_IK_CONSTRAINTS_SECTION_READER: for<'a> fn(
+    &mut SpineBinarySectionContext<'a>,
+) = spine_binary_ik_constraints_section_handler;
+
+pub const SPINE_BINARY_PATH_CONSTRAINTS_SECTION_READER: for<'a> fn(
+    &mut SpineBinarySectionContext<'a>,
+) = spine_binary_path_constraints_section_handler;
+
+pub const SPINE_BINARY_TRANSFORM_CONSTRAINTS_SECTION_READER: for<'a> fn(
+    &mut SpineBinarySectionContext<'a>,
+) = spine_binary_transform_constraints_section_handler;
+
 enum ConstraintKind {
     Ik,
     Path,

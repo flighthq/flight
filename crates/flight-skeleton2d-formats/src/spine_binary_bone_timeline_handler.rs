@@ -28,6 +28,10 @@ use flight_buffer::ByteReader;
 
 use crate::types::{SPINE_TIMELINE_KIND_BONE, SpineBinaryTimelineContext};
 
+pub const SPINE_BINARY_BONE_TIMELINE_READER: for<'a, 'b> fn(
+    &mut SpineBinaryTimelineContext<'a, 'b>,
+) = spine_binary_bone_timeline_handler;
+
 // flight-lint: allow(f64) skeleton document values are JSON/TS numbers held in f64
 pub struct SpineBinaryValueTimeline {
     pub curves: Vec<Option<Vec<f64>>>,

@@ -23,6 +23,12 @@ use crate::spine_parse_helpers::{
 };
 use crate::types::{JsonRecord, SpineJsonTimelineContext, sorted_count_entries};
 
+pub const SPINE_JSON_SLOT_TIMELINE_READER: for<'a, 'b> fn(
+    &mut SpineJsonTimelineContext<'a, 'b>,
+    &str,
+    &JsonRecord,
+) = spine_json_slot_timeline_handler;
+
 // flight-lint: allow(f64) skeleton document values are JSON/TS numbers, decoded and computed in f64 before narrowing into f32 storage lanes
 fn add_spine_slot_attachment_channel(
     channels: &mut Vec<AnimationChannel>,

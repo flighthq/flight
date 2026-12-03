@@ -2,14 +2,14 @@
 
 use std::sync::Arc;
 
-use crate::spine_json_bone_timeline_handler::spine_json_bone_timeline_handler;
-use crate::spine_json_draw_order_timeline_handler::spine_json_draw_order_timeline_handler;
+use crate::spine_json_bone_timeline_handler::SPINE_JSON_BONE_TIMELINE_READER;
+use crate::spine_json_draw_order_timeline_handler::SPINE_JSON_DRAW_ORDER_TIMELINE_READER;
 use crate::spine_json_registry::register_spine_json_timeline_handler;
-use crate::spine_json_slot_timeline_handler::spine_json_slot_timeline_handler;
+use crate::spine_json_slot_timeline_handler::SPINE_JSON_SLOT_TIMELINE_READER;
 use crate::spine_json_stub_handlers::{
-    spine_json_deform_timeline_handler, spine_json_event_timeline_handler,
-    spine_json_ik_timeline_handler, spine_json_path_timeline_handler,
-    spine_json_transform_timeline_handler,
+    SPINE_JSON_DEFORM_TIMELINE_READER, SPINE_JSON_EVENT_TIMELINE_READER,
+    SPINE_JSON_IK_TIMELINE_READER, SPINE_JSON_PATH_TIMELINE_READER,
+    SPINE_JSON_TRANSFORM_TIMELINE_READER,
 };
 use crate::types::*;
 
@@ -18,14 +18,14 @@ pub const SPINE_JSON_ALL_TIMELINE_HANDLERS: [for<'a, 'b> fn(
     &str,
     &JsonRecord,
 ); 8] = [
-    spine_json_bone_timeline_handler,
-    spine_json_slot_timeline_handler,
-    spine_json_deform_timeline_handler,
-    spine_json_draw_order_timeline_handler,
-    spine_json_event_timeline_handler,
-    spine_json_ik_timeline_handler,
-    spine_json_path_timeline_handler,
-    spine_json_transform_timeline_handler,
+    SPINE_JSON_BONE_TIMELINE_READER,
+    SPINE_JSON_SLOT_TIMELINE_READER,
+    SPINE_JSON_DEFORM_TIMELINE_READER,
+    SPINE_JSON_DRAW_ORDER_TIMELINE_READER,
+    SPINE_JSON_EVENT_TIMELINE_READER,
+    SPINE_JSON_IK_TIMELINE_READER,
+    SPINE_JSON_PATH_TIMELINE_READER,
+    SPINE_JSON_TRANSFORM_TIMELINE_READER,
 ];
 
 pub fn register_spine_json_timeline_handlers(registry: &mut SpineJsonRegistry) {

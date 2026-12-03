@@ -3,6 +3,12 @@
 use crate::spine_parse::parse_spine_draw_order_timeline;
 use crate::types::{JsonRecord, SpineJsonTimelineContext};
 
+pub const SPINE_JSON_DRAW_ORDER_TIMELINE_READER: for<'a, 'b> fn(
+    &mut SpineJsonTimelineContext<'a, 'b>,
+    &str,
+    &JsonRecord,
+) = spine_json_draw_order_timeline_handler;
+
 pub fn spine_json_draw_order_timeline_handler(
     context: &mut SpineJsonTimelineContext<'_, '_>,
     _anim_name: &str,

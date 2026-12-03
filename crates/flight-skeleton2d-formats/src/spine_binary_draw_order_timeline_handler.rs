@@ -12,6 +12,10 @@ use crate::spine_binary_reader::*;
 use crate::spine_draw_order::{SpineDrawOrderMove, resolve_spine_draw_ordering};
 use crate::types::{SPINE_TIMELINE_KIND_DRAW_ORDER, SpineBinaryTimelineContext};
 
+pub const SPINE_BINARY_DRAW_ORDER_TIMELINE_READER: for<'a, 'b> fn(
+    &mut SpineBinaryTimelineContext<'a, 'b>,
+) = spine_binary_draw_order_timeline_handler;
+
 fn consume_draw_order(context: &mut SpineBinaryTimelineContext<'_, '_>, retain: bool) {
     if !retain {
         tally(

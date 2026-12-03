@@ -17,6 +17,9 @@ use serde_json::{Map, Value};
 use crate::spine_parse_helpers::{index_of_spine_slot, number_or};
 use crate::types::SpineJsonSectionContext;
 
+pub const SPINE_JSON_SKINS_SECTION_READER: for<'a> fn(&mut SpineJsonSectionContext<'a>) =
+    spine_json_skins_section_handler;
+
 fn float_array(value: Option<&Value>) -> Vec<f32> {
     return value
         .and_then(Value::as_array)

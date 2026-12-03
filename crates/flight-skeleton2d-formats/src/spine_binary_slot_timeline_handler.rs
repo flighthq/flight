@@ -18,6 +18,10 @@ use flight_buffer::ByteReader;
 
 use crate::types::{SPINE_TIMELINE_KIND_SLOT, SpineBinaryTimelineContext};
 
+pub const SPINE_BINARY_SLOT_TIMELINE_READER: for<'a, 'b> fn(
+    &mut SpineBinaryTimelineContext<'a, 'b>,
+) = spine_binary_slot_timeline_handler;
+
 // flight-lint: allow(f64) skeleton document values are JSON/TS numbers, decoded and computed in f64 before narrowing into f32 storage lanes
 fn add_attachment_channel(
     reader: &mut ByteReader<'_>,

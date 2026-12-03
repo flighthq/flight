@@ -16,6 +16,9 @@ use crate::types::SpineBinarySectionContext;
 pub const SKIP_SPINE_BINARY_SLOTS_SECTION: for<'a> fn(&mut SpineBinarySectionContext<'a>) =
     skip_spine_binary_slots_section;
 
+pub const SPINE_BINARY_SLOTS_SECTION_READER: for<'a> fn(&mut SpineBinarySectionContext<'a>) =
+    spine_binary_slots_section_handler;
+
 fn parse_spine_binary_slots(context: &mut SpineBinarySectionContext<'_>, retain: bool) {
     let count = read_spine_binary_varint(&mut context.reader) as usize;
     let mut dark_colors = 0;

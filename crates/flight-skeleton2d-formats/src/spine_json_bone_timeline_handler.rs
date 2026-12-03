@@ -20,6 +20,12 @@ use serde_json::Value;
 use crate::spine_parse_helpers::{build_spine_segment_easings, index_of_bone, number_or};
 use crate::types::{JsonRecord, SpineJsonTimelineContext};
 
+pub const SPINE_JSON_BONE_TIMELINE_READER: for<'a, 'b> fn(
+    &mut SpineJsonTimelineContext<'a, 'b>,
+    &str,
+    &JsonRecord,
+) = spine_json_bone_timeline_handler;
+
 // flight-lint: allow(f64) skeleton document values are JSON/TS numbers, decoded and computed in f64 before narrowing into f32 storage lanes
 fn add_spine_bone_channel(
     channels: &mut Vec<AnimationChannel>,

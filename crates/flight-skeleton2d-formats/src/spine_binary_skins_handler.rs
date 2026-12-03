@@ -21,6 +21,9 @@ use crate::types::{SpineBinarySectionContext, sorted_count_entries};
 pub const SKIP_SPINE_BINARY_SKINS_SECTION: for<'a> fn(&mut SpineBinarySectionContext<'a>) =
     skip_spine_binary_skins_section;
 
+pub const SPINE_BINARY_SKINS_SECTION_READER: for<'a> fn(&mut SpineBinarySectionContext<'a>) =
+    spine_binary_skins_section_handler;
+
 fn mesh_ref(
     name: Option<String>,
     skin: Option<Arc<RwLock<flight_skeleton2d::Skin2D>>>,

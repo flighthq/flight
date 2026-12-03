@@ -18,6 +18,9 @@ use crate::types::SpineBinarySectionContext;
 pub const SKIP_SPINE_BINARY_BONES_SECTION: for<'a> fn(&mut SpineBinarySectionContext<'a>) =
     skip_spine_binary_bones_section;
 
+pub const SPINE_BINARY_BONES_SECTION_READER: for<'a> fn(&mut SpineBinarySectionContext<'a>) =
+    spine_binary_bones_section_handler;
+
 // flight-lint: allow(f64) skeleton document values are JSON/TS numbers, decoded and computed in f64 before narrowing into f32 storage lanes
 fn parse_spine_binary_bones(context: &mut SpineBinarySectionContext<'_>, retain: bool) {
     let count = read_spine_binary_varint(&mut context.reader) as usize;

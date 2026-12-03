@@ -15,6 +15,9 @@ use crate::spine_binary_slot_timeline_handler::skip_spine_binary_slot_timelines;
 use crate::spine_binary_stub_timeline_handlers::*;
 use crate::types::*;
 
+pub const SPINE_BINARY_ANIMATIONS_SECTION_READER: for<'a> fn(&mut SpineBinarySectionContext<'a>) =
+    spine_binary_animations_section_handler;
+
 fn consume_animations(context: &mut SpineBinarySectionContext<'_>, retain: bool) {
     let count = read_spine_binary_varint(&mut context.reader) as usize;
     let mut total_unmodeled: HashMap<String, usize> = HashMap::new();
