@@ -4073,8 +4073,15 @@ fn main() {
     all_output.push_str(&generate_registered_handle_support());
     all_output.push_str(generate_disposer_support());
     all_output.push_str(generate_signal_connection_support());
-    all_output.push_str(&generate_signal_connect_wrappers());
-    all_output.push_str(&generate_signal_field_producers(&signal_inventory));
+    let signal_lowering_enum_variants = collect_signal_lowering_enum_variants();
+    let signal_lowering_context = SignalLoweringContext {
+        ref_owned_owners: REF_OWNED_SIGNAL_OWNERS.get().unwrap(),
+        enum_variants: &signal_lowering_enum_variants,
+    };
+    all_output.push_str(&generate_signal_lowering(
+        &signal_inventory,
+        &signal_lowering_context,
+    ));
     boxed_types.extend(REGISTERED_HANDLE_REFS.iter().map(|ty| ty.to_string()));
     all_output.push_str(generate_storage_set_items_result_support());
     // A plain struct a wrapper reads or fills through a raw pointer is one C must be able to make:
@@ -4695,6 +4702,14 @@ struct HostCapabilityCallback {
 // One `Signal<T>` occurrence on the public perimeter (Item C): a pub field of a root-exported
 // struct, or a parameter or return of a TS-public function. `declared` is the full type the signal
 // is nested in (`Signal<T>`, `Ref<Signal<T>>`, `Option<Ref<Signal<T>>>`, a callback return, ...).
+// Scanned facts signal lowering needs beyond its inventory entries.
+struct SignalLoweringContext<'a> {
+    // Owners C holds as a shared `Ref<T>`; any other owner is held as a raw `T`.
+    ref_owned_owners: &'a BTreeSet<String>,
+    // Known `#[repr(u32)]` enums by bare name, with fully qualified variant paths in order.
+    enum_variants: &'a BTreeMap<String, Vec<String>>,
+}
+
 struct SignalInventoryEntry {
     owner: String,
     source: PathBuf,
@@ -6944,6 +6959,37 @@ fn find_signal_payloads(ty: &syn::Type) -> Vec<syn::Type> {
     };
     syn::visit::Visit::visit_type(&mut finder, ty);
     finder.payloads
+}
+
+// Every known `#[repr(u32)]` enum by bare name, with its fully qualified variant paths in
+// declaration order: the facts `ffi_enum_from_u32!` validation is built from.
+fn collect_signal_lowering_enum_variants() -> BTreeMap<String, Vec<String>> {
+    return KNOWN_ENUMS
+        .get()
+        .unwrap()
+        .iter()
+        .map(|(name, known)| {
+            let qualified = qualify_type(name);
+            let variants = known
+                .variants
+                .iter()
+                .map(|variant| return format!("{qualified}::{variant}"))
+                .collect();
+            return (name.clone(), variants);
+        })
+        .collect();
+}
+
+// The one composition point for signal lowering: every generated signal wrapper is emitted from the
+// inventory and the scanned facts in the context, and nothing else adds signal wrappers.
+fn generate_signal_lowering(
+    inventory: &[SignalInventoryEntry],
+    context: &SignalLoweringContext,
+) -> String {
+    let _ = context;
+    let mut out = generate_signal_connect_wrappers();
+    out.push_str(&generate_signal_field_producers(inventory));
+    return out;
 }
 
 fn generate_signal_inventory_report(inventory: &[SignalInventoryEntry]) -> String {
@@ -11085,7 +11131,7 @@ pub unsafe extern "C" fn flight_free_owned_byte_reader(reader: *mut FfiOwnedByte
 fn get_signal_callback_lowering(payload: &str) -> (String, String, String, &'static str) {
     let class = get_signal_payload_class(payload)
         .unwrap_or_else(|| panic!("connect payload `{payload}` has no Task M class"));
-    let rust_ty = get_signal_payload_rust_type(payload);
+    let rust_ty = qualify_signal_payload_rust_type(payload);
     let (callback_args, call_args) = match class {
         "unit" => (String::new(), String::new()),
         "scalar" => (format!(", {payload}"), ", *payload".to_string()),
@@ -11109,7 +11155,7 @@ fn get_signal_callback_lowering(payload: &str) -> (String, String, String, &'sta
 }
 
 // The Rust type a connectable payload names inside `flight_sdk::Signal<...>`.
-fn get_signal_payload_rust_type(payload: &str) -> String {
+fn qualify_signal_payload_rust_type(payload: &str) -> String {
     if payload == "()" || is_scalar(payload) {
         return payload.to_string();
     }
@@ -11206,7 +11252,7 @@ fn generate_signal_field_producers(inventory: &[SignalInventoryEntry]) -> String
         let owner_ty = qualify_type(owner);
         let signal_ty = format!(
             "{QUALIFIER}::Signal<{}>",
-            get_signal_payload_rust_type(&entry.payload)
+            qualify_signal_payload_rust_type(&entry.payload)
         );
         let base = format!("{}_{field}", to_snake_case(owner));
         assert!(
