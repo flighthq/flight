@@ -2811,6 +2811,21 @@ fn generate_record_list_element_accessors(
     return (items, report);
 }
 
+// Inline records whose writes feed state their owner derives and caches: the call that refreshes
+// it, named in the setter's contract so the caller knows the invalidation is theirs.
+const SHARED_EMBEDDED_INVALIDATORS: &[(&str, &str, &str)] = &[
+    (
+        "ClipRegion",
+        "rect",
+        "flight_invalidate_clip_region bumps the region version",
+    ),
+    (
+        "Physics2DCollider",
+        "material",
+        "flight_invalidate_physics2d_collider recomputes the body mass data",
+    ),
+];
+
 // A record held inline by a value C holds only as its shared `Ref` handle: the record's scalar
 // fields cross through the parent's handle under its lock, as
 // `flight_get_<parent>_<field>_<inner>` and `flight_set_...`, since no pointer may leave the lock.
@@ -2887,6 +2902,16 @@ fn generate_shared_embedded_record_accessors(
                     seen_names.insert(getter.clone());
                     seen_names.insert(setter.clone());
                     let (outer_raw, inner_raw) = (&field.name, &inner_field.name);
+                    let follow_up = SHARED_EMBEDDED_INVALIDATORS
+                        .iter()
+                        .find(|(owner, owned, _)| {
+                            return *owner == parent.name && *owned == outer;
+                        })
+                        .map_or(String::new(), |(_, _, call)| {
+                            return format!(
+                                " State derived from {outer} stays stale until {call}."
+                            );
+                        });
                     items.push((
                         getter.clone(),
                         format!(
@@ -2896,7 +2921,7 @@ fn generate_shared_embedded_record_accessors(
                     items.push((
                         setter.clone(),
                         format!(
-                            "#[doc = \"flight-ffi contract|Writes {outer}.{name} through the handle's write lock and returns the value written; nothing is invalidated. NULL writes nothing and returns the field type's default value.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(ptr: *mut std::ffi::c_void, value: {ty}) -> {ty} {{\n    if ptr.is_null() {{\n        return Default::default();\n    }}\n    unsafe {{ &*(ptr as *const flight_sdk::Ref<{qualified}>) }}.write().unwrap_or_else(std::sync::PoisonError::into_inner).{outer_raw}.{inner_raw} = value;\n    return value;\n}}"
+                            "#[doc = \"flight-ffi contract|Writes {outer}.{name} through the handle's write lock and returns the value written; nothing is invalidated.{follow_up} NULL writes nothing and returns the field type's default value.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(ptr: *mut std::ffi::c_void, value: {ty}) -> {ty} {{\n    if ptr.is_null() {{\n        return Default::default();\n    }}\n    unsafe {{ &*(ptr as *const flight_sdk::Ref<{qualified}>) }}.write().unwrap_or_else(std::sync::PoisonError::into_inner).{outer_raw}.{inner_raw} = value;\n    return value;\n}}"
                         ),
                     ));
                     emitted += 2;
