@@ -2330,6 +2330,16 @@ fn generate_dyn_upcasts(
     };
 }
 
+// View fields C reads but does not write. A joint's body indices are its world keys: adding the
+// joint canonicalizes their order (swapping the anchors to match) and rebuilds the collision
+// suppression cache from them, so a later raw write would leave both stale.
+const DYN_FIELD_VIEW_READ_ONLY_FIELDS: &[(&str, &str)] = &[
+    ("Physics2DJoint", "body_a"),
+    ("Physics2DJoint", "body_b"),
+    ("Physics3DJoint", "body_a"),
+    ("Physics3DJoint", "body_b"),
+];
+
 // One field view of an opaque dyn trait: `fn {view}(&self) -> &{fields_struct}` paired with
 // `fn {view}_mut(&mut self) -> &mut {fields_struct}`, read through the trait's `{alias}` handle.
 struct DynFieldView {
@@ -2443,6 +2453,45 @@ fn collect_trait_field_views(item: &syn::ItemTrait) -> Vec<(String, String)> {
     return out;
 }
 
+// Every public named field of the struct `name` a crate's library declares, with its normalized
+// type and no eligibility filter.
+fn collect_struct_public_fields(src_dir: &Path, name: &str) -> Vec<StructField> {
+    for path in collect_rust_source_files(src_dir) {
+        if !root_census::is_library_path(&path) {
+            continue;
+        }
+        let Ok(content) = root_census::read_source_text(&path) else {
+            continue;
+        };
+        let Ok(file) = root_census::parse_rust_source(&content) else {
+            continue;
+        };
+        for item in &file.items {
+            let syn::Item::Struct(value) = item else {
+                continue;
+            };
+            if value.ident != name {
+                continue;
+            }
+            let syn::Fields::Named(named) = &value.fields else {
+                return Vec::new();
+            };
+            return named
+                .named
+                .iter()
+                .filter(|field| matches!(field.vis, syn::Visibility::Public(_)))
+                .filter_map(|field| {
+                    return Some(StructField {
+                        name: field.ident.as_ref()?.to_string(),
+                        ty: normalize_token_type(&field.ty.to_token_stream().to_string()),
+                    });
+                })
+                .collect();
+        }
+    }
+    return Vec::new();
+}
+
 // Lock-scoped field accessors for every dyn field view: `flight_get_physics_3d_joint_body_a` reads
 // `fields().body_a` under the handle's read lock, and its setter writes `fields_mut()` under the
 // write lock. Setters mirror the field write and invalidate nothing, as node fields do.
@@ -2471,30 +2520,45 @@ fn generate_dyn_field_view_accessors(
             let ty = &field.ty;
             let getter = format!("flight_get_{stem}_{}", field.name);
             let setter = format!("flight_set_{stem}_{}", field.name);
+            let read_only = DYN_FIELD_VIEW_READ_ONLY_FIELDS
+                .contains(&(view.trait_name.as_str(), field.name.as_str()));
             assert!(
                 seen_names.insert(getter.clone()),
                 "{getter} collides with an existing FFI symbol"
             );
             assert!(
-                seen_names.insert(setter.clone()),
+                read_only || seen_names.insert(setter.clone()),
                 "{setter} collides with an existing FFI symbol"
             );
             writeln!(
                 output,
-                "#[doc = \"flight-ffi contract|Reads {trait_name}.{view}().{field} through the handle's read lock. NULL returns the field type's default value (0, 0.0, or false).\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(handle: *const {alias}) -> {ty} {{\n    if handle.is_null() {{\n        return Default::default();\n    }}\n    let guard = unsafe {{ &*handle }}.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    return {trait_path}::{view}(&*guard).{field};\n}}\n#[doc = \"flight-ffi contract|Writes {trait_name}.{view}().{field} through the handle's write lock and returns the value written; nothing is invalidated. NULL writes nothing and returns the field type's default value.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(handle: *const {alias}, value: {ty}) -> {ty} {{\n    if handle.is_null() {{\n        return Default::default();\n    }}\n    let mut guard = unsafe {{ &*handle }}.write().unwrap_or_else(std::sync::PoisonError::into_inner);\n    {trait_path}::{view}_mut(&mut *guard).{field} = value;\n    return value;\n}}",
+                "#[doc = \"flight-ffi contract|Reads {trait_name}.{view}().{field} through the handle's read lock. NULL returns the field type's default value (0, 0.0, or false).\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(handle: *const {alias}) -> {ty} {{\n    if handle.is_null() {{\n        return Default::default();\n    }}\n    let guard = unsafe {{ &*handle }}.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    return {trait_path}::{view}(&*guard).{field};\n}}",
                 trait_name = view.trait_name,
                 view = view.view,
                 field = field.name,
             )
             .unwrap();
-            emitted += 2;
+            emitted += 1;
+            if read_only {
+                continue;
+            }
+            writeln!(
+                output,
+                "#[doc = \"flight-ffi contract|Writes {trait_name}.{view}().{field} through the handle's write lock and returns the value written; nothing is invalidated. NULL writes nothing and returns the field type's default value.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(handle: *const {alias}, value: {ty}) -> {ty} {{\n    if handle.is_null() {{\n        return Default::default();\n    }}\n    let mut guard = unsafe {{ &*handle }}.write().unwrap_or_else(std::sync::PoisonError::into_inner);\n    {trait_path}::{view}_mut(&mut *guard).{field} = value;\n    return value;\n}}",
+                trait_name = view.trait_name,
+                view = view.view,
+                field = field.name,
+            )
+            .unwrap();
+            emitted += 1;
         }
         // Text fields read as an owned copy. They are not written from C: a view's text names the
         // value's kind, which its concrete type fixes.
-        for field in parsed
-            .fields
-            .iter()
-            .filter(|field| is_text_field_type(&field.ty))
+        // The struct field scan drops `Kind` (identity text), so text fields are read off the
+        // struct definition itself.
+        for field in collect_struct_public_fields(&src_dir, &view.fields_struct)
+            .into_iter()
+            .filter(|field| is_text_field_type(&field.ty) || field.ty == "Kind")
         {
             let getter = format!("flight_get_{stem}_{}", field.name);
             assert!(
