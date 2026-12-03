@@ -2,6 +2,19 @@
 
 use super::*;
 
+#[test]
+fn exposes_the_built_in_composite_operators() {
+    let operators = flight_effects::COMPOSITE_OPERATOR;
+    assert_eq!(
+        operators.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+        [
+            "Clear", "Copy", "DestinationAtop", "DestinationIn", "DestinationOut",
+            "DestinationOver", "SourceAtop", "SourceIn", "SourceOut", "SourceOver", "Xor",
+        ]
+    );
+    assert!(operators.iter().all(|(name, value)| name == value));
+}
+
 mod get_composite_operator_factors {
     use super::*;
 

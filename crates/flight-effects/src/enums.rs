@@ -3,6 +3,23 @@
 pub type AdvancedBlendMode = String;
 pub type CompositeOperator = String;
 
+/// The built-in destination-reading and non-separable blend modes.
+pub const ADVANCED_BLEND_MODE: &[(&str, &str)] = &[
+    ("Color", ADVANCED_BLEND_MODE_COLOR),
+    ("ColorBurn", ADVANCED_BLEND_MODE_COLOR_BURN),
+    ("ColorDodge", ADVANCED_BLEND_MODE_COLOR_DODGE),
+    ("Darken", ADVANCED_BLEND_MODE_DARKEN),
+    ("Difference", ADVANCED_BLEND_MODE_DIFFERENCE),
+    ("Exclusion", ADVANCED_BLEND_MODE_EXCLUSION),
+    ("HardLight", ADVANCED_BLEND_MODE_HARD_LIGHT),
+    ("Hue", ADVANCED_BLEND_MODE_HUE),
+    ("Lighten", ADVANCED_BLEND_MODE_LIGHTEN),
+    ("Luminosity", ADVANCED_BLEND_MODE_LUMINOSITY),
+    ("Overlay", ADVANCED_BLEND_MODE_OVERLAY),
+    ("Saturation", ADVANCED_BLEND_MODE_SATURATION),
+    ("SoftLight", ADVANCED_BLEND_MODE_SOFT_LIGHT),
+];
+
 pub const ADVANCED_BLEND_MODE_COLOR: &str = "Color";
 pub const ADVANCED_BLEND_MODE_COLOR_BURN: &str = "ColorBurn";
 pub const ADVANCED_BLEND_MODE_COLOR_DODGE: &str = "ColorDodge";
@@ -16,6 +33,21 @@ pub const ADVANCED_BLEND_MODE_LUMINOSITY: &str = "Luminosity";
 pub const ADVANCED_BLEND_MODE_OVERLAY: &str = "Overlay";
 pub const ADVANCED_BLEND_MODE_SATURATION: &str = "Saturation";
 pub const ADVANCED_BLEND_MODE_SOFT_LIGHT: &str = "SoftLight";
+
+/// The built-in Porter-Duff compositing operators.
+pub const COMPOSITE_OPERATOR: &[(&str, &str)] = &[
+    ("Clear", COMPOSITE_OPERATOR_CLEAR),
+    ("Copy", COMPOSITE_OPERATOR_COPY),
+    ("DestinationAtop", COMPOSITE_OPERATOR_DESTINATION_ATOP),
+    ("DestinationIn", COMPOSITE_OPERATOR_DESTINATION_IN),
+    ("DestinationOut", COMPOSITE_OPERATOR_DESTINATION_OUT),
+    ("DestinationOver", COMPOSITE_OPERATOR_DESTINATION_OVER),
+    ("SourceAtop", COMPOSITE_OPERATOR_SOURCE_ATOP),
+    ("SourceIn", COMPOSITE_OPERATOR_SOURCE_IN),
+    ("SourceOut", COMPOSITE_OPERATOR_SOURCE_OUT),
+    ("SourceOver", COMPOSITE_OPERATOR_SOURCE_OVER),
+    ("Xor", COMPOSITE_OPERATOR_XOR),
+];
 
 pub const COMPOSITE_OPERATOR_CLEAR: &str = "Clear";
 pub const COMPOSITE_OPERATOR_COPY: &str = "Copy";

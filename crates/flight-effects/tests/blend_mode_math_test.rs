@@ -9,6 +9,19 @@ fn saturation(rgb: &[f32; 3]) -> f32 {
     rgb[0].max(rgb[1]).max(rgb[2]) - rgb[0].min(rgb[1]).min(rgb[2])
 }
 
+#[test]
+fn exposes_the_built_in_advanced_blend_modes() {
+    let modes = flight_effects::ADVANCED_BLEND_MODE;
+    assert_eq!(
+        modes.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+        [
+            "Color", "ColorBurn", "ColorDodge", "Darken", "Difference", "Exclusion", "HardLight",
+            "Hue", "Lighten", "Luminosity", "Overlay", "Saturation", "SoftLight",
+        ]
+    );
+    assert!(modes.iter().all(|(name, value)| name == value));
+}
+
 mod blend_non_separable_rgb {
     use super::*;
 
