@@ -3861,6 +3861,11 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
     "XmlElement",
 ];
 
+// Plain caller-supplied descriptors with required fields need a producer just like options do.
+// Keep this list explicit: admitting a descriptor proves its exact field representation and owned
+// lifecycle rather than constructing every public record opportunistically.
+const REQUIRED_FIELD_STRUCT_CARRIERS: &[&str] = &["StorageNamespace"];
+
 fn is_canonical_ref_carrier(ty: &str) -> bool {
     return CANONICAL_REF_CARRIERS.contains(&ty.trim());
 }
@@ -5149,14 +5154,15 @@ pub fn generate(config: GenerateConfig) {
         writeln!(stats_file, "  default constructor: {name}").unwrap();
     }
 
-    // Options structs without a derived default. One with a hand-written `impl Default` is created
-    // from it. Otherwise one constructor takes every required field in declaration order and starts
-    // every `Option` field absent, as the TypeScript literal that names only required fields; the
-    // optional fields are then set through their accessors. A required field is admitted only when
-    // fully representable: a scalar by value, a `String` as a C string, a shared `Ref<T>` handle C
-    // can already own (cloned, so the options share the caller's entity and outlive the caller's
-    // handle), or a `Clone` value C can already own (copied). Any other required field leaves the
-    // struct unconstructed and reported. A host capability bundle (a struct whose every field is a
+    // Options structs without a derived default, plus explicitly approved caller-supplied plain
+    // descriptors. One with a hand-written `impl Default` is created from it. Otherwise one
+    // constructor takes every required field in declaration order and starts every `Option` field
+    // absent, as the TypeScript literal that names only required fields; the optional fields are
+    // then set through their accessors. A required field is admitted only when fully representable:
+    // a scalar by value, a `String` as a C string, a shared `Ref<T>` handle C can already own
+    // (cloned, so the options share the caller's entity and outlive the caller's handle), or a
+    // `Clone` value C can already own (copied). Any other required field leaves the struct
+    // unconstructed and reported. A host capability bundle (a struct whose every field is a
     // `Host*Capability`, such as a loader context) is built the same way: each capability is a
     // borrowed host-supplied handle the bundle clones, exactly as a wrapper parameter takes one.
     writeln!(all_output, "// options field constructors").unwrap();
@@ -5178,7 +5184,9 @@ pub fn generate(config: GenerateConfig) {
                         .iter()
                         .all(|(_, field_ty)| is_host_capability_type(field_ty));
             });
-        if !(ty.ends_with("Options") || host_capability_bundle)
+        if !(ty.ends_with("Options")
+            || host_capability_bundle
+            || REQUIRED_FIELD_STRUCT_CARRIERS.contains(&ty.as_str()))
             || default_types.contains(ty.as_str())
             || CANONICAL_REF_CARRIERS.contains(&ty.as_str())
             || entity_types.contains(ty.as_str())

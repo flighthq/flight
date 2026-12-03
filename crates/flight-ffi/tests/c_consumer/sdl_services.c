@@ -60,6 +60,50 @@ int main(int argc, char **argv) {
   CHECK(audio != NULL);
   CHECK(flight_get_sdl_service_host_audio_mixer(host) != NULL);
 
+  /* StorageNamespace is a caller-owned descriptor. Its constructor copies the borrowed prefix,
+   * and every namespaced operation accepts it until its one matching free. */
+  void *preferences = flight_get_sdl_service_host_preferences(host);
+  CHECK(preferences != NULL);
+  char namespace_prefix[] = "strict-c-profile";
+  void *storage_namespace = flight_create_storage_namespace(namespace_prefix);
+  CHECK(storage_namespace != NULL);
+  namespace_prefix[0] = 'X';
+  char *copied_prefix = flight_get_storage_namespace_prefix(storage_namespace);
+  CHECK(copied_prefix != NULL && strcmp(copied_prefix, "strict-c-profile") == 0);
+  flight_free_string(copied_prefix);
+  CHECK(flight_create_storage_namespace(NULL) == NULL);
+
+  void *set_item = flight_set_namespaced_storage_item(
+      preferences, storage_namespace, "answer", "42", NULL);
+  CHECK(set_item != NULL);
+  flight_free_storage_set_item_result(set_item);
+  void *get_item =
+      flight_get_namespaced_storage_item(preferences, storage_namespace, "answer");
+  CHECK(get_item != NULL);
+  flight_free_storage_get_item_result(get_item);
+  void *presence = flight_get_namespaced_storage_item_presence(
+      preferences, storage_namespace, "answer");
+  CHECK(presence != NULL);
+  flight_free_storage_presence_result(presence);
+  void *byte_size =
+      flight_get_namespaced_storage_byte_size(preferences, storage_namespace);
+  CHECK(byte_size != NULL);
+  flight_free_storage_byte_size_result(byte_size);
+  void *entries = flight_get_namespaced_storage_entries(preferences, storage_namespace);
+  CHECK(entries != NULL);
+  flight_free_storage_entries_result(entries);
+  void *keys = flight_get_namespaced_storage_keys(preferences, storage_namespace);
+  CHECK(keys != NULL);
+  flight_free_storage_keys_result(keys);
+  void *removed = flight_remove_namespaced_storage_item(
+      preferences, storage_namespace, "answer", NULL);
+  CHECK(removed != NULL);
+  flight_free_storage_remove_item_result(removed);
+  void *cleared = flight_clear_storage_namespace(preferences, storage_namespace, NULL);
+  CHECK(cleared != NULL);
+  flight_free_storage_clear_namespace_result(cleared);
+  flight_free_storage_namespace(storage_namespace);
+
   thrd_t worker;
   CHECK(thrd_create(&worker, reject_wrong_thread, host) == thrd_success);
   int worker_result = 1;
