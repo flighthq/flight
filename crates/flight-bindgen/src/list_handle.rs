@@ -248,8 +248,9 @@ pub fn owned_element_api(element: &str, target: NativeListTarget) -> (String, St
     return (natives, members);
 }
 
-/// Splices the owned element API into the element's generated type file: the natives open its
-/// `_Ffi` class and the members close its abstract. `None` when the file lacks either anchor.
+/// Splices the owned element API into the element's generated type file: the natives join its
+/// `_Ffi` class, or open one before its abstract when every field binds by layout offset and the
+/// file has none, and the members close its abstract. `None` when the file has no abstract.
 pub fn splice_owned_element_api(
     type_source: &str,
     element: &str,
@@ -257,8 +258,19 @@ pub fn splice_owned_element_api(
 ) -> Option<String> {
     let (natives, members) = owned_element_api(element, target);
     let ffi_open = format!("private extern class {element}_Ffi {{\n");
-    let at = type_source.find(&ffi_open)? + ffi_open.len();
-    let mut out = format!("{}{natives}{}", &type_source[..at], &type_source[at..]);
+    let abstract_open = format!("abstract {element}(");
+    let abstract_at = type_source.find(&abstract_open)?;
+    let mut out = match type_source.find(&ffi_open) {
+        Some(at) => {
+            let at = at + ffi_open.len();
+            format!("{}{natives}{}", &type_source[..at], &type_source[at..])
+        }
+        None => format!(
+            "{}{ffi_open}{natives}}}\n\n{}",
+            &type_source[..abstract_at],
+            &type_source[abstract_at..]
+        ),
+    };
     let close = out.trim_end().rfind('}')?;
     out.insert_str(close, &format!("\n{members}"));
     return Some(out);
@@ -569,14 +581,26 @@ mod tests {
                 "public inline function free():Void ParticleObject_Ffi.free(cast this);"
             ));
             assert!(spliced.trim_end().ends_with('}'));
+            // With layout offsets every field reads from the handle's bytes, so the file has no _Ffi
+            // class yet: the splice opens one before the abstract.
+            let offset_only = "package p;\n\nabstract ParticleObject(hl.Bytes) {\n\tpublic var x(get, set):Single;\n}\n";
+            let spliced = splice_owned_element_api(offset_only, "ParticleObject", target).unwrap();
+            let ffi_at = spliced
+                .find("private extern class ParticleObject_Ffi {")
+                .unwrap();
+            assert!(
+                ffi_at < spliced.find("abstract ParticleObject(").unwrap(),
+                "{spliced}"
+            );
+            assert!(
+                spliced.contains("\"flight_free_particle_object\""),
+                "{spliced}"
+            );
+            assert!(spliced.contains("public static inline function create():ParticleObject"));
             assert_eq!(
-                splice_owned_element_api(
-                    "abstract ParticleObject(hl.Bytes) {}\n",
-                    "ParticleObject",
-                    target
-                ),
+                splice_owned_element_api("package p;\n", "ParticleObject", target),
                 None,
-                "an element without its _Ffi class cannot receive create and free"
+                "a file without the element's abstract cannot receive create and free"
             );
         }
     }
