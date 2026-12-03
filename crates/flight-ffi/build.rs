@@ -11157,10 +11157,18 @@ fn collect_mono_params(func: &ParsedFn) -> Vec<MonoParam> {
         let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(p.ty.trim())));
         if let Some(trait_name) = mono_dyn_trait(&ty) {
             if let Some((_, impls)) = DYN_MONO_TRAITS.iter().find(|(n, _)| *n == trait_name) {
+                // A video source can only be assigned to a 2D texture. Select that carrier before
+                // generating the ABI so the Rust setter's dimension assertion is never reached.
+                let concrete_types =
+                    if func.name == "set_video_texture_source" && p.name == "texture" {
+                        vec!["Texture2D".to_string()]
+                    } else {
+                        impls.iter().map(|s| s.to_string()).collect()
+                    };
                 result.push(MonoParam {
                     index: i,
                     trait_name: trait_name.to_string(),
-                    concrete_types: impls.iter().map(|s| s.to_string()).collect(),
+                    concrete_types,
                 });
             }
         }

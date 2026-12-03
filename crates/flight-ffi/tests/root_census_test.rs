@@ -365,8 +365,14 @@ fn residual_growth_in_build(
                     );
                 let rust_value_alias = (spine_reader || node2d_fields_key || skeleton_kind_namespace)
                     && transition == ("no_rust_implementation", "constant_value");
+                let texture_native_owner = key.0 == "texture"
+                    && public_perimeter::TEXTURE_NATIVE_OWNERS
+                        .iter()
+                        .any(|&(name, _)| name == key.1.as_str())
+                    && transition == ("no_rust_implementation", "unreachable_carrier");
                 let forward = FORWARD_CAUSE_TRANSITIONS.contains(&transition)
                     || rust_value_alias
+                    || texture_native_owner
                     || (host_gl
                         && HOST_GL_CRATES.contains(&key.0.as_str())
                         && HOST_GL_FORWARD_CAUSE_TRANSITIONS.contains(&transition));
@@ -960,6 +966,25 @@ fn texture_source_kinds_follow_their_native_owners() {
         let prefix = format!("texture\t{name}\tgenerated\t");
         assert!(census.lines().any(|line| line.starts_with(&prefix)), "{name}");
     }
+}
+
+#[test]
+fn texture_operations_follow_their_native_owners() {
+    let census = generated_census();
+    for &(name, _) in public_perimeter::TEXTURE_NATIVE_OWNERS
+        .iter()
+        .filter(|&&(name, _)| !name.ends_with("Kind"))
+    {
+        let generated = format!("texture\t{name}\tgenerated\t");
+        let blocked_by_carrier = format!("texture\t{name}\tactionable\tunreachable_carrier");
+        assert!(
+            census.lines().any(|line| line == generated || line == blocked_by_carrier),
+            "{name} must use the existing native operation"
+        );
+    }
+    let rust = crate::generated("ffi_generated.rs");
+    assert!(rust.contains("fn flight_set_video_texture_source__texture2_d("));
+    assert!(!rust.contains("fn flight_set_video_texture_source__texture("));
 }
 
 #[cfg(feature = "host-sdl")]

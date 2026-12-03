@@ -33,7 +33,7 @@ pub const DISPOSER_FUNCTIONS: &[&str] = &[
     "reveal_scene3d_resources_on_resolve",
 ];
 
-// The TypeScript texture lane names source kinds that Rust declares with each concrete source.
+// Rust declares texture source kinds and operations with their concrete source or host owner.
 // Both the generator perimeter and the root census use these explicit ownership moves.
 pub const TEXTURE_NATIVE_OWNERS: &[(&str, &str)] = &[
     ("BitmapTextureSourceKind", "flight-bitmap"),
@@ -41,6 +41,19 @@ pub const TEXTURE_NATIVE_OWNERS: &[(&str, &str)] = &[
     ("ExternalTextureSourceKind", "flight-render"),
     ("ImageTextureSourceKind", "flight-image"),
     ("RenderTargetTextureSourceKind", "flight-render"),
+    ("advanceVideoTexture", "flight-video"),
+    ("cloneVideoTexture", "flight-video"),
+    ("copyVideoTexture", "flight-video"),
+    ("createRenderTexture", "flight-render"),
+    ("createVideoTexture", "flight-video"),
+    ("destroyVideoTexture", "flight-video"),
+    ("getVideoTextureHeight", "flight-video"),
+    ("getVideoTextureInverseUvMatrix", "flight-video"),
+    ("getVideoTextureUvMatrix", "flight-video"),
+    ("getVideoTextureWidth", "flight-video"),
+    ("isVideoTextureFrameReady", "flight-video"),
+    ("resetVideoTextureFrame", "flight-video"),
+    ("setVideoTextureSource", "flight-video"),
 ];
 
 // The value names `entry` exports, and every module file read while resolving them.
