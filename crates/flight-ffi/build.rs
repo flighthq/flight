@@ -3607,6 +3607,9 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
     "AssetDescriptor",
     "Bitmap",
     "LogState",
+    "MidiAccess",
+    "MidiInputPort",
+    "MidiOutputPort",
     "NetRequest",
     "NetResponse",
     "Path",
@@ -4246,9 +4249,27 @@ pub fn generate(config: GenerateConfig) {
             continue;
         }
         let qualified = qualify_type(carrier);
+        let (contract, value) = match *carrier {
+            "MidiAccess" => (
+                "Creates an unbound MidiAccess carrier. Provider-dependent operations report operation-failed. Live MIDI access still comes only from an accepted host request outcome.".to_string(),
+                "Default::default()",
+            ),
+            "MidiInputPort" => (
+                "Creates an unbound MidiInputPort metadata carrier with empty strings and absent optional fields. Use it for metadata and signal payloads; provider-dependent operations report operation-failed. Live MIDI I/O handles still come only from provider outcomes.".to_string(),
+                "{ let mut value: flight_sdk::MidiInputPort = Default::default(); value.type_ = flight_sdk::MidiPortType::Input; value }",
+            ),
+            "MidiOutputPort" => (
+                "Creates an unbound MidiOutputPort metadata carrier with empty strings and absent optional fields. Use it for metadata and signal payloads; provider-dependent operations report operation-failed. Live MIDI I/O handles still come only from provider outcomes.".to_string(),
+                "{ let mut value: flight_sdk::MidiOutputPort = Default::default(); value.type_ = flight_sdk::MidiPortType::Output; value }",
+            ),
+            _ => (
+                format!("Creates a {carrier} with every field at its default (every optional field absent) and returns its one shared handle."),
+                "Default::default()",
+            ),
+        };
         writeln!(
             all_output,
-            "#[doc = \"flight-ffi contract|Creates a {carrier} with every field at its default (every optional field absent) and returns its one shared handle.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_{snake}_ref|flight_sdk::Ref<{qualified}>\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}() -> *mut std::ffi::c_void {{\n    let value: {qualified} = Default::default();\n    return Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(value)))) as *mut std::ffi::c_void;\n}}"
+            "#[doc = \"flight-ffi contract|{contract}\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_{snake}_ref|flight_sdk::Ref<{qualified}>\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}() -> *mut std::ffi::c_void {{\n    let value: {qualified} = {value};\n    return Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(value)))) as *mut std::ffi::c_void;\n}}"
         )
         .unwrap();
         // The constructor's handle is released by the carrier's one `_ref` free.
@@ -4530,6 +4551,20 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_tray_animation_state_support());
     all_output.push_str(generate_video_resource_ref_support());
     all_output.push_str(generate_video_channel_outcome_support());
+    all_output.push_str(generate_midi_carrier_support());
+    for name in [
+        "flight_get_midi_access_input_ports_result_get",
+        "flight_get_midi_access_output_ports_result_get",
+        "flight_create_midi_port_from_input",
+        "flight_create_midi_port_from_output",
+    ] {
+        assert!(
+            seen_names.insert(name.to_string()),
+            "{name} collides with an existing FFI symbol"
+        );
+    }
+    boxed_types.insert("flight_sdk::Ref<flight_sdk::MidiAccess>".to_string());
+    boxed_types.insert("flight_sdk::MidiPort".to_string());
     all_output.push_str(generate_array_buffer_view_support());
     all_output.push_str(generate_font_formats_carrier_support());
     all_output.push_str(generate_scene2d_formats_carrier_support());
@@ -12899,6 +12934,36 @@ pub unsafe extern "C" fn flight_video_channel_outcome_free(outcome: *mut FfiVide
     if !outcome.is_null() {
         unsafe { drop(Box::from_raw(outcome)); }
     }
+}
+"#
+}
+
+fn generate_midi_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Returns a new owned clone of an accepted MIDI access handle. NULL or an outcome without access returns NULL; the outcome remains caller-owned."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_midi_access_ref|flight_sdk::Ref<flight_sdk::MidiAccess>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_midi_access_request_outcome_access(outcome: *const flight_sdk::MidiAccessRequestOutcome) -> *mut std::ffi::c_void {
+    if outcome.is_null() { return std::ptr::null_mut(); }
+    match unsafe { &*outcome }.access.clone() {
+        Some(access) => Box::into_raw(Box::new(access)) as *mut std::ffi::c_void,
+        None => std::ptr::null_mut(),
+    }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned MidiPort input variant holding a clone of one shared input-port handle. The input handle remains caller-owned. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_midi_port|flight_sdk::MidiPort"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_midi_port_from_input(port: *const std::ffi::c_void) -> *mut flight_sdk::MidiPort {
+    if port.is_null() { return std::ptr::null_mut(); }
+    let port = unsafe { &*(port as *const flight_sdk::Ref<flight_sdk::MidiInputPort>) }.clone();
+    Box::into_raw(Box::new(flight_sdk::MidiPort::Input(port)))
+}
+#[doc = "flight-ffi contract|Creates a caller-owned MidiPort output variant holding a clone of one shared output-port handle. The output handle remains caller-owned. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_midi_port|flight_sdk::MidiPort"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_midi_port_from_output(port: *const std::ffi::c_void) -> *mut flight_sdk::MidiPort {
+    if port.is_null() { return std::ptr::null_mut(); }
+    let port = unsafe { &*(port as *const flight_sdk::Ref<flight_sdk::MidiOutputPort>) }.clone();
+    Box::into_raw(Box::new(flight_sdk::MidiPort::Output(port)))
 }
 "#
 }

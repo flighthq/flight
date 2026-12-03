@@ -34,6 +34,8 @@ mod interaction_signal_runtime_test;
 #[cfg(test)]
 mod media_carrier_runtime_test;
 #[cfg(test)]
+mod midi_carrier_runtime_test;
+#[cfg(test)]
 mod movieclip_carrier_runtime_test;
 #[cfg(test)]
 mod node_handle_runtime_test;

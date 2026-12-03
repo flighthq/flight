@@ -155,6 +155,16 @@ fn input_signals_owner_and_retained_field_run_under_sanitizers() {
 }
 
 #[test]
+fn midi_port_carriers_run_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("midi_port.c", "midi_port", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi MIDI port carriers: ok"
+        );
+    }
+}
+
+#[test]
 fn text_input_controller_string_signals_run_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "text_input_controller_signal.c",

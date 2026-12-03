@@ -450,6 +450,81 @@ fn input_signals_owner_unlocks_all_field_getters_and_retainers() {
 }
 
 #[test]
+fn midi_resource_outcomes_and_metadata_carriers_reach_every_port_form() {
+    let functions = function_rows();
+    for (function, carrier) in [
+        (
+            "flight_create_midi_access",
+            "Box<flight_sdk::Ref<flight_sdk::MidiAccess>>",
+        ),
+        (
+            "flight_create_midi_input_port",
+            "Box<flight_sdk::Ref<flight_sdk::MidiInputPort>>",
+        ),
+        (
+            "flight_create_midi_output_port",
+            "Box<flight_sdk::Ref<flight_sdk::MidiOutputPort>>",
+        ),
+        (
+            "flight_create_midi_port_from_input",
+            "Box<flight_sdk::MidiPort>",
+        ),
+        (
+            "flight_create_midi_port_from_output",
+            "Box<flight_sdk::MidiPort>",
+        ),
+    ] {
+        assert_eq!(functions[function].classification, "reachable");
+        assert_eq!(functions[function].blocker, "-");
+        assert_eq!(
+            edge_rows("produce", function),
+            [carrier].into_iter().collect(),
+            "{function} must seed its exact owned carrier"
+        );
+    }
+
+    for function in [
+        "flight_get_midi_access_input_ports",
+        "flight_get_midi_access_output_ports",
+        "flight_get_midi_access_input_ports_result_get",
+        "flight_get_midi_access_output_ports_result_get",
+        "flight_get_midi_input_port_id",
+        "flight_get_midi_output_port_id",
+        "flight_attach_midi_input_message_subscription",
+        "flight_send_midi_message",
+        "flight_close_midi_port",
+        "flight_get_midi_port_connection",
+        "flight_emit_midi_port_signal",
+        "flight_free_midi_input_port_ref",
+        "flight_free_midi_output_port_ref",
+        "flight_free_midi_port",
+    ] {
+        assert_eq!(
+            functions[function].classification, "reachable",
+            "MIDI carrier did not unlock {function}"
+        );
+        assert_eq!(functions[function].blocker, "-");
+    }
+
+    let request_access = &functions["flight_get_midi_access_request_outcome_access"];
+    assert_eq!(request_access.classification, "policy-exempt");
+    assert_eq!(request_access.blocker, "host_capability");
+    assert!(
+        edge_rows("produce", "flight_get_midi_access_request_outcome_access").is_empty(),
+        "a nullable accepted outcome is not a guaranteed carrier root"
+    );
+    for function in [
+        "flight_get_midi_access_input_ports_result_get",
+        "flight_get_midi_access_output_ports_result_get",
+    ] {
+        assert!(
+            edge_rows("produce", function).is_empty(),
+            "a nullable port-list element is not a guaranteed carrier root"
+        );
+    }
+}
+
+#[test]
 fn carrier_graph_preserves_thin_fat_raw_and_policy_distinctions() {
     let functions = function_rows();
     assert!(
