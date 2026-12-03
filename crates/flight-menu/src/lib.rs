@@ -55,6 +55,7 @@ pub use contract::MenuSignals;
 pub use contract::MenuSignalsState;
 pub use contract::MenuSubscribe;
 pub use contract::MenuUnsubscribe;
+pub use contract::WELL_KNOWN_MENU_ITEM_ROLE;
 pub use contract::WellKnownMenuItemRoleValue;
 
 #[cfg(test)]

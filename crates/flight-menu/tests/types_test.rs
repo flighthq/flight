@@ -98,7 +98,10 @@ mod get_well_known_menu_item_role_value_string {
             (WellKnownMenuItemRoleValue::ViewMenu, "viewMenu"),
             (WellKnownMenuItemRoleValue::WindowMenu, "windowMenu"),
         ];
-        for (value, string) in cases {
+        let roles = flight_menu::WELL_KNOWN_MENU_ITEM_ROLE;
+        assert_eq!(roles.len(), cases.len());
+        for (index, (value, string)) in cases.into_iter().enumerate() {
+            assert_eq!(roles[index], (string, value));
             assert_eq!(get_well_known_menu_item_role_value_string(value), string);
         }
     }
