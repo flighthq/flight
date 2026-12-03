@@ -308,6 +308,10 @@ static GENERATE_CONFIG: OnceLock<GenerateConfig> = OnceLock::new();
 // that can silently miss a newly exported node kind.
 static NODE_TYPES: OnceLock<BTreeMap<String, NodeKind>> = OnceLock::new();
 
+// The field views of the opaque dyn traits C upcasts to (`Physics3DJoint::fields`); set before
+// the per-crate field accessors so a view's struct gets handle accessors instead of raw ones.
+static DYN_FIELD_VIEWS: OnceLock<Vec<DynFieldView>> = OnceLock::new();
+
 // A borrowed T can use a Ref<T> handle only when T has no owned-value producer. Dual-produced
 // types deliberately retain their historical raw-pointer borrowing ABI in this item and are
 // reported with the exact generated functions that borrow them.
@@ -2326,6 +2330,200 @@ fn generate_dyn_upcasts(
     };
 }
 
+// One field view of an opaque dyn trait: `fn {view}(&self) -> &{fields_struct}` paired with
+// `fn {view}_mut(&mut self) -> &mut {fields_struct}`, read through the trait's `{alias}` handle.
+struct DynFieldView {
+    trait_name: String,
+    alias: String,
+    view: String,
+    fields_struct: String,
+    crate_dir: String,
+}
+
+// Every DYN_UPCAST_TRAITS trait whose definition declares a field view pair. C holds these values
+// only as the trait's shared handle, so the view's fields cross under that handle's lock, the
+// shape node fields take (agents/ffi-usability.md §2c).
+fn collect_dyn_field_views(crates_dir: &Path) -> Vec<DynFieldView> {
+    let mut out = Vec::new();
+    for trait_name in DYN_UPCAST_TRAITS {
+        let (_, alias) = DYN_OPAQUE_TRAITS
+            .iter()
+            .find(|(known, _)| known == trait_name)
+            .unwrap_or_else(|| panic!("{trait_name} must be an opaque dyn trait to upcast"));
+        for crate_dir in get_scan_crates() {
+            let src_dir = crates_dir.join(crate_dir).join("src");
+            for path in collect_rust_source_files(&src_dir) {
+                if !root_census::is_library_path(&path) {
+                    continue;
+                }
+                let Ok(content) = root_census::read_source_text(&path) else {
+                    continue;
+                };
+                if !content.contains(&format!("trait {trait_name}")) {
+                    continue;
+                }
+                let Ok(file) = root_census::parse_rust_source(&content) else {
+                    continue;
+                };
+                for item in &file.items {
+                    let syn::Item::Trait(item) = item else {
+                        continue;
+                    };
+                    if item.ident != trait_name {
+                        continue;
+                    }
+                    let views = collect_trait_field_views(item);
+                    for (view, fields_struct) in views {
+                        out.push(DynFieldView {
+                            trait_name: trait_name.to_string(),
+                            alias: alias.to_string(),
+                            view,
+                            fields_struct,
+                            crate_dir: crate_dir.to_string(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    return out;
+}
+
+// The `(view, struct)` pairs a trait declares as `fn view(&self) -> &S` with a matching
+// `fn view_mut(&mut self) -> &mut S`.
+fn collect_trait_field_views(item: &syn::ItemTrait) -> Vec<(String, String)> {
+    let returns = |method: &syn::TraitItemFn, mutable: bool| -> Option<String> {
+        let receiver = method.sig.receiver()?;
+        if receiver.reference.is_none() || receiver.mutability.is_some() != mutable {
+            return None;
+        }
+        if method.sig.inputs.len() != 1 {
+            return None;
+        }
+        let syn::ReturnType::Type(_, ty) = &method.sig.output else {
+            return None;
+        };
+        let syn::Type::Reference(reference) = ty.as_ref() else {
+            return None;
+        };
+        if reference.mutability.is_some() != mutable {
+            return None;
+        }
+        let syn::Type::Path(path) = reference.elem.as_ref() else {
+            return None;
+        };
+        let segment = path.path.segments.last()?;
+        return segment
+            .arguments
+            .is_empty()
+            .then(|| segment.ident.to_string());
+    };
+    let methods: Vec<&syn::TraitItemFn> = item
+        .items
+        .iter()
+        .filter_map(|member| match member {
+            syn::TraitItem::Fn(method) => Some(method),
+            _ => None,
+        })
+        .collect();
+    let mut out = Vec::new();
+    for method in &methods {
+        let Some(fields_struct) = returns(method, false) else {
+            continue;
+        };
+        let view = method.sig.ident.to_string();
+        let paired = methods.iter().any(|other| {
+            other.sig.ident == format!("{view}_mut")
+                && returns(other, true).as_deref() == Some(fields_struct.as_str())
+        });
+        if paired {
+            out.push((view, fields_struct));
+        }
+    }
+    return out;
+}
+
+// Lock-scoped field accessors for every dyn field view: `flight_get_physics_3d_joint_body_a` reads
+// `fields().body_a` under the handle's read lock, and its setter writes `fields_mut()` under the
+// write lock. Setters mirror the field write and invalidate nothing, as node fields do.
+fn generate_dyn_field_view_accessors(
+    crates_dir: &Path,
+    seen_names: &mut BTreeSet<String>,
+) -> DeclaredOutput {
+    let mut output = String::new();
+    let mut report = Vec::new();
+    for view in DYN_FIELD_VIEWS.get().unwrap() {
+        let src_dir = crates_dir.join(&view.crate_dir).join("src");
+        let Some(parsed) = collect_pub_structs(&src_dir)
+            .into_iter()
+            .find(|parsed| parsed.name == view.fields_struct)
+        else {
+            panic!(
+                "{}::{} returns {}, which {} does not export",
+                view.trait_name, view.view, view.fields_struct, view.crate_dir
+            );
+        };
+        let stem = type_name_snake_case(&view.trait_name);
+        let alias = qualify_type(&view.alias);
+        let trait_path = qualify_type(&view.trait_name);
+        let mut emitted = 0;
+        for field in parsed.fields.iter().filter(|field| is_scalar(&field.ty)) {
+            let ty = &field.ty;
+            let getter = format!("flight_get_{stem}_{}", field.name);
+            let setter = format!("flight_set_{stem}_{}", field.name);
+            assert!(
+                seen_names.insert(getter.clone()),
+                "{getter} collides with an existing FFI symbol"
+            );
+            assert!(
+                seen_names.insert(setter.clone()),
+                "{setter} collides with an existing FFI symbol"
+            );
+            writeln!(
+                output,
+                "#[doc = \"flight-ffi contract|Reads {trait_name}.{view}().{field} through the handle's read lock. NULL returns the field type's default value (0, 0.0, or false).\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(handle: *const {alias}) -> {ty} {{\n    if handle.is_null() {{\n        return Default::default();\n    }}\n    let guard = unsafe {{ &*handle }}.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    return {trait_path}::{view}(&*guard).{field};\n}}\n#[doc = \"flight-ffi contract|Writes {trait_name}.{view}().{field} through the handle's write lock and returns the value written; nothing is invalidated. NULL writes nothing and returns the field type's default value.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(handle: *const {alias}, value: {ty}) -> {ty} {{\n    if handle.is_null() {{\n        return Default::default();\n    }}\n    let mut guard = unsafe {{ &*handle }}.write().unwrap_or_else(std::sync::PoisonError::into_inner);\n    {trait_path}::{view}_mut(&mut *guard).{field} = value;\n    return value;\n}}",
+                trait_name = view.trait_name,
+                view = view.view,
+                field = field.name,
+            )
+            .unwrap();
+            emitted += 2;
+        }
+        // Text fields read as an owned copy. They are not written from C: a view's text names the
+        // value's kind, which its concrete type fixes.
+        for field in parsed
+            .fields
+            .iter()
+            .filter(|field| is_text_field_type(&field.ty))
+        {
+            let getter = format!("flight_get_{stem}_{}", field.name);
+            assert!(
+                seen_names.insert(getter.clone()),
+                "{getter} collides with an existing FFI symbol"
+            );
+            writeln!(
+                output,
+                "#[doc = \"flight-ffi contract|Copies {trait_name}.{view}().{field} through the handle's read lock into a new UTF-8 string the caller frees with flight_free_string. NULL returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(handle: *const {alias}) -> *mut std::ffi::c_char {{\n    if handle.is_null() {{\n        return std::ptr::null_mut();\n    }}\n    let guard = unsafe {{ &*handle }}.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    return std::ffi::CString::new({trait_path}::{view}(&*guard).{field}.as_str()).unwrap_or_default().into_raw();\n}}",
+                trait_name = view.trait_name,
+                view = view.view,
+                field = field.name,
+            )
+            .unwrap();
+            emitted += 1;
+        }
+        report.push(format!(
+            "{}::{}: {emitted} accessors on {} through {}",
+            view.trait_name, view.view, view.fields_struct, view.alias
+        ));
+    }
+    return DeclaredOutput {
+        output,
+        report,
+        generated: Vec::new(),
+        boxed_types: BTreeSet::new(),
+    };
+}
+
 const RENDER_VIEW_RESIZE_CONTRACT: &str = "Resizes target to the device extent of the logical size at device_pixel_ratio when that extent changed, then writes the extent and ratio to viewport and the ratio to state, and returns true. state, target and viewport stay caller-owned and are borrowed together for this call only; no view outlives it. Returns false without writing for NULL arguments or a state another call holds. A Rust panic inside the backend resize, such as an extent over the device limit, is contained and returns false.";
 
 // A C caller holds a render view as its three parts, so `create_render_view` and
@@ -3538,6 +3736,7 @@ pub fn generate(config: GenerateConfig) {
     // after every owned handle it consumes is already producible; consequently a consumer cycle
     // cannot bootstrap an otherwise unconstructible C handle. Policy exclusions run inside the
     // normal generators and therefore cannot become producers through this pre-pass.
+    let _ = DYN_FIELD_VIEWS.set(collect_dyn_field_views(crates_dir));
     let _ = PRODUCIBLE_TYPES.set(Mutex::new(BTreeSet::new()));
     loop {
         let mut discovered = BTreeSet::new();
@@ -3750,6 +3949,10 @@ pub fn generate(config: GenerateConfig) {
     let upcasts = generate_dyn_upcasts(crates_dir, &mut seen_names, &mut boxed_types);
     writeln!(all_output, "// dyn upcasts").unwrap();
     all_output.push_str(&upcasts.output);
+    writeln!(all_output).unwrap();
+    let field_views = generate_dyn_field_view_accessors(crates_dir, &mut seen_names);
+    writeln!(all_output, "// dyn field views").unwrap();
+    all_output.push_str(&field_views.output);
     writeln!(all_output).unwrap();
     let render_views = generate_render_view_resizes(crates_dir, &mut seen_names);
     writeln!(all_output, "// render view resizes").unwrap();
@@ -7920,6 +8123,16 @@ fn generate_field_accessors(
     fields: &[StructField],
     seen_names: &mut BTreeSet<String>,
 ) -> String {
+    if DYN_FIELD_VIEWS
+        .get()
+        .unwrap()
+        .iter()
+        .any(|view| view.fields_struct == struct_name)
+    {
+        // Only a dyn view reaches this struct; `generate_dyn_field_view_accessors` serves its fields
+        // through the trait handle, and C could never produce the raw pointer.
+        return String::new();
+    }
     if matches!(struct_name, "NodeFields" | "Node2DFields" | "Node3DFields") {
         // Node views have their own accessors, including their optional fields.
         let scalar_fields: Vec<StructField> = fields
