@@ -24,6 +24,7 @@ fn get_signal_payload_stem(payload: &str) -> String {
     match payload {
         "()" => "unit".to_string(),
         "FrameTick" => "frame_tick".to_string(),
+        "Ref<GuiDialogCloseResult>" => "gui_dialog_close_result".to_string(),
         "KeyboardEventData" => "keyboard_event_data".to_string(),
         other => panic!("unexpected historical payload {other}"),
     }
