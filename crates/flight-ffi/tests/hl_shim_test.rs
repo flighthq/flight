@@ -1239,7 +1239,6 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
     let extension_points = [
         "allocate_glyph_rasterizer_backend_from_glyph_outline_source",
         "create_filter_log_sink",
-        "enable_log_signals",
         "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
         "migrate_storage",
         "register_dragon_bones_section_handler",

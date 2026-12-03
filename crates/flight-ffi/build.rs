@@ -1397,7 +1397,6 @@ const WGPU_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
 const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
     "allocate_glyph_rasterizer_backend_from_glyph_outline_source",
     "create_filter_log_sink",
-    "enable_log_signals",
     "init_bounds_rectangle_runtime_trait",
     "init_transform2d_runtime_trait",
     "initialize_glyph_rasterizer_backend_from_glyph_outline_source",

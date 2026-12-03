@@ -15,6 +15,8 @@ mod flight_ffi_declared_instantiation_test;
 mod flight_ffi_hl_shim_test;
 #[path = "host_seam_test.rs"]
 mod flight_ffi_host_seam_test;
+#[path = "log_signal_carrier_test.rs"]
+mod flight_ffi_log_signal_carrier_test;
 #[path = "morph_shape_carrier_test.rs"]
 mod flight_ffi_morph_shape_carrier_test;
 #[path = "morph_shape_endpoint_carrier_test.rs"]

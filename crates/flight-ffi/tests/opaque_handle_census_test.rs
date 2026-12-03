@@ -1082,7 +1082,6 @@ const OPAQUE_HANDLE_ADDITIONAL_OWNERSHIP_RECLASSIFICATIONS: &[&str] = &[
 
 const PRE_OPAQUE_HANDLE_EXTENSION_POLICY_SKIPS: &[&str] = &[
     "create_filter_log_sink",
-    "enable_log_signals",
     "register_dragon_bones_section_handler",
     "register_dragon_bones_timeline_handler",
     "register_log_serializer",
