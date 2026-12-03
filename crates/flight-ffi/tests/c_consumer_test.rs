@@ -209,6 +209,21 @@ fn tilemap_borrowed_owner_signals_run_under_sanitizers() {
 }
 
 #[test]
+fn command_history_optional_signal_field_runs_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "command_history_signal.c",
+        "command_history_signal",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi command history signal: ok"
+        );
+    }
+}
+
+#[test]
 fn hit_test_registration_runs_on_real_nodes_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "hit_test_registration.c",
