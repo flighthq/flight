@@ -83,6 +83,113 @@ pub struct SignalFieldSpec<'a> {
     pub shared: bool,
 }
 
+/// The one signal-emission hook called by the extracted generator.
+///
+/// The parent owns inventory discovery and type qualification. This module owns the complete
+/// signal ABI text, while continuing to compose the established per-field get/enable/ref-connect
+/// producers until those helpers move verbatim into the extracted generator module.
+pub(super) fn generate_signal_lowering(
+    inventory: &[super::SignalInventoryEntry],
+    parent_context: &super::SignalLoweringContext<'_>,
+) -> String {
+    let context = SignalLoweringContext {
+        ref_owned_owners: parent_context.ref_owned_owners,
+        enum_variants: parent_context.enum_variants,
+    };
+    let mut seen_payloads = BTreeSet::new();
+    let payload_entries: Vec<_> = inventory
+        .iter()
+        .filter(|entry| seen_payloads.insert(entry.payload.as_str()))
+        .collect();
+    let rust_types: Vec<_> = payload_entries
+        .iter()
+        .map(|entry| super::qualify_signal_payload_rust_type(&entry.payload))
+        .collect();
+    let stems: Vec<_> = payload_entries
+        .iter()
+        .map(|entry| {
+            if matches!(
+                classify_signal_payload(&entry.payload, &context),
+                SignalPayloadClass::Erased
+            ) {
+                signal_payload_stem(&entry.payload)
+            } else {
+                super::get_signal_payload_stem(&entry.payload)
+            }
+        })
+        .collect();
+    let payload_specs: Vec<_> = payload_entries
+        .iter()
+        .zip(&rust_types)
+        .zip(&stems)
+        .map(|((entry, rust_type), stem)| SignalPayloadSpec {
+            payload: &entry.payload,
+            rust_type,
+            stem,
+            class: classify_signal_payload(&entry.payload, &context),
+            emit_free: !inventory.iter().any(|candidate| {
+                candidate.payload == entry.payload
+                    && candidate.item.starts_with("fn ")
+                    && (candidate.declared.starts_with("Signal<")
+                        || candidate.declared.starts_with("Option<Signal<"))
+            }),
+        })
+        .collect();
+
+    let field_entries: Vec<_> = inventory
+        .iter()
+        .filter(|entry| {
+            entry.item.contains('.')
+                && (entry.declared.starts_with("Signal<")
+                    || entry.declared.starts_with("Ref<Signal<")
+                    || entry.declared.starts_with("Option<Signal<")
+                    || entry.declared.starts_with("Option<Ref<Signal<"))
+        })
+        .collect();
+    let owner_types: Vec<_> = field_entries
+        .iter()
+        .map(|entry| super::qualify_type(entry.item.split_once('.').unwrap().0))
+        .collect();
+    let field_payload_types: Vec<_> = field_entries
+        .iter()
+        .map(|entry| super::qualify_signal_payload_rust_type(&entry.payload))
+        .collect();
+    let field_payload_stems: Vec<_> = field_entries
+        .iter()
+        .map(|entry| {
+            payload_entries
+                .iter()
+                .position(|payload| payload.payload == entry.payload)
+                .map(|index| stems[index].as_str())
+                .unwrap()
+        })
+        .collect();
+    let field_specs: Vec<_> = field_entries
+        .iter()
+        .zip(&owner_types)
+        .zip(&field_payload_types)
+        .zip(&field_payload_stems)
+        .map(|(((entry, owner_rust_type), signal_rust_type), payload_stem)| {
+            let (owner, field) = entry.item.split_once('.').unwrap();
+            SignalFieldSpec {
+                owner,
+                owner_rust_type,
+                field,
+                signal_rust_type,
+                payload_stem,
+                optional: entry.declared.starts_with("Option<"),
+                shared: entry.declared.contains("Ref<Signal<"),
+            }
+        })
+        .collect();
+
+    let mut output = generate_signal_payload_operations(&payload_specs, &context);
+    output.push_str(generate_signal_connection_query());
+    output.push_str(&generate_signal_field_retainers(&field_specs, &context));
+    output.push_str(&super::generate_signal_field_producers(inventory));
+    output
+}
+
 /// Chooses the callback and emit carrier for one inventoried payload.
 pub fn classify_signal_payload<'a>(
     payload: &'a str,

@@ -1,12 +1,47 @@
+struct SignalInventoryEntry {
+    item: String,
+    declared: String,
+    payload: String,
+}
+
+struct SignalLoweringContext<'a> {
+    ref_owned_owners: &'a BTreeSet<String>,
+    enum_variants: &'a BTreeMap<String, Vec<String>>,
+}
+
+fn qualify_signal_payload_rust_type(payload: &str) -> String {
+    match payload {
+        "()" | "(i32, i32, i16)" => payload.to_string(),
+        _ => format!("flight_sdk::{payload}"),
+    }
+}
+
+fn qualify_type(ty: &str) -> String {
+    format!("flight_sdk::{ty}")
+}
+
+fn get_signal_payload_stem(payload: &str) -> String {
+    match payload {
+        "()" => "unit".to_string(),
+        "FrameTick" => "frame_tick".to_string(),
+        other => panic!("unexpected historical payload {other}"),
+    }
+}
+
+fn generate_signal_field_producers(_inventory: &[SignalInventoryEntry]) -> String {
+    "// established field producers\n".to_string()
+}
+
 #[path = "../signal_lowering.rs"]
 mod signal_lowering;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use signal_lowering::{
-    SignalFieldSpec, SignalLoweringContext, SignalPayloadClass, SignalPayloadSpec,
-    classify_signal_payload, generate_signal_connection_query, generate_signal_field_retainers,
-    generate_signal_payload_operations, signal_owner_field_stem, signal_payload_stem,
+    SignalFieldSpec, SignalLoweringContext as ModuleSignalLoweringContext, SignalPayloadClass,
+    SignalPayloadSpec, classify_signal_payload, generate_signal_connection_query,
+    generate_signal_field_retainers, generate_signal_payload_operations, signal_owner_field_stem,
+    signal_payload_stem,
 };
 
 const INVENTORY: &str = include_str!("../signal_inventory.txt");
@@ -39,7 +74,7 @@ fn unit_scalar_and_erased_payloads_emit_their_distinct_c_carriers() {
 
     let ref_owned_owners = BTreeSet::new();
     let enum_variants = BTreeMap::new();
-    let context = SignalLoweringContext {
+    let context = ModuleSignalLoweringContext {
         ref_owned_owners: &ref_owned_owners,
         enum_variants: &enum_variants,
     };
@@ -112,7 +147,7 @@ fn every_inventory_payload_receives_the_full_signal_operation_set() {
             )
         })
         .collect();
-    let context = SignalLoweringContext {
+    let context = ModuleSignalLoweringContext {
         ref_owned_owners: &ref_owned_owners,
         enum_variants: &enum_variants,
     };
@@ -207,7 +242,7 @@ fn field_retainers_release_owner_and_shared_field_locks_before_returning() {
     ];
     let ref_owned_owners = BTreeSet::from(["NodeSignals".to_string()]);
     let enum_variants = BTreeMap::new();
-    let context = SignalLoweringContext {
+    let context = ModuleSignalLoweringContext {
         ref_owned_owners: &ref_owned_owners,
         enum_variants: &enum_variants,
     };
@@ -261,7 +296,7 @@ fn every_actual_inventory_signal_field_receives_a_retained_accessor() {
         })
         .collect();
     let enum_variants = BTreeMap::new();
-    let context = SignalLoweringContext {
+    let context = ModuleSignalLoweringContext {
         ref_owned_owners: &ref_owned_owners,
         enum_variants: &enum_variants,
     };
@@ -288,6 +323,51 @@ fn every_actual_inventory_signal_field_receives_a_retained_accessor() {
             "retainer missing for {owner}.{field}"
         );
     }
+}
+
+#[test]
+fn exact_generator_hook_composes_new_operations_with_established_field_producers() {
+    let inventory = [
+        SignalInventoryEntry {
+            item: "NodeSignals.on_children_changed".to_string(),
+            declared: "Signal<()>".to_string(),
+            payload: "()".to_string(),
+        },
+        SignalInventoryEntry {
+            item: "TilemapSignals.on_tile_changed".to_string(),
+            declared: "Signal<(i32, i32, i16)>".to_string(),
+            payload: "(i32, i32, i16)".to_string(),
+        },
+        SignalInventoryEntry {
+            item: "fn enable_command_history_signals -> return".to_string(),
+            declared: "Signal<()>".to_string(),
+            payload: "()".to_string(),
+        },
+        SignalInventoryEntry {
+            item: "fn enable_clock_signals -> return".to_string(),
+            declared: "Signal<FrameTick>".to_string(),
+            payload: "FrameTick".to_string(),
+        },
+    ];
+    let ref_owned_owners = BTreeSet::from(["NodeSignals".to_string()]);
+    let enum_variants = BTreeMap::new();
+    let context = SignalLoweringContext {
+        ref_owned_owners: &ref_owned_owners,
+        enum_variants: &enum_variants,
+    };
+
+    let generated = signal_lowering::generate_signal_lowering(&inventory, &context);
+    syn::parse_file(&generated).expect("exact signal hook output must be valid Rust");
+
+    assert!(generated.contains("fn flight_connect_unit_signal("));
+    assert!(generated.contains("fn flight_connect_frame_tick_signal("));
+    assert!(generated.contains("fn flight_connect_i32_i32_i16_signal("));
+    assert!(!generated.contains("fn flight_free_unit_signal("));
+    assert!(!generated.contains("fn flight_free_frame_tick_signal("));
+    assert!(generated.contains("fn flight_free_i32_i32_i16_signal("));
+    assert!(generated.contains("fn flight_retain_node_signals_on_children_changed("));
+    assert!(generated.contains("fn flight_retain_tilemap_signals_on_tile_changed("));
+    assert!(generated.contains("// established field producers"));
 }
 
 fn inventory_class<'a>(payload: &'a str, class: &str) -> SignalPayloadClass<'a> {
