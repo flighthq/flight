@@ -178,11 +178,13 @@ mod create_node3d {
     #[test]
     fn distinct_custom_kinds_share_family_identity_and_borrow_original_flat_fields() {
         let a: Node3DFields = create_node3d(None);
-        let mut b: CustomNode = create_node3d(Some("Custom".to_string()));
+        let mut b: CustomNode = create_node3d(Some(flight_scene3d::LOD_MESH_KIND.to_string()));
+        assert_eq!(b.node_fields().kind, "LodMesh");
         b.data.value = 47;
         let ta = a.node_runtime().traits.as_ref().unwrap();
         let tb = b.node_runtime().traits.as_ref().unwrap();
         assert!(Arc::ptr_eq(&ta.key, &tb.key));
+        assert!(Arc::ptr_eq(&ta.key, &flight_scene3d::NODE3D_FIELDS_KEY));
         assert!(Arc::ptr_eq(&ta.key, &NODE3D_TRAITS_KEY));
         let narrow = tb.narrow.downcast_ref::<Node3DNarrow>().unwrap();
         assert!(std::ptr::eq(

@@ -27,6 +27,7 @@ pub enum Scene3DAnimationPath {
 
 pub const BILLBOARD_KIND: &str = "Billboard";
 pub const INSTANCED_MESH_KIND: &str = "InstancedMesh";
+pub const LOD_MESH_KIND: &str = "LodMesh";
 pub const MESH_DEFORMER_MORPH: MeshDeformer = MeshDeformer::Morph;
 pub const MESH_DEFORMER_NONE: MeshDeformer = MeshDeformer::None;
 pub const MESH_DEFORMER_SKELETAL: MeshDeformer = MeshDeformer::Skeletal;

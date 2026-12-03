@@ -1,7 +1,7 @@
 //! flight-compiler: target-native
 
 // flight-lint: allow-file(contract-vocabulary) D16 open Node3D dispatch retains the original node and flat fields
-use crate::{NODE3D_KIND, NODE3D_TRAITS_KEY, Node3D, Node3DNarrow, Node3DRef, Node3DRuntime};
+use crate::{NODE3D_FIELDS_KEY, NODE3D_KIND, Node3D, Node3DNarrow, Node3DRef, Node3DRuntime};
 use flight_entity::{Kind, Ref, allocate_entity};
 use flight_node::{
     Node, NodeRef, NodeSignals, NodeTraits, enable_node_signals, get_node_signals,
@@ -31,7 +31,7 @@ pub fn create_node3d_runtime() -> Node3DRuntime {
 pub fn initialize_node3d<T: Node3D>(out: &mut T, kind: Option<Kind>) {
     initialize_node(out, kind.unwrap_or_else(|| NODE3D_KIND.to_string()));
     out.node_runtime_mut().traits = Some(NodeTraits {
-        key: NODE3D_TRAITS_KEY.clone(),
+        key: NODE3D_FIELDS_KEY.clone(),
         narrow: Arc::new(Node3DNarrow {
             as_node3d: narrow_node3d::<T>,
             as_node3d_mut: narrow_node3d_mut::<T>,
@@ -49,7 +49,7 @@ pub fn initialize_node3d<T: Node3D>(out: &mut T, kind: Option<Kind>) {
 
 pub(crate) fn as_node3d(node: &dyn Node) -> Option<&dyn Node3D> {
     let t = node.node_runtime().traits.as_ref()?;
-    if !Arc::ptr_eq(&t.key, &NODE3D_TRAITS_KEY) {
+    if !Arc::ptr_eq(&t.key, &NODE3D_FIELDS_KEY) {
         return None;
     }
     return (t.narrow.downcast_ref::<Node3DNarrow>()?.as_node3d)(node);
@@ -57,7 +57,7 @@ pub(crate) fn as_node3d(node: &dyn Node) -> Option<&dyn Node3D> {
 
 pub(crate) fn as_node3d_mut(node: &mut dyn Node) -> Option<&mut dyn Node3D> {
     let t = node.node_runtime().traits.as_ref()?;
-    if !Arc::ptr_eq(&t.key, &NODE3D_TRAITS_KEY) {
+    if !Arc::ptr_eq(&t.key, &NODE3D_FIELDS_KEY) {
         return None;
     }
     let narrow = t.narrow.downcast_ref::<Node3DNarrow>()?.as_node3d_mut;
@@ -69,7 +69,7 @@ pub fn as_node3d_ref(node: &NodeRef) -> Option<Node3DRef> {
     let weak = {
         let node = node.read().unwrap();
         let traits = node.node_runtime().traits.as_ref()?;
-        if !Arc::ptr_eq(&traits.key, &NODE3D_TRAITS_KEY) {
+        if !Arc::ptr_eq(&traits.key, &NODE3D_FIELDS_KEY) {
             return None;
         }
         traits
@@ -103,7 +103,7 @@ pub fn is_node3d(node: &dyn Node) -> bool {
         .node_runtime()
         .traits
         .as_ref()
-        .is_some_and(|t| Arc::ptr_eq(&t.key, &NODE3D_TRAITS_KEY));
+        .is_some_and(|t| Arc::ptr_eq(&t.key, &NODE3D_FIELDS_KEY));
 }
 
 fn narrow_node3d<T: Node3D>(node: &dyn Node) -> Option<&dyn Node3D> {
@@ -141,7 +141,7 @@ pub fn publish_node3d<T: Node3D>(value: T) -> Ref<T> {
         }
         if !bound {
             node.node_runtime_mut().traits = Some(NodeTraits {
-                key: NODE3D_TRAITS_KEY.clone(),
+                key: NODE3D_FIELDS_KEY.clone(),
                 narrow: Arc::new(Node3DNarrow {
                     as_node3d: narrow_node3d::<T>,
                     as_node3d_mut: narrow_node3d_mut::<T>,

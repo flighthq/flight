@@ -352,7 +352,10 @@ fn residual_growth_in_build(
                 let spine_reader = key.0 == "skeleton2d-formats"
                     && (key.1.starts_with("spineBinary") || key.1.starts_with("spineJson"))
                     && (key.1.ends_with("SectionReader") || key.1.ends_with("TimelineReader"));
-                let node2d_fields_key = key.0 == "scene2d" && key.1 == "Node2DFieldsKey";
+                let node_fields_key = matches!(
+                    (key.0.as_str(), key.1.as_str()),
+                    ("scene2d", "Node2DFieldsKey") | ("scene3d", "Node3DFieldsKey")
+                );
                 let skeleton_kind_namespace = key.0 == "skeleton2d-formats"
                     && matches!(
                         key.1.as_str(),
@@ -394,7 +397,7 @@ fn residual_growth_in_build(
                             | "WgpuTextureUsage"
                     );
                 let rust_value_alias = (spine_reader
-                    || node2d_fields_key
+                    || node_fields_key
                     || skeleton_kind_namespace
                     || skeleton2d_namespace
                     || scene2d_format_namespace

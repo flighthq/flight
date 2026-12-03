@@ -55,8 +55,10 @@ pub type Node3DWeak = Weak<RwLock<dyn Node3D>>;
 pub type Node3DVisitor = Arc<dyn Fn(&Node3DRef, usize) -> Option<bool> + Send + Sync>;
 
 /// Source symbol identity is shared by every kind; the narrowing dispatch is per kind.
-pub static NODE3D_TRAITS_KEY: LazyLock<Arc<NodeTraitsKey>> =
+pub static NODE3D_FIELDS_KEY: LazyLock<Arc<NodeTraitsKey>> =
     LazyLock::new(|| Arc::new(NodeTraitsKey));
+
+pub use self::NODE3D_FIELDS_KEY as NODE3D_TRAITS_KEY;
 
 pub struct Node3DNarrow {
     pub as_node3d: fn(&dyn Node) -> Option<&dyn Node3D>,
