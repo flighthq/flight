@@ -3766,6 +3766,14 @@ fn has_no_nonoptional_producer(
     });
 }
 
+// The free names of canonical carriers that first crossed C as owned boxes. The carrier became one
+// shared handle, and these names stay as aliases of its `_ref` free so existing C, HL and Haxe
+// callers keep linking; callers must still rebuild, since the handle's representation changed.
+const CANONICAL_FREE_ALIASES: &[(&str, &str)] = &[
+    ("Camera2D", "flight_free_camera2_d"),
+    ("SelectionState", "flight_free_selection_state"),
+];
+
 // Types C holds only as one shared `Ref` handle: every producer returns that handle (an owned value
 // is wrapped into a fresh one), every borrower locks it, a by-value consumer clones the value under
 // a read lock, and its one free releases one handle. TextFormat additionally validates every handle
@@ -3774,6 +3782,7 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
     "AnimationClip",
     "AssetDescriptor",
     "Bitmap",
+    "Camera2D",
     "GlobalShortcut",
     "LogState",
     "MidiAccess",
@@ -3784,6 +3793,7 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
     "Path",
     "PathMorph",
     "Scene3DDocument",
+    "SelectionState",
     "StatechartRaw",
     "TextFormat",
     "TextLayoutResult",
@@ -4422,7 +4432,13 @@ pub fn generate(config: GenerateConfig) {
     for carrier in CANONICAL_REF_CARRIERS {
         let snake = to_snake_case(carrier);
         let name = format!("flight_create_{snake}");
-        if !default_types.contains(*carrier) || !seen_names.insert(name.clone()) {
+        // The SDK names its own constructor from the type's word form (`create_camera_2d`), which
+        // can differ from the generated snake (`camera2_d`); either means one already exists.
+        let sdk_name = format!("flight_create_{}", type_name_snake_case(carrier));
+        if !default_types.contains(*carrier)
+            || seen_names.contains(&sdk_name)
+            || !seen_names.insert(name.clone())
+        {
             continue;
         }
         let qualified = qualify_type(carrier);
@@ -5160,6 +5176,25 @@ pub fn generate(config: GenerateConfig) {
         writeln!(
             all_output,
             "{contract}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_free_{snake}(ptr: *mut {boxed_ty}) {{\n    if !ptr.is_null() {{\n        unsafe {{ drop(Box::from_raw(ptr)); }}\n    }}\n}}"
+        )
+        .unwrap();
+    }
+    // Canonical carriers that crossed C as owned boxes before they became shared handles keep their
+    // old free names, which release the same one handle as the `_ref` free.
+    for (carrier, alias) in CANONICAL_FREE_ALIASES {
+        let handle = format!("flight_sdk::Ref<{}>", qualify_type(carrier));
+        let free = format!("flight_free_{}", boxed_free_suffix(&handle));
+        assert!(
+            all_output.contains(&format!("pub unsafe extern \"C\" fn {free}(")),
+            "{alias} aliases {free}, which the canonical {carrier} handle must have"
+        );
+        assert!(
+            seen_names.insert(alias.to_string()),
+            "{alias} collides with an existing FFI symbol"
+        );
+        writeln!(
+            all_output,
+            "#[doc = \"flight-ffi contract|Releases one {carrier} handle; the same release as {free}. {carrier} crosses as one shared handle, so a binary built against a header from before that change must be rebuilt.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {alias}(ptr: *mut {handle}) {{\n    unsafe {{ {free}(ptr) }};\n}}"
         )
         .unwrap();
     }
