@@ -1,0 +1,79 @@
+name: Flight C SDK Archive
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/flight-ffi-archive.yml'
+      - 'scripts/package-flight-ffi.py'
+      - 'scripts/smoke-flight-ffi-archive.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux x86-64 archive and C smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install SDL build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            build-essential cmake ninja-build pkg-config \
+            libasound2-dev libdbus-1-dev libgl1-mesa-dev libudev-dev libwayland-dev \
+            libx11-dev libxcursor-dev libxext-dev libxi-dev libxkbcommon-dev libxrandr-dev libxss-dev
+      - name: Build the C SDK archive
+        run: python3 scripts/package-flight-ffi.py "$RUNNER_TEMP/flight-ffi-archive"
+      - name: Link and render from the unpacked archive without Rust
+        run: |
+          set -euo pipefail
+          input="$RUNNER_TEMP/flight-ffi-archive"
+          cp scripts/smoke-flight-ffi-archive.sh crates/flight-ffi/tests/c_consumer/headless_render.c "$input/"
+          docker run --rm --platform linux/amd64 --volume "$input:/input:ro" ubuntu:24.04 bash -euc '
+            apt-get update
+            apt-get install --no-install-recommends -y build-essential pkg-config python3 \
+              libasound2-dev libdbus-1-dev libgl1-mesa-dev libudev-dev libwayland-dev \
+              libx11-dev libxcursor-dev libxext-dev libxi-dev libxkbcommon-dev libxrandr-dev libxss-dev \
+              libvulkan1 mesa-vulkan-drivers
+            bash /input/smoke-flight-ffi-archive.sh /input/*-x86_64-unknown-linux-gnu.tar.gz /input/headless_render.c
+          '
+      - uses: actions/upload-artifact@v6
+        with:
+          name: flight-ffi-linux-x86_64
+          path: ${{ runner.temp }}/flight-ffi-archive/*-x86_64-unknown-linux-gnu.tar.gz
+          if-no-files-found: error
+
+  platform-builds:
+    name: ${{ matrix.platform }} archive build
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS
+            runner: macos-latest
+            artifact: flight-ffi-macos
+          - platform: Windows
+            runner: windows-latest
+            artifact: flight-ffi-windows
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build the C SDK archive
+        shell: bash
+        run: python scripts/package-flight-ffi.py "$RUNNER_TEMP/flight-ffi-archive"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ runner.temp }}/flight-ffi-archive/*.tar.gz
+          if-no-files-found: error
