@@ -9,9 +9,9 @@ use crate::byte_result::{
 use crate::ffi_surface::FfiSurface;
 use crate::haxe_common::{
     FLIGHT_NODE_ARRAY_TYPE, FLIGHT_NODE_POINTER_ARRAY_TYPE, FLIGHT_NODE_TYPE, crate_dir_to_module,
-    has_ffi_function, has_native_ffi_function, native_node_function_return, native_node_parameter,
-    native_node_return, native_node_type, native_optional_list_handle, native_signature_for,
-    tuple_element_storage, tuple_struct_type,
+    has_ffi_function, has_native_ffi_function, native_list_handle_parameter,
+    native_node_function_return, native_node_parameter, native_node_return, native_node_type,
+    native_optional_list_handle, native_signature_for, tuple_element_storage, tuple_struct_type,
 };
 use crate::list_handle::{
     NATIVE_LIST_HANDLE_ELEMENTS, enforce_list_handle_families, list_type, view_type,
@@ -276,6 +276,13 @@ fn emit_dispatch_function(
     for param in &func.params {
         let kind = classify_param(&param.ty)?;
         let param_name = to_camel_case(&param.name);
+        if let Some(element) = native_list_handle_parameter(ffi_surface, func, &mut c_index, &kind)
+        {
+            haxe_params.push(format!("{param_name}:flight.{}", list_type(&element)));
+            call_args.push(param_name.clone());
+            native_call_args.push(param_name.clone());
+            continue;
+        }
         if native_optional_list_handle(ffi_surface, func, &mut c_index, &kind) {
             haxe_params.push(format!("{param_name}:Dynamic"));
             call_args.push(param_name.clone());

@@ -13,9 +13,10 @@ use crate::haxe_common::{
     TypeMethod, build_struct_map, build_type_methods, collect_opaque_types, crate_dir_to_module,
     derive_method_name, field_property_declaration, find_self_param, flight_node_array_source,
     flight_node_source, function_has_native_node, has_native_ffi_function,
-    native_node_function_return, native_node_parameter, native_node_return, native_node_type,
-    native_optional_list_handle, native_signature_for, resolve_ffi_field_access, scalar_to_haxe,
-    to_snake_case, tuple_element_storage, write_if_changed,
+    native_list_handle_parameter, native_node_function_return, native_node_parameter,
+    native_node_return, native_node_type, native_optional_list_handle, native_signature_for,
+    resolve_ffi_field_access, scalar_to_haxe, to_snake_case, tuple_element_storage,
+    write_if_changed,
 };
 use crate::list_handle::{
     NATIVE_LIST_HANDLE_ELEMENTS, NativeListTarget, enforce_list_handle_families,
@@ -429,6 +430,11 @@ pub(crate) fn emit_function(func: &ParsedFn, ffi_surface: Option<&FfiSurface>) -
     for param in &func.params {
         let kind = classify_param(&param.ty)?;
         let pname = to_camel_case(&param.name);
+        if let Some(element) = native_list_handle_parameter(ffi_surface, func, &mut c_index, &kind)
+        {
+            haxe_params.push(format!("{pname}:{PKG}.{}", list_type(&element)));
+            continue;
+        }
         if native_optional_list_handle(ffi_surface, func, &mut c_index, &kind) {
             haxe_params.push(format!("{pname}:cpp.Star<cpp.Void>"));
             continue;

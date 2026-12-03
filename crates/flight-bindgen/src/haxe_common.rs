@@ -390,6 +390,132 @@ mod portable_module_tests {
         assert_eq!(gone, Ok(()));
     }
     #[test]
+    fn required_list_handles_lower_only_reviewed_consumers_with_a_verified_family() {
+        let family = |drop: &str| -> (String, String) {
+            let mut header = String::new();
+            let mut hl = String::new();
+            for (symbol, c, prim) in [
+                (
+                    "flight_vec_particle_object_create",
+                    "void * {}(void);",
+                    "DEFINE_PRIM(_BYTES, {}, _NO_ARG);",
+                ),
+                (
+                    "flight_vec_particle_object_push",
+                    "bool {}(void * arg0, void * arg1);",
+                    "DEFINE_PRIM(_BOOL, {}, _BYTES _BYTES);",
+                ),
+                (
+                    "flight_vec_particle_object_len",
+                    "size_t {}(void * arg0);",
+                    "DEFINE_PRIM(_I32, {}, _BYTES);",
+                ),
+                (
+                    "flight_vec_particle_object_get",
+                    "void * {}(void * arg0, size_t arg1);",
+                    "DEFINE_PRIM(_BYTES, {}, _BYTES _I32);",
+                ),
+                (
+                    "flight_vec_particle_object_free",
+                    "void {}(void * arg0);",
+                    "DEFINE_PRIM(_VOID, {}, _BYTES);",
+                ),
+                (
+                    "flight_create_particle_object",
+                    "void * {}(void);",
+                    "DEFINE_PRIM(_BYTES, {}, _NO_ARG);",
+                ),
+                (
+                    "flight_free_particle_object",
+                    "void {}(void * arg0);",
+                    "DEFINE_PRIM(_VOID, {}, _BYTES);",
+                ),
+            ] {
+                if symbol != drop {
+                    header.push_str(&format!("{}\n", c.replace("{}", symbol)));
+                    hl.push_str(&format!("{}\n", prim.replace("{}", symbol)));
+                }
+            }
+            return (header, hl);
+        };
+        let surface = |consumer: &str, objects: &str, drop: &str| {
+            let (header, hl) = family(drop);
+            FfiSurface {
+                c: crate::ffi_surface::parse_ffi_header(&format!(
+                    "{header}void flight_{consumer}({objects}, void * arg2, float arg3);\n"
+                )),
+                hl: crate::ffi_surface::parse_hl_primitives(&hl),
+                native_skips: BTreeSet::new(),
+                host_sections: BTreeMap::new(),
+            }
+        };
+        let function = |name: &str| ParsedFn {
+            name: name.to_string(),
+            source_name: None,
+            params: Vec::new(),
+            ret: None,
+        };
+        let required = ParamKind::SliceMut("ParticleObject".to_string());
+        let reviewed = surface("update_particle_objects", "void * arg0, void * arg1", "");
+
+        let mut c_index = 0;
+        assert_eq!(
+            native_list_handle_parameter(
+                Some(&reviewed),
+                &function("update_particle_objects"),
+                &mut c_index,
+                &required
+            ),
+            Some("ParticleObject".to_string())
+        );
+        assert_eq!(c_index, 1);
+
+        let unreviewed = surface("rewind_particle_objects", "void * arg0, void * arg1", "");
+        let counted = surface("update_particle_objects", "void * arg0, size_t arg1", "");
+        let partial = surface(
+            "update_particle_objects",
+            "void * arg0, void * arg1",
+            "flight_vec_particle_object_get",
+        );
+        let optional = ParamKind::OptionSliceMut("ParticleObject".to_string());
+        for (what, surface, name, kind) in [
+            (
+                "an unreviewed consumer",
+                Some(&unreviewed),
+                "rewind_particle_objects",
+                &required,
+            ),
+            (
+                "a pointer and count",
+                Some(&counted),
+                "update_particle_objects",
+                &required,
+            ),
+            (
+                "an incomplete family",
+                Some(&partial),
+                "update_particle_objects",
+                &required,
+            ),
+            (
+                "an optional slice",
+                Some(&reviewed),
+                "update_particle_objects",
+                &optional,
+            ),
+            ("no FFI surface", None, "update_particle_objects", &required),
+        ] {
+            let mut c_index = 0;
+            assert_eq!(
+                native_list_handle_parameter(surface, &function(name), &mut c_index, kind),
+                None,
+                "{what} must keep the generic lowering"
+            );
+            assert_eq!(c_index, 0, "{what} must not consume a C parameter");
+        }
+    }
+
+    #[test]
     fn optional_list_handles_lower_only_reviewed_exact_prototypes_with_a_vec_family() {
         let family = |element: &str, operations: &[&str]| -> String {
             return operations
@@ -537,7 +663,6 @@ mod portable_module_tests {
                 "has_non_solid_shape_fill",
                 "has_non_solid_shape_stroke",
                 "has_shape_fill",
-                "is_particle_objects_complete",
                 "map_scale9_shape_commands",
                 "pack_rectangles",
                 "particle_color_curve_from_keyframes",
@@ -546,8 +671,6 @@ mod portable_module_tests {
                 "set_signal_timeout",
                 "set_storage_items",
                 "start_input_key_repeat_timer",
-                "step_particle_objects",
-                "update_particle_objects",
                 "watch_geolocation_position",
                 "watch_path",
                 "write_shape_geometry_command_end",
@@ -811,10 +934,6 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
         "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
     ),
     (
-        "is_particle_objects_complete",
-        "flight-ffi lowers the ParticleObject slice to one live `FfiVecHandle` pool carrier, so the generic extern would add a nonexistent object-count parameter",
-    ),
-    (
         "map_scale9_shape_commands",
         "flight-ffi lowers both the mutable output Vec and ShapeCommandToken source slice to live `FfiVecHandle` carriers instead of generic pointers and lengths",
     ),
@@ -842,14 +961,6 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     (
         "start_input_key_repeat_timer",
         RETAINED_CALLBACK_SKIP_REASON,
-    ),
-    (
-        "step_particle_objects",
-        "flight-ffi lowers the ParticleObject slice and the optional ParticleForce and ParticleCollider slices to `FfiVecHandle` pool and nullable list carriers, so the generic extern would add nonexistent count parameters",
-    ),
-    (
-        "update_particle_objects",
-        "flight-ffi lowers the ParticleObject slice to one live `FfiVecHandle` pool carrier, so the generic extern would add a nonexistent object-count parameter",
     ),
     ("watch_geolocation_position", RETAINED_CALLBACK_SKIP_REASON),
     ("watch_path", RETAINED_CALLBACK_SKIP_REASON),
@@ -1637,14 +1748,54 @@ pub fn native_node_function_return(signature: Option<&FfiSignature>) -> Option<S
 
 // The reviewed functions whose optional list parameters flight-ffi lowers to one nullable
 // `FfiVecHandle` pointer instead of a pointer and a count. A caller with no list passes null.
-const OPTIONAL_LIST_HANDLE_FUNCTIONS: &[&str] =
-    &["step_particle_emitter_2d", "step_particle_emitter_3d"];
+const OPTIONAL_LIST_HANDLE_FUNCTIONS: &[&str] = &[
+    "step_particle_emitter_2d",
+    "step_particle_emitter_3d",
+    "step_particle_objects",
+];
 
 // Whether an optional slice parameter crosses as one nullable list handle: the function is a
 // reviewed optional-list case, the exact generated prototype has a lone pointer at `c_index` (no
 // count follows it), and the element has the complete `flight_vec_<element>` handle family. When it
 // does, `c_index` moves past that one pointer. Anything else keeps the generic pointer-and-count
 // lowering, which the native binding policy then refuses if the prototype disagrees.
+// The reviewed consumers whose required slice of a list-handle element crosses as that element's
+// owned list handle (`<E>List`), proven with a real HashLink and hxcpp consumer.
+const LIST_HANDLE_CONSUMERS: &[&str] = &[
+    "is_particle_objects_complete",
+    "step_particle_objects",
+    "update_particle_objects",
+];
+
+// The element whose `<E>List` a required slice parameter takes: the function is a reviewed list
+// consumer, the element is a bound list-handle element whose whole family verifies, and the exact
+// generated prototype has a lone pointer at `c_index`. When it does, `c_index` moves past that one
+// pointer. Anything else keeps the generic pointer-and-count lowering.
+pub fn native_list_handle_parameter(
+    surface: Option<&FfiSurface>,
+    func: &ParsedFn,
+    c_index: &mut usize,
+    kind: &ParamKind,
+) -> Option<String> {
+    let (ParamKind::SliceConst(element) | ParamKind::SliceMut(element)) = kind else {
+        return None;
+    };
+    if !LIST_HANDLE_CONSUMERS.contains(&func.name.as_str())
+        || !crate::list_handle::NATIVE_LIST_HANDLE_ELEMENTS.contains(&element.as_str())
+    {
+        return None;
+    }
+    let surface = surface?;
+    let signature = native_signature_for(Some(surface), func)?;
+    let lone_pointer = signature.params.get(*c_index).map(String::as_str) == Some("void *")
+        && signature.params.get(*c_index + 1).map(String::as_str) != Some("size_t");
+    if !lone_pointer || crate::list_handle::check_list_handle_family(surface, element).is_err() {
+        return None;
+    }
+    *c_index += 1;
+    return Some(element.clone());
+}
+
 pub fn native_optional_list_handle(
     surface: Option<&FfiSurface>,
     func: &ParsedFn,
