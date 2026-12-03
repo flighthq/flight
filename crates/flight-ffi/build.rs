@@ -2718,12 +2718,13 @@ fn collect_record_list_fields(crates_dir: &Path) -> (Vec<RecordListField>, Vec<S
 // Walks every record list field: `flight_get_<record>_<field>_len` counts the elements, and
 // `_at` / `_at_mut` lend the element at an index as the raw record its own field accessors take.
 // The element stays owned by the list, valid until the record is freed or any call takes it
-// mutably, since such a call may rewrite the list.
+// mutably, since such a call may rewrite the list. Each accessor is returned as its own
+// `(name, code)` item so `render_record_list_element_accessors` can keep only reachable ones.
 fn generate_record_list_element_accessors(
     crates_dir: &Path,
     seen_names: &mut BTreeSet<String>,
-) -> DeclaredOutput {
-    let mut output = String::new();
+) -> (Vec<(String, String)>, Vec<String>) {
+    let mut items = Vec::new();
     let (lists, mut report) = collect_record_list_fields(crates_dir);
     for list in lists {
         let snake = to_snake_case(&list.record);
@@ -2766,19 +2767,43 @@ fn generate_record_list_element_accessors(
         seen_names.insert(len.clone());
         seen_names.insert(at.clone());
         seen_names.insert(at_mut.clone());
-        writeln!(
-            output,
-            "#[doc = \"flight-ffi contract|Returns the number of {field} elements of the record; NULL returns 0.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {len}(ptr: *const {record}) -> usize {{\n    if ptr.is_null() {{\n        return 0;\n    }}\n    return {count};\n}}\n#[doc = \"flight-ffi contract|Lends the {field} element at index, for reading with its own accessors. NULL or an index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|borrowed|the record remains alive and no call takes it mutably\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {at}(ptr: *const {record}, index: usize) -> *const {element} {{\n    if ptr.is_null() {{\n        return std::ptr::null();\n    }}\n    {read}\n    if index >= list.len() {{\n        return std::ptr::null();\n    }}\n    return unsafe {{ list.as_ptr().add(index) }};\n}}\n#[doc = \"flight-ffi contract|Lends the {field} element at index for writing with its own accessors. NULL or an index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|borrowed|the record remains alive and no call takes it mutably\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {at_mut}(ptr: *mut {record}, index: usize) -> *mut {element} {{\n    if ptr.is_null() {{\n        return std::ptr::null_mut();\n    }}\n    {write}\n    if index >= list.len() {{\n        return std::ptr::null_mut();\n    }}\n    return unsafe {{ list.as_mut_ptr().add(index) }};\n}}"
-        )
-        .unwrap();
+        items.push((
+            len.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Returns the number of {field} elements of the record; NULL returns 0.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {len}(ptr: *const {record}) -> usize {{\n    if ptr.is_null() {{\n        return 0;\n    }}\n    return {count};\n}}"
+            ),
+        ));
+        items.push((
+            at.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Lends the {field} element at index, for reading with its own accessors. NULL or an index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|borrowed|the record remains alive and no call takes it mutably\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {at}(ptr: *const {record}, index: usize) -> *const {element} {{\n    if ptr.is_null() {{\n        return std::ptr::null();\n    }}\n    {read}\n    if index >= list.len() {{\n        return std::ptr::null();\n    }}\n    return unsafe {{ list.as_ptr().add(index) }};\n}}"
+            ),
+        ));
+        items.push((
+            at_mut.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Lends the {field} element at index for writing with its own accessors. NULL or an index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|borrowed|the record remains alive and no call takes it mutably\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {at_mut}(ptr: *mut {record}, index: usize) -> *mut {element} {{\n    if ptr.is_null() {{\n        return std::ptr::null_mut();\n    }}\n    {write}\n    if index >= list.len() {{\n        return std::ptr::null_mut();\n    }}\n    return unsafe {{ list.as_mut_ptr().add(index) }};\n}}"
+            ),
+        ));
         report.push(format!("{}.{field}: {}", list.record, list.element));
     }
-    return DeclaredOutput {
-        output,
-        report,
-        generated: Vec::new(),
-        boxed_types: BTreeSet::new(),
-    };
+    return (items, report);
+}
+
+// The record list accessors as emitted source: every item, or with `reachable` only the items
+// that set names. An accessor whose record C cannot reach would only add an unreachable row.
+fn render_record_list_element_accessors(
+    items: &[(String, String)],
+    reachable: Option<&BTreeSet<String>>,
+) -> String {
+    let mut output = String::new();
+    for (name, code) in items {
+        if reachable.is_none_or(|names| names.contains(name)) {
+            output.push_str(code);
+            output.push('\n');
+        }
+    }
+    return output;
 }
 
 const RENDER_VIEW_RESIZE_CONTRACT: &str = "Resizes target to the device extent of the logical size at device_pixel_ratio when that extent changed, then writes the extent and ratio to viewport and the ratio to state, and returns true. state, target and viewport stay caller-owned and are borrowed together for this call only; no view outlives it. Returns false without writing for NULL arguments or a state another call holds. A Rust panic inside the backend resize, such as an extent over the device limit, is contained and returns false.";
@@ -4214,9 +4239,13 @@ pub fn generate(config: GenerateConfig) {
     writeln!(all_output, "// dyn field views").unwrap();
     all_output.push_str(&field_views.output);
     writeln!(all_output).unwrap();
-    let record_elements = generate_record_list_element_accessors(crates_dir, &mut seen_names);
+    let (record_list_items, mut record_list_report) =
+        generate_record_list_element_accessors(crates_dir, &mut seen_names);
+    // Every candidate joins the output so the reachability solve below sees chains through lists;
+    // the unreachable ones are withheld before anything is written.
+    let record_list_candidates = render_record_list_element_accessors(&record_list_items, None);
     writeln!(all_output, "// record list elements").unwrap();
-    all_output.push_str(&record_elements.output);
+    all_output.push_str(&record_list_candidates);
     writeln!(all_output).unwrap();
     let render_views = generate_render_view_resizes(crates_dir, &mut seen_names);
     writeln!(all_output, "// render view resizes").unwrap();
@@ -4475,9 +4504,7 @@ pub fn generate(config: GenerateConfig) {
     for line in &field_views.report {
         writeln!(stats_file, "FFI dyn field view: {line}").unwrap();
     }
-    for line in &record_elements.report {
-        writeln!(stats_file, "FFI record list: {line}").unwrap();
-    }
+
     writeln!(
         stats_file,
         "FFI borrow-erased brackets: {} brackets, {} consumers",
@@ -5028,6 +5055,37 @@ pub fn generate(config: GenerateConfig) {
 
     let caller_producible = collect_caller_producible_value_types(crates_dir);
     let reachability_aliases = collect_reachability_aliases();
+    let reachable_functions = reachability::get_reachable_functions(
+        &all_output,
+        &caller_producible,
+        &reachability_aliases,
+    );
+    let record_list_kept =
+        render_record_list_element_accessors(&record_list_items, Some(&reachable_functions));
+    assert!(
+        all_output.contains(&record_list_candidates),
+        "record list accessors changed after emission; they cannot be filtered by reachability"
+    );
+    all_output = all_output.replacen(&record_list_candidates, &record_list_kept, 1);
+    for (name, _) in &record_list_items {
+        if !reachable_functions.contains(name) {
+            reachability_surface.remove(name);
+        }
+    }
+    record_list_report.push(format!(
+        "{} accessors kept, {} withheld because their record is unreachable",
+        record_list_items
+            .iter()
+            .filter(|(name, _)| reachable_functions.contains(name))
+            .count(),
+        record_list_items
+            .iter()
+            .filter(|(name, _)| !reachable_functions.contains(name))
+            .count()
+    ));
+    for line in &record_list_report {
+        writeln!(stats_file, "FFI record list: {line}").unwrap();
+    }
     fs::write(out_dir.join("ffi_generated.rs"), &all_output).unwrap();
     let mixed =
         root_census::find_mixed_canonical_representations(&all_output, CANONICAL_REF_CARRIERS);

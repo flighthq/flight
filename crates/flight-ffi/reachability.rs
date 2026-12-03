@@ -567,12 +567,23 @@ fn solve(
     }
 }
 
-pub fn generate(
+// Every generated function reachable from what C itself can produce, with no policy seed: the
+// functions `generate` classifies as reachable, never those only a host policy exempts.
+pub fn get_reachable_functions(
     source: &str,
     caller_producible: &BTreeSet<String>,
     aliases: &BTreeMap<String, String>,
-    surface: &BTreeSet<String>,
-) -> Reports {
+) -> BTreeSet<String> {
+    let functions = collect_generated_functions(source, caller_producible, aliases);
+    let (reachable, _) = solve(&functions, std::iter::empty());
+    return reachable;
+}
+
+fn collect_generated_functions(
+    source: &str,
+    caller_producible: &BTreeSet<String>,
+    aliases: &BTreeMap<String, String>,
+) -> BTreeMap<String, FunctionCarriers> {
     let file = syn::parse_file(source).expect("generated FFI Rust must parse for reachability");
     let generated: BTreeMap<_, _> = file
         .items
@@ -591,7 +602,7 @@ pub fn generate(
         .filter_map(|ownership| ownership.owned_type)
         .filter(|ty| !is_caller_producible(ty, &BTreeSet::new()))
         .collect();
-    let functions: BTreeMap<_, _> = generated
+    return generated
         .into_iter()
         .map(|(name, function)| {
             (
@@ -600,6 +611,15 @@ pub fn generate(
             )
         })
         .collect();
+}
+
+pub fn generate(
+    source: &str,
+    caller_producible: &BTreeSet<String>,
+    aliases: &BTreeMap<String, String>,
+    surface: &BTreeSet<String>,
+) -> Reports {
+    let functions = collect_generated_functions(source, caller_producible, aliases);
     let missing_surface: Vec<_> = surface
         .iter()
         .filter(|name| !functions.contains_key(*name))
