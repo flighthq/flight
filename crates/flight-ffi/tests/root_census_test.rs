@@ -429,6 +429,9 @@ fn residual_growth_in_build(
                         .iter()
                         .any(|&(name, _)| name == key.1.as_str())
                     && transition == ("no_rust_implementation", "unreachable_carrier");
+                let gl_window_observer = key.0 == "render-gl"
+                    && matches!(key.1.as_str(), "attachWindowRenderContext" | "detachWindowRenderContext")
+                    && transition == ("no_rust_implementation", "unreachable_carrier");
                 let surface_native_owner = key.0 == "surface"
                     && public_perimeter::SURFACE_NATIVE_OWNERS
                         .iter()
@@ -443,6 +446,7 @@ fn residual_growth_in_build(
                     || rust_value_alias
                     || texture_native_owner
                     || bitmap_native_owner
+                    || gl_window_observer
                     || surface_native_owner
                     || (host_gl
                         && HOST_GL_CRATES.contains(&key.0.as_str())

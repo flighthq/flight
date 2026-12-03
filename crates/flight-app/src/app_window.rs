@@ -1886,11 +1886,24 @@ impl HostWindowZOrderCapability {
 }
 
 impl AppWindow {
+    /// Replaces the render-context observer, releasing the previous host subscription first.
+    pub fn attach_render_context_observer(
+        win: &Ref<AppWindow>,
+        subscribe: impl FnOnce() -> AppUnsubscribe,
+    ) {
+        replace_window_observer(win, AppWindowObserverKey::RenderContext, subscribe);
+    }
+
     /// Registers the render-state cleanup in the window observer registry, replacing any previous
     /// render-state attachment. The moved `attachWindowRenderState` lives in flight-surface; this is
     /// the window-side storage seam it needs (D8 move, Principal 2197d2fb).
     pub fn attach_render_state_observer(win: &Ref<AppWindow>, cleanup: AppUnsubscribe) {
         replace_window_observer(win, AppWindowObserverKey::RenderState, || cleanup);
+    }
+
+    /// Releases the window's current render-context observer.
+    pub fn detach_render_context_observer(win: &Ref<AppWindow>) {
+        remove_window_observer(win, AppWindowObserverKey::RenderContext);
     }
 
     /// Releases the window's render-state attachment, the seam used by the moved

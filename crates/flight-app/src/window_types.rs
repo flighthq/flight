@@ -79,6 +79,7 @@ pub(crate) enum AppWindowObserverKey {
     Fullscreen,
     Move,
     Orientation,
+    RenderContext,
     RenderState,
     Resize,
     Visibility,

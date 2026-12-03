@@ -2,9 +2,13 @@
 
 use std::sync::{Arc, Mutex};
 
-use flight_app::create_app_window;
+use flight_app::{AppUnsubscribe, create_app_window};
 use flight_host::{GlContext, NativeSurfaceHandle};
-use flight_render_gl::{create_gl_surface, create_gl_surface_from_native_handle, destroy_gl_surface};
+use flight_render_gl::{
+    attach_window_render_context, create_gl_surface, create_gl_surface_from_native_handle,
+    destroy_gl_surface, detach_window_render_context,
+};
+use flight_signals::connect_signal;
 use flight_surface::{GlContextOptions, HostGlCapability, SurfaceRef, get_surface_handle};
 
 fn create_host() -> (HostGlCapability, NativeSurfaceHandle, GlContext) {
@@ -109,4 +113,66 @@ fn returns_none_when_the_host_cannot_create_or_acquire() {
 
     host.acquire = Arc::new(|_, _| None);
     assert!(create_gl_surface_from_native_handle(&host, &handle, None).is_none());
+}
+
+#[test]
+fn forwards_context_events_and_releases_before_subscribing_to_a_replacement() {
+    let (mut origin, handle, _) = create_host();
+    let surface: SurfaceRef = create_gl_surface_from_native_handle(&origin, &handle, None).unwrap();
+    let win = create_app_window();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let transitions = calls.clone();
+    let callbacks: Arc<Mutex<Option<(AppUnsubscribe, AppUnsubscribe)>>> = Arc::default();
+    let subscription = callbacks.clone();
+    origin.subscribe = Arc::new(move |_, lost, restored| {
+        transitions.lock().unwrap().push("origin subscribe");
+        *subscription.lock().unwrap() = Some((lost, restored));
+        let subscription = subscription.clone();
+        let transitions = transitions.clone();
+        Arc::new(move || {
+            *subscription.lock().unwrap() = None;
+            transitions.lock().unwrap().push("origin release");
+        })
+    });
+    let events = calls.clone();
+    connect_signal(
+        &win.read().unwrap().on_render_context_lost,
+        Arc::new(move |_: &()| events.lock().unwrap().push("lost")),
+        None,
+    );
+    let events = calls.clone();
+    connect_signal(
+        &win.read().unwrap().on_render_context_restored,
+        Arc::new(move |_: &()| events.lock().unwrap().push("restored")),
+        None,
+    );
+
+    attach_window_render_context(&origin, &win, &surface);
+    let (lost, restored) = callbacks.lock().unwrap().as_ref().unwrap().clone();
+    lost();
+    restored();
+
+    let (mut replacement, _, _) = create_host();
+    let transitions = calls.clone();
+    replacement.subscribe = Arc::new(move |_, _, _| {
+        transitions.lock().unwrap().push("replacement subscribe");
+        let transitions = transitions.clone();
+        Arc::new(move || transitions.lock().unwrap().push("replacement release"))
+    });
+    attach_window_render_context(&replacement, &win, &surface);
+    assert!(callbacks.lock().unwrap().is_none());
+    detach_window_render_context(&win);
+    detach_window_render_context(&win);
+
+    assert_eq!(
+        *calls.lock().unwrap(),
+        [
+            "origin subscribe",
+            "lost",
+            "restored",
+            "origin release",
+            "replacement subscribe",
+            "replacement release",
+        ]
+    );
 }
