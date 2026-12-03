@@ -1728,6 +1728,9 @@ fn explicit_skip_category(name: &str) -> Option<&'static str> {
     if let Some((_, category, _)) = get_backend_policy_skip(name) {
         return Some(category);
     }
+    if blocked_native_carrier(name).is_some() {
+        return Some("host_seam_policy_skip");
+    }
     if SAFETY_POLICY_SKIP_FNS.contains(&name) || GUARD_POLICY_SKIP_FNS.contains(&name) {
         return Some("safety_policy_skip");
     }
@@ -1745,6 +1748,12 @@ fn explicit_skip_category(name: &str) -> Option<&'static str> {
         return Some("sdk_internal_contract_export");
     }
     None
+}
+
+fn blocked_native_carrier(name: &str) -> Option<&'static str> {
+    return public_perimeter::NATIVE_CARRIER_BLOCKED_FNS
+        .iter()
+        .find_map(|&(function, carrier)| (function == name).then_some(carrier));
 }
 // Public-function `#[repr(u32)]` unit enums that their crate roots do not re-export, as (enum, SDK
 // module). They cross as `u32`, so naming them through the crate's contract module exposes only the
@@ -14886,6 +14895,9 @@ pub unsafe extern "C" fn flight_free_point_attachment_2d(attachment: *mut flight
 fn categorize_skip(func: &ParsedFn) -> String {
     if let Some((_, category, reason)) = get_backend_policy_skip(&func.name) {
         return format!("{category}({}: {reason})", func.name);
+    }
+    if let Some(carrier) = blocked_native_carrier(&func.name) {
+        return format!("host_seam_policy_skip({}: requires {carrier})", func.name);
     }
     if let Some(category) = explicit_skip_category(&func.name) {
         return format!("{category}({})", func.name);

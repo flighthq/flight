@@ -446,12 +446,21 @@ fn residual_growth_in_build(
                                 && transition == ("no_rust_implementation", "unscanned_crate");
                             name == key.1.as_str() && (native_carrier || gl_disabled)
                         });
+                let native_carrier_blocked = transition == ("no_rust_implementation", "skip:host_seam_policy_skip")
+                    && matches!(key.0.as_str(), "bitmap" | "render-gl" | "surface" | "texture")
+                    && public_perimeter::NATIVE_CARRIER_BLOCKED_FNS
+                        .iter()
+                        .any(|&(name, _)| {
+                            public_perimeter::get_export_key(name)
+                                == public_perimeter::get_export_key(&key.1)
+                        });
                 let forward = FORWARD_CAUSE_TRANSITIONS.contains(&transition)
                     || rust_value_alias
                     || texture_native_owner
                     || bitmap_native_owner
                     || gl_window_observer
                     || surface_native_owner
+                    || native_carrier_blocked
                     || (host_gl
                         && HOST_GL_CRATES.contains(&key.0.as_str())
                         && HOST_GL_FORWARD_CAUSE_TRANSITIONS.contains(&transition));
@@ -1083,14 +1092,25 @@ fn texture_operations_follow_their_native_owners() {
     {
         let generated = format!("texture\t{name}\tgenerated\t");
         let blocked_by_carrier = format!("texture\t{name}\tactionable\tunreachable_carrier");
+        let awaiting_host = format!("texture\t{name}\tactionable\tskip:host_seam_policy_skip");
         assert!(
-            census.lines().any(|line| line == generated || line == blocked_by_carrier),
+            census.lines().any(|line| {
+                line == generated || line == blocked_by_carrier || line == awaiting_host
+            }),
             "{name} must use the existing native operation"
         );
     }
     let rust = crate::generated("ffi_generated.rs");
-    assert!(rust.contains("fn flight_set_video_texture_source__texture2_d("));
     assert!(!rust.contains("fn flight_set_video_texture_source__texture("));
+}
+
+#[test]
+fn wrappers_wait_for_their_native_carriers() {
+    let rust = crate::generated("ffi_generated.rs");
+    for &(function, _) in public_perimeter::NATIVE_CARRIER_BLOCKED_FNS {
+        assert!(!rust.contains(&format!("fn flight_{function}(")));
+        assert!(!rust.contains(&format!("fn flight_{function}__")));
+    }
 }
 
 #[test]

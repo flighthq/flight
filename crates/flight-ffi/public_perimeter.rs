@@ -81,6 +81,25 @@ pub const NATIVE_OWNER_MOVES: &[(&str, &[(&str, &str)])] = &[
     ("texture", TEXTURE_NATIVE_OWNERS),
 ];
 
+// The Rust APIs exist. These C wrappers need a producer for the named carrier before emission.
+// Drawable factories also need their paired teardown to be reachable.
+pub const NATIVE_CARRIER_BLOCKED_FNS: &[(&str, &str)] = &[
+    ("advance_video_texture", "HostVideoCapability"),
+    ("attach_window_render_context", "HostGlCapability"),
+    ("capture_bitmap_from_image_resource", "HostBitmapReadbackCapability"),
+    ("create_gl_surface", "HostGlCapability"),
+    ("create_gl_surface_from_native_handle", "NativeSurfaceHandle"),
+    ("create_video_texture", "HostVideoCapability"),
+    ("create_wgpu_surface", "reachable WgpuSurface teardown"),
+    ("create_wgpu_surface_from_native_handle", "NativeSurfaceHandle"),
+    ("destroy_gl_surface", "Ref<GlSurface>"),
+    ("destroy_wgpu_surface", "Ref<WgpuSurface>"),
+    ("get_video_texture_height", "HostVideoCapability"),
+    ("get_video_texture_width", "HostVideoCapability"),
+    ("is_video_texture_frame_ready", "HostVideoCapability"),
+    ("set_video_texture_source", "HostVideoCapability"),
+];
+
 // Rust factories supply the callback-bearing values that TypeScript initializes as descriptors.
 pub const PARTICLE_FORMAT_NATIVE_NAMES: &[(&str, &str)] = &[
     ("libgdxParticleFormat", "get_libgdx_particle_format"),
