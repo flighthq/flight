@@ -7,14 +7,13 @@ mod is_built_in_modifier_slot {
 
     #[test]
     fn accepts_every_built_in_slot() {
-        for slot in [
-            MODIFIER_SLOT_DIFFUSE,
-            MODIFIER_SLOT_EFFECT,
-            MODIFIER_SLOT_EMISSIVE,
-            MODIFIER_SLOT_NORMAL,
-            MODIFIER_SLOT_SPECULAR,
-            MODIFIER_SLOT_VERTEX,
-        ] {
+        let slots = flight_shading::MODIFIER_SLOT;
+        assert_eq!(
+            slots.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+            ["Diffuse", "Effect", "Emissive", "Normal", "Specular", "Vertex"]
+        );
+        for &(name, slot) in slots {
+            assert_eq!(name, slot);
             assert!(is_built_in_modifier_slot(slot));
         }
     }

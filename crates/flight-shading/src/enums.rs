@@ -5,6 +5,16 @@ use flight_entity::Kind;
 pub type ModifierKind = Kind;
 pub type ModifierSlot = Kind;
 
+/// The built-in modifier slots. Vendor slots remain open string keys.
+pub const MODIFIER_SLOT: &[(&str, &str)] = &[
+    ("Diffuse", MODIFIER_SLOT_DIFFUSE),
+    ("Effect", MODIFIER_SLOT_EFFECT),
+    ("Emissive", MODIFIER_SLOT_EMISSIVE),
+    ("Normal", MODIFIER_SLOT_NORMAL),
+    ("Specular", MODIFIER_SLOT_SPECULAR),
+    ("Vertex", MODIFIER_SLOT_VERTEX),
+];
+
 pub const MODIFIER_SLOT_DIFFUSE: &str = "Diffuse";
 pub const MODIFIER_SLOT_EFFECT: &str = "Effect";
 pub const MODIFIER_SLOT_EMISSIVE: &str = "Emissive";

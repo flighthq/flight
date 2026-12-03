@@ -45,6 +45,7 @@ pub use contract::FOG_MODIFIER_KIND;
 pub use contract::FogModifier;
 pub use contract::FogModifierMode;
 pub use contract::FogModifierOptions;
+pub use contract::MODIFIER_SLOT;
 pub use contract::MODIFIER_SLOT_DIFFUSE;
 pub use contract::MODIFIER_SLOT_EFFECT;
 pub use contract::MODIFIER_SLOT_EMISSIVE;
