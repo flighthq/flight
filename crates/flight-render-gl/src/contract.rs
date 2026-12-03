@@ -27,6 +27,7 @@ pub use crate::gl_shader::*;
 pub use crate::gl_shader_binding::*;
 pub use crate::gl_shader_registry::*;
 pub use crate::gl_skin_palette_texture::*;
+pub use crate::gl_surface::*;
 pub use crate::gl_texture_resolver::*;
 pub use crate::gl_texture_upload::*;
 pub use crate::gl_texture_video_upload::*;

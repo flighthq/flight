@@ -32,6 +32,7 @@ mod gl_shader;
 mod gl_shader_binding;
 mod gl_shader_registry;
 mod gl_skin_palette_texture;
+mod gl_surface;
 mod gl_texture_resolver;
 mod gl_texture_upload;
 mod gl_texture_video_upload;

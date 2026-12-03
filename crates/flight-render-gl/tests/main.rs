@@ -54,6 +54,8 @@ mod flight_render_gl_gl_shader_registry_test;
 mod flight_render_gl_gl_shader_test;
 #[path = "gl_skin_palette_texture_test.rs"]
 mod flight_render_gl_gl_skin_palette_texture_test;
+#[path = "gl_surface_test.rs"]
+mod flight_render_gl_gl_surface_test;
 #[path = "gl_texture_resolver_test.rs"]
 mod flight_render_gl_gl_texture_resolver_test;
 #[path = "gl_texture_upload_test.rs"]
