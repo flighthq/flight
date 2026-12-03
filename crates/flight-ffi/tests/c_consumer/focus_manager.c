@@ -5,6 +5,7 @@
  * released exactly once. */
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -88,10 +89,44 @@ static void owned_manager(FlightNode *root, FlightNode *a, FlightNode *b, Flight
   check(!flight_is_node_focused(manager, a), "a is no longer focused after clear");
 
   expect_moved(manager, flight_focus_next_node(manager), a, "next from nothing focuses the first");
+  flight_clear_focus(manager);
   flight_free_focus_manager(manager);
 }
 
-static void shared_manager(FlightNode *root) {
+struct FocusSequence {
+  int stops[8];
+  size_t count;
+};
+
+struct FocusProbe {
+  struct FocusSequence *sequence;
+  int stop;
+  int releases;
+};
+
+static void on_focus_in(void *ctx, void *payload) {
+  struct FocusProbe *probe = ctx;
+  check(payload != NULL, "focus event carries payload");
+  check(probe->sequence->count < 8, "focus event sequence has room");
+  if (probe->sequence->count < 8) {
+    probe->sequence->stops[probe->sequence->count++] = probe->stop;
+  }
+}
+
+static void release_focus_probe(void *ctx) {
+  struct FocusProbe *probe = ctx;
+  probe->releases += 1;
+}
+
+static void expect_focus_event(const struct FocusSequence *sequence, size_t index, int stop,
+                               const char *what) {
+  check(sequence->count == index + 1, what);
+  if (sequence->count > index) {
+    check(sequence->stops[index] == stop, what);
+  }
+}
+
+static void shared_manager(FlightNode *root, FlightNode *a, FlightNode *b, FlightNode *c) {
   void *options = flight_create_focus_manager_options();
   void *manager = flight_create_focus_manager_ref(root, options);
   flight_free_focus_manager_options(options);
@@ -106,8 +141,65 @@ static void shared_manager(FlightNode *root) {
   void *disposer = flight_connect_focus_navigation(input, manager, navigation);
   check(disposer != NULL, "connect focus navigation");
   flight_free_focus_navigation_options(navigation);
+
+  struct FocusSequence sequence = {{0}, 0};
+  struct FocusProbe a_probe = {&sequence, 1, 0};
+  struct FocusProbe b_probe = {&sequence, 2, 0};
+  struct FocusProbe c_probe = {&sequence, 3, 0};
+  void *a_signals = flight_enable_interaction_signals(a);
+  void *b_signals = flight_enable_interaction_signals(b);
+  void *c_signals = flight_enable_interaction_signals(c);
+  check(a_signals != NULL && b_signals != NULL && c_signals != NULL,
+        "enable focus observation signals");
+  void *a_connection = flight_connect_interaction_signals_on_focus_in(
+      a_signals, on_focus_in, &a_probe, release_focus_probe, 0, false, NULL);
+  void *b_connection = flight_connect_interaction_signals_on_focus_in(
+      b_signals, on_focus_in, &b_probe, release_focus_probe, 0, false, NULL);
+  void *c_connection = flight_connect_interaction_signals_on_focus_in(
+      c_signals, on_focus_in, &c_probe, release_focus_probe, 0, false, NULL);
+  check(a_connection != NULL && b_connection != NULL && c_connection != NULL,
+        "connect focus observers");
+
+  void *key_signal = flight_get_focus_navigation_input_on_key_down(input);
+  void *event = flight_create_keyboard_event_data();
+  check(key_signal != NULL && event != NULL, "create keyboard event and find input signal");
+  check(flight_set_keyboard_event_data_key(event, "Tab"), "set Tab key");
+  flight_set_keyboard_event_data_shift_key(event, false);
+  flight_emit_keyboard_event_data_signal(key_signal, event);
+  expect_focus_event(&sequence, 0, 1, "Tab focuses the first stop");
+  flight_emit_keyboard_event_data_signal(key_signal, event);
+  expect_focus_event(&sequence, 1, 2, "second Tab focuses the next stop");
+
+  check(flight_set_keyboard_event_data_shift_key(event, true), "enable Shift modifier");
+  flight_emit_keyboard_event_data_signal(key_signal, event);
+  expect_focus_event(&sequence, 2, 1, "Shift-Tab focuses the previous stop");
+
+  flight_set_keyboard_event_data_shift_key(event, false);
+  check(flight_set_keyboard_event_data_key(event, "ArrowDown"), "set ArrowDown key");
+  flight_emit_keyboard_event_data_signal(key_signal, event);
+  expect_focus_event(&sequence, 3, 3, "ArrowDown focuses the stop below");
+
   check(flight_call_disposer(disposer), "dispose focus navigation");
+  check(flight_set_keyboard_event_data_key(event, "Tab"), "restore Tab key");
+  flight_emit_keyboard_event_data_signal(key_signal, event);
+  check(sequence.count == 4, "disposed navigation ignores further key emits");
   flight_free_disposer(disposer);
+
+  flight_disconnect_signal_connection(c_connection);
+  flight_disconnect_signal_connection(b_connection);
+  flight_disconnect_signal_connection(a_connection);
+  check(a_probe.releases == 1 && b_probe.releases == 1 && c_probe.releases == 1,
+        "focus observer contexts release once");
+  flight_free_signal_connection(c_connection);
+  flight_free_signal_connection(b_connection);
+  flight_free_signal_connection(a_connection);
+  check(a_probe.releases == 1 && b_probe.releases == 1 && c_probe.releases == 1,
+        "free does not release focus observers twice");
+
+  flight_free_keyboard_event_data(event);
+  flight_free_interaction_signals_ref(c_signals);
+  flight_free_interaction_signals_ref(b_signals);
+  flight_free_interaction_signals_ref(a_signals);
 
   flight_free_focus_navigation_input(input);
   flight_free_focus_manager_ref(manager);
@@ -120,7 +212,7 @@ int main(void) {
   FlightNode *c = stop(root, 0, 100);
 
   owned_manager(root, a, b, c);
-  shared_manager(root);
+  shared_manager(root, a, b, c);
 
   flight_free_node(c);
   flight_free_node(b);
