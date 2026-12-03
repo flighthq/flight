@@ -29,6 +29,7 @@ pub use crate::wgpu_screen_render_target::*;
 pub use crate::wgpu_shader::*;
 pub use crate::wgpu_shader_binding::*;
 pub use crate::wgpu_shader_registry::*;
+pub use crate::wgpu_surface::*;
 pub use crate::wgpu_texture_format::*;
 pub use crate::wgpu_texture_render_target::*;
 pub use crate::wgpu_texture_resolver::*;

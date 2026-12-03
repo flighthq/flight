@@ -36,6 +36,7 @@ mod wgpu_screen_render_target;
 mod wgpu_shader;
 mod wgpu_shader_binding;
 mod wgpu_shader_registry;
+mod wgpu_surface;
 mod wgpu_texture_format;
 mod wgpu_texture_render_target;
 mod wgpu_texture_resolver;

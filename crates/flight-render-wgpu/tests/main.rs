@@ -60,6 +60,8 @@ mod flight_render_wgpu_wgpu_shader_binding_test;
 mod flight_render_wgpu_wgpu_shader_registry_test;
 #[path = "wgpu_shader_test.rs"]
 mod flight_render_wgpu_wgpu_shader_test;
+#[path = "wgpu_surface_test.rs"]
+mod flight_render_wgpu_wgpu_surface_test;
 #[path = "wgpu_texture_format_test.rs"]
 mod flight_render_wgpu_wgpu_texture_format_test;
 #[path = "wgpu_texture_render_target_test.rs"]

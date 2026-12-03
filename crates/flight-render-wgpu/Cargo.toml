@@ -17,6 +17,7 @@ name = "tests"
 path = "tests/main.rs"
 
 [dependencies]
+flight-app = { workspace = true }
 flight-bitmap = { workspace = true }
 flight-camera = { workspace = true }
 flight-effects = { workspace = true }
