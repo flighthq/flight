@@ -12,6 +12,8 @@
 mod audio_codecs_host_section;
 #[path = "image_codecs_host_section.rs"]
 mod image_codecs_host_section;
+#[path = "image_wgpu_host_section.rs"]
+mod image_wgpu_host_section;
 #[path = "net_host_section.rs"]
 mod net_host_section;
 #[path = "sdl_services_section.rs"]
@@ -60,6 +62,7 @@ pub const HOST_FEATURES: &[HostFeature] = &[
     audio_codecs_host_section::FEATURE,
     HEADLESS_FEATURE,
     image_codecs_host_section::FEATURE,
+    image_wgpu_host_section::FEATURE,
     net_host_section::FEATURE,
     SDL_FEATURE,
     sdl_services_section::FEATURE,
@@ -482,6 +485,9 @@ pub fn check_host_scan_membership(
     if feature.feature == image_codecs_host_section::FEATURE.feature {
         return image_codecs_host_section::check_exports(exports);
     }
+    if feature.feature == image_wgpu_host_section::FEATURE.feature {
+        return image_wgpu_host_section::check_exports(exports);
+    }
     if feature.feature == net_host_section::FEATURE.feature {
         return net_host_section::check_exports(exports);
     }
@@ -542,6 +548,9 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
     }
     if feature.feature == image_codecs_host_section::FEATURE.feature {
         return image_codecs_host_section::generate();
+    }
+    if feature.feature == image_wgpu_host_section::FEATURE.feature {
+        return image_wgpu_host_section::generate();
     }
     if feature.feature == net_host_section::FEATURE.feature {
         return net_host_section::generate();

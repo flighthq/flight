@@ -225,6 +225,21 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_SDL_WINDOW_CARRIER_TOKEN_TAG",
         tag: 81,
     },
+    TokenFamily {
+        name: "WGPU image host handle",
+        tag_const: "FFI_WGPU_IMAGE_HOST_TOKEN_TAG",
+        tag: 83,
+    },
+    TokenFamily {
+        name: "WGPU image host lent capability",
+        tag_const: "FFI_WGPU_IMAGE_CAPABILITY_TOKEN_TAG",
+        tag: 85,
+    },
+    TokenFamily {
+        name: "WGPU image host lent resolver state",
+        tag_const: "FFI_WGPU_IMAGE_RESOLVER_TOKEN_TAG",
+        tag: 87,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

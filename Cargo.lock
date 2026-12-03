@@ -875,6 +875,7 @@ dependencies = [
  "flight-host-audio-codecs",
  "flight-host-headless",
  "flight-host-image-codecs",
+ "flight-host-image-wgpu",
  "flight-host-net",
  "flight-host-sdl",
  "flight-host-text",
