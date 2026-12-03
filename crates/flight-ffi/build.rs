@@ -2588,6 +2588,179 @@ fn generate_dyn_field_view_accessors(
     };
 }
 
+// A record's list of records: `pub {field}: Vec<{element}>` or `Option<Vec<{element}>>` on a
+// raw-record carrier `{record}`, where the element is itself a raw record.
+struct RecordListField {
+    record: String,
+    field: String,
+    element: String,
+    optional: bool,
+}
+
+// Every record list field a C caller can walk. Both sides must cross as raw records: a value C only
+// holds inside a `Ref` never lends a pointer out of its lock, node data crosses through FlightNode,
+// a dyn field view crosses through its trait handle, and `*Runtime` state is package-private.
+fn collect_record_list_fields(crates_dir: &Path) -> Vec<RecordListField> {
+    let mut records = BTreeMap::new();
+    for crate_dir in get_scan_crates() {
+        let src_dir = crates_dir.join(crate_dir).join("src");
+        let lib_path = src_dir.join("lib.rs");
+        if !lib_path.exists() {
+            continue;
+        }
+        let exported = collect_exported_type_names(&lib_path, &src_dir);
+        for path in collect_rust_source_files(&src_dir) {
+            if !root_census::is_library_path(&path) {
+                continue;
+            }
+            let Ok(content) = root_census::read_source_text(&path) else {
+                continue;
+            };
+            let Ok(file) = root_census::parse_rust_source(&content) else {
+                continue;
+            };
+            for item in &file.items {
+                let syn::Item::Struct(value) = item else {
+                    continue;
+                };
+                let name = value.ident.to_string();
+                if matches!(value.vis, syn::Visibility::Public(_))
+                    && value.generics.params.is_empty()
+                    && exported.contains(&name)
+                {
+                    records.insert(name, (crate_dir, value));
+                }
+            }
+        }
+    }
+    let views: BTreeSet<&str> = DYN_FIELD_VIEWS
+        .get()
+        .unwrap()
+        .iter()
+        .map(|view| view.fields_struct.as_str())
+        .collect();
+    // GL records cross only through the SDL GL host section, which lends them per call.
+    let is_raw_record = |name: &str| -> bool {
+        return records
+            .get(name)
+            .is_some_and(|(crate_dir, _)| !GL_SCAN_CRATES.contains(crate_dir))
+            && !name.ends_with("Runtime")
+            && !views.contains(name)
+            && !is_ref_only_borrow_type(name)
+            && !NODE_TYPES.get().unwrap().contains_key(name)
+            && !matches!(
+                name,
+                "NodeFields"
+                    | "Node2DFields"
+                    | "Node3DFields"
+                    | "NativeTextData"
+                    | "RichTextData"
+                    | "TextLabelData"
+                    | "BitmapTextData"
+                    | "QuadBatchData"
+                    | "ShapeData"
+                    | "MorphShapeData"
+                    | "Scale9ShapeData"
+            );
+    };
+    let mut out = Vec::new();
+    for (record, (_, value)) in &records {
+        if !is_raw_record(record) {
+            continue;
+        }
+        let syn::Fields::Named(named) = &value.fields else {
+            continue;
+        };
+        for field in &named.named {
+            if !matches!(field.vis, syn::Visibility::Public(_)) {
+                continue;
+            }
+            let Some(ident) = &field.ident else {
+                continue;
+            };
+            let ty = normalize_token_type(&field.ty.to_token_stream().to_string());
+            let (inner, optional) = match ty
+                .strip_prefix("Option<")
+                .and_then(|rest| rest.strip_suffix('>'))
+            {
+                Some(inner) => (inner.to_string(), true),
+                None => (ty.clone(), false),
+            };
+            let Some(element) = inner
+                .strip_prefix("Vec<")
+                .and_then(|rest| rest.strip_suffix('>'))
+            else {
+                continue;
+            };
+            if !element.chars().all(|c| c.is_alphanumeric() || c == '_') || !is_raw_record(element)
+            {
+                continue;
+            }
+            out.push(RecordListField {
+                record: record.clone(),
+                field: ident.to_string(),
+                element: element.to_string(),
+                optional,
+            });
+        }
+    }
+    return out;
+}
+
+// Walks every record list field: `flight_get_<record>_<field>_len` counts the elements, and
+// `_at` / `_at_mut` lend the element at an index as the raw record its own field accessors take.
+// The element stays owned by the list, valid until the record is freed or the list changes.
+fn generate_record_list_element_accessors(
+    crates_dir: &Path,
+    seen_names: &mut BTreeSet<String>,
+) -> DeclaredOutput {
+    let mut output = String::new();
+    let mut report = Vec::new();
+    for list in collect_record_list_fields(crates_dir) {
+        let snake = to_snake_case(&list.record);
+        let record = qualify_type(&list.record);
+        let element = qualify_type(&list.element);
+        let field = list.field.trim_start_matches("r#");
+        let raw = &list.field;
+        let (read, write) = if list.optional {
+            (
+                format!("value.{raw}.as_deref().unwrap_or(&[])"),
+                format!("value.{raw}.as_deref_mut().unwrap_or(&mut [])"),
+            )
+        } else {
+            (
+                format!("value.{raw}.as_slice()"),
+                format!("value.{raw}.as_mut_slice()"),
+            )
+        };
+        let len = format!("flight_get_{snake}_{field}_len");
+        let at = format!("flight_get_{snake}_{field}_at");
+        let at_mut = format!("flight_get_{snake}_{field}_at_mut");
+        if seen_names.contains(&len) || seen_names.contains(&at) || seen_names.contains(&at_mut) {
+            report.push(format!(
+                "{}.{field}: skipped, an SDK symbol already owns a name",
+                list.record
+            ));
+            continue;
+        }
+        seen_names.insert(len.clone());
+        seen_names.insert(at.clone());
+        seen_names.insert(at_mut.clone());
+        writeln!(
+            output,
+            "#[doc = \"flight-ffi contract|Returns the number of {field} elements of the record; NULL returns 0.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {len}(ptr: *const {record}) -> usize {{\n    if ptr.is_null() {{\n        return 0;\n    }}\n    let value = unsafe {{ &*ptr }};\n    return {read}.len();\n}}\n#[doc = \"flight-ffi contract|Lends the {field} element at index, for reading with its own accessors. NULL or an index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|borrowed|the record remains alive and its {field} list unchanged\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {at}(ptr: *const {record}, index: usize) -> *const {element} {{\n    if ptr.is_null() {{\n        return std::ptr::null();\n    }}\n    let value = unsafe {{ &*ptr }};\n    return {read}.get(index).map_or(std::ptr::null(), |element| element as *const {element});\n}}\n#[doc = \"flight-ffi contract|Lends the {field} element at index for writing with its own accessors. NULL or an index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|borrowed|the record remains alive and its {field} list unchanged\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {at_mut}(ptr: *mut {record}, index: usize) -> *mut {element} {{\n    if ptr.is_null() {{\n        return std::ptr::null_mut();\n    }}\n    let value = unsafe {{ &mut *ptr }};\n    return {write}.get_mut(index).map_or(std::ptr::null_mut(), |element| element as *mut {element});\n}}"
+        )
+        .unwrap();
+        report.push(format!("{}.{field}: {}", list.record, list.element));
+    }
+    return DeclaredOutput {
+        output,
+        report,
+        generated: Vec::new(),
+        boxed_types: BTreeSet::new(),
+    };
+}
+
 const RENDER_VIEW_RESIZE_CONTRACT: &str = "Resizes target to the device extent of the logical size at device_pixel_ratio when that extent changed, then writes the extent and ratio to viewport and the ratio to state, and returns true. state, target and viewport stay caller-owned and are borrowed together for this call only; no view outlives it. Returns false without writing for NULL arguments or a state another call holds. A Rust panic inside the backend resize, such as an extent over the device limit, is contained and returns false.";
 
 // A C caller holds a render view as its three parts, so `create_render_view` and
@@ -4017,6 +4190,10 @@ pub fn generate(config: GenerateConfig) {
     let field_views = generate_dyn_field_view_accessors(crates_dir, &mut seen_names);
     writeln!(all_output, "// dyn field views").unwrap();
     all_output.push_str(&field_views.output);
+    writeln!(all_output).unwrap();
+    let record_elements = generate_record_list_element_accessors(crates_dir, &mut seen_names);
+    writeln!(all_output, "// record list elements").unwrap();
+    all_output.push_str(&record_elements.output);
     writeln!(all_output).unwrap();
     let render_views = generate_render_view_resizes(crates_dir, &mut seen_names);
     writeln!(all_output, "// render view resizes").unwrap();

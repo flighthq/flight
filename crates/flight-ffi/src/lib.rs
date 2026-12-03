@@ -40,6 +40,8 @@ mod node_handle_runtime_test;
 #[cfg(test)]
 mod physics_joint_field_view_runtime_test;
 #[cfg(test)]
+mod record_list_element_runtime_test;
+#[cfg(test)]
 mod render_pass_bracket_runtime_test;
 #[cfg(test)]
 mod renderer_handles_runtime_test;
