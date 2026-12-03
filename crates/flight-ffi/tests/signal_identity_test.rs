@@ -8,8 +8,8 @@ mod signal_identity;
 use std::collections::{BTreeMap, BTreeSet};
 
 use signal_identity::{
-    CrateIndex, PayloadIdentity, check_payload_identities, display_type_text, index_crate,
-    resolve_payload, type_parameter_names,
+    CrateIndex, PayloadIdentity, check_payload_identities, display_type_text,
+    get_signal_inventory_regressions, index_crate, resolve_payload, type_parameter_names,
 };
 
 mod check_payload_identities {
@@ -78,6 +78,48 @@ mod display_type_text {
             display_type_text(&z_type("_"))
                 .unwrap_err()
                 .contains("unsupported type form")
+        );
+    }
+}
+
+mod get_signal_inventory_regressions {
+    use super::*;
+
+    const COMMITTED: &str = "header\nproducer|flight-a|A.on_x|skip|payload has no connect wrapper\nproducer|flight-a|A.on_y|ref-connect\npolicy|(i32, i32)|skip|tuple payload has no Task M callback carrier\npolicy|()|flight_connect_unit_signal|unit\n";
+
+    #[test]
+    fn accepts_the_committed_inventory_and_burned_down_skips() {
+        assert!(get_signal_inventory_regressions(COMMITTED, COMMITTED).is_empty());
+        let connected = COMMITTED
+            .replace(
+                "A.on_x|skip|payload has no connect wrapper",
+                "A.on_x|ref-connect",
+            )
+            .replace(
+                "(i32, i32)|skip|tuple payload has no Task M callback carrier",
+                "(i32, i32)|flight_connect_i32_pair_signal|tuple",
+            );
+        assert!(get_signal_inventory_regressions(COMMITTED, &connected).is_empty());
+        let grown = format!("{COMMITTED}producer|flight-b|B.on_z|get\n");
+        assert!(get_signal_inventory_regressions(COMMITTED, &grown).is_empty());
+    }
+
+    #[test]
+    fn rejects_new_skipped_producers_and_payloads() {
+        let skipped = COMMITTED.replace(
+            "A.on_y|ref-connect",
+            "A.on_y|skip|payload has no connect wrapper",
+        );
+        assert_eq!(
+            get_signal_inventory_regressions(COMMITTED, &skipped),
+            ["new skipped signal producer flight-a A.on_y"]
+        );
+        let payload = format!(
+            "{COMMITTED}policy|(f64, f64)|skip|tuple payload has no Task M callback carrier\n"
+        );
+        assert_eq!(
+            get_signal_inventory_regressions(COMMITTED, &payload),
+            ["new skipped signal payload (f64, f64)"]
         );
     }
 }

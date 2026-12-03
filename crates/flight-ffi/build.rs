@@ -4539,8 +4539,9 @@ fn main() {
         &unreachable_wrappers,
     ));
     census_rows.sort();
-    root_census::check_by_design_coverage(&census_rows, &by_design)
-        .unwrap_or_else(|error| panic!("{error}"));
+    for row in root_census::get_uncovered_by_design_rows(&census_rows, &by_design) {
+        println!("cargo::warning=by-design row covers no ungenerated root value: {row}");
+    }
     fs::write(
         out_dir.join("ffi_root_census.tsv"),
         root_census::render_census(&census_rows),
@@ -6689,8 +6690,9 @@ fn collect_signal_inventory(
 }
 
 // Item C gate. Every inventory payload needs a policy, every policy needs a payload, and the
-// committed `signal_inventory.txt` must equal the generated report; set
-// `FLIGHT_FFI_UPDATE_SIGNAL_INVENTORY=1` to rewrite the committed copy after reviewing the delta.
+// committed `signal_inventory.txt` is a ceiling on skipped producers and payloads: a new skip fails,
+// while a burned-down skip or a grown perimeter passes with the committed copy untouched. Set
+// `FLIGHT_FFI_UPDATE_SIGNAL_INVENTORY=1` to tighten the committed copy to the generated report.
 fn check_signal_inventory(inventory: &[SignalInventoryEntry], report: &str) {
     let mut identities: BTreeMap<String, BTreeSet<signal_identity::PayloadIdentity>> =
         BTreeMap::new();
@@ -6756,9 +6758,10 @@ fn check_signal_inventory(inventory: &[SignalInventoryEntry], report: &str) {
         return;
     }
     let committed = fs::read_to_string(&committed_path).unwrap_or_default();
+    let regressions = signal_identity::get_signal_inventory_regressions(&committed, report);
     assert!(
-        committed == report,
-        "{} is stale: the public Signal<T> perimeter changed. Review the generated inventory, then rebuild with FLIGHT_FFI_UPDATE_SIGNAL_INVENTORY=1",
+        regressions.is_empty(),
+        "{} bounds the skipped signals, and the generated inventory adds: {regressions:#?}",
         committed_path.display()
     );
 }

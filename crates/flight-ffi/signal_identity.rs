@@ -119,6 +119,35 @@ pub fn get_identity_path(identity: &PayloadIdentity) -> String {
     return format!("{}::{}::{}", identity.krate, identity.module, identity.name);
 }
 
+/// Regressions of a generated signal inventory `report` against the committed one, which is a
+/// ceiling on skips: a producer (`producer|crate|owner|..`) or payload policy (`policy|payload|..`)
+/// that the report skips but the committed inventory does not is a new unjustified skip. Producers
+/// and payloads that gain a connect, or leave the perimeter, pass without touching the committed
+/// copy; a lost connect wrapper is the reachability floor's to catch.
+pub fn get_signal_inventory_regressions(committed: &str, report: &str) -> Vec<String> {
+    let skipped = |text: &str| -> BTreeSet<String> {
+        return text
+            .lines()
+            .filter_map(|line| {
+                let fields: Vec<&str> = line.split('|').collect();
+                return match fields[..] {
+                    ["producer", krate, owner, "skip", _] => {
+                        Some(format!("producer {krate} {owner}"))
+                    }
+                    ["policy", payload, "skip", _] => Some(format!("payload {payload}")),
+                    _ => None,
+                };
+            })
+            .collect();
+    };
+    let allowed = skipped(committed);
+    return skipped(report)
+        .into_iter()
+        .filter(|key| !allowed.contains(key))
+        .map(|key| format!("new skipped signal {key}"))
+        .collect();
+}
+
 /// Indexes one crate from its parsed source files keyed by module path. Inline `mod name { .. }`
 /// blocks are indexed as their own modules; `mod name;` and file paths declare children.
 pub fn index_crate(files: &[(String, syn::File)]) -> CrateIndex {

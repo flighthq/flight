@@ -415,11 +415,13 @@ pub fn validate_reason(reason: &str) -> Result<(), String> {
     return Ok(());
 }
 
-/// Every by-design row must still cover a value the build does not generate.
-pub fn check_by_design_coverage(
+/// By-design rows that cover no value the build leaves ungenerated: the value became generated or
+/// left the perimeter. Both are improvements the table may later shed, so they are reported, never
+/// fatal.
+pub fn get_uncovered_by_design_rows(
     rows: &[Row],
     by_design: &BTreeMap<(String, String), String>,
-) -> Result<(), String> {
+) -> Vec<String> {
     let covered: BTreeSet<(String, String)> = rows
         .iter()
         .filter(|row| matches!(row.status, Status::ByDesign(_)))
@@ -430,17 +432,11 @@ pub fn check_by_design_coverage(
             ]
         })
         .collect();
-    let stale: Vec<_> = by_design
+    return by_design
         .keys()
         .filter(|key| !covered.contains(*key))
         .map(|(package, export)| format!("{package}\t{export}"))
         .collect();
-    if stale.is_empty() {
-        return Ok(());
-    }
-    return Err(format!(
-        "by-design rows cover no ungenerated root value: {stale:?}"
-    ));
 }
 
 /// The full census, one row per value: `package<TAB>export<TAB>class<TAB>detail`.

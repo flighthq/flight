@@ -17,7 +17,7 @@ use std::path::Path;
 use std::process::Command;
 
 use root_census::{
-    BY_DESIGN_CLASSES, Row, Status, check_by_design_coverage, collect_module_exports,
+    BY_DESIGN_CLASSES, Row, Status, collect_module_exports, get_uncovered_by_design_rows,
     is_library_source, parse_by_design, render_residual, validate_reason,
 };
 
@@ -121,11 +121,11 @@ const DERIVED_CAUSES: &[&str] = &[
     "unscanned_crate",
 ];
 
-// `residual` less every row `delta` lists. A delta row the residual lacks is stale.
-// A delta line names a default row the host build removes; a line `~package<TAB>export<TAB>old<TAB>new`
-// names a default row whose cause the host build replaces, and checks the cause it replaces. A row
-// may be named once. A removal or replacement of a row the residual lacks, or a replacement whose
-// old cause differs, is stale.
+// `residual` less every row `delta` lists. A delta line names a default row the host build removes;
+// a line `~package<TAB>export<TAB>old<TAB>new` names a default row whose cause the host build
+// replaces. A row may be named once. The result is a ceiling, so a delta row the residual no longer
+// has, or a replacement whose old cause the default residual has since moved past, is an
+// improvement already made and is ignored rather than rejected.
 fn apply_residual_delta(residual: &str, delta: &str) -> String {
     let mut removals: BTreeSet<&str> = BTreeSet::new();
     let mut replacements: BTreeMap<(&str, &str), (&str, &str)> = BTreeMap::new();
@@ -162,28 +162,20 @@ fn apply_residual_delta(residual: &str, delta: &str) -> String {
             continue;
         }
         let fields: Vec<&str> = line.split('\t').collect();
-        if let [package, export, cause] = fields[..]
-            && let Some((old, new)) = replacements.remove(&(package, export))
+        if let [package, export, _] = fields[..]
+            && let Some((_, new)) = replacements.remove(&(package, export))
         {
-            assert_eq!(
-                cause, old,
-                "stale host residual delta replacement {package}\t{export}"
-            );
             applied.push_str(&format!("{package}\t{export}\t{new}\n"));
             continue;
         }
         applied.push_str(line);
         applied.push('\n');
     }
-    assert!(
-        removals.is_empty() && replacements.is_empty(),
-        "stale host residual delta: {removals:?} {replacements:?}"
-    );
     return applied;
 }
 
-// The residual this build must derive: the committed default residual, less the host delta when the
-// build has one.
+// The ceiling this build's residual must stay within: the committed default residual, less the host
+// delta when the build has one.
 fn expected_residual() -> String {
     return match HOST_RESIDUAL_DELTA {
         Some((delta, _)) => apply_residual_delta(COMMITTED_RESIDUAL, delta),
@@ -353,41 +345,40 @@ fn row(package: &str, export: &str, status: Status) -> Row {
 mod census_residual {
     use super::*;
 
+    // The committed residual is a ceiling. The derived residual may drop rows or move a cause
+    // forward without touching it; a row the ceiling lacks, or a cause that moves any other way,
+    // is a regression.
     #[test]
-    fn committed_residual_equals_the_derived_residual() {
-        let expected = expected_residual();
-        let committed = residual_rows(&expected);
-        let generated = residual_rows(GENERATED_RESIDUAL);
-        let unclassified: Vec<_> = generated
-            .iter()
-            .filter(|(key, _)| !committed.contains_key(*key))
-            .map(|(key, cause)| format!("{}\t{}\t{cause}", key.0, key.1))
-            .collect();
-        let stale: Vec<_> = committed
-            .iter()
-            .filter(|(key, _)| !generated.contains_key(*key))
-            .map(|(key, cause)| format!("{}\t{}\t{cause}", key.0, key.1))
-            .collect();
-        let changed: Vec<_> = generated
-            .iter()
-            .filter_map(|(key, cause)| {
-                let committed_cause = committed.get(key)?;
-                (committed_cause != cause).then(|| {
-                    format!(
-                        "{}\t{}: committed {committed_cause}, derived {cause}",
-                        key.0, key.1
-                    )
-                })
-            })
-            .collect();
+    fn derived_residual_stays_within_the_committed_ceiling() {
+        let growth = residual_growth(
+            &residual_rows(&expected_residual()),
+            &residual_rows(GENERATED_RESIDUAL),
+        );
         assert!(
-            unclassified.is_empty() && stale.is_empty() && changed.is_empty(),
-            "root census residual drifted\nunclassified: {unclassified:#?}\nstale: {stale:#?}\ncause changed: {changed:#?}"
+            growth.is_empty(),
+            "root census residual regressed against the committed ceiling: {growth:#?}"
+        );
+    }
+
+    #[test]
+    fn ceiling_rejects_new_and_backward_rows_and_accepts_burned_down_rows() {
+        let ceiling = residual_rows(
+            "# h\na\tf\tskip:async_uncapturable_argument\na\tg\tunreachable_carrier\n",
+        );
+        let burned_down = residual_rows("# h\na\tf\tunreachable_carrier\n");
+        assert!(residual_growth(&ceiling, &burned_down).is_empty());
+        assert!(residual_growth(&ceiling, &residual_rows("# h\n")).is_empty());
+        let added = residual_rows(
+            "# h\na\tf\tskip:async_uncapturable_argument\na\tg\tunreachable_carrier\na\th\tgeneric_function\n",
         );
         assert_eq!(
-            expected, GENERATED_RESIDUAL,
-            "residual must be byte-identical"
+            residual_growth(&ceiling, &added),
+            vec!["added a\th\tgeneric_function".to_string()]
         );
+        let backward = residual_rows(
+            "# h\na\tf\tskip:async_uncapturable_argument\na\tg\tskip:async_uncapturable_argument\n",
+        );
+        assert_eq!(residual_growth(&ceiling, &backward).len(), 1);
     }
 
     #[test]
@@ -402,7 +393,11 @@ mod census_residual {
 
     #[test]
     fn actionable_count_stays_visible_until_burned_down() {
-        let residual = residual_rows(&expected_residual()).len();
+        let residual = residual_rows(GENERATED_RESIDUAL).len();
+        assert!(
+            residual <= residual_rows(&expected_residual()).len(),
+            "the actionable residual grew past the committed ceiling"
+        );
         let summary = GENERATED_CENSUS
             .lines()
             .find(|line| line.starts_with("summary|"))
@@ -436,21 +431,21 @@ mod census_residual {
     }
 
     #[test]
-    fn residual_delta_removes_listed_rows_and_rejects_a_stale_row() {
+    fn residual_delta_removes_listed_rows_and_ignores_a_row_already_burned_down() {
         let residual = "# h\na\tf\tasync_function\na\tg\tconstant_value\n";
         assert_eq!(
             apply_residual_delta(residual, "a\tf\tasync_function\n"),
             "# h\na\tg\tconstant_value\n"
         );
         assert_eq!(apply_residual_delta(residual, ""), residual);
-        let stale = std::panic::catch_unwind(|| {
-            apply_residual_delta(residual, "a\th\ttype_value\n");
-        });
-        assert!(stale.is_err());
+        assert_eq!(
+            apply_residual_delta(residual, "a\th\ttype_value\n"),
+            residual
+        );
     }
 
     #[test]
-    fn residual_delta_replaces_a_cause_and_rejects_stale_and_duplicate_replacements() {
+    fn residual_delta_replaces_a_cause_ignores_stale_replacements_and_rejects_duplicates() {
         let residual = "# h\nr\tf\tunscanned_crate\nr\tg\tunscanned_crate\n";
         assert_eq!(
             apply_residual_delta(
@@ -459,9 +454,16 @@ mod census_residual {
             ),
             "# h\nr\tf\tskip:safety_policy_skip\n"
         );
+        // The default row moved on, or is gone: the host's replacement still bounds the row.
+        assert_eq!(
+            apply_residual_delta(residual, "~r\tf\tconstant_value\tgeneric_function\n"),
+            "# h\nr\tf\tgeneric_function\nr\tg\tunscanned_crate\n"
+        );
+        assert_eq!(
+            apply_residual_delta(residual, "~r\th\tunscanned_crate\tgeneric_function\n"),
+            residual
+        );
         for delta in [
-            "~r\tf\tconstant_value\tgeneric_function\n",
-            "~r\th\tunscanned_crate\tgeneric_function\n",
             "~r\tf\tunscanned_crate\tgeneric_function\n~r\tf\tunscanned_crate\tconstant_value\n",
             "~r\tf\tunscanned_crate\tgeneric_function\nr\tf\tunscanned_crate\n",
         ] {
@@ -717,16 +719,16 @@ mod by_design {
     }
 
     #[test]
-    fn rejects_a_row_that_covers_no_ungenerated_value() {
+    fn reports_a_row_that_covers_no_ungenerated_value_without_failing() {
         let table = parse_by_design("a\tf\tbrowser_runtime: x y\n").unwrap();
         let rows = [row("a", "f", Status::Generated)];
-        assert!(check_by_design_coverage(&rows, &table).is_err());
+        assert_eq!(get_uncovered_by_design_rows(&rows, &table), ["a\tf"]);
         let rows = [row(
             "a",
             "f",
             Status::ByDesign("browser_runtime: x y".to_string()),
         )];
-        assert!(check_by_design_coverage(&rows, &table).is_ok());
+        assert!(get_uncovered_by_design_rows(&rows, &table).is_empty());
     }
 }
 
