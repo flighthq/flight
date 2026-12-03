@@ -131,6 +131,21 @@ fn focus_manager_sets_moves_clears_and_reads_back_focus_under_sanitizers() {
 }
 
 #[test]
+fn text_input_controller_string_signals_run_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "text_input_controller_signal.c",
+        "text_input_controller_signal",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi text input controller signal: ok"
+        );
+    }
+}
+
+#[test]
 fn hit_test_registration_runs_on_real_nodes_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "hit_test_registration.c",
