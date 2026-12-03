@@ -447,7 +447,10 @@ fn residual_growth_in_build(
                             name == key.1.as_str() && (native_carrier || gl_disabled)
                         });
                 let native_carrier_blocked = transition == ("no_rust_implementation", "skip:host_seam_policy_skip")
-                    && matches!(key.0.as_str(), "bitmap" | "render-gl" | "surface" | "texture")
+                    && matches!(
+                        key.0.as_str(),
+                        "bitmap" | "log" | "render-gl" | "surface" | "texture"
+                    )
                     && public_perimeter::NATIVE_CARRIER_BLOCKED_FNS
                         .iter()
                         .any(|&(name, _)| {

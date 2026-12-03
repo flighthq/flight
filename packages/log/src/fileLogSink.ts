@@ -13,8 +13,8 @@ import type {
   LogTransportFlushOutcome,
 } from './types.ts';
 
-// A TS-only companion of the log module (declared on crates/flight-log/src/log.rs): the transport's
-// lifecycle is Promise-based, which the Rust contract does not model.
+// Transport teardown is shared by all callers. The native implementation keeps that lifecycle in
+// crates/flight-log/src/file_log_sink.rs.
 
 // Options for createFileLogSink.
 export interface FileLogSinkOptions {

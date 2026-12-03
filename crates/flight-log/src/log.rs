@@ -2,7 +2,6 @@
 
 //! flight-compiler: data-union LogData LogValue LogDataOrProvider
 //! flight-compiler: record-map LogData::Record LogValue::Record
-//! flight-compiler: companion fileLogSink.ts
 // flight-lint: allow-file(f64) D1: log timestamps, timer instants and throttle intervals are millisecond durations
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -308,20 +307,7 @@ pub fn create_filter_log_sink(target: LogSink, predicate: LogPredicate) -> LogSi
 // flight-lint: allow(conform-params) D5: caller-owned LogState replaces the hidden singleton
 pub fn create_json_log_formatter(state: &LogStateRef) -> LogFormatter {
     let log_state = state.clone();
-    return Arc::new(move |entry: &LogEntry| {
-        let data_record = match &entry.data {
-            LogData::Message(msg) => {
-                let mut m = HashMap::new();
-                m.insert("msg".to_string(), LogValue::Str(msg.clone()));
-                m
-            }
-            LogData::Record(rec) => rec.clone(),
-        };
-        let serialized = apply_serializers(&log_state, data_record);
-        let redacted = apply_redaction(&log_state, serialized);
-        let data_json = log_value_to_json(&LogValue::Record(redacted));
-        return format_log_envelope(entry, &data_json);
-    });
+    return Arc::new(move |entry: &LogEntry| format_json_log_entry(&log_state, entry));
 }
 
 /// Creates an empty bound logging context; assign its channel and base fields after create.
@@ -898,6 +884,17 @@ pub(crate) fn format_console_capture_envelope(entry: &LogEntry) -> String {
         LogData::Message(message) => format!("{{\"msg\":\"{}\"}}", escape_json_string(message)),
         LogData::Record(record) => log_value_to_json(&LogValue::Record(record.clone())),
     };
+    return format_log_envelope(entry, &data_json);
+}
+
+pub(crate) fn format_json_log_entry(state: &LogStateRef, entry: &LogEntry) -> String {
+    let data_record = match &entry.data {
+        LogData::Message(msg) => HashMap::from([("msg".to_string(), LogValue::Str(msg.clone()))]),
+        LogData::Record(rec) => rec.clone(),
+    };
+    let serialized = apply_serializers(state, data_record);
+    let redacted = apply_redaction(state, serialized);
+    let data_json = log_value_to_json(&LogValue::Record(redacted));
     return format_log_envelope(entry, &data_json);
 }
 

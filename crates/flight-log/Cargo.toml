@@ -20,6 +20,8 @@ path = "tests/main.rs"
 flight-entity = { workspace = true }
 flight-host = { workspace = true }
 flight-signals = { workspace = true }
+flight-stream = { workspace = true }
+futures = "0.3"
 
 [dev-dependencies]
 flight-signals = { workspace = true }
