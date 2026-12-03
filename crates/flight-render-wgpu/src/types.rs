@@ -39,6 +39,51 @@ use flight_image::CompressedImageResource;
 
 use crate::wgpu_canvas_context::{WgpuCanvasConfiguration, WgpuCanvasFrame};
 
+/// WebGPU buffer usage flags.
+pub const WGPU_BUFFER_USAGE: &[(&str, u32)] = &[
+    ("COPY_DST", wgpu::BufferUsages::COPY_DST.bits()),
+    ("COPY_SRC", wgpu::BufferUsages::COPY_SRC.bits()),
+    ("INDEX", wgpu::BufferUsages::INDEX.bits()),
+    ("INDIRECT", wgpu::BufferUsages::INDIRECT.bits()),
+    ("MAP_READ", wgpu::BufferUsages::MAP_READ.bits()),
+    ("MAP_WRITE", wgpu::BufferUsages::MAP_WRITE.bits()),
+    ("QUERY_RESOLVE", wgpu::BufferUsages::QUERY_RESOLVE.bits()),
+    ("STORAGE", wgpu::BufferUsages::STORAGE.bits()),
+    ("UNIFORM", wgpu::BufferUsages::UNIFORM.bits()),
+    ("VERTEX", wgpu::BufferUsages::VERTEX.bits()),
+];
+
+/// WebGPU color channel write masks.
+pub const WGPU_COLOR_WRITE: &[(&str, u32)] = &[
+    ("ALL", wgpu::ColorWrites::ALL.bits()),
+    ("ALPHA", wgpu::ColorWrites::ALPHA.bits()),
+    ("BLUE", wgpu::ColorWrites::BLUE.bits()),
+    ("GREEN", wgpu::ColorWrites::GREEN.bits()),
+    ("RED", wgpu::ColorWrites::RED.bits()),
+];
+
+/// WebGPU map mode flags as accepted by the public TypeScript API.
+pub const WGPU_MAP_MODE: &[(&str, u32)] = &[("READ", 0x0001), ("WRITE", 0x0002)];
+
+/// WebGPU shader stage visibility flags.
+pub const WGPU_SHADER_STAGE: &[(&str, u32)] = &[
+    ("COMPUTE", wgpu::ShaderStages::COMPUTE.bits()),
+    ("FRAGMENT", wgpu::ShaderStages::FRAGMENT.bits()),
+    ("VERTEX", wgpu::ShaderStages::VERTEX.bits()),
+];
+
+/// WebGPU texture usage flags.
+pub const WGPU_TEXTURE_USAGE: &[(&str, u32)] = &[
+    ("COPY_DST", wgpu::TextureUsages::COPY_DST.bits()),
+    ("COPY_SRC", wgpu::TextureUsages::COPY_SRC.bits()),
+    (
+        "RENDER_ATTACHMENT",
+        wgpu::TextureUsages::RENDER_ATTACHMENT.bits(),
+    ),
+    ("STORAGE_BINDING", wgpu::TextureUsages::STORAGE_BINDING.bits()),
+    ("TEXTURE_BINDING", wgpu::TextureUsages::TEXTURE_BINDING.bits()),
+];
+
 /// The native payload of a `flight_host::WgpuDevice` handle (D26 Q1: a native device carries its
 /// queue). A host provider wraps exactly this value in the handle it supplies, built with
 /// `create_wgpu_native_device`. `lost` is the device's stored loss promise (TS `GPUDevice.lost`,

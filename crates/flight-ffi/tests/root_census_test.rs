@@ -384,11 +384,21 @@ fn residual_growth_in_build(
                             | "SvgClipKind"
                             | "SvgElementKind"
                     );
+                let wgpu_flag_namespace = key.0 == "render-wgpu"
+                    && matches!(
+                        key.1.as_str(),
+                        "WgpuBufferUsage"
+                            | "WgpuColorWrite"
+                            | "WgpuMapMode"
+                            | "WgpuShaderStage"
+                            | "WgpuTextureUsage"
+                    );
                 let rust_value_alias = (spine_reader
                     || node2d_fields_key
                     || skeleton_kind_namespace
                     || skeleton2d_namespace
-                    || scene2d_format_namespace)
+                    || scene2d_format_namespace
+                    || wgpu_flag_namespace)
                     && transition == ("no_rust_implementation", "constant_value");
                 let texture_native_owner = key.0 == "texture"
                     && public_perimeter::TEXTURE_NATIVE_OWNERS

@@ -1,5 +1,46 @@
 //! flight-compiler: target-native
 
+mod wgpu_flags {
+    use flight_render_wgpu::{
+        WGPU_BUFFER_USAGE, WGPU_COLOR_WRITE, WGPU_MAP_MODE, WGPU_SHADER_STAGE, WGPU_TEXTURE_USAGE,
+    };
+
+    #[test]
+    fn exposes_typescript_flag_names_and_bits() {
+        assert_eq!(
+            WGPU_BUFFER_USAGE,
+            &[
+                ("COPY_DST", 0x0008),
+                ("COPY_SRC", 0x0004),
+                ("INDEX", 0x0010),
+                ("INDIRECT", 0x0100),
+                ("MAP_READ", 0x0001),
+                ("MAP_WRITE", 0x0002),
+                ("QUERY_RESOLVE", 0x0200),
+                ("STORAGE", 0x0080),
+                ("UNIFORM", 0x0040),
+                ("VERTEX", 0x0020),
+            ]
+        );
+        assert_eq!(
+            WGPU_COLOR_WRITE,
+            &[("ALL", 15), ("ALPHA", 8), ("BLUE", 4), ("GREEN", 2), ("RED", 1)]
+        );
+        assert_eq!(WGPU_MAP_MODE, &[("READ", 1), ("WRITE", 2)]);
+        assert_eq!(WGPU_SHADER_STAGE, &[("COMPUTE", 4), ("FRAGMENT", 2), ("VERTEX", 1)]);
+        assert_eq!(
+            WGPU_TEXTURE_USAGE,
+            &[
+                ("COPY_DST", 2),
+                ("COPY_SRC", 1),
+                ("RENDER_ATTACHMENT", 16),
+                ("STORAGE_BINDING", 8),
+                ("TEXTURE_BINDING", 4),
+            ]
+        );
+    }
+}
+
 mod wgpu_velocity_context {
     use flight_render_wgpu::WgpuVelocityContext;
     use flight_velocity::create_velocity_field;
