@@ -127,8 +127,8 @@ fn library_modules(src_dir: &Path) -> BTreeSet<String> {
         return modules.clone();
     }
     let mut modules = BTreeSet::new();
-    if let Ok(content) = fs::read_to_string(src_dir.join("lib.rs"))
-        && let Ok(file) = syn::parse_file(&content)
+    if let Ok(content) = read_source_text(src_dir.join("lib.rs"))
+        && let Ok(file) = parse_rust_source(&content)
     {
         for item in &file.items {
             if let syn::Item::Mod(module) = item
@@ -162,10 +162,10 @@ fn collect_rust_items(src_dir: &Path) -> RustItems {
         .collect();
     paths.sort();
     for path in paths {
-        let Ok(content) = fs::read_to_string(&path) else {
+        let Ok(content) = read_source_text(&path) else {
             continue;
         };
-        let Ok(file) = syn::parse_file(&content) else {
+        let Ok(file) = parse_rust_source(&content) else {
             continue;
         };
         visit_items(&file.items, &mut items);
@@ -402,6 +402,45 @@ pub fn parse_by_design(text: &str) -> Result<BTreeMap<(String, String), String>,
 }
 
 /// A by-design reason names one closed class and adds prose that uses no lowering vocabulary.
+/// Parses Rust source text once per generation and lends the tree to every later scan of the same
+/// text. Generation walks the same SDK sources in many independent passes, and parsing them
+/// dominated its time; the tree is leaked because it lives as long as the generation.
+pub fn parse_rust_source(content: &str) -> Result<&'static syn::File, syn::Error> {
+    return PARSED_RUST_SOURCES.with(|cache| {
+        if let Some(parsed) = cache.borrow().get(content) {
+            return parsed.clone();
+        }
+        let parsed = syn::parse_file(content)
+            .map(|file| -> &'static syn::File { return Box::leak(Box::new(file)) });
+        cache
+            .borrow_mut()
+            .insert(content.to_string(), parsed.clone());
+        return parsed;
+    });
+}
+
+/// Reads a source file once per generation: a `.rs` or `.ts` file under a `src` directory is
+/// read on first use and shared by every later pass, since sources do not change while generation
+/// runs. Anything else, such as a file generation writes and reads back, is read every time.
+pub fn read_source_text(path: impl AsRef<Path>) -> std::io::Result<String> {
+    let path = path.as_ref();
+    let is_source = path
+        .extension()
+        .is_some_and(|extension| return extension == "rs" || extension == "ts")
+        && path
+            .components()
+            .any(|component| return component.as_os_str() == "src");
+    if !is_source {
+        return fs::read_to_string(path);
+    }
+    if let Some(text) = SOURCE_TEXTS.with(|cache| return cache.borrow().get(path).cloned()) {
+        return Ok(text);
+    }
+    let text = fs::read_to_string(path)?;
+    SOURCE_TEXTS.with(|cache| cache.borrow_mut().insert(path.to_path_buf(), text.clone()));
+    return Ok(text);
+}
+
 pub fn validate_reason(reason: &str) -> Result<(), String> {
     let Some((class, prose)) = reason.split_once(": ") else {
         return Err(format!("reason `{reason}` must read `<class>: <prose>`"));
@@ -554,10 +593,10 @@ fn collect_module_items(
     if !visiting.insert(module.to_path_buf()) {
         return;
     }
-    let Ok(content) = fs::read_to_string(module) else {
+    let Ok(content) = read_source_text(module) else {
         return;
     };
-    let Ok(file) = syn::parse_file(&content) else {
+    let Ok(file) = parse_rust_source(&content) else {
         return;
     };
     let is_public = |vis: &syn::Visibility| matches!(vis, syn::Visibility::Public(_));
@@ -661,7 +700,7 @@ pub fn collect_node_data_fields(
             .collect();
         paths.sort();
         for path in paths {
-            let Ok(file) = syn::parse_file(&fs::read_to_string(&path).unwrap_or_default()) else {
+            let Ok(file) = parse_rust_source(&read_source_text(&path).unwrap_or_default()) else {
                 continue;
             };
             for item in &file.items {
@@ -815,4 +854,14 @@ fn mentions_raw_carrier(line: &str, carriers: &[&str]) -> bool {
         }
     }
     return false;
+}
+
+// flight-lint: allow(hidden-state) read and parse caches: sources are fixed during generation.
+thread_local! {
+    // syn trees hold proc-macro2 values, which are neither Send nor Sync.
+    static SOURCE_TEXTS: std::cell::RefCell<std::collections::HashMap<std::path::PathBuf, String>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+    static PARSED_RUST_SOURCES: std::cell::RefCell<
+        std::collections::HashMap<String, Result<&'static syn::File, syn::Error>>,
+    > = std::cell::RefCell::new(std::collections::HashMap::new());
 }

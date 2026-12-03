@@ -155,13 +155,13 @@ fn collect_result_aliases(crates_dir: &Path) -> BTreeMap<String, String> {
             continue;
         }
         for path in collect_rust_source_files(&src_dir) {
-            let Ok(content) = fs::read_to_string(&path) else {
+            let Ok(content) = root_census::read_source_text(&path) else {
                 continue;
             };
-            let Ok(file) = syn::parse_file(&content) else {
+            let Ok(file) = root_census::parse_rust_source(&content) else {
                 continue;
             };
-            for item in file.items {
+            for item in &file.items {
                 let syn::Item::Type(alias) = item else {
                     continue;
                 };
@@ -198,10 +198,12 @@ fn collect_derive_types(crates_dir: &Path, derives: &[&str]) -> BTreeSet<String>
             .collect();
         paths.sort();
         for path in paths {
-            let Ok(file) = syn::parse_file(&fs::read_to_string(&path).unwrap_or_default()) else {
+            let Ok(file) = root_census::parse_rust_source(
+                &root_census::read_source_text(&path).unwrap_or_default(),
+            ) else {
                 continue;
             };
-            for item in file.items {
+            for item in &file.items {
                 let (ident, attrs) = match &item {
                     syn::Item::Struct(value) => (&value.ident, &value.attrs),
                     syn::Item::Enum(value) => (&value.ident, &value.attrs),
@@ -247,10 +249,12 @@ fn collect_record_types(crates_dir: &Path) -> BTreeMap<String, Vec<(String, Stri
             .collect();
         paths.sort();
         for path in paths {
-            let Ok(file) = syn::parse_file(&fs::read_to_string(&path).unwrap_or_default()) else {
+            let Ok(file) = root_census::parse_rust_source(
+                &root_census::read_source_text(&path).unwrap_or_default(),
+            ) else {
                 continue;
             };
-            for item in file.items {
+            for item in &file.items {
                 let syn::Item::Struct(value) = item else {
                     continue;
                 };
@@ -1864,7 +1868,7 @@ fn collect_render_state_instantiations(crates_dir: &Path) -> Vec<Instantiation> 
         files.sort();
         let ts_exports = collect_ts_exports(&src_dir);
         for path in files {
-            let content = fs::read_to_string(&path).unwrap();
+            let content = root_census::read_source_text(&path).unwrap();
             for sig in collect_pub_fn_signatures(&content) {
                 let Some(after_fn) = sig.trim().strip_prefix("pub fn ") else {
                     continue;
@@ -1952,9 +1956,11 @@ fn collect_trait_implementers(crates_dir: &Path, trait_name: &str) -> Vec<String
         paths.sort();
         files.extend(paths);
     }
-    let parsed: Vec<syn::File> = files
+    let parsed: Vec<&syn::File> = files
         .iter()
-        .filter_map(|path| syn::parse_file(&fs::read_to_string(path).unwrap()).ok())
+        .filter_map(|path| {
+            root_census::parse_rust_source(&root_census::read_source_text(path).unwrap()).ok()
+        })
         .collect();
     let mut implementers = BTreeSet::new();
     let mut macros = BTreeSet::new();
@@ -2092,7 +2098,7 @@ fn collect_dyn_upcast_instantiations(crates_dir: &Path) -> Vec<Instantiation> {
         files.sort();
         let ts_exports = collect_ts_exports(&src_dir);
         for path in files {
-            let content = fs::read_to_string(&path).unwrap();
+            let content = root_census::read_source_text(&path).unwrap();
             for sig in collect_pub_fn_signatures(&content) {
                 let Some(generic) = parse_trait_bound_ref_generic(&sig) else {
                     continue;
@@ -2147,7 +2153,7 @@ fn collect_node_trait_dispatches(crates_dir: &Path) -> Vec<NodeTraitDispatch> {
         files.sort();
         let ts_exports = collect_ts_exports(&src_dir);
         for path in files {
-            let content = fs::read_to_string(&path).unwrap();
+            let content = root_census::read_source_text(&path).unwrap();
             for sig in collect_pub_fn_signatures(&content) {
                 let Some(generic) = parse_trait_bound_ref_generic(&sig) else {
                     continue;
@@ -2349,7 +2355,7 @@ fn generate_render_view_resizes(
         files.sort();
         let ts_exports = collect_ts_exports(&src_dir);
         for path in files {
-            let content = fs::read_to_string(&path).unwrap();
+            let content = root_census::read_source_text(&path).unwrap();
             for sig in collect_pub_fn_signatures(&content) {
                 let Some(func) = parse_fn_signature(&sig) else {
                     continue;
@@ -2461,7 +2467,9 @@ fn collect_single_value_enums(
             .collect();
         paths.sort();
         for path in paths {
-            let Ok(file) = syn::parse_file(&fs::read_to_string(&path).unwrap_or_default()) else {
+            let Ok(file) = root_census::parse_rust_source(
+                &root_census::read_source_text(&path).unwrap_or_default(),
+            ) else {
                 continue;
             };
             for item in &file.items {
@@ -2611,7 +2619,9 @@ fn collect_runtime_field_types(crates_dir: &Path) -> BTreeSet<String> {
             .collect();
         paths.sort();
         for path in paths {
-            let Ok(file) = syn::parse_file(&fs::read_to_string(&path).unwrap()) else {
+            let Ok(file) =
+                root_census::parse_rust_source(&root_census::read_source_text(&path).unwrap())
+            else {
                 continue;
             };
             for item in &file.items {
@@ -2665,7 +2675,9 @@ fn collect_manual_default_types(crates_dir: &Path) -> BTreeSet<String> {
             .collect();
         paths.sort();
         for path in paths {
-            let Ok(file) = syn::parse_file(&fs::read_to_string(&path).unwrap_or_default()) else {
+            let Ok(file) = root_census::parse_rust_source(
+                &root_census::read_source_text(&path).unwrap_or_default(),
+            ) else {
                 continue;
             };
             for item in &file.items {
@@ -2712,7 +2724,9 @@ fn collect_plain_struct_fields(
             .collect();
         paths.sort();
         for path in paths {
-            let Ok(file) = syn::parse_file(&fs::read_to_string(&path).unwrap_or_default()) else {
+            let Ok(file) = root_census::parse_rust_source(
+                &root_census::read_source_text(&path).unwrap_or_default(),
+            ) else {
                 continue;
             };
             for item in &file.items {
@@ -2768,7 +2782,12 @@ fn collect_entity_types(crates_dir: &Path) -> BTreeSet<String> {
             .collect();
         paths.sort();
         for path in paths {
-            let Ok(file) = syn::parse_file(&fs::read_to_string(&path).unwrap()) else {
+            let content = root_census::read_source_text(&path).unwrap();
+            // A struct names its slot field's type, so a file without the name holds no entity.
+            if !content.contains("EntityRuntimeSlot") {
+                continue;
+            }
+            let Ok(file) = root_census::parse_rust_source(&content) else {
                 continue;
             };
             for item in &file.items {
@@ -2881,8 +2900,8 @@ fn collect_node_types(crates_dir: &Path) -> BTreeMap<String, NodeKind> {
             .collect();
         entries.sort_by_key(|entry| entry.file_name());
         for entry in entries {
-            let content = fs::read_to_string(entry.path()).unwrap();
-            if let Ok(file) = syn::parse_file(&content) {
+            let content = root_census::read_source_text(entry.path()).unwrap();
+            if let Ok(file) = root_census::parse_rust_source(&content) {
                 visit_items(&file.items, &mut out);
             }
         }
@@ -3400,10 +3419,10 @@ pub fn generate(config: GenerateConfig) {
             if fname == "contract.rs" || fname == "lib.rs" {
                 continue;
             }
-            let content = fs::read_to_string(entry.path()).unwrap();
+            let content = root_census::read_source_text(entry.path()).unwrap();
             parse_simple_enums(&content, dir_name, &mut enum_definitions);
             parse_type_definitions(&content, &exported_types, &mut type_definitions);
-            let file = syn::parse_file(&content).unwrap_or_else(|error| {
+            let file = root_census::parse_rust_source(&content).unwrap_or_else(|error| {
                 panic!("failed to parse {}: {error}", entry.path().display())
             });
             callback_alias::collect_callback_aliases(&file, dir_name, &mut callback_definitions);
@@ -3526,7 +3545,7 @@ pub fn generate(config: GenerateConfig) {
             if !src_dir.exists() {
                 continue;
             }
-            for func in collect_pub_fns(&src_dir) {
+            for func in get_scanned_pub_fns(&src_dir).iter() {
                 let generated = if has_mono_dyn_param(&func) {
                     !generate_mono_wrappers(&func).is_empty()
                 } else {
@@ -3559,13 +3578,13 @@ pub fn generate(config: GenerateConfig) {
         }
         emit_cargo_directive(&format!("rerun-if-changed={}", src_dir.display()));
 
-        let fns = collect_pub_fns(&src_dir);
+        let fns = get_scanned_pub_fns(&src_dir);
         scanned_fn_names.extend(fns.iter().map(|func| func.name.clone()));
         let structs = collect_pub_structs(&src_dir);
 
         let mut crate_output = String::new();
         let mut crate_used = false;
-        for func in &fns {
+        for func in fns.iter() {
             stats_total_fns += 1;
             assert_eq!(
                 takes_shape_command_argument_cursor(func),
@@ -4520,7 +4539,7 @@ pub fn generate(config: GenerateConfig) {
     write_host_surface_metadata(&out_dir, crates_dir, &host_sections);
     fs::write(out_dir.join("ffi_generated.rs"), all_output).unwrap();
     let reachability_baseline =
-        fs::read_to_string(out_dir.join("ffi_reachability_baseline.tsv")).unwrap();
+        root_census::read_source_text(out_dir.join("ffi_reachability_baseline.tsv")).unwrap();
     let unreachable_wrappers: BTreeSet<String> = reachability_baseline
         .lines()
         .filter_map(|line| line.strip_prefix("unreachable|"))
@@ -4530,8 +4549,9 @@ pub fn generate(config: GenerateConfig) {
     let packages_dir = crates_dir.parent().unwrap().join("packages");
     let by_design_path = manifest_dir.join("tests/ffi_root_census_by_design.tsv");
     emit_cargo_directive(&format!("rerun-if-changed={}", by_design_path.display()));
-    let by_design = root_census::parse_by_design(&fs::read_to_string(&by_design_path).unwrap())
-        .unwrap_or_else(|error| panic!("{error}"));
+    let by_design =
+        root_census::parse_by_design(&root_census::read_source_text(&by_design_path).unwrap())
+            .unwrap_or_else(|error| panic!("{error}"));
     // The SDL host section hand-lowers GL functions over host-owned tokens. Credit those
     // wrappers to the original Rust functions only if they appear in the feature's surface.
     if let Some((_, sdl)) = host_sections
@@ -4820,6 +4840,26 @@ const WITHDRAWN_HOST_CAPABILITY_PRIORITIES: &[&str] = &[
     "HostWindowZOrderCapability",
 ];
 
+/// A crate's public functions once every scan input they depend on is fixed: from the borrow
+/// production census onward, `collect_pub_fns` returns the same list for a crate on every call, and
+/// the signal, producer and wrapper passes each walk it.
+fn get_scanned_pub_fns(src_dir: &Path) -> std::rc::Rc<Vec<ParsedFn>> {
+    assert!(
+        BORROW_PRODUCTION.get().is_some(),
+        "public functions are shared only once borrow production is fixed"
+    );
+    return SCANNED_PUB_FNS.with(|cache| {
+        if let Some(fns) = cache.borrow().get(src_dir) {
+            return fns.clone();
+        }
+        let fns = std::rc::Rc::new(collect_pub_fns(src_dir));
+        cache
+            .borrow_mut()
+            .insert(src_dir.to_path_buf(), fns.clone());
+        return fns;
+    });
+}
+
 fn collect_pub_fns(src_dir: &Path) -> Vec<ParsedFn> {
     let lib_path = src_dir.join("lib.rs");
     if !lib_path.exists() {
@@ -4859,7 +4899,7 @@ fn collect_pub_fns(src_dir: &Path) -> Vec<ParsedFn> {
         if fname == "contract.rs" || fname == "lib.rs" {
             continue;
         }
-        let content = fs::read_to_string(entry.path()).unwrap();
+        let content = root_census::read_source_text(entry.path()).unwrap();
         let mut all_fns = Vec::new();
         parse_pub_fns(&content, &mut all_fns);
         let value_seams = find_value_seams(&all_fns);
@@ -5526,7 +5566,7 @@ fn collect_bracket_crate_signatures(crates_dir: &Path, crate_dir: &str) -> Vec<S
     let mut signatures = Vec::new();
     for path in files {
         signatures.extend(collect_pub_fn_signatures(
-            &fs::read_to_string(&path).unwrap(),
+            &root_census::read_source_text(&path).unwrap(),
         ));
     }
     return signatures;
@@ -5597,7 +5637,7 @@ fn instantiate_generic_fn(crates_dir: &Path, entry: &Instantiation) -> ParsedFn 
         .collect();
     files.sort();
     for path in files {
-        let content = fs::read_to_string(&path).unwrap();
+        let content = root_census::read_source_text(&path).unwrap();
         matches.extend(
             collect_pub_fn_signatures(&content)
                 .into_iter()
@@ -5874,8 +5914,8 @@ fn collect_constant_values(src_dir: &Path) -> Vec<ConstantValue> {
         if fname == "contract.rs" || fname == "lib.rs" {
             continue;
         }
-        let content = fs::read_to_string(entry.path()).unwrap();
-        let Ok(file) = syn::parse_file(&content) else {
+        let content = root_census::read_source_text(entry.path()).unwrap();
+        let Ok(file) = root_census::parse_rust_source(&content) else {
             continue;
         };
         for item in &file.items {
@@ -5950,7 +5990,7 @@ fn collect_pub_structs(src_dir: &Path) -> Vec<ParsedStruct> {
         if fname == "contract.rs" || fname == "lib.rs" {
             continue;
         }
-        let content = fs::read_to_string(entry.path()).unwrap();
+        let content = root_census::read_source_text(entry.path()).unwrap();
         let mut all_structs = Vec::new();
         parse_pub_structs(&content, &mut all_structs);
         for s in all_structs {
@@ -5971,7 +6011,7 @@ fn collect_exported_type_names(lib_path: &Path, src_dir: &Path) -> BTreeSet<Stri
     return root_census::collect_module_exports(src_dir, lib_path).types;
 }
 fn collect_glob_type_names(file: &Path, src_dir: &Path, names: &mut BTreeSet<String>) {
-    let content = match fs::read_to_string(file) {
+    let content = match root_census::read_source_text(file) {
         Ok(c) => c,
         Err(_) => return,
     };
@@ -5985,7 +6025,7 @@ fn collect_glob_type_names(file: &Path, src_dir: &Path, names: &mut BTreeSet<Str
                 .unwrap();
             let mod_file = src_dir.join(format!("{inner}.rs"));
             if mod_file.exists() {
-                let mod_content = fs::read_to_string(&mod_file).unwrap();
+                let mod_content = root_census::read_source_text(&mod_file).unwrap();
                 let mut mod_structs = Vec::new();
                 parse_pub_structs(&mod_content, &mut mod_structs);
                 for s in mod_structs {
@@ -6004,7 +6044,7 @@ fn collect_glob_type_names(file: &Path, src_dir: &Path, names: &mut BTreeSet<Str
 }
 
 fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
-    let Ok(file) = syn::parse_file(content) else {
+    let Ok(file) = root_census::parse_rust_source(content) else {
         return;
     };
     for item in &file.items {
@@ -6129,8 +6169,8 @@ fn collect_host_capability_inventory(
     let mut aliases = BTreeMap::new();
     let mut parsed_files = Vec::new();
     for source in sources {
-        let content = fs::read_to_string(&source).unwrap();
-        let file = syn::parse_file(&content)
+        let content = root_census::read_source_text(&source).unwrap();
+        let file = root_census::parse_rust_source(&content)
             .unwrap_or_else(|error| panic!("failed to parse {}: {error}", source.display()));
         for item in &file.items {
             if let syn::Item::Type(alias) = item
@@ -6144,7 +6184,7 @@ fn collect_host_capability_inventory(
 
     let mut inventory = Vec::new();
     for (source, file) in parsed_files {
-        for item in file.items {
+        for item in &file.items {
             let syn::Item::Struct(item) = item else {
                 continue;
             };
@@ -6152,7 +6192,7 @@ fn collect_host_capability_inventory(
             if !name.starts_with("Host") || !name.contains("Capabilit") {
                 continue;
             }
-            let fields = match item.fields {
+            let fields = match item.fields.clone() {
                 syn::Fields::Named(fields) => fields.named,
                 syn::Fields::Unnamed(_) | syn::Fields::Unit => continue,
             };
@@ -6197,7 +6237,7 @@ fn generate_host_sections(
         emit_cargo_directive(&format!("rerun-if-changed={}", src_dir.display()));
         let sources: Vec<String> = collect_rust_source_files(&src_dir)
             .iter()
-            .map(|path| fs::read_to_string(path).unwrap())
+            .map(|path| root_census::read_source_text(path).unwrap())
             .collect();
         let exports = host_seam::collect_host_exports(&sources);
         host_seam::check_host_scan_membership(feature, &exports)
@@ -6365,10 +6405,10 @@ fn collect_host_surface_enums(
     let mut enums = BTreeMap::new();
     let src_dir = crates_dir.join(feature.crate_dir).join("src");
     for source in collect_rust_source_files(&src_dir) {
-        let content = fs::read_to_string(&source).unwrap();
-        let file = syn::parse_file(&content)
+        let content = root_census::read_source_text(&source).unwrap();
+        let file = root_census::parse_rust_source(&content)
             .unwrap_or_else(|error| panic!("failed to parse {}: {error}", source.display()));
-        for item in file.items {
+        for item in &file.items {
             let syn::Item::Enum(item) = item else {
                 continue;
             };
@@ -6386,7 +6426,7 @@ fn collect_host_surface_enums(
             }
             let mut next_value = 0i32;
             let mut variants = Vec::new();
-            for variant in item.variants {
+            for variant in item.variants.clone() {
                 assert!(
                     matches!(variant.fields, syn::Fields::Unit),
                     "{} must have unit variants to cross the host surface as u32",
@@ -6539,7 +6579,10 @@ fn collect_builtin_renderer_statics(crates_dir: &Path) -> Vec<renderer_handles::
         let src_dir = crates_dir.join(crate_dir).join("src");
         emit_cargo_directive(&format!("rerun-if-changed={}", src_dir.display()));
         for path in collect_rust_source_files(&src_dir) {
-            sources.push((crate_dir.to_string(), fs::read_to_string(path).unwrap()));
+            sources.push((
+                crate_dir.to_string(),
+                root_census::read_source_text(path).unwrap(),
+            ));
         }
     }
     return renderer_handles::collect_builtin_renderers(&sources);
@@ -6578,7 +6621,7 @@ fn collect_ref_owned_signal_owners(crates_dir: &Path) -> BTreeSet<String> {
         if !src_dir.exists() {
             continue;
         }
-        for func in collect_pub_fns(&src_dir) {
+        for func in get_scanned_pub_fns(&src_dir).iter() {
             if func.lacks_public_export {
                 continue;
             }
@@ -6623,8 +6666,10 @@ fn collect_crate_defined_type_names(
         let files: Vec<(String, syn::File)> = collect_rust_source_files(&src_dir)
             .iter()
             .filter_map(|path| {
-                let file = syn::parse_file(&fs::read_to_string(path).ok()?).ok()?;
-                Some((get_source_module_path(&src_dir, path), file))
+                let file =
+                    root_census::parse_rust_source(&root_census::read_source_text(path).ok()?)
+                        .ok()?;
+                Some((get_source_module_path(&src_dir, path), file.clone()))
             })
             .collect();
         defined.insert(name, signal_identity::index_crate(&files));
@@ -6667,8 +6712,8 @@ fn collect_signal_inventory(
     let ts_exports = collect_ts_exports(src_dir);
     let mut inventory = Vec::new();
     for source in collect_rust_source_files(src_dir) {
-        let content = fs::read_to_string(&source).unwrap();
-        let file = syn::parse_file(&content)
+        let content = root_census::read_source_text(&source).unwrap();
+        let file = root_census::parse_rust_source(&content)
             .unwrap_or_else(|error| panic!("failed to parse {}: {error}", source.display()));
         let relative = source
             .strip_prefix(crates_dir)
@@ -6819,7 +6864,7 @@ fn check_signal_inventory(inventory: &[SignalInventoryEntry], report: &str) {
         fs::write(&committed_path, report).unwrap();
         return;
     }
-    let committed = fs::read_to_string(&committed_path).unwrap_or_default();
+    let committed = root_census::read_source_text(&committed_path).unwrap_or_default();
     let regressions = signal_identity::get_signal_inventory_regressions(&committed, report);
     assert!(
         regressions.is_empty(),
@@ -6949,8 +6994,8 @@ fn collect_root_exported_item_names(
         if !seen.insert(file.to_path_buf()) {
             return;
         }
-        let content = fs::read_to_string(file).unwrap();
-        let Ok(parsed) = syn::parse_file(&content) else {
+        let content = root_census::read_source_text(file).unwrap();
+        let Ok(parsed) = root_census::parse_rust_source(&content) else {
             return;
         };
         for item in &parsed.items {
@@ -6974,8 +7019,8 @@ fn collect_root_exported_item_names(
         }
     }
     let mut names = BTreeMap::new();
-    let content = fs::read_to_string(lib_path).unwrap();
-    if let Ok(parsed) = syn::parse_file(&content) {
+    let content = root_census::read_source_text(lib_path).unwrap();
+    if let Ok(parsed) = root_census::parse_rust_source(&content) {
         let mut seen = BTreeSet::new();
         for item in &parsed.items {
             if let syn::Item::Use(item) = item
@@ -7365,14 +7410,14 @@ fn collect_caller_producible_value_types(crates_dir: &Path) -> BTreeSet<String> 
             if file_name == "contract.rs" || file_name == "lib.rs" {
                 continue;
             }
-            let content = fs::read_to_string(entry.path()).unwrap();
-            let file = syn::parse_file(&content).unwrap_or_else(|error| {
+            let content = root_census::read_source_text(entry.path()).unwrap();
+            let file = root_census::parse_rust_source(&content).unwrap_or_else(|error| {
                 panic!(
                     "failed to parse {} for C value layouts: {error}",
                     entry.path().display()
                 )
             });
-            for item in file.items {
+            for item in &file.items {
                 let syn::Item::Struct(item) = item else {
                     continue;
                 };
@@ -18198,4 +18243,12 @@ fn map_return_to_ffi(ty: &str) -> Option<(String, FfiReturn)> {
     }
     let qualified = qualify_opaque_type(ty)?;
     Some((format!(" -> *mut {qualified}"), FfiReturn::BoxReturn))
+}
+
+// flight-lint: allow(hidden-state) a scan cache: a crate yields the same functions on every call.
+thread_local! {
+    // Each crate's public functions, keyed by its source directory; see `get_scanned_pub_fns`.
+    static SCANNED_PUB_FNS: std::cell::RefCell<
+        std::collections::HashMap<PathBuf, std::rc::Rc<Vec<ParsedFn>>>,
+    > = std::cell::RefCell::new(std::collections::HashMap::new());
 }

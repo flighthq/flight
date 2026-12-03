@@ -34,10 +34,21 @@ pub const DISPOSER_FUNCTIONS: &[&str] = &[
 ];
 
 // The value names `entry` exports, and every module file read while resolving them.
+// A module graph is read once per generation: every later call for the same entry shares the first
+// result, since the sources do not change while generation runs.
 pub fn collect_ts_module_exports(entry: &Path) -> (BTreeSet<String>, Vec<PathBuf>) {
+    if let Some(exports) = MODULE_EXPORTS.with(|cache| return cache.borrow().get(entry).cloned()) {
+        return exports;
+    }
     let mut reader = ExportReader::default();
     let names = reader.read_module(entry);
-    return (names, reader.files);
+    let exports = (names, reader.files);
+    MODULE_EXPORTS.with(|cache| {
+        cache
+            .borrow_mut()
+            .insert(entry.to_path_buf(), exports.clone())
+    });
+    return exports;
 }
 
 // The imported value names a barrel explicitly promotes from one external contract. Returning the
@@ -45,6 +56,16 @@ pub fn collect_ts_module_exports(entry: &Path) -> (BTreeSet<String>, Vec<PathBuf
 // Star exports stay governed by the package root reader; this function recognizes only deliberate
 // named promotions such as the SDK's font contract additions.
 pub fn collect_ts_external_reexports(entry: &Path, source: &str) -> BTreeSet<String> {
+    let key = (entry.to_path_buf(), source.to_string());
+    if let Some(names) = EXTERNAL_REEXPORTS.with(|cache| return cache.borrow().get(&key).cloned()) {
+        return names;
+    }
+    let names = read_ts_external_reexports(entry, source);
+    EXTERNAL_REEXPORTS.with(|cache| cache.borrow_mut().insert(key, names.clone()));
+    return names;
+}
+
+fn read_ts_external_reexports(entry: &Path, source: &str) -> BTreeSet<String> {
     let tokens = fs::read_to_string(entry)
         .map(|text| tokenize(&text))
         .unwrap_or_default();
@@ -584,4 +605,12 @@ fn tokenize(source: &str) -> Vec<Token> {
         }
     }
     return tokens;
+}
+
+// flight-lint: allow(hidden-state) read caches: a TypeScript module graph is fixed during generation.
+thread_local! {
+    static MODULE_EXPORTS: std::cell::RefCell<BTreeMap<PathBuf, (BTreeSet<String>, Vec<PathBuf>)>> =
+        const { std::cell::RefCell::new(BTreeMap::new()) };
+    static EXTERNAL_REEXPORTS: std::cell::RefCell<BTreeMap<(PathBuf, String), BTreeSet<String>>> =
+        const { std::cell::RefCell::new(BTreeMap::new()) };
 }
