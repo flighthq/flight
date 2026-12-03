@@ -1971,17 +1971,27 @@ fn marked_text_bounds_spec_seeds_only_its_owned_carrier() {
             "TextBoundsSpec root row was not removed from the residual: {export}"
         );
     }
-    for export in [
-        "computeTextLayout",
-        "getRichTextSelectionRectangles",
-        "isTextLayoutTruncated",
-    ] {
-        let row = format!("textlayout\t{export}\tactionable\tunreachable_carrier");
+    // The retained callback constructor independently seeds TextMeasureFunction, which a real
+    // RichText consumes to produce TextLayoutParams. Those producers, rather than this bounds
+    // seam, make the layout computation and truncation query reachable.
+    assert!(graph.contains(
+        "function|flight_create_text_measure_function|surface|reachable|-\nproduce|flight_create_text_measure_function|Box<flight_sdk::TextMeasureFunction>\n"
+    ));
+    assert!(graph.contains(
+        "function|flight_build_rich_text_layout_params|surface|reachable|-\nconsume|flight_build_rich_text_layout_params|Box<FlightNode>\nconsume|flight_build_rich_text_layout_params|Box<flight_sdk::TextMeasureFunction>\nproduce|flight_build_rich_text_layout_params|Box<flight_sdk::TextLayoutParams>\n"
+    ));
+    for export in ["computeTextLayout", "isTextLayoutTruncated"] {
+        let row = format!("textlayout\t{export}\tgenerated\t");
         assert!(
             census.lines().any(|line| line == row),
-            "the bounds seam must not claim an unrelated layout carrier: {export}"
+            "text-measure producer did not claim its layout root: {export}"
         );
     }
+    let row = "textlayout\tgetRichTextSelectionRectangles\tactionable\tunreachable_carrier";
+    assert!(
+        census.lines().any(|line| line == row),
+        "the bounds seam must not claim the unrelated selection-rectangle list carrier"
+    );
 }
 
 #[test]
@@ -2150,15 +2160,21 @@ fn marked_gui_controller_options_seed_exactly_their_controller_families() {
             "signal producer did not claim its dialog root: {export}"
         );
     }
+    // Signal lowering also supplies a nullable-child TreeView item root. The item producer and
+    // controller-options seam jointly close the controller operations that take both carriers;
+    // the strict-C proof builds a two-level tree and exercises all three operations.
+    assert!(graph.contains(
+        "function|flight_create_tree_view_controller_item|support|reachable|-\nconsume|flight_create_tree_view_controller_item|Box<FlightNode>\noptional|flight_create_tree_view_controller_item|Box<flight_sdk::Ref<flight_sdk::TreeViewControllerItem>>\nproduce|flight_create_tree_view_controller_item|Box<flight_sdk::Ref<flight_sdk::TreeViewControllerItem>>\n"
+    ));
     for export in [
         "isTreeViewControllerItemExpanded",
         "setTreeViewControllerItemExpanded",
         "toggleTreeViewControllerItem",
     ] {
-        let row = format!("gui\t{export}\tactionable\tunreachable_carrier");
+        let row = format!("gui\t{export}\tgenerated\t");
         assert!(
             census.lines().any(|line| line == row),
-            "GUI options seams must not claim an unrelated carrier: {export}"
+            "tree item producer did not join the controller-options seam: {export}"
         );
     }
 }
