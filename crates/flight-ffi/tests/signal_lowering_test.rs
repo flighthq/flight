@@ -348,6 +348,16 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
             declared: "Signal<FrameTick>".to_string(),
             payload: "FrameTick".to_string(),
         },
+        SignalInventoryEntry {
+            item: "fn tree_expand_signal -> return".to_string(),
+            declared: "Signal<(Ref<TreeViewControllerItem>, bool)>".to_string(),
+            payload: "(Ref<TreeViewControllerItem>, bool)".to_string(),
+        },
+        SignalInventoryEntry {
+            item: "fn registry_miss_signal -> return".to_string(),
+            declared: "Signal<(RenderRegistryTable, Kind)>".to_string(),
+            payload: "(RenderRegistryTable, Kind)".to_string(),
+        },
     ];
     let ref_owned_owners = BTreeSet::from(["NodeSignals".to_string()]);
     let enum_variants = BTreeMap::new();
@@ -362,6 +372,12 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
     assert!(generated.contains("fn flight_connect_unit_signal("));
     assert!(generated.contains("fn flight_connect_frame_tick_signal("));
     assert!(generated.contains("fn flight_connect_i32_i32_i16_signal("));
+    assert!(generated.contains(
+        "Signal<(flight_sdk::Ref<flight_sdk::TreeViewControllerItem>, bool)>"
+    ));
+    assert!(generated.contains(
+        "Signal<(flight_sdk::RenderRegistryTable, flight_sdk::Kind)>"
+    ));
     assert!(!generated.contains("fn flight_free_unit_signal("));
     assert!(!generated.contains("fn flight_free_frame_tick_signal("));
     assert!(generated.contains("fn flight_free_i32_i32_i16_signal("));

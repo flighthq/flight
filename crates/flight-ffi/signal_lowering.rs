@@ -103,7 +103,7 @@ pub(super) fn generate_signal_lowering(
         .collect();
     let rust_types: Vec<_> = payload_entries
         .iter()
-        .map(|entry| super::qualify_signal_payload_rust_type(&entry.payload))
+        .map(|entry| qualify_signal_payload_rust_type(&entry.payload))
         .collect();
     let stems: Vec<_> = payload_entries
         .iter()
@@ -152,7 +152,7 @@ pub(super) fn generate_signal_lowering(
         .collect();
     let field_payload_types: Vec<_> = field_entries
         .iter()
-        .map(|entry| super::qualify_signal_payload_rust_type(&entry.payload))
+        .map(|entry| qualify_signal_payload_rust_type(&entry.payload))
         .collect();
     let field_payload_stems: Vec<_> = field_entries
         .iter()
@@ -188,6 +188,94 @@ pub(super) fn generate_signal_lowering(
     output.push_str(&generate_signal_field_retainers(&field_specs, &context));
     output.push_str(&super::generate_signal_field_producers(inventory));
     output
+}
+
+// The extraction helper predates erased structural payloads and only qualifies a nominal type or
+// a top-level Ref<T>. Lowering owns the new tuple/generic families, so qualify every nested SDK
+// name here before the type is written into generated Rust.
+fn qualify_signal_payload_rust_type(payload: &str) -> String {
+    let payload = payload.trim();
+    if payload == "()" || payload == "String" || SIGNAL_SCALARS.contains(&payload) {
+        return payload.to_string();
+    }
+    if let Some(inner) = payload
+        .strip_prefix('(')
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        let parts = split_type_arguments(inner);
+        let qualified: Vec<_> = parts
+            .iter()
+            .map(|part| qualify_signal_payload_rust_type(part))
+            .collect();
+        if qualified.len() == 1 {
+            return format!("({},)", qualified[0]);
+        }
+        return format!("({})", qualified.join(", "));
+    }
+    if let Some((outer, inner)) = outer_generic_parts(payload) {
+        let outer = match outer {
+            "Vec" | "Option" | "Box" => outer.to_string(),
+            "Arc" => "std::sync::Arc".to_string(),
+            "HashMap" => "std::collections::HashMap".to_string(),
+            "HashSet" => "std::collections::HashSet".to_string(),
+            other => super::qualify_type(other),
+        };
+        let arguments: Vec<_> = split_type_arguments(inner)
+            .iter()
+            .map(|argument| qualify_signal_payload_rust_type(argument))
+            .collect();
+        return format!("{outer}<{}>", arguments.join(", "));
+    }
+    return super::qualify_type(payload);
+}
+
+fn outer_generic_parts(ty: &str) -> Option<(&str, &str)> {
+    let start = ty.find('<')?;
+    if !ty.ends_with('>') {
+        return None;
+    }
+    let mut depth = 0usize;
+    for (index, character) in ty.char_indices().skip_while(|(index, _)| *index < start) {
+        match character {
+            '<' => depth += 1,
+            '>' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 && index != ty.len() - 1 {
+                    return None;
+                }
+            }
+            _ => {}
+        }
+    }
+    (depth == 0).then(|| (ty[..start].trim(), ty[start + 1..ty.len() - 1].trim()))
+}
+
+fn split_type_arguments(arguments: &str) -> Vec<&str> {
+    let mut result = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (index, character) in arguments.char_indices() {
+        match character {
+            '<' | '[' | '(' => depth += 1,
+            '>' | ']' | ')' => {
+                depth = depth
+                    .checked_sub(1)
+                    .expect("unbalanced signal payload type");
+            }
+            ',' if depth == 0 => {
+                let argument = arguments[start..index].trim();
+                assert!(!argument.is_empty(), "empty signal payload type argument");
+                result.push(argument);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(depth, 0, "unbalanced signal payload type");
+    let argument = arguments[start..].trim();
+    assert!(!argument.is_empty(), "empty signal payload type argument");
+    result.push(argument);
+    return result;
 }
 
 /// Chooses the callback and emit carrier for one inventoried payload.
