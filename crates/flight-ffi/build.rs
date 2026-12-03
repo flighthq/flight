@@ -1,5 +1,6 @@
 mod callback_alias;
 mod claim_guard;
+mod effect_runner_handles;
 mod host_seam;
 mod native_bindings;
 mod out_alias;
@@ -4495,6 +4496,31 @@ pub fn generate(config: GenerateConfig) {
         renderer_handles::guard_builtin_material_lookups(&all_output);
     all_output = guarded_lookups;
 
+    // Rust effect runners and resolvers borrow backend-local contexts and do not have a C ABI.
+    // Under the SDL GL feature, lend each built-in function through its own typed borrowed handle
+    // and make the kind-taking registrar accept only handles from that complete inventory.
+    let gl_effect_handles = is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL").then(|| {
+        let sources: Vec<String> = collect_rust_source_files(
+            &crates_dir.join("flight-effects-gl").join("src"),
+        )
+        .iter()
+        .map(|path| root_census::read_source_text(path).unwrap())
+        .collect();
+        let effects = effect_runner_handles::collect_builtin_gl_effects(&sources);
+        let handles = effect_runner_handles::generate_gl_effect_runner_handles(&effects);
+        for name in &handles.producers {
+            assert!(
+                seen_names.insert(name.clone()),
+                "{name} collides with an existing FFI symbol"
+            );
+        }
+        writeln!(all_output, "// built-in GL effect runner handles").unwrap();
+        all_output.push_str(&handles.output);
+        writeln!(all_output).unwrap();
+        all_output = effect_runner_handles::guard_gl_effect_registrar(&all_output);
+        return (effects, handles);
+    });
+
     // Every wrapper outside the bracket that takes a bracket's state claims it per call and is
     // refused while that state's pass is open.
     let mut bracket_state_wrappers = Vec::new();
@@ -4825,6 +4851,23 @@ pub fn generate(config: GenerateConfig) {
     }
     for name in &guarded_material_lookups {
         writeln!(stats_file, "  renderer kind lookup: {name}").unwrap();
+    }
+    if let Some((effects, handles)) = &gl_effect_handles {
+        writeln!(
+            stats_file,
+            "FFI built-in GL effect handles: {} runners, {} resolvers, {} producers",
+            effects.len(),
+            effects
+                .iter()
+                .filter_map(|effect| effect.resolver.as_ref())
+                .collect::<BTreeSet<_>>()
+                .len(),
+            handles.producers.len()
+        )
+        .unwrap();
+        for line in &handles.report {
+            writeln!(stats_file, "  GL effect handle: {line}").unwrap();
+        }
     }
     let mut sorted_skips: Vec<_> = stats_skipped.iter().collect();
     sorted_skips.sort_by(|a, b| b.1.cmp(a.1));

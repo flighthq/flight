@@ -13,6 +13,8 @@ mod flight_ffi_cff_dict_return_test;
 mod flight_ffi_claim_guard_test;
 #[path = "declared_instantiation_test.rs"]
 mod flight_ffi_declared_instantiation_test;
+#[path = "effect_runner_handles_test.rs"]
+mod flight_ffi_effect_runner_handles_test;
 #[path = "hl_shim_test.rs"]
 mod flight_ffi_hl_shim_test;
 #[path = "host_seam_test.rs"]

@@ -163,6 +163,23 @@ int main(void) {
   flight_free_gl_render_state_options(state_options);
   CHECK(state != NULL);
   CHECK(verify_scene_coverage(state) == 0);
+
+  /* Built-in effect runners cross only as SDK-owned borrowed handles. The kind-taking registrar
+   * copies the selected function value into the state, so releasing an owned lookup copy does not
+   * unregister it or affect the borrowed handle. */
+  const FlightBuiltinGlEffectRunner *blur_runner = flight_get_gl_blur_effect_runner();
+  CHECK(blur_runner != NULL && blur_runner == flight_get_gl_blur_effect_runner());
+  CHECK(!flight_has_gl_effect_runner(state, "flight.ffi.BorrowedBlurEffect"));
+  flight_register_gl_effect(state, "flight.ffi.BorrowedBlurEffect", blur_runner, NULL);
+  CHECK(flight_has_gl_effect_runner(state, "flight.ffi.BorrowedBlurEffect"));
+  void *owned_blur_runner =
+      flight_get_gl_effect_runner(state, "flight.ffi.BorrowedBlurEffect");
+  CHECK(owned_blur_runner != NULL);
+  flight_free_gl_effect_runner(owned_blur_runner);
+  CHECK(flight_has_gl_effect_runner(state, "flight.ffi.BorrowedBlurEffect"));
+  flight_register_gl_effect(state, "flight.ffi.RefusedEffect", NULL, NULL);
+  CHECK(!flight_has_gl_effect_runner(state, "flight.ffi.RefusedEffect"));
+
   flight_register_gl_standard_material(state);
   flight_register_standard_gl_texture_resolvers(state);
   void *target = flight_create_gl_screen_render_target(host, SCENE_WIDTH, SCENE_HEIGHT);

@@ -1242,10 +1242,21 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
             1,
         );
     }
-    // Each built-in renderer family's borrowed handle is an opaque C type of its own.
+    // Each built-in borrowed handle family is an opaque C type of its own.
     let mut builtin_typedefs = String::new();
     for family in crate::renderer_handles::RendererFamily::ALL {
         builtin_typedefs.push_str(&format!("typedef struct {0} {0};\n", family.borrowed_c()));
+    }
+    for (rust, c) in [
+        ("FfiBuiltinGlEffectRunner", "FlightBuiltinGlEffectRunner"),
+        (
+            "FfiBuiltinGlEffectResolver",
+            "FlightBuiltinGlEffectResolver",
+        ),
+    ] {
+        if source.contains(&format!("pub struct {rust}")) {
+            builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));
+        }
     }
     let extern_c = "#ifdef __cplusplus\nextern \"C\" {\n#endif\n";
     assert_eq!(

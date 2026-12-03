@@ -1,0 +1,134 @@
+#![cfg(feature = "host-sdl")]
+
+use std::path::Path;
+
+#[allow(dead_code)]
+#[path = "../effect_runner_handles.rs"]
+mod effect_runner_handles;
+
+use effect_runner_handles::collect_builtin_gl_effects;
+
+const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
+const GRAPH: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
+const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
+const ROOT_CENSUS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census.tsv"));
+const STATS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_stats.txt"));
+
+fn inventory() -> Vec<effect_runner_handles::BuiltinGlEffect> {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("flight-effects-gl")
+        .join("src");
+    let mut paths: Vec<_> = std::fs::read_dir(source)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "rs"))
+        .collect();
+    paths.sort();
+    let sources = paths
+        .iter()
+        .map(|path| std::fs::read_to_string(path).unwrap())
+        .collect::<Vec<_>>();
+    collect_builtin_gl_effects(&sources)
+}
+
+#[test]
+fn inventories_every_fixed_kind_gl_effect_registration() {
+    let effects = inventory();
+    assert_eq!(effects.len(), 47);
+    assert_eq!(
+        effects
+            .iter()
+            .filter_map(|effect| effect.resolver.as_deref())
+            .collect::<Vec<_>>(),
+        [
+            "is_gl_bitmap_displacement_effect_resolvable",
+            "is_gl_custom_shader_effect_resolvable",
+        ]
+    );
+    assert!(effects.iter().any(|effect| {
+        effect.kind == "BlurEffect"
+            && effect.runner == "gl_blur_effect_runner"
+            && effect.register == "register_gl_blur_effect"
+            && effect.resolver.is_none()
+    }));
+}
+
+#[test]
+fn lends_typed_borrowed_runner_and_resolver_handles() {
+    let effects = inventory();
+    assert!(HEADER.contains(
+        "typedef struct FlightBuiltinGlEffectRunner FlightBuiltinGlEffectRunner;"
+    ));
+    assert!(HEADER.contains(
+        "typedef struct FlightBuiltinGlEffectResolver FlightBuiltinGlEffectResolver;"
+    ));
+    assert!(STATS.contains("FFI built-in GL effect handles: 47 runners, 2 resolvers, 49 producers"));
+    for effect in effects {
+        let producer = format!("flight_get_{}", effect.runner);
+        assert!(GENERATED.contains(&format!(
+            "pub unsafe extern \"C\" fn {producer}() -> *const FfiBuiltinGlEffectRunner"
+        )));
+        assert!(HEADER.contains(&format!(
+            "const FlightBuiltinGlEffectRunner * {producer}(void);"
+        )));
+        assert!(!GENERATED.contains(&format!("fn flight_free_{}(", effect.runner)));
+    }
+    for resolver in [
+        "is_gl_bitmap_displacement_effect_resolvable",
+        "is_gl_custom_shader_effect_resolvable",
+    ] {
+        assert!(HEADER.contains(&format!(
+            "const FlightBuiltinGlEffectResolver * flight_get_{resolver}(void);"
+        )));
+        assert!(!GENERATED.contains(&format!("fn flight_free_{resolver}(")));
+    }
+}
+
+#[test]
+fn kind_registrar_resolves_handles_and_is_reachable_from_c() {
+    assert!(HEADER.contains(
+        "void flight_register_gl_effect(void * arg0, const char * arg1, const FlightBuiltinGlEffectRunner * arg2, const FlightBuiltinGlEffectResolver * arg3);"
+    ));
+    let wrapper = GENERATED
+        .split_once("pub unsafe extern \"C\" fn flight_register_gl_effect(")
+        .unwrap()
+        .1
+        .split_once("\n}\n")
+        .unwrap()
+        .0;
+    let state = wrapper.find("ffi_resolve_sdl_gl_render_state(state)").unwrap();
+    let kind = wrapper.find("ffi_c_str(kind)").unwrap();
+    let runner = wrapper
+        .find("ffi_resolve_builtin_gl_effect_runner(runner)")
+        .unwrap();
+    let resolver = wrapper
+        .find("ffi_resolve_builtin_gl_effect_resolver(is_resolvable)")
+        .unwrap();
+    let register = wrapper.find("flight_sdk::register_gl_effect(").unwrap();
+    assert!(state < kind && kind < runner && runner < resolver && resolver < register);
+    assert!(!wrapper.contains("unsafe { *runner }"));
+    assert!(!wrapper.contains("*const flight_sdk::GlEffectResolver"));
+
+    assert!(GRAPH.contains(
+        "function|flight_register_gl_effect|surface|reachable|-\nconsume|flight_register_gl_effect|Box<FfiBuiltinGlEffectRunner>\nconsume|flight_register_gl_effect|Box<flight_sdk::GlRenderState>\noptional|flight_register_gl_effect|Box<FfiBuiltinGlEffectResolver>"
+    ));
+    assert!(ROOT_CENSUS.contains("effects-gl\tregisterGlEffect\tgenerated\t"));
+}
+
+#[test]
+fn state_lookup_remains_an_owned_copy_with_its_matching_release() {
+    let lookup = GENERATED
+        .split_once("pub unsafe extern \"C\" fn flight_get_gl_effect_runner(")
+        .unwrap()
+        .1
+        .split_once("\n}\n")
+        .unwrap()
+        .0;
+    assert!(lookup.contains("Some(v) => Box::into_raw(Box::new(v))"));
+    assert!(GENERATED.contains(
+        "pub unsafe extern \"C\" fn flight_free_gl_effect_runner(ptr: *mut flight_sdk::GlEffectRunner)"
+    ));
+    assert!(HEADER.contains("void flight_free_gl_effect_runner(void * arg0);"));
+}
