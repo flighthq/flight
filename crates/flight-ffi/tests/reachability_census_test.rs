@@ -258,8 +258,47 @@ fn generated_reachability_stays_within_the_committed_ceiling() {
 // become reachable pass without touching it.
 #[test]
 fn reachable_floor_functions_stay_reachable() {
-    let functions = function_rows();
-    let lost: Vec<_> = REACHABLE_FLOOR
+    let lost = floor_losses(REACHABLE_FLOOR, &function_rows());
+    assert!(
+        lost.is_empty(),
+        "{} floor functions are no longer reachable:\n{}",
+        lost.len(),
+        lost.iter().take(24).cloned().collect::<Vec<_>>().join("\n")
+    );
+}
+
+#[test]
+fn floor_rejects_lost_functions_and_accepts_gained_ones() {
+    let row = |classification, blocker| FunctionRow {
+        kind: "accessor",
+        classification,
+        blocker,
+    };
+    let floor = "# fixture\nflight_kept\nflight_lost\nflight_blocked\n";
+    let mut functions = BTreeMap::from([
+        ("flight_kept", row("reachable", "-")),
+        ("flight_lost", row("reachable", "-")),
+        ("flight_blocked", row("reachable", "-")),
+        ("flight_gained", row("reachable", "-")),
+    ]);
+    assert!(floor_losses(floor, &functions).is_empty());
+
+    functions.remove("flight_lost");
+    functions.insert(
+        "flight_blocked",
+        row("unreachable", "*const RemovedCarrier"),
+    );
+    assert_eq!(
+        floor_losses(floor, &functions),
+        [
+            "flight_lost: no longer emitted",
+            "flight_blocked: unreachable (*const RemovedCarrier)",
+        ]
+    );
+}
+
+fn floor_losses(floor: &str, functions: &BTreeMap<&str, FunctionRow<'_>>) -> Vec<String> {
+    floor
         .lines()
         .filter(|name| !name.is_empty() && !name.starts_with('#'))
         .filter(|name| {
@@ -271,13 +310,7 @@ fn reachable_floor_functions_stay_reachable() {
             None => format!("{name}: no longer emitted"),
             Some(row) => format!("{name}: {} ({})", row.classification, row.blocker),
         })
-        .collect();
-    assert!(
-        lost.is_empty(),
-        "{} floor functions are no longer reachable:\n{}",
-        lost.len(),
-        lost.iter().take(24).cloned().collect::<Vec<_>>().join("\n")
-    );
+        .collect()
 }
 
 #[test]
