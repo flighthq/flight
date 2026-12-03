@@ -599,7 +599,10 @@ fn text_node_data_accessors_copy_text_and_retain_format_ownership() {
         let owned_text = flight_get_text_label_text(label);
         assert!(!owned_text.is_null());
         flight_free_node(label);
-        assert_eq!(CStr::from_ptr(owned_text).to_str().unwrap(), text.to_str().unwrap());
+        assert_eq!(
+            CStr::from_ptr(owned_text).to_str().unwrap(),
+            text.to_str().unwrap()
+        );
         flight_free_string(owned_text);
 
         let label = flight_create_text_label(std::ptr::null());

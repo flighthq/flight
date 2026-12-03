@@ -16,8 +16,14 @@ fn json_value_reaches_lottie_document_consumers() {
             std::ptr::null(),
         );
         assert!(!imported.is_null());
-        assert_eq!(flight_get_lottie_document_import_result_duration(imported), 1.0);
-        assert_eq!(flight_get_lottie_document_import_result_frame_rate(imported), 30.0);
+        assert_eq!(
+            flight_get_lottie_document_import_result_duration(imported),
+            1.0
+        );
+        assert_eq!(
+            flight_get_lottie_document_import_result_frame_rate(imported),
+            30.0
+        );
 
         let registry = flight_create_lottie_registry();
         assert!(!registry.is_null());

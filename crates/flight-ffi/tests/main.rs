@@ -15,16 +15,12 @@ mod flight_ffi_declared_instantiation_test;
 mod flight_ffi_hl_shim_test;
 #[path = "host_seam_test.rs"]
 mod flight_ffi_host_seam_test;
-#[path = "movieclip_carrier_test.rs"]
-mod flight_ffi_movieclip_carrier_test;
 #[path = "morph_shape_carrier_test.rs"]
 mod flight_ffi_morph_shape_carrier_test;
 #[path = "morph_shape_endpoint_carrier_test.rs"]
 mod flight_ffi_morph_shape_endpoint_carrier_test;
-#[path = "shape_command_carrier_test.rs"]
-mod flight_ffi_shape_command_carrier_test;
-#[path = "shape_scale9_grid_carrier_test.rs"]
-mod flight_ffi_shape_scale9_grid_carrier_test;
+#[path = "movieclip_carrier_test.rs"]
+mod flight_ffi_movieclip_carrier_test;
 #[path = "node_handle_test.rs"]
 mod flight_ffi_node_handle_test;
 #[path = "opaque_handle_census_test.rs"]
@@ -45,12 +41,16 @@ mod flight_ffi_registry_tokens_test;
 mod flight_ffi_render_pass_bracket_test;
 #[path = "renderer_handles_test.rs"]
 mod flight_ffi_renderer_handles_test;
-#[path = "scene_document_carrier_test.rs"]
-mod flight_ffi_scene_document_carrier_test;
 #[path = "residual_skip_census_test.rs"]
 mod flight_ffi_residual_skip_census_test;
 #[path = "root_census_test.rs"]
 mod flight_ffi_root_census_test;
+#[path = "scene_document_carrier_test.rs"]
+mod flight_ffi_scene_document_carrier_test;
+#[path = "shape_command_carrier_test.rs"]
+mod flight_ffi_shape_command_carrier_test;
+#[path = "shape_scale9_grid_carrier_test.rs"]
+mod flight_ffi_shape_scale9_grid_carrier_test;
 #[path = "signal_identity_test.rs"]
 mod flight_ffi_signal_identity_test;
 #[path = "signal_ref_connect_test.rs"]

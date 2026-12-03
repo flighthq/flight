@@ -32,9 +32,9 @@ use flight_lifecycle::{
 };
 use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrame, WgpuCanvasFrameError,
-    WgpuNativeDevice, configure_wgpu_native_surface,
-    create_wgpu_native_device, create_wgpu_surface_context, get_wgpu_texture_format,
-    get_wgpu_texture_format_name, present_wgpu_native_surface_frame,
+    WgpuNativeDevice, configure_wgpu_native_surface, create_wgpu_native_device,
+    create_wgpu_surface_context, get_wgpu_texture_format, get_wgpu_texture_format_name,
+    present_wgpu_native_surface_frame,
 };
 use flight_screen::{
     HostScreenCapabilities, HostScreenQueryCapability, ScreenInfo, create_screen_info,

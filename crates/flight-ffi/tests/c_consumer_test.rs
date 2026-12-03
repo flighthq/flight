@@ -169,8 +169,7 @@ fn vec_handles_fill_read_and_refuse_other_families_under_sanitizers() {
 
 #[test]
 fn particle_curve_handles_run_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("particle_curve.c", "particle_curve", true, false)
+    if let Some(output) = z_compile_link_and_run("particle_curve.c", "particle_curve", true, false)
     {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
@@ -213,9 +212,12 @@ fn morph_shape_paint_endpoints_run_under_sanitizers() {
 
 #[test]
 fn shape_command_snapshots_run_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("shape_command_snapshot.c", "shape_command_snapshot", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "shape_command_snapshot.c",
+        "shape_command_snapshot",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi shape command snapshot: ok"

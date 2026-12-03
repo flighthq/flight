@@ -184,9 +184,7 @@ fn tagged_filter_outputs_unlock_filter_list() {
         .unwrap()
         .0;
     assert!(read.contains("out_effects: *mut FfiVecRefHandle<dyn flight_sdk::Effect>"));
-    assert!(read.contains(
-        "out_adjustments: *mut FfiVecRefHandle<dyn flight_sdk::Adjustment>",
-    ));
+    assert!(read.contains("out_adjustments: *mut FfiVecRefHandle<dyn flight_sdk::Adjustment>",));
     assert!(read.contains("ffi_vec_ref_dyn_effect_values(out_effects)"));
     assert!(read.contains("ffi_vec_ref_dyn_adjustment_values(out_adjustments)"));
 

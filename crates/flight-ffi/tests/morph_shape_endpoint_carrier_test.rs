@@ -29,9 +29,7 @@ fn morph_shape_paint_endpoints_have_owned_carriers() {
             format!(
                 "function|flight_create_empty_morph_shape_{endpoint}_endpoint|support|reachable|-"
             ),
-            format!(
-                "function|flight_free_morph_shape_{endpoint}_endpoint|support|reachable|-"
-            ),
+            format!("function|flight_free_morph_shape_{endpoint}_endpoint|support|reachable|-"),
         ] {
             assert!(graph.lines().any(|actual| actual == row), "missing {row}");
         }

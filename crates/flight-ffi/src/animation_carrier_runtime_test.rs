@@ -23,9 +23,7 @@ fn empty_animation_clip_reaches_clip_player_and_skeleton_consumers() {
         assert!(!pose.is_null());
         assert!(!registry.is_null());
         assert!(!guards.is_null());
-        flight_apply_animation_clip_to_skeleton_2d(
-            clip, setup, pose, 0.0, registry, guards,
-        );
+        flight_apply_animation_clip_to_skeleton_2d(clip, setup, pose, 0.0, registry, guards);
 
         flight_free_skeleton2_dguard_state(guards);
         flight_free_skeleton_2d_animation_target_registry(registry);
@@ -48,12 +46,8 @@ fn shared_animation_players_reach_crossfade_and_blend_consumers() {
         assert!(!to.is_null());
 
         let input = flight_create_animation_blend_tree_input(from.cast());
-        let crossfade = flight_create_animation_crossfade(
-            from.cast(),
-            to.cast(),
-            1.0,
-            std::ptr::null(),
-        );
+        let crossfade =
+            flight_create_animation_crossfade(from.cast(), to.cast(), 1.0, std::ptr::null());
         assert!(!input.is_null());
         assert!(!crossfade.is_null());
         assert!(!flight_is_animation_crossfade_complete(crossfade));

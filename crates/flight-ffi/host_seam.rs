@@ -163,22 +163,70 @@ const SDL_FEATURE: HostFeature = HostFeature {
         ),
         ("present_sdl_host_gl", "flight_present_sdl_host_gl"),
         ("pump_sdl_host", "flight_pump_sdl_host"),
-        ("get_sdl_host_app_loop_capability", "flight_get_sdl_host_app_loop_capability"),
-        ("get_sdl_host_input_ingress_capability", "flight_get_sdl_host_input_ingress_capability"),
-        ("get_sdl_host_input_source", "flight_get_sdl_host_input_source"),
-        ("get_sdl_host_lifecycle_capability", "flight_get_sdl_host_lifecycle_capability"),
-        ("get_sdl_host_wgpu_capability", "flight_get_sdl_host_wgpu_capability"),
-        ("get_sdl_host_wgpu_device", "flight_get_sdl_host_wgpu_device"),
-        ("get_sdl_host_window_appearance_capability", "flight_get_sdl_host_window_appearance_capability"),
-        ("get_sdl_host_window_focus_capability", "flight_get_sdl_host_window_focus_capability"),
-        ("get_sdl_host_window_fullscreen_capability", "flight_get_sdl_host_window_fullscreen_capability"),
-        ("get_sdl_host_window_geometry_capability", "flight_get_sdl_host_window_geometry_capability"),
-        ("get_sdl_host_window_lifecycle_capability", "flight_get_sdl_host_window_lifecycle_capability"),
-        ("get_sdl_host_window_size_constraints_capability", "flight_get_sdl_host_window_size_constraints_capability"),
-        ("get_sdl_host_window_state_capability", "flight_get_sdl_host_window_state_capability"),
-        ("get_sdl_host_window_visibility_capability", "flight_get_sdl_host_window_visibility_capability"),
-        ("get_sdl_host_window_z_order_capability", "flight_get_sdl_host_window_z_order_capability"),
-        ("get_sdl_host_window_capabilities", "flight_get_sdl_host_window_capabilities"),
+        (
+            "get_sdl_host_app_loop_capability",
+            "flight_get_sdl_host_app_loop_capability",
+        ),
+        (
+            "get_sdl_host_input_ingress_capability",
+            "flight_get_sdl_host_input_ingress_capability",
+        ),
+        (
+            "get_sdl_host_input_source",
+            "flight_get_sdl_host_input_source",
+        ),
+        (
+            "get_sdl_host_lifecycle_capability",
+            "flight_get_sdl_host_lifecycle_capability",
+        ),
+        (
+            "get_sdl_host_wgpu_capability",
+            "flight_get_sdl_host_wgpu_capability",
+        ),
+        (
+            "get_sdl_host_wgpu_device",
+            "flight_get_sdl_host_wgpu_device",
+        ),
+        (
+            "get_sdl_host_window_appearance_capability",
+            "flight_get_sdl_host_window_appearance_capability",
+        ),
+        (
+            "get_sdl_host_window_focus_capability",
+            "flight_get_sdl_host_window_focus_capability",
+        ),
+        (
+            "get_sdl_host_window_fullscreen_capability",
+            "flight_get_sdl_host_window_fullscreen_capability",
+        ),
+        (
+            "get_sdl_host_window_geometry_capability",
+            "flight_get_sdl_host_window_geometry_capability",
+        ),
+        (
+            "get_sdl_host_window_lifecycle_capability",
+            "flight_get_sdl_host_window_lifecycle_capability",
+        ),
+        (
+            "get_sdl_host_window_size_constraints_capability",
+            "flight_get_sdl_host_window_size_constraints_capability",
+        ),
+        (
+            "get_sdl_host_window_state_capability",
+            "flight_get_sdl_host_window_state_capability",
+        ),
+        (
+            "get_sdl_host_window_visibility_capability",
+            "flight_get_sdl_host_window_visibility_capability",
+        ),
+        (
+            "get_sdl_host_window_z_order_capability",
+            "flight_get_sdl_host_window_z_order_capability",
+        ),
+        (
+            "get_sdl_host_window_capabilities",
+            "flight_get_sdl_host_window_capabilities",
+        ),
         ("run_sdl_host", "flight_run_sdl_host"),
         ("create_sdl_host_surface", "flight_create_sdl_host_surface"),
     ],
@@ -205,24 +253,78 @@ const SDL_FEATURE: HostFeature = HostFeature {
 };
 
 const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
-    ("*const flight_sdk::HostAppLoopCapability", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::HostInputIngressCapability", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::InputIngressSource", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::HostLifecycleCapability", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::HostWgpuCapability", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::WgpuDevice", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::SurfaceRef", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::WgpuRenderTarget", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::HostWindowAppearanceCapability", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::HostWindowFocusCapability", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::HostWindowFullscreenCapability", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::HostWindowGeometryCapability", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::HostWindowLifecycleCapability", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::HostWindowSizeConstraintsCapability", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::HostWindowStateCapability", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::HostWindowVisibilityCapability", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::HostWindowZOrderCapability", "ffi_resolve_sdl_window_carrier"),
-    ("*const flight_sdk::HostWindowCapabilities", "ffi_resolve_sdl_window_carrier"),
+    (
+        "*const flight_sdk::HostAppLoopCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostInputIngressCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::InputIngressSource",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostLifecycleCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWgpuCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::WgpuDevice",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::SurfaceRef",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::WgpuRenderTarget",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowAppearanceCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowFocusCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowFullscreenCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowGeometryCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowLifecycleCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowSizeConstraintsCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowStateCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowVisibilityCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowZOrderCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowCapabilities",
+        "ffi_resolve_sdl_window_carrier",
+    ),
 ];
 
 const SDL_WINDOW_SURFACE: &[&str] = &[
@@ -357,8 +459,7 @@ const SDL_RUST_SERVICE_CAPABILITY: &str =
     "opt-in Rust native services use a separate service owner from the SDL GL C host";
 const SDL_INPUT_TRANSLATION: &str =
     "event translation the host applies internally to SDL event values C never holds";
-const SDL_WGPU_PATH: &str =
-    "C borrows the selected WGPU capability from the SDL window host";
+const SDL_WGPU_PATH: &str = "C borrows the selected WGPU capability from the SDL window host";
 const SDL_WITHDRAWN_CAPABILITY: &str = "host capability records are withdrawn from the C ABI";
 
 /// The generated wrappers of one enabled host feature, and the names that join the reachability

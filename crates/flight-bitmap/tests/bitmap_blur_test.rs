@@ -31,9 +31,7 @@ mod create_bitmap_box_blur_options {
     fn starts_with_every_option_absent() {
         let options = create_bitmap_box_blur_options();
         assert!(
-            options.radius_x.is_none()
-                && options.radius_y.is_none()
-                && options.passes.is_none()
+            options.radius_x.is_none() && options.radius_y.is_none() && options.passes.is_none()
         );
     }
 }

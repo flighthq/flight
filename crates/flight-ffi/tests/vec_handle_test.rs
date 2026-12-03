@@ -38,8 +38,16 @@ const FAMILIES: [(&str, &str, bool); 17] = [
         false,
     ),
     ("text_format_range", "flight_sdk::TextFormatRange", true),
-    ("three_ds_chunk_count", "flight_sdk::ThreeDsChunkCount", false),
-    ("three_ds_pivot_entry", "flight_sdk::ThreeDsPivotEntry", false),
+    (
+        "three_ds_chunk_count",
+        "flight_sdk::ThreeDsChunkCount",
+        false,
+    ),
+    (
+        "three_ds_pivot_entry",
+        "flight_sdk::ThreeDsPivotEntry",
+        false,
+    ),
     ("u8", "u8", true),
     (
         "unpacked_rectangle_explanation",
@@ -212,9 +220,9 @@ mod vec_handle_family {
             "flight_create_external_texture_ref",
         ] {
             let body = body(wrapper);
-            assert!(body.contains(
-                "resources: *mut FfiVecHandle<flight_sdk::ImageResourceReference>"
-            ));
+            assert!(
+                body.contains("resources: *mut FfiVecHandle<flight_sdk::ImageResourceReference>")
+            );
             assert!(body.contains(
                 "if resources.is_null() { None } else { let Some(values) = (unsafe { ffi_vec_image_resource_reference_values(resources) }) else { return std::ptr::null_mut(); }; Some(values) }"
             ));

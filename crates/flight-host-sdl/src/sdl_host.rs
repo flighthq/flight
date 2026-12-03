@@ -39,9 +39,9 @@ use flight_lifecycle::{
 use flight_render_gl::GlContextToken;
 use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrame, WgpuCanvasFrameError,
-    WgpuNativeDevice, configure_wgpu_native_surface,
-    create_wgpu_native_device, create_wgpu_surface_context, get_wgpu_texture_format,
-    get_wgpu_texture_format_name, present_wgpu_native_surface_frame,
+    WgpuNativeDevice, configure_wgpu_native_surface, create_wgpu_native_device,
+    create_wgpu_surface_context, get_wgpu_texture_format, get_wgpu_texture_format_name,
+    present_wgpu_native_surface_frame,
 };
 use flight_screen::{
     HostScreenCapabilities, HostScreenQueryCapability, ScreenInfo, create_screen_info,
@@ -1620,8 +1620,7 @@ impl WgpuCanvasContext for SdlWgpuCanvasContext {
 impl SdlWgpuCanvasContext {
     fn owner_on_creator_thread(&self) -> Option<Arc<SdlWgpuSurfaceOwner>> {
         // The wgpu surface borrows raw SDL window handles released by this thread.
-        if self.creator_thread != std::thread::current().id()
-            || !self.alive.load(Ordering::Acquire)
+        if self.creator_thread != std::thread::current().id() || !self.alive.load(Ordering::Acquire)
         {
             return None;
         }
@@ -1786,7 +1785,8 @@ impl SdlHost {
         match command {
             SdlWindowCommand::ReconfigureWgpu(width, height) => {
                 if is_sdl_host_wgpu_frame_open(self) {
-                    self.state.enqueue(SdlWindowCommand::ReconfigureWgpu(width, height));
+                    self.state
+                        .enqueue(SdlWindowCommand::ReconfigureWgpu(width, height));
                 } else {
                     self.native.reconfigure_wgpu(width, height);
                 }

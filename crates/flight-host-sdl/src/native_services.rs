@@ -24,7 +24,6 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
 #[cfg(feature = "audio")]
 use std::sync::atomic::AtomicI32;
 #[cfg(any(
@@ -34,6 +33,7 @@ use std::sync::atomic::AtomicI32;
 ))]
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Wake, Waker};
 use std::thread::ThreadId;
 #[cfg(feature = "timers")]
@@ -41,12 +41,12 @@ use std::time::Instant;
 #[cfg(feature = "timers")]
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use flight_host::{HostSpawnCapability, ProviderRef};
 #[cfg(feature = "audio")]
 use flight_host::{
     AudioBufferHandle, AudioBusNodeHandle, AudioDeviceHandle, AudioMixerGraphHandle,
     AudioSourceHandle,
 };
+use flight_host::{HostSpawnCapability, ProviderRef};
 #[cfg(feature = "timers")]
 use flight_host::{HostTimerCapability, TimerHandle};
 
@@ -2345,7 +2345,12 @@ impl ServiceExecutor {
             let mut task = self.tasks.pop_front().expect("queued task");
             if task.ready.0.swap(false, Ordering::AcqRel) {
                 let waker = Waker::from(task.ready.clone());
-                if task.future.as_mut().poll(&mut Context::from_waker(&waker)).is_ready() {
+                if task
+                    .future
+                    .as_mut()
+                    .poll(&mut Context::from_waker(&waker))
+                    .is_ready()
+                {
                     continue;
                 }
             }

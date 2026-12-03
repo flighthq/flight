@@ -24,9 +24,7 @@ fn shape_command_snapshots_are_owned_opaque_and_reusable() {
         )));
     }
     for function in ["create", "len", "get", "free"] {
-        assert!(header.contains(&format!(
-            " flight_vec_shape_command_token_{function}("
-        )));
+        assert!(header.contains(&format!(" flight_vec_shape_command_token_{function}(")));
     }
     assert!(!header.contains("flight_vec_shape_command_token_push("));
     assert!(header.contains("bool flight_has_shape_fill(void * arg0);"));

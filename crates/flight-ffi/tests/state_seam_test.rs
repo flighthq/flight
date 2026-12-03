@@ -1451,7 +1451,9 @@ fn marked_skeleton3d_guard_state_seeds_its_shared_carrier() {
         .collect();
     assert_eq!(
         guard_products,
-        ["produce|flight_create_skeleton3d_guard_state|Box<flight_sdk::Ref<flight_sdk::Skeleton3DGuardState>>"],
+        [
+            "produce|flight_create_skeleton3d_guard_state|Box<flight_sdk::Ref<flight_sdk::Skeleton3DGuardState>>"
+        ],
         "the guard-state seam must produce only the shared Skeleton3D guard-state carrier"
     );
 }

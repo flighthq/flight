@@ -8,11 +8,8 @@ fn empty_joint_list_reaches_valid_skeleton_consumers() {
         assert!(!joints.is_null());
         assert!(!guard_state.is_null());
 
-        let skeleton = flight_create_skeleton3d(
-            joints.cast(),
-            std::ptr::null(),
-            guard_state.cast(),
-        );
+        let skeleton =
+            flight_create_skeleton3d(joints.cast(), std::ptr::null(), guard_state.cast());
         assert!(!skeleton.is_null());
         assert!(flight_validate_skeleton3d(skeleton).is_null());
 

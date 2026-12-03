@@ -284,12 +284,20 @@ fn text_node_data_accessors_copy_values_and_keep_owned_carriers() {
     let text_setter = wrapper(&wrappers, "flight_set_text_label_text");
     let text_copy = text_setter.find("let text = text.to_string();").unwrap();
     let text_lock = text_setter.find("view.write()").unwrap();
-    assert!(text_copy < text_lock, "borrowed text is copied after locking the node");
+    assert!(
+        text_copy < text_lock,
+        "borrowed text is copied after locking the node"
+    );
 
     let format_setter = wrapper(&wrappers, "flight_set_text_label_text_format");
-    let resolved = format_setter.find("ffi_resolve_text_format(value)").unwrap();
+    let resolved = format_setter
+        .find("ffi_resolve_text_format(value)")
+        .unwrap();
     let format_lock = format_setter.find("view.write()").unwrap();
-    assert!(resolved < format_lock, "TextFormat is not validated before node mutation");
+    assert!(
+        resolved < format_lock,
+        "TextFormat is not validated before node mutation"
+    );
     assert!(!format_setter.contains("value as *const flight_sdk::Ref"));
     let format_getter = wrapper(&wrappers, "flight_get_text_label_text_format");
     assert!(format_getter.contains("data.text_format.clone()"));
@@ -298,7 +306,10 @@ fn text_node_data_accessors_copy_values_and_keep_owned_carriers() {
     let ranges_setter = wrapper(&wrappers, "flight_set_rich_text_text_format_ranges");
     let list_copy = ranges_setter.find("let values = values.clone();").unwrap();
     let list_lock = ranges_setter.find("view.write()").unwrap();
-    assert!(list_copy < list_lock, "range records are cloned after locking the node");
+    assert!(
+        list_copy < list_lock,
+        "range records are cloned after locking the node"
+    );
     let ranges_getter = wrapper(&wrappers, "flight_get_rich_text_text_format_ranges");
     assert!(ranges_getter.contains("data.text_format_ranges.clone()"));
     assert!(ranges_getter.contains("FfiVecHandle { tag:"));
@@ -596,7 +607,10 @@ fn quad_batch_node_data_accessors_copy_supported_values_and_preserve_material_bl
         "flight_get_quad_batch_transforms(",
         "flight_set_quad_batch_transforms(",
     ] {
-        assert!(!header.contains(forbidden), "unsafe field setter {forbidden}");
+        assert!(
+            !header.contains(forbidden),
+            "unsafe field setter {forbidden}"
+        );
     }
 }
 
@@ -913,7 +927,10 @@ fn physics3d_body_alias_borrows_the_shared_ref_handle_without_raw_inner_pointers
             body.contains("flight_sdk::Ref<flight_sdk::RigidBody3D>"),
             "{name} does not borrow the shared RigidBody3D handle"
         );
-        assert!(body.contains(lock), "{name} does not take the expected lock");
+        assert!(
+            body.contains(lock),
+            "{name} does not take the expected lock"
+        );
         assert!(
             !body.contains("*const flight_sdk::RigidBody3D")
                 && !body.contains("*mut flight_sdk::RigidBody3D"),

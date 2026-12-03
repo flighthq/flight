@@ -585,10 +585,15 @@ mod disconnect_interaction_signal {
         let signals = interaction_fixture::signals_for(&child);
         let custom_calls = Arc::new(AtomicUsize::new(0));
         let counted = custom_calls.clone();
-        *signals.read().unwrap().on_pointer_down.emit.write().unwrap() =
-            Arc::new(move |_| {
-                counted.fetch_add(1, SeqCst);
-            });
+        *signals
+            .read()
+            .unwrap()
+            .on_pointer_down
+            .emit
+            .write()
+            .unwrap() = Arc::new(move |_| {
+            counted.fetch_add(1, SeqCst);
+        });
 
         disconnect_interaction_signal(&manager, &child, OnPointerDown, id);
         flight_signals::emit_signal(

@@ -4,8 +4,8 @@ use std::any::Any;
 
 use flight_entity::EntityRuntimeSlot;
 
-use crate::{Signal, emit_signal};
 use crate::slot::count_live_slots;
+use crate::{Signal, emit_signal};
 
 /// A borrow-scoped, type-erased signal payload.
 ///
@@ -26,10 +26,7 @@ pub fn erase_signal_payload<T: 'static>(payload: &T) -> SignalPayloadRef<'_> {
 /// Returns `false` without invoking the signal emitter when the token was created from a different
 /// payload type. This check lets native adapters share one erased callback carrier while retaining
 /// the type safety of every `Signal<T>` instantiation.
-pub fn emit_erased_signal<T: 'static>(
-    signal: &Signal<T>,
-    payload: &SignalPayloadRef<'_>,
-) -> bool {
+pub fn emit_erased_signal<T: 'static>(signal: &Signal<T>, payload: &SignalPayloadRef<'_>) -> bool {
     let Some(payload) = payload.value.downcast_ref::<T>() else {
         return false;
     };

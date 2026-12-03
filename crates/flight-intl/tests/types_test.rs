@@ -2,8 +2,8 @@
 
 use flight_intl::{
     IntlPluralCategory, IntlRelativeTimeUnit, LocaleInput, create_locale_input,
-    get_intl_plural_category_string, get_intl_relative_time_unit_string, parse_intl_plural_category,
-    parse_intl_relative_time_unit,
+    get_intl_plural_category_string, get_intl_relative_time_unit_string,
+    parse_intl_plural_category, parse_intl_relative_time_unit,
 };
 
 mod get_intl_plural_category_string {

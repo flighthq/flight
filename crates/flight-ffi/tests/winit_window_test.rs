@@ -189,7 +189,10 @@ fn wgpu_reference_renders_and_activates_through_c() {
     let final_bytes = std::fs::read(&final_frame).unwrap();
     assert_eq!(initial_bytes.len(), 480 * 320 * 4);
     assert_eq!(final_bytes.len(), initial_bytes.len());
-    assert_ne!(initial_bytes, final_bytes, "pointer activation changed no pixels");
+    assert_ne!(
+        initial_bytes, final_bytes,
+        "pointer activation changed no pixels"
+    );
     std::fs::remove_dir_all(&display_dir).unwrap();
 }
 

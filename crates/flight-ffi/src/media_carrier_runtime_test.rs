@@ -1,6 +1,6 @@
 use super::*;
-use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 fn audio_device_host(destroyed: Arc<AtomicI32>) -> flight_sdk::HostAudioDeviceCapability {
     return flight_sdk::HostAudioDeviceCapability {
@@ -59,7 +59,10 @@ fn audio_device_handle_reaches_a_mixer_consumer_and_destroys_once() {
         let mixer = flight_create_audio_mixer(&mixer_host, device, std::ptr::null());
         assert!(!mixer.is_null());
         assert_eq!(created_device.load(Ordering::SeqCst), 48_000);
-        assert_eq!(flight_set_audio_mixer_master_gain(&mixer_host, mixer, 0.25), 0.25);
+        assert_eq!(
+            flight_set_audio_mixer_master_gain(&mixer_host, mixer, 0.25),
+            0.25
+        );
 
         flight_destroy_audio_mixer(&mixer_host, mixer);
         flight_free_audio_mixer_ref(mixer.cast());

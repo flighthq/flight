@@ -46,8 +46,7 @@ fn byte_backed_array_buffer_view_reaches_glb_consumers() {
 
         let document = flight_parse_glb(view, std::ptr::null(), std::ptr::null());
         let scene = flight_create_scene3d_from_glb(view, std::ptr::null(), std::ptr::null());
-        let scenes =
-            flight_create_scene3ds_from_glb(view, std::ptr::null(), std::ptr::null());
+        let scenes = flight_create_scene3ds_from_glb(view, std::ptr::null(), std::ptr::null());
         assert!(!document.is_null());
         assert!(!scene.is_null());
         assert!(!scenes.is_null());
@@ -64,13 +63,15 @@ fn uint8_array_ref_reaches_awd2_rehydration() {
     unsafe {
         let source = flight_create_uint8_array_ref(std::ptr::null(), 0);
         assert!(!source.is_null());
-        assert!(flight_rehydrate_awd2_body(
-            source,
-            std::ptr::null(),
-            std::ptr::null(),
-            std::ptr::null(),
-        )
-        .is_null());
+        assert!(
+            flight_rehydrate_awd2_body(
+                source,
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+            )
+            .is_null()
+        );
         flight_free_uint8_array_ref(source.cast());
     }
 }

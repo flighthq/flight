@@ -62,10 +62,16 @@ fn movieclip_timeline_and_spritesheet_carriers_unlock_owned_paths() {
     ] {
         assert!(header.contains(contract), "missing contract: {contract}");
     }
-    assert!(wrapper(&wrappers, "flight_create_empty_spritesheet_ref")
-        .contains("flight_sdk::create_spritesheet()"));
-    assert!(wrapper(&wrappers, "flight_set_movie_clip_timeline")
-        .contains("value as *const flight_sdk::Ref<flight_sdk::Timeline>"));
-    assert!(wrapper(&wrappers, "flight_create_spritesheet_timeline_source")
-        .contains("flight_sdk::Ref<flight_sdk::Spritesheet>"));
+    assert!(
+        wrapper(&wrappers, "flight_create_empty_spritesheet_ref")
+            .contains("flight_sdk::create_spritesheet()")
+    );
+    assert!(
+        wrapper(&wrappers, "flight_set_movie_clip_timeline")
+            .contains("value as *const flight_sdk::Ref<flight_sdk::Timeline>")
+    );
+    assert!(
+        wrapper(&wrappers, "flight_create_spritesheet_timeline_source")
+            .contains("flight_sdk::Ref<flight_sdk::Spritesheet>")
+    );
 }

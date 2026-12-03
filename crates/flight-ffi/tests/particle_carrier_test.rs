@@ -46,6 +46,9 @@ fn particle_keyframe_vectors_use_tagged_owned_handles() {
         "out as *mut Vec<flight_sdk::ColorKeyframe>",
         "out as *mut Vec<flight_sdk::CurveKeyframe>",
     ] {
-        assert!(!wrappers.contains(stale), "stale opaque vector cast: {stale}");
+        assert!(
+            !wrappers.contains(stale),
+            "stale opaque vector cast: {stale}"
+        );
     }
 }

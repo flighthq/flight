@@ -893,14 +893,13 @@ mod guard_render_cache_node_renderer_instantiation {
 
     #[test]
     fn resolves_the_typed_borrowed_family_before_calling_the_sdk() {
-        let wrapper = guard_render_cache_node_renderer_instantiation(
-            WGPU_WRAPPER,
-            "WgpuRenderState",
-        );
+        let wrapper =
+            guard_render_cache_node_renderer_instantiation(WGPU_WRAPPER, "WgpuRenderState");
         assert!(wrapper.contains("renderer: *const FfiBuiltinWgpuNodeRenderer)"));
-        assert!(wrapper.contains(
-            "let Some(renderer) = ffi_resolve_wgpu_node_renderer(renderer) else {"
-        ));
+        assert!(
+            wrapper
+                .contains("let Some(renderer) = ffi_resolve_wgpu_node_renderer(renderer) else {")
+        );
         assert!(wrapper.contains(
             "flight_sdk::register_render_cache_node_renderer::<flight_sdk::WgpuRenderState>(unsafe { &mut *state }, renderer);"
         ));

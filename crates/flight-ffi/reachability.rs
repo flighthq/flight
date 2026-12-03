@@ -405,8 +405,8 @@ impl<'ast> Visit<'ast> for CastVisitor<'_> {
         };
         let pointee = type_fingerprint_with_aliases(&pointer.elem, self.aliases);
         if !is_void(&pointee) && pointee != "_" {
-            let parameter = root_parameter(&cast.expr)
-                .filter(|parameter| self.parameters.contains(parameter));
+            let parameter =
+                root_parameter(&cast.expr).filter(|parameter| self.parameters.contains(parameter));
             self.all_casts.push((parameter.clone(), pointer.clone()));
             if let Some(parameter) = parameter {
                 self.casts
@@ -477,11 +477,11 @@ fn collect_function_carriers(
         if let Type::Ptr(inner) = &*pointer.elem {
             let inner_pointee = type_fingerprint_with_aliases(&inner.elem, aliases);
             if is_void(&inner_pointee) {
-                for (_, cast) in visitor
-                    .all_casts
-                    .iter()
-                    .filter(|(parameter, _)| parameter.as_ref().is_none_or(|parameter| parameter == &name))
-                {
+                for (_, cast) in visitor.all_casts.iter().filter(|(parameter, _)| {
+                    parameter
+                        .as_ref()
+                        .is_none_or(|parameter| parameter == &name)
+                }) {
                     if let Some(carrier) =
                         carrier_for_pointer(cast, owned_types, caller_producible, aliases)
                     {

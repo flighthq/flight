@@ -104,8 +104,7 @@ fn retained_alias_observes_owner_custom_emitter_replacement() {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let output = seen.clone();
 
-    *owner.emit.write().unwrap() =
-        Arc::new(move |value| output.lock().unwrap().push(*value));
+    *owner.emit.write().unwrap() = Arc::new(move |value| output.lock().unwrap().push(*value));
     emit_signal(&retained, &11);
 
     assert_eq!(*seen.lock().unwrap(), [11]);

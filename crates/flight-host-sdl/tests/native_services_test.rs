@@ -480,7 +480,9 @@ fn test_spawn(host: &mut flight_host_sdl::SdlServiceHost) {
     assert_eq!(polls.load(Ordering::SeqCst), 1);
     pump_sdl_service_host(host).unwrap();
     assert_eq!(polls.load(Ordering::SeqCst), 1);
-    std::thread::spawn(move || send.send(()).unwrap()).join().unwrap();
+    std::thread::spawn(move || send.send(()).unwrap())
+        .join()
+        .unwrap();
     pump_sdl_service_host(host).unwrap();
     assert_eq!(polls.load(Ordering::SeqCst), 2);
 

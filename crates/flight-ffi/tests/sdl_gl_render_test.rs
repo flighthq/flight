@@ -327,7 +327,15 @@ fn sdl_wgpu_window_renders_and_receives_pointer_through_c() {
     };
     let executable = consumer.executable.canonicalize().unwrap();
     let output = Command::new("timeout")
-        .args(["-k", "5s", "60s", "xvfb-run", "-a", "-s", "-screen 0 1280x720x24"])
+        .args([
+            "-k",
+            "5s",
+            "60s",
+            "xvfb-run",
+            "-a",
+            "-s",
+            "-screen 0 1280x720x24",
+        ])
         .arg(executable)
         .env("VK_DRIVER_FILES", icd)
         .env("WGPU_BACKEND", "vulkan")

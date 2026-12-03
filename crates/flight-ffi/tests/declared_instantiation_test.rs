@@ -212,9 +212,10 @@ fn projects_render_state_generics_onto_each_backend_state() {
         .find("flight_sdk::register_render_cache_node_renderer::<flight_sdk::WgpuRenderState>")
         .unwrap();
     assert!(claim < resolve && resolve < call);
-    assert!(!wrappers.contains(
-        "renderer as *const flight_sdk::NodeRenderer<flight_sdk::WgpuRenderState>"
-    ));
+    assert!(
+        !wrappers
+            .contains("renderer as *const flight_sdk::NodeRenderer<flight_sdk::WgpuRenderState>")
+    );
     assert!(header.contains("The renderer remains a borrowed static owned by the SDK."));
     assert!(header.contains("another call on any thread holds state"));
 }

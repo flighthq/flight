@@ -156,10 +156,7 @@ fn emit_node_signal<T>(
     }
 }
 
-fn emit_unit_signal(
-    target: &NodeRef,
-    pick: impl for<'a> Fn(&'a NodeSignals) -> &'a Signal<()>,
-) {
+fn emit_unit_signal(target: &NodeRef, pick: impl for<'a> Fn(&'a NodeSignals) -> &'a Signal<()>) {
     let signals = target.read().unwrap().node_runtime().node_signals.clone();
     if let Some(signals) = signals {
         let signal = {

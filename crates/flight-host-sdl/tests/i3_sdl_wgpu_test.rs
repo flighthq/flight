@@ -91,14 +91,16 @@ fn main() {
         .expect("native wgpu canvas context")
         .clone();
     let worker_context = Arc::clone(&native_context);
-    assert!(std::thread::spawn(move || {
-        matches!(
-            worker_context.get_current_texture(),
-            Err(flight_render_wgpu::WgpuCanvasFrameError::Lost)
-        )
-    })
-    .join()
-    .unwrap());
+    assert!(
+        std::thread::spawn(move || {
+            matches!(
+                worker_context.get_current_texture(),
+                Err(flight_render_wgpu::WgpuCanvasFrameError::Lost)
+            )
+        })
+        .join()
+        .unwrap()
+    );
     let resized_frame = native_context
         .get_current_texture()
         .expect("first frame after host-driven resize is configured");
@@ -110,7 +112,9 @@ fn main() {
         (200, 150)
     );
     assert!(is_sdl_host_wgpu_frame_open(&host));
-    std::thread::spawn(move || drop(resized_frame)).join().unwrap();
+    std::thread::spawn(move || drop(resized_frame))
+        .join()
+        .unwrap();
     assert!(!is_sdl_host_wgpu_frame_open(&host));
 
     enable_wgpu_screen_render_target_capture(&mut screen.write().unwrap());

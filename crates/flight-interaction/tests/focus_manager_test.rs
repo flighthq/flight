@@ -55,11 +55,8 @@ mod connect_focus_navigation {
             root,
             &create_focus_manager_options(),
         )));
-        let _dispose = connect_focus_navigation(
-            &input,
-            &mgr,
-            &FocusNavigationOptions { arrow_keys: None },
-        );
+        let _dispose =
+            connect_focus_navigation(&input, &mgr, &FocusNavigationOptions { arrow_keys: None });
         flight_signals::emit_signal(&input.on_key_down, &key_event("Tab", false));
         let focused = get_focused_node(&mgr.read().unwrap());
         assert!(focused.is_some());
@@ -80,11 +77,8 @@ mod connect_focus_navigation {
             root,
             &create_focus_manager_options(),
         )));
-        let _dispose = connect_focus_navigation(
-            &input,
-            &mgr,
-            &FocusNavigationOptions { arrow_keys: None },
-        );
+        let _dispose =
+            connect_focus_navigation(&input, &mgr, &FocusNavigationOptions { arrow_keys: None });
         flight_signals::emit_signal(&input.on_key_down, &key_event("Tab", true));
         let focused = get_focused_node(&mgr.read().unwrap());
         assert!(focused.is_some());
@@ -103,11 +97,8 @@ mod connect_focus_navigation {
             root,
             &create_focus_manager_options(),
         )));
-        let dispose = connect_focus_navigation(
-            &input,
-            &mgr,
-            &FocusNavigationOptions { arrow_keys: None },
-        );
+        let dispose =
+            connect_focus_navigation(&input, &mgr, &FocusNavigationOptions { arrow_keys: None });
         dispose();
         flight_signals::emit_signal(&input.on_key_down, &key_event("Tab", false));
         assert!(get_focused_node(&mgr.read().unwrap()).is_none());
@@ -123,11 +114,8 @@ mod connect_focus_navigation {
             root,
             &create_focus_manager_options(),
         )));
-        let dispose = connect_focus_navigation(
-            &input,
-            &mgr,
-            &FocusNavigationOptions { arrow_keys: None },
-        );
+        let dispose =
+            connect_focus_navigation(&input, &mgr, &FocusNavigationOptions { arrow_keys: None });
         let custom_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counted = custom_calls.clone();
         *input.on_key_down.emit.write().unwrap() = Arc::new(move |_| {
@@ -137,10 +125,7 @@ mod connect_focus_navigation {
         dispose();
         flight_signals::emit_signal(&input.on_key_down, &key_event("Tab", false));
 
-        assert_eq!(
-            custom_calls.load(std::sync::atomic::Ordering::SeqCst),
-            0
-        );
+        assert_eq!(custom_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 
     #[test]

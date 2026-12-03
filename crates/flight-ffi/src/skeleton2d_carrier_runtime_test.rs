@@ -50,8 +50,14 @@ fn concrete_constraints_reach_matching_solver_consumers() {
         assert!(!ik.is_null());
         assert!(!path.is_null());
         assert!(!transform.is_null());
-        assert_eq!(flight_get_skeleton2_dik_constraint_target_bone_index(ik), -1);
-        assert_eq!(flight_get_skeleton2_dpath_constraint_target_slot_index(path), -1);
+        assert_eq!(
+            flight_get_skeleton2_dik_constraint_target_bone_index(ik),
+            -1
+        );
+        assert_eq!(
+            flight_get_skeleton2_dpath_constraint_target_slot_index(path),
+            -1
+        );
         assert_eq!(
             flight_get_skeleton2_dtransform_constraint_target_bone_index(transform),
             -1

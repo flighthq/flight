@@ -44,19 +44,19 @@ mod renderer_handles_runtime_test;
 #[cfg(test)]
 mod scene2d_formats_carrier_runtime_test;
 #[cfg(test)]
-mod scene_document_carrier_runtime_test;
-#[cfg(test)]
 mod scene3d_formats_carrier_runtime_test;
 #[cfg(test)]
 mod scene3d_resources_carrier_runtime_test;
 #[cfg(test)]
+mod scene_document_carrier_runtime_test;
+#[cfg(test)]
 mod shape_bounds_context_test;
+#[cfg(test)]
+mod signal_connection_runtime_test;
 #[cfg(test)]
 mod skeleton2d_carrier_runtime_test;
 #[cfg(test)]
 mod skeleton3d_carrier_runtime_test;
-#[cfg(test)]
-mod signal_connection_runtime_test;
 #[cfg(test)]
 mod swf_carrier_runtime_test;
 #[cfg(test)]

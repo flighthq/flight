@@ -15,13 +15,15 @@ fn path_morph_uses_one_shared_handle_across_morph_shape_apis() {
     let graph = generated("ffi_reachability_graph.tsv");
     let census = generated("ffi_root_census.tsv");
 
-    assert!(wrappers.contains(
-        "Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(value))))"
-    ));
+    assert!(
+        wrappers.contains(
+            "Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(value))))"
+        )
+    );
     assert!(wrappers.contains("fn flight_create_empty_path_morph_ref()"));
-    assert!(header.contains(
-        "Caller owns the return value; call flight_free_path_morph_ref when done."
-    ));
+    assert!(
+        header.contains("Caller owns the return value; call flight_free_path_morph_ref when done.")
+    );
     assert!(header.contains("void flight_free_path_morph_ref(void * arg0);"));
     assert!(!header.contains("void flight_free_path_morph(void * arg0);"));
 

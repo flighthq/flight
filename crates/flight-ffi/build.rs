@@ -6067,10 +6067,9 @@ fn is_shape_node_data_special_field(struct_name: &str, ty: &str) -> bool {
     matches!(
         resolved.as_str(),
         "ShapeScale9Grid" | "Vec<ShapeCommandToken>"
-    )
-        || (!resolved.starts_with("Option<")
-            && simple_ref_inner(&resolved)
-                .is_some_and(|carrier| matches!(carrier.as_str(), "Path" | "ShapeBoundsState")))
+    ) || (!resolved.starts_with("Option<")
+        && simple_ref_inner(&resolved)
+            .is_some_and(|carrier| matches!(carrier.as_str(), "Path" | "ShapeBoundsState")))
 }
 
 fn is_bitmap_text_node_data_special_field(struct_name: &str, ty: &str) -> bool {
@@ -17809,9 +17808,7 @@ fn map_return_to_ffi(ty: &str) -> Option<(String, FfiReturn)> {
     if let Some((outer, arguments)) = outer_generic_parts(hash_map_ty) {
         if outer.rsplit("::").next().unwrap_or(outer) == "HashMap" {
             let arguments = split_generic_arguments(arguments)?;
-            if arguments.len() == 2
-                && matches!(arguments[0].trim(), "String" | "u32" | "usize")
-            {
+            if arguments.len() == 2 && matches!(arguments[0].trim(), "String" | "u32" | "usize") {
                 let key_ty = arguments[0].trim();
                 let value_ty = arguments[1].trim();
                 let spec = HashMapReturnSpec {

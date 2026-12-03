@@ -16,11 +16,8 @@ fn movieclip_timeline_and_spritesheet_carriers_reach_consumers() {
         let guards = flight_create_movie_clip_guard_state();
         let spritesheet = flight_create_empty_spritesheet_ref();
         let animation = flight_create_spritesheet_animation();
-        let source = flight_create_spritesheet_timeline_source(
-            guards,
-            spritesheet.cast(),
-            animation,
-        );
+        let source =
+            flight_create_spritesheet_timeline_source(guards, spritesheet.cast(), animation);
         assert!(!source.is_null());
 
         flight_free_timeline_source_ref(source);

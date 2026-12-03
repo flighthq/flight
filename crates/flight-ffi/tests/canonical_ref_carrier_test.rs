@@ -18,9 +18,9 @@ fn log_state_constructor_seeds_the_shared_handle_family() {
     assert!(wrappers.contains(
         "pub unsafe extern \"C\" fn flight_create_log_state() -> *mut std::ffi::c_void {\n    let arc = std::sync::Arc::new(std::sync::RwLock::new(flight_sdk::create_log_state()));\n    return Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void;\n}"
     ));
-    assert!(header.contains(
-        "Caller owns the return value; call flight_free_log_state_ref when done."
-    ));
+    assert!(
+        header.contains("Caller owns the return value; call flight_free_log_state_ref when done.")
+    );
     assert!(header.contains("void flight_free_log_state_ref(void * arg0);"));
     assert!(!header.contains("void flight_free_log_state(void * arg0);"));
     assert!(graph.contains(
@@ -68,10 +68,7 @@ fn log_state_constructor_seeds_the_shared_handle_family() {
         ("media", "enableAudioMixerGuards"),
         ("movieclip", "enableMovieClipGuards"),
         ("node", "enableNodeGuards"),
-        (
-            "scene2d-resources",
-            "enableScene2DResourceFailureGuards",
-        ),
+        ("scene2d-resources", "enableScene2DResourceFailureGuards"),
         ("snapshot", "enableSnapshotGuards"),
         ("socket", "enableSocketGuards"),
         ("text-markup", "enableTextMarkupGuards"),

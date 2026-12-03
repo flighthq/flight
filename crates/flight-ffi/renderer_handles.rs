@@ -427,10 +427,7 @@ pub fn guard_node_renderer_instantiation(wrapper: &str, state_type: &str) -> Str
 /// payload is the backend's borrowed built-in node-renderer handle. The resolver compares the
 /// address with the inventoried statics before returning the reference; it never reads a foreign
 /// or forged pointer.
-pub fn guard_render_cache_node_renderer_instantiation(
-    wrapper: &str,
-    state_type: &str,
-) -> String {
+pub fn guard_render_cache_node_renderer_instantiation(wrapper: &str, state_type: &str) -> String {
     let family = match state_type {
         "GlRenderState" => RendererFamily::GlNode,
         "WgpuRenderState" => RendererFamily::WgpuNode,

@@ -51,12 +51,21 @@ fn synthetic_directory_reaches_metrics_and_advance_consumers() {
         assert!(!font_bytes.is_null());
         assert!(!directory.is_null());
 
-        assert_eq!(flight_read_open_type_glyph_count(font_bytes, font_len, directory), 1);
-        assert_eq!(flight_read_open_type_loca_format(font_bytes, font_len, directory), 1);
+        assert_eq!(
+            flight_read_open_type_glyph_count(font_bytes, font_len, directory),
+            1
+        );
+        assert_eq!(
+            flight_read_open_type_loca_format(font_bytes, font_len, directory),
+            1
+        );
 
         let metrics = flight_read_open_type_metrics(font_bytes, font_len, directory);
         assert!(!metrics.is_null());
-        assert_eq!(flight_get_glyph_outline_metrics_units_per_em(metrics), 1000.0);
+        assert_eq!(
+            flight_get_glyph_outline_metrics_units_per_em(metrics),
+            1000.0
+        );
 
         let advances = flight_read_open_type_advances(font_bytes, font_len, directory, 1);
         assert!(!advances.is_null());

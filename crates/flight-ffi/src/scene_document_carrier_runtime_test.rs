@@ -39,7 +39,10 @@ fn empty_layout_carriers_reach_layout_consumers() {
             materialized_nodes,
         );
         assert!(!bindings.is_null());
-        assert_eq!(flight_create_flight_document_layout_bindings_result_len(bindings), 1);
+        assert_eq!(
+            flight_create_flight_document_layout_bindings_result_len(bindings),
+            1
+        );
 
         let live_root = flight_create_sprite();
         let binding = flight_create_empty_flight_document_layout_binding();
@@ -54,7 +57,10 @@ fn empty_layout_carriers_reach_layout_consumers() {
             written_nodes,
         );
         assert!(!written.is_null());
-        assert_eq!(flight_write_flight_document_layout_bindings_result_len(written), 0);
+        assert_eq!(
+            flight_write_flight_document_layout_bindings_result_len(written),
+            0
+        );
 
         flight_write_flight_document_layout_bindings_result_free(written.cast());
         flight_free_flight_document_written_nodes(written_nodes);
