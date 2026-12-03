@@ -30,6 +30,8 @@ enum OwnershipKind {
 struct Ownership {
     kind: OwnershipKind,
     owned_type: Option<String>,
+    // The generated function the doc names as the owned value's release.
+    release: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -39,6 +41,10 @@ struct FunctionCarriers {
     // never block reachability. Reported separately as optional coverage.
     optional: BTreeSet<String>,
     produces: BTreeSet<String>,
+    // A nullable owned return whose generated ABI hands out a freshly boxed value of a typed
+    // pointer: (its carrier, the release its ownership doc names). It produces the carrier only once
+    // that release is a generated function consuming the same carrier.
+    nullable_owned: Option<(String, String)>,
 }
 
 #[derive(Debug)]
@@ -96,21 +102,25 @@ fn function_ownership(
             .split('|')
             .collect();
         return match fields.as_slice() {
-            ["owned-return", _, owned_type] => Some(Ownership {
+            ["owned-return", release, owned_type] => Some(Ownership {
                 kind: OwnershipKind::OwnedReturn,
                 owned_type: Some(canonical_type_with_aliases(owned_type, aliases)),
+                release: Some(release.to_string()),
             }),
-            ["owned-callback", _, owned_type] => Some(Ownership {
+            ["owned-callback", release, owned_type] => Some(Ownership {
                 kind: OwnershipKind::OwnedCallback,
                 owned_type: Some(canonical_type_with_aliases(owned_type, aliases)),
+                release: Some(release.to_string()),
             }),
-            ["owned-output", _, owned_type] => Some(Ownership {
+            ["owned-output", release, owned_type] => Some(Ownership {
                 kind: OwnershipKind::OwnedOutput,
                 owned_type: Some(canonical_type_with_aliases(owned_type, aliases)),
+                release: Some(release.to_string()),
             }),
             ["borrowed", _] => Some(Ownership {
                 kind: OwnershipKind::Borrowed,
                 owned_type: None,
+                release: None,
             }),
             _ => panic!(
                 "malformed ownership metadata on {}: {value}",
@@ -423,6 +433,27 @@ fn owned_carrier(owned_type: &str) -> Option<String> {
     (!is_caller_producible(owned_type, &BTreeSet::new())).then(|| format!("Box<{owned_type}>"))
 }
 
+// Whether `function` returns `*mut owned_type` (a typed pointer, not an opaque `void *`) whose
+// non-null arm boxes the value it just produced, `Some(v) => Box::into_raw(Box::new(v))`.
+fn returns_fresh_typed_box(
+    function: &syn::ItemFn,
+    owned_type: &str,
+    aliases: &BTreeMap<String, String>,
+) -> bool {
+    let Some(pointer) = function_return(function).and_then(pointer) else {
+        return false;
+    };
+    if pointer.mutability.is_none()
+        || type_fingerprint_with_aliases(&pointer.elem, aliases) != owned_type
+    {
+        return false;
+    }
+    let body = &function.block;
+    return quote::quote!(#body)
+        .to_string()
+        .contains("Some (v) => Box :: into_raw (Box :: new (v)) ,");
+}
+
 fn collect_function_carriers(
     function: &syn::ItemFn,
     owned_types: &BTreeSet<String>,
@@ -518,10 +549,20 @@ fn collect_function_carriers(
                 .as_ref()
                 .and_then(|ownership| ownership.owned_type.as_deref())
                 .expect("owned FFI delivery type");
-            // A nullable Option return cannot establish that C can actually obtain the carrier.
-            // It may use a carrier that is already reachable, but it never seeds the fixed point.
-            if !nullable_owned_return && let Some(carrier) = owned_carrier(owned_type) {
-                carriers.produces.insert(carrier);
+            // A nullable Option return seeds its carrier only when the generated ABI proves the
+            // non-null result is owned: a typed `*mut T` of the owned type built from a fresh box,
+            // released by the generated function its doc names (checked once every function is
+            // known). Opaque, borrowed and placeholder nullable returns never seed the fixed point.
+            if let Some(carrier) = owned_carrier(owned_type) {
+                if !nullable_owned_return {
+                    carriers.produces.insert(carrier);
+                } else if returns_fresh_typed_box(function, owned_type, aliases)
+                    && let Some(release) = ownership
+                        .as_ref()
+                        .and_then(|ownership| ownership.release.clone())
+                {
+                    carriers.nullable_owned = Some((carrier, release));
+                }
             }
         }
         Some(OwnershipKind::Borrowed) => {
@@ -602,7 +643,7 @@ fn collect_generated_functions(
         .filter_map(|ownership| ownership.owned_type)
         .filter(|ty| !is_caller_producible(ty, &BTreeSet::new()))
         .collect();
-    return generated
+    let mut functions: BTreeMap<String, FunctionCarriers> = generated
         .into_iter()
         .map(|(name, function)| {
             (
@@ -611,6 +652,20 @@ fn collect_generated_functions(
             )
         })
         .collect();
+    let proven: Vec<(String, String)> = functions
+        .iter()
+        .filter_map(|(name, function)| {
+            let (carrier, release) = function.nullable_owned.as_ref()?;
+            functions
+                .get(release)
+                .is_some_and(|release| release.consumes.contains(carrier))
+                .then(|| (name.clone(), carrier.clone()))
+        })
+        .collect();
+    for (name, carrier) in proven {
+        functions.get_mut(&name).unwrap().produces.insert(carrier);
+    }
+    return functions;
 }
 
 pub fn generate(
@@ -905,6 +960,90 @@ mod tests {
             unambiguous_alias_target([Some("String".to_string()), None]),
             None
         );
+    }
+
+    #[test]
+    fn nullable_owned_returns_seed_only_fresh_typed_boxes_with_a_matching_release() {
+        let source = r#"
+            #[doc = "flight-ffi ownership|owned-return|flight_free_explained|flight_sdk::Explained"]
+            pub unsafe extern "C" fn flight_explain() -> *mut flight_sdk::Explained {
+                match flight_sdk::explain() {
+                    Some(v) => Box::into_raw(Box::new(v)),
+                    None => std::ptr::null_mut(),
+                }
+            }
+            pub unsafe extern "C" fn flight_free_explained(ptr: *mut flight_sdk::Explained) {
+                unsafe { drop(Box::from_raw(ptr)); }
+            }
+            pub unsafe extern "C" fn flight_read_explained(ptr: *const flight_sdk::Explained) -> i32 {
+                unreachable!()
+            }
+
+            #[doc = "flight-ffi ownership|owned-return|flight_free_missing|flight_sdk::Orphan"]
+            pub unsafe extern "C" fn flight_orphan() -> *mut flight_sdk::Orphan {
+                match flight_sdk::orphan() {
+                    Some(v) => Box::into_raw(Box::new(v)),
+                    None => std::ptr::null_mut(),
+                }
+            }
+            pub unsafe extern "C" fn flight_read_orphan(ptr: *const flight_sdk::Orphan) -> i32 {
+                unreachable!()
+            }
+
+            #[doc = "flight-ffi ownership|owned-return|flight_free_explained|flight_sdk::Mismatched"]
+            pub unsafe extern "C" fn flight_mismatched() -> *mut flight_sdk::Mismatched {
+                match flight_sdk::mismatched() {
+                    Some(v) => Box::into_raw(Box::new(v)),
+                    None => std::ptr::null_mut(),
+                }
+            }
+            pub unsafe extern "C" fn flight_read_mismatched(ptr: *const flight_sdk::Mismatched) -> i32 {
+                unreachable!()
+            }
+
+            #[doc = "flight-ffi ownership|owned-return|flight_free_opaque|flight_sdk::Ref<flight_sdk::Opaque>"]
+            pub unsafe extern "C" fn flight_opaque() -> *mut std::ffi::c_void {
+                match flight_sdk::opaque() {
+                    Some(arc) => Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void,
+                    None => std::ptr::null_mut(),
+                }
+            }
+            pub unsafe extern "C" fn flight_free_opaque(ptr: *mut std::ffi::c_void) {
+                unsafe { drop(Box::from_raw(ptr as *mut flight_sdk::Ref<flight_sdk::Opaque>)); }
+            }
+            pub unsafe extern "C" fn flight_read_opaque(ptr: *const std::ffi::c_void) -> i32 {
+                let _ = ptr as *const flight_sdk::Ref<flight_sdk::Opaque>;
+                unreachable!()
+            }
+
+            #[doc = "flight-ffi ownership|owned-return|flight_free_placeholder|flight_sdk::Placeholder"]
+            pub unsafe extern "C" fn flight_placeholder() -> *mut flight_sdk::Placeholder {
+                match flight_sdk::placeholder() {
+                    Some(_) => std::ptr::null_mut(),
+                    None => std::ptr::null_mut(),
+                }
+            }
+            pub unsafe extern "C" fn flight_free_placeholder(ptr: *mut flight_sdk::Placeholder) {
+                unsafe { drop(Box::from_raw(ptr)); }
+            }
+            pub unsafe extern "C" fn flight_read_placeholder(ptr: *const flight_sdk::Placeholder) -> i32 {
+                unreachable!()
+            }
+        "#;
+        let reachable = get_reachable_functions(source, &BTreeSet::new(), &BTreeMap::new());
+        assert!(reachable.contains("flight_read_explained"), "{reachable:?}");
+        assert!(reachable.contains("flight_free_explained"), "{reachable:?}");
+        for refused in [
+            "flight_read_orphan",
+            "flight_read_mismatched",
+            "flight_read_opaque",
+            "flight_read_placeholder",
+        ] {
+            assert!(
+                !reachable.contains(refused),
+                "{refused} must stay unreachable"
+            );
+        }
     }
 
     #[test]

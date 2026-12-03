@@ -536,8 +536,7 @@ fn flow_state_producer_unlocks_its_fields_and_stack_transitions() {
 }
 
 // A LayoutTree is built from copied LayoutNodes; taking ContainerStyle and ItemStyle by pointer
-// gives C their generated variant constructors. The explanation explain_layout_resolution returns is
-// a nullable Option, which by policy never seeds reachability, so its accessors stay unreachable.
+// gives C their generated variant constructors.
 #[test]
 fn layout_tree_producers_unlock_resolution_and_explanation() {
     let functions = function_rows();
@@ -572,10 +571,28 @@ fn layout_tree_producers_unlock_resolution_and_explanation() {
             "{function}"
         );
     }
+    // explain_layout_resolution returns a nullable Option, but its generated ABI proves the
+    // non-null result is a fresh owned box released by flight_free_layout_resolution_explanation,
+    // so it produces the explanation and unlocks its accessors.
     assert_eq!(
-        functions["flight_get_layout_resolution_explanation_node_index"].classification,
-        "unreachable"
+        edge_rows("produce", "flight_explain_layout_resolution"),
+        ["Box<flight_sdk::LayoutResolutionExplanation>"]
+            .into_iter()
+            .collect()
     );
+    for function in [
+        "flight_free_layout_resolution_explanation",
+        "flight_get_layout_resolution_explanation_actual_length",
+        "flight_get_layout_resolution_explanation_node_index",
+        "flight_get_layout_resolution_explanation_required_length",
+        "flight_get_layout_resolution_explanation_resolver_kind",
+    ] {
+        assert_eq!(
+            functions[function].classification,
+            "reachable",
+            "{function}"
+        );
+    }
 }
 
 #[test]
