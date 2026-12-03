@@ -1053,6 +1053,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-host-image-wgpu"
+version = "0.6.0"
+dependencies = [
+ "base64",
+ "flight-bitmap",
+ "flight-buffer",
+ "flight-entity",
+ "flight-host",
+ "flight-host-image-codecs",
+ "flight-host-net",
+ "flight-image",
+ "flight-image-codec",
+ "flight-net",
+ "flight-render-wgpu",
+ "flight-stream",
+ "flight-texture",
+ "pollster",
+ "wgpu",
+]
+
+[[package]]
 name = "flight-host-net"
 version = "0.6.0"
 dependencies = [
