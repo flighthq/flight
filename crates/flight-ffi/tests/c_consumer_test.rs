@@ -121,6 +121,16 @@ fn color_scale_bias_operations_and_aliasing_run_under_sanitizers() {
 }
 
 #[test]
+fn focus_manager_sets_moves_clears_and_reads_back_focus_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("focus_manager.c", "focus_manager", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi focus manager: ok"
+        );
+    }
+}
+
+#[test]
 fn hit_test_registration_runs_on_real_nodes_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "hit_test_registration.c",
