@@ -25,6 +25,7 @@ fn get_signal_payload_stem(payload: &str) -> String {
         "()" => "unit".to_string(),
         "FrameTick" => "frame_tick".to_string(),
         "Ref<GuiDialogCloseResult>" => "gui_dialog_close_result".to_string(),
+        "InputPointerData" => "input_pointer_data".to_string(),
         "KeyboardEventData" => "keyboard_event_data".to_string(),
         other => panic!("unexpected historical payload {other}"),
     }
@@ -422,6 +423,11 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
             payload: "KeyboardEventData".to_string(),
         },
         SignalInventoryEntry {
+            item: "InputSignals.on_pointer_down".to_string(),
+            declared: "Signal<InputPointerData>".to_string(),
+            payload: "InputPointerData".to_string(),
+        },
+        SignalInventoryEntry {
             item: "GuiDialogSignals.on_active_change".to_string(),
             declared: "Ref<Signal<Option<Ref<GuiDialogEntry>>>>".to_string(),
             payload: "Option<Ref<GuiDialogEntry>>".to_string(),
@@ -459,6 +465,13 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
     ));
     assert!(generated.contains(
         "fn flight_free_keyboard_event_data(data: *mut flight_sdk::KeyboardEventData)"
+    ));
+    assert!(generated.contains(
+        "fn flight_create_input_signals() -> *mut flight_sdk::InputSignals"
+    ));
+    assert!(generated.contains("flight_sdk::input::contract::create_input_signals()"));
+    assert!(generated.contains(
+        "fn flight_free_input_signals(signals: *mut flight_sdk::InputSignals)"
     ));
     assert!(generated.contains(
         "fn flight_create_gui_dialog_entry(id: *const std::ffi::c_char, root: *const FlightNode) -> *mut std::ffi::c_void"

@@ -401,6 +401,55 @@ fn edge_rows(edge: &str, function: &str) -> BTreeSet<&'static str> {
 }
 
 #[test]
+fn input_signals_owner_unlocks_all_field_getters_and_retainers() {
+    let functions = function_rows();
+    for function in ["flight_create_input_signals", "flight_free_input_signals"] {
+        assert_eq!(functions[function].kind, "support");
+        assert_eq!(functions[function].classification, "reachable");
+        assert_eq!(functions[function].blocker, "-");
+    }
+    assert_eq!(
+        edge_rows("produce", "flight_create_input_signals"),
+        ["Box<flight_sdk::InputSignals>"].into_iter().collect()
+    );
+    assert_eq!(
+        edge_rows("consume", "flight_free_input_signals"),
+        ["Box<flight_sdk::InputSignals>"].into_iter().collect()
+    );
+
+    for field in [
+        "on_gamepad_axis_move",
+        "on_gamepad_button_down",
+        "on_gamepad_button_up",
+        "on_gamepad_connect",
+        "on_gamepad_disconnect",
+        "on_key_down",
+        "on_key_up",
+        "on_pointer_cancel",
+        "on_pointer_down",
+        "on_pointer_move",
+        "on_pointer_move_relative",
+        "on_pointer_up",
+        "on_text_edit",
+        "on_text_input",
+        "on_wheel",
+    ] {
+        for prefix in ["flight_get_input_signals_", "flight_retain_input_signals_"] {
+            let function = format!("{prefix}{field}");
+            let row = functions
+                .get(function.as_str())
+                .unwrap_or_else(|| panic!("missing InputSignals support function {function}"));
+            assert_eq!(row.kind, "support", "wrong kind for {function}");
+            assert_eq!(
+                row.classification, "reachable",
+                "InputSignals owner did not unlock {function}"
+            );
+            assert_eq!(row.blocker, "-", "unexpected blocker for {function}");
+        }
+    }
+}
+
+#[test]
 fn carrier_graph_preserves_thin_fat_raw_and_policy_distinctions() {
     let functions = function_rows();
     assert!(

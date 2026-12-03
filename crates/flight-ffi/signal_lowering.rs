@@ -185,9 +185,36 @@ pub(super) fn generate_signal_lowering(
 
     let mut output = generate_signal_payload_operations(&payload_specs, &context);
     output.push_str(generate_signal_connection_query());
+    output.push_str(&generate_signal_owner_support(&field_specs));
     output.push_str(&generate_signal_field_retainers(&field_specs, &context));
     output.push_str(&super::generate_signal_field_producers(inventory));
     output
+}
+
+// InputSignals is contract-only in Rust, but its fifteen generated signal getters and retainers
+// take a raw owner. Preserve that established carrier while using the contract factory to build
+// the fully initialized signal group; the fresh Ref is unique, so it can be unwrapped safely.
+fn generate_signal_owner_support(fields: &[SignalFieldSpec<'_>]) -> String {
+    if !fields.iter().any(|field| field.owner == "InputSignals") {
+        return String::new();
+    }
+    return r#"#[doc = "flight-ffi contract|Creates an InputSignals owner with all fifteen inert signals for the generated field getters and retainers."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_input_signals|flight_sdk::InputSignals"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_input_signals() -> *mut flight_sdk::InputSignals {
+    let signals = flight_sdk::input::contract::create_input_signals();
+    let signals = std::sync::Arc::try_unwrap(signals)
+        .unwrap_or_else(|_| unreachable!("fresh InputSignals unexpectedly shared"))
+        .into_inner()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    return Box::into_raw(Box::new(signals));
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_input_signals(signals: *mut flight_sdk::InputSignals) {
+    if !signals.is_null() { unsafe { drop(Box::from_raw(signals)); } }
+}
+"#
+    .to_string();
 }
 
 // The extraction helper predates erased structural payloads and only qualifies a nominal type or
