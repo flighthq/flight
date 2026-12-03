@@ -1,9 +1,10 @@
 //! Pins the TypeScript-root census: every root-lane value is generated and reachable, accepted by
 //! design with a reason that proves it has no C ABI meaning, or listed in the committed actionable
 //! residual under the cause the generator derives. The residual must equal the derived one exactly
-//! and may only shrink relative to the base it is merged onto. A host-winit, host-sdl,
-//! host-image-codecs or host-audio-codecs build derives the default residual less the rows its
-//! committed delta lists, and checks both against that build's residual.
+//! and may only shrink relative to the base it is merged onto. The headline census is the bundled
+//! native build, whose residual is committed in full. A host-winit, host-sdl, host-image-codecs or
+//! host-audio-codecs build derives the default residual less the rows its committed delta lists,
+//! and checks both against that build's residual.
 
 #[path = "../public_perimeter.rs"]
 #[allow(dead_code)]
@@ -85,12 +86,23 @@ const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
     include_str!("ffi_root_census_residual_host_image_codecs.delta"),
     "crates/flight-ffi/tests/ffi_root_census_residual_host_image_codecs.delta",
 ));
-// The bundled native build removes the rows of every host it bundles.
+// The bundled native build is the headline census: it scans every host and GL crate, so its
+// residual is committed in full rather than as a delta of the default one, and nothing in it is
+// unscanned.
 #[cfg(all(feature = "native", not(feature = "host-winit")))]
-const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
-    include_str!("ffi_root_census_residual_native.delta"),
-    "crates/flight-ffi/tests/ffi_root_census_residual_native.delta",
+const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = None;
+#[cfg(all(feature = "native", not(feature = "host-winit")))]
+const NATIVE_RESIDUAL: Option<(&str, &str)> = Some((
+    include_str!("ffi_root_census_residual_native.tsv"),
+    "crates/flight-ffi/tests/ffi_root_census_residual_native.tsv",
 ));
+#[cfg(not(all(feature = "native", not(feature = "host-winit"))))]
+const NATIVE_RESIDUAL: Option<(&str, &str)> = None;
+// Before the native residual was committed in full, a native build derived its ceiling from the
+// default residual less this delta. The shrink check still reads it on a base that predates the
+// full file.
+const NATIVE_RESIDUAL_DELTA_PATH: &str =
+    "crates/flight-ffi/tests/ffi_root_census_residual_native.delta";
 #[cfg(all(
     feature = "host-audio-codecs",
     not(any(
@@ -178,9 +190,12 @@ fn apply_residual_delta(residual: &str, delta: &str) -> String {
     return applied;
 }
 
-// The ceiling this build's residual must stay within: the committed default residual, less the host
-// delta when the build has one.
+// The ceiling this build's residual must stay within: the committed native residual in a native
+// build, otherwise the committed default residual less the host delta when the build has one.
 fn expected_residual() -> String {
+    if let Some((native, _)) = NATIVE_RESIDUAL {
+        return native.to_string();
+    }
     return match HOST_RESIDUAL_DELTA {
         Some((delta, _)) => apply_residual_delta(COMMITTED_RESIDUAL, delta),
         None => COMMITTED_RESIDUAL.to_string(),
@@ -242,10 +257,23 @@ fn base_generator() -> Option<String> {
     return git(&["show", &format!("{base}:{GENERATOR_PATH}")]);
 }
 
-// The residual on the census base. `None` when the base predates the residual. A host build with a
-// delta applies the base's copy of that delta when the base has one.
+// The residual on the census base. `None` when the base predates the residual. A native build reads
+// the base's full native residual, or on an older base its default residual less its native delta.
+// A host build with a delta applies the base's copy of that delta when the base has one.
 fn base_residual() -> Option<String> {
     let base = census_base()?;
+    if let Some((_, native_path)) = NATIVE_RESIDUAL {
+        if let Some(native) = git(&["show", &format!("{base}:{native_path}")]) {
+            return Some(native);
+        }
+        let residual = git(&["show", &format!("{base}:{RESIDUAL_PATH}")])?;
+        return Some(
+            match git(&["show", &format!("{base}:{NATIVE_RESIDUAL_DELTA_PATH}")]) {
+                Some(delta) => apply_residual_delta(&residual, &delta),
+                None => residual,
+            },
+        );
+    }
     let residual = git(&["show", &format!("{base}:{RESIDUAL_PATH}")])?;
     if let Some((_, delta_path)) = HOST_RESIDUAL_DELTA
         && let Some(delta) = git(&["show", &format!("{base}:{delta_path}")])
