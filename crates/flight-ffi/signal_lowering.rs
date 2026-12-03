@@ -550,6 +550,7 @@ pub unsafe extern "C" fn flight_get_gui_dialog_close_result_ref_reason(result: *
     }) {
         out.push_str(
             r#"#[doc = "flight-ffi contract|Creates a shared TreeViewControllerItem for a C caller to build a non-empty tree and produce its three signal payload families. The visual is cloned, the nullable child is cloned into a one-element child list, and NULL or a non-2D visual returns NULL."]
+#[doc = "flight-ffi nullable|child"]
 #[doc = "flight-ffi ownership|owned-return|flight_free_tree_view_controller_item_ref|flight_sdk::Ref<flight_sdk::TreeViewControllerItem>"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_tree_view_controller_item(visual: *const FlightNode, child: *const flight_sdk::Ref<flight_sdk::TreeViewControllerItem>) -> *mut std::ffi::c_void {

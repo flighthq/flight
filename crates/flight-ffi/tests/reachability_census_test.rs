@@ -556,6 +556,45 @@ fn text_measure_callback_value_reaches_the_real_layout_consumer() {
 }
 
 #[test]
+fn tree_view_item_nullable_child_seeds_the_shared_item_carrier() {
+    let functions = function_rows();
+    assert_eq!(
+        edge_rows("optional", "flight_create_tree_view_controller_item"),
+        ["Box<flight_sdk::Ref<flight_sdk::TreeViewControllerItem>>"]
+            .into_iter()
+            .collect()
+    );
+    assert_eq!(
+        edge_rows("consume", "flight_create_tree_view_controller_item"),
+        ["Box<FlightNode>"].into_iter().collect()
+    );
+    assert_eq!(
+        edge_rows("produce", "flight_create_tree_view_controller_item"),
+        ["Box<flight_sdk::Ref<flight_sdk::TreeViewControllerItem>>"]
+            .into_iter()
+            .collect()
+    );
+    for function in [
+        "flight_append_tree_view_controller_options_item",
+        "flight_clear_tree_view_controller_item_expanded",
+        "flight_create_tree_view_controller_item",
+        "flight_emit_tree_view_controller_item_signal",
+        "flight_free_tree_view_controller_item_ref",
+        "flight_get_tree_view_controller_item_expanded",
+        "flight_has_tree_view_controller_item_expanded",
+        "flight_is_tree_view_controller_item_expanded",
+        "flight_set_tree_view_controller_item_expanded",
+        "flight_toggle_tree_view_controller_item",
+    ] {
+        assert_eq!(
+            functions[function].classification, "reachable",
+            "TreeView item root did not unlock {function}"
+        );
+        assert_eq!(functions[function].blocker, "-");
+    }
+}
+
+#[test]
 fn carrier_graph_preserves_thin_fat_raw_and_policy_distinctions() {
     let functions = function_rows();
     assert!(

@@ -494,6 +494,7 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
     assert!(generated.contains(
         "fn flight_create_tree_view_controller_item(visual: *const FlightNode, child: *const flight_sdk::Ref<flight_sdk::TreeViewControllerItem>) -> *mut std::ffi::c_void"
     ));
+    assert!(generated.contains("flight-ffi nullable|child"));
     assert!(generated.contains(
         "flight-ffi ownership|owned-return|flight_free_tree_view_controller_item_ref|flight_sdk::Ref<flight_sdk::TreeViewControllerItem>"
     ));
