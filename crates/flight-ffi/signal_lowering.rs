@@ -317,6 +317,11 @@ pub fn signal_payload_stem(payload: &str) -> String {
     if payload == "()" {
         return "unit".to_string();
     }
+    // Keep signal helpers out of the retired `flight_free_node_ref*` namespace. The payload still
+    // crosses through the erased NodeRef carrier; only its generated signal-operation stem differs.
+    if payload == "NodeRef" {
+        return "node_handle".to_string();
+    }
     if let Some(inner) = payload
         .strip_prefix("Ref<")
         .and_then(|rest| rest.strip_suffix('>'))
@@ -599,7 +604,7 @@ fn generate_connect_wrapper(out: &mut String, spec: &SignalPayloadSpec<'_>) {
 
     writeln!(
         out,
-        "#[doc = \"flight-ffi contract|Connects a callback to Signal<{payload}>. The returned connection owns callback_ctx until synchronous teardown. Borrowed and erased payload pointers are valid only during the callback.\"]\n\
+        "#[doc = \"flight-ffi contract|Connects a callback to Signal<{payload}>. The returned connection retains callback_ctx until synchronous teardown. Borrowed and erased payload pointers are valid only during the callback.\"]\n\
          #[doc = \"flight-ffi ownership|owned-return|flight_free_signal_connection|flight_sdk::SignalConnection\"]\n\
          #[doc = \"flight-ffi nullable|scope\"]\n\
          #[unsafe(no_mangle)]\n\

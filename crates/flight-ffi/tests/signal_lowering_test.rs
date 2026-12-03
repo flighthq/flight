@@ -200,6 +200,7 @@ fn every_inventory_payload_receives_the_full_signal_operation_set() {
 #[test]
 fn skipped_structural_payloads_receive_stable_c_identifier_stems() {
     assert_eq!(signal_payload_stem("(i32, i32, i16)"), "i32_i32_i16");
+    assert_eq!(signal_payload_stem("NodeRef"), "node_handle");
     assert_eq!(
         signal_payload_stem("Option<Ref<GuiDialogEntry>>"),
         "option_ref_gui_dialog_entry"
@@ -209,6 +210,31 @@ fn skipped_structural_payloads_receive_stable_c_identifier_stems() {
         signal_payload_stem("Ref<AssetLoadProgress>"),
         "asset_load_progress"
     );
+}
+
+#[test]
+fn connect_contract_does_not_impersonate_an_ownership_comment() {
+    let ref_owned_owners = BTreeSet::new();
+    let enum_variants = BTreeMap::new();
+    let context = ModuleSignalLoweringContext {
+        ref_owned_owners: &ref_owned_owners,
+        enum_variants: &enum_variants,
+    };
+    let generated = generate_signal_payload_operations(
+        &[SignalPayloadSpec {
+            payload: "NodeRef",
+            rust_type: "flight_sdk::NodeRef",
+            stem: "node_handle",
+            class: SignalPayloadClass::Erased,
+            emit_free: true,
+        }],
+        &context,
+    );
+
+    assert!(generated.contains("The returned connection retains callback_ctx"));
+    assert!(!generated.contains("connection owns callback_ctx"));
+    assert!(generated.contains("fn flight_free_node_handle_signal("));
+    assert!(!generated.contains("flight_free_node_ref"));
 }
 
 #[test]
