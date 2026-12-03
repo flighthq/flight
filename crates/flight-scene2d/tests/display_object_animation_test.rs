@@ -50,21 +50,21 @@ fn transform(node: &Node2DRef) -> (f64, f64, f64, f64, f64, f64, f64, f64, f64) 
 }
 
 const PATHS: [(Node2DAnimationPath, &str); 15] = [
-    (Node2DAnimationPath::Alpha, "Alpha"),
-    (Node2DAnimationPath::Pivot, "Pivot"),
-    (Node2DAnimationPath::PivotX, "PivotX"),
-    (Node2DAnimationPath::PivotY, "PivotY"),
-    (Node2DAnimationPath::Position, "Position"),
-    (Node2DAnimationPath::Rotation, "Rotation"),
-    (Node2DAnimationPath::Scale, "Scale"),
-    (Node2DAnimationPath::ScaleX, "ScaleX"),
-    (Node2DAnimationPath::ScaleY, "ScaleY"),
-    (Node2DAnimationPath::Skew, "Skew"),
-    (Node2DAnimationPath::SkewX, "SkewX"),
-    (Node2DAnimationPath::SkewY, "SkewY"),
-    (Node2DAnimationPath::Visible, "Visible"),
-    (Node2DAnimationPath::X, "X"),
-    (Node2DAnimationPath::Y, "Y"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_ALPHA, "Alpha"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_PIVOT, "Pivot"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_PIVOT_X, "PivotX"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_PIVOT_Y, "PivotY"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_POSITION, "Position"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_ROTATION, "Rotation"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_SCALE, "Scale"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_SCALE_X, "ScaleX"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_SCALE_Y, "ScaleY"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_SKEW, "Skew"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_SKEW_X, "SkewX"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_SKEW_Y, "SkewY"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_VISIBLE, "Visible"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_X, "X"),
+    (flight_scene2d::NODE2D_ANIMATION_PATH_Y, "Y"),
 ];
 
 mod apply_animation_clip_to_node2d {

@@ -16,10 +16,12 @@ use flight_node::{
 
 use crate::types::*;
 
-/// The single shared identity key for the Node2D family (TS `Node2DTraitsKey` symbol).
+/// The single shared identity key for the Node2D family (TS `Node2DFieldsKey` symbol).
 /// Every 2D kind clones this same `Arc`; identity is `Arc::ptr_eq`.
-pub static NODE2D_TRAITS_KEY: LazyLock<Arc<NodeTraitsKey>> =
+pub static NODE2D_FIELDS_KEY: LazyLock<Arc<NodeTraitsKey>> =
     LazyLock::new(|| Arc::new(NodeTraitsKey));
+
+pub use self::NODE2D_FIELDS_KEY as NODE2D_TRAITS_KEY;
 
 /// Allocates a plain display object (TS `createDisplayObject`).
 // flight-lint: allow(conform-params) D23 B: authored options removed; kind assigns fields after create
@@ -88,7 +90,7 @@ pub(crate) fn initialize_node2d<T: Node2D>(
         narrow_mut: narrow_node2d_mut::<T>,
     };
     out.node_runtime_mut().traits = Some(NodeTraits {
-        key: NODE2D_TRAITS_KEY.clone(),
+        key: NODE2D_FIELDS_KEY.clone(),
         narrow: Arc::new(narrow),
     });
     let fields = out.node2d_fields_mut();
@@ -155,7 +157,7 @@ pub fn get_node2d_runtime(source: &dyn Node2D) -> &Node2DRuntime {
 
 fn get_node2d_traits_key(node: &dyn Node) -> Option<&Node2DTraitsKey> {
     let traits = node.node_runtime().traits.as_ref()?;
-    if !Arc::ptr_eq(&traits.key, &NODE2D_TRAITS_KEY) {
+    if !Arc::ptr_eq(&traits.key, &NODE2D_FIELDS_KEY) {
         return None;
     }
     return traits.narrow.downcast_ref::<Node2DTraitsKey>();

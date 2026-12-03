@@ -349,12 +349,14 @@ fn residual_growth_in_build(
             None => growth.push(format!("added {}\t{}\t{cause}", key.0, key.1)),
             Some(previous) if previous != cause => {
                 let transition = (previous.as_str(), cause.as_str());
-                let spine_reader_alias = key.0 == "skeleton2d-formats"
+                let spine_reader = key.0 == "skeleton2d-formats"
                     && (key.1.starts_with("spineBinary") || key.1.starts_with("spineJson"))
-                    && (key.1.ends_with("SectionReader") || key.1.ends_with("TimelineReader"))
+                    && (key.1.ends_with("SectionReader") || key.1.ends_with("TimelineReader"));
+                let node2d_fields_key = key.0 == "scene2d" && key.1 == "Node2DFieldsKey";
+                let rust_value_alias = (spine_reader || node2d_fields_key)
                     && transition == ("no_rust_implementation", "constant_value");
                 let forward = FORWARD_CAUSE_TRANSITIONS.contains(&transition)
-                    || spine_reader_alias
+                    || rust_value_alias
                     || (host_gl
                         && HOST_GL_CRATES.contains(&key.0.as_str())
                         && HOST_GL_FORWARD_CAUSE_TRANSITIONS.contains(&transition));
@@ -674,6 +676,14 @@ mod census_residual {
 
         let unrelated = residual_rows("skeleton2d-formats\tspineJsonUnrelated\tconstant_value\n");
         assert_eq!(residual_growth(&base, &unrelated).len(), 1);
+    }
+
+    #[test]
+    fn shrink_check_accepts_the_node2d_fields_key_alias() {
+        let base = residual_rows("scene2d\tNode2DFieldsKey\tno_rust_implementation\n");
+        let alias = residual_rows("scene2d\tNode2DFieldsKey\tconstant_value\n");
+        assert!(residual_growth(&base, &alias).is_empty());
+        assert_eq!(residual_growth(&alias, &base).len(), 1);
     }
 
     #[test]

@@ -295,11 +295,27 @@ pub enum Node2DAnimationPath {
     Y,
 }
 
-/// Per-node narrow data for the Node2D family (TS `Node2DTraitsKey` payload). Holds shared and
+pub const NODE2D_ANIMATION_PATH_ALPHA: Node2DAnimationPath = Node2DAnimationPath::Alpha;
+pub const NODE2D_ANIMATION_PATH_PIVOT: Node2DAnimationPath = Node2DAnimationPath::Pivot;
+pub const NODE2D_ANIMATION_PATH_PIVOT_X: Node2DAnimationPath = Node2DAnimationPath::PivotX;
+pub const NODE2D_ANIMATION_PATH_PIVOT_Y: Node2DAnimationPath = Node2DAnimationPath::PivotY;
+pub const NODE2D_ANIMATION_PATH_POSITION: Node2DAnimationPath = Node2DAnimationPath::Position;
+pub const NODE2D_ANIMATION_PATH_ROTATION: Node2DAnimationPath = Node2DAnimationPath::Rotation;
+pub const NODE2D_ANIMATION_PATH_SCALE: Node2DAnimationPath = Node2DAnimationPath::Scale;
+pub const NODE2D_ANIMATION_PATH_SCALE_X: Node2DAnimationPath = Node2DAnimationPath::ScaleX;
+pub const NODE2D_ANIMATION_PATH_SCALE_Y: Node2DAnimationPath = Node2DAnimationPath::ScaleY;
+pub const NODE2D_ANIMATION_PATH_SKEW: Node2DAnimationPath = Node2DAnimationPath::Skew;
+pub const NODE2D_ANIMATION_PATH_SKEW_X: Node2DAnimationPath = Node2DAnimationPath::SkewX;
+pub const NODE2D_ANIMATION_PATH_SKEW_Y: Node2DAnimationPath = Node2DAnimationPath::SkewY;
+pub const NODE2D_ANIMATION_PATH_VISIBLE: Node2DAnimationPath = Node2DAnimationPath::Visible;
+pub const NODE2D_ANIMATION_PATH_X: Node2DAnimationPath = Node2DAnimationPath::X;
+pub const NODE2D_ANIMATION_PATH_Y: Node2DAnimationPath = Node2DAnimationPath::Y;
+
+/// Per-node narrow data for the Node2D family. Holds shared and
 /// mutable narrowing from `dyn Node` back to `dyn Node2D`, and the node's own family handle, bound
 /// once when `publish_node2d` publishes the concrete `Ref<T>` (Principal 68e645eb C1). The handle
 /// is weak, so it never keeps its node alive. Stored as the `narrow` field of `NodeTraits`; the
-/// family identity is the static `NODE2D_TRAITS_KEY` Arc.
+/// family identity is the static `NODE2D_FIELDS_KEY` Arc.
 pub struct Node2DTraitsKey {
     pub(crate) handle: OnceLock<Weak<RwLock<dyn Node2D>>>,
     pub(crate) narrow: fn(&dyn Node) -> Option<&dyn Node2D>,
