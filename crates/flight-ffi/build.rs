@@ -5925,22 +5925,25 @@ fn collect_ts_exports(src_dir: &Path) -> TsExportPerimeter {
             perimeter.sdk_public.insert(key);
         }
     }
-    let mut texture_exports = public_perimeter::TEXTURE_NATIVE_OWNERS
-        .iter()
-        .filter(|&&(_, owner)| owner == crate_name.as_ref())
-        .peekable();
-    if texture_exports.peek().is_some() {
+    for &(source, exports) in public_perimeter::NATIVE_OWNER_MOVES {
+        let mut moved_exports = exports
+            .iter()
+            .filter(|&&(_, owner)| owner == crate_name.as_ref())
+            .peekable();
+        if moved_exports.peek().is_none() {
+            continue;
+        }
         let (root, files) = public_perimeter::collect_ts_module_exports(
-            &packages_dir.join("texture/src/index.ts"),
+            &packages_dir.join(source).join("src/index.ts"),
         );
         for file in files {
             emit_cargo_directive(&format!("rerun-if-changed={}", file.display()));
         }
         let promoted = public_perimeter::collect_ts_external_reexports(
             &sdk_index,
-            "@flighthq/texture/contract",
+            &format!("@flighthq/{source}/contract"),
         );
-        for &(name, _) in texture_exports {
+        for &(name, _) in moved_exports {
             if root.contains(name) || promoted.contains(name) {
                 perimeter.public.insert(public_perimeter::get_export_key(name));
             }

@@ -56,6 +56,21 @@ pub const TEXTURE_NATIVE_OWNERS: &[(&str, &str)] = &[
     ("setVideoTextureSource", "flight-video"),
 ];
 
+// Native drawable factories live in their renderer crates (D8).
+pub const SURFACE_NATIVE_OWNERS: &[(&str, &str)] = &[
+    ("createGlSurface", "flight-render-gl"),
+    ("createGlSurfaceFromNativeHandle", "flight-render-gl"),
+    ("createWgpuSurface", "flight-render-wgpu"),
+    ("createWgpuSurfaceFromNativeHandle", "flight-render-wgpu"),
+    ("destroyGlSurface", "flight-render-gl"),
+    ("destroyWgpuSurface", "flight-render-wgpu"),
+];
+
+pub const NATIVE_OWNER_MOVES: &[(&str, &[(&str, &str)])] = &[
+    ("surface", SURFACE_NATIVE_OWNERS),
+    ("texture", TEXTURE_NATIVE_OWNERS),
+];
+
 // Rust factories supply the callback-bearing values that TypeScript initializes as descriptors.
 pub const PARTICLE_FORMAT_NATIVE_NAMES: &[(&str, &str)] = &[
     ("libgdxParticleFormat", "get_libgdx_particle_format"),

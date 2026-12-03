@@ -274,10 +274,11 @@ fn native_value_owner(package: &str, export: &str) -> Option<&'static str> {
     match package {
         "bitmap-wasm" => Some("flight-bitmap"),
         "compression-wasm" => Some("flight-compression"),
-        "texture" => public_perimeter::TEXTURE_NATIVE_OWNERS
+        _ => public_perimeter::NATIVE_OWNER_MOVES
+            .iter()
+            .find_map(|&(source, exports)| (package == source).then_some(exports))?
             .iter()
             .find_map(|&(name, owner)| (export == name).then_some(owner)),
-        _ => None,
     }
 }
 
