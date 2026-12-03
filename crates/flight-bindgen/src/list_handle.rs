@@ -221,7 +221,9 @@ abstract {list}({raw}) {{
 \tinline function get_length():Int return {list}_Ffi.length(cast this);
 \tpublic inline function push(value:{owned}):Bool return {list}_Ffi.push(cast this, cast value);
 \tpublic inline function get(index:Int):{package}.{view} {{
-\t\tif (index < 0 || index >= get_length()) throw new haxe.Exception('{list} index $index is outside 0...${{get_length()}}');
+\t\t// An Int local: hxcpp's native length is size_t, which String concatenation cannot take.
+\t\tvar count:Int = get_length();
+\t\tif (index < 0 || index >= count) throw new haxe.Exception('{list} index $index is outside 0...$count');
 \t\treturn cast {list}_Ffi.get(cast this, index);
 \t}}
 \tpublic inline function free():Void {list}_Ffi.free(cast this);
@@ -559,6 +561,9 @@ mod tests {
             assert!(list.contains(&format!(
                 "public inline function get(index:Int):{package}.ParticleObjectView"
             )));
+            // hxcpp types the native length as size_t: the message concatenates an Int local only.
+            assert!(list.contains("var count:Int = get_length();"), "{list}");
+            assert!(!list.contains("${get_length()}"), "{list}");
 
             let fields = [
                 ("x".to_string(), "Single".to_string()),
