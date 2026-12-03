@@ -495,6 +495,38 @@ pub unsafe extern "C" fn flight_get_gui_dialog_close_result_ref_reason(result: *
 "#,
         );
     }
+    if specs.iter().any(|spec| {
+        matches!(
+            spec.payload,
+            "Ref<TreeViewControllerItem>"
+                | "(Ref<TreeViewControllerItem>, bool)"
+                | "Option<Ref<TreeViewControllerItem>>"
+        )
+    }) {
+        out.push_str(
+            r#"#[doc = "flight-ffi contract|Creates a shared TreeViewControllerItem for a C caller to build a non-empty tree and produce its three signal payload families. The visual is cloned, the nullable child is cloned into a one-element child list, and NULL or a non-2D visual returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_tree_view_controller_item_ref|flight_sdk::Ref<flight_sdk::TreeViewControllerItem>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_tree_view_controller_item(visual: *const FlightNode, child: *const flight_sdk::Ref<flight_sdk::TreeViewControllerItem>) -> *mut std::ffi::c_void {
+    let Some(visual) = (unsafe { ffi_node_handle(visual) }).and_then(|node| node.node2d.clone()) else { return std::ptr::null_mut(); };
+    let child = unsafe { child.as_ref() }.cloned();
+    let item: flight_sdk::Ref<flight_sdk::TreeViewControllerItem> = std::sync::Arc::new(std::sync::RwLock::new(flight_sdk::TreeViewControllerItem {
+        children: child.map(|child| vec![child]),
+        expanded: None,
+        visual,
+    }));
+    return Box::into_raw(Box::new(item)).cast();
+}
+#[doc = "flight-ffi contract|Appends a cloned shared item as a root of TreeViewControllerOptions. The caller retains both handles; NULL returns false without mutation."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_append_tree_view_controller_options_item(options: *mut flight_sdk::TreeViewControllerOptions, item: *const flight_sdk::Ref<flight_sdk::TreeViewControllerItem>) -> bool {
+    let (Some(options), Some(item)) = (unsafe { options.as_mut() }, unsafe { item.as_ref() }) else { return false; };
+    options.items.push(item.clone());
+    return true;
+}
+"#,
+        );
+    }
     return out;
 }
 

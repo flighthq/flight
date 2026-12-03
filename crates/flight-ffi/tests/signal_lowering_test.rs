@@ -448,6 +448,15 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
     assert!(generated.contains(
         "fn flight_get_gui_dialog_close_result_ref_reason(result: *const std::ffi::c_void) -> u32"
     ));
+    assert!(generated.contains(
+        "fn flight_create_tree_view_controller_item(visual: *const FlightNode, child: *const flight_sdk::Ref<flight_sdk::TreeViewControllerItem>) -> *mut std::ffi::c_void"
+    ));
+    assert!(generated.contains(
+        "flight-ffi ownership|owned-return|flight_free_tree_view_controller_item_ref|flight_sdk::Ref<flight_sdk::TreeViewControllerItem>"
+    ));
+    assert!(generated.contains(
+        "fn flight_append_tree_view_controller_options_item(options: *mut flight_sdk::TreeViewControllerOptions, item: *const flight_sdk::Ref<flight_sdk::TreeViewControllerItem>) -> bool"
+    ));
     assert!(!generated.contains("fn flight_free_unit_signal("));
     assert!(!generated.contains("fn flight_free_frame_tick_signal("));
     assert!(generated.contains("fn flight_free_i32_i32_i16_signal("));
