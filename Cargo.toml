@@ -343,3 +343,17 @@ flight-timeline = { path = "crates/flight-timeline", version = "0.6.0" }
 flight-tokens = { path = "crates/flight-tokens", version = "0.6.0" }
 flight-updater = { path = "crates/flight-updater", version = "0.6.0" }
 flight-webcam = { path = "crates/flight-webcam", version = "0.6.0" }
+
+# The flight-ffi generator runs in every flight-ffi build. Unoptimized it spends a minute walking the
+# SDK sources, so it and its parser are optimized in dev builds too.
+[profile.dev.package.flight-ffi-gen]
+opt-level = 3
+debug = false
+
+[profile.dev.package.syn]
+opt-level = 3
+debug = false
+
+[profile.dev.package.proc-macro2]
+opt-level = 3
+debug = false
