@@ -12,6 +12,21 @@ fn element_handler() -> SvgElementHandler {
     return Arc::new(|_| None);
 }
 
+#[test]
+fn public_format_kinds_work_as_registry_keys() {
+    let mut registry = create_svg_registry();
+    let (_, clip) = flight_scene2d_formats::SVG_CLIP_KIND[0];
+    let (_, element) = flight_scene2d_formats::SVG_ELEMENT_KIND
+        .iter()
+        .find(|(name, _)| *name == "Container")
+        .unwrap();
+    register_svg_clip_handler(&mut registry, clip, clip_handler());
+    register_svg_element_handler(&mut registry, element, element_handler());
+
+    assert!(get_svg_clip_handler(&registry, SVG_CLIP_KIND_PATH).is_some());
+    assert!(get_svg_element_handler(&registry, SVG_ELEMENT_KIND_CONTAINER).is_some());
+}
+
 mod create_svg_registry {
     use super::*;
 

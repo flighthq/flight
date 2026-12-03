@@ -51,6 +51,45 @@ pub const SVG_ELEMENT_KIND_IMAGE: &str = "image";
 pub const SVG_ELEMENT_KIND_TEXT: &str = "text";
 pub const SVG_ELEMENT_KIND_USE: &str = "use";
 
+pub const LOTTIE_LAYER_KIND: &[(&str, i32)] = &[
+    ("Image", LOTTIE_LAYER_KIND_IMAGE),
+    ("Null", LOTTIE_LAYER_KIND_NULL),
+    ("Precomposition", LOTTIE_LAYER_KIND_PRECOMPOSITION),
+    ("Shape", LOTTIE_LAYER_KIND_SHAPE),
+    ("Solid", LOTTIE_LAYER_KIND_SOLID),
+    ("Text", LOTTIE_LAYER_KIND_TEXT),
+];
+pub const LOTTIE_MASK_KIND: &[(&str, &str)] = &[
+    ("Additive", LOTTIE_MASK_KIND_ADDITIVE),
+    ("Darken", LOTTIE_MASK_KIND_DARKEN),
+    ("Difference", LOTTIE_MASK_KIND_DIFFERENCE),
+    ("Intersect", LOTTIE_MASK_KIND_INTERSECT),
+    ("Lighten", LOTTIE_MASK_KIND_LIGHTEN),
+    ("None", LOTTIE_MASK_KIND_NONE),
+    ("Subtract", LOTTIE_MASK_KIND_SUBTRACT),
+];
+pub const LOTTIE_SHAPE_ITEM_KIND: &[(&str, &str)] = &[
+    ("Ellipse", LOTTIE_SHAPE_ITEM_KIND_ELLIPSE),
+    ("Fill", LOTTIE_SHAPE_ITEM_KIND_FILL),
+    ("GradientFill", LOTTIE_SHAPE_ITEM_KIND_GRADIENT_FILL),
+    ("GradientStroke", LOTTIE_SHAPE_ITEM_KIND_GRADIENT_STROKE),
+    ("Path", LOTTIE_SHAPE_ITEM_KIND_PATH),
+    ("Polystar", LOTTIE_SHAPE_ITEM_KIND_POLYSTAR),
+    ("Rectangle", LOTTIE_SHAPE_ITEM_KIND_RECTANGLE),
+    ("Stroke", LOTTIE_SHAPE_ITEM_KIND_STROKE),
+    ("TrimPath", LOTTIE_SHAPE_ITEM_KIND_TRIM_PATH),
+];
+pub const SVG_CLIP_KIND: &[(&str, &str)] = &[
+    ("Path", SVG_CLIP_KIND_PATH),
+];
+pub const SVG_ELEMENT_KIND: &[(&str, &str)] = &[
+    ("Container", SVG_ELEMENT_KIND_CONTAINER),
+    ("Geometry", SVG_ELEMENT_KIND_GEOMETRY),
+    ("Image", SVG_ELEMENT_KIND_IMAGE),
+    ("Text", SVG_ELEMENT_KIND_TEXT),
+    ("Use", SVG_ELEMENT_KIND_USE),
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum RiveFieldType {

@@ -16,6 +16,27 @@ fn shape_item_handler() -> LottieShapeItemHandler {
     return Arc::new(|_context| {});
 }
 
+#[test]
+fn public_format_kinds_work_as_registry_keys() {
+    let mut registry = create_lottie_registry();
+    let (_, layer) = LOTTIE_LAYER_KIND.iter().find(|(name, _)| *name == "Shape").unwrap();
+    let (_, mask) = LOTTIE_MASK_KIND
+        .iter()
+        .find(|(name, _)| *name == "Additive")
+        .unwrap();
+    let (_, item) = LOTTIE_SHAPE_ITEM_KIND
+        .iter()
+        .find(|(name, _)| *name == "Fill")
+        .unwrap();
+    register_lottie_layer_handler(&mut registry, *layer, layer_handler());
+    register_lottie_mask_handler(&mut registry, mask, mask_handler());
+    register_lottie_shape_item_handler(&mut registry, item, shape_item_handler());
+
+    assert!(get_lottie_layer_handler(&registry, LOTTIE_LAYER_KIND_SHAPE).is_some());
+    assert!(get_lottie_mask_handler(&registry, LOTTIE_MASK_KIND_ADDITIVE).is_some());
+    assert!(get_lottie_shape_item_handler(&registry, LOTTIE_SHAPE_ITEM_KIND_FILL).is_some());
+}
+
 mod create_lottie_registry {
     use super::*;
 

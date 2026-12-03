@@ -375,10 +375,20 @@ fn residual_growth_in_build(
                             | "Skeleton2DSlotAnimationPath"
                             | "TransformMode2D"
                     );
+                let scene2d_format_namespace = key.0 == "scene2d-formats"
+                    && matches!(
+                        key.1.as_str(),
+                        "LottieLayerKind"
+                            | "LottieMaskKind"
+                            | "LottieShapeItemKind"
+                            | "SvgClipKind"
+                            | "SvgElementKind"
+                    );
                 let rust_value_alias = (spine_reader
                     || node2d_fields_key
                     || skeleton_kind_namespace
-                    || skeleton2d_namespace)
+                    || skeleton2d_namespace
+                    || scene2d_format_namespace)
                     && transition == ("no_rust_implementation", "constant_value");
                 let texture_native_owner = key.0 == "texture"
                     && public_perimeter::TEXTURE_NATIVE_OWNERS
