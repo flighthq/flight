@@ -219,7 +219,7 @@ mod portable_module_tests {
         assert!(surface.native_skips.is_empty());
     }
     #[test]
-    fn native_binding_policy_fails_when_a_reviewed_skip_stops_applying() {
+    fn native_binding_policy_accepts_a_reviewed_skip_that_stops_applying() {
         let header = POLICY_HEADER.replace(
             "bool flight_visit_audio_bus(void * arg0);",
             "void flight_visit_audio_bus(void * arg0);",
@@ -229,19 +229,20 @@ mod portable_module_tests {
             "DEFINE_PRIM(_VOID, flight_visit_audio_bus, _BYTES);",
         );
         let mut surface = policy_surface(&header, &hl);
-        let errors = enforce_native_binding_policy(
+        let result = enforce_native_binding_policy(
             &policy_exports(),
             &mut surface,
             POLICY_SKIPS,
             POLICY_NEVER,
             &[],
-        )
-        .unwrap_err();
-        assert_eq!(errors.len(), 1, "{errors:?}");
-        assert!(errors[0].starts_with("reviewed native skip flight_visit_audio_bus no longer"));
+        );
+        // The binding is regained: no native skip remains, and the stale table entry is harmless.
+        assert_eq!(result, Ok(()));
+        assert!(surface.native_skips.is_empty());
+        assert!(has_native_ffi_function("visit_audio_bus", Some(&surface)));
     }
     #[test]
-    fn native_binding_policy_fails_on_unexpected_or_stale_never_accessors() {
+    fn native_binding_policy_fails_on_unexpected_and_accepts_regained_never_accessors() {
         let mut surface = policy_surface(POLICY_HEADER, POLICY_HL);
         let unexpected =
             enforce_native_binding_policy(&policy_exports(), &mut surface, POLICY_SKIPS, &[], &[])
@@ -258,18 +259,14 @@ mod portable_module_tests {
         );
         let stale_hl = POLICY_HL.replace("_BYTES _BYTES _BYTES _F32", "_BYTES _F32");
         let mut surface = policy_surface(&stale_header, &stale_hl);
-        let stale = enforce_native_binding_policy(
+        let regained = enforce_native_binding_policy(
             &policy_exports(),
             &mut surface,
             POLICY_SKIPS,
             POLICY_NEVER,
             &[],
-        )
-        .unwrap_err();
-        assert_eq!(
-            stale,
-            ["reviewed never accessor AudioBus.gain:set no longer applies; update the table"]
         );
+        assert_eq!(regained, Ok(()));
     }
     // flight_watch_audio_bus as flight-ffi lowers a retained listener: (fn, ctx, release).
     const CARRIER_HEADER: &str = "void * flight_watch_audio_bus(void * arg0, void (*arg1)(void *, void *), void * arg2, void (*arg3)(void *));";
@@ -352,7 +349,7 @@ mod portable_module_tests {
         }
     }
     #[test]
-    fn native_binding_policy_fails_when_a_carrier_skip_is_unreviewed_or_gone() {
+    fn native_binding_policy_fails_when_a_carrier_skip_is_unreviewed_and_accepts_one_gone() {
         let mut surface = carrier_policy_surface(CARRIER_HEADER, CARRIER_HL);
         let unreviewed = enforce_native_binding_policy(
             &carrier_policy_exports(),
@@ -379,11 +376,9 @@ mod portable_module_tests {
         .unwrap_err();
         assert_eq!(
             unlisted,
-            [
-                "retained-callback skip flight_watch_audio_mixer is not a reviewed native skip",
-                "retained-callback skip flight_watch_audio_mixer no longer carries (fn, ctx, release) on C and HashLink; update the table",
-            ]
+            ["retained-callback skip flight_watch_audio_mixer is not a reviewed native skip"]
         );
+        // The skipped wrapper is gone, so there is no carrier left to drift.
         let mut surface = policy_surface(POLICY_HEADER, POLICY_HL);
         let gone = enforce_native_binding_policy(
             &policy_exports(),
@@ -391,15 +386,8 @@ mod portable_module_tests {
             CARRIER_SKIPS,
             POLICY_NEVER,
             &["watch_audio_bus"],
-        )
-        .unwrap_err();
-        assert_eq!(
-            gone,
-            [
-                "reviewed native skip flight_watch_audio_bus no longer disagrees (or is gone); update the table",
-                "retained-callback skip flight_watch_audio_bus no longer carries (fn, ctx, release) on C and HashLink; update the table",
-            ]
         );
+        assert_eq!(gone, Ok(()));
     }
     #[test]
     fn reviewed_native_tables_are_exact_sorted_and_reasoned() {
@@ -963,13 +951,15 @@ pub fn derive_method_name(fn_name: &str, type_name: &str) -> Option<String> {
 }
 
 // Checks the native (HashLink/hxcpp) binding policy against the reviewed tables and, only when
-// the actual surface matches them exactly, records the native skips on `surface`. A function is a
+// the actual surface stays within them, records the native skips on `surface`. A function is a
 // native skip when its generic extern on either native backend disagrees with the wrapper
 // flight-ffi generated; an accessor direction is `never` when a symbol with the accessor's name
-// exists without accessor shape. Any difference from the tables, added or removed, is an error:
-// a carrier change must never silently delete a binding. JS/ESM is unaffected by both. Each
-// reviewed retained-callback skip must also be a reviewed skip whose C and HashLink signatures
-// still carry the `(fn, ctx, release)` triple, so a stale or reshaped carrier fails generation.
+// exists without accessor shape. The tables are ceilings: a skip or never accessor they do not
+// list is an error, so a carrier change never silently deletes a binding, while a reviewed entry
+// that no longer applies is a binding regained and passes without editing the table. JS/ESM is
+// unaffected by both. Each reviewed retained-callback skip must be a reviewed skip, and while it
+// is still skipped its C and HashLink signatures must carry the `(fn, ctx, release)` triple, so a
+// reshaped carrier fails generation.
 pub fn enforce_native_binding_policy(
     exports: &[CrateExports],
     surface: &mut FfiSurface,
@@ -1010,20 +1000,15 @@ pub fn enforce_native_binding_policy(
             ));
         }
     }
-    for name in &expected {
-        if !actual_skips.contains_key(*name) {
-            errors.push(format!(
-                "reviewed native skip flight_{name} no longer disagrees (or is gone); update the table"
-            ));
-        }
-    }
     for name in expected_carrier_skips {
         if !expected.contains(name) {
             errors.push(format!(
                 "retained-callback skip flight_{name} is not a reviewed native skip"
             ));
         }
-        if !has_retained_callback_carrier(surface, &format!("flight_{name}")) {
+        if actual_skips.contains_key(*name)
+            && !has_retained_callback_carrier(surface, &format!("flight_{name}"))
+        {
             errors.push(format!(
                 "retained-callback skip flight_{name} no longer carries (fn, ctx, release) on C and HashLink; update the table"
             ));
@@ -1059,11 +1044,6 @@ pub fn enforce_native_binding_policy(
     for key in actual_never.difference(&expected_never) {
         errors.push(format!(
             "unexpected never accessor {key}: native symbol exists without accessor shape"
-        ));
-    }
-    for key in expected_never.difference(&actual_never) {
-        errors.push(format!(
-            "reviewed never accessor {key} no longer applies; update the table"
         ));
     }
 

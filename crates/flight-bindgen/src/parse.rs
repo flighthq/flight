@@ -2463,10 +2463,13 @@ mod native_abi_tests {
             }
         }
         // Scalar and kind aliases cross by value or as text, so they synthesize no free; the five
-        // owned statechart authoring records each synthesize one.
-        assert_eq!(synthesized_count, 449);
-        assert_eq!(unique_owner_count, 201);
-        assert_eq!(zero_owner_count, 248);
+        // owned statechart authoring records each synthesize one. A floor: new owned handles add
+        // frees without editing it, and a lost handle drops below it.
+        assert!(
+            synthesized_count >= 449,
+            "synthesized frees fell to {synthesized_count}"
+        );
+        assert_eq!(unique_owner_count + zero_owner_count, synthesized_count);
         assert_eq!(multiple_owner_count, 0);
         assert_eq!(mismatches, Vec::new());
 
