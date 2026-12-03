@@ -11467,7 +11467,26 @@ fn generate_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
         format!("{}\n", guard_bindings.join("\n"))
     };
 
-    let body = if func.name == "watch_geolocation_position" {
+    let wgpu_pool_inputs = match func.name.as_str() {
+        "acquire_wgpu_render_texture" => {
+            Some("state.is_null() || pool.is_null() || descriptor.is_null()")
+        }
+        "release_wgpu_render_texture" => {
+            Some("state.is_null() || pool.is_null() || render_texture.is_null()")
+        }
+        "destroy_wgpu_render_texture_pool" => Some("state.is_null() || pool.is_null()"),
+        _ => None,
+    };
+    let body = if let Some(null_input) = wgpu_pool_inputs {
+        let inner = generate_return_body(&call_wrap, &call, &preamble)
+            .lines()
+            .map(|line| format!("    {line}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        format!(
+            "    if {null_input} {{\n        {invalid_return}\n    }}\n    return match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {{\n{inner}\n    }})) {{\n        Ok(result) => result,\n        Err(_) => {{ {invalid_return} }}\n    }};"
+        )
+    } else if func.name == "watch_geolocation_position" {
         format!(
             "{preamble}    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {call})) {{\n        Ok(value) => value,\n        Err(_) => i32::MIN,\n    }}"
         )
@@ -11521,6 +11540,16 @@ fn generate_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
     if func.name == "watch_geolocation_position" {
         notes.push_str("#[doc = \"flight-ffi contract|Handler and error contexts are retained until flight_clear_geolocation_watch(id); each nullable release callback then receives its context exactly once, when the host drops that callback, and the caller must keep a context alive until it is released.\"]\n");
     }
+    if wgpu_pool_inputs.is_some() {
+        let failure = if matches!(call_wrap, FfiReturn::Void) {
+            "returns without unwinding"
+        } else {
+            "returns NULL without unwinding"
+        };
+        notes.push_str(&format!(
+            "#[doc = \"flight-ffi contract|A NULL input or a rejected pool operation {failure}.\"]\n"
+        ));
+    }
     if func.name == "write_file_atomic" {
         notes.push_str("#[doc = \"flight-ffi contract|data_kind tag: 0 means bytes; 1 means UTF-8 text; all other tags are invalid.\"]\n");
     }
@@ -11570,14 +11599,13 @@ fn collect_mono_params(func: &ParsedFn) -> Vec<MonoParam> {
         let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(p.ty.trim())));
         if let Some(trait_name) = mono_dyn_trait(&ty) {
             if let Some((_, impls)) = DYN_MONO_TRAITS.iter().find(|(n, _)| *n == trait_name) {
-                // A video source can only be assigned to a 2D texture. Select that carrier before
-                // generating the ABI so the Rust setter's dimension assertion is never reached.
-                let concrete_types =
-                    if func.name == "set_video_texture_source" && p.name == "texture" {
-                        vec!["Texture2D".to_string()]
-                    } else {
-                        impls.iter().map(|s| s.to_string()).collect()
-                    };
+                // These calls take the same 2D handle as their native producers.
+                let concrete_types = match (func.name.as_str(), p.name.as_str()) {
+                    ("set_video_texture_source", "texture")
+                    | ("destroy_gl_render_texture" | "explain_gl_render_texture", "render_texture") =>
+                        vec!["Texture2D".to_string()],
+                    _ => impls.iter().map(|s| s.to_string()).collect(),
+                };
                 result.push(MonoParam {
                     index: i,
                     trait_name: trait_name.to_string(),

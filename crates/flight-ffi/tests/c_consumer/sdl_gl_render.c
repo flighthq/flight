@@ -173,6 +173,7 @@ int main(void) {
   flight_free_create_render_texture_options(render_texture_options);
   CHECK(render_texture != NULL);
   CHECK(flight_clear_gl_render_texture(state, render_texture));
+  flight_destroy_gl_render_texture__texture2_d(state, render_texture);
   flight_free_texture2_d_ref(render_texture);
 
   /* Built-in effect runners cross only as SDK-owned borrowed handles. The kind-taking registrar
