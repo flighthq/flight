@@ -189,6 +189,16 @@ fn particle_object_pool_copies_simulates_and_releases_under_sanitizers() {
 }
 
 #[test]
+fn layout_tree_resolves_and_explains_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("layout_tree.c", "layout_tree", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi layout tree: ok"
+        );
+    }
+}
+
+#[test]
 fn input_signals_owner_and_retained_field_run_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("input_signals.c", "input_signals", true, false)

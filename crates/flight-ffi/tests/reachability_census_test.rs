@@ -467,6 +467,49 @@ fn flow_state_producer_unlocks_its_fields_and_stack_transitions() {
     }
 }
 
+// A LayoutTree is built from copied LayoutNodes; taking ContainerStyle and ItemStyle by pointer
+// gives C their generated variant constructors. The explanation explain_layout_resolution returns is
+// a nullable Option, which by policy never seeds reachability, so its accessors stay unreachable.
+#[test]
+fn layout_tree_producers_unlock_resolution_and_explanation() {
+    let functions = function_rows();
+    assert_eq!(
+        edge_rows("produce", "flight_create_layout_tree"),
+        ["Box<flight_sdk::LayoutTree>"].into_iter().collect()
+    );
+    assert_eq!(
+        edge_rows("produce", "flight_create_layout_node"),
+        ["Box<flight_sdk::LayoutNode>"].into_iter().collect()
+    );
+    for function in [
+        "flight_add_layout_tree_node",
+        "flight_create_container_style_from_flex",
+        "flight_create_container_style_from_grid",
+        "flight_create_item_style_from_anchor",
+        "flight_create_item_style_from_flex",
+        "flight_create_item_style_from_grid",
+        "flight_create_layout_node",
+        "flight_create_layout_tree",
+        "flight_explain_layout_resolution",
+        "flight_free_layout_node",
+        "flight_free_layout_tree",
+        "flight_get_layout_node_kind",
+        "flight_get_layout_node_parent_index",
+        "flight_resolve_layout_tree",
+    ] {
+        let row = &functions[function];
+        assert_eq!(
+            (row.classification, row.blocker),
+            ("reachable", "-"),
+            "{function}"
+        );
+    }
+    assert_eq!(
+        functions["flight_get_layout_resolution_explanation_node_index"].classification,
+        "unreachable"
+    );
+}
+
 #[test]
 fn particle_collider_producers_and_lists_unlock_collision_resolution() {
     let functions = function_rows();

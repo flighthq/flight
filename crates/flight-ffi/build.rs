@@ -4831,6 +4831,19 @@ pub fn generate(config: GenerateConfig) {
         );
     }
     boxed_types.insert("flight_sdk::ParticleCollider".to_string());
+    all_output.push_str(generate_layout_tree_support());
+    for name in [
+        "flight_add_layout_tree_node",
+        "flight_create_layout_node",
+        "flight_create_layout_tree",
+    ] {
+        assert!(
+            seen_names.insert(name.to_string()),
+            "{name} collides with an existing FFI symbol"
+        );
+    }
+    boxed_types.insert("flight_sdk::LayoutNode".to_string());
+    boxed_types.insert("flight_sdk::LayoutTree".to_string());
     assert!(
         seen_names.insert("flight_create_empty_flow_state_ref".to_string()),
         "flight_create_empty_flow_state_ref collides with an existing FFI symbol"
@@ -13874,6 +13887,38 @@ fn generate_particle_object_support() -> &'static str {
 pub unsafe extern "C" fn flight_create_particle_object() -> *mut flight_sdk::ParticleObject {
     let value: flight_sdk::ParticleObject = Default::default();
     Box::into_raw(Box::new(value))
+}
+"#
+}
+
+// A LayoutTree is plain data the caller owns, as the TypeScript `{ nodes }` literal: nodes are
+// copied in by value in parent-before-child order. The node producer takes ContainerStyle and
+// ItemStyle by pointer, which also gives C their generated variant constructors.
+fn generate_layout_tree_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned LayoutNode of kind with parent_index (-1 for a root), copying container_style and item_style; NULL for either is the TypeScript null style (ContainerStyle::None / ItemStyle::None). NULL or invalid UTF-8 kind returns NULL. Release it with flight_free_layout_node."]
+#[doc = "flight-ffi nullable|container_style"]
+#[doc = "flight-ffi nullable|item_style"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_layout_node|flight_sdk::LayoutNode"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_layout_node(kind: *const std::ffi::c_char, parent_index: i32, container_style: *const flight_sdk::ContainerStyle, item_style: *const flight_sdk::ItemStyle) -> *mut flight_sdk::LayoutNode {
+    let Some(kind) = (unsafe { ffi_c_str(kind) }) else { return std::ptr::null_mut(); };
+    let container_style = if container_style.is_null() { flight_sdk::ContainerStyle::None } else { unsafe { &*container_style }.clone() };
+    let item_style = if item_style.is_null() { flight_sdk::ItemStyle::None } else { unsafe { &*item_style }.clone() };
+    Box::into_raw(Box::new(flight_sdk::LayoutNode { container_style, item_style, kind: kind.to_string(), parent_index }))
+}
+#[doc = "flight-ffi contract|Creates a caller-owned empty LayoutTree. Add nodes in parent-before-child order with flight_add_layout_tree_node; release it with flight_free_layout_tree."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_layout_tree|flight_sdk::LayoutTree"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_layout_tree() -> *mut flight_sdk::LayoutTree {
+    Box::into_raw(Box::new(flight_sdk::LayoutTree { nodes: Vec::new() }))
+}
+#[doc = "flight-ffi contract|Appends a copy of node to tree and returns its node index, which later nodes name as their parent_index; the caller keeps and still frees its own node. NULL tree or node appends nothing and returns -1."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_add_layout_tree_node(tree: *mut flight_sdk::LayoutTree, node: *const flight_sdk::LayoutNode) -> i32 {
+    if tree.is_null() || node.is_null() { return -1; }
+    let tree = unsafe { &mut *tree };
+    tree.nodes.push(unsafe { &*node }.clone());
+    return (tree.nodes.len() - 1) as i32;
 }
 "#
 }
