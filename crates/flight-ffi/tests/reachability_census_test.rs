@@ -175,11 +175,30 @@ fn summary_counts(report: &str) -> [usize; 3] {
     return [1, 3, 5].map(|index| fields[index].parse().unwrap());
 }
 
+// The strict-C WGPU image proof constructs this context from the real image-resolver and SDL
+// service loans. Without both host sections the constructor is correctly policy-exempt; with both
+// it must become reachable. Keep this one proof-backed transition out of the broad snapshot ceiling
+// so adding any other exemption remains a regression.
+const PROVEN_HOST_DEPENDENT_EXEMPTION: &str =
+    "exempt|flight_create_scene3d_resource_resolver_context|host_capability|transitive";
+
+fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &str) -> bool {
+    return function == "flight_create_scene3d_resource_resolver_context"
+        && class == "exempt"
+        && generated
+            .lines()
+            .any(|line| line == PROVEN_HOST_DEPENDENT_EXEMPTION);
+}
+
 fn baseline_regressions(committed: &str, generated: &str) -> Vec<String> {
     let ceiling = gate_rows(committed);
     let mut regressions = Vec::new();
+    let mut proven_exemptions = 0;
     for (function, class) in gate_rows(generated) {
         match ceiling.get(&function) {
+            None if is_proven_host_dependent_exemption(&function, class, generated) => {
+                proven_exemptions += 1;
+            }
             None => regressions.push(format!("new {class}: {function}")),
             Some(&"exempt") if class == "unreachable" => {
                 regressions.push(format!("exempt became unreachable: {function}"));
@@ -198,7 +217,7 @@ fn baseline_regressions(committed: &str, generated: &str) -> Vec<String> {
             "unreachable count {unreachable} -> {now_unreachable}"
         ));
     }
-    if now_exempt + now_unreachable > exempt + unreachable {
+    if now_exempt + now_unreachable > exempt + unreachable + proven_exemptions {
         regressions.push(format!(
             "unreachable or exempt count {} -> {}",
             exempt + unreachable,
@@ -250,6 +269,26 @@ fn generated_reachability_stays_within_the_committed_ceiling() {
             .collect::<Vec<_>>()
             .join("\n")
     );
+}
+
+#[test]
+fn scene3d_resolver_context_is_exempt_only_without_both_real_host_sections() {
+    let functions = function_rows();
+    let row = &functions["flight_create_scene3d_resource_resolver_context"];
+    let hosted = cfg!(all(
+        feature = "host-image-wgpu",
+        feature = "host-sdl-services"
+    ));
+    if hosted {
+        assert_eq!((row.classification, row.blocker), ("reachable", "-"));
+        assert!(!generated_baseline().contains(PROVEN_HOST_DEPENDENT_EXEMPTION));
+    } else {
+        assert_eq!(
+            (row.classification, row.blocker),
+            ("policy-exempt", "host_capability")
+        );
+        assert!(generated_baseline().contains(PROVEN_HOST_DEPENDENT_EXEMPTION));
+    }
 }
 
 // Every function reachable in the default build stays emitted and reachable in every build:
@@ -388,6 +427,35 @@ fn gate_rejects_regressions_and_accepts_improvements() {
     assert_eq!(
         baseline_regressions(generated, &carried),
         ["new blocking carrier: *const RemovedCarrier"]
+    );
+}
+
+#[test]
+fn proof_backed_exemption_accepts_only_the_exact_constructor_row() {
+    let ceiling = "summary|policy-exempt|0|unreachable|0|blocking-carriers|0\n";
+    let exact = format!(
+        "summary|policy-exempt|1|unreachable|0|blocking-carriers|0\n{PROVEN_HOST_DEPENDENT_EXEMPTION}\n"
+    );
+    assert!(baseline_regressions(ceiling, &exact).is_empty());
+
+    let wrong_blocker = exact.replace("|transitive", "|*const RemovedCarrier");
+    assert_eq!(
+        baseline_regressions(ceiling, &wrong_blocker),
+        [
+            "new exempt: flight_create_scene3d_resource_resolver_context",
+            "unreachable or exempt count 0 -> 1",
+        ]
+    );
+    let unrelated = exact.replace(
+        "flight_create_scene3d_resource_resolver_context",
+        "flight_unrelated_fixture",
+    );
+    assert_eq!(
+        baseline_regressions(ceiling, &unrelated),
+        [
+            "new exempt: flight_unrelated_fixture",
+            "unreachable or exempt count 0 -> 1",
+        ]
     );
 }
 

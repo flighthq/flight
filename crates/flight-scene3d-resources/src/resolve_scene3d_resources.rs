@@ -30,6 +30,17 @@ use crate::types::*;
 
 type Scene3DResourceWorkingMap = Vec<(ImageResourceReference, Vec<Ref<Texture>>)>;
 
+struct AbortListenerGuard {
+    listener: AbortCallback,
+    signal: AbortSignal,
+}
+
+impl Drop for AbortListenerGuard {
+    fn drop(&mut self) {
+        remove_abort_listener(&self.signal, &self.listener);
+    }
+}
+
 fn create_missing_source_image_resource_failure() -> Ref<ImageResourceFailure> {
     let mut out: ImageResourceFailure = allocate_entity();
     initialize_image_resource_failure(
@@ -473,7 +484,7 @@ fn start_scene3d_resource_resolution(
     }));
     let load_resolver = resolver.clone();
     let load_reference = reference.clone();
-    let load_entry = entry.clone();
+    let load_entry = Arc::downgrade(&entry);
     let handle = queue_resource_load::<Option<TextureSourceRef>>(
         &loader,
         ResourceLoadInput::Item(ResourceLoadItem {
@@ -481,8 +492,10 @@ fn start_scene3d_resource_resolution(
             group: None,
             key: None,
             load: Arc::new(move |loader_signal, _report_bytes| {
+                let Some(controller_entry) = load_entry.upgrade() else {
+                    return Box::pin(async { Ok(None) });
+                };
                 // Wire the loader's own cancellation (dispose/cancel) into this request's controller.
-                let controller_entry = load_entry.clone();
                 let abort_listener = if is_abort_signal_aborted(&loader_signal) {
                     abort_controller(
                         &controller_entry.read().unwrap().controller,
@@ -490,28 +503,33 @@ fn start_scene3d_resource_resolution(
                     );
                     None
                 } else {
+                    let controller_entry = Arc::downgrade(&controller_entry);
                     let forward_signal = loader_signal.clone();
                     let listener: AbortCallback = Arc::new(move || {
+                        let Some(controller_entry) = controller_entry.upgrade() else {
+                            return;
+                        };
                         abort_controller(
                             &controller_entry.read().unwrap().controller,
                             get_abort_signal_reason(&forward_signal),
                         );
                     });
                     add_abort_listener(&loader_signal, listener.clone());
-                    Some(listener)
+                    Some(AbortListenerGuard {
+                        listener,
+                        signal: loader_signal.clone(),
+                    })
                 };
                 let resolver = load_resolver.clone();
                 let reference = load_reference.clone();
                 let signal = signal.clone();
                 return Box::pin(async move {
+                    let _abort_listener = abort_listener;
                     let result = AssertUnwindSafe(resolve_one_scene3d_resource_texture(
                         &resolver, &reference, &signal,
                     ))
                     .catch_unwind()
                     .await;
-                    if let Some(listener) = &abort_listener {
-                        remove_abort_listener(&loader_signal, listener);
-                    }
                     return result.map_err(unknown_from_panic);
                 });
             }),
@@ -528,6 +546,7 @@ fn start_scene3d_resource_resolution(
         .unwrap()
         .in_flight
         .push((reference.clone(), entry.clone()));
+    let settle_entry = Arc::downgrade(&entry);
     let settle_resolver = resolver.clone();
     let settle_reference = reference.clone();
     (spawn.spawn)(Box::pin(async move {
@@ -535,6 +554,10 @@ fn start_scene3d_resource_resolution(
         // The source's `promise.then(...)` settles in a later microtask, never inside the
         // synchronous pass that queued it, even when the load is already complete.
         yield_to_host().await;
+        let Some(entry) = settle_entry.upgrade() else {
+            let _ = settled.send(());
+            return;
+        };
         match result {
             Ok(source) => finish_scene3d_resource_resolution(
                 &settle_resolver,

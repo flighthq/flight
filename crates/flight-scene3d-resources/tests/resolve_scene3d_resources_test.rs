@@ -537,6 +537,36 @@ mod update_scene3d_resource_streaming {
     }
 
     #[test]
+    fn dropping_the_executor_mid_load_releases_the_abort_listener_and_subscribers() {
+        let host = MockHost::new();
+        let (resolver, calls) = built_in_resolver(&host, Arc::new(|_| FetchOutcome::Never));
+        let reference = external_reference("leaf.png");
+        let texture = attach_texture(&reference);
+        let scene = mesh_scene(vec![reference.clone()], &[&texture]);
+
+        update_scene3d_resource_streaming(&scene, &resolver, None);
+        host.run_ready();
+        assert_eq!(calls.lock().unwrap().len(), 1);
+        let runtime = get_scene3d_resource_resolver_runtime(&resolver);
+        let entry = runtime.read().unwrap().in_flight[0].1.clone();
+        let entry_weak = Arc::downgrade(&entry);
+
+        dispose_scene3d_resource_resolver(&resolver);
+        calls.lock().unwrap().clear();
+        drop(entry);
+        drop(runtime);
+        drop(scene);
+        drop(texture);
+        drop(reference);
+        drop(resolver);
+        // Destroying the executor drops the pending factory future. Its listener guard must remove
+        // the loader-signal callback even though the image future itself never settled.
+        drop(host);
+
+        assert!(entry_weak.upgrade().is_none());
+    }
+
+    #[test]
     fn emits_on_resource_resolved_when_signals_are_enabled() {
         let host = MockHost::new();
         let image = fake_image();

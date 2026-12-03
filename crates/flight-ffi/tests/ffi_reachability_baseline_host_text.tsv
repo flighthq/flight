@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|833|unreachable|3775|blocking-carriers|1105
+summary|policy-exempt|832|unreachable|3775|blocking-carriers|1105
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -1178,7 +1178,6 @@ exempt|flight_create_glyph_outline_source_from_open_type_font|host_capability|*c
 exempt|flight_create_image_resource_from_bitmap|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_create_resource_loader|host_capability|transitive
 exempt|flight_create_resource_loader_context|host_capability|*const flight_sdk::HostSpawnCapability,*const flight_sdk::HostTimerCapability
-exempt|flight_create_scene3d_resource_resolver_context|host_capability|transitive
 exempt|flight_create_scroll_bar_controller|host_capability|Box<std::sync::Arc<flight_sdk::HostTimerCapability>>
 exempt|flight_create_swf_jpeg_alpha_bitmap|host_capability|*const flight_sdk::HostDecompressDeflateCapability
 exempt|flight_create_swf_lossless_bitmap|host_capability|*const flight_sdk::HostDecompressDeflateCapability
