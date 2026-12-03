@@ -88,7 +88,7 @@ struct RustFunction {
 struct RustItems {
     functions: BTreeMap<String, RustFunction>,
     constants: BTreeMap<String, String>,
-    types: BTreeSet<String>,
+    types: BTreeMap<String, String>,
 }
 
 /// A source file of a crate's library, as opposed to a test module beside it: `lib.rs`, or a file
@@ -208,14 +208,18 @@ fn visit_items(file_items: &[syn::Item], items: &mut RustItems) {
                     .or_insert(name);
             }
             syn::Item::Struct(value) if is_public(&value.vis) => {
+                let name = value.ident.to_string();
                 items
                     .types
-                    .insert(public_perimeter::get_export_key(&value.ident.to_string()));
+                    .entry(public_perimeter::get_export_key(&name))
+                    .or_insert(name);
             }
             syn::Item::Enum(value) if is_public(&value.vis) => {
+                let name = value.ident.to_string();
                 items
                     .types
-                    .insert(public_perimeter::get_export_key(&value.ident.to_string()));
+                    .entry(public_perimeter::get_export_key(&name))
+                    .or_insert(name);
             }
             syn::Item::Mod(module) if !module.attrs.iter().any(is_cfg_test) => {
                 if let Some((_, nested)) = &module.content {
@@ -309,7 +313,7 @@ pub fn classify(
                 .or_insert_with(|| collect_rust_items(&crates_dir.join(owner).join("src")));
             items.functions.contains_key(&key)
                 || items.constants.contains_key(&key)
-                || items.types.contains(&key)
+                || items.types.contains_key(&key)
         });
         let crate_dir = native_owner.map_or_else(|| format!("flight-{package}"), str::to_owned);
         let items = crate_items
@@ -318,12 +322,38 @@ pub fn classify(
         let function = items.functions.get(&key).cloned();
         // A value counts as generated only when some wrapper of it is reachable from C: every
         // carrier it consumes has a producer. A wrapper nothing can call is not a counterpart.
-        // A constant counts through the value accessor the generator projected for it.
+        // A constant counts through the value accessor the generator projected for it. A type value
+        // counts through the accessors projected for its variants, or, for a class, through the
+        // `create` constructor its package exports beside it.
+        let constructor = items
+            .types
+            .contains_key(&key)
+            .then(|| {
+                items
+                    .functions
+                    .get(&public_perimeter::get_export_key(&format!(
+                        "create{export}"
+                    )))
+            })
+            .flatten();
         let wrappers = function
             .as_ref()
             .map(|function| &function.name)
             .or_else(|| items.constants.get(&key))
-            .and_then(|name| decisions.generated.get(&format!("{crate_dir}|{name}")));
+            .and_then(|name| decisions.generated.get(&format!("{crate_dir}|{name}")))
+            .or_else(|| {
+                items
+                    .types
+                    .get(&key)
+                    .and_then(|name| decisions.generated.get(&format!("{crate_dir}|{name}")))
+            })
+            .or_else(|| {
+                constructor.and_then(|constructor| {
+                    decisions
+                        .generated
+                        .get(&format!("{crate_dir}|{}", constructor.name))
+                })
+            });
         if let Some(wrappers) = wrappers
             && wrappers
                 .iter()
@@ -365,7 +395,7 @@ pub fn classify(
             }
         } else if items.constants.contains_key(&key) {
             "constant_value".to_string()
-        } else if items.types.contains(&key) {
+        } else if items.types.contains_key(&key) {
             "type_value".to_string()
         } else {
             "no_rust_implementation".to_string()

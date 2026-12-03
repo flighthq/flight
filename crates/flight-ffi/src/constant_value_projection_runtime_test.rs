@@ -94,3 +94,40 @@ fn a_shared_ref_list_crosses_as_new_handles_to_each_element() {
         assert!(flight_get_md2_all_section_handlers_at(handlers.len()).is_null());
     }
 }
+
+#[test]
+fn a_value_namespace_table_crosses_as_its_names_and_values() {
+    unsafe {
+        let table = flight_sdk::materials::BLEND_MODE;
+        assert_eq!(flight_get_blend_mode_len(), table.len());
+        for (index, (name, value)) in table.iter().enumerate() {
+            let name_text = flight_get_blend_mode_name_at(index);
+            let value_text = flight_get_blend_mode_value_at(index);
+            assert_eq!(std::ffi::CStr::from_ptr(name_text).to_str().unwrap(), *name);
+            assert_eq!(
+                std::ffi::CStr::from_ptr(value_text).to_str().unwrap(),
+                *value
+            );
+            flight_free_string(name_text);
+            flight_free_string(value_text);
+        }
+        assert!(flight_get_blend_mode_name_at(table.len()).is_null());
+        assert!(flight_get_blend_mode_value_at(table.len()).is_null());
+    }
+}
+
+#[test]
+fn an_enum_type_value_crosses_as_one_discriminant_accessor_per_variant() {
+    assert_eq!(
+        flight_get_fog_modifier_mode_exponential(),
+        flight_sdk::FogModifierMode::Exponential as u32
+    );
+    assert_eq!(
+        flight_get_fog_modifier_mode_exponential2(),
+        flight_sdk::FogModifierMode::Exponential2 as u32
+    );
+    assert_eq!(
+        flight_get_fog_modifier_mode_linear(),
+        flight_sdk::FogModifierMode::Linear as u32
+    );
+}

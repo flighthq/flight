@@ -4062,6 +4062,8 @@ pub fn generate(config: GenerateConfig) {
     let mut stats_generated_sources = 0usize;
     let mut stats_generated_wrappers = 0usize;
     let mut stats_constant_values = 0usize;
+    let mut stats_type_values = 0usize;
+    let mut stats_type_value_reports = String::new();
     let mut pending_constants = Vec::new();
     let mut stats_sdk_contract_decisions = BTreeMap::new();
     let mut stats_public_skips = BTreeMap::new();
@@ -4637,6 +4639,73 @@ pub fn generate(config: GenerateConfig) {
     }
     writeln!(all_output).unwrap();
 
+    // Type values: a TypeScript-public `#[repr(u32)]` or `#[repr(u8)]` unit enum, which TypeScript
+    // exports as a value namespace, reads as one accessor per variant returning its discriminant.
+    writeln!(all_output, "// type value variants").unwrap();
+    let scanned = get_scan_crates();
+    let mut ts_public_by_crate: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let enum_tables = [
+        (KNOWN_ENUMS.get().unwrap(), "u32"),
+        (FIELD_ENUMS.get().unwrap(), "u8"),
+    ];
+    for (enums, repr) in enum_tables {
+        for (name, known) in enums {
+            if !scanned.contains(&known.owner.as_str()) {
+                continue;
+            }
+            let public = ts_public_by_crate
+                .entry(known.owner.clone())
+                .or_insert_with(|| {
+                    collect_ts_exports(&crates_dir.join(&known.owner).join("src")).public
+                });
+            if !public.contains(&public_perimeter::get_export_key(name)) {
+                continue;
+            }
+            let key = format!("{}|{name}", known.owner);
+            if census_decisions.generated.contains_key(&key) {
+                continue;
+            }
+            let symbols: Vec<(String, &String)> = known
+                .variants
+                .iter()
+                .map(|variant| {
+                    let symbol = format!(
+                        "flight_get_{}_{}",
+                        to_snake_case(name),
+                        to_snake_case(variant)
+                    );
+                    return (symbol, variant);
+                })
+                .collect();
+            if symbols.is_empty()
+                || symbols
+                    .iter()
+                    .any(|(symbol, _)| seen_names.contains(symbol))
+            {
+                writeln!(
+                    stats_type_value_reports,
+                    "  type value {name}: a variant accessor collides"
+                )
+                .unwrap();
+                continue;
+            }
+            let qualified = qualify_type(name);
+            for (symbol, variant) in &symbols {
+                seen_names.insert(symbol.clone());
+                writeln!(
+                    all_output,
+                    "#[doc = \"flight-ffi contract|Returns the {name}.{variant} discriminant.\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {symbol}() -> {repr} {{\n    return {qualified}::{variant} as {repr};\n}}"
+                )
+                .unwrap();
+            }
+            stats_type_values += 1;
+            census_decisions
+                .generated
+                .insert(key, symbols.into_iter().map(|(symbol, _)| symbol).collect());
+        }
+    }
+    writeln!(all_output).unwrap();
+
     // Each enabled host feature scans its crate exactly and lowers it into a guarded section that
     // is appended last, so the header can wrap it whole. A disabled feature contributes nothing.
     let host_sections = generate_host_sections(crates_dir);
@@ -4756,6 +4825,12 @@ pub fn generate(config: GenerateConfig) {
         "FFI constant values: {stats_constant_values} projected"
     )
     .unwrap();
+    writeln!(
+        stats_file,
+        "FFI type values: {stats_type_values} enum namespaces projected"
+    )
+    .unwrap();
+    stats_file.push_str(&stats_type_value_reports);
     writeln!(
         stats_file,
         "FFI public skip decisions: {} total",
@@ -6053,14 +6128,21 @@ fn collect_ts_exports(src_dir: &Path) -> TsExportPerimeter {
         );
         for &(name, _) in moved_exports {
             if root.contains(name) || promoted.contains(name) {
-                perimeter.public.insert(public_perimeter::get_export_key(name));
+                perimeter
+                    .public
+                    .insert(public_perimeter::get_export_key(name));
             }
         }
     }
     if package == "particles-formats" {
         for &(name, native) in public_perimeter::PARTICLE_FORMAT_NATIVE_NAMES {
-            if perimeter.public.contains(&public_perimeter::get_export_key(name)) {
-                perimeter.public.insert(public_perimeter::get_export_key(native));
+            if perimeter
+                .public
+                .contains(&public_perimeter::get_export_key(name))
+            {
+                perimeter
+                    .public
+                    .insert(public_perimeter::get_export_key(native));
             }
         }
     }
@@ -6925,6 +7007,16 @@ enum ListElement {
     Scalar(String),
     SharedRef(String),
     Borrowed { ty: String, deref: usize },
+    // A value-namespace entry `(name, value)`: the name as text, the value as text, a scalar, or a
+    // checked enum's discriminant.
+    Named(NamedValue),
+}
+
+#[derive(Clone)]
+enum NamedValue {
+    Text,
+    Scalar(String),
+    Enum(String),
 }
 
 // Every TypeScript-public `pub const` or `pub static` of a scanned crate whose value crosses C: a
@@ -7065,6 +7157,28 @@ fn get_constant_shape(
 }
 
 fn get_list_element(element: &syn::Type) -> Option<ListElement> {
+    if let syn::Type::Tuple(tuple) = element {
+        let mut fields = tuple.elems.iter().map(|field| {
+            return normalize_token_type(&field.to_token_stream().to_string())
+                .replace("&'static str", "&str");
+        });
+        let (Some(name), Some(value), None) = (fields.next(), fields.next(), fields.next()) else {
+            return None;
+        };
+        if name != "&str" {
+            return None;
+        }
+        if value == "&str" {
+            return Some(ListElement::Named(NamedValue::Text));
+        }
+        if is_scalar(&value) {
+            return Some(ListElement::Named(NamedValue::Scalar(value)));
+        }
+        if is_known_enum(&value) || is_field_enum(&value) {
+            return Some(ListElement::Named(NamedValue::Enum(value)));
+        }
+        return None;
+    }
     let text = normalize_token_type(&element.to_token_stream().to_string())
         .replace("&'static str", "&str");
     if text == "&str" {
@@ -7153,6 +7267,11 @@ fn resolve_constant_alias(ty: &syn::Type, aliases: &BTreeMap<String, syn::Type>)
 // length and an indexed element.
 fn get_constant_value_symbols(constant: &ConstantValue, base: &str) -> Vec<String> {
     return match constant.shape {
+        ConstantShape::List(ListElement::Named(_)) => vec![
+            format!("{base}_len"),
+            format!("{base}_name_at"),
+            format!("{base}_value_at"),
+        ],
         ConstantShape::List(_) => vec![format!("{base}_len"), format!("{base}_at")],
         _ => vec![base.to_string()],
     };
@@ -7237,6 +7356,23 @@ fn generate_constant_value_accessor(
                 "#[doc = \"flight-ffi contract|Returns the number of elements of the {name} list.\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_len() -> usize {{\n    return {path}.len();\n}}\n"
             );
             let at = match element {
+                ListElement::Named(value) => {
+                    let name_at = format!(
+                        "#[doc = \"flight-ffi contract|Returns an owned copy of the name of the {name} entry at index, freed with flight_free_string. An index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_name_at(index: usize) -> *mut std::ffi::c_char {{\n    let Some((entry, _)) = {path}.get(index) else {{\n        return std::ptr::null_mut();\n    }};\n    return std::ffi::CString::new(*entry).unwrap_or_default().into_raw();\n}}\n"
+                    );
+                    let value_at = match value {
+                        NamedValue::Text => format!(
+                            "#[doc = \"flight-ffi contract|Returns an owned copy of the value of the {name} entry at index, freed with flight_free_string. An index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_value_at(index: usize) -> *mut std::ffi::c_char {{\n    let Some((_, value)) = {path}.get(index) else {{\n        return std::ptr::null_mut();\n    }};\n    return std::ffi::CString::new(*value).unwrap_or_default().into_raw();\n}}\n"
+                        ),
+                        NamedValue::Scalar(scalar) => format!(
+                            "#[doc = \"flight-ffi contract|Writes the value of the {name} entry at index through out and returns true. An index past the end, or NULL out, returns false and writes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_value_at(index: usize, out: *mut {scalar}) -> bool {{\n    let Some((_, value)) = {path}.get(index) else {{\n        return false;\n    }};\n    if out.is_null() {{\n        return false;\n    }}\n    unsafe {{ *out = *value; }}\n    return true;\n}}\n"
+                        ),
+                        NamedValue::Enum(ty) => format!(
+                            "#[doc = \"flight-ffi contract|Writes the {ty} discriminant of the {name} entry at index through out and returns true. An index past the end, or NULL out, returns false and writes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_value_at(index: usize, out: *mut u32) -> bool {{\n    let Some((_, value)) = {path}.get(index) else {{\n        return false;\n    }};\n    if out.is_null() {{\n        return false;\n    }}\n    unsafe {{ *out = *value as u32; }}\n    return true;\n}}\n"
+                        ),
+                    };
+                    format!("{name_at}{value_at}")
+                }
                 ListElement::Text => format!(
                     "#[doc = \"flight-ffi contract|Returns an owned copy of the {name} element at index, freed with flight_free_string. An index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_at(index: usize) -> *mut std::ffi::c_char {{\n    let Some(text) = {path}.get(index) else {{\n        return std::ptr::null_mut();\n    }};\n    return std::ffi::CString::new(*text).unwrap_or_default().into_raw();\n}}\n"
                 ),

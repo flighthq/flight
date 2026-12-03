@@ -157,7 +157,11 @@ fn jpeg_alpha_payload_reaches_host_backed_bitmap_consumer() {
     for row in [
         "produce|flight_create_swf_jpeg_alpha_payload|Box<flight_sdk::swf::contract::SwfJpegAlphaPayload>",
         "consume|flight_create_swf_jpeg_alpha_bitmap|Box<flight_sdk::swf::contract::SwfJpegAlphaPayload>",
-        "function|flight_create_swf_jpeg_alpha_bitmap|surface|policy-exempt|host_capability",
+        // The SDK's own SDK_HOST_DECOMPRESS_DEFLATE capability lends the decompressor, so no host
+        // policy is needed to reach the consumer.
+        "consume|flight_create_swf_jpeg_alpha_bitmap|*const flight_sdk::HostDecompressDeflateCapability",
+        "produce|flight_get_sdk_host_decompress_deflate|*const flight_sdk::HostDecompressDeflateCapability",
+        "function|flight_create_swf_jpeg_alpha_bitmap|surface|reachable|-",
     ] {
         assert!(graph.lines().any(|actual| actual == row), "missing {row}");
     }

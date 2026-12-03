@@ -1,6 +1,8 @@
 /* Strict-C proof for public values projected through the emitted header: an owned-carrier value is
  * a fresh copy per call, a record static is lent by one stable address, a text list and a Ref list
- * cross as a length and indexed elements, and a shared Ref value registers through its consumer. */
+ * cross as a length and indexed elements, a value namespace crosses as names and values, an enum
+ * type value crosses as one accessor per variant, and a shared Ref value registers through its
+ * consumer. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -59,6 +61,19 @@ int main(void) {
   flight_free_modifier_definition_ref(resolved);
   flight_free_string(kind);
   flight_free_modifier_registry(registry);
+
+  size_t modes = flight_get_blend_mode_len();
+  check(modes > 0, "blend mode namespace count");
+  char *mode_name = flight_get_blend_mode_name_at(0);
+  char *mode_value = flight_get_blend_mode_value_at(0);
+  check(mode_name != NULL && strcmp(mode_name, "Add") == 0, "first blend mode name");
+  check(mode_value != NULL && mode_value[0] != '\0', "first blend mode value");
+  flight_free_string(mode_name);
+  flight_free_string(mode_value);
+  check(flight_get_blend_mode_name_at(modes) == NULL, "blend mode name past the end");
+
+  check(flight_get_fog_modifier_mode_exponential() != flight_get_fog_modifier_mode_linear(),
+        "fog modifier mode variants are distinct");
 
   if (failures != 0) {
     return 1;
