@@ -8610,6 +8610,11 @@ fn generate_field_accessors(
         {
             continue;
         }
+        if struct_name == "RichTextData" {
+            // Every RichTextData field crosses through the FlightNode rich-text accessors above; a
+            // raw-record copy would take a pointer C never holds, since the data lives in its node.
+            continue;
+        }
         if field.ty.starts_with("Option<") {
             for (name, code) in
                 generate_node_data_optional_ref_accessors(struct_name, &field.name, &field.ty)
