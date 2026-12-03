@@ -1085,8 +1085,6 @@ const PRE_OPAQUE_HANDLE_EXTENSION_POLICY_SKIPS: &[&str] = &[
     "register_dragon_bones_section_handler",
     "register_dragon_bones_timeline_handler",
     "register_log_serializer",
-    "register_spine_binary_section_handler",
-    "register_spine_binary_timeline_handler",
     "register_spine_json_section_handler",
     "register_spine_json_timeline_handler",
     "register_spine_skeleton_binary_parser",
@@ -1097,19 +1095,6 @@ const PRE_OPAQUE_HANDLE_SAFETY_POLICY_SKIPS: &[&str] = &[
     "enable_clip_guards",
     "enable_statechart_guards",
     "get_connectivity_online",
-];
-const HANDLER_EXTENSION_POLICY_SKIPS: &[&str] = &[
-    "default_shape_bounds_cubic_curve_to",
-    "default_shape_bounds_draw_circle",
-    "default_shape_bounds_draw_ellipse",
-    "default_shape_bounds_draw_path",
-    "default_shape_bounds_draw_rectangle",
-    "default_shape_bounds_draw_rounded_rectangle",
-    "default_shape_bounds_expand_point_pairs",
-    "default_shape_bounds_line_style",
-    "default_shape_bounds_line_to",
-    "default_shape_bounds_move_to",
-    "default_shape_bounds_quadratic_curve_to",
 ];
 
 fn generated_wrappers() -> &'static str {
@@ -1472,11 +1457,6 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
         &mut expected_policy,
         "safety_policy_skip",
         PRE_OPAQUE_HANDLE_SAFETY_POLICY_SKIPS,
-    );
-    insert_policy(
-        &mut expected_policy,
-        "extension_policy_skip",
-        HANDLER_EXTENSION_POLICY_SKIPS,
     );
     for candidate in OPAQUE_HANDLE_CANDIDATES {
         match candidate.outcome {

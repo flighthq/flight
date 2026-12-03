@@ -1,6 +1,7 @@
 mod callback_alias;
 mod claim_guard;
 mod effect_runner_handles;
+mod function_values;
 mod host_seam;
 mod native_bindings;
 mod out_alias;
@@ -136,6 +137,12 @@ const LOWERED_CALLBACK_ALIASES: &[&str] = &[
 // The checked definitions of `LOWERED_CALLBACK_ALIASES`; set once after scanning.
 static CALLBACK_ALIASES: OnceLock<BTreeMap<String, callback_alias::CallbackAlias>> =
     OnceLock::new();
+
+// Every public callable alias by canonical signature; set once after scanning. A skipped public
+// function whose signature names exactly one of them crosses as that alias's value.
+static FUNCTION_VALUE_ALIASES: OnceLock<
+    BTreeMap<String, Vec<function_values::FunctionValueAlias>>,
+> = OnceLock::new();
 
 // Every named type's definitions, from source, for by-value ownership; each is flagged with whether
 // its crate root re-exports it by name, which picks the SDK's meaning when two crates share a name.
@@ -1180,241 +1187,6 @@ const WGPU_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
         "native_layout_policy_skip",
         "consumes optional native wgpu Texture ownership",
     ),
-    (
-        "wgpu_bevel_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_bitmap_displacement_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_blend_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_bloom_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_blur_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_camera_motion_blur_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_chromatic_aberration_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_composite_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_contact_shadows_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_convolution_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_crt_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_directional_blur_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_displacement_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_dither_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_drop_shadow_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_film_grain_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_fxaa_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_glitch_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_god_rays_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_gradient_bevel_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_gradient_glow_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_halftone_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_inner_glow_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_inner_shadow_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_kuwahara_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_lens_dirt_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_lens_distortion_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_lens_flare_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_median_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_motion_blur_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_node2d_velocity_writer",
-        "backend_behavior_policy_skip",
-        "SDK-owned velocity hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_outer_glow_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_outline_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_particle_emitter2d_velocity_writer",
-        "backend_behavior_policy_skip",
-        "SDK-owned velocity hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_pixelate_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_posterize_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_radial_blur_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_scanlines_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_screen_space_fog_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_sharpen_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_sketch_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_smaa_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_ssao_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_tilt_shift_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_tone_map_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_vignette_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "wgpu_white_balance_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
 ];
 // Public extension points whose behavior values cannot be authored by C or HashLink. The plural
 // bulk registration functions are deliberately not here: they consume no caller behavior and
@@ -1432,52 +1204,10 @@ const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
     "register_log_serializer",
     "register_rive_core_object_handler",
     "register_skeleton_2d_json_analyzer",
-    "register_spine_binary_section_handler",
-    "register_spine_binary_timeline_handler",
     "register_spine_json_section_handler",
     "register_spine_json_timeline_handler",
     "register_spine_skeleton_binary_parser",
     "set_log_sink",
-];
-// Import handler functions receive parser-owned mutable contexts whose lifetimes, invariants and
-// private backing state never cross the public ABI. They are behavior registrations used by the
-// SDK's built-in import pipelines, not standalone data transformations C can invoke safely.
-const IMPORT_HANDLER_POLICY_SKIP_FNS: &[&str] = &[
-    "lottie_additive_mask_handler",
-    "lottie_ellipse_shape_item_handler",
-    "lottie_fill_shape_item_handler",
-    "lottie_gradient_fill_shape_item_handler",
-    "lottie_gradient_stroke_shape_item_handler",
-    "lottie_image_layer_handler",
-    "lottie_null_layer_handler",
-    "lottie_path_shape_item_handler",
-    "lottie_polystar_shape_item_handler",
-    "lottie_precomposition_layer_handler",
-    "lottie_rectangle_shape_item_handler",
-    "lottie_shape_layer_handler",
-    "lottie_solid_layer_handler",
-    "lottie_stroke_shape_item_handler",
-    "lottie_text_layer_handler",
-    "lottie_trim_path_shape_item_handler",
-    "skip_spine_binary_animations_section",
-    "skip_spine_binary_bone_timelines",
-    "skip_spine_binary_deform_timelines",
-    "skip_spine_binary_draw_order_timeline",
-    "skip_spine_binary_event_timelines",
-    "skip_spine_binary_events_section",
-    "skip_spine_binary_ik_constraints_section",
-    "skip_spine_binary_ik_timelines",
-    "skip_spine_binary_path_constraints_section",
-    "skip_spine_binary_path_timelines",
-    "skip_spine_binary_slot_timelines",
-    "skip_spine_binary_transform_constraints_section",
-    "skip_spine_binary_transform_timelines",
-    "svg_container_element_handler",
-    "svg_geometry_element_handler",
-    "svg_image_element_handler",
-    "svg_path_clip_handler",
-    "svg_text_element_handler",
-    "svg_use_element_handler",
 ];
 // These public functions install or retain caller-authored behavior objects. Their surrounding
 // data handles do not turn those callbacks, provider operations or function pointers into plain
@@ -1674,25 +1404,6 @@ const SIGNAL_PAYLOAD_POLICIES: &[(&str, &str)] = &[
     ("i32", "connect"),
     ("usize", "connect"),
 ];
-// The default shape-bounds handler values: each decodes one command's arguments from a
-// `&dyn ShapeCommandArgumentCursor` into calls on a `&mut dyn ShapeBoundsContext`. Their purpose is
-// to compose `ShapeBoundsCommand` registrations, an extension point. The only cursor implementation
-// is private to flight-shape. C may borrow opaque tokens from a tagged command snapshot, but cannot
-// inspect them or turn them into that private cursor; supplying a cursor remains a behavior-object
-// contract that would route caller data to caller callbacks.
-const SHAPE_BOUNDS_HANDLER_FNS: &[&str] = &[
-    "default_shape_bounds_cubic_curve_to",
-    "default_shape_bounds_draw_circle",
-    "default_shape_bounds_draw_ellipse",
-    "default_shape_bounds_draw_path",
-    "default_shape_bounds_draw_rectangle",
-    "default_shape_bounds_draw_rounded_rectangle",
-    "default_shape_bounds_expand_point_pairs",
-    "default_shape_bounds_line_style",
-    "default_shape_bounds_line_to",
-    "default_shape_bounds_move_to",
-    "default_shape_bounds_quadratic_curve_to",
-];
 // These APIs need a complete typed ownership family before they can cross the ABI. A bare
 // `void *` neither proves where a Vec<LogSink> came from nor gives LogEntry collectors a lifecycle.
 const OWNERSHIP_POLICY_SKIP_FNS: &[&str] =
@@ -1736,8 +1447,6 @@ fn explicit_skip_category(name: &str) -> Option<&'static str> {
         return Some("safety_policy_skip");
     }
     if EXTENSION_POLICY_SKIP_FNS.contains(&name)
-        || SHAPE_BOUNDS_HANDLER_FNS.contains(&name)
-        || IMPORT_HANDLER_POLICY_SKIP_FNS.contains(&name)
         || BEHAVIOR_POLICY_SKIP_FNS.contains(&name)
     {
         return Some("extension_policy_skip");
@@ -1787,6 +1496,7 @@ const CONTRACT_LANE_TYPES: &[(&str, &str)] = &[
     ("PathMorphBuildResult", "path"),
     ("PointAttachment2D", "skeleton2d"),
     ("RegionAttachment2D", "skeleton2d"),
+    ("ShapeBoundsCommandHandler", "shape"),
     ("ShapeGeometryEnd", "shape"),
     ("ShapeJsonFormatOptions", "shape_formats"),
     ("ShapeJsonParseOptions", "shape_formats"),
@@ -4077,6 +3787,7 @@ pub fn generate(config: GenerateConfig) {
     let mut field_enum_definitions: BTreeMap<String, Vec<KnownEnum>> = BTreeMap::new();
     let mut type_definitions = BTreeMap::new();
     let mut callback_definitions = BTreeMap::new();
+    let mut function_value_definitions = BTreeMap::new();
     let mut payload_definitions = BTreeMap::<String, Vec<Vec<(String, Option<String>)>>>::new();
     let mut scalar_alias_definitions = BTreeMap::<String, Vec<String>>::new();
     for dir_name in get_scan_crates() {
@@ -4117,6 +3828,10 @@ pub fn generate(config: GenerateConfig) {
                 panic!("failed to parse {}: {error}", entry.path().display())
             });
             callback_alias::collect_callback_aliases(&file, dir_name, &mut callback_definitions);
+            function_values::collect_function_value_aliases(
+                &file,
+                &mut function_value_definitions,
+            );
             collect_payload_enums(&file, &mut payload_definitions);
             collect_scalar_alias_definitions(&file, &mut scalar_alias_definitions);
         }
@@ -4134,6 +3849,7 @@ pub fn generate(config: GenerateConfig) {
         callback_alias::check_callback_aliases(&callback_definitions, LOWERED_CALLBACK_ALIASES)
             .unwrap_or_else(|error| panic!("{error}"));
     let _ = CALLBACK_ALIASES.set(callback_aliases);
+    let _ = FUNCTION_VALUE_ALIASES.set(function_value_definitions);
     let _ = PAYLOAD_ENUMS.set(
         payload_definitions
             .into_iter()
@@ -4248,6 +3964,7 @@ pub fn generate(config: GenerateConfig) {
             for func in get_scanned_pub_fns(&src_dir).iter() {
                 let generated = if has_mono_dyn_param(&func) {
                     !generate_mono_wrappers(&func).is_empty()
+                        || get_function_value_producer_type(&func).is_some()
                 } else {
                     generate_ffi_wrapper(&func).is_some()
                 };
@@ -4264,7 +3981,6 @@ pub fn generate(config: GenerateConfig) {
         }
     }
 
-    let mut shape_bounds_handlers_seen = BTreeSet::new();
     let mut actual_produced_types = BTreeSet::new();
     let mut actual_consumed_types = BTreeSet::new();
     // Every scanned public SDK function, lowered or skipped: a generated constructor never takes a
@@ -4286,22 +4002,26 @@ pub fn generate(config: GenerateConfig) {
         let mut crate_used = false;
         for func in fns.iter() {
             stats_total_fns += 1;
-            assert_eq!(
-                takes_shape_command_argument_cursor(func),
-                SHAPE_BOUNDS_HANDLER_FNS.contains(&func.name.as_str()),
-                "{} must be listed in SHAPE_BOUNDS_HANDLER_FNS exactly when it takes a ShapeCommandArgumentCursor",
+            assert!(
+                !takes_shape_command_argument_cursor(func)
+                    || func.lacks_public_export
+                    || get_function_value_alias(func).is_some(),
+                "{} takes a ShapeCommandArgumentCursor, so it must cross only as a handler value",
                 func.name
             );
-            if takes_shape_command_argument_cursor(func) {
-                shape_bounds_handlers_seen.insert(func.name.clone());
-            }
             if func.lacks_public_export {
                 stats_non_public_fns += 1;
             } else {
                 stats_public_fns += 1;
             }
             if has_mono_dyn_param(func) {
-                let wrappers = generate_mono_wrappers(func);
+                let mut wrappers = generate_mono_wrappers(func);
+                if wrappers.is_empty()
+                    && let Some(alias) = get_function_value_alias(func)
+                {
+                    let (wrapper, boxed_ty) = generate_function_value_wrapper(func, alias);
+                    wrappers.push((format!("flight_{}", func.name), wrapper, boxed_ty));
+                }
                 if wrappers.is_empty() {
                     let skip_reason = categorize_skip(func);
                     if !func.lacks_public_export {
@@ -4728,12 +4448,6 @@ pub fn generate(config: GenerateConfig) {
         lent_carrier_consumers.extend(names);
     }
 
-    assert_eq!(
-        shape_bounds_handlers_seen.len(),
-        SHAPE_BOUNDS_HANDLER_FNS.len(),
-        "every SHAPE_BOUNDS_HANDLER_FNS entry must name a scanned cursor-taking function"
-    );
-
     let missing_producers: Vec<_> = actual_consumed_types
         .difference(&actual_produced_types)
         .cloned()
@@ -4744,7 +4458,6 @@ pub fn generate(config: GenerateConfig) {
     );
 
     for (names, category) in [
-        (IMPORT_HANDLER_POLICY_SKIP_FNS, "extension_policy_skip"),
         (BEHAVIOR_POLICY_SKIP_FNS, "extension_policy_skip"),
         (GUARD_POLICY_SKIP_FNS, "safety_policy_skip"),
     ] {
@@ -5007,6 +4720,12 @@ pub fn generate(config: GenerateConfig) {
         "flight_create_particle_object collides with an existing FFI symbol"
     );
     boxed_types.insert("flight_sdk::ParticleObject".to_string());
+    all_output.push_str(generate_shape_bounds_command_support());
+    assert!(
+        seen_names.insert("flight_create_shape_bounds_command".to_string()),
+        "flight_create_shape_bounds_command collides with an existing FFI symbol"
+    );
+    boxed_types.insert("flight_sdk::ShapeBoundsCommand".to_string());
     all_output.push_str(generate_particle_force_support());
     for name in [
         "flight_create_particle_force_from_drag_force",
@@ -9580,11 +9299,16 @@ fn generate_field_accessors(
                     output.push('\n');
                 }
             }
+            // Field-enum and handler-value accessors join the surface only where their record is
+            // reachable, so a record C cannot hold gains no uncallable accessors.
             let field_enum = field
                 .ty
                 .strip_prefix("Option<")
                 .and_then(|rest| rest.strip_suffix('>'))
-                .is_some_and(|inner| is_field_enum(inner.trim()));
+                .is_some_and(|inner| {
+                    let inner = strip_crate_paths(&resolve_type_alias(inner.trim()));
+                    return is_field_enum(&inner) || is_function_value_alias(&inner);
+                });
             for (name, code) in generate_optional_field_accessors(
                 &snake,
                 &qualified,
@@ -10519,6 +10243,20 @@ fn generate_optional_field_accessors(
         )));
         return out;
     }
+    if is_function_value_alias(inner) {
+        // A handler field holds a function value: C reads a fresh owned copy of the alias's box,
+        // NULL when absent, and sets one from any box it holds, which it keeps.
+        let alias = qualify_type(inner);
+        let free = format!("flight_free_{}", boxed_free_suffix(&alias));
+        let (_, getter_code) = wrapper(&get, false, "", &format!("*mut {alias}"), "std::ptr::null_mut()", &format!(
+            "    match &value.{field} {{\n        Some(present) => Box::into_raw(Box::new(present.clone())),\n        None => std::ptr::null_mut(),\n    }}"
+        ));
+        out.push((get.clone(), format!("{}{getter_code}", ownership_doc("owned-return", &free, &alias))));
+        out.push(wrapper(&set, true, &format!("present: *const {alias}"), "bool", "false", &format!(
+            "    if present.is_null() {{ return false; }}\n    value.{field} = Some(unsafe {{ (*present).clone() }});\n    true"
+        )));
+        return out;
+    }
     if inner == "String" {
         out.push(wrapper(&get, false, "", "*mut std::ffi::c_char", "std::ptr::null_mut()", &format!(
             "    match &value.{field} {{\n        Some(present) => std::ffi::CString::new(present.as_str()).unwrap_or_default().into_raw(),\n        None => std::ptr::null_mut(),\n    }}"
@@ -11394,7 +11132,77 @@ pub unsafe extern "C" fn flight_for_each_path_segment(path: *const std::ffi::c_v
 }
 
 fn generate_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
+    if let Some(wrapper) = generate_sdk_ffi_wrapper(func) {
+        return Some(wrapper);
+    }
+    let alias = get_function_value_alias(func)?;
+    return Some(generate_function_value_wrapper(func, alias));
+}
+
+// The alias a public function crosses as when it has no call wrapper of its own: the one callable
+// alias with exactly its signature. Named policy decisions keep their function.
+fn get_function_value_alias(func: &ParsedFn) -> Option<&'static function_values::FunctionValueAlias> {
+    if func.lacks_public_export || func.is_async || explicit_skip_category(&func.name).is_some() {
+        return None;
+    }
+    let params: Vec<String> = func.params.iter().map(|param| param.ty.clone()).collect();
+    return function_values::find_function_value_alias(
+        FUNCTION_VALUE_ALIASES.get()?,
+        &params,
+        func.ret.as_deref(),
+    );
+}
+
+// Whether `name` is a public callable alias C can hold: a value some generated function produces.
+fn is_function_value_alias(name: &str) -> bool {
+    if !has_owned_producer(&qualify_type(name)) {
+        return false;
+    }
+    return FUNCTION_VALUE_ALIASES.get().is_some_and(|aliases| {
+        return aliases
+            .values()
+            .filter(|found| return found.len() == 1)
+            .any(|found| return found[0].name == name);
+    });
+}
+
+fn get_function_value_producer_type(func: &ParsedFn) -> Option<String> {
+    let alias = get_function_value_alias(func)?;
+    let has_call_wrapper = if has_mono_dyn_param(func) {
+        !generate_mono_wrappers(func).is_empty()
+    } else {
+        generate_sdk_ffi_wrapper(func).is_some()
+    };
+    if has_call_wrapper {
+        return None;
+    }
+    return Some(qualify_type(&alias.name));
+}
+
+fn generate_function_value_wrapper(
+    func: &ParsedFn,
+    alias: &function_values::FunctionValueAlias,
+) -> (String, Option<String>) {
+    let qualified = qualify_type(&alias.name);
+    let free = format!("flight_free_{}", boxed_free_suffix(&qualified));
+    let value = function_values::get_function_value_expression(alias, &sdk_function_path(func));
+    let wrapper = format!(
+        "{}#[doc = \"flight-ffi contract|Returns a new owned {alias} holding the SDK function {name} as a value, for any function that takes a {alias}. Release it with {free}.\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn flight_{name}() -> *mut {qualified} {{\n    let value: {qualified} = {value};\n    return Box::into_raw(Box::new(value));\n}}\n",
+        ownership_doc("owned-return", &free, &qualified),
+        alias = alias.name,
+        name = func.name,
+    );
+    return (wrapper, Some(qualified));
+}
+
+fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
     if explicit_skip_category(&func.name).is_some() {
+        return None;
+    }
+    // A shape-bounds handler decodes a command through `&dyn ShapeCommandArgumentCursor`, whose
+    // only implementation is private to flight-shape: C can hold the handler as a value and
+    // register it, but has no cursor to call it with.
+    if takes_shape_command_argument_cursor(func) {
         return None;
     }
     if func.lacks_public_export && !func.state_seam {
@@ -14664,6 +14472,19 @@ pub unsafe extern "C" fn flight_create_particle_force_from_wind_force(x: f32, y:
 "#
 }
 
+// TypeScript builds a `ShapeBoundsCommand` as a plain `{ key, fillBounds, strokeBounds }` record;
+// C builds the same record empty and fills each mode from a ShapeBoundsCommandHandler value.
+fn generate_shape_bounds_command_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned ShapeBoundsCommand for key that contributes no geometry in either mode; NULL when key is NULL or not UTF-8. Give each mode a handler with flight_set_shape_bounds_command_fill_bounds and flight_set_shape_bounds_command_stroke_bounds, then pass it to flight_register_shape_bounds_command, which takes ownership, or release it with flight_free_shape_bounds_command."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_shape_bounds_command|flight_sdk::ShapeBoundsCommand"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_shape_bounds_command(key: *const std::ffi::c_char) -> *mut flight_sdk::ShapeBoundsCommand {
+    let Some(key) = (unsafe { ffi_c_str(key) }) else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(flight_sdk::ShapeBoundsCommand { fill_bounds: None, key: key.to_string(), stroke_bounds: None }))
+}
+"#
+}
+
 fn generate_particle_object_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates a caller-owned ParticleObject at the SDK default: alpha and both scales 1, position and rotation 0, not visible (a free pool slot), no blend mode or color transform. Set its fields, then copy it into a pool with flight_vec_particle_object_push as many times as the pool has slots; the pool keeps its own copies, so release this one with flight_free_particle_object whenever convenient."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_particle_object|flight_sdk::ParticleObject"]
@@ -15752,6 +15573,9 @@ fn result_container_type(value: &FfiReturn) -> Option<String> {
 // Every exact Rust type for which this source function emits an owned carrier. Result helper
 // handles (Vec/HashMap/etc.) are producers just as direct `Box<T>` returns are.
 fn owned_producer_types(func: &ParsedFn) -> BTreeSet<String> {
+    if let Some(alias) = get_function_value_producer_type(func) {
+        return BTreeSet::from([alias]);
+    }
     let Some(ret) = &func.ret else {
         return BTreeSet::new();
     };
@@ -15854,6 +15678,10 @@ fn owned_consumed_type(ty: &str) -> Option<String> {
 }
 
 fn owned_consumed_types(func: &ParsedFn) -> BTreeSet<String> {
+    // A function value is never called through C, so its parameters consume nothing.
+    if get_function_value_producer_type(func).is_some() {
+        return BTreeSet::new();
+    }
     func.params
         .iter()
         .filter_map(|param| owned_consumed_type(&param.ty))

@@ -1567,11 +1567,20 @@ fn marked_contract_only_shape_state_seeds_its_shared_carrier() {
             "Shape bounds-state root row was not removed from the residual: {export}"
         );
     }
+    // Registration is reachable only through the record constructor: an optional command lookup
+    // returns what an earlier registration supplied, so it never seeds ShapeBoundsCommand.
     assert!(
-        census.lines().any(
-            |line| line == "shape\tregisterShapeBoundsCommand\tactionable\tunreachable_carrier"
-        ),
+        !graph.contains("produce|flight_get_shape_bounds_command|"),
         "an optional command return must not seed ShapeBoundsCommand input ownership"
+    );
+    assert!(graph.contains(
+        "produce|flight_create_shape_bounds_command|Box<flight_sdk::ShapeBoundsCommand>\n"
+    ));
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "shape\tregisterShapeBoundsCommand\tgenerated\t"),
+        "the ShapeBoundsCommand constructor must make registration reachable"
     );
 }
 

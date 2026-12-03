@@ -41,6 +41,8 @@ struct Candidate {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Outcome {
     Generated,
+    // The SDK function crosses as an owned value of its callable alias, never as a call.
+    FunctionValue,
     ExtensionPolicySkip,
     SafetyPolicySkip,
 }
@@ -374,17 +376,6 @@ const RESIDUAL_SKIP_CANDIDATES: &[Candidate] = &[
 const EXTENSION_POLICY_SKIPS: &[&str] = &[
     "allocate_glyph_rasterizer_backend_from_glyph_outline_source",
     "create_filter_log_sink",
-    "default_shape_bounds_cubic_curve_to",
-    "default_shape_bounds_draw_circle",
-    "default_shape_bounds_draw_ellipse",
-    "default_shape_bounds_draw_path",
-    "default_shape_bounds_draw_rectangle",
-    "default_shape_bounds_draw_rounded_rectangle",
-    "default_shape_bounds_expand_point_pairs",
-    "default_shape_bounds_line_style",
-    "default_shape_bounds_line_to",
-    "default_shape_bounds_move_to",
-    "default_shape_bounds_quadratic_curve_to",
     "init_bounds_rectangle_runtime_trait",
     "init_transform2d_runtime_trait",
     "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
@@ -395,8 +386,6 @@ const EXTENSION_POLICY_SKIPS: &[&str] = &[
     "register_log_serializer",
     "register_rive_core_object_handler",
     "register_skeleton_2d_json_analyzer",
-    "register_spine_binary_section_handler",
-    "register_spine_binary_timeline_handler",
     "register_spine_json_section_handler",
     "register_spine_json_timeline_handler",
     "register_spine_skeleton_binary_parser",
@@ -447,9 +436,14 @@ const BACKEND_SCAN_TOTAL_SOURCES: usize =
     BACKEND_SCAN_GENERATED_SOURCES + BACKEND_SCAN_SKIPPED_SOURCES;
 // The wgpu backend scan's generated sources, less the fixed-kind wgpu node renderer registrars that
 // the kind-taking registrar with a borrowed built-in renderer handle replaced.
-const BACKEND_SCAN_GENERATED_SOURCES: usize =
-    168 - REMOVED_FIXED_KIND_RENDERER_REGISTRARS + HOST_SDL_SCAN_GENERATED_SOURCES;
-const BACKEND_SCAN_SKIPPED_SOURCES: usize = 64 + HOST_SDL_SCAN_SKIPPED_SOURCES;
+const BACKEND_SCAN_GENERATED_SOURCES: usize = 168 - REMOVED_FIXED_KIND_RENDERER_REGISTRARS
+    + WGPU_FUNCTION_VALUE_SOURCES
+    + HOST_SDL_SCAN_GENERATED_SOURCES;
+const BACKEND_SCAN_SKIPPED_SOURCES: usize =
+    64 - WGPU_FUNCTION_VALUE_SOURCES + HOST_SDL_SCAN_SKIPPED_SOURCES;
+// The 45 wgpu effect runners and 2 wgpu velocity writers were backend behavior policy skips; each
+// now crosses as an owned WgpuEffectRunner or WgpuVelocityWriter value.
+const WGPU_FUNCTION_VALUE_SOURCES: usize = 47;
 const BACKEND_SCAN_PUBLIC_SOURCES: usize =
     BACKEND_SCAN_TOTAL_SOURCES - BACKEND_SCAN_NON_PUBLIC_SOURCES;
 const BACKEND_SCAN_NON_PUBLIC_SOURCES: usize = 1 + HOST_SDL_SCAN_NON_PUBLIC_SOURCES;
@@ -502,7 +496,10 @@ fn outcome(candidate: &Candidate) -> Outcome {
     if candidate.function == "enable_scene3d_resource_failure_guards" {
         return Outcome::SafetyPolicySkip;
     }
-    if matches!(candidate.group, Group::Behavior | Group::ImportContext) {
+    if candidate.group == Group::ImportContext {
+        return Outcome::FunctionValue;
+    }
+    if candidate.group == Group::Behavior {
         return Outcome::ExtensionPolicySkip;
     }
     return Outcome::Generated;
@@ -638,7 +635,7 @@ fn final_policy_decisions() -> BTreeSet<String> {
     let mut expected = baseline_policy_decisions();
     for candidate in RESIDUAL_SKIP_CANDIDATES {
         let category = match outcome(candidate) {
-            Outcome::Generated => continue,
+            Outcome::Generated | Outcome::FunctionValue => continue,
             Outcome::ExtensionPolicySkip => "extension_policy_skip",
             Outcome::SafetyPolicySkip => "safety_policy_skip",
         };
@@ -759,11 +756,11 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
         52,
         "the residual skip work inventory omission"
     );
-    assert_eq!(EXTENSION_POLICY_SKIPS.len(), 29);
+    assert_eq!(EXTENSION_POLICY_SKIPS.len(), 16);
     assert_eq!(OWNERSHIP_POLICY_SKIPS.len(), 27);
     assert_eq!(SAFETY_POLICY_SKIPS.len(), 3);
-    assert_eq!(baseline_policy_decisions().len(), 60);
-    assert_eq!(final_policy_decisions().len(), 101);
+    assert_eq!(baseline_policy_decisions().len(), 47);
+    assert_eq!(final_policy_decisions().len(), 53);
 
     let mut names = BTreeSet::new();
     for candidate in RESIDUAL_SKIP_CANDIDATES {
@@ -803,9 +800,16 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
     assert_eq!(
         RESIDUAL_SKIP_CANDIDATES
             .iter()
+            .filter(|candidate| outcome(candidate) == Outcome::FunctionValue)
+            .count(),
+        35
+    );
+    assert_eq!(
+        RESIDUAL_SKIP_CANDIDATES
+            .iter()
             .filter(|candidate| outcome(candidate) == Outcome::ExtensionPolicySkip)
             .count(),
-        40
+        5
     );
     assert_eq!(
         RESIDUAL_SKIP_CANDIDATES
@@ -822,7 +826,12 @@ fn residual_skip_baseline_census_has_no_undocumented_public_gap() {
     let source = source_census(stats);
     let generated_additions = RESIDUAL_SKIP_CANDIDATES
         .iter()
-        .filter(|candidate| outcome(candidate) == Outcome::Generated)
+        .filter(|candidate| {
+            return matches!(
+                outcome(candidate),
+                Outcome::Generated | Outcome::FunctionValue
+            );
+        })
         .count();
     let interaction_signal_skipped = INTERACTION_SIGNAL_OWNERSHIP_POLICY_SKIPS.len();
     let baseline_generated = PRE_RESIDUAL_SKIP_GENERATED_SOURCES
@@ -887,7 +896,12 @@ fn residual_skip_final_public_skip_set_is_only_named_policy() {
     let stats = generated_stats();
     let generated_additions = RESIDUAL_SKIP_CANDIDATES
         .iter()
-        .filter(|candidate| outcome(candidate) == Outcome::Generated)
+        .filter(|candidate| {
+            return matches!(
+                outcome(candidate),
+                Outcome::Generated | Outcome::FunctionValue
+            );
+        })
         .count();
     let interaction_signal_skipped = INTERACTION_SIGNAL_OWNERSHIP_POLICY_SKIPS.len();
     let expected_generated = PRE_RESIDUAL_SKIP_GENERATED_SOURCES
@@ -929,6 +943,44 @@ fn residual_skip_final_public_skip_set_is_only_named_policy() {
     );
 }
 
+// A function value is one zero-argument wrapper that boxes the SDK function as its alias and
+// documents the alias's generated free as the release.
+fn assert_function_value_contract(
+    errors: &mut Vec<String>,
+    wrappers: &str,
+    header: &str,
+    function: &str,
+) {
+    let symbol = format!("flight_{function}");
+    let marker = format!("pub extern \"C\" fn {symbol}() -> *mut flight_sdk::");
+    let block = wrappers
+        .find(&marker)
+        .map(|start| return &wrappers[start..])
+        .and_then(|rest| return rest.split("\n}\n").next());
+    let documented = wrappers
+        .find(&marker)
+        .map(|start| return &wrappers[..start])
+        .and_then(|before| return before.rsplit("\n#[unsafe(no_mangle)]").nth(1))
+        .is_some_and(|doc| return doc.contains("flight-ffi ownership|owned-return|flight_free_"));
+    push_error(
+        errors,
+        wrappers.matches(&marker).count() == 1
+            && block.is_some_and(|block| {
+                return block.contains(&format!("{function}"))
+                    && block.contains("return Box::into_raw(Box::new(value));");
+            }),
+        || return format!("{function} must cross as exactly one owned function value"),
+    );
+    push_error(errors, documented, || {
+        return format!("{function} must document its alias's free as the owned-return release");
+    });
+    push_error(
+        errors,
+        header_entry(header, &symbol).is_some(),
+        || return format!("{function} must appear in the header"),
+    );
+}
+
 #[test]
 fn residual_skip_generated_surface_satisfies_every_carrier_contract() {
     let wrappers = generated_wrappers();
@@ -938,11 +990,15 @@ fn residual_skip_generated_surface_satisfies_every_carrier_contract() {
     for candidate in RESIDUAL_SKIP_CANDIDATES {
         let symbol = format!("flight_{}", candidate.function);
         let marker = format!("fn {symbol}(");
+        if outcome(candidate) == Outcome::FunctionValue {
+            assert_function_value_contract(&mut errors, wrappers, header, candidate.function);
+            continue;
+        }
         if outcome(candidate) != Outcome::Generated {
             let category = match outcome(candidate) {
                 Outcome::ExtensionPolicySkip => "extension_policy_skip",
                 Outcome::SafetyPolicySkip => "safety_policy_skip",
-                Outcome::Generated => unreachable!(),
+                Outcome::Generated | Outcome::FunctionValue => unreachable!(),
             };
             push_error(
                 &mut errors,

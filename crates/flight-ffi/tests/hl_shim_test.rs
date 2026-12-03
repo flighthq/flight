@@ -1246,8 +1246,6 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
         "register_log_serializer",
         "register_rive_core_object_handler",
         "register_skeleton_2d_json_analyzer",
-        "register_spine_binary_section_handler",
-        "register_spine_binary_timeline_handler",
         "register_spine_json_section_handler",
         "register_spine_json_timeline_handler",
         "register_spine_skeleton_binary_parser",
@@ -1294,13 +1292,13 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
     }
 }
 
-// Default shape-bounds handler values compose ShapeBoundsCommand registrations: an extension point
-// whose cursor C cannot obtain, so all eleven are policy skips rather than unknown trait objects.
+// Default shape-bounds handler values compose ShapeBoundsCommand registrations. C holds each one as
+// an owned ShapeBoundsCommandHandler and sets it on a command; it never calls one, since the
+// argument cursor a handler reads is private to flight-shape.
 #[test]
-fn shape_bounds_handler_values_are_extension_policy_skips() {
+fn shape_bounds_handler_values_cross_as_owned_handler_values() {
     let (header, shim) = generated();
     let wrappers = generated_wrappers();
-    let stats = generated_stats();
     let handlers = [
         "default_shape_bounds_cubic_curve_to",
         "default_shape_bounds_draw_circle",
@@ -1316,12 +1314,13 @@ fn shape_bounds_handler_values_are_extension_policy_skips() {
     ];
     for name in handlers {
         let symbol = format!("flight_{name}");
-        assert!(!header.contains(&format!(" {symbol}(")));
-        assert!(!shim.contains(&format!("({symbol})")));
-        assert!(!wrappers.contains(&format!("fn {symbol}(")));
-        assert!(stats.contains(&format!("extension_policy_skip({name})")));
+        assert!(header.contains(&format!("void * {symbol}(void);")));
+        assert!(shim.contains(&format!("({symbol})")));
+        assert!(wrappers.contains(&format!(
+            "pub extern \"C\" fn {symbol}() -> *mut flight_sdk::shape::contract::ShapeBoundsCommandHandler {{\n    let value: flight_sdk::shape::contract::ShapeBoundsCommandHandler = std::sync::Arc::new(flight_sdk::{name});"
+        )));
     }
-    assert!(!stats.contains("ShapeCommandArgumentCursor"));
+    assert!(wrappers.contains("fn flight_set_shape_bounds_command_fill_bounds(ptr: *mut flight_sdk::ShapeBoundsCommand, present: *const flight_sdk::shape::contract::ShapeBoundsCommandHandler)"));
     assert!(!wrappers.contains("ShapeCommandArgumentCursor"));
 }
 
