@@ -408,6 +408,7 @@ fn residual_growth_in_build(
                 let interactive_state_namespace =
                     key.0 == "interaction" && key.1 == "NodeInteractiveStateRefusalReason";
                 let menu_role_namespace = key.0 == "menu" && key.1 == "WellKnownMenuItemRole";
+                let appearance_flags_namespace = key.0 == "node" && key.1 == "AppearanceFlags";
                 let rust_value_alias = (spine_reader
                     || node_fields_key
                     || skeleton_kind_namespace
@@ -419,7 +420,8 @@ fn residual_growth_in_build(
                     || composite_namespace
                     || modifier_slot_namespace
                     || interactive_state_namespace
-                    || menu_role_namespace)
+                    || menu_role_namespace
+                    || appearance_flags_namespace)
                     && transition == ("no_rust_implementation", "constant_value");
                 let texture_native_owner = key.0 == "texture"
                     && public_perimeter::TEXTURE_NATIVE_OWNERS

@@ -1,5 +1,6 @@
 //! The full contract lane, mirroring TS `contract.ts`: every public free function and type.
 
+pub use crate::appearance_flags::*;
 pub use crate::bounds_rectangle::*;
 pub use crate::enable_node_guards::*;
 pub use crate::has_appearance::*;

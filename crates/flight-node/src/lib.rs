@@ -4,6 +4,7 @@
 //! hierarchy, traversal, 2D/3D transform resolution and revision counters. Kind families compose
 //! these fields; family composition and the scene2d back-pointer are owned by scene2d.
 
+mod appearance_flags;
 mod bounds_rectangle;
 mod enable_node_guards;
 mod has_appearance;
@@ -27,9 +28,12 @@ mod viewport;
 
 pub mod contract;
 
+pub use contract::add_appearance_flags;
 pub use contract::add_node_child;
 pub use contract::add_node_child_at;
 pub use contract::add_node_children;
+pub use contract::any_appearance_flags;
+pub use contract::clear_appearance_flags;
 pub use contract::compute_node_world_transform_revision;
 pub use contract::contains_node_child;
 pub use contract::create_node;
@@ -69,6 +73,7 @@ pub use contract::get_node_signals;
 pub use contract::get_node_transform2d;
 pub use contract::get_node_world_matrix;
 pub use contract::get_node_world_transform_revision;
+pub use contract::has_appearance_flags;
 pub use contract::init_appearance_runtime_trait;
 pub use contract::init_appearance_trait;
 pub use contract::init_blend_mode_trait;
@@ -93,6 +98,7 @@ pub use contract::invalidate_node_render;
 pub use contract::invalidate_node_world_bounds;
 pub use contract::is_node_ancestor_of;
 pub use contract::publish_node;
+pub use contract::remove_appearance_flags;
 pub use contract::remove_node_child;
 pub use contract::remove_node_child_at;
 pub use contract::remove_node_children;
@@ -107,6 +113,8 @@ pub use contract::swap_node_children;
 pub use contract::swap_node_children_at;
 pub use contract::walk_node_descendants;
 
+pub use contract::APPEARANCE_FLAGS;
+pub use contract::AppearanceFlags;
 pub use contract::AppearanceMut;
 pub use contract::AppearanceNode;
 pub use contract::AppearanceRef;

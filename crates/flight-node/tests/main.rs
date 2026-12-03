@@ -1,5 +1,7 @@
 mod support;
 
+#[path = "appearance_flags_test.rs"]
+mod flight_node_appearance_flags_test;
 #[path = "bounds_rectangle_test.rs"]
 mod flight_node_bounds_rectangle_test;
 #[path = "enable_node_guards_test.rs"]
