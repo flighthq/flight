@@ -88,10 +88,11 @@ fn calls_each_generic_with_its_explicit_backend() {
 fn reports_declared_instantiations_outside_the_source_census() {
     let stats = generated("ffi_stats.txt");
     for line in [
-        // 68 derived: the render-state projections, one addPhysics3DJoint per joint kind, and
-        // appendShapePath, whose path-qualified winding now resolves.
+        // 69 derived: the render-state projections (prepareScene3DRender among them, as an owned
+        // snapshot), one addPhysics3DJoint per joint kind, and appendShapePath.
         // 21 table: the four render entries, eight timer tween, six format kind map, three number.
-        "FFI declared instantiations: 21 table wrappers, 68 derived wrappers, 1 carriers",
+        "FFI declared instantiations: 21 table wrappers, 69 derived wrappers, 1 carriers",
+        "  declared: flight_prepare_wgpu_scene_3d_render = flight-render::prepare_scene_3d_render<S = WgpuRenderState>",
         "  declared: flight_register_gl_node_renderer = flight-render::register_node_renderer<S = GlRenderState>",
         "  declared: flight_register_wgpu_node_renderer = flight-render::register_node_renderer<S = WgpuRenderState>",
         "  declared: flight_prepare_wgpu_scene_2d_render = flight-render::prepare_scene_2d_render<S = WgpuRenderState>",
@@ -104,6 +105,30 @@ fn reports_declared_instantiations_outside_the_source_census() {
     ] {
         assert_line(&stats, line);
     }
+}
+
+// The prepared 3D list borrows the state that reuses it, so it crosses as an owned snapshot under the
+// state claim: the wrapper returns the list C frees, and the list has readers but no setters.
+#[test]
+fn crosses_prepare_scene_3d_render_as_an_owned_read_only_snapshot() {
+    let header = generated("flight_ffi.h");
+    for line in [
+        "/* Caller owns the return value; call flight_free_scene3_drender_list when done. */",
+        "void * flight_prepare_wgpu_scene_3d_render(void * arg0, const FlightNode * arg1, void * arg2, void * arg3, double arg4);",
+        "size_t flight_get_scene3_drender_list_mesh_count(void * arg0);",
+        "void * flight_get_scene3_drender_list_lights(void * arg0);",
+        "void * flight_get_scene3_drender_list_view_projection(void * arg0);",
+    ] {
+        assert_line(&header, line);
+    }
+    assert!(!header.contains("flight_set_scene3_drender_list_"));
+    let wrappers = generated("ffi_generated.rs");
+    assert!(wrappers.contains(
+        "    let Some(_bracket_state_claim) = ffi_claim_wgpu_render_state(state, true) else { return std::ptr::null_mut(); };\n    if state.is_null() { return std::ptr::null_mut(); }\n    let Some(ffi_node_scene)"
+    ));
+    assert!(wrappers.contains(
+        "Box::new(ffi_snapshot_prepare_scene_3d_render::<flight_sdk::WgpuRenderState>("
+    ));
 }
 
 // Each backend's node-renderer registrar is the generic `register_node_renderer` at that backend's

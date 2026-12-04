@@ -288,7 +288,6 @@ render	destroyCanvasHostSurface	unreachable_carrier
 render	explainScene3DPipelineCoverage	generic_function
 render	getCanvasHostSurface	unreachable_carrier
 render	mergeRenderOptions	unreachable_carrier
-render	prepareScene3DRender	generic_function
 render	registerNodeRenderers	generic_function
 render-gl	attachWindowRenderContext	no_rust_implementation
 render-gl	beginGlCubeRenderFace	skip:nested_bracket_policy_skip
@@ -346,7 +345,6 @@ scene3d-formats	tallyThreeDsDrop	skip:ownership_policy_skip
 scene3d-gl	getGlEnvironmentCaptureTexture	skip:native_layout_policy_skip
 scene3d-gl	prepareGlScene3DForwardLights	unreachable_carrier
 scene3d-resources	enableScene3DResourceFailureGuards	skip:safety_policy_skip
-scene3d-wgpu	prepareWgpuScene3DForwardLights	unreachable_carrier
 screen	getScreens	unreachable_carrier
 selection	applyPointerSelectionPolicy	unreachable_carrier
 selection	applyPointerUpSelectionPolicy	unreachable_carrier
