@@ -7,6 +7,32 @@ use flight_sdk::render_wgpu::contract::{create_wgpu_native_device, create_wgpu_r
 use crate::*;
 
 #[test]
+fn animation_track_entity_specialization_allocates_and_clones_with_fresh_runtime() {
+    unsafe {
+        let track = flight_create_animation_track();
+        assert!(!track.is_null());
+        assert!(!flight_sdk::has_entity_runtime(&*track));
+        (*track).times = vec![0.0, 1.0];
+        (*track).values = vec![2.0, 3.0];
+        flight_sdk::set_entity_uid(&mut *track, "original".to_string());
+        flight_sdk::attach_entity_binding(&mut *track, Box::new(11_u32));
+
+        let cloned = flight_clone_animation_track(track);
+        assert!(!cloned.is_null());
+        assert_eq!((*cloned).times, [0.0, 1.0]);
+        assert_eq!((*cloned).values, [2.0, 3.0]);
+        assert!(!flight_sdk::has_entity_runtime(&*cloned));
+        assert_ne!(
+            flight_sdk::get_entity_id(&*track),
+            flight_sdk::get_entity_id(&*cloned),
+        );
+        assert!(flight_sdk::has_entity_binding(&*track));
+        flight_free_animation_track(cloned);
+        flight_free_animation_track(track);
+    }
+}
+
+#[test]
 fn node_tween_specialization_updates_nodes_and_keeps_owned_snapshots() {
     unsafe {
         let manager = flight_create_tween_manager(std::ptr::null());

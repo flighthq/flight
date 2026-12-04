@@ -7257,6 +7257,13 @@ fn generate_declared_instantiations(
             entry.ffi_name.clone(),
         ));
     }
+    output.push_str(entity_node_seam::BINDING_SUPPORT);
+    for symbol in entity_node_seam::BINDING_SUPPORT_SYMBOLS {
+        assert!(
+            seen_names.insert((*symbol).to_string()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+    }
     for seam in entity_node_seam::ENTITY_NODE_SEAMS {
         assert!(
             seen_names.insert(seam.symbol.to_string()),
@@ -7269,6 +7276,14 @@ fn generate_declared_instantiations(
             seam.symbol, seam.census_key
         ));
         generated.push((seam.census_key.to_string(), seam.symbol.to_string()));
+    }
+    for (key, symbol) in entity_node_seam::EXISTING_INSTANTIATIONS {
+        assert!(
+            seen_names.contains(*symbol),
+            "{key} requires the existing {symbol} wrapper"
+        );
+        report.push(format!("{key} uses {symbol}"));
+        generated.push(((*key).to_string(), (*symbol).to_string()));
     }
     boxed_types.insert(entity_node_seam::STRIPPED_ENTITY.to_string());
     output.push_str(gui_controller_seam::SOURCE);

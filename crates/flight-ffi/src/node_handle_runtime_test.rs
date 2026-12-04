@@ -222,6 +222,59 @@ fn gui_controller_specialization_releases_real_signal_contexts_on_disposal() {
 }
 
 #[test]
+fn node_entity_bindings_keep_context_alive_and_release_outside_the_node_lock() {
+    struct Probe {
+        node: *const FlightNode,
+        releases: usize,
+        unlocked: bool,
+    }
+
+    extern "C" fn release(context: *mut std::ffi::c_void) {
+        let probe = unsafe { &mut *context.cast::<Probe>() };
+        probe.releases += 1;
+        probe.unlocked &= unsafe { &*probe.node }.node.try_write().is_ok();
+    }
+
+    unsafe {
+        let node = flight_create_display_object();
+        let alias = Box::into_raw(Box::new(ffi_node_from_node_ref((*node).node.clone())));
+        let mut probe = Probe {
+            node,
+            releases: 0,
+            unlocked: true,
+        };
+        let context = (&mut probe as *mut Probe).cast();
+        {
+            let mut target = (*node).node.write().unwrap();
+            flight_sdk::attach_entity_binding(&mut *target, Box::new(11_u32));
+        }
+        assert!(flight_has_entity_binding(alias));
+        assert!(flight_get_entity_binding(alias).is_null());
+
+        let binding = flight_create_entity_binding(context, Some(release));
+        assert!(flight_attach_entity_binding(node, binding));
+        flight_free_entity_binding(binding);
+        let retained = flight_get_entity_binding(alias);
+        assert!(!retained.is_null());
+        assert_eq!(flight_get_entity_binding_context(retained), context);
+        flight_detach_entity_binding(alias);
+        assert!(!flight_has_entity_binding(node));
+        assert_eq!(probe.releases, 0);
+        flight_free_entity_binding(retained);
+        assert_eq!(probe.releases, 1);
+
+        let binding = flight_create_entity_binding(context, Some(release));
+        assert!(flight_attach_entity_binding(alias, binding));
+        flight_free_entity_binding(binding);
+        flight_detach_entity_binding(node);
+        assert_eq!(probe.releases, 2);
+        assert!(probe.unlocked);
+        flight_free_node(alias);
+        flight_free_node(node);
+    }
+}
+
+#[test]
 fn node_carriers_preserve_identity_hierarchy_and_free_order() {
     unsafe {
         let parent = flight_create_display_object();

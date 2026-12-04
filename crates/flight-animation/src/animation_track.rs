@@ -3,7 +3,7 @@
 //! flight-compiler: data-union AnimationTrackSamplePosition
 
 use crate::types::*;
-use flight_entity::Ref;
+use flight_entity::{Ref, allocate_entity, clone_entity};
 
 #[derive(Clone)]
 struct AnimationTrackSamplePoint {
@@ -23,7 +23,7 @@ enum AnimationTrackSamplePosition {
 /// layout are assigned after creation (D23 B).
 // flight-lint: allow(conform-params) D23 (B) zero-field create (Principal 3139d09f): assign the track fields after create
 pub fn create_animation_track() -> AnimationTrack {
-    let mut out = AnimationTrack::default();
+    let mut out = allocate_entity();
     initialize_animation_track(&mut out);
     return out;
 }
@@ -42,15 +42,7 @@ pub fn initialize_animation_track(out: &mut AnimationTrack) {
 }
 
 pub fn clone_animation_track(track: &AnimationTrack) -> AnimationTrack {
-    let mut out = AnimationTrack::default();
-    out.components = track.components;
-    out.easing = track.easing.clone();
-    out.interpolation = track.interpolation;
-    out.quaternion = track.quaternion;
-    out.segment_easings = track.segment_easings.clone();
-    out.times = track.times.clone();
-    out.values = track.values.clone();
-    return out;
+    return clone_entity(track);
 }
 
 fn copy_keyframe_value(out: &mut [f64], track: &AnimationTrack, k: usize) {

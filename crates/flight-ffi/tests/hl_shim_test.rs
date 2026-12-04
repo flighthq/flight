@@ -1471,6 +1471,19 @@ fn tween_specializations_have_typed_c_and_hashlink_handles() {
     ));
 }
 
+#[test]
+fn node_entity_bindings_share_one_typed_c_and_hashlink_handle() {
+    let (header, shim) = generated();
+    assert!(header.contains("typedef struct FlightEntityBinding FlightEntityBinding;"));
+    assert!(header.contains(
+        "bool flight_attach_entity_binding(const FlightNode * arg0, const FlightEntityBinding * arg1);"
+    ));
+    assert!(header.contains(
+        "FlightEntityBinding * flight_get_entity_binding(const FlightNode * arg0);"
+    ));
+    assert!(shim.contains("_ABSTRACT(FlightEntityBinding)"));
+}
+
 // Default shape-bounds handler values compose ShapeBoundsCommand registrations. C holds each one as
 // an owned ShapeBoundsCommandHandler and sets it on a command; it never calls one, since the
 // argument cursor a handler reads is private to flight-shape.

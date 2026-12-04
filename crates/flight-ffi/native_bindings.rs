@@ -269,8 +269,9 @@ fn carrier(ty: &Type) -> Carrier {
                     }
                     crate::function_values::get_typed_c_handle(&segment.ident.to_string()).or_else(
                         || {
-                            crate::gui_controller_seam::C_HANDLES
+                            crate::entity_node_seam::C_HANDLES
                                 .iter()
+                                .chain(crate::gui_controller_seam::C_HANDLES)
                                 .chain(crate::node_tween_seam::C_HANDLES)
                                 .find(|(rust, _)| segment.ident == *rust)
                                 .map(|(_, c)| *c)
@@ -1487,8 +1488,9 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
             builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));
         }
     }
-    for (rust, c) in crate::gui_controller_seam::C_HANDLES
+    for (rust, c) in crate::entity_node_seam::C_HANDLES
         .iter()
+        .chain(crate::gui_controller_seam::C_HANDLES)
         .chain(crate::node_tween_seam::C_HANDLES)
     {
         if source.contains(&format!("pub type {rust} =")) {
