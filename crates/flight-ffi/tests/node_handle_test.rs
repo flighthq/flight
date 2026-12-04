@@ -418,8 +418,8 @@ fn shape_node_data_accessors_clone_refs_and_preserve_morph_binding_ownership() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
     for accessor in [
-        "FlightMorphShapePaintBindings* flight_get_morph_shape_paint_bindings(",
-        "FlightMorphShapePathBindings* flight_get_morph_shape_path_bindings(",
+        "FlightMorphShapePaintBindings * flight_get_morph_shape_paint_bindings(",
+        "FlightMorphShapePathBindings * flight_get_morph_shape_path_bindings(",
         "flight_free_morph_shape_paint_bindings(",
         "flight_free_morph_shape_path_bindings(",
     ] {
@@ -465,7 +465,7 @@ fn generic_node_constructors_generate_owned_handles() {
     ] {
         let row = format!("{package}\t{root}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
-        let declaration = format!("FlightNode* {symbol}(");
+        let declaration = format!("FlightNode * {symbol}(");
         assert!(header.contains(&declaration), "missing {declaration}");
     }
 }
