@@ -239,3 +239,24 @@ fn a_function_pointer_constant_crosses_as_an_owned_value_of_its_callable_alias()
         flight_free_spine_binary_registry(registry);
     }
 }
+
+#[test]
+fn a_kind_map_table_crosses_its_kinds_in_insertion_order_and_lends_each_value() {
+    unsafe {
+        let table = &*flight_sdk::render_wgpu::STANDARD_WGPU_TEXTURE_RESOLVERS;
+        assert_eq!(
+            flight_get_standard_wgpu_texture_resolvers_len(),
+            table.key_order.len()
+        );
+        for (index, kind) in table.key_order.iter().enumerate() {
+            let key = flight_get_standard_wgpu_texture_resolvers_key_at(index);
+            assert_eq!(std::ffi::CStr::from_ptr(key).to_str().unwrap(), kind);
+            flight_free_string(key);
+            let resolver = flight_get_standard_wgpu_texture_resolvers_value_at(index);
+            assert!(std::ptr::eq(resolver, &table.entries[kind]));
+        }
+        let past = table.key_order.len();
+        assert!(flight_get_standard_wgpu_texture_resolvers_key_at(past).is_null());
+        assert!(flight_get_standard_wgpu_texture_resolvers_value_at(past).is_null());
+    }
+}

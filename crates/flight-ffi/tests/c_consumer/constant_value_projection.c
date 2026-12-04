@@ -114,6 +114,17 @@ int main(void) {
   check(flight_get_spine_binary_registry_section_handlers_len(spine) > 0, "spine reader registered");
   flight_free_spine_binary_registry(spine);
 
+  size_t resolvers = flight_get_standard_wgpu_texture_resolvers_len();
+  check(resolvers > 0, "standard wgpu texture resolver kinds");
+  for (size_t index = 0; index < resolvers; index += 1) {
+    char *kind = flight_get_standard_wgpu_texture_resolvers_key_at(index);
+    check(kind != NULL && kind[0] != '\0', "texture resolver kind");
+    flight_free_string(kind);
+    check(flight_get_standard_wgpu_texture_resolvers_value_at(index) != NULL, "lent texture resolver");
+  }
+  check(flight_get_standard_wgpu_texture_resolvers_value_at(resolvers) == NULL,
+        "texture resolver past the end");
+
   if (failures != 0) {
     return 1;
   }
