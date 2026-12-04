@@ -116,6 +116,27 @@ int main(void) {
   ok &= check(atlas_entry != NULL, "a kind constant looks up its format");
   flight_free_texture_atlas_format_entry_arc(atlas_entry);
   flight_free_string(aseprite_kind);
+  void *aseprite_entry = flight_clone_aseprite_texture_atlas_format_entry();
+  ok &= check(aseprite_entry != NULL, "built-in texture atlas entry producer");
+  flight_unregister_texture_atlas_format(atlases, "aseprite");
+  ok &= check(flight_get_texture_atlas_format(atlases, "aseprite") == NULL,
+              "the original texture atlas kind unregisters");
+  /* Registration clones the Arc. The caller releases its handle immediately and the registry
+   * still invokes the behavior-bearing detector under the new kind. NULL cannot replace it. */
+  flight_register_texture_atlas_format(atlases, "Custom", aseprite_entry);
+  flight_free_texture_atlas_format_entry_arc(aseprite_entry);
+  flight_register_texture_atlas_format(atlases, "Custom", NULL);
+  char *custom_atlas_kind = flight_detect_texture_atlas_format(
+      atlases, "{\"frames\":[{\"duration\":10}],\"meta\":{\"app\":\"Aseprite\"}}");
+  ok &= check(custom_atlas_kind != NULL && strcmp(custom_atlas_kind, "Custom") == 0,
+              "registry invokes its cloned texture atlas entry");
+  flight_free_string(custom_atlas_kind);
+  void *custom_atlas = flight_get_texture_atlas_format(atlases, "Custom");
+  ok &= check(custom_atlas != NULL, "registry retains its cloned texture atlas entry");
+  flight_free_texture_atlas_format_entry_arc(custom_atlas);
+  flight_unregister_texture_atlas_format(atlases, "Custom");
+  ok &= check(flight_get_texture_atlas_format(atlases, "Custom") == NULL,
+              "the cloned texture atlas entry unregisters cleanly");
   flight_free_texture_atlas_format_registry(atlases);
 
   if (ok) {

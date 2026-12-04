@@ -17,6 +17,7 @@ mod signal_identity;
 mod signal_lowering;
 mod signal_ref_connect;
 mod spritesheet_format_handles;
+mod textureatlas_format_handles;
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fmt::Write as _;
@@ -4492,6 +4493,7 @@ pub fn generate(config: GenerateConfig) {
     // C header still projects each generic pointer as void *.
     all_output = bitmapfont_format_handles::type_entry_arc_handles(&all_output);
     all_output = spritesheet_format_handles::type_entry_arc_handles(&all_output);
+    all_output = textureatlas_format_handles::type_entry_arc_handles(&all_output);
     // The deferred accessors already in the output went through the host rewrites above; their
     // recorded text follows, so reachability filtering below withholds exactly what was emitted.
     if !host_sections.is_empty() {
@@ -4789,6 +4791,11 @@ pub fn generate(config: GenerateConfig) {
     );
     boxed_types.insert("std::sync::Arc<flight_sdk::BitmapFontFormatEntry>".to_string());
     all_output.push_str(generate_bitmapfont_formats_carrier_support());
+    assert!(
+        seen_names.insert("flight_clone_aseprite_texture_atlas_format_entry".to_string()),
+        "flight_clone_aseprite_texture_atlas_format_entry collides with an existing FFI symbol"
+    );
+    all_output.push_str(generate_textureatlas_formats_carrier_support());
     assert!(
         seen_names.insert("flight_clone_texture_packer_spritesheet_format_entry".to_string()),
         "flight_clone_texture_packer_spritesheet_format_entry collides with an existing FFI symbol"
@@ -14568,6 +14575,20 @@ pub unsafe extern "C" fn flight_clone_bm_font_text_format_entry(guard_state: *co
     let kind = flight_sdk::BITMAP_FONT_FORMAT_KIND_BM_FONT_TEXT.to_string();
     let entry = flight_sdk::get_bitmap_font_format(&registry, &kind)
         .expect("the canonical bitmap-font registry contains BmFontText");
+    Box::into_raw(Box::new(entry))
+}
+"#
+}
+
+fn generate_textureatlas_formats_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Clones the built-in Aseprite entry from a fresh canonical texture-atlas registry into a caller-owned shared handle. The caller may register it under another kind; release its handle with flight_free_texture_atlas_format_entry_arc."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_texture_atlas_format_entry_arc|std::sync::Arc<flight_sdk::TextureAtlasFormatEntry>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_clone_aseprite_texture_atlas_format_entry() -> *mut std::sync::Arc<flight_sdk::TextureAtlasFormatEntry> {
+    let registry = flight_sdk::create_texture_atlas_format_registry();
+    let kind = flight_sdk::TEXTURE_ATLAS_FORMAT_KIND_ASEPRITE.to_string();
+    let entry = flight_sdk::get_texture_atlas_format(&registry, &kind)
+        .expect("the canonical texture-atlas registry contains Aseprite");
     Box::into_raw(Box::new(entry))
 }
 "#

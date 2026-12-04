@@ -69,6 +69,8 @@ mod flight_ffi_storage_namespace_carrier_test;
 mod flight_ffi_swf_carrier_test;
 #[path = "task_s_capability_constructor_test.rs"]
 mod flight_ffi_task_s_capability_constructor_test;
+#[path = "textureatlas_formats_carrier_test.rs"]
+mod flight_ffi_textureatlas_formats_carrier_test;
 #[path = "vec_handle_test.rs"]
 mod flight_ffi_vec_handle_test;
 #[path = "wgpu_backend_scan_test.rs"]
