@@ -38,6 +38,8 @@ fn a_unit_result_with_an_unknown_rejection_completes_as_a_bool() {
         "complete_fn(crate::async_callback::get_ffi_async_context(&complete_ctx), false, crate::async_callback::get_ffi_async_dropped_string());"
     ));
     assert!(body.contains("guard.disarm();"));
+    assert!(comments.contains("complete_fn should not call back into that host"));
+    assert!(comments.contains("an operation its host keeps pending forever never completes"));
     assert!(!stats.contains("public skip: when_fonts_ready:"));
 }
 
