@@ -1494,6 +1494,33 @@ fn returned_disposers_lower_to_callable_handles() {
         generated_stats().contains("safety_policy_skip(enable_scene3d_resource_failure_guards)")
     );
     // The disposer lowering is allowlisted by function name: exactly these wrappers return it.
+    let disposer_names = [
+        "flight_connect_focus_navigation",
+        "flight_connect_input_to_interaction",
+        "flight_reveal_scene3d_resources_on_resolve",
+        "flight_connect_unit_signal_debounced",
+        "flight_connect_unit_signal_throttled",
+        "flight_connect_f64_signal_debounced",
+        "flight_connect_f64_signal_throttled",
+        "flight_connect_connectivity_connection_type_signal_debounced",
+        "flight_connect_connectivity_connection_type_signal_throttled",
+        "flight_connect_bool_signal_debounced",
+        "flight_connect_bool_signal_throttled",
+        "flight_connect_i32_signal_debounced",
+        "flight_connect_i32_signal_throttled",
+        "flight_connect_f32_signal_debounced",
+        "flight_connect_f32_signal_throttled",
+        "flight_connect_app_memory_pressure_signal_debounced",
+        "flight_connect_app_memory_pressure_signal_throttled",
+        "flight_connect_app_lifecycle_state_signal_debounced",
+        "flight_connect_app_lifecycle_state_signal_throttled",
+        "flight_connect_power_thermal_state_signal_debounced",
+        "flight_connect_power_thermal_state_signal_throttled",
+        "flight_connect_usize_signal_debounced",
+        "flight_connect_usize_signal_throttled",
+        "flight_connect_screen_permission_state_signal_debounced",
+        "flight_connect_screen_permission_state_signal_throttled",
+    ];
     let wrappers = generated_wrappers();
     let disposer_wrappers: Vec<&str> = wrappers
         .lines()
@@ -1501,14 +1528,24 @@ fn returned_disposers_lower_to_callable_handles() {
         .filter(|line| line.ends_with("-> *mut FfiDisposer {"))
         .map(|line| line.split('(').next().unwrap())
         .collect();
+    let expected_wrappers: Vec<String> = disposer_names
+        .iter()
+        .map(|name| format!("pub unsafe extern \"C\" fn {name}"))
+        .collect();
     assert_eq!(
         disposer_wrappers,
-        [
-            "pub unsafe extern \"C\" fn flight_connect_focus_navigation",
-            "pub unsafe extern \"C\" fn flight_connect_input_to_interaction",
-            "pub unsafe extern \"C\" fn flight_reveal_scene3d_resources_on_resolve",
-        ]
+        expected_wrappers
     );
+    for name in disposer_names {
+        assert!(
+            header.lines().any(|line| line.starts_with(&format!("void * {name}("))),
+            "{name} must return an opaque callable disposer handle in C"
+        );
+        assert!(
+            shim.contains(&format!("DEFINE_PRIM(_BYTES, {name},")),
+            "{name} must return the same callable disposer handle in HashLink"
+        );
+    }
 }
 
 #[test]
