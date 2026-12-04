@@ -1708,6 +1708,77 @@ struct Instantiation {
 const RENDER_STATE_BACKENDS: &[(&str, &str)] =
     &[("gl", "GlRenderState"), ("wgpu", "WgpuRenderState")];
 
+// A render-state generic whose return borrows the state it mutates (`&'a mut S` -> `&'a T`). The
+// borrow would dangle at the next call on that state, so it crosses as an owned snapshot instead:
+// the instantiated wrapper calls `glue`, which runs the function under the wrapper's state claim and
+// copies the borrowed value out, and C releases the copy through the record's free. The snapshot
+// record is in READ_ONLY_RECORDS, so C reads it but can never desynchronize its counts and lists.
+struct SnapshotReturn {
+    function: &'static str,
+    borrowed_return: &'static str,
+    owned_return: &'static str,
+    glue: &'static str,
+    // Owned-copy readers of the snapshot's record fields, emitted with the glue.
+    symbols: &'static [&'static str],
+    glue_source: &'static str,
+}
+
+const SNAPSHOT_RETURNS: &[SnapshotReturn] = &[SnapshotReturn {
+    function: "prepare_scene_3d_render",
+    borrowed_return: "-> &'a Scene3DRenderList",
+    owned_return: "-> Scene3DRenderList",
+    glue: "ffi_snapshot_prepare_scene_3d_render",
+    symbols: &[
+        "flight_get_scene3_drender_list_lights",
+        "flight_get_scene3_drender_list_view_projection",
+    ],
+    glue_source: r#"fn ffi_copy_scene_3d_light_block(source: &flight_sdk::Scene3DLightBlock) -> flight_sdk::Scene3DLightBlock {
+    return flight_sdk::Scene3DLightBlock {
+        ambient_count: source.ambient_count,
+        data: source.data.clone(),
+        directional_count: source.directional_count,
+        hemisphere_count: source.hemisphere_count,
+        point_count: source.point_count,
+        spot_count: source.spot_count,
+        version: source.version,
+    };
+}
+// Runs the prepare under the caller's state claim and copies the visible prefix of the reused list.
+fn ffi_snapshot_prepare_scene_3d_render<S: flight_sdk::RenderState>(state: &mut S, scene: &flight_sdk::NodeRef, camera: &flight_sdk::Camera3D, lights: &flight_sdk::Scene3DLightsLike, viewport_aspect: Option<f64>) -> flight_sdk::Scene3DRenderList {
+    let list = flight_sdk::prepare_scene_3d_render(state, scene, camera, lights, viewport_aspect);
+    return flight_sdk::Scene3DRenderList {
+        instanced_mesh_count: list.instanced_mesh_count,
+        lights: ffi_copy_scene_3d_light_block(&list.lights),
+        mesh_count: list.mesh_count,
+        view_projection: list.view_projection.clone(),
+        visible_instanced_meshes: list.visible_instanced_meshes[..list.instanced_mesh_count].to_vec(),
+        visible_meshes: list.visible_meshes[..list.mesh_count].to_vec(),
+    };
+}
+#[doc = "flight-ffi contract|Returns a copy of the snapshot's packed light block, or NULL for a NULL list."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_scene3_dlight_block|flight_sdk::Scene3DLightBlock"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_scene3_drender_list_lights(list: *const flight_sdk::Scene3DRenderList) -> *mut flight_sdk::Scene3DLightBlock {
+    if list.is_null() { return std::ptr::null_mut(); }
+    return Box::into_raw(Box::new(ffi_copy_scene_3d_light_block(&unsafe { &*list }.lights)));
+}
+#[doc = "flight-ffi contract|Returns a copy of the snapshot's view-projection matrix, or NULL for a NULL list."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_matrix4|flight_sdk::Matrix4"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_scene3_drender_list_view_projection(list: *const flight_sdk::Scene3DRenderList) -> *mut flight_sdk::Matrix4 {
+    if list.is_null() { return std::ptr::null_mut(); }
+    return Box::into_raw(Box::new(unsafe { &*list }.view_projection.clone()));
+}
+"#,
+}];
+
+// Records C may read but never write: no field setters are emitted for them.
+const READ_ONLY_RECORDS: &[&str] = &["Scene3DRenderList"];
+
+fn get_snapshot_return(function: &str) -> Option<&'static SnapshotReturn> {
+    return SNAPSHOT_RETURNS.iter().find(|entry| entry.function == function);
+}
+
 fn get_render_state_backends() -> Vec<(&'static str, &'static str)> {
     let host_sdl = is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL");
     return RENDER_STATE_BACKENDS
@@ -1752,7 +1823,15 @@ fn collect_render_state_instantiations(crates_dir: &Path) -> Vec<Instantiation> 
                 }
                 let function = &after_fn[..generics_start];
                 let generics_end = after_fn[..params_start].rfind('>').unwrap();
-                let generics = after_fn[generics_start + 1..generics_end].trim();
+                let mut generics = after_fn[generics_start + 1..generics_end].trim();
+                // A leading state lifetime is allowed only where the borrowed return crosses as a
+                // snapshot; any other borrowed return would outlive the wrapper's state claim.
+                if let Some((lifetime, rest)) = generics.split_once(',')
+                    && lifetime.trim().starts_with('\'')
+                    && get_snapshot_return(&after_fn[..generics_start]).is_some()
+                {
+                    generics = rest.trim();
+                }
                 let Some((param, bound)) = generics.split_once(':') else {
                     continue;
                 };
@@ -6504,6 +6583,20 @@ fn generate_declared_instantiations(
                     turbofish.join(", ")
                 ),
             );
+        if let Some(snapshot) = get_snapshot_return(&entry.function) {
+            let call = format!("{QUALIFIER}::{}::<{}>(", entry.function, turbofish.join(", "));
+            assert_eq!(wrapper.matches(&call).count(), 1, "{} snapshot call", entry.ffi_name);
+            wrapper = wrapper.replace(&call, &format!("{}::<{}>(", snapshot.glue, turbofish.join(", ")));
+            if !output.contains(snapshot.glue_source) {
+                for symbol in snapshot.symbols {
+                    assert!(
+                        seen_names.insert(symbol.to_string()),
+                        "{symbol} collides with an existing FFI symbol"
+                    );
+                }
+                output.push_str(snapshot.glue_source);
+            }
+        }
         // Built-in renderers cross only as typed borrowed handles. The fixed render-cache
         // registrar resolves the same family carrier as the kind-taking registrar; any other
         // projection that would read a renderer through an erased pointer stays a census row.
@@ -6826,6 +6919,7 @@ fn instantiate_generic_fn(crates_dir: &Path, entry: &Instantiation) -> ParsedFn 
     let declared: Vec<&str> = after_name[1..generics_end]
         .split(',')
         .map(|generic| generic.split(':').next().unwrap().trim())
+        .filter(|generic| !generic.starts_with('\''))
         .collect();
     let bound: Vec<&str> = entry
         .type_args
@@ -6840,6 +6934,16 @@ fn instantiate_generic_fn(crates_dir: &Path, entry: &Instantiation) -> ParsedFn 
     let mut rest = after_name[params_start..].to_string();
     for (param, concrete) in &entry.type_args {
         rest = replace_type_parameter(&rest, param, concrete);
+    }
+    if let Some(snapshot) = get_snapshot_return(&entry.function) {
+        assert_eq!(
+            rest.matches(snapshot.borrowed_return).count(),
+            1,
+            "{} must return {} to cross as a snapshot",
+            entry.ffi_name,
+            snapshot.borrowed_return
+        );
+        rest = rest.replace(snapshot.borrowed_return, snapshot.owned_return);
     }
     let concrete_sig = format!("pub fn {}{rest}", entry.function);
     let mut func = parse_fn_signature(&concrete_sig)
@@ -10059,7 +10163,7 @@ fn generate_field_accessors(
                 .unwrap();
             }
         }
-        if seen_names.insert(setter_name.clone()) {
+        if !READ_ONLY_RECORDS.contains(&struct_name) && seen_names.insert(setter_name.clone()) {
             if ref_only {
                 writeln!(
                     output,
@@ -10077,6 +10181,11 @@ fn generate_field_accessors(
             }
         }
     }
+    assert!(
+        !READ_ONLY_RECORDS.contains(&struct_name)
+            || !output.contains(&format!("fn flight_set_{snake}_")),
+        "read-only record {struct_name} must not emit a setter"
+    );
     output
 }
 

@@ -1395,6 +1395,22 @@ fn render_state_instantiations_run_on_a_live_wgpu_state_under_sanitizers() {
     }
 }
 
+#[test]
+fn scene3d_render_snapshots_stay_owned_and_refuse_a_borrowed_state_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::StandInWgpuHost,
+        "scene3d_render_snapshot.c",
+        "scene3d_render_snapshot",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi scene3d render snapshot: ok"
+        );
+    }
+}
+
 // Default struct constructors from strict C: an options struct is created at its default, filled
 // field by field, consumed, and released by its own free before the result is used.
 #[test]
