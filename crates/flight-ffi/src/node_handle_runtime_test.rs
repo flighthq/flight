@@ -1186,6 +1186,97 @@ fn quad_batch_node_data_accessors_copy_values_and_retain_atlas_ownership() {
 }
 
 #[test]
+fn quad_batch_buffer_and_material_snapshots_round_trip_without_resizing() {
+    unsafe {
+        let batch = flight_create_quad_batch();
+        let tilemap = flight_create_tilemap();
+        flight_resize_tilemap(tilemap, 2, 1);
+        flight_append_quad_batch_instance(batch, 11, 1.0, 2.0);
+        flight_append_quad_batch_instance(batch, 13, 3.0, 4.0);
+        let mut id_len = 0;
+        let mut transform_len = 0;
+        assert!(flight_get_quad_batch_ids(
+            batch,
+            std::ptr::null_mut(),
+            0,
+            &mut id_len,
+        ));
+        assert!(flight_get_quad_batch_transforms(
+            batch,
+            std::ptr::null_mut(),
+            0,
+            &mut transform_len,
+        ));
+        assert!(id_len >= 2 && transform_len >= 4);
+        let ids = vec![17; id_len];
+        let transforms = vec![7.0; transform_len];
+        let revision = flight_get_node_local_bounds_revision(batch);
+        assert!(!flight_set_quad_batch_ids(batch, ids.as_ptr(), id_len - 1));
+        assert!(!flight_set_quad_batch_transforms(
+            tilemap,
+            transforms.as_ptr(),
+            transform_len,
+        ));
+        assert_eq!(flight_get_node_local_bounds_revision(batch), revision);
+        assert!(flight_set_quad_batch_ids(batch, ids.as_ptr(), id_len));
+        assert!(flight_set_quad_batch_transforms(
+            batch,
+            transforms.as_ptr(),
+            transform_len,
+        ));
+        assert_eq!(
+            flight_get_node_local_bounds_revision(batch),
+            revision.wrapping_add(2)
+        );
+        assert_eq!(flight_get_quad_batch_instance_count(batch), 2);
+        let mut read_ids = vec![0; id_len];
+        let mut read_transforms = vec![0.0; transform_len];
+        assert!(flight_get_quad_batch_ids(
+            batch,
+            read_ids.as_mut_ptr(),
+            id_len,
+            std::ptr::null_mut(),
+        ));
+        assert!(flight_get_quad_batch_transforms(
+            batch,
+            read_transforms.as_mut_ptr(),
+            transform_len,
+            std::ptr::null_mut(),
+        ));
+        assert_eq!(read_ids, ids);
+        assert_eq!(read_transforms, transforms);
+
+        assert!(flight_get_quad_batch_material_data(batch).is_null());
+        flight_set_quad_batch_instance_tint(batch, 1, 0x11223344);
+        let snapshot = flight_get_quad_batch_material_data(batch);
+        assert_eq!(flight_get_node_material_data_list_len(snapshot), 2);
+        assert!(flight_get_node_material_data_list_at(snapshot, 0).is_null());
+        let tint = flight_get_node_material_data_list_at(snapshot, 1);
+        assert!(!tint.is_null());
+        let list = flight_create_node_material_data_list();
+        assert!(flight_push_node_material_data_list(list, tint));
+        assert!(flight_push_node_material_data_list(list, std::ptr::null()));
+        assert!(flight_set_tilemap_material_data(tilemap, list));
+        assert!(flight_set_quad_batch_material_data(batch, list));
+        flight_free_node_material_data_list(list);
+        flight_free_node_material_data_list(snapshot);
+        flight_free_node(batch);
+
+        let tile_snapshot = flight_get_tilemap_material_data(tilemap);
+        assert_eq!(flight_get_node_material_data_list_len(tile_snapshot), 2);
+        let retained_tint = flight_get_node_material_data_list_at(tile_snapshot, 0);
+        assert!(Arc::ptr_eq(&*tint, &*retained_tint));
+        assert!(flight_get_node_material_data_list_at(tile_snapshot, 1).is_null());
+        assert!(flight_set_tilemap_material_data(tilemap, std::ptr::null()));
+        assert!(flight_get_tilemap_material_data(tilemap).is_null());
+        flight_free_node(tilemap);
+        flight_free_node_material_data_list(tile_snapshot);
+        flight_free_material_data_ref(tint);
+        flight_free_material_data_ref(retained_tint);
+    }
+}
+
+#[test]
 fn node_field_mutation_is_locked_explicit_and_kind_safe() {
     unsafe {
         let sprite = flight_create_sprite();

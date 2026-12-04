@@ -502,7 +502,7 @@ fn bitmap_text_node_data_getters_match_sdk_setter_contracts() {
 }
 
 #[test]
-fn tilemap_node_data_accessors_copy_supported_values_and_preserve_material_blocker() {
+fn tilemap_node_data_accessors_include_the_shared_material_list() {
     let header = generated("flight_ffi.h");
     let wrappers = generated("ffi_generated.rs");
     let census = generated("ffi_root_census.tsv");
@@ -510,6 +510,7 @@ fn tilemap_node_data_accessors_copy_supported_values_and_preserve_material_block
     for field in [
         "atlas",
         "columns",
+        "material_data",
         "rows",
         "tile_height",
         "tile_width",
@@ -518,13 +519,6 @@ fn tilemap_node_data_accessors_copy_supported_values_and_preserve_material_block
         let row = format!("tilemap\tTilemap.data.{field}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
-    assert_blocked_or_generated(
-        &census,
-        "tilemap",
-        "Tilemap.data.material_data",
-        "node_data_field_accessor",
-    );
-
     for contract in [
         "Returns an owned clone of Tilemap.data.atlas",
         "call flight_free_texture_atlas_ref when done",
@@ -561,24 +555,22 @@ fn tilemap_node_data_accessors_copy_supported_values_and_preserve_material_block
 }
 
 #[test]
-fn quad_batch_node_data_accessors_copy_supported_values_and_preserve_material_blocker() {
+fn quad_batch_node_data_accessors_preserve_buffer_layout_and_material_identity() {
     let header = generated("flight_ffi.h");
     let wrappers = generated("ffi_generated.rs");
     let census = generated("ffi_root_census.tsv");
 
-    for field in ["atlas", "instance_count", "transform_type"] {
+    for field in [
+        "atlas",
+        "ids",
+        "instance_count",
+        "material_data",
+        "transform_type",
+        "transforms",
+    ] {
         let row = format!("quadbatch\tQuadBatch.data.{field}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
-    for field in ["ids", "material_data", "transforms"] {
-        assert_blocked_or_generated(
-            &census,
-            "quadbatch",
-            &format!("QuadBatch.data.{field}"),
-            "node_data_field_accessor",
-        );
-    }
-
     for contract in [
         "Returns an owned clone of QuadBatch.data.atlas",
         "call flight_free_texture_atlas_ref when done",
@@ -601,17 +593,15 @@ fn quad_batch_node_data_accessors_copy_supported_values_and_preserve_material_bl
     let instance_count_setter = wrapper(&wrappers, "flight_set_quad_batch_instance_count");
     assert!(instance_count_setter.contains("flight_sdk::resize_quad_batch"));
     assert!(!instance_count_setter.contains("data.instance_count = value"));
-    for forbidden in [
-        "flight_get_quad_batch_ids(",
-        "flight_set_quad_batch_ids(",
-        "flight_get_quad_batch_transforms(",
-        "flight_set_quad_batch_transforms(",
-    ] {
-        assert!(
-            !header.contains(forbidden),
-            "unsafe field setter {forbidden}"
-        );
+    for field in ["ids", "transforms"] {
+        let body = wrapper(&wrappers, &format!("flight_set_quad_batch_{field}"));
+        assert!(body.contains(&format!("len != target.data.{field}.len()")));
+        assert!(body.contains("copy_from_slice(values)"));
+        assert!(body.contains("local_bounds_id.wrapping_add(1)"));
     }
+    assert!(header.contains(
+        "FlightNodeMaterialDataList * flight_get_quad_batch_material_data(const FlightNode * arg0);"
+    ));
 }
 
 #[test]

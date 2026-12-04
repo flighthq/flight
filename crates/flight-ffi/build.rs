@@ -7,6 +7,7 @@ mod function_values;
 mod gui_controller_seam;
 mod host_seam;
 mod native_bindings;
+mod node_material_data_list;
 mod node_tween_seam;
 mod out_alias;
 mod public_perimeter;
@@ -4493,6 +4494,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_node_handle_support());
     all_output.push_str(generate_shape_bounds_context_support());
     all_output.push_str(generate_owned_byte_reader_support());
+    all_output.push_str(node_material_data_list::SUPPORT);
     let mut boxed_types: BTreeSet<String> = BTreeSet::new();
     boxed_types.insert("FlightNode".to_string());
     boxed_types.insert("FlightNodeArray".to_string());
@@ -11143,8 +11145,8 @@ fn generate_bitmap_text_node_data_accessors(
 
 // Tilemap's scalar grid metadata and tile ids copy through FlightNode. Its optional atlas uses the
 // existing caller-owned cloned TextureAtlas carrier. columns and rows delegate writes to the
-// established resize verb so they update together with tiles; material_data remains blocked until
-// its nested optional trait-object list has a tagged carrier.
+// established resize verb so they update together with tiles. Per-tile material data uses the
+// shared list of optional material handles.
 fn generate_tilemap_node_data_accessors(
     struct_name: &str,
     field: &str,
@@ -11152,6 +11154,9 @@ fn generate_tilemap_node_data_accessors(
 ) -> Vec<(String, String)> {
     if struct_name != "TilemapData" {
         return Vec::new();
+    }
+    if field == "material_data" {
+        return node_material_data_list::generate_accessors("Tilemap", "tilemap");
     }
     let mut accessors = generate_node_data_value_accessors("Tilemap", field, ty);
     if matches!(field, "columns" | "rows") {
@@ -11188,8 +11193,7 @@ fn generate_tilemap_node_data_accessors(
 // QuadBatch's coherent scalar fields cross through FlightNode. The optional atlas reuses the
 // caller-owned cloned TextureAtlas carrier, instance_count delegates writes to the SDK resize verb,
 // and the SDK transform-type setter remains authoritative for re-striding the buffer. Raw ids and
-// transforms stay blocked because whole-buffer replacement lacks an invariant-preserving contract;
-// material_data still needs a tagged carrier.
+// transforms can be copied at their current lengths, and material data uses the shared list.
 fn generate_quad_batch_node_data_accessors(
     struct_name: &str,
     field: &str,
@@ -11198,10 +11202,37 @@ fn generate_quad_batch_node_data_accessors(
     if struct_name != "QuadBatchData" {
         return Vec::new();
     }
-    if matches!(field, "ids" | "transforms") {
-        return Vec::new();
+    if field == "material_data" {
+        return node_material_data_list::generate_accessors("QuadBatch", "quad_batch");
     }
     let mut accessors = generate_node_data_value_accessors("QuadBatch", field, ty);
+    if matches!(field, "ids" | "transforms") {
+        let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+        let (element, _) = get_scalar_list_field_element(&ty)
+            .expect("QuadBatch stores ids and transforms in scalar buffers");
+        accessors.truncate(1);
+        let setter = format!("flight_set_quad_batch_{field}");
+        accessors.push((
+            setter.clone(),
+            format!(
+                r#"#[doc = "flight-ffi contract|Copies exactly the existing length of QuadBatch.data.{field} and invalidates content and bounds. Invalid inputs return false without changing instance count, capacity, or transform layout."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn {setter}(node: *mut FlightNode, values: *const {element}, len: usize) -> bool {{
+    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return false; }};
+    let Some(view) = ffi_node_concrete::<flight_sdk::QuadBatch>(node) else {{ return false; }};
+    let mut target = view.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if len != target.data.{field}.len() || (values.is_null() && len != 0) {{ return false; }}
+    let values = unsafe {{ ffi_slice_from_raw_parts(values, len) }};
+    target.data.{field}.copy_from_slice(values);
+    let runtime = flight_sdk::Node::node_runtime_mut(&mut *target);
+    runtime.local_content_id = runtime.local_content_id.wrapping_add(1);
+    runtime.local_bounds_id = runtime.local_bounds_id.wrapping_add(1);
+    true
+}}
+"#
+            ),
+        ));
+    }
     if field == "instance_count" {
         accessors.retain(|(name, _)| name.starts_with("flight_get_"));
         accessors.push((

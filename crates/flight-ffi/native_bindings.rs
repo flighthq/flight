@@ -272,6 +272,7 @@ fn carrier(ty: &Type) -> Carrier {
                             crate::entity_node_seam::C_HANDLES
                                 .iter()
                                 .chain(crate::gui_controller_seam::C_HANDLES)
+                                .chain(crate::node_material_data_list::C_HANDLES)
                                 .chain(crate::node_tween_seam::C_HANDLES)
                                 .chain(crate::skeleton_json_seam::C_HANDLES)
                                 .find(|(rust, _)| segment.ident == *rust)
@@ -1492,6 +1493,7 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
     for (rust, c) in crate::entity_node_seam::C_HANDLES
         .iter()
         .chain(crate::gui_controller_seam::C_HANDLES)
+        .chain(crate::node_material_data_list::C_HANDLES)
         .chain(crate::node_tween_seam::C_HANDLES)
         .chain(crate::skeleton_json_seam::C_HANDLES)
     {
