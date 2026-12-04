@@ -16,6 +16,7 @@ mod renderer_handles;
 mod root_census;
 mod signal_identity;
 mod signal_lowering;
+mod skeleton3d_joint_cloner;
 mod signal_ref_connect;
 mod spritesheet_format_handles;
 mod textureatlas_format_handles;
@@ -3274,6 +3275,33 @@ const REQUIRED_CAPABILITY_PICKS: &[RequiredCapabilityPick] = &[RequiredCapabilit
     field: "subscribe",
 }];
 
+// Replaces the generic lowering of `clone_skeleton3d_joint_hierarchy`, whose cloner parameter is an
+// Arc closure C cannot build, with the callback wrapper in `skeleton3d_joint_cloner`.
+fn apply_skeleton3d_joint_cloner(output: &str) -> String {
+    let generated = format!("#[unsafe(no_mangle)]\n{}", skeleton3d_joint_cloner::GENERATED);
+    let Some(start) = output.find(&generated) else {
+        assert!(
+            !output.contains("fn flight_clone_skeleton3d_joint_hierarchy("),
+            "flight_clone_skeleton3d_joint_hierarchy changed shape; update skeleton3d_joint_cloner"
+        );
+        return output.to_string();
+    };
+    // The owned-return ownership doc above the attribute stays as emitted; the erased cloner's
+    // parameter doc no longer describes any parameter.
+    let before = &output[..start];
+    let param_doc = before
+        .rfind(skeleton3d_joint_cloner::GENERATED_PARAM_DOC)
+        .filter(|at| before[*at..].lines().count() <= 2)
+        .expect("the erased cloner parameter doc precedes the wrapper");
+    return format!(
+        "{}{}{}{}",
+        &before[..param_doc],
+        &before[param_doc + skeleton3d_joint_cloner::GENERATED_PARAM_DOC.len()..],
+        skeleton3d_joint_cloner::REPLACEMENT,
+        &output[start + generated.len()..]
+    );
+}
+
 fn apply_required_capability_picks(output: &str) -> String {
     let mut output = output.to_string();
     for pick in REQUIRED_CAPABILITY_PICKS {
@@ -4841,6 +4869,7 @@ pub fn generate(config: GenerateConfig) {
     writeln!(all_output).unwrap();
 
     all_output = apply_required_capability_picks(&all_output);
+    all_output = apply_skeleton3d_joint_cloner(&all_output);
     // Each enabled host feature scans its crate exactly and lowers it into a guarded section that
     // is appended last, so the header can wrap it whole. A disabled feature contributes nothing.
     let host_sections = generate_host_sections(crates_dir);

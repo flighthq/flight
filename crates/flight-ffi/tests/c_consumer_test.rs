@@ -474,6 +474,21 @@ fn interactive_state_bindings_apply_c_authored_states_under_sanitizers() {
 }
 
 #[test]
+fn skeleton3d_joint_cloner_takes_a_c_callback_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "skeleton3d_joint_cloner.c",
+        "skeleton3d_joint_cloner",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi skeleton3d joint cloner: ok"
+        );
+    }
+}
+
+#[test]
 fn timer_tween_instantiations_drive_a_c_owned_timer_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "timer_tween_instantiation.c",
