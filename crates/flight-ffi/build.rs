@@ -15,6 +15,7 @@ mod root_census;
 mod signal_identity;
 mod signal_lowering;
 mod signal_ref_connect;
+mod spritesheet_format_handles;
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fmt::Write as _;
@@ -4484,6 +4485,10 @@ pub fn generate(config: GenerateConfig) {
         all_output = guarded;
         lent_carrier_consumers.extend(names);
     }
+    // The spritesheet registry clones one Arc entry handle. Keep that input typed in generated Rust
+    // so the reachability solve connects its dedicated producer, registrar and destructor; the C
+    // header still projects the generic pointer as void *.
+    all_output = spritesheet_format_handles::type_entry_arc_handles(&all_output);
     // The deferred accessors already in the output went through the host rewrites above; their
     // recorded text follows, so reachability filtering below withholds exactly what was emitted.
     if !host_sections.is_empty() {
@@ -4775,6 +4780,10 @@ pub fn generate(config: GenerateConfig) {
     boxed_types.insert("flight_sdk::MidiPort".to_string());
     all_output.push_str(generate_array_buffer_view_support());
     all_output.push_str(generate_font_formats_carrier_support());
+    assert!(
+        seen_names.insert("flight_clone_texture_packer_spritesheet_format_entry".to_string()),
+        "flight_clone_texture_packer_spritesheet_format_entry collides with an existing FFI symbol"
+    );
     all_output.push_str(generate_spritesheet_formats_carrier_support());
     all_output.push_str(generate_scene2d_formats_carrier_support());
     all_output.push_str(generate_scene_document_carrier_support());
@@ -14532,7 +14541,17 @@ pub unsafe extern "C" fn flight_free_sfnt_font_table(table: *mut flight_sdk::Sfn
 }
 
 fn generate_spritesheet_formats_carrier_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Lends the parsed spritesheet data for reading. NULL returns NULL. The pointer has no matching free and stays valid only while the StarlingParsed owner remains alive and no call takes that owner mutably."]
+    r#"#[doc = "flight-ffi contract|Clones the built-in TexturePacker entry from a fresh canonical spritesheet registry into a caller-owned shared handle. The caller may register it under another kind; release its handle with flight_free_spritesheet_format_entry_arc."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_spritesheet_format_entry_arc|std::sync::Arc<flight_sdk::SpritesheetFormatEntry>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_clone_texture_packer_spritesheet_format_entry() -> *mut std::sync::Arc<flight_sdk::SpritesheetFormatEntry> {
+    let registry = flight_sdk::create_spritesheet_format_registry();
+    let kind = flight_sdk::SPRITESHEET_FORMAT_KIND_TEXTURE_PACKER.to_string();
+    let entry = flight_sdk::get_spritesheet_format(&registry, &kind)
+        .expect("the canonical spritesheet registry contains TexturePacker");
+    Box::into_raw(Box::new(entry))
+}
+#[doc = "flight-ffi contract|Lends the parsed spritesheet data for reading. NULL returns NULL. The pointer has no matching free and stays valid only while the StarlingParsed owner remains alive and no call takes that owner mutably."]
 #[doc = "flight-ffi ownership|borrowed|the StarlingParsed owner remains alive and no call takes it mutably"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_starling_parsed_data(parsed: *const flight_sdk::StarlingParsed) -> *const flight_sdk::SpritesheetData {

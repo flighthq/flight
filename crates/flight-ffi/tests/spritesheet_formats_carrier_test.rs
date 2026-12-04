@@ -1,6 +1,10 @@
 //! Pins the Starling spritesheet result as one owned aggregate whose data, document and
 //! sub-textures cross only as borrowed views.
 
+#[allow(dead_code)]
+#[path = "../spritesheet_format_handles.rs"]
+mod spritesheet_format_handles;
+
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
 const GRAPH: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
@@ -57,4 +61,54 @@ fn starling_parse_result_lends_its_fields_and_sub_textures() {
             .lines()
             .any(|line| line == format!("spritesheet-formats\t{root}\tgenerated\t")));
     }
+}
+
+#[test]
+fn spritesheet_registry_entry_arc_has_one_typed_owned_carrier() {
+    let entry = "std::sync::Arc<flight_sdk::SpritesheetFormatEntry>";
+    assert!(GENERATED.contains(&format!(
+        "fn flight_clone_texture_packer_spritesheet_format_entry() -> *mut {entry}"
+    )));
+    assert!(GENERATED.contains(&format!(
+        "fn flight_register_spritesheet_format(registry: *mut flight_sdk::SpritesheetFormatRegistry, kind: *const std::ffi::c_char, entry: *const {entry})"
+    )));
+    assert!(GENERATED.contains(
+        "if entry.is_null() { return; }\n    let Some(ffi_text_kind)"
+    ));
+    assert!(GENERATED.contains("unsafe { (*entry).clone() }"));
+    assert!(!GENERATED.contains(&format!("entry as *const {entry}")));
+
+    for line in [
+        format!(
+            "produce|flight_clone_texture_packer_spritesheet_format_entry|Box<{entry}>"
+        ),
+        "function|flight_clone_texture_packer_spritesheet_format_entry|surface|reachable|-"
+            .to_string(),
+        "function|flight_register_spritesheet_format|surface|reachable|-".to_string(),
+        "function|flight_free_spritesheet_format_entry_arc|support|reachable|-".to_string(),
+    ] {
+        assert!(GRAPH.lines().any(|candidate| candidate == line), "{line}");
+    }
+    assert!(HEADER.contains(
+        "flight_register_spritesheet_format(void * arg0, const char * arg1, void * arg2 /* cloned; caller retains its handle */)"
+    ));
+    assert!(ROOT_CENSUS.lines().any(|line| {
+        line == "spritesheet-formats\tregisterSpritesheetFormat\tgenerated\t"
+    }));
+}
+
+#[test]
+fn spritesheet_entry_rewriter_refuses_signature_drift() {
+    let raw = r#"#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_register_spritesheet_format(registry: *mut flight_sdk::SpritesheetFormatRegistry, kind: *const std::ffi::c_char, entry: *const std::ffi::c_void) {
+    if registry.is_null() { return; }
+    register(unsafe { (*(entry as *const std::sync::Arc<flight_sdk::SpritesheetFormatEntry>)).clone() });
+}
+"#;
+    let typed = spritesheet_format_handles::type_entry_arc_handles(raw);
+    assert!(typed.contains(
+        "entry: *const std::sync::Arc<flight_sdk::SpritesheetFormatEntry>"
+    ));
+    assert!(typed.contains("if entry.is_null() { return; }"));
+    assert!(typed.contains("register(unsafe { (*entry).clone() });"));
 }

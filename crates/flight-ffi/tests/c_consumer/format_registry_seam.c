@@ -42,9 +42,22 @@ int main(void) {
   flight_unregister_spritesheet_format(sheets, kind);
   ok &= check(flight_get_spritesheet_format(sheets, "Aseprite") == NULL,
               "an unregistered kind is absent");
-  void *packer = flight_get_spritesheet_format(sheets, "TexturePacker");
-  ok &= check(packer != NULL, "other kinds stay registered");
+  void *packer_lookup = flight_get_spritesheet_format(sheets, "TexturePacker");
+  ok &= check(packer_lookup != NULL, "other kinds stay registered");
+  flight_free_spritesheet_format_entry_arc(packer_lookup);
+  /* Registration clones the Arc. The caller can release its handle immediately and the registry
+   * keeps the entry alive under the new kind. A NULL entry is refused without changing it. */
+  void *packer = flight_clone_texture_packer_spritesheet_format_entry();
+  ok &= check(packer != NULL, "built-in format entry producer");
+  flight_register_spritesheet_format(sheets, "Custom", packer);
   flight_free_spritesheet_format_entry_arc(packer);
+  flight_register_spritesheet_format(sheets, "Custom", NULL);
+  void *custom = flight_get_spritesheet_format(sheets, "Custom");
+  ok &= check(custom != NULL, "registry retains its cloned format entry");
+  flight_free_spritesheet_format_entry_arc(custom);
+  flight_unregister_spritesheet_format(sheets, "Custom");
+  ok &= check(flight_get_spritesheet_format(sheets, "Custom") == NULL,
+              "the cloned custom entry unregisters cleanly");
   flight_free_spritesheet_format_registry(sheets);
 
   /* The registry shares the guard state, so the caller's handle is released first. */
