@@ -288,7 +288,10 @@ fn ownership_contracts_name_real_frees_and_borrow_anchors() {
     let (header, shim) = generated();
 
     let mut ownership_comments = 0usize;
-    for line in header.lines().filter(|line| line.contains(" owns ")) {
+    for line in header.lines().filter(|line| {
+        line.starts_with("/* Caller owns ")
+            || line.starts_with("/* On successful completion, caller owns ")
+    }) {
         let named_free = line
             .split_once("; call ")
             .and_then(|(_, rest)| rest.strip_suffix(" when done. */"))
@@ -2084,15 +2087,30 @@ fn host_capability_bundles_clone_borrowed_host_capabilities() {
     );
     assert_line(
         &wrappers,
+        "    if spawn.is_null() { return std::ptr::null_mut(); }",
+    );
+    #[cfg(feature = "host-sdl-services")]
+    assert_line(
+        &wrappers,
+        "    let spawn: flight_sdk::HostSpawnCapability = match &lent_spawn { Some(lent) => lent, None => unsafe { &*spawn } }.clone();",
+    );
+    #[cfg(not(feature = "host-sdl-services"))]
+    assert_line(
+        &wrappers,
         "    let spawn: flight_sdk::HostSpawnCapability = unsafe { &*spawn }.clone();",
     );
     assert_line(
         &wrappers,
         "    if timers.is_null() { return std::ptr::null_mut(); }",
     );
-    // The bundle's own producer is host-capability policy, as every host capability consumer is.
+    // The bundle is host-capability policy until the SDL services section supplies both carriers.
     let graph =
         fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();
+    #[cfg(feature = "host-sdl-services")]
+    assert!(graph.contains(
+        "function|flight_create_resource_loader_context|surface|reachable|-\n"
+    ));
+    #[cfg(not(feature = "host-sdl-services"))]
     assert!(graph.contains(
         "function|flight_create_resource_loader_context|surface|policy-exempt|host_capability\n"
     ));

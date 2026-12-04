@@ -1965,15 +1965,28 @@ impl CConsumer {
     }
 }
 
-// Every borrowed producer the generated header declares, as (borrowed C type, producer).
+// Every borrowed built-in renderer producer the generated header declares, as (C type, producer).
 fn z_builtin_renderer_producers() -> Vec<(String, String)> {
     let header = fs::read_to_string(Path::new(env!("OUT_DIR")).join("flight_ffi.h")).unwrap();
+    let renderer_families = [
+        "FlightBuiltinGlMeshMaterialRenderer",
+        "FlightBuiltinGlNodeRenderer",
+        "FlightBuiltinGlQuadMaterialRenderer",
+        "FlightBuiltinWgpuMeshMaterialRenderer",
+        "FlightBuiltinWgpuNodeRenderer",
+        "FlightBuiltinWgpuQuadMaterialRenderer",
+        "FlightBuiltinWgpuRenderPreset",
+    ];
     return header
         .lines()
         .filter_map(|line| {
             let rest = line.strip_prefix("const FlightBuiltin")?;
             let (family, producer) = rest.strip_suffix("(void);")?.split_once(" * ")?;
-            return Some((format!("FlightBuiltin{family}"), producer.to_string()));
+            let family = format!("FlightBuiltin{family}");
+            if !renderer_families.contains(&family.as_str()) {
+                return None;
+            }
+            return Some((family, producer.to_string()));
         })
         .collect();
 }

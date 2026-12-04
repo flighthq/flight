@@ -6,7 +6,7 @@ use std::path::Path;
 #[path = "../effect_runner_handles.rs"]
 mod effect_runner_handles;
 
-use effect_runner_handles::collect_builtin_gl_effects;
+use effect_runner_handles::{collect_builtin_gl_effects, type_owned_gl_effect_runner};
 
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
 const GRAPH: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
@@ -142,4 +142,27 @@ fn state_lookup_remains_an_owned_copy_with_its_matching_release() {
         "void flight_free_gl_effect_runner(FlightGlEffectRunner * arg0);"
     ));
     assert!(!HEADER.contains("void flight_free_gl_effect_runner(void * arg0);"));
+}
+
+#[test]
+fn owned_lookup_retyping_is_scoped_to_the_state_lookup_wrapper() {
+    let ownership = "#[doc = \"flight-ffi ownership|owned-return|flight_free_gl_effect_runner|flight_sdk::GlEffectRunner\"]";
+    let unrelated = "pub unsafe extern \"C\" fn flight_clone_gl_effect_runner(value: *const flight_sdk::GlEffectRunner) -> *mut flight_sdk::GlEffectRunner";
+    let lookup = "pub unsafe extern \"C\" fn flight_get_gl_effect_runner(state: *const flight_sdk::GlRenderState, kind: *const std::ffi::c_char) -> *mut flight_sdk::GlEffectRunner";
+    let source = format!(
+        "{ownership}\n#[unsafe(no_mangle)]\n{unrelated} {{\n    unimplemented!()\n}}\n{ownership}\n#[unsafe(no_mangle)]\n{lookup} {{\n    match value {{\n        Some(v) => Box::into_raw(Box::new(v)),\n        None => std::ptr::null_mut(),\n    }}\n}}\n"
+    );
+
+    let typed = type_owned_gl_effect_runner(&source);
+
+    assert!(typed.contains(&format!("{ownership}\n#[unsafe(no_mangle)]\n{unrelated}")));
+    assert_eq!(typed.matches(ownership).count(), 1);
+    assert_eq!(
+        typed
+            .matches("flight-ffi ownership|owned-return|flight_free_gl_effect_runner|FfiGlEffectRunner")
+            .count(),
+        1
+    );
+    assert!(typed.contains("flight_get_gl_effect_runner(state: *const flight_sdk::GlRenderState, kind: *const std::ffi::c_char) -> *mut FfiGlEffectRunner"));
+    assert!(typed.contains("Some(v) => Box::into_raw(Box::new(v)).cast(),"));
 }

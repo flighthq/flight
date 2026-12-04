@@ -269,26 +269,31 @@ pub fn type_owned_gl_effect_runner(source: &str) -> String {
     let ownership = "#[doc = \"flight-ffi ownership|owned-return|flight_free_gl_effect_runner|flight_sdk::GlEffectRunner\"]";
     let typed_ownership =
         "#[doc = \"flight-ffi ownership|owned-return|flight_free_gl_effect_runner|FfiGlEffectRunner\"]";
-    assert_eq!(output.matches(ownership).count(), 1);
-    output = output.replacen(ownership, typed_ownership, 1);
     let lookup_signature = "pub unsafe extern \"C\" fn flight_get_gl_effect_runner(state: *const flight_sdk::GlRenderState, kind: *const std::ffi::c_char) -> *mut flight_sdk::GlEffectRunner";
     let typed_lookup_signature = "pub unsafe extern \"C\" fn flight_get_gl_effect_runner(state: *const flight_sdk::GlRenderState, kind: *const std::ffi::c_char) -> *mut FfiGlEffectRunner";
-    assert_eq!(output.matches(lookup_signature).count(), 1);
-    output = output.replacen(lookup_signature, typed_lookup_signature, 1);
-
     let owned_return = "Some(v) => Box::into_raw(Box::new(v)),";
     let typed_owned_return = "Some(v) => Box::into_raw(Box::new(v)).cast(),";
-    let lookup_start = output
-        .find(typed_lookup_signature)
-        .expect("the typed GL effect runner lookup exists");
-    let lookup_end = lookup_start
-        + output[lookup_start..]
+    let signature_start = output
+        .find(lookup_signature)
+        .expect("the GL effect runner lookup exists");
+    let lookup_start = output[..signature_start]
+        .rfind(ownership)
+        .expect("the GL effect runner lookup has its ownership contract");
+    assert!(!output[lookup_start + ownership.len()..signature_start]
+        .contains("pub unsafe extern \"C\" fn"));
+    let lookup_end = signature_start
+        + output[signature_start..]
             .find("\n}\n")
             .expect("the GL effect runner lookup must end")
         + 3;
     let mut lookup = output[lookup_start..lookup_end].to_string();
+    assert_eq!(lookup.matches(ownership).count(), 1);
+    assert_eq!(lookup.matches(lookup_signature).count(), 1);
     assert_eq!(lookup.matches(owned_return).count(), 1);
+    lookup = lookup.replacen(ownership, typed_ownership, 1);
+    lookup = lookup.replacen(lookup_signature, typed_lookup_signature, 1);
     lookup = lookup.replacen(owned_return, typed_owned_return, 1);
+    assert!(lookup.contains(typed_lookup_signature));
     output.replace_range(lookup_start..lookup_end, &lookup);
 
     return output;

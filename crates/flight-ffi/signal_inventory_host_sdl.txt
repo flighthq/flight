@@ -577,7 +577,7 @@ producer|flight-sensors|Sensors.on_orientation|get
 producer|flight-sensors|Sensors.on_proximity|get
 producer|flight-sensors|Sensors.on_quaternion|get
 producer|flight-share|ShareSignals.on_share_result|ref-connect
-producer|flight-shortcut|GlobalShortcut.on_trigger|get
+producer|flight-shortcut|GlobalShortcut.on_trigger|ref-connect
 producer|flight-signals|fn connect_signal_at_frame_rate(source)|function
 producer|flight-socket|SocketSignals.on_socket_close|ref-connect
 producer|flight-socket|SocketSignals.on_socket_error|ref-connect
