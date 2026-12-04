@@ -462,6 +462,32 @@ static void check_task_k_opaque_ownership(void) {
   expect(flight_create_audio_resource_failure(NULL) == NULL,
          "a NULL Unknown handle is refused before dereference");
   flight_free_unknown(NULL);
+
+  void *probe_position = flight_create_vector3(0.0, 0.0, 0.0);
+  void *probe = flight_create_light_probe(probe_position, NULL, 0);
+  expect(probe != NULL, "create_light_probe transfers an owned plain probe");
+  void *shared_probe = flight_share_light_probe(probe);
+  expect(shared_probe != NULL, "share_light_probe transfers an owned shared probe handle");
+  void *probe_bounds = flight_create_aabb(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+  void *probe_resolution = flight_create_vector3(1.0, 1.0, 1.0);
+  const void *probes[] = {shared_probe};
+  void *probe_grid =
+      flight_create_light_probe_grid(probes, 1, probe_bounds, probe_resolution);
+  expect(probe_grid != NULL, "the shared probe constructs an owned 1x1x1 grid");
+  flight_free_light_probe(probe);
+  flight_free_light_probe_ref(shared_probe);
+  float sampled_sh[27] = {1.0f};
+  expect(flight_sample_light_probe_grid(sampled_sh, 27, probe_position, probe_grid),
+         "the grid retains its shared probe after both caller probe handles are freed");
+  for (size_t i = 0; i < 27; ++i) {
+    expect(sampled_sh[i] == 0.0f, "the canonical empty probe samples zero radiance");
+  }
+  expect(flight_share_light_probe(NULL) == NULL,
+         "a NULL plain probe is refused before clone");
+  flight_free_light_probe_grid(probe_grid);
+  flight_free_aabb(probe_bounds);
+  flight_free_vector3(probe_resolution);
+  flight_free_vector3(probe_position);
 }
 
 static void check_by_value_ownership(void) {

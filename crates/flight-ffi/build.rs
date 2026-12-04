@@ -4773,6 +4773,12 @@ pub fn generate(config: GenerateConfig) {
     boxed_types.insert("flight_sdk::Unknown".to_string());
     all_output.push_str(generate_audio_resource_failure_carrier_support());
     assert!(
+        seen_names.insert("flight_share_light_probe".to_string()),
+        "flight_share_light_probe collides with an existing FFI symbol"
+    );
+    boxed_types.insert("flight_sdk::Ref<flight_sdk::LightProbe>".to_string());
+    all_output.push_str(generate_lighting_carrier_support());
+    assert!(
         seen_names.insert("flight_get_create_global_shortcut_outcome_shortcut".to_string()),
         "flight_get_create_global_shortcut_outcome_shortcut collides with an existing FFI symbol"
     );
@@ -14638,6 +14644,20 @@ fn generate_audio_resource_failure_carrier_support() -> &'static str {
 pub extern "C" fn flight_create_null_unknown() -> *mut flight_sdk::Unknown {
     let value: flight_sdk::Unknown = None;
     Box::into_raw(Box::new(value))
+}
+"#
+}
+
+fn generate_lighting_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Clones a borrowed LightProbe into a caller-owned shared handle. The original remains caller-owned. The shared handle may be passed in a probe array to flight_create_light_probe_grid; release it with flight_free_light_probe_ref."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_light_probe_ref|flight_sdk::Ref<flight_sdk::LightProbe>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_share_light_probe(probe: *const flight_sdk::LightProbe) -> *mut flight_sdk::Ref<flight_sdk::LightProbe> {
+    if probe.is_null() {
+        return std::ptr::null_mut();
+    }
+    let shared = std::sync::Arc::new(std::sync::RwLock::new(unsafe { (*probe).clone() }));
+    Box::into_raw(Box::new(shared))
 }
 "#
 }

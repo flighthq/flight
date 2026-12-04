@@ -25,6 +25,8 @@ mod flight_ffi_effect_runner_handles_test;
 mod flight_ffi_hl_shim_test;
 #[path = "host_seam_test.rs"]
 mod flight_ffi_host_seam_test;
+#[path = "lighting_carrier_test.rs"]
+mod flight_ffi_lighting_carrier_test;
 #[path = "log_signal_carrier_test.rs"]
 mod flight_ffi_log_signal_carrier_test;
 #[path = "morph_shape_carrier_test.rs"]
