@@ -2,7 +2,7 @@
  * a handle arm takes a new reference to the caller's own handle (a Ref or a FlightNode), so the
  * caller keeps and still frees it, and its reader hands back a new reference released by the
  * handle's own free. A node takes its HitArea by value, and a collider is built from a borrowed
- * shape. LeakSanitizer fails the run if any reference is kept or released twice. */
+ * shape, and a node's hit area reads back as a copy. LeakSanitizer fails the run if any reference is kept or released twice. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -40,10 +40,19 @@ static void check_hit_areas(void) {
   check(flight_node_equals(read_node, target), "the Node arm reads back the same node");
   flight_free_node(read_node);
 
-  /* The node takes the HitArea by value, so the caller never frees it; NULL clears it, which
-   * releases the node's reference to the target. */
+  /* The node takes the HitArea by value, so the caller never frees it. Reading it back hands out a
+   * copy that shares the target; NULL clears it, which releases the node's reference to the target. */
+  check(flight_get_node_hit_area(node) == NULL, "a node without a hit area reads NULL");
   flight_set_node_hit_area(node, by_node);
+  void *read_back = flight_get_node_hit_area(node);
+  check(read_back != NULL && flight_get_hit_area_variant(read_back) == 3, "the node's hit area reads back");
+  FlightNode *read_target = flight_get_hit_area_node(read_back);
+  check(flight_node_equals(read_target, target), "the read hit area shares the target node");
+  flight_free_node(read_target);
+  flight_free_hit_area(read_back);
   flight_set_node_hit_area(node, NULL);
+  check(flight_get_node_hit_area(node) == NULL, "a cleared hit area reads NULL");
+  check(flight_get_node_hit_area(NULL) == NULL, "a NULL node has no hit area");
 
   void *rect = flight_create_rectangle(1.0, 2.0, 3.0, 4.0);
   void *by_rect = flight_create_hit_area_from_rect(rect);

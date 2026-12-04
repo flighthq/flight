@@ -57,12 +57,8 @@ pub fn get_node_cursor(source: &NodeRef) -> Option<Cursor> {
     return get_node_interaction_state(source).and_then(|s| s.read().unwrap().cursor.clone());
 }
 
-pub fn get_node_hit_area(source: &NodeRef) -> Option<NodeInteractionStateRef> {
-    let state = get_node_interaction_state(source);
-    return match &state {
-        Some(s) if s.read().unwrap().hit_area.is_some() => state,
-        _ => None,
-    };
+pub fn get_node_hit_area(source: &NodeRef) -> Option<HitArea> {
+    return get_node_interaction_state(source).and_then(|s| s.read().unwrap().hit_area.clone());
 }
 
 // flight-lint: allow(conform-extra) L13: Rust-side predicate for callers that only need has/has-not

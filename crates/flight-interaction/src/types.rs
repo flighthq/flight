@@ -102,6 +102,8 @@ pub struct FocusEventData {
 
 // ── HitArea ──
 
+// A clone shares the `Path` or `Node` handle an arm holds, as the TypeScript value does.
+#[derive(Clone)]
 pub enum HitArea {
     Bounds,
     Rect(Rectangle),

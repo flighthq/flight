@@ -68,6 +68,23 @@ mod get_node_hit_area {
         enable_node_interaction_state(&node);
         assert!(get_node_hit_area(&node).is_none());
     }
+
+    #[test]
+    fn returns_none_without_interaction_state() {
+        let node = interaction_fixture::node();
+        assert!(get_node_hit_area(&node).is_none());
+    }
+
+    #[test]
+    fn returns_the_hit_area_sharing_its_node_handle() {
+        let node = interaction_fixture::node();
+        let target = interaction_fixture::node();
+        set_node_hit_area(&node, Some(HitArea::Node(target.clone())));
+        let Some(HitArea::Node(read)) = get_node_hit_area(&node) else {
+            panic!("the node arm reads back");
+        };
+        assert!(std::sync::Arc::ptr_eq(&read, &target));
+    }
 }
 
 mod get_node_hit_area_is_some {
