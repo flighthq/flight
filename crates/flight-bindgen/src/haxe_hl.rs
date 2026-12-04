@@ -336,7 +336,11 @@ fn emit_type_file(
     if ty == FLIGHT_NODE_POINTER_ARRAY_TYPE {
         return format!("package {PKG};\n\nabstract {ty}(hl.Bytes) {{}}\n");
     }
-    let storage = exact_hl_abstract_carrier(ffi_surface, ty)
+    let typed_storage = exact_hl_abstract_carrier(ffi_surface, ty);
+    // A typed handle is opaque to Haxe, so its fields read through the native accessors rather
+    // than through `hl.Bytes` views at layout offsets.
+    let struct_offsets = struct_offsets.filter(|_| return typed_storage.is_none());
+    let storage = typed_storage
         .map(|name| format!("hl.Abstract<\"{name}\">"))
         .unwrap_or_else(|| "hl.Bytes".to_string());
     let mut output = String::new();
@@ -916,6 +920,57 @@ mod hl_tuple_tests {
         assert!(text.contains("public var muted(get, set):Bool;"), "{text}");
         assert!(text.contains("\"flight_set_audio_bus_muted\""), "{text}");
         assert!(!text.contains("pan"), "{text}");
+    }
+
+    #[test]
+    fn native_accessors_bind_through_a_typed_record_handle_of_the_same_name() {
+        let surface = crate::ffi_surface::FfiSurface {
+            c: crate::ffi_surface::parse_ffi_header(
+                "bool flight_get_node_interaction_state_focusable(const FlightNodeInteractionState * arg0);\n\
+                 bool flight_set_node_interaction_state_focusable(FlightNodeInteractionState * arg0, bool arg1);\n\
+                 int32_t flight_get_node_interaction_state_tab_index(const FlightNodeInteractionState * arg0);",
+            ),
+            hl: crate::ffi_surface::parse_hl_primitives(
+                "DEFINE_PRIM(_BOOL, flight_get_node_interaction_state_focusable, _ABSTRACT(FlightNodeInteractionState));\n\
+                 DEFINE_PRIM(_BOOL, flight_set_node_interaction_state_focusable, _ABSTRACT(FlightNodeInteractionState) _BOOL);\n\
+                 DEFINE_PRIM(_I32, flight_get_node_interaction_state_tab_index, _ABSTRACT(FlightNodeInteractionStateRef));",
+            ),
+            native_skips: BTreeSet::new(),
+            host_sections: Default::default(),
+        };
+        let state = ParsedStruct {
+            name: "NodeInteractionState".into(),
+            fields: [("focusable", "bool"), ("tab_index", "i32")]
+                .iter()
+                .map(|(name, ty)| crate::parse::StructField {
+                    name: name.to_string(),
+                    ty: ty.to_string(),
+                })
+                .collect(),
+        };
+        let text = emit_type_file(
+            "NodeInteractionState",
+            Some(&state),
+            None,
+            None,
+            Some(&surface),
+        );
+        assert!(
+            text.contains(
+                "abstract NodeInteractionState(hl.Abstract<\"FlightNodeInteractionState\">)"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("public var focusable(get, set):Bool;"),
+            "{text}"
+        );
+        assert!(
+            text.contains("static function get_focusable(ptr:hl.Abstract<\"FlightNodeInteractionState\">):Bool;"),
+            "{text}"
+        );
+        // A carrier naming a different struct than the C receiver is not accessor shape.
+        assert!(!text.contains("tabIndex"), "{text}");
     }
 
     #[test]

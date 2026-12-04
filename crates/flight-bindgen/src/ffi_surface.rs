@@ -241,7 +241,8 @@ fn exact_node_haxe_type(backend: &str, carrier: NativeNodeCarrier) -> String {
 // `DEFINE_PRIM` carriers in flight_hl.c. An SDK function may share the name with different
 // parameters (`set_audio_bus_gain(mixer, bus, ramp, gain)`), and binding it as a setter would call
 // it with the wrong arity; a carrier that drifted on one surface only must not bind either. Each
-// direction is judged on its own.
+// direction is judged on its own. The record handle is `void *` / `_BYTES`, or a typed handle whose
+// C struct and HashLink abstract carry the same name.
 pub fn get_ffi_field_access(
     surface: &FfiSurface,
     getter_symbol: &str,
@@ -255,12 +256,46 @@ pub fn get_ffi_field_access(
     let c_set = surface.c.get(setter_symbol);
     let hl_get = surface.hl.get(getter_symbol);
     let hl_set = surface.hl.get(setter_symbol);
-    return FieldAccess {
-        get: c_get.is_some_and(|s| s.ret == c_ty && s.params == ["void *"])
-            && hl_get.is_some_and(|s| s.ret == hl_ty && s.params == ["_BYTES"]),
-        set: c_set.is_some_and(|s| s.ret == c_ty && s.params == ["void *", c_ty])
-            && hl_set.is_some_and(|s| s.ret == hl_ty && s.params == ["_BYTES", hl_ty]),
+    let get = match (c_get, hl_get) {
+        (Some(c), Some(hl)) => {
+            c.ret == c_ty
+                && hl.ret == hl_ty
+                && c.params.len() == 1
+                && hl.params.len() == 1
+                && is_record_handle(&c.params[0], &hl.params[0])
+        }
+        _ => false,
     };
+    let set = match (c_set, hl_set) {
+        (Some(c), Some(hl)) => {
+            c.ret == c_ty
+                && hl.ret == hl_ty
+                && c.params.len() == 2
+                && hl.params.len() == 2
+                && is_record_handle(&c.params[0], &hl.params[0])
+                && c.params[1] == c_ty
+                && hl.params[1] == hl_ty
+        }
+        _ => false,
+    };
+    return FieldAccess { get, set };
+}
+
+// Whether a C parameter and its HashLink carrier both pass a record handle: an erased `void *`
+// carried as `_BYTES`, or a typed handle `[const] FlightX *` carried as `_ABSTRACT(FlightX)`.
+fn is_record_handle(c: &str, hl: &str) -> bool {
+    if c == "void *" {
+        return hl == "_BYTES";
+    }
+    let Some(name) = c
+        .strip_prefix("const ")
+        .unwrap_or(c)
+        .strip_suffix(" *")
+        .filter(|name| return name.starts_with("Flight"))
+    else {
+        return false;
+    };
+    return hl == format!("_ABSTRACT({name})");
 }
 
 // True when a native (HashLink/hxcpp) backend may bind `symbol`: it is on the C surface and not a
