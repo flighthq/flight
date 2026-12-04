@@ -432,3 +432,19 @@ fn lowers_render_view_resize_through_each_public_backend_seam() {
         "FFI render view resize: flight_resize_wgpu_texture_render_view = flight-render::resize_render_view<WgpuRenderState, WgpuTextureRenderTarget> through flight-render-wgpu::resize_wgpu_texture_render_target",
     );
 }
+
+#[test]
+fn debug_span_result_callback_covers_the_source_root() {
+    let census = generated("ffi_root_census.tsv");
+    let graph = generated("ffi_reachability_graph.tsv");
+    assert!(
+        census
+            .lines()
+            .any(|row| row == "debug\tmeasureDebugSpan\tgenerated\t")
+    );
+    assert!(
+        graph
+            .lines()
+            .any(|row| row == "function|flight_measure_debug_span|surface|reachable|-")
+    );
+}

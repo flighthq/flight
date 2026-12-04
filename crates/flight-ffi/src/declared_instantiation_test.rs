@@ -322,3 +322,66 @@ fn two_node_scene() -> flight_sdk::NodeRef {
     flight_sdk::add_node_child(&root, &child);
     return root;
 }
+#[test]
+fn synchronous_debug_span_returns_callback_result_and_logs_elapsed_time() {
+    use std::ffi::c_void;
+    use std::sync::{Arc, RwLock};
+
+    use crate::flight_measure_debug_span;
+
+    #[derive(Default)]
+    struct Counts {
+        clock_reads: u32,
+        calls: u32,
+    }
+
+    extern "C" fn clock(context: *mut c_void) -> f64 {
+        let counts = unsafe { &mut *context.cast::<Counts>() };
+        counts.clock_reads += 1;
+        f64::from(counts.clock_reads) * 2.5
+    }
+
+    extern "C" fn run(context: *mut c_void) -> i32 {
+        let counts = unsafe { &mut *context.cast::<Counts>() };
+        counts.calls += 1;
+        42
+    }
+
+    let state = flight_sdk::create_debug_state();
+    let log_state = Arc::new(RwLock::new(flight_sdk::create_log_state()));
+    let memory = flight_sdk::create_memory_log_sink(4);
+    let mut counts = Counts::default();
+    let mut result = -1;
+    let context = std::ptr::from_mut(&mut counts).cast();
+
+    for enabled in [false, true] {
+        if enabled {
+            let options = flight_sdk::DebugOptions {
+                sink: Some(memory.sink.clone()),
+                ..Default::default()
+            };
+            flight_sdk::enable_debug(&state, &log_state, Some(&options));
+        }
+        assert!(unsafe {
+            flight_measure_debug_span(
+                &state,
+                &log_state,
+                c"compute".as_ptr(),
+                c"test".as_ptr(),
+                Some(clock),
+                Some(run),
+                context,
+                &mut result,
+            )
+        });
+        assert_eq!(result, 42);
+    }
+    assert_eq!(counts.calls, 2);
+    assert_eq!(counts.clock_reads, 3);
+    let mut logged = Vec::new();
+    flight_sdk::get_memory_log_sink_entries(&mut logged, &memory);
+    assert_eq!(logged.len(), 1);
+    assert_eq!(logged[0].channel.as_deref(), Some("test"));
+    let formatted = flight_sdk::create_json_log_formatter(&log_state)(&logged[0]);
+    assert!(formatted.contains("\"elapsedMs\":2.5"));
+}

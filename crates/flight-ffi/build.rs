@@ -7365,6 +7365,14 @@ fn generate_declared_instantiations(
         ));
         generated.push((format!("{package}|{function}"), symbol));
     }
+    let symbol = "flight_measure_debug_span";
+    assert!(seen_names.insert(symbol.to_string()));
+    output.push_str(DEBUG_SPAN_CALLBACK_SOURCE);
+    report.push(format!("{symbol} = flight-debug::measure_debug_span<T = i32>"));
+    generated.push((
+        "flight-debug|measure_debug_span".to_string(),
+        symbol.to_string(),
+    ));
     output.push_str(gui_controller_seam::SOURCE);
     for function in gui_controller_seam::OPERATIONS {
         let symbol = format!("flight_{function}");
@@ -16798,6 +16806,31 @@ const ASSET_BYTE_OPERATIONS: &[(&str, &str)] = &[
     ("get_asset", "flight_get_asset_bytes"),
     ("register_asset_loader", "flight_register_asset_byte_loader"),
 ];
+
+const DEBUG_SPAN_CALLBACK_SOURCE: &str = r#"
+#[doc = "flight-ffi contract|Runs run_fn(context) once and writes its result after sampling clock_fn(context) through the SDK debug span. Debug-disabled sessions still run the work. Both callbacks are synchronous and are never retained. A NULL required input, invalid UTF-8 or native failure returns false."]
+#[doc = "flight-ffi nullable|channel"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_measure_debug_span(state: *const flight_sdk::DebugStateRef, log_state: *const flight_sdk::LogStateRef, name: *const std::ffi::c_char, channel: *const std::ffi::c_char, clock_fn: Option<extern "C" fn(*mut std::ffi::c_void) -> f64>, run_fn: Option<extern "C" fn(*mut std::ffi::c_void) -> i32>, context: *mut std::ffi::c_void, result: *mut i32) -> bool {
+    let Some(state) = (unsafe { state.as_ref() }) else { return false; };
+    let Some(log_state) = (unsafe { log_state.as_ref() }) else { return false; };
+    let Some(name) = (unsafe { ffi_c_str(name) }) else { return false; };
+    let (Some(clock_fn), Some(run_fn)) = (clock_fn, run_fn) else { return false; };
+    if result.is_null() { return false; }
+    let channel = if channel.is_null() {
+        None
+    } else {
+        let Some(channel) = (unsafe { ffi_c_str(channel) }) else { return false; };
+        Some(channel.to_string())
+    };
+    let measured = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        flight_sdk::measure_debug_span(state, log_state, &|| clock_fn(context), name, || run_fn(context), channel)
+    }));
+    let Ok(value) = measured else { return false; };
+    unsafe { result.write(value); }
+    true
+}
+"#;
 
 // The one typed asset loader C registers: a byte payload loaded by a C callback. The load callback
 // receives a borrowed descriptor and an owned completion it must settle exactly once, possibly
