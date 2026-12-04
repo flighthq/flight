@@ -581,9 +581,25 @@ pub(crate) fn get_ffi_async_context(context: &FfiAsyncContext) -> *mut std::ffi:
 
 /// A rejected provider future as an owned C string in the JS `String(error)` shape
 /// (`"TypeError: message"`), released with `flight_free_string`.
-pub(crate) fn get_ffi_async_error_string(error: &flight_sdk::FlightError) -> *mut std::ffi::c_char {
-    let error: flight_sdk::Unknown = Some(Arc::new(error.clone()));
-    return into_ffi_async_c_string(flight_sdk::unknown_to_js_string(&error));
+pub(crate) fn get_ffi_async_error_string<E: FfiAsyncRejection>(error: &E) -> *mut std::ffi::c_char {
+    return into_ffi_async_c_string(flight_sdk::unknown_to_js_string(&error.to_unknown()));
+}
+
+/// The rejection types an async completion reports as its error string.
+pub(crate) trait FfiAsyncRejection {
+    fn to_unknown(&self) -> flight_sdk::Unknown;
+}
+
+impl FfiAsyncRejection for flight_sdk::FlightError {
+    fn to_unknown(&self) -> flight_sdk::Unknown {
+        return Some(Arc::new(self.clone()));
+    }
+}
+
+impl FfiAsyncRejection for flight_sdk::Unknown {
+    fn to_unknown(&self) -> flight_sdk::Unknown {
+        return self.clone();
+    }
 }
 
 // The error an async wrapper completes with when it refuses an argument before starting.

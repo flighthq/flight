@@ -54,6 +54,38 @@ static uint8_t *read_file(const char *path, size_t *length) {
 }
 
 /* Returns the explanation's reason and releases it. */
+struct ReadyProbe {
+  int calls;
+  bool value;
+  bool rejected;
+};
+
+/* A unit completion: true with no error when the host's fonts are ready, false with an owned
+ * error string otherwise. */
+static void fonts_ready(void *ctx, bool value, char *error) {
+  struct ReadyProbe *probe = ctx;
+  probe->calls += 1;
+  probe->value = value;
+  probe->rejected = error != NULL;
+  flight_free_string(error);
+}
+
+struct ResourceProbe {
+  int calls;
+  void *value;
+  bool rejected;
+};
+
+/* An out round-trip: the FontResource the call took comes back as the value, with an owned error
+ * string only when the load rejected. */
+static void font_resource_loaded(void *ctx, void *value, char *error) {
+  struct ResourceProbe *probe = ctx;
+  probe->calls += 1;
+  probe->value = value;
+  probe->rejected = error != NULL;
+  flight_free_string(error);
+}
+
 static uint32_t take_reason(void *explanation) {
   uint32_t reason = flight_get_text_host_operation_explanation_reason(explanation);
   flight_free_text_host_operation_explanation(explanation);
@@ -114,11 +146,31 @@ static int check_shaping(const char *font_path, size_t expected_glyphs, float ex
   CHECK(flight_get_text_host_shaper_capabilities(host) == shaper);
   CHECK(flight_get_text_host_font_capabilities(host) == loader);
 
+  struct ReadyProbe ready = {0, false, false};
+  flight_when_fonts_ready(loader, fonts_ready, &ready);
+  CHECK(ready.calls == 1 && ready.value && !ready.rejected);
+  struct ReadyProbe refused = {0, true, false};
+  flight_when_fonts_ready(NULL, fonts_ready, &refused);
+  CHECK(refused.calls == 1 && !refused.value && refused.rejected);
+
   /* Load the font from bytes through the host, then shape through the lent shaper. */
   CHECK(take_reason(flight_explain_text_host_load(host, "Synthetic", font, font_length, NULL)) == 0);
   CHECK(flight_load_font_bytes_with_text_host(host, "Synthetic", font, font_length, NULL));
   CHECK(flight_is_font_loaded(loader, "Synthetic", NULL));
   CHECK(!flight_is_font_loaded(loader, "Missing", NULL));
+
+  void *resource = flight_create_font_resource();
+  CHECK(flight_set_font_resource_family(resource, "Synthetic"));
+  struct ResourceProbe loaded = {0, NULL, true};
+  flight_load_font_resource_from_name(loader, resource, font_resource_loaded, &loaded);
+  CHECK(loaded.calls == 1 && loaded.value == resource && !loaded.rejected);
+  struct ResourceProbe refused_load = {0, resource, false};
+  flight_load_font_resource_from_name(NULL, resource, font_resource_loaded, &refused_load);
+  CHECK(refused_load.calls == 1 && refused_load.value == NULL && refused_load.rejected);
+  char *family = flight_get_font_resource_family(resource);
+  CHECK(family != NULL && strcmp(family, "Synthetic") == 0);
+  flight_free_string(family);
+  flight_free_font_resource(resource);
   CHECK(!flight_load_font_bytes_with_text_host(host, "Broken", font, 16, NULL));
   CHECK(take_reason(flight_explain_text_host_load(host, "Broken", font, 16, NULL)) != 0);
   CHECK(!flight_load_font_bytes_with_text_host(host, NULL, font, font_length, NULL));
@@ -155,6 +207,9 @@ static int check_shaping(const char *font_path, size_t expected_glyphs, float ex
   CHECK(flight_shape_text_run(shaper, "AAA", format, NULL) == NULL);
   CHECK(flight_shape_text_run((void *)(uintptr_t)0x1004du, "AAA", format, NULL) == NULL);
   CHECK(!flight_is_font_loaded(loader, "Synthetic", NULL));
+  struct ReadyProbe stale = {0, true, false};
+  flight_when_fonts_ready(loader, fonts_ready, &stale);
+  CHECK(stale.calls == 1 && !stale.value && stale.rejected);
   CHECK(flight_get_text_host_shaper_capabilities(NULL) == NULL);
   CHECK(flight_is_text_host_disposed(NULL));
   flight_dispose_text_host(NULL);

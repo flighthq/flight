@@ -1235,6 +1235,8 @@ const NULLABLE_PARAM_DOC_PREFIX: &str = "flight-ffi nullable|";
 // same gap exists for other Ref-produced types and is a separate ABI decision.
 const REF_LOCKED_PARAM_TYPES: &[&str] = &["InteractionManager"];
 // The header contract every `flight_connect_<payload>_signal` carries.
+const ASYNC_UNIT_COMPLETION_CONTRACT: &str = "complete_fn runs exactly once: complete_fn(complete_ctx, true, NULL) when the operation fulfils, or complete_fn(complete_ctx, false, error) when it rejects, refuses an argument or panics, where error is a caller-owned string released with flight_free_string. A NULL complete_fn starts nothing.";
+const ASYNC_OUT_COMPLETION_CONTRACT: &str = "out is the record the operation writes. A call refused before it starts (a NULL or invalid argument) leaves out with the caller and runs complete_fn(complete_ctx, NULL, error). Otherwise the call takes out, and complete_fn runs exactly once with that same handle as its value, written on fulfilment with a NULL error, or as the operation left it on rejection with a caller-owned error released by flight_free_string; do not use or free out in between. A panic while the operation runs frees out and completes with a NULL value. A NULL complete_fn starts nothing and leaves out with the caller.";
 const FILTER_LOG_SINK_CONTRACT: &str = "Returns an owned sink that forwards an entry to target only when predicate_fn(predicate_ctx, entry) returns true. predicate_fn runs synchronously on each thread that logs to a state this sink is installed on, directly or inside another sink, with no log state lock held; entry is borrowed for that call only. Calls from different threads may overlap, so predicate_fn and predicate_ctx must be thread-safe. NULL target or predicate_fn returns NULL without calling predicate_release. Otherwise predicate_release(predicate_ctx) (nullable) runs exactly once, with no log state lock held, on whichever thread drops the last clone of the returned sink: the last flight_free_log_sink, a state replacing or clearing it, a state's last handle being freed, or an emit that finishes after the sink was replaced. No predicate call runs after it; freeing the returned handle only releases that handle's clone.";
 const SIGNAL_CONNECT_CONTRACT: &str = "Connects callback_fn(callback_ctx, payload) to signal and returns an owned connection; NULL signal or callback_fn returns NULL without connecting and without calling release_fn. Callbacks run synchronously on the thread that emits the signal; borrowed payload pointers and handles are valid only during the call. release_fn (nullable) receives callback_ctx exactly once, with no signal or scope lock held, when the slot is torn down: flight_free_signal_connection (which disconnects), flight_disconnect_signal_connection, a once connection firing, disconnecting scope, clearing the signal, or dropping the last handle to the signal. The callback never runs after release_fn; a call already running on another thread finishes first, and the connection reports disconnected as soon as it is torn down. release_fn may call back into the signal. Higher priority runs first and equal priorities keep connect order; once disconnects after the first call; scope may be NULL.";
 // Item C: the decision for every `Signal<T>` payload on the public perimeter. `connect` emits one
@@ -6711,6 +6713,19 @@ fn parse_fn_signature(sig: &str) -> Option<ParsedFn> {
         None
     };
     let (ret, ret_sentinel) = if is_async {
+        // An `out: &mut T` written by a unit-result future round-trips through the completion:
+        // the output names that out type alongside the declared result.
+        let out_ty = params
+            .iter()
+            .find(|param| param.name == "out")
+            .and_then(|param| param.ty.trim().strip_prefix("&mut "))
+            .map(|inner| inner.trim().to_string());
+        let ret = match (out_ty, ret) {
+            (Some(out_ty), Some(output)) if is_async_unit_output(&output) => {
+                Some(format!("{ASYNC_OUT_MARKER}<{out_ty}, {output}>"))
+            }
+            (_, ret) => ret,
+        };
         (ret.map(|output| format!("{ASYNC_FN_OUTPUT}<{output}>")), "")
     } else {
         lower_result_return(ret)
@@ -11997,6 +12012,17 @@ fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)>
             "#[doc = \"flight-ffi contract|A NULL input or a rejected pool operation {failure}.\"]\n"
         ));
     }
+    if let FfiReturn::AsyncCallback(spec) = &call_wrap {
+        if spec.value_rust_ty == "()" {
+            notes.push_str(&format!(
+                "#[doc = \"flight-ffi contract|{ASYNC_UNIT_COMPLETION_CONTRACT}\"]\n"
+            ));
+        } else if spec.out_round_trip {
+            notes.push_str(&format!(
+                "#[doc = \"flight-ffi contract|{ASYNC_OUT_COMPLETION_CONTRACT}\"]\n"
+            ));
+        }
+    }
     if func.name == "create_filter_log_sink" {
         notes.push_str(&format!(
             "#[doc = \"flight-ffi contract|{FILTER_LOG_SINK_CONTRACT}\"]\n"
@@ -12348,6 +12374,8 @@ enum FfiReturn {
 // A future return lowered to `complete_fn(complete_ctx, value, error)`: `value` is `value_ty`,
 // converted from the future's output exactly as the synchronous `value` return would be.
 struct AsyncCallbackSpec {
+    // The value is the caller's `out` box, handed back; `value_rust_ty` names its type.
+    out_round_trip: bool,
     value: FfiReturn,
     value_ty: String,
     value_rust_ty: String,
@@ -12377,6 +12405,15 @@ fn async_future_output(ty: &str) -> Option<(String, bool)> {
         .and_then(|rest| rest.strip_prefix('<'))
         .and_then(|rest| rest.strip_suffix('>'))
     {
+        if let Some((out_ty, declared)) = split_async_out(output.trim()) {
+            let declared = strip_crate_paths(&resolve_type_alias(&declared));
+            let fallible = declared.starts_with("Result<");
+            if fallible && async_future_output(&format!("{ASYNC_FN_OUTPUT}<{declared}>")).is_none()
+            {
+                return None;
+            }
+            return Some((format!("{ASYNC_OUT_MARKER}<{out_ty}>"), fallible));
+        }
         let mut resolved = strip_crate_paths(&resolve_type_alias(output.trim()));
         if let Some(target) = RESULT_ALIASES
             .get()
@@ -12384,14 +12421,20 @@ fn async_future_output(ty: &str) -> Option<(String, bool)> {
         {
             resolved = strip_crate_paths(target);
         }
-        // A unit output has no value carrier for the completion to deliver.
-        if resolved == "()" || resolved.replace(' ', "") == "Result<(),FlightError>" {
-            return None;
+        // A unit output settles as `true`; the completion's error string carries any rejection.
+        if resolved == "()" {
+            return Some((resolved, false));
         }
+        // A rejection type with a completion error string: `FlightError`, or an `Unknown` reason.
         if let Some(value) = resolved
             .strip_prefix("Result<")
             .and_then(|rest| rest.strip_suffix('>'))
-            .and_then(|rest| rest.trim().strip_suffix("FlightError"))
+            .and_then(|rest| {
+                let rest = rest.trim();
+                return rest
+                    .strip_suffix("FlightError")
+                    .or_else(|| rest.strip_suffix("Unknown"));
+            })
             .and_then(|rest| rest.trim_end().strip_suffix(','))
         {
             return Some((canonical_async_output(value.trim()).0, true));
@@ -12441,9 +12484,20 @@ fn async_fn_call(func: &ParsedFn, call_args: &[String]) -> Option<String> {
     if call_args.len() != func.params.len() {
         return None;
     }
+    // An out round-trip takes the caller's out box once every argument has been accepted, lends it
+    // to the future and hands it back with the result.
+    let out_round_trip = is_async_out_round_trip(func);
     let mut captures = Vec::new();
     let mut passes = Vec::new();
     for (index, (param, expr)) in func.params.iter().zip(call_args).enumerate() {
+        if out_round_trip && param.name == "out" {
+            captures.push(format!(
+                "let mut ffi_async_out = unsafe {{ Box::from_raw({}) }};",
+                param.name
+            ));
+            passes.push("&mut *ffi_async_out".to_string());
+            continue;
+        }
         let Some((capture, pass)) = async_fn_capture(&param.ty, expr, index) else {
             break;
         };
@@ -12452,6 +12506,14 @@ fn async_fn_call(func: &ParsedFn, call_args: &[String]) -> Option<String> {
     }
     if passes.len() != func.params.len() {
         return None;
+    }
+    if out_round_trip {
+        return Some(format!(
+            "{{ {captures} Box::pin(async move {{ let result = {function}({passes}).await; (ffi_async_out, result) }}) }}",
+            captures = captures.join(" "),
+            function = sdk_function_path(func),
+            passes = passes.join(", ")
+        ));
     }
     let output = func
         .ret
@@ -12470,7 +12532,12 @@ fn async_fn_call(func: &ParsedFn, call_args: &[String]) -> Option<String> {
     let (ok_output, fallible) = match output
         .strip_prefix("Result<")
         .and_then(|rest| rest.strip_suffix('>'))
-        .and_then(|rest| rest.trim().strip_suffix("FlightError"))
+        .and_then(|rest| {
+            let rest = rest.trim();
+            return rest
+                .strip_suffix("FlightError")
+                .or_else(|| rest.strip_suffix("Unknown"));
+        })
         .and_then(|rest| rest.trim_end().strip_suffix(','))
     {
         Some(value) => (value.trim().to_string(), true),
@@ -12507,6 +12574,40 @@ fn async_fn_call(func: &ParsedFn, call_args: &[String]) -> Option<String> {
 // The marker an `async fn`'s return is parsed into: its future settles through the same completion
 // path as a provider future, with the borrowed arguments captured as owned clones first.
 const ASYNC_FN_OUTPUT: &str = "FfiAsyncFnOutput";
+
+// The output an `async fn` taking an `out: &mut T` settles with: the out box, handed back.
+const ASYNC_OUT_MARKER: &str = "FfiAsyncOut";
+
+// Whether an `async fn` lends its `out` box to the future and gets it back with the result.
+fn is_async_out_round_trip(func: &ParsedFn) -> bool {
+    return func
+        .ret
+        .as_deref()
+        .and_then(|ret| ret.strip_prefix(ASYNC_FN_OUTPUT))
+        .is_some_and(|rest| rest.starts_with(&format!("<{ASYNC_OUT_MARKER}<")));
+}
+
+// Whether an `async fn` output settles with no value: `()` or a `Result<(), E>`.
+fn is_async_unit_output(output: &str) -> bool {
+    let output = output.replace(' ', "");
+    return output == "()" || output.starts_with("Result<(),");
+}
+
+// The out type and declared output of an `FfiAsyncOut<T, Output>` marker.
+fn split_async_out(output: &str) -> Option<(String, String)> {
+    let inner = output
+        .strip_prefix(ASYNC_OUT_MARKER)?
+        .strip_prefix('<')?
+        .strip_suffix('>')?;
+    let arguments = split_generic_arguments(inner)?;
+    if arguments.len() != 2 {
+        return None;
+    }
+    return Some((
+        arguments[0].trim().to_string(),
+        arguments[1].trim().to_string(),
+    ));
+}
 
 // The owned capture and the borrowed re-pass for one `async fn` argument, so the driven future
 // owns everything it reads and outlives no caller pointer; None for an argument that cannot be
@@ -12705,11 +12806,29 @@ fn get_async_callback_empty_value(value_ty: &str) -> &'static str {
 // polling the future, `value` is the type's empty carrier.
 fn generate_async_callback_body(spec: &AsyncCallbackSpec, call: &str, preamble: &str) -> String {
     let value_ty = &spec.value_ty;
-    let convert = generate_return_body(&spec.value, "value", "");
     let empty = get_async_callback_empty_value(value_ty);
-    let settled =
-        format!("((move || -> {value_ty} {{\n{convert}\n            }})(), std::ptr::null_mut())");
-    let arms = if spec.fallible {
+    // An out round-trip settles as `(out box, declared result)`: the box goes back to C on
+    // fulfilment and on rejection alike.
+    let settled = if spec.out_round_trip {
+        String::new()
+    } else if spec.value_rust_ty == "()" {
+        "{ let () = value; (true, std::ptr::null_mut()) }".to_string()
+    } else {
+        let convert = generate_return_body(&spec.value, "value", "");
+        format!("((move || -> {value_ty} {{\n{convert}\n            }})(), std::ptr::null_mut())")
+    };
+    let arms = if spec.out_round_trip {
+        let result = if spec.fallible { "result" } else { "()" };
+        let error = if spec.fallible {
+            "match result { Ok(()) => std::ptr::null_mut(), Err(error) => crate::async_callback::get_ffi_async_error_string(&error) }"
+        } else {
+            "std::ptr::null_mut()"
+        };
+        format!(
+            "            Ok((out, {result})) => (Box::into_raw(out), {error}),\n            \
+                 Err(error) => ({empty}, error),"
+        )
+    } else if spec.fallible {
         format!(
             "            Ok(Ok(value)) => {settled},\n            \
                  Ok(Err(error)) => ({empty}, crate::async_callback::get_ffi_async_error_string(&error)),\n            \
@@ -15951,6 +16070,7 @@ fn categorize_skip(func: &ParsedFn) -> String {
             .params
             .iter()
             .enumerate()
+            .filter(|(_, param)| param.name != "out" || !is_async_out_round_trip(func))
             .find(|(index, param)| async_fn_capture(&param.ty, "x", *index).is_none())
             .map(|(_, param)| param)
     {
@@ -20172,7 +20292,24 @@ fn map_return_to_ffi(ty: &str) -> Option<(String, FfiReturn)> {
     // Provider future -> void return plus trailing `complete_fn` / `complete_ctx` parameters.
     if let Some((output, fallible)) = async_future_output(ty) {
         let output = output.as_str();
-        let (value_decl, value) = map_return_to_ffi(output)?;
+        // A unit output settles as `true`, so its completion value is a `bool`. An out round-trip
+        // settles with the out box itself, so it needs that box's owned return.
+        let out_ty = output
+            .strip_prefix(ASYNC_OUT_MARKER)
+            .and_then(|rest| rest.strip_prefix('<'))
+            .and_then(|rest| rest.strip_suffix('>'));
+        let value_source = match out_ty {
+            Some(out_ty) => out_ty,
+            None if output == "()" => "bool",
+            None => output,
+        };
+        let (value_decl, value) = map_return_to_ffi(value_source)?;
+        if let Some(out_ty) = out_ty
+            && (!matches!(value, FfiReturn::BoxReturn)
+                || !has_owned_producer(&qualify_type(out_ty)))
+        {
+            return None;
+        }
         if !is_async_callback_value(&value) {
             return None;
         }
@@ -20182,8 +20319,9 @@ fn map_return_to_ffi(ty: &str) -> Option<(String, FfiReturn)> {
             FfiReturn::AsyncCallback(Box::new(AsyncCallbackSpec {
                 value,
                 value_ty,
-                value_rust_ty: output.to_string(),
+                value_rust_ty: out_ty.unwrap_or(output).to_string(),
                 fallible,
+                out_round_trip: out_ty.is_some(),
             })),
         ));
     }

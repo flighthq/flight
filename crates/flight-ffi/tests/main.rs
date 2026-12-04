@@ -1,6 +1,8 @@
 #[cfg(target_os = "linux")]
 #[path = "c_consumer_test.rs"]
 mod flight_ffi_c_consumer_test;
+#[path = "async_unit_completion_test.rs"]
+mod flight_ffi_async_unit_completion_test;
 #[path = "bitmapfont_formats_carrier_test.rs"]
 mod flight_ffi_bitmapfont_formats_carrier_test;
 #[path = "callback_alias_test.rs"]
