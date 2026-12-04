@@ -18261,9 +18261,8 @@ fn has_owned_producer(qualified: &str) -> bool {
 }
 
 // The owned value a retained callback may return through a nullable pointer. Plain opaque values
-// and shared Ref<T> handles both cross as an owned box that the wrapper consumes immediately. The
-// producer check prevents a callback signature from inventing an otherwise unavailable handle.
-fn callback_owned_option_return(ret: &str) -> Option<String> {
+// and shared Ref<T> handles both cross as an owned box that the wrapper consumes immediately.
+fn callback_owned_option_type(ret: &str) -> Option<String> {
     let inner = ret
         .strip_prefix("Option<")
         .and_then(|rest| rest.strip_suffix('>'))
@@ -18276,7 +18275,13 @@ fn callback_owned_option_return(ret: &str) -> Option<String> {
     if !plain_opaque && !shared_ref {
         return None;
     }
-    let qualified = qualify_opaque_type(inner)?;
+    return qualify_opaque_type(inner);
+}
+
+// Mapping additionally requires a real producer; ownership classification still needs the type
+// when that producer is absent so the public skip keeps its named ownership blocker.
+fn callback_owned_option_return(ret: &str) -> Option<String> {
+    let qualified = callback_owned_option_type(ret)?;
     return has_owned_producer(&qualified).then_some(qualified);
 }
 
@@ -18307,7 +18312,7 @@ fn owned_consumed_type(ty: &str) -> Option<String> {
     }
 
     if let Some(parsed) = parse_closure_param(ty) {
-        return callback_owned_option_return(&parsed.ret);
+        return callback_owned_option_type(&parsed.ret);
     }
 
     if let Some(inner) = ty

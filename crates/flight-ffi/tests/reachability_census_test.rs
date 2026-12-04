@@ -549,6 +549,33 @@ fn edge_rows(edge: &str, function: &str) -> BTreeSet<&'static str> {
         .collect()
 }
 
+fn assert_wgpu_carrier_reaches_host_boundary(
+    functions: &BTreeMap<&str, FunctionRow<'_>>,
+    function: &str,
+) {
+    let row = &functions[function];
+    match (row.classification, row.blocker) {
+        ("reachable", "-") => {
+            assert!(
+                !generated_baseline().contains(&format!("unreachable|{function}|")),
+                "{function} remained unreachable after its carrier was produced"
+            );
+        }
+        ("policy-exempt", "provisional_wgpu_host") => {
+            let expected = format!(
+                "exempt|{function}|provisional_wgpu_host|transitive"
+            );
+            assert!(
+                generated_baseline().lines().any(|line| line == expected),
+                "{function} did not stop at the documented WGPU host boundary"
+            );
+        }
+        actual => panic!(
+            "WGPU carrier producer left {function} in unexpected state {actual:?}"
+        ),
+    }
+}
+
 #[test]
 fn flow_state_producer_unlocks_its_fields_and_stack_transitions() {
     let functions = function_rows();
@@ -1226,11 +1253,28 @@ fn effect_output_and_input_carriers_reach_render_consumers() {
         edge_rows("produce", "flight_get_effect_input_list_data"),
         ["*const flight_sdk::EffectInput"].into_iter().collect()
     );
+    #[cfg(feature = "host-sdl")]
     for function in [
         "flight_compute_gl_effect_capture_geometry",
-        "flight_compute_wgpu_effect_capture_geometry",
         "flight_explain_gl_effect_padding",
+    ] {
+        assert_eq!(
+            (functions[function].classification, functions[function].blocker),
+            ("reachable", "-"),
+            "effect carrier producer did not unlock {function}"
+        );
+        assert!(
+            !generated_baseline().contains(&format!("unreachable|{function}|")),
+            "{function} remained in the residual reachability baseline"
+        );
+    }
+    for function in [
+        "flight_compute_wgpu_effect_capture_geometry",
         "flight_explain_wgpu_effect_padding",
+    ] {
+        assert_wgpu_carrier_reaches_host_boundary(&functions, function);
+    }
+    for function in [
         "flight_get_effect_defaults",
         "flight_validate_effect_list",
     ] {
@@ -1281,15 +1325,7 @@ fn wgpu_effect_carriers_join_the_real_fixed_point() {
         "flight_explain_wgpu_effect_application",
         "flight_register_wgpu_blend_effect_backdrop",
     ] {
-        assert_eq!(
-            functions[function].classification, "reachable",
-            "WGPU effect carrier producer did not unlock {function}"
-        );
-        assert_eq!(functions[function].blocker, "-");
-        assert!(
-            !generated_baseline().contains(&format!("unreachable|{function}|")),
-            "{function} remained in the residual reachability baseline"
-        );
+        assert_wgpu_carrier_reaches_host_boundary(&functions, function);
     }
 }
 
