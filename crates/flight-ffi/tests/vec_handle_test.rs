@@ -121,7 +121,14 @@ mod vec_handle_family {
                 .0;
             assert!(tags.insert(tag.to_string()), "{slug} shares a tag");
         }
-        assert!(!GENERATED.contains("fn flight_vec_string_create("));
+        // Text has no by-value element pointer, so the plain family never admits String; the one
+        // String list is the dedicated text family, which copies text in and out.
+        assert!(GENERATED.contains(
+            "pub unsafe extern \"C\" fn flight_vec_string_get(handle: *const FfiVecHandle<String>, index: usize) -> *mut std::ffi::c_char {"
+        ));
+        assert!(GENERATED.contains(
+            "pub unsafe extern \"C\" fn flight_vec_string_push(handle: *mut FfiVecHandle<String>, text: *const std::ffi::c_char) -> bool {"
+        ));
         assert!(
             !GENERATED.contains("fn flight_vec_f32_create("),
             "only admitted elements get a family"

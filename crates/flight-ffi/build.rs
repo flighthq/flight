@@ -4948,6 +4948,17 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_skeleton2d_point_attachment_carrier_support());
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
+    assert!(
+        !vec_handle_specs.is_empty(),
+        "the text list family shares FfiVecHandle<T>, which no other family emitted"
+    );
+    for symbol in TEXT_VEC_HANDLE_SYMBOLS {
+        assert!(
+            seen_names.insert(symbol.to_string()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+    }
+    all_output.push_str(&generate_text_vec_handle_support());
     all_output.push_str(generate_requirement_list_support());
     all_output.push_str(generate_empty_requirement_catalog_support());
     all_output.push_str(generate_requirement_catalog_entry_support());
@@ -17425,13 +17436,7 @@ fn vec_handle_element(inner: &str) -> Result<VecHandleSpec, String> {
             || CLONE_TYPES
                 .get()
                 .is_some_and(|types| return types.contains(bare)));
-    let tag =
-        format!("vec:{elem_ty}")
-            .as_bytes()
-            .iter()
-            .fold(0xcbf29ce484222325_u64, |hash, byte| {
-                return (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3);
-            });
+    let tag = get_vec_handle_tag(&elem_ty);
     return Ok(VecHandleSpec {
         slug,
         elem_ty,
@@ -17510,6 +17515,80 @@ fn validate_required_vec_handle_specs(specs: &BTreeSet<VecHandleSpec>) {
         tags.len(),
         specs.len(),
         "plain Vec<T> handle tags must be unique"
+    );
+}
+
+// The FNV-1a tag that tells one `Vec<T>` handle family from another.
+fn get_vec_handle_tag(elem_ty: &str) -> u64 {
+    return format!("vec:{elem_ty}").as_bytes().iter().fold(
+        0xcbf29ce484222325_u64,
+        |hash, byte| {
+            return (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3);
+        },
+    );
+}
+
+// The text list family: `FfiVecHandle<String>` for the `&mut Vec<String>` / `&Vec<String>`
+// parameters SDK collectors fill. Text cannot be lent by value, so `get` returns an owned copy and
+// `push` copies the caller's UTF-8. NULL and other-family handles are refused like every family's.
+const TEXT_VEC_HANDLE_SYMBOLS: &[&str] = &[
+    "flight_vec_string_create",
+    "flight_vec_string_free",
+    "flight_vec_string_get",
+    "flight_vec_string_len",
+    "flight_vec_string_push",
+];
+
+fn generate_text_vec_handle_support() -> String {
+    let tag = get_vec_handle_tag("String");
+    let owned = ownership_doc(
+        "owned-return",
+        "flight_vec_string_free",
+        "FfiVecHandle<String>",
+    );
+    let owned_text = ownership_doc("owned-return", "flight_free_string", "std::ffi::c_char");
+    return format!(
+        r#"unsafe fn ffi_vec_string_values<'a>(handle: *mut FfiVecHandle<String>) -> Option<&'a mut Vec<String>> {{
+    if handle.is_null() || unsafe {{ (*handle).tag }} != {tag} {{ return None; }}
+    return Some(unsafe {{ &mut (*handle).values }});
+}}
+unsafe fn ffi_vec_string_values_ref<'a>(handle: *const FfiVecHandle<String>) -> Option<&'a Vec<String>> {{
+    if handle.is_null() || unsafe {{ (*handle).tag }} != {tag} {{ return None; }}
+    return Some(unsafe {{ &(*handle).values }});
+}}
+#[doc = "flight-ffi contract|Creates an empty caller-owned text list; release it with flight_vec_string_free."]
+{owned}#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_string_create() -> *mut FfiVecHandle<String> {{
+    return Box::into_raw(Box::new(FfiVecHandle {{ tag: {tag}, values: Vec::new() }}));
+}}
+#[doc = "flight-ffi contract|Appends a copy of the UTF-8 text. Returns false for NULL or invalid UTF-8 text, or a NULL or other-family handle."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_string_push(handle: *mut FfiVecHandle<String>, text: *const std::ffi::c_char) -> bool {{
+    let Some(text) = (unsafe {{ ffi_c_str(text) }}).map(str::to_string) else {{ return false; }};
+    let Some(values) = (unsafe {{ ffi_vec_string_values(handle) }}) else {{ return false; }};
+    values.push(text);
+    return true;
+}}
+#[doc = "flight-ffi contract|The number of texts; 0 for a NULL or other-family handle."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_string_len(handle: *const FfiVecHandle<String>) -> usize {{
+    return unsafe {{ ffi_vec_string_values_ref(handle) }}.map_or(0, Vec::len);
+}}
+#[doc = "flight-ffi contract|An owned copy of the text at index, released with flight_free_string; NULL past the end or for a NULL or other-family handle."]
+{owned_text}#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_string_get(handle: *const FfiVecHandle<String>, index: usize) -> *mut std::ffi::c_char {{
+    return match unsafe {{ ffi_vec_string_values_ref(handle) }}.and_then(|values| return values.get(index)) {{
+        Some(text) => std::ffi::CString::new(text.as_str()).unwrap_or_default().into_raw(),
+        None => std::ptr::null_mut(),
+    }};
+}}
+#[doc = "flight-ffi contract|Releases a handle from flight_vec_string_create. NULL and other-family handles are ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_string_free(handle: *mut FfiVecHandle<String>) {{
+    if unsafe {{ ffi_vec_string_values(handle) }}.is_none() {{ return; }}
+    unsafe {{ drop(Box::from_raw(handle)); }}
+}}
+"#
     );
 }
 
@@ -19921,6 +20000,29 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             &format!("*mut {handle_ty}"),
             format!("unsafe {{ ffi_vec_ref_{}_values({name}) }}", spec.slug),
         );
+    }
+
+    // &mut Vec<String> / &Vec<String> -> the tagged text list handle; NULL or another family's
+    // handle refuses the call before any text is read.
+    let text_list = match ty {
+        "&mut Vec<String>" => Some(true),
+        "&Vec<String>" => Some(false),
+        _ => None,
+    };
+    if let Some(mutable) = text_list {
+        let clean = get_binding_name(name);
+        let (pointer, values) = if mutable {
+            ("*mut", "ffi_vec_string_values")
+        } else {
+            ("*const", "ffi_vec_string_values_ref")
+        };
+        return Some(MappedParam {
+            ffi_params: vec![(name.to_string(), format!("{pointer} FfiVecHandle<String>"))],
+            bindings: vec![format!(
+                "    let Some(ffi_vec_{clean}) = (unsafe {{ {values}({name}) }}) else {{ {INVALID_NODE_RETURN} }};"
+            )],
+            call_expr: format!("ffi_vec_{clean}"),
+        });
     }
 
     // &mut Vec<T> -> *mut c_void (opaque handle)

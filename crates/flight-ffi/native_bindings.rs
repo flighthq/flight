@@ -1173,6 +1173,12 @@ fn validate_vec_handles(file: &syn::File) {
             let element = handle_type
                 .trim_start_matches("FfiVecHandle<")
                 .trim_end_matches('>');
+            // The text list copies a UTF-8 C string; text has no by-value element pointer.
+            let element = if element == "String" {
+                "std::ffi::c_char"
+            } else {
+                element
+            };
             let value = pointer_type(function_param(push, 1)).expect("push value pointer");
             assert_eq!(
                 type_fingerprint(&value.elem),
