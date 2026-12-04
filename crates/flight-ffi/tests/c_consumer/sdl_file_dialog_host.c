@@ -90,8 +90,10 @@ int main(int argc, char **argv) {
   CHECK(flight_get_file_open_dialog_result_variant(NULL) == -1);
   void *save_selection = flight_get_file_save_dialog_result_selected(saved.value);
   flight_free_file_save_dialog_result(saved.value);
+  CHECK(save_selection != NULL);
   void *save_handle = flight_get_file_dialog_handle_selection_handle(save_selection);
   flight_free_file_dialog_handle_selection(save_selection);
+  CHECK(save_handle != NULL);
   char *save_path = flight_get_file_dialog_handle_path(save_handle);
   CHECK(save_path != NULL && strcmp(save_path, picked) == 0);
   flight_free_string(save_path);

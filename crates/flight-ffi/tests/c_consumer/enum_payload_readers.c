@@ -26,6 +26,8 @@ int main(void) {
   ok &= check(flight_get_timeline_frame_arg_frame(frame, &frame_value) && frame_value == 7,
               "the frame payload reads back");
   ok &= check(flight_get_timeline_frame_arg_label(frame) == NULL, "a frame arg has no label");
+  ok &= check(flight_get_timeline_frame_arg_frame(frame, NULL),
+              "a NULL out still reports the variant and writes nothing");
 
   void *label = flight_create_timeline_frame_arg_from_label("intro");
   char *text = flight_get_timeline_frame_arg_label(label);

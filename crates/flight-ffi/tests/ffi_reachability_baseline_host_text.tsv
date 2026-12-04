@@ -2007,7 +2007,6 @@ unreachable|flight_clear_collada_parse_context_base_url|*mut flight_sdk::Collada
 unreachable|flight_clear_collada_perspective_camera_definition_name|*mut flight_sdk::ColladaPerspectiveCameraDefinition
 unreachable|flight_clear_easing_segment_weight|*mut flight_sdk::EasingSegment
 unreachable|flight_clear_entity_runtime_uid|*mut flight_sdk::EntityRuntime
-unreachable|flight_clear_file_dialog_handle_path|*mut flight_sdk::FileDialogHandle
 unreachable|flight_clear_flow_state_name|Box<flight_sdk::Ref<flight_sdk::FlowState>>
 unreachable|flight_clear_flow_state_render_below|Box<flight_sdk::Ref<flight_sdk::FlowState>>
 unreachable|flight_clear_flow_state_update_below|Box<flight_sdk::Ref<flight_sdk::FlowState>>
@@ -2717,10 +2716,7 @@ unreachable|flight_get_effect_defaults|*mut flight_sdk::EffectDefaults
 unreachable|flight_get_effect_padding_explanation_status|*const flight_sdk::EffectPaddingExplanation
 unreachable|flight_get_entity_runtime_uid|*const flight_sdk::EntityRuntime
 unreachable|flight_get_file_dialog_filter_name|*const flight_sdk::FileDialogFilter
-unreachable|flight_get_file_dialog_handle_kind|*const flight_sdk::FileDialogHandle
-unreachable|flight_get_file_dialog_handle_name|*const flight_sdk::FileDialogHandle
 unreachable|flight_get_file_dialog_handle_operations|Box<flight_sdk::Ref<flight_sdk::FileDialogHandle>>
-unreachable|flight_get_file_dialog_handle_path|*const flight_sdk::FileDialogHandle
 unreachable|flight_get_file_watch_event_path|*const flight_sdk::FileWatchEvent
 unreachable|flight_get_file_watch_event_type_|*const flight_sdk::FileWatchEvent
 unreachable|flight_get_flight_document_field_schema_default_value_kind|*const flight_sdk::FlightDocumentFieldSchema
@@ -3913,7 +3909,6 @@ unreachable|flight_has_collada_parse_context_base_url|*const flight_sdk::Collada
 unreachable|flight_has_collada_perspective_camera_definition_name|*const flight_sdk::ColladaPerspectiveCameraDefinition
 unreachable|flight_has_easing_segment_weight|*const flight_sdk::EasingSegment
 unreachable|flight_has_entity_runtime_uid|*const flight_sdk::EntityRuntime
-unreachable|flight_has_file_dialog_handle_path|*const flight_sdk::FileDialogHandle
 unreachable|flight_has_flight_document_field_schema_default_value|*const flight_sdk::FlightDocumentFieldSchema
 unreachable|flight_has_flow_state_name|Box<flight_sdk::Ref<flight_sdk::FlowState>>
 unreachable|flight_has_flow_state_render_below|Box<flight_sdk::Ref<flight_sdk::FlowState>>
@@ -4513,9 +4508,6 @@ unreachable|flight_set_effect_capture_geometry_target_width|*mut flight_sdk::Eff
 unreachable|flight_set_effect_padding_explanation_status|*mut flight_sdk::EffectPaddingExplanation
 unreachable|flight_set_entity_runtime_uid|*mut flight_sdk::EntityRuntime
 unreachable|flight_set_file_dialog_filter_name|*mut flight_sdk::FileDialogFilter
-unreachable|flight_set_file_dialog_handle_kind|*mut flight_sdk::FileDialogHandle
-unreachable|flight_set_file_dialog_handle_name|*mut flight_sdk::FileDialogHandle
-unreachable|flight_set_file_dialog_handle_path|*mut flight_sdk::FileDialogHandle
 unreachable|flight_set_file_watch_event_path|*mut flight_sdk::FileWatchEvent
 unreachable|flight_set_file_watch_event_type_|*mut flight_sdk::FileWatchEvent
 unreachable|flight_set_flight_document_field_schema_name|*mut flight_sdk::FlightDocumentFieldSchema

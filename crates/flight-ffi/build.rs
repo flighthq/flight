@@ -1789,7 +1789,9 @@ pub unsafe extern "C" fn flight_get_scene3_drender_list_view_projection(list: *c
 }];
 
 // Records C may read but never write: every field accessor path emits only readers for them.
-const READ_ONLY_RECORDS: &[&str] = &["Scene3DRenderList"];
+// FileDialogHandle is issued by a host: its kind, name and path describe the file the host's own
+// operations act on, so C reads them but never retargets them.
+const READ_ONLY_RECORDS: &[&str] = &["FileDialogHandle", "Scene3DRenderList"];
 
 // Whether `name` would write a field of a READ_ONLY_RECORDS record: anything but a `get`, `has` or
 // `is` reader, and any reader that lends a mutable borrow.
