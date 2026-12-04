@@ -2683,6 +2683,15 @@ fn generate_shared_embedded_record_accessors(
 
 // The record list accessors as emitted source: every item, or with `reachable` only the items
 // that set names. An accessor whose record C cannot reach would only add an unreachable row.
+// The deferred accessors whose emitted text a later pass rewrote, for the invariant's message.
+fn get_changed_accessor_names<'a>(output: &str, items: &'a [(String, String)]) -> Vec<&'a str> {
+    return items
+        .iter()
+        .filter(|(_, code)| !output.contains(code.as_str()))
+        .map(|(name, _)| name.as_str())
+        .collect();
+}
+
 fn render_record_list_element_accessors(
     items: &[(String, String)],
     reachable: Option<&BTreeSet<String>>,
@@ -4186,12 +4195,12 @@ pub fn generate(config: GenerateConfig) {
     record_list_report.extend(embedded_report);
     // Every candidate joins the output so the reachability solve below sees chains through lists;
     // the unreachable ones are withheld before anything is written.
-    let record_list_candidates = render_record_list_element_accessors(&record_list_items, None);
+    let mut record_list_candidates = render_record_list_element_accessors(&record_list_items, None);
     writeln!(all_output, "// record list elements").unwrap();
     all_output.push_str(&record_list_candidates);
     writeln!(all_output).unwrap();
-    let field_enum_items = std::mem::take(&mut *FIELD_ENUM_ACCESSORS.lock().unwrap());
-    let field_enum_candidates = render_record_list_element_accessors(&field_enum_items, None);
+    let mut field_enum_items = std::mem::take(&mut *FIELD_ENUM_ACCESSORS.lock().unwrap());
+    let mut field_enum_candidates = render_record_list_element_accessors(&field_enum_items, None);
     writeln!(all_output, "// field enum accessors").unwrap();
     all_output.push_str(&field_enum_candidates);
     writeln!(all_output).unwrap();
@@ -4474,6 +4483,35 @@ pub fn generate(config: GenerateConfig) {
         let (guarded, names) = guard(&all_output);
         all_output = guarded;
         lent_carrier_consumers.extend(names);
+    }
+    // The deferred accessors already in the output went through the host rewrites above; their
+    // recorded text follows, so reachability filtering below withholds exactly what was emitted.
+    if !host_sections.is_empty() {
+        let features: Vec<_> = host_sections.iter().map(|(feature, _)| *feature).collect();
+        let guards: Vec<_> = host_sections
+            .iter()
+            .filter_map(|(feature, _)| feature.guard_consumers)
+            .collect();
+        let rewrite = |code: &str| -> String {
+            let (mut out, _) =
+                host_seam::guard_lent_carrier_consumers(&format!("\n{code}\n"), &features);
+            for guard in &guards {
+                out = guard(&out).0;
+            }
+            return out
+                .strip_prefix('\n')
+                .and_then(|out| out.strip_suffix('\n'))
+                .expect("a host rewrite keeps the accessor's surrounding lines")
+                .to_string();
+        };
+        for (_, code) in record_list_items
+            .iter_mut()
+            .chain(field_enum_items.iter_mut())
+        {
+            *code = rewrite(code);
+        }
+        record_list_candidates = render_record_list_element_accessors(&record_list_items, None);
+        field_enum_candidates = render_record_list_element_accessors(&field_enum_items, None);
     }
 
     let missing_producers: Vec<_> = actual_consumed_types
@@ -5328,14 +5366,16 @@ pub fn generate(config: GenerateConfig) {
         render_record_list_element_accessors(&record_list_items, Some(&reachable_functions));
     assert!(
         all_output.contains(&record_list_candidates),
-        "record list accessors changed after emission; they cannot be filtered by reachability"
+        "record list accessors changed after emission; they cannot be filtered by reachability: {:?}",
+        get_changed_accessor_names(&all_output, &record_list_items)
     );
     all_output = all_output.replacen(&record_list_candidates, &record_list_kept, 1);
     let field_enum_kept =
         render_record_list_element_accessors(&field_enum_items, Some(&reachable_functions));
     assert!(
         all_output.contains(&field_enum_candidates),
-        "field enum accessors changed after emission; they cannot be filtered by reachability"
+        "field enum accessors changed after emission; they cannot be filtered by reachability: {:?}",
+        get_changed_accessor_names(&all_output, &field_enum_items)
     );
     all_output = all_output.replacen(&field_enum_candidates, &field_enum_kept, 1);
     for (name, _) in &field_enum_items {
@@ -7607,7 +7647,7 @@ fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
                     || is_text_field_type(&ty)
                     || get_scalar_list_field_element(&ty).is_some()
                     || ty.starts_with("Option<")
-                    || is_function_value_alias(&strip_crate_paths(&ty))
+                    || is_field_function_value_alias(&strip_crate_paths(&ty))
                     || is_text_node_data_special_field(&struct_name, &ty)
                     || is_bitmap_text_node_data_special_field(&struct_name, &ty)
                     || is_quad_batch_node_data_special_field(&struct_name, &ty)
@@ -9661,7 +9701,7 @@ fn generate_field_accessors(
                 .and_then(|rest| rest.strip_suffix('>'))
                 .is_some_and(|inner| {
                     let inner = strip_crate_paths(&resolve_type_alias(inner.trim()));
-                    return is_field_enum(&inner) || is_function_value_alias(&inner);
+                    return is_field_enum(&inner) || is_field_function_value_alias(&inner);
                 });
             for (name, code) in generate_optional_field_accessors(
                 &snake,
@@ -9729,7 +9769,7 @@ fn generate_field_accessors(
             }
             continue;
         }
-        if is_function_value_alias(&strip_crate_paths(&field.ty)) {
+        if is_field_function_value_alias(&strip_crate_paths(&field.ty)) {
             // Like the optional handler fields, a handler value joins the surface only where its
             // record is reachable.
             let (name, code) = generate_function_value_field_getter(
@@ -10645,7 +10685,7 @@ fn generate_optional_field_accessors(
         )));
         return out;
     }
-    if is_function_value_alias(inner) {
+    if is_field_function_value_alias(inner) {
         // A handler field holds a function value: C reads a fresh owned copy of the alias's box,
         // NULL when absent, and sets one from any box it holds, which it keeps.
         let alias = qualify_type(inner);
@@ -11581,6 +11621,13 @@ fn is_function_value_alias(name: &str) -> bool {
             .filter(|found| return found.len() == 1)
             .any(|found| return found[0].name == name);
     });
+}
+
+// A callable alias a record field may hand out as an owned copy. The GL effect aliases are excluded:
+// their typed handle family owns every producer of theirs.
+fn is_field_function_value_alias(name: &str) -> bool {
+    return is_function_value_alias(name)
+        && !effect_runner_handles::GL_EFFECT_FUNCTION_ALIASES.contains(&name);
 }
 
 fn get_function_value_producer_type(func: &ParsedFn) -> Option<String> {

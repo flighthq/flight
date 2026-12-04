@@ -104,6 +104,11 @@ fn registration_call(function: &syn::ItemFn) -> Option<BuiltinGlEffect> {
 /// Finds every fixed-kind built-in registration and proves that every runner and resolver it lends
 /// is itself a public function in the same crate. The generic register_gl_effect function is not a
 /// fixed registration and therefore contributes no handle.
+/// The GL callable aliases this module gives their own opaque handle families. Their only producers
+/// are the ones it types; a generic owned copy, such as a record field getter, would hand C a second
+/// untyped box of the same alias.
+pub const GL_EFFECT_FUNCTION_ALIASES: &[&str] = &["GlEffectResolver", "GlEffectRunner"];
+
 pub fn collect_builtin_gl_effects(sources: &[String]) -> Vec<BuiltinGlEffect> {
     let mut functions = BTreeSet::new();
     let mut registrations = Vec::new();
