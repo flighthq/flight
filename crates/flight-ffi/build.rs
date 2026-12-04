@@ -17278,10 +17278,11 @@ enum VecHandleShape {
     OptionSlice,
 }
 
-// The element types the tagged `Vec<T>` handle family serves: the picking, binpack, textbidi and
-// video list consumers, the statechart authoring records, the `i32` id lists spatial queries and
-// timeline frame scripts fill, opaque ShapeCommandToken snapshots produced by shape nodes, and the
-// caller-owned ParticleObject pools the particle simulation spawns into and updates in place.
+// The element types the tagged `Vec<T>` handle family serves: the picking, binpack, textbidi,
+// text-selection and video list consumers, the statechart authoring records, the `i32` id lists
+// spatial queries and timeline frame scripts fill, opaque ShapeCommandToken snapshots produced by
+// shape nodes, and the caller-owned ParticleObject pools the particle simulation spawns into and
+// updates in place.
 // Every consumer of one of these elements takes its handle, so each element type has one C
 // representation; other element types keep their existing lowering.
 const VEC_HANDLE_ELEMENTS: &[&str] = &[
@@ -17311,6 +17312,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "StatechartState",
     "StatechartTransition",
     "TextFormatRange",
+    "TextSelectionRectangle",
     "TextSegment",
     "ThreeDsChunkCount",
     "ThreeDsPivotEntry",

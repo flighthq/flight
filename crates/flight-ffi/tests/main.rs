@@ -81,6 +81,8 @@ mod flight_ffi_swf_carrier_test;
 mod flight_ffi_task_s_capability_constructor_test;
 #[path = "text_markup_carrier_test.rs"]
 mod flight_ffi_text_markup_carrier_test;
+#[path = "text_selection_rectangle_vec_carrier_test.rs"]
+mod flight_ffi_text_selection_rectangle_vec_carrier_test;
 #[path = "text_segment_vec_carrier_test.rs"]
 mod flight_ffi_text_segment_vec_carrier_test;
 #[path = "textureatlas_formats_carrier_test.rs"]

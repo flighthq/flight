@@ -2010,10 +2010,10 @@ fn marked_text_bounds_spec_seeds_only_its_owned_carrier() {
             "text-measure producer did not claim its layout root: {export}"
         );
     }
-    let row = "textlayout\tgetRichTextSelectionRectangles\tactionable\tunreachable_carrier";
+    let row = "textlayout\tgetRichTextSelectionRectangles\tgenerated\t";
     assert!(
         census.lines().any(|line| line == row),
-        "the bounds seam must not claim the unrelated selection-rectangle list carrier"
+        "the declared selection-rectangle list carrier must claim its own root"
     );
 }
 

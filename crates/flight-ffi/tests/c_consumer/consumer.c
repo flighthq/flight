@@ -585,6 +585,63 @@ static void check_task_k_opaque_ownership(void) {
              flight_vec_text_segment_get(NULL, 0) == NULL,
          "NULL text segment vectors have no values");
   flight_segment_graphemes(NULL, text_segmenter, "x", NULL);
+
+  void *selection_rectangles = flight_vec_text_selection_rectangle_create();
+  void *selection_rectangle = flight_create_text_input_caret_rectangle();
+  expect(selection_rectangles != NULL && selection_rectangle != NULL,
+         "the selection rectangle vector and source value cross as owned handles");
+  flight_set_text_selection_rectangle_height(selection_rectangle, 12.0f);
+  flight_set_text_selection_rectangle_line_index(selection_rectangle, 3);
+  flight_set_text_selection_rectangle_width(selection_rectangle, 24.0f);
+  flight_set_text_selection_rectangle_x(selection_rectangle, 5.0f);
+  flight_set_text_selection_rectangle_y(selection_rectangle, 7.0f);
+  expect(flight_vec_text_selection_rectangle_push(selection_rectangles,
+                                                  selection_rectangle) &&
+             flight_vec_text_selection_rectangle_len(selection_rectangles) == 1,
+         "the vector copies a caller-owned selection rectangle");
+  void *borrowed_selection_rectangle =
+      flight_vec_text_selection_rectangle_get(selection_rectangles, 0);
+  expect(borrowed_selection_rectangle != NULL &&
+             flight_get_text_selection_rectangle_height(
+                 borrowed_selection_rectangle) == 12.0f &&
+             flight_get_text_selection_rectangle_line_index(
+                 borrowed_selection_rectangle) == 3 &&
+             flight_get_text_selection_rectangle_width(
+                 borrowed_selection_rectangle) == 24.0f &&
+             flight_get_text_selection_rectangle_x(
+                 borrowed_selection_rectangle) == 5.0f &&
+             flight_get_text_selection_rectangle_y(
+                 borrowed_selection_rectangle) == 7.0f,
+         "the vector lends the copied rectangle through its field accessors");
+  void *empty_text_layout = flight_create_text_layout_result();
+  expect(empty_text_layout != NULL, "an empty text layout crosses as a shared handle");
+  flight_get_rich_text_selection_rectangles(selection_rectangles, 0, 0,
+                                            empty_text_layout);
+  expect(flight_vec_text_selection_rectangle_len(selection_rectangles) == 0,
+         "the rich-text selection query clears and fills the caller-owned vector");
+  expect(flight_vec_text_selection_rectangle_push(selection_rectangles,
+                                                  selection_rectangle),
+         "the cleared selection rectangle vector remains reusable");
+  FlightNode *rich_text = flight_create_rich_text(NULL);
+  expect(rich_text != NULL, "a rich-text input source crosses as an owned node");
+  void *text_input_state = flight_enable_text_input(rich_text, NULL);
+  expect(text_input_state != NULL,
+         "enabling text input returns an independently owned shared state");
+  flight_get_text_input_selection_rectangles(selection_rectangles, rich_text,
+                                             empty_text_layout);
+  expect(flight_vec_text_selection_rectangle_len(selection_rectangles) == 0,
+         "the text-input selection query clears and fills the same vector");
+  expect(flight_get_text_selection_rectangle_height(selection_rectangle) == 12.0f,
+         "clearing the copied vector leaves the caller-owned source intact");
+  flight_free_text_input_state_ref(text_input_state);
+  flight_free_node(rich_text);
+  flight_free_text_layout_result_ref(empty_text_layout);
+  flight_free_text_selection_rectangle(selection_rectangle);
+  flight_vec_text_selection_rectangle_free(selection_rectangles);
+  expect(flight_vec_text_selection_rectangle_len(NULL) == 0 &&
+             flight_vec_text_selection_rectangle_get(NULL, 0) == NULL &&
+             !flight_vec_text_selection_rectangle_push(NULL, NULL),
+         "NULL selection rectangle vectors are refused before dereference");
 }
 
 static void check_by_value_ownership(void) {
