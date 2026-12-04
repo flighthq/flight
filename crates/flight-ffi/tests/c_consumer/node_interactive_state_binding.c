@@ -48,8 +48,8 @@ int main(void) {
   ok &= check(flight_set_node_interactive_state_flags_hovered(flags, true), "hovered flag");
   ok &= check(flight_apply_node_interactive_states(binding, flags), "hover applies");
   ok &= check(flight_get_node2d_alpha(node) == 0.25f, "the hover alpha is on the node");
-  /* A scalar setter returns the value it wrote. */
-  flight_set_node_interactive_state_flags_hovered(flags, false);
+  ok &= check(!flight_set_node_interactive_state_flags_hovered(flags, false),
+              "a scalar setter returns the value it wrote");
   ok &= check(flight_apply_node_interactive_states(binding, flags), "clearing applies");
   ok &= check(flight_get_node2d_alpha(node) == 1.0f, "the node's own alpha is restored");
 
