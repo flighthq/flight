@@ -59,6 +59,8 @@ mod flight_ffi_public_perimeter_test;
 mod flight_ffi_registry_tokens_test;
 #[path = "render_pass_bracket_test.rs"]
 mod flight_ffi_render_pass_bracket_test;
+#[path = "render_options_carrier_test.rs"]
+mod flight_ffi_render_options_carrier_test;
 #[path = "renderer_handles_test.rs"]
 mod flight_ffi_renderer_handles_test;
 #[path = "scene3d_formats_carrier_test.rs"]

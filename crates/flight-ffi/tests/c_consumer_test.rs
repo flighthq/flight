@@ -304,6 +304,22 @@ fn scene2d_resource_callbacks_complete_deferred_loads_under_sanitizers() {
 }
 
 #[test]
+fn render_options_fragments_merge_and_release_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::Native,
+        "render_options_carriers.c",
+        "render_options_carriers",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi render options carriers: ok"
+        );
+    }
+}
+
+#[test]
 fn mesh_materials_owner_unlocks_all_mesh_factories_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "mesh_materials_owner.c",

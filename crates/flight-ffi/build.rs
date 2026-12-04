@@ -5764,6 +5764,18 @@ pub fn generate(config: GenerateConfig) {
     boxed_types.insert("flight_sdk::Scene2DDocumentFetcher".to_string());
     boxed_types.insert("flight_sdk::Scene2DResources".to_string());
     all_output.push_str(generate_scene2d_resources_carrier_support());
+    for name in [
+        "flight_create_gl_render_options_fragment",
+        "flight_create_wgpu_render_options_fragment",
+        "flight_free_gl_render_options_fragment",
+        "flight_free_wgpu_render_options_fragment",
+    ] {
+        assert!(
+            seen_names.insert(name.to_string()),
+            "{name} collides with an existing FFI symbol"
+        );
+    }
+    all_output.push_str(generate_render_options_carrier_support());
     all_output.push_str(generate_animation_blend_tree_ref_support());
     all_output.push_str(generate_animation_state_machine_carrier_support());
     all_output.push_str(generate_animation_track_carrier_support());
@@ -17180,6 +17192,32 @@ pub extern "C" fn flight_create_scene2d_resources_output() -> *mut flight_sdk::S
         root,
         unresolved: Vec::new(),
     }))
+}
+"#
+}
+
+// TypeScript builds mergeRenderOptions fragments as object literals. C starts from the same empty
+// defaults for each concrete backend and can populate admitted fields before merging them.
+fn generate_render_options_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned empty GL render-options fragment for mergeGlRenderOptions. Populate admitted fields before merging; the merge copies the fragment and the caller retains it."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_render_options_fragment|flight_sdk::RenderStateOptions<flight_sdk::GlRenderState>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_gl_render_options_fragment() -> *mut flight_sdk::RenderStateOptions<flight_sdk::GlRenderState> {
+    Box::into_raw(Box::new(Default::default()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gl_render_options_fragment(options: *mut flight_sdk::RenderStateOptions<flight_sdk::GlRenderState>) {
+    if !options.is_null() { unsafe { drop(Box::from_raw(options)); } }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned empty WGPU render-options fragment for mergeWgpuRenderOptions. Populate admitted fields before merging; the merge copies the fragment and the caller retains it."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_render_options_fragment|flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_wgpu_render_options_fragment() -> *mut flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState> {
+    Box::into_raw(Box::new(Default::default()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_wgpu_render_options_fragment(options: *mut flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState>) {
+    if !options.is_null() { unsafe { drop(Box::from_raw(options)); } }
 }
 "#
 }
