@@ -1248,6 +1248,19 @@ fn wrappers_wait_for_their_native_carriers() {
         assert!(!rust.contains(&format!("fn flight_{function}(")));
         assert!(!rust.contains(&format!("fn flight_{function}__")));
     }
+    let mut documented_sources = BTreeSet::new();
+    for report in crate::generated("ffi_stats.txt")
+        .lines()
+        .filter_map(|line| line.strip_prefix("  blocked carrier: "))
+    {
+        let (source, carrier) = report.split_once(": requires ").unwrap();
+        let (package, function) = source.split_once('|').unwrap();
+        assert!(package.starts_with("flight-") && documented_sources.insert(source));
+        assert!(
+            public_perimeter::NATIVE_CARRIER_BLOCKED_FNS.contains(&(function, carrier)),
+            "{source} must identify a known missing carrier"
+        );
+    }
     assert!(!rust.contains("fn flight_get_file_log_sink_destroy_outcome_reason("));
     assert!(!rust.contains("fn flight_set_file_log_sink_destroy_outcome_reason("));
     let rows = residual_rows(generated_residual());

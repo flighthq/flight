@@ -623,26 +623,6 @@ fn final_policy_decisions() -> BTreeSet<String> {
     return expected;
 }
 
-fn actual_actionable_reasons(stats: &str) -> BTreeMap<String, usize> {
-    return skip_counts(stats)
-        .into_iter()
-        .filter(|(reason, _)| {
-            !reason.starts_with("no_ts_public_export(")
-                && !reason.starts_with("sdk_internal_contract_export(")
-                && !reason.starts_with("extension_policy_skip(")
-                && !reason.starts_with("host_seam_policy_skip(")
-                && !reason.starts_with("backend_behavior_policy_skip(")
-                && !reason.starts_with("bracket_policy_skip(")
-                && !reason.starts_with("native_layout_policy_skip(")
-                && !reason.starts_with("nested_bracket_policy_skip(")
-                && !reason.starts_with("ownership_policy_skip(")
-                && !reason.starts_with("safety_policy_skip(")
-                && !reason.starts_with("scoped_callback_policy_skip(")
-                && !reason.starts_with("trait_carrier_policy_skip(")
-        })
-        .collect();
-}
-
 // Public skips outside named policy are actionable by the root census rule, never by design: each
 // one must stand in the committed residual under the skip category the generator derived for it.
 fn assert_public_skips_are_census_residual(stats: &str) {
@@ -843,11 +823,6 @@ fn residual_skip_baseline_census_has_no_undocumented_public_gap() {
     );
 
     let skips = skip_counts(stats);
-    let non_public_skips: usize = skips
-        .iter()
-        .filter(|(reason, _)| reason.starts_with("no_ts_public_export("))
-        .map(|(_, count)| count)
-        .sum();
     let internal_contract_skips: usize = skips
         .iter()
         .filter(|(reason, _)| reason.starts_with("sdk_internal_contract_export("))
@@ -857,16 +832,29 @@ fn residual_skip_baseline_census_has_no_undocumented_public_gap() {
         internal_contract_skips <= 4,
         "SDK-internal contract export skips rose to {internal_contract_skips}"
     );
-    let actionable = actual_actionable_reasons(stats);
     assert_eq!(policy_decisions(stats), final_policy_decisions());
     assert_public_skips_are_census_residual(stats);
+    // Source visibility and the reason for withholding a wrapper are independent. A backend
+    // policy can apply to a non-public function. Public carrier gaps have a separate named report.
+    let non_public_skips = stats
+        .lines()
+        .find_map(|line| line.strip_prefix("FFI non-public skip decisions: "))
+        .and_then(|value| value.strip_suffix(" total"))
+        .and_then(|count| count.parse::<usize>().ok())
+        .expect("non-public skip census");
+    let public_reports = stats
+        .lines()
+        .filter(|line| line.starts_with("  public skip: "))
+        .count();
+    let blocked_carriers = stats
+        .lines()
+        .filter(|line| line.starts_with("  blocked carrier: "))
+        .count();
+    assert_eq!(public_reports, public_census_skips(stats));
     assert_eq!(
-        skipped - non_public_skips - internal_contract_skips,
-        policy_decisions(stats).len()
-            + actionable.values().sum::<usize>()
-            + BACKEND_SCAN_PUBLIC_POLICY_SKIPS
-            + ROOT_DISCOVERY_PUBLIC_POLICY_SKIPS,
-        "every TypeScript-public skip must be named policy or residual-skip actionable"
+        skipped,
+        non_public_skips + public_reports + blocked_carriers,
+        "every TypeScript-public skip must have a named report or a named carrier blocker"
     );
 }
 

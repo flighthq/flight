@@ -4472,6 +4472,7 @@ pub fn generate(config: GenerateConfig) {
     let mut stats_public_fns = 0usize;
     let mut stats_non_public_fns = 0usize;
     let mut stats_generated_sources = 0usize;
+    let mut stats_non_public_generated_sources = 0usize;
     let mut stats_generated_wrappers = 0usize;
     let mut stats_constant_values = 0usize;
     let mut stats_type_values = 0usize;
@@ -4776,6 +4777,9 @@ pub fn generate(config: GenerateConfig) {
                         actual_produced_types.extend(owned_producer_types(func));
                         actual_consumed_types.extend(owned_consumed_types(func));
                         stats_generated_sources += 1;
+                        if func.lacks_public_export {
+                            stats_non_public_generated_sources += 1;
+                        }
                         census_decisions
                             .generated
                             .insert(format!("{dir_name}|{}", func.name), emitted_names);
@@ -4828,6 +4832,9 @@ pub fn generate(config: GenerateConfig) {
                     actual_produced_types.extend(owned_producer_types(func));
                     actual_consumed_types.extend(owned_consumed_types(func));
                     stats_generated_sources += 1;
+                    if func.lacks_public_export {
+                        stats_non_public_generated_sources += 1;
+                    }
                     stats_generated_wrappers += 1;
                     if func.state_seam {
                         state_seam_constructors.push(ffi_name.clone());
@@ -5320,6 +5327,12 @@ pub fn generate(config: GenerateConfig) {
     writeln!(
         stats_file,
         "FFI public census: {stats_public_fns} TypeScript-public, {stats_non_public_fns} non-public"
+    )
+    .unwrap();
+    writeln!(
+        stats_file,
+        "FFI non-public skip decisions: {} total",
+        stats_non_public_fns - stats_non_public_generated_sources
     )
     .unwrap();
     writeln!(
