@@ -138,6 +138,21 @@ mod declaration_matches_ffi_surface {
         assert!(declaration_matches_ffi_surface(&surface, "_hl", hl));
     }
     #[test]
+    fn accepts_only_the_exact_named_type_for_a_typed_hashlink_abstract() {
+        let surface = FfiSurface {
+            c: BTreeMap::new(),
+            hl: parse_hl_primitives(
+                "DEFINE_PRIM(_ABSTRACT(FlightWgpuEffectRunner), flight_get_wgpu_effect_runner, _BYTES _BYTES);",
+            ),
+            native_skips: BTreeSet::new(),
+            host_sections: BTreeMap::new(),
+        };
+        let exact = "\t@:hlNative(\"flight\", \"flight_get_wgpu_effect_runner\")\n\tpublic static function getWgpuEffectRunner(state:hl.Bytes, kind:hl.Bytes):flight._hl.WgpuEffectRunner;";
+        let wrong = exact.replace("WgpuEffectRunner;", "WgpuVelocityWriter;");
+        assert!(declaration_matches_ffi_surface(&surface, "_hl", exact));
+        assert!(!declaration_matches_ffi_surface(&surface, "_hl", &wrong));
+    }
+    #[test]
     fn accepts_unsigned_tuple_out_pointers_on_hxcpp() {
         let surface = FfiSurface {
             c: parse_ffi_header(

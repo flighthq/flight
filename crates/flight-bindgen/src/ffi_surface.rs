@@ -146,19 +146,18 @@ fn check_native_extern(
     backend: &str,
     surface: &FfiSurface,
 ) -> Result<(), String> {
-    let (expected, actual) = if backend == "_hl" {
-        (
-            surface.hl.get(&ext.symbol).cloned(),
-            haxe_signature_to_hl(ext),
-        )
+    let expected = if backend == "_hl" {
+        surface.hl.get(&ext.symbol).cloned()
     } else {
-        (
-            surface.c.get(&ext.symbol).and_then(c_signature_to_class),
-            haxe_signature_to_c_class(ext),
-        )
+        surface.c.get(&ext.symbol).and_then(c_signature_to_class)
     };
     let Some(expected) = expected else {
         return Err(format!("{} has no native symbol", ext.symbol));
+    };
+    let actual = if backend == "_hl" {
+        haxe_signature_to_hl(ext, &expected)
+    } else {
+        haxe_signature_to_c_class(ext)
     };
     if actual.as_ref() != Some(&expected) {
         return Err(format!(
@@ -272,15 +271,32 @@ fn haxe_signature_to_c_class(ext: &NativeExtern) -> Option<FfiSignature> {
     })
 }
 
-fn haxe_signature_to_hl(ext: &NativeExtern) -> Option<FfiSignature> {
+fn haxe_signature_to_hl(ext: &NativeExtern, expected: &FfiSignature) -> Option<FfiSignature> {
+    if ext.params.len() != expected.params.len() {
+        return None;
+    }
     Some(FfiSignature {
-        ret: haxe_type_to_hl(&ext.ret)?,
+        ret: haxe_type_to_hl_carrier(&ext.ret, &expected.ret)?,
         params: ext
             .params
             .iter()
-            .map(|p| haxe_type_to_hl(p))
+            .zip(&expected.params)
+            .map(|(haxe, carrier)| haxe_type_to_hl_carrier(haxe, carrier))
             .collect::<Option<Vec<_>>>()?,
     })
+}
+
+// A named SDK opaque may use an exact typed HashLink abstract when flight-ffi proves the same
+// name on that physical carrier. Keep this positional and exact: an arbitrary SDK opaque still
+// maps to `_BYTES`, and `WgpuEffectRunner` cannot bind a `FlightWgpuVelocityWriter` carrier.
+fn haxe_type_to_hl_carrier(ty: &str, expected: &str) -> Option<String> {
+    let ty = without_null(ty);
+    if let Some(name) = ty.strip_prefix("flight._hl.")
+        && expected == format!("_ABSTRACT(Flight{name})")
+    {
+        return Some(expected.to_string());
+    }
+    return haxe_type_to_hl(ty);
 }
 
 fn haxe_type_to_c_class(ty: &str) -> Option<String> {
@@ -339,6 +355,18 @@ fn haxe_type_to_hl(ty: &str) -> Option<String> {
         _ => return None,
     };
     Some(code.to_string())
+}
+
+// The exact HashLink abstract storage for a named SDK opaque, but only when the emitted surface
+// actually uses `_ABSTRACT(Flight<Type>)`. This keeps ordinary pointer-backed SDK types on
+// `hl.Bytes` while allowing typed callable values to preserve their distinct runtime identities.
+pub fn exact_hl_abstract_carrier(surface: Option<&FfiSurface>, rust_type: &str) -> Option<String> {
+    let name = format!("Flight{rust_type}");
+    let carrier = format!("_ABSTRACT({name})");
+    let found = surface?.hl.values().any(|signature| {
+        signature.ret == carrier || signature.params.iter().any(|param| param == &carrier)
+    });
+    return found.then_some(name);
 }
 
 pub fn load_ffi_surface(ffi_dir: &Path) -> FfiSurface {

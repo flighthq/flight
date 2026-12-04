@@ -7,7 +7,7 @@ use crate::byte_result::{
     BYTE_RESULT_TYPE, NativeByteTarget, byte_result_accessor_externs, byte_result_base_source,
     byte_result_return, byte_result_subclass_source, get_byte_result_optional, has_byte_results,
 };
-use crate::ffi_surface::{FfiSurface, FieldAccess};
+use crate::ffi_surface::{FfiSurface, FieldAccess, exact_hl_abstract_carrier};
 use crate::haxe_common::{
     FLIGHT_NODE_ARRAY_TYPE, FLIGHT_NODE_POINTER_ARRAY_TYPE, FLIGHT_NODE_TYPE, NativeNodeTarget,
     TypeMethod, build_struct_map, build_type_methods, collect_opaque_types, crate_dir_to_module,
@@ -337,6 +337,9 @@ fn emit_type_file(
     if ty == FLIGHT_NODE_POINTER_ARRAY_TYPE {
         return format!("package {PKG};\n\nabstract {ty}(hl.Bytes) {{}}\n");
     }
+    let storage = exact_hl_abstract_carrier(ffi_surface, ty)
+        .map(|name| format!("hl.Abstract<\"{name}\">"))
+        .unwrap_or_else(|| "hl.Bytes".to_string());
     let mut output = String::new();
     writeln!(output, "package {PKG};").unwrap();
     writeln!(output).unwrap();
@@ -361,7 +364,7 @@ fn emit_type_file(
         .unwrap_or_default();
 
     if fields.is_empty() && method_strs.is_empty() {
-        writeln!(output, "abstract {ty}(hl.Bytes) {{}}").unwrap();
+        writeln!(output, "abstract {ty}({storage}) {{}}").unwrap();
         return output;
     }
 
@@ -386,7 +389,7 @@ fn emit_type_file(
                 .unwrap();
                 writeln!(
                     output,
-                    "\tstatic function get_{haxe_name}(ptr:hl.Bytes):{haxe_ty};"
+                    "\tstatic function get_{haxe_name}(ptr:{storage}):{haxe_ty};"
                 )
                 .unwrap();
             }
@@ -399,7 +402,7 @@ fn emit_type_file(
                 .unwrap();
                 writeln!(
                     output,
-                    "\tstatic function set_{haxe_name}(ptr:hl.Bytes, value:{haxe_ty}):{haxe_ty};"
+                    "\tstatic function set_{haxe_name}(ptr:{storage}, value:{haxe_ty}):{haxe_ty};"
                 )
                 .unwrap();
             }
@@ -408,7 +411,7 @@ fn emit_type_file(
         writeln!(output).unwrap();
     }
 
-    writeln!(output, "abstract {ty}(hl.Bytes) {{").unwrap();
+    writeln!(output, "abstract {ty}({storage}) {{").unwrap();
 
     for (field, access) in &fields {
         let haxe_ty = scalar_to_haxe(&field.ty);
@@ -830,6 +833,27 @@ fn return_kind_to_haxe(kind: &ReturnKind) -> String {
 mod hl_tuple_tests {
     use super::*;
     use crate::parse::random_gaussian_pair_fixture;
+
+    #[test]
+    fn named_opaque_uses_the_exact_hashlink_abstract_proven_by_the_surface() {
+        let surface = crate::ffi_surface::FfiSurface {
+            c: Default::default(),
+            hl: crate::ffi_surface::parse_hl_primitives(
+                "DEFINE_PRIM(_ABSTRACT(FlightWgpuEffectRunner), flight_get_wgpu_effect_runner, _BYTES _BYTES);",
+            ),
+            native_skips: Default::default(),
+            host_sections: Default::default(),
+        };
+        assert_eq!(
+            emit_type_file("WgpuEffectRunner", None, None, None, Some(&surface)),
+            "package flight._hl;\n\nabstract WgpuEffectRunner(hl.Abstract<\"FlightWgpuEffectRunner\">) {}\n"
+        );
+        assert_eq!(
+            emit_type_file("WgpuVelocityWriter", None, None, None, Some(&surface)),
+            "package flight._hl;\n\nabstract WgpuVelocityWriter(hl.Bytes) {}\n"
+        );
+    }
+
     #[test]
     fn scalar_tuple_return_becomes_trailing_out_parameters() {
         assert_eq!(
