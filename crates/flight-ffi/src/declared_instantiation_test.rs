@@ -7,6 +7,49 @@ use flight_sdk::render_wgpu::contract::{create_wgpu_native_device, create_wgpu_r
 use crate::*;
 
 #[test]
+fn json_registry_specializations_preserve_slot_presence_and_key_order() {
+    unsafe {
+        let value = flight_create_json_value(c"{\"value\":7}".as_ptr());
+        let json_null = flight_create_json_value(c"null".as_ptr());
+        let names = [c"first".as_ptr(), c"second".as_ptr()];
+        let table = flight_create_json_ordinal_table(names.as_ptr(), names.len());
+        assert!(!table.is_null());
+        assert!(flight_get_json_ordinal_table_entry(table, 0).is_null());
+        assert!(flight_set_json_ordinal_table_entry(table, 1, json_null));
+        assert!(!flight_set_json_ordinal_table_entry(table, 2, value));
+        let present_null = flight_get_json_ordinal_table_entry(table, 1);
+        assert!(!present_null.is_null());
+        assert!((*present_null).is_null());
+        assert!(flight_set_json_ordinal_table_entry(table, 1, std::ptr::null()));
+        assert!(flight_get_json_ordinal_table_entry(table, 1).is_null());
+        flight_free_json_ordinal_table(table);
+        flight_free_json_value(present_null);
+
+        let empty = flight_create_json_kind_map();
+        let first = flight_with_json_kind_map_entry(empty, c"first".as_ptr(), json_null);
+        let both = flight_with_json_kind_map_entry(first, c"second".as_ptr(), value);
+        let changed = flight_with_json_kind_map_entry(both, c"first".as_ptr(), value);
+        assert!(flight_get_json_kind_map_entry(empty, c"first".as_ptr()).is_null());
+        let old = flight_get_json_kind_map_entry(both, c"first".as_ptr());
+        assert!(!old.is_null() && (*old).is_null());
+        let key = flight_get_json_kind_map_key_at(changed, 0);
+        assert_eq!(std::ffi::CStr::from_ptr(key).to_bytes(), b"first");
+        flight_free_string(key);
+        let updated = flight_get_json_kind_map_entry(changed, c"first".as_ptr());
+        let text = flight_get_json_value_text(updated);
+        assert_eq!(std::ffi::CStr::from_ptr(text).to_bytes(), br#"{"value":7}"#);
+        flight_free_string(text);
+        flight_free_json_value(updated);
+        flight_free_json_value(old);
+        for map in [changed, both, first, empty] {
+            flight_free_json_kind_map(map);
+        }
+        flight_free_json_value(json_null);
+        flight_free_json_value(value);
+    }
+}
+
+#[test]
 fn animation_track_entity_specialization_allocates_and_clones_with_fresh_runtime() {
     unsafe {
         let track = flight_create_animation_track();

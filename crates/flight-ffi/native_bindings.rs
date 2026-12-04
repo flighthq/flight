@@ -17,6 +17,20 @@ const CONTRACT_DOC_PREFIX: &str = "flight-ffi contract|";
 const BINDGEN_FIELD_DOC_PREFIX: &str = "flight-ffi bindgen-field|";
 const HASHLINK_FLOAT_PACK_THRESHOLD: usize = 6;
 
+fn local_typed_c_handles() -> impl Iterator<Item = (&'static str, &'static str)> {
+    [
+        crate::entity_node_seam::C_HANDLES,
+        crate::gui_controller_seam::C_HANDLES,
+        crate::json_registry_seam::C_HANDLES,
+        crate::node_material_data_list::C_HANDLES,
+        crate::node_tween_seam::C_HANDLES,
+        crate::skeleton_json_seam::C_HANDLES,
+    ]
+    .into_iter()
+    .flatten()
+    .copied()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OwnershipKind {
     OwnedReturn,
@@ -269,14 +283,9 @@ fn carrier(ty: &Type) -> Carrier {
                     }
                     crate::function_values::get_typed_c_handle(&segment.ident.to_string()).or_else(
                         || {
-                            crate::entity_node_seam::C_HANDLES
-                                .iter()
-                                .chain(crate::gui_controller_seam::C_HANDLES)
-                                .chain(crate::node_material_data_list::C_HANDLES)
-                                .chain(crate::node_tween_seam::C_HANDLES)
-                                .chain(crate::skeleton_json_seam::C_HANDLES)
+                            local_typed_c_handles()
                                 .find(|(rust, _)| segment.ident == *rust)
-                                .map(|(_, c)| *c)
+                                .map(|(_, c)| c)
                         },
                     )
                 }),
@@ -1490,13 +1499,7 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
             builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));
         }
     }
-    for (rust, c) in crate::entity_node_seam::C_HANDLES
-        .iter()
-        .chain(crate::gui_controller_seam::C_HANDLES)
-        .chain(crate::node_material_data_list::C_HANDLES)
-        .chain(crate::node_tween_seam::C_HANDLES)
-        .chain(crate::skeleton_json_seam::C_HANDLES)
-    {
+    for (rust, c) in local_typed_c_handles() {
         if source.contains(&format!("pub type {rust} =")) {
             builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));
         }

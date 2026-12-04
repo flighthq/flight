@@ -6,6 +6,7 @@ mod entity_node_seam;
 mod function_values;
 mod gui_controller_seam;
 mod host_seam;
+mod json_registry_seam;
 mod native_bindings;
 mod node_material_data_list;
 mod node_tween_seam;
@@ -7380,6 +7381,15 @@ fn generate_declared_instantiations(
             seen_names.insert((*symbol).to_string()),
             "{symbol} collides with an existing FFI symbol"
         );
+    }
+    output.push_str(json_registry_seam::SOURCE);
+    for (function, symbol) in json_registry_seam::OPERATIONS {
+        assert!(
+            seen_names.insert((*symbol).to_string()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+        report.push(format!("{symbol} = flight-registry::{function}<T = Value>"));
+        generated.push((format!("flight-registry|{function}"), (*symbol).to_string()));
     }
     for dispatch in collect_node_trait_dispatches(crates_dir) {
         let entry = Instantiation {
@@ -16174,6 +16184,15 @@ pub unsafe extern "C" fn flight_free_json_value(value: *mut serde_json::Value) {
     if !value.is_null() {
         unsafe { drop(Box::from_raw(value)); }
     }
+}
+#[doc = "flight-ffi contract|Serializes the value into an owned JSON string. NULL returns NULL. Release the string with flight_free_string."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_json_value_text(value: *const serde_json::Value) -> *mut std::ffi::c_char {
+    let Some(value) = (unsafe { value.as_ref() }) else { return std::ptr::null_mut(); };
+    serde_json::to_string(value).ok()
+        .and_then(|text| std::ffi::CString::new(text).ok())
+        .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw)
 }
 #[doc = "flight-ffi contract|Parses a canonical supported Rive document containing one empty artboard. The caller owns the result; call flight_free_rive_document when done."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_rive_document|flight_sdk::RiveDocument"]

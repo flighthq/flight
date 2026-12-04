@@ -1503,6 +1503,19 @@ fn skeleton_json_specializations_cross_with_the_ffi_json_and_frame_handles() {
     }
 }
 
+#[test]
+fn json_registry_specializations_have_distinct_typed_c_handles() {
+    let (header, shim) = generated();
+    for handle in ["FlightJsonKindMap", "FlightJsonOrdinalTable"] {
+        assert!(header.contains(&format!("typedef struct {handle} {handle};")));
+        assert!(shim.contains(&format!("_ABSTRACT({handle})")));
+    }
+    assert!(header.contains(
+        "void * flight_get_json_ordinal_table_entry(const FlightJsonOrdinalTable * arg0, size_t arg1);"
+    ));
+    assert!(header.contains("FlightJsonKindMap * flight_with_json_kind_map_entry("));
+}
+
 // Default shape-bounds handler values compose ShapeBoundsCommand registrations. C holds each one as
 // an owned ShapeBoundsCommandHandler and sets it on a command; it never calls one, since the
 // argument cursor a handler reads is private to flight-shape.
