@@ -640,7 +640,11 @@ fn resolve_relative_module(from: &Path, specifier: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-// Identifiers, single-character punctuation and whole string literals; comments are dropped.
+// Identifiers, single-character punctuation and whole string literals; comments and regular
+// expression literals are dropped. A slash starts a regular expression only where an expression
+// may begin. This is intentionally narrower than TypeScript's full lexical grammar, but keeps
+// quotes and comment-looking text inside a regex from consuming the declarations that follow it,
+// without mistaking division after a value for a regex.
 fn tokenize(source: &str) -> Vec<Token> {
     let chars: Vec<char> = source.chars().collect();
     let mut tokens = Vec::new();
@@ -661,6 +665,13 @@ fn tokenize(source: &str) -> Vec<Token> {
                 index += 1;
             }
             index += 2;
+        } else if c == '/' && can_start_regex(&tokens) {
+            if let Some(after) = skip_regex_literal(&chars, index) {
+                index = after;
+            } else {
+                tokens.push(Token::Punct(c));
+                index += 1;
+            }
         } else if c == '\'' || c == '"' || c == '`' {
             let mut text = String::new();
             index += 1;
@@ -689,6 +700,82 @@ fn tokenize(source: &str) -> Vec<Token> {
         }
     }
     return tokens;
+}
+
+fn can_start_regex(tokens: &[Token]) -> bool {
+    match tokens.last() {
+        None => true,
+        Some(Token::Punct(c)) => matches!(
+            c,
+            '(' | '['
+                | '{'
+                | ','
+                | ';'
+                | ':'
+                | '='
+                | '!'
+                | '?'
+                | '+'
+                | '-'
+                | '*'
+                | '%'
+                | '&'
+                | '|'
+                | '^'
+                | '~'
+                | '<'
+                | '>'
+        ),
+        Some(Token::Ident(word)) => matches!(
+            word.as_str(),
+            "await"
+                | "case"
+                | "delete"
+                | "do"
+                | "else"
+                | "in"
+                | "instanceof"
+                | "new"
+                | "of"
+                | "return"
+                | "throw"
+                | "typeof"
+                | "void"
+                | "yield"
+        ),
+        Some(Token::Str(_)) => false,
+    }
+}
+
+fn skip_regex_literal(chars: &[char], start: usize) -> Option<usize> {
+    let mut index = start + 1;
+    let mut in_class = false;
+    while index < chars.len() {
+        match chars[index] {
+            '\\' => index += 2,
+            '[' if !in_class => {
+                in_class = true;
+                index += 1;
+            }
+            ']' if in_class => {
+                in_class = false;
+                index += 1;
+            }
+            '/' if !in_class => {
+                index += 1;
+                while chars
+                    .get(index)
+                    .is_some_and(|c| c.is_alphanumeric() || *c == '_' || *c == '$')
+                {
+                    index += 1;
+                }
+                return Some(index);
+            }
+            '\n' | '\r' => return None,
+            _ => index += 1,
+        }
+    }
+    None
 }
 
 // flight-lint: allow(hidden-state) read caches: a TypeScript module graph is fixed during generation.

@@ -83,6 +83,21 @@ mod collect_ts_module_exports {
     }
 
     #[test]
+    fn ignores_regex_literals_without_hiding_later_exports_or_division() {
+        let root = create_fixture(
+            "regex_literals",
+            &[(
+                "index.ts",
+                "const attrs = /(\\w+)\\s*=\\s*\"([^\"]*)\"/g;\nconst tag = /<Tag([^/]*)\\/?>/g;\nconst class = /[\\/\"]+/;\nconst quotient = numerator / denominator / scale;\nexport function afterRegex() {}\nexport const afterDivision = quotient;\n",
+            )],
+        );
+        assert_eq!(
+            read_names(&root),
+            names(&["afterDivision", "afterRegex"])
+        );
+    }
+
+    #[test]
     fn reads_every_declared_value_and_skips_type_and_default_exports() {
         let root = create_fixture(
             "declarations",
@@ -217,6 +232,11 @@ mod collect_ts_module_exports {
         assert!(skeleton2d_formats.contains(&get_export_key("create_spine_binary_reader")));
         assert!(skeleton2d_formats.contains(&get_export_key("skip_spine_binary_curve_tag")));
         assert!(!skeleton2d_formats.contains(&get_export_key("report_spine_binary_crumb")));
+        let spritesheet_formats = read_keys(&packages.join("spritesheet-formats/src/index.ts"));
+        assert!(spritesheet_formats.contains(&get_export_key("parse_starling_spritesheet")));
+        assert!(
+            spritesheet_formats.contains(&get_export_key("parse_starling_spritesheet_document"))
+        );
     }
 
     fn read_keys(index: &Path) -> BTreeSet<String> {
