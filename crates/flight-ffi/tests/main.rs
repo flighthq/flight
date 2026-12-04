@@ -41,6 +41,8 @@ mod flight_ffi_movieclip_carrier_test;
 mod flight_ffi_node_handle_test;
 #[path = "out_alias_test.rs"]
 mod flight_ffi_out_alias_test;
+#[path = "ownership_blocker_test.rs"]
+mod flight_ffi_ownership_blocker_test;
 #[path = "particle_carrier_test.rs"]
 mod flight_ffi_particle_carrier_test;
 #[path = "public_perimeter_test.rs"]

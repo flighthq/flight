@@ -38,6 +38,9 @@ static FIELD_ENUMS: OnceLock<BTreeMap<String, KnownEnum>> = OnceLock::new();
 // Field-enum accessors, held back from their struct's output so they join the C surface only when
 // the struct itself is reachable (like record-list element accessors).
 static FIELD_ENUM_ACCESSORS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+// Each ownership-skipped function's owned inputs that no generated function produces, so the
+// residual row names the carrier it waits on.
+static OWNERSHIP_BLOCKERS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 // Enums whose variants are each a unit or carry one unnamed payload, by name, with each variant and
 // its payload type in declaration order. A name two crates both define is left out, as for
 // `KNOWN_ENUMS`.
@@ -4751,6 +4754,15 @@ pub fn generate(config: GenerateConfig) {
     }
     for (name, reason) in &stats_public_skips {
         writeln!(stats_file, "  public skip: {name}: {reason}").unwrap();
+    }
+    for (name, blockers) in OWNERSHIP_BLOCKERS.lock().unwrap().iter() {
+        if stats_public_skips.contains_key(name) {
+            writeln!(
+                stats_file,
+                "  ownership blocker: {name}: needs a producer of {blockers}"
+            )
+            .unwrap();
+        }
     }
     fs::write(out_dir.join("ffi_stats.txt"), &stats_file).unwrap();
 
@@ -16252,10 +16264,16 @@ fn categorize_skip(func: &ParsedFn) -> String {
     if func.lacks_public_export {
         return format!("no_ts_public_export({})", func.name);
     }
-    if owned_consumed_types(func)
-        .iter()
-        .any(|consumed| !has_owned_producer(consumed))
-    {
+    let unproduced: Vec<String> = owned_consumed_types(func)
+        .into_iter()
+        .filter(|consumed| !has_owned_producer(consumed))
+        .collect();
+    if !unproduced.is_empty() {
+        // The reason keeps its established shape; the stats report names what each one waits on.
+        OWNERSHIP_BLOCKERS
+            .lock()
+            .unwrap()
+            .insert(func.name.clone(), unproduced.join(", "));
         return format!("ownership_policy_skip({})", func.name);
     }
     for param in &func.params {
