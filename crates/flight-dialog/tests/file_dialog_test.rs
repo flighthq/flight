@@ -129,6 +129,37 @@ mod create_file_dialog_handle {
     }
 }
 
+mod create_file_dialog_handle_with_retained_reads {
+    use super::*;
+
+    #[test]
+    fn keeps_the_display_path_and_provides_only_read_operations() {
+        let handle = create_file_dialog_handle_with_retained_reads(
+            "picked.txt",
+            "/tmp/picked.txt",
+            Arc::new(|_| ok(Some(vec![1_u8, 2].into_boxed_slice()))),
+            Arc::new(|_| ok(Some("retained".to_string()))),
+        );
+        assert_eq!(
+            handle.read().unwrap().path.as_deref(),
+            Some("/tmp/picked.txt")
+        );
+        let operations = get_file_dialog_handle_operations(&handle).unwrap();
+        assert!(operations.write_binary.is_none());
+        assert!(operations.write_text.is_none());
+        assert_eq!(
+            block_on((operations.read_text.unwrap())(None)),
+            Ok(Some("retained".to_string()))
+        );
+        assert_eq!(
+            block_on((operations.read_binary.unwrap())(None))
+                .unwrap()
+                .as_deref(),
+            Some(&[1_u8, 2][..])
+        );
+    }
+}
+
 mod create_open_file_dialog_options {
     use super::*;
 
@@ -181,6 +212,34 @@ mod get_file_dialog_handle_operations {
     #[test]
     fn is_none_for_a_native_path_handle() {
         assert!(get_file_dialog_handle_operations(&file("a.txt")).is_none());
+    }
+}
+
+mod get_file_dialog_handle_read_source {
+    use super::*;
+
+    #[test]
+    fn retained_authority_survives_changes_to_display_path() {
+        let handle = create_file_dialog_handle_with_retained_reads(
+            "picked.txt",
+            "/tmp/picked.txt",
+            Arc::new(|_| ok(None)),
+            Arc::new(|_| ok(Some("retained".to_string()))),
+        );
+        handle.write().unwrap().path = Some("/tmp/other.txt".to_string());
+        let (path, operations) = get_file_dialog_handle_read_source(&handle);
+        assert!(path.is_none());
+        assert!(operations.unwrap().read_text.is_some());
+        initialize_file_dialog_handle(
+            &mut handle.write().unwrap(),
+            FileDialogHandleKind::File,
+            "other.txt",
+            Some("/tmp/other.txt"),
+            None,
+        );
+        let (path, operations) = get_file_dialog_handle_read_source(&handle);
+        assert_eq!(path.as_deref(), Some("/tmp/other.txt"));
+        assert!(operations.is_none());
     }
 }
 

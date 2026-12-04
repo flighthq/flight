@@ -3,7 +3,9 @@
 use std::future::ready;
 use std::sync::Arc;
 
-use flight_dialog::{FileDialogHandle, get_file_dialog_handle_operations};
+use flight_dialog::contract::{
+    FileDialogHandle, get_file_dialog_handle_operations, get_file_dialog_handle_read_source,
+};
 use flight_entity::{Ref, Uint8Array};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -789,8 +791,7 @@ pub fn read_binary_file_range(
     return read(path, offset, length, signal);
 }
 
-/// Reads a dialog handle's bytes: through the host for a handle with a native path, otherwise through
-/// the handle's retained read operation (`None` when it has none).
+/// Reads a dialog handle's bytes using its host path or retained read operation.
 pub fn read_dialog_handle_binary_file(
     host_file_system: &HostFileSystemCapability,
     handle: &Ref<FileDialogHandle>,
@@ -799,20 +800,17 @@ pub fn read_dialog_handle_binary_file(
     if let Some(rejected) = reject_if_aborted(signal) {
         return rejected;
     }
-    let path = handle.read().unwrap().path.clone();
+    let (path, operations) = get_file_dialog_handle_read_source(handle);
     if let Some(path) = path {
         return read_binary_file(host_file_system, &path, signal);
     }
-    let Some(read) =
-        get_file_dialog_handle_operations(handle).and_then(|operations| operations.read_binary)
-    else {
+    let Some(read) = operations.and_then(|operations| operations.read_binary) else {
         return resolved(None);
     };
     return read(signal);
 }
 
-/// Reads a dialog handle's text: through the host for a handle with a native path, otherwise through
-/// the handle's retained read operation (`None` when it has none).
+/// Reads a dialog handle's text using its host path or retained read operation.
 pub fn read_dialog_handle_text_file(
     host_file_system: &HostFileSystemCapability,
     handle: &Ref<FileDialogHandle>,
@@ -821,13 +819,11 @@ pub fn read_dialog_handle_text_file(
     if let Some(rejected) = reject_if_aborted(signal) {
         return rejected;
     }
-    let path = handle.read().unwrap().path.clone();
+    let (path, operations) = get_file_dialog_handle_read_source(handle);
     if let Some(path) = path {
         return read_text_file(host_file_system, &path, signal);
     }
-    let Some(read) =
-        get_file_dialog_handle_operations(handle).and_then(|operations| operations.read_text)
-    else {
+    let Some(read) = operations.and_then(|operations| operations.read_text) else {
         return resolved(None);
     };
     return read(signal);

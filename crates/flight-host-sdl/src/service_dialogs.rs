@@ -1,5 +1,7 @@
 //! flight-compiler: rust-only
 
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -7,7 +9,7 @@ use flight_dialog::contract::*;
 use flight_entity::contract::entries;
 use flight_entity::{FlightError, FlightErrorKind, Ref};
 use flight_host::ProviderRef;
-use flight_stream::{AbortSignal, is_abort_signal_aborted};
+use flight_stream::{AbortSignal, is_abort_signal_aborted, throw_if_aborted};
 use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::{Either, Shared, select};
@@ -184,7 +186,7 @@ fn open_files(
                 Ok(paths) if paths.is_empty() => FileOpenDialogResult::Cancelled,
                 Ok(paths) => match paths
                     .iter()
-                    .map(|path| selected_path(path, FileDialogHandleKind::File))
+                    .map(|path| selected_open_file(path))
                     .collect()
                 {
                     Some(handles) => {
@@ -196,6 +198,35 @@ fn open_files(
             }));
         }),
     );
+}
+
+fn open_selected_file(path: &Path) -> io::Result<File> {
+    #[cfg(unix)]
+    let file = {
+        use rustix::fs::{Mode, OFlags, open};
+        // A picker can return a special file. Opening it must not wait for a peer.
+        File::from(open(
+            path,
+            OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK,
+            Mode::empty(),
+        )?)
+    };
+    #[cfg(not(unix))]
+    let file = if path.metadata()?.is_file() {
+        File::open(path)?
+    } else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected a regular file",
+        ));
+    };
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected a regular file",
+        ));
+    }
+    Ok(file)
 }
 
 pub(crate) fn pump_service_dialogs(dialogs: &ServiceDialogs) {
@@ -210,6 +241,28 @@ pub(crate) fn pump_service_dialogs(dialogs: &ServiceDialogs) {
             job();
         }
     }
+}
+
+fn read_selected_file<T: Send + 'static>(
+    file: &Arc<Mutex<File>>,
+    signal: Option<&AbortSignal>,
+    read: impl FnOnce(&mut File) -> io::Result<T> + Send + 'static,
+) -> DialogProviderFuture<Option<T>> {
+    let file = file.clone();
+    let signal = signal.cloned();
+    Box::pin(async move {
+        if let Some(signal) = &signal {
+            throw_if_aborted(signal);
+        }
+        let mut file = file.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        file.seek(SeekFrom::Start(0))
+            .and_then(|_| read(&mut file))
+            .map(Some)
+            .map_err(|error| FlightError {
+                kind: FlightErrorKind::NotReadableError,
+                message: error.to_string(),
+            })
+    })
 }
 
 fn save_file(
@@ -258,21 +311,52 @@ fn save_file(
     );
 }
 
+fn selected_open_file(path: &Path) -> Option<Ref<FileDialogHandle>> {
+    let (name, display_path) = selected_path_metadata(path)?;
+    // Both readers retain the selected file across renames or replacement of the path.
+    let file = Arc::new(Mutex::new(open_selected_file(path).ok()?));
+    let binary_file = file.clone();
+    Some(create_file_dialog_handle_with_retained_reads(
+        name,
+        display_path,
+        Arc::new(move |signal| {
+            read_selected_file(&binary_file, signal, |file| {
+                let mut bytes = Vec::new();
+                file.read_to_end(&mut bytes)?;
+                Ok(bytes.into_boxed_slice())
+            })
+        }),
+        Arc::new(move |signal| {
+            read_selected_file(&file, signal, |file| {
+                let mut text = String::new();
+                file.read_to_string(&mut text)?;
+                Ok(text)
+            })
+        }),
+    ))
+}
+
 fn selected_path(path: &Path, kind: FileDialogHandleKind) -> Option<Ref<FileDialogHandle>> {
+    let (name, display_path) = selected_path_metadata(path)?;
+    Some(create_file_dialog_handle(
+        kind,
+        name,
+        Some(display_path),
+        None,
+    ))
+}
+
+fn selected_path_metadata(path: &Path) -> Option<(&str, &str)> {
     // SDL can report Android content URIs, which do not carry native path authority.
     if !path.is_absolute() {
         return None;
     }
+    let display_path = path.to_str()?;
     let name = path
         .file_name()
         .and_then(|value| value.to_str())
-        .or_else(|| path.to_str())?;
-    Some(create_file_dialog_handle(
-        kind,
-        name,
-        Some(path.to_str()?),
-        None,
-    ))
+        .unwrap_or(display_path);
+    Some((name, display_path))
 }
 
 fn show_message(

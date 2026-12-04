@@ -153,6 +153,30 @@ pub fn create_file_dialog_handle(
     return Arc::new(RwLock::new(handle));
 }
 
+/// Creates a selected file whose retained read operations carry access to the chosen file.
+/// The path is available to callers as selection metadata.
+// flight-lint: allow(conform-extra) Native picker providers can retain access to files outside host storage
+pub fn create_file_dialog_handle_with_retained_reads(
+    name: &str,
+    path: &str,
+    read_binary: FileDialogReadBinary,
+    read_text: FileDialogReadText,
+) -> Ref<FileDialogHandle> {
+    let handle = create_file_dialog_handle(
+        FileDialogHandleKind::File,
+        name,
+        Some(path),
+        Some(FileDialogHandleOperations {
+            read_binary: Some(read_binary),
+            read_text: Some(read_text),
+            write_binary: None,
+            write_text: None,
+        }),
+    );
+    handle.write().unwrap().reads_from_operations = true;
+    return handle;
+}
+
 /// Creates an open-file dialog options record with all settings omitted.
 // flight-lint: allow(conform-extra) D5: native callers need an owner for the open-file dialog options
 pub fn create_open_file_dialog_options() -> OpenFileDialogOptions {
@@ -179,6 +203,7 @@ pub fn initialize_file_dialog_handle(
     handle.name = name.to_string();
     handle.path = path.map(|path| path.to_string());
     handle.operations = operations;
+    handle.reads_from_operations = false;
 }
 
 // flight-lint: allow(conform-extra) D9e: Rust string-table helper for the TS FileDialogHandleKind string union; the TS package exports no get_/parse_ free functions
@@ -195,6 +220,18 @@ pub fn get_file_dialog_handle_operations(
     handle: &Ref<FileDialogHandle>,
 ) -> Option<FileDialogHandleOperations> {
     return handle.read().unwrap().operations.clone();
+}
+
+/// Returns the host path or the retained operations to use for reading the handle.
+// flight-lint: allow(conform-extra) Native filesystem dispatch uses the picker provider's read source
+pub fn get_file_dialog_handle_read_source(
+    handle: &Ref<FileDialogHandle>,
+) -> (Option<String>, Option<FileDialogHandleOperations>) {
+    let handle = handle.read().unwrap();
+    if !handle.reads_from_operations && let Some(path) = &handle.path {
+        return (Some(path.clone()), None);
+    }
+    return (None, handle.operations.clone());
 }
 
 // flight-lint: allow(conform-extra) D9e: Rust string-table helper for the TS FileDialogHandleKind string union; the TS package exports no get_/parse_ free functions

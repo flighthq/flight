@@ -3,10 +3,12 @@
  * receives the owned FileOpenDialogResult through the completion. C reads the result's variant, an
  * owned copy of its selection and an owned clone of the selected handle; each outlives the value it
  * was read from and is released once by its own free. The handle is the host's: it names the chosen
- * file and its absolute path. A save dialog's single handle reads the same way through its handle
- * selection. Nothing here builds a handle. */
+ * file and its absolute path. Its retained readers can read that file outside the storage root.
+ * A save dialog's single handle is also available through its selection. */
 
 #include <stdbool.h>
+#include <stdatomic.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <threads.h>
@@ -22,24 +24,30 @@
   } while (0)
 
 struct pointer_result {
-  unsigned calls;
+  atomic_uint calls;
   void *value;
   char *error;
 };
 
 static void complete_pointer(void *context, void *value, char *error) {
   struct pointer_result *result = context;
-  result->calls++;
   result->value = value;
   result->error = error;
+  atomic_fetch_add_explicit(&result->calls, 1, memory_order_release);
 }
 
-static int pump_until(FlightSdlServiceHost *host, const unsigned *calls) {
-  for (int attempt = 0; attempt < 1000 && *calls == 0; attempt++) {
+static void complete_text(void *context, char *value, char *error) {
+  complete_pointer(context, value, error);
+}
+
+static int pump_until(FlightSdlServiceHost *host, const atomic_uint *calls) {
+  for (int attempt = 0; attempt < 1000 &&
+                        atomic_load_explicit(calls, memory_order_acquire) == 0;
+       attempt++) {
     flight_pump_sdl_service_host(host);
     thrd_sleep(&(struct timespec){.tv_nsec = 10 * 1000 * 1000}, NULL);
   }
-  return *calls == 1 ? 0 : 1;
+  return atomic_load_explicit(calls, memory_order_acquire) == 1 ? 0 : 1;
 }
 
 int main(int argc, char **argv) {
@@ -74,6 +82,37 @@ int main(int argc, char **argv) {
   CHECK(name != NULL && slash != NULL && strcmp(name, slash + 1) == 0);
   flight_free_string(name);
   flight_free_string(path);
+
+  const void *file_system = flight_get_sdl_service_host_file_system(host);
+  CHECK(file_system != NULL);
+  /* Replace the selection's path after the provider has acquired the chosen file. */
+  CHECK(remove(picked) == 0);
+  FILE *replacement = fopen(picked, "wb");
+  CHECK(replacement != NULL);
+  CHECK(fputs("replacement", replacement) >= 0);
+  CHECK(fclose(replacement) == 0);
+
+  const char expected[] = "chosen through the host";
+  struct pointer_result text = {0};
+  flight_read_dialog_handle_text_file(file_system, handle, NULL, complete_text, &text);
+  CHECK(pump_until(host, &text.calls) == 0);
+  CHECK(text.error == NULL && text.value != NULL && strcmp(text.value, expected) == 0);
+  flight_free_string(text.value);
+
+  struct pointer_result binary = {0};
+  flight_read_dialog_handle_binary_file(file_system, handle, NULL, complete_pointer, &binary);
+  CHECK(pump_until(host, &binary.calls) == 0);
+  CHECK(binary.error == NULL && binary.value != NULL);
+  CHECK(flight_read_dialog_handle_binary_file_result_len(binary.value) == sizeof(expected) - 1);
+  const uint8_t *bytes = flight_read_dialog_handle_binary_file_result_get(binary.value, 0);
+  CHECK(bytes != NULL && memcmp(bytes, expected, sizeof(expected) - 1) == 0);
+  flight_read_dialog_handle_binary_file_result_free(binary.value);
+
+  struct pointer_result direct = {0};
+  flight_read_text_file(file_system, picked, NULL, complete_text, &direct);
+  CHECK(pump_until(host, &direct.calls) == 0);
+  CHECK(direct.error != NULL && direct.value == NULL);
+  flight_free_string(direct.error);
 
   flight_free_file_dialog_handle_ref(handle);
   flight_free_open_file_dialog_options(options);

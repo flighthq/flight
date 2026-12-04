@@ -41,6 +41,7 @@ pub struct FileDialogHandle {
     pub name: String,
     pub path: Option<String>,
     pub(crate) operations: Option<FileDialogHandleOperations>,
+    pub(crate) reads_from_operations: bool,
 }
 
 /// A provider-neutral binary read: the bytes, or `None` (the source's `null`).
@@ -385,6 +386,7 @@ impl Default for FileDialogHandle {
             name: String::new(),
             path: None,
             operations: None,
+            reads_from_operations: false,
         };
     }
 }
