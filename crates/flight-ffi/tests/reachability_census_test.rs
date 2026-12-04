@@ -1066,14 +1066,9 @@ fn carrier_graph_preserves_thin_fat_raw_and_policy_distinctions() {
         node3d_accessors.len() >= 30,
         "the canonical invalidating alpha setter and raw alpha field setter are distinct surfaces"
     );
-    // get_node3d_world_alpha borrows a Scene3DAppearanceState nothing produces yet; while it stays
-    // unreachable that carrier is its only blocker. Every other accessor is reachable.
-    assert!(node3d_accessors.iter().all(|(name, row)| {
-        if name.to_string() == "flight_get_node3d_world_alpha"
-            && row.classification == "unreachable"
-        {
-            return row.blocker == "*mut flight_sdk::Scene3DAppearanceState";
-        }
+    // The default appearance-state support constructor makes world-alpha evaluation a real
+    // caller-owned operation, so every Node3D accessor is reachable.
+    assert!(node3d_accessors.iter().all(|(_, row)| {
         row.kind == "surface" && row.classification == "reachable" && row.blocker == "-"
     }));
 

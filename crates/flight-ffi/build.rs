@@ -148,7 +148,9 @@ const LOWERED_CALLBACK_ALIASES: &[&str] = &[
     "HitTestFunction",
     "HitTestPreciseFunction",
     "InputRepeatCallback",
+    "InstancedMeshVisitor",
     "LogPredicate",
+    "Scene3DGuardClock",
     "SignalSlot",
 ];
 
@@ -5730,6 +5732,16 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_gltf_handler_ref_support());
     all_output.push_str(generate_scene3d_parser_handler_ref_support());
     all_output.push_str(generate_effect_carrier_support());
+    for name in [
+        "flight_create_scene3d_appearance_state",
+        "flight_free_scene3d_appearance_state",
+    ] {
+        assert!(
+            !seen_names.contains(name),
+            "{name} collides with an existing FFI symbol"
+        );
+    }
+    boxed_types.insert("flight_sdk::Scene3DAppearanceState".to_string());
     all_output.push_str(generate_scene3d_mutable_record_support());
     all_output.push_str(generate_mesh_family_carrier_support());
     all_output.push_str(generate_scene_coverage_catalog_support());
@@ -17324,7 +17336,19 @@ pub unsafe extern "C" fn flight_free_effect_padding_explanation(explanation: *mu
 }
 
 fn generate_scene3d_mutable_record_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Creates a caller-owned STL feature output initialized to zero ASCII triangles for collectStlFeatures."]
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned default Scene3D appearance revision state for world-alpha evaluation."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_scene3d_appearance_state|flight_sdk::Scene3DAppearanceState"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_scene3d_appearance_state() -> *mut flight_sdk::Scene3DAppearanceState {
+    Box::into_raw(Box::new(Default::default()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_scene3d_appearance_state(state: *mut flight_sdk::Scene3DAppearanceState) {
+    if !state.is_null() {
+        unsafe { drop(Box::from_raw(state)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned STL feature output initialized to zero ASCII triangles for collectStlFeatures."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_stl_features|flight_sdk::StlFeatures"]
 #[unsafe(no_mangle)]
 pub extern "C" fn flight_create_stl_features_output() -> *mut flight_sdk::StlFeatures {

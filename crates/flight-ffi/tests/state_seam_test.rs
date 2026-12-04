@@ -1426,12 +1426,9 @@ fn marked_scene3d_guard_state_seeds_its_shared_carrier() {
             "Scene3D guard root row was not removed from the residual: {export}"
         );
     }
-    assert!(
-        census
-            .lines()
-            .any(|line| line == "scene3d\tenableScene3DGuards\tactionable\tunreachable_carrier"),
-        "the guard-state seam must not mask the independent Scene3D clock-alias gap"
-    );
+    assert!(census
+        .lines()
+        .any(|line| line == "scene3d\tenableScene3DGuards\tgenerated\t"));
 }
 
 #[test]
