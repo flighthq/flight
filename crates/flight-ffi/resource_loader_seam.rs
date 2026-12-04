@@ -20,7 +20,7 @@ fn ffi_poll_resource_load<T: Clone>(
 pub unsafe extern "C" fn flight_queue_i32_resource_load(loader: *const flight_sdk::Ref<flight_sdk::ResourceLoader>, load_fn: Option<extern "C" fn(*mut std::ffi::c_void) -> i32>, context: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut FfiI32ResourceLoad {
     let Some(loader) = (unsafe { loader.as_ref() }) else { return std::ptr::null_mut(); };
     let Some(load_fn) = load_fn else { return std::ptr::null_mut(); };
-    let owner = std::sync::Arc::new(FfiSignalCallbackRelease { ctx: context.addr(), release: release_fn });
+    let owner = std::sync::Arc::new(FfiSignalCallbackRelease { ctx: context.expose_provenance(), release: release_fn });
     let input = flight_sdk::ResourceLoadInput::Thunk(flight_sdk::ResourceLoadThunk {
         load: std::sync::Arc::new(move || -> flight_sdk::ResourceLoadFuture<i32> {
             let owner = owner.clone();

@@ -16852,19 +16852,7 @@ pub unsafe extern "C" fn flight_measure_debug_span(state: *const flight_sdk::Deb
 // later and on another thread; settling only fills a slot, and the library's spawned acquisition
 // observes it when the host pumps. The context follows the retained-callback convention.
 fn generate_asset_byte_loader_support() -> String {
-    r#"// The C loader context: released exactly once, when the library drops the adapter that holds it.
-struct FfiAssetByteLoaderContext {
-    context: usize,
-    release: Option<extern "C" fn(*mut std::ffi::c_void)>,
-}
-impl Drop for FfiAssetByteLoaderContext {
-    fn drop(&mut self) {
-        if let Some(release) = self.release {
-            release(std::ptr::without_provenance_mut(self.context));
-        }
-    }
-}
-// The settled payload or failure message, and the waker of the acquisition awaiting it.
+    r#"// The settled payload or failure message, and the waker of the acquisition awaiting it.
 type FfiAssetByteLoadSlot = std::sync::Arc<std::sync::Mutex<(Option<Result<Vec<u8>, String>>, Option<std::task::Waker>)>>;
 /// An owned completion for one byte load, settled exactly once by flight_complete_asset_byte_load or flight_fail_asset_byte_load.
 pub struct FfiAssetByteLoad {
@@ -16908,12 +16896,12 @@ pub unsafe extern "C" fn flight_register_asset_byte_loader(library: *const std::
     let Some(load_fn) = load_fn else { return false; };
     if library.is_null() { return false; }
     let Some(asset_type) = (unsafe { ffi_c_str(asset_type) }) else { return false; };
-    let context = std::sync::Arc::new(FfiAssetByteLoaderContext { context: load_ctx.addr(), release: release_fn });
+    let context = std::sync::Arc::new(FfiSignalCallbackRelease { ctx: load_ctx.expose_provenance(), release: release_fn });
     let adapter = flight_sdk::AssetLoaderAdapter::<Vec<u8>> {
         load: std::sync::Arc::new(move |descriptor: &flight_sdk::Ref<flight_sdk::AssetDescriptor>| {
             let slot: FfiAssetByteLoadSlot = std::sync::Arc::new(std::sync::Mutex::new((None, None)));
             let completion = Box::into_raw(Box::new(FfiAssetByteLoad { slot: slot.clone() }));
-            load_fn(std::ptr::without_provenance_mut(context.context), std::ptr::from_ref(descriptor).cast(), completion);
+            load_fn(context.ctx(), std::ptr::from_ref(descriptor).cast(), completion);
             return Box::pin(FfiAssetByteLoadFuture { slot }) as flight_sdk::ResourceLoadFuture<Vec<u8>>;
         }),
         dispose: std::sync::Arc::new(|_bytes: Vec<u8>| {}),
