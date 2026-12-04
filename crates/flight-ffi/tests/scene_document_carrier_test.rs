@@ -8,6 +8,48 @@ fn generated(name: &str) -> String {
 }
 
 #[test]
+fn field_schema_and_fields_carriers_unlock_field_validation() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let shim = generated("flight_hl.c");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    for symbol in [
+        "flight_create_flight_document_fields",
+        "flight_free_flight_document_fields",
+        "flight_set_flight_document_fields_string",
+        "flight_create_flight_document_field_schema",
+        "flight_free_flight_document_field_schema",
+    ] {
+        assert!(wrappers.contains(symbol), "missing Rust wrapper {symbol}");
+        assert!(header.contains(symbol), "missing C declaration {symbol}");
+        assert!(shim.contains(symbol), "missing HashLink primitive {symbol}");
+    }
+    for row in [
+        "function|flight_create_flight_document_fields|surface|reachable|-",
+        "produce|flight_create_flight_document_fields|Box<flight_sdk::FlightDocumentFields>",
+        "function|flight_create_flight_document_field_schema|surface|reachable|-",
+        "produce|flight_create_flight_document_field_schema|Box<flight_sdk::FlightDocumentFieldSchema>",
+        "function|flight_check_flight_document_fields|surface|reachable|-",
+        "function|flight_get_flight_document_field_schema_default_value_kind|surface|reachable|-",
+        "function|flight_get_flight_document_field_schema_default_value_string|surface|reachable|-",
+        "function|flight_get_flight_document_field_schema_name|surface|reachable|-",
+        "function|flight_get_flight_document_field_schema_required|surface|reachable|-",
+        "function|flight_has_flight_document_field_schema_default_value|surface|reachable|-",
+        "function|flight_set_flight_document_field_schema_name|surface|reachable|-",
+        "function|flight_set_flight_document_field_schema_required|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == "scene-document\tcheckFlightDocumentFields\tgenerated\t")
+    );
+}
+
+#[test]
 fn scene3d_document_records_unlock_scene_export() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");

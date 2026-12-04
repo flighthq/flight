@@ -5437,6 +5437,18 @@ pub fn generate(config: GenerateConfig) {
     );
     all_output.push_str(generate_spritesheet_formats_carrier_support());
     all_output.push_str(generate_scene2d_formats_carrier_support());
+    for name in [
+        "flight_create_flight_document_fields",
+        "flight_free_flight_document_fields",
+        "flight_set_flight_document_fields_string",
+        "flight_create_flight_document_field_schema",
+        "flight_free_flight_document_field_schema",
+    ] {
+        assert!(
+            seen_names.insert(name.to_string()),
+            "{name} collides with an existing FFI symbol"
+        );
+    }
     all_output.push_str(generate_scene_document_carrier_support());
     all_output.push_str(generate_movieclip_carrier_support());
     all_output.push_str(generate_path_morph_carrier_support());
@@ -16288,7 +16300,55 @@ pub unsafe extern "C" fn flight_create_rive_path_record_from_commands(
 }
 
 fn generate_scene_document_carrier_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Parses a canonical caller-owned Flight document containing one empty Scene2D. The caller owns the result; call flight_free_flight_document when done."]
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned empty Flight document fields map. Add authored string fields with flight_set_flight_document_fields_string; release it with flight_free_flight_document_fields."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_flight_document_fields|flight_sdk::FlightDocumentFields"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_flight_document_fields() -> *mut flight_sdk::FlightDocumentFields {
+    Box::into_raw(Box::new(Default::default()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_flight_document_fields(fields: *mut flight_sdk::FlightDocumentFields) {
+    if !fields.is_null() {
+        unsafe { drop(Box::from_raw(fields)); }
+    }
+}
+#[doc = "flight-ffi contract|Copies one UTF-8 string field into a caller-owned FlightDocumentFields map. NULL fields, key or value, or invalid UTF-8 returns false without changing the map."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_flight_document_fields_string(fields: *mut flight_sdk::FlightDocumentFields, key: *const std::ffi::c_char, value: *const std::ffi::c_char) -> bool {
+    if fields.is_null() { return false; }
+    let Some(key) = (unsafe { ffi_c_str(key) }) else { return false; };
+    let Some(value) = (unsafe { ffi_c_str(value) }) else { return false; };
+    flight_sdk::set_record_value(
+        unsafe { &mut *fields },
+        key.to_string(),
+        flight_sdk::FlightDocumentValue::String(value.to_string()),
+    );
+    true
+}
+#[doc = "flight-ffi contract|Creates a caller-owned Flight document field schema. validate_fn(ctx, value) receives a borrowed read-only FlightDocumentValue valid only for that synchronous call and may be called concurrently, so the callback and context must be thread-safe. The schema starts without a default. NULL or invalid UTF-8 name, or NULL validate_fn, returns NULL without retaining ctx. Otherwise release_fn (nullable) receives ctx exactly once after the schema and all SDK clones of its validator are dropped. Release the schema with flight_free_flight_document_field_schema."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_flight_document_field_schema|flight_sdk::FlightDocumentFieldSchema"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_flight_document_field_schema(name: *const std::ffi::c_char, required: bool, validate_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_void) -> bool>, validate_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::FlightDocumentFieldSchema {
+    let Some(name) = (unsafe { ffi_c_str(name) }) else { return std::ptr::null_mut(); };
+    let Some(validate_fn) = validate_fn else { return std::ptr::null_mut(); };
+    let context = FfiSignalCallbackRelease { ctx: validate_ctx.expose_provenance(), release: release_fn };
+    let validate: flight_sdk::FlightDocumentFieldValidator = std::sync::Arc::new(move |value| {
+        validate_fn(context.ctx(), std::ptr::from_ref(value).cast())
+    });
+    Box::into_raw(Box::new(flight_sdk::FlightDocumentFieldSchema {
+        default_value: None,
+        name: name.to_string(),
+        required,
+        validate,
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_flight_document_field_schema(schema: *mut flight_sdk::FlightDocumentFieldSchema) {
+    if !schema.is_null() {
+        unsafe { drop(Box::from_raw(schema)); }
+    }
+}
+#[doc = "flight-ffi contract|Parses a canonical caller-owned Flight document containing one empty Scene2D. The caller owns the result; call flight_free_flight_document when done."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_flight_document|flight_sdk::FlightDocument"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_synthetic_flight_document() -> *mut flight_sdk::FlightDocument {
