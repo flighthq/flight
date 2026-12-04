@@ -1,4 +1,7 @@
 export * from './contract.skeleton2d-formats-types.ts';
+export { dragonBonesAnimationsSectionReader } from './dragonBonesAnimationsHandler.ts';
+export { dragonBonesBoneTimelineReader } from './dragonBonesBoneTimelineHandler.ts';
+export { dragonBonesBonesSectionReader } from './dragonBonesBonesHandler.ts';
 export * from './dragonBonesHandlers.ts';
 export * from './dragonBonesFull.ts';
 export * from './dragonBonesParse.ts';
@@ -18,6 +21,15 @@ export {
 export { isReadableDragonBones, parseDragonBonesRequirements } from './dragonBonesRequirements.ts';
 export * from './dragonBonesSectionCounts.ts';
 export { registerDragonBonesSectionHandlers } from './dragonBonesSectionHandlers.ts';
+export { dragonBonesSkinsSectionReader } from './dragonBonesSkinsHandler.ts';
+export { dragonBonesSlotTimelineReader } from './dragonBonesSlotTimelineHandler.ts';
+export { dragonBonesSlotsSectionReader } from './dragonBonesSlotsHandler.ts';
+export {
+  dragonBonesDeformTimelineReader,
+  dragonBonesIkConstraintsSectionReader,
+  dragonBonesIkTimelineReader,
+  dragonBonesZOrderTimelineReader,
+} from './dragonBonesStubHandlers.ts';
 export { registerDragonBonesTimelineHandlers } from './dragonBonesTimelineHandlers.ts';
 export * from './skeleton2dJsonAnalyzer.ts';
 export * from './skeletonDetect.ts';

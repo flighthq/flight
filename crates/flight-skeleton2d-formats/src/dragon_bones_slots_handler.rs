@@ -11,6 +11,9 @@ use serde_json::Value;
 use crate::dragon_bones_parse_helpers::number_or;
 use crate::types::DragonBonesSectionContext;
 
+pub const DRAGON_BONES_SLOTS_SECTION_READER: for<'a> fn(&mut DragonBonesSectionContext<'a>) =
+    dragon_bones_slots_section_handler;
+
 pub fn dragon_bones_slots_section_handler(context: &mut DragonBonesSectionContext<'_>) {
     let Some(raw) = context.armature.get("slot").and_then(Value::as_array) else {
         return;

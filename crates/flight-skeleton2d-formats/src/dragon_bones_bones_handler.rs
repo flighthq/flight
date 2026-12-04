@@ -15,6 +15,9 @@ fn bool_or(value: Option<&Value>, fallback: bool) -> bool {
     return value.and_then(Value::as_bool).unwrap_or(fallback);
 }
 
+pub const DRAGON_BONES_BONES_SECTION_READER: for<'a> fn(&mut DragonBonesSectionContext<'a>) =
+    dragon_bones_bones_section_handler;
+
 pub fn dragon_bones_bones_section_handler(context: &mut DragonBonesSectionContext<'_>) {
     let raw = context.armature.get("bone").and_then(Value::as_array);
     let Some(raw) = raw else {

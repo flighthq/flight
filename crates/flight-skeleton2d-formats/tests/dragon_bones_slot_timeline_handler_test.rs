@@ -14,3 +14,14 @@ mod dragon_bones_slot_timeline_handler {
         });
     }
 }
+
+mod dragon_bones_slot_timeline_reader {
+    use super::*;
+
+    #[test]
+    fn returns_a_callable_handler() {
+        with_empty_dragon_bones_timeline(|context, animation| {
+            DRAGON_BONES_SLOT_TIMELINE_READER(context, "empty", animation);
+        });
+    }
+}

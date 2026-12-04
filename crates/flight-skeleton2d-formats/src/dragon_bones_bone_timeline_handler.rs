@@ -127,6 +127,12 @@ fn add_vector_channel(
     );
 }
 
+pub const DRAGON_BONES_BONE_TIMELINE_READER: for<'a, 'b> fn(
+    &mut DragonBonesTimelineContext<'a, 'b>,
+    &str,
+    &JsonRecord,
+) = dragon_bones_bone_timeline_handler;
+
 pub fn dragon_bones_bone_timeline_handler(
     context: &mut DragonBonesTimelineContext<'_, '_>,
     _anim_name: &str,

@@ -12,6 +12,9 @@ use crate::dragon_bones_parse_helpers::number_or;
 use crate::dragon_bones_registry::get_dragon_bones_timeline_handler;
 use crate::types::*;
 
+pub const DRAGON_BONES_ANIMATIONS_SECTION_READER: for<'a> fn(&mut DragonBonesSectionContext<'a>) =
+    dragon_bones_animations_section_handler;
+
 pub fn dragon_bones_animations_section_handler(context: &mut DragonBonesSectionContext<'_>) {
     let Some(animations) = context.armature.get("animation").and_then(Value::as_array) else {
         return;

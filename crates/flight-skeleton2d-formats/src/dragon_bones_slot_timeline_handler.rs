@@ -19,6 +19,12 @@ use crate::dragon_bones_parse_helpers::{
 use crate::types::{DragonBonesTimelineContext, JsonRecord};
 
 // flight-lint: allow(f64) skeleton document values are JSON/TS numbers, decoded and computed in f64 before narrowing into f32 storage lanes
+pub const DRAGON_BONES_SLOT_TIMELINE_READER: for<'a, 'b> fn(
+    &mut DragonBonesTimelineContext<'a, 'b>,
+    &str,
+    &JsonRecord,
+) = dragon_bones_slot_timeline_handler;
+
 pub fn dragon_bones_slot_timeline_handler(
     context: &mut DragonBonesTimelineContext<'_, '_>,
     _anim_name: &str,

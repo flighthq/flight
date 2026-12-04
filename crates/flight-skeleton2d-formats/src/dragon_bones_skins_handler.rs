@@ -19,6 +19,9 @@ use crate::types::DragonBonesSectionContext;
 
 const DEFAULT_DRAGON_BONES_SKIN_NAME: &str = "default";
 
+pub const DRAGON_BONES_SKINS_SECTION_READER: for<'a> fn(&mut DragonBonesSectionContext<'a>) =
+    dragon_bones_skins_section_handler;
+
 pub fn dragon_bones_skins_section_handler(context: &mut DragonBonesSectionContext<'_>) {
     let Some(raw) = context.armature.get("skin").and_then(Value::as_array) else {
         return;

@@ -1,7 +1,7 @@
 export * from './contract.skeleton2d-formats-types.ts';
-export { dragonBonesAnimationsSectionHandler } from './dragonBonesAnimationsHandler.ts';
-export { dragonBonesBoneTimelineHandler } from './dragonBonesBoneTimelineHandler.ts';
-export { dragonBonesBonesSectionHandler } from './dragonBonesBonesHandler.ts';
+export * from './dragonBonesAnimationsHandler.ts';
+export * from './dragonBonesBoneTimelineHandler.ts';
+export * from './dragonBonesBonesHandler.ts';
 export * from './dragonBonesHandlers.ts';
 export * from './dragonBonesFull.ts';
 export * from './dragonBonesParse.ts';
@@ -17,15 +17,10 @@ export * from './dragonBonesRegistry.ts';
 export * from './dragonBonesRequirements.ts';
 export * from './dragonBonesSectionCounts.ts';
 export * from './dragonBonesSectionHandlers.ts';
-export { dragonBonesSkinsSectionHandler } from './dragonBonesSkinsHandler.ts';
-export { dragonBonesSlotTimelineHandler } from './dragonBonesSlotTimelineHandler.ts';
-export { dragonBonesSlotsSectionHandler } from './dragonBonesSlotsHandler.ts';
-export {
-  dragonBonesDeformTimelineHandler,
-  dragonBonesIkConstraintsSectionHandler,
-  dragonBonesIkTimelineHandler,
-  dragonBonesZOrderTimelineHandler,
-} from './dragonBonesStubHandlers.ts';
+export * from './dragonBonesSkinsHandler.ts';
+export * from './dragonBonesSlotTimelineHandler.ts';
+export * from './dragonBonesSlotsHandler.ts';
+export * from './dragonBonesStubHandlers.ts';
 export * from './dragonBonesTimelineHandlers.ts';
 export * from './skeleton2dJsonAnalyzer.ts';
 export * from './skeletonDetect.ts';
