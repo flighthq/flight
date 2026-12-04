@@ -144,6 +144,17 @@ fn gl_velocity_writers_cross_as_typed_owned_function_values() {
     assert!(!STATS.contains("velocity hook receives a private borrow-scoped context"));
 }
 
+// The GL compressed upload seam toggles like its WGPU twin: C passes a plain `bool`.
+#[test]
+fn gl_compressed_texture_upload_toggles_from_c_by_flag() {
+    assert!(
+        HEADER
+            .contains("void flight_register_gl_compressed_texture_upload(void * arg0, bool arg1);")
+    );
+    assert!(ROOT_CENSUS.contains("render-gl\tregisterGlCompressedTextureUpload\tgenerated\t"));
+    assert!(!STATS.contains("unit placeholder with no C meaning"));
+}
+
 #[test]
 fn kind_registrar_resolves_handles_and_is_reachable_from_c() {
     assert!(HEADER.contains(

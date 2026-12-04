@@ -880,11 +880,6 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
         "consumes a native GL texture name",
     ),
     (
-        "register_gl_compressed_texture_upload",
-        "backend_behavior_policy_skip",
-        "toggles an SDK-internal upload hook through a unit placeholder with no C meaning",
-    ),
-    (
         "register_gl_shape_rasterizer",
         "backend_behavior_policy_skip",
         "optional rasterizer callback has no declared C teardown contract",
