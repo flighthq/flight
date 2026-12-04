@@ -355,7 +355,7 @@ pub fn guard_gl_effect_registrar(source: &str) -> String {
     guarded = guarded.replacen(
         kind,
         &(kind.to_string()
-            + "    let Some(runner) = ffi_resolve_builtin_gl_effect_runner(runner) else { return; };\n\
+            + "    let Some(ffi_runner) = ffi_resolve_builtin_gl_effect_runner(runner) else { return; };\n\
                let is_resolvable = if is_resolvable.is_null() {\n\
                    None\n\
                } else {\n\
@@ -366,7 +366,7 @@ pub fn guard_gl_effect_registrar(source: &str) -> String {
     );
     let raw_call = "unsafe { *runner }, if is_resolvable.is_null() { None } else { Some(unsafe { *(is_resolvable as *const flight_sdk::GlEffectResolver) }) }";
     assert_eq!(guarded.matches(raw_call).count(), 1);
-    guarded = guarded.replacen(raw_call, "runner, is_resolvable", 1);
+    guarded = guarded.replacen(raw_call, "ffi_runner, is_resolvable", 1);
     let mut out = source.to_string();
     out.replace_range(start..end, &guarded);
     return out;

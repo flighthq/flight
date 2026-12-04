@@ -101,7 +101,7 @@ fn kind_registrar_resolves_handles_and_is_reachable_from_c() {
     let state = wrapper.find("ffi_resolve_sdl_gl_render_state(state)").unwrap();
     let kind = wrapper.find("ffi_c_str(kind)").unwrap();
     let runner = wrapper
-        .find("ffi_resolve_builtin_gl_effect_runner(runner)")
+        .find("let Some(ffi_runner) = ffi_resolve_builtin_gl_effect_runner(runner)")
         .unwrap();
     let resolver = wrapper
         .find("ffi_resolve_builtin_gl_effect_resolver(is_resolvable)")
@@ -110,6 +110,8 @@ fn kind_registrar_resolves_handles_and_is_reachable_from_c() {
     assert!(state < kind && kind < runner && runner < resolver && resolver < register);
     assert!(!wrapper.contains("unsafe { *runner }"));
     assert!(!wrapper.contains("*const flight_sdk::GlEffectResolver"));
+    assert!(wrapper.contains("if runner.is_null() { return; }"));
+    assert!(wrapper.contains("ffi_text_kind, ffi_runner, is_resolvable"));
 
     assert!(GRAPH.contains(
         "function|flight_register_gl_effect|surface|reachable|-\nconsume|flight_register_gl_effect|Box<FfiBuiltinGlEffectRunner>\nconsume|flight_register_gl_effect|Box<flight_sdk::GlRenderState>\noptional|flight_register_gl_effect|Box<FfiBuiltinGlEffectResolver>"
