@@ -9,6 +9,7 @@ mod host_seam;
 mod json_registry_seam;
 mod morph_binding_carriers;
 mod native_bindings;
+mod node_construction_seam;
 mod node_material_data_list;
 mod node_tween_seam;
 mod out_alias;
@@ -7351,6 +7352,18 @@ fn generate_declared_instantiations(
             "{symbol} = flight-assets::{function} with byte payloads"
         ));
         generated.push((format!("flight-assets|{function}"), (*symbol).to_string()));
+    }
+    output.push_str(node_construction_seam::SOURCE);
+    for (package, function) in node_construction_seam::OPERATIONS {
+        let symbol = format!("flight_{function}");
+        assert!(
+            seen_names.insert(symbol.clone()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+        report.push(format!(
+            "{symbol} = {package}::{function} with a concrete node"
+        ));
+        generated.push((format!("{package}|{function}"), symbol));
     }
     output.push_str(gui_controller_seam::SOURCE);
     for function in gui_controller_seam::OPERATIONS {

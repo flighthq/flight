@@ -3,6 +3,45 @@ use std::ffi::{CStr, CString};
 use std::sync::{Arc, Barrier, mpsc};
 use std::time::Duration;
 
+#[test]
+fn generic_node_constructors_keep_their_family_and_custom_kind() {
+    unsafe {
+        let custom = c"CustomNode";
+        let base = flight_create_node(custom.as_ptr());
+        let two_d = flight_create_node2d(custom.as_ptr());
+        let three_d = flight_create_node3d(std::ptr::null());
+        for (node, kind) in [(base, custom), (two_d, custom), (three_d, c"Node3D")] {
+            let actual = flight_get_node_kind(node);
+            assert!(!actual.is_null());
+            assert_eq!(CStr::from_ptr(actual), kind);
+            flight_free_string(actual);
+        }
+
+        let plain = ffi_node_handle(base).unwrap();
+        assert!(plain.node2d.is_none() && plain.node3d.is_none());
+        assert!(flight_get_node_enabled(base));
+
+        let two_d_handle = ffi_node_handle(two_d).unwrap();
+        let two_d_family = flight_sdk::scene2d::contract::as_node2d_ref(&two_d_handle.node)
+            .expect("published 2D node");
+        assert!(Arc::ptr_eq(two_d_handle.node2d.as_ref().unwrap(), &two_d_family));
+        assert!(flight_set_node2d_x(two_d, 5.0));
+        assert_eq!(flight_get_node2d_x(two_d), 5.0);
+
+        let three_d_handle = ffi_node_handle(three_d).unwrap();
+        let three_d_family = flight_sdk::scene3d::contract::as_node3d_ref(&three_d_handle.node)
+            .expect("published 3D node");
+        assert!(Arc::ptr_eq(three_d_handle.node3d.as_ref().unwrap(), &three_d_family));
+        assert_eq!(flight_get_node3d_alpha(three_d), 1.0);
+
+        let invalid_utf8 = [0xff_u8, 0];
+        assert!(flight_create_node(invalid_utf8.as_ptr().cast()).is_null());
+        flight_free_node(three_d);
+        flight_free_node(two_d);
+        flight_free_node(base);
+    }
+}
+
 fn aliased_borrow_watchdog<T: Send + 'static>(operation: impl FnOnce() -> T + Send + 'static) -> T {
     let (sender, receiver) = mpsc::channel();
     let worker = std::thread::spawn(move || sender.send(operation()).unwrap());

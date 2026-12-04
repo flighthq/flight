@@ -449,6 +449,22 @@ fn shape_node_data_accessors_clone_refs_and_preserve_morph_binding_ownership() {
 }
 
 #[test]
+fn generic_node_constructors_generate_owned_handles() {
+    let census = generated("ffi_root_census.tsv");
+    let header = generated("flight_ffi.h");
+    for (package, root, symbol) in [
+        ("node", "createNode", "flight_create_node"),
+        ("scene2d", "createNode2D", "flight_create_node2d"),
+        ("scene3d", "createNode3D", "flight_create_node3d"),
+    ] {
+        let row = format!("{package}\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+        let declaration = format!("FlightNode* {symbol}(");
+        assert!(header.contains(&declaration), "missing {declaration}");
+    }
+}
+
+#[test]
 fn bitmap_text_node_data_getters_match_sdk_setter_contracts() {
     let header = generated("flight_ffi.h");
     let wrappers = generated("ffi_generated.rs");

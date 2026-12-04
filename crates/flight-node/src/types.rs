@@ -600,6 +600,24 @@ impl Default for NodeFields {
     }
 }
 
+impl Node for NodeFields {
+    fn node_fields(&self) -> &NodeFields {
+        self
+    }
+
+    fn node_fields_mut(&mut self) -> &mut NodeFields {
+        self
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
+}
+
 impl Default for NodeRuntime {
     fn default() -> Self {
         return create_node_runtime_internal(None);
