@@ -463,6 +463,35 @@ static void check_task_k_opaque_ownership(void) {
          "a NULL Unknown handle is refused before dereference");
   flight_free_unknown(NULL);
 
+  void *audio_reference = flight_create_named_external_audio_resource_reference();
+  expect(audio_reference != NULL, "the named external audio reference crosses as owned");
+  void *audio_reference_explanation =
+      flight_explain_audio_resource_reference_resolution(audio_reference);
+  expect(audio_reference_explanation != NULL &&
+             flight_get_audio_resource_reference_resolution_explanation_kind(
+                 audio_reference_explanation) ==
+                 flight_get_audio_resource_reference_kind_external() &&
+             flight_get_audio_resource_reference_resolution_explanation_state(
+                 audio_reference_explanation) ==
+                 flight_get_resource_resolution_state_unresolved() &&
+             !flight_get_audio_resource_reference_resolution_explanation_retryable(
+                 audio_reference_explanation),
+         "the external reference explains its kind and unresolved state");
+  void *found_audio_reference =
+      flight_find_audio_resource_reference_by_name(audio_reference, 1, "fixture");
+  expect(found_audio_reference != NULL,
+         "the one-element reference slice finds the named shared entity");
+  expect(!flight_reset_failed_audio_resource_reference(audio_reference),
+         "an unresolved audio reference has no failed state to reset");
+  flight_free_audio_resource_reference(found_audio_reference);
+  flight_free_audio_resource_reference_resolution_explanation(audio_reference_explanation);
+  flight_free_audio_resource_reference(audio_reference);
+  expect(flight_explain_audio_resource_reference_resolution(NULL) == NULL &&
+             flight_find_audio_resource_reference_by_name(NULL, 0, "fixture") == NULL &&
+             !flight_reset_failed_audio_resource_reference(NULL),
+         "NULL audio reference inputs are refused before dereference");
+  flight_free_audio_resource_reference(NULL);
+
   void *probe_position = flight_create_vector3(0.0, 0.0, 0.0);
   void *probe = flight_create_light_probe(probe_position, NULL, 0);
   expect(probe != NULL, "create_light_probe transfers an owned plain probe");

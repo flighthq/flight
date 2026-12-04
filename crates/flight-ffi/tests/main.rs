@@ -5,6 +5,8 @@ mod flight_ffi_c_consumer_test;
 mod flight_ffi_async_unit_completion_test;
 #[path = "audio_resource_failure_carrier_test.rs"]
 mod flight_ffi_audio_resource_failure_carrier_test;
+#[path = "audio_resource_reference_carrier_test.rs"]
+mod flight_ffi_audio_resource_reference_carrier_test;
 #[path = "bitmapfont_formats_carrier_test.rs"]
 mod flight_ffi_bitmapfont_formats_carrier_test;
 #[path = "callback_alias_test.rs"]

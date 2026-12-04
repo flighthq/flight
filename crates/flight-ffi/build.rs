@@ -4773,6 +4773,12 @@ pub fn generate(config: GenerateConfig) {
     boxed_types.insert("flight_sdk::Unknown".to_string());
     all_output.push_str(generate_audio_resource_failure_carrier_support());
     assert!(
+        seen_names.insert("flight_create_named_external_audio_resource_reference".to_string()),
+        "flight_create_named_external_audio_resource_reference collides with an existing FFI symbol"
+    );
+    boxed_types.insert("flight_sdk::AudioResourceReference".to_string());
+    all_output.push_str(generate_audio_resource_reference_carrier_support());
+    assert!(
         seen_names.insert("flight_share_light_probe".to_string()),
         "flight_share_light_probe collides with an existing FFI symbol"
     );
@@ -14674,6 +14680,25 @@ fn generate_audio_resource_failure_carrier_support() -> &'static str {
 pub extern "C" fn flight_create_null_unknown() -> *mut flight_sdk::Unknown {
     let value: flight_sdk::Unknown = None;
     Box::into_raw(Box::new(value))
+}
+"#
+}
+
+fn generate_audio_resource_reference_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned external audio resource reference named fixture in the unresolved state. It may be explained, searched or reset; release it with flight_free_audio_resource_reference."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_audio_resource_reference|flight_sdk::AudioResourceReference"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_named_external_audio_resource_reference() -> *mut flight_sdk::AudioResourceReference {
+    let reference = flight_sdk::create_external_audio_resource_reference(
+        "https://example.invalid/audio.ogg".to_string(),
+    );
+    {
+        let mut value = reference.write().expect("a new external audio reference is not poisoned");
+        value.name = Some("fixture".to_string());
+    }
+    Box::into_raw(Box::new(flight_sdk::AudioResourceReference::External(
+        flight_sdk::ExternalAudioResourceReferenceValue { reference },
+    )))
 }
 "#
 }
