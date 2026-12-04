@@ -27,3 +27,36 @@ fn every_ownership_skip_names_the_carrier_it_waits_on() {
         );
     }
 }
+
+// An open string alias (`pub type SoftKeyboardStyleKind = String;`) by value is owned text, not a
+// carrier waiting on a producer: it crosses as a borrowed C string the wrapper copies.
+#[test]
+fn open_string_aliases_cross_as_text_rather_than_waiting_on_a_producer() {
+    let out = Path::new(env!("OUT_DIR"));
+    let stats = fs::read_to_string(out.join("ffi_stats.txt")).unwrap();
+    let wrappers = fs::read_to_string(out.join("ffi_generated.rs")).unwrap();
+    let header = fs::read_to_string(out.join("flight_ffi.h")).unwrap();
+    for (function, param) in [
+        ("set_soft_keyboard_resize_mode", "mode"),
+        ("set_soft_keyboard_style", "style"),
+    ] {
+        assert!(
+            !stats.contains(&format!("public skip: {function}:")),
+            "{function}"
+        );
+        let start = wrappers
+            .find(&format!("pub unsafe extern \"C\" fn flight_{function}("))
+            .unwrap_or_else(|| panic!("{function} is generated"));
+        let body = &wrappers[start..start + wrappers[start..].find("\n}\n").unwrap()];
+        assert!(body.contains(&format!("{param}: *const std::ffi::c_char")));
+        assert!(body.contains(&format!(
+            "let Some(ffi_text_{param}) = (unsafe {{ ffi_c_str({param}) }}) else {{ return None; }};"
+        )));
+        assert!(header.contains(&format!(
+            "void flight_{function}(void * arg0, const char * arg1,"
+        )));
+        assert!(!wrappers.contains(&format!(
+            "#[doc = \"ffi-param {param}: ownership transferred; do not use or free after call\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_{function}("
+        )));
+    }
+}

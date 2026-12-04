@@ -9438,7 +9438,7 @@ fn get_param_ownership_note(ty: &str) -> Option<&'static str> {
     {
         return Some(LOCKED);
     }
-    if ty.starts_with('&') || is_opaque_fallback_excluded(&ty) {
+    if ty.starts_with('&') || is_opaque_fallback_excluded(&ty) || is_text_alias(&ty) {
         return None;
     }
     if ty.starts_with("Ref<") || ty.starts_with("Arc<") || ty.starts_with("SignalSlot<") {
@@ -16625,6 +16625,10 @@ fn owned_consumed_type(ty: &str) -> Option<String> {
     if is_opaque_transferred_generic(ty) {
         return qualify_opaque_type(ty);
     }
+    // A string alias by value crosses as owned text, which consumes no C handle.
+    if is_text_alias(ty) {
+        return None;
+    }
     if !ty.contains('<')
         && !ty.contains("::")
         && !ty.starts_with('[')
@@ -16640,6 +16644,19 @@ fn owned_consumed_type(ty: &str) -> Option<String> {
         return Some(qualify_type(ty));
     }
     return None;
+}
+
+// A non-generic `pub type X = String;` alias, such as an open provider mode or kind string.
+fn is_text_alias(ty: &str) -> bool {
+    return TYPE_DEFINITIONS
+        .get()
+        .and_then(|definitions| definitions.get(ty))
+        .is_some_and(|definitions| {
+            return !definitions.is_empty()
+                && definitions.iter().all(|(_, definition)| {
+                    return matches!(definition, TypeDefinition::Alias(target) if target.trim() == "String");
+                });
+        });
 }
 
 fn owned_consumed_types(func: &ParsedFn) -> BTreeSet<String> {
@@ -20534,6 +20551,10 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
 
     // String param -> *const c_char; NULL or invalid UTF-8 is refused, never read as "".
     if ty == "String" {
+        return Some(required_text_param(name, true));
+    }
+    // An open string alias (a provider-defined mode or kind) by value is owned text.
+    if is_text_alias(ty) {
         return Some(required_text_param(name, true));
     }
 
