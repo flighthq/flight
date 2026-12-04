@@ -159,6 +159,8 @@ const LOWERED_CALLBACK_ALIASES: &[&str] = &[
     "InputRepeatCallback",
     "InstancedMeshVisitor",
     "LogPredicate",
+    "Scene2DDocumentImporter",
+    "Scene2DDocumentImporterMatcher",
     "Scene3DGuardClock",
     "SignalSlot",
 ];
@@ -5739,6 +5741,21 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_animation_clip_carrier_support());
     all_output.push_str(generate_animation_player_ref_support());
     all_output.push_str(&generate_asset_byte_loader_support());
+    for name in [
+        "flight_create_scene2d_document_fetcher",
+        "flight_create_scene2d_resources_output",
+        "flight_complete_scene2d_document_fetch",
+        "flight_fail_scene2d_document_fetch",
+        "flight_free_scene2d_document_fetch",
+    ] {
+        assert!(
+            seen_names.insert(name.to_string()),
+            "{name} collides with an existing FFI symbol"
+        );
+    }
+    boxed_types.insert("flight_sdk::Scene2DDocumentFetcher".to_string());
+    boxed_types.insert("flight_sdk::Scene2DResources".to_string());
+    all_output.push_str(generate_scene2d_resources_carrier_support());
     all_output.push_str(generate_animation_blend_tree_ref_support());
     all_output.push_str(generate_animation_state_machine_carrier_support());
     all_output.push_str(generate_animation_track_carrier_support());
@@ -17069,6 +17086,95 @@ pub unsafe extern "C" fn flight_get_asset_bytes(library: *const std::ffi::c_void
     )
 }
 
+// Scene2D document URL loading retains a caller callback whose answer arrives asynchronously. Each
+// invocation owns one completion; resolving or abandoning it wakes the SDK future. The resource
+// output is a valid canonical document/root pair because resolveScene2DResources fills it in place.
+fn generate_scene2d_resources_carrier_support() -> &'static str {
+    r#"type FfiScene2DDocumentFetchSlot = std::sync::Arc<std::sync::Mutex<(Option<Option<flight_sdk::Ref<Box<[u8]>>>>, Option<std::task::Waker>)>>;
+/// The allocation behind one opaque Scene2D document fetch completion.
+struct FfiScene2DDocumentFetch {
+    slot: FfiScene2DDocumentFetchSlot,
+}
+struct FfiScene2DDocumentFetchFuture {
+    slot: FfiScene2DDocumentFetchSlot,
+}
+impl std::future::Future for FfiScene2DDocumentFetchFuture {
+    type Output = Option<flight_sdk::Ref<Box<[u8]>>>;
+    fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Self::Output> {
+        let mut slot = self.slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match slot.0.take() {
+            Some(result) => std::task::Poll::Ready(result),
+            None => {
+                slot.1 = Some(cx.waker().clone());
+                std::task::Poll::Pending
+            }
+        }
+    }
+}
+fn ffi_settle_scene2d_document_fetch(completion: *mut std::ffi::c_void, result: Option<flight_sdk::Ref<Box<[u8]>>>) {
+    let completion = unsafe { std::sync::Arc::from_raw(completion.cast::<FfiScene2DDocumentFetch>()) };
+    let waker = {
+        let mut slot = completion.slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        slot.0 = Some(result);
+        slot.1.take()
+    };
+    if let Some(waker) = waker {
+        waker.wake();
+    }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned Scene2D document fetcher retained by loadScene2DDocumentFromUrl. Each load calls fetch_fn(ctx, url_bytes, url_len, signal, progress, completion) synchronously; URL bytes and the signal/progress handles are borrowed only for that call. The completion is owned by the callback and must be settled exactly once, during the call or later on any thread, without blocking for its own completion. release_fn (nullable) receives ctx exactly once when the last fetcher handle is released. NULL fetch_fn returns NULL without retaining ctx."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_scene2_ddocument_fetcher|flight_sdk::Scene2DDocumentFetcher"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_scene2d_document_fetcher(fetch_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const u8, usize, *const std::ffi::c_void, *const std::ffi::c_void, *mut std::ffi::c_void)>, fetch_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::Scene2DDocumentFetcher {
+    let Some(fetch_fn) = fetch_fn else { return std::ptr::null_mut(); };
+    let context = std::sync::Arc::new(FfiSignalCallbackRelease { ctx: fetch_ctx.expose_provenance(), release: release_fn });
+    let fetcher: flight_sdk::Scene2DDocumentFetcher = std::sync::Arc::new(move |url, signal, progress| {
+        let slot: FfiScene2DDocumentFetchSlot = std::sync::Arc::new(std::sync::Mutex::new((None, None)));
+        let completion = std::sync::Arc::into_raw(std::sync::Arc::new(FfiScene2DDocumentFetch { slot: slot.clone() })).cast_mut().cast();
+        let progress = progress.as_ref().map_or(std::ptr::null(), |value| std::ptr::from_ref(value).cast());
+        fetch_fn(context.ctx(), url.as_ptr(), url.len(), std::ptr::from_ref(&signal).cast(), progress, completion);
+        return Box::pin(FfiScene2DDocumentFetchFuture { slot }) as flight_sdk::Scene2DDocumentFetchFuture;
+    });
+    Box::into_raw(Box::new(fetcher))
+}
+#[doc = "flight-ffi contract|Settles and consumes a Scene2D document fetch completion with a copy of len bytes. NULL completion, or NULL bytes with nonzero len, returns false and consumes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_complete_scene2d_document_fetch(completion: *mut std::ffi::c_void, bytes: *const u8, len: usize) -> bool {
+    if completion.is_null() || (bytes.is_null() && len != 0) { return false; }
+    let values = unsafe { ffi_slice_from_raw_parts(bytes, len) }.to_vec().into_boxed_slice();
+    let source: flight_sdk::Ref<Box<[u8]>> = std::sync::Arc::new(std::sync::RwLock::new(values));
+    ffi_settle_scene2d_document_fetch(completion, Some(source));
+    true
+}
+#[doc = "flight-ffi contract|Settles and consumes a Scene2D document fetch completion as failed. NULL returns false."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_fail_scene2d_document_fetch(completion: *mut std::ffi::c_void) -> bool {
+    if completion.is_null() { return false; }
+    ffi_settle_scene2d_document_fetch(completion, None);
+    true
+}
+#[doc = "flight-ffi contract|Abandons a Scene2D document fetch: settles it as failed and consumes the completion. NULL is accepted. A completion must be passed to exactly one complete, fail or free call."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_scene2d_document_fetch(completion: *mut std::ffi::c_void) {
+    if completion.is_null() { return; }
+    ffi_settle_scene2d_document_fetch(completion, None);
+}
+#[doc = "flight-ffi contract|Creates a caller-owned Scene2DResources output with a canonical empty document and root. resolveScene2DResources replaces its document and root and clears both result lists before filling them."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_scene2_dresources|flight_sdk::Scene2DResources"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_scene2d_resources_output() -> *mut flight_sdk::Scene2DResources {
+    let document = flight_sdk::create_scene2d_document();
+    let root = document.read().unwrap_or_else(std::sync::PoisonError::into_inner).root.clone();
+    Box::into_raw(Box::new(flight_sdk::Scene2DResources {
+        document,
+        resolved: Vec::new(),
+        root,
+        unresolved: Vec::new(),
+    }))
+}
+"#
+}
+
 fn generate_animation_player_ref_support() -> &'static str {
     r#"#[doc = "ffi-param player: ownership transferred; do not use or free after call"]
 #[doc = "flight-ffi contract|Consumes one non-NULL caller-owned AnimationPlayer value and moves it into a shared Ref handle for crossfades and blend trees. NULL returns NULL. After success the input pointer is invalid and must not be used with flight_free_animation_player."]
@@ -18107,6 +18213,41 @@ fn has_owned_producer(qualified: &str) -> bool {
         .is_some_and(|types| types.lock().unwrap().contains(qualified))
 }
 
+// The owned value a retained callback may return through a nullable pointer. Plain opaque values
+// and shared Ref<T> handles both cross as an owned box that the wrapper consumes immediately. The
+// producer check prevents a callback signature from inventing an otherwise unavailable handle.
+fn callback_owned_option_return(ret: &str) -> Option<String> {
+    let inner = ret
+        .strip_prefix("Option<")
+        .and_then(|rest| rest.strip_suffix('>'))
+        .map(str::trim)?;
+    let plain_opaque = !inner.contains('<')
+        && !inner.contains("::")
+        && !is_scalar(inner)
+        && !is_known_enum(inner);
+    let shared_ref = inner.starts_with("Ref<") && inner.ends_with('>');
+    if !plain_opaque && !shared_ref {
+        return None;
+    }
+    let qualified = qualify_opaque_type(inner)?;
+    return has_owned_producer(&qualified).then_some(qualified);
+}
+
+// parse_closure_param records a borrow separately from its pointee spelling. Reattach it while
+// resolving aliases so callback `&Uint8Array` takes the same pointer+length lane as a synchronous
+// `&Uint8Array`, then return just the resolved pointee for the callback mapper below.
+fn resolve_callback_pointee(ty: &str, borrowed: bool) -> String {
+    if !borrowed {
+        return strip_crate_paths(&resolve_type_alias(ty));
+    }
+    let borrowed_ty = resolve_type_alias(&format!("&{ty}"));
+    let pointee = borrowed_ty
+        .strip_prefix("&mut ")
+        .or_else(|| borrowed_ty.strip_prefix('&'))
+        .unwrap_or(&borrowed_ty);
+    return strip_crate_paths(pointee);
+}
+
 // The exact owned box consumed by one parameter, including boxes returned by a callback. This is
 // deliberately the same structural predicate used by the mappers below; generated wrappers are
 // checked against generated producers after duplicate-symbol filtering.
@@ -18119,18 +18260,7 @@ fn owned_consumed_type(ty: &str) -> Option<String> {
     }
 
     if let Some(parsed) = parse_closure_param(ty) {
-        let inner = parsed
-            .ret
-            .strip_prefix("Option<")
-            .and_then(|rest| rest.strip_suffix('>'))
-            .map(str::trim)
-            .filter(|inner| {
-                !inner.contains('<')
-                    && !inner.contains("::")
-                    && !is_scalar(inner)
-                    && !is_known_enum(inner)
-            })?;
-        return qualify_opaque_type(inner);
+        return callback_owned_option_return(&parsed.ret);
     }
 
     if let Some(inner) = ty
@@ -21925,7 +22055,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         let mut ffi_fn_args_str = Vec::new();
         let mut outer_closure_params = Vec::new();
         for (i, (cty, is_ref)) in parsed.params.iter().enumerate() {
-            let resolved_cty = strip_crate_paths(&resolve_type_alias(cty));
+            let resolved_cty = resolve_callback_pointee(cty, *is_ref);
             let arg_name = format!("__a{i}");
             if is_scalar(&resolved_cty) {
                 ffi_fn_params.push(resolved_cty.clone());
@@ -21981,19 +22111,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         // A callback may return an optional opaque value through a nullable owned box. The
         // callback transfers a non-null box to this wrapper, which consumes it before calling the
         // SDK. This is the callback-side counterpart of an owned opaque parameter.
-        let opaque_option_return = parsed
-            .ret
-            .strip_prefix("Option<")
-            .and_then(|rest| rest.strip_suffix('>'))
-            .map(str::trim)
-            .filter(|inner| {
-                !inner.contains('<')
-                    && !inner.contains("::")
-                    && !is_scalar(inner)
-                    && !is_known_enum(inner)
-            })
-            .and_then(qualify_opaque_type)
-            .filter(|qualified| has_owned_producer(qualified));
+        let opaque_option_return = callback_owned_option_return(&parsed.ret);
         let ffi_ret = if parsed.ret == "void" {
             String::new()
         } else if is_scalar(&parsed.ret) {

@@ -67,6 +67,8 @@ mod flight_ffi_scene3d_formats_carrier_test;
 mod flight_ffi_scene3d_carrier_test;
 #[path = "scene_document_carrier_test.rs"]
 mod flight_ffi_scene_document_carrier_test;
+#[path = "scene2d_resources_carrier_test.rs"]
+mod flight_ffi_scene2d_resources_carrier_test;
 #[path = "shape_command_carrier_test.rs"]
 mod flight_ffi_shape_command_carrier_test;
 #[path = "shape_scale9_grid_carrier_test.rs"]

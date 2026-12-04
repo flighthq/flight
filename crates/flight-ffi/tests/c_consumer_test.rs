@@ -289,6 +289,21 @@ fn bitmap_enum_carriers_drive_live_pixel_operations_under_sanitizers() {
 }
 
 #[test]
+fn scene2d_resource_callbacks_complete_deferred_loads_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "scene2d_resource_carriers.c",
+        "scene2d_resource_carriers",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi scene2d resource carriers: ok"
+        );
+    }
+}
+
+#[test]
 fn mesh_materials_owner_unlocks_all_mesh_factories_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "mesh_materials_owner.c",
