@@ -5566,6 +5566,7 @@ pub fn generate(config: GenerateConfig) {
     ));
     all_output.push_str(generate_tray_animation_state_support());
     all_output.push_str(generate_video_resource_ref_support());
+    all_output.push_str(generate_wgpu_texture_render_target_ref_support());
     all_output.push_str(generate_video_channel_outcome_support());
     all_output.push_str(generate_global_shortcut_carrier_support());
     assert!(
@@ -15852,6 +15853,32 @@ pub unsafe extern "C" fn flight_destroy_video_resource_ref(host_video: *const fl
 pub unsafe extern "C" fn flight_free_video_resource_ref(resource: *mut flight_sdk::Ref<flight_sdk::VideoResource>) {
     if !resource.is_null() {
         unsafe { drop(Box::from_raw(resource)); }
+    }
+}
+"#
+}
+
+fn generate_wgpu_texture_render_target_ref_support() -> &'static str {
+    r#"#[doc = "ffi-param target: ownership transferred; do not use or free after call"]
+#[doc = "flight-ffi contract|Consumes one non-NULL caller-owned WgpuTextureRenderTarget value and moves it into a shared Ref handle for effect registries. NULL returns NULL. After success the input pointer is invalid and must not be used with flight_destroy_wgpu_texture_render_target or flight_free_wgpu_texture_render_target. Release the returned handle with flight_free_wgpu_texture_render_target_ref after calling flight_destroy_wgpu_texture_render_target_ref when teardown is required."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_texture_render_target_ref|flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_wgpu_texture_render_target_into_ref(target: *mut flight_sdk::WgpuTextureRenderTarget) -> *mut flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget> {
+    if target.is_null() { return std::ptr::null_mut(); }
+    let target = *unsafe { Box::from_raw(target) };
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(target))))
+}
+#[doc = "flight-ffi contract|Destroys a WGPU texture render target's GPU storage through a live shared handle without consuming the handle. NULL changes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_destroy_wgpu_texture_render_target_ref(target: *const flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget>) {
+    if target.is_null() { return; }
+    let target = unsafe { &*target };
+    flight_sdk::destroy_wgpu_texture_render_target(&target.read().unwrap_or_else(std::sync::PoisonError::into_inner));
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_wgpu_texture_render_target_ref(target: *mut flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget>) {
+    if !target.is_null() {
+        unsafe { drop(Box::from_raw(target)); }
     }
 }
 "#

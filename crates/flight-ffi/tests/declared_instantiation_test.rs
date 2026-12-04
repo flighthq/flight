@@ -398,6 +398,34 @@ fn constructs_effect_output_and_input_carriers() {
     }
 }
 
+#[test]
+fn transfers_wgpu_texture_targets_into_shared_effect_handles() {
+    let header = generated("flight_ffi.h");
+    for line in [
+        "void * flight_wgpu_texture_render_target_into_ref(void * arg0 /* ownership transferred; do not use or free after call */);",
+        "void flight_destroy_wgpu_texture_render_target_ref(void * arg0);",
+        "void flight_free_wgpu_texture_render_target_ref(void * arg0);",
+    ] {
+        assert_line(&header, line);
+    }
+    let shim = generated("flight_hl.c");
+    for line in [
+        "DEFINE_PRIM(_BYTES, flight_wgpu_texture_render_target_into_ref, _BYTES);",
+        "DEFINE_PRIM(_VOID, flight_destroy_wgpu_texture_render_target_ref, _BYTES);",
+        "DEFINE_PRIM(_VOID, flight_free_wgpu_texture_render_target_ref, _BYTES);",
+    ] {
+        assert_line(&shim, line);
+    }
+    let wrappers = generated("ffi_generated.rs");
+    for line in [
+        "pub unsafe extern \"C\" fn flight_wgpu_texture_render_target_into_ref(target: *mut flight_sdk::WgpuTextureRenderTarget) -> *mut flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget> {",
+        "pub unsafe extern \"C\" fn flight_destroy_wgpu_texture_render_target_ref(target: *const flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget>) {",
+        "pub unsafe extern \"C\" fn flight_free_wgpu_texture_render_target_ref(target: *mut flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget>) {",
+    ] {
+        assert_line(&wrappers, line);
+    }
+}
+
 // The eight built-in shading modifiers are real producers of the open Modifier family. Each
 // concrete handle upcasts to one independently owned ModifierRef, and the four public stack
 // consumers take arrays of those handles rather than inaccessible Rust trait objects.

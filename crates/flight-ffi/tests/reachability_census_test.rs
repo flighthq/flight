@@ -1252,6 +1252,53 @@ fn effect_output_and_input_carriers_reach_render_consumers() {
 }
 
 #[test]
+fn wgpu_effect_carriers_join_the_real_fixed_point() {
+    let functions = function_rows();
+    assert_eq!(
+        edge_rows("consume", "flight_wgpu_texture_render_target_into_ref"),
+        ["Box<flight_sdk::WgpuTextureRenderTarget>"]
+            .into_iter()
+            .collect()
+    );
+    assert_eq!(
+        edge_rows("produce", "flight_wgpu_texture_render_target_into_ref"),
+        ["Box<flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget>>"]
+            .into_iter()
+            .collect()
+    );
+    assert_eq!(
+        edge_rows("consume", "flight_register_wgpu_blend_effect_backdrop"),
+        [
+            "Box<flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget>>",
+            "Box<flight_sdk::WgpuRenderState>",
+        ]
+        .into_iter()
+        .collect()
+    );
+    assert!(
+        edge_rows("consume", "flight_explain_wgpu_effect_application")
+            .contains("Box<flight_sdk::Ref<flight_sdk::Texture2D>>")
+    );
+    assert!(
+        !edge_rows("consume", "flight_explain_wgpu_effect_application").contains("*const ()")
+    );
+    for function in [
+        "flight_explain_wgpu_effect_application",
+        "flight_register_wgpu_blend_effect_backdrop",
+    ] {
+        assert_eq!(
+            functions[function].classification, "reachable",
+            "WGPU effect carrier producer did not unlock {function}"
+        );
+        assert_eq!(functions[function].blocker, "-");
+        assert!(
+            !generated_baseline().contains(&format!("unreachable|{function}|")),
+            "{function} remained in the residual reachability baseline"
+        );
+    }
+}
+
+#[test]
 fn provisional_wgpu_host_carriers_reach_the_declared_render_sequence() {
     let expected_seeds = [
         "*const flight_sdk::SurfaceRef",

@@ -346,7 +346,11 @@ fn is_void(ty: &str) -> bool {
 }
 
 fn is_caller_producible(ty: &str, caller_producible: &BTreeSet<String>) -> bool {
-    if is_scalar_fingerprint(ty) || is_void(ty) || ty == "FfiShapeBoundsContextVTable" {
+    if ty == "()"
+        || is_scalar_fingerprint(ty)
+        || is_void(ty)
+        || ty == "FfiShapeBoundsContextVTable"
+    {
         return true;
     }
     let bare = ty.rsplit("::").next().unwrap_or(ty);
@@ -1167,6 +1171,33 @@ mod tests {
         assert!(!reports.graph.contains(
             "consume|flight_mixed_erased_consumer|Box<flight_sdk::Ref<Vec<flight_sdk::Diagnostic>>>"
         ));
+    }
+
+    #[test]
+    fn erased_pointer_arrays_ignore_internal_unit_pointer_casts() {
+        let source = r#"
+            pub unsafe extern "C" fn flight_unit_cast_consumer(
+                handlers: *const *const std::ffi::c_void,
+                owner: *const flight_sdk::Ref<flight_sdk::Owner>,
+            ) {
+                let _ordered = std::sync::Arc::as_ptr(unsafe { &*owner }) as *const () as usize;
+                let _handler = unsafe {
+                    &*(*handlers as *const flight_sdk::Ref<flight_sdk::Handler>)
+                };
+            }
+        "#;
+        let surface = BTreeSet::from(["flight_unit_cast_consumer".to_string()]);
+        let reports = generate(
+            source,
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+            &surface,
+        );
+        assert!(reports.graph.contains(
+            "consume|flight_unit_cast_consumer|Box<flight_sdk::Ref<flight_sdk::Handler>>"
+        ));
+        assert!(!reports.graph.contains("consume|flight_unit_cast_consumer|*const ()"));
     }
 
     #[test]

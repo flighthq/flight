@@ -118,6 +118,29 @@ int main(void) {
   flight_free_bloom_effect_ref(bloom);
   flight_free_effect_ref(bloom_effect);
 
+  /* The skipped native-layout target constructor is not needed: a public WGPU target producer
+   * yields an owned value, which transfers once into the shared handle the effect registry takes. */
+  void *owned_target = flight_create_wgpu_velocity_target(state, 4.0, 4.0);
+  void *shared_target = flight_wgpu_texture_render_target_into_ref(owned_target);
+  ok &= check(shared_target != NULL && flight_wgpu_texture_render_target_into_ref(NULL) == NULL,
+              "shared WGPU texture target");
+  flight_register_wgpu_blend_effect_backdrop(state, "fixture", shared_target);
+  flight_destroy_wgpu_texture_render_target_ref(shared_target);
+  flight_free_wgpu_texture_render_target_ref(shared_target);
+
+  /* Empty render textures and an empty effect list still exercise the application explanation's
+   * canonical Texture2D handles without requiring a host render-texture source. */
+  void *source_texture = flight_create_texture_2d();
+  void *dest_texture = flight_create_texture_2d();
+  void *application =
+      flight_explain_wgpu_effect_application(state, source_texture, dest_texture, NULL, 0);
+  ok &= check(application != NULL &&
+                  flight_get_wgpu_effect_application_explanation_requested_count(application) == 0,
+              "WGPU effect application explanation");
+  flight_free_wgpu_effect_application_explanation(application);
+  flight_free_texture2_d_ref(source_texture);
+  flight_free_texture2_d_ref(dest_texture);
+
   flight_free_effect_padding(unpadded);
   flight_stand_in_destroy_wgpu_render_state(bare);
   flight_free_effect_padding(padding);
