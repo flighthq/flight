@@ -2,7 +2,8 @@
  * LogValue at a time), and every flight_log* function takes ownership of the payload it is given.
  * A memory sink's own sink is read back as an owned LogSink, wrapped in a filter sink whose predicate
  * is a C callback, and installed with flight_set_log_sink; the entries it kept read back through a
- * caller-owned Vec<LogEntry> handle. */
+ * caller-owned Vec<LogEntry> handle. A call refused for another argument still frees the payload it
+ * was given, and the predicate's release may log to the state that dropped the sink. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -14,6 +15,7 @@
 struct PredicateProbe {
   int calls;
   int releases;
+  void *state;
 };
 
 static int failures = 0;
@@ -34,9 +36,15 @@ static bool keep_entry(void *ctx, void *entry) {
   return keep;
 }
 
+static void *message(const char *text);
+
 static void release_predicate(void *ctx) {
   struct PredicateProbe *probe = ctx;
   probe->releases += 1;
+  /* The state dropped this sink with its lock released, so logging to it here cannot deadlock. */
+  if (probe->state != NULL) {
+    flight_log_info(probe->state, 11.0, message("released"), NULL);
+  }
 }
 
 static void *message(const char *text) {
@@ -62,8 +70,8 @@ static void *record(void) {
 }
 
 int main(void) {
-  struct PredicateProbe probe = {0, 0};
   void *state = flight_create_log_state();
+  struct PredicateProbe probe = {0, 0, state};
   void *memory = flight_create_memory_log_sink(8);
   void *memory_sink = flight_get_memory_log_sink_sink(memory);
   check(memory_sink != NULL, "read the memory sink's own sink");
@@ -93,6 +101,16 @@ int main(void) {
         "log once suppresses a repeated key");
   flight_free_log_level(info);
   check(probe.calls == 4, "the predicate sees every emitted entry");
+
+  /* Refused calls consume their payload too; LeakSanitizer fails the run if one is kept. */
+  void *context = flight_create_log_context();
+  void *level = flight_parse_log_level("warn");
+  flight_log_with(state, 7.5, NULL, level, message("no context"));
+  flight_log_with(state, 7.5, context, NULL, message("no level"));
+  flight_log_warn(state, 7.5, message("bad channel"), "\xff");
+  flight_free_log_level(level);
+  flight_free_log_context(context);
+  check(probe.calls == 4, "a refused call emits nothing");
 
   void *entries = flight_vec_log_entry_create();
   flight_get_memory_log_sink_entries(entries, memory);

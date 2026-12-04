@@ -68,3 +68,42 @@ fn log_state_enables_its_sdk_owned_signal_group_and_reaches_signal_support() {
     assert!(graph.contains("function|flight_emit_log_entry_signal|support|reachable|-\n"));
     assert!(graph.contains("produce|flight_vec_log_entry_get|*const flight_sdk::LogEntry\n"));
 }
+
+#[test]
+fn filter_log_sink_states_its_predicate_contract_in_the_header() {
+    let header = generated("flight_ffi.h");
+    let start = header
+        .find("void * flight_create_filter_log_sink(")
+        .expect("the filter log sink is generated");
+    let comments = &header[header[..start].rfind(";\n").unwrap()..start];
+    for term in [
+        "predicate_fn and predicate_ctx must be thread-safe",
+        "with no log state lock held",
+        "NULL target or predicate_fn returns NULL without calling predicate_release",
+        "predicate_release(predicate_ctx) (nullable) runs exactly once",
+        "on whichever thread drops the last clone of the returned sink",
+    ] {
+        assert!(comments.contains(term), "missing {term:?} in:\n{comments}");
+    }
+}
+
+#[test]
+fn log_payloads_are_taken_before_any_other_argument_can_refuse_the_call() {
+    let wrappers = generated("ffi_generated.rs");
+    let start = wrappers
+        .find("pub unsafe extern \"C\" fn flight_log_with(")
+        .expect("flight_log_with is generated");
+    let body = &wrappers[start..start + wrappers[start..].find("\n}\n").unwrap()];
+    let take = body
+        .find("let ffi_owned_data = *unsafe { Box::from_raw(data) };")
+        .unwrap_or_else(|| panic!("the payload is not taken:\n{body}"));
+    for refusal in ["if context.is_null()", "if level.is_null()"] {
+        let at = body
+            .find(refusal)
+            .unwrap_or_else(|| panic!("{refusal} missing:\n{body}"));
+        assert!(
+            take < at,
+            "{refusal} returns before the payload is taken:\n{body}"
+        );
+    }
+}

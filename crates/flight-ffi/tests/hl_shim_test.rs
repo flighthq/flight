@@ -1608,8 +1608,9 @@ fn by_value_parameters_follow_rust_ownership() {
     );
     assert_line(
         &wrappers,
-        "    flight_sdk::release_vector2(*unsafe { Box::from_raw(v) });",
+        "    let ffi_owned_v = *unsafe { Box::from_raw(v) };",
     );
+    assert_line(&wrappers, "    flight_sdk::release_vector2(ffi_owned_v);");
     assert_line(
         &wrappers,
         "pub unsafe extern \"C\" fn flight_get_bitmap_pixel_channel(source: *const std::ffi::c_void, x: u32, y: u32, channel: *const flight_sdk::ImageChannel) -> u8 {",

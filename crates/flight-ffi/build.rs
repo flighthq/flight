@@ -1233,6 +1233,7 @@ const NULLABLE_PARAM_DOC_PREFIX: &str = "flight-ffi nullable|";
 // same gap exists for other Ref-produced types and is a separate ABI decision.
 const REF_LOCKED_PARAM_TYPES: &[&str] = &["InteractionManager"];
 // The header contract every `flight_connect_<payload>_signal` carries.
+const FILTER_LOG_SINK_CONTRACT: &str = "Returns an owned sink that forwards an entry to target only when predicate_fn(predicate_ctx, entry) returns true. predicate_fn runs synchronously on each thread that logs to a state this sink is installed on, directly or inside another sink, with no log state lock held; entry is borrowed for that call only. Calls from different threads may overlap, so predicate_fn and predicate_ctx must be thread-safe. NULL target or predicate_fn returns NULL without calling predicate_release. Otherwise predicate_release(predicate_ctx) (nullable) runs exactly once, with no log state lock held, on whichever thread drops the last clone of the returned sink: the last flight_free_log_sink, a state replacing or clearing it, a state's last handle being freed, or an emit that finishes after the sink was replaced. No predicate call runs after it; freeing the returned handle only releases that handle's clone.";
 const SIGNAL_CONNECT_CONTRACT: &str = "Connects callback_fn(callback_ctx, payload) to signal and returns an owned connection; NULL signal or callback_fn returns NULL without connecting and without calling release_fn. Callbacks run synchronously on the thread that emits the signal; borrowed payload pointers and handles are valid only during the call. release_fn (nullable) receives callback_ctx exactly once, with no signal or scope lock held, when the slot is torn down: flight_free_signal_connection (which disconnects), flight_disconnect_signal_connection, a once connection firing, disconnecting scope, clearing the signal, or dropping the last handle to the signal. The callback never runs after release_fn; a call already running on another thread finishes first, and the connection reports disconnected as soon as it is torn down. release_fn may call back into the signal. Higher priority runs first and equal priorities keep connect order; once disconnects after the first call; scope may be NULL.";
 // Item C: the decision for every `Signal<T>` payload on the public perimeter. `connect` emits one
 // `flight_connect_<payload>_signal` wrapper whose callback argument follows Task M's lowering
@@ -11816,6 +11817,7 @@ fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)>
         (None, Some(ty)) => map_return_to_ffi(ty)?,
     };
     let invalid_return = invalid_parameter_return(&call_wrap);
+    hoist_owned_takes(&mut guard_bindings);
     for binding in &mut guard_bindings {
         *binding = binding.replace(INVALID_NODE_RETURN, invalid_return);
     }
@@ -11978,6 +11980,11 @@ fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)>
         };
         notes.push_str(&format!(
             "#[doc = \"flight-ffi contract|A NULL input or a rejected pool operation {failure}.\"]\n"
+        ));
+    }
+    if func.name == "create_filter_log_sink" {
+        notes.push_str(&format!(
+            "#[doc = \"flight-ffi contract|{FILTER_LOG_SINK_CONTRACT}\"]\n"
         ));
     }
     if func.name == "write_file_atomic" {
@@ -12203,6 +12210,7 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
             continue;
         }
         let invalid_return = invalid_parameter_return(&call_wrap);
+        hoist_owned_takes(&mut bindings);
         for binding in &mut bindings {
             *binding = binding.replace(INVALID_NODE_RETURN, invalid_return);
         }
@@ -17967,6 +17975,44 @@ fn mapped_non_null(name: &str, ffi_ty: &str, call_expr: String) -> Option<Mapped
     })
 }
 
+// A parameter whose ownership C transfers into the call. The box is taken in a binding that
+// `hoist_owned_takes` runs before every other guard, so an early return for any other argument drops
+// the value instead of leaking it. `required` names the handle a NULL pointer aborts on; `None`
+// reads NULL as `None`.
+fn mapped_taken(
+    name: &str,
+    ffi_ty: &str,
+    required: Option<&str>,
+    take_expr: String,
+) -> Option<MappedParam> {
+    let clean = get_binding_name(name);
+    let take = match required {
+        Some(ty) => format!(
+            "    assert!(!{name}.is_null(), \"{name} must be an owned {ty} handle\");\n    let {OWNED_TAKE_PREFIX}{clean} = {take_expr};"
+        ),
+        None => format!(
+            "    let {OWNED_TAKE_PREFIX}{clean} = if {name}.is_null() {{ None }} else {{ Some({take_expr}) }};"
+        ),
+    };
+    Some(MappedParam {
+        ffi_params: vec![(name.to_string(), ffi_ty.to_string())],
+        bindings: vec![take],
+        call_expr: format!("{OWNED_TAKE_PREFIX}{clean}"),
+    })
+}
+
+const OWNED_TAKE_PREFIX: &str = "ffi_owned_";
+
+// Moves every owned-param take ahead of the other guards, keeping each group's order.
+fn hoist_owned_takes(bindings: &mut Vec<String>) {
+    let marker = format!("let {OWNED_TAKE_PREFIX}");
+    let (mut takes, rest): (Vec<String>, Vec<String>) = std::mem::take(bindings)
+        .into_iter()
+        .partition(|binding| binding.contains(&marker));
+    takes.extend(rest);
+    *bindings = takes;
+}
+
 fn strip_lifetimes(ty: &str) -> String {
     let mut result = ty.to_string();
     while let Some(start) = result.find('\'') {
@@ -18257,23 +18303,21 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
             Some(OwnedParam::Transferred)
                 if can_transfer_named_opaque(inner) && has_owned_producer(&qualified) =>
             {
-                mapped_single(
+                mapped_taken(
                     name,
                     "*mut std::ffi::c_void",
-                    format!(
-                        "if {name}.is_null() {{ None }} else {{ Some(*unsafe {{ Box::from_raw({name} as *mut {qualified}) }}) }}"
-                    ),
+                    None,
+                    format!("*unsafe {{ Box::from_raw({name} as *mut {qualified}) }}"),
                 )
             }
             None if (is_opaque_transferred_generic(inner) || can_transfer_named_opaque(inner))
                 && has_owned_producer(&qualified) =>
             {
-                mapped_single(
+                mapped_taken(
                     name,
                     "*mut std::ffi::c_void",
-                    format!(
-                        "if {name}.is_null() {{ None }} else {{ Some(*unsafe {{ Box::from_raw({name} as *mut {qualified}) }}) }}"
-                    ),
+                    None,
+                    format!("*unsafe {{ Box::from_raw({name} as *mut {qualified}) }}"),
                 )
             }
             _ => None,
@@ -18292,13 +18336,12 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
         if !has_owned_producer(&qualified) {
             return None;
         }
-        return Some(MappedParam {
-            ffi_params: vec![(name.to_string(), "*mut std::ffi::c_void".to_string())],
-            bindings: vec![format!(
-                "    assert!(!{name}.is_null(), \"{name} must be an owned {ty} handle\");"
-            )],
-            call_expr: format!("*unsafe {{ Box::from_raw({name} as *mut {qualified}) }}"),
-        });
+        return mapped_taken(
+            name,
+            "*mut std::ffi::c_void",
+            Some(ty),
+            format!("*unsafe {{ Box::from_raw({name} as *mut {qualified}) }}"),
+        );
     }
     None
 }
@@ -19518,9 +19561,10 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 if !has_owned_producer(&qualified) {
                     return None;
                 }
-                return mapped_single(
+                return mapped_taken(
                     name,
                     "*mut std::ffi::c_void",
+                    Some(&qualified),
                     format!("unsafe {{ *Box::from_raw({name} as *mut Vec<{qualified_inner}>) }}"),
                 );
             }
@@ -20015,13 +20059,12 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 if !has_owned_producer(&qualified) {
                     return None;
                 }
-                Some(MappedParam {
-                    ffi_params: vec![(name.to_string(), format!("*mut {qualified}"))],
-                    bindings: vec![format!(
-                        "    assert!(!{name}.is_null(), \"{name} must be an owned {ty} handle\");"
-                    )],
-                    call_expr: format!("*unsafe {{ Box::from_raw({name}) }}"),
-                })
+                mapped_taken(
+                    name,
+                    &format!("*mut {qualified}"),
+                    Some(ty),
+                    format!("*unsafe {{ Box::from_raw({name}) }}"),
+                )
             }
         };
     }

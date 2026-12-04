@@ -18,6 +18,28 @@ fn test_state() -> LogStateRef {
     return Arc::new(RwLock::new(create_log_state()));
 }
 
+// A sink whose teardown records whether the state's lock was free when its last clone dropped.
+fn teardown_probe_sink(state: &LogStateRef) -> (LogSink, Arc<Mutex<Option<bool>>>) {
+    struct Probe {
+        state: LogStateRef,
+        unlocked: Arc<Mutex<Option<bool>>>,
+    }
+    impl Drop for Probe {
+        fn drop(&mut self) {
+            *self.unlocked.lock().unwrap() = Some(self.state.try_write().is_ok());
+        }
+    }
+    let unlocked = Arc::new(Mutex::new(None));
+    let probe = Probe {
+        state: state.clone(),
+        unlocked: unlocked.clone(),
+    };
+    let sink: LogSink = Arc::new(move |_: &LogEntry| {
+        let _ = &probe;
+    });
+    return (sink, unlocked);
+}
+
 // D23 (B): contexts and spans are created empty, then assigned (Principal 8d88d5a0).
 fn context_of(channel: Option<String>, fields: Option<HashMap<String, LogValue>>) -> LogContext {
     let mut out = create_log_context();
@@ -352,6 +374,15 @@ mod clear_log_sinks {
         clear_log_sinks(&state);
         log(&state, 0.0, LogLevel::Info, "x".into(), None);
         assert_eq!(entries.lock().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn drops_the_cleared_sinks_after_releasing_the_state_lock() {
+        let state = test_state();
+        let (sink, unlocked) = teardown_probe_sink(&state);
+        add_log_sink(&state, sink);
+        clear_log_sinks(&state);
+        assert_eq!(*unlocked.lock().unwrap(), Some(true));
     }
 }
 
@@ -2434,6 +2465,15 @@ mod set_log_redaction_paths_tests {
 
 mod set_log_sink_tests {
     use super::*;
+
+    #[test]
+    fn drops_the_replaced_sink_after_releasing_the_state_lock() {
+        let state = test_state();
+        let (sink, unlocked) = teardown_probe_sink(&state);
+        set_log_sink(&state, Some(sink));
+        set_log_sink(&state, None);
+        assert_eq!(*unlocked.lock().unwrap(), Some(true));
+    }
 
     #[test]
     fn clears_the_sink_list_when_passed_none() {

@@ -497,7 +497,7 @@ pub fn guard_builtin_material_registrars(generated: &str) -> (String, Vec<String
             RendererFamily::WgpuQuadMaterial,
             "renderer: *mut flight_sdk::WgpuQuadMaterialRenderer)",
             "renderer: *const FfiBuiltinWgpuQuadMaterialRenderer)",
-            "*unsafe { Box::from_raw(renderer) })",
+            "ffi_owned_renderer)",
             "renderer.clone())",
         ),
     ] {
@@ -531,7 +531,7 @@ pub fn guard_builtin_material_registrars(generated: &str) -> (String, Vec<String
             // parameter with `&'static Renderer`, so the later raw-pointer check must not survive.
             .replace("    if renderer.is_null() { return; }\n", "")
             .replace(
-                "    assert!(!renderer.is_null(), \"renderer must be an owned WgpuQuadMaterialRenderer handle\");\n",
+                "    assert!(!renderer.is_null(), \"renderer must be an owned WgpuQuadMaterialRenderer handle\");\n    let ffi_owned_renderer = *unsafe { Box::from_raw(renderer) };\n",
                 "",
             )
             .replacen(

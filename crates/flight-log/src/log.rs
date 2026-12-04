@@ -689,7 +689,9 @@ pub fn clear_log_serializers(state: &LogStateRef) {
 /// Clears all installed sinks.
 // flight-lint: allow(conform-params) D5: caller-owned LogState replaces the hidden singleton
 pub fn clear_log_sinks(state: &LogStateRef) {
-    state.write().unwrap().sinks.clear();
+    // The removed sinks drop after the write guard, so a sink's teardown may log to this state.
+    let removed = std::mem::take(&mut state.write().unwrap().sinks);
+    drop(removed);
 }
 
 /// Clears all captured entries from a memory sink.
@@ -1407,11 +1409,12 @@ pub fn set_log_redaction_paths(state: &LogStateRef, paths: &[String]) {
 /// Installs (or clears, with None) the single sink.
 // flight-lint: allow(conform-params) D5: caller-owned LogState replaces the hidden singleton
 pub fn set_log_sink(state: &LogStateRef, sink: Option<LogSink>) {
-    let mut current = state.write().unwrap();
-    current.sinks.clear();
-    if let Some(sink) = sink {
-        current.sinks.push(sink);
-    }
+    // The replaced sinks drop after the write guard, so a sink's teardown may log to this state.
+    let replaced = {
+        let mut current = state.write().unwrap();
+        std::mem::replace(&mut current.sinks, sink.into_iter().collect())
+    };
+    drop(replaced);
 }
 
 pub(crate) fn signals_entity_runtime(signals: &LogSignals) -> &EntityRuntimeSlot {

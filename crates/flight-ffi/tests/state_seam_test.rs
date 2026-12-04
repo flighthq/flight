@@ -2212,7 +2212,7 @@ fn marked_shared_render_cache_promotes_only_the_owned_cache_carrier() {
 
     assert!(stats.contains("  state seam: flight_create_shared_render_cache\n"));
     assert!(wrappers.contains(
-        "pub unsafe extern \"C\" fn flight_create_shared_render_cache(cache: *mut flight_sdk::RenderCache) -> *mut std::ffi::c_void {\n    assert!(!cache.is_null(), \"cache must be an owned RenderCache handle\");\n    let arc = flight_sdk::create_shared_render_cache(*unsafe { Box::from_raw(cache) });\n    return Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void;\n}"
+        "pub unsafe extern \"C\" fn flight_create_shared_render_cache(cache: *mut flight_sdk::RenderCache) -> *mut std::ffi::c_void {\n    assert!(!cache.is_null(), \"cache must be an owned RenderCache handle\");\n    let ffi_owned_cache = *unsafe { Box::from_raw(cache) };\n    let arc = flight_sdk::create_shared_render_cache(ffi_owned_cache);\n    return Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void;\n}"
     ));
     assert!(header.contains(
         "/* Caller owns the return value; call flight_free_render_cache_ref when done. */\nvoid * flight_create_shared_render_cache(void * arg0 /* ownership transferred; do not use or free after call */);"
