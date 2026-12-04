@@ -31,6 +31,8 @@ mod flight_ffi_host_seam_test;
 mod flight_ffi_lighting_carrier_test;
 #[path = "log_signal_carrier_test.rs"]
 mod flight_ffi_log_signal_carrier_test;
+#[path = "mesh_triangle_vertex_indices_carrier_test.rs"]
+mod flight_ffi_mesh_triangle_vertex_indices_carrier_test;
 #[path = "morph_shape_carrier_test.rs"]
 mod flight_ffi_morph_shape_carrier_test;
 #[path = "morph_shape_endpoint_carrier_test.rs"]

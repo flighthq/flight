@@ -721,6 +721,42 @@ static void check_mesh_position_group_vector(void) {
   flight_vec_u32_free(NULL);
 }
 
+static void check_mesh_triangle_vertex_indices(void) {
+  void *indices = flight_create_mesh_triangle_vertex_indices(7, 8, 9);
+  expect(indices != NULL &&
+             flight_get_mesh_triangle_vertex_indices_i0(indices) == 7 &&
+             flight_get_mesh_triangle_vertex_indices_i1(indices) == 8 &&
+             flight_get_mesh_triangle_vertex_indices_i2(indices) == 9,
+         "the triangle-index producer preserves its caller-supplied values");
+  expect(flight_set_mesh_triangle_vertex_indices_i0(indices, 4) == 4 &&
+             flight_set_mesh_triangle_vertex_indices_i1(indices, 5) == 5 &&
+             flight_set_mesh_triangle_vertex_indices_i2(indices, 6) == 6,
+         "the caller-owned triangle-index record remains mutable");
+
+  void *geometry = flight_create_quad_mesh_geometry(2.0, 2.0);
+  expect(geometry != NULL &&
+             flight_get_mesh_geometry_triangle_vertex_indices(indices, geometry,
+                                                              0) &&
+             flight_get_mesh_triangle_vertex_indices_i0(indices) == 0 &&
+             flight_get_mesh_triangle_vertex_indices_i1(indices) == 1 &&
+             flight_get_mesh_triangle_vertex_indices_i2(indices) == 2,
+         "the first indexed quad triangle writes its three vertex indices");
+  expect(!flight_get_mesh_geometry_triangle_vertex_indices(indices, geometry,
+                                                           2) &&
+             flight_get_mesh_triangle_vertex_indices_i0(indices) == 0 &&
+             flight_get_mesh_triangle_vertex_indices_i1(indices) == 1 &&
+             flight_get_mesh_triangle_vertex_indices_i2(indices) == 2,
+         "an out-of-range triangle leaves the output record unchanged");
+  expect(!flight_get_mesh_geometry_triangle_vertex_indices(NULL, geometry, 0) &&
+             !flight_get_mesh_geometry_triangle_vertex_indices(indices, NULL,
+                                                                0),
+         "NULL triangle-query handles are refused before dereference");
+
+  flight_free_mesh_geometry(geometry);
+  flight_free_mesh_triangle_vertex_indices(indices);
+  flight_free_mesh_triangle_vertex_indices(NULL);
+}
+
 static void check_by_value_ownership(void) {
   /* A transferred box belongs to the SDK after the call: the caller neither uses nor frees it. */
   void *vector = flight_create_vector2(1.0f, 2.0f);
@@ -1211,6 +1247,7 @@ int main(void) {
   check_string_maps();
   check_task_k_opaque_ownership();
   check_mesh_position_group_vector();
+  check_mesh_triangle_vertex_indices();
   check_by_value_ownership();
   check_shared_bitmap_regions();
   check_enum_parameters();

@@ -148,6 +148,15 @@ pub fn get_mesh_geometry_triangle_count(geometry: &MeshGeometry) -> u32 {
     return 0;
 }
 
+/// Creates a mutable triangle-index output record with the supplied initial values.
+pub fn create_mesh_triangle_vertex_indices(
+    i0: u32,
+    i1: u32,
+    i2: u32,
+) -> MeshTriangleVertexIndices {
+    return MeshTriangleVertexIndices { i0, i1, i2 };
+}
+
 /// Resolves one logical triangle for indexed or non-indexed triangle-list/triangle-strip geometry.
 /// Returns false for unsupported topology or out-of-range triangle.
 pub fn get_mesh_geometry_triangle_vertex_indices(

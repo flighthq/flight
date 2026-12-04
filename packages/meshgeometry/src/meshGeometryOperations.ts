@@ -69,6 +69,11 @@ export function createMeshGeometryFromAttributes(options: Readonly<MeshGeometryF
   return geometry;
 }
 
+// Creates a mutable triangle-index output record with the supplied initial values.
+export function createMeshTriangleVertexIndices(i0: number, i1: number, i2: number): MeshTriangleVertexIndices {
+  return { i0, i1, i2 };
+}
+
 // Returns the number of triangles in the geometry for triangle-list and triangle-strip
 // topologies. Returns 0 for all other topologies (point-list, line-list, line-strip) since
 // those have no well-defined "triangle count".

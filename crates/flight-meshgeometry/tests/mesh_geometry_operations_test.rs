@@ -171,6 +171,18 @@ mod get_mesh_geometry_triangle_count {
     }
 }
 
+mod create_mesh_triangle_vertex_indices {
+    use super::*;
+
+    #[test]
+    fn preserves_each_supplied_index() {
+        let indices = create_mesh_triangle_vertex_indices(7, 8, 9);
+        assert_eq!(indices.i0, 7);
+        assert_eq!(indices.i1, 8);
+        assert_eq!(indices.i2, 9);
+    }
+}
+
 mod get_mesh_geometry_triangle_vertex_indices {
     use super::*;
 

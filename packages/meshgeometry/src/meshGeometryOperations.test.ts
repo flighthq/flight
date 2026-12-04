@@ -3,6 +3,7 @@ import { createMeshGeometry, getMeshGeometryIndexCount, getMeshGeometryVertexCou
 import { createBoxMeshGeometry, createQuadMeshGeometry } from './meshGeometryBuilders.ts';
 import {
   createMeshGeometryFromAttributes,
+  createMeshTriangleVertexIndices,
   getMeshGeometryTriangleCount,
   getMeshGeometryTriangleVertexIndices,
   mergeMeshGeometries,
@@ -46,6 +47,12 @@ describe('createMeshGeometryFromAttributes', () => {
     const geo = createMeshGeometryFromAttributes({ positions });
     expect(geo.bounds!.max.x).toBeCloseTo(2);
     expect(geo.bounds!.max.y).toBeCloseTo(2);
+  });
+});
+
+describe('createMeshTriangleVertexIndices', () => {
+  it('preserves each supplied index', () => {
+    expect(createMeshTriangleVertexIndices(7, 8, 9)).toEqual({ i0: 7, i1: 8, i2: 9 });
   });
 });
 
