@@ -195,3 +195,55 @@ fn point_attachment_carrier_unlocks_world_space_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn attachment_records_unlock_their_world_space_consumers() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    for (stem, record) in [
+        ("bounding_box_attachment_2d", "BoundingBoxAttachment2D"),
+        ("clipping_attachment_2d", "ClippingAttachment2D"),
+        ("mesh_attachment_2d", "MeshAttachment2D"),
+        ("path_attachment_2d", "PathAttachment2D"),
+        ("region_attachment_2d", "RegionAttachment2D"),
+    ] {
+        let create = wrappers
+            .split_once(&format!("fn flight_create_{stem}("))
+            .unwrap()
+            .1
+            .split_once("\n}")
+            .unwrap()
+            .0;
+        assert!(create.contains(&format!("{record}::default()")));
+        assert!(create.contains(&format!("{stem}_kind()")));
+        for row in [
+            format!("function|flight_create_{stem}|support|reachable|-"),
+            format!("produce|flight_create_{stem}|Box<flight_sdk::skeleton2d::contract::{record}>"),
+            format!("function|flight_free_{stem}|support|reachable|-"),
+        ] {
+            assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+        }
+        // Accessors keep the crate's `_2d` spelling, never the generic `2_d` split.
+        assert!(wrappers.contains(&format!("fn flight_get_{stem}_name(")));
+        assert!(!wrappers.contains(&format!(
+            "fn flight_get_{}_name(",
+            stem.replace("_2d", "2_d")
+        )));
+    }
+    assert!(wrappers.contains("fn flight_get_skeleton_2d_clipping_attachment_slot_range_start("));
+    assert!(wrappers.contains("fn flight_get_skeleton_2d_clipping_attachment_slot_range_end("));
+
+    for root in [
+        "computeSkeleton2DBoundingBoxAttachmentVertices",
+        "computeSkeleton2DClippingAttachmentVertices",
+        "computeSkeleton2DRegionAttachmentVertices",
+        "deformSkeleton2DMeshAttachment",
+        "deformSkeleton2DPathAttachment",
+        "getSkeleton2DClippingAttachmentSlotRange",
+    ] {
+        let row = format!("skeleton2d\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

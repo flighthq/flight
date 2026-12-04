@@ -26,6 +26,7 @@ mod root_census;
 mod signal_identity;
 mod signal_lowering;
 mod signal_ref_connect;
+mod skeleton2d_carriers;
 mod skeleton_json_seam;
 mod skeleton3d_joint_cloner;
 mod spritesheet_format_handles;
@@ -5571,7 +5572,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_skeleton3d_joint_list_support());
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
-    all_output.push_str(generate_skeleton2d_point_attachment_carrier_support());
+    all_output.push_str(&skeleton2d_carriers::source());
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     assert!(
@@ -8577,6 +8578,7 @@ fn collect_pub_structs(src_dir: &Path) -> Vec<ParsedStruct> {
                     s.name.as_str(),
                     "NodeFields" | "Node2DFields" | "Node3DFields"
                 )
+                || skeleton2d_carriers::is_accessor_record(&s.name)
             {
                 structs.push(s);
             }
@@ -10616,7 +10618,12 @@ fn generate_field_accessors(
             .collect();
         return generate_node_field_accessors(struct_name, &scalar_fields, seen_names);
     }
-    let snake = to_snake_case(struct_name);
+    // Contract-lane records keep their crate's own `_2d` spelling, as their constructors do.
+    let snake = if skeleton2d_carriers::is_accessor_record(struct_name) {
+        type_name_snake_case(struct_name)
+    } else {
+        to_snake_case(struct_name)
+    };
     let qualified = qualify_type(struct_name);
     let ref_only = is_ref_only_borrow_type(struct_name);
     let mut output = String::new();
@@ -17675,24 +17682,6 @@ pub unsafe extern "C" fn flight_create_skeleton_2d_transform_constraint() -> *mu
 pub unsafe extern "C" fn flight_free_skeleton_2d_transform_constraint(constraint: *mut flight_sdk::Skeleton2DTransformConstraint) {
     if !constraint.is_null() {
         unsafe { drop(Box::from_raw(constraint)); }
-    }
-}
-"#
-}
-
-fn generate_skeleton2d_point_attachment_carrier_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Creates a caller-owned PointAttachment2D at its canonical kind and default transform. Fill its fields through the generated accessors before computing it."]
-#[doc = "flight-ffi ownership|owned-return|flight_free_point_attachment_2d|flight_sdk::skeleton2d::contract::PointAttachment2D"]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_create_point_attachment_2d() -> *mut flight_sdk::skeleton2d::contract::PointAttachment2D {
-    let mut attachment = flight_sdk::skeleton2d::contract::PointAttachment2D::default();
-    attachment.kind = String::from(flight_sdk::point_attachment_2d_kind());
-    Box::into_raw(Box::new(attachment))
-}
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_free_point_attachment_2d(attachment: *mut flight_sdk::skeleton2d::contract::PointAttachment2D) {
-    if !attachment.is_null() {
-        unsafe { drop(Box::from_raw(attachment)); }
     }
 }
 "#

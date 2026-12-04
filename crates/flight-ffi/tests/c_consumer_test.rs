@@ -645,6 +645,21 @@ fn interactive_state_bindings_apply_c_authored_states_under_sanitizers() {
 }
 
 #[test]
+fn skeleton2d_attachments_compute_world_points_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "skeleton2d_attachments.c",
+        "skeleton2d_attachments",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi skeleton2d attachments: ok"
+        );
+    }
+}
+
+#[test]
 fn skeleton3d_joint_cloner_takes_a_c_callback_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "skeleton3d_joint_cloner.c",
