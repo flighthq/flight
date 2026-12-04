@@ -12062,6 +12062,15 @@ fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)>
             ));
         }
     }
+    if let Some(param) = func.params.iter().find(|param| {
+        let ty = strip_crate_paths(&strip_lifetimes(param.ty.trim()));
+        return matches!(ty.as_str(), "GltfSource<>" | "&GltfSource<>");
+    }) {
+        notes.push_str(&format!(
+            "#[doc = \"flight-ffi contract|{} is the glTF document as UTF-8 JSON text; NULL or invalid UTF-8 is refused.\"]\n",
+            param.name
+        ));
+    }
     if func.name == "create_filter_log_sink" {
         notes.push_str(&format!(
             "#[doc = \"flight-ffi contract|{FILTER_LOG_SINK_CONTRACT}\"]\n"
@@ -19080,6 +19089,26 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
 
     if let Some(mapped) = map_node_param(name, ty) {
         return mapped;
+    }
+    // A glTF source crosses as its JSON text, the one variant C can build: no public producer
+    // yields the shared `Ref<GltfDocument>` the document variant borrows.
+    let gltf_source_by_ref = match lifetime_data_ty {
+        "GltfSource" => Some(false),
+        "&GltfSource" => Some(true),
+        _ => None,
+    };
+    if let Some(by_ref) = gltf_source_by_ref {
+        let clean = get_binding_name(name);
+        let mut mapped = required_text_param(name, false);
+        mapped.bindings.push(format!(
+            "    let ffi_gltf_{clean} = flight_sdk::GltfSource::Json(flight_sdk::GltfJsonSource {{ source: ffi_text_{clean} }});"
+        ));
+        mapped.call_expr = if by_ref {
+            format!("&ffi_gltf_{clean}")
+        } else {
+            format!("ffi_gltf_{clean}")
+        };
+        return Some(mapped);
     }
     if let Some(inner) = ty
         .strip_prefix("Option<")

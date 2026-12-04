@@ -206,6 +206,18 @@ fn particle_object_pool_copies_simulates_and_releases_under_sanitizers() {
 }
 
 #[test]
+fn gltf_importers_take_json_text_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("gltf_json_source.c", "gltf_json_source", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi glTF JSON source: ok"
+        );
+    }
+}
+
+#[test]
 fn stl_counts_cross_as_i64_with_a_none_sentinel_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("stl_counts.c", "stl_counts", true, false) {
         assert_eq!(
