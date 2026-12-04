@@ -3202,7 +3202,19 @@ fn generate_enum_variant_constructors(
             emitted += 1;
         }
         if emitted > 0 {
-            boxed_types.insert(qualified);
+            boxed_types.insert(qualified.clone());
+        }
+        if emitted > 0 && !PAYLOAD_READERLESS_ENUMS.contains(&name.as_str()) {
+            emit_enum_payload_readers(
+                name,
+                &qualified,
+                variants,
+                &clone_types,
+                seen_names,
+                boxed_types,
+                &mut output,
+                &mut report,
+            );
         }
     }
     return DeclaredOutput {
@@ -3211,6 +3223,160 @@ fn generate_enum_variant_constructors(
         generated: Vec::new(),
         boxed_types: BTreeSet::new(),
     };
+}
+
+// Single-value enums C can construct but never receive from a reachable producer, so readers of
+// them would only read values C built itself and join the surface unreachable. They gain readers
+// when a reachable function returns them.
+const PAYLOAD_READERLESS_ENUMS: &[&str] = &["AsepriteDocument", "ShareContent"];
+
+// Reads back a single-value enum C holds: `_variant` is the variant's declaration index (-1 for
+// NULL), and each payload variant has one reader that is empty unless the value is that variant. A
+// scalar reads through `out` and returns whether it was that variant; a `String` returns an owned
+// copy; a `Clone` struct or enum returns an owned copy released by its own free. Nothing a reader
+// returns borrows from the enum value.
+fn emit_enum_payload_readers(
+    name: &str,
+    qualified: &str,
+    variants: &[(String, Option<String>)],
+    clone_types: &BTreeSet<String>,
+    seen_names: &mut BTreeSet<String>,
+    boxed_types: &mut BTreeSet<String>,
+    output: &mut String,
+    report: &mut Vec<String>,
+) {
+    let snake = type_name_snake_case(name);
+    let tag = format!("flight_get_{snake}_variant");
+    if seen_names.insert(tag.clone()) {
+        let arms: Vec<String> = variants
+            .iter()
+            .enumerate()
+            .map(|(index, (variant, payload))| {
+                let pattern = if payload.is_some() { "(_)" } else { "" };
+                return format!("        {qualified}::{variant}{pattern} => {index},");
+            })
+            .collect();
+        let legend: Vec<String> = variants
+            .iter()
+            .enumerate()
+            .map(|(index, (variant, _))| format!("{index} {variant}"))
+            .collect();
+        writeln!(
+            output,
+            "#[doc = \"flight-ffi contract|Returns which {name} variant value holds: {}; -1 for NULL.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {tag}(value: *const {qualified}) -> i32 {{\n    if value.is_null() {{ return -1; }}\n    return match unsafe {{ &*value }} {{\n{}\n    }};\n}}",
+            legend.join(", "),
+            arms.join("\n")
+        )
+        .unwrap();
+        report.push(format!("variant reader: {tag}"));
+    }
+    for (variant, payload) in variants {
+        let Some(ty) = payload.as_deref() else {
+            continue;
+        };
+        let reader = format!("flight_get_{snake}_{}", type_name_snake_case(variant));
+        let (params, ret, empty, body, docs) = if is_scalar(ty) {
+            (
+                format!(", out: *mut {ty}"),
+                "bool".to_string(),
+                "false".to_string(),
+                "if !out.is_null() { unsafe { *out = *payload; } }\n        true".to_string(),
+                format!("#[doc = \"flight-ffi contract|Writes the {variant} payload to out and returns true when value is {variant}; otherwise, or for NULL, returns false.\"]\n"),
+            )
+        } else if ty == "String" {
+            (
+                String::new(),
+                "*mut std::ffi::c_char".to_string(),
+                "std::ptr::null_mut()".to_string(),
+                "std::ffi::CString::new(payload.as_str()).unwrap_or_default().into_raw()".to_string(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Returns an owned copy of the {variant} text, or NULL when value is another variant or NULL.\"]\n{}",
+                    ownership_doc("owned-return", "flight_free_string", "std::ffi::c_char")
+                ),
+            )
+        } else if clone_types.contains(ty) && !CANONICAL_REF_CARRIERS.contains(&ty) {
+            let payload_ty = qualify_type(ty);
+            let free = format!("flight_free_{}", boxed_free_suffix(&payload_ty));
+            boxed_types.insert(payload_ty.clone());
+            (
+                String::new(),
+                format!("*mut {payload_ty}"),
+                "std::ptr::null_mut()".to_string(),
+                "Box::into_raw(Box::new(payload.clone()))".to_string(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Returns an owned copy of the {variant} {ty}, or NULL when value is another variant or NULL.\"]\n{}",
+                    ownership_doc("owned-return", &free, &payload_ty)
+                ),
+            )
+        } else {
+            report.push(format!("not read: {name}::{variant}({ty})"));
+            continue;
+        };
+        if !seen_names.insert(reader.clone()) {
+            report.push(format!("not read: {name}::{variant}: {reader} already exists"));
+            continue;
+        }
+        writeln!(
+            output,
+            "{docs}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {reader}(value: *const {qualified}{params}) -> {ret} {{\n    if value.is_null() {{ return {empty}; }}\n    match unsafe {{ &*value }} {{\n        {qualified}::{variant}(payload) => {{\n        {body}\n        }}\n        _ => {empty},\n    }}\n}}"
+        )
+        .unwrap();
+        report.push(format!("variant reader: {reader}"));
+    }
+}
+
+// Records whose shared-handle fields (`Ref<T>`, `Vec<Ref<T>>`) C reads as owned clones of the
+// handle, each released by the handle's own free; nothing read borrows from the record.
+const REF_FIELD_RECORDS: &[&str] = &["FileDialogHandleSelection", "FileDialogSelection"];
+
+// The handle type of a `Ref<T>` or `Vec<Ref<T>>` field, and whether it is a list.
+fn get_ref_field_handle(ty: &str) -> Option<(String, bool)> {
+    let resolved = strip_crate_paths(&resolve_type_alias(ty.trim()));
+    let (inner, list) = match resolved.strip_prefix("Vec<").and_then(|rest| rest.strip_suffix('>')) {
+        Some(element) => (element.trim().to_string(), true),
+        None => (resolved.clone(), false),
+    };
+    let target = inner.strip_prefix("Ref<")?.strip_suffix('>')?.trim();
+    if !target.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
+    return Some((format!("flight_sdk::Ref<{}>", qualify_type(target)), list));
+}
+
+fn generate_ref_field_readers(snake: &str, qualified: &str, field: &str, ty: &str) -> Vec<(String, String)> {
+    let Some((handle, list)) = get_ref_field_handle(ty) else {
+        return Vec::new();
+    };
+    let owned = ownership_doc(
+        "owned-return",
+        &format!("flight_free_{}", boxed_free_suffix(&handle)),
+        &handle,
+    );
+    if !list {
+        let get = format!("flight_get_{snake}_{field}");
+        return vec![(
+            get.clone(),
+            format!(
+                "{owned}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {get}(ptr: *const {qualified}) -> *mut {handle} {{\n    if ptr.is_null() {{ return std::ptr::null_mut(); }}\n    return Box::into_raw(Box::new(unsafe {{ &*ptr }}.{field}.clone()));\n}}"
+            ),
+        )];
+    }
+    let len = format!("flight_get_{snake}_{field}_len");
+    let at = format!("flight_get_{snake}_{field}_at");
+    return vec![
+        (
+            len.clone(),
+            format!(
+                "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {len}(ptr: *const {qualified}) -> usize {{\n    if ptr.is_null() {{ return 0; }}\n    return unsafe {{ &*ptr }}.{field}.len();\n}}"
+            ),
+        ),
+        (
+            at.clone(),
+            format!(
+                "{owned}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {at}(ptr: *const {qualified}, index: usize) -> *mut {handle} {{\n    if ptr.is_null() {{ return std::ptr::null_mut(); }}\n    match unsafe {{ &*ptr }}.{field}.get(index) {{\n        Some(value) => Box::into_raw(Box::new(value.clone())),\n        None => std::ptr::null_mut(),\n    }}\n}}"
+            ),
+        ),
+    ];
 }
 
 // Records whose text-list fields (`Vec<String>` or a `String` alias such as `Kind`) C reads through
@@ -4559,6 +4725,14 @@ pub fn generate(config: GenerateConfig) {
             }
         }
         for s in &structs {
+            if REF_FIELD_RECORDS.contains(&s.name.as_str()) {
+                boxed_types.extend(
+                    s.fields
+                        .iter()
+                        .filter_map(|field| get_ref_field_handle(&field.ty))
+                        .map(|(handle, _)| handle),
+                );
+            }
             let accessors = generate_field_accessors(&s.name, &s.fields, &mut seen_names);
             if !accessors.is_empty() {
                 crate_output.push_str(&accessors);
@@ -8294,7 +8468,9 @@ fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
                     || is_shape_node_data_special_field(&struct_name, &ty)
                     || is_scene2d_node_data_special_field(&struct_name, &ty)
                     || (TEXT_LIST_FIELD_RECORDS.contains(&struct_name.as_str())
-                        && is_text_list_field(&ty)))
+                        && is_text_list_field(&ty))
+                    || (REF_FIELD_RECORDS.contains(&struct_name.as_str())
+                        && get_ref_field_handle(&ty).is_some()))
                 .then_some(StructField { name, ty })
             })
             .collect();
@@ -10359,6 +10535,16 @@ fn generate_field_accessors(
                         output.push_str(&code);
                         output.push('\n');
                     }
+                }
+            }
+            continue;
+        }
+        if REF_FIELD_RECORDS.contains(&struct_name) && get_ref_field_handle(&field.ty).is_some() {
+            assert!(!ref_only, "{struct_name} handle fields read an owned record");
+            for (name, code) in generate_ref_field_readers(&snake, &qualified, &field.name, &field.ty) {
+                if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
+                    output.push_str(&code);
+                    output.push('\n');
                 }
             }
             continue;

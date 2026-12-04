@@ -20,6 +20,8 @@ mod constant_value_projection_runtime_test;
 #[cfg(test)]
 mod declared_instantiation_test;
 #[cfg(test)]
+mod dialog_result_reader_runtime_test;
+#[cfg(test)]
 mod enum_parameter_test;
 #[cfg(test)]
 mod font_formats_carrier_runtime_test;

@@ -489,6 +489,18 @@ fn skeleton3d_joint_cloner_takes_a_c_callback_under_sanitizers() {
 }
 
 #[test]
+fn enum_payload_readers_read_back_c_built_values_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("enum_payload_readers.c", "enum_payload_readers", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi enum payload readers: ok"
+        );
+    }
+}
+
+#[test]
 fn timer_tween_instantiations_drive_a_c_owned_timer_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "timer_tween_instantiation.c",

@@ -2,7 +2,6 @@
 # (uncreated), and TypeScript clone exports still in the residual (unclonable). While any line
 # remains, allocateEntity, cloneEntity and createGuardedEntity stay actionable. Shrink only.
 uncreated	CanvasSurface
-uncreated	FileDialogHandle
 uncreated	FullscreenTargetHandle
 uncreated	GlContextState
 uncreated	GlRenderPassHandle
