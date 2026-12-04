@@ -115,8 +115,7 @@ fn main() {
             families.bound
         }
     };
-    let optional_scalar_structs =
-        option_field::collect_optional_scalar_structs(&crates_dir, &exports);
+    let optional_scalar_structs = option_field::collect_optional_scalar_structs(&crates_dir);
     let optional_scalar_fields = match ffi_surface.as_ref() {
         None => Vec::new(),
         Some(surface) => {
@@ -141,8 +140,7 @@ fn main() {
             optional_scalar_fields.len()
         );
     }
-    let optional_string_structs =
-        option_string_field::collect_optional_string_structs(&crates_dir, &exports);
+    let optional_string_structs = option_string_field::collect_optional_string_structs(&crates_dir);
     let optional_string_fields = match ffi_surface.as_ref() {
         None => Vec::new(),
         Some(surface) => {
@@ -169,6 +167,11 @@ fn main() {
             optional_string_fields.len()
         );
     }
+    let native_option_owners: BTreeSet<String> = optional_scalar_fields
+        .iter()
+        .map(|field| field.owner.clone())
+        .chain(optional_string_fields.iter().map(|field| field.owner.clone()))
+        .collect();
 
     let total_fns: usize = exports.iter().map(|e| e.fns.len()).sum();
     let total_crates = exports.len();
@@ -176,6 +179,11 @@ fn main() {
     match target {
         "haxe-hl" => {
             haxe_hl::generate(&exports, &out_dir, &field_offsets, ffi_surface.as_ref());
+            option_field::prepare_native_option_owners(
+                &out_dir,
+                &native_option_owners,
+                option_field::NativeOptionTarget::Hl,
+            );
             option_field::generate_optional_scalar_fields(
                 &out_dir,
                 &optional_scalar_fields,
@@ -191,6 +199,11 @@ fn main() {
         }
         "haxe-cpp" => {
             haxe_cpp::generate(&exports, &out_dir, ffi_surface.as_ref());
+            option_field::prepare_native_option_owners(
+                &out_dir,
+                &native_option_owners,
+                option_field::NativeOptionTarget::Cpp,
+            );
             option_field::generate_optional_scalar_fields(
                 &out_dir,
                 &optional_scalar_fields,
@@ -212,6 +225,16 @@ fn main() {
         "haxe" => {
             haxe_hl::generate(&exports, &out_dir, &field_offsets, ffi_surface.as_ref());
             haxe_cpp::generate(&exports, &out_dir, ffi_surface.as_ref());
+            option_field::prepare_native_option_owners(
+                &out_dir,
+                &native_option_owners,
+                option_field::NativeOptionTarget::Hl,
+            );
+            option_field::prepare_native_option_owners(
+                &out_dir,
+                &native_option_owners,
+                option_field::NativeOptionTarget::Cpp,
+            );
             option_field::generate_optional_scalar_fields(
                 &out_dir,
                 &optional_scalar_fields,
@@ -236,6 +259,7 @@ fn main() {
             let host_facades = haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, true);
             let mut facades = dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
             facades.extend(host_facades);
+            facades.extend(native_option_owners.iter().cloned());
             generate_typed_js(&crates_dir, &out_dir, &rust_js, &facades);
         }
         other => unreachable!("cli accepted unknown target {other}"),
@@ -243,7 +267,7 @@ fn main() {
 
     if target != "haxe-js" {
         eprintln!(
-            "listed {} native-only host facades in {}",
+            "listed {} native-only facades in {}",
             haxe_host::write_native_only_facades(&out_dir),
             haxe_host::NATIVE_ONLY_FACADES_FILE
         );

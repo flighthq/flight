@@ -1684,17 +1684,19 @@ pub fn collect_pub_structs(src_dir: &Path) -> Vec<ParsedStruct> {
     structs
 }
 
-/// Collects exported structs while retaining only fields whose source type is one of the scalar
+/// Collects public source structs while retaining only fields whose source type is one of the scalar
 /// `Option<T>` carriers supported by flight-ffi's generated has/clear/get/set accessors. The main
 /// struct scan intentionally keeps only direct scalars, so this separate inventory avoids changing
-/// the established field lowering for every backend.
+/// the established field lowering for every backend. The exact native surface later decides which
+/// owners are reachable; a root-lane Rust re-export is not required for a generated C owner.
 pub fn collect_pub_optional_scalar_structs(src_dir: &Path) -> Vec<ParsedStruct> {
     return collect_pub_structs_with_parser(src_dir, parse_pub_optional_scalar_structs);
 }
 
-/// Collects exported structs while retaining only public `Option<String>` fields. String getters
+/// Collects public source structs while retaining only public `Option<String>` fields. String getters
 /// return owned UTF-8 copies while setters borrow UTF-8 for the duration of the call, so bindgen
-/// handles them separately from scalar references.
+/// handles them separately from scalar references. The exact native surface later decides which
+/// owners are reachable; a root-lane Rust re-export is not required for a generated C owner.
 pub fn collect_pub_optional_string_structs(src_dir: &Path) -> Vec<ParsedStruct> {
     return collect_pub_structs_with_parser(src_dir, parse_pub_optional_string_structs);
 }
@@ -1707,11 +1709,7 @@ fn collect_pub_structs_with_parser(
     if !lib_path.exists() {
         return Vec::new();
     }
-
-    let exported_names = collect_exported_type_names(&lib_path, src_dir);
-    if exported_names.is_empty() {
-        return Vec::new();
-    }
+    let library_modules = collect_library_module_names(&fs::read_to_string(lib_path).unwrap());
 
     let mut structs = Vec::new();
     let mut entries: Vec<_> = fs::read_dir(src_dir)
@@ -1719,7 +1717,10 @@ fn collect_pub_structs_with_parser(
         .filter_map(|entry| entry.ok())
         .filter(|entry| {
             entry.path().extension().is_some_and(|ext| ext == "rs")
-                && !entry.file_name().to_string_lossy().contains("test")
+                && entry
+                    .path()
+                    .file_stem()
+                    .is_some_and(|stem| library_modules.contains(&stem.to_string_lossy().to_string()))
         })
         .collect();
     entries.sort_by_key(|entry| entry.file_name());
@@ -1732,15 +1733,35 @@ fn collect_pub_structs_with_parser(
         let content = fs::read_to_string(entry.path()).unwrap();
         let mut parsed = Vec::new();
         parse_structs(&content, &mut parsed);
-        for structure in parsed {
-            if exported_names.contains(&structure.name)
-                && !SKIP_TYPES.contains(&structure.name.as_str())
-            {
-                structs.push(structure);
-            }
-        }
+        structs.extend(parsed);
     }
     structs
+}
+
+fn collect_library_module_names(content: &str) -> BTreeSet<String> {
+    let mut modules = BTreeSet::new();
+    let mut cfg_test = false;
+    for line in content.lines() {
+        let line = line.trim();
+        if line.starts_with("#[") {
+            cfg_test |= line.starts_with("#[cfg") && line.contains("test");
+            continue;
+        }
+        if line.is_empty() || line.starts_with("//") {
+            continue;
+        }
+        let declaration = line
+            .strip_prefix("mod ")
+            .or_else(|| line.strip_prefix("pub mod "))
+            .or_else(|| line.strip_prefix("pub(crate) mod "));
+        if let Some(name) = declaration.and_then(|value| value.strip_suffix(';')) {
+            if !cfg_test {
+                modules.insert(name.trim().to_string());
+            }
+        }
+        cfg_test = false;
+    }
+    return modules;
 }
 
 pub fn collect_pub_enums(src_dir: &Path) -> Vec<ParsedEnum> {
@@ -1986,12 +2007,23 @@ fn parse_pub_structs_with(
     let mut i = 0;
     while i < lines.len() {
         let line = lines[i].trim();
-        if !line.starts_with("pub struct ") || !line.contains('{') {
+        if !line.starts_with("pub struct ") {
             i += 1;
             continue;
         }
 
-        let name_part = line.strip_prefix("pub struct ").unwrap();
+        let mut declaration = line.to_string();
+        while !declaration.contains('{') && i + 1 < lines.len() {
+            i += 1;
+            declaration.push(' ');
+            declaration.push_str(lines[i].trim());
+        }
+        if !declaration.contains('{') {
+            i += 1;
+            continue;
+        }
+
+        let name_part = declaration.strip_prefix("pub struct ").unwrap();
         let name_end = name_part.find(|c: char| c == '{' || c == '<' || c == ' ');
         let name = match name_end {
             Some(e) => name_part[..e].trim().to_string(),
@@ -2001,26 +2033,25 @@ fn parse_pub_structs_with(
             }
         };
 
-        if name_part.contains('<') {
-            i += 1;
-            continue;
-        }
+        let is_generic = name_part[..name_part.find('{').unwrap()].contains('<');
+        let mut brace_depth = declaration.matches('{').count() as isize
+            - declaration.matches('}').count() as isize;
 
         let mut fields = Vec::new();
         i += 1;
-        while i < lines.len() {
+        while i < lines.len() && brace_depth > 0 {
             let fline = lines[i].trim();
-            if fline == "}" {
-                break;
+            if !is_generic && brace_depth == 1 {
+                if let Some(field) = parse_field(fline) {
+                    fields.push(field);
+                }
             }
-            if let Some(field) = parse_field(fline) {
-                fields.push(field);
-            }
+            brace_depth += fline.matches('{').count() as isize;
+            brace_depth -= fline.matches('}').count() as isize;
             i += 1;
         }
-        i += 1;
 
-        if !fields.is_empty() {
+        if !is_generic && !fields.is_empty() {
             out.push(ParsedStruct { name, fields });
         }
     }
@@ -2801,6 +2832,39 @@ mod native_abi_tests {
                 .map(|field| (field.name.as_str(), field.ty.as_str()))
                 .collect::<Vec<_>>(),
             [("label", "Option<String>")]
+        );
+    }
+    #[test]
+    fn optional_struct_scans_cross_empty_structs_and_multiline_declarations() {
+        let content = "pub struct Empty {}\n\
+                       pub struct ScalarOptions\n\
+                       {\n\
+                           pub amount: Option<f32>,\n\
+                       }\n\
+                       pub struct StringOptions {\n\
+                           pub label: Option<String>,\n\
+                       }\n";
+        let mut scalars = Vec::new();
+        parse_pub_optional_scalar_structs(content, &mut scalars);
+        assert_eq!(scalars.len(), 1);
+        assert_eq!(scalars[0].name, "ScalarOptions");
+
+        let mut strings = Vec::new();
+        parse_pub_optional_string_structs(content, &mut strings);
+        assert_eq!(strings.len(), 1);
+        assert_eq!(strings[0].name, "StringOptions");
+    }
+    #[test]
+    fn library_module_scan_keeps_test_named_library_helpers_and_drops_cfg_test_modules() {
+        let modules = collect_library_module_names(
+            "mod owner_test_helper;\n\
+             #[cfg(test)]\n\
+             mod tests;\n\
+             pub mod contract;\n",
+        );
+        assert_eq!(
+            modules,
+            BTreeSet::from(["contract".to_string(), "owner_test_helper".to_string()])
         );
     }
     #[test]

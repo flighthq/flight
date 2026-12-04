@@ -1,13 +1,13 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
 use crate::ffi_surface::{FfiSignature, FfiSurface};
-use crate::haxe_common::{collect_opaque_types, to_snake_case, write_if_changed};
+use crate::haxe_common::{to_snake_case, write_if_changed};
 use crate::option_field::NativeOptionTarget;
 use crate::parse::{
-    CrateExports, ParsedStruct, collect_pub_optional_string_structs, to_camel_case, to_pascal_case,
+    ParsedStruct, SCAN_CRATES, collect_pub_optional_string_structs, to_camel_case, to_pascal_case,
 };
 use crate::raw_extern::declared_native_symbols;
 
@@ -15,6 +15,14 @@ use crate::raw_extern::declared_native_symbols;
 // get returns a fresh `char *` released exactly once with `flight_free_string`, while set borrows
 // `const char *` only long enough to copy it into the Rust String. This pass binds only a complete,
 // exact has/clear/get/set quartet and keeps the ownership conversion inside the public property.
+
+// These source fields intentionally expose only readers on the native surface. Keeping the exact
+// owner/field and reason here prevents a read-only partial family from weakening quartet validation.
+const OPTIONAL_STRING_FIELD_EXCLUSIONS: &[(&str, &str, &str)] = &[(
+    "FileDialogHandle",
+    "path",
+    "host-issued dialog handles are read-only, so native code receives has/get readers without clear/set writers",
+)];
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct OptionalStringField {
@@ -68,6 +76,14 @@ pub fn enforce_optional_string_fields(
     let mut result = OptionalStringFields::default();
     for structure in structs {
         for parsed_field in &structure.fields {
+            if OPTIONAL_STRING_FIELD_EXCLUSIONS
+                .iter()
+                .any(|(owner, field, _)| {
+                    structure.name == *owner && parsed_field.name == *field
+                })
+            {
+                continue;
+            }
             if parsed_field.ty != "Option<String>" {
                 continue;
             }
@@ -116,25 +132,19 @@ pub fn enforce_optional_string_fields(
     return result;
 }
 
-pub fn collect_optional_string_structs(
-    crates_dir: &Path,
-    exports: &[CrateExports],
-) -> Vec<ParsedStruct> {
-    let mut generated_types = BTreeSet::new();
-    for crate_export in exports {
-        for function in &crate_export.fns {
-            collect_opaque_types(function, &mut generated_types);
-        }
-        generated_types.extend(crate_export.structs.iter().map(|structure| structure.name.clone()));
-    }
+pub fn collect_optional_string_structs(crates_dir: &Path) -> Vec<ParsedStruct> {
+    return collect_optional_string_structs_from_crates(crates_dir, SCAN_CRATES);
+}
 
+fn collect_optional_string_structs_from_crates(
+    crates_dir: &Path,
+    crate_names: &[&str],
+) -> Vec<ParsedStruct> {
     let mut structs = BTreeMap::new();
-    for crate_export in exports {
-        let source_dir = crates_dir.join(&crate_export.dir_name).join("src");
+    for crate_name in crate_names {
+        let source_dir = crates_dir.join(crate_name).join("src");
         for structure in collect_pub_optional_string_structs(&source_dir) {
-            if generated_types.contains(&structure.name) {
-                structs.entry(structure.name.clone()).or_insert(structure);
-            }
+            structs.entry(structure.name.clone()).or_insert(structure);
         }
     }
     structs.into_values().collect()
@@ -458,6 +468,54 @@ mod tests {
             ["flight_get_options_label is missing from the C surface".to_string(),
              "flight_get_options_label is missing from the HashLink surface".to_string()]
         );
+    }
+
+    #[test]
+    fn reviewed_string_field_exclusions_are_exact_sorted_reasoned_and_silent() {
+        assert!(OPTIONAL_STRING_FIELD_EXCLUSIONS.is_sorted_by_key(|entry| (entry.0, entry.1)));
+        for (owner, field, reason) in OPTIONAL_STRING_FIELD_EXCLUSIONS {
+            assert!(!owner.is_empty());
+            assert!(!field.is_empty());
+            assert!(reason.split_whitespace().count() >= 6, "{owner}.{field}: {reason}");
+        }
+
+        let read_only = ParsedStruct {
+            name: "FileDialogHandle".into(),
+            fields: vec![StructField {
+                name: "path".into(),
+                ty: "Option<String>".into(),
+            }],
+        };
+        let partial = enforce_optional_string_fields(&[read_only], &FfiSurface::default());
+        assert!(partial.bound.is_empty());
+        assert!(partial.errors.is_empty());
+    }
+
+    #[test]
+    fn collects_public_owners_that_no_function_mentions_or_root_exports() {
+        let crates_dir = std::env::temp_dir().join(format!(
+            "flight-bindgen-option-string-owners-{}",
+            std::process::id()
+        ));
+        let source_dir = crates_dir.join("flight-fixture").join("src");
+        let _ = fs::remove_dir_all(&crates_dir);
+        fs::create_dir_all(&source_dir).unwrap();
+        fs::write(
+            source_dir.join("lib.rs"),
+            "mod owner_test_helper;\n",
+        )
+        .unwrap();
+        fs::write(
+            source_dir.join("owner_test_helper.rs"),
+            "pub struct UnmentionedOptions {\n    pub label: Option<String>,\n}\n",
+        )
+        .unwrap();
+        let structs =
+            collect_optional_string_structs_from_crates(&crates_dir, &["flight-fixture"]);
+
+        assert_eq!(structs.len(), 1);
+        assert_eq!(structs[0].name, "UnmentionedOptions");
+        fs::remove_dir_all(&crates_dir).unwrap();
     }
 
     #[test]
