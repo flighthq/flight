@@ -503,6 +503,30 @@ static void check_task_k_opaque_ownership(void) {
          "a NULL spatial notice is refused before formatting");
   flight_report_spatial_indexing(NULL);
   flight_free_spatial_indexing_notice(NULL);
+
+  void *token_scene = flight_create_empty_flight_document_scene();
+  expect(token_scene != NULL, "the empty token scene crosses as an owned handle");
+  expect(flight_explain_flight_document_scene_token_resolution(token_scene, "default", NULL) ==
+             NULL,
+         "the empty token table needs no resolution refusal");
+  void *token_resolution =
+      flight_resolve_flight_document_scene_tokens(token_scene, "default", NULL);
+  expect(token_resolution != NULL, "the empty token table resolves without a registry");
+  expect(flight_explain_flight_document_scene_token_substitution(token_scene,
+                                                                 token_resolution) == NULL,
+         "the empty scene needs no substitution refusal");
+  void *substituted_token_scene =
+      flight_substitute_flight_document_scene_tokens(token_scene, token_resolution);
+  expect(substituted_token_scene != NULL,
+         "the empty scene substitutes into a distinct owned scene");
+  flight_free_flight_document_scene(substituted_token_scene);
+  flight_free_flight_document_token_resolution(token_resolution);
+  flight_free_flight_document_scene(token_scene);
+  expect(flight_resolve_flight_document_scene_tokens(NULL, "default", NULL) == NULL,
+         "a NULL token scene is refused before resolution");
+  expect(flight_substitute_flight_document_scene_tokens(NULL, NULL) == NULL,
+         "NULL token substitution inputs are refused before dereference");
+  flight_free_flight_document_scene(NULL);
 }
 
 static void check_by_value_ownership(void) {

@@ -4785,6 +4785,12 @@ pub fn generate(config: GenerateConfig) {
     boxed_types.insert("flight_sdk::SpatialIndexingNotice".to_string());
     all_output.push_str(generate_spatial_carrier_support());
     assert!(
+        seen_names.insert("flight_create_empty_flight_document_scene".to_string()),
+        "flight_create_empty_flight_document_scene collides with an existing FFI symbol"
+    );
+    boxed_types.insert("flight_sdk::FlightDocumentScene".to_string());
+    all_output.push_str(generate_token_scene_carrier_support());
+    assert!(
         seen_names.insert("flight_get_create_global_shortcut_outcome_shortcut".to_string()),
         "flight_get_create_global_shortcut_outcome_shortcut collides with an existing FFI symbol"
     );
@@ -14690,6 +14696,19 @@ pub extern "C" fn flight_create_invalid_cell_size_spatial_indexing_notice() -> *
         reason: Some(flight_sdk::SpatialIndexingReason::InvalidCellSize),
         would_occupy_bucket_count: 0.0,
     }))
+}
+"#
+}
+
+fn generate_token_scene_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned empty 2D Flight Document scene with a Group root for token resolution and substitution. Release it with flight_free_flight_document_scene."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_flight_document_scene|flight_sdk::FlightDocumentScene"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_empty_flight_document_scene() -> *mut flight_sdk::FlightDocumentScene {
+    Box::into_raw(Box::new(flight_sdk::create_flight_document_scene(
+        flight_sdk::FlightDocumentSceneDimension::Scene2D,
+        "Group",
+    )))
 }
 "#
 }
