@@ -850,11 +850,6 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
         "the SDL GL host section lowers it over host-issued tokens",
     ),
     (
-        "get_gl_shape_rasterizer",
-        "backend_behavior_policy_skip",
-        "optional SDK callback has no declared C ownership contract",
-    ),
-    (
         "is_gl_bitmap_displacement_effect_resolvable",
         "trait_carrier_policy_skip",
         "borrowed dyn Effect has no declared FFI trait carrier",
@@ -878,11 +873,6 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
         "register_gl_blend_effect_backdrop",
         "native_layout_policy_skip",
         "consumes a native GL texture name",
-    ),
-    (
-        "register_gl_shape_rasterizer",
-        "backend_behavior_policy_skip",
-        "optional rasterizer callback has no declared C teardown contract",
     ),
     (
         "register_gl_quad_material_renderer",
@@ -944,11 +934,6 @@ const WGPU_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
         "emitted by the borrow-erased bracket table",
     ),
     (
-        "get_wgpu_shape_rasterizer",
-        "backend_behavior_policy_skip",
-        "optional SDK callback has no declared C ownership contract",
-    ),
-    (
         "is_wgpu_bitmap_displacement_effect_resolvable",
         "trait_carrier_policy_skip",
         "borrowed dyn Effect has no declared FFI trait carrier",
@@ -957,11 +942,6 @@ const WGPU_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
         "is_wgpu_effect_resolvable",
         "trait_carrier_policy_skip",
         "borrowed dyn Effect has no declared FFI trait carrier",
-    ),
-    (
-        "register_wgpu_shape_rasterizer",
-        "backend_behavior_policy_skip",
-        "optional rasterizer callback has no declared C teardown contract",
     ),
     (
         "render_into_wgpu_render_texture",
@@ -20331,15 +20311,30 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
             );
         }
         let qualified = qualify_opaque_type(inner)?;
-        // A typed handle keeps its own pointer type, so the C header can name its struct.
-        if function_values::get_typed_c_handle(inner).is_some()
-            && get_owned_param(inner) == Some(OwnedParam::Copied)
-        {
-            return mapped_single(
-                name,
-                &format!("*const {qualified}"),
-                format!("if {name}.is_null() {{ None }} else {{ Some(unsafe {{ *{name} }}) }}"),
-            );
+        // A typed handle keeps its own pointer type, so the C header can name its struct. NULL is
+        // `None`; a copied value is read and a shared one cloned, and the caller keeps its handle.
+        if function_values::get_typed_c_handle(inner).is_some() {
+            match get_owned_param(inner) {
+                Some(OwnedParam::Copied) => {
+                    return mapped_single(
+                        name,
+                        &format!("*const {qualified}"),
+                        format!(
+                            "if {name}.is_null() {{ None }} else {{ Some(unsafe {{ *{name} }}) }}"
+                        ),
+                    );
+                }
+                Some(OwnedParam::Cloned) => {
+                    return mapped_single(
+                        name,
+                        &format!("*const {qualified}"),
+                        format!(
+                            "if {name}.is_null() {{ None }} else {{ Some(unsafe {{ (*{name}).clone() }}) }}"
+                        ),
+                    );
+                }
+                _ => {}
+            }
         }
         return match get_owned_param(inner) {
             Some(OwnedParam::Copied) => mapped_single(

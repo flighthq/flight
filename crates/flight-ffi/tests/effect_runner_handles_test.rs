@@ -155,6 +155,24 @@ fn gl_compressed_texture_upload_toggles_from_c_by_flag() {
     assert!(!STATS.contains("unit placeholder with no C meaning"));
 }
 
+// A GL state's shape rasterizer crosses as its own handle: the getter hands out an owned clone, the
+// registrar clones the caller's handle, and NULL removes the registered rasterizer.
+#[test]
+fn gl_shape_rasterizer_crosses_as_a_typed_shared_handle() {
+    for line in [
+        "typedef struct FlightGlShapeRasterizer FlightGlShapeRasterizer;",
+        "FlightGlShapeRasterizer * flight_get_gl_shape_rasterizer(void * arg0);",
+        "void flight_register_gl_shape_rasterizer(void * arg0, const FlightGlShapeRasterizer * arg1 /* cloned; caller retains its handle */);",
+        "void flight_free_gl_shape_rasterizer(FlightGlShapeRasterizer * arg0);",
+    ] {
+        assert!(HEADER.contains(line), "header lacks `{line}`");
+    }
+    for export in ["getGlShapeRasterizer", "registerGlShapeRasterizer"] {
+        assert!(ROOT_CENSUS.contains(&format!("scene2d-gl\t{export}\tgenerated\t")));
+    }
+    assert!(!STATS.contains("backend_behavior_policy_skip("));
+}
+
 #[test]
 fn kind_registrar_resolves_handles_and_is_reachable_from_c() {
     assert!(HEADER.contains(

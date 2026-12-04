@@ -1360,9 +1360,17 @@ fn wgpu_function_values_cross_as_typed_c_handles() {
         "void flight_free_wgpu_effect_runner(FlightWgpuEffectRunner * arg0);",
         "FlightWgpuVelocityWriter * flight_wgpu_node2d_velocity_writer(void);",
         "void flight_free_wgpu_velocity_writer(FlightWgpuVelocityWriter * arg0);",
+        "FlightWgpuShapeRasterizer * flight_get_wgpu_shape_rasterizer(void * arg0);",
+        "void flight_register_wgpu_shape_rasterizer(void * arg0, const FlightWgpuShapeRasterizer * arg1 /* cloned; caller retains its handle */);",
+        "void flight_free_wgpu_shape_rasterizer(FlightWgpuShapeRasterizer * arg0);",
     ] {
         assert!(header.contains(line), "header lacks `{line}`");
     }
+    // NULL removes the registered rasterizer; a handle is cloned, so the caller still frees its own.
+    let wrappers = generated_wrappers();
+    assert!(wrappers.contains(
+        "flight_sdk::register_wgpu_shape_rasterizer(unsafe { &mut *state }, if rasterizer.is_null() { None } else { Some(unsafe { (*rasterizer).clone() }) });"
+    ));
 }
 
 #[test]

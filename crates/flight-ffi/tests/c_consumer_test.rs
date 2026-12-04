@@ -91,11 +91,21 @@ fn wgpu_function_values_are_distinct_opaque_c_types() {
     for name in [
         "FlightWgpuEffectResolver",
         "FlightWgpuEffectRunner",
+        "FlightWgpuShapeRasterizer",
         "FlightWgpuVelocityWriter",
     ] {
         assert!(
             diagnostics.contains(name),
             "strict C did not name the {name} boundary:\n{diagnostics}"
+        );
+    }
+    for case in [
+        "shape_rasterizer_slot_refuses_a_velocity_writer",
+        "shape_rasterizer_free_refuses_a_runner",
+    ] {
+        assert!(
+            diagnostics.contains(&format!("In function '{case}'")),
+            "strict C accepted {case}:\n{diagnostics}"
         );
     }
 }
