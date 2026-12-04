@@ -15,14 +15,6 @@ pub const STRIPPED_ENTITY: &str = "flight_sdk::EntityWithoutRuntime";
 
 pub const C_HANDLES: &[(&str, &str)] = &[("FfiEntityBindingRef", "FlightEntityBinding")];
 
-// Animation tracks use the SDK's entity allocation and clone helpers. Node binding reads use
-// the checked downcast to the C-owned binding type.
-pub const EXISTING_INSTANTIATIONS: &[(&str, &str)] = &[
-    ("flight-entity|allocate_entity", "flight_create_animation_track"),
-    ("flight-entity|clone_entity", "flight_clone_animation_track"),
-    ("flight-entity|get_entity_binding_as", "flight_get_entity_binding"),
-];
-
 pub const BINDING_SUPPORT_SYMBOLS: &[&str] = &[
     "flight_create_entity_binding",
     "flight_free_entity_binding",

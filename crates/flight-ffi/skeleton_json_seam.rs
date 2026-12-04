@@ -68,7 +68,7 @@ pub unsafe extern "C" fn flight_parse_spine_draw_order_timeline(raw: *const serd
             let Some(name) = (unsafe { ffi_c_str(name) }) else { return std::ptr::null_mut(); };
             Some(name.to_string())
         };
-        slots.push(flight_sdk::Slot2D { name, ..Default::default() });
+        slots.push(flight_sdk::skeleton2d::contract::Slot2D { name, ..Default::default() });
     }
     let diagnostics = unsafe { ffi_import_diagnostic_list_values(diagnostics) };
     flight_sdk::parse_spine_draw_order_timeline::<serde_json::Value>(unsafe { raw.as_ref() }, &slots, diagnostics)

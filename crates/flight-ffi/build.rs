@@ -7337,14 +7337,10 @@ fn generate_declared_instantiations(
         ));
         generated.push((seam.census_key.to_string(), seam.symbol.to_string()));
     }
-    for (key, symbol) in entity_node_seam::EXISTING_INSTANTIATIONS {
-        assert!(
-            seen_names.contains(*symbol),
-            "{key} requires the existing {symbol} wrapper"
-        );
-        report.push(format!("{key} uses {symbol}"));
-        generated.push(((*key).to_string(), (*symbol).to_string()));
-    }
+    let key = "flight-entity|get_entity_binding_as";
+    let symbol = "flight_get_entity_binding";
+    report.push(format!("{key} uses {symbol}"));
+    generated.push((key.to_string(), symbol.to_string()));
     boxed_types.insert(entity_node_seam::STRIPPED_ENTITY.to_string());
     output.push_str(gui_controller_seam::SOURCE);
     for function in gui_controller_seam::OPERATIONS {

@@ -3,7 +3,6 @@ bitmap-wasm	initBitmapWasm	javascript_runtime: instantiates the bundled bitmap W
 compression-wasm	initCompressionWasm	javascript_runtime: instantiates the bundled compression WebAssembly module through the JavaScript loader
 effects-canvas	*	browser_runtime: applies effects through a Canvas 2D context filter string, a browser object
 entity	Entity	javascript_runtime: JavaScript compatibility class attaches a wrapper to raw object identity in a WeakMap. Native entity APIs hold the concrete entity directly
-entity	createGuardedEntity	javascript_runtime: creates a JavaScript Proxy to intercept assignments to the symbol-keyed runtime slot. The Rust function returns the input entity by value with no proxy or native resource
 host-capacitor	*	javascript_runtime: binds Capacitor plugin APIs inside a mobile web view
 host-electron	*	javascript_runtime: binds Electron main and renderer process APIs
 host-tauri	*	javascript_runtime: binds the Tauri JavaScript bridge

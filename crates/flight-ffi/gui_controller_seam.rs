@@ -185,7 +185,7 @@ pub unsafe extern "C" fn flight_set_gui_visible(runtime: *const FfiGuiController
 #[doc = "flight-ffi contract|Sets a 2D node's GUI visual property. Visible reads the boolean argument, and the numeric properties read the number argument. Invalid handles or property do nothing."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_set_gui_visual_property(runtime: *const FfiGuiControllerRuntime, target: *const FlightNode, property: u32, number: f64, visible: bool) {
-    use flight_sdk::GuiTransitionProperty::{Alpha, ScaleX, ScaleY, Visible, X, Y};
+    use flight_sdk::scene_document::NodeInteractiveStateProperty::{Alpha, ScaleX, ScaleY, Visible, X, Y};
     let Some(runtime) = (unsafe { runtime.as_ref() }) else { return; };
     let Some(target) = (unsafe { ffi_gui_node_2d(target) }) else { return; };
     let Some(property) = ffi_enum_from_u32!(property, [Alpha, ScaleX, ScaleY, Visible, X, Y]) else { return; };
