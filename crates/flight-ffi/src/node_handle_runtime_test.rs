@@ -76,6 +76,62 @@ fn scene2d_value_node_data_accessors_preserve_sdk_contracts() {
 }
 
 #[test]
+fn gui_controller_specialization_operates_on_nodes_and_disposes_once() {
+    extern "C" fn clear(context: *mut std::ffi::c_void) {
+        *unsafe { &mut *context.cast::<usize>() } += 1;
+    }
+
+    unsafe {
+        let runtime = flight_create_gui_controller_runtime();
+        let controller = flight_create_gui_controller(runtime);
+        let target = flight_create_display_object();
+        let hit_area = flight_create_display_object();
+        assert!(!controller.is_null());
+        assert!(flight_create_gui_controller(std::ptr::null()).is_null());
+        flight_configure_gui_hit_area(runtime, target, hit_area);
+        let state = flight_sdk::enable_node_interaction_state(&(*target).node);
+        assert!(state.read().unwrap().hit_area.is_some());
+
+        let x = flight_sdk::GuiOrientation::Horizontal as u32;
+        let y = flight_sdk::GuiOrientation::Vertical as u32;
+        flight_set_gui_position(runtime, target, x, 30.0);
+        flight_set_gui_scale(runtime, target, y, 2.0);
+        flight_set_gui_visible(runtime, target, false);
+        flight_set_gui_visual_property(
+            runtime,
+            target,
+            flight_sdk::GuiTransitionProperty::Alpha as u32,
+            0.5,
+            true,
+        );
+        flight_set_gui_position(runtime, target, u32::MAX, 60.0);
+        let target_2d = (*target).node2d.as_ref().unwrap();
+        {
+            let node = target_2d.read().unwrap();
+            let fields = node.node2d_fields();
+            assert_eq!(fields.x, 30.0);
+            assert_eq!(fields.scale_y, 2.0);
+            assert_eq!(fields.alpha, 0.5);
+            assert!(!fields.visible);
+        }
+
+        let mut clears = 0_usize;
+        let context = (&mut clears as *mut usize).cast();
+        flight_dispose_gui_controller(controller, Some(clear), context);
+        flight_dispose_gui_controller(controller, Some(clear), context);
+        assert_eq!(clears, 1);
+        assert!(state.read().unwrap().hit_area.is_none());
+        flight_set_gui_position(runtime, target, x, 60.0);
+        assert_eq!(target_2d.read().unwrap().node2d_fields().x, 30.0);
+
+        flight_free_gui_controller_runtime(runtime);
+        flight_free_gui_controller(controller);
+        flight_free_node(hit_area);
+        flight_free_node(target);
+    }
+}
+
+#[test]
 fn node_carriers_preserve_identity_hierarchy_and_free_order() {
     unsafe {
         let parent = flight_create_display_object();

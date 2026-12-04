@@ -1420,6 +1420,24 @@ fn spine_json_readers_cross_as_typed_c_and_hashlink_handles() {
     }
 }
 
+#[test]
+fn gui_controller_specialization_has_distinct_c_and_hashlink_handles() {
+    let (header, shim) = generated();
+    for handle in ["FlightGuiController", "FlightGuiControllerRuntime"] {
+        assert!(header.contains(&format!("typedef struct {handle} {handle};")));
+        assert!(shim.contains(&format!("_ABSTRACT({handle})")));
+    }
+    assert!(header.contains(
+        "FlightGuiController * flight_create_gui_controller(const FlightGuiControllerRuntime * arg0);"
+    ));
+    assert!(header.contains(
+        "void flight_configure_gui_hit_area(const FlightGuiControllerRuntime * arg0, const FlightNode * arg1, const FlightNode * arg2);"
+    ));
+    assert!(header.contains(
+        "void flight_set_gui_position(const FlightGuiControllerRuntime * arg0, const FlightNode * arg1, uint32_t arg2, double arg3);"
+    ));
+}
+
 // Default shape-bounds handler values compose ShapeBoundsCommand registrations. C holds each one as
 // an owned ShapeBoundsCommandHandler and sets it on a command; it never calls one, since the
 // argument cursor a handler reads is private to flight-shape.

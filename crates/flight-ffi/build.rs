@@ -4,6 +4,7 @@ mod claim_guard;
 mod effect_runner_handles;
 mod entity_node_seam;
 mod function_values;
+mod gui_controller_seam;
 mod host_seam;
 mod native_bindings;
 mod out_alias;
@@ -7256,6 +7257,23 @@ fn generate_declared_instantiations(
         generated.push((seam.census_key.to_string(), seam.symbol.to_string()));
     }
     boxed_types.insert(entity_node_seam::STRIPPED_ENTITY.to_string());
+    output.push_str(gui_controller_seam::SOURCE);
+    for function in gui_controller_seam::OPERATIONS {
+        let symbol = format!("flight_{function}");
+        assert!(
+            seen_names.insert(symbol.clone()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+        report.push(format!("{symbol} = flight-gui::{function}<F = ()>"));
+        generated.push((format!("flight-gui|{function}"), symbol));
+    }
+    for function in gui_controller_seam::SUPPORT {
+        let symbol = format!("flight_{function}");
+        assert!(
+            seen_names.insert(symbol.clone()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+    }
     for dispatch in collect_node_trait_dispatches(crates_dir) {
         let entry = Instantiation {
             crate_dir: dispatch.crate_dir.clone(),

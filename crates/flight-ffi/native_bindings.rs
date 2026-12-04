@@ -267,7 +267,14 @@ fn carrier(ty: &Type) -> Carrier {
                             crate::function_values::get_typed_c_registry(&entry.ident.to_string())
                         });
                     }
-                    crate::function_values::get_typed_c_handle(&segment.ident.to_string())
+                    crate::function_values::get_typed_c_handle(&segment.ident.to_string()).or_else(
+                        || {
+                            crate::gui_controller_seam::C_HANDLES
+                                .iter()
+                                .find(|(rust, _)| segment.ident == *rust)
+                                .map(|(_, c)| *c)
+                        },
+                    )
                 }),
                 _ => None,
             };
@@ -1476,6 +1483,11 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
     }
     for (rust, c) in crate::function_values::TYPED_C_HANDLES {
         if source.contains(&format!("flight_sdk::{rust}")) {
+            builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));
+        }
+    }
+    for (rust, c) in crate::gui_controller_seam::C_HANDLES {
+        if source.contains(&format!("pub type {rust} =")) {
             builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));
         }
     }
