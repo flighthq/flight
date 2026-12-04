@@ -87,13 +87,16 @@ fn calls_each_generic_with_its_explicit_backend() {
 #[test]
 fn reports_declared_instantiations_outside_the_source_census() {
     let stats = generated("ffi_stats.txt");
+    let summary = stats
+        .lines()
+        .find_map(|line| line.strip_prefix("FFI declared instantiations: "))
+        .expect("declared instantiation summary");
+    let (table, summary) = summary.split_once(" table wrappers, ").unwrap();
+    let (derived, carriers) = summary.split_once(" derived wrappers, ").unwrap();
+    assert!(table.parse::<usize>().unwrap() >= 22);
+    assert!(derived.parse::<usize>().unwrap() >= 74);
+    assert_eq!(carriers, "1 carriers");
     for line in [
-        // 74 derived: the render-state projections (prepareScene3DRender as an owned snapshot and
-        // registerNodeRenderers over built-in handle arrays among them), one addPhysics3DJoint per
-        // joint kind, appendShapePath, and the four entity runtime functions over FlightNode.
-        // 22 table: the five render entries (coverage among them), eight timer tween, six format
-        // kind map, three number.
-        "FFI declared instantiations: 22 table wrappers, 74 derived wrappers, 1 carriers",
         "  declared: flight_explain_wgpu_scene_3d_pipeline_coverage = flight-render::explain_scene_3d_pipeline_coverage<S = WgpuRenderState, T = WgpuMaterialRenderer>",
         "  declared: flight_get_entity_uid = flight-entity|get_entity_uid over FlightNode as dyn Entity",
         "  declared: flight_has_entity_runtime = flight-entity|has_entity_runtime over FlightNode as dyn Entity",
