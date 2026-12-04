@@ -1712,6 +1712,13 @@ pub fn collect_pub_optional_structs(src_dir: &Path) -> Vec<ParsedStruct> {
     return collect_pub_structs_with_parser(src_dir, parse_pub_optional_structs);
 }
 
+/// Collects public source structs while retaining bare named fields. Native enum-field binding
+/// resolves these names against an unambiguous repr enum definition before using an ABI accessor;
+/// wrapper, collection and reference types are deliberately excluded from this inventory.
+pub fn collect_pub_named_structs(src_dir: &Path) -> Vec<ParsedStruct> {
+    return collect_pub_structs_with_parser(src_dir, parse_pub_named_structs);
+}
+
 /// Collects public source structs while retaining only public `Option<String>` fields. String getters
 /// return owned UTF-8 copies while setters borrow UTF-8 for the duration of the call, so bindgen
 /// handles them separately from scalar references. The exact native surface later decides which
@@ -2024,6 +2031,10 @@ pub fn parse_pub_optional_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     parse_pub_structs_with(content, out, parse_optional_struct_field);
 }
 
+pub fn parse_pub_named_structs(content: &str, out: &mut Vec<ParsedStruct>) {
+    parse_pub_structs_with(content, out, parse_named_struct_field);
+}
+
 pub fn parse_pub_optional_string_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     parse_pub_structs_with(content, out, parse_optional_string_struct_field);
 }
@@ -2331,6 +2342,19 @@ fn parse_optional_struct_field(line: &str) -> Option<StructField> {
         .ty
         .strip_prefix("Option<")?
         .strip_suffix('>')?;
+    Some(field)
+}
+
+fn parse_named_struct_field(line: &str) -> Option<StructField> {
+    let field = parse_public_struct_field(line)?;
+    if field.ty.is_empty()
+        || field
+            .ty
+            .chars()
+            .any(|character| !character.is_alphanumeric() && character != '_' && character != ':')
+    {
+        return None;
+    }
     Some(field)
 }
 

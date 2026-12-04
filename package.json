@@ -144,6 +144,7 @@
     "haxe:check": "bash ./scripts/check-haxe-bindings.sh",
     "haxe:generate": "bash ./scripts/generate-haxe-bindings.sh",
     "haxe:native-byte-result": "bash ./scripts/check-haxe-native-byte-result.sh",
+    "haxe:native-direct-enum-fields": "bash ./scripts/check-haxe-native-direct-enum-fields.sh",
     "haxe:native-node-handle": "bash ./scripts/check-haxe-native-node-handle.sh",
     "haxe:native-option-owner-fields": "bash ./scripts/check-haxe-native-option-owner-fields.sh",
     "haxe:native-option-scalar-fields": "bash ./scripts/check-haxe-native-option-scalar-fields.sh",

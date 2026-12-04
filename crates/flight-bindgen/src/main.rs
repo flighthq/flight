@@ -209,6 +209,30 @@ fn main() {
             optional_u32_fields.bound.len()
         );
     }
+    let direct_enum_fields = match ffi_surface.as_ref() {
+        None => Vec::new(),
+        Some(surface) => {
+            let fields =
+                option_u32_field::enforce_direct_enum_fields(&optional_u32_source, surface);
+            if !fields.errors.is_empty() {
+                for error in &fields.errors {
+                    eprintln!("direct enum fields: {error}");
+                }
+                eprintln!(
+                    "{} direct enum field violation(s); generation refused",
+                    fields.errors.len()
+                );
+                std::process::exit(1);
+            }
+            fields.bound
+        }
+    };
+    if ffi_surface.is_some() {
+        eprintln!(
+            "direct enum fields: {} exact getter/setter pairs typed on every native backend",
+            direct_enum_fields.len()
+        );
+    }
     let optional_string_structs = option_string_field::collect_optional_string_structs(&crates_dir);
     let optional_string_fields = match ffi_surface.as_ref() {
         None => Vec::new(),
@@ -272,6 +296,7 @@ fn main() {
                 .iter()
                 .map(|field| field.owner.clone()),
         )
+        .chain(direct_enum_fields.iter().map(|field| field.owner.clone()))
         .chain(optional_string_fields.iter().map(|field| field.owner.clone()))
         .chain(option_pointer_field::owner_and_pointee_types(
             &optional_pointer_fields,
@@ -299,6 +324,11 @@ fn main() {
             option_u32_field::generate_optional_u32_fields(
                 &out_dir,
                 &optional_u32_fields.bound,
+                option_field::NativeOptionTarget::Hl,
+            );
+            option_u32_field::generate_direct_enum_fields(
+                &out_dir,
+                &direct_enum_fields,
                 option_field::NativeOptionTarget::Hl,
             );
             option_string_field::generate_optional_string_fields(
@@ -334,6 +364,11 @@ fn main() {
             option_u32_field::generate_optional_u32_fields(
                 &out_dir,
                 &optional_u32_fields.bound,
+                option_field::NativeOptionTarget::Cpp,
+            );
+            option_u32_field::generate_direct_enum_fields(
+                &out_dir,
+                &direct_enum_fields,
                 option_field::NativeOptionTarget::Cpp,
             );
             option_string_field::generate_optional_string_fields(
@@ -392,6 +427,16 @@ fn main() {
                 &optional_u32_fields.bound,
                 option_field::NativeOptionTarget::Cpp,
             );
+            option_u32_field::generate_direct_enum_fields(
+                &out_dir,
+                &direct_enum_fields,
+                option_field::NativeOptionTarget::Hl,
+            );
+            option_u32_field::generate_direct_enum_fields(
+                &out_dir,
+                &direct_enum_fields,
+                option_field::NativeOptionTarget::Cpp,
+            );
             option_string_field::generate_optional_string_fields(
                 &out_dir,
                 &optional_string_fields,
@@ -434,9 +479,10 @@ fn main() {
     }
 
     if target != "haxe-js" {
-        option_u32_field::generate_optional_u32_enum_facades(
+        option_u32_field::generate_u32_enum_facades(
             &out_dir,
             &optional_u32_fields.bound,
+            &direct_enum_fields,
         );
     }
 
@@ -588,6 +634,25 @@ fn main() {
         eprintln!(
             "verified {} optional enum/scalar-alias u32 quartets are typed and absent from raw externs",
             optional_u32_fields.bound.len()
+        );
+        let direct_enum_errors = option_u32_field::verify_direct_enum_fields(
+            &out_dir,
+            &direct_enum_fields,
+            option_targets,
+        );
+        if !direct_enum_errors.is_empty() {
+            for error in &direct_enum_errors {
+                eprintln!("direct enum field: {error}");
+            }
+            eprintln!(
+                "{} generated direct enum field error(s)",
+                direct_enum_errors.len()
+            );
+            std::process::exit(1);
+        }
+        eprintln!(
+            "verified {} direct enum getter/setter pairs are typed and absent from raw externs",
+            direct_enum_fields.len()
         );
         let option_string_errors = option_string_field::verify_optional_string_fields(
             &out_dir,
