@@ -6,26 +6,33 @@ use crate::contract::*;
 #[cfg(all(test, feature = "object-api"))]
 mod sugar_tests {
     use super::*;
+    use flight_entity::Ref;
     use std::sync::Arc;
 
     fn scheduled_of(
         id: &str,
         request: &NotificationRequest,
         schedule: &NotificationSchedule,
-    ) -> ScheduledNotification {
-        let mut scheduled = create_scheduled_notification_resource();
-        scheduled.id = id.to_string();
-        scheduled.request = request.clone();
-        scheduled.schedule = schedule.clone();
+    ) -> Ref<ScheduledNotification> {
+        let scheduled = create_scheduled_notification_resource();
+        {
+            let mut fields = scheduled.write().unwrap();
+            fields.id = id.to_string();
+            fields.request = request.clone();
+            fields.schedule = schedule.clone();
+        }
         return scheduled;
     }
 
     // D23 (B): notification resources are created empty, then given their identity (Principal 21f7557f).
-    fn notification_of(id: &str, title: &str, tag: &str) -> Notification {
-        let mut notification = create_notification_resource();
-        notification.id = id.to_string();
-        notification.title = title.to_string();
-        notification.tag = tag.to_string();
+    fn notification_of(id: &str, title: &str, tag: &str) -> Ref<Notification> {
+        let notification = create_notification_resource();
+        {
+            let mut fields = notification.write().unwrap();
+            fields.id = id.to_string();
+            fields.title = title.to_string();
+            fields.tag = tag.to_string();
+        }
         return notification;
     }
 
@@ -296,6 +303,7 @@ mod sugar_tests {
     #[test]
     fn create_notification_resource_populates_all_identity_fields() {
         let notification = notification_of("n1", "Title", "group");
+        let notification = notification.read().unwrap();
         assert_eq!(notification.id, "n1");
         assert_eq!(notification.title, "Title");
         assert_eq!(notification.tag, "group");
@@ -306,6 +314,7 @@ mod sugar_tests {
         let request = make_request("Later");
         let schedule = make_schedule(5.0);
         let scheduled = scheduled_of("s1", &request, &schedule);
+        let scheduled = scheduled.read().unwrap();
         assert_eq!(scheduled.id, "s1");
         assert_eq!(scheduled.request.title, "Later");
         assert_eq!(scheduled.schedule.at, 5.0);
@@ -462,7 +471,11 @@ mod sugar_tests {
         let request = make_request("Title");
         let outcome = block_on(show_notification(&cap, &request));
         assert_eq!(outcome.reason, NotificationDeliveryReason::Accepted);
-        assert!(outcome.notification.is_some());
+        // The outcome carries the provider's own notification, not a copy of it.
+        assert!(Arc::ptr_eq(
+            outcome.notification.as_ref().unwrap(),
+            &notification
+        ));
     }
 
     #[test]

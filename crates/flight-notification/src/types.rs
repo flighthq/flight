@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32};
 use std::sync::{Arc, Mutex};
 
 use flight_entity::EntityRuntimeSlot;
+use flight_entity::Ref;
 use flight_entity::Unknown;
 use flight_signals::Signal;
 
@@ -256,17 +257,14 @@ pub struct NotificationAction {
 
 pub struct NotificationActionSubscription {
     runtime: EntityRuntimeSlot,
-    pub on_notification_action: Signal<(Notification, String)>,
-    pub(crate) attachment: Mutex<Option<NotificationEventAttachment>>,
-    pub(crate) disposed: AtomicBool,
-    pub(crate) dispose_completed: AtomicBool,
-    pub(crate) generation: AtomicU32,
+    pub on_notification_action: Signal<(Ref<Notification>, String)>,
+    pub(crate) lifecycle: Arc<NotificationSubscriptionLifecycle>,
 }
 
 #[derive(Clone, Debug)]
 pub struct NotificationActiveListOutcome {
     pub reason: NotificationLifecycleReason,
-    pub notifications: Option<Vec<Notification>>,
+    pub notifications: Option<Vec<Ref<Notification>>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -276,11 +274,8 @@ pub struct NotificationCancelOutcome {
 
 pub struct NotificationClickSubscription {
     runtime: EntityRuntimeSlot,
-    pub on_notification_click: Signal<Notification>,
-    pub(crate) attachment: Mutex<Option<NotificationEventAttachment>>,
-    pub(crate) disposed: AtomicBool,
-    pub(crate) dispose_completed: AtomicBool,
-    pub(crate) generation: AtomicU32,
+    pub on_notification_click: Signal<Ref<Notification>>,
+    pub(crate) lifecycle: Arc<NotificationSubscriptionLifecycle>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -291,17 +286,14 @@ pub struct NotificationCloseOutcome {
 #[derive(Clone, Debug)]
 pub struct NotificationDeliveryOutcome {
     pub reason: NotificationDeliveryReason,
-    pub notification: Option<Notification>,
+    pub notification: Option<Ref<Notification>>,
     pub fields: Option<Vec<NotificationRequestField>>,
 }
 
 pub struct NotificationDismissSubscription {
     runtime: EntityRuntimeSlot,
-    pub on_notification_dismiss: Signal<Notification>,
-    pub(crate) attachment: Mutex<Option<NotificationEventAttachment>>,
-    pub(crate) disposed: AtomicBool,
-    pub(crate) dispose_completed: AtomicBool,
-    pub(crate) generation: AtomicU32,
+    pub on_notification_dismiss: Signal<Ref<Notification>>,
+    pub(crate) lifecycle: Arc<NotificationSubscriptionLifecycle>,
 }
 
 #[derive(Clone)]
@@ -336,7 +328,7 @@ pub struct NotificationLifecycleOutcome {
 #[derive(Clone, Debug)]
 pub struct NotificationPendingListOutcome {
     pub reason: NotificationLifecycleReason,
-    pub notifications: Option<Vec<ScheduledNotification>>,
+    pub notifications: Option<Vec<Ref<ScheduledNotification>>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -352,20 +344,14 @@ pub struct NotificationPermissionRequestOutcome {
 
 pub struct NotificationReceivedSubscription {
     runtime: EntityRuntimeSlot,
-    pub on_notification_received: Signal<Notification>,
-    pub(crate) attachment: Mutex<Option<NotificationEventAttachment>>,
-    pub(crate) disposed: AtomicBool,
-    pub(crate) dispose_completed: AtomicBool,
-    pub(crate) generation: AtomicU32,
+    pub on_notification_received: Signal<Ref<Notification>>,
+    pub(crate) lifecycle: Arc<NotificationSubscriptionLifecycle>,
 }
 
 pub struct NotificationReplySubscription {
     runtime: EntityRuntimeSlot,
-    pub on_notification_reply: Signal<(Notification, String, String)>,
-    pub(crate) attachment: Mutex<Option<NotificationEventAttachment>>,
-    pub(crate) disposed: AtomicBool,
-    pub(crate) dispose_completed: AtomicBool,
-    pub(crate) generation: AtomicU32,
+    pub on_notification_reply: Signal<(Ref<Notification>, String, String)>,
+    pub(crate) lifecycle: Arc<NotificationSubscriptionLifecycle>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -401,7 +387,7 @@ pub struct NotificationSchedule {
 pub struct NotificationScheduleOutcome {
     pub reason: NotificationScheduleReason,
     pub precision: Option<NotificationSchedulePrecision>,
-    pub scheduled: Option<ScheduledNotification>,
+    pub scheduled: Option<Ref<ScheduledNotification>>,
     pub fields: Option<Vec<NotificationRequestField>>,
 }
 
@@ -425,6 +411,16 @@ pub struct NotificationSubscriptionDisposeOutcome {
     pub release_failed: Option<bool>,
 }
 
+/// One subscription's attach state, shared by its `Ref` so an operation reads and updates it across
+/// awaits without holding the subscription's lock.
+#[derive(Default)]
+pub(crate) struct NotificationSubscriptionLifecycle {
+    pub(crate) attachment: Mutex<Option<NotificationEventAttachment>>,
+    pub(crate) disposed: AtomicBool,
+    pub(crate) dispose_completed: AtomicBool,
+    pub(crate) generation: AtomicU32,
+}
+
 pub struct ScheduledNotification {
     runtime: EntityRuntimeSlot,
     pub id: String,
@@ -437,15 +433,15 @@ pub struct ScheduledNotification {
 
 // ── Type aliases ──
 
-pub type NotificationActionListener = Arc<dyn Fn(&Notification, &str) + Send + Sync>;
+pub type NotificationActionListener = Arc<dyn Fn(&Ref<Notification>, &str) + Send + Sync>;
 pub type NotificationActiveListFuture =
     Pin<Box<dyn Future<Output = NotificationActiveListOutcome> + Send>>;
 pub type NotificationCancelFuture = Pin<Box<dyn Future<Output = NotificationCancelOutcome> + Send>>;
-pub type NotificationClickListener = Arc<dyn Fn(&Notification) + Send + Sync>;
+pub type NotificationClickListener = Arc<dyn Fn(&Ref<Notification>) + Send + Sync>;
 pub type NotificationCloseFuture = Pin<Box<dyn Future<Output = NotificationCloseOutcome> + Send>>;
 pub type NotificationDeliveryFuture =
     Pin<Box<dyn Future<Output = NotificationDeliveryOutcome> + Send>>;
-pub type NotificationDismissListener = Arc<dyn Fn(&Notification) + Send + Sync>;
+pub type NotificationDismissListener = Arc<dyn Fn(&Ref<Notification>) + Send + Sync>;
 pub type NotificationEventBackendAttachFuture =
     Pin<Box<dyn Future<Output = NotificationEventBackendAttachOutcome> + Send>>;
 pub type NotificationEventBackendAttachOutcome = NotificationEventBackendAttachResult;
@@ -459,8 +455,8 @@ pub type NotificationPermissionQueryFuture =
     Pin<Box<dyn Future<Output = NotificationPermissionQueryOutcome> + Send>>;
 pub type NotificationPermissionRequestFuture =
     Pin<Box<dyn Future<Output = NotificationPermissionRequestOutcome> + Send>>;
-pub type NotificationReceivedListener = Arc<dyn Fn(&Notification) + Send + Sync>;
-pub type NotificationReplyListener = Arc<dyn Fn(&Notification, &str, &str) + Send + Sync>;
+pub type NotificationReceivedListener = Arc<dyn Fn(&Ref<Notification>) + Send + Sync>;
+pub type NotificationReplyListener = Arc<dyn Fn(&Ref<Notification>, &str, &str) + Send + Sync>;
 pub type NotificationScheduleFuture =
     Pin<Box<dyn Future<Output = NotificationScheduleOutcome> + Send>>;
 pub type NotificationSubscriptionAttachFuture =
@@ -493,19 +489,6 @@ impl NotificationRequestField {
     pub const REPEAT: Self = Self("repeat");
 }
 
-impl Clone for Notification {
-    fn clone(&self) -> Self {
-        return Notification {
-            runtime: EntityRuntimeSlot::default(),
-            id: self.id.clone(),
-            tag: self.tag.clone(),
-            title: self.title.clone(),
-            close_callback: Mutex::new(None),
-            closed: AtomicBool::new(false),
-        };
-    }
-}
-
 impl std::fmt::Debug for Notification {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         return f
@@ -535,10 +518,7 @@ impl Default for NotificationActionSubscription {
         return NotificationActionSubscription {
             runtime: EntityRuntimeSlot::default(),
             on_notification_action: Signal::default(),
-            attachment: Mutex::new(None),
-            disposed: AtomicBool::new(false),
-            dispose_completed: AtomicBool::new(false),
-            generation: AtomicU32::new(0),
+            lifecycle: Arc::default(),
         };
     }
 }
@@ -554,10 +534,7 @@ impl Default for NotificationClickSubscription {
         return NotificationClickSubscription {
             runtime: EntityRuntimeSlot::default(),
             on_notification_click: Signal::default(),
-            attachment: Mutex::new(None),
-            disposed: AtomicBool::new(false),
-            dispose_completed: AtomicBool::new(false),
-            generation: AtomicU32::new(0),
+            lifecycle: Arc::default(),
         };
     }
 }
@@ -579,10 +556,7 @@ impl Default for NotificationDismissSubscription {
         return NotificationDismissSubscription {
             runtime: EntityRuntimeSlot::default(),
             on_notification_dismiss: Signal::default(),
-            attachment: Mutex::new(None),
-            disposed: AtomicBool::new(false),
-            dispose_completed: AtomicBool::new(false),
-            generation: AtomicU32::new(0),
+            lifecycle: Arc::default(),
         };
     }
 }
@@ -598,10 +572,7 @@ impl Default for NotificationReceivedSubscription {
         return NotificationReceivedSubscription {
             runtime: EntityRuntimeSlot::default(),
             on_notification_received: Signal::default(),
-            attachment: Mutex::new(None),
-            disposed: AtomicBool::new(false),
-            dispose_completed: AtomicBool::new(false),
-            generation: AtomicU32::new(0),
+            lifecycle: Arc::default(),
         };
     }
 }
@@ -611,10 +582,7 @@ impl Default for NotificationReplySubscription {
         return NotificationReplySubscription {
             runtime: EntityRuntimeSlot::default(),
             on_notification_reply: Signal::default(),
-            attachment: Mutex::new(None),
-            disposed: AtomicBool::new(false),
-            dispose_completed: AtomicBool::new(false),
-            generation: AtomicU32::new(0),
+            lifecycle: Arc::default(),
         };
     }
 }
@@ -622,19 +590,6 @@ impl Default for NotificationReplySubscription {
 impl Default for NotificationScheduleRepeat {
     fn default() -> Self {
         return NotificationScheduleRepeat::Day;
-    }
-}
-
-impl Clone for ScheduledNotification {
-    fn clone(&self) -> Self {
-        return ScheduledNotification {
-            runtime: EntityRuntimeSlot::default(),
-            id: self.id.clone(),
-            request: self.request.clone(),
-            schedule: self.schedule.clone(),
-            cancel_callback: Mutex::new(None),
-            cancelled: AtomicBool::new(false),
-        };
     }
 }
 

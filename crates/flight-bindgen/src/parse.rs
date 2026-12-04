@@ -2707,10 +2707,12 @@ mod native_abi_tests {
             }
         }
         // Scalar and kind aliases cross by value or as text, so they synthesize no free; the five
-        // owned statechart authoring records each synthesize one. A floor: new owned handles add
-        // frees without editing it, and a lost handle drops below it.
+        // owned statechart authoring records each synthesize one. Notification entities and their
+        // subscriptions cross as their one shared `Ref`, released by its own free, so they
+        // synthesize none. A floor: new owned handles add frees without editing it, and a lost
+        // handle drops below it.
         assert!(
-            synthesized_count >= 449,
+            synthesized_count >= 443,
             "synthesized frees fell to {synthesized_count}"
         );
         assert_eq!(unique_owner_count + zero_owner_count, synthesized_count);

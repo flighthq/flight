@@ -5,8 +5,8 @@ use std::fmt::Write as _;
 // type-checked erased token instead. Keeping this set explicit prevents a nominal struct with a
 // non-C field (for example WgpuDeviceLostInfo's String) from being guessed as a borrowed C layout.
 const ERASED_SIGNAL_PAYLOADS: &[&str] = &[
-    "(Notification, String)",
-    "(Notification, String, String)",
+    "(Ref<Notification>, String)",
+    "(Ref<Notification>, String, String)",
     "(Ref<TreeViewControllerItem>, bool)",
     "(RenderRegistryTable, Kind)",
     "(String, Unknown)",

@@ -1267,14 +1267,6 @@ const SIGNAL_CONNECT_CONTRACT: &str = "Connects callback_fn(callback_ctx, payloa
 const SIGNAL_PAYLOAD_POLICIES: &[(&str, &str)] = &[
     ("()", "connect"),
     (
-        "(Notification, String)",
-        "skip:tuple payload has no Task M callback carrier",
-    ),
-    (
-        "(Notification, String, String)",
-        "skip:tuple payload has no Task M callback carrier",
-    ),
-    (
         "(Ref<TreeViewControllerItem>, bool)",
         "skip:tuple payload has no Task M callback carrier",
     ),
@@ -1347,7 +1339,6 @@ const SIGNAL_PAYLOAD_POLICIES: &[(&str, &str)] = &[
         "NodeRef",
         "skip:node payload waits for Item B's FlightNode carrier",
     ),
-    ("Notification", "connect"),
     (
         "Option<HostTextShaperCapability>",
         "skip:host capability construction is withdrawn from the alpha ABI (Task S)",
@@ -1374,9 +1365,18 @@ const SIGNAL_PAYLOAD_POLICIES: &[(&str, &str)] = &[
     ("ProximityReading", "connect"),
     ("QuaternionReading", "connect"),
     ("Ref<AssetLoadProgress>", "connect"),
+    (
+        "(Ref<Notification>, String)",
+        "skip:tuple payload has no Task M callback carrier",
+    ),
+    (
+        "(Ref<Notification>, String, String)",
+        "skip:tuple payload has no Task M callback carrier",
+    ),
     ("Ref<GuiDialogCloseResult>", "connect"),
     ("Ref<LoadProgress>", "connect"),
     ("Ref<NetProgress>", "connect"),
+    ("Ref<Notification>", "connect"),
     ("Ref<Scene3DDocumentLoadProgress>", "connect"),
     ("Ref<ShareResult>", "connect"),
     ("Ref<TreeViewControllerItem>", "connect"),
@@ -3388,13 +3388,29 @@ fn emit_enum_payload_readers(
     }
 }
 
-// Records whose shared-handle fields (`Ref<T>`, `Vec<Ref<T>>`) C reads as owned clones of the
-// handle, each released by the handle's own free; nothing read borrows from the record.
-const REF_FIELD_RECORDS: &[&str] = &["FileDialogHandleSelection", "FileDialogSelection"];
+// Records whose shared-handle fields (`Ref<T>`, `Vec<Ref<T>>`, or either under `Option`) C reads as
+// owned clones of the handle, each released by the handle's own free; nothing read borrows from the
+// record. An absent handle reads NULL and an absent list reads as empty.
+const REF_FIELD_RECORDS: &[&str] = &[
+    "FileDialogHandleSelection",
+    "FileDialogSelection",
+    "NotificationActiveListOutcome",
+    "NotificationDeliveryOutcome",
+    "NotificationPendingListOutcome",
+    "NotificationScheduleOutcome",
+];
 
-// The handle type of a `Ref<T>` or `Vec<Ref<T>>` field, and whether it is a list.
-fn get_ref_field_handle(ty: &str) -> Option<(String, bool)> {
+// The handle type of a `Ref<T>` or `Vec<Ref<T>>` field, whether it is a list, and whether the field
+// is that type under `Option`.
+fn get_ref_field_handle(ty: &str) -> Option<(String, bool, bool)> {
     let resolved = strip_crate_paths(&resolve_type_alias(ty.trim()));
+    let (resolved, optional) = match resolved
+        .strip_prefix("Option<")
+        .and_then(|rest| rest.strip_suffix('>'))
+    {
+        Some(inner) => (inner.trim().to_string(), true),
+        None => (resolved, false),
+    };
     let (inner, list) = match resolved.strip_prefix("Vec<").and_then(|rest| rest.strip_suffix('>')) {
         Some(element) => (element.trim().to_string(), true),
         None => (resolved.clone(), false),
@@ -3403,12 +3419,24 @@ fn get_ref_field_handle(ty: &str) -> Option<(String, bool)> {
     if !target.chars().all(|c| c.is_alphanumeric() || c == '_') {
         return None;
     }
-    return Some((format!("flight_sdk::Ref<{}>", qualify_type(target)), list));
+    return Some((format!("flight_sdk::Ref<{}>", qualify_type(target)), list, optional));
 }
 
 fn generate_ref_field_readers(snake: &str, qualified: &str, field: &str, ty: &str) -> Vec<(String, String)> {
-    let Some((handle, list)) = get_ref_field_handle(ty) else {
+    let Some((handle, list, optional)) = get_ref_field_handle(ty) else {
         return Vec::new();
+    };
+    // The field as an optional new reference or as a slice, so absent reads like NULL or empty; each
+    // read boxes the fresh clone in the one shape the reachability census proves owned.
+    let single = if optional {
+        format!("unsafe {{ &*ptr }}.{field}.clone()")
+    } else {
+        format!("Some(unsafe {{ &*ptr }}.{field}.clone())")
+    };
+    let entries = if optional {
+        format!("unsafe {{ &*ptr }}.{field}.as_deref().unwrap_or(&[])")
+    } else {
+        format!("unsafe {{ &*ptr }}.{field}")
     };
     let owned = ownership_doc(
         "owned-return",
@@ -3420,7 +3448,7 @@ fn generate_ref_field_readers(snake: &str, qualified: &str, field: &str, ty: &st
         return vec![(
             get.clone(),
             format!(
-                "{owned}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {get}(ptr: *const {qualified}) -> *mut {handle} {{\n    if ptr.is_null() {{ return std::ptr::null_mut(); }}\n    return Box::into_raw(Box::new(unsafe {{ &*ptr }}.{field}.clone()));\n}}"
+                "{owned}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {get}(ptr: *const {qualified}) -> *mut {handle} {{\n    if ptr.is_null() {{ return std::ptr::null_mut(); }}\n    return match {single} {{\n        Some(v) => Box::into_raw(Box::new(v)),\n        None => std::ptr::null_mut(),\n    }};\n}}"
             ),
         )];
     }
@@ -3430,13 +3458,13 @@ fn generate_ref_field_readers(snake: &str, qualified: &str, field: &str, ty: &st
         (
             len.clone(),
             format!(
-                "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {len}(ptr: *const {qualified}) -> usize {{\n    if ptr.is_null() {{ return 0; }}\n    return unsafe {{ &*ptr }}.{field}.len();\n}}"
+                "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {len}(ptr: *const {qualified}) -> usize {{\n    if ptr.is_null() {{ return 0; }}\n    return {entries}.len();\n}}"
             ),
         ),
         (
             at.clone(),
             format!(
-                "{owned}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {at}(ptr: *const {qualified}, index: usize) -> *mut {handle} {{\n    if ptr.is_null() {{ return std::ptr::null_mut(); }}\n    match unsafe {{ &*ptr }}.{field}.get(index) {{\n        Some(value) => Box::into_raw(Box::new(value.clone())),\n        None => std::ptr::null_mut(),\n    }}\n}}"
+                "{owned}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {at}(ptr: *const {qualified}, index: usize) -> *mut {handle} {{\n    if ptr.is_null() {{ return std::ptr::null_mut(); }}\n    match {entries}.get(index).cloned() {{\n        Some(v) => Box::into_raw(Box::new(v)),\n        None => std::ptr::null_mut(),\n    }}\n}}"
             ),
         ),
     ];
@@ -4203,9 +4231,11 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
     "MidiOutputPort",
     "NetRequest",
     "NetResponse",
+    "Notification",
     "Path",
     "PathMorph",
     "Scene3DDocument",
+    "ScheduledNotification",
     "SelectionState",
     "StatechartRaw",
     "TextFormat",
@@ -4807,7 +4837,7 @@ pub fn generate(config: GenerateConfig) {
                     s.fields
                         .iter()
                         .filter_map(|field| get_ref_field_handle(&field.ty))
-                        .map(|(handle, _)| handle),
+                        .map(|(handle, _, _)| handle),
                 );
             }
             let accessors = generate_field_accessors(&s.name, &s.fields, &mut seen_names);
@@ -10602,6 +10632,17 @@ fn generate_field_accessors(
             // raw-record copy would take a pointer C never holds, since the data lives in its node.
             continue;
         }
+        // A handle field, optional or not, reads as a new reference rather than as an optional value.
+        if REF_FIELD_RECORDS.contains(&struct_name) && get_ref_field_handle(&field.ty).is_some() {
+            assert!(!ref_only, "{struct_name} handle fields read an owned record");
+            for (name, code) in generate_ref_field_readers(&snake, &qualified, &field.name, &field.ty) {
+                if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
+                    output.push_str(&code);
+                    output.push('\n');
+                }
+            }
+            continue;
+        }
         if field.ty.starts_with("Option<") {
             for (name, code) in
                 generate_node_data_optional_ref_accessors(struct_name, &field.name, &field.ty)
@@ -10635,16 +10676,6 @@ fn generate_field_accessors(
                         output.push_str(&code);
                         output.push('\n');
                     }
-                }
-            }
-            continue;
-        }
-        if REF_FIELD_RECORDS.contains(&struct_name) && get_ref_field_handle(&field.ty).is_some() {
-            assert!(!ref_only, "{struct_name} handle fields read an owned record");
-            for (name, code) in generate_ref_field_readers(&snake, &qualified, &field.name, &field.ty) {
-                if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
-                    output.push_str(&code);
-                    output.push('\n');
                 }
             }
             continue;
@@ -20723,13 +20754,13 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         }
     }
 
-    // &mut Ref<T> -> *mut c_void (opaque handle to Arc<RwLock<T>>)
+    // &mut Ref<T> -> *mut c_void (opaque handle to Arc<RwLock<T>>); NULL refuses the call.
     if let Some(inner) = ty.strip_prefix("&mut Ref<") {
         if let Some(inner) = inner.strip_suffix('>') {
             let inner = inner.trim();
             if !inner.contains('<') && !inner.contains("::") {
                 let qualified = qualify_type(inner);
-                return mapped_single(
+                return mapped_non_null(
                     name,
                     "*mut std::ffi::c_void",
                     format!("unsafe {{ &mut *({name} as *mut flight_sdk::Ref<{qualified}>) }}"),
@@ -20738,13 +20769,14 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         }
     }
 
-    // &Ref<T> -> *const c_void (opaque handle to Arc<RwLock<T>>)
+    // &Ref<T> -> *const c_void (opaque handle to Arc<RwLock<T>>); NULL refuses the call, also
+    // before an async operation starts.
     if let Some(inner) = ty.strip_prefix("&Ref<") {
         if let Some(inner) = inner.strip_suffix('>') {
             let inner = inner.trim();
             if !inner.contains('<') && !inner.contains("::") {
                 let qualified = qualify_type(inner);
-                return mapped_single(
+                return mapped_non_null(
                     name,
                     "*const std::ffi::c_void",
                     format!("unsafe {{ &*({name} as *const flight_sdk::Ref<{qualified}>) }}"),

@@ -4,30 +4,38 @@ use std::sync::Arc;
 
 use crate::block_on;
 use flight_entity::Entity;
+use flight_entity::Ref;
 use flight_notification::*;
 
 fn scheduled_of(
     id: &str,
     request: &NotificationRequest,
     schedule: &NotificationSchedule,
-) -> ScheduledNotification {
-    let mut scheduled = create_scheduled_notification_resource();
-    scheduled.id = id.to_string();
-    scheduled.request = request.clone();
-    scheduled.schedule = schedule.clone();
+) -> Ref<ScheduledNotification> {
+    let scheduled = create_scheduled_notification_resource();
+    {
+        let mut fields = scheduled.write().unwrap();
+        fields.id = id.to_string();
+        fields.request = request.clone();
+        fields.schedule = schedule.clone();
+    }
     return scheduled;
 }
 
 // D23 (B): notification resources are created empty, then given their identity (Principal 21f7557f).
-fn notification_of(id: &str, title: &str, tag: &str) -> Notification {
-    let mut notification = create_notification_resource();
-    notification.id = id.to_string();
-    notification.title = title.to_string();
-    notification.tag = tag.to_string();
+fn notification_of(id: &str, title: &str, tag: &str) -> Ref<Notification> {
+    let notification = create_notification_resource();
+    {
+        let mut fields = notification.write().unwrap();
+        fields.id = id.to_string();
+        fields.title = title.to_string();
+        fields.tag = tag.to_string();
+    }
     return notification;
 }
 
-fn assert_is_entity<T: Entity>(_entity: &T) {}
+// Every notification entity crosses as its one shared `Ref`.
+fn assert_is_entity<T: Entity>(_entity: &Ref<T>) {}
 
 fn make_request(title: &str) -> NotificationRequest {
     return NotificationRequest {
@@ -180,6 +188,46 @@ mod attach_notification_click_subscription {
             detach_outcome.reason,
             NotificationSubscriptionDetachReason::Ok
         );
+    }
+
+    #[test]
+    fn emits_the_provider_notification_itself_not_a_copy() {
+        let listener: Arc<std::sync::Mutex<Option<NotificationClickListener>>> =
+            Arc::new(std::sync::Mutex::new(None));
+        let stored = listener.clone();
+        let cap = HostNotificationClickCapability {
+            attach: Arc::new(
+                move |click: NotificationClickListener| -> NotificationEventBackendAttachFuture {
+                    *stored.lock().unwrap() = Some(click);
+                    return Box::pin(async {
+                        return NotificationEventBackendAttachResult {
+                            reason: NotificationSubscriptionAttachReason::Ok,
+                            attachment: None,
+                            release_failed: None,
+                        };
+                    });
+                },
+            ),
+            provider: make_provider(),
+        };
+        let subscription = create_notification_click_subscription();
+        let seen: Arc<std::sync::Mutex<Vec<Ref<Notification>>>> =
+            Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen_clicks = seen.clone();
+        flight_signals::connect_signal(
+            &subscription.read().unwrap().on_notification_click,
+            Arc::new(move |notification: &Ref<Notification>| {
+                seen_clicks.lock().unwrap().push(notification.clone())
+            }),
+            None,
+        );
+        let outcome = block_on(attach_notification_click_subscription(&cap, &subscription));
+        assert_eq!(outcome.reason, NotificationSubscriptionAttachReason::Ok);
+        let shown = notification_of("n1", "Title", "");
+        listener.lock().unwrap().as_ref().unwrap()(&shown);
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert!(Arc::ptr_eq(&seen[0], &shown));
     }
 }
 
@@ -400,6 +448,36 @@ mod close_notification {
     }
 
     #[test]
+    fn closes_the_one_shared_notification_through_any_clone_of_its_ref() {
+        let notification = notification_of("shared", "A", "");
+        let closes = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let counted = closes.clone();
+        bind_notification_close(
+            &notification,
+            Arc::new(move || {
+                counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                return Box::pin(async {
+                    NotificationCloseOutcome {
+                        reason: NotificationCloseReason::Ok,
+                    }
+                });
+            }),
+        );
+        let held = notification.clone();
+        drop(notification);
+        assert_eq!(
+            block_on(close_notification(&held)).reason,
+            NotificationCloseReason::Ok
+        );
+        let again = held.clone();
+        assert_eq!(
+            block_on(close_notification(&again)).reason,
+            NotificationCloseReason::AlreadyClosed
+        );
+        assert_eq!(closes.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
+
+    #[test]
     fn uses_only_the_origin_pinned_close_and_is_idempotent() {
         let notification = notification_of("same", "A", "");
         let closes = Arc::new(std::sync::atomic::AtomicU32::new(0));
@@ -480,6 +558,7 @@ mod create_notification_resource {
     fn allocates_an_open_entity_with_an_empty_identity() {
         let notification = create_notification_resource();
         assert_is_entity(&notification);
+        let notification = notification.read().unwrap();
         assert_eq!(
             (
                 notification.id.as_str(),
@@ -494,6 +573,7 @@ mod create_notification_resource {
     fn creates_stable_public_identity_without_a_native_key() {
         let notification = notification_of("n1", "Title", "group");
         assert_is_entity(&notification);
+        let notification = notification.read().unwrap();
         assert_eq!(notification.id, "n1");
         assert_eq!(notification.tag, "group");
         assert_eq!(notification.title, "Title");
@@ -518,6 +598,7 @@ mod create_scheduled_notification_resource {
     fn allocates_a_pending_entity_with_an_empty_request_and_a_zero_schedule() {
         let scheduled = create_scheduled_notification_resource();
         assert_is_entity(&scheduled);
+        let scheduled = scheduled.read().unwrap();
         assert_eq!(scheduled.id, "");
         assert_eq!(scheduled.request.title, "");
         assert_eq!(scheduled.schedule.at, 0.0);
@@ -530,6 +611,7 @@ mod create_scheduled_notification_resource {
         let schedule = make_schedule(1.0);
         let scheduled = scheduled_of("s1", &request, &schedule);
         assert_is_entity(&scheduled);
+        let scheduled = scheduled.read().unwrap();
         assert_eq!(scheduled.id, "s1");
         assert_eq!(scheduled.request.title, "Later");
         assert_eq!(scheduled.schedule.at, 1.0);

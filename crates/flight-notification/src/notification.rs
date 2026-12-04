@@ -1,51 +1,52 @@
 //! flight-compiler: target-native
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, RwLock};
 
 use flight_entity::EntityConstruction;
+use flight_entity::Ref;
 use flight_entity::allocate_entity;
 use flight_signals::{clear_signal, create_signal, emit_signal};
 
 use crate::types::*;
 
-pub fn create_notification_action_subscription() -> NotificationActionSubscription {
+pub fn create_notification_action_subscription() -> Ref<NotificationActionSubscription> {
     let mut out: NotificationActionSubscription = allocate_entity();
     initialize_notification_action_subscription(&mut out);
-    return out;
+    return Arc::new(RwLock::new(out));
 }
 
-pub fn create_notification_click_subscription() -> NotificationClickSubscription {
+pub fn create_notification_click_subscription() -> Ref<NotificationClickSubscription> {
     let mut out: NotificationClickSubscription = allocate_entity();
     initialize_notification_click_subscription(&mut out);
-    return out;
+    return Arc::new(RwLock::new(out));
 }
 
-pub fn create_notification_dismiss_subscription() -> NotificationDismissSubscription {
+pub fn create_notification_dismiss_subscription() -> Ref<NotificationDismissSubscription> {
     let mut out: NotificationDismissSubscription = allocate_entity();
     initialize_notification_dismiss_subscription(&mut out);
-    return out;
+    return Arc::new(RwLock::new(out));
 }
 
-pub fn create_notification_received_subscription() -> NotificationReceivedSubscription {
+pub fn create_notification_received_subscription() -> Ref<NotificationReceivedSubscription> {
     let mut out: NotificationReceivedSubscription = allocate_entity();
     initialize_notification_received_subscription(&mut out);
-    return out;
+    return Arc::new(RwLock::new(out));
 }
 
-pub fn create_notification_reply_subscription() -> NotificationReplySubscription {
+pub fn create_notification_reply_subscription() -> Ref<NotificationReplySubscription> {
     let mut out: NotificationReplySubscription = allocate_entity();
     initialize_notification_reply_subscription(&mut out);
-    return out;
+    return Arc::new(RwLock::new(out));
 }
 
 /// Allocates an open notification resource with an empty id, title and tag; a provider assigns them
 /// after create (D23 B).
 // flight-lint: allow(conform-params) D23 (B) zero-field create (Principal 21f7557f, foreman-a8ca6cf2): assign id, title and tag after create
-pub fn create_notification_resource() -> Notification {
+pub fn create_notification_resource() -> Ref<Notification> {
     let mut out: Notification = allocate_entity();
     initialize_notification_resource(&mut out);
-    return out;
+    return Arc::new(RwLock::new(out));
 }
 
 /// Creates a notification request with an empty title and every optional field absent.
@@ -63,10 +64,10 @@ pub fn create_notification_schedule() -> NotificationSchedule {
 /// Allocates a pending scheduled-notification resource with an empty id, an empty request and a
 /// schedule at 0 with no repeat; a provider assigns them after create (D23 B).
 // flight-lint: allow(conform-params) D23 (B) zero-field create (Principal 21f7557f, foreman-a8ca6cf2): assign id, request and schedule after create
-pub fn create_scheduled_notification_resource() -> ScheduledNotification {
+pub fn create_scheduled_notification_resource() -> Ref<ScheduledNotification> {
     let mut out: ScheduledNotification = allocate_entity();
     initialize_scheduled_notification_resource(&mut out);
-    return out;
+    return Arc::new(RwLock::new(out));
 }
 
 // flight-lint: allow(conform-extra) D23 sweep (Principal 21f7557f): the construction initializer of the source create
@@ -115,85 +116,105 @@ pub fn initialize_scheduled_notification_resource(
 
 pub async fn attach_notification_action_subscription(
     host_notification_action: &HostNotificationActionCapability,
-    subscription: &NotificationActionSubscription,
+    subscription: &Ref<NotificationActionSubscription>,
 ) -> NotificationSubscriptionAttachOutcome {
-    let signal = subscription.on_notification_action.clone();
+    let (signal, lifecycle) = {
+        let subscription = subscription.read().unwrap();
+        (
+            subscription.on_notification_action.clone(),
+            subscription.lifecycle.clone(),
+        )
+    };
     let attach_fn = host_notification_action.attach.clone();
     let listener: NotificationActionListener =
-        Arc::new(move |notification: &Notification, action_id: &str| {
+        Arc::new(move |notification: &Ref<Notification>, action_id: &str| {
             emit_signal(&signal, &(notification.clone(), action_id.to_string()));
         });
-    return attach_notification_subscription_impl(
-        &subscription.attachment,
-        &subscription.disposed,
-        &subscription.generation,
-        move || (attach_fn)(listener.clone()),
-    )
+    return attach_notification_subscription_impl(&lifecycle, move || {
+        (attach_fn)(listener.clone())
+    })
     .await;
 }
 
 pub async fn attach_notification_click_subscription(
     host_notification_click: &HostNotificationClickCapability,
-    subscription: &NotificationClickSubscription,
+    subscription: &Ref<NotificationClickSubscription>,
 ) -> NotificationSubscriptionAttachOutcome {
-    let signal = subscription.on_notification_click.clone();
+    let (signal, lifecycle) = {
+        let subscription = subscription.read().unwrap();
+        (
+            subscription.on_notification_click.clone(),
+            subscription.lifecycle.clone(),
+        )
+    };
     let attach_fn = host_notification_click.attach.clone();
-    let listener: NotificationClickListener = Arc::new(move |notification: &Notification| {
-        emit_signal(&signal, &notification.clone());
+    let listener: NotificationClickListener = Arc::new(move |notification: &Ref<Notification>| {
+        emit_signal(&signal, notification);
     });
-    return attach_notification_subscription_impl(
-        &subscription.attachment,
-        &subscription.disposed,
-        &subscription.generation,
-        move || (attach_fn)(listener.clone()),
-    )
+    return attach_notification_subscription_impl(&lifecycle, move || {
+        (attach_fn)(listener.clone())
+    })
     .await;
 }
 
 pub async fn attach_notification_dismiss_subscription(
     host_notification_dismiss: &HostNotificationDismissCapability,
-    subscription: &NotificationDismissSubscription,
+    subscription: &Ref<NotificationDismissSubscription>,
 ) -> NotificationSubscriptionAttachOutcome {
-    let signal = subscription.on_notification_dismiss.clone();
+    let (signal, lifecycle) = {
+        let subscription = subscription.read().unwrap();
+        (
+            subscription.on_notification_dismiss.clone(),
+            subscription.lifecycle.clone(),
+        )
+    };
     let attach_fn = host_notification_dismiss.attach.clone();
-    let listener: NotificationDismissListener = Arc::new(move |notification: &Notification| {
-        emit_signal(&signal, &notification.clone());
-    });
-    return attach_notification_subscription_impl(
-        &subscription.attachment,
-        &subscription.disposed,
-        &subscription.generation,
-        move || (attach_fn)(listener.clone()),
-    )
+    let listener: NotificationDismissListener =
+        Arc::new(move |notification: &Ref<Notification>| {
+            emit_signal(&signal, notification);
+        });
+    return attach_notification_subscription_impl(&lifecycle, move || {
+        (attach_fn)(listener.clone())
+    })
     .await;
 }
 
 pub async fn attach_notification_received_subscription(
     host_notification_received: &HostNotificationReceivedCapability,
-    subscription: &NotificationReceivedSubscription,
+    subscription: &Ref<NotificationReceivedSubscription>,
 ) -> NotificationSubscriptionAttachOutcome {
-    let signal = subscription.on_notification_received.clone();
+    let (signal, lifecycle) = {
+        let subscription = subscription.read().unwrap();
+        (
+            subscription.on_notification_received.clone(),
+            subscription.lifecycle.clone(),
+        )
+    };
     let attach_fn = host_notification_received.attach.clone();
-    let listener: NotificationReceivedListener = Arc::new(move |notification: &Notification| {
-        emit_signal(&signal, &notification.clone());
-    });
-    return attach_notification_subscription_impl(
-        &subscription.attachment,
-        &subscription.disposed,
-        &subscription.generation,
-        move || (attach_fn)(listener.clone()),
-    )
+    let listener: NotificationReceivedListener =
+        Arc::new(move |notification: &Ref<Notification>| {
+            emit_signal(&signal, notification);
+        });
+    return attach_notification_subscription_impl(&lifecycle, move || {
+        (attach_fn)(listener.clone())
+    })
     .await;
 }
 
 pub async fn attach_notification_reply_subscription(
     host_notification_reply: &HostNotificationReplyCapability,
-    subscription: &NotificationReplySubscription,
+    subscription: &Ref<NotificationReplySubscription>,
 ) -> NotificationSubscriptionAttachOutcome {
-    let signal = subscription.on_notification_reply.clone();
+    let (signal, lifecycle) = {
+        let subscription = subscription.read().unwrap();
+        (
+            subscription.on_notification_reply.clone(),
+            subscription.lifecycle.clone(),
+        )
+    };
     let attach_fn = host_notification_reply.attach.clone();
     let listener: NotificationReplyListener = Arc::new(
-        move |notification: &Notification, action_id: &str, text: &str| {
+        move |notification: &Ref<Notification>, action_id: &str, text: &str| {
             emit_signal(
                 &signal,
                 &(
@@ -204,24 +225,25 @@ pub async fn attach_notification_reply_subscription(
             );
         },
     );
-    return attach_notification_subscription_impl(
-        &subscription.attachment,
-        &subscription.disposed,
-        &subscription.generation,
-        move || (attach_fn)(listener.clone()),
-    )
+    return attach_notification_subscription_impl(&lifecycle, move || {
+        (attach_fn)(listener.clone())
+    })
     .await;
 }
 
 async fn attach_notification_subscription_impl<F>(
-    attachment: &Mutex<Option<NotificationEventAttachment>>,
-    disposed: &AtomicBool,
-    generation: &AtomicU32,
+    lifecycle: &NotificationSubscriptionLifecycle,
     attach: F,
 ) -> NotificationSubscriptionAttachOutcome
 where
     F: FnOnce() -> NotificationEventBackendAttachFuture,
 {
+    let NotificationSubscriptionLifecycle {
+        attachment,
+        disposed,
+        generation,
+        ..
+    } = lifecycle;
     if disposed.load(Ordering::Relaxed) {
         return NotificationSubscriptionAttachOutcome {
             reason: NotificationSubscriptionAttachReason::OperationFailed,
@@ -289,38 +311,43 @@ where
 }
 
 pub fn bind_notification_close(
-    notification: &Notification,
+    notification: &Ref<Notification>,
     close: Arc<dyn Fn() -> NotificationCloseFuture + Send + Sync>,
 ) {
-    *notification.close_callback.lock().unwrap() = Some(close);
+    *notification.read().unwrap().close_callback.lock().unwrap() = Some(close);
 }
 
 pub fn bind_scheduled_notification_cancel(
-    scheduled: &ScheduledNotification,
+    scheduled: &Ref<ScheduledNotification>,
     cancel: Arc<dyn Fn() -> NotificationCancelFuture + Send + Sync>,
 ) {
-    *scheduled.cancel_callback.lock().unwrap() = Some(cancel);
+    *scheduled.read().unwrap().cancel_callback.lock().unwrap() = Some(cancel);
 }
 
+/// Cancels through the provider bound to this scheduled notification. The lock is held only to read
+/// and update its state, never across the provider's cancel.
 pub async fn cancel_scheduled_notification(
-    scheduled: &ScheduledNotification,
+    scheduled: &Ref<ScheduledNotification>,
 ) -> NotificationCancelOutcome {
-    if scheduled.cancelled.load(Ordering::Relaxed) {
-        return NotificationCancelOutcome {
-            reason: NotificationCancelReason::AlreadyCancelled,
-        };
-    }
-    let cancel = scheduled.cancel_callback.lock().unwrap().clone();
-    if cancel.is_none() {
+    let cancel = {
+        let scheduled = scheduled.read().unwrap();
+        if scheduled.cancelled.load(Ordering::Relaxed) {
+            return NotificationCancelOutcome {
+                reason: NotificationCancelReason::AlreadyCancelled,
+            };
+        }
+        scheduled.cancel_callback.lock().unwrap().clone()
+    };
+    let Some(cancel) = cancel else {
         return NotificationCancelOutcome {
             reason: NotificationCancelReason::OperationFailed,
         };
-    }
-    let cancel = cancel.unwrap();
+    };
     let outcome = (cancel)().await;
     if outcome.reason == NotificationCancelReason::Ok
         || outcome.reason == NotificationCancelReason::AlreadyCancelled
     {
+        let scheduled = scheduled.read().unwrap();
         *scheduled.cancel_callback.lock().unwrap() = None;
         scheduled.cancelled.store(true, Ordering::Relaxed);
     }
@@ -333,23 +360,28 @@ pub async fn close_all_notifications(
     return (host_notification_close.close_all_notifications)().await;
 }
 
-pub async fn close_notification(notification: &Notification) -> NotificationCloseOutcome {
-    if notification.closed.load(Ordering::Relaxed) {
-        return NotificationCloseOutcome {
-            reason: NotificationCloseReason::AlreadyClosed,
-        };
-    }
-    let close = notification.close_callback.lock().unwrap().clone();
-    if close.is_none() {
+/// Closes through the provider bound to this notification. The lock is held only to read and update
+/// its state, never across the provider's close.
+pub async fn close_notification(notification: &Ref<Notification>) -> NotificationCloseOutcome {
+    let close = {
+        let notification = notification.read().unwrap();
+        if notification.closed.load(Ordering::Relaxed) {
+            return NotificationCloseOutcome {
+                reason: NotificationCloseReason::AlreadyClosed,
+            };
+        }
+        notification.close_callback.lock().unwrap().clone()
+    };
+    let Some(close) = close else {
         return NotificationCloseOutcome {
             reason: NotificationCloseReason::OperationFailed,
         };
-    }
-    let close = close.unwrap();
+    };
     let outcome = (close)().await;
     if outcome.reason == NotificationCloseReason::Ok
         || outcome.reason == NotificationCloseReason::AlreadyClosed
     {
+        let notification = notification.read().unwrap();
         *notification.close_callback.lock().unwrap() = None;
         notification.closed.store(true, Ordering::Relaxed);
     }
@@ -363,37 +395,42 @@ pub async fn destroy_notification_capabilities(
 }
 
 pub async fn detach_notification_action_subscription(
-    subscription: &NotificationActionSubscription,
+    subscription: &Ref<NotificationActionSubscription>,
 ) -> NotificationSubscriptionDetachOutcome {
-    return detach_notification_subscription_impl(&subscription.attachment).await;
+    let lifecycle = subscription.read().unwrap().lifecycle.clone();
+    return detach_notification_subscription_impl(&lifecycle.attachment).await;
 }
 
 pub async fn detach_notification_click_subscription(
-    subscription: &NotificationClickSubscription,
+    subscription: &Ref<NotificationClickSubscription>,
 ) -> NotificationSubscriptionDetachOutcome {
-    return detach_notification_subscription_impl(&subscription.attachment).await;
+    let lifecycle = subscription.read().unwrap().lifecycle.clone();
+    return detach_notification_subscription_impl(&lifecycle.attachment).await;
 }
 
 pub async fn detach_notification_dismiss_subscription(
-    subscription: &NotificationDismissSubscription,
+    subscription: &Ref<NotificationDismissSubscription>,
 ) -> NotificationSubscriptionDetachOutcome {
-    return detach_notification_subscription_impl(&subscription.attachment).await;
+    let lifecycle = subscription.read().unwrap().lifecycle.clone();
+    return detach_notification_subscription_impl(&lifecycle.attachment).await;
 }
 
 pub async fn detach_notification_received_subscription(
-    subscription: &NotificationReceivedSubscription,
+    subscription: &Ref<NotificationReceivedSubscription>,
 ) -> NotificationSubscriptionDetachOutcome {
-    return detach_notification_subscription_impl(&subscription.attachment).await;
+    let lifecycle = subscription.read().unwrap().lifecycle.clone();
+    return detach_notification_subscription_impl(&lifecycle.attachment).await;
 }
 
 pub async fn detach_notification_reply_subscription(
-    subscription: &NotificationReplySubscription,
+    subscription: &Ref<NotificationReplySubscription>,
 ) -> NotificationSubscriptionDetachOutcome {
-    return detach_notification_subscription_impl(&subscription.attachment).await;
+    let lifecycle = subscription.read().unwrap().lifecycle.clone();
+    return detach_notification_subscription_impl(&lifecycle.attachment).await;
 }
 
 async fn detach_notification_subscription_impl(
-    attachment: &Mutex<Option<NotificationEventAttachment>>,
+    attachment: &std::sync::Mutex<Option<NotificationEventAttachment>>,
 ) -> NotificationSubscriptionDetachOutcome {
     let current = attachment.lock().unwrap().clone();
 
@@ -424,81 +461,59 @@ async fn detach_notification_subscription_impl(
 }
 
 pub async fn dispose_notification_action_subscription(
-    subscription: &NotificationActionSubscription,
+    subscription: &Ref<NotificationActionSubscription>,
 ) -> NotificationSubscriptionDisposeOutcome {
-    let result = dispose_notification_subscription_impl(
-        &subscription.attachment,
-        &subscription.disposed,
-        &subscription.dispose_completed,
-        &subscription.generation,
-    )
-    .await;
-    clear_signal(&subscription.on_notification_action);
+    let lifecycle = subscription.read().unwrap().lifecycle.clone();
+    let result = dispose_notification_subscription_impl(&lifecycle).await;
+    clear_signal(&subscription.read().unwrap().on_notification_action);
     return result;
 }
 
 pub async fn dispose_notification_click_subscription(
-    subscription: &NotificationClickSubscription,
+    subscription: &Ref<NotificationClickSubscription>,
 ) -> NotificationSubscriptionDisposeOutcome {
-    let result = dispose_notification_subscription_impl(
-        &subscription.attachment,
-        &subscription.disposed,
-        &subscription.dispose_completed,
-        &subscription.generation,
-    )
-    .await;
-    clear_signal(&subscription.on_notification_click);
+    let lifecycle = subscription.read().unwrap().lifecycle.clone();
+    let result = dispose_notification_subscription_impl(&lifecycle).await;
+    clear_signal(&subscription.read().unwrap().on_notification_click);
     return result;
 }
 
 pub async fn dispose_notification_dismiss_subscription(
-    subscription: &NotificationDismissSubscription,
+    subscription: &Ref<NotificationDismissSubscription>,
 ) -> NotificationSubscriptionDisposeOutcome {
-    let result = dispose_notification_subscription_impl(
-        &subscription.attachment,
-        &subscription.disposed,
-        &subscription.dispose_completed,
-        &subscription.generation,
-    )
-    .await;
-    clear_signal(&subscription.on_notification_dismiss);
+    let lifecycle = subscription.read().unwrap().lifecycle.clone();
+    let result = dispose_notification_subscription_impl(&lifecycle).await;
+    clear_signal(&subscription.read().unwrap().on_notification_dismiss);
     return result;
 }
 
 pub async fn dispose_notification_received_subscription(
-    subscription: &NotificationReceivedSubscription,
+    subscription: &Ref<NotificationReceivedSubscription>,
 ) -> NotificationSubscriptionDisposeOutcome {
-    let result = dispose_notification_subscription_impl(
-        &subscription.attachment,
-        &subscription.disposed,
-        &subscription.dispose_completed,
-        &subscription.generation,
-    )
-    .await;
-    clear_signal(&subscription.on_notification_received);
+    let lifecycle = subscription.read().unwrap().lifecycle.clone();
+    let result = dispose_notification_subscription_impl(&lifecycle).await;
+    clear_signal(&subscription.read().unwrap().on_notification_received);
     return result;
 }
 
 pub async fn dispose_notification_reply_subscription(
-    subscription: &NotificationReplySubscription,
+    subscription: &Ref<NotificationReplySubscription>,
 ) -> NotificationSubscriptionDisposeOutcome {
-    let result = dispose_notification_subscription_impl(
-        &subscription.attachment,
-        &subscription.disposed,
-        &subscription.dispose_completed,
-        &subscription.generation,
-    )
-    .await;
-    clear_signal(&subscription.on_notification_reply);
+    let lifecycle = subscription.read().unwrap().lifecycle.clone();
+    let result = dispose_notification_subscription_impl(&lifecycle).await;
+    clear_signal(&subscription.read().unwrap().on_notification_reply);
     return result;
 }
 
 async fn dispose_notification_subscription_impl(
-    attachment: &Mutex<Option<NotificationEventAttachment>>,
-    disposed: &AtomicBool,
-    dispose_completed: &AtomicBool,
-    generation: &AtomicU32,
+    lifecycle: &NotificationSubscriptionLifecycle,
 ) -> NotificationSubscriptionDisposeOutcome {
+    let NotificationSubscriptionLifecycle {
+        attachment,
+        disposed,
+        dispose_completed,
+        generation,
+    } = lifecycle;
     if dispose_completed.load(Ordering::Relaxed) {
         return NotificationSubscriptionDisposeOutcome {
             reason: NotificationSubscriptionDisposeReason::AlreadyDisposed,

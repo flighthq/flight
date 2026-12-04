@@ -300,6 +300,21 @@ fn mixed_value_handle_unions_reference_caller_handles_under_sanitizers() {
 }
 
 #[test]
+fn notification_subscriptions_settle_on_their_shared_handle_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "notification_subscriptions.c",
+        "notification_subscriptions",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi notification subscriptions: ok"
+        );
+    }
+}
+
+#[test]
 fn stl_counts_cross_as_i64_with_a_none_sentinel_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("stl_counts.c", "stl_counts", true, false) {
         assert_eq!(

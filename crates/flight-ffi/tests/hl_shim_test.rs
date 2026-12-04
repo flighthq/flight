@@ -983,9 +983,12 @@ fn shared_arc_returns_lower_to_owned_inner_carriers() {
     let stats = generated_stats();
     let (header, shim) = generated();
 
-    for name in ["get_bitmap_font_metrics", "get_glyph_atlas_metrics"] {
+    for (name, handle) in [
+        ("get_bitmap_font_metrics", "font"),
+        ("get_glyph_atlas_metrics", "atlas"),
+    ] {
         assert!(
-            wrappers.contains(&format!("-> *mut flight_sdk::GlyphMetrics {{\n    return Box::into_raw(Box::new((*flight_sdk::{name}(")),
+            wrappers.contains(&format!("-> *mut flight_sdk::GlyphMetrics {{\n    if {handle}.is_null() {{ return std::ptr::null_mut(); }}\n    return Box::into_raw(Box::new((*flight_sdk::{name}(")),
             "{name} must return an owned GlyphMetrics clone"
         );
         assert_line(&header, &format!("void * flight_{name}(void * arg0);"));

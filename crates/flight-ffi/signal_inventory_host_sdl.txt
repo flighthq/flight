@@ -170,11 +170,11 @@ signal|flight-node|flight-node/src/types.rs|NodeSignals.on_child_removed|Signal<
 signal|flight-node|flight-node/src/types.rs|NodeSignals.on_children_changed|Signal<()>|()
 signal|flight-node|flight-node/src/types.rs|NodeSignals.on_children_order_changed|Signal<()>|()
 signal|flight-node|flight-node/src/types.rs|NodeSignals.on_parent_changed|Signal<()>|()
-signal|flight-notification|flight-notification/src/types.rs|NotificationActionSubscription.on_notification_action|Signal<(Notification, String)>|(Notification, String)
-signal|flight-notification|flight-notification/src/types.rs|NotificationClickSubscription.on_notification_click|Signal<Notification>|Notification
-signal|flight-notification|flight-notification/src/types.rs|NotificationDismissSubscription.on_notification_dismiss|Signal<Notification>|Notification
-signal|flight-notification|flight-notification/src/types.rs|NotificationReceivedSubscription.on_notification_received|Signal<Notification>|Notification
-signal|flight-notification|flight-notification/src/types.rs|NotificationReplySubscription.on_notification_reply|Signal<(Notification, String, String)>|(Notification, String, String)
+signal|flight-notification|flight-notification/src/types.rs|NotificationActionSubscription.on_notification_action|Signal<(Ref<Notification>, String)>|(Ref<Notification>, String)
+signal|flight-notification|flight-notification/src/types.rs|NotificationClickSubscription.on_notification_click|Signal<Ref<Notification>>|Ref<Notification>
+signal|flight-notification|flight-notification/src/types.rs|NotificationDismissSubscription.on_notification_dismiss|Signal<Ref<Notification>>|Ref<Notification>
+signal|flight-notification|flight-notification/src/types.rs|NotificationReceivedSubscription.on_notification_received|Signal<Ref<Notification>>|Ref<Notification>
+signal|flight-notification|flight-notification/src/types.rs|NotificationReplySubscription.on_notification_reply|Signal<(Ref<Notification>, String, String)>|(Ref<Notification>, String, String)
 signal|flight-particles|flight-particles/src/types.rs|ParticleEmitterSignals.on_emitter_complete|Signal<()>|()
 signal|flight-particles|flight-particles/src/types.rs|ParticleEmitterSignals.on_particle_death|Signal<ParticleDeathEvent>|ParticleDeathEvent
 signal|flight-particles|flight-particles/src/types.rs|ParticleEmitterSignals.on_particle_spawn|Signal<ParticleSpawnEvent>|ParticleSpawnEvent
@@ -258,8 +258,8 @@ signal|flight-tray|flight-tray/src/types.rs|HostTrayDropEventsCapability.get_sig
 signal|flight-tray|flight-tray/src/types.rs|HostTrayInteractionEventsCapability.get_signal|Arc<dyn Fn(&Ref<TrayIcon>) -> Option<Signal<TrayInteractionEvent>> + Send + Sync>|TrayInteractionEvent
 signal|flight-tray|flight-tray/src/types.rs|HostTrayMenuSelectionEventsCapability.get_signal|Arc<dyn Fn(&Ref<TrayIcon>) -> Option<Signal<TrayMenuSelectionEvent>> + Send + Sync>|TrayMenuSelectionEvent
 payload|()|84
-payload|(Notification, String)|1
-payload|(Notification, String, String)|1
+payload|(Ref<Notification>, String)|1
+payload|(Ref<Notification>, String, String)|1
 payload|(Ref<TreeViewControllerItem>, bool)|1
 payload|(RenderRegistryTable, Kind)|1
 payload|(String, Unknown)|1
@@ -294,7 +294,6 @@ payload|MidiInputMessage|1
 payload|MidiPort|2
 payload|MotionReading|4
 payload|NodeRef|2
-payload|Notification|3
 payload|Option<HostTextShaperCapability>|1
 payload|Option<NodeRef>|1
 payload|Option<Ref<GuiDialogEntry>>|1
@@ -312,6 +311,7 @@ payload|Ref<AssetLoadProgress>|1
 payload|Ref<GuiDialogCloseResult>|1
 payload|Ref<LoadProgress>|1
 payload|Ref<NetProgress>|1
+payload|Ref<Notification>|3
 payload|Ref<Scene3DDocumentLoadProgress>|2
 payload|Ref<ShareResult>|1
 payload|Ref<TreeViewControllerItem>|1
@@ -519,9 +519,9 @@ producer|flight-node|NodeSignals.on_children_changed|ref-connect
 producer|flight-node|NodeSignals.on_children_order_changed|ref-connect
 producer|flight-node|NodeSignals.on_parent_changed|ref-connect
 producer|flight-notification|NotificationActionSubscription.on_notification_action|skip|payload has no connect wrapper
-producer|flight-notification|NotificationClickSubscription.on_notification_click|get
-producer|flight-notification|NotificationDismissSubscription.on_notification_dismiss|get
-producer|flight-notification|NotificationReceivedSubscription.on_notification_received|get
+producer|flight-notification|NotificationClickSubscription.on_notification_click|ref-connect
+producer|flight-notification|NotificationDismissSubscription.on_notification_dismiss|ref-connect
+producer|flight-notification|NotificationReceivedSubscription.on_notification_received|ref-connect
 producer|flight-notification|NotificationReplySubscription.on_notification_reply|skip|payload has no connect wrapper
 producer|flight-particles|ParticleEmitterSignals.on_emitter_complete|get
 producer|flight-particles|ParticleEmitterSignals.on_particle_death|get
@@ -606,8 +606,6 @@ producer|flight-tray|HostTrayDropEventsCapability.get_signal|skip|host capabilit
 producer|flight-tray|HostTrayInteractionEventsCapability.get_signal|skip|host capability construction is withdrawn from the alpha ABI (Task S)
 producer|flight-tray|HostTrayMenuSelectionEventsCapability.get_signal|skip|host capability construction is withdrawn from the alpha ABI (Task S)
 policy|()|flight_connect_unit_signal|unit
-policy|(Notification, String)|skip|tuple payload has no Task M callback carrier
-policy|(Notification, String, String)|skip|tuple payload has no Task M callback carrier
 policy|(Ref<TreeViewControllerItem>, bool)|skip|tuple payload has no Task M callback carrier
 policy|(RenderRegistryTable, Kind)|skip|tuple payload has no Task M callback carrier
 policy|(String, Unknown)|skip|dynamic `Unknown` payload has no C representation
@@ -642,7 +640,6 @@ policy|MidiInputMessage|flight_connect_midi_input_message_signal|borrowed-struct
 policy|MidiPort|flight_connect_midi_port_signal|borrowed-struct
 policy|MotionReading|flight_connect_motion_reading_signal|borrowed-struct
 policy|NodeRef|skip|node payload waits for Item B's FlightNode carrier
-policy|Notification|flight_connect_notification_signal|borrowed-struct
 policy|Option<HostTextShaperCapability>|skip|host capability construction is withdrawn from the alpha ABI (Task S)
 policy|Option<NodeRef>|skip|node payload waits for Item B's FlightNode carrier
 policy|Option<Ref<GuiDialogEntry>>|skip|optional handle payload has no Task M callback carrier
@@ -657,9 +654,12 @@ policy|PressureReading|flight_connect_pressure_reading_signal|borrowed-struct
 policy|ProximityReading|flight_connect_proximity_reading_signal|borrowed-struct
 policy|QuaternionReading|flight_connect_quaternion_reading_signal|borrowed-struct
 policy|Ref<AssetLoadProgress>|flight_connect_asset_load_progress_signal|borrowed-ref-handle
+policy|(Ref<Notification>, String)|skip|tuple payload has no Task M callback carrier
+policy|(Ref<Notification>, String, String)|skip|tuple payload has no Task M callback carrier
 policy|Ref<GuiDialogCloseResult>|flight_connect_gui_dialog_close_result_signal|borrowed-ref-handle
 policy|Ref<LoadProgress>|flight_connect_load_progress_signal|borrowed-ref-handle
 policy|Ref<NetProgress>|flight_connect_net_progress_signal|borrowed-ref-handle
+policy|Ref<Notification>|flight_connect_notification_signal|borrowed-ref-handle
 policy|Ref<Scene3DDocumentLoadProgress>|flight_connect_scene3d_document_load_progress_signal|borrowed-ref-handle
 policy|Ref<ShareResult>|flight_connect_share_result_signal|borrowed-ref-handle
 policy|Ref<TreeViewControllerItem>|flight_connect_tree_view_controller_item_signal|borrowed-ref-handle
