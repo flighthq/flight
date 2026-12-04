@@ -389,6 +389,7 @@ pub fn guard_node_renderer_instantiation(wrapper: &str, state_type: &str) -> Str
     for (needle, what) in [
         (erased, "the erased renderer parameter"),
         (borrow.as_str(), "the unchecked renderer borrow"),
+        (RAW_RENDERER_GUARD, "the raw renderer NULL guard"),
         (entry, "the wrapper body"),
         (kind_text, "the kind conversion"),
     ] {
@@ -420,6 +421,8 @@ pub fn guard_node_renderer_instantiation(wrapper: &str, state_type: &str) -> Str
         + &wrapper
             .replace(erased, &typed)
             .replace(&borrow, "renderer")
+            // The family resolver refuses NULL by address before shadowing the raw pointer.
+            .replace(RAW_RENDERER_GUARD, "")
             .replacen(entry, &guard, 1);
 }
 
@@ -481,6 +484,7 @@ pub fn guard_render_cache_node_renderer_instantiation(wrapper: &str, state_type:
     for (needle, what) in [
         (erased, "the erased renderer parameter"),
         (borrow.as_str(), "the unchecked renderer borrow"),
+        (RAW_RENDERER_GUARD, "the raw renderer NULL guard"),
         (entry, "the wrapper body"),
     ] {
         assert_eq!(
@@ -511,6 +515,8 @@ pub fn guard_render_cache_node_renderer_instantiation(wrapper: &str, state_type:
         + &wrapper
             .replace(erased, &typed)
             .replace(&borrow, "renderer")
+            // The family resolver refuses NULL by address before shadowing the raw pointer.
+            .replace(RAW_RENDERER_GUARD, "")
             .replacen(entry, &guard, 1);
 }
 
@@ -733,3 +739,6 @@ pub fn guard_owned_renderer_frees(generated: &str) -> (String, Vec<String>) {
 // The generated census of built-in addresses and the check every owned renderer free runs.
 const CENSUS_ADDRESSES: &str = "ffi_builtin_renderer_addresses";
 const CENSUS_CHECK: &str = "ffi_is_builtin_renderer";
+
+// The generic borrowed-parameter NULL refusal a node-renderer registrar carries before rewriting.
+const RAW_RENDERER_GUARD: &str = "    if renderer.is_null() { return; }\n";

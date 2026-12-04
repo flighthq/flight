@@ -19178,7 +19178,8 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
             let qualified = qualify_opaque_type(inner.trim())?;
             let pointer = if mutable { "*mut" } else { "*const" };
             let borrow = if mutable { "&mut *" } else { "&*" };
-            return mapped_single(
+            // A required borrowed handle: NULL refuses the call before the cast is read.
+            return mapped_non_null(
                 name,
                 &format!("{pointer} std::ffi::c_void"),
                 format!("unsafe {{ {borrow}({name} as {pointer} {qualified}) }}"),
@@ -20501,7 +20502,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 || (!is_ffi_incompatible(inner) && !inner.contains('<'))
             {
                 let qualified_inner = qualify_type(inner);
-                return mapped_single(
+                return mapped_non_null(
                     name,
                     "*mut std::ffi::c_void",
                     format!("unsafe {{ &mut *({name} as *mut Vec<{qualified_inner}>) }}"),
@@ -20518,7 +20519,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 || (!is_ffi_incompatible(inner) && !inner.contains('<'))
             {
                 let qualified_inner = qualify_type(inner);
-                return mapped_single(
+                return mapped_non_null(
                     name,
                     "*const std::ffi::c_void",
                     format!("unsafe {{ &*({name} as *const Vec<{qualified_inner}>) }}"),

@@ -9,6 +9,8 @@ mod flight_ffi_audio_resource_failure_carrier_test;
 mod flight_ffi_audio_resource_reference_carrier_test;
 #[path = "bitmapfont_formats_carrier_test.rs"]
 mod flight_ffi_bitmapfont_formats_carrier_test;
+#[path = "borrowed_handle_null_test.rs"]
+mod flight_ffi_borrowed_handle_null_test;
 #[path = "callback_alias_test.rs"]
 mod flight_ffi_callback_alias_test;
 #[path = "canonical_ref_carrier_test.rs"]

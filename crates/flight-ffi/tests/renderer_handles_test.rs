@@ -901,7 +901,7 @@ mod guard_node_renderer_instantiation {
 mod guard_render_cache_node_renderer_instantiation {
     use super::*;
 
-    const WGPU_WRAPPER: &str = "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_register_render_cache_node_renderer(state: *mut flight_sdk::WgpuRenderState, renderer: *const std::ffi::c_void) {\n    flight_sdk::register_render_cache_node_renderer::<flight_sdk::WgpuRenderState>(unsafe { &mut *state }, unsafe { &*(renderer as *const flight_sdk::NodeRenderer<flight_sdk::WgpuRenderState>) });\n}";
+    const WGPU_WRAPPER: &str = "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_register_render_cache_node_renderer(state: *mut flight_sdk::WgpuRenderState, renderer: *const std::ffi::c_void) {\n    if renderer.is_null() { return; }\n    flight_sdk::register_render_cache_node_renderer::<flight_sdk::WgpuRenderState>(unsafe { &mut *state }, unsafe { &*(renderer as *const flight_sdk::NodeRenderer<flight_sdk::WgpuRenderState>) });\n}";
 
     #[test]
     fn resolves_the_typed_borrowed_family_before_calling_the_sdk() {
@@ -916,6 +916,8 @@ mod guard_render_cache_node_renderer_instantiation {
             "flight_sdk::register_render_cache_node_renderer::<flight_sdk::WgpuRenderState>(unsafe { &mut *state }, renderer);"
         ));
         assert!(!wrapper.contains("renderer as *const flight_sdk::NodeRenderer"));
+        // The resolver refuses NULL by address, so the raw-pointer guard does not survive.
+        assert!(!wrapper.contains("renderer.is_null()"));
     }
 
     #[test]
