@@ -650,6 +650,14 @@ fn parse_native_externs(content: &str, backend: &str) -> Vec<NativeExtern> {
     out
 }
 
+// The native symbols one generated Haxe file declares for `backend` (`_hl` or `_cpp`), in file order.
+pub fn parse_native_extern_symbols(content: &str, backend: &str) -> Vec<String> {
+    return parse_native_externs(content, backend)
+        .into_iter()
+        .map(|ext| ext.symbol)
+        .collect();
+}
+
 fn rust_scalar_to_c(rust_ty: &str) -> Option<&'static str> {
     Some(match rust_ty {
         "f32" => "float",

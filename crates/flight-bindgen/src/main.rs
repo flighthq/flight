@@ -11,6 +11,7 @@ mod haxe_js_typed;
 mod list_handle;
 mod offsets;
 mod parse;
+mod raw_extern;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -143,6 +144,18 @@ fn main() {
         other => unreachable!("cli accepted unknown target {other}"),
     }
 
+    if let Some(surface) = ffi_surface.as_ref() {
+        let backends: &[&str] = match target {
+            "haxe-hl" => &["_hl"],
+            "haxe-cpp" => &["_cpp"],
+            "haxe" => &["_hl", "_cpp"],
+            _ => &[],
+        };
+        for backend in backends {
+            generate_raw_externs(&out_dir, surface, backend);
+        }
+    }
+
     eprintln!(
         "{total_fns} functions from {total_crates} crates → {}",
         out_dir.display()
@@ -206,6 +219,38 @@ fn main() {
             list_handles.len()
         );
     }
+}
+
+// Completes native coverage after the typed externs: every C function without one gets a raw extern
+// derived from its native carriers, unless a reviewed exclusion lists it. A residual refuses
+// generation.
+fn generate_raw_externs(out_dir: &Path, surface: &ffi_surface::FfiSurface, backend: &str) {
+    let plan = raw_extern::generate_raw_externs(
+        out_dir,
+        surface,
+        backend,
+        raw_extern::RAW_EXTERN_EXCLUSIONS,
+    );
+    if !plan.errors.is_empty() {
+        for error in &plan.errors {
+            eprintln!("raw externs {backend}: {error}");
+        }
+        eprintln!(
+            "{} raw extern error(s) on {backend}; generation refused",
+            plan.errors.len()
+        );
+        std::process::exit(1);
+    }
+    for (symbol, reason) in &plan.excluded {
+        eprintln!("raw externs {backend}: excluded {symbol}: {reason}");
+    }
+    eprintln!(
+        "raw externs {backend}: {} C functions = {} typed + {} raw + {} excluded; 0 residual",
+        plan.c_functions,
+        plan.typed,
+        plan.externs.len(),
+        plan.excluded.len()
+    );
 }
 
 // The JavaScript externs of the packages no crate describes, from the typed public API beside this
