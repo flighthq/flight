@@ -16833,8 +16833,12 @@ pub unsafe extern "C" fn flight_measure_debug_span(state: *const flight_sdk::Deb
         let Some(channel) = (unsafe { ffi_c_str(channel) }) else { return false; };
         Some(channel.to_string())
     };
+    let context_address = context.expose_provenance();
+    let clock: std::sync::Arc<dyn Fn() -> f64 + Send + Sync> = std::sync::Arc::new(move || {
+        clock_fn(std::ptr::with_exposed_provenance_mut(context_address))
+    });
     let measured = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        flight_sdk::measure_debug_span(state, log_state, &|| clock_fn(context), name, || run_fn(context), channel)
+        flight_sdk::measure_debug_span(state, log_state, &clock, name, || run_fn(context), channel)
     }));
     let Ok(value) = measured else { return false; };
     unsafe { result.write(value); }

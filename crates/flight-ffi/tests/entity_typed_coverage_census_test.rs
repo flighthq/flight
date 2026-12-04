@@ -77,6 +77,28 @@ fn mentions(text: &str, name: &str) -> bool {
     });
 }
 
+// The base node's type argument names the payload. Its constructor name alone would
+// imply "Node", which is the trait and has no concrete entity slot.
+fn produces_plain_node_fields(wrappers: &str, graph: &str) -> bool {
+    let Some((_, constructor)) = wrappers.split_once(
+        "pub unsafe extern \"C\" fn flight_create_node(kind: *const std::ffi::c_char) -> *mut FlightNode {",
+    ) else {
+        return false;
+    };
+    let Some((body, _)) = constructor.split_once("\n}") else {
+        return false;
+    };
+    graph
+        .lines()
+        .any(|row| row == "function|flight_create_node|surface|reachable|-")
+        && graph
+            .lines()
+            .any(|row| row == "produce|flight_create_node|Box<FlightNode>")
+        && body.contains("let value = flight_sdk::node::contract::create_node::<flight_sdk::NodeFields>(kind);")
+        && body.contains("let node = flight_sdk::publish_node(value);")
+        && body.contains("Box::into_raw(Box::new(ffi_node_from_concrete(node)))")
+}
+
 fn derive_gaps() -> BTreeSet<String> {
     let wrappers = crate::generated("ffi_generated.rs");
     let graph = crate::generated("ffi_reachability_graph.tsv");
@@ -107,7 +129,10 @@ fn derive_gaps() -> BTreeSet<String> {
         .collect();
     let mut gaps = BTreeSet::new();
     for entity in collect_entity_types() {
-        if !mentions(wrappers, &entity) || produced.contains(&entity) {
+        if !mentions(wrappers, &entity)
+            || produced.contains(&entity)
+            || (entity == "NodeFields" && produces_plain_node_fields(wrappers, graph))
+        {
             continue;
         }
         let node_data = entity

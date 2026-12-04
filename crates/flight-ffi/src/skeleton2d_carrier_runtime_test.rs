@@ -23,15 +23,28 @@ fn skeleton_json_specializations_use_owned_values_and_real_diagnostics() {
         let input = flight_create_json_value(c"[{\"duration\":2},null]".as_ptr());
         let frames = flight_dragon_bones_frames(input, diagnostics);
         flight_free_json_value(input);
-        assert_eq!(flight_get_dragon_bones_frames_len(frames), 1);
-        assert!(flight_get_dragon_bones_frames_json_at(frames, 1).is_null());
+        assert_eq!(flight_get_dragon_bones_frames_len(frames), 2);
+        assert!(flight_get_dragon_bones_frames_json_at(frames, 2).is_null());
         let json = flight_get_dragon_bones_frames_json_at(frames, 0);
+        let recovered = flight_get_dragon_bones_frames_json_at(frames, 1);
         flight_free_dragon_bones_frames(frames);
+        assert!(!json.is_null() && !recovered.is_null());
         assert_eq!(
             std::ffi::CStr::from_ptr(json).to_bytes(),
             br#"{"duration":2}"#
         );
         flight_free_string(json);
+        assert_eq!(std::ffi::CStr::from_ptr(recovered).to_bytes(), b"{}");
+        flight_free_string(recovered);
+
+        assert_eq!(flight_get_import_diagnostic_list_length(diagnostics), 1);
+        let recovery_kind = flight_get_import_diagnostic_list_kind(diagnostics, 0);
+        assert!(!recovery_kind.is_null());
+        assert_eq!(
+            std::ffi::CStr::from_ptr(recovery_kind).to_bytes(),
+            b"dragonbones.malformed-frame-recovered"
+        );
+        flight_free_string(recovery_kind);
 
         let input = flight_create_json_value(c"{\"part\":{}}".as_ptr());
         let prior = flight_get_import_diagnostic_list_length(diagnostics);
@@ -65,7 +78,7 @@ fn skeleton_json_specialization_maps_spine_draw_order_over_setup_slot_names() {
         flight_free_json_value(input);
         assert!(!timeline.is_null());
         assert_eq!((*timeline).times, [1.0]);
-        assert_eq!((*timeline).orderings, [1.0, 2.0, 0.0]);
+        assert_eq!((*timeline).orderings, [2.0, 0.0, 1.0]);
         flight_free_skeleton2_ddraw_order_timeline(timeline);
     }
 }

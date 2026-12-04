@@ -19,7 +19,7 @@ pub const SUPPORT: &[&str] = &[
 pub const SOURCE: &str = r#"
 pub type FfiDragonBonesFrames = Vec<flight_sdk::skeleton2d_formats::contract::JsonRecord>;
 
-#[doc = "flight-ffi contract|Extracts the object frames from the JSON array and reports malformed entries on the optional diagnostics list. The caller owns the returned list. A NULL JSON value yields an empty frame list."]
+#[doc = "flight-ffi contract|Extracts frames in JSON array order. Malformed entries retain their position as empty objects and emit a recovery diagnostic on the optional list. The caller owns the returned list. A NULL JSON value yields an empty frame list."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_dragon_bones_frames|FfiDragonBonesFrames"]
 #[doc = "flight-ffi nullable|raw"]
 #[doc = "flight-ffi nullable|diagnostics"]
@@ -52,7 +52,7 @@ pub unsafe extern "C" fn flight_get_dragon_bones_frames_json_at(frames: *const F
         .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw)
 }
 
-#[doc = "flight-ffi contract|Parses a Spine JSON draw order timeline against the setup slot names in array order. A NULL element represents an unnamed slot. A malformed name or missing timeline returns NULL. The caller owns any result."]
+#[doc = "flight-ffi contract|Parses a Spine JSON draw order timeline against the setup slot names in array order. Each frame contains a sort key per setup slot. A NULL element represents an unnamed slot. A malformed name or missing timeline returns NULL. The caller owns any result."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_skeleton2_ddraw_order_timeline|flight_sdk::Skeleton2DDrawOrderTimeline"]
 #[doc = "flight-ffi nullable|raw"]
 #[doc = "flight-ffi nullable|diagnostics"]

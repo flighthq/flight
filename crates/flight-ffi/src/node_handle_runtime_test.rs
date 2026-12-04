@@ -19,6 +19,10 @@ fn generic_node_constructors_keep_their_family_and_custom_kind() {
 
         let plain = ffi_node_handle(base).unwrap();
         assert!(plain.node2d.is_none() && plain.node3d.is_none());
+        let concrete = ffi_node_concrete::<flight_sdk::NodeFields>(plain)
+            .expect("published base node fields");
+        let erased: flight_sdk::NodeRef = concrete;
+        assert!(Arc::ptr_eq(&plain.node, &erased));
         assert!(flight_get_node_enabled(base));
 
         let two_d_handle = ffi_node_handle(two_d).unwrap();
