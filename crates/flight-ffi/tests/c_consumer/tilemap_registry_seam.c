@@ -15,7 +15,7 @@ static int check(int ok, const char *what) {
   return ok;
 }
 
-static bool detects(void *maps, void *sets, const char *text, const char *kind) {
+static bool detects(FlightTilemapRegistry *maps, FlightTilesetRegistry *sets, const char *text, const char *kind) {
   char *found = flight_detect_tilemap_format(maps, sets, text);
   bool ok = found != NULL && strcmp(found, kind) == 0;
   flight_free_string(found);
@@ -24,8 +24,8 @@ static bool detects(void *maps, void *sets, const char *text, const char *kind) 
 
 int main(void) {
   int ok = 1;
-  void *maps = flight_create_default_tilemap_registry();
-  void *sets = flight_create_default_tileset_registry();
+  FlightTilemapRegistry *maps = flight_create_default_tilemap_registry();
+  FlightTilesetRegistry *sets = flight_create_default_tileset_registry();
 
   ok &= check(flight_get_tilemap_format(maps, "tiled.tmx") != NULL &&
                   flight_get_tilemap_format(maps, "tiled.tmj") != NULL,

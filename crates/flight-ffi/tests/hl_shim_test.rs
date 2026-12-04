@@ -2108,7 +2108,7 @@ fn kind_aliases_cross_as_c_text() {
     assert!(stats.contains("  state seam: flight_create_default_tilemap_registry\n"));
     assert_line(
         &header,
-        "void * flight_create_default_tileset_registry(void);",
+        "FlightTilesetRegistry * flight_create_default_tileset_registry(void);",
     );
 }
 

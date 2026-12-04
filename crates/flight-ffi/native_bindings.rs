@@ -253,8 +253,19 @@ fn carrier(ty: &Type) -> Carrier {
             // so it cannot be passed to an owned renderer's free or to another family's consumer.
             // A callable alias with a typed handle is its own opaque C struct, so one family's box
             // cannot be passed to another family's consumer or free.
+            // A format registry is its entry's own opaque C struct, so registries of different
+            // entries cannot stand in for one another.
             let typed_handle = match &*pointer.elem {
                 Type::Path(path) => path.path.segments.last().and_then(|segment| {
+                    if segment.ident == "KindMap"
+                        && let syn::PathArguments::AngleBracketed(arguments) = &segment.arguments
+                        && let Some(syn::GenericArgument::Type(Type::Path(entry))) =
+                            arguments.args.first()
+                    {
+                        return entry.path.segments.last().and_then(|entry| {
+                            crate::function_values::get_typed_c_registry(&entry.ident.to_string())
+                        });
+                    }
                     crate::function_values::get_typed_c_handle(&segment.ident.to_string())
                 }),
                 _ => None,
@@ -1428,6 +1439,11 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
     }
     for (rust, c) in crate::function_values::TYPED_C_HANDLES {
         if source.contains(&format!("flight_sdk::{rust}")) {
+            builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));
+        }
+    }
+    for (entry, c) in crate::function_values::TYPED_C_REGISTRIES {
+        if source.contains(&format!("flight_sdk::KindMap<flight_sdk::{entry}>")) {
             builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));
         }
     }

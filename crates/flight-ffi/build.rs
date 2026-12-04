@@ -17460,6 +17460,14 @@ fn owned_consumed_type(ty: &str) -> Option<String> {
     return None;
 }
 
+// A `KindMap<Entry>` format registry with its own typed C struct (TYPED_C_REGISTRIES).
+fn is_typed_c_registry(qualified: &str) -> bool {
+    return qualified
+        .strip_prefix("flight_sdk::KindMap<flight_sdk::")
+        .and_then(|rest| rest.strip_suffix('>'))
+        .is_some_and(|entry| return function_values::get_typed_c_registry(entry).is_some());
+}
+
 // A non-generic `pub type X = String;` alias, such as an open provider mode or kind string.
 fn is_text_alias(ty: &str) -> bool {
     return TYPE_DEFINITIONS
@@ -19599,10 +19607,16 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
             let qualified = qualify_opaque_type(inner.trim())?;
             let pointer = if mutable { "*mut" } else { "*const" };
             let borrow = if mutable { "&mut *" } else { "&*" };
-            // A required borrowed handle: NULL refuses the call before the cast is read.
+            // A required borrowed handle: NULL refuses the call before the cast is read. A format
+            // registry keeps its typed pointer so the header gives it its own C struct.
+            let carrier = if is_typed_c_registry(&qualified) {
+                qualified.clone()
+            } else {
+                "std::ffi::c_void".to_string()
+            };
             return mapped_non_null(
                 name,
-                &format!("{pointer} std::ffi::c_void"),
+                &format!("{pointer} {carrier}"),
                 format!("unsafe {{ {borrow}({name} as {pointer} {qualified}) }}"),
             );
         }
@@ -20893,11 +20907,13 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
 
     // &mut Vec<String> / &Vec<String> -> the tagged text list handle; NULL or another family's
     // handle refuses the call before any text is read.
-    let text_list = match ty {
-        "&mut Vec<String>" => Some(true),
-        "&Vec<String>" => Some(false),
-        _ => None,
-    };
+    // A list of an open string alias (`Vec<Kind>`) is the same `Vec<String>` and takes the same list.
+    let text_list = [("&mut Vec<", true), ("&Vec<", false)]
+        .into_iter()
+        .find_map(|(prefix, mutable)| {
+            let element = ty.strip_prefix(prefix)?.strip_suffix('>')?.trim();
+            return (element == "String" || is_text_alias(element)).then_some(mutable);
+        });
     if let Some(mutable) = text_list {
         let clean = get_binding_name(name);
         let (pointer, values) = if mutable {

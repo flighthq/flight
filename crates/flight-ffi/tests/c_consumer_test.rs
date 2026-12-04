@@ -101,6 +101,19 @@ fn wgpu_function_values_are_distinct_opaque_c_types() {
 }
 
 #[test]
+fn format_registries_are_distinct_opaque_c_types() {
+    let Some(diagnostics) = z_strict_c_rejects("format_registry_must_not_compile.c") else {
+        return;
+    };
+    for name in ["FlightTilemapRegistry", "FlightTilesetRegistry"] {
+        assert!(
+            diagnostics.contains(name),
+            "strict C did not name the {name} boundary:\n{diagnostics}"
+        );
+    }
+}
+
+#[test]
 fn c_consumer_links_static_library_and_runs() {
     if let Some(output) = z_compile_link_and_run("consumer.c", "consumer", true, false) {
         assert_eq!(

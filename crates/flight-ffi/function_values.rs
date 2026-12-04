@@ -19,6 +19,21 @@ pub const TYPED_C_HANDLES: &[(&str, &str)] = &[
     ("WgpuVelocityWriter", "FlightWgpuVelocityWriter"),
 ];
 
+/// The format registries C holds as `KindMap<Entry>` handles, each its own opaque C struct, so a
+/// tileset registry cannot be passed where a tilemap registry is expected.
+pub const TYPED_C_REGISTRIES: &[(&str, &str)] = &[
+    ("TilemapFormatEntry", "FlightTilemapRegistry"),
+    ("TilesetFormatEntry", "FlightTilesetRegistry"),
+];
+
+/// The C struct a `KindMap<entry>` registry crosses as, when it has one.
+pub fn get_typed_c_registry(entry: &str) -> Option<&'static str> {
+    return TYPED_C_REGISTRIES
+        .iter()
+        .find(|(rust, _)| return *rust == entry)
+        .map(|(_, c)| return *c);
+}
+
 /// The C struct a callable alias's box crosses as, when it has one.
 pub fn get_typed_c_handle(alias: &str) -> Option<&'static str> {
     return TYPED_C_HANDLES

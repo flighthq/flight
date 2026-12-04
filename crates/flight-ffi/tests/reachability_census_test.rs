@@ -1198,9 +1198,10 @@ fn nested_alias_carriers_join_the_real_fixed_point() {
         ),
         [
             // The registry now has a caller-owned producer, so its borrowed parameter joins the
-            // fixed point through that owned Box carrier rather than remaining a raw blocker.
+            // fixed point through that owned Box carrier rather than remaining a raw blocker. The
+            // kind list is the caller's tagged text list, produced by flight_vec_string_create.
             "Box<flight_sdk::Skeleton2DAnimationTargetBinderRegistry>",
-            "Box<Vec<String>>",
+            "Box<FfiVecHandle<String>>",
         ]
         .into_iter()
         .collect()
