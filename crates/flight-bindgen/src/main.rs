@@ -137,11 +137,20 @@ fn main() {
             haxe_hl::generate(&exports, &out_dir, &field_offsets, ffi_surface.as_ref());
             haxe_cpp::generate(&exports, &out_dir, ffi_surface.as_ref());
             let rust_js = haxe_js::generate(&exports, &out_dir, ffi_surface.as_ref());
-            haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, true);
-            let facades = dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
+            let host_facades = haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, true);
+            let mut facades = dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
+            facades.extend(host_facades);
             generate_typed_js(&crates_dir, &out_dir, &rust_js, &facades);
         }
         other => unreachable!("cli accepted unknown target {other}"),
+    }
+
+    if target != "haxe-js" {
+        eprintln!(
+            "listed {} native-only host facades in {}",
+            haxe_host::write_native_only_facades(&out_dir),
+            haxe_host::NATIVE_ONLY_FACADES_FILE
+        );
     }
 
     if let Some(surface) = ffi_surface.as_ref() {
@@ -275,9 +284,11 @@ fn generate_typed_js(
     };
     match haxe_js_typed::generate(&api, out_dir, &rust) {
         Ok(output) => eprintln!(
-            "wrote JavaScript externs from the typed TypeScript API for {} packages and {} types ({} shared with the Rust-derived externs, {} Rust-derived replaced by their TypeScript shape, {} facades withheld; generic shapes kept as Rust-derived: {})",
+            "wrote JavaScript externs from the typed TypeScript API for {} packages and {} types ({} JavaScript-only facades listed in {}, {} shared with the Rust-derived externs, {} Rust-derived replaced by their TypeScript shape, {} facades withheld; generic shapes kept as Rust-derived: {})",
             output.modules.len(),
             output.types.len(),
+            output.js_only_facades.len(),
+            haxe_js_typed::JS_ONLY_FACADES_FILE,
             output.shared_types.len(),
             output.refined.len(),
             output.withheld_facades.len(),

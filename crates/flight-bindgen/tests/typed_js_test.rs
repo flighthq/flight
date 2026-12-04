@@ -440,6 +440,29 @@ mod target_gating {
     }
 }
 
+mod js_only_facades {
+    use super::*;
+
+    // Every JavaScript-only facade is listed for native includes to leave out, and nothing else is.
+    #[test]
+    fn lists_exactly_the_facades_whose_native_branch_is_an_error() {
+        let out = js_output();
+        let listed: BTreeSet<String> = read(&out.join("flight-js-only-facades.txt"))
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let guarded: BTreeSet<String> = fs::read_dir(out.join("flight"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "hx"))
+            .filter(|path| read(path).contains("is JavaScript-only: @flighthq/"))
+            .map(|path| format!("flight.{}", path.file_stem().unwrap().to_string_lossy()))
+            .collect();
+        assert!(!listed.is_empty());
+        assert_eq!(listed, guarded);
+    }
+}
+
 mod typing {
     use super::*;
 
