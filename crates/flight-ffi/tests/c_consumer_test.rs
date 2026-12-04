@@ -206,6 +206,18 @@ fn particle_object_pool_copies_simulates_and_releases_under_sanitizers() {
 }
 
 #[test]
+fn mesh_geometry_options_copy_scalar_lists_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("mesh_geometry_options.c", "mesh_geometry_options", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi mesh geometry options: ok"
+        );
+    }
+}
+
+#[test]
 fn gltf_importers_take_json_text_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("gltf_json_source.c", "gltf_json_source", true, false)

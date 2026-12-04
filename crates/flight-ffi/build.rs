@@ -341,6 +341,13 @@ static PRODUCIBLE_TYPES: OnceLock<Mutex<BTreeSet<String>>> = OnceLock::new();
 // after the scanned wrappers. They seed the producer fixed point, and generation asserts that a
 // variant constructor for each one was emitted.
 const VARIANT_PRODUCED_TYPES: &[&str] = &["flight_sdk::LogDataOrProvider"];
+// Options records taken by value whose only producer is their generated field constructor, which
+// is emitted after the scanned wrappers. They seed the fixed point the same way, and generation
+// asserts that each constructor was emitted.
+const OPTIONS_PRODUCED_TYPES: &[&str] = &[
+    "flight_sdk::MeshGeometryFromAttributesOptions",
+    "flight_sdk::MeshGeometryOptions",
+];
 // Signal owners C only holds as a shared `Ref` handle; set once before the signal inventory report.
 static REF_OWNED_SIGNAL_OWNERS: OnceLock<BTreeSet<String>> = OnceLock::new();
 // The one generation this process runs; set first by `generate`.
@@ -3970,6 +3977,7 @@ pub fn generate(config: GenerateConfig) {
     let _ = PRODUCIBLE_TYPES.set(Mutex::new(
         VARIANT_PRODUCED_TYPES
             .iter()
+            .chain(OPTIONS_PRODUCED_TYPES)
             .map(|ty| ty.to_string())
             .collect(),
     ));
@@ -4002,6 +4010,7 @@ pub fn generate(config: GenerateConfig) {
 
     let mut actual_produced_types: BTreeSet<String> = VARIANT_PRODUCED_TYPES
         .iter()
+        .chain(OPTIONS_PRODUCED_TYPES)
         .map(|ty| ty.to_string())
         .collect();
     let mut actual_consumed_types = BTreeSet::new();
@@ -5210,7 +5219,8 @@ pub fn generate(config: GenerateConfig) {
         let mut inits = Vec::new();
         let mut refused = None;
         for (field, field_ty) in fields {
-            let ref_inner = field_ty
+            let bare_field_ty = strip_crate_paths(field_ty);
+            let ref_inner = bare_field_ty
                 .strip_prefix("Ref<")
                 .and_then(|rest| rest.strip_suffix('>'))
                 .filter(|inner| inner.chars().all(|c| c.is_alphanumeric() || c == '_'));
@@ -5223,6 +5233,27 @@ pub fn generate(config: GenerateConfig) {
                 params.push(format!("{field}: *const std::ffi::c_char"));
                 reads.push_str(&format!("    let Some({field}) = (unsafe {{ ffi_c_str({field}) }}) else {{ return std::ptr::null_mut(); }};\n"));
                 inits.push(format!("{field}: {field}.to_string()"));
+            } else if let Some((element, boxed)) = field_ty
+                .strip_prefix("Vec<")
+                .and_then(|rest| rest.strip_suffix('>'))
+                .map(|element| (element, false))
+                .or_else(|| {
+                    field_ty
+                        .strip_prefix("Box<[")
+                        .and_then(|rest| rest.strip_suffix("]>"))
+                        .map(|element| (element, true))
+                })
+                .filter(|(element, _)| is_scalar(element))
+            {
+                // A scalar list is a borrowed pointer and count the constructor copies; NULL with a
+                // nonzero count is refused rather than read.
+                params.push(format!("{field}_ptr: *const {element}, {field}_len: usize"));
+                reads.push_str(&format!("    if {field}_ptr.is_null() && {field}_len != 0 {{ return std::ptr::null_mut(); }}\n    let {field} = unsafe {{ ffi_slice_from_raw_parts({field}_ptr, {field}_len) }}.to_vec();\n"));
+                inits.push(if boxed {
+                    format!("{field}: {field}.into_boxed_slice()")
+                } else {
+                    format!("{field}")
+                });
             } else if is_host_capability_type(field_ty) {
                 let capability = qualify_type(field_ty);
                 params.push(format!("{field}: *const {capability}"));
@@ -5297,6 +5328,13 @@ pub fn generate(config: GenerateConfig) {
     .unwrap();
     for name in &options_constructors {
         writeln!(stats_file, "  options constructor: {name}").unwrap();
+    }
+    for ty in OPTIONS_PRODUCED_TYPES {
+        let constructor = format!("flight_create_{}", boxed_free_suffix(ty));
+        assert!(
+            options_constructors.contains(&constructor),
+            "{ty} seeds the producer fixed point but {constructor} was not emitted"
+        );
     }
     for reason in &options_refusals {
         writeln!(stats_file, "  options constructor not lowered: {reason}").unwrap();

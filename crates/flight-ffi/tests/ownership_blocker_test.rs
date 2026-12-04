@@ -60,3 +60,31 @@ fn open_string_aliases_cross_as_text_rather_than_waiting_on_a_producer() {
         )));
     }
 }
+
+// Options records taken by value are produced by their generated field constructors: a scalar list
+// field is a pointer and count the constructor copies, and a NULL list with a count is refused.
+#[test]
+fn by_value_options_get_field_constructors_that_copy_scalar_lists() {
+    let out = Path::new(env!("OUT_DIR"));
+    let stats = fs::read_to_string(out.join("ffi_stats.txt")).unwrap();
+    let wrappers = fs::read_to_string(out.join("ffi_generated.rs")).unwrap();
+    for function in [
+        "create_mesh_geometry",
+        "create_mesh_geometry_from_attributes",
+    ] {
+        assert!(
+            !stats.contains(&format!("public skip: {function}:")),
+            "{function}"
+        );
+    }
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_mesh_geometry_options(vertices_ptr: *const f32, vertices_len: usize, layout: *const std::ffi::c_void) -> *mut flight_sdk::MeshGeometryOptions {"
+    ));
+    assert!(wrappers.contains(
+        "    if vertices_ptr.is_null() && vertices_len != 0 { return std::ptr::null_mut(); }"
+    ));
+    assert!(wrappers.contains("vertices: vertices.into_boxed_slice()"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_mesh_geometry_from_attributes_options(positions_ptr: *const f64, positions_len: usize) -> *mut flight_sdk::MeshGeometryFromAttributesOptions {"
+    ));
+}
