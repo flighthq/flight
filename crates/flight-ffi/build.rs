@@ -351,6 +351,12 @@ const OPTIONS_PRODUCED_TYPES: &[&str] = &[
     "flight_sdk::MeshGeometryOptions",
     "flight_sdk::TilemapImportOptions",
 ];
+// Owned handles whose only producer is handwritten support emitted after the scanned wrappers, as
+// (type, producer). They seed the fixed point, and generation asserts each producer was emitted.
+const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[(
+    IMPORT_DIAGNOSTIC_DETAIL_MAP_TYPE,
+    "flight_create_import_diagnostic_detail_map",
+)];
 // Signal owners C only holds as a shared `Ref` handle; set once before the signal inventory report.
 static REF_OWNED_SIGNAL_OWNERS: OnceLock<BTreeSet<String>> = OnceLock::new();
 // The one generation this process runs; set first by `generate`.
@@ -4541,6 +4547,7 @@ pub fn generate(config: GenerateConfig) {
         VARIANT_PRODUCED_TYPES
             .iter()
             .chain(OPTIONS_PRODUCED_TYPES)
+            .chain(SUPPORT_PRODUCED_TYPES.iter().map(|(ty, _)| ty))
             .map(|ty| ty.to_string())
             .collect(),
     ));
@@ -4574,6 +4581,7 @@ pub fn generate(config: GenerateConfig) {
     let mut actual_produced_types: BTreeSet<String> = VARIANT_PRODUCED_TYPES
         .iter()
         .chain(OPTIONS_PRODUCED_TYPES)
+        .chain(SUPPORT_PRODUCED_TYPES.iter().map(|(ty, _)| ty))
         .map(|ty| ty.to_string())
         .collect();
     let mut actual_consumed_types = BTreeSet::new();
@@ -5560,6 +5568,19 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_requirement_catalog_entry_list_support());
     all_output.push_str(&generate_import_diagnostic_list_support());
     all_output.push_str(generate_import_diagnostic_append_support());
+    for symbol in IMPORT_DIAGNOSTIC_DETAIL_MAP_SYMBOLS {
+        assert!(
+            seen_names.insert(symbol.to_string()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+    }
+    all_output.push_str(generate_import_diagnostic_detail_map_support());
+    for (ty, producer) in SUPPORT_PRODUCED_TYPES {
+        assert!(
+            all_output.contains(&format!("fn {producer}() -> *mut {ty} {{")),
+            "{ty} seeds the producer fixed point but {producer} was not emitted"
+        );
+    }
     all_output.push_str(generate_capture_baseline_provenance_support());
     all_output.push_str(generate_scene_coverage_registration_support());
     all_output.push_str(generate_render_target_clear_support());
@@ -14866,8 +14887,8 @@ pub unsafe extern "C" fn flight_get_requirement_list_length(list: *const FfiRequ
 "#
 }
 
-// Immediate collector callbacks need one detail-free append primitive. Structured detail maps stay
-// on the ownership-policy side until C has a typed ImportDiagnosticDetailValue map producer.
+// Immediate collector callbacks need one detail-free append primitive; structured detail crosses
+// through the import diagnostic detail map below.
 fn generate_import_diagnostic_append_support() -> &'static str {
     r#"#[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_append_import_diagnostic(
@@ -14889,6 +14910,57 @@ pub unsafe extern "C" fn flight_append_import_diagnostic(
     let origin = unsafe { std::ffi::CStr::from_ptr(origin) }.to_str().unwrap_or("").to_owned();
     values.push(flight_sdk::ImportDiagnostic { detail: None, kind, origin, severity });
     true
+}
+"#
+}
+
+// A structured import diagnostic detail map C builds one typed field at a time. The create function
+// is its only producer, so it seeds the owned-producer fixed point; a wrapper that takes the map by
+// value (or as `Option`, where NULL is `None`) consumes it, and an unconsumed map is released by
+// its free. An insert refuses NULL, a NULL or non-UTF-8 key, and a NULL or non-UTF-8 text value,
+// leaving the map unchanged; a later insert under the same key replaces the earlier value.
+const IMPORT_DIAGNOSTIC_DETAIL_MAP_TYPE: &str =
+    "std::collections::HashMap<String, flight_sdk::ImportDiagnosticDetailValue>";
+const IMPORT_DIAGNOSTIC_DETAIL_MAP_SYMBOLS: &[&str] = &[
+    "flight_create_import_diagnostic_detail_map",
+    "flight_free_import_diagnostic_detail_map",
+    "flight_insert_import_diagnostic_detail_map_bool",
+    "flight_insert_import_diagnostic_detail_map_number",
+    "flight_insert_import_diagnostic_detail_map_string",
+];
+
+fn generate_import_diagnostic_detail_map_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates an empty caller-owned import diagnostic detail map. A call that takes the map consumes it; release an unconsumed map with flight_free_import_diagnostic_detail_map."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_import_diagnostic_detail_map|std::collections::HashMap<String, flight_sdk::ImportDiagnosticDetailValue>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_import_diagnostic_detail_map() -> *mut std::collections::HashMap<String, flight_sdk::ImportDiagnosticDetailValue> {
+    Box::into_raw(Box::new(std::collections::HashMap::new()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_import_diagnostic_detail_map(map: *mut std::collections::HashMap<String, flight_sdk::ImportDiagnosticDetailValue>) {
+    if !map.is_null() {
+        unsafe { drop(Box::from_raw(map)); }
+    }
+}
+unsafe fn ffi_insert_import_diagnostic_detail(map: *mut std::collections::HashMap<String, flight_sdk::ImportDiagnosticDetailValue>, key: *const std::ffi::c_char, value: Option<flight_sdk::ImportDiagnosticDetailValue>) -> bool {
+    if map.is_null() || key.is_null() { return false; }
+    let Ok(key) = unsafe { std::ffi::CStr::from_ptr(key) }.to_str() else { return false; };
+    let Some(value) = value else { return false; };
+    unsafe { &mut *map }.insert(key.to_owned(), value);
+    true
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_insert_import_diagnostic_detail_map_bool(map: *mut std::collections::HashMap<String, flight_sdk::ImportDiagnosticDetailValue>, key: *const std::ffi::c_char, value: bool) -> bool {
+    unsafe { ffi_insert_import_diagnostic_detail(map, key, Some(flight_sdk::ImportDiagnosticDetailValue::Bool(value))) }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_insert_import_diagnostic_detail_map_number(map: *mut std::collections::HashMap<String, flight_sdk::ImportDiagnosticDetailValue>, key: *const std::ffi::c_char, value: f32) -> bool {
+    unsafe { ffi_insert_import_diagnostic_detail(map, key, Some(flight_sdk::ImportDiagnosticDetailValue::Number(value))) }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_insert_import_diagnostic_detail_map_string(map: *mut std::collections::HashMap<String, flight_sdk::ImportDiagnosticDetailValue>, key: *const std::ffi::c_char, value: *const std::ffi::c_char) -> bool {
+    let value = if value.is_null() { None } else { unsafe { std::ffi::CStr::from_ptr(value) }.to_str().ok().map(|text| flight_sdk::ImportDiagnosticDetailValue::String(text.to_owned())) };
+    unsafe { ffi_insert_import_diagnostic_detail(map, key, value) }
 }
 "#
 }

@@ -37,6 +37,11 @@ enum Contract {
     BorrowedReturn,
     OwnedReturn,
     MapReturn,
+    // An owned map the wrapper takes; a nullable one reads NULL as `None`.
+    MapParam {
+        parameter: &'static str,
+        nullable: bool,
+    },
     SliceParam(&'static str),
     SliceReturn,
     VecParam {
@@ -891,10 +896,14 @@ const OPAQUE_HANDLE_CANDIDATES: &[Candidate] = &[
         Contract::CallbackParam("listener")
     ),
     // HashMap carriers (6).
-    ownership_skip!(
+    generated!(
         "report_import_diagnostic",
         "Option<HashMap<String, ImportDiagnosticDetailValue>>",
-        Map
+        Map,
+        Contract::MapParam {
+            parameter: "detail",
+            nullable: true,
+        }
     ),
     generated!(
         "serialize_log_error",
@@ -1327,7 +1336,7 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::Generated)
             .count(),
-        102
+        103
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
@@ -1341,7 +1350,7 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::OwnershipPolicySkip)
             .count(),
-        8
+        7
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
@@ -1811,6 +1820,24 @@ fn opaque_handle_generated_surface_satisfies_every_inventory_contract() {
                             || format!("{} loses nullable Vec {parameter}", candidate.function),
                         );
                     }
+                }
+            }
+            Contract::MapParam {
+                parameter,
+                nullable,
+            } => {
+                push_error(
+                    &mut errors,
+                    block.contains(&format!("Box::from_raw({parameter}"))
+                        && prototype.contains("ownership transferred"),
+                    || format!("{} does not consume owned map {parameter}", candidate.function),
+                );
+                if nullable {
+                    push_error(
+                        &mut errors,
+                        block.contains(&format!("{parameter}.is_null()")),
+                        || format!("{} loses nullable map {parameter}", candidate.function),
+                    );
                 }
             }
             Contract::VecReturn => {

@@ -1310,7 +1310,6 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
         "create_skeleton_2d",
         "create_skin_2d",
         "explain_host_capability_slot",
-        "report_import_diagnostic",
         "send_ipc_message",
         "transition_animation_state_machine",
         "write_binary_file_chunks",

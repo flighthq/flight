@@ -258,6 +258,21 @@ fn gltf_importers_take_json_text_under_sanitizers() {
 }
 
 #[test]
+fn import_diagnostic_detail_maps_cross_as_consumed_owned_handles_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "import_diagnostic_detail_map.c",
+        "import_diagnostic_detail_map",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi import diagnostic detail map: ok"
+        );
+    }
+}
+
+#[test]
 fn stl_counts_cross_as_i64_with_a_none_sentinel_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("stl_counts.c", "stl_counts", true, false) {
         assert_eq!(
