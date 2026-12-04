@@ -1822,10 +1822,12 @@ fn marked_collision_shape_producers_unlock_3d_queries_without_the_mixed_union() 
         ("collision", "cloneCollisionColliderShape3D"),
         ("physics3d", "createPhysics3DCollider"),
     ] {
-        let row = format!("{module}\t{export}\tactionable\tunreachable_carrier");
+        // The collider union's built-in arm has its own variant constructor, so the clone and the
+        // collider are produced from a C-built union rather than claimed by the built-in producers.
+        let row = format!("{module}\t{export}\tgenerated\t");
         assert!(
             census.lines().any(|line| line == row),
-            "built-in producers must not claim ownership of the mixed collider union: {module}/{export}"
+            "the built-in collider union arm must generate {module}/{export}"
         );
     }
 }

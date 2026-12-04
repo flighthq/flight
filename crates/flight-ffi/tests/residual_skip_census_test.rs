@@ -468,11 +468,10 @@ const BACKEND_SCAN_PUBLIC_POLICY_SKIPS: usize =
 // the bitmap region work adds one TypeScript-public source, `share_bitmap`, which generates. It is added to the
 // totals here so the pre-residual-skip baseline and the residual skip work's own delta stay exactly as recorded.
 const BITMAP_REGION_GENERATED_SOURCES: usize = 1;
-// the interaction signal work scans flight-interaction, adding 60 TypeScript-public sources. 59 generate;
-// `set_node_hit_area` consumes an owned `HitArea` that no wrapper produces, so it is an ownership
-// policy skip.
-const INTERACTION_SIGNAL_GENERATED_SOURCES: usize = 59;
-const INTERACTION_SIGNAL_OWNERSHIP_POLICY_SKIPS: &[&str] = &["set_node_hit_area"];
+// the interaction signal work scans flight-interaction, adding 60 TypeScript-public sources. All 60 generate:
+// `set_node_hit_area` takes an owned `HitArea` built by its variant constructors.
+const INTERACTION_SIGNAL_GENERATED_SOURCES: usize = 60;
+const INTERACTION_SIGNAL_OWNERSHIP_POLICY_SKIPS: &[&str] = &[];
 
 fn outcome(candidate: &Candidate) -> Outcome {
     if candidate.function == "enable_scene3d_resource_failure_guards" {
@@ -741,8 +740,8 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
     assert_eq!(EXTENSION_POLICY_SKIPS.len(), 14);
     assert_eq!(OWNERSHIP_POLICY_SKIPS.len(), 11);
     assert_eq!(SAFETY_POLICY_SKIPS.len(), 3);
-    assert_eq!(baseline_policy_decisions().len(), 29);
-    assert_eq!(final_policy_decisions().len(), 35);
+    assert_eq!(baseline_policy_decisions().len(), 28);
+    assert_eq!(final_policy_decisions().len(), 34);
 
     let mut names = BTreeSet::new();
     for candidate in RESIDUAL_SKIP_CANDIDATES {

@@ -1023,10 +1023,10 @@ const RESIDUAL_SKIP_GENERATED_SOURCES: usize = 11;
 // the bitmap region work adds one TypeScript-public source, `share_bitmap`, which generates; it widens the total
 // and the generated set without touching the opaque handle work's own delta.
 const BITMAP_REGION_GENERATED_SOURCES: usize = 1;
-// the interaction signal work scans flight-interaction: 59 new public sources generate and one, `set_node_hit_area`,
-// is an ownership policy skip. the residual skip work's census test pins the names.
-const INTERACTION_SIGNAL_GENERATED_SOURCES: usize = 59;
-const INTERACTION_SIGNAL_SKIPPED_SOURCES: usize = 1;
+// the interaction signal work scans flight-interaction: all 60 new public sources generate, `set_node_hit_area`
+// through the HitArea variant constructors. the residual skip work's census test pins the names.
+const INTERACTION_SIGNAL_GENERATED_SOURCES: usize = 60;
+const INTERACTION_SIGNAL_SKIPPED_SOURCES: usize = 0;
 // The wgpu backend scan's generated sources, less the fixed-kind wgpu node renderer registrars that
 // the kind-taking registrar with a borrowed built-in renderer handle replaced.
 const BACKEND_SCAN_GENERATED_SOURCES: usize =

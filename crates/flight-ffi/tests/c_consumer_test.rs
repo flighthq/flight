@@ -273,6 +273,21 @@ fn import_diagnostic_detail_maps_cross_as_consumed_owned_handles_under_sanitizer
 }
 
 #[test]
+fn mixed_value_handle_unions_reference_caller_handles_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "mixed_value_handle_unions.c",
+        "mixed_value_handle_unions",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi mixed value/handle unions: ok"
+        );
+    }
+}
+
+#[test]
 fn stl_counts_cross_as_i64_with_a_none_sentinel_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("stl_counts.c", "stl_counts", true, false) {
         assert_eq!(

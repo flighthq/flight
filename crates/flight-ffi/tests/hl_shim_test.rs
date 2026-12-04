@@ -1942,18 +1942,19 @@ fn enum_variant_constructors_lower_each_single_value_variant() {
         &wrappers,
         "    let out: flight_sdk::CollisionShape2D = flight_sdk::CollisionShape2D::Circle(unsafe { &*value }.clone());",
     );
-    // A union with a shared-handle arm is a mixed value/handle carrier: none of its arms is lowered
-    // until the handle arms cross with claim and registry guards, so even its value arm is absent.
-    assert!(!wrappers.contains("fn flight_create_collision_collider_shape_3d_from_built_in("));
+    // A mixed value/handle union lowers its value arms, and a shared-handle arm takes a new
+    // reference to a handle C can already hold. An arm whose handle C cannot hold stays unlowered.
+    assert!(wrappers.contains("fn flight_create_collision_collider_shape_3d_from_built_in("));
     assert!(!wrappers.contains("fn flight_create_collision_collider_shape_3d_from_triangle_mesh("));
-    assert!(!wrappers.contains("fn flight_create_shape_command_token_from_number("));
+    assert_line(
+        &wrappers,
+        "    let out: flight_sdk::ShapeCommandToken = flight_sdk::ShapeCommandToken::Texture(unsafe { &*(value as *const flight_sdk::Ref<flight_sdk::Texture>) }.clone());",
+    );
     let stats = generated_stats();
     assert!(stats.contains(
-        "  not lowered: CollisionColliderShape3D: mixed value/handle union (TriangleMesh(Ref<CollisionTriangleMesh3D>))"
+        "  not lowered: CollisionColliderShape3D::TriangleMesh(Ref<CollisionTriangleMesh3D>): C has no producer of the handle"
     ));
-    assert!(stats.contains(
-        "  not lowered: ShapeCommandToken: mixed value/handle union (Texture(Ref<Texture>))"
-    ));
+    assert!(!stats.contains("mixed value/handle union"));
     assert!(stats.contains("  variant constructor: flight_create_collision_shape_2d_from_circle"));
 }
 

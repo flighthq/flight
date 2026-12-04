@@ -342,7 +342,7 @@ static PRODUCIBLE_TYPES: OnceLock<Mutex<BTreeSet<String>>> = OnceLock::new();
 // Owned unions whose only producers are their generated variant constructors, which are emitted
 // after the scanned wrappers. They seed the producer fixed point, and generation asserts that a
 // variant constructor for each one was emitted.
-const VARIANT_PRODUCED_TYPES: &[&str] = &["flight_sdk::LogDataOrProvider"];
+const VARIANT_PRODUCED_TYPES: &[&str] = &["flight_sdk::HitArea", "flight_sdk::LogDataOrProvider"];
 // Options records taken by value whose only producer is their generated field constructor, which
 // is emitted after the scanned wrappers. They seed the fixed point the same way, and generation
 // asserts that each constructor was emitted.
@@ -3138,22 +3138,13 @@ fn generate_enum_variant_constructors(
     let mut output = String::new();
     let mut report = Vec::new();
     for (name, variants) in &enums {
-        if !pointer_types.contains(name) || CANONICAL_REF_CARRIERS.contains(&name.as_str()) {
-            continue;
-        }
-        // A union with a shared-handle arm is a mixed value/handle carrier: whatever reads it back
-        // can hand C an entity handle outside the claim and registry guards, so no value arm may
-        // be the union's first producer until its handle arms are lowered with those guards.
-        if let Some((variant, Some(ty))) = variants
-            .iter()
-            .find(|(_, payload)| payload.as_deref().is_some_and(|ty| ty.starts_with("Ref<")))
-        {
-            report.push(format!(
-                "not lowered: {name}: mixed value/handle union ({variant}({ty}))"
-            ));
-            continue;
-        }
         let qualified = qualify_type(name);
+        let seeded = VARIANT_PRODUCED_TYPES.contains(&qualified.as_str());
+        if !(pointer_types.contains(name) || seeded)
+            || CANONICAL_REF_CARRIERS.contains(&name.as_str())
+        {
+            continue;
+        }
         let free = format!("flight_free_{}", boxed_free_suffix(&qualified));
         let mut emitted = 0;
         for (variant, payload) in variants {
@@ -3180,6 +3171,29 @@ fn generate_enum_variant_constructors(
                     "    let Some(text) = (unsafe { ffi_c_str(value) }) else { return std::ptr::null_mut(); };\n".to_string(),
                     format!("{qualified}::{variant}(text.to_string())"),
                     format!("Creates a {variant} {name} holding a copy of the text. NULL or invalid UTF-8 returns NULL."),
+                ),
+                // A mixed value/handle union: a shared-handle arm takes a new reference to the
+                // caller's own handle, exactly as a by-value `Ref` parameter does, and only when C
+                // can already hold that handle; the caller keeps and still frees its handle.
+                Some(ty) if ty.starts_with("Ref<") => {
+                    let Some(handle) = get_union_handle_arm(ty) else {
+                        report.push(format!(
+                            "not lowered: {name}::{variant}({ty}): C has no producer of the handle"
+                        ));
+                        continue;
+                    };
+                    (
+                        "value: *const std::ffi::c_void".to_string(),
+                        "    if value.is_null() {\n        return std::ptr::null_mut();\n    }\n".to_string(),
+                        format!("{qualified}::{variant}(unsafe {{ &*(value as *const {handle}) }}.clone())"),
+                        format!("Creates a {variant} {name} holding a new reference to the caller's {ty} handle; the caller keeps and still frees its own handle. NULL returns NULL."),
+                    )
+                }
+                Some("NodeRef") => (
+                    "value: *const FlightNode".to_string(),
+                    "    let Some(node) = (unsafe { ffi_node_handle(value) }) else { return std::ptr::null_mut(); };\n".to_string(),
+                    format!("{qualified}::{variant}(node.node.clone())"),
+                    format!("Creates a {variant} {name} holding a new reference to the caller's node; the caller keeps and still frees its own FlightNode. NULL returns NULL."),
                 ),
                 Some(ty) if clone_types.contains(ty) && !CANONICAL_REF_CARRIERS.contains(&ty) => {
                     let payload_ty = qualify_type(ty);
@@ -3245,6 +3259,14 @@ const PAYLOAD_READERLESS_ENUMS: &[&str] = &[
     "TrayDropEvent",
 ];
 
+// The qualified handle of a union's `Ref<T>` arm when C can already hold that handle, so a
+// constructor clones a handle C owns and a reader hands back a handle C can already release.
+fn get_union_handle_arm(ty: &str) -> Option<String> {
+    let target = ty.strip_prefix("Ref<")?.strip_suffix('>')?.trim();
+    let handle = format!("flight_sdk::Ref<{}>", qualify_type(target));
+    return has_owned_producer(&handle).then_some(handle);
+}
+
 // Reads back a single-value enum C holds: `_variant` is the variant's declaration index (-1 for
 // NULL), and each payload variant has one reader that is empty unless the value is that variant. A
 // scalar reads through `out` and returns whether it was that variant; a `String` returns an owned
@@ -3307,6 +3329,33 @@ fn emit_enum_payload_readers(
                 format!(
                     "#[doc = \"flight-ffi contract|Returns an owned copy of the {variant} text, or NULL when value is another variant or NULL.\"]\n{}",
                     ownership_doc("owned-return", "flight_free_string", "std::ffi::c_char")
+                ),
+            )
+        } else if let Some(handle) = ty
+            .starts_with("Ref<")
+            .then(|| get_union_handle_arm(ty))
+            .flatten()
+        {
+            let free = format!("flight_free_{}", boxed_free_suffix(&handle));
+            (
+                String::new(),
+                format!("*mut {handle}"),
+                "std::ptr::null_mut()".to_string(),
+                "Box::into_raw(Box::new(payload.clone()))".to_string(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Returns a new reference to the {variant} {ty} handle, released by its own free, or NULL when value is another variant or NULL.\"]\n{}",
+                    ownership_doc("owned-return", &free, &handle)
+                ),
+            )
+        } else if ty == "NodeRef" {
+            (
+                String::new(),
+                "*mut FlightNode".to_string(),
+                "std::ptr::null_mut()".to_string(),
+                "Box::into_raw(Box::new(ffi_node_from_node_ref(payload.clone())))".to_string(),
+                format!(
+                    "#[doc = \"flight-ffi contract|Returns a new FlightNode handle to the {variant} node, released by flight_free_node, or NULL when value is another variant or NULL.\"]\n{}",
+                    ownership_doc("owned-return", "flight_free_node", "FlightNode")
                 ),
             )
         } else if clone_types.contains(ty) && !CANONICAL_REF_CARRIERS.contains(&ty) {
