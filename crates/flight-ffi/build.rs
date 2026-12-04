@@ -1530,7 +1530,8 @@ const CONTRACT_LANE_TYPES: &[(&str, &str)] = &[
     ("TextMarkupGuardState", "text_markup"),
 ];
 
-// Explicit backend instantiations of generic render functions (Item E1). Nothing here is inferred:
+// Explicit instantiations of generic functions at a concrete carrier C already owns: backend render
+// states (Item E1) and the timer tween `create_tween_timer` returns. Nothing here is inferred:
 // a generic function absent from this table stays outside the scanner, and each entry must name a
 // public generic signature whose type parameters are exactly the ones it binds. The output name is
 // explicit so a lifecycle pair reads as one (`prepare`/`destroy`) and never collides with an
@@ -1566,6 +1567,54 @@ const DECLARED_INSTANTIATIONS: &[DeclaredInstantiation] = &[
         function: "destroy_render_state",
         ffi_name: "flight_destroy_wgpu_scene_2d_render",
         type_args: &[("S", "WgpuRenderState")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-tween",
+        function: "complete_tween",
+        ffi_name: "flight_complete_timer_tween",
+        type_args: &[("T", "TimerTarget")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-tween",
+        function: "get_tween_progress",
+        ffi_name: "flight_get_timer_tween_progress",
+        type_args: &[("T", "TimerTarget")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-tween",
+        function: "pause_tween",
+        ffi_name: "flight_pause_timer_tween",
+        type_args: &[("T", "TimerTarget")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-tween",
+        function: "restart_tween",
+        ffi_name: "flight_restart_timer_tween",
+        type_args: &[("T", "TimerTarget")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-tween",
+        function: "resume_tween",
+        ffi_name: "flight_resume_timer_tween",
+        type_args: &[("T", "TimerTarget")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-tween",
+        function: "seek_tween",
+        ffi_name: "flight_seek_timer_tween",
+        type_args: &[("T", "TimerTarget")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-tween",
+        function: "set_tween_progress",
+        ffi_name: "flight_set_timer_tween_progress",
+        type_args: &[("T", "TimerTarget")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-tween",
+        function: "stop_tween",
+        ffi_name: "flight_stop_timer_tween",
+        type_args: &[("T", "TimerTarget")],
     },
 ];
 

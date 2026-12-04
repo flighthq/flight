@@ -402,6 +402,21 @@ fn constant_values_cross_as_owned_copies_lent_statics_lists_and_shared_handles_u
 }
 
 #[test]
+fn timer_tween_instantiations_drive_a_c_owned_timer_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "timer_tween_instantiation.c",
+        "timer_tween_instantiation",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi timer tween instantiation: ok"
+        );
+    }
+}
+
+#[test]
 fn gizmo_shared_camera_and_selection_outlive_early_caller_release_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "gizmo_camera_identity.c",
