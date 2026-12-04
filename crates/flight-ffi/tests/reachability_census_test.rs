@@ -207,7 +207,9 @@ fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &s
             format!("exempt|{function}|host_capability|*const flight_sdk::HostPreferencesCapability");
         return generated.lines().any(|line| line == row);
     }
-    if BYTE_ASSET_OPERATIONS.iter().any(|(_, symbol)| *symbol == function) {
+    if function == "flight_queue_i32_resource_load"
+        || BYTE_ASSET_OPERATIONS.iter().any(|(_, symbol)| *symbol == function)
+    {
         let row = format!("exempt|{function}|host_capability|transitive");
         return generated.lines().any(|line| line == row);
     }
@@ -1449,4 +1451,22 @@ fn byte_asset_operations_cover_their_generic_roots() {
             "{symbol}"
         );
     }
+}
+
+#[test]
+fn resource_loader_queues_an_owned_integer_thunk() {
+    let census = crate::generated("ffi_root_census.tsv");
+    assert!(
+        census
+            .lines()
+            .any(|row| row == "loader\tqueueResourceLoad\tgenerated\t")
+    );
+    let functions = function_rows();
+    let context = &functions["flight_create_resource_loader_context"];
+    let queued = &functions["flight_queue_i32_resource_load"];
+    assert_eq!(queued.kind, "surface");
+    assert_eq!(
+        (queued.classification, queued.blocker),
+        (context.classification, context.blocker)
+    );
 }

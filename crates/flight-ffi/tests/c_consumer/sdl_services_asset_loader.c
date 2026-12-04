@@ -41,6 +41,12 @@ static void release_state(void *context) {
   state->releases++;
 }
 
+static int32_t load_integer(void *context) {
+  struct loader_state *state = context;
+  state->loads++;
+  return 42;
+}
+
 static uint32_t status_of(void *library, const char *id) {
   void *explanation = flight_explain_asset_load(library, id);
   uint32_t status = flight_get_asset_load_explanation_status(explanation);
@@ -61,6 +67,8 @@ int main(int argc, char **argv) {
   CHECK(context != NULL);
   void *library = flight_create_asset_library(context);
   CHECK(library != NULL);
+  void *loader = flight_create_resource_loader(NULL, context);
+  CHECK(loader != NULL);
   flight_free_resource_loader_context(context);
 
   CHECK(status_of(library, "hero") == MISSING_DESCRIPTOR);
@@ -147,6 +155,30 @@ int main(int argc, char **argv) {
     CHECK(flight_pump_sdl_service_host(host));
   }
   CHECK(state.releases == 1 && replaced.releases == 1);
+
+  struct loader_state integer = {0};
+  CHECK(flight_queue_i32_resource_load(loader, NULL, &integer, release_state) == NULL);
+  CHECK(integer.releases == 0);
+  FlightI32ResourceLoad *job = flight_queue_i32_resource_load(
+      loader, load_integer, &integer, release_state);
+  CHECK(job != NULL && integer.loads == 0);
+  int32_t answer = -1;
+  CHECK(flight_poll_i32_resource_load(job, &answer) == 0 && answer == -1);
+  flight_start_resource_load(loader);
+  int32_t outcome = 0;
+  for (int pumps = 0; outcome == 0 && pumps < 64; pumps++) {
+    CHECK(flight_pump_sdl_service_host(host));
+    outcome = flight_poll_i32_resource_load(job, &answer);
+  }
+  CHECK(outcome == 1 && answer == 42 && integer.loads == 1);
+  CHECK(flight_poll_i32_resource_load(job, NULL) == 1);
+  flight_free_i32_resource_load(job);
+  flight_dispose_resource_loader(loader);
+  flight_free_resource_loader_ref(loader);
+  for (int pumps = 0; integer.releases == 0 && pumps < 64; pumps++) {
+    CHECK(flight_pump_sdl_service_host(host));
+  }
+  CHECK(integer.releases == 1);
 
   CHECK(flight_destroy_sdl_service_host(host));
   CHECK(!flight_pump_sdl_service_host(host));

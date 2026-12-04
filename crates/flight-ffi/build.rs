@@ -20,6 +20,7 @@ mod registry_carrier;
 mod registry_tokens;
 mod render_pass_bracket;
 mod renderer_handles;
+mod resource_loader_seam;
 mod root_census;
 mod signal_identity;
 mod signal_lowering;
@@ -7371,6 +7372,14 @@ fn generate_declared_instantiations(
     report.push(format!("{symbol} = flight-debug::measure_debug_span<T = i32>"));
     generated.push((
         "flight-debug|measure_debug_span".to_string(),
+        symbol.to_string(),
+    ));
+    let symbol = "flight_queue_i32_resource_load";
+    assert!(seen_names.insert(symbol.to_string()));
+    output.push_str(resource_loader_seam::SOURCE);
+    report.push(format!("{symbol} = flight-loader::queue_resource_load<T = i32>"));
+    generated.push((
+        "flight-loader|queue_resource_load".to_string(),
         symbol.to_string(),
     ));
     output.push_str(gui_controller_seam::SOURCE);
@@ -16966,10 +16975,7 @@ pub unsafe extern "C" fn flight_poll_asset_byte_acquisition(acquisition: *const 
     let out_values = unsafe { out_values.as_mut() };
     let mut result = std::ptr::null_mut();
     let status = if let Some(acquisition) = unsafe { acquisition.as_ref() } {
-        // Poll a clone so completing this poll doesn't consume the caller's shared promise.
-        let future = std::pin::pin!(acquisition.clone());
-        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
-        match std::future::Future::poll(future, &mut context) {
+        match ffi_poll_resource_load(acquisition) {
             std::task::Poll::Pending => 0,
             std::task::Poll::Ready(Err(_)) => -1,
             std::task::Poll::Ready(Ok(payload)) => {
