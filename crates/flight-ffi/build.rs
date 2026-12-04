@@ -1710,8 +1710,9 @@ const RENDER_STATE_BACKENDS: &[(&str, &str)] =
 
 // A render-state generic whose return borrows the state it mutates (`&'a mut S` -> `&'a T`). The
 // borrow would dangle at the next call on that state, so it crosses as an owned snapshot instead:
-// the instantiated wrapper calls `glue`, which runs the function under the wrapper's state claim and
-// copies the borrowed value out, and C releases the copy through the record's free. The snapshot
+// the instantiated wrapper returns what `glue` returns: the function run under the wrapper's state
+// claim, its borrowed value copied out and boxed (NULL if the SDK panics), which C releases through
+// the record's free. The snapshot
 // record is in READ_ONLY_RECORDS, so C reads it but can never desynchronize its counts and lists.
 struct SnapshotReturn {
     function: &'static str,
@@ -1744,15 +1745,22 @@ const SNAPSHOT_RETURNS: &[SnapshotReturn] = &[SnapshotReturn {
     };
 }
 // Runs the prepare under the caller's state claim and copies the visible prefix of the reused list.
-fn ffi_snapshot_prepare_scene_3d_render<S: flight_sdk::RenderState>(state: &mut S, scene: &flight_sdk::NodeRef, camera: &flight_sdk::Camera3D, lights: &flight_sdk::Scene3DLightsLike, viewport_aspect: Option<f64>) -> flight_sdk::Scene3DRenderList {
-    let list = flight_sdk::prepare_scene_3d_render(state, scene, camera, lights, viewport_aspect);
-    return flight_sdk::Scene3DRenderList {
-        instanced_mesh_count: list.instanced_mesh_count,
-        lights: ffi_copy_scene_3d_light_block(&list.lights),
-        mesh_count: list.mesh_count,
-        view_projection: list.view_projection.clone(),
-        visible_instanced_meshes: list.visible_instanced_meshes[..list.instanced_mesh_count].to_vec(),
-        visible_meshes: list.visible_meshes[..list.mesh_count].to_vec(),
+// A panic inside the SDK (a poisoned lock, say) returns NULL instead of unwinding into C.
+fn ffi_snapshot_prepare_scene_3d_render<S: flight_sdk::RenderState>(state: &mut S, scene: &flight_sdk::NodeRef, camera: &flight_sdk::Camera3D, lights: &flight_sdk::Scene3DLightsLike, viewport_aspect: Option<f64>) -> *mut flight_sdk::Scene3DRenderList {
+    let snapshot = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let list = flight_sdk::prepare_scene_3d_render(state, scene, camera, lights, viewport_aspect);
+        return flight_sdk::Scene3DRenderList {
+            instanced_mesh_count: list.instanced_mesh_count,
+            lights: ffi_copy_scene_3d_light_block(&list.lights),
+            mesh_count: list.mesh_count,
+            view_projection: list.view_projection.clone(),
+            visible_instanced_meshes: list.visible_instanced_meshes[..list.instanced_mesh_count].to_vec(),
+            visible_meshes: list.visible_meshes[..list.mesh_count].to_vec(),
+        };
+    }));
+    return match snapshot {
+        Ok(snapshot) => Box::into_raw(Box::new(snapshot)),
+        Err(_) => std::ptr::null_mut(),
     };
 }
 #[doc = "flight-ffi contract|Returns a copy of the snapshot's packed light block, or NULL for a NULL list."]
@@ -1772,8 +1780,20 @@ pub unsafe extern "C" fn flight_get_scene3_drender_list_view_projection(list: *c
 "#,
 }];
 
-// Records C may read but never write: no field setters are emitted for them.
+// Records C may read but never write: every field accessor path emits only readers for them.
 const READ_ONLY_RECORDS: &[&str] = &["Scene3DRenderList"];
+
+// Whether `name` would write a field of a READ_ONLY_RECORDS record: anything but a `get`, `has` or
+// `is` reader, and any reader that lends a mutable borrow.
+fn is_read_only_writer(struct_name: &str, name: &str) -> bool {
+    if !READ_ONLY_RECORDS.contains(&struct_name) {
+        return false;
+    }
+    let reader = ["flight_get_", "flight_has_", "flight_is_"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix));
+    return !reader || name.ends_with("_mut");
+}
 
 fn get_snapshot_return(function: &str) -> Option<&'static SnapshotReturn> {
     return SNAPSHOT_RETURNS.iter().find(|entry| entry.function == function);
@@ -6584,9 +6604,26 @@ fn generate_declared_instantiations(
                 ),
             );
         if let Some(snapshot) = get_snapshot_return(&entry.function) {
-            let call = format!("{QUALIFIER}::{}::<{}>(", entry.function, turbofish.join(", "));
-            assert_eq!(wrapper.matches(&call).count(), 1, "{} snapshot call", entry.ffi_name);
-            wrapper = wrapper.replace(&call, &format!("{}::<{}>(", snapshot.glue, turbofish.join(", ")));
+            // The glue boxes the snapshot itself, so the wrapper's own boxing of the owned return
+            // becomes a direct return of the glue's pointer.
+            let call = format!(
+                "    return Box::into_raw(Box::new({QUALIFIER}::{}::<{}>(",
+                entry.function,
+                turbofish.join(", ")
+            );
+            let lines: Vec<&str> = wrapper.lines().collect();
+            let boxed: Vec<usize> = (0..lines.len())
+                .filter(|&index| lines[index].starts_with(&call) && lines[index].ends_with(")));"))
+                .collect();
+            assert_eq!(boxed.len(), 1, "{} must box its snapshot return once", entry.ffi_name);
+            let line = lines[boxed[0]];
+            let rewritten = format!(
+                "    return {}::<{}>({});",
+                snapshot.glue,
+                turbofish.join(", "),
+                &line[call.len()..line.len() - ")));".len()]
+            );
+            wrapper = wrapper.replace(line, &rewritten);
             if !output.contains(snapshot.glue_source) {
                 for symbol in snapshot.symbols {
                     assert!(
@@ -9968,7 +10005,7 @@ fn generate_field_accessors(
 
     for field in fields {
         for (name, code) in generate_text_node_data_accessors(struct_name, &field.name, &field.ty) {
-            if seen_names.insert(name) {
+            if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
                 output.push_str(&code);
                 output.push('\n');
             }
@@ -9976,14 +10013,14 @@ fn generate_field_accessors(
         for (name, code) in
             generate_particle_emitter_node_data_accessors(struct_name, &field.name, &field.ty)
         {
-            if seen_names.insert(name) {
+            if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
                 output.push_str(&code);
                 output.push('\n');
             }
         }
         for (name, code) in generate_shape_node_data_accessors(struct_name, &field.name, &field.ty)
         {
-            if seen_names.insert(name) {
+            if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
                 output.push_str(&code);
                 output.push('\n');
             }
@@ -9991,7 +10028,7 @@ fn generate_field_accessors(
         for (name, code) in
             generate_bitmap_text_node_data_accessors(struct_name, &field.name, &field.ty)
         {
-            if seen_names.insert(name) {
+            if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
                 output.push_str(&code);
                 output.push('\n');
             }
@@ -9999,7 +10036,7 @@ fn generate_field_accessors(
         for (name, code) in
             generate_tilemap_node_data_accessors(struct_name, &field.name, &field.ty)
         {
-            if seen_names.insert(name) {
+            if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
                 output.push_str(&code);
                 output.push('\n');
             }
@@ -10007,7 +10044,7 @@ fn generate_field_accessors(
         for (name, code) in
             generate_quad_batch_node_data_accessors(struct_name, &field.name, &field.ty)
         {
-            if seen_names.insert(name) {
+            if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
                 output.push_str(&code);
                 output.push('\n');
             }
@@ -10015,7 +10052,7 @@ fn generate_field_accessors(
         for (name, code) in
             generate_scene2d_node_data_accessors(struct_name, &field.name, &field.ty)
         {
-            if seen_names.insert(name) {
+            if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
                 output.push_str(&code);
                 output.push('\n');
             }
@@ -10023,7 +10060,7 @@ fn generate_field_accessors(
         for (name, code) in
             generate_movieclip_node_data_accessors(struct_name, &field.name, &field.ty)
         {
-            if seen_names.insert(name) {
+            if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
                 output.push_str(&code);
                 output.push('\n');
             }
@@ -10045,7 +10082,7 @@ fn generate_field_accessors(
             for (name, code) in
                 generate_node_data_optional_ref_accessors(struct_name, &field.name, &field.ty)
             {
-                if seen_names.insert(name) {
+                if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
                     output.push_str(&code);
                     output.push('\n');
                 }
@@ -10067,7 +10104,7 @@ fn generate_field_accessors(
                 &field.name,
                 &field.ty,
             ) {
-                if seen_names.insert(name.clone()) {
+                if !is_read_only_writer(struct_name, &name) && seen_names.insert(name.clone()) {
                     if field_enum {
                         FIELD_ENUM_ACCESSORS.lock().unwrap().push((name, code));
                     } else {
@@ -10087,7 +10124,7 @@ fn generate_field_accessors(
                 element,
                 boxed,
             ) {
-                if seen_names.insert(name) {
+                if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
                     output.push_str(&code);
                     output.push('\n');
                 }
@@ -10098,7 +10135,7 @@ fn generate_field_accessors(
             for (name, code) in
                 generate_string_field_accessors(&snake, &qualified, ref_only, &field.name)
             {
-                if seen_names.insert(name) {
+                if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
                     output.push_str(&code);
                     output.push('\n');
                 }
@@ -10115,7 +10152,7 @@ fn generate_field_accessors(
                 &field.ty,
                 field_enum,
             ) {
-                if seen_names.insert(name.clone()) {
+                if !is_read_only_writer(struct_name, &name) && seen_names.insert(name.clone()) {
                     if field_enum {
                         FIELD_ENUM_ACCESSORS.lock().unwrap().push((name, code));
                     } else {
@@ -10136,7 +10173,7 @@ fn generate_field_accessors(
                 &field.name,
                 &field.ty,
             );
-            if seen_names.insert(name.clone()) {
+            if !is_read_only_writer(struct_name, &name) && seen_names.insert(name.clone()) {
                 FIELD_ENUM_ACCESSORS.lock().unwrap().push((name, code));
             }
             continue;
@@ -10163,7 +10200,7 @@ fn generate_field_accessors(
                 .unwrap();
             }
         }
-        if !READ_ONLY_RECORDS.contains(&struct_name) && seen_names.insert(setter_name.clone()) {
+        if !is_read_only_writer(struct_name, &setter_name) && seen_names.insert(setter_name.clone()) {
             if ref_only {
                 writeln!(
                     output,
@@ -21447,5 +21484,31 @@ mod constant_value_tests {
                 "flight_sdk::Element".to_string()
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod read_only_record_tests {
+    use super::*;
+
+    #[test]
+    fn read_only_records_keep_readers_and_drop_every_writer() {
+        let record = "Scene3DRenderList";
+        for reader in [
+            "flight_get_scene3_drender_list_mesh_count",
+            "flight_has_scene3_drender_list_lights",
+            "flight_is_scene3_drender_list_empty",
+        ] {
+            assert!(!is_read_only_writer(record, reader), "{reader}");
+        }
+        for writer in [
+            "flight_set_scene3_drender_list_mesh_count",
+            "flight_clear_scene3_drender_list_lights",
+            "flight_get_scene3_drender_list_visible_meshes_at_mut",
+            "flight_push_scene3_drender_list_visible_meshes",
+        ] {
+            assert!(is_read_only_writer(record, writer), "{writer}");
+        }
+        assert!(!is_read_only_writer("Scene3DLightBlock", "flight_set_scene3_dlight_block_version"));
     }
 }

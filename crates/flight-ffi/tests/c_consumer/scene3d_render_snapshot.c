@@ -61,7 +61,7 @@ int main(void) {
                   flight_get_scene3_drender_list_view_projection(NULL) == NULL,
               "a NULL snapshot has no fields");
 
-  /* The forward-light pass consumes the snapshot. */
+  /* The forward-light pass borrows the snapshot for the call; C still owns it afterwards. */
   void *forward = flight_create_wgpu_scene_3d_forward_light_list();
   flight_prepare_wgpu_scene3d_forward_lights(forward, state, wide, lights);
   ok &= check(flight_get_wgpu_scene3_dforward_light_list_mesh_count(forward) == 0,
@@ -75,6 +75,8 @@ int main(void) {
               "a NULL scene is refused");
   ok &= check(flight_prepare_wgpu_scene_3d_render(state, scene, NULL, lights, 1.0) == NULL,
               "a NULL camera is refused");
+  ok &= check(flight_prepare_wgpu_scene_3d_render(state, scene, camera, NULL, 1.0) == NULL,
+              "NULL lights are refused");
   void *target = flight_stand_in_create_wgpu_texture_target(state, 4.0, 4.0);
   FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(state, target, NULL);
   ok &= check(pass != NULL, "pass begins");
