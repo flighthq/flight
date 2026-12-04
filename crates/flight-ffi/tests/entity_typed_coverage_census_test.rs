@@ -1,0 +1,170 @@
+//! Typed coverage of the value-generic entity helpers in the native headline census.
+//!
+//! `allocateEntity`, `cloneEntity` and `createGuardedEntity` are generic over every entity type, so
+//! C cannot call them directly; a C caller allocates, clones and receives guarded entities through
+//! each type's own typed `create*` and `clone*` functions instead. Those helpers may only be
+//! recorded by design once that typed coverage is complete. This census derives the gaps: entity
+//! types with a C surface but no C producer, and TypeScript `clone*` exports that are still
+//! residual rows. The committed ceiling may shrink but never grow, and while it is not empty the
+//! helpers stay actionable residual rows.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+const CEILING: &str = include_str!("ffi_entity_typed_coverage_native.tsv");
+const HELPERS: &[&str] = &["allocateEntity", "cloneEntity", "createGuardedEntity"];
+
+fn crates_root() -> &'static Path {
+    return Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+}
+
+// Every type a scanned crate declares an entity with `impl_entity!(Type)`.
+fn collect_entity_types() -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let mut pending = vec![crates_root().to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            let name = path.file_name().unwrap().to_string_lossy().to_string();
+            if path.is_dir() {
+                if name != "target" && name != "tests" && !name.starts_with('.') {
+                    pending.push(path);
+                }
+                continue;
+            }
+            if !name.ends_with(".rs") || !path.to_string_lossy().contains("/src/") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            for (index, _) in text.match_indices("impl_entity!(") {
+                let rest = &text[index + "impl_entity!(".len()..];
+                let name: String = rest
+                    .trim_start()
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                if name.chars().next().is_some_and(char::is_uppercase) {
+                    out.insert(name);
+                }
+            }
+        }
+    }
+    return out;
+}
+
+fn snake(name: &str) -> String {
+    let mut out = String::new();
+    for (index, c) in name.chars().enumerate() {
+        if c.is_uppercase() && index > 0 {
+            out.push('_');
+        }
+        out.push(c.to_ascii_lowercase());
+    }
+    return out;
+}
+
+// Whether `text` names `flight_sdk::{name}` as a whole type name.
+fn mentions(text: &str, name: &str) -> bool {
+    let needle = format!("flight_sdk::{name}");
+    return text.match_indices(&needle).any(|(index, _)| {
+        return !text[index + needle.len()..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_');
+    });
+}
+
+fn derive_gaps() -> BTreeSet<String> {
+    let wrappers = crate::generated("ffi_generated.rs");
+    let graph = crate::generated("ffi_reachability_graph.tsv");
+    let residual = crate::generated("ffi_root_census_residual.tsv");
+    // Types some C function produces, owned or lent, through any carrier spelling.
+    let produced: BTreeSet<String> = graph
+        .lines()
+        .filter_map(|line| line.strip_prefix("produce|"))
+        .filter_map(|line| line.split('|').nth(1))
+        .filter_map(|carrier| {
+            let carrier = carrier.trim_end_matches('>');
+            let index = carrier.rfind("flight_sdk::")?;
+            return Some(carrier[index + "flight_sdk::".len()..].to_string());
+        })
+        .collect();
+    // Node types C creates: their own data travels with the FlightNode that holds it.
+    let created_nodes: BTreeSet<String> = wrappers
+        .match_indices("ffi_node_from_concrete")
+        .filter_map(|(index, _)| {
+            let rest = &wrappers[index..];
+            let call = rest.find("flight_sdk::create_")?;
+            let name: String = rest[call + "flight_sdk::create_".len()..]
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            return Some(name);
+        })
+        .collect();
+    let mut gaps = BTreeSet::new();
+    for entity in collect_entity_types() {
+        if !mentions(wrappers, &entity) || produced.contains(&entity) {
+            continue;
+        }
+        let node_data = entity
+            .strip_suffix("Data")
+            .is_some_and(|node| created_nodes.contains(&snake(node)));
+        if created_nodes.contains(&snake(&entity)) || node_data {
+            continue;
+        }
+        gaps.insert(format!("uncreated\t{entity}"));
+    }
+    for line in residual.lines().filter(|line| !line.starts_with('#')) {
+        let mut fields = line.split('\t');
+        let (Some(package), Some(export)) = (fields.next(), fields.next()) else {
+            continue;
+        };
+        if export.starts_with("clone") && !HELPERS.contains(&export) {
+            gaps.insert(format!("unclonable\t{package}\t{export}"));
+        }
+    }
+    return gaps;
+}
+
+fn ceiling() -> BTreeSet<String> {
+    return CEILING
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_string)
+        .collect();
+}
+
+#[test]
+fn typed_entity_coverage_gaps_stay_within_the_committed_ceiling() {
+    if !cfg!(feature = "native") {
+        // The native build is the headline census; other feature sets see fewer types.
+        return;
+    }
+    let derived = derive_gaps();
+    let ceiling = ceiling();
+    let grown: Vec<&String> = derived.difference(&ceiling).collect();
+    assert!(
+        grown.is_empty(),
+        "typed entity coverage regressed against the committed ceiling: {grown:#?}"
+    );
+}
+
+#[test]
+fn value_generic_entity_helpers_stay_actionable_while_typed_coverage_has_gaps() {
+    if !cfg!(feature = "native") || ceiling().is_empty() {
+        return;
+    }
+    let residual = crate::generated("ffi_root_census_residual.tsv");
+    for helper in HELPERS {
+        assert!(
+            residual
+                .lines()
+                .any(|line| line.starts_with(&format!("entity\t{helper}\t"))),
+            "{helper} left the residual while typed entity coverage still has gaps"
+        );
+    }
+}

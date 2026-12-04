@@ -5,6 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use flight_ffi_gen::{GenerateConfig, get_cargo_feature_suffix};
 
+#[path = "entity_typed_coverage_census_test.rs"]
+mod flight_ffi_entity_typed_coverage_census_test;
 #[path = "opaque_handle_census_test.rs"]
 mod flight_ffi_opaque_handle_census_test;
 #[path = "reachability_census_test.rs"]

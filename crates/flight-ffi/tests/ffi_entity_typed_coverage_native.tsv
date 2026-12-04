@@ -1,0 +1,22 @@
+# Typed entity coverage (native headline census): entity types with a C surface but no C producer
+# (uncreated), and TypeScript clone exports still in the residual (unclonable). While any line
+# remains, allocateEntity, cloneEntity and createGuardedEntity stay actionable. Shrink only.
+uncreated	CanvasSurface
+uncreated	FileDialogHandle
+uncreated	FullscreenTargetHandle
+uncreated	GlContextState
+uncreated	GlRenderPassHandle
+uncreated	GlSkinPaletteTexture
+uncreated	ParticleEmitterData
+uncreated	Physics3DCollider
+uncreated	RenderQueue
+uncreated	RenderStateFields
+uncreated	RiveSkeleton2DImport
+uncreated	ScheduledNotification
+uncreated	TextureSourceFields
+uncreated	TimelineSource
+uncreated	WgpuRenderPassRecord
+uncreated	WgpuTextureEntry
+uncreated	WindowResizeTargetHandle
+unclonable	collision	cloneCollisionColliderShape3D
+unclonable	skeleton3d	cloneSkeleton3DJointHierarchy
