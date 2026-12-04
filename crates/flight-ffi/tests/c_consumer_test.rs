@@ -218,6 +218,18 @@ fn obj_material_library_lends_mutable_materials_under_sanitizers() {
 }
 
 #[test]
+fn starling_spritesheet_result_lends_mutates_serializes_and_releases_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("starling_spritesheet.c", "starling_spritesheet", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi Starling spritesheet: ok"
+        );
+    }
+}
+
+#[test]
 fn layout_tree_resolves_and_explains_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("layout_tree.c", "layout_tree", true, false) {
         assert_eq!(

@@ -4775,6 +4775,7 @@ pub fn generate(config: GenerateConfig) {
     boxed_types.insert("flight_sdk::MidiPort".to_string());
     all_output.push_str(generate_array_buffer_view_support());
     all_output.push_str(generate_font_formats_carrier_support());
+    all_output.push_str(generate_spritesheet_formats_carrier_support());
     all_output.push_str(generate_scene2d_formats_carrier_support());
     all_output.push_str(generate_scene_document_carrier_support());
     all_output.push_str(generate_movieclip_carrier_support());
@@ -14526,6 +14527,38 @@ pub unsafe extern "C" fn flight_free_sfnt_font_table(table: *mut flight_sdk::Sfn
     if !table.is_null() {
         unsafe { drop(Box::from_raw(table)); }
     }
+}
+"#
+}
+
+fn generate_spritesheet_formats_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Lends the parsed spritesheet data for reading. NULL returns NULL. The pointer has no matching free and stays valid only while the StarlingParsed owner remains alive and no call takes that owner mutably."]
+#[doc = "flight-ffi ownership|borrowed|the StarlingParsed owner remains alive and no call takes it mutably"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_starling_parsed_data(parsed: *const flight_sdk::StarlingParsed) -> *const flight_sdk::SpritesheetData {
+    if parsed.is_null() { return std::ptr::null(); }
+    std::ptr::from_ref(&unsafe { &*parsed }.data)
+}
+#[doc = "flight-ffi contract|Lends the parsed spritesheet data for writing through its field and list accessors. NULL returns NULL. The pointer has no matching free. Any other call through the StarlingParsed owner, including another lend or its free, ends this mutable lend."]
+#[doc = "flight-ffi ownership|borrowed|the StarlingParsed owner remains alive and no other call through it occurs before this lend's last use"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_starling_parsed_data_mut(parsed: *mut flight_sdk::StarlingParsed) -> *mut flight_sdk::SpritesheetData {
+    if parsed.is_null() { return std::ptr::null_mut(); }
+    std::ptr::from_mut(&mut unsafe { &mut *parsed }.data)
+}
+#[doc = "flight-ffi contract|Lends the parsed Starling document for reading. NULL returns NULL. The pointer has no matching free and stays valid only while the StarlingParsed owner remains alive and no call takes that owner mutably."]
+#[doc = "flight-ffi ownership|borrowed|the StarlingParsed owner remains alive and no call takes it mutably"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_starling_parsed_document(parsed: *const flight_sdk::StarlingParsed) -> *const flight_sdk::StarlingDocument {
+    if parsed.is_null() { return std::ptr::null(); }
+    std::ptr::from_ref(&unsafe { &*parsed }.document)
+}
+#[doc = "flight-ffi contract|Lends the parsed Starling document for writing through its field and sub-texture accessors. NULL returns NULL. The pointer has no matching free. Any other call through the StarlingParsed owner, including another lend or its free, ends this mutable lend."]
+#[doc = "flight-ffi ownership|borrowed|the StarlingParsed owner remains alive and no other call through it occurs before this lend's last use"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_starling_parsed_document_mut(parsed: *mut flight_sdk::StarlingParsed) -> *mut flight_sdk::StarlingDocument {
+    if parsed.is_null() { return std::ptr::null_mut(); }
+    std::ptr::from_mut(&mut unsafe { &mut *parsed }.document)
 }
 "#
 }
