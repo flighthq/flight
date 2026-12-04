@@ -155,7 +155,7 @@ fn check_native_extern(
         return Err(format!("{} has no native symbol", ext.symbol));
     };
     let actual = if backend == "_hl" {
-        haxe_signature_to_hl(ext, &expected)
+        haxe_signature_to_hl(ext, &expected, surface)
     } else {
         haxe_signature_to_c_class(ext)
     };
@@ -271,30 +271,34 @@ fn haxe_signature_to_c_class(ext: &NativeExtern) -> Option<FfiSignature> {
     })
 }
 
-fn haxe_signature_to_hl(ext: &NativeExtern, expected: &FfiSignature) -> Option<FfiSignature> {
+fn haxe_signature_to_hl(
+    ext: &NativeExtern,
+    expected: &FfiSignature,
+    surface: &FfiSurface,
+) -> Option<FfiSignature> {
     if ext.params.len() != expected.params.len() {
         return None;
     }
     Some(FfiSignature {
-        ret: haxe_type_to_hl_carrier(&ext.ret, &expected.ret)?,
+        ret: haxe_type_to_hl_carrier(&ext.ret, surface)?,
         params: ext
             .params
             .iter()
             .zip(&expected.params)
-            .map(|(haxe, carrier)| haxe_type_to_hl_carrier(haxe, carrier))
+            .map(|(haxe, _)| haxe_type_to_hl_carrier(haxe, surface))
             .collect::<Option<Vec<_>>>()?,
     })
 }
 
-// A named SDK opaque may use an exact typed HashLink abstract when flight-ffi proves the same
-// name on that physical carrier. Keep this positional and exact: an arbitrary SDK opaque still
-// maps to `_BYTES`, and `WgpuEffectRunner` cannot bind a `FlightWgpuVelocityWriter` carrier.
-fn haxe_type_to_hl_carrier(ty: &str, expected: &str) -> Option<String> {
+// A named SDK opaque uses an exact typed HashLink abstract when flight-ffi proves that carrier
+// anywhere on the surface. Keep this name-exact and surface-wide: an arbitrary SDK opaque remains
+// `_BYTES`, while a later `_BYTES` use of a proven typed family becomes a visible mismatch.
+fn haxe_type_to_hl_carrier(ty: &str, surface: &FfiSurface) -> Option<String> {
     let ty = without_null(ty);
     if let Some(name) = ty.strip_prefix("flight._hl.")
-        && expected == format!("_ABSTRACT(Flight{name})")
+        && let Some(carrier) = exact_hl_abstract_carrier(Some(surface), name)
     {
-        return Some(expected.to_string());
+        return Some(format!("_ABSTRACT({carrier})"));
     }
     return haxe_type_to_hl(ty);
 }

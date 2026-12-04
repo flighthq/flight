@@ -151,6 +151,17 @@ mod declaration_matches_ffi_surface {
         let wrong = exact.replace("WgpuEffectRunner;", "WgpuVelocityWriter;");
         assert!(declaration_matches_ffi_surface(&surface, "_hl", exact));
         assert!(!declaration_matches_ffi_surface(&surface, "_hl", &wrong));
+
+        let mut mixed_surface = surface;
+        mixed_surface.hl.extend(parse_hl_primitives(
+            "DEFINE_PRIM(_VOID, flight_pass_wgpu_effect_runner, _BYTES);",
+        ));
+        let stale_bytes = "\t@:hlNative(\"flight\", \"flight_pass_wgpu_effect_runner\")\n\tpublic static function passWgpuEffectRunner(runner:flight._hl.WgpuEffectRunner):Void;";
+        assert!(!declaration_matches_ffi_surface(
+            &mixed_surface,
+            "_hl",
+            stale_bytes
+        ));
     }
     #[test]
     fn accepts_unsigned_tuple_out_pointers_on_hxcpp() {
