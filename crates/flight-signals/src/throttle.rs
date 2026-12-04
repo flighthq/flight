@@ -226,7 +226,8 @@ fn advance_frame_elapsed(elapsed: &Arc<Mutex<f64>>, delta_time: f64, period: f64
 
 /// Advances explicit timer state to `now_ms`, running every due callback in fire-time order (D5:
 /// the caller injects time; the contract never reads a clock). Callbacks run without the state
-/// lock held, so they may schedule or clear timers re-entrantly.
+/// lock held, so they may schedule or clear timers re-entrantly. Once a callback has been taken
+/// from the state, clearing its timer cannot recall it and it may finish after that clear returns.
 // flight-lint: allow(f64) D1: signal timers use millisecond durations
 // flight-lint: allow(conform-extra) D5: explicit timer state replaces the TS platform clock
 pub fn advance_signal_timers(state: &Ref<SignalTimerState>, now_ms: f64) {
@@ -239,11 +240,19 @@ pub fn advance_signal_timers(state: &Ref<SignalTimerState>, now_ms: f64) {
     }
 }
 
+/// Clears a callback that is still pending, releasing it only after the timer-state lock is
+/// dropped. A callback already taken by `advance_signal_timers` may finish after this returns.
 // flight-lint: allow(conform-extra) D5: explicit timer state replaces hidden TS platform timers
 pub fn clear_signal_timeout(state: &Ref<SignalTimerState>, id: TimerId) {
-    let mut timer_state = state.write().unwrap();
-    let timers: &mut Vec<SignalTimer> = &mut timer_state.timers;
-    timers.retain(|timer| timer.id.value != id.value);
+    let removed = {
+        let mut timer_state = state.write().unwrap();
+        let index = timer_state
+            .timers
+            .iter()
+            .position(|timer| timer.id.value == id.value);
+        index.map(|index| timer_state.timers.remove(index))
+    };
+    drop(removed);
 }
 
 /// Connects a frame-tick signal to a slot at a reduced frame rate (TS

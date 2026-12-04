@@ -367,6 +367,33 @@ fn connect_contract_does_not_impersonate_an_ownership_comment() {
 }
 
 #[test]
+fn timed_connect_contract_documents_the_already_taken_callback_race() {
+    let ref_owned_owners = BTreeSet::new();
+    let enum_variants = BTreeMap::new();
+    let context = ModuleSignalLoweringContext {
+        ref_owned_owners: &ref_owned_owners,
+        enum_variants: &enum_variants,
+    };
+    let generated = generate_signal_payload_operations(
+        &[SignalPayloadSpec {
+            payload: "()",
+            rust_type: "()",
+            stem: "unit",
+            class: SignalPayloadClass::Unit,
+            timer_safe: true,
+            emit_free: false,
+        }],
+        &context,
+    );
+
+    assert!(generated.contains("cancels delivery that is still pending"));
+    assert!(generated.contains(
+        "a callback already taken by flight_advance_signal_timers may finish after teardown returns"
+    ));
+    assert!(generated.contains("release_fn runs after that invocation completes"));
+}
+
+#[test]
 fn connection_query_is_null_safe_and_reads_the_tracked_handle() {
     let generated = generate_signal_connection_query();
     assert!(generated.contains("fn flight_is_signal_connection_connected("));

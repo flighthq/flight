@@ -790,7 +790,7 @@ fn generate_connect_wrapper(out: &mut String, spec: &SignalPayloadSpec<'_>) {
     ] {
         writeln!(
             out,
-            "#[doc = \"flight-ffi contract|Connects a callback to Signal<{payload}> with {suffix} delivery using explicit timer state. NULL signal, callback or state returns NULL without taking callback_ctx. The callback runs on whichever thread calls flight_advance_signal_timers, so callback_ctx must be valid and thread-safe until release_fn runs. Clearing the signal, dropping its last handle or calling the returned disposer disconnects and cancels pending delivery before releasing callback_ctx; free the disposer after calling it. Borrowed and erased payload pointers are valid only during the callback.\"]\n\
+            "#[doc = \"flight-ffi contract|Connects a callback to Signal<{payload}> with {suffix} delivery using explicit timer state. NULL signal, callback or state returns NULL without taking callback_ctx. The callback runs on whichever thread calls flight_advance_signal_timers, so callback_ctx must be valid and thread-safe until release_fn runs. Clearing the signal, dropping its last handle or calling the returned disposer disconnects and cancels delivery that is still pending; a callback already taken by flight_advance_signal_timers may finish after teardown returns, and release_fn runs after that invocation completes. Free the disposer after calling it. Borrowed and erased payload pointers are valid only during the callback.\"]\n\
              #[doc = \"flight-ffi ownership|owned-return|flight_free_disposer|FfiDisposer\"]\n\
              #[doc = \"flight-ffi nullable|options\"]\n\
              #[unsafe(no_mangle)]\n\

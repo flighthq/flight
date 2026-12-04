@@ -65,6 +65,71 @@ mod clear_signal_timeout {
         advance_signal_timers(&state, 100.0);
         assert_eq!(*fired.lock().unwrap(), 0);
     }
+
+    #[test]
+    fn releases_a_cancelled_callback_after_unlocking_timer_state() {
+        let state = timer_state();
+        let released = Arc::new(AtomicUsize::new(0));
+        let release_count = released.clone();
+        let weak_state = Arc::downgrade(&state);
+        let hook = z_create_drop_hook(move || {
+            let state = weak_state.upgrade().unwrap();
+            assert!(state.try_write().is_ok());
+            release_count.fetch_add(1, Ordering::SeqCst);
+        });
+        let id = set_signal_timeout(
+            &state,
+            10.0,
+            Arc::new(move || {
+                let _ = &hook;
+            }),
+        );
+
+        clear_signal_timeout(&state, id);
+
+        assert_eq!(released.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn an_already_taken_callback_finishes_and_releases_after_clear_returns() {
+        z_run_within_deadline(|| {
+            let state = timer_state();
+            let (entered, entered_wait) = std::sync::mpsc::sync_channel(0);
+            let (resume, resume_wait) = std::sync::mpsc::sync_channel::<()>(0);
+            let resume_wait = Mutex::new(resume_wait);
+            let completed = Arc::new(AtomicBool::new(false));
+            let released = Arc::new(AtomicUsize::new(0));
+            let (hook_completed, hook_released) = (completed.clone(), released.clone());
+            let hook = z_create_drop_hook(move || {
+                assert!(hook_completed.load(Ordering::SeqCst));
+                hook_released.fetch_add(1, Ordering::SeqCst);
+            });
+            let callback_completed = completed.clone();
+            let id = set_signal_timeout(
+                &state,
+                10.0,
+                Arc::new(move || {
+                    let _ = &hook;
+                    entered.send(()).unwrap();
+                    resume_wait.lock().unwrap().recv().unwrap();
+                    callback_completed.store(true, Ordering::SeqCst);
+                }),
+            );
+            let advance_state = state.clone();
+            let advance =
+                std::thread::spawn(move || advance_signal_timers(&advance_state, 10.0));
+            entered_wait.recv().unwrap();
+
+            clear_signal_timeout(&state, id);
+            assert!(!completed.load(Ordering::SeqCst));
+            assert_eq!(released.load(Ordering::SeqCst), 0);
+
+            resume.send(()).unwrap();
+            advance.join().unwrap();
+            assert!(completed.load(Ordering::SeqCst));
+            assert_eq!(released.load(Ordering::SeqCst), 1);
+        });
+    }
 }
 
 mod connect_signal_at_frame_rate {
