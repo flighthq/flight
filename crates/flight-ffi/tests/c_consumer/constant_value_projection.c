@@ -2,7 +2,8 @@
  * a fresh copy per call, a record static is lent by one stable address, a text list and a Ref list
  * cross as a length and indexed elements, a value namespace crosses as keys and values, an enum
  * type value crosses as one accessor per variant, a shared Ref value and a closure handle register
- * through their consumers, and a function list is invoked in place on a registry C owns. */
+ * through their consumers, a function constant registers as a handler value, and a function list
+ * is invoked in place on a registry C owns. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -104,6 +105,14 @@ int main(void) {
   check(flight_get_md2_anorms_at(0, normal), "first md2 normal");
   check(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2] > 0.9,
         "md2 normal is unit length");
+
+  void *spine = flight_create_spine_binary_registry();
+  void *reader = flight_get_spine_binary_bones_section_reader();
+  check(reader != NULL, "spine bones reader crosses as a handler value");
+  flight_register_spine_binary_section_handler(spine, "projected-bones", reader);
+  flight_free_spine_binary_section_handler(reader);
+  check(flight_get_spine_binary_registry_section_handlers_len(spine) > 0, "spine reader registered");
+  flight_free_spine_binary_registry(spine);
 
   if (failures != 0) {
     return 1;

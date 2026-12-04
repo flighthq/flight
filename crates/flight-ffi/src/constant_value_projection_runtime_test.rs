@@ -217,3 +217,25 @@ fn a_record_table_lends_its_entries_and_a_scalar_array_list_writes_whole_element
         ));
     }
 }
+
+#[test]
+fn a_function_pointer_constant_crosses_as_an_owned_value_of_its_callable_alias() {
+    unsafe {
+        let registry = flight_create_spine_binary_registry();
+        let reader = flight_get_spine_binary_bones_section_reader();
+        assert!(!reader.is_null());
+        let kind = c"projected-bones";
+        flight_register_spine_binary_section_handler(registry, kind.as_ptr(), reader);
+        flight_free_spine_binary_section_handler(reader);
+        let entries = flight_get_spine_binary_registry_section_handlers_len(registry);
+        let mut found = false;
+        for index in 0..entries {
+            let entry = flight_get_spine_binary_registry_section_handlers_at(registry, index);
+            let entry_kind = flight_get_spine_binary_section_handler_entry_kind(entry);
+            found |= std::ffi::CStr::from_ptr(entry_kind).to_bytes() == kind.to_bytes();
+            flight_free_string(entry_kind);
+        }
+        assert!(found);
+        flight_free_spine_binary_registry(registry);
+    }
+}

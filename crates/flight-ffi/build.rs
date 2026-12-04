@@ -1446,9 +1446,7 @@ fn explicit_skip_category(name: &str) -> Option<&'static str> {
     if SAFETY_POLICY_SKIP_FNS.contains(&name) || GUARD_POLICY_SKIP_FNS.contains(&name) {
         return Some("safety_policy_skip");
     }
-    if EXTENSION_POLICY_SKIP_FNS.contains(&name)
-        || BEHAVIOR_POLICY_SKIP_FNS.contains(&name)
-    {
+    if EXTENSION_POLICY_SKIP_FNS.contains(&name) || BEHAVIOR_POLICY_SKIP_FNS.contains(&name) {
         return Some("extension_policy_skip");
     }
     if OWNERSHIP_POLICY_SKIP_FNS.contains(&name) {
@@ -3828,10 +3826,7 @@ pub fn generate(config: GenerateConfig) {
                 panic!("failed to parse {}: {error}", entry.path().display())
             });
             callback_alias::collect_callback_aliases(&file, dir_name, &mut callback_definitions);
-            function_values::collect_function_value_aliases(
-                &file,
-                &mut function_value_definitions,
-            );
+            function_values::collect_function_value_aliases(&file, &mut function_value_definitions);
             collect_payload_enums(&file, &mut payload_definitions);
             collect_scalar_alias_definitions(&file, &mut scalar_alias_definitions);
         }
@@ -4330,6 +4325,18 @@ pub fn generate(config: GenerateConfig) {
             && !boxed_types.contains(ty)
         {
             continue;
+        }
+        // A function value crosses only as an alias some generated function holds or takes; the
+        // value then also supplies the alias's free.
+        if let ConstantShape::FunctionValue(alias) = &constant.shape {
+            let qualified = qualify_type(&alias.name);
+            if !boxed_types.contains(&qualified)
+                && !all_output.contains(&format!(": *const {qualified})"))
+                && !all_output.contains(&format!(": *const {qualified},"))
+            {
+                continue;
+            }
+            constant_boxed_types.insert(qualified);
         }
         // A function is invoked only on records C can own, so every call stays reachable.
         if let ConstantShape::List(ListElement::Call(params)) = &constant.shape
@@ -6721,6 +6728,8 @@ enum ConstantShape {
     SharedRef(String),
     Borrowed(BorrowedValue),
     List(ListElement),
+    // A function pointer crossing as an owned value of the one callable alias with its signature.
+    FunctionValue(function_values::FunctionValueAlias),
 }
 
 // A borrowed value: its qualified type, the expression of a `&'static` to it, and whether the value
@@ -6872,6 +6881,23 @@ fn get_constant_shape(
         None => (ty.clone(), false),
     };
     let inner = resolve_constant_alias(&inner, aliases);
+    if let syn::Type::BareFn(function) = &inner {
+        let params: Vec<String> = function
+            .inputs
+            .iter()
+            .map(|input| return input.ty.to_token_stream().to_string())
+            .collect();
+        let ret = match &function.output {
+            syn::ReturnType::Default => None,
+            syn::ReturnType::Type(_, ty) => Some(ty.to_token_stream().to_string()),
+        };
+        let alias = function_values::find_function_value_alias(
+            FUNCTION_VALUE_ALIASES.get()?,
+            &params,
+            ret.as_deref(),
+        )?;
+        return Some(ConstantShape::FunctionValue(alias.clone()));
+    }
     if let Some(element) = get_list_element_type(&inner) {
         // A list of a const item has no address to lend, so only text and scalars cross by copy.
         let resolved = resolve_constant_alias(&element, aliases);
@@ -7171,6 +7197,15 @@ fn generate_constant_value_accessor(
     } = constant;
     match shape {
         ConstantShape::Value => {}
+        ConstantShape::FunctionValue(alias) => {
+            let qualified = qualify_type(&alias.name);
+            let free = format!("flight_free_{}", boxed_free_suffix(&qualified));
+            let value = function_values::get_function_value_expression(alias, path);
+            return format!(
+                "#[doc = \"flight-ffi contract|Returns a new owned {} holding the {name} function as a value; the caller frees it with {free}.\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|{qualified}\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}() -> *mut {qualified} {{\n    let value: {qualified} = {value};\n    return Box::into_raw(Box::new(value));\n}}\n",
+                alias.name
+            );
+        }
         ConstantShape::SharedRef(target) => {
             let qualified = qualify_type(target);
             let free = get_shared_ref_free(target);
@@ -10432,10 +10467,23 @@ fn generate_optional_field_accessors(
         // NULL when absent, and sets one from any box it holds, which it keeps.
         let alias = qualify_type(inner);
         let free = format!("flight_free_{}", boxed_free_suffix(&alias));
-        let (_, getter_code) = wrapper(&get, false, "", &format!("*mut {alias}"), "std::ptr::null_mut()", &format!(
-            "    match &value.{field} {{\n        Some(present) => Box::into_raw(Box::new(present.clone())),\n        None => std::ptr::null_mut(),\n    }}"
+        let (_, getter_code) = wrapper(
+            &get,
+            false,
+            "",
+            &format!("*mut {alias}"),
+            "std::ptr::null_mut()",
+            &format!(
+                "    match &value.{field} {{\n        Some(present) => Box::into_raw(Box::new(present.clone())),\n        None => std::ptr::null_mut(),\n    }}"
+            ),
+        );
+        out.push((
+            get.clone(),
+            format!(
+                "{}{getter_code}",
+                ownership_doc("owned-return", &free, &alias)
+            ),
         ));
-        out.push((get.clone(), format!("{}{getter_code}", ownership_doc("owned-return", &free, &alias))));
         out.push(wrapper(&set, true, &format!("present: *const {alias}"), "bool", "false", &format!(
             "    if present.is_null() {{ return false; }}\n    value.{field} = Some(unsafe {{ (*present).clone() }});\n    true"
         )));
@@ -11325,7 +11373,9 @@ fn generate_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
 
 // The alias a public function crosses as when it has no call wrapper of its own: the one callable
 // alias with exactly its signature. Named policy decisions keep their function.
-fn get_function_value_alias(func: &ParsedFn) -> Option<&'static function_values::FunctionValueAlias> {
+fn get_function_value_alias(
+    func: &ParsedFn,
+) -> Option<&'static function_values::FunctionValueAlias> {
     if func.lacks_public_export || func.is_async || explicit_skip_category(&func.name).is_some() {
         return None;
     }
