@@ -10,6 +10,7 @@ mod haxe_js;
 mod haxe_js_typed;
 mod list_handle;
 mod option_field;
+mod option_string_field;
 mod offsets;
 mod parse;
 mod raw_extern;
@@ -140,6 +141,34 @@ fn main() {
             optional_scalar_fields.len()
         );
     }
+    let optional_string_structs =
+        option_string_field::collect_optional_string_structs(&crates_dir, &exports);
+    let optional_string_fields = match ffi_surface.as_ref() {
+        None => Vec::new(),
+        Some(surface) => {
+            let fields = option_string_field::enforce_optional_string_fields(
+                &optional_string_structs,
+                surface,
+            );
+            if !fields.errors.is_empty() {
+                for error in &fields.errors {
+                    eprintln!("optional string fields: {error}");
+                }
+                eprintln!(
+                    "{} optional string field violation(s); generation refused",
+                    fields.errors.len()
+                );
+                std::process::exit(1);
+            }
+            fields.bound
+        }
+    };
+    if ffi_surface.is_some() {
+        eprintln!(
+            "optional string fields: {} exact owned-get/borrowed-set quartets typed on every native backend",
+            optional_string_fields.len()
+        );
+    }
 
     let total_fns: usize = exports.iter().map(|e| e.fns.len()).sum();
     let total_crates = exports.len();
@@ -152,6 +181,11 @@ fn main() {
                 &optional_scalar_fields,
                 option_field::NativeOptionTarget::Hl,
             );
+            option_string_field::generate_optional_string_fields(
+                &out_dir,
+                &optional_string_fields,
+                option_field::NativeOptionTarget::Hl,
+            );
             haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, false);
             dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
         }
@@ -160,6 +194,11 @@ fn main() {
             option_field::generate_optional_scalar_fields(
                 &out_dir,
                 &optional_scalar_fields,
+                option_field::NativeOptionTarget::Cpp,
+            );
+            option_string_field::generate_optional_string_fields(
+                &out_dir,
+                &optional_string_fields,
                 option_field::NativeOptionTarget::Cpp,
             );
             haxe_host::generate(&out_dir, ffi_surface.as_ref(), false, true);
@@ -181,6 +220,16 @@ fn main() {
             option_field::generate_optional_scalar_fields(
                 &out_dir,
                 &optional_scalar_fields,
+                option_field::NativeOptionTarget::Cpp,
+            );
+            option_string_field::generate_optional_string_fields(
+                &out_dir,
+                &optional_string_fields,
+                option_field::NativeOptionTarget::Hl,
+            );
+            option_string_field::generate_optional_string_fields(
+                &out_dir,
+                &optional_string_fields,
                 option_field::NativeOptionTarget::Cpp,
             );
             let rust_js = haxe_js::generate(&exports, &out_dir, ffi_surface.as_ref());
@@ -301,6 +350,25 @@ fn main() {
         eprintln!(
             "verified {} optional scalar field quartets are typed and absent from raw externs",
             optional_scalar_fields.len()
+        );
+        let option_string_errors = option_string_field::verify_optional_string_fields(
+            &out_dir,
+            &optional_string_fields,
+            option_targets,
+        );
+        if !option_string_errors.is_empty() {
+            for error in &option_string_errors {
+                eprintln!("optional string field: {error}");
+            }
+            eprintln!(
+                "{} generated optional string field error(s)",
+                option_string_errors.len()
+            );
+            std::process::exit(1);
+        }
+        eprintln!(
+            "verified {} optional string field quartets own getters, borrow setters and stay absent from raw externs",
+            optional_string_fields.len()
         );
     }
 }

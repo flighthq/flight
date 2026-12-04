@@ -35,21 +35,21 @@ pub enum NativeOptionTarget {
 }
 
 impl NativeOptionTarget {
-    fn backend(self) -> &'static str {
+    pub(crate) fn backend(self) -> &'static str {
         match self {
             Self::Hl => "_hl",
             Self::Cpp => "_cpp",
         }
     }
 
-    fn handle(self) -> &'static str {
+    pub(crate) fn handle(self) -> &'static str {
         match self {
             Self::Hl => "hl.Bytes",
             Self::Cpp => "cpp.Star<cpp.Void>",
         }
     }
 
-    fn attribute(self, symbol: &str) -> String {
+    pub(crate) fn attribute(self, symbol: &str) -> String {
         match self {
             Self::Hl => format!("@:hlNative(\"flight\", \"{symbol}\")"),
             Self::Cpp => format!("@:native(\"{symbol}\")"),

@@ -1689,6 +1689,20 @@ pub fn collect_pub_structs(src_dir: &Path) -> Vec<ParsedStruct> {
 /// struct scan intentionally keeps only direct scalars, so this separate inventory avoids changing
 /// the established field lowering for every backend.
 pub fn collect_pub_optional_scalar_structs(src_dir: &Path) -> Vec<ParsedStruct> {
+    return collect_pub_structs_with_parser(src_dir, parse_pub_optional_scalar_structs);
+}
+
+/// Collects exported structs while retaining only public `Option<String>` fields. String getters
+/// return owned UTF-8 copies while setters borrow UTF-8 for the duration of the call, so bindgen
+/// handles them separately from scalar references.
+pub fn collect_pub_optional_string_structs(src_dir: &Path) -> Vec<ParsedStruct> {
+    return collect_pub_structs_with_parser(src_dir, parse_pub_optional_string_structs);
+}
+
+fn collect_pub_structs_with_parser(
+    src_dir: &Path,
+    parse_structs: fn(&str, &mut Vec<ParsedStruct>),
+) -> Vec<ParsedStruct> {
     let lib_path = src_dir.join("lib.rs");
     if !lib_path.exists() {
         return Vec::new();
@@ -1717,7 +1731,7 @@ pub fn collect_pub_optional_scalar_structs(src_dir: &Path) -> Vec<ParsedStruct> 
         }
         let content = fs::read_to_string(entry.path()).unwrap();
         let mut parsed = Vec::new();
-        parse_pub_optional_scalar_structs(&content, &mut parsed);
+        parse_structs(&content, &mut parsed);
         for structure in parsed {
             if exported_names.contains(&structure.name)
                 && !SKIP_TYPES.contains(&structure.name.as_str())
@@ -1957,6 +1971,10 @@ pub fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
 
 pub fn parse_pub_optional_scalar_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     parse_pub_structs_with(content, out, parse_optional_scalar_struct_field);
+}
+
+pub fn parse_pub_optional_string_structs(content: &str, out: &mut Vec<ParsedStruct>) {
+    parse_pub_structs_with(content, out, parse_optional_string_struct_field);
 }
 
 fn parse_pub_structs_with(
@@ -2239,6 +2257,24 @@ fn parse_optional_scalar_struct_field(line: &str) -> Option<StructField> {
     if !matches!(scalar, "f32" | "f64" | "i32" | "u32" | "u8" | "u16" | "bool") {
         return None;
     }
+    Some(StructField { name, ty })
+}
+
+fn parse_optional_string_struct_field(line: &str) -> Option<StructField> {
+    let field = parse_public_struct_field(line)?;
+    if field.ty != "Option<String>" {
+        return None;
+    }
+    Some(field)
+}
+
+fn parse_public_struct_field(line: &str) -> Option<StructField> {
+    let line = line.trim().trim_end_matches(',');
+    let rest = line.strip_prefix("pub ")?;
+    let colon = rest.find(':')?;
+    let name = rest[..colon].trim();
+    let name = name.strip_prefix("r#").unwrap_or(name).to_string();
+    let ty = rest[colon + 1..].trim().to_string();
     Some(StructField { name, ty })
 }
 
@@ -2743,6 +2779,28 @@ mod native_abi_tests {
                 .map(|field| (field.name.as_str(), field.ty.as_str()))
                 .collect::<Vec<_>>(),
             [("amount", "Option<f32>"), ("enabled", "Option<bool>")]
+        );
+    }
+    #[test]
+    fn optional_string_struct_scan_keeps_only_owned_public_strings() {
+        let mut structs = Vec::new();
+        parse_pub_optional_string_structs(
+            "pub struct Options {\n\
+             pub label: Option<String>,\n\
+             pub borrowed: Option<&'static str>,\n\
+             pub direct: String,\n\
+             private_name: Option<String>,\n\
+             }",
+            &mut structs,
+        );
+        assert_eq!(structs.len(), 1);
+        assert_eq!(
+            structs[0]
+                .fields
+                .iter()
+                .map(|field| (field.name.as_str(), field.ty.as_str()))
+                .collect::<Vec<_>>(),
+            [("label", "Option<String>")]
         );
     }
     #[test]
