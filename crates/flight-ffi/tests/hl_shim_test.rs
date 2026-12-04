@@ -1484,6 +1484,25 @@ fn node_entity_bindings_share_one_typed_c_and_hashlink_handle() {
     assert!(shim.contains("_ABSTRACT(FlightEntityBinding)"));
 }
 
+#[test]
+fn skeleton_json_specializations_cross_with_the_ffi_json_and_frame_handles() {
+    let (header, shim) = generated();
+    assert!(header.contains("typedef struct FlightDragonBonesFrames FlightDragonBonesFrames;"));
+    assert!(shim.contains("_ABSTRACT(FlightDragonBonesFrames)"));
+    for symbol in [
+        "flight_dragon_bones_frames",
+        "flight_number_or",
+        "flight_parse_dragon_bones_bone_transform",
+        "flight_parse_spine_color",
+        "flight_parse_spine_draw_order_timeline",
+        "flight_skip_crumb_dragon_bones_group",
+        "flight_skip_crumb_spine_timeline_group",
+    ] {
+        assert!(header.contains(&format!(" {symbol}(")));
+        assert!(shim.contains(&format!("({symbol})")));
+    }
+}
+
 // Default shape-bounds handler values compose ShapeBoundsCommand registrations. C holds each one as
 // an owned ShapeBoundsCommandHandler and sets it on a command; it never calls one, since the
 // argument cursor a handler reads is private to flight-shape.

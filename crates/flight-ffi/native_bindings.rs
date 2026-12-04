@@ -273,6 +273,7 @@ fn carrier(ty: &Type) -> Carrier {
                                 .iter()
                                 .chain(crate::gui_controller_seam::C_HANDLES)
                                 .chain(crate::node_tween_seam::C_HANDLES)
+                                .chain(crate::skeleton_json_seam::C_HANDLES)
                                 .find(|(rust, _)| segment.ident == *rust)
                                 .map(|(_, c)| *c)
                         },
@@ -1492,6 +1493,7 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
         .iter()
         .chain(crate::gui_controller_seam::C_HANDLES)
         .chain(crate::node_tween_seam::C_HANDLES)
+        .chain(crate::skeleton_json_seam::C_HANDLES)
     {
         if source.contains(&format!("pub type {rust} =")) {
             builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));

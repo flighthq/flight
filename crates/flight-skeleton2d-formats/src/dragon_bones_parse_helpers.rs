@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::types::JsonRecord;
+pub(crate) use crate::spine_parse_helpers::number_or;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 // flight-lint: allow(f64) skeleton document values are JSON/TS numbers held in f64
@@ -158,13 +159,6 @@ fn is_dragon_bones_frame_stepped(frame: &JsonRecord) -> bool {
 }
 
 // flight-lint: allow(f64) skeleton document values are JSON/TS numbers, decoded and computed in f64 before narrowing into f32 storage lanes
-pub fn number_or<T: Serialize>(value: Option<&T>, fallback: f64) -> f64 {
-    return value
-        .and_then(|value| serde_json::to_value(value).ok())
-        .and_then(|value| value.as_f64())
-        .unwrap_or(fallback);
-}
-
 pub fn parse_dragon_bones_bone_transform<T: Serialize>(
     raw: Option<&T>,
 ) -> DragonBonesBoneTransform {

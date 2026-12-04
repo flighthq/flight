@@ -19,6 +19,7 @@ mod root_census;
 mod signal_identity;
 mod signal_lowering;
 mod signal_ref_connect;
+mod skeleton_json_seam;
 mod skeleton3d_joint_cloner;
 mod spritesheet_format_handles;
 mod textureatlas_format_handles;
@@ -1682,6 +1683,36 @@ const DECLARED_INSTANTIATIONS: &[DeclaredInstantiation] = &[
         function: "without_kind_map_entry",
         ffi_name: "flight_without_tileset_format_kind_map_entry",
         type_args: &[("T", "TilesetFormatEntry")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-skeleton2d-formats",
+        function: "number_or",
+        ffi_name: "flight_number_or",
+        type_args: &[("T", "Value")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-skeleton2d-formats",
+        function: "parse_dragon_bones_bone_transform",
+        ffi_name: "flight_parse_dragon_bones_bone_transform",
+        type_args: &[("T", "Value")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-skeleton2d-formats",
+        function: "parse_spine_color",
+        ffi_name: "flight_parse_spine_color",
+        type_args: &[("T", "Value")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-skeleton2d-formats",
+        function: "skip_crumb_dragon_bones_group",
+        ffi_name: "flight_skip_crumb_dragon_bones_group",
+        type_args: &[("T", "Value")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-skeleton2d-formats",
+        function: "skip_crumb_spine_timeline_group",
+        ffi_name: "flight_skip_crumb_spine_timeline_group",
+        type_args: &[("T", "Value")],
     },
 ];
 
@@ -7325,6 +7356,24 @@ fn generate_declared_instantiations(
         generated.push((format!("flight-tween|{function}"), (*symbol).to_string()));
     }
     for symbol in node_tween_seam::SUPPORT {
+        assert!(
+            seen_names.insert((*symbol).to_string()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+    }
+    output.push_str(skeleton_json_seam::SOURCE);
+    for (function, symbol) in skeleton_json_seam::OPERATIONS {
+        assert!(
+            seen_names.insert((*symbol).to_string()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+        report.push(format!("{symbol} = flight-skeleton2d-formats::{function}<T = Value>"));
+        generated.push((
+            format!("flight-skeleton2d-formats|{function}"),
+            (*symbol).to_string(),
+        ));
+    }
+    for symbol in skeleton_json_seam::SUPPORT {
         assert!(
             seen_names.insert((*symbol).to_string()),
             "{symbol} collides with an existing FFI symbol"

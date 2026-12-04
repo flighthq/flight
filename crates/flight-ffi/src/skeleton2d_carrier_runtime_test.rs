@@ -1,6 +1,76 @@
 use super::*;
 
 #[test]
+fn skeleton_json_specializations_use_owned_values_and_real_diagnostics() {
+    unsafe {
+        let number = flight_create_json_value(c"2.5".as_ptr());
+        assert_eq!(flight_number_or(number, 7.0), 2.5);
+        assert_eq!(flight_number_or(std::ptr::null(), 7.0), 7.0);
+        flight_free_json_value(number);
+
+        let packed = flight_create_json_value(c"\"11223344\"".as_ptr());
+        assert_eq!(flight_parse_spine_color(packed), 0x11223344);
+        flight_free_json_value(packed);
+
+        let input = flight_create_json_value(c"{\"x\":3,\"y\":4}".as_ptr());
+        let transform = flight_parse_dragon_bones_bone_transform(input);
+        assert!(!transform.is_null());
+        assert_eq!(((*transform).x, (*transform).y), (3.0, 4.0));
+        flight_free_dragon_bones_bone_transform(transform);
+        flight_free_json_value(input);
+
+        let diagnostics = flight_create_import_diagnostic_list();
+        let input = flight_create_json_value(c"[{\"duration\":2},null]".as_ptr());
+        let frames = flight_dragon_bones_frames(input, diagnostics);
+        flight_free_json_value(input);
+        assert_eq!(flight_get_dragon_bones_frames_len(frames), 1);
+        assert!(flight_get_dragon_bones_frames_json_at(frames, 1).is_null());
+        let json = flight_get_dragon_bones_frames_json_at(frames, 0);
+        flight_free_dragon_bones_frames(frames);
+        assert_eq!(
+            std::ffi::CStr::from_ptr(json).to_bytes(),
+            br#"{"duration":2}"#
+        );
+        flight_free_string(json);
+
+        let input = flight_create_json_value(c"{\"part\":{}}".as_ptr());
+        let prior = flight_get_import_diagnostic_list_length(diagnostics);
+        flight_skip_crumb_dragon_bones_group(diagnostics, input, c"dragon-omitted".as_ptr());
+        flight_skip_crumb_spine_timeline_group(diagnostics, input, c"spine-omitted".as_ptr());
+        assert_eq!(
+            flight_get_import_diagnostic_list_length(diagnostics),
+            prior + 2
+        );
+        let kind = flight_get_import_diagnostic_list_kind(diagnostics, prior + 1);
+        assert_eq!(std::ffi::CStr::from_ptr(kind).to_bytes(), b"spine-omitted");
+        flight_free_string(kind);
+        flight_free_json_value(input);
+        flight_destroy_import_diagnostic_list(diagnostics);
+    }
+}
+
+#[test]
+fn skeleton_json_specialization_maps_spine_draw_order_over_setup_slot_names() {
+    unsafe {
+        let input = flight_create_json_value(
+            c"[{\"time\":1,\"offsets\":[{\"slot\":\"a\",\"offset\":2}]}]".as_ptr(),
+        );
+        let names = [c"a".as_ptr(), std::ptr::null(), c"c".as_ptr()];
+        let timeline = flight_parse_spine_draw_order_timeline(
+            input,
+            names.as_ptr(),
+            names.len(),
+            std::ptr::null_mut(),
+        );
+        flight_free_json_value(input);
+        assert!(!timeline.is_null());
+        assert_eq!((*timeline).times, [1.0]);
+        assert_eq!((*timeline).orderings, [1.0, 2.0, 0.0]);
+        flight_free_skeleton2_ddraw_order_timeline(timeline);
+    }
+}
+
+#[test]
 fn empty_skeleton_reaches_compute_clone_and_equals_consumers() {
     unsafe {
         let skeleton = flight_create_empty_skeleton_2d();
