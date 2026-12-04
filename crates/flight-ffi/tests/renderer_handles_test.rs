@@ -632,7 +632,77 @@ mod generate_renderer_handles {
         } else {
             0
         };
-        assert_eq!(checked, INVENTORY.len() + 7 + 5 + host_sdl_extra);
+        // SDL GL also lends every effect runner and resolver, types the registrar that consumes
+        // them, and adds the GL render-cache registrar. The array-taking GL node registrar is
+        // deliberately absent from `checked`, like its wgpu counterpart.
+        let host_sdl_effect_and_render_cache = [
+            "flight_get_gl_bevel_effect_runner",
+            "flight_get_gl_bitmap_displacement_effect_runner",
+            "flight_get_is_gl_bitmap_displacement_effect_resolvable",
+            "flight_get_gl_blend_effect_runner",
+            "flight_get_gl_bloom_effect_runner",
+            "flight_get_gl_blur_effect_runner",
+            "flight_get_gl_bokeh_depth_of_field_effect_runner",
+            "flight_get_gl_camera_motion_blur_effect_runner",
+            "flight_get_gl_chromatic_aberration_effect_runner",
+            "flight_get_gl_composite_effect_runner",
+            "flight_get_gl_contact_shadows_effect_runner",
+            "flight_get_gl_convolution_effect_runner",
+            "flight_get_gl_crt_effect_runner",
+            "flight_get_gl_custom_shader_effect_runner",
+            "flight_get_is_gl_custom_shader_effect_resolvable",
+            "flight_get_gl_directional_blur_effect_runner",
+            "flight_get_gl_displacement_effect_runner",
+            "flight_get_gl_dither_effect_runner",
+            "flight_get_gl_drop_shadow_effect_runner",
+            "flight_get_gl_film_grain_effect_runner",
+            "flight_get_gl_fxaa_effect_runner",
+            "flight_get_gl_glitch_effect_runner",
+            "flight_get_gl_god_rays_effect_runner",
+            "flight_get_gl_gradient_bevel_effect_runner",
+            "flight_get_gl_gradient_glow_effect_runner",
+            "flight_get_gl_halftone_effect_runner",
+            "flight_get_gl_inner_glow_effect_runner",
+            "flight_get_gl_inner_shadow_effect_runner",
+            "flight_get_gl_kuwahara_effect_runner",
+            "flight_get_gl_lens_dirt_effect_runner",
+            "flight_get_gl_lens_distortion_effect_runner",
+            "flight_get_gl_lens_flare_effect_runner",
+            "flight_get_gl_median_effect_runner",
+            "flight_get_gl_motion_blur_effect_runner",
+            "flight_get_gl_outer_glow_effect_runner",
+            "flight_get_gl_outline_effect_runner",
+            "flight_get_gl_pixelate_effect_runner",
+            "flight_get_gl_posterize_effect_runner",
+            "flight_get_gl_radial_blur_effect_runner",
+            "flight_get_gl_scanlines_effect_runner",
+            "flight_get_gl_screen_space_fog_effect_runner",
+            "flight_get_gl_sharpen_effect_runner",
+            "flight_get_gl_sketch_effect_runner",
+            "flight_get_gl_smaa_effect_runner",
+            "flight_get_gl_ssao_effect_runner",
+            "flight_get_gl_tilt_shift_effect_runner",
+            "flight_get_gl_tone_map_effect_runner",
+            "flight_get_gl_vignette_effect_runner",
+            "flight_get_gl_white_balance_effect_runner",
+            "flight_register_gl_effect",
+            "flight_register_gl_render_cache_node_renderer",
+        ];
+        let host_sdl_effect_and_render_cache = if cfg!(feature = "host-sdl") {
+            for name in host_sdl_effect_and_render_cache {
+                assert!(
+                    SHIM.contains(&format!(", {name}, ")),
+                    "{name} has no HashLink primitive"
+                );
+            }
+            host_sdl_effect_and_render_cache.len()
+        } else {
+            0
+        };
+        assert_eq!(
+            checked,
+            INVENTORY.len() + 7 + 5 + host_sdl_extra + host_sdl_effect_and_render_cache
+        );
         assert!(
             SHIM.contains("DEFINE_PRIM(_VOID, flight_free_wgpu_quad_material_renderer, _BYTES);")
         );
