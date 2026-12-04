@@ -123,8 +123,20 @@ mod vec_handle_family {
         }
         // Text has no by-value element pointer, so the plain family never admits String; the one
         // String list is the dedicated text family, which copies text in and out.
+        for signature in [
+            "flight_vec_string_create() -> *mut FfiVecHandle<String> {",
+            "flight_vec_string_len(handle: *const FfiVecHandle<String>) -> usize {",
+            "flight_vec_string_get(handle: *const FfiVecHandle<String>, index: usize) -> *mut std::ffi::c_char {",
+            "flight_vec_string_free(handle: *mut FfiVecHandle<String>) {",
+        ] {
+            assert!(
+                GENERATED.contains(&format!("pub unsafe extern \"C\" fn {signature}")),
+                "{signature}"
+            );
+        }
+        // Text C cannot represent (an interior NUL) reads as NULL, never as an empty string.
         assert!(GENERATED.contains(
-            "pub unsafe extern \"C\" fn flight_vec_string_get(handle: *const FfiVecHandle<String>, index: usize) -> *mut std::ffi::c_char {"
+            "Some(text) => std::ffi::CString::new(text.as_str()).map_or(std::ptr::null_mut(), std::ffi::CString::into_raw),"
         ));
         assert!(GENERATED.contains(
             "pub unsafe extern \"C\" fn flight_vec_string_push(handle: *mut FfiVecHandle<String>, text: *const std::ffi::c_char) -> bool {"

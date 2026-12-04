@@ -17574,11 +17574,11 @@ pub unsafe extern "C" fn flight_vec_string_push(handle: *mut FfiVecHandle<String
 pub unsafe extern "C" fn flight_vec_string_len(handle: *const FfiVecHandle<String>) -> usize {{
     return unsafe {{ ffi_vec_string_values_ref(handle) }}.map_or(0, Vec::len);
 }}
-#[doc = "flight-ffi contract|An owned copy of the text at index, released with flight_free_string; NULL past the end or for a NULL or other-family handle."]
+#[doc = "flight-ffi contract|An owned copy of the text at index, released with flight_free_string; NULL past the end, for text with an interior NUL C cannot represent, or for a NULL or other-family handle."]
 {owned_text}#[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_vec_string_get(handle: *const FfiVecHandle<String>, index: usize) -> *mut std::ffi::c_char {{
     return match unsafe {{ ffi_vec_string_values_ref(handle) }}.and_then(|values| return values.get(index)) {{
-        Some(text) => std::ffi::CString::new(text.as_str()).unwrap_or_default().into_raw(),
+        Some(text) => std::ffi::CString::new(text.as_str()).map_or(std::ptr::null_mut(), std::ffi::CString::into_raw),
         None => std::ptr::null_mut(),
     }};
 }}
