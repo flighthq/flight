@@ -74,6 +74,15 @@ int main(void) {
         "gradient fill appends");
   flight_append_morph_shape_line_style(shape, line_start, line_end, -1, -1, -1, -1, NAN);
   check(flight_get_shape_command_count(shape) == 3, "three paint commands append");
+  FlightMorphShapePaintBindings *bindings = flight_get_morph_shape_paint_bindings(shape);
+  check(flight_get_morph_shape_paint_bindings_len(bindings) == 3, "snapshot owns three bindings");
+  void *commands = flight_get_morph_shape_commands(shape);
+  check(flight_set_morph_shape_commands(shape, commands), "copies the original command layout");
+  FlightMorphShapePaintBindings *cleared = flight_get_morph_shape_paint_bindings(shape);
+  check(flight_get_morph_shape_paint_bindings_len(cleared) == 0, "command replacement clears paint");
+  flight_free_morph_shape_paint_bindings(cleared);
+  check(flight_set_morph_shape_paint_bindings(shape, bindings), "restores bindings to original layout");
+  flight_vec_shape_command_token_free(commands);
 
   flight_free_morph_shape_color_endpoint(color_start);
   flight_free_morph_shape_color_endpoint(color_end);
@@ -84,6 +93,10 @@ int main(void) {
   flight_set_morph_shape_progress(shape, 0.5);
   check(flight_get_morph_shape_progress(shape) == 0.5,
         "retained paint bindings survive endpoint release");
+  flight_clear_shape_commands(shape);
+  check(!flight_set_morph_shape_paint_bindings(shape, bindings),
+        "paint snapshot requires the original command layout");
+  flight_free_morph_shape_paint_bindings(bindings);
   flight_free_node(shape);
 
   flight_free_morph_shape_color_endpoint(NULL);

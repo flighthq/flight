@@ -298,6 +298,31 @@ mod morph_shape_source_parity {
     }
 }
 
+mod resample_morph_shape_data {
+    use super::*;
+
+    #[test]
+    fn keeps_the_sampled_path_and_updates_its_draw_command_at_existing_progress() {
+        let shape = test_morph_shape(0.0);
+        let original = shape.read().unwrap().data.morph.clone();
+        let path = append_morph_shape_path(&shape, &original);
+        set_morph_shape_progress(&shape, 0.5);
+
+        let replacement = test_path_morph(100.0);
+        let mut shape = shape.write().unwrap();
+        shape.data.morph = replacement.clone();
+        shape.data.path_bindings[0].morph = replacement;
+        resample_morph_shape_data(&mut shape.data);
+
+        assert_eq!(shape.data.progress, 0.5);
+        assert_eq!(&path.read().unwrap().data[..2], &[105.0, 110.0]);
+        let ShapeCommandToken::Numbers(data) = &shape.data.commands[3] else {
+            panic!("expected sampled drawPath data");
+        };
+        assert_eq!(&data.values[..2], &[105.0, 110.0]);
+    }
+}
+
 mod set_morph_shape_progress {
     use super::*;
 

@@ -22,6 +22,7 @@ fn local_typed_c_handles() -> impl Iterator<Item = (&'static str, &'static str)>
         crate::entity_node_seam::C_HANDLES,
         crate::gui_controller_seam::C_HANDLES,
         crate::json_registry_seam::C_HANDLES,
+        crate::morph_binding_carriers::C_HANDLES,
         crate::node_material_data_list::C_HANDLES,
         crate::node_tween_seam::C_HANDLES,
         crate::skeleton_json_seam::C_HANDLES,

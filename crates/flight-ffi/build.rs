@@ -7,6 +7,7 @@ mod function_values;
 mod gui_controller_seam;
 mod host_seam;
 mod json_registry_seam;
+mod morph_binding_carriers;
 mod native_bindings;
 mod node_material_data_list;
 mod node_tween_seam;
@@ -4520,6 +4521,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_shape_bounds_context_support());
     all_output.push_str(generate_owned_byte_reader_support());
     all_output.push_str(node_material_data_list::SUPPORT);
+    all_output.push_str(morph_binding_carriers::SUPPORT);
     let mut boxed_types: BTreeSet<String> = BTreeSet::new();
     boxed_types.insert("FlightNode".to_string());
     boxed_types.insert("FlightNodeArray".to_string());
@@ -11071,6 +11073,9 @@ fn generate_shape_node_data_accessors(
         "Scale9ShapeData" => "Scale9Shape",
         _ => return Vec::new(),
     };
+    if node_name == "MorphShape" && matches!(field, "morph" | "paint_bindings" | "path_bindings") {
+        return morph_binding_carriers::generate_accessors(field);
+    }
     let accessors = generate_node_data_value_accessors(node_name, field, ty);
     if !accessors.is_empty() {
         return accessors;

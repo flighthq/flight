@@ -389,7 +389,7 @@ fn particle_emitter_node_data_accessors_copy_lists_and_clone_atlas_handles() {
 }
 
 #[test]
-fn shape_node_data_accessors_clone_supported_refs_and_preserve_blocked_fields() {
+fn shape_node_data_accessors_clone_refs_and_preserve_morph_binding_ownership() {
     let header = generated("flight_ffi.h");
     let wrappers = generated("ffi_generated.rs");
     let census = generated("ffi_root_census.tsv");
@@ -397,7 +397,10 @@ fn shape_node_data_accessors_clone_supported_refs_and_preserve_blocked_fields() 
     for root in [
         "MorphShape.data.bounds_state",
         "MorphShape.data.commands",
+        "MorphShape.data.morph",
+        "MorphShape.data.paint_bindings",
         "MorphShape.data.path",
+        "MorphShape.data.path_bindings",
         "MorphShape.data.progress",
         "Scale9Shape.data.bounds_state",
         "Scale9Shape.data.commands",
@@ -408,12 +411,13 @@ fn shape_node_data_accessors_clone_supported_refs_and_preserve_blocked_fields() 
         let row = format!("shape\t{root}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
-    for root in [
-        "MorphShape.data.morph",
-        "MorphShape.data.paint_bindings",
-        "MorphShape.data.path_bindings",
+    for accessor in [
+        "FlightMorphShapePaintBindings* flight_get_morph_shape_paint_bindings(",
+        "FlightMorphShapePathBindings* flight_get_morph_shape_path_bindings(",
+        "flight_free_morph_shape_paint_bindings(",
+        "flight_free_morph_shape_path_bindings(",
     ] {
-        assert_blocked_or_generated(&census, "shape", root, "node_data_field_accessor");
+        assert!(header.contains(accessor), "missing typed accessor: {accessor}");
     }
 
     for contract in [

@@ -142,6 +142,22 @@ pub fn get_morph_shape_runtime(
     return shape_runtime_of(source);
 }
 
+/// Refreshes paths and paint commands after retained morph data changes.
+// flight-lint: allow(conform-extra) Native accessors resample edited bindings at the current progress without changing playback
+pub fn resample_morph_shape_data(data: &mut MorphShapeData) {
+    let progress = data.progress;
+    let bindings = data.path_bindings.clone();
+    for binding in &bindings {
+        sample_path_morph(
+            &mut binding.path.write().unwrap(),
+            &binding.morph.read().unwrap(),
+            progress,
+        );
+        resync_path_commands(data, binding);
+    }
+    sample_morph_shape_paint_bindings(data, progress);
+}
+
 /// Re-writes a drawPath command from its sampled path (Rust adaptation: the canonical Path owns its
 /// buffers, so the command holds a snapshot refreshed on every sample).
 pub(crate) fn resync_path_commands(data: &mut MorphShapeData, binding: &MorphShapePathBinding) {
@@ -176,16 +192,7 @@ pub fn set_morph_shape_progress(shape: &Ref<MorphShape>, progress: f64) {
             return;
         }
         guard.data.progress = progress;
-        let bindings: Vec<MorphShapePathBinding> = guard.data.path_bindings.clone();
-        for binding in &bindings {
-            sample_path_morph(
-                &mut binding.path.write().unwrap(),
-                &binding.morph.read().unwrap(),
-                progress,
-            );
-            resync_path_commands(&mut guard.data, binding);
-        }
-        sample_morph_shape_paint_bindings(&mut guard.data, progress);
+        resample_morph_shape_data(&mut guard.data);
     }
     let node: NodeRef = shape.clone();
     invalidate_content(&node);

@@ -34,7 +34,9 @@ int main(void) {
   flight_append_path_line_to(end, 4.0, 6.0);
 
   void *morph = flight_create_path_morph(start, end);
+  void *replacement = flight_create_path_morph(end, end);
   check(morph != NULL, "compatible paths create one shared morph handle");
+  check(replacement != NULL, "the end path creates a replacement morph");
   flight_free_path_ref(start);
   flight_free_path_ref(end);
 
@@ -43,6 +45,9 @@ int main(void) {
   void *appended_path = flight_append_morph_shape_path(shape, morph);
   check(appended_path != NULL, "shared morph appends a sampled path");
   check(flight_get_shape_command_count(shape) == 1, "appended path adds one shape command");
+  FlightMorphShapePathBindings *bindings = flight_get_morph_shape_path_bindings(shape);
+  check(flight_get_morph_shape_path_bindings_len(bindings) == 1, "snapshot owns the path binding");
+  check(flight_set_morph_shape_path_bindings(shape, bindings), "same shape restores path bindings");
   flight_free_path_ref(appended_path);
   flight_free_path_morph_ref(morph);
 
@@ -64,6 +69,18 @@ int main(void) {
            data_len, data[0], data[1], data[2], data[3], data[4], data[5], data[6], data[7]);
   }
   check(half_sample_ok, "half progress interpolates canonical cubic path coordinates");
+
+  check(flight_set_morph_shape_morph(shape, replacement), "replaces the primary morph");
+  flight_free_path_morph_ref(replacement);
+  void *current_morph = flight_get_morph_shape_morph(shape);
+  check(current_morph != NULL, "primary morph getter returns a retained handle");
+  flight_free_path_morph_ref(current_morph);
+  check(!flight_set_morph_shape_path_bindings(shape, bindings),
+        "path snapshot cannot restore an obsolete primary morph");
+  flight_free_morph_shape_path_bindings(bindings);
+  check(flight_get_path_data(sampled_path, data, 8, &data_len) && data_len == 8 &&
+            close_enough(data[6], 4.0) && close_enough(data[7], 6.0),
+        "the existing path handle samples the replacement at current progress");
 
   flight_free_path_ref(sampled_path);
   flight_free_node(shape);
