@@ -430,7 +430,8 @@ pub const NODE_RENDERERS_REGISTRAR_CONTRACT: &str = "Binds each built-in node re
 /// `&[(Kind, &'static NodeRenderer<S>)]` entries C cannot build: C passes parallel arrays of kinds
 /// and borrowed built-in handles. Each handle resolves against the backend's inventoried statics
 /// and each kind is validated before the SDK registers anything, so a bad entry anywhere refuses
-/// the whole batch. A wgpu state is claimed by the render-pass bracket's state guard, which matches
+/// the whole batch. The entry list grows only with validated entries, so a garbage `len` is read
+/// as far as the first refused entry and never reserved up front. A wgpu state is claimed by the render-pass bracket's state guard, which matches
 /// this signature; a GL state has no guard, so its NULL check comes first.
 pub fn generate_node_renderers_registrar(ffi_name: &str, state_type: &str) -> String {
     let family = match state_type {
@@ -449,7 +450,7 @@ pub fn generate_node_renderers_registrar(ffi_name: &str, state_type: &str) -> St
         ""
     };
     return format!(
-        "{contract}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}(state: *mut flight_sdk::{state_type}, kinds: *const *const std::ffi::c_char, renderers: *const *const {borrowed}, len: usize) {{\n{state_check}    if len > 0 && (kinds.is_null() || renderers.is_null()) {{\n        return;\n    }}\n    let mut entries: Vec<(flight_sdk::Kind, &'static {carrier})> = Vec::with_capacity(len);\n    for index in 0..len {{\n        let kind = unsafe {{ *kinds.add(index) }};\n{kind_check}        let Some(renderer) = {resolver}(unsafe {{ *renderers.add(index) }}) else {{\n            return;\n        }};\n        entries.push((kind.to_string(), renderer));\n    }}\n    if state.is_null() {{ return; }}\n    flight_sdk::register_node_renderers::<flight_sdk::{state_type}>(unsafe {{ &mut *state }}, &entries);\n}}",
+        "{contract}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}(state: *mut flight_sdk::{state_type}, kinds: *const *const std::ffi::c_char, renderers: *const *const {borrowed}, len: usize) {{\n{state_check}    if len > 0 && (kinds.is_null() || renderers.is_null()) {{\n        return;\n    }}\n    let mut entries: Vec<(flight_sdk::Kind, &'static {carrier})> = Vec::new();\n    for index in 0..len {{\n        let kind = unsafe {{ *kinds.add(index) }};\n{kind_check}        let Some(renderer) = {resolver}(unsafe {{ *renderers.add(index) }}) else {{\n            return;\n        }};\n        entries.push((kind.to_string(), renderer));\n    }}\n    flight_sdk::register_node_renderers::<flight_sdk::{state_type}>(unsafe {{ &mut *state }}, &entries);\n}}",
         borrowed = family.borrowed(),
         carrier = family.carrier(),
         resolver = family.resolver(),
