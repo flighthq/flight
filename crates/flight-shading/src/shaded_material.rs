@@ -1,12 +1,12 @@
 //! flight-compiler: rust-only
 
-// flight-lint: allow-file(contract-vocabulary) D16 ShadedMaterial owns an ordered heterogeneous Ref<dyn Modifier> stack
+// flight-lint: allow-file(contract-vocabulary) D16 ShadedMaterial owns an ordered heterogeneous ModifierRef stack
 
-use flight_entity::{Ref, allocate_entity};
+use flight_entity::allocate_entity;
 use flight_materials::material3d::{create_material3d, initialize_material3d};
 use flight_materials::{BlendMode, Material3DFields, MaterialAlphaMode, TextureSlot};
 
-use crate::contract::Modifier;
+use crate::contract::ModifierRef;
 
 pub const SHADED_MATERIAL_KIND: &str = "ShadedMaterial";
 
@@ -18,7 +18,7 @@ pub struct ShadedMaterial {
     fields: Material3DFields,
     pub diffuse: u32,
     pub diffuse_map: TextureSlot,
-    pub modifiers: Vec<Ref<dyn Modifier>>,
+    pub modifiers: Vec<ModifierRef>,
     pub normal_map: TextureSlot,
     pub normal_scale: f32,
     pub shininess: f32,
@@ -34,7 +34,7 @@ pub struct ShadedMaterialOptions {
     pub double_sided: Option<bool>,
     pub diffuse: Option<u32>,
     pub diffuse_map: TextureSlot,
-    pub modifiers: Option<Vec<Ref<dyn Modifier>>>,
+    pub modifiers: Option<Vec<ModifierRef>>,
     pub normal_map: TextureSlot,
     pub normal_scale: Option<f32>,
     pub shininess: Option<f32>,

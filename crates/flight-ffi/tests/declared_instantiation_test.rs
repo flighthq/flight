@@ -354,6 +354,56 @@ fn upcasts_effect_implementers_to_owned_effect_handles() {
     );
 }
 
+// The eight built-in shading modifiers are real producers of the open Modifier family. Each
+// concrete handle upcasts to one independently owned ModifierRef, and the four public stack
+// consumers take arrays of those handles rather than inaccessible Rust trait objects.
+#[test]
+fn upcasts_modifier_implementers_to_owned_modifier_handles() {
+    let header = generated("flight_ffi.h");
+    for implementer in [
+        "animated_normal_modifier",
+        "dissolve_modifier",
+        "emissive_modifier",
+        "env_reflect_modifier",
+        "fog_modifier",
+        "rim_modifier",
+        "toon_modifier",
+        "vertex_displace_modifier",
+    ] {
+        assert_line(
+            &header,
+            &format!("void * flight_upcast_{implementer}(void * arg0);"),
+        );
+        assert_line(
+            &header,
+            &format!("void flight_free_{implementer}_ref(void * arg0);"),
+        );
+        assert_line(
+            &header,
+            &format!("void flight_free_{implementer}(void * arg0);"),
+        );
+    }
+    for line in [
+        "void flight_free_modifier_ref(void * arg0);",
+        "char * flight_get_modifier_define_key(const void * const * arg0, size_t arg1, void * arg2);",
+        "void flight_get_unregistered_modifier_kinds(void * arg0, void * arg1, const void * const * arg2, size_t arg3);",
+        "bool flight_is_modifier_stack_valid(void * arg0, const void * const * arg1, size_t arg2);",
+        "void flight_order_modifier_stack(void * arg0, const void * const * arg1, size_t arg2);",
+    ] {
+        assert_line(&header, line);
+    }
+    let wrappers = generated("ffi_generated.rs");
+    assert_line(
+        &wrappers,
+        "pub unsafe extern \"C\" fn flight_upcast_animated_normal_modifier(handle: *const flight_sdk::Ref<flight_sdk::AnimatedNormalModifier>) -> *mut flight_sdk::ModifierRef {",
+    );
+    let stats = generated("ffi_stats.txt");
+    assert_line(
+        &stats,
+        "FFI dyn upcasts: Modifier: 8 upcasts to ModifierRef, released by flight_free_modifier_ref",
+    );
+}
+
 // A C caller holds a render view as its parts: each public backend resize seam whose target
 // implements RenderViewTarget yields one stateless view resize that borrows all three for the call.
 #[test]

@@ -1146,6 +1146,43 @@ fn bitmap_view_produces_the_texture_source_handle_that_texture_assignment_requir
 }
 
 #[test]
+fn modifier_upcasts_reach_the_open_family_stack_consumers() {
+    let functions = function_rows();
+    assert_eq!(
+        edge_rows("produce", "flight_create_animated_normal_modifier"),
+        ["Box<flight_sdk::Ref<flight_sdk::AnimatedNormalModifier>>"]
+            .into_iter()
+            .collect()
+    );
+    assert_eq!(
+        edge_rows("consume", "flight_upcast_animated_normal_modifier"),
+        ["Box<flight_sdk::Ref<flight_sdk::AnimatedNormalModifier>>"]
+            .into_iter()
+            .collect()
+    );
+    assert_eq!(
+        edge_rows("produce", "flight_upcast_animated_normal_modifier"),
+        ["Box<flight_sdk::ModifierRef>"].into_iter().collect()
+    );
+    for function in [
+        "flight_get_modifier_define_key",
+        "flight_get_unregistered_modifier_kinds",
+        "flight_is_modifier_stack_valid",
+        "flight_order_modifier_stack",
+    ] {
+        assert_eq!(
+            functions[function].classification, "reachable",
+            "ModifierRef producer did not unlock {function}"
+        );
+        assert_eq!(functions[function].blocker, "-");
+        assert!(
+            !generated_baseline().contains(&format!("unreachable|{function}|")),
+            "{function} remained in the residual reachability baseline"
+        );
+    }
+}
+
+#[test]
 fn provisional_wgpu_host_carriers_reach_the_declared_render_sequence() {
     let expected_seeds = [
         "*const flight_sdk::SurfaceRef",

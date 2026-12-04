@@ -1,6 +1,6 @@
 //! flight-compiler: target-native
 
-// flight-lint: allow-file(contract-vocabulary) D16 open Modifier family uses Ref<dyn Modifier> for heterogeneous stacks
+// flight-lint: allow-file(contract-vocabulary) D16 open Modifier family uses ModifierRef for heterogeneous stacks
 
 use std::sync::PoisonError;
 
@@ -8,7 +8,7 @@ use flight_entity::Ref;
 
 use crate::contract::{
     MODIFIER_SLOT_DIFFUSE, MODIFIER_SLOT_EFFECT, MODIFIER_SLOT_EMISSIVE, MODIFIER_SLOT_NORMAL,
-    MODIFIER_SLOT_SPECULAR, MODIFIER_SLOT_VERTEX, Modifier,
+    MODIFIER_SLOT_SPECULAR, MODIFIER_SLOT_VERTEX, Modifier, ModifierRef,
 };
 
 fn get_modifier_slot_rank(slot: &str) -> usize {
@@ -24,7 +24,7 @@ fn get_modifier_slot_rank(slot: &str) -> usize {
 }
 
 // flight-lint: allow(conform-params) D24 caller-owned computed output: out is first, required, cleared and refilled with the same modifier handles
-pub fn order_modifier_stack(out: &mut Vec<Ref<dyn Modifier>>, stack: &[Ref<dyn Modifier>]) {
+pub fn order_modifier_stack(out: &mut Vec<Ref<dyn Modifier>>, stack: &[ModifierRef]) {
     out.clear();
     let mut indexed: Vec<(usize, Ref<dyn Modifier>)> = stack.iter().cloned().enumerate().collect();
     indexed.sort_by_key(|(index, modifier)| {

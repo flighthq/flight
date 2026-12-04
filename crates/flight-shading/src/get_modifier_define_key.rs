@@ -1,12 +1,12 @@
 //! flight-compiler: target-native
 
-// flight-lint: allow-file(contract-vocabulary) D16 open Modifier family uses Ref<dyn Modifier> for heterogeneous stacks
+// flight-lint: allow-file(contract-vocabulary) D16 open Modifier family uses ModifierRef for heterogeneous stacks
 
 use std::sync::PoisonError;
 
-use flight_entity::Ref;
-
-use crate::contract::{Modifier, ModifierRegistry, order_modifier_stack, resolve_modifier};
+use crate::contract::{
+    Modifier, ModifierRef, ModifierRegistry, order_modifier_stack, resolve_modifier,
+};
 
 fn get_define_signature(modifier: &dyn Modifier, registry: Option<&ModifierRegistry>) -> String {
     let Some(registry) = registry else {
@@ -23,7 +23,7 @@ fn get_define_signature(modifier: &dyn Modifier, registry: Option<&ModifierRegis
 }
 
 pub fn get_modifier_define_key(
-    stack: &[Ref<dyn Modifier>],
+    stack: &[ModifierRef],
     registry: Option<&ModifierRegistry>,
 ) -> String {
     let mut ordered = Vec::new();

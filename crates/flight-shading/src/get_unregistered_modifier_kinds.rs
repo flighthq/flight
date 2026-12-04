@@ -1,18 +1,16 @@
 //! flight-compiler: target-native
 
-// flight-lint: allow-file(contract-vocabulary) D16 open Modifier family uses Ref<dyn Modifier> for heterogeneous stacks
+// flight-lint: allow-file(contract-vocabulary) D16 open Modifier family uses ModifierRef for heterogeneous stacks
 
 use std::sync::PoisonError;
 
-use flight_entity::Ref;
-
-use crate::contract::{Modifier, ModifierKind, ModifierRegistry, resolve_modifier};
+use crate::contract::{ModifierKind, ModifierRef, ModifierRegistry, resolve_modifier};
 
 // flight-lint: allow(conform-params) D24 caller-owned computed output: out is first, required, cleared and refilled in first-seen order
 pub fn get_unregistered_modifier_kinds(
     out: &mut Vec<ModifierKind>,
     registry: &ModifierRegistry,
-    stack: &[Ref<dyn Modifier>],
+    stack: &[ModifierRef],
 ) {
     out.clear();
     for modifier in stack {

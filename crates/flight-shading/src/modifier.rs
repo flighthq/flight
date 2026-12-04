@@ -4,7 +4,7 @@
 
 use std::fmt;
 
-use flight_entity::{EntityRuntimeSlot, Kind};
+use flight_entity::{EntityRuntimeSlot, Kind, Ref};
 
 use crate::contract::ModifierKind;
 use crate::contract::ModifierSlot;
@@ -25,6 +25,10 @@ pub trait Modifier: flight_entity::Entity + std::any::Any + fmt::Debug + Send + 
     fn modifier_fields_mut(&mut self) -> &mut ModifierFields;
     fn modifier_define_signature(&self) -> String;
 }
+
+/// One shared open-family modifier handle. Native callers obtain it by upcasting any concrete
+/// built-in modifier and release each owned handle independently.
+pub type ModifierRef = Ref<dyn Modifier>;
 
 pub fn initialize_modifier<T: Modifier>(out: &mut T, kind: Kind, slot: ModifierSlot) {
     out.modifier_fields_mut().kind = kind;

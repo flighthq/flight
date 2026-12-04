@@ -6,6 +6,7 @@
 
 #include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "flight_ffi.h"
 
@@ -65,6 +66,37 @@ int main(void) {
   /* The upcast shares the effect: freeing the concrete handle first leaves the EffectRef live. */
   flight_free_blur_effect_ref(blur);
   flight_free_effect_ref(blur_effect);
+
+  /* Built-in modifiers cross from their concrete shared handles to one owned open-family handle.
+   * The four public stack consumers all accept arrays of those handles, and the ordered output
+   * retains its own shared reference after the two input handles are released. */
+  void *rim = flight_create_rim_modifier();
+  void *modifier = flight_upcast_rim_modifier(rim);
+  ok &= check(rim != NULL && modifier != NULL && flight_upcast_rim_modifier(NULL) == NULL,
+              "modifier upcast");
+  const void *modifiers[1] = {modifier};
+  void *registry = flight_create_modifier_registry();
+  flight_register_built_in_modifiers(registry);
+  ok &= check(flight_is_modifier_stack_valid(registry, modifiers, 1), "modifier stack valid");
+  char *define_key = flight_get_modifier_define_key(modifiers, 1, registry);
+  ok &= check(define_key != NULL && strcmp(define_key, "RimModifier") == 0,
+              "modifier define key");
+  flight_free_string(define_key);
+  void *unregistered = flight_vec_string_create();
+  flight_get_unregistered_modifier_kinds(unregistered, registry, modifiers, 1);
+  ok &= check(flight_vec_string_len(unregistered) == 0, "registered modifier kinds");
+  flight_vec_string_free(unregistered);
+  void *ordered = flight_vec_ref_dyn_modifier_create();
+  flight_order_modifier_stack(ordered, modifiers, 1);
+  ok &= check(flight_vec_ref_dyn_modifier_len(ordered) == 1 &&
+                  flight_vec_ref_dyn_modifier_get(ordered, 0) != NULL,
+              "ordered modifier stack");
+  flight_free_rim_modifier_ref(rim);
+  flight_free_modifier_ref(modifier);
+  ok &= check(flight_vec_ref_dyn_modifier_len(ordered) == 1,
+              "ordered stack retains the modifier");
+  flight_vec_ref_dyn_modifier_free(ordered);
+  flight_free_modifier_registry(registry);
 
   /* Fixed-kind renderer registration borrows the SDK's static and never takes ownership. */
   flight_register_wgpu_render_cache_node_renderer(state, flight_get_wgpu_render_cache_renderer());

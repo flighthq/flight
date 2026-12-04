@@ -1,7 +1,7 @@
 //! flight-compiler: rust-only
 
 #![cfg_attr(not(feature = "object-api"), allow(unused_imports))]
-// flight-lint: allow-file(contract-vocabulary) D16 open Modifier family uses Ref<dyn Modifier> for heterogeneous stacks
+// flight-lint: allow-file(contract-vocabulary) D16 open Modifier family uses ModifierRef for heterogeneous stacks
 
 use flight_entity::Ref;
 
@@ -54,12 +54,12 @@ impl ModifierRegistry {
     pub fn get_unregistered_modifier_kinds(
         &self,
         out: &mut Vec<ModifierKind>,
-        stack: &[Ref<dyn Modifier>],
+        stack: &[ModifierRef],
     ) {
         get_unregistered_modifier_kinds(out, self, stack);
     }
 
-    pub fn is_modifier_stack_valid(&self, stack: &[Ref<dyn Modifier>]) -> bool {
+    pub fn is_modifier_stack_valid(&self, stack: &[ModifierRef]) -> bool {
         return is_modifier_stack_valid(self, stack);
     }
 

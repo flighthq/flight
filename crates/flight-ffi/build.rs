@@ -598,6 +598,7 @@ const DYN_OPAQUE_TRAITS: &[(&str, &str)] = &[
     ("Node2D", "Node2DRef"),
     ("Node3D", "Node3DRef"),
     ("Effect", "EffectRef"),
+    ("Modifier", "ModifierRef"),
     ("Surface", "SurfaceRef"),
     ("TextureSource", "TextureSourceRef"),
     ("Physics2DJoint", "Physics2DJointRef"),
@@ -2292,7 +2293,7 @@ fn dispatch_node_trait_wrapper(wrapper: &str, dispatch: &NodeTraitDispatch) -> S
 // Opaque dyn traits whose `Ref<dyn Trait>` handles a C caller builds from concrete handles. Each
 // scanned implementer gets one upcast, `flight_upcast_<implementer>`, returning an owned alias handle
 // released by the alias's own free; consumers take arrays of those handles.
-const DYN_UPCAST_TRAITS: &[&str] = &["Effect", "Physics2DJoint", "Physics3DJoint"];
+const DYN_UPCAST_TRAITS: &[&str] = &["Effect", "Modifier", "Physics2DJoint", "Physics3DJoint"];
 
 // Emits every DYN_UPCAST_TRAITS upcast and registers the alias carrier for its paired free.
 fn generate_dyn_upcasts(
@@ -4272,8 +4273,22 @@ fn has_no_nonoptional_producer(
 // shared handle, and these names stay as aliases of its `_ref` free so existing C, HL and Haxe
 // callers keep linking; callers must still rebuild, since the handle's representation changed.
 const CANONICAL_FREE_ALIASES: &[(&str, &str)] = &[
+    (
+        "AnimatedNormalModifier",
+        "flight_free_animated_normal_modifier",
+    ),
     ("Camera2D", "flight_free_camera2_d"),
+    ("DissolveModifier", "flight_free_dissolve_modifier"),
+    ("EmissiveModifier", "flight_free_emissive_modifier"),
+    ("EnvReflectModifier", "flight_free_env_reflect_modifier"),
+    ("FogModifier", "flight_free_fog_modifier"),
+    ("RimModifier", "flight_free_rim_modifier"),
     ("SelectionState", "flight_free_selection_state"),
+    ("ToonModifier", "flight_free_toon_modifier"),
+    (
+        "VertexDisplaceModifier",
+        "flight_free_vertex_displace_modifier",
+    ),
 ];
 
 // Types C holds only as one shared `Ref` handle: every producer returns that handle (an owned value
@@ -4281,11 +4296,16 @@ const CANONICAL_FREE_ALIASES: &[(&str, &str)] = &[
 // a read lock, and its one free releases one handle. TextFormat additionally validates every handle
 // against a registry of issued tokens.
 const CANONICAL_REF_CARRIERS: &[&str] = &[
+    "AnimatedNormalModifier",
     "AnimationClip",
     "AssetDescriptor",
     "Bitmap",
     "Camera2D",
+    "DissolveModifier",
+    "EmissiveModifier",
+    "EnvReflectModifier",
     "FileDialogHandle",
+    "FogModifier",
     "GlobalShortcut",
     "LogState",
     "MidiAccess",
@@ -4296,6 +4316,7 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
     "Notification",
     "Path",
     "PathMorph",
+    "RimModifier",
     "Scene3DDocument",
     "ScheduledNotification",
     "SelectionState",
@@ -4304,6 +4325,8 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
     "TextLayoutResult",
     "Texture",
     "Texture2D",
+    "ToonModifier",
+    "VertexDisplaceModifier",
     "XmlElement",
 ];
 

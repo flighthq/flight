@@ -57,6 +57,7 @@ pub use contract::ModifierDefineSignature;
 pub use contract::ModifierDefinition;
 pub use contract::ModifierFields;
 pub use contract::ModifierKind;
+pub use contract::ModifierRef;
 pub use contract::ModifierRegistry;
 pub use contract::ModifierSlot;
 pub use contract::RIM_MODIFIER_DEFINITION;
