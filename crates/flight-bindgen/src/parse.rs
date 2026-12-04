@@ -1684,6 +1684,51 @@ pub fn collect_pub_structs(src_dir: &Path) -> Vec<ParsedStruct> {
     structs
 }
 
+/// Collects exported structs while retaining only fields whose source type is one of the scalar
+/// `Option<T>` carriers supported by flight-ffi's generated has/clear/get/set accessors. The main
+/// struct scan intentionally keeps only direct scalars, so this separate inventory avoids changing
+/// the established field lowering for every backend.
+pub fn collect_pub_optional_scalar_structs(src_dir: &Path) -> Vec<ParsedStruct> {
+    let lib_path = src_dir.join("lib.rs");
+    if !lib_path.exists() {
+        return Vec::new();
+    }
+
+    let exported_names = collect_exported_type_names(&lib_path, src_dir);
+    if exported_names.is_empty() {
+        return Vec::new();
+    }
+
+    let mut structs = Vec::new();
+    let mut entries: Vec<_> = fs::read_dir(src_dir)
+        .unwrap()
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| {
+            entry.path().extension().is_some_and(|ext| ext == "rs")
+                && !entry.file_name().to_string_lossy().contains("test")
+        })
+        .collect();
+    entries.sort_by_key(|entry| entry.file_name());
+
+    for entry in entries {
+        let file_name = entry.file_name().to_string_lossy().to_string();
+        if file_name == "contract.rs" || file_name == "lib.rs" {
+            continue;
+        }
+        let content = fs::read_to_string(entry.path()).unwrap();
+        let mut parsed = Vec::new();
+        parse_pub_optional_scalar_structs(&content, &mut parsed);
+        for structure in parsed {
+            if exported_names.contains(&structure.name)
+                && !SKIP_TYPES.contains(&structure.name.as_str())
+            {
+                structs.push(structure);
+            }
+        }
+    }
+    structs
+}
+
 pub fn collect_pub_enums(src_dir: &Path) -> Vec<ParsedEnum> {
     let lib_path = src_dir.join("lib.rs");
     if !lib_path.exists() {
@@ -1907,6 +1952,18 @@ pub fn parse_pub_fns(content: &str, out: &mut Vec<ParsedFn>) {
 }
 
 pub fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
+    parse_pub_structs_with(content, out, parse_struct_field);
+}
+
+pub fn parse_pub_optional_scalar_structs(content: &str, out: &mut Vec<ParsedStruct>) {
+    parse_pub_structs_with(content, out, parse_optional_scalar_struct_field);
+}
+
+fn parse_pub_structs_with(
+    content: &str,
+    out: &mut Vec<ParsedStruct>,
+    parse_field: fn(&str) -> Option<StructField>,
+) {
     let lines: Vec<&str> = content.lines().collect();
     let mut i = 0;
     while i < lines.len() {
@@ -1938,7 +1995,7 @@ pub fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
             if fline == "}" {
                 break;
             }
-            if let Some(field) = parse_struct_field(fline) {
+            if let Some(field) = parse_field(fline) {
                 fields.push(field);
             }
             i += 1;
@@ -2166,6 +2223,20 @@ fn parse_struct_field(line: &str) -> Option<StructField> {
         return None;
     }
     if !is_scalar(&ty) {
+        return None;
+    }
+    Some(StructField { name, ty })
+}
+
+fn parse_optional_scalar_struct_field(line: &str) -> Option<StructField> {
+    let line = line.trim().trim_end_matches(',');
+    let rest = line.strip_prefix("pub ")?;
+    let colon = rest.find(':')?;
+    let name = rest[..colon].trim();
+    let name = name.strip_prefix("r#").unwrap_or(name).to_string();
+    let ty = rest[colon + 1..].trim().to_string();
+    let scalar = ty.strip_prefix("Option<")?.strip_suffix('>')?;
+    if !matches!(scalar, "f32" | "f64" | "i32" | "u32" | "u8" | "u16" | "bool") {
         return None;
     }
     Some(StructField { name, ty })
@@ -2649,6 +2720,29 @@ mod native_abi_tests {
         assert_eq!(
             parse_struct_field("pub r#type: u32,").map(|field| field.name),
             Some("type".to_string())
+        );
+    }
+    #[test]
+    fn optional_scalar_struct_scan_keeps_only_supported_public_options() {
+        let mut structs = Vec::new();
+        parse_pub_optional_scalar_structs(
+            "pub struct Options {\n\
+             pub amount: Option<f32>,\n\
+             pub enabled: Option<bool>,\n\
+             pub label: Option<String>,\n\
+             pub direct: f32,\n\
+             private_count: Option<u32>,\n\
+             }",
+            &mut structs,
+        );
+        assert_eq!(structs.len(), 1);
+        assert_eq!(
+            structs[0]
+                .fields
+                .iter()
+                .map(|field| (field.name.as_str(), field.ty.as_str()))
+                .collect::<Vec<_>>(),
+            [("amount", "Option<f32>"), ("enabled", "Option<bool>")]
         );
     }
     #[test]

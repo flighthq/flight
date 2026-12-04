@@ -145,6 +145,7 @@
     "haxe:generate": "bash ./scripts/generate-haxe-bindings.sh",
     "haxe:native-byte-result": "bash ./scripts/check-haxe-native-byte-result.sh",
     "haxe:native-node-handle": "bash ./scripts/check-haxe-native-node-handle.sh",
+    "haxe:native-option-scalar-fields": "bash ./scripts/check-haxe-native-option-scalar-fields.sh",
     "haxe:native-particle-object-list": "bash ./scripts/check-haxe-native-particle-object-list.sh",
     "hermeticity": "tsx ./scripts/handRolledHermeticity.ts",
     "host-probe": "npm run dev:host-probe",

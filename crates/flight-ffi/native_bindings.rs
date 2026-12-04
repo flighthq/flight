@@ -444,8 +444,23 @@ fn tuple_out_carrier(name: &str, ty: &Type) -> Option<Carrier> {
         pointer.mutability.is_some(),
         "tuple output {name} must be a mutable pointer"
     );
+    return Some(
+        scalar_ref_carrier(ty)
+            .unwrap_or_else(|| panic!("tuple output {name} must point to a scalar")),
+    );
+}
+
+// A scalar output that HashLink can carry as `hl.Ref<T>`. The C declaration keeps the exact scalar
+// pointer too, so hxcpp can bind it as `cpp.RawPointer<T>` instead of erasing it to `void *`.
+fn scalar_ref_carrier(ty: &Type) -> Option<Carrier> {
+    let Type::Ptr(pointer) = ty else {
+        return None;
+    };
+    if pointer.mutability.is_none() {
+        return None;
+    }
     let Type::Path(path) = &*pointer.elem else {
-        panic!("tuple output {name} must point to a scalar");
+        return None;
     };
     let element = path.path.segments.last().unwrap().ident.to_string();
     let (c, hl, signature) = match element.as_str() {
@@ -471,6 +486,92 @@ fn tuple_out_carrier(name: &str, ty: &Type) -> Option<Carrier> {
         hl: hl.into(),
         signature: signature.into(),
     });
+}
+
+fn function_parameter_count(function: &syn::ItemFn) -> usize {
+    return function.sig.inputs.len();
+}
+
+fn returns_bool(function: &syn::ItemFn) -> bool {
+    return function_return(function).is_some_and(|ty| type_fingerprint(ty) == "bool");
+}
+
+fn const_pointer_pointee(function: &syn::ItemFn, index: usize) -> Option<String> {
+    let pointer = pointer_type(function_param(function, index))?;
+    if pointer.const_token.is_none() {
+        return None;
+    }
+    return Some(type_fingerprint(&pointer.elem));
+}
+
+fn mutable_pointer_pointee(function: &syn::ItemFn, index: usize) -> Option<String> {
+    let pointer = pointer_type(function_param(function, index))?;
+    if pointer.mutability.is_none() {
+        return None;
+    }
+    return Some(type_fingerprint(&pointer.elem));
+}
+
+// The generated ABI gives every `Option<scalar>` field four companions. Recognize the complete
+// family from the Rust signatures before choosing a typed HashLink reference for the getter: a
+// similarly named one-off function must not silently acquire a different ABI.
+fn optional_scalar_getters(file: &syn::File) -> std::collections::BTreeSet<String> {
+    let functions: BTreeMap<String, &syn::ItemFn> = file
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Fn(function) => Some((function.sig.ident.to_string(), function)),
+            _ => None,
+        })
+        .collect();
+    let mut getters = std::collections::BTreeSet::new();
+    for (name, get) in &functions {
+        let Some(suffix) = name.strip_prefix("flight_get_") else {
+            continue;
+        };
+        let Some(has) = functions.get(&format!("flight_has_{suffix}")) else {
+            continue;
+        };
+        let Some(clear) = functions.get(&format!("flight_clear_{suffix}")) else {
+            continue;
+        };
+        let Some(set) = functions.get(&format!("flight_set_{suffix}")) else {
+            continue;
+        };
+        if ![get, has, clear, set]
+            .iter()
+            .all(|function| returns_bool(function))
+            || function_parameter_count(get) != 2
+            || function_parameter_count(has) != 1
+            || function_parameter_count(clear) != 1
+            || function_parameter_count(set) != 2
+        {
+            continue;
+        }
+        let Some(owner) = const_pointer_pointee(get, 0) else {
+            continue;
+        };
+        if const_pointer_pointee(has, 0).as_deref() != Some(owner.as_str())
+            || mutable_pointer_pointee(clear, 0).as_deref() != Some(owner.as_str())
+            || mutable_pointer_pointee(set, 0).as_deref() != Some(owner.as_str())
+        {
+            continue;
+        }
+        let out = function_param(get, 1);
+        let Some(out_scalar) = mutable_pointer_pointee(get, 1) else {
+            continue;
+        };
+        let Some(out_carrier) = scalar_ref_carrier(out) else {
+            continue;
+        };
+        if out_carrier.signature == "_BYTES"
+            || type_fingerprint(function_param(set, 1)) != out_scalar
+        {
+            continue;
+        }
+        getters.insert((*name).clone());
+    }
+    return getters;
 }
 
 // Every `FfiImportDiagnosticList` pointer comes from the one constructor: helpers that mutate or
@@ -1266,6 +1367,7 @@ pub fn emit(
     validate_vec_ref_handles(&file);
     validate_vec_handles(&file);
     validate_return_ownership(&file);
+    let optional_scalar_getters = optional_scalar_getters(&file);
     let reachability = crate::reachability::generate(
         source,
         caller_producible,
@@ -1418,8 +1520,13 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
                 syn::Pat::Ident(ident) => ident.ident.to_string(),
                 _ => String::new(),
             };
-            let mut ty = tuple_out_carrier(&parameter_name, &parameter.ty)
-                .unwrap_or_else(|| carrier(&parameter.ty));
+            let mut ty = if optional_scalar_getters.contains(&name) && parameter_name == "out" {
+                scalar_ref_carrier(&parameter.ty)
+                    .unwrap_or_else(|| panic!("{name}.out must be a supported scalar pointer"))
+            } else {
+                tuple_out_carrier(&parameter_name, &parameter.ty)
+                    .unwrap_or_else(|| carrier(&parameter.ty))
+            };
             if uses_typed_scalar_pointer(&name, &parameter_name) {
                 ty.c = scalar_pointer_c_type(&parameter.ty)
                     .unwrap_or_else(|| panic!("{name}.{parameter_name} must be a scalar pointer"));

@@ -126,6 +126,18 @@ mod cpp_raw_type {
             param("uint32_t *").as_deref(),
             Some("cpp.RawPointer<cpp.UInt32>")
         );
+        assert_eq!(
+            param("bool *").as_deref(),
+            Some("cpp.RawPointer<Bool>")
+        );
+        assert_eq!(
+            param("uint8_t *").as_deref(),
+            Some("cpp.RawPointer<cpp.UInt8>")
+        );
+        assert_eq!(
+            param("uint16_t *").as_deref(),
+            Some("cpp.RawPointer<cpp.UInt16>")
+        );
         assert_eq!(param("fn *").as_deref(), Some("cpp.Star<cpp.Void>"));
         assert_eq!(param("size_t *").as_deref(), Some("cpp.Star<cpp.Void>"));
         assert_eq!(
@@ -227,6 +239,15 @@ mod hl_raw_type {
         assert_eq!(param("_BYTES").as_deref(), Some("hl.Bytes"));
         assert_eq!(param("_ARR").as_deref(), Some("hl.NativeArray<Float>"));
         assert_eq!(param("_REF(_I32)").as_deref(), Some("hl.Ref<Int>"));
+        assert_eq!(param("_REF(_BOOL)").as_deref(), Some("hl.Ref<Bool>"));
+        assert_eq!(
+            param("_REF(_UI8)").as_deref(),
+            Some("hl.Ref<hl.UI8>")
+        );
+        assert_eq!(
+            param("_REF(_UI16)").as_deref(),
+            Some("hl.Ref<hl.UI16>")
+        );
         assert_eq!(
             param("_ABSTRACT(FlightGlEffectRunner)").as_deref(),
             Some("hl.Abstract<\"FlightGlEffectRunner\">")

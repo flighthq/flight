@@ -9,6 +9,7 @@ mod haxe_host;
 mod haxe_js;
 mod haxe_js_typed;
 mod list_handle;
+mod option_field;
 mod offsets;
 mod parse;
 mod raw_extern;
@@ -113,6 +114,32 @@ fn main() {
             families.bound
         }
     };
+    let optional_scalar_structs =
+        option_field::collect_optional_scalar_structs(&crates_dir, &exports);
+    let optional_scalar_fields = match ffi_surface.as_ref() {
+        None => Vec::new(),
+        Some(surface) => {
+            let fields =
+                option_field::enforce_optional_scalar_fields(&optional_scalar_structs, surface);
+            if !fields.errors.is_empty() {
+                for error in &fields.errors {
+                    eprintln!("optional scalar fields: {error}");
+                }
+                eprintln!(
+                    "{} optional scalar field violation(s); generation refused",
+                    fields.errors.len()
+                );
+                std::process::exit(1);
+            }
+            fields.bound
+        }
+    };
+    if ffi_surface.is_some() {
+        eprintln!(
+            "optional scalar fields: {} exact has/clear/get/set quartets typed on every native backend",
+            optional_scalar_fields.len()
+        );
+    }
 
     let total_fns: usize = exports.iter().map(|e| e.fns.len()).sum();
     let total_crates = exports.len();
@@ -120,11 +147,21 @@ fn main() {
     match target {
         "haxe-hl" => {
             haxe_hl::generate(&exports, &out_dir, &field_offsets, ffi_surface.as_ref());
+            option_field::generate_optional_scalar_fields(
+                &out_dir,
+                &optional_scalar_fields,
+                option_field::NativeOptionTarget::Hl,
+            );
             haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, false);
             dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
         }
         "haxe-cpp" => {
             haxe_cpp::generate(&exports, &out_dir, ffi_surface.as_ref());
+            option_field::generate_optional_scalar_fields(
+                &out_dir,
+                &optional_scalar_fields,
+                option_field::NativeOptionTarget::Cpp,
+            );
             haxe_host::generate(&out_dir, ffi_surface.as_ref(), false, true);
             dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
         }
@@ -136,6 +173,16 @@ fn main() {
         "haxe" => {
             haxe_hl::generate(&exports, &out_dir, &field_offsets, ffi_surface.as_ref());
             haxe_cpp::generate(&exports, &out_dir, ffi_surface.as_ref());
+            option_field::generate_optional_scalar_fields(
+                &out_dir,
+                &optional_scalar_fields,
+                option_field::NativeOptionTarget::Hl,
+            );
+            option_field::generate_optional_scalar_fields(
+                &out_dir,
+                &optional_scalar_fields,
+                option_field::NativeOptionTarget::Cpp,
+            );
             let rust_js = haxe_js::generate(&exports, &out_dir, ffi_surface.as_ref());
             let host_facades = haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, true);
             let mut facades = dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
@@ -226,6 +273,34 @@ fn main() {
         eprintln!(
             "verified {} list handles: owned list, borrowed view and owned element on every native backend",
             list_handles.len()
+        );
+        let option_targets: &[option_field::NativeOptionTarget] = match target {
+            "haxe-hl" => &[option_field::NativeOptionTarget::Hl],
+            "haxe-cpp" => &[option_field::NativeOptionTarget::Cpp],
+            "haxe" => &[
+                option_field::NativeOptionTarget::Hl,
+                option_field::NativeOptionTarget::Cpp,
+            ],
+            _ => &[],
+        };
+        let option_errors = option_field::verify_optional_scalar_fields(
+            &out_dir,
+            &optional_scalar_fields,
+            option_targets,
+        );
+        if !option_errors.is_empty() {
+            for error in &option_errors {
+                eprintln!("optional scalar field: {error}");
+            }
+            eprintln!(
+                "{} generated optional scalar field error(s)",
+                option_errors.len()
+            );
+            std::process::exit(1);
+        }
+        eprintln!(
+            "verified {} optional scalar field quartets are typed and absent from raw externs",
+            optional_scalar_fields.len()
         );
     }
 }

@@ -118,6 +118,9 @@ pub fn cpp_raw_type(
         "char *" => "cpp.RawPointer<cpp.Char>",
         "float *" => "cpp.RawPointer<cpp.Float32>",
         "double *" => "cpp.RawPointer<cpp.Float64>",
+        "bool *" => "cpp.RawPointer<Bool>",
+        "uint8_t *" => "cpp.RawPointer<cpp.UInt8>",
+        "uint16_t *" => "cpp.RawPointer<cpp.UInt16>",
         "int32_t *" => "cpp.RawPointer<cpp.Int32>",
         "uint32_t *" => "cpp.RawPointer<cpp.UInt32>",
         other if other == "fn *" || other.ends_with('*') => {
@@ -214,6 +217,9 @@ pub fn hl_raw_type(
         "_REF(_I32)" => "hl.Ref<Int>",
         "_REF(_F32)" => "hl.Ref<Single>",
         "_REF(_F64)" => "hl.Ref<Float>",
+        "_REF(_BOOL)" => "hl.Ref<Bool>",
+        "_REF(_UI8)" => "hl.Ref<hl.UI8>",
+        "_REF(_UI16)" => "hl.Ref<hl.UI16>",
         _ => return None,
     };
     return Some(ty.to_string());

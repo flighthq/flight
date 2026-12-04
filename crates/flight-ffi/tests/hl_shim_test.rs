@@ -1,7 +1,8 @@
 //! Pins the HashLink carriers `native_bindings.rs` writes into `flight_hl.c` and `flight_ffi.h`.
-//! Scalar tuple outputs (`out_0`, `out_1`, ...) are typed `_REF` pointers that match the generated
-//! `hl.Ref<T>` externs; every other pointer, including scalar slices and fixed-array outputs, stays an
-//! opaque `_BYTES` carrier that matches `hl.Bytes`.
+//! Scalar tuple outputs (`out_0`, `out_1`, ...) and complete `Option<scalar>` field getter quartets
+//! are typed `_REF` pointers that match the generated `hl.Ref<T>` externs; every other pointer,
+//! including scalar slices and fixed-array outputs, stays an opaque `_BYTES` carrier that matches
+//! `hl.Bytes`.
 
 use std::fs;
 use std::path::Path;
@@ -181,13 +182,36 @@ fn random_gaussian_pair_outputs_are_typed_f64_hashlink_references() {
         &shim,
         "DEFINE_PRIM(_VOID, flight_random_gaussian_pair, _BYTES _BYTES _F64 _F64 _REF(_F64) _REF(_F64));",
     );
-    // Only tuple and outcome-reason outputs are references; a new `_REF` carrier must be a
-    // deliberate ABI change.
+    // Outside the complete Option-field quartets below, only tuple and outcome-reason outputs are
+    // references; a new `_REF` carrier must be a deliberate ABI change.
     let mut references: Vec<_> = shim
         .lines()
         .filter(|line| line.starts_with("DEFINE_PRIM") && line.contains("_REF("))
         .collect();
     references.sort();
+    let optional_fields: Vec<_> = references
+        .iter()
+        .copied()
+        .filter(|line| {
+            let mut columns = line.split(',').map(str::trim);
+            let _return_carrier = columns.next();
+            let Some(name) = columns.next() else {
+                return false;
+            };
+            let Some(suffix) = name.strip_prefix("flight_get_") else {
+                return false;
+            };
+            return ["has", "clear", "set"].iter().all(|verb| {
+                shim.contains(&format!(", flight_{verb}_{suffix}, "))
+            });
+        })
+        .collect();
+    assert!(
+        optional_fields.len() > 1_000,
+        "expected the generated Option-scalar family, found {}",
+        optional_fields.len()
+    );
+    references.retain(|line| !optional_fields.contains(line));
     assert_eq!(
         references,
         [
@@ -210,6 +234,31 @@ fn random_gaussian_pair_outputs_are_typed_f64_hashlink_references() {
             "DEFINE_PRIM(_VOID, flight_random_gaussian_pair, _BYTES _BYTES _F64 _F64 _REF(_F64) _REF(_F64));",
         ]
     );
+}
+
+#[test]
+fn option_scalar_field_getters_use_exact_native_reference_carriers() {
+    let (header, shim) = generated();
+    for (field, c_type, hl_type) in [
+        ("spawn_rate", "float", "_F32"),
+        ("looping", "bool", "_BOOL"),
+    ] {
+        let suffix = format!("particle_emitter_config_options_{field}");
+        assert_line(
+            &header,
+            &format!("bool flight_get_{suffix}(void * arg0, {c_type} * arg1);"),
+        );
+        assert_line(
+            &shim,
+            &format!("DEFINE_PRIM(_BOOL, flight_get_{suffix}, _BYTES _REF({hl_type}));"),
+        );
+        for verb in ["has", "clear", "set"] {
+            assert!(
+                header.contains(&format!(" flight_{verb}_{suffix}(")),
+                "missing {verb} companion for {suffix}"
+            );
+        }
+    }
 }
 
 // A tuple output HashLink cannot reference keeps its exact C scalar pointer: `size_t *` in the
