@@ -5153,14 +5153,20 @@ pub fn generate(config: GenerateConfig) {
     }
     // A record whose type is an owned carrier crosses as a caller-owned copy, never as a borrowed
     // static: C may free or mutate any value of an owned carrier, which a static must never see.
+    // Host sections are appended later, so their frees are consulted here too.
     writeln!(all_output, "// constant value accessors").unwrap();
+    let mut lent_constant_types = BTreeSet::new();
     for (constant, ffi_name) in &deferred_constants {
         let is_owned = |qualified: &str| {
+            let free = format!("fn flight_free_{}(", boxed_free_suffix(qualified));
             return boxed_types.contains(qualified)
-                || all_output
-                    .contains(&format!("fn flight_free_{}(", boxed_free_suffix(qualified)));
+                || all_output.contains(&free)
+                || host_sections
+                    .iter()
+                    .any(|(_, section)| section.output.contains(&free));
         };
         let accessor = generate_constant_value_accessor(constant, ffi_name, &is_owned);
+        lent_constant_types.extend(get_lent_constant_types(&accessor));
         all_output.push_str(&accessor);
     }
     writeln!(all_output).unwrap();
@@ -5339,6 +5345,14 @@ pub fn generate(config: GenerateConfig) {
         &reachability_callable_types,
         &reachability_surface,
     );
+    // A lent static must never meet a free that accepts its pointer.
+    for qualified in &lent_constant_types {
+        let free = format!("fn flight_free_{}(", boxed_free_suffix(qualified));
+        assert!(
+            !all_output.contains(&free),
+            "a public value lends a static {qualified}, which {free}..) would accept"
+        );
+    }
     write_host_surface_metadata(&out_dir, crates_dir, &host_sections);
     fs::write(out_dir.join("ffi_generated.rs"), all_output).unwrap();
     let reachability_baseline =
@@ -7083,7 +7097,7 @@ fn get_call_params(ty: &syn::Type) -> Option<Vec<CallParam>> {
     if !matches!(function.output, syn::ReturnType::Default) || function.variadic.is_some() {
         return None;
     }
-    let mut params = Vec::new();
+    let mut params: Vec<CallParam> = Vec::new();
     for input in &function.inputs {
         let syn::Type::Reference(reference) = &input.ty else {
             return None;
@@ -7092,6 +7106,16 @@ fn get_call_params(ty: &syn::Type) -> Option<Vec<CallParam>> {
             ty: qualify_type(&get_plain_type_name(&reference.elem)?),
             mutable: reference.mutability.is_some(),
         });
+    }
+    // C could pass one record for two parameters of a type, and a `&mut` beside any other borrow
+    // of the same record is undefined behavior, so such a signature has no call projection.
+    for (index, param) in params.iter().enumerate() {
+        if params[index + 1..]
+            .iter()
+            .any(|other| other.ty == param.ty && (other.mutable || param.mutable))
+        {
+            return None;
+        }
     }
     return Some(params);
 }
@@ -7136,6 +7160,23 @@ fn get_shared_ref_free(target: &str) -> String {
         "flight_free_{}",
         boxed_free_suffix(&format!("flight_sdk::Ref<{}>", qualify_type(target)))
     );
+}
+
+// The record types an emitted value accessor lends as `*const T` borrowed for the process.
+fn get_lent_constant_types(accessor: &str) -> Vec<String> {
+    let mut lent = Vec::new();
+    let mut lending = false;
+    for line in accessor.lines() {
+        if line.contains("flight-ffi ownership|borrowed|the process remains alive") {
+            lending = true;
+            continue;
+        }
+        if lending && let Some((_, ty)) = line.split_once(") -> *const ") {
+            lent.push(ty.trim_end_matches(" {").trim().to_string());
+            lending = false;
+        }
+    }
+    return lent;
 }
 
 // The `Ref<T>` carriers the projected values hand out, so the shared free section releases them.
@@ -20179,4 +20220,35 @@ thread_local! {
     static SCANNED_PUB_FNS: std::cell::RefCell<
         std::collections::HashMap<PathBuf, std::rc::Rc<Vec<ParsedFn>>>,
     > = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+#[cfg(test)]
+mod constant_value_tests {
+    use super::*;
+
+    fn call_params(signature: &str) -> Option<Vec<CallParam>> {
+        return get_call_params(&syn::parse_str(signature).unwrap());
+    }
+
+    #[test]
+    fn call_projection_refuses_a_mutable_record_that_could_alias_another_argument() {
+        assert!(call_params("fn(&mut RiveImportRegistry)").is_some());
+        assert!(call_params("fn(&PathBooleanKernel, &mut RiveImportRegistry)").is_some());
+        assert!(call_params("fn(&Kernel, &Kernel)").is_some());
+        assert!(call_params("fn(&Registry, &mut Registry)").is_none());
+        assert!(call_params("fn(&mut Registry, &mut Registry)").is_none());
+        assert!(call_params("fn(&mut Registry, &Kernel, &Registry)").is_none());
+    }
+
+    #[test]
+    fn lent_constant_types_are_read_from_borrowed_accessors_only() {
+        let accessor = "#[doc = \"flight-ffi ownership|borrowed|the process remains alive\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn flight_get_a() -> *const flight_sdk::Lent {\n}\n#[doc = \"flight-ffi ownership|owned-return|flight_free_owned|flight_sdk::Owned\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn flight_get_b() -> *mut flight_sdk::Owned {\n}\n#[doc = \"flight-ffi ownership|borrowed|the process remains alive\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn flight_get_c_at(index: usize) -> *const flight_sdk::Element {\n}\n";
+        assert_eq!(
+            get_lent_constant_types(accessor),
+            vec![
+                "flight_sdk::Lent".to_string(),
+                "flight_sdk::Element".to_string()
+            ]
+        );
+    }
 }
