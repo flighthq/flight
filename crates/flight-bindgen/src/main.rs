@@ -16,6 +16,7 @@ mod option_u32_field;
 mod offsets;
 mod parse;
 mod raw_extern;
+mod record_list;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -52,6 +53,10 @@ fn main() {
     let owned_return_frees = ffi_dir
         .as_ref()
         .map(|dir| ffi_surface::load_owned_return_frees(dir))
+        .unwrap_or_default();
+    let emitted_rust_functions = ffi_dir
+        .as_ref()
+        .map(|dir| record_list::load_emitted_rust_functions(dir))
         .unwrap_or_default();
     if let Some(surface) = ffi_surface.as_mut() {
         if let Err(errors) = haxe_common::enforce_native_binding_policy(
@@ -121,6 +126,36 @@ fn main() {
             families.bound
         }
     };
+    let record_list_fields = match ffi_surface.as_ref() {
+        None => Vec::new(),
+        Some(surface) => {
+            let fields = record_list::enforce_record_list_fields(
+                &crates_dir,
+                &exports,
+                surface,
+                &emitted_rust_functions,
+                record_list::NATIVE_RECORD_LIST_ELEMENTS,
+            );
+            if !fields.errors.is_empty() {
+                for error in &fields.errors {
+                    eprintln!("record lists: {error}");
+                }
+                eprintln!(
+                    "{} record-list violation(s); generation refused",
+                    fields.errors.len()
+                );
+                std::process::exit(1);
+            }
+            fields.bound
+        }
+    };
+    if ffi_surface.is_some() {
+        eprintln!(
+            "record lists: {} exact borrowed len/at pairs typed across {} reviewed element family",
+            record_list_fields.len(),
+            record_list::NATIVE_RECORD_LIST_ELEMENTS.len()
+        );
+    }
     let optional_scalar_structs = option_field::collect_optional_scalar_structs(&crates_dir);
     let optional_scalar_fields = match ffi_surface.as_ref() {
         None => Vec::new(),
@@ -241,7 +276,9 @@ fn main() {
         .chain(option_pointer_field::owner_and_pointee_types(
             &optional_pointer_fields,
         ))
+        .chain(record_list::owner_types(&record_list_fields))
         .collect();
+    let record_list_facades = record_list::facade_types(&record_list_fields);
 
     let total_fns: usize = exports.iter().map(|e| e.fns.len()).sum();
     let total_crates = exports.len();
@@ -274,6 +311,11 @@ fn main() {
                 &optional_pointer_fields,
                 option_field::NativeOptionTarget::Hl,
             );
+            record_list::generate_record_list_fields(
+                &out_dir,
+                &record_list_fields,
+                option_field::NativeOptionTarget::Hl,
+            );
             haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, false);
             dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
         }
@@ -302,6 +344,11 @@ fn main() {
             option_pointer_field::generate_optional_pointer_fields(
                 &out_dir,
                 &optional_pointer_fields,
+                option_field::NativeOptionTarget::Cpp,
+            );
+            record_list::generate_record_list_fields(
+                &out_dir,
+                &record_list_fields,
                 option_field::NativeOptionTarget::Cpp,
             );
             haxe_host::generate(&out_dir, ffi_surface.as_ref(), false, true);
@@ -365,11 +412,22 @@ fn main() {
                 &optional_pointer_fields,
                 option_field::NativeOptionTarget::Cpp,
             );
+            record_list::generate_record_list_fields(
+                &out_dir,
+                &record_list_fields,
+                option_field::NativeOptionTarget::Hl,
+            );
+            record_list::generate_record_list_fields(
+                &out_dir,
+                &record_list_fields,
+                option_field::NativeOptionTarget::Cpp,
+            );
             let rust_js = haxe_js::generate(&exports, &out_dir, ffi_surface.as_ref());
             let host_facades = haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, true);
             let mut facades = dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
             facades.extend(host_facades);
             facades.extend(native_option_owners.iter().cloned());
+            facades.extend(record_list_facades.iter().cloned());
             generate_typed_js(&crates_dir, &out_dir, &rust_js, &facades);
         }
         other => unreachable!("cli accepted unknown target {other}"),
@@ -473,6 +531,26 @@ fn main() {
             ],
             _ => &[],
         };
+        let record_list_errors = record_list::verify_record_list_fields(
+            &out_dir,
+            surface,
+            &record_list_fields,
+            option_targets,
+        );
+        if !record_list_errors.is_empty() {
+            for error in &record_list_errors {
+                eprintln!("record list: {error}");
+            }
+            eprintln!(
+                "{} generated record-list error(s)",
+                record_list_errors.len()
+            );
+            std::process::exit(1);
+        }
+        eprintln!(
+            "verified {} record-list fields expose borrowed typed views and keep mutable access raw",
+            record_list_fields.len()
+        );
         let option_errors = option_field::verify_optional_scalar_fields(
             &out_dir,
             &optional_scalar_fields,

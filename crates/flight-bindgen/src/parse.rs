@@ -1720,6 +1720,13 @@ pub fn collect_pub_optional_string_structs(src_dir: &Path) -> Vec<ParsedStruct> 
     return collect_pub_structs_with_parser(src_dir, parse_pub_optional_string_structs);
 }
 
+/// Collects public source structs while retaining named `Vec<Record>` fields. Native record-list
+/// binding uses these fields only after the generated Rust, C and HashLink signatures prove the
+/// same owner, element and borrowed lifetime.
+pub fn collect_pub_record_list_structs(src_dir: &Path) -> Vec<ParsedStruct> {
+    return collect_pub_structs_with_parser(src_dir, parse_pub_record_list_structs);
+}
+
 fn collect_pub_structs_with_parser(
     src_dir: &Path,
     parse_structs: fn(&str, &mut Vec<ParsedStruct>),
@@ -2019,6 +2026,10 @@ pub fn parse_pub_optional_structs(content: &str, out: &mut Vec<ParsedStruct>) {
 
 pub fn parse_pub_optional_string_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     parse_pub_structs_with(content, out, parse_optional_string_struct_field);
+}
+
+pub fn parse_pub_record_list_structs(content: &str, out: &mut Vec<ParsedStruct>) {
+    parse_pub_structs_with(content, out, parse_record_list_struct_field);
 }
 
 fn parse_pub_structs_with(
@@ -2326,6 +2337,19 @@ fn parse_optional_struct_field(line: &str) -> Option<StructField> {
 fn parse_optional_string_struct_field(line: &str) -> Option<StructField> {
     let field = parse_public_struct_field(line)?;
     if field.ty != "Option<String>" {
+        return None;
+    }
+    Some(field)
+}
+
+fn parse_record_list_struct_field(line: &str) -> Option<StructField> {
+    let field = parse_public_struct_field(line)?;
+    let inner = field.ty.strip_prefix("Vec<")?.strip_suffix('>')?;
+    if inner.is_empty()
+        || inner
+            .chars()
+            .any(|character| !character.is_alphanumeric() && character != '_' && character != ':')
+    {
         return None;
     }
     Some(field)

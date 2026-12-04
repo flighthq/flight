@@ -151,6 +151,7 @@
     "haxe:native-option-u32-fields": "bash ./scripts/check-haxe-native-option-u32-fields.sh",
     "haxe:native-option-pointer-fields": "bash ./scripts/check-haxe-native-option-pointer-fields.sh",
     "haxe:native-particle-object-list": "bash ./scripts/check-haxe-native-particle-object-list.sh",
+    "haxe:native-record-lists": "bash ./scripts/check-haxe-native-record-lists.sh",
     "haxe:native-tagged-struct-lists": "bash ./scripts/check-haxe-native-tagged-struct-lists.sh",
     "hermeticity": "tsx ./scripts/handRolledHermeticity.ts",
     "host-probe": "npm run dev:host-probe",
