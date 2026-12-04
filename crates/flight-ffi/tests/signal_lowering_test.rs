@@ -141,6 +141,35 @@ fn pointer_event_payload_emits_canonical_constructor_pair() {
 }
 
 #[test]
+fn enum_safe_emit_reports_a_refused_discriminant() {
+    let specs = [SignalPayloadSpec {
+        payload: "SignalPhase",
+        rust_type: "flight_sdk::SignalPhase",
+        stem: "signal_phase",
+        class: SignalPayloadClass::EnumU32,
+        timer_safe: true,
+        emit_free: true,
+    }];
+    let ref_owned_owners = BTreeSet::new();
+    let enum_variants = BTreeMap::from([(
+        "SignalPhase".to_string(),
+        vec!["SignalPhase::First".to_string(), "SignalPhase::Last".to_string()],
+    )]);
+    let context = ModuleSignalLoweringContext {
+        ref_owned_owners: &ref_owned_owners,
+        enum_variants: &enum_variants,
+    };
+
+    let generated = generate_signal_payload_operations(&specs, &context);
+    syn::parse_file(&generated).expect("enum signal lowering must be valid Rust");
+    assert!(generated.contains(
+        "fn flight_emit_signal_phase_signal_safe(signal: *const flight_sdk::Signal<flight_sdk::SignalPhase>, payload: u32) -> bool"
+    ));
+    assert!(generated.contains("let Some(payload) = ffi_enum_from_u32!"));
+    assert!(generated.contains("else { return false; }"));
+}
+
+#[test]
 fn every_inventory_payload_receives_the_full_signal_operation_set() {
     let policies: Vec<_> = INVENTORY
         .lines()

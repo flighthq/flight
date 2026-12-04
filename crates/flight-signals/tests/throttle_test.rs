@@ -290,6 +290,32 @@ mod connect_signal_debounced {
         advance_signal_timers(&state, 200.0);
         assert_eq!(*count.lock().unwrap(), 0);
     }
+
+    #[test]
+    fn clear_and_last_source_drop_cancel_pending_delivery() {
+        for clear in [false, true] {
+            let source: Signal<()> = create_signal();
+            let state = timer_state();
+            let count = Arc::new(Mutex::new(0));
+            let counter = count.clone();
+            let detach = connect_signal_debounced(
+                &source,
+                100.0,
+                Arc::new(move |_: &()| *counter.lock().unwrap() += 1),
+                None,
+                &state,
+            );
+            emit_signal(&source, &());
+            if clear {
+                clear_signal(&source);
+            } else {
+                drop(source);
+            }
+            advance_signal_timers(&state, 200.0);
+            assert_eq!(*count.lock().unwrap(), 0);
+            detach();
+        }
+    }
 }
 
 mod connect_signal_throttled {
@@ -396,6 +422,33 @@ mod connect_signal_throttled {
         detach();
         advance_signal_timers(&state, 200.0);
         assert_eq!(*count.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn clear_and_last_source_drop_cancel_pending_delivery() {
+        for clear in [false, true] {
+            let source: Signal<()> = create_signal();
+            let state = timer_state();
+            let count = Arc::new(Mutex::new(0));
+            let counter = count.clone();
+            let detach = connect_signal_throttled(
+                &source,
+                100.0,
+                Arc::new(move |_: &()| *counter.lock().unwrap() += 1),
+                None,
+                &state,
+            );
+            emit_signal(&source, &());
+            emit_signal(&source, &());
+            if clear {
+                clear_signal(&source);
+            } else {
+                drop(source);
+            }
+            advance_signal_timers(&state, 200.0);
+            assert_eq!(*count.lock().unwrap(), 1);
+            detach();
+        }
     }
 
     #[test]

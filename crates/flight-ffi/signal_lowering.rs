@@ -790,7 +790,7 @@ fn generate_connect_wrapper(out: &mut String, spec: &SignalPayloadSpec<'_>) {
     ] {
         writeln!(
             out,
-            "#[doc = \"flight-ffi contract|Connects a callback to Signal<{payload}> with {suffix} delivery using explicit timer state. NULL signal, callback or state returns NULL without taking callback_ctx. The returned disposer owns the registration; call it to disconnect and cancel pending delivery, then free it. Borrowed and erased payload pointers are valid only during the callback.\"]\n\
+            "#[doc = \"flight-ffi contract|Connects a callback to Signal<{payload}> with {suffix} delivery using explicit timer state. NULL signal, callback or state returns NULL without taking callback_ctx. The callback runs on whichever thread calls flight_advance_signal_timers, so callback_ctx must be valid and thread-safe until release_fn runs. Clearing the signal, dropping its last handle or calling the returned disposer disconnects and cancels pending delivery before releasing callback_ctx; free the disposer after calling it. Borrowed and erased payload pointers are valid only during the callback.\"]\n\
              #[doc = \"flight-ffi ownership|owned-return|flight_free_disposer|FfiDisposer\"]\n\
              #[doc = \"flight-ffi nullable|options\"]\n\
              #[unsafe(no_mangle)]\n\
@@ -963,10 +963,11 @@ fn generate_safe_emit(
             writeln!(
                 out,
                 "#[unsafe(no_mangle)]\n\
-                 pub unsafe extern \"C\" fn flight_emit_{stem}_signal_safe(signal: *const flight_sdk::Signal<{rust_type}>, payload: u32) {{\n    \
-                     if signal.is_null() {{ return; }}\n    \
-                     let Some(payload) = ffi_enum_from_u32!(payload, [{variants}]) else {{ return; }};\n    \
+                 pub unsafe extern \"C\" fn flight_emit_{stem}_signal_safe(signal: *const flight_sdk::Signal<{rust_type}>, payload: u32) -> bool {{\n    \
+                     if signal.is_null() {{ return false; }}\n    \
+                     let Some(payload) = ffi_enum_from_u32!(payload, [{variants}]) else {{ return false; }};\n    \
                      flight_sdk::emit_signal_safe(unsafe {{ &*signal }}, &payload);\n\
+                     return true;\n\
                  }}"
             )
             .unwrap();

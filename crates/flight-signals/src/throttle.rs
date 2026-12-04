@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use flight_entity::{Ref, allocate_entity};
 
 use crate::connection::{connect_signal_tracked, disconnect_signal_connection};
-use crate::slot::{connect_signal, disconnect_signal};
+use crate::slot::{connect_signal, remove_signal_slot};
 use crate::types::{
     FrameTick, Signal, SignalConnection, SignalSlot, SignalThrottleOptions, SignalTimer,
     SignalTimerState, SignalTrackedConnectOptions, TimerId,
@@ -155,6 +155,42 @@ struct PendingSignalArgs<T> {
     value: T,
 }
 
+struct SignalTimerCleanup {
+    pending: Arc<Mutex<Option<TimerId>>>,
+    state: Ref<SignalTimerState>,
+}
+
+impl Drop for SignalTimerCleanup {
+    fn drop(&mut self) {
+        let pending = self.pending.lock().unwrap().take();
+        if let Some(pending) = pending {
+            clear_signal_timeout(&self.state, pending);
+        }
+    }
+}
+
+fn timed_signal_disposer<T: 'static>(
+    source: &Signal<T>,
+    slot_id: crate::SlotId,
+    state: &Ref<SignalTimerState>,
+    pending: Arc<Mutex<Option<TimerId>>>,
+) -> Arc<dyn Fn() + Send + Sync> {
+    let data = Arc::downgrade(&source.data);
+    let emit = Arc::downgrade(&source.emit);
+    let cleanup_state = state.clone();
+    return Arc::new(move || {
+        if let Some(data) = data.upgrade() {
+            let emit = emit.upgrade();
+            let removed = remove_signal_slot(&data, emit.as_ref(), slot_id);
+            drop(removed);
+        }
+        let pending = pending.lock().unwrap().take();
+        if let Some(pending) = pending {
+            clear_signal_timeout(&cleanup_state, pending);
+        }
+    });
+}
+
 // flight-lint: allow(conform-extra) D5: explicit timer state replaces hidden TS platform timers
 pub fn create_signal_timer_state() -> SignalTimerState {
     let mut out: SignalTimerState = allocate_entity();
@@ -269,7 +305,12 @@ pub fn connect_signal_debounced<T: Clone + Send + 'static>(
     let handler_timer_id = timer_id.clone();
     let handler_last_args = last_args.clone();
     let handler_leading_fired = leading_fired.clone();
+    let handler_cleanup = SignalTimerCleanup {
+        pending: timer_id.clone(),
+        state: state.clone(),
+    };
     let handler: SignalSlot<T> = Arc::new(move |args: &T| {
+        let _cleanup = &handler_cleanup;
         *handler_last_args.lock().unwrap() = Some(PendingSignalArgs {
             value: args.clone(),
         });
@@ -307,16 +348,7 @@ pub fn connect_signal_debounced<T: Clone + Send + 'static>(
     });
 
     let slot_id = connect_signal(source, handler, None);
-    let cleanup_source = source.clone();
-    let cleanup_state = state.clone();
-    let cleanup_timer = timer_id;
-    return Arc::new(move || {
-        disconnect_signal(&cleanup_source, slot_id);
-        let pending = *cleanup_timer.lock().unwrap();
-        if let Some(pending) = pending {
-            clear_signal_timeout(&cleanup_state, pending);
-        }
-    });
+    return timed_signal_disposer(source, slot_id, state, timer_id);
 }
 
 /// Connects a slot with throttle semantics (TS `connectSignalThrottled`), preserving the original
@@ -343,7 +375,12 @@ pub fn connect_signal_throttled<T: Clone + Send + 'static>(
     let handler_last_fired_at = last_fired_at.clone();
     let handler_trailing_timer = trailing_timer.clone();
     let handler_last_args = last_args.clone();
+    let handler_cleanup = SignalTimerCleanup {
+        pending: trailing_timer.clone(),
+        state: state.clone(),
+    };
     let handler: SignalSlot<T> = Arc::new(move |args: &T| {
+        let _cleanup = &handler_cleanup;
         let now = handler_state.read().unwrap().now_ms;
         let remaining = interval_ms - (now - *handler_last_fired_at.lock().unwrap());
 
@@ -407,16 +444,7 @@ pub fn connect_signal_throttled<T: Clone + Send + 'static>(
     });
 
     let slot_id = connect_signal(source, handler, None);
-    let cleanup_source = source.clone();
-    let cleanup_state = state.clone();
-    let cleanup_timer = trailing_timer;
-    return Arc::new(move || {
-        disconnect_signal(&cleanup_source, slot_id);
-        let pending = *cleanup_timer.lock().unwrap();
-        if let Some(pending) = pending {
-            clear_signal_timeout(&cleanup_state, pending);
-        }
-    });
+    return timed_signal_disposer(source, slot_id, state, trailing_timer);
 }
 
 // flight-lint: allow(f64) D1: timer delays are millisecond durations

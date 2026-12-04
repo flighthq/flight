@@ -128,6 +128,41 @@ int main(void) {
   ok &= check(throttled.releases == 1, "throttle disposer releases context");
   flight_free_disposer(throttle_disposer);
 
+  struct Probe cleared = {.signal = signal};
+  void *cleared_disposer = flight_connect_unit_signal_debounced(
+      signal, 5.0, count_call, &cleared, release_probe, NULL, timer_state);
+  ok &= check(cleared_disposer != NULL, "connect callback cleared while pending");
+  flight_emit_unit_signal(signal);
+  flight_clear_unit_signal(signal);
+  ok &= check(cleared.calls == 0 && cleared.releases == 1,
+              "clear cancels pending delivery and releases context");
+  flight_advance_signal_timers(timer_state, 20.0);
+  ok &= check(cleared.calls == 0 && cleared.releases == 1,
+              "cleared callback stays cancelled after timer advance");
+  ok &= check(flight_call_disposer(cleared_disposer),
+              "cleared callback disposer remains idempotent");
+  flight_free_disposer(cleared_disposer);
+
+  void *dropped_signal = flight_create_unit_signal();
+  struct Probe dropped = {.signal = dropped_signal};
+  void *dropped_disposer = flight_connect_unit_signal_throttled(
+      dropped_signal, 5.0, count_call, &dropped, release_probe, NULL,
+      timer_state);
+  ok &= check(dropped_signal != NULL && dropped_disposer != NULL,
+              "connect callback dropped while pending");
+  flight_emit_unit_signal(dropped_signal);
+  flight_emit_unit_signal(dropped_signal);
+  ok &= check(dropped.calls == 1, "dropped callback has pending trailing delivery");
+  flight_free_unit_signal(dropped_signal);
+  ok &= check(dropped.releases == 1,
+              "last signal handle cancels pending delivery and releases context");
+  flight_advance_signal_timers(timer_state, 30.0);
+  ok &= check(dropped.calls == 1 && dropped.releases == 1,
+              "dropped callback stays cancelled after timer advance");
+  ok &= check(flight_call_disposer(dropped_disposer),
+              "dropped callback disposer remains idempotent");
+  flight_free_disposer(dropped_disposer);
+
   flight_clear_unit_signal(signal);
   flight_free_signal_timer_state_ref(timer_state);
   flight_free_unit_signal(signal);
