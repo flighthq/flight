@@ -1400,7 +1400,7 @@ fn spine_json_readers_cross_as_typed_c_and_hashlink_handles() {
     ] {
         assert!(header.contains(&format!("typedef struct {carrier} {carrier};")));
         assert!(header.contains(&format!(
-            "void flight_register_spine_json_{family}_handler(void * arg0, const char * arg1, const {carrier} * arg2);"
+            "void flight_register_spine_json_{family}_handler(void * arg0, const char * arg1, const {carrier} * arg2 /* cloned; caller retains its handle */);"
         )));
         assert!(header.contains(&format!(
             "void flight_free_spine_json_{family}_handler({carrier} * arg0);"
