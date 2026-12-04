@@ -76,12 +76,12 @@ mod flight_get_bitmap_pixel_channel {
     #[test]
     fn copies_the_channel_value_without_consuming_the_caller_value() {
         let bitmap = unsafe { flight_create_bitmap(1, 1, 0x11223344) };
-        let channel = flight_sdk::ImageChannel::Green;
+        let channel = flight_sdk::ImageChannel::Green as u32;
         assert_eq!(
-            unsafe { flight_get_bitmap_pixel_channel(bitmap, 0, 0, &channel) },
+            unsafe { flight_get_bitmap_pixel_channel(bitmap, 0, 0, channel) },
             0x22
         );
-        assert_eq!(channel, flight_sdk::ImageChannel::Green);
+        assert_eq!(channel, flight_sdk::ImageChannel::Green as u32);
         unsafe { flight_free_bitmap_ref(bitmap.cast()) };
     }
 }

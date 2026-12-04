@@ -42,10 +42,15 @@ use quote::ToTokens;
 // A name two crates both define is not known: an enum's identity is its owning crate plus name, so
 // a same-named enum elsewhere can never stand in for it.
 static KNOWN_ENUMS: OnceLock<BTreeMap<String, KnownEnum>> = OnceLock::new();
-// Fieldless `#[repr(u8)]` unit enums by name. They cross only as struct-field accessors, read by
-// value as their u32 discriminant and written through the same validated conversion as known enums;
-// function parameters and returns of these types keep their existing (unlowered) treatment.
+// Fieldless `#[repr(u8)]` unit enums by name. They cross as struct-field accessors, read by value as
+// their u32 discriminant and written through the same validated conversion as known enums. The
+// exact list below may additionally cross as direct function parameters without changing the
+// storage-sensitive field path.
 static FIELD_ENUMS: OnceLock<BTreeMap<String, KnownEnum>> = OnceLock::new();
+// Byte-sized enums whose direct public function parameters have an ordinary closed discriminant
+// ABI. The generator accepts them by u32, validates against every declared variant, then calls the
+// SDK with the real enum. Admission is exact so a new repr(u8) enum cannot silently widen the ABI.
+const LOWERED_U8_PARAM_ENUMS: &[&str] = &["BitmapCompositeMode", "ImageChannel"];
 // Field-enum accessors, held back from their struct's output so they join the C surface only when
 // the struct itself is reachable (like record-list element accessors).
 static FIELD_ENUM_ACCESSORS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
@@ -114,6 +119,10 @@ fn get_field_enum_conversion(ty: &str, value: &str) -> String {
         .map(|variant| format!("{qualified}::{variant}"))
         .collect();
     format!("ffi_enum_from_u32!({value}, [{}])", variants.join(", "))
+}
+
+fn is_lowered_u8_param_enum(ty: &str) -> bool {
+    return LOWERED_U8_PARAM_ENUMS.contains(&ty) && is_field_enum(ty);
 }
 
 // `ffi_enum_from_u32!(value, [Enum::A, Enum::B])` over every variant of the known enum `ty`.
@@ -4643,6 +4652,12 @@ pub fn generate(config: GenerateConfig) {
             (definitions.len() == 1).then(|| (name, definitions.remove(0)))
         })
         .collect();
+    for name in LOWERED_U8_PARAM_ENUMS {
+        assert!(
+            field_enums.contains_key(*name),
+            "lowered repr(u8) parameter enum `{name}` must have one unambiguous definition"
+        );
+    }
     let _ = FIELD_ENUMS.set(field_enums);
     let _ = KNOWN_ENUMS.set(known_enums);
     let _ = TYPE_DEFINITIONS.set(type_definitions);
@@ -22105,12 +22120,17 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         return mapped_single(name, ty, name.to_string());
     }
 
-    // A direct enum is checked against its variants before it exists; any other value is a
-    // programmer error.
-    if is_known_enum(ty) {
+    // A direct enum admitted to the function ABI is checked against its variants before it exists;
+    // any other value is a programmer error. Byte-sized admissions use the field-enum facts only
+    // here, so storage-sensitive field accessors never reinterpret their one-byte representation.
+    if is_known_enum(ty) || is_lowered_u8_param_enum(ty) {
         let label = name.trim_start_matches("r#");
         let binding = format!("{}_enum", get_binding_name(name));
-        let conversion = get_enum_conversion(ty, name);
+        let conversion = if is_known_enum(ty) {
+            get_enum_conversion(ty, name)
+        } else {
+            get_field_enum_conversion(ty, name)
+        };
         return Some(MappedParam {
             ffi_params: vec![(name.to_string(), "u32".to_string())],
             bindings: vec![format!(
