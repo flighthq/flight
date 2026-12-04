@@ -1,5 +1,6 @@
 mod byte_result;
 mod cli;
+mod direct_f64_field;
 mod dispatch;
 mod ffi_surface;
 mod haxe_common;
@@ -233,6 +234,34 @@ fn main() {
             direct_enum_fields.len()
         );
     }
+    let direct_f64_structs = direct_f64_field::collect_direct_f64_structs(&crates_dir);
+    let direct_f64_fields = match ffi_surface.as_ref() {
+        None => Vec::new(),
+        Some(surface) => {
+            let fields = direct_f64_field::enforce_direct_f64_fields(
+                &direct_f64_structs,
+                &exports,
+                surface,
+            );
+            if !fields.errors.is_empty() {
+                for error in &fields.errors {
+                    eprintln!("direct f64 fields: {error}");
+                }
+                eprintln!(
+                    "{} direct f64 field violation(s); generation refused",
+                    fields.errors.len()
+                );
+                std::process::exit(1);
+            }
+            fields.bound
+        }
+    };
+    if ffi_surface.is_some() {
+        eprintln!(
+            "direct f64 fields: {} exact getter/setter pairs typed on every native backend",
+            direct_f64_fields.len()
+        );
+    }
     let optional_string_structs = option_string_field::collect_optional_string_structs(&crates_dir);
     let optional_string_fields = match ffi_surface.as_ref() {
         None => Vec::new(),
@@ -297,6 +326,7 @@ fn main() {
                 .map(|field| field.owner.clone()),
         )
         .chain(direct_enum_fields.iter().map(|field| field.owner.clone()))
+        .chain(direct_f64_fields.iter().map(|field| field.owner.clone()))
         .chain(optional_string_fields.iter().map(|field| field.owner.clone()))
         .chain(option_pointer_field::owner_and_pointee_types(
             &optional_pointer_fields,
@@ -329,6 +359,11 @@ fn main() {
             option_u32_field::generate_direct_enum_fields(
                 &out_dir,
                 &direct_enum_fields,
+                option_field::NativeOptionTarget::Hl,
+            );
+            direct_f64_field::generate_direct_f64_fields(
+                &out_dir,
+                &direct_f64_fields,
                 option_field::NativeOptionTarget::Hl,
             );
             option_string_field::generate_optional_string_fields(
@@ -369,6 +404,11 @@ fn main() {
             option_u32_field::generate_direct_enum_fields(
                 &out_dir,
                 &direct_enum_fields,
+                option_field::NativeOptionTarget::Cpp,
+            );
+            direct_f64_field::generate_direct_f64_fields(
+                &out_dir,
+                &direct_f64_fields,
                 option_field::NativeOptionTarget::Cpp,
             );
             option_string_field::generate_optional_string_fields(
@@ -435,6 +475,16 @@ fn main() {
             option_u32_field::generate_direct_enum_fields(
                 &out_dir,
                 &direct_enum_fields,
+                option_field::NativeOptionTarget::Cpp,
+            );
+            direct_f64_field::generate_direct_f64_fields(
+                &out_dir,
+                &direct_f64_fields,
+                option_field::NativeOptionTarget::Hl,
+            );
+            direct_f64_field::generate_direct_f64_fields(
+                &out_dir,
+                &direct_f64_fields,
                 option_field::NativeOptionTarget::Cpp,
             );
             option_string_field::generate_optional_string_fields(
@@ -653,6 +703,25 @@ fn main() {
         eprintln!(
             "verified {} direct enum getter/setter pairs are typed and absent from raw externs",
             direct_enum_fields.len()
+        );
+        let direct_f64_errors = direct_f64_field::verify_direct_f64_fields(
+            &out_dir,
+            &direct_f64_fields,
+            option_targets,
+        );
+        if !direct_f64_errors.is_empty() {
+            for error in &direct_f64_errors {
+                eprintln!("direct f64 field: {error}");
+            }
+            eprintln!(
+                "{} generated direct f64 field error(s)",
+                direct_f64_errors.len()
+            );
+            std::process::exit(1);
+        }
+        eprintln!(
+            "verified {} direct f64 getter/setter pairs are typed and absent from raw externs",
+            direct_f64_fields.len()
         );
         let option_string_errors = option_string_field::verify_optional_string_fields(
             &out_dir,

@@ -1695,6 +1695,13 @@ pub fn collect_pub_structs(src_dir: &Path) -> Vec<ParsedStruct> {
     structs
 }
 
+/// Collects every public source struct from library modules while retaining only direct scalar
+/// fields. Unlike `collect_pub_structs`, this inventory does not require a root re-export: native
+/// field-family passes use the generated ABI surface to decide which owners are reachable.
+pub fn collect_pub_scalar_structs(src_dir: &Path) -> Vec<ParsedStruct> {
+    return collect_pub_structs_with_parser(src_dir, parse_pub_structs);
+}
+
 /// Collects public source structs while retaining only fields whose source type is one of the scalar
 /// `Option<T>` carriers supported by flight-ffi's generated has/clear/get/set accessors. The main
 /// struct scan intentionally keeps only direct scalars, so this separate inventory avoids changing
