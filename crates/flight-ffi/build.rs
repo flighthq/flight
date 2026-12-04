@@ -1229,8 +1229,6 @@ const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
     "register_log_serializer",
     "register_rive_core_object_handler",
     "register_skeleton_2d_json_analyzer",
-    "register_spine_json_section_handler",
-    "register_spine_json_timeline_handler",
     "register_spine_skeleton_binary_parser",
 ];
 // These public functions install or retain caller-authored behavior objects. Their surrounding

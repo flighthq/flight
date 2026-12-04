@@ -1079,8 +1079,6 @@ const PRE_OPAQUE_HANDLE_EXTENSION_POLICY_SKIPS: &[&str] = &[
     "register_dragon_bones_section_handler",
     "register_dragon_bones_timeline_handler",
     "register_log_serializer",
-    "register_spine_json_section_handler",
-    "register_spine_json_timeline_handler",
     "register_spine_skeleton_binary_parser",
 ];
 const PRE_OPAQUE_HANDLE_OWNERSHIP_POLICY_SKIPS: &[&str] = &["create_fanout_log_sink"];

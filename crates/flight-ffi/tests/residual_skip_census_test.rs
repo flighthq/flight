@@ -385,8 +385,6 @@ const EXTENSION_POLICY_SKIPS: &[&str] = &[
     "register_log_serializer",
     "register_rive_core_object_handler",
     "register_skeleton_2d_json_analyzer",
-    "register_spine_json_section_handler",
-    "register_spine_json_timeline_handler",
     "register_spine_skeleton_binary_parser",
 ];
 
@@ -737,11 +735,11 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
         52,
         "the residual skip work inventory omission"
     );
-    assert_eq!(EXTENSION_POLICY_SKIPS.len(), 14);
+    assert_eq!(EXTENSION_POLICY_SKIPS.len(), 12);
     assert_eq!(OWNERSHIP_POLICY_SKIPS.len(), 11);
     assert_eq!(SAFETY_POLICY_SKIPS.len(), 3);
-    assert_eq!(baseline_policy_decisions().len(), 28);
-    assert_eq!(final_policy_decisions().len(), 34);
+    assert_eq!(baseline_policy_decisions().len(), 26);
+    assert_eq!(final_policy_decisions().len(), 32);
 
     let mut names = BTreeSet::new();
     for candidate in RESIDUAL_SKIP_CANDIDATES {

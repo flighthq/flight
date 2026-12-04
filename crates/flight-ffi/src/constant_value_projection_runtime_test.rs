@@ -241,6 +241,42 @@ fn a_function_pointer_constant_crosses_as_an_owned_value_of_its_callable_alias()
 }
 
 #[test]
+fn spine_json_readers_parse_after_the_caller_frees_its_handles() {
+    unsafe {
+        let registry = flight_create_spine_json_registry();
+        let bones = flight_get_spine_json_bones_section_reader();
+        let animations = flight_get_spine_json_animations_section_reader();
+        let bone = flight_get_spine_json_bone_timeline_reader();
+        assert!(!bones.is_null() && !animations.is_null() && !bone.is_null());
+        flight_register_spine_json_section_handler(registry, c"bones".as_ptr(), bones);
+        flight_register_spine_json_section_handler(
+            registry,
+            c"animations".as_ptr(),
+            animations,
+        );
+        flight_register_spine_json_timeline_handler(registry, c"bone".as_ptr(), bone);
+        flight_free_spine_json_section_handler(bones);
+        flight_free_spine_json_section_handler(animations);
+        flight_free_spine_json_timeline_handler(bone);
+
+        let registry_value = &*registry.cast::<flight_sdk::SpineJsonRegistry>();
+        let parsed = flight_sdk::parse_spine_skeleton_with_registry(
+            r#"{
+                "bones": [{"name": "root"}],
+                "animations": {"turn": {"bones": {"root": {"rotate": [{"time": 0, "value": 90}]}}}}
+            }"#,
+            registry_value,
+            None,
+        )
+        .unwrap();
+        assert_eq!(parsed.skeleton.bones[0].name.as_deref(), Some("root"));
+        assert_eq!(parsed.animations[0].name, "turn");
+        assert_eq!(parsed.animations[0].clip.channels.len(), 1);
+        flight_free_spine_json_registry(registry);
+    }
+}
+
+#[test]
 fn a_kind_map_table_crosses_its_kinds_in_insertion_order_and_lends_each_value() {
     unsafe {
         let table = &*flight_sdk::render_wgpu::STANDARD_WGPU_TEXTURE_RESOLVERS;

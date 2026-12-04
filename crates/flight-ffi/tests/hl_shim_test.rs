@@ -1300,8 +1300,6 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
         "register_log_serializer",
         "register_rive_core_object_handler",
         "register_skeleton_2d_json_analyzer",
-        "register_spine_json_section_handler",
-        "register_spine_json_timeline_handler",
         "register_spine_skeleton_binary_parser",
     ];
     let ownership_gaps = [
@@ -1364,6 +1362,61 @@ fn wgpu_function_values_cross_as_typed_c_handles() {
         "void flight_free_wgpu_velocity_writer(FlightWgpuVelocityWriter * arg0);",
     ] {
         assert!(header.contains(line), "header lacks `{line}`");
+    }
+}
+
+#[test]
+fn spine_json_readers_cross_as_typed_c_and_hashlink_handles() {
+    let (header, shim) = generated();
+    for (carrier, family, readers) in [
+        (
+            "FlightSpineJsonSectionHandler",
+            "section",
+            [
+                "animations",
+                "bones",
+                "events",
+                "ik_constraints",
+                "path_constraints",
+                "skins",
+                "slots",
+                "transform_constraints",
+            ],
+        ),
+        (
+            "FlightSpineJsonTimelineHandler",
+            "timeline",
+            [
+                "bone",
+                "deform",
+                "draw_order",
+                "event",
+                "ik",
+                "path",
+                "slot",
+                "transform",
+            ],
+        ),
+    ] {
+        assert!(header.contains(&format!("typedef struct {carrier} {carrier};")));
+        assert!(header.contains(&format!(
+            "void flight_register_spine_json_{family}_handler(void * arg0, const char * arg1, const {carrier} * arg2);"
+        )));
+        assert!(header.contains(&format!(
+            "void flight_free_spine_json_{family}_handler({carrier} * arg0);"
+        )));
+        for reader in readers {
+            let symbol = format!("flight_get_spine_json_{reader}_{family}_reader");
+            assert!(
+                header.contains(&format!("{carrier} * {symbol}(void);")),
+                "header lacks typed reader {symbol}"
+            );
+            assert!(
+                shim.contains(&format!("({symbol})")),
+                "HashLink shim lacks {symbol}"
+            );
+        }
+        assert!(shim.contains(&format!("_ABSTRACT({carrier})")));
     }
 }
 

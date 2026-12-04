@@ -57,6 +57,18 @@ static void check_spine_section_handler(void) {
   flight_free_spine_binary_registry(registry);
 }
 
+static void check_spine_json_readers(void) {
+  void *registry = flight_create_spine_json_registry();
+  FlightSpineJsonSectionHandler *section = flight_get_spine_json_bones_section_reader();
+  FlightSpineJsonTimelineHandler *timeline = flight_get_spine_json_bone_timeline_reader();
+  check(registry != NULL && section != NULL && timeline != NULL, "spine JSON typed readers");
+  flight_register_spine_json_section_handler(registry, "bones", section);
+  flight_register_spine_json_timeline_handler(registry, "bone", timeline);
+  flight_free_spine_json_section_handler(section);
+  flight_free_spine_json_timeline_handler(timeline);
+  flight_free_spine_json_registry(registry);
+}
+
 static void check_shape_bounds_handler_field(void) {
   void *state = flight_create_shape_bounds_state();
   flight_register_default_shape_bounds_commands(state);
@@ -103,6 +115,7 @@ static void check_wgpu_function_values(void) {
 int main(void) {
   check_lottie_layer_handler();
   check_spine_section_handler();
+  check_spine_json_readers();
   check_shape_bounds_handler_field();
   check_wgpu_function_values();
   if (failures != 0) {

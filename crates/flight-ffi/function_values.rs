@@ -14,6 +14,8 @@ use quote::ToTokens;
 /// runner, a resolver or a velocity writer cannot be passed (or freed) as a WGPU effect runner.
 /// Only the C type changes: the Rust carrier is the same pointer to the alias.
 pub const TYPED_C_HANDLES: &[(&str, &str)] = &[
+    ("SpineJsonSectionHandler", "FlightSpineJsonSectionHandler"),
+    ("SpineJsonTimelineHandler", "FlightSpineJsonTimelineHandler"),
     ("WgpuEffectResolver", "FlightWgpuEffectResolver"),
     ("WgpuEffectRunner", "FlightWgpuEffectRunner"),
     ("WgpuVelocityWriter", "FlightWgpuVelocityWriter"),
