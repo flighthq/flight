@@ -75,6 +75,7 @@ pub struct Row {
 pub struct Decisions {
     pub generated: BTreeMap<String, BTreeSet<String>>,
     pub skipped: BTreeMap<String, String>,
+    pub blocked_carriers: BTreeMap<String, &'static str>,
 }
 
 #[derive(Clone)]
@@ -384,14 +385,16 @@ pub fn classify(
         } else if wrappers.is_some() {
             "unreachable_carrier".to_string()
         } else if let Some(function) = &function {
-            match decisions
-                .skipped
-                .get(&format!("{crate_dir}|{}", function.name))
-            {
-                Some(reason) => format!("skip:{}", skip_category(reason)),
-                None if function.is_async => "async_function".to_string(),
-                None if function.is_generic => "generic_function".to_string(),
-                None => "undiscovered_function".to_string(),
+            let source = format!("{crate_dir}|{}", function.name);
+            if decisions.blocked_carriers.contains_key(&source) {
+                "unreachable_carrier".to_string()
+            } else {
+                match decisions.skipped.get(&source) {
+                    Some(reason) => format!("skip:{}", skip_category(reason)),
+                    None if function.is_async => "async_function".to_string(),
+                    None if function.is_generic => "generic_function".to_string(),
+                    None => "undiscovered_function".to_string(),
+                }
             }
         } else if items.constants.contains_key(&key) {
             "constant_value".to_string()

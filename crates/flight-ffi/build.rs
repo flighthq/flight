@@ -1466,9 +1466,6 @@ fn explicit_skip_category(name: &str) -> Option<&'static str> {
     if let Some((_, category, _)) = get_backend_policy_skip(name) {
         return Some(category);
     }
-    if blocked_native_carrier(name).is_some() {
-        return Some("host_seam_policy_skip");
-    }
     if SAFETY_POLICY_SKIP_FNS.contains(&name) || GUARD_POLICY_SKIP_FNS.contains(&name) {
         return Some("safety_policy_skip");
     }
@@ -4056,7 +4053,10 @@ fn collect_borrow_production(crates_dir: &Path) -> BorrowProduction {
                     }
                 }
             }
-            if function.lacks_public_export || explicit_skip_category(&function.name).is_some() {
+            if function.lacks_public_export
+                || explicit_skip_category(&function.name).is_some()
+                || blocked_native_carrier(&function.name).is_some()
+            {
                 continue;
             }
             if let Some(ret) = &function.ret {
@@ -4667,6 +4667,14 @@ pub fn generate(config: GenerateConfig) {
             } else {
                 stats_public_fns += 1;
             }
+            if !func.lacks_public_export
+                && let Some(carrier) = blocked_native_carrier(&func.name)
+            {
+                census_decisions
+                    .blocked_carriers
+                    .insert(format!("{dir_name}|{}", func.name), carrier);
+                continue;
+            }
             if has_mono_dyn_param(func) {
                 let mut wrappers = generate_mono_wrappers(func);
                 if wrappers.is_empty()
@@ -5233,7 +5241,8 @@ pub fn generate(config: GenerateConfig) {
             .or_default()
             .insert(ffi_name.clone());
     }
-    let stats_skipped_total: usize = stats_skipped.values().sum();
+    let stats_skipped_total =
+        stats_skipped.values().sum::<usize>() + census_decisions.blocked_carriers.len();
     let stats_monomorphized_extras = stats_generated_wrappers
         .checked_sub(stats_generated_sources)
         .expect("every generated source must emit at least one wrapper");
@@ -5395,6 +5404,9 @@ pub fn generate(config: GenerateConfig) {
     }
     for (name, reason) in &stats_public_skips {
         writeln!(stats_file, "  public skip: {name}: {reason}").unwrap();
+    }
+    for (source, carrier) in &census_decisions.blocked_carriers {
+        writeln!(stats_file, "  blocked carrier: {source}: requires {carrier}").unwrap();
     }
     for (name, blockers) in OWNERSHIP_BLOCKERS.lock().unwrap().iter() {
         if stats_public_skips.contains_key(name) {
@@ -10482,6 +10494,12 @@ fn generate_field_accessors(
     if PACKAGE_PRIVATE_RUNTIME_STATE.contains(&struct_name) {
         return String::new();
     }
+    if struct_name == "FileLogSinkDestroyOutcome"
+        && blocked_native_carrier("destroy_file_log_sink").is_some()
+    {
+        // Only sink teardown produces this record.
+        return String::new();
+    }
     if DYN_FIELD_VIEWS
         .get()
         .unwrap()
@@ -12551,7 +12569,11 @@ fn generate_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
 fn get_function_value_alias(
     func: &ParsedFn,
 ) -> Option<&'static function_values::FunctionValueAlias> {
-    if func.lacks_public_export || func.is_async || explicit_skip_category(&func.name).is_some() {
+    if func.lacks_public_export
+        || func.is_async
+        || explicit_skip_category(&func.name).is_some()
+        || blocked_native_carrier(&func.name).is_some()
+    {
         return None;
     }
     let params: Vec<String> = func.params.iter().map(|param| param.ty.clone()).collect();
@@ -12612,7 +12634,7 @@ fn generate_function_value_wrapper(
 }
 
 fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
-    if explicit_skip_category(&func.name).is_some() {
+    if explicit_skip_category(&func.name).is_some() || blocked_native_carrier(&func.name).is_some() {
         return None;
     }
     // A shape-bounds handler decodes a command through `&dyn ShapeCommandArgumentCursor`, whose
@@ -13018,7 +13040,10 @@ fn collect_mono_params(func: &ParsedFn) -> Vec<MonoParam> {
 }
 
 fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String>)> {
-    if explicit_skip_category(&func.name).is_some() || func.lacks_public_export {
+    if explicit_skip_category(&func.name).is_some()
+        || blocked_native_carrier(&func.name).is_some()
+        || func.lacks_public_export
+    {
         return Vec::new();
     }
 
@@ -17200,9 +17225,6 @@ pub unsafe extern "C" fn flight_free_point_attachment_2d(attachment: *mut flight
 fn categorize_skip(func: &ParsedFn) -> String {
     if let Some((_, category, reason)) = get_backend_policy_skip(&func.name) {
         return format!("{category}({}: {reason})", func.name);
-    }
-    if let Some(carrier) = blocked_native_carrier(&func.name) {
-        return format!("host_seam_policy_skip({}: requires {carrier})", func.name);
     }
     if let Some(category) = explicit_skip_category(&func.name) {
         return format!("{category}({})", func.name);

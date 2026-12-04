@@ -60,6 +60,18 @@ const FORWARD_CAUSE_TRANSITIONS: &[(&str, &str)] = &[
     ("unscanned_crate", "unreachable_carrier"),
     ("generic_function", "unreachable_carrier"),
 ];
+// The projection-era ceilings counted these exact wrappers as covered before the native carrier
+// check. Keep each gap visible until its real producer (and any matching teardown) is available.
+const RESTORED_CARRIER_GAPS: &[(&str, &str)] = &[
+    ("surface", "createGlSurface"),
+    ("surface", "createWgpuSurface"),
+    ("texture", "advanceVideoTexture"),
+    ("texture", "createVideoTexture"),
+    ("texture", "getVideoTextureHeight"),
+    ("texture", "getVideoTextureWidth"),
+    ("texture", "isVideoTextureFrameReady"),
+    ("texture", "setVideoTextureSource"),
+];
 // A host build whose scan makes rows of the default residual reachable derives the default residual
 // less the rows of its committed delta, given here with its path. Winit's input carriers reach the
 // input attach and detach rows; the SDL host's GL backend scan reaches the GL crates' rows; the
@@ -346,6 +358,8 @@ fn residual_growth_in_build(
     let mut growth = Vec::new();
     for (key, cause) in head {
         match base.get(key) {
+            None if cause == "unreachable_carrier"
+                && RESTORED_CARRIER_GAPS.contains(&(key.0.as_str(), key.1.as_str())) => {}
             None => growth.push(format!("added {}\t{}\t{cause}", key.0, key.1)),
             Some(previous) if previous != cause => {
                 let transition = (previous.as_str(), cause.as_str());
@@ -446,24 +460,16 @@ fn residual_growth_in_build(
                                 && transition == ("no_rust_implementation", "unscanned_crate");
                             name == key.1.as_str() && (native_carrier || gl_disabled)
                         });
-                let native_carrier_blocked = transition == ("no_rust_implementation", "skip:host_seam_policy_skip")
-                    && matches!(
-                        key.0.as_str(),
-                        "bitmap" | "log" | "render-gl" | "surface" | "texture"
-                    )
-                    && public_perimeter::NATIVE_CARRIER_BLOCKED_FNS
-                        .iter()
-                        .any(|&(name, _)| {
-                            public_perimeter::get_export_key(name)
-                                == public_perimeter::get_export_key(&key.1)
-                        });
+                let file_log_carrier = key.0 == "log"
+                    && matches!(key.1.as_str(), "createFileLogSink" | "destroyFileLogSink")
+                    && transition == ("no_rust_implementation", "unreachable_carrier");
                 let forward = FORWARD_CAUSE_TRANSITIONS.contains(&transition)
                     || rust_value_alias
                     || texture_native_owner
                     || bitmap_native_owner
                     || gl_window_observer
                     || surface_native_owner
-                    || native_carrier_blocked
+                    || file_log_carrier
                     || (host_gl
                         && HOST_GL_CRATES.contains(&key.0.as_str())
                         && HOST_GL_FORWARD_CAUSE_TRANSITIONS.contains(&transition));
@@ -525,6 +531,23 @@ mod census_residual {
             "# h\na\tf\tskip:async_uncapturable_argument\na\tg\tskip:async_uncapturable_argument\n",
         );
         assert_eq!(residual_growth(&ceiling, &backward).len(), 1);
+    }
+
+    #[test]
+    fn ceiling_only_restores_the_previously_misclassified_carrier_gaps() {
+        let ceiling = BTreeMap::new();
+        let derived = residual_rows(
+            "surface\tcreateWgpuSurface\tunreachable_carrier\n\
+             surface\tdestroyWgpuSurface\tunreachable_carrier\n\
+             texture\tcreateVideoTexture\tskip:host_seam_policy_skip\n",
+        );
+        assert_eq!(
+            residual_growth(&ceiling, &derived),
+            [
+                "added surface\tdestroyWgpuSurface\tunreachable_carrier",
+                "added texture\tcreateVideoTexture\tskip:host_seam_policy_skip",
+            ]
+        );
     }
 
     #[test]
@@ -1132,11 +1155,10 @@ fn texture_operations_follow_their_native_owners() {
     {
         let generated = format!("texture\t{name}\tgenerated\t");
         let blocked_by_carrier = format!("texture\t{name}\tactionable\tunreachable_carrier");
-        let awaiting_host = format!("texture\t{name}\tactionable\tskip:host_seam_policy_skip");
         assert!(
-            census.lines().any(|line| {
-                line == generated || line == blocked_by_carrier || line == awaiting_host
-            }),
+            census
+                .lines()
+                .any(|line| line == generated || line == blocked_by_carrier),
             "{name} must use the existing native operation"
         );
     }
@@ -1216,6 +1238,20 @@ fn wrappers_wait_for_their_native_carriers() {
     for &(function, _) in public_perimeter::NATIVE_CARRIER_BLOCKED_FNS {
         assert!(!rust.contains(&format!("fn flight_{function}(")));
         assert!(!rust.contains(&format!("fn flight_{function}__")));
+    }
+    assert!(!rust.contains("fn flight_get_file_log_sink_destroy_outcome_reason("));
+    assert!(!rust.contains("fn flight_set_file_log_sink_destroy_outcome_reason("));
+    let rows = residual_rows(generated_residual());
+    for (package, name) in [
+        ("surface", "createWgpuSurface"),
+        ("surface", "destroyWgpuSurface"),
+        ("texture", "createVideoTexture"),
+        ("log", "destroyFileLogSink"),
+    ] {
+        assert_eq!(
+            rows.get(&(package.to_string(), name.to_string())).map(String::as_str),
+            Some("unreachable_carrier"),
+        );
     }
 }
 
