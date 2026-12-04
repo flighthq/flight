@@ -10,6 +10,35 @@ class NativeNodeHandleRuntime {
 		var sprite:flight.FlightNode = flight.Scene2D.createSprite();
 		var shape:flight.FlightNode = flight.Shape.createShape();
 		var node3d:flight.FlightNode = flight.Particleemitter.createParticleEmitter3d();
+		require(flight.Shape.getShapeCommandCount(shape) == 0, '$target fresh shape was not empty');
+		#if hl
+		var packedRadii = new hl.NativeArray<Float>(8);
+		packedRadii[0] = 0.0;
+		packedRadii[1] = 0.0;
+		packedRadii[2] = 100.0;
+		packedRadii[3] = 80.0;
+		packedRadii[4] = 4.0;
+		packedRadii[5] = 8.0;
+		packedRadii[6] = 12.0;
+		packedRadii[7] = 16.0;
+		flight._hl.raw.RawA.appendShapeRoundedRectangleWithCornerRadii(shape, packedRadii);
+		#elseif cpp
+		flight._cpp.raw.RawA.appendShapeRoundedRectangleWithCornerRadii(
+			shape,
+			0.0,
+			0.0,
+			100.0,
+			80.0,
+			4.0,
+			8.0,
+			12.0,
+			16.0
+		);
+		#end
+		require(
+			flight.Shape.getShapeCommandCount(shape) == 9,
+			'$target packed-node rounded rectangle extern did not append nine commands'
+		);
 
 		require(!flight.FlightNode.same(null, null), '$target null identity did not use the C sentinel');
 		flight.FlightNode.freeNullable(null);
@@ -75,7 +104,7 @@ class NativeNodeHandleRuntime {
 		sprite.free();
 		shape.free();
 		node3d.free();
-		Sys.println('NATIVE_NODE_HANDLE_RUNTIME_OK target=$target');
+		Sys.println('NATIVE_NODE_HANDLE_RUNTIME_OK target=$target families=node,packed-float-array');
 	}
 
 	static function main():Void {

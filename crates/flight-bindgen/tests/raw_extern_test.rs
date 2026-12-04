@@ -48,12 +48,6 @@ DEFINE_PRIM(_VOID, flight_set_foo2d, _BYTES);
 
 const PACKED_NODE: &str = "flight_append_node_rounded_rectangle";
 
-const PACKED_NODE_EXCLUSION: RawExternExclusion = RawExternExclusion {
-    backend: "_hl",
-    symbol: PACKED_NODE,
-    reason: "packed doubles beside a node handle",
-};
-
 fn fixture_surface() -> FfiSurface {
     return FfiSurface {
         c: parse_ffi_header(HEADER),
@@ -208,7 +202,7 @@ mod generate_raw_externs {
         let out = temp_out("generate");
         for backend in ["_hl", "_cpp"] {
             fs::create_dir_all(out.join("flight").join(backend)).unwrap();
-            let plan = generate_raw_externs(&out, &surface, backend, &[PACKED_NODE_EXCLUSION]);
+            let plan = generate_raw_externs(&out, &surface, backend, &[]);
             assert!(plan.errors.is_empty(), "{backend}: {:?}", plan.errors);
             assert!(raw_extern_dir(&out, backend).join("RawG.hx").is_file());
         }
@@ -218,7 +212,16 @@ mod generate_raw_externs {
             "{:?}",
             verification.mismatches
         );
-        assert_eq!(verification.checked, 2 * surface.c.len() - 1);
+        assert_eq!(verification.checked, 2 * surface.c.len());
+        let coverage = whole_header_extern_coverage(&out, &surface);
+        assert_eq!(coverage.c_symbols, surface.c.len());
+        assert!(coverage.missing_unique.is_empty(), "{coverage:?}");
+        assert!(
+            coverage
+                .backends
+                .values()
+                .all(|backend| backend.missing.is_empty())
+        );
         let nodes = verify_generated_node_externs(&out, &surface);
         assert!(nodes.mismatches.is_empty(), "{:?}", nodes.mismatches);
         fs::remove_dir_all(&out).unwrap();
@@ -280,7 +283,7 @@ mod plan_raw_externs {
             &surface,
             "_cpp",
             &typed,
-            &[PACKED_NODE_EXCLUSION],
+            &[],
             &BTreeMap::new(),
         );
         assert!(plan.errors.is_empty(), "{:?}", plan.errors);
@@ -307,7 +310,7 @@ mod plan_raw_externs {
             &surface,
             "_hl",
             &BTreeSet::new(),
-            &[PACKED_NODE_EXCLUSION],
+            &[],
             &BTreeMap::new(),
         );
         assert!(plan.errors.is_empty(), "{:?}", plan.errors);
@@ -318,21 +321,25 @@ mod plan_raw_externs {
         assert_eq!(parent.params, ["flight._hl.FlightNode"]);
         assert_eq!(parent.ret, "flight._hl.FlightNode");
         assert!(find(&plan, "flight_sampler_kind").params.is_empty());
+        let packed = find(&plan, PACKED_NODE);
         assert_eq!(
-            plan.excluded,
-            [(
-                PACKED_NODE.to_string(),
-                "packed doubles beside a node handle".to_string()
-            )]
+            packed.params,
+            ["flight._hl.FlightNode", "hl.NativeArray<Float>"]
         );
+        assert!(plan.excluded.is_empty());
     }
 
     #[test]
     fn reports_an_unmappable_symbol_without_exclusion_as_a_residual() {
-        let surface = fixture_surface();
+        let mut surface = fixture_surface();
+        surface
+            .hl
+            .get_mut("flight_free_audio_bus")
+            .unwrap()
+            .ret = "_DYN".to_string();
         let plan = plan_raw_externs(&surface, "_hl", &BTreeSet::new(), &[], &BTreeMap::new());
         assert_eq!(plan.errors.len(), 1);
-        assert!(plan.errors[0].starts_with(&format!("residual {PACKED_NODE}")));
+        assert!(plan.errors[0].starts_with("residual flight_free_audio_bus"));
     }
 
     #[test]
@@ -343,7 +350,7 @@ mod plan_raw_externs {
             &surface,
             "_hl",
             &BTreeSet::new(),
-            &[PACKED_NODE_EXCLUSION],
+            &[],
             &BTreeMap::new(),
         );
         assert_eq!(plan.errors.len(), 1);

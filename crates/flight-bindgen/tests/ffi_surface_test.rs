@@ -533,6 +533,32 @@ mod signature_has_native_node {
     }
 }
 
+mod hl_param_c_positions {
+    use super::*;
+
+    #[test]
+    fn maps_non_float_positions_around_one_packed_float_array() {
+        let c = FfiSignature {
+            ret: "void".to_string(),
+            params: vec![
+                "const FlightNode *".to_string(),
+                "double".to_string(),
+                "uint32_t".to_string(),
+                "float".to_string(),
+                "double".to_string(),
+            ],
+        };
+        let hl = FfiSignature {
+            ret: "_VOID".to_string(),
+            params: vec!["_BYTES".to_string(), "_ARR".to_string(), "_I32".to_string()],
+        };
+        assert_eq!(
+            hl_param_c_positions(&c, &hl),
+            Some(vec![Some(0), None, Some(2)])
+        );
+    }
+}
+
 mod symbol_has_native_node {
     use super::*;
 
@@ -597,6 +623,63 @@ mod verify_generated_externs {
         fs::remove_dir_all(&dir).unwrap();
         assert_eq!(report.mismatches.len(), 1, "{:?}", report.mismatches);
         assert!(report.mismatches[0].contains("declared by 2 modules"));
+    }
+}
+
+mod whole_header_extern_coverage {
+    use super::*;
+
+    #[test]
+    fn separates_raw_fallbacks_and_counts_cross_backend_missing_symbols_once() {
+        let dir = scratch_dir("whole-header-coverage");
+        let surface = FfiSurface {
+            c: parse_ffi_header(
+                "void flight_typed(void);\n\
+                 void flight_raw(void);\n\
+                 void flight_missing(void);\n",
+            ),
+            ..FfiSurface::default()
+        };
+        for backend in ["_hl", "_cpp"] {
+            let backend_dir = dir.join("flight").join(backend);
+            let raw_dir = backend_dir.join("raw");
+            fs::create_dir_all(&raw_dir).unwrap();
+            let attribute = if backend == "_hl" {
+                "@:hlNative(\"flight\", \"flight_typed\")"
+            } else {
+                "@:native(\"flight_typed\")"
+            };
+            let raw_attribute = if backend == "_hl" {
+                "@:hlNative(\"flight\", \"flight_raw\")"
+            } else {
+                "@:native(\"flight_raw\")"
+            };
+            fs::write(
+                backend_dir.join("Typed.hx"),
+                format!(
+                    "extern class Typed {{\n{attribute}\nstatic function typed():Void;\n}}\n"
+                ),
+            )
+            .unwrap();
+            fs::write(
+                raw_dir.join("Raw.hx"),
+                format!(
+                    "extern class Raw {{\n{raw_attribute}\nstatic function raw():Void;\n}}\n"
+                ),
+            )
+            .unwrap();
+        }
+
+        let coverage = whole_header_extern_coverage(&dir, &surface);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(coverage.c_symbols, 3);
+        assert_eq!(coverage.backends["_hl"].typed, 1);
+        assert_eq!(coverage.backends["_hl"].raw_fallback, 1);
+        assert_eq!(coverage.backends["_hl"].missing, ["flight_missing"]);
+        assert_eq!(coverage.backends["_cpp"].typed, 1);
+        assert_eq!(coverage.backends["_cpp"].raw_fallback, 1);
+        assert_eq!(coverage.backends["_cpp"].missing, ["flight_missing"]);
+        assert_eq!(coverage.missing_unique, ["flight_missing"]);
     }
 }
 

@@ -618,6 +618,50 @@ fn main() {
     );
 
     if let Some(surface) = &ffi_surface {
+        let coverage = ffi_surface::whole_header_extern_coverage(&out_dir, surface);
+        for (backend, backend_coverage) in &coverage.backends {
+            let name = match backend.as_str() {
+                "_hl" => "HashLink",
+                "_cpp" => "hxcpp",
+                other => other,
+            };
+            eprintln!(
+                "whole-header Haxe coverage {name}: {} unique C symbols = {} typed + {} raw fallback + {} missing",
+                coverage.c_symbols,
+                backend_coverage.typed,
+                backend_coverage.raw_fallback,
+                backend_coverage.missing.len()
+            );
+        }
+        if !coverage.missing_unique.is_empty() {
+            for symbol in &coverage.missing_unique {
+                let missing_on: Vec<&str> = coverage
+                    .backends
+                    .iter()
+                    .filter(|(_, backend)| backend.missing.binary_search(symbol).is_ok())
+                    .map(|(backend, _)| match backend.as_str() {
+                        "_hl" => "HashLink",
+                        "_cpp" => "hxcpp",
+                        other => other,
+                    })
+                    .collect();
+                eprintln!(
+                    "whole-header Haxe coverage missing {symbol} on {}",
+                    missing_on.join(", ")
+                );
+            }
+            eprintln!(
+                "{} unique C symbol(s) are missing on at least one generated native Haxe backend",
+                coverage.missing_unique.len()
+            );
+            std::process::exit(1);
+        }
+        if !coverage.backends.is_empty() {
+            eprintln!(
+                "whole-header Haxe coverage: {} unique C symbols, 0 missing on every generated native backend",
+                coverage.c_symbols
+            );
+        }
         let verification = ffi_surface::verify_generated_externs(&out_dir, surface);
         if !verification.mismatches.is_empty() {
             for mismatch in &verification.mismatches {

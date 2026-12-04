@@ -92,6 +92,20 @@ pub struct ExternVerification {
     pub mismatches: Vec<String>,
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct BackendExternCoverage {
+    pub typed: usize,
+    pub raw_fallback: usize,
+    pub missing: Vec<String>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ExternCoverage {
+    pub c_symbols: usize,
+    pub backends: BTreeMap<String, BackendExternCoverage>,
+    pub missing_unique: Vec<String>,
+}
+
 #[derive(Debug, Default)]
 pub struct NodeExternVerification {
     pub checked: usize,
@@ -832,6 +846,43 @@ pub fn signature_has_native_node(signature: &FfiSignature) -> bool {
             .any(|param| native_node_carrier(param).is_some());
 }
 
+/// Maps each physical HashLink parameter back to its C parameter when possible. Above six
+/// floating-point lanes, flight-ffi replaces every C float/double parameter with one `_ARR` at the
+/// first float's position while retaining each non-float parameter in order. The array therefore
+/// has no single C position, but node handles and other non-float carriers still do.
+pub fn hl_param_c_positions(
+    c: &FfiSignature,
+    hl: &FfiSignature,
+) -> Option<Vec<Option<usize>>> {
+    if c.params.len() == hl.params.len() {
+        return Some((0..c.params.len()).map(Some).collect());
+    }
+    if hl.params.iter().filter(|code| code.as_str() == "_ARR").count() != 1 {
+        return None;
+    }
+    let mut packed = false;
+    let mut positions = Vec::new();
+    for (index, c_ty) in c.params.iter().enumerate() {
+        if matches!(c_ty.as_str(), "float" | "double") {
+            if !packed {
+                positions.push(None);
+                packed = true;
+            }
+        } else {
+            positions.push(Some(index));
+        }
+    }
+    if positions.len() != hl.params.len() {
+        return None;
+    }
+    for (code, position) in hl.params.iter().zip(&positions) {
+        if (code == "_ARR") != position.is_none() {
+            return None;
+        }
+    }
+    Some(positions)
+}
+
 fn split_top_level(list: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut depth = 0i32;
@@ -917,6 +968,60 @@ pub fn verify_generated_externs(out_dir: &Path, surface: &FfiSurface) -> ExternV
     return report;
 }
 
+/// Audits the whole generated C header by unique symbol, counting typed externs and raw fallback
+/// externs separately for each emitted backend. A symbol missing from both backends appears once in
+/// `missing_unique`, not once per backend.
+pub fn whole_header_extern_coverage(out_dir: &Path, surface: &FfiSurface) -> ExternCoverage {
+    let c_symbols: BTreeSet<&str> = surface.c.keys().map(String::as_str).collect();
+    let mut coverage = ExternCoverage {
+        c_symbols: c_symbols.len(),
+        ..ExternCoverage::default()
+    };
+    let mut missing_unique = BTreeSet::new();
+    for backend in ["_hl", "_cpp"] {
+        let backend_dir = out_dir.join("flight").join(backend);
+        if !backend_dir.is_dir() {
+            continue;
+        }
+        let raw_dir = backend_dir.join("raw");
+        let mut typed = BTreeSet::new();
+        let mut raw = BTreeSet::new();
+        for path in collect_hx_files(&backend_dir) {
+            let symbols = parse_native_externs(&fs::read_to_string(&path).unwrap(), backend)
+                .into_iter()
+                .map(|ext| ext.symbol)
+                .filter(|symbol| surface.c.contains_key(symbol));
+            if path.starts_with(&raw_dir) {
+                raw.extend(symbols);
+            } else {
+                typed.extend(symbols);
+            }
+        }
+        let raw_only: BTreeSet<&str> = raw
+            .iter()
+            .map(String::as_str)
+            .filter(|symbol| !typed.contains(*symbol))
+            .collect();
+        let missing: Vec<String> = c_symbols
+            .iter()
+            .copied()
+            .filter(|symbol| !typed.contains(*symbol) && !raw.contains(*symbol))
+            .map(str::to_string)
+            .collect();
+        missing_unique.extend(missing.iter().cloned());
+        coverage.backends.insert(
+            backend.to_string(),
+            BackendExternCoverage {
+                typed: typed.len(),
+                raw_fallback: raw_only.len(),
+                missing,
+            },
+        );
+    }
+    coverage.missing_unique = missing_unique.into_iter().collect();
+    coverage
+}
+
 pub fn verify_generated_node_externs(
     out_dir: &Path,
     surface: &FfiSurface,
@@ -937,13 +1042,36 @@ pub fn verify_generated_node_externs(
                     continue;
                 }
                 result.checked += 1;
-                if ext.params.len() != signature.params.len() {
+                let positions: Vec<Option<usize>> = if backend == "_hl" {
+                    let Some(hl) = surface.hl.get(&ext.symbol) else {
+                        result.mismatches.push(format!(
+                            "{} in {} has no HashLink primitive",
+                            ext.symbol,
+                            path.display()
+                        ));
+                        continue;
+                    };
+                    let Some(positions) = hl_param_c_positions(signature, hl) else {
+                        result.mismatches.push(format!(
+                            "{} in {} cannot align {} HashLink carriers with {} C parameters",
+                            ext.symbol,
+                            path.display(),
+                            ext.params.len(),
+                            signature.params.len()
+                        ));
+                        continue;
+                    };
+                    positions
+                } else {
+                    (0..signature.params.len()).map(Some).collect()
+                };
+                if ext.params.len() != positions.len() {
                     result.mismatches.push(format!(
                         "{} in {} cannot type-check node carriers across arity {} != {}",
                         ext.symbol,
                         path.display(),
                         ext.params.len(),
-                        signature.params.len()
+                        positions.len()
                     ));
                     continue;
                 }
@@ -959,7 +1087,11 @@ pub fn verify_generated_node_externs(
                         ));
                     }
                 }
-                for (index, c_ty) in signature.params.iter().enumerate() {
+                for (index, c_index) in positions.iter().enumerate() {
+                    let Some(c_index) = c_index else {
+                        continue;
+                    };
+                    let c_ty = &signature.params[*c_index];
                     let Some(carrier) = native_node_carrier(c_ty) else {
                         continue;
                     };

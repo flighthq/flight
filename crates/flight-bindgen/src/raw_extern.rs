@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 // `super::` rather than `crate::`: like `byte_result`, this module stays self-contained so the
 // integration tests can compile it beside their own copy of `ffi_surface`.
 use super::ffi_surface::{
-    FfiSignature, FfiSurface, NativeNodeCarrier, native_node_carrier, parse_native_extern_symbols,
-    signature_has_native_node,
+    FfiSignature, FfiSurface, NativeNodeCarrier, hl_param_c_positions, native_node_carrier,
+    parse_native_extern_symbols,
 };
 
 // Raw externs complete native coverage. The typed HashLink/hxcpp externs are derived from
@@ -34,12 +34,7 @@ pub struct RawExternExclusion {
 
 /// Reviewed C functions that neither a typed nor a raw extern binds. A symbol whose carriers do not
 /// map must be listed here with its reason, or generation is refused.
-pub const RAW_EXTERN_EXCLUSIONS: &[RawExternExclusion] = &[RawExternExclusion {
-    backend: "_hl",
-    symbol: "flight_append_shape_rounded_rectangle_with_corner_radii",
-    reason: "HashLink packs its eight doubles into one _ARR beside a node handle; node-carrier \
-             verification requires the extern arity (2) to equal the C arity (9)",
-}];
+pub const RAW_EXTERN_EXCLUSIONS: &[RawExternExclusion] = &[];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RawExtern {
@@ -288,18 +283,15 @@ fn map_raw_extern(
         let Some(hl) = surface.hl.get(symbol) else {
             return Err("no DEFINE_PRIM in flight_hl.c".to_string());
         };
-        // Node carriers are typed by position, which only lines up when the HashLink carriers are
-        // one per C parameter (packed `_ARR` runs are not).
-        let aligned = hl.params.len() == c.params.len();
-        if !aligned && signature_has_native_node(c) {
-            return Err(
-                "packed HashLink carriers cannot type a node handle by C position".to_string(),
-            );
-        }
+        let positions = hl_param_c_positions(c, hl).ok_or_else(|| {
+            format!(
+                "cannot align {} HashLink carriers with {} C parameters",
+                hl.params.len(),
+                c.params.len()
+            )
+        })?;
         let node_at = |index: usize| {
-            aligned
-                .then(|| native_node_carrier(&c.params[index]))
-                .flatten()
+            positions[index].and_then(|c_index| native_node_carrier(&c.params[c_index]))
         };
         let ret = hl_raw_type(&hl.ret, CPosition::Return, native_node_carrier(&c.ret))
             .ok_or_else(|| format!("unmapped HashLink return carrier {}", hl.ret))?;
