@@ -17277,6 +17277,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "StatechartState",
     "StatechartTransition",
     "TextFormatRange",
+    "TextSegment",
     "ThreeDsChunkCount",
     "ThreeDsPivotEntry",
     "UnpackedRectangleExplanation",

@@ -527,6 +527,35 @@ static void check_task_k_opaque_ownership(void) {
   expect(flight_substitute_flight_document_scene_tokens(NULL, NULL) == NULL,
          "NULL token substitution inputs are refused before dereference");
   flight_free_flight_document_scene(NULL);
+
+  void *text_segments = flight_vec_text_segment_create();
+  void *text_segmenter = flight_get_web_text_segmenter_backend();
+  expect(text_segments != NULL && text_segmenter != NULL,
+         "the text segment vector and bundled segmenter cross as handles");
+  flight_segment_graphemes(text_segments, text_segmenter, "hi", NULL);
+  expect(flight_vec_text_segment_len(text_segments) == 2,
+         "grapheme segmentation fills the caller-owned vector");
+  void *first_text_segment = flight_vec_text_segment_get(text_segments, 0);
+  char *first_grapheme = flight_get_text_segment_text(first_text_segment);
+  expect(first_grapheme != NULL && strcmp(first_grapheme, "h") == 0,
+         "the vector lends its first grapheme through the element accessors");
+  flight_free_string(first_grapheme);
+  flight_segment_sentences(text_segments, text_segmenter, "Hi. Bye.", NULL);
+  expect(flight_vec_text_segment_len(text_segments) == 2,
+         "sentence segmentation clears and refills the same vector");
+  flight_segment_words(text_segments, text_segmenter, "Hello, world.", NULL);
+  expect(flight_vec_text_segment_len(text_segments) == 5,
+         "word segmentation retains word, punctuation, and whitespace records");
+  first_text_segment = flight_vec_text_segment_get(text_segments, 0);
+  bool first_is_word_like = false;
+  expect(flight_get_text_segment_is_word_like(first_text_segment, &first_is_word_like) &&
+             first_is_word_like,
+         "the first word record retains its word-like flag");
+  flight_vec_text_segment_free(text_segments);
+  expect(flight_vec_text_segment_len(NULL) == 0 &&
+             flight_vec_text_segment_get(NULL, 0) == NULL,
+         "NULL text segment vectors have no values");
+  flight_segment_graphemes(NULL, text_segmenter, "x", NULL);
 }
 
 static void check_by_value_ownership(void) {
