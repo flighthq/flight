@@ -1468,6 +1468,22 @@ fn scene3d_render_snapshots_stay_owned_and_refuse_a_borrowed_state_under_sanitiz
     }
 }
 
+#[test]
+fn scene3d_pipeline_coverage_reads_its_kind_lists_on_a_live_state_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::StandInWgpuHost,
+        "scene3d_pipeline_coverage.c",
+        "scene3d_pipeline_coverage",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi scene3d pipeline coverage: ok"
+        );
+    }
+}
+
 // Default struct constructors from strict C: an options struct is created at its default, filled
 // field by field, consumed, and released by its own free before the result is used.
 #[test]

@@ -91,8 +91,10 @@ fn reports_declared_instantiations_outside_the_source_census() {
         // 74 derived: the render-state projections (prepareScene3DRender as an owned snapshot and
         // registerNodeRenderers over built-in handle arrays among them), one addPhysics3DJoint per
         // joint kind, appendShapePath, and the four entity runtime functions over FlightNode.
-        // 21 table: the four render entries, eight timer tween, six format kind map, three number.
-        "FFI declared instantiations: 21 table wrappers, 74 derived wrappers, 1 carriers",
+        // 22 table: the five render entries (coverage among them), eight timer tween, six format
+        // kind map, three number.
+        "FFI declared instantiations: 22 table wrappers, 74 derived wrappers, 1 carriers",
+        "  declared: flight_explain_wgpu_scene_3d_pipeline_coverage = flight-render::explain_scene_3d_pipeline_coverage<S = WgpuRenderState, T = WgpuMaterialRenderer>",
         "  declared: flight_get_entity_uid = flight-entity|get_entity_uid over FlightNode as dyn Entity",
         "  declared: flight_has_entity_runtime = flight-entity|has_entity_runtime over FlightNode as dyn Entity",
         "  declared: flight_set_entity_uid = flight-entity|set_entity_uid over FlightNode as dyn Entity",

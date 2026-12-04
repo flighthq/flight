@@ -1620,6 +1620,12 @@ const DECLARED_INSTANTIATIONS: &[DeclaredInstantiation] = &[
         type_args: &[("T", "TimerTarget")],
     },
     DeclaredInstantiation {
+        crate_dir: "flight-render",
+        function: "explain_scene_3d_pipeline_coverage",
+        ffi_name: "flight_explain_wgpu_scene_3d_pipeline_coverage",
+        type_args: &[("S", "WgpuRenderState"), ("T", "WgpuMaterialRenderer")],
+    },
+    DeclaredInstantiation {
         crate_dir: "flight-math",
         function: "pick",
         ffi_name: "flight_pick_number",
@@ -3204,6 +3210,43 @@ fn generate_enum_variant_constructors(
         generated: Vec::new(),
         boxed_types: BTreeSet::new(),
     };
+}
+
+// Records whose text-list fields (`Vec<String>` or a `String` alias such as `Kind`) C reads through
+// a length and an indexed owned copy of each entry.
+const TEXT_LIST_FIELD_RECORDS: &[&str] = &["Scene3DPipelineCoverageExplanation"];
+
+fn is_text_list_field(ty: &str) -> bool {
+    let resolved = strip_crate_paths(&resolve_type_alias(ty.trim()));
+    let Some(element) = resolved
+        .strip_prefix("Vec<")
+        .and_then(|rest| rest.strip_suffix('>'))
+    else {
+        return false;
+    };
+    return strip_crate_paths(&resolve_type_alias(element.trim())) == "String";
+}
+
+// `{field}_len` counts the entries and `{field}_at` returns an owned copy of one, freed with
+// `flight_free_string`; a NULL record reads 0 and NULL, as does an index past the end.
+fn generate_text_list_field_readers(snake: &str, qualified: &str, field: &str) -> Vec<(String, String)> {
+    let len = format!("flight_get_{snake}_{field}_len");
+    let at = format!("flight_get_{snake}_{field}_at");
+    let owned = ownership_doc("owned-return", "flight_free_string", "std::ffi::c_char");
+    return vec![
+        (
+            len.clone(),
+            format!(
+                "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {len}(ptr: *const {qualified}) -> usize {{\n    if ptr.is_null() {{ return 0; }}\n    return unsafe {{ &*ptr }}.{field}.len();\n}}"
+            ),
+        ),
+        (
+            at.clone(),
+            format!(
+                "{owned}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {at}(ptr: *const {qualified}, index: usize) -> *mut std::ffi::c_char {{\n    if ptr.is_null() {{ return std::ptr::null_mut(); }}\n    match unsafe {{ &*ptr }}.{field}.get(index) {{\n        Some(value) => std::ffi::CString::new(value.as_str()).unwrap_or_default().into_raw(),\n        None => std::ptr::null_mut(),\n    }}\n}}"
+            ),
+        ),
+    ];
 }
 
 // `Clone` records C builds field by field and stores in an optional field of another record by
@@ -8179,7 +8222,9 @@ fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
                     || is_bitmap_text_node_data_special_field(&struct_name, &ty)
                     || is_quad_batch_node_data_special_field(&struct_name, &ty)
                     || is_shape_node_data_special_field(&struct_name, &ty)
-                    || is_scene2d_node_data_special_field(&struct_name, &ty))
+                    || is_scene2d_node_data_special_field(&struct_name, &ty)
+                    || (TEXT_LIST_FIELD_RECORDS.contains(&struct_name.as_str())
+                        && is_text_list_field(&ty)))
                 .then_some(StructField { name, ty })
             })
             .collect();
@@ -10244,6 +10289,16 @@ fn generate_field_accessors(
                         output.push_str(&code);
                         output.push('\n');
                     }
+                }
+            }
+            continue;
+        }
+        if TEXT_LIST_FIELD_RECORDS.contains(&struct_name) && is_text_list_field(&field.ty) {
+            assert!(!ref_only, "{struct_name} text list fields read an owned record");
+            for (name, code) in generate_text_list_field_readers(&snake, &qualified, &field.name) {
+                if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
+                    output.push_str(&code);
+                    output.push('\n');
                 }
             }
             continue;

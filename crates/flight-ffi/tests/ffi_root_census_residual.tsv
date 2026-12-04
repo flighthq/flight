@@ -341,7 +341,6 @@ registry	getOrdinalTableEntry	generic_function
 registry	withKindMapEntry	generic_function
 render	createCanvasHostSurface	unreachable_carrier
 render	destroyCanvasHostSurface	unreachable_carrier
-render	explainScene3DPipelineCoverage	generic_function
 render	getCanvasHostSurface	unreachable_carrier
 render	mergeRenderOptions	unreachable_carrier
 render-gl	acquireGlRenderTexture	unscanned_crate
