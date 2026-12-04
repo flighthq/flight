@@ -4797,9 +4797,17 @@ pub fn generate(config: GenerateConfig) {
         seen_names.insert("flight_clone_bold_markup_tag_handler".to_string()),
         "flight_clone_bold_markup_tag_handler collides with an existing FFI symbol"
     );
+    assert!(
+        seen_names.insert("flight_create_bold_markup_class_styles".to_string()),
+        "flight_create_bold_markup_class_styles collides with an existing FFI symbol"
+    );
     boxed_types
         .insert("flight_sdk::text_markup::contract::MarkupTagHandler".to_string());
+    boxed_types.insert(
+        "flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>".to_string(),
+    );
     all_output.push_str(generate_text_markup_carrier_support());
+    all_output = guard_text_markup_class_styles_registrar(&all_output);
     assert!(
         seen_names.insert("flight_clone_aseprite_texture_atlas_format_entry".to_string()),
         "flight_clone_aseprite_texture_atlas_format_entry collides with an existing FFI symbol"
@@ -14717,7 +14725,62 @@ pub extern "C" fn flight_clone_bold_markup_tag_handler() -> *mut flight_sdk::tex
         .expect("the canonical text-markup registry contains the bold tag");
     Box::into_raw(Box::new(handler))
 }
+
+#[doc = "flight-ffi contract|Creates a caller-owned shared class-style map containing a bold `warn` class. The map may be registered with flight_register_markup_class_styles; release the caller's handle with flight_free_text_format_record_ref."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_text_format_record_ref|flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_bold_markup_class_styles() -> *mut flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>> {
+    let styles = std::sync::Arc::new(std::sync::RwLock::new(flight_sdk::Record::default()));
+    flight_sdk::set_record_value(
+        &mut styles.write().expect("the new markup class-style map is unlocked"),
+        "warn".to_string(),
+        flight_sdk::TextFormat {
+            bold: Some(true),
+            ..flight_sdk::TextFormat::default()
+        },
+    );
+    Box::into_raw(Box::new(styles))
+}
 "#
+}
+
+fn guard_text_markup_class_styles_registrar(source: &str) -> String {
+    let start_marker = "pub unsafe extern \"C\" fn flight_register_markup_class_styles(";
+    let start = source
+        .find(start_marker)
+        .expect("flight_register_markup_class_styles must be generated");
+    let end = start
+        + source[start..]
+            .find("\n}\n")
+            .expect("flight_register_markup_class_styles wrapper must end")
+        + 3;
+    let wrapper = &source[start..end];
+    let erased = "styles: *const std::ffi::c_void";
+    let typed = "styles: *const flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>";
+    let registry_guard = "    if registry.is_null() { return; }\n";
+    let styles_borrow = "unsafe { &*(styles as *const flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>) }";
+    for (needle, description) in [
+        (erased, "erased styles parameter"),
+        (registry_guard, "registry null guard"),
+        (styles_borrow, "erased styles borrow"),
+    ] {
+        assert_eq!(
+            wrapper.matches(needle).count(),
+            1,
+            "flight_register_markup_class_styles {description} drifted"
+        );
+    }
+    let guarded = wrapper
+        .replacen(erased, typed, 1)
+        .replacen(
+            registry_guard,
+            "    if registry.is_null() || styles.is_null() { return; }\n",
+            1,
+        )
+        .replacen(styles_borrow, "unsafe { &*styles }", 1);
+    let mut out = source.to_string();
+    out.replace_range(start..end, &guarded);
+    return out;
 }
 
 fn generate_textureatlas_formats_carrier_support() -> &'static str {

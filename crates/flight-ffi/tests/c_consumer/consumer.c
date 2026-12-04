@@ -406,12 +406,24 @@ static void check_task_k_opaque_ownership(void) {
   flight_register_markup_tag(registry, "loud", bold_handler);
   flight_free_markup_tag_handler(bold_handler);
   flight_register_markup_tag(registry, "loud", NULL);
+  void *class_styles = flight_create_bold_markup_class_styles();
+  expect(class_styles != NULL, "the canonical markup class styles cross as an owned handle");
+  flight_register_markup_class_styles(registry, class_styles);
+  flight_free_text_format_record_ref(class_styles);
+  flight_register_markup_class_styles(registry, NULL);
   void *markup_guards = flight_create_text_markup_guard_state();
   void *markup = flight_parse_text_markup("<loud>x</loud>", registry, markup_guards);
   expect(markup != NULL, "the registry retains the cloned tag handler");
   char *formatted_markup = flight_format_text_markup(markup);
   expect(formatted_markup != NULL && strcmp(formatted_markup, "<b>x</b>") == 0,
          "the retained custom tag invokes the canonical bold handler");
+  flight_free_string(formatted_markup);
+  flight_free_rich_text_content(markup);
+  markup = flight_parse_text_markup("<span class=\"warn\">x</span>", registry, markup_guards);
+  expect(markup != NULL, "the registry retains the shared class-style map");
+  formatted_markup = flight_format_text_markup(markup);
+  expect(formatted_markup != NULL && strcmp(formatted_markup, "<b>x</b>") == 0,
+         "the retained class-style map resolves the canonical bold warning class");
   flight_free_string(formatted_markup);
   flight_free_rich_text_content(markup);
   flight_free_text_markup_guard_state(markup_guards);
