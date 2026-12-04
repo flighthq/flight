@@ -88,7 +88,7 @@ mod collect_ts_module_exports {
             "declarations",
             &[(
                 "index.ts",
-                "export function plainFunction() {}\nexport async function asyncFunction() {}\nexport function* generatorFunction() {}\nexport declare function declaredFunction(): void;\nexport const first = 1, second = (a: number, b: number) => a < b, third: Map<string, number> = new Map();\nexport let variable = 2;\nexport const { left, right: renamed, nested: [deep] } = pair;\nexport const enum ConstKind { A }\nexport enum Kind { B }\nexport class Shape {}\nexport interface ShapeLike {}\nexport type ShapeAlias = Shape;\nexport type { HiddenType } from './types.ts';\nexport default function defaultFunction() {}\n",
+                "export function plainFunction() {}\nexport async function asyncFunction() {}\nexport function* generatorFunction() {}\nexport declare function declaredFunction(): void;\nexport const first = 1, second = (a: number, b: number) => a < b, third: Map<string, number> = new Map();\nexport let variable = 2;\nexport const presets = { a: { on: true } } satisfies Record<string, Preset>, after = 3;\nexport const cast = value as Map<string, Preset>;\nexport const { left, right: renamed, nested: [deep] } = pair;\nexport const enum ConstKind { A }\nexport enum Kind { B }\nexport class Shape {}\nexport interface ShapeLike {}\nexport type ShapeAlias = Shape;\nexport type { HiddenType } from './types.ts';\nexport default function defaultFunction() {}\n",
             )],
         );
         assert_eq!(
@@ -97,13 +97,16 @@ mod collect_ts_module_exports {
                 "ConstKind",
                 "Kind",
                 "Shape",
+                "after",
                 "asyncFunction",
+                "cast",
                 "declaredFunction",
                 "deep",
                 "first",
                 "generatorFunction",
                 "left",
                 "plainFunction",
+                "presets",
                 "renamed",
                 "second",
                 "third",

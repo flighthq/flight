@@ -377,15 +377,19 @@ fn parse_declarators(tokens: &[Token], mut index: usize, out: &mut BTreeSet<Stri
             }
             _ => return index,
         }
-        // Angle brackets nest only in a type annotation; in the initializer they are operators.
+        // Angle brackets nest only in a type: the annotation, or the type after a top-level
+        // `satisfies` or `as` in the initializer. Elsewhere in the initializer they are operators.
         let mut depth = 0i32;
-        let mut in_initializer = false;
+        let mut in_type = true;
         loop {
             match tokens.get(index) {
                 None => return index,
-                Some(Token::Punct('=')) if depth <= 0 => in_initializer = true,
-                Some(Token::Punct('<')) if !in_initializer => depth += 1,
-                Some(Token::Punct('>')) if !in_initializer => depth -= 1,
+                Some(Token::Punct('=')) if depth <= 0 => in_type = false,
+                Some(Token::Ident(word)) if depth <= 0 && (word == "satisfies" || word == "as") => {
+                    in_type = true;
+                }
+                Some(Token::Punct('<')) if in_type => depth += 1,
+                Some(Token::Punct('>')) if in_type => depth -= 1,
                 Some(Token::Punct('(' | '[' | '{')) => depth += 1,
                 Some(Token::Punct(')' | ']' | '}')) => depth -= 1,
                 Some(Token::Punct(';')) if depth <= 0 => return index + 1,
