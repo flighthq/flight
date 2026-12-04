@@ -1531,7 +1531,8 @@ const CONTRACT_LANE_TYPES: &[(&str, &str)] = &[
 ];
 
 // Explicit instantiations of generic functions at a concrete carrier C already owns: backend render
-// states (Item E1) and the timer tween `create_tween_timer` returns. Nothing here is inferred:
+// states (Item E1), the timer tween `create_tween_timer` returns, and the default tilemap and
+// tileset format registries. Nothing here is inferred:
 // a generic function absent from this table stays outside the scanner, and each entry must name a
 // public generic signature whose type parameters are exactly the ones it binds. The output name is
 // explicit so a lifecycle pair reads as one (`prepare`/`destroy`) and never collides with an
@@ -1615,6 +1616,42 @@ const DECLARED_INSTANTIATIONS: &[DeclaredInstantiation] = &[
         function: "stop_tween",
         ffi_name: "flight_stop_timer_tween",
         type_args: &[("T", "TimerTarget")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-registry",
+        function: "concat_kind_map",
+        ffi_name: "flight_concat_tilemap_format_kind_map",
+        type_args: &[("T", "TilemapFormatEntry")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-registry",
+        function: "get_kind_map_keys",
+        ffi_name: "flight_get_tilemap_format_kind_map_keys",
+        type_args: &[("T", "TilemapFormatEntry")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-registry",
+        function: "without_kind_map_entry",
+        ffi_name: "flight_without_tilemap_format_kind_map_entry",
+        type_args: &[("T", "TilemapFormatEntry")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-registry",
+        function: "concat_kind_map",
+        ffi_name: "flight_concat_tileset_format_kind_map",
+        type_args: &[("T", "TilesetFormatEntry")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-registry",
+        function: "get_kind_map_keys",
+        ffi_name: "flight_get_tileset_format_kind_map_keys",
+        type_args: &[("T", "TilesetFormatEntry")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-registry",
+        function: "without_kind_map_entry",
+        ffi_name: "flight_without_tileset_format_kind_map_entry",
+        type_args: &[("T", "TilesetFormatEntry")],
     },
 ];
 
