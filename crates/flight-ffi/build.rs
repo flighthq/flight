@@ -1532,7 +1532,7 @@ const CONTRACT_LANE_TYPES: &[(&str, &str)] = &[
 
 // Explicit instantiations of generic functions at a concrete carrier C already owns: backend render
 // states (Item E1), the timer tween `create_tween_timer` returns, and the default tilemap and
-// tileset format registries. Nothing here is inferred:
+// tileset format registries, and number lists. Nothing here is inferred:
 // a generic function absent from this table stays outside the scanner, and each entry must name a
 // public generic signature whose type parameters are exactly the ones it binds. The output name is
 // explicit so a lifecycle pair reads as one (`prepare`/`destroy`) and never collides with an
@@ -1616,6 +1616,24 @@ const DECLARED_INSTANTIATIONS: &[DeclaredInstantiation] = &[
         function: "stop_tween",
         ffi_name: "flight_stop_timer_tween",
         type_args: &[("T", "TimerTarget")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-math",
+        function: "pick",
+        ffi_name: "flight_pick_number",
+        type_args: &[("T", "f64")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-math",
+        function: "shuffle",
+        ffi_name: "flight_shuffle_numbers",
+        type_args: &[("T", "f64")],
+    },
+    DeclaredInstantiation {
+        crate_dir: "flight-math",
+        function: "shuffle_in_place",
+        ffi_name: "flight_shuffle_numbers_in_place",
+        type_args: &[("T", "f64")],
     },
     DeclaredInstantiation {
         crate_dir: "flight-registry",

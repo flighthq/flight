@@ -276,9 +276,6 @@ log	createFileLogSink	no_rust_implementation
 log	destroyFileLogSink	no_rust_implementation
 log	registerLogSerializer	skip:extension_policy_skip
 materials	getMaterialOfKind	skip:unknown_dyn_return
-math	pick	generic_function
-math	shuffle	generic_function
-math	shuffleInPlace	generic_function
 meshgeometry	blendMeshGeometryMorph	unreachable_carrier
 meshgeometry	computeMeshGeometryPositionGroups	unreachable_carrier
 meshgeometry	createMeshGeometry	skip:ownership_policy_skip

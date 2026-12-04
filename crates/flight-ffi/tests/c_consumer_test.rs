@@ -417,6 +417,21 @@ fn format_kind_map_instantiations_derive_c_owned_registries_under_sanitizers() {
 }
 
 #[test]
+fn number_random_instantiations_select_from_c_owned_arrays_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "number_random_instantiation.c",
+        "number_random_instantiation",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi number random instantiation: ok"
+        );
+    }
+}
+
+#[test]
 fn timer_tween_instantiations_drive_a_c_owned_timer_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "timer_tween_instantiation.c",
