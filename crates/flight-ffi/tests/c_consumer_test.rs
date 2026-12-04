@@ -218,6 +218,21 @@ fn mesh_geometry_options_copy_scalar_lists_under_sanitizers() {
 }
 
 #[test]
+fn mesh_materials_owner_unlocks_all_mesh_factories_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "mesh_materials_owner.c",
+        "mesh_materials_owner",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi mesh materials owner: ok"
+        );
+    }
+}
+
+#[test]
 fn gltf_importers_take_json_text_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("gltf_json_source.c", "gltf_json_source", true, false)

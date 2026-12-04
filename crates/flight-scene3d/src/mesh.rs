@@ -15,6 +15,13 @@ use std::sync::{Arc, RwLock};
 
 // flight-lint: allow(contract-vocabulary) D16 open Material3D family retains original heterogeneous EntityRefs through native structural dispatch
 pub type MeshMaterials = Ref<Vec<Option<Ref<dyn Material3D>>>>;
+
+/// Creates an empty owned material list that can be shared by mesh-family nodes.
+// flight-lint: allow(conform-extra) D5: native callers need an owner for the MeshMaterials carrier
+pub fn create_mesh_materials() -> MeshMaterials {
+    return Arc::new(RwLock::new(Vec::new()));
+}
+
 pub struct Mesh {
     // Sibling leaf factories construct the inherited payload using the real required references,
     // avoiding a temporary MeshGeometry Entity. These fields remain private outside this crate.

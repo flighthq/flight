@@ -1,8 +1,9 @@
 //! flight-compiler: target-native
 
-use flight_entity::{EntityRuntimeSlot, allocate_entity};
+use flight_entity::{EntityRuntimeSlot, Ref, allocate_entity};
 use flight_geometry::Aabb;
 use flight_geometry::create_aabb;
+use std::sync::{Arc, RwLock};
 
 use crate::VertexAttributeLayout;
 use crate::VertexSemantic;
@@ -194,6 +195,12 @@ pub struct MeshGeometry {
 }
 
 const UINT16_INDEX_CEILING: u32 = 65535;
+
+/// Transfers an owned mesh geometry into a shared reference suitable for scene nodes.
+// flight-lint: allow(conform-extra) D5: native callers need an explicit bridge from value-producing geometry builders to scene-node Ref inputs
+pub fn create_mesh_geometry_ref(geometry: MeshGeometry) -> Ref<MeshGeometry> {
+    return Arc::new(RwLock::new(geometry));
+}
 
 /// Creates a MeshGeometry from the given options. Indices are promoted to u32 when
 /// the vertex count exceeds the u16 ceiling. A default single-subset spanning the

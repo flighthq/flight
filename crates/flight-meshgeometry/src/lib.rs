@@ -23,6 +23,7 @@ pub use mesh_geometry::{
     MeshGeometryFromAttributesOptions, MeshGeometryOptions, MeshMorph, MeshMorphBindPose,
     MeshMorphTarget, MeshSkinBindPose, MeshSubset, MeshTriangleVertexIndices, PrimitiveTopology,
     clone_mesh_geometry, clone_mesh_geometry_metadata, create_mesh_geometry,
+    create_mesh_geometry_ref,
     destroy_mesh_geometry_gl_data, destroy_mesh_geometry_wgpu_data, get_mesh_geometry_index_count,
     get_mesh_geometry_morph_bind_pose, get_mesh_geometry_skin_bind_pose,
     get_mesh_geometry_vertex_count, has_mesh_geometry_skin, invalidate_mesh_geometry,

@@ -34,6 +34,20 @@ fn make_vertices(count: usize) -> Vec<f32> {
     return vec![0.0f32; count * 12];
 }
 
+mod create_mesh_geometry_ref {
+    use super::*;
+
+    #[test]
+    fn moves_the_owned_geometry_into_one_shared_handle() {
+        let geometry = create_box_mesh_geometry(Some(2.0), Some(3.0), Some(4.0));
+        let vertices = geometry.vertices.as_ptr();
+        let geometry = create_mesh_geometry_ref(geometry);
+
+        assert_eq!(std::sync::Arc::strong_count(&geometry), 1);
+        assert_eq!(geometry.read().unwrap().vertices.as_ptr(), vertices);
+    }
+}
+
 mod clone_mesh_geometry {
     use super::*;
 

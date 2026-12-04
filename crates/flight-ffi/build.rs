@@ -5156,6 +5156,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_gltf_handler_ref_support());
     all_output.push_str(generate_scene3d_parser_handler_ref_support());
     all_output.push_str(generate_scene3d_mutable_record_support());
+    all_output.push_str(generate_mesh_family_carrier_support());
     all_output.push_str(generate_scene_coverage_catalog_support());
     all_output.push_str(generate_md5_joint_support());
     all_output.push_str(&generate_pbr_extension_ref_support());
@@ -16249,6 +16250,39 @@ pub unsafe extern "C" fn flight_free_skin_influence(influence: *mut flight_sdk::
     }
 }
 "#
+}
+
+fn generate_mesh_family_carrier_support() -> &'static str {
+    return r#"#[doc = "flight-ffi contract|Transfers one caller-owned MeshGeometry value into a caller-owned shared reference. NULL returns NULL without taking ownership. On success the input value is consumed and must not be freed separately."]
+#[doc = "ffi-param geometry: ownership transferred on success"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_mesh_geometry_ref|flight_sdk::Ref<flight_sdk::MeshGeometry>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_mesh_geometry_ref(geometry: *mut flight_sdk::MeshGeometry) -> *mut flight_sdk::Ref<flight_sdk::MeshGeometry> {
+    if geometry.is_null() {
+        return std::ptr::null_mut();
+    }
+    let geometry = *unsafe { Box::from_raw(geometry) };
+    return Box::into_raw(Box::new(flight_sdk::create_mesh_geometry_ref(geometry)));
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_mesh_geometry_ref(geometry: *mut flight_sdk::Ref<flight_sdk::MeshGeometry>) {
+    if !geometry.is_null() {
+        unsafe { drop(Box::from_raw(geometry)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates an empty caller-owned MeshMaterials list. Concrete mesh factories clone the handle, so the caller retains and may free its copy after creation."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_mesh_materials|flight_sdk::MeshMaterials"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_mesh_materials() -> *mut flight_sdk::MeshMaterials {
+    return Box::into_raw(Box::new(flight_sdk::create_mesh_materials()));
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_mesh_materials(materials: *mut flight_sdk::MeshMaterials) {
+    if !materials.is_null() {
+        unsafe { drop(Box::from_raw(materials)); }
+    }
+}
+"#;
 }
 
 fn generate_scene_coverage_catalog_support() -> &'static str {

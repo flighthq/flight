@@ -93,7 +93,7 @@ pub use instanced_mesh::{
 };
 pub use mesh::{
     Mesh, MeshDeformRuntime, MeshMaterials, MeshRuntime, clone_mesh, create_mesh,
-    enable_mesh_signals, get_mesh_deformer, get_mesh_signals, is_mesh,
+    create_mesh_materials, enable_mesh_signals, get_mesh_deformer, get_mesh_signals, is_mesh,
 };
 pub use prepare_scene3d_morph::*;
 pub use scene::{Scene3D, Scene3DRuntime, create_scene3d};

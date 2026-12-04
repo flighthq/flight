@@ -8,6 +8,22 @@ use flight_node::contract::*;
 use flight_scene3d::contract::*;
 use std::sync::{Arc, RwLock};
 
+mod create_mesh_materials {
+    use super::*;
+
+    #[test]
+    fn creates_independent_empty_owned_lists() {
+        let first = create_mesh_materials();
+        let second = create_mesh_materials();
+        assert!(first.read().unwrap().is_empty());
+        assert!(second.read().unwrap().is_empty());
+        assert!(!Arc::ptr_eq(&first, &second));
+        first.write().unwrap().push(None);
+        assert_eq!(first.read().unwrap().len(), 1);
+        assert!(second.read().unwrap().is_empty());
+    }
+}
+
 mod clone_mesh {
     use super::*;
     #[test]
