@@ -61,7 +61,11 @@ int main(void) {
   flight_free_spritesheet_format_registry(sheets);
 
   /* The registry shares the guard state, so the caller's handle is released first. */
+  ok &= check(flight_clone_bm_font_text_format_entry(NULL) == NULL,
+              "NULL bitmap font guard state is refused");
   void *guards = flight_create_bitmap_font_guard_state();
+  void *text_entry = flight_clone_bm_font_text_format_entry(guards);
+  ok &= check(text_entry != NULL, "built-in bitmap font entry producer");
   void *fonts = flight_create_bitmap_font_format_registry(guards);
   flight_free_bitmap_font_guard_state_ref(guards);
   static const uint8_t binary[] = {66, 77, 70, 3};
@@ -85,6 +89,23 @@ int main(void) {
   void *json = flight_get_bitmap_font_format(fonts, "BmFontJson");
   ok &= check(json != NULL, "other bitmap font kinds stay registered");
   flight_free_bitmap_font_format_entry(json);
+  /* Registration clones the Arc. Both the guard handle and caller's Arc handle can be released;
+   * the registry keeps the behavior-bearing entry alive and invokes its detector under Custom. */
+  flight_register_bitmap_font_format(fonts, "Custom", text_entry);
+  flight_free_bitmap_font_format_entry_arc(text_entry);
+  flight_register_bitmap_font_format(fonts, "Custom", NULL);
+  static const uint8_t text_font[] = "info face=\"Test\" size=16\n";
+  char *custom_kind =
+      flight_detect_bitmap_font_format(fonts, (void *)text_font, sizeof text_font - 1);
+  ok &= check(custom_kind != NULL && strcmp(custom_kind, "Custom") == 0,
+              "registry invokes its cloned bitmap font entry");
+  flight_free_string(custom_kind);
+  void *custom_font = flight_get_bitmap_font_format(fonts, "Custom");
+  ok &= check(custom_font != NULL, "registry retains its cloned bitmap font entry");
+  flight_free_bitmap_font_format_entry(custom_font);
+  flight_unregister_bitmap_font_format(fonts, "Custom");
+  ok &= check(flight_get_bitmap_font_format(fonts, "Custom") == NULL,
+              "the cloned bitmap font entry unregisters cleanly");
   flight_free_bitmap_font_format_registry(fonts);
 
   /* A kind constant is owned text too, and names a format the default atlas registry holds. */

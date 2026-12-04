@@ -1,4 +1,5 @@
 mod callback_alias;
+mod bitmapfont_format_handles;
 mod claim_guard;
 mod effect_runner_handles;
 mod function_values;
@@ -4486,9 +4487,10 @@ pub fn generate(config: GenerateConfig) {
         all_output = guarded;
         lent_carrier_consumers.extend(names);
     }
-    // The spritesheet registry clones one Arc entry handle. Keep that input typed in generated Rust
-    // so the reachability solve connects its dedicated producer, registrar and destructor; the C
-    // header still projects the generic pointer as void *.
+    // These registries clone one Arc entry handle each. Keep those inputs typed in generated Rust
+    // so the reachability solve connects their dedicated producers, registrars and destructors; the
+    // C header still projects each generic pointer as void *.
+    all_output = bitmapfont_format_handles::type_entry_arc_handles(&all_output);
     all_output = spritesheet_format_handles::type_entry_arc_handles(&all_output);
     // The deferred accessors already in the output went through the host rewrites above; their
     // recorded text follows, so reachability filtering below withholds exactly what was emitted.
@@ -4781,6 +4783,12 @@ pub fn generate(config: GenerateConfig) {
     boxed_types.insert("flight_sdk::MidiPort".to_string());
     all_output.push_str(generate_array_buffer_view_support());
     all_output.push_str(generate_font_formats_carrier_support());
+    assert!(
+        seen_names.insert("flight_clone_bm_font_text_format_entry".to_string()),
+        "flight_clone_bm_font_text_format_entry collides with an existing FFI symbol"
+    );
+    boxed_types.insert("std::sync::Arc<flight_sdk::BitmapFontFormatEntry>".to_string());
+    all_output.push_str(generate_bitmapfont_formats_carrier_support());
     assert!(
         seen_names.insert("flight_clone_texture_packer_spritesheet_format_entry".to_string()),
         "flight_clone_texture_packer_spritesheet_format_entry collides with an existing FFI symbol"
@@ -14544,6 +14552,23 @@ pub unsafe extern "C" fn flight_free_sfnt_font_table(table: *mut flight_sdk::Sfn
     if !table.is_null() {
         unsafe { drop(Box::from_raw(table)); }
     }
+}
+"#
+}
+
+fn generate_bitmapfont_formats_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Clones the built-in BmFontText entry from a fresh canonical bitmap-font registry into a caller-owned shared handle. NULL guard state returns NULL. The caller may register the entry under another kind; release its handle with flight_free_bitmap_font_format_entry_arc."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_bitmap_font_format_entry_arc|std::sync::Arc<flight_sdk::BitmapFontFormatEntry>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clone_bm_font_text_format_entry(guard_state: *const flight_sdk::BitmapFontGuardStateRef) -> *mut std::sync::Arc<flight_sdk::BitmapFontFormatEntry> {
+    if guard_state.is_null() {
+        return std::ptr::null_mut();
+    }
+    let registry = flight_sdk::create_bitmap_font_format_registry(unsafe { &*guard_state });
+    let kind = flight_sdk::BITMAP_FONT_FORMAT_KIND_BM_FONT_TEXT.to_string();
+    let entry = flight_sdk::get_bitmap_font_format(&registry, &kind)
+        .expect("the canonical bitmap-font registry contains BmFontText");
+    Box::into_raw(Box::new(entry))
 }
 "#
 }
