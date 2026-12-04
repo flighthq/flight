@@ -284,7 +284,9 @@ fn carrier(ty: &Type) -> Carrier {
             };
             // HashLink carries it as its family's own abstract type rather than erased bytes, so a
             // Haxe caller cannot pass it to another family or to an owned free without a cast.
-            if let Some(name) = builtin_renderer {
+            // A typed handle (a callable alias's box or a format registry) is an abstract of its own
+            // too, so Haxe refuses one family's handle where another's is expected, as C does.
+            if let Some(name) = builtin_renderer.or_else(|| typed_handle.map(str::to_string)) {
                 let c = if pointer.const_token.is_some() {
                     format!("const {name} *")
                 } else {

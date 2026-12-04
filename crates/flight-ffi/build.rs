@@ -13255,6 +13255,9 @@ enum FfiReturn {
     // Owned snapshots of the two public process-static effect metadata slices.
     EffectInputSliceReturn,
     EffectKindSliceReturn,
+    // A list of text (`Vec<String>` or a `String` alias such as `Kind`) returned as the checked
+    // text list, the one carrier C fills and reads text lists through.
+    TextListReturn,
     VecReturn(VecReturnSpec),
     OptionVecReturn(VecReturnSpec),
     HashMapReturn(HashMapReturnSpec),
@@ -13694,6 +13697,7 @@ fn invalid_parameter_return(value: &FfiReturn) -> &'static str {
         | FfiReturn::OwnedByteReaderReturn
         | FfiReturn::EffectInputSliceReturn
         | FfiReturn::EffectKindSliceReturn
+        | FfiReturn::TextListReturn
         | FfiReturn::VecReturn(_)
         | FfiReturn::OptionVecReturn(_)
         | FfiReturn::HashMapReturn(_)
@@ -13917,6 +13921,11 @@ fn generate_return_body(call_wrap: &FfiReturn, call: &str, preamble: &str) -> St
         FfiReturn::EffectKindSliceReturn => format!(
             "{preamble}    let values: Vec<String> = {call}.iter().map(|value| (*value).to_owned()).collect();\n    \
                  return Box::into_raw(Box::new(values)) as *mut std::ffi::c_void;"
+        ),
+        FfiReturn::TextListReturn => format!(
+            "{preamble}    let values: Vec<String> = {call}.into_iter().map(String::from).collect();\n    \
+                 return Box::into_raw(Box::new(FfiVecHandle {{ tag: {}, values }}));",
+            get_vec_handle_tag("String")
         ),
         FfiReturn::OptionBoxReturn => format!(
             "{preamble}    match {call} {{\n        \
@@ -17736,6 +17745,11 @@ fn wrapper_ownership_doc(
             "flight_free_owned_byte_reader",
             "FfiOwnedByteReader",
         )),
+        FfiReturn::TextListReturn => Some(ownership_doc(
+            delivery,
+            "flight_vec_string_free",
+            "FfiVecHandle<String>",
+        )),
         FfiReturn::EffectInputSliceReturn | FfiReturn::EffectKindSliceReturn => {
             Some(ownership_doc(
                 delivery,
@@ -19462,8 +19476,8 @@ fn mapped_non_null(name: &str, ffi_ty: &str, call_expr: String) -> Option<Mapped
 
 // A parameter whose ownership C transfers into the call. The box is taken in a binding that
 // `hoist_owned_takes` runs before every other guard, so an early return for any other argument drops
-// the value instead of leaking it. `required` names the handle a NULL pointer aborts on; `None`
-// reads NULL as `None`.
+// the value instead of leaking it. A `required` handle refuses NULL with the wrapper's failure value
+// after every take, never by panicking across the C boundary; otherwise NULL reads as `None`.
 fn mapped_taken(
     name: &str,
     ffi_ty: &str,
@@ -19471,17 +19485,17 @@ fn mapped_taken(
     take_expr: String,
 ) -> Option<MappedParam> {
     let clean = get_binding_name(name);
-    let take = match required {
-        Some(ty) => format!(
-            "    assert!(!{name}.is_null(), \"{name} must be an owned {ty} handle\");\n    let {OWNED_TAKE_PREFIX}{clean} = {take_expr};"
-        ),
-        None => format!(
-            "    let {OWNED_TAKE_PREFIX}{clean} = if {name}.is_null() {{ None }} else {{ Some({take_expr}) }};"
-        ),
-    };
+    let mut bindings = vec![format!(
+        "    let {OWNED_TAKE_PREFIX}{clean} = if {name}.is_null() {{ None }} else {{ Some({take_expr}) }};"
+    )];
+    if required.is_some() {
+        bindings.push(format!(
+            "    let Some({OWNED_TAKE_PREFIX}{clean}) = {OWNED_TAKE_PREFIX}{clean} else {{ {INVALID_NODE_RETURN} }};"
+        ));
+    }
     Some(MappedParam {
         ffi_params: vec![(name.to_string(), ffi_ty.to_string())],
-        bindings: vec![take],
+        bindings,
         call_expr: format!("{OWNED_TAKE_PREFIX}{clean}"),
     })
 }
@@ -21818,6 +21832,20 @@ fn map_return_to_ffi(ty: &str) -> Option<(String, FfiReturn)> {
                 ));
             }
         }
+    }
+
+    // A list of text returns the checked text list rather than a boxed Vec of Rust strings, which
+    // C could only reach through `String` pointers it cannot read.
+    if let Some(inner) = ty
+        .strip_prefix("Vec<")
+        .and_then(|rest| rest.strip_suffix('>'))
+        .map(str::trim)
+        && (inner == "String" || is_text_alias(inner))
+    {
+        return Some((
+            " -> *mut FfiVecHandle<String>".to_string(),
+            FfiReturn::TextListReturn,
+        ));
     }
 
     // Vec<T> -> *mut c_void (boxed Vec with result accessors)

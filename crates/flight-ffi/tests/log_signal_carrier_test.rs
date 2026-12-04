@@ -95,7 +95,7 @@ fn log_payloads_are_taken_before_any_other_argument_can_refuse_the_call() {
         .expect("flight_log_with is generated");
     let body = &wrappers[start..start + wrappers[start..].find("\n}\n").unwrap()];
     let take = body
-        .find("let ffi_owned_data = *unsafe { Box::from_raw(data) };")
+        .find("let ffi_owned_data = if data.is_null() { None } else { Some(*unsafe { Box::from_raw(data) }) };")
         .unwrap_or_else(|| panic!("the payload is not taken:\n{body}"));
     for refusal in ["if context.is_null()", "if level.is_null()"] {
         let at = body

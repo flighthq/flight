@@ -111,6 +111,18 @@ fn format_registries_are_distinct_opaque_c_types() {
             "strict C did not name the {name} boundary:\n{diagnostics}"
         );
     }
+    // Every case is rejected on its own, including a registry result of the other entry type.
+    for case in [
+        "tilemap_lookup_refuses_a_tileset_registry",
+        "tileset_lookup_refuses_a_tilemap_registry",
+        "tilemap_free_refuses_a_tileset_registry",
+        "tilemap_registry_refuses_a_tileset_result",
+    ] {
+        assert!(
+            diagnostics.contains(&format!("In function '{case}'")),
+            "strict C accepted {case}:\n{diagnostics}"
+        );
+    }
 }
 
 #[test]

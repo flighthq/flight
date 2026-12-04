@@ -1687,14 +1687,16 @@ fn by_value_parameters_follow_rust_ownership() {
     }
     // Notes never reach the HashLink shim's registrations.
     assert_line(&shim, "DEFINE_PRIM(_VOID, flight_release_vector2, _BYTES);");
+    // A required owned handle is taken first and NULL is refused without panicking into C.
     assert_line(
         &wrappers,
-        "    assert!(!v.is_null(), \"v must be an owned Vector2 handle\");",
+        "    let ffi_owned_v = if v.is_null() { None } else { Some(*unsafe { Box::from_raw(v) }) };",
     );
     assert_line(
         &wrappers,
-        "    let ffi_owned_v = *unsafe { Box::from_raw(v) };",
+        "    let Some(ffi_owned_v) = ffi_owned_v else { return; };",
     );
+    assert!(!wrappers.contains("must be an owned"));
     assert_line(&wrappers, "    flight_sdk::release_vector2(ffi_owned_v);");
     assert_line(
         &wrappers,

@@ -45,8 +45,8 @@ int main(void) {
   ok &= check(flight_detect_tilemap_format(maps, sets, "plain text") == NULL, "no format");
 
   void *kinds = flight_get_tilemap_format_kinds(maps);
-  ok &= check(flight_get_tilemap_format_kinds_result_len(kinds) == 2, "two map kinds");
-  flight_get_tilemap_format_kinds_result_free(kinds);
+  ok &= check(flight_vec_string_len(kinds) == 2, "two map kinds");
+  flight_vec_string_free(kinds);
 
   flight_unregister_tilemap_format(maps, "tiled.tmx");
   ok &= check(flight_get_tilemap_format(maps, "tiled.tmx") == NULL &&

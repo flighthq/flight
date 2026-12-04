@@ -553,7 +553,12 @@ pub fn guard_builtin_material_registrars(generated: &str) -> (String, Vec<String
             + out[start..]
                 .find("\n}\n")
                 .unwrap_or_else(|| panic!("{name} has no body end"));
-        let mut wrapper = take_generated_kind(&out[start..end], name);
+        // The owned-renderer lowering takes the box before refusing NULL; the borrowed handle this
+        // rewriter substitutes is never taken, so that take goes before the shape checks.
+        let mut wrapper = OWNED_RENDERER_TAKE.iter().fold(
+            take_generated_kind(&out[start..end], name),
+            |wrapper, line| wrapper.replace(line, ""),
+        );
         let kind_text = "kind.to_string()";
         for (needle, what) in [
             (before_param, "renderer parameter"),
@@ -574,10 +579,6 @@ pub fn guard_builtin_material_registrars(generated: &str) -> (String, Vec<String
             // family resolver performs the stronger typed-handle validation before shadowing the
             // parameter with `&'static Renderer`, so the later raw-pointer check must not survive.
             .replace("    if renderer.is_null() { return; }\n", "")
-            .replace(
-                "    assert!(!renderer.is_null(), \"renderer must be an owned WgpuQuadMaterialRenderer handle\");\n    let ffi_owned_renderer = *unsafe { Box::from_raw(renderer) };\n",
-                "",
-            )
             .replacen(
                 ") {\n",
                 &format!(
@@ -742,3 +743,10 @@ const CENSUS_CHECK: &str = "ffi_is_builtin_renderer";
 
 // The generic borrowed-parameter NULL refusal a node-renderer registrar carries before rewriting.
 const RAW_RENDERER_GUARD: &str = "    if renderer.is_null() { return; }\n";
+
+// The owned quad material renderer's take and its NULL refusal, as the required owned-parameter
+// lowering emits them; other guards may sit between the two lines.
+const OWNED_RENDERER_TAKE: &[&str] = &[
+    "    let ffi_owned_renderer = if renderer.is_null() { None } else { Some(*unsafe { Box::from_raw(renderer) }) };\n",
+    "    let Some(ffi_owned_renderer) = ffi_owned_renderer else { return; };\n",
+];

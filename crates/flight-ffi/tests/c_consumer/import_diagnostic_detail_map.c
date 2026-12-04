@@ -1,6 +1,6 @@
 /* C builds a structured import diagnostic detail map one typed field at a time and reports it into a
  * caller-owned diagnostic list; the report consumes the map, and NULL reports a detail-free
- * diagnostic. Inserts refuse a NULL map, a NULL key and NULL text, and a repeated key replaces its
+ * diagnostic. A tally takes its detail as required: NULL is refused, never aborting. Inserts refuse a NULL map, a NULL key and NULL text, and a repeated key replaces its
  * value. An unconsumed map is released by its free; LeakSanitizer fails the run if one is kept. */
 
 #include <math.h>
@@ -56,6 +56,22 @@ int main(void) {
   void *dropped = flight_create_import_diagnostic_detail_map();
   check(flight_insert_import_diagnostic_detail_map_bool(dropped, "unused", false), "fill a dropped map");
   flight_report_import_diagnostic(NULL, 0, "font.woff.unused", "readWoffFont", dropped);
+
+  /* The tallies take their first detail by value: NULL is refused without aborting, and a map is
+   * consumed even when there is no tally list to record into. */
+  flight_tally_md5_drop(NULL, 0, "md5.drop", "joint", NULL);
+  flight_tally_three_ds_drop(NULL, 0, "3ds.drop", "chunk", NULL);
+  void *md5_detail = flight_create_import_diagnostic_detail_map();
+  check(flight_insert_import_diagnostic_detail_map_number(md5_detail, "joint", 4.0f), "fill an md5 detail");
+  flight_tally_md5_drop(NULL, 0, "md5.drop", "joint", md5_detail);
+  void *three_ds_detail = flight_create_import_diagnostic_detail_map();
+  check(flight_insert_import_diagnostic_detail_map_string(three_ds_detail, "chunk", "0x4000"), "fill a 3ds detail");
+  flight_tally_three_ds_drop(NULL, 0, "3ds.drop", "chunk", three_ds_detail);
+  /* A refused report (NULL kind) still consumes the map it was given. */
+  void *refused = flight_create_import_diagnostic_detail_map();
+  check(flight_insert_import_diagnostic_detail_map_bool(refused, "refused", true), "fill a refused map");
+  flight_report_import_diagnostic(list, 0, NULL, "readWoffFont", refused);
+  check(flight_get_import_diagnostic_list_length(list) == 2, "a refused report appends nothing");
 
   void *unconsumed = flight_create_import_diagnostic_detail_map();
   check(flight_insert_import_diagnostic_detail_map_string(unconsumed, "kept", "freed"), "fill an unconsumed map");

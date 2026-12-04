@@ -14,3 +14,7 @@ void tileset_lookup_refuses_a_tilemap_registry(FlightTilemapRegistry *tilemaps) 
 void tilemap_free_refuses_a_tileset_registry(FlightTilesetRegistry *tilesets) {
   flight_free_tilemap_format_entry_kind_map(tilesets);
 }
+
+FlightTilemapRegistry *tilemap_registry_refuses_a_tileset_result(FlightTilesetRegistry *tilesets) {
+  return flight_without_tileset_format_kind_map_entry(tilesets, "tiled.tsx");
+}
