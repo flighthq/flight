@@ -17689,6 +17689,16 @@ fn mapped_single(name: &str, ffi_ty: &str, call_expr: String) -> Option<MappedPa
     })
 }
 
+// A required value read through a borrowed pointer (copied or cloned): NULL refuses the call with
+// the wrapper's invalid-parameter return instead of being dereferenced.
+fn mapped_non_null(name: &str, ffi_ty: &str, call_expr: String) -> Option<MappedParam> {
+    Some(MappedParam {
+        ffi_params: vec![(name.to_string(), ffi_ty.to_string())],
+        bindings: vec![format!("    if {name}.is_null() {{ {INVALID_NODE_RETURN} }}")],
+        call_expr,
+    })
+}
+
 fn strip_lifetimes(ty: &str) -> String {
     let mut result = ty.to_string();
     while let Some(start) = result.find('\'') {
@@ -17951,6 +17961,16 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
             );
         }
         let qualified = qualify_opaque_type(inner)?;
+        // A typed handle keeps its own pointer type, so the C header can name its struct.
+        if function_values::get_typed_c_handle(inner).is_some()
+            && get_owned_param(inner) == Some(OwnedParam::Copied)
+        {
+            return mapped_single(
+                name,
+                &format!("*const {qualified}"),
+                format!("if {name}.is_null() {{ None }} else {{ Some(unsafe {{ *{name} }}) }}"),
+            );
+        }
         return match get_owned_param(inner) {
             Some(OwnedParam::Copied) => mapped_single(
                 name,
@@ -19678,7 +19698,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                             return None;
                         }
                         let qualified = qualify_type(elem);
-                        return mapped_single(
+                        return mapped_non_null(
                             name,
                             &format!("*const {qualified}"),
                             format!("unsafe {{ *({name} as *const [{qualified}; {size_str}]) }}"),
@@ -19693,7 +19713,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     // from a caller-retained typed pointer instead of inventing an owned box for it.
     if is_caller_retained_clone_type(ty) {
         let qualified = qualify_type(ty);
-        return mapped_single(
+        return mapped_non_null(
             name,
             &format!("*const {qualified}"),
             format!("unsafe {{ (*{name}).clone() }}"),
@@ -19713,12 +19733,12 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 .then_some(OwnedParam::Transferred)
         })?;
         return match ownership {
-            OwnedParam::Copied => mapped_single(
+            OwnedParam::Copied => mapped_non_null(
                 name,
                 &format!("*const {qualified}"),
                 format!("unsafe {{ *{name} }}"),
             ),
-            OwnedParam::Cloned => mapped_single(
+            OwnedParam::Cloned => mapped_non_null(
                 name,
                 &format!("*const {qualified}"),
                 format!("unsafe {{ (*{name}).clone() }}"),

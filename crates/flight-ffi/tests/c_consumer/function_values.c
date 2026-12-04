@@ -28,6 +28,10 @@ static void check_lottie_layer_handler(void) {
   flight_free_lottie_layer_handler(registered);
   check(flight_unregister_lottie_layer_handler(registry, 99), "lottie unregister removes it");
   check(!flight_unregister_lottie_layer_handler(registry, 99), "lottie unregister is exact");
+  void *missing = flight_get_lottie_layer_handler(registry, 99);
+  check(missing == NULL, "an unregistered kind reads NULL");
+  flight_register_lottie_layer_handler(registry, 99, missing);
+  check(!flight_unregister_lottie_layer_handler(registry, 99), "a NULL handler value is refused");
   flight_free_lottie_registry(registry);
 }
 
@@ -86,18 +90,21 @@ static void check_shape_bounds_handler_field(void) {
   flight_free_shape_bounds_state_ref(state);
 }
 
-static void check_wgpu_effect_runner(void) {
-  void *runner = flight_wgpu_blur_effect_runner();
+static void check_wgpu_function_values(void) {
+  FlightWgpuEffectRunner *runner = flight_wgpu_blur_effect_runner();
   check(runner != NULL, "wgpu blur effect runner value");
   flight_free_wgpu_effect_runner(runner);
   flight_free_wgpu_effect_runner(NULL);
+  FlightWgpuVelocityWriter *writer = flight_wgpu_node2d_velocity_writer();
+  check(writer != NULL, "wgpu velocity writer value");
+  flight_free_wgpu_velocity_writer(writer);
 }
 
 int main(void) {
   check_lottie_layer_handler();
   check_spine_section_handler();
   check_shape_bounds_handler_field();
-  check_wgpu_effect_runner();
+  check_wgpu_function_values();
   if (failures != 0) {
     return 1;
   }

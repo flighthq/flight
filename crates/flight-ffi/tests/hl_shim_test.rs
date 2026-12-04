@@ -1292,6 +1292,30 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
     }
 }
 
+// WGPU runner, resolver and velocity-writer values are distinct opaque C types, so strict C refuses
+// one where another is expected; the Rust carrier stays a pointer to the alias.
+#[test]
+fn wgpu_function_values_cross_as_typed_c_handles() {
+    let (header, _) = generated();
+    for name in [
+        "FlightWgpuEffectResolver",
+        "FlightWgpuEffectRunner",
+        "FlightWgpuVelocityWriter",
+    ] {
+        assert!(header.contains(&format!("typedef struct {name} {name};")));
+    }
+    for line in [
+        "void flight_register_wgpu_effect(void * arg0, const char * arg1, const FlightWgpuEffectRunner * arg2, const FlightWgpuEffectResolver * arg3);",
+        "void flight_register_wgpu_velocity_writer(void * arg0, const char * arg1, const FlightWgpuVelocityWriter * arg2);",
+        "FlightWgpuEffectRunner * flight_wgpu_blur_effect_runner(void);",
+        "void flight_free_wgpu_effect_runner(FlightWgpuEffectRunner * arg0);",
+        "FlightWgpuVelocityWriter * flight_wgpu_node2d_velocity_writer(void);",
+        "void flight_free_wgpu_velocity_writer(FlightWgpuVelocityWriter * arg0);",
+    ] {
+        assert!(header.contains(line), "header lacks `{line}`");
+    }
+}
+
 // Default shape-bounds handler values compose ShapeBoundsCommand registrations. C holds each one as
 // an owned ShapeBoundsCommandHandler and sets it on a command; it never calls one, since the
 // argument cursor a handler reads is private to flight-shape.

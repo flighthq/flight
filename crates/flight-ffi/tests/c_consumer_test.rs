@@ -84,6 +84,23 @@ fn thin_node_pointer_is_rejected_by_typed_flight_node_parameters() {
 }
 
 #[test]
+fn wgpu_function_values_are_distinct_opaque_c_types() {
+    let Some(diagnostics) = z_strict_c_rejects("wgpu_function_value_must_not_compile.c") else {
+        return;
+    };
+    for name in [
+        "FlightWgpuEffectResolver",
+        "FlightWgpuEffectRunner",
+        "FlightWgpuVelocityWriter",
+    ] {
+        assert!(
+            diagnostics.contains(name),
+            "strict C did not name the {name} boundary:\n{diagnostics}"
+        );
+    }
+}
+
+#[test]
 fn c_consumer_links_static_library_and_runs() {
     if let Some(output) = z_compile_link_and_run("consumer.c", "consumer", true, false) {
         assert_eq!(
@@ -1610,6 +1627,64 @@ fn run(command: &mut Command, purpose: &str) -> std::process::Output {
 
 // Compiles `tests/c_consumer/<source_name>` strictly as C against the generated header, links it
 // with the static library, runs it, and returns its stdout; `None` when the target is not the host.
+// Compiles one strict-C source that must not compile and returns the compiler's diagnostics, or
+// None when the target cannot run on this host. An unexpected success or a failure for any reason
+// other than an incompatible pointer type fails the test.
+fn z_strict_c_rejects(source_name: &str) -> Option<String> {
+    if env!("FLIGHT_FFI_TARGET") != env!("FLIGHT_FFI_HOST") {
+        eprintln!(
+            "skipping the flight-ffi strict-C negative {source_name}: it is built for {} and cannot run on host {}",
+            env!("FLIGHT_FFI_TARGET"),
+            env!("FLIGHT_FFI_HOST")
+        );
+        return None;
+    }
+    let stem = source_name.trim_end_matches(".c");
+    let work_dir = Path::new(env!("OUT_DIR")).join(format!("flight-ffi-{stem}"));
+    fs::create_dir_all(&work_dir).unwrap();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("c_consumer")
+        .join(source_name);
+    let object = work_dir.join(format!("{stem}.o"));
+    let _ = fs::remove_file(&object);
+    let compiler = cc::Build::new()
+        .cargo_metadata(false)
+        .target(env!("FLIGHT_FFI_TARGET"))
+        .host(env!("FLIGHT_FFI_HOST"))
+        .opt_level(0)
+        .debug(false)
+        .out_dir(&work_dir)
+        .get_compiler();
+    let mut compile = compiler.to_command();
+    compile
+        .args([
+            "-std=c11",
+            "-Wall",
+            "-Wextra",
+            "-Wpedantic",
+            "-Werror",
+            "-Werror=incompatible-pointer-types",
+        ])
+        .arg(format!("-I{}", env!("OUT_DIR")))
+        .arg("-c")
+        .arg(&source)
+        .arg("-o")
+        .arg(&object);
+    let rejected = compile.output().unwrap();
+    let diagnostics = String::from_utf8_lossy(&rejected.stderr).to_string();
+    assert!(
+        !rejected.status.success(),
+        "strict C incorrectly accepted {source_name}"
+    );
+    assert!(
+        diagnostics.contains("incompatible pointer type")
+            || diagnostics.contains("incompatible-pointer-types"),
+        "strict C rejected {source_name} for an unexpected reason:\n{diagnostics}"
+    );
+    return Some(diagnostics);
+}
+
 fn z_compile_link_and_run(
     source_name: &str,
     stem: &str,

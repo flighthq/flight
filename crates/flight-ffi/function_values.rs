@@ -10,6 +10,23 @@ use std::collections::BTreeMap;
 
 use quote::ToTokens;
 
+/// Callable aliases whose boxes C sees as a distinct opaque struct rather than `void *`, so a GL
+/// runner, a resolver or a velocity writer cannot be passed (or freed) as a WGPU effect runner.
+/// Only the C type changes: the Rust carrier is the same pointer to the alias.
+pub const TYPED_C_HANDLES: &[(&str, &str)] = &[
+    ("WgpuEffectResolver", "FlightWgpuEffectResolver"),
+    ("WgpuEffectRunner", "FlightWgpuEffectRunner"),
+    ("WgpuVelocityWriter", "FlightWgpuVelocityWriter"),
+];
+
+/// The C struct a callable alias's box crosses as, when it has one.
+pub fn get_typed_c_handle(alias: &str) -> Option<&'static str> {
+    return TYPED_C_HANDLES
+        .iter()
+        .find(|(rust, _)| return *rust == alias)
+        .map(|(_, c)| return *c);
+}
+
 /// How the alias holds a function: a bare `fn` pointer, or a shared `Arc<dyn Fn(..)>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AliasKind {

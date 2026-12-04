@@ -244,6 +244,14 @@ fn carrier(ty: &Type) -> Carrier {
             };
             // A borrowed built-in renderer handle is its family's own opaque C type, never `void *`,
             // so it cannot be passed to an owned renderer's free or to another family's consumer.
+            // A callable alias with a typed handle is its own opaque C struct, so one family's box
+            // cannot be passed to another family's consumer or free.
+            let typed_handle = match &*pointer.elem {
+                Type::Path(path) => path.path.segments.last().and_then(|segment| {
+                    crate::function_values::get_typed_c_handle(&segment.ident.to_string())
+                }),
+                _ => None,
+            };
             let builtin_renderer = match &*pointer.elem {
                 Type::Path(path) => path.path.segments.last().and_then(|segment| {
                     let name = segment.ident.to_string();
@@ -270,7 +278,13 @@ fn carrier(ty: &Type) -> Carrier {
                     signature: format!("_ABSTRACT({name})"),
                 };
             }
-            let c = if is_render_pass_handle {
+            let c = if let Some(name) = typed_handle {
+                if pointer.const_token.is_some() {
+                    format!("const {name} *")
+                } else {
+                    format!("{name} *")
+                }
+            } else if is_render_pass_handle {
                 "FlightWgpuRenderPassHandle *".to_string()
             } else if let Some(feature) = host_handle {
                 format!("{} *", feature.c_handle)
@@ -1260,6 +1274,11 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
         ),
     ] {
         if source.contains(&format!("pub struct {rust}")) {
+            builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));
+        }
+    }
+    for (rust, c) in crate::function_values::TYPED_C_HANDLES {
+        if source.contains(&format!("flight_sdk::{rust}")) {
             builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));
         }
     }
