@@ -31,7 +31,7 @@ pub type MovieClipSignals = Ref<TimelineSignals>;
 /// MovieClip kind data (TS `MovieClipData`): the playhead driving the clip, or `None`.
 #[derive(Default)]
 pub struct MovieClipData {
-    pub runtime: EntityRuntimeSlot,
+    runtime: EntityRuntimeSlot,
     pub timeline: Option<TimelineRef>,
 }
 
@@ -50,6 +50,7 @@ pub struct MovieClip {
 }
 
 flight_scene2d::impl_node2d!(MovieClip);
+flight_entity::impl_entity!(MovieClipData);
 
 /// Authored SpritesheetAnimation fields a TimelineSource cannot carry (TS
 /// `SpritesheetTimelineSourceUnsupportedField`), a closed string union.

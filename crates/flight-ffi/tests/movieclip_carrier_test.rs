@@ -39,20 +39,13 @@ fn movieclip_timeline_and_spritesheet_carriers_unlock_owned_paths() {
     ] {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
-    // Still blocked on their carriers, or generated once a producer lands.
-    for (root, cause) in [
-        ("MovieClip.data.runtime", "node_data_field_accessor"),
-        ("addMovieClipFrameScript", "unreachable_carrier"),
-    ] {
-        let blocked = format!("movieclip\t{root}\tactionable\t{cause}");
-        let generated = format!("movieclip\t{root}\tgenerated\t");
-        assert!(
-            census
-                .lines()
-                .any(|actual| actual == blocked || actual == generated),
-            "missing {blocked}"
-        );
-    }
+    assert!(!census.contains("movieclip\tMovieClip.data.runtime\t"));
+    assert!(!header.contains("flight_get_movie_clip_data_runtime("));
+    assert!(!header.contains("flight_set_movie_clip_data_runtime("));
+    assert!(census.lines().any(|row| {
+        row == "movieclip\taddMovieClipFrameScript\tactionable\tunreachable_carrier"
+            || row == "movieclip\taddMovieClipFrameScript\tgenerated\t"
+    }));
 
     for contract in [
         "Creates a caller-owned shared empty Spritesheet handle",
