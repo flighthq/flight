@@ -24,6 +24,7 @@ physics3d	physics3DJointOwners	javascript_runtime: WeakMap records JavaScript jo
 physics3d	steppingPhysics3DWorlds	javascript_runtime: WeakSet tracks active JavaScript world objects. The Rust world owns its stepping flag
 physics3d-abi-wasm	createPhysics3DAbi	javascript_runtime: binds a JavaScript object to a WebAssembly instance and its linear memory
 physics3d-abi-wasm	initPhysics3DAbiWasm	javascript_runtime: instantiates the bundled physics WebAssembly module through the JavaScript loader
+scene2d	HtmlView.data.element	browser_runtime: mounts the caller's live HTMLElement directly in the DOM, preserving its identity and browser events
 scene2d-canvas	*	browser_runtime: draws through a Canvas 2D rendering context
 scene2d-dom	*	browser_runtime: draws by creating and styling DOM elements
 statechart	Statechart	javascript_runtime: JavaScript wrapper class attaches to StatechartRaw, which C already constructs and passes directly

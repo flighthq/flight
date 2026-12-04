@@ -6430,6 +6430,7 @@ pub fn generate(config: GenerateConfig) {
         &node_data_fields,
         &reachability_surface,
         &unreachable_wrappers,
+        &by_design,
     ));
     census_rows.sort();
     for row in root_census::get_uncovered_by_design_rows(&census_rows, &by_design) {

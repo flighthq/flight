@@ -188,12 +188,18 @@ fn scene2d_value_node_data_accessors_use_owned_copies_and_sdk_setters() {
         let row = format!("scene2d\t{root}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
-    assert_blocked_or_generated(
-        &census,
-        "scene2d",
-        "HtmlView.data.element",
-        "node_data_field_accessor",
+    assert!(
+        census.lines().any(|row| row.starts_with(
+            "scene2d\tHtmlView.data.element\tby_design\tbrowser_runtime: mounts the caller's live HTMLElement"
+        )),
+        "the live DOM element needs an exact browser-runtime reason"
     );
+    for symbol in ["flight_get_html_view_element(", "flight_set_html_view_element("] {
+        assert!(!header.contains(symbol), "unexpected DOM element ABI: {symbol}");
+    }
+    for symbol in ["flight_create_html_view(", "flight_set_html_view_size("] {
+        assert!(header.contains(symbol), "missing HtmlView ABI: {symbol}");
+    }
 
     for contract in [
         "Assigns HtmlView.data.height through set_html_view_size",

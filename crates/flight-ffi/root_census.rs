@@ -798,11 +798,12 @@ pub fn collect_node_data_fields(
     return out;
 }
 
-/// Census rows for node data fields: generated when both accessors exist and are reachable.
+/// Census rows for node data fields. A by-design reason must name the exact field.
 pub fn classify_node_data_fields(
     fields: &[NodeDataField],
     surface: &BTreeSet<String>,
     unreachable_wrappers: &BTreeSet<String>,
+    by_design: &BTreeMap<(String, String), String>,
 ) -> Vec<Row> {
     return fields
         .iter()
@@ -810,14 +811,18 @@ pub fn classify_node_data_fields(
             let served = [&field.getter, &field.setter]
                 .iter()
                 .all(|name| surface.contains(*name) && !unreachable_wrappers.contains(*name));
+            let export = format!("{}.data.{}", field.node_type, field.field);
+            let status = if served {
+                Status::Generated
+            } else if let Some(reason) = by_design.get(&(field.package.clone(), export.clone())) {
+                Status::ByDesign(reason.clone())
+            } else {
+                Status::Actionable("node_data_field_accessor".to_string())
+            };
             Row {
                 package: field.package.clone(),
-                export: format!("{}.data.{}", field.node_type, field.field),
-                status: if served {
-                    Status::Generated
-                } else {
-                    Status::Actionable("node_data_field_accessor".to_string())
-                },
+                export,
+                status,
             }
         })
         .collect();
