@@ -207,10 +207,9 @@ export function registerGlCompressedTextureDecoder(
 // uploadGlCompressedTextureContainer path into the bundle only for a state that actually draws a
 // CompressedImageResource. The 2D display draw path reads the installed handler off the runtime and skips the
 // source when none is registered, so ImageResource/Bitmap bundles do not carry the compression enum
-// table. Opt-in and last-write-wins; pass null to clear a previously installed uploader.
-export function registerGlCompressedTextureUpload(state: GlRenderState, uploader?: null): void {
-  getGlRenderStateRuntime(state).registries.compressedTextureUpload =
-    uploader === null ? null : uploadGlCompressedImage;
+// table. Opt-in and last-write-wins; `false` clears a previously installed uploader.
+export function registerGlCompressedTextureUpload(state: GlRenderState, enabled: boolean): void {
+  getGlRenderStateRuntime(state).registries.compressedTextureUpload = enabled ? uploadGlCompressedImage : null;
 }
 
 // Uploads every stored sub-image of a compressed container to the texture the caller has bound. Takes

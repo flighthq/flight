@@ -311,11 +311,11 @@ pub fn register_gl_compressed_texture_decoder(
     state.gl_registries.compressed_texture_decoder = decode;
 }
 
-pub fn register_gl_compressed_texture_upload(state: &mut GlRenderState, uploader: Option<()>) {
-    state.gl_registries.compressed_texture_upload = if uploader.is_some() {
-        None
-    } else {
+pub fn register_gl_compressed_texture_upload(state: &mut GlRenderState, enabled: bool) {
+    state.gl_registries.compressed_texture_upload = if enabled {
         Some(upload_gl_compressed_image)
+    } else {
+        None
     };
 }
 

@@ -135,14 +135,14 @@ describe('registerGlCompressedTextureDecoder', () => {
 });
 
 describe('registerGlCompressedTextureUpload', () => {
-  it('replaces the compressed upload policy slot and clears it with null', () => {
+  it('installs the compressed upload policy when enabled and clears it when disabled', () => {
     const { state } = createGlState();
     const runtime = getGlRenderStateRuntime(state);
     const before = runtime.registries.compressedTextureUpload;
-    registerGlCompressedTextureUpload(state);
+    registerGlCompressedTextureUpload(state, true);
     expect(runtime.registries.compressedTextureUpload).not.toBe(before);
     expect(runtime.registries.compressedTextureUpload).toMatchObject(expect.any(Function));
-    registerGlCompressedTextureUpload(state, null);
+    registerGlCompressedTextureUpload(state, false);
     expect(runtime.registries.compressedTextureUpload).toBeNull();
   });
 
@@ -150,7 +150,7 @@ describe('registerGlCompressedTextureUpload', () => {
     const { state, gl } = createGlState();
     const rgba = new Uint8Array(4 * 4 * 4);
     const decode = vi.fn(() => rgba);
-    registerGlCompressedTextureUpload(state);
+    registerGlCompressedTextureUpload(state, true);
     registerGlCompressedTextureDecoder(state, decode);
     const entry = getGlRenderStateRuntime(state).registries.compressedTextureUpload;
     expect(entry).not.toBeNull();
@@ -163,7 +163,7 @@ describe('registerGlCompressedTextureUpload', () => {
 
   it('rejects non-2D containers because the installed image bridge is bound to TEXTURE_2D', () => {
     const { state } = createGlState();
-    registerGlCompressedTextureUpload(state);
+    registerGlCompressedTextureUpload(state, true);
     const entry = getGlRenderStateRuntime(state).registries.compressedTextureUpload;
     const uploader = entry ?? null;
     expect(uploader).not.toBeNull();

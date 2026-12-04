@@ -344,7 +344,7 @@ describe('bindGlCompressedImageTexture', () => {
     const { state, gl } = createGlState();
     const rgba = new Uint8Array(4 * 4 * 4);
     const decode = vi.fn(() => rgba);
-    registerGlCompressedTextureUpload(state);
+    registerGlCompressedTextureUpload(state, true);
     registerGlCompressedTextureDecoder(state, decode);
     const image = compressedBc3Image();
     bindGlCompressedImageTexture(state, image);
@@ -355,7 +355,7 @@ describe('bindGlCompressedImageTexture', () => {
 
   it('preserves straight-alpha sampling on a cache hit', () => {
     const { state } = createGlState();
-    registerGlCompressedTextureUpload(state);
+    registerGlCompressedTextureUpload(state, true);
     registerGlCompressedTextureDecoder(
       state,
       vi.fn(() => new Uint8Array(4 * 4 * 4)),

@@ -682,7 +682,7 @@ describe('pipeline-backed GL registrations', () => {
     const resolver = vi.fn(() => null);
     registerGlBlendMode(screen, 'acme.LateBlend', { src: 'ONE', dst: 'ZERO' });
     registerGlCompressedTextureDecoder(screen, decoder);
-    registerGlCompressedTextureUpload(screen);
+    registerGlCompressedTextureUpload(screen, true);
     registerGlQuadMaterialRenderer(screen, 'acme.LateMaterial', materialRenderer);
     registerGlTextureResolver(screen, 'acme.LateTexture', resolver);
 
@@ -710,7 +710,7 @@ describe('pipeline-backed GL registrations', () => {
     registerGlQuadMaterialRenderer(offscreen, 'acme.LateMaterial', offscreenMaterialRenderer);
     registerGlBlendMode(offscreen, 'acme.LateBlend', { src: 'ZERO', dst: 'ONE' });
     registerGlCompressedTextureDecoder(offscreen, null);
-    registerGlCompressedTextureUpload(offscreen, null);
+    registerGlCompressedTextureUpload(offscreen, false);
     registerGlTextureResolver(offscreen, 'acme.LateTexture', null);
     expect(getGlRenderStateRuntime(offscreen).registries.materialRenderers.get('acme.LateMaterial') ?? null).toBe(
       offscreenMaterialRenderer,

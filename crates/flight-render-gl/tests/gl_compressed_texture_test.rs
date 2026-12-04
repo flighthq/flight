@@ -69,11 +69,11 @@ mod register_gl_compressed_texture_upload {
     use crate::gl_test_helper::make_state;
     use flight_render_gl::register_gl_compressed_texture_upload;
     #[test]
-    fn installs_the_standard_uploader_when_no_override_is_supplied() {
+    fn installs_the_standard_uploader_when_enabled_and_clears_it_when_disabled() {
         let mut state = make_state();
-        register_gl_compressed_texture_upload(&mut state, None);
+        register_gl_compressed_texture_upload(&mut state, true);
         assert!(state.gl_registries.compressed_texture_upload.is_some());
-        register_gl_compressed_texture_upload(&mut state, Some(()));
+        register_gl_compressed_texture_upload(&mut state, false);
         assert!(state.gl_registries.compressed_texture_upload.is_none());
     }
 }

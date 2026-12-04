@@ -70,7 +70,7 @@ const target = await createFunctionalTarget({
 // fallback is used only when the adapter lacks the s3tc extension; both are installed only on the GL state.
 if (target.kind === 'webgl') {
   registerGlCompressedImageTextureResolver(target.state);
-  registerGlCompressedTextureUpload(target.state);
+  registerGlCompressedTextureUpload(target.state, true);
   registerGlCompressedTextureDecoder(target.state, (_format: TextureContainerFormat, w: number, h: number) => {
     const rgba = new Uint8Array(w * h * 4);
     for (let i = 0; i < rgba.length; i += 4) {
