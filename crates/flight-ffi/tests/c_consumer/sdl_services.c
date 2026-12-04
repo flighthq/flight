@@ -40,6 +40,19 @@ static void complete_text(void *context, char *value, char *error) {
   result->error = error;
 }
 
+static void count_change(void *context) {
+  unsigned *changes = context;
+  *changes += 1;
+}
+
+static int write_and_pump(FlightSdlServiceHost *host, void *clipboard, const char *text) {
+  struct bool_result written = {0};
+  flight_write_clipboard_text(clipboard, text, complete_bool, &written);
+  CHECK(flight_pump_sdl_service_host(host));
+  CHECK(written.calls == 1 && written.value && written.error == NULL);
+  return 0;
+}
+
 static int reject_wrong_thread(void *context) {
   FlightSdlServiceHost *host = context;
   CHECK(!flight_pump_sdl_service_host(host));
@@ -139,6 +152,31 @@ int main(int argc, char **argv) {
   CHECK(read.calls == 1 && read.error == NULL && read.value != NULL);
   CHECK(strcmp(read.value, "Flight SDL service") == 0);
   flight_free_string(read.value);
+
+  /* A clipboard watch attaches through the host's change capability token, the capability the
+   * TypeScript call takes. A token of another kind attaches nothing, an attached watch hears each
+   * write after the pump, and a detached watch hears nothing more. */
+  void *change = flight_get_sdl_service_host_clipboard_change(host);
+  CHECK(change != NULL && change != clipboard);
+  void *watch = flight_create_clipboard_watch();
+  unsigned changes = 0;
+  void *connection = flight_connect_unit_signal(flight_get_clipboard_watch_on_change(watch),
+                                                count_change, &changes, NULL, 0, false, NULL);
+  CHECK(watch != NULL && connection != NULL);
+  flight_attach_clipboard_watch(clipboard, watch);
+  flight_attach_clipboard_watch(NULL, watch);
+  CHECK(write_and_pump(host, clipboard, "Flight unwatched") == 0);
+  CHECK(changes == 0);
+  flight_attach_clipboard_watch(change, watch);
+  CHECK(write_and_pump(host, clipboard, "Flight watched") == 0);
+  CHECK(changes >= 1);
+  unsigned heard = changes;
+  flight_detach_clipboard_watch(watch);
+  CHECK(write_and_pump(host, clipboard, "Flight detached") == 0);
+  CHECK(changes == heard);
+  flight_dispose_clipboard_watch(watch);
+  flight_free_signal_connection(connection);
+  flight_free_clipboard_watch(watch);
 
   struct text_result pending = {0};
   flight_read_clipboard_text(clipboard, complete_text, &pending);

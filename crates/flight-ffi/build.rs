@@ -3210,6 +3210,65 @@ fn generate_enum_variant_constructors(
 // copy (the per-phase overrides of a document's interactive states).
 const OPTIONAL_RECORD_FIELD_TYPES: &[&str] = &["FlightDocumentInteractiveState"];
 
+// A parameter typed as the required pick of a host capability (TS
+// `Required<Pick<Capability, 'field'>>`) takes the capability itself, as the TypeScript call does:
+// the wrapper reads the capability (a host's lent token resolves through the lent-carrier guard,
+// which runs after this rewrite), refuses one whose optional field is absent, and builds the
+// required shape from it.
+struct RequiredCapabilityPick {
+    function: &'static str,
+    param: &'static str,
+    required: &'static str,
+    capability: &'static str,
+    field: &'static str,
+}
+
+const REQUIRED_CAPABILITY_PICKS: &[RequiredCapabilityPick] = &[RequiredCapabilityPick {
+    function: "flight_attach_clipboard_watch",
+    param: "host_clipboard_change",
+    required: "HostClipboardChangeSubscriber",
+    capability: "HostClipboardChangeCapability",
+    field: "subscribe",
+}];
+
+fn apply_required_capability_picks(output: &str) -> String {
+    let mut output = output.to_string();
+    for pick in REQUIRED_CAPABILITY_PICKS {
+        let required_param = format!("{}: *const flight_sdk::{}", pick.param, pick.required);
+        let header = format!("pub unsafe extern \"C\" fn {}(", pick.function);
+        let start = output
+            .find(&header)
+            .unwrap_or_else(|| panic!("{} must be generated to take its capability", pick.function));
+        let end = start + output[start..].find("\n}\n").expect("wrapper body ends") + 3;
+        let wrapper = &output[start..end];
+        let borrow = format!("unsafe {{ &*{} }}", pick.param);
+        assert!(
+            wrapper.lines().next().unwrap().contains(&required_param)
+                && wrapper.matches(&borrow).count() == 1,
+            "{} changed shape: it must take {} and borrow it once",
+            pick.function,
+            pick.required
+        );
+        let rewritten = wrapper
+            .replacen(
+                &required_param,
+                &format!("{}: *const flight_sdk::{}", pick.param, pick.capability),
+                1,
+            )
+            .replacen(
+                &borrow,
+                &format!(
+                    "&{{ let Some({field}) = ({borrow}).{field}.clone() else {{ return; }}; flight_sdk::{required} {{ {field} }} }}",
+                    field = pick.field,
+                    required = pick.required,
+                ),
+                1,
+            );
+        output = format!("{}{}{}", &output[..start], rewritten, &output[end..]);
+    }
+    return output;
+}
+
 // Caller-authored records that a `*Runtime` also keeps a copy of. Each is an input the caller fills
 // and passes by reference (the document's interactive states and the interaction flags, both copied
 // into the interaction binding's runtime), so it keeps its generated default even though a runtime
@@ -4698,6 +4757,7 @@ pub fn generate(config: GenerateConfig) {
     }
     writeln!(all_output).unwrap();
 
+    all_output = apply_required_capability_picks(&all_output);
     // Each enabled host feature scans its crate exactly and lowers it into a guarded section that
     // is appended last, so the header can wrap it whole. A disabled feature contributes nothing.
     let host_sections = generate_host_sections(crates_dir);
