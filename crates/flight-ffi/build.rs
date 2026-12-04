@@ -4779,6 +4779,12 @@ pub fn generate(config: GenerateConfig) {
     boxed_types.insert("flight_sdk::Ref<flight_sdk::LightProbe>".to_string());
     all_output.push_str(generate_lighting_carrier_support());
     assert!(
+        seen_names.insert("flight_create_invalid_cell_size_spatial_indexing_notice".to_string()),
+        "flight_create_invalid_cell_size_spatial_indexing_notice collides with an existing FFI symbol"
+    );
+    boxed_types.insert("flight_sdk::SpatialIndexingNotice".to_string());
+    all_output.push_str(generate_spatial_carrier_support());
+    assert!(
         seen_names.insert("flight_get_create_global_shortcut_outcome_shortcut".to_string()),
         "flight_get_create_global_shortcut_outcome_shortcut collides with an existing FFI symbol"
     );
@@ -14658,6 +14664,23 @@ pub unsafe extern "C" fn flight_share_light_probe(probe: *const flight_sdk::Ligh
     }
     let shared = std::sync::Arc::new(std::sync::RwLock::new(unsafe { (*probe).clone() }));
     Box::into_raw(Box::new(shared))
+}
+"#
+}
+
+fn generate_spatial_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned canonical invalid-cell-size indexing notice for object 7 during insert. It may be formatted or reported; release it with flight_free_spatial_indexing_notice."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_spatial_indexing_notice|flight_sdk::SpatialIndexingNotice"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_invalid_cell_size_spatial_indexing_notice() -> *mut flight_sdk::SpatialIndexingNotice {
+    Box::into_raw(Box::new(flight_sdk::SpatialIndexingNotice {
+        cell_size: 0.0,
+        id: 7,
+        mode: flight_sdk::SpatialIndexingMode::Overflow,
+        operation: flight_sdk::SpatialIndexingOperation::Insert,
+        reason: Some(flight_sdk::SpatialIndexingReason::InvalidCellSize),
+        would_occupy_bucket_count: 0.0,
+    }))
 }
 "#
 }

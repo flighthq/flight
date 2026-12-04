@@ -488,6 +488,21 @@ static void check_task_k_opaque_ownership(void) {
   flight_free_aabb(probe_bounds);
   flight_free_vector3(probe_resolution);
   flight_free_vector3(probe_position);
+
+  void *indexing_notice = flight_create_invalid_cell_size_spatial_indexing_notice();
+  expect(indexing_notice != NULL, "the canonical spatial notice crosses as an owned handle");
+  char *indexing_notice_text = flight_format_spatial_indexing_notice(indexing_notice);
+  expect(indexing_notice_text != NULL &&
+             strstr(indexing_notice_text, "cellSize (0)") != NULL &&
+             strstr(indexing_notice_text, "insertSpatialObject(7)") != NULL,
+         "the spatial notice formats its canonical reason, operation, and object id");
+  flight_report_spatial_indexing(indexing_notice);
+  flight_free_string(indexing_notice_text);
+  flight_free_spatial_indexing_notice(indexing_notice);
+  expect(flight_format_spatial_indexing_notice(NULL) == NULL,
+         "a NULL spatial notice is refused before formatting");
+  flight_report_spatial_indexing(NULL);
+  flight_free_spatial_indexing_notice(NULL);
 }
 
 static void check_by_value_ownership(void) {
