@@ -63,6 +63,8 @@ mod flight_ffi_spatial_carrier_test;
 mod flight_ffi_shape_command_carrier_test;
 #[path = "shape_scale9_grid_carrier_test.rs"]
 mod flight_ffi_shape_scale9_grid_carrier_test;
+#[path = "shortcut_modifier_vec_carrier_test.rs"]
+mod flight_ffi_shortcut_modifier_vec_carrier_test;
 #[path = "signal_identity_test.rs"]
 mod flight_ffi_signal_identity_test;
 #[path = "signal_lowering_test.rs"]

@@ -6,7 +6,7 @@
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 
-const FAMILIES: [(&str, &str, bool); 19] = [
+const FAMILIES: [(&str, &str, bool); 20] = [
     ("bidi_run", "flight_sdk::textbidi::contract::BidiRun", true),
     (
         "collada_element_count",
@@ -36,6 +36,11 @@ const FAMILIES: [(&str, &str, bool); 19] = [
         "shape_command_token",
         "flight_sdk::ShapeCommandToken",
         false,
+    ),
+    (
+        "shortcut_modifier",
+        "flight_sdk::ShortcutModifier",
+        true,
     ),
     ("text_format_range", "flight_sdk::TextFormatRange", true),
     (
