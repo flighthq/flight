@@ -6,7 +6,9 @@ use std::path::Path;
 use crate::ffi_surface::{FfiSignature, FfiSurface};
 use crate::haxe_common::{to_snake_case, write_if_changed};
 use crate::option_field::NativeOptionTarget;
-use crate::parse::{SCAN_CRATES, collect_pub_optional_structs, to_camel_case, to_pascal_case};
+use crate::parse::{
+    GL_SCAN_CRATES, SCAN_CRATES, collect_pub_optional_structs, to_camel_case, to_pascal_case,
+};
 use crate::raw_extern::declared_native_symbols;
 
 const OPTIONAL_U32_ENUM_MARKER: &str =
@@ -474,7 +476,9 @@ fn parse_named_type_definitions(
 }
 
 pub fn collect_optional_u32_source(crates_dir: &Path) -> OptionalU32Source {
-    collect_optional_u32_source_from_crates(crates_dir, SCAN_CRATES)
+    let mut crate_names = SCAN_CRATES.to_vec();
+    crate_names.extend_from_slice(GL_SCAN_CRATES);
+    collect_optional_u32_source_from_crates(crates_dir, &crate_names)
 }
 
 fn collect_optional_u32_source_from_crates(
@@ -1020,6 +1024,8 @@ mod tests {
         for (owner, field) in [
             ("NotificationSchedule", "repeat"),
             ("SyntheticFontOptions", "flavor"),
+            ("GlTextureDescriptor", "format"),
+            ("GlBlendRealization", "equation"),
         ] {
             assert!(
                 source

@@ -27,9 +27,20 @@ pub fn is_numeric_enum(ty: &str) -> bool {
         .unwrap_or(false)
 }
 
-// Mirrors flight-ffi's `SCAN_CRATES` exactly, minus `SCAN_EXCLUDED_CRATES`: every crate that
-// crosses the C ABI is scanned here so each generated wrapper can receive a Haxe extern. Both
-// lists iterate in the same order, so first-seen name deduplication resolves identically.
+// Mirrors flight-ffi's `GL_SCAN_CRATES` exactly. These crates cross the C ABI only on a host-SDL
+// surface, but bindgen source inventories include them unconditionally and let the selected FFI
+// surface decide which families are present.
+pub const GL_SCAN_CRATES: &[&str] = &[
+    "flight-effects-gl",
+    "flight-render-gl",
+    "flight-scene2d-gl",
+    "flight-scene3d-gl",
+];
+
+// Mirrors flight-ffi's always-on `SCAN_CRATES` exactly, minus `SCAN_EXCLUDED_CRATES`: every crate
+// that crosses the default C ABI is scanned here so each generated wrapper can receive a Haxe
+// extern. Both lists iterate in the same order, so first-seen name deduplication resolves
+// identically.
 pub const SCAN_CRATES: &[&str] = &[
     "flight-abc",
     "flight-accessibility",
@@ -2972,6 +2983,7 @@ mod native_abi_tests {
         let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let missing: Vec<&str> = SCAN_CRATES
             .iter()
+            .chain(GL_SCAN_CRATES)
             .copied()
             .filter(|dir_name| !crates_dir.join(dir_name).join("src").is_dir())
             .collect();
@@ -2979,8 +2991,10 @@ mod native_abi_tests {
     }
     #[test]
     fn scan_crates_are_strictly_ascending() {
-        for pair in SCAN_CRATES.windows(2) {
-            assert!(pair[0] < pair[1], "{} must precede {}", pair[0], pair[1]);
+        for crates in [SCAN_CRATES, GL_SCAN_CRATES] {
+            for pair in crates.windows(2) {
+                assert!(pair[0] < pair[1], "{} must precede {}", pair[0], pair[1]);
+            }
         }
     }
     #[test]
@@ -3000,6 +3014,10 @@ mod native_abi_tests {
             })
             .collect();
         assert_eq!(SCAN_CRATES, expected.as_slice());
+    }
+    #[test]
+    fn gl_scan_crates_match_ffi_gl_scan_crates_exactly() {
+        assert_eq!(GL_SCAN_CRATES, ffi_crates_named("GL_SCAN_CRATES").as_slice());
     }
     #[test]
     fn scan_exclusions_are_exact_and_reasoned() {
@@ -3023,7 +3041,12 @@ mod native_abi_tests {
     }
 
     fn ffi_scan_crates() -> Vec<&'static str> {
-        let Some(start) = FFI_BUILD_SOURCE.find("const SCAN_CRATES: &[&str] = &[") else {
+        ffi_crates_named("SCAN_CRATES")
+    }
+
+    fn ffi_crates_named(name: &str) -> Vec<&'static str> {
+        let declaration = format!("const {name}: &[&str] = &[");
+        let Some(start) = FFI_BUILD_SOURCE.find(&declaration) else {
             return Vec::new();
         };
         let block = &FFI_BUILD_SOURCE[start..];
