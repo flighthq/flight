@@ -88,9 +88,10 @@ fn calls_each_generic_with_its_explicit_backend() {
 fn reports_declared_instantiations_outside_the_source_census() {
     let stats = generated("ffi_stats.txt");
     for line in [
-        // 67 derived: the render-state projections plus one addPhysics3DJoint per joint kind.
+        // 68 derived: the render-state projections, one addPhysics3DJoint per joint kind, and
+        // appendShapePath, whose path-qualified winding now resolves.
         // 21 table: the four render entries, eight timer tween, six format kind map, three number.
-        "FFI declared instantiations: 21 table wrappers, 67 derived wrappers, 1 carriers",
+        "FFI declared instantiations: 21 table wrappers, 68 derived wrappers, 1 carriers",
         "  declared: flight_register_gl_node_renderer = flight-render::register_node_renderer<S = GlRenderState>",
         "  declared: flight_register_wgpu_node_renderer = flight-render::register_node_renderer<S = WgpuRenderState>",
         "  declared: flight_prepare_wgpu_scene_2d_render = flight-render::prepare_scene_2d_render<S = WgpuRenderState>",
@@ -271,7 +272,7 @@ fn dispatches_node_trait_generics_over_every_implementer() {
     );
     assert_line(
         &stats,
-        "  declared: flight_append_shape_path = flight-shape::append_shape_path does not lower",
+        "  declared: flight_append_shape_path = flight-shape::append_shape_path<T: ShapeNode> over MorphShape | Scale9Shape | Shape",
     );
 }
 

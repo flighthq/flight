@@ -18717,6 +18717,7 @@ fn strip_crate_paths(ty: &str) -> String {
         "flight_xml::",
         "flight_animation::",
         "flight_node::",
+        "flight_path::",
         "flight_requirement::",
         "flight_scene2d::",
         "flight_scene3d::",

@@ -1,7 +1,8 @@
 /* Strict C use of the node-trait dispatch: each public function generic over one `T: ShapeNode`
- * crosses once, takes any FlightNode and runs on the node's concrete shape type. A node of another
- * kind and NULL are refused without writing, and copying a shape's commands onto itself is refused
- * rather than locking the node for writing while it is read. */
+ * crosses once, takes any FlightNode and runs on the node's concrete shape type. A packed path
+ * appends with an explicit or a default winding. A node of another kind and NULL are refused
+ * without writing, and copying a shape's commands onto itself is refused rather than locking the
+ * node for writing while it is read. */
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -34,6 +35,17 @@ int main(void) {
   flight_append_shape_end_fill(shape);
   size_t drawn = flight_get_shape_command_count(shape);
   ok &= check(drawn > filled, "path and primitive appends");
+
+  /* A packed path appends one command with an explicit winding or, at -1, the default. */
+  unsigned char commands[2] = {1, 2};
+  double path_data[4] = {0.0, 0.0, 4.0, 4.0};
+  flight_append_shape_path(shape, commands, 2, path_data, 4, 0);
+  ok &= check(flight_get_shape_command_count(shape) > drawn, "a packed path appends");
+  size_t pathed = flight_get_shape_command_count(shape);
+  flight_append_shape_path(shape, commands, 2, path_data, 4, -1);
+  ok &= check(flight_get_shape_command_count(shape) > pathed, "a default winding path appends");
+  flight_append_shape_path(other, commands, 2, path_data, 4, -1);
+  drawn = flight_get_shape_command_count(shape);
 
   /* Another node kind and NULL are refused without writing. */
   flight_append_shape_line_to(other, 1.0, 1.0);
