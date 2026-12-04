@@ -101,7 +101,44 @@ int main(int argc, char **argv) {
   }
   CHECK(status_of(library, "hero") == RESIDENT);
   CHECK(flight_get_asset_byte_length(library, "hero") == (int64_t)sizeof payload);
+  void *resident = flight_get_asset_bytes(library, "hero");
+  CHECK(resident != NULL && flight_vec_u8_len(resident) == sizeof payload);
+  CHECK(*flight_vec_u8_get(resident, 0) == payload[0]);
+  flight_vec_u8_free(resident);
   CHECK(state.loads == 1);
+
+  FlightAssetByteAcquisition *cached = flight_acquire_asset_bytes(library, "hero");
+  CHECK(cached != NULL && flight_poll_asset_byte_acquisition(cached, NULL) == 1);
+  CHECK(flight_poll_asset_byte_acquisition(cached, &resident) == 1);
+  CHECK(resident != NULL && *flight_vec_u8_get(resident, 1) == payload[1]);
+  flight_vec_u8_free(resident);
+  flight_free_asset_byte_acquisition(cached);
+  flight_release_asset(library, "hero");
+  CHECK(state.loads == 1 && status_of(library, "hero") == RESIDENT);
+
+  descriptor = flight_create_asset_descriptor("level-map", "level.bin", "bytes");
+  flight_register_asset_descriptor(library, descriptor);
+  flight_free_asset_descriptor_ref(descriptor);
+  FlightAssetByteAcquisition *single = flight_acquire_asset_bytes(library, "level-map");
+  CHECK(single != NULL && state.loads == 2 && state.pending != NULL);
+  CHECK(flight_poll_asset_byte_acquisition(single, &resident) == 0 && resident == NULL);
+  CHECK(flight_get_asset_bytes(library, "level-map") == NULL);
+  CHECK(flight_complete_asset_byte_load(state.pending, NULL, 0));
+  state.pending = NULL;
+  for (int pumps = 0; status_of(library, "level-map") != RESIDENT && pumps < 64; pumps++) {
+    CHECK(flight_pump_sdl_service_host(host));
+  }
+  CHECK(flight_poll_asset_byte_acquisition(single, &resident) == 1);
+  CHECK(resident != NULL && flight_vec_u8_len(resident) == 0);
+  flight_vec_u8_free(resident);
+  flight_free_asset_byte_acquisition(single);
+  flight_release_asset(library, "level-map");
+  CHECK(status_of(library, "level-map") == FREED);
+
+  FlightAssetByteAcquisition *missing = flight_acquire_asset_bytes(library, "missing");
+  CHECK(missing != NULL && flight_poll_asset_byte_acquisition(missing, &resident) == -1);
+  CHECK(resident == NULL && state.loads == 2);
+  flight_free_asset_byte_acquisition(missing);
 
   flight_free_unit_resource_load_result_shared_future(group);
   flight_dispose_asset_library(library);

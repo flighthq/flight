@@ -187,6 +187,12 @@ const JSON_PREFERENCES_FUNCTIONS: &[&str] = &[
     "flight_set_storage_json",
 ];
 
+const BYTE_ASSET_OPERATIONS: &[(&str, &str)] = &[
+    ("acquireAsset", "flight_acquire_asset_bytes"),
+    ("getAsset", "flight_get_asset_bytes"),
+    ("registerAssetLoader", "flight_register_asset_byte_loader"),
+];
+
 fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &str) -> bool {
     if class != "exempt" {
         return false;
@@ -199,6 +205,10 @@ fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &s
     if JSON_PREFERENCES_FUNCTIONS.contains(&function) {
         let row =
             format!("exempt|{function}|host_capability|*const flight_sdk::HostPreferencesCapability");
+        return generated.lines().any(|line| line == row);
+    }
+    if BYTE_ASSET_OPERATIONS.iter().any(|(_, symbol)| *symbol == function) {
+        let row = format!("exempt|{function}|host_capability|transitive");
         return generated.lines().any(|line| line == row);
     }
     return false;
@@ -1419,6 +1429,24 @@ fn headless_host_feature_produces_the_provisional_wgpu_host_carriers() {
         assert!(
             produced.contains(&(producer.to_string(), carrier.to_string())),
             "{producer} does not produce {carrier}"
+        );
+    }
+}
+
+#[test]
+fn byte_asset_operations_cover_their_generic_roots() {
+    let census = crate::generated("ffi_root_census.tsv");
+    let functions = function_rows();
+    let context = &functions["flight_create_resource_loader_context"];
+    for &(root, symbol) in BYTE_ASSET_OPERATIONS {
+        let row = format!("assets\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+        let generated = &functions[symbol];
+        assert_eq!(generated.kind, "surface", "{symbol}");
+        assert_eq!(
+            (generated.classification, generated.blocker),
+            (context.classification, context.blocker),
+            "{symbol}"
         );
     }
 }

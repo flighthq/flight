@@ -5718,7 +5718,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_morph_shape_endpoint_support());
     all_output.push_str(generate_animation_clip_carrier_support());
     all_output.push_str(generate_animation_player_ref_support());
-    all_output.push_str(generate_asset_byte_loader_support());
+    all_output.push_str(&generate_asset_byte_loader_support());
     all_output.push_str(generate_animation_blend_tree_ref_support());
     all_output.push_str(generate_animation_state_machine_carrier_support());
     all_output.push_str(generate_animation_track_carrier_support());
@@ -7342,6 +7342,16 @@ fn generate_declared_instantiations(
     report.push(format!("{key} uses {symbol}"));
     generated.push((key.to_string(), symbol.to_string()));
     boxed_types.insert(entity_node_seam::STRIPPED_ENTITY.to_string());
+    for (function, symbol) in ASSET_BYTE_OPERATIONS {
+        assert!(
+            seen_names.insert((*symbol).to_string()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+        report.push(format!(
+            "{symbol} = flight-assets::{function} with byte payloads"
+        ));
+        generated.push((format!("flight-assets|{function}"), (*symbol).to_string()));
+    }
     output.push_str(gui_controller_seam::SOURCE);
     for function in gui_controller_seam::OPERATIONS {
         let symbol = format!("flight_{function}");
@@ -16770,11 +16780,17 @@ pub unsafe extern "C" fn flight_create_empty_animation_clip() -> *mut std::ffi::
 "#
 }
 
+const ASSET_BYTE_OPERATIONS: &[(&str, &str)] = &[
+    ("acquire_asset", "flight_acquire_asset_bytes"),
+    ("get_asset", "flight_get_asset_bytes"),
+    ("register_asset_loader", "flight_register_asset_byte_loader"),
+];
+
 // The one typed asset loader C registers: a byte payload loaded by a C callback. The load callback
 // receives a borrowed descriptor and an owned completion it must settle exactly once, possibly
 // later and on another thread; settling only fills a slot, and the library's spawned acquisition
 // observes it when the host pumps. The context follows the retained-callback convention.
-fn generate_asset_byte_loader_support() -> &'static str {
+fn generate_asset_byte_loader_support() -> String {
     r#"// The C loader context: released exactly once, when the library drops the adapter that holds it.
 struct FfiAssetByteLoaderContext {
     context: usize,
@@ -16873,9 +16889,84 @@ pub unsafe extern "C" fn flight_get_asset_byte_length(library: *const std::ffi::
     if library.is_null() { return -1; }
     let Some(id) = (unsafe { ffi_c_str(id) }) else { return -1; };
     let library = unsafe { &*(library as *const flight_sdk::Ref<flight_sdk::AssetLibrary>) };
-    flight_sdk::get_asset::<Vec<u8>>(library, id).map_or(-1, |bytes| bytes.len() as i64)
+    let Some(Some(payload)) = flight_sdk::get_asset::<flight_sdk::Unknown>(library, id) else { return -1; };
+    payload.downcast_ref::<Vec<u8>>().map_or(-1, |bytes| bytes.len() as i64)
+}
+
+pub type FfiAssetByteAcquisition = flight_sdk::SharedFuture<flight_sdk::ResourceLoadResult<flight_sdk::Unknown>>;
+
+fn ffi_owned_asset_bytes(bytes: &[u8]) -> *mut FfiVecHandle<u8> {
+    Box::into_raw(Box::new(FfiVecHandle { tag: FFI_ASSET_BYTE_VECTOR_TAG, values: bytes.to_vec() }))
+}
+
+#[doc = "flight-ffi contract|Starts one acquisition through the asset library's registered loader. The host pumps pending work. Invalid inputs or a synchronous acquisition error return NULL. Release the caller's own asset claim with flight_release_asset when done; freeing the acquisition handle only releases its promise. Load failures clear failed claims through the SDK."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_asset_byte_acquisition|FfiAssetByteAcquisition"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_acquire_asset_bytes(library: *const std::ffi::c_void, id: *const std::ffi::c_char) -> *mut FfiAssetByteAcquisition {
+    if library.is_null() { return std::ptr::null_mut(); }
+    let Some(id) = (unsafe { ffi_c_str(id) }) else { return std::ptr::null_mut(); };
+    let library = unsafe { &*(library as *const flight_sdk::Ref<flight_sdk::AssetLibrary>) };
+    let acquisition = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        flight_sdk::acquire_asset::<flight_sdk::Unknown>(library, id)
+    }));
+    acquisition.map_or(std::ptr::null_mut(), |future| Box::into_raw(Box::new(future)))
+}
+
+#[doc = "flight-ffi contract|Polls the shared acquisition. Returns 0 for pending, 1 for an available byte payload, -1 for a load failure, -2 for an invalid handle and -3 for a completed non-byte payload. The caller can poll repeatedly. When out_values is supplied, success writes a caller-owned byte list, and every other state writes NULL."]
+#[doc = "flight-ffi ownership|owned-output|flight_vec_u8_free|FfiVecHandle<u8>"]
+#[doc = "flight-ffi nullable|out_values"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_poll_asset_byte_acquisition(acquisition: *const FfiAssetByteAcquisition, out_values: *mut *mut std::ffi::c_void) -> i32 {
+    let out_values = unsafe { out_values.as_mut() };
+    let mut result = std::ptr::null_mut();
+    let status = if let Some(acquisition) = unsafe { acquisition.as_ref() } {
+        // Poll a clone so completing this poll doesn't consume the caller's shared promise.
+        let future = std::pin::pin!(acquisition.clone());
+        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+        match std::future::Future::poll(future, &mut context) {
+            std::task::Poll::Pending => 0,
+            std::task::Poll::Ready(Err(_)) => -1,
+            std::task::Poll::Ready(Ok(payload)) => {
+                if let Some(bytes) = payload.as_ref().and_then(|value| value.downcast_ref::<Vec<u8>>()) {
+                    if out_values.is_some() {
+                        result = ffi_owned_asset_bytes(bytes).cast();
+                    }
+                    1
+                } else {
+                    -3
+                }
+            }
+        }
+    } else {
+        -2
+    };
+    if let Some(out_values) = out_values {
+        *out_values = result;
+    }
+    status
+}
+
+#[doc = "flight-ffi contract|Releases one caller-owned acquisition handle. NULL is accepted."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_asset_byte_acquisition(acquisition: *mut FfiAssetByteAcquisition) {
+    if !acquisition.is_null() { drop(unsafe { Box::from_raw(acquisition) }); }
+}
+
+#[doc = "flight-ffi contract|Returns a caller-owned copy of the resident byte payload for id. Returns NULL for an invalid argument, a missing or pending payload, or a resident payload of another type."]
+#[doc = "flight-ffi ownership|owned-return|flight_vec_u8_free|FfiVecHandle<u8>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_asset_bytes(library: *const std::ffi::c_void, id: *const std::ffi::c_char) -> *mut FfiVecHandle<u8> {
+    if library.is_null() { return std::ptr::null_mut(); }
+    let Some(id) = (unsafe { ffi_c_str(id) }) else { return std::ptr::null_mut(); };
+    let library = unsafe { &*(library as *const flight_sdk::Ref<flight_sdk::AssetLibrary>) };
+    let Some(Some(payload)) = flight_sdk::get_asset::<flight_sdk::Unknown>(library, id) else { return std::ptr::null_mut(); };
+    payload.downcast_ref::<Vec<u8>>().map_or(std::ptr::null_mut(), |bytes| ffi_owned_asset_bytes(bytes))
 }
 "#
+    .replace(
+        "FFI_ASSET_BYTE_VECTOR_TAG",
+        &get_vec_handle_tag("u8").to_string(),
+    )
 }
 
 fn generate_animation_player_ref_support() -> &'static str {
