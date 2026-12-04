@@ -2,8 +2,8 @@ use std::sync::{Arc, Mutex};
 
 use flight_signals::{
     Signal, SignalConnectOptions, clear_signal, connect_signal, create_signal, disconnect_signal,
-    emit_erased_signal, emit_signal, erase_signal_payload, get_signal_slot_count, has_signal_slots,
-    retain_signal,
+    emit_erased_signal, emit_erased_signal_safe, emit_signal, erase_signal_payload,
+    get_signal_slot_count, has_signal_slots, retain_signal,
 };
 
 #[test]
@@ -32,6 +32,25 @@ fn erased_payload_emits_only_through_a_signal_with_the_same_payload_type() {
     assert!(!emit_erased_signal(&mismatched, &erased));
     assert_eq!(*seen.lock().unwrap(), [payload]);
     assert_eq!(*wrong_calls.lock().unwrap(), 0);
+}
+
+#[test]
+fn erased_payload_safe_emit_keeps_the_type_check() {
+    let matching: Signal<Vec<String>> = create_signal();
+    let mismatched: Signal<String> = create_signal();
+    let calls = Arc::new(Mutex::new(0));
+    let output = calls.clone();
+    connect_signal(
+        &matching,
+        Arc::new(move |_| *output.lock().unwrap() += 1),
+        None,
+    );
+    let payload = vec!["safe".to_string()];
+    let erased = erase_signal_payload(&payload);
+
+    assert!(emit_erased_signal_safe(&matching, &erased));
+    assert!(!emit_erased_signal_safe(&mismatched, &erased));
+    assert_eq!(*calls.lock().unwrap(), 1);
 }
 
 #[test]

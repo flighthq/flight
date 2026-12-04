@@ -659,6 +659,21 @@ fn node_signal_connect_emit_disconnect_runs_under_sanitizers() {
 }
 
 #[test]
+fn generic_signal_compositions_run_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "signal_generic_operations.c",
+        "signal_generic_operations",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi signal generic operations: ok"
+        );
+    }
+}
+
+#[test]
 fn erased_signal_payload_relay_is_type_checked_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "erased_signal_relay.c",

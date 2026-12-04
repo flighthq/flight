@@ -5,7 +5,7 @@ use std::any::Any;
 use flight_entity::EntityRuntimeSlot;
 
 use crate::slot::count_live_slots;
-use crate::{Signal, emit_signal};
+use crate::{Signal, emit_signal, emit_signal_safe};
 
 /// A borrow-scoped, type-erased signal payload.
 ///
@@ -31,6 +31,21 @@ pub fn emit_erased_signal<T: 'static>(signal: &Signal<T>, payload: &SignalPayloa
         return false;
     };
     emit_signal(signal, payload);
+    return true;
+}
+
+/// Safely emits a borrow-scoped payload token when its concrete type matches the signal payload.
+///
+/// This is the type-erased counterpart of [`emit_signal_safe`]: it preserves the snapshot dispatch
+/// semantics while keeping the native relay token checked against `T` before any slot is invoked.
+pub fn emit_erased_signal_safe<T: 'static>(
+    signal: &Signal<T>,
+    payload: &SignalPayloadRef<'_>,
+) -> bool {
+    let Some(payload) = payload.value.downcast_ref::<T>() else {
+        return false;
+    };
+    emit_signal_safe(signal, payload);
     return true;
 }
 

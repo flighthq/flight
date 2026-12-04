@@ -1008,6 +1008,31 @@ fn census_covers_the_named_omissions() {
 }
 
 #[test]
+fn signal_generic_roots_use_their_concrete_native_compositions() {
+    let census = generated_census();
+    for name in [
+        "cancelSignal",
+        "clearSignal",
+        "connectSignal",
+        "connectSignalDebounced",
+        "connectSignalThrottled",
+        "connectSignalTracked",
+        "createSignal",
+        "disconnectSignal",
+        "emitSignal",
+        "emitSignalSafe",
+        "hasSignalSlots",
+        "isSlotConnected",
+    ] {
+        let expected = format!("signals\t{name}\tgenerated\t");
+        assert!(
+            census.lines().any(|line| line == expected),
+            "{name} must resolve through the typed signal composition"
+        );
+    }
+}
+
+#[test]
 fn drawable_surface_operations_follow_the_native_renderer() {
     let rows = residual_rows(generated_residual());
     for &(operation, owner) in public_perimeter::SURFACE_NATIVE_OWNERS {

@@ -44,7 +44,7 @@ use signal_lowering::{
     SignalFieldSpec, SignalLoweringContext as ModuleSignalLoweringContext, SignalPayloadClass,
     SignalPayloadSpec, classify_signal_payload, generate_signal_connection_query,
     generate_signal_field_retainers, generate_signal_payload_operations, signal_owner_field_stem,
-    signal_payload_stem,
+    signal_generic_compositions, signal_payload_stem,
 };
 
 const INVENTORY: &str = include_str!("../signal_inventory.txt");
@@ -57,6 +57,7 @@ fn unit_scalar_and_erased_payloads_emit_their_distinct_c_carriers() {
             rust_type: "()",
             stem: "unit",
             class: SignalPayloadClass::Unit,
+            timer_safe: true,
             emit_free: false,
         },
         SignalPayloadSpec {
@@ -64,6 +65,7 @@ fn unit_scalar_and_erased_payloads_emit_their_distinct_c_carriers() {
             rust_type: "f64",
             stem: "f64",
             class: SignalPayloadClass::Scalar { c_type: "f64" },
+            timer_safe: true,
             emit_free: true,
         },
         SignalPayloadSpec {
@@ -71,6 +73,7 @@ fn unit_scalar_and_erased_payloads_emit_their_distinct_c_carriers() {
             rust_type: "(String, flight_sdk::Unknown)",
             stem: "string_unknown",
             class: SignalPayloadClass::Erased,
+            timer_safe: false,
             emit_free: true,
         },
     ];
@@ -113,6 +116,7 @@ fn pointer_event_payload_emits_canonical_constructor_pair() {
         rust_type: "flight_sdk::PointerEventData",
         stem: "pointer_event_data",
         class: SignalPayloadClass::BorrowedStruct,
+        timer_safe: false,
         emit_free: true,
     }];
     let ref_owned_owners = BTreeSet::new();
@@ -195,11 +199,18 @@ fn every_inventory_payload_receives_the_full_signal_operation_set() {
             } else {
                 assert_eq!(class, inventory_class(payload, detail), "{payload}");
             }
+            let timer_safe = matches!(
+                class,
+                SignalPayloadClass::Unit
+                    | SignalPayloadClass::Scalar { .. }
+                    | SignalPayloadClass::EnumU32
+            );
             SignalPayloadSpec {
                 payload,
                 rust_type: Box::leak(format!("ResolvedSignalPayload{index}").into_boxed_str()),
                 stem,
                 class,
+                timer_safe,
                 emit_free: !matches!(*payload, "()" | "FrameTick"),
             }
         })
@@ -207,14 +218,22 @@ fn every_inventory_payload_receives_the_full_signal_operation_set() {
     let generated = generate_signal_payload_operations(&specs, &context);
     syn::parse_file(&generated).expect("inventory signal lowering must be valid Rust");
 
-    for ((payload, _, _), stem) in policies.iter().zip(&stems) {
+    for (index, ((payload, _, _), stem)) in policies.iter().zip(&stems).enumerate() {
         let mut expected = vec![
+            format!("fn flight_create_{stem}_signal("),
+            format!("fn flight_cancel_{stem}_signal("),
+            format!("fn flight_clear_{stem}_signal("),
             format!("fn flight_connect_{stem}_signal("),
             format!("fn flight_retain_{stem}_signal("),
             format!("fn flight_emit_{stem}_signal("),
+            format!("fn flight_emit_{stem}_signal_safe("),
             format!("fn flight_has_{stem}_signal_slots("),
             format!("fn flight_get_{stem}_signal_slot_count("),
         ];
+        if specs[index].timer_safe {
+            expected.push(format!("fn flight_connect_{stem}_signal_debounced("));
+            expected.push(format!("fn flight_connect_{stem}_signal_throttled("));
+        }
         if !matches!(*payload, "()" | "FrameTick") {
             expected.push(format!("fn flight_free_{stem}_signal("));
         }
@@ -227,6 +246,54 @@ fn every_inventory_payload_receives_the_full_signal_operation_set() {
     }
     assert_eq!(generated.matches("erase_signal_payload(payload)").count(), 25);
     assert_eq!(generated.matches("emit_erased_signal(").count(), 25);
+}
+
+#[test]
+fn all_twelve_generic_signal_roots_name_their_exact_native_composition() {
+    let specs = [SignalPayloadSpec {
+        payload: "()",
+        rust_type: "()",
+        stem: "unit",
+        class: SignalPayloadClass::Unit,
+        timer_safe: true,
+        emit_free: false,
+    }];
+    let compositions = signal_generic_compositions(&specs);
+    assert_eq!(compositions.len(), 12);
+    assert_eq!(
+        compositions["connect_signal"],
+        ["flight_connect_unit_signal".to_string()].into()
+    );
+    assert_eq!(
+        compositions["connect_signal_tracked"],
+        compositions["connect_signal"]
+    );
+    assert_eq!(
+        compositions["disconnect_signal"],
+        ["flight_disconnect_signal_connection".to_string()].into()
+    );
+    assert_eq!(
+        compositions["is_slot_connected"],
+        ["flight_is_signal_connection_connected".to_string()].into()
+    );
+    for (root, wrapper) in [
+        ("cancel_signal", "flight_cancel_unit_signal"),
+        ("clear_signal", "flight_clear_unit_signal"),
+        (
+            "connect_signal_debounced",
+            "flight_connect_unit_signal_debounced",
+        ),
+        (
+            "connect_signal_throttled",
+            "flight_connect_unit_signal_throttled",
+        ),
+        ("create_signal", "flight_create_unit_signal"),
+        ("emit_signal", "flight_emit_unit_signal"),
+        ("emit_signal_safe", "flight_emit_unit_signal_safe"),
+        ("has_signal_slots", "flight_has_unit_signal_slots"),
+    ] {
+        assert_eq!(compositions[root], [wrapper.to_string()].into(), "{root}");
+    }
 }
 
 #[test]
@@ -258,6 +325,7 @@ fn connect_contract_does_not_impersonate_an_ownership_comment() {
             rust_type: "flight_sdk::NodeRef",
             stem: "node_handle",
             class: SignalPayloadClass::Erased,
+            timer_safe: false,
             emit_free: true,
         }],
         &context,

@@ -5211,10 +5211,18 @@ pub fn generate(config: GenerateConfig) {
         ref_owned_owners: REF_OWNED_SIGNAL_OWNERS.get().unwrap(),
         enum_variants: &signal_lowering_enum_variants,
     };
-    all_output.push_str(&generate_signal_lowering(
+    let signal_lowering = generate_signal_lowering(
         &signal_inventory,
         &signal_lowering_context,
-    ));
+    );
+    for (function, wrappers) in &signal_lowering.generic_compositions {
+        census_decisions
+            .generated
+            .entry(format!("flight-signals|{function}"))
+            .or_default()
+            .extend(wrappers.iter().cloned());
+    }
+    all_output.push_str(&signal_lowering.code);
     boxed_types.extend(REGISTERED_HANDLE_REFS.iter().map(|ty| ty.to_string()));
     all_output.push_str(generate_storage_set_items_result_support());
     // A plain struct a wrapper reads or fills through a raw pointer is one C must be able to make:
@@ -9073,7 +9081,7 @@ fn collect_signal_lowering_enum_variants() -> BTreeMap<String, Vec<String>> {
 fn generate_signal_lowering(
     inventory: &[SignalInventoryEntry],
     context: &SignalLoweringContext,
-) -> String {
+) -> signal_lowering::SignalLoweringOutput {
     return signal_lowering::generate_signal_lowering(inventory, context);
 }
 
@@ -14054,6 +14062,19 @@ impl Drop for FfiSignalCallbackRelease {
         }
     }
 }
+// Builds every generated signal callback from the same context ownership guard. Tracked,
+// debounced and throttled connections therefore share one release policy and cannot duplicate
+// callback ownership across their payload families.
+fn ffi_signal_slot<T: 'static>(
+    ctx: *mut std::ffi::c_void,
+    release: Option<extern "C" fn(*mut std::ffi::c_void)>,
+    invoke: impl Fn(*mut std::ffi::c_void, &T) + Send + Sync + 'static,
+) -> flight_sdk::SignalSlot<T> {
+    let guard = FfiSignalCallbackRelease { ctx: ctx as usize, release };
+    return std::sync::Arc::new(move |payload: &T| {
+        invoke(guard.ctx(), payload);
+    });
+}
 // Connects `invoke` (the payload lowering of one wrapper) to `signal` and returns the owned
 // connection. NULL signal or callback returns NULL without connecting and without calling
 // `release`: the caller still owns the context.
@@ -14069,10 +14090,7 @@ fn ffi_connect_signal<T: 'static>(
     if signal.is_null() {
         return std::ptr::null_mut();
     }
-    let guard = FfiSignalCallbackRelease { ctx: ctx as usize, release };
-    let slot: flight_sdk::SignalSlot<T> = std::sync::Arc::new(move |payload: &T| {
-        invoke(guard.ctx(), payload);
-    });
+    let slot = ffi_signal_slot(ctx, release, invoke);
     let options = flight_sdk::SignalTrackedConnectOptions {
         priority: Some(priority),
         once: Some(once),
