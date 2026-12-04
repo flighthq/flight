@@ -1,6 +1,7 @@
 mod bitmapfont_format_handles;
 mod callback_alias;
 mod claim_guard;
+mod command_carriers;
 mod effect_runner_handles;
 mod entity_node_seam;
 mod function_values;
@@ -619,6 +620,7 @@ const DYN_OPAQUE_TRAITS: &[(&str, &str)] = &[
     ("TextureSource", "TextureSourceRef"),
     ("Physics2DJoint", "Physics2DJointRef"),
     ("Physics3DJoint", "Physics3DJointRef"),
+    ("Command", "CommandRef"),
 ];
 
 const DYN_MONO_TRAITS: &[(&str, &[&str])] = &[
@@ -2309,7 +2311,13 @@ fn dispatch_node_trait_wrapper(wrapper: &str, dispatch: &NodeTraitDispatch) -> S
 // Opaque dyn traits whose `Ref<dyn Trait>` handles a C caller builds from concrete handles. Each
 // scanned implementer gets one upcast, `flight_upcast_<implementer>`, returning an owned alias handle
 // released by the alias's own free; consumers take arrays of those handles.
-const DYN_UPCAST_TRAITS: &[&str] = &["Effect", "Modifier", "Physics2DJoint", "Physics3DJoint"];
+const DYN_UPCAST_TRAITS: &[&str] = &[
+    "Command",
+    "Effect",
+    "Modifier",
+    "Physics2DJoint",
+    "Physics3DJoint",
+];
 
 // Emits every DYN_UPCAST_TRAITS upcast and registers the alias carrier for its paired free.
 fn generate_dyn_upcasts(
@@ -5809,6 +5817,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_empty_requirement_catalog_support());
     all_output.push_str(generate_requirement_catalog_entry_support());
     all_output.push_str(generate_requirement_catalog_entry_list_support());
+    all_output.push_str(command_carriers::SOURCE);
     all_output.push_str(&generate_import_diagnostic_list_support());
     all_output.push_str(generate_import_diagnostic_append_support());
     for symbol in IMPORT_DIAGNOSTIC_DETAIL_MAP_SYMBOLS {
@@ -21596,7 +21605,10 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 .map(|(_, alias)| qualify_type(alias));
             let ref_element = supported_ref_inner(inner.trim())
                 .map(|ref_inner| format!("flight_sdk::Ref<{}>", qualify_type(ref_inner)));
-            if let Some(element_ty) = ref_element.or(opaque_alias) {
+            let handle_record = command_carriers::HANDLE_SLICE_RECORDS
+                .contains(&inner.trim())
+                .then(|| qualify_type(inner.trim()));
+            if let Some(element_ty) = ref_element.or(opaque_alias).or(handle_record) {
                 let ptr_name = format!("{name}_ptr");
                 let len_name = format!("{name}_len");
                 let binding_name = format!("{}_refs", name.trim_start_matches('_'));

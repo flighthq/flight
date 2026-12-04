@@ -19,6 +19,7 @@ use crate::types::*;
 
 /// Allocates an empty property-access registry (Principal db87e24b explicit context).
 // flight-lint: allow(conform-extra) Principal db87e24b: explicit-context property-access registry has no TS export (TS reads arbitrary JS properties)
+// flight-ffi: root-state-seam
 pub fn create_command_property_access() -> CommandPropertyAccessRef {
     return Ref::new(std::sync::RwLock::new(CommandPropertyAccess {
         entries: Vec::new(),

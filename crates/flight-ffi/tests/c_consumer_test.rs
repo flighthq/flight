@@ -580,6 +580,18 @@ fn number_random_instantiations_select_from_c_owned_arrays_under_sanitizers() {
 }
 
 #[test]
+fn command_history_runs_through_command_handles_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("command_history.c", "command_history", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi command history: ok"
+        );
+    }
+}
+
+#[test]
 fn entity_runtime_follows_the_node_across_handles_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("entity_node_seam.c", "entity_node_seam", true, false)
