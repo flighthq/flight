@@ -55,6 +55,10 @@ fn main() {
         .as_ref()
         .map(|dir| ffi_surface::load_owned_return_frees(dir))
         .unwrap_or_default();
+    let bindgen_fields = ffi_dir
+        .as_ref()
+        .map(|dir| ffi_surface::load_bindgen_fields(dir))
+        .unwrap_or_default();
     let emitted_rust_functions = ffi_dir
         .as_ref()
         .map(|dir| record_list::load_emitted_rust_functions(dir))
@@ -242,6 +246,7 @@ fn main() {
                 &direct_f64_structs,
                 &exports,
                 surface,
+                &bindgen_fields,
             );
             if !fields.errors.is_empty() {
                 for error in &fields.errors {

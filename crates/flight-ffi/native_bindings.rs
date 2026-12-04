@@ -14,6 +14,7 @@ struct Carrier {
 
 const OWNERSHIP_DOC_PREFIX: &str = "flight-ffi ownership|";
 const CONTRACT_DOC_PREFIX: &str = "flight-ffi contract|";
+const BINDGEN_FIELD_DOC_PREFIX: &str = "flight-ffi bindgen-field|";
 const HASHLINK_FLOAT_PACK_THRESHOLD: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -762,6 +763,43 @@ fn get_function_contracts(function: &syn::ItemFn) -> Vec<String> {
     return contracts;
 }
 
+// A source-derived field owner and path that downstream bindgen can consume without guessing from
+// a flattened symbol. This is emitted verbatim as a machine-readable C comment directly before
+// the declaration; exactly one claim may describe a function.
+fn get_bindgen_field(function: &syn::ItemFn) -> Option<String> {
+    let mut field = None;
+    for attribute in &function.attrs {
+        let syn::Meta::NameValue(meta) = &attribute.meta else {
+            continue;
+        };
+        if !meta.path.is_ident("doc") {
+            continue;
+        }
+        let Expr::Lit(literal) = &meta.value else {
+            continue;
+        };
+        let syn::Lit::Str(value) = &literal.lit else {
+            continue;
+        };
+        let value = value.value();
+        let Some(payload) = value.strip_prefix(BINDGEN_FIELD_DOC_PREFIX) else {
+            continue;
+        };
+        assert!(
+            field.is_none(),
+            "duplicate bindgen field metadata on {}",
+            function.sig.ident
+        );
+        assert!(
+            !payload.contains('\n') && !payload.contains("*/") && payload.split('|').count() == 4,
+            "malformed bindgen field metadata on {}: {value}",
+            function.sig.ident
+        );
+        field = Some(payload.to_string());
+    }
+    return field;
+}
+
 fn type_fingerprint(ty: &Type) -> String {
     match ty {
         Type::Path(path) => path
@@ -1504,6 +1542,7 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
         }
         let notes = get_param_ownership_notes(&function);
         let contracts = get_function_contracts(&function);
+        let bindgen_field = get_bindgen_field(&function);
         let result = match &function.sig.output {
             ReturnType::Default => None,
             ReturnType::Type(_, ty) => Some(carrier(ty)),
@@ -1598,6 +1637,9 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
         };
         for contract in &contracts {
             writeln!(header, "/* {contract} */").unwrap();
+        }
+        if let Some(field) = &bindgen_field {
+            writeln!(header, "/* {BINDGEN_FIELD_DOC_PREFIX}{field} */").unwrap();
         }
         if let Some(ownership) = function_ownership(&function) {
             match ownership.kind {

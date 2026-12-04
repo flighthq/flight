@@ -2532,8 +2532,9 @@ fn generate_dyn_field_view_accessors(
             );
             writeln!(
                 output,
-                "#[doc = \"flight-ffi contract|Reads {trait_name}.{view}().{field} through the handle's read lock. NULL returns the field type's default value (0, 0.0, or false).\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(handle: *const {alias}) -> {ty} {{\n    if handle.is_null() {{\n        return Default::default();\n    }}\n    let guard = unsafe {{ &*handle }}.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    return {trait_path}::{view}(&*guard).{field};\n}}",
+                "#[doc = \"flight-ffi contract|Reads {trait_name}.{view}().{field} through the handle's read lock. NULL returns the field type's default value (0, 0.0, or false).\"]\n#[doc = \"flight-ffi bindgen-field|{owner}|{field}|{trait_name}.{view}().{field}|{ty}\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(handle: *const {alias}) -> {ty} {{\n    if handle.is_null() {{\n        return Default::default();\n    }}\n    let guard = unsafe {{ &*handle }}.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    return {trait_path}::{view}(&*guard).{field};\n}}",
                 trait_name = view.trait_name,
+                owner = view.alias,
                 view = view.view,
                 field = field.name,
             )
@@ -2894,7 +2895,8 @@ fn generate_shared_embedded_record_accessors(
                     items.push((
                         getter.clone(),
                         format!(
-                            "#[doc = \"flight-ffi contract|Reads {outer}.{name} through the handle's read lock. NULL returns the field type's default value (0, 0.0, or false).\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(ptr: *const std::ffi::c_void) -> {ty} {{\n    if ptr.is_null() {{\n        return Default::default();\n    }}\n    let value = unsafe {{ &*(ptr as *const flight_sdk::Ref<{qualified}>) }}.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    return value.{outer_raw}.{inner_raw};\n}}"
+                            "#[doc = \"flight-ffi contract|Reads {outer}.{name} through the handle's read lock. NULL returns the field type's default value (0, 0.0, or false).\"]\n#[doc = \"flight-ffi bindgen-field|{owner}|{outer}_{name}|{owner}.{outer}.{name}|{ty}\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(ptr: *const std::ffi::c_void) -> {ty} {{\n    if ptr.is_null() {{\n        return Default::default();\n    }}\n    let value = unsafe {{ &*(ptr as *const flight_sdk::Ref<{qualified}>) }}.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    return value.{outer_raw}.{inner_raw};\n}}",
+                            owner = parent.name,
                         ),
                     ));
                     items.push((

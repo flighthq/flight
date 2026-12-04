@@ -27,9 +27,18 @@ class NativeDirectF64FieldsRuntime {
 		left.centerX = 7.25;
 		require(closeEnough(left.centerX, 7.25), '$target typed centerX setter did not round-trip');
 
+		var fixed = NativeDirectF64FieldsFfi.createFixedJoint();
+		fixed.framesLocalRotationAx = 0.125;
+		require(closeEnough(fixed.framesLocalRotationAx, 0.125), '$target typed nested f64 setter did not round-trip');
+		var joint = NativeDirectF64FieldsFfi.upcastFixedJoint(fixed);
+		joint.localAnchorAx = 6.5;
+		require(closeEnough(joint.localAnchorAx, 6.5), '$target typed dyn-view f64 setter did not round-trip');
+
+		NativeDirectF64FieldsFfi.freeJoint(joint);
+		NativeDirectF64FieldsFfi.freeFixedJoint(fixed);
 		NativeDirectF64FieldsFfi.freeMassData(right);
 		NativeDirectF64FieldsFfi.freeMassData(left);
-		Sys.println('NATIVE_DIRECT_F64_FIELDS_RUNTIME_OK target=$target family=Physics3DMassData.mass');
+		Sys.println('NATIVE_DIRECT_F64_FIELDS_RUNTIME_OK target=$target families=direct,nested,dyn-view');
 	}
 
 	static function main():Void {
@@ -45,6 +54,8 @@ class NativeDirectF64FieldsRuntime {
 
 #if hl
 private extern class NativeDirectF64FieldsFfi {
+	@:hlNative("flight", "flight_create_physics_3d_fixed_joint")
+	static function createFixedJoint():flight._hl.Physics3DFixedJoint;
 	@:hlNative("flight", "flight_create_physics_3d_mass_data")
 	static function createMassData():flight._hl.Physics3DMassData;
 	@:hlNative("flight", "flight_combine_physics_3d_mass_data")
@@ -53,9 +64,17 @@ private extern class NativeDirectF64FieldsFfi {
 	static function computeBoxMassData(halfX:Float, halfY:Float, halfZ:Float, density:Float, out:flight._hl.Physics3DMassData):Void;
 	@:hlNative("flight", "flight_free_physics3_dmass_data")
 	static function freeMassData(value:flight._hl.Physics3DMassData):Void;
+	@:hlNative("flight", "flight_free_physics3_dfixed_joint_ref")
+	static function freeFixedJoint(value:flight._hl.Physics3DFixedJoint):Void;
+	@:hlNative("flight", "flight_free_physics3_djoint_ref")
+	static function freeJoint(value:flight._hl.Physics3DJointRef):Void;
+	@:hlNative("flight", "flight_upcast_physics_3d_fixed_joint")
+	static function upcastFixedJoint(value:flight._hl.Physics3DFixedJoint):flight._hl.Physics3DJointRef;
 }
 #elseif cpp
 private extern class NativeDirectF64FieldsFfi {
+	@:native("flight_create_physics_3d_fixed_joint")
+	static function createFixedJoint():flight._cpp.Physics3DFixedJoint;
 	@:native("flight_create_physics_3d_mass_data")
 	static function createMassData():flight._cpp.Physics3DMassData;
 	@:native("flight_combine_physics_3d_mass_data")
@@ -64,5 +83,11 @@ private extern class NativeDirectF64FieldsFfi {
 	static function computeBoxMassData(halfX:Float, halfY:Float, halfZ:Float, density:Float, out:flight._cpp.Physics3DMassData):Void;
 	@:native("flight_free_physics3_dmass_data")
 	static function freeMassData(value:flight._cpp.Physics3DMassData):Void;
+	@:native("flight_free_physics3_dfixed_joint_ref")
+	static function freeFixedJoint(value:flight._cpp.Physics3DFixedJoint):Void;
+	@:native("flight_free_physics3_djoint_ref")
+	static function freeJoint(value:flight._cpp.Physics3DJointRef):Void;
+	@:native("flight_upcast_physics_3d_fixed_joint")
+	static function upcastFixedJoint(value:flight._cpp.Physics3DFixedJoint):flight._cpp.Physics3DJointRef;
 }
 #end

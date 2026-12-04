@@ -60,6 +60,19 @@ pub struct FfiSignature {
 // enforcement instead of being silently overwritten.
 pub type OwnedReturnFrees = BTreeMap<String, Vec<String>>;
 
+// Source-derived owner and field-path metadata attached to generated accessors whose symbol stem
+// alone does not name the Haxe handle that owns them. A vector is retained per getter so duplicate
+// or contradictory claims fail closed in the family-specific bindgen enforcement.
+pub type BindgenFields = BTreeMap<String, Vec<BindgenField>>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BindgenField {
+    pub owner: String,
+    pub property: String,
+    pub source: String,
+    pub rust_type: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeNodeCarrier {
     Node,
@@ -601,6 +614,51 @@ pub fn load_owned_return_frees(ffi_dir: &Path) -> OwnedReturnFrees {
     parse_owned_return_frees(&header)
 }
 
+pub fn parse_bindgen_fields(text: &str) -> BindgenFields {
+    let mut out = BTreeMap::new();
+    let mut pending = None;
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(metadata) = line
+            .strip_prefix("/* flight-ffi bindgen-field|")
+            .and_then(|rest| rest.strip_suffix(" */"))
+        {
+            let fields: Vec<&str> = metadata.split('|').collect();
+            if let [owner, property, source, rust_type] = fields.as_slice() {
+                pending = Some(BindgenField {
+                    owner: (*owner).to_string(),
+                    property: (*property).to_string(),
+                    source: (*source).to_string(),
+                    rust_type: (*rust_type).to_string(),
+                });
+            } else {
+                pending = None;
+            }
+            continue;
+        }
+        let Some(metadata) = pending.as_ref() else {
+            continue;
+        };
+        if line.starts_with("/*") || line.is_empty() {
+            continue;
+        }
+        if let Some((symbol, _)) = parse_ffi_declaration(line) {
+            out.entry(symbol)
+                .or_insert_with(Vec::new)
+                .push(metadata.clone());
+        }
+        pending = None;
+    }
+    out
+}
+
+pub fn load_bindgen_fields(ffi_dir: &Path) -> BindgenFields {
+    let path = ffi_dir.join("flight_ffi.h");
+    let header = fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("could not read {}: {error}", path.display()));
+    parse_bindgen_fields(&header)
+}
+
 fn parse_haxe_function_signature(line: &str) -> Option<(Vec<String>, String)> {
     let start = line.find("function ")?;
     let open = line[start..].find('(')? + start;
@@ -952,6 +1010,26 @@ mod tests {
             BTreeMap::from([(
                 "flight_get_options_value".to_string(),
                 vec!["flight_free_value".to_string()]
+            )])
+        );
+    }
+
+    #[test]
+    fn associates_bindgen_field_metadata_with_the_next_declaration() {
+        let header = "/* Reads rect.x through the handle's read lock. */\n\
+            /* flight-ffi bindgen-field|ClipRegion|rect_x|ClipRegion.rect.x|f64 */\n\
+            double flight_get_clip_region_rect_x(void * arg0);\n\
+            double flight_set_clip_region_rect_x(void * arg0, double arg1);\n";
+        assert_eq!(
+            parse_bindgen_fields(header),
+            BTreeMap::from([(
+                "flight_get_clip_region_rect_x".to_string(),
+                vec![BindgenField {
+                    owner: "ClipRegion".to_string(),
+                    property: "rect_x".to_string(),
+                    source: "ClipRegion.rect.x".to_string(),
+                    rust_type: "f64".to_string(),
+                }]
             )])
         );
     }

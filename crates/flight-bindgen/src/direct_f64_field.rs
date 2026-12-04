@@ -3,7 +3,7 @@ use std::fmt::Write;
 use std::fs;
 use std::path::Path;
 
-use crate::ffi_surface::{FfiSignature, FfiSurface};
+use crate::ffi_surface::{BindgenFields, FfiSignature, FfiSurface};
 use crate::haxe_common::{scalar_to_haxe, to_snake_case, write_if_changed};
 use crate::option_field::NativeOptionTarget;
 use crate::parse::{
@@ -16,6 +16,7 @@ use crate::raw_extern::declared_native_symbols;
 pub struct DirectF64Field {
     pub owner: String,
     pub field: String,
+    pub symbol_suffix: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -31,8 +32,7 @@ fn signature(ret: &str, params: &[&str]) -> FfiSignature {
     };
 }
 
-fn expected_family(owner: &str, field: &str) -> Vec<(String, FfiSignature, FfiSignature)> {
-    let suffix = format!("{}_{}", to_snake_case(owner), field);
+fn expected_family(suffix: &str) -> Vec<(String, FfiSignature, FfiSignature)> {
     return vec![
         (
             format!("flight_get_{suffix}"),
@@ -47,8 +47,8 @@ fn expected_family(owner: &str, field: &str) -> Vec<(String, FfiSignature, FfiSi
     ];
 }
 
-fn setter_is_present(owner: &str, field: &str, surface: &FfiSurface) -> bool {
-    let (symbol, _, _) = &expected_family(owner, field)[1];
+fn setter_is_present(suffix: &str, surface: &FfiSurface) -> bool {
+    let (symbol, _, _) = &expected_family(suffix)[1];
     return surface.c.contains_key(symbol) || surface.hl.contains_key(symbol);
 }
 
@@ -68,6 +68,7 @@ pub fn enforce_direct_f64_fields(
     structs: &[ParsedStruct],
     exports: &[CrateExports],
     surface: &FfiSurface,
+    metadata: &BindgenFields,
 ) -> DirectF64Fields {
     let exported = exported_f64_fields(exports);
     let mut groups: BTreeMap<(&str, &str), Vec<&str>> = BTreeMap::new();
@@ -86,7 +87,8 @@ pub fn enforce_direct_f64_fields(
 
     let mut result = DirectF64Fields::default();
     for ((owner, field), definitions) in groups {
-        if !setter_is_present(owner, field, surface) {
+        let suffix = format!("{}_{}", to_snake_case(owner), field);
+        if !setter_is_present(&suffix, surface) {
             continue;
         }
         if definitions.len() != 1 {
@@ -97,7 +99,7 @@ pub fn enforce_direct_f64_fields(
             continue;
         }
         let mut family_errors = Vec::new();
-        for (symbol, expected_c, expected_hl) in expected_family(owner, field) {
+        for (symbol, expected_c, expected_hl) in expected_family(&suffix) {
             match surface.c.get(&symbol) {
                 Some(actual) if *actual == expected_c => {}
                 Some(actual) => family_errors.push(format!(
@@ -122,12 +124,83 @@ pub fn enforce_direct_f64_fields(
             result.bound.push(DirectF64Field {
                 owner: owner.to_string(),
                 field: field.to_string(),
+                symbol_suffix: suffix,
             });
         } else {
             result.errors.extend(family_errors);
         }
     }
+
+    for (getter, definitions) in metadata {
+        let applicable: Vec<_> = definitions
+            .iter()
+            .filter(|field| field.rust_type == "f64")
+            .collect();
+        if applicable.is_empty() {
+            continue;
+        }
+        let Some(suffix) = getter.strip_prefix("flight_get_") else {
+            result.errors.push(format!(
+                "{getter} carries f64 bindgen-field metadata but is not a getter"
+            ));
+            continue;
+        };
+        if applicable.len() != 1 {
+            result.errors.push(format!(
+                "{getter} has {} f64 bindgen-field claims; source ownership is ambiguous",
+                applicable.len()
+            ));
+            continue;
+        }
+        let field = applicable[0];
+        if !setter_is_present(suffix, surface) {
+            continue;
+        }
+        let mut family_errors = Vec::new();
+        for (symbol, expected_c, expected_hl) in expected_family(suffix) {
+            match surface.c.get(&symbol) {
+                Some(actual) if *actual == expected_c => {}
+                Some(actual) => family_errors.push(format!(
+                    "{symbol} is {actual:?} on the C surface, expected {expected_c:?}"
+                )),
+                None => family_errors.push(format!("{symbol} is missing from the C surface")),
+            }
+            match surface.hl.get(&symbol) {
+                Some(actual) if *actual == expected_hl => {}
+                Some(actual) => family_errors.push(format!(
+                    "{symbol} is {actual:?} on the HashLink surface, expected {expected_hl:?}"
+                )),
+                None => {
+                    family_errors.push(format!("{symbol} is missing from the HashLink surface"))
+                }
+            }
+            if surface.native_skips.contains(&symbol) {
+                family_errors.push(format!("{symbol} is a reviewed native skip"));
+            }
+        }
+        if family_errors.is_empty() {
+            result.bound.push(DirectF64Field {
+                owner: field.owner.clone(),
+                field: field.property.clone(),
+                symbol_suffix: suffix.to_string(),
+            });
+        } else {
+            result.errors.extend(family_errors);
+        }
+    }
+
     result.bound.sort();
+    for fields in result.bound.windows(2) {
+        if fields[0].owner == fields[1].owner && fields[0].field == fields[1].field {
+            result.errors.push(format!(
+                "{}.{} maps to both flight_get_{} and flight_get_{}",
+                fields[0].owner,
+                fields[0].field,
+                fields[0].symbol_suffix,
+                fields[1].symbol_suffix
+            ));
+        }
+    }
     result.errors.sort();
     return result;
 }
@@ -152,7 +225,7 @@ fn render_ffi_class(
     writeln!(output, "private extern class {owner}_DirectF64FieldFfi {{").unwrap();
     for field in fields {
         let haxe_name = to_camel_case(&field.field);
-        let suffix = format!("{}_{}", to_snake_case(owner), field.field);
+        let suffix = &field.symbol_suffix;
         for (verb, params) in [
             ("get", format!("ptr:{}", target.handle())),
             (
@@ -257,7 +330,7 @@ pub fn verify_direct_f64_fields(
                     field.field
                 ));
             }
-            for (symbol, _, _) in expected_family(&field.owner, &field.field) {
+            for (symbol, _, _) in expected_family(&field.symbol_suffix) {
                 if !content.contains(&target.attribute(&symbol)) {
                     errors.push(format!(
                         "{} {symbol} is missing from the typed {} module",
@@ -295,7 +368,8 @@ mod tests {
 
     fn surface(owner: &str, field: &str) -> FfiSurface {
         let mut surface = FfiSurface::default();
-        for (symbol, c, hl) in expected_family(owner, field) {
+        let suffix = format!("{}_{}", to_snake_case(owner), field);
+        for (symbol, c, hl) in expected_family(&suffix) {
             surface.c.insert(symbol.clone(), c);
             surface.hl.insert(symbol, hl);
         }
@@ -317,6 +391,7 @@ mod tests {
             &[parsed("Measurement", "amount")],
             &exports(Vec::new()),
             &surface("Measurement", "amount"),
+            &BindgenFields::new(),
         );
         assert!(result.errors.is_empty(), "{:?}", result.errors);
         assert_eq!(result.bound.len(), 1);
@@ -331,6 +406,7 @@ mod tests {
             std::slice::from_ref(&field),
             &exports(vec![field.clone()]),
             &surface("Measurement", "amount"),
+            &BindgenFields::new(),
         );
         assert!(result.bound.is_empty());
         assert!(result.errors.is_empty());
@@ -345,6 +421,7 @@ mod tests {
             &[parsed("Measurement", "amount")],
             &exports(Vec::new()),
             &partial,
+            &BindgenFields::new(),
         );
         assert!(result.bound.is_empty());
         assert_eq!(result.errors.len(), 2);
@@ -358,6 +435,7 @@ mod tests {
             &[parsed("Measurement", "amount")],
             &exports(Vec::new()),
             &drifted,
+            &BindgenFields::new(),
         );
         assert!(result.bound.is_empty());
         assert_eq!(result.errors.len(), 1);
@@ -373,6 +451,7 @@ mod tests {
             &[parsed("Measurement", "amount")],
             &exports(Vec::new()),
             &read_only,
+            &BindgenFields::new(),
         );
         assert!(result.bound.is_empty());
         assert!(result.errors.is_empty());
@@ -387,6 +466,7 @@ mod tests {
             ],
             &exports(Vec::new()),
             &surface("Measurement", "amount"),
+            &BindgenFields::new(),
         );
         assert!(result.bound.is_empty());
         assert_eq!(result.errors.len(), 1);
@@ -398,6 +478,7 @@ mod tests {
         let field = DirectF64Field {
             owner: "Measurement".into(),
             field: "amount".into(),
+            symbol_suffix: "measurement_amount".into(),
         };
         let fields = [&field];
         let hl = format!(
@@ -408,6 +489,30 @@ mod tests {
         assert!(hl.contains("ptr:hl.Bytes):Float"), "{hl}");
         assert!(hl.contains("value:Float):Float"), "{hl}");
         assert!(hl.contains("public var amount(get, set):Float"), "{hl}");
+    }
+
+    #[test]
+    fn binds_an_exact_source_annotated_nested_f64_pair() {
+        let surface = surface("ClipRegion", "rect_x");
+        let metadata = BindgenFields::from([(
+            "flight_get_clip_region_rect_x".to_string(),
+            vec![crate::ffi_surface::BindgenField {
+                owner: "ClipRegion".to_string(),
+                property: "rect_x".to_string(),
+                source: "ClipRegion.rect.x".to_string(),
+                rust_type: "f64".to_string(),
+            }],
+        )]);
+        let result = enforce_direct_f64_fields(&[], &exports(Vec::new()), &surface, &metadata);
+        assert!(result.errors.is_empty(), "{:?}", result.errors);
+        assert_eq!(
+            result.bound,
+            vec![DirectF64Field {
+                owner: "ClipRegion".to_string(),
+                field: "rect_x".to_string(),
+                symbol_suffix: "clip_region_rect_x".to_string(),
+            }]
+        );
     }
 
     #[test]
