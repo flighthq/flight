@@ -401,6 +401,20 @@ static void check_task_k_opaque_ownership(void) {
   void *registry = flight_create_markup_tag_registry();
   expect(registry != NULL, "create_markup_tag_registry transfers an owned handle");
   flight_register_standard_markup_tags(registry);
+  void *bold_handler = flight_clone_bold_markup_tag_handler();
+  expect(bold_handler != NULL, "the canonical bold tag handler crosses as an owned handle");
+  flight_register_markup_tag(registry, "loud", bold_handler);
+  flight_free_markup_tag_handler(bold_handler);
+  flight_register_markup_tag(registry, "loud", NULL);
+  void *markup_guards = flight_create_text_markup_guard_state();
+  void *markup = flight_parse_text_markup("<loud>x</loud>", registry, markup_guards);
+  expect(markup != NULL, "the registry retains the cloned tag handler");
+  char *formatted_markup = flight_format_text_markup(markup);
+  expect(formatted_markup != NULL && strcmp(formatted_markup, "<b>x</b>") == 0,
+         "the retained custom tag invokes the canonical bold handler");
+  flight_free_string(formatted_markup);
+  flight_free_rich_text_content(markup);
+  flight_free_text_markup_guard_state(markup_guards);
   flight_free_markup_tag_registry(registry);
   flight_free_markup_tag_registry(NULL);
 }

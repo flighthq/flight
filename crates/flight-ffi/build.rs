@@ -4794,6 +4794,13 @@ pub fn generate(config: GenerateConfig) {
     boxed_types.insert("std::sync::Arc<flight_sdk::BitmapFontFormatEntry>".to_string());
     all_output.push_str(generate_bitmapfont_formats_carrier_support());
     assert!(
+        seen_names.insert("flight_clone_bold_markup_tag_handler".to_string()),
+        "flight_clone_bold_markup_tag_handler collides with an existing FFI symbol"
+    );
+    boxed_types
+        .insert("flight_sdk::text_markup::contract::MarkupTagHandler".to_string());
+    all_output.push_str(generate_text_markup_carrier_support());
+    assert!(
         seen_names.insert("flight_clone_aseprite_texture_atlas_format_entry".to_string()),
         "flight_clone_aseprite_texture_atlas_format_entry collides with an existing FFI symbol"
     );
@@ -14695,6 +14702,20 @@ pub unsafe extern "C" fn flight_clone_bm_font_text_format_entry(guard_state: *co
     let entry = flight_sdk::get_bitmap_font_format(&registry, &kind)
         .expect("the canonical bitmap-font registry contains BmFontText");
     Box::into_raw(Box::new(entry))
+}
+"#
+}
+
+fn generate_text_markup_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Clones the built-in bold tag handler from a fresh canonical text-markup registry into a caller-owned handle. The caller may register it under another tag name; release its handle with flight_free_markup_tag_handler."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_markup_tag_handler|flight_sdk::text_markup::contract::MarkupTagHandler"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_clone_bold_markup_tag_handler() -> *mut flight_sdk::text_markup::contract::MarkupTagHandler {
+    let mut registry = flight_sdk::create_markup_tag_registry();
+    flight_sdk::register_standard_markup_tags(&mut registry);
+    let handler = flight_sdk::text_markup::contract::get_markup_tag_handler(&registry, "b")
+        .expect("the canonical text-markup registry contains the bold tag");
+    Box::into_raw(Box::new(handler))
 }
 "#
 }
