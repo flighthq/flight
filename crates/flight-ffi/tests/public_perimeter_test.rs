@@ -91,10 +91,7 @@ mod collect_ts_module_exports {
                 "const attrs = /(\\w+)\\s*=\\s*\"([^\"]*)\"/g;\nconst tag = /<Tag([^/]*)\\/?>/g;\nconst class = /[\\/\"]+/;\nconst quotient = numerator / denominator / scale;\nexport function afterRegex() {}\nexport const afterDivision = quotient;\n",
             )],
         );
-        assert_eq!(
-            read_names(&root),
-            names(&["afterDivision", "afterRegex"])
-        );
+        assert_eq!(read_names(&root), names(&["afterDivision", "afterRegex"]));
     }
 
     #[test]

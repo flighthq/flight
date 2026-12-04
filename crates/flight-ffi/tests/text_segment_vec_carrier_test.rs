@@ -12,9 +12,7 @@ fn text_segment_vec_has_one_declared_tagged_carrier() {
     assert!(GENERATED.contains(&format!(
         "fn flight_vec_text_segment_create() -> *mut {handle}"
     )));
-    assert!(GENERATED.contains(&format!(
-        "fn flight_segment_graphemes(out: *mut {handle}"
-    )));
+    assert!(GENERATED.contains(&format!("fn flight_segment_graphemes(out: *mut {handle}")));
 
     for line in [
         format!("produce|flight_vec_text_segment_create|Box<{handle}>"),

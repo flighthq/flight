@@ -6,9 +6,7 @@ use std::path::Path;
 use crate::ffi_surface::{
     FfiSignature, FfiSurface, HostFunctionMetadata, HostSectionSurface, HostValueMetadata,
 };
-use crate::haxe_common::{
-    NATIVE_ONLY_FACADE_MARKER, NATIVE_ONLY_GUARD, write_if_changed,
-};
+use crate::haxe_common::{NATIVE_ONLY_FACADE_MARKER, NATIVE_ONLY_GUARD, write_if_changed};
 use crate::parse::to_camel_case;
 
 const HEADLESS_GUARD: &str = "FLIGHT_HOST_HEADLESS";

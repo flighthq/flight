@@ -159,7 +159,11 @@ fn get_callable_shape(ty: &syn::Type) -> Option<(AliasKind, Vec<syn::Type>, Opti
         if bare.variadic.is_some() || bare.abi.is_some() || bare.unsafety.is_some() {
             return None;
         }
-        let inputs = bare.inputs.iter().map(|arg| return arg.ty.clone()).collect();
+        let inputs = bare
+            .inputs
+            .iter()
+            .map(|arg| return arg.ty.clone())
+            .collect();
         return Some((AliasKind::FnPointer, inputs, get_return_type(&bare.output)));
     }
     let syn::Type::Path(path) = ty else {
@@ -191,7 +195,11 @@ fn get_callable_shape(ty: &syn::Type) -> Option<(AliasKind, Vec<syn::Type>, Opti
             return None;
         };
         let inputs = arguments.inputs.iter().cloned().collect();
-        return Some((AliasKind::SharedFn, inputs, get_return_type(&arguments.output)));
+        return Some((
+            AliasKind::SharedFn,
+            inputs,
+            get_return_type(&arguments.output),
+        ));
     }
     return None;
 }
@@ -247,18 +255,27 @@ mod tests {
         );
         let runner = find_function_value_alias(
             &found,
-            &["&mut flight_render::Context<'_>".into(), "& dyn Effect".into()],
+            &[
+                "&mut flight_render::Context<'_>".into(),
+                "& dyn Effect".into(),
+            ],
             None,
         )
         .unwrap();
-        assert_eq!((runner.name.as_str(), runner.kind), ("Runner", AliasKind::FnPointer));
+        assert_eq!(
+            (runner.name.as_str(), runner.kind),
+            ("Runner", AliasKind::FnPointer)
+        );
         let handler = find_function_value_alias(
             &found,
             &["&mut Item<'_, '_>".into()],
             Some("Option<NodeRef>"),
         )
         .unwrap();
-        assert_eq!((handler.name.as_str(), handler.kind), ("Handler", AliasKind::SharedFn));
+        assert_eq!(
+            (handler.name.as_str(), handler.kind),
+            ("Handler", AliasKind::SharedFn)
+        );
         assert!(find_function_value_alias(&found, &["&mut Context<'_>".into()], None).is_none());
         assert!(find_function_value_alias(&found, &["&mut Item<'_, '_>".into()], None).is_none());
     }

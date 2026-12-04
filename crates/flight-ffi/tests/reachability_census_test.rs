@@ -891,12 +891,9 @@ fn text_measure_callback_value_reaches_the_real_layout_consumer() {
     }
     assert_eq!(
         edge_rows("consume", "flight_build_rich_text_layout_params"),
-        [
-            "Box<FlightNode>",
-            "Box<flight_sdk::TextMeasureFunction>",
-        ]
-        .into_iter()
-        .collect()
+        ["Box<FlightNode>", "Box<flight_sdk::TextMeasureFunction>",]
+            .into_iter()
+            .collect()
     );
 }
 

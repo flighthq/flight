@@ -6,8 +6,7 @@ use std::path::Path;
 use crate::ffi_surface::{FfiSignature, FfiSurface, OwnedReturnFrees};
 use crate::haxe_common::{to_snake_case, write_if_changed};
 use crate::native_string::{
-    borrowed_string_type, generate_native_string_ffi, owned_string_type,
-    verify_native_string_ffi,
+    borrowed_string_type, generate_native_string_ffi, owned_string_type, verify_native_string_ffi,
 };
 use crate::option_field::NativeOptionTarget;
 use crate::parse::{
@@ -150,33 +149,44 @@ fn render_ffi_class(
     target: NativeOptionTarget,
 ) -> String {
     let mut output = String::new();
-    writeln!(output, "private extern class {owner}_DirectStringFieldFfi {{").unwrap();
+    writeln!(
+        output,
+        "private extern class {owner}_DirectStringFieldFfi {{"
+    )
+    .unwrap();
     for field in fields {
         let haxe_name = to_camel_case(&field.field);
         let suffix = format!("{}_{}", to_snake_case(owner), field.field);
         for (verb, params, ret) in [
-            ("get", format!("ptr:{}", target.handle()), owned_string_type(target)),
+            (
+                "get",
+                format!("ptr:{}", target.handle()),
+                owned_string_type(target),
+            ),
             (
                 "set",
-                format!("ptr:{}, value:{}", target.handle(), borrowed_string_type(target)),
+                format!(
+                    "ptr:{}, value:{}",
+                    target.handle(),
+                    borrowed_string_type(target)
+                ),
                 "Bool",
             ),
         ] {
             let symbol = format!("flight_{verb}_{suffix}");
             writeln!(output, "\t{}", target.attribute(&symbol)).unwrap();
-            writeln!(output, "\tstatic function {verb}_{haxe_name}({params}):{ret};").unwrap();
+            writeln!(
+                output,
+                "\tstatic function {verb}_{haxe_name}({params}):{ret};"
+            )
+            .unwrap();
         }
     }
     writeln!(output, "}}").unwrap();
     return output;
 }
 
-fn render_getter(
-    output: &mut String,
-    ffi: &str,
-    haxe_name: &str,
-    target: NativeOptionTarget,
-) {
+fn render_getter(output: &mut String, ffi: &str, haxe_name: &str, target: NativeOptionTarget) {
     writeln!(output, "\tinline function get_{haxe_name}():String {{").unwrap();
     writeln!(output, "\t\tvar raw = {ffi}.get_{haxe_name}(this);").unwrap();
     writeln!(output, "\t\tif (raw == null) return null;").unwrap();
@@ -206,12 +216,7 @@ fn render_getter(
     writeln!(output, "\t}}").unwrap();
 }
 
-fn render_setter(
-    output: &mut String,
-    ffi: &str,
-    haxe_name: &str,
-    target: NativeOptionTarget,
-) {
+fn render_setter(output: &mut String, ffi: &str, haxe_name: &str, target: NativeOptionTarget) {
     writeln!(
         output,
         "\tinline function set_{haxe_name}(value:String):String {{"
@@ -422,7 +427,10 @@ mod tests {
             render_members(&fields, NativeOptionTarget::Hl)
         );
         assert!(hl.contains("get_label(ptr:hl.Bytes):hl.Bytes"), "{hl}");
-        assert!(hl.contains("set_label(ptr:hl.Bytes, value:hl.Bytes):Bool"), "{hl}");
+        assert!(
+            hl.contains("set_label(ptr:hl.Bytes, value:hl.Bytes):Bool"),
+            "{hl}"
+        );
         assert!(hl.contains("public var label(get, set):String"), "{hl}");
         assert!(hl.contains("String.fromUTF8(raw)"), "{hl}");
         assert_eq!(

@@ -9,9 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value as Json;
 
-use crate::haxe_common::{
-    NATIVE_ONLY_FACADE_MARKER, crate_dir_to_module, write_if_changed,
-};
+use crate::haxe_common::{NATIVE_ONLY_FACADE_MARKER, crate_dir_to_module, write_if_changed};
 use crate::parse::HAXE_KEYWORDS;
 
 const PKG: &str = "flight._js";
@@ -307,9 +305,7 @@ pub fn generate(
         };
         // A native host facade (`flight.<Name>` for hl and cpp only) shares its name with a
         // JavaScript-only declaration: each target keeps its own, and neither replaces the other.
-        if source.starts_with(HOST_FACADE_MARKER)
-            || source.starts_with(NATIVE_ONLY_FACADE_MARKER)
-        {
+        if source.starts_with(HOST_FACADE_MARKER) || source.starts_with(NATIVE_ONLY_FACADE_MARKER) {
             conditional_facades.insert(name.clone(), js_conditional_facade(name, source));
             continue;
         }

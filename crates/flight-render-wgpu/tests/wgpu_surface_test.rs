@@ -23,8 +23,14 @@ fn creates_a_drawable_with_the_requested_extent_and_format() {
         format: Some("rgba8unorm".to_string()),
         power_preference: None,
     };
-    let surface = block_on(create_wgpu_surface(&host, &window, 320.0, 180.0, Some(&options)))
-        .expect("host drawable and acquisition");
+    let surface = block_on(create_wgpu_surface(
+        &host,
+        &window,
+        320.0,
+        180.0,
+        Some(&options),
+    ))
+    .expect("host drawable and acquisition");
 
     {
         let guard = surface.read().unwrap();

@@ -214,7 +214,9 @@ fn resolve_repr_u32_enum(
         NamedTypeDefinition::Nominal => None,
     });
     let first = resolved.next()??;
-    resolved.all(|other| other.as_ref() == Some(&first)).then_some(first)
+    resolved
+        .all(|other| other.as_ref() == Some(&first))
+        .then_some(first)
 }
 
 fn classify_source_type(source: &OptionalU32Source, source_type: &str) -> Option<SourceKind> {
@@ -464,9 +466,8 @@ fn parse_repr_enums(
             continue;
         }
         let name_part = line.strip_prefix("pub enum ").unwrap();
-        let name_end = name_part.find(|character: char| {
-            character == '{' || character == '<' || character == ' '
-        });
+        let name_end = name_part
+            .find(|character: char| character == '{' || character == '<' || character == ' ');
         let Some(name_end) = name_end else {
             index += 1;
             continue;
@@ -555,11 +556,7 @@ fn parse_repr_enums(
     }
 }
 
-fn record_alias(
-    name: &str,
-    target: &str,
-    out: &mut BTreeMap<String, Vec<NamedTypeDefinition>>,
-) {
+fn record_alias(name: &str, target: &str, out: &mut BTreeMap<String, Vec<NamedTypeDefinition>>) {
     let target = target
         .split(';')
         .next()
@@ -668,7 +665,10 @@ fn collect_optional_u32_source_from_crates(
             .unwrap()
             .filter_map(|entry| entry.ok())
             .filter(|entry| {
-                entry.path().extension().is_some_and(|extension| extension == "rs")
+                entry
+                    .path()
+                    .extension()
+                    .is_some_and(|extension| extension == "rs")
                     && entry.path().file_stem().is_some_and(|stem| {
                         library_modules.contains(&stem.to_string_lossy().to_string())
                     })
@@ -735,7 +735,11 @@ fn render_ffi_class(
     target: NativeOptionTarget,
 ) -> String {
     let mut output = String::new();
-    writeln!(output, "private extern class {owner}_OptionalU32FieldFfi {{").unwrap();
+    writeln!(
+        output,
+        "private extern class {owner}_OptionalU32FieldFfi {{"
+    )
+    .unwrap();
     for field in fields {
         let haxe_name = to_camel_case(&field.field);
         let out_type = match target {
@@ -746,14 +750,8 @@ fn render_ffi_class(
         for (verb, params) in [
             ("has", format!("ptr:{}", target.handle())),
             ("clear", format!("ptr:{}", target.handle())),
-            (
-                "get",
-                format!("ptr:{}, out:{out_type}", target.handle()),
-            ),
-            (
-                "set",
-                format!("ptr:{}, value:Int", target.handle()),
-            ),
+            ("get", format!("ptr:{}, out:{out_type}", target.handle())),
+            ("set", format!("ptr:{}, value:Int", target.handle())),
         ] {
             let symbol = format!("flight_{verb}_{suffix}");
             writeln!(output, "\t{}", target.attribute(&symbol)).unwrap();
@@ -811,11 +809,7 @@ fn render_members(
         writeln!(output, "\t\t\t{ffi}.clear_{haxe_name}(this);").unwrap();
         writeln!(output, "\t\t\treturn null;").unwrap();
         writeln!(output, "\t\t}}").unwrap();
-        writeln!(
-            output,
-            "\t\t{ffi}.set_{haxe_name}(this, cast value);"
-        )
-        .unwrap();
+        writeln!(output, "\t\t{ffi}.set_{haxe_name}(this, cast value);").unwrap();
         writeln!(output, "\t\treturn value;").unwrap();
         writeln!(output, "\t}}").unwrap();
         writeln!(output).unwrap();
@@ -910,11 +904,7 @@ fn render_direct_enum_members(
         let haxe_name = to_camel_case(&field.field);
         let public_type = field.public_type(enum_collisions);
         let ffi = format!("{}_DirectEnumFieldFfi", field.owner);
-        writeln!(
-            output,
-            "\tpublic var {haxe_name}(get, set):{public_type};"
-        )
-        .unwrap();
+        writeln!(output, "\tpublic var {haxe_name}(get, set):{public_type};").unwrap();
         writeln!(output).unwrap();
         writeln!(
             output,
@@ -1007,10 +997,7 @@ fn render_collision_enum_facade(definition: &OptionalU32Enum) -> String {
     )
 }
 
-fn enum_native_type_collisions(
-    out_dir: &Path,
-    fields: &[OptionalU32Field],
-) -> BTreeSet<String> {
+fn enum_native_type_collisions(out_dir: &Path, fields: &[OptionalU32Field]) -> BTreeSet<String> {
     fields
         .iter()
         .filter_map(|field| field.enum_type.as_ref())
@@ -1151,10 +1138,7 @@ pub fn verify_optional_u32_fields(
         };
         let content = fs::read_to_string(&path).unwrap_or_default();
         if !content.contains(&format!("abstract {}(Int)", definition.name)) {
-            errors.push(format!(
-                "{} has no public Int enum facade",
-                definition.name
-            ));
+            errors.push(format!("{} has no public Int enum facade", definition.name));
         }
         for (variant, value) in &definition.variants {
             if !content.contains(&format!("{variant}:{} = {value}", definition.name)) {
@@ -1230,10 +1214,7 @@ pub fn verify_direct_enum_fields(
         };
         let content = fs::read_to_string(&path).unwrap_or_default();
         if !content.contains(&format!("abstract {}(Int)", definition.name)) {
-            errors.push(format!(
-                "{} has no public Int enum facade",
-                definition.name
-            ));
+            errors.push(format!("{} has no public Int enum facade", definition.name));
         }
         for (variant, value) in &definition.variants {
             if !content.contains(&format!("{variant}:{} = {value}", definition.name)) {
@@ -1298,10 +1279,7 @@ mod tests {
                 source_type: "Mode".into(),
             }],
             repr_u32: BTreeMap::from([("Mode".into(), vec![Some(mode)])]),
-            named_types: BTreeMap::from([(
-                "Mode".into(),
-                vec![NamedTypeDefinition::Nominal],
-            )]),
+            named_types: BTreeMap::from([("Mode".into(), vec![NamedTypeDefinition::Nominal])]),
             ..OptionalU32Source::default()
         }
     }
@@ -1317,25 +1295,17 @@ mod tests {
         assert_eq!(result.enum_families, 1);
         assert_eq!(result.bound.len(), 1);
         assert_eq!(result.bound[0].field, "mode");
-        assert_eq!(
-            result.bound[0].public_type(&BTreeSet::new()),
-            "flight.Mode"
-        );
+        assert_eq!(result.bound[0].public_type(&BTreeSet::new()), "flight.Mode");
     }
 
     #[test]
     fn binds_an_exact_direct_enum_pair() {
-        let result = enforce_direct_enum_fields(
-            &source(),
-            &direct_surface(&[("Options", "required_mode")]),
-        );
+        let result =
+            enforce_direct_enum_fields(&source(), &direct_surface(&[("Options", "required_mode")]));
         assert!(result.errors.is_empty(), "{:?}", result.errors);
         assert_eq!(result.bound.len(), 1);
         assert_eq!(result.bound[0].field, "required_mode");
-        assert_eq!(
-            result.bound[0].public_type(&BTreeSet::new()),
-            "flight.Mode"
-        );
+        assert_eq!(result.bound[0].public_type(&BTreeSet::new()), "flight.Mode");
     }
 
     #[test]
@@ -1408,10 +1378,8 @@ mod tests {
         assert_eq!(result.errors.len(), 1);
         assert!(result.errors[0].contains("not one unambiguous"));
 
-        let direct = enforce_direct_enum_fields(
-            &source,
-            &direct_surface(&[("Options", "required_mode")]),
-        );
+        let direct =
+            enforce_direct_enum_fields(&source, &direct_surface(&[("Options", "required_mode")]));
         assert!(direct.bound.is_empty());
         assert_eq!(direct.errors.len(), 1);
         assert!(direct.errors[0].contains("not one unambiguous"));
@@ -1478,10 +1446,8 @@ mod tests {
 
     #[test]
     fn renders_direct_enum_properties_with_exact_native_pairs() {
-        let result = enforce_direct_enum_fields(
-            &source(),
-            &direct_surface(&[("Options", "required_mode")]),
-        );
+        let result =
+            enforce_direct_enum_fields(&source(), &direct_surface(&[("Options", "required_mode")]));
         let fields = [&result.bound[0]];
         let hl = format!(
             "{}\n{}",

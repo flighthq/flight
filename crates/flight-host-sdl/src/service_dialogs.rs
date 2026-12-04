@@ -184,11 +184,7 @@ fn open_files(
         Box::new(move |paths, _| {
             resolve(Ok(match paths {
                 Ok(paths) if paths.is_empty() => FileOpenDialogResult::Cancelled,
-                Ok(paths) => match paths
-                    .iter()
-                    .map(|path| selected_open_file(path))
-                    .collect()
-                {
+                Ok(paths) => match paths.iter().map(|path| selected_open_file(path)).collect() {
                     Some(handles) => {
                         FileOpenDialogResult::Selected(FileDialogSelection { handles })
                     }
@@ -254,7 +250,9 @@ fn read_selected_file<T: Send + 'static>(
         if let Some(signal) = &signal {
             throw_if_aborted(signal);
         }
-        let mut file = file.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut file = file
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         file.seek(SeekFrom::Start(0))
             .and_then(|_| read(&mut file))
             .map(Some)

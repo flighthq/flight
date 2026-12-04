@@ -209,9 +209,11 @@ fn empty_md5_joint_unlocks_skeleton_builder_and_fields() {
         assert!(graph.lines().any(|actual| actual == row), "missing {row}");
     }
 
-    assert!(census.lines().any(
-        |actual| actual == "scene3d-formats\tbuildMd5SkeletonDocument\tgenerated\t"
-    ));
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == "scene3d-formats\tbuildMd5SkeletonDocument\tgenerated\t")
+    );
 }
 
 #[test]
@@ -255,9 +257,11 @@ fn tagged_collada_output_lists_unlock_material_collection() {
         assert!(body.contains(helper), "missing {helper}");
     }
 
-    assert!(census.lines().any(
-        |actual| actual == "scene3d-formats\tappendColladaMaterials\tgenerated\t"
-    ));
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == "scene3d-formats\tappendColladaMaterials\tgenerated\t")
+    );
 }
 
 #[test]
@@ -293,9 +297,11 @@ fn concrete_pbr_extensions_bridge_into_shared_extension_refs() {
         assert!(graph.lines().any(|actual| actual == row), "missing {row}");
     }
 
-    assert!(census.lines().any(
-        |actual| actual == "scene3d-formats\tattachGltfPbrExtension\tgenerated\t"
-    ));
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == "scene3d-formats\tattachGltfPbrExtension\tgenerated\t")
+    );
 }
 
 #[test]
@@ -343,9 +349,11 @@ fn obj_material_library_accessor_unlocks_material_consumers() {
         .filter(|line| line.starts_with("function|"))
         .collect();
     assert_eq!(mutable_material_consumers.len(), 36);
-    assert!(mutable_material_consumers
-        .iter()
-        .all(|line| line.ends_with("|surface|reachable|-")));
+    assert!(
+        mutable_material_consumers
+            .iter()
+            .all(|line| line.ends_with("|surface|reachable|-"))
+    );
 }
 
 #[test]

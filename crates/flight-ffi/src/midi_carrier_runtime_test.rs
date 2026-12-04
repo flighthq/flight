@@ -49,8 +49,14 @@ fn midi_port_variants_keep_their_shared_port_alive() {
     unsafe { flight_free_midi_output_port_ref(output) };
     assert!(input_weak.upgrade().is_some());
     assert!(output_weak.upgrade().is_some());
-    assert!(matches!(unsafe { &*input_variant }, flight_sdk::MidiPort::Input(_)));
-    assert!(matches!(unsafe { &*output_variant }, flight_sdk::MidiPort::Output(_)));
+    assert!(matches!(
+        unsafe { &*input_variant },
+        flight_sdk::MidiPort::Input(_)
+    ));
+    assert!(matches!(
+        unsafe { &*output_variant },
+        flight_sdk::MidiPort::Output(_)
+    ));
 
     unsafe { flight_free_midi_port(input_variant) };
     unsafe { flight_free_midi_port(output_variant) };

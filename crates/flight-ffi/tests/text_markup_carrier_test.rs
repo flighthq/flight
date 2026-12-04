@@ -32,9 +32,11 @@ fn text_markup_handler_has_one_owned_clone_carrier() {
     assert!(HEADER.contains(
         "flight_register_markup_tag(void * arg0, const char * arg1, void * arg2 /* cloned; caller retains its handle */)"
     ));
-    assert!(ROOT_CENSUS
-        .lines()
-        .any(|line| line == "text-markup\tregisterMarkupTag\tgenerated\t"));
+    assert!(
+        ROOT_CENSUS
+            .lines()
+            .any(|line| line == "text-markup\tregisterMarkupTag\tgenerated\t")
+    );
 }
 
 #[test]
@@ -60,7 +62,9 @@ fn text_markup_class_styles_have_one_owned_fixed_carrier() {
         assert!(GRAPH.lines().any(|candidate| candidate == line), "{line}");
     }
     assert!(HEADER.contains("void * flight_create_bold_markup_class_styles(void);"));
-    assert!(ROOT_CENSUS
-        .lines()
-        .any(|line| line == "text-markup\tregisterMarkupClassStyles\tgenerated\t"));
+    assert!(
+        ROOT_CENSUS
+            .lines()
+            .any(|line| line == "text-markup\tregisterMarkupClassStyles\tgenerated\t")
+    );
 }

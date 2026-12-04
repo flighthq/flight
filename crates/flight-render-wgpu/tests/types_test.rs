@@ -24,10 +24,19 @@ mod wgpu_flags {
         );
         assert_eq!(
             WGPU_COLOR_WRITE,
-            &[("ALL", 15), ("ALPHA", 8), ("BLUE", 4), ("GREEN", 2), ("RED", 1)]
+            &[
+                ("ALL", 15),
+                ("ALPHA", 8),
+                ("BLUE", 4),
+                ("GREEN", 2),
+                ("RED", 1)
+            ]
         );
         assert_eq!(WGPU_MAP_MODE, &[("READ", 1), ("WRITE", 2)]);
-        assert_eq!(WGPU_SHADER_STAGE, &[("COMPUTE", 4), ("FRAGMENT", 2), ("VERTEX", 1)]);
+        assert_eq!(
+            WGPU_SHADER_STAGE,
+            &[("COMPUTE", 4), ("FRAGMENT", 2), ("VERTEX", 1)]
+        );
         assert_eq!(
             WGPU_TEXTURE_USAGE,
             &[

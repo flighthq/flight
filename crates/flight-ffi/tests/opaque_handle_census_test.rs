@@ -1420,9 +1420,7 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
             candidate.function
         );
     }
-    for name in OPAQUE_HANDLE_BASELINE_GENERATED_OWNERSHIP_SKIPS
-        .iter()
-    {
+    for name in OPAQUE_HANDLE_BASELINE_GENERATED_OWNERSHIP_SKIPS.iter() {
         assert!(
             changed_names.insert(name),
             "duplicate the opaque handle work changed source {name}"
@@ -1830,7 +1828,12 @@ fn opaque_handle_generated_surface_satisfies_every_inventory_contract() {
                     &mut errors,
                     block.contains(&format!("Box::from_raw({parameter}"))
                         && prototype.contains("ownership transferred"),
-                    || format!("{} does not consume owned map {parameter}", candidate.function),
+                    || {
+                        format!(
+                            "{} does not consume owned map {parameter}",
+                            candidate.function
+                        )
+                    },
                 );
                 if nullable {
                     push_error(

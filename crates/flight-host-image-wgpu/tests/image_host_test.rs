@@ -15,7 +15,10 @@ fn bitmap_materialization_uses_the_hosts_provider_and_resolver() {
     let image = (capability.create_image_from_bitmap.as_ref().unwrap())(&bitmap);
     let image = image.read().unwrap();
     assert_eq!((image.width, image.height), (2, 1));
-    assert!(Arc::ptr_eq(&image.source.provider, get_wgpu_image_host_provider(&host)));
+    assert!(Arc::ptr_eq(
+        &image.source.provider,
+        get_wgpu_image_host_provider(&host)
+    ));
 }
 
 #[test]

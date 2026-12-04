@@ -37,11 +37,7 @@ const FAMILIES: [(&str, &str, bool); 21] = [
         "flight_sdk::ShapeCommandToken",
         false,
     ),
-    (
-        "shortcut_modifier",
-        "flight_sdk::ShortcutModifier",
-        true,
-    ),
+    ("shortcut_modifier", "flight_sdk::ShortcutModifier", true),
     ("text_format_range", "flight_sdk::TextFormatRange", true),
     (
         "text_selection_rectangle",

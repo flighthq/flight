@@ -232,9 +232,12 @@ fn particle_object_pool_copies_simulates_and_releases_under_sanitizers() {
 
 #[test]
 fn mesh_geometry_options_copy_scalar_lists_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("mesh_geometry_options.c", "mesh_geometry_options", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "mesh_geometry_options.c",
+        "mesh_geometry_options",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi mesh geometry options: ok"
@@ -326,9 +329,12 @@ fn stl_counts_cross_as_i64_with_a_none_sentinel_under_sanitizers() {
 
 #[test]
 fn obj_material_library_lends_mutable_materials_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("obj_material_library.c", "obj_material_library", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "obj_material_library.c",
+        "obj_material_library",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi OBJ material library: ok"
@@ -338,9 +344,12 @@ fn obj_material_library_lends_mutable_materials_under_sanitizers() {
 
 #[test]
 fn starling_spritesheet_result_lends_mutates_serializes_and_releases_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("starling_spritesheet.c", "starling_spritesheet", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "starling_spritesheet.c",
+        "starling_spritesheet",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi Starling spritesheet: ok"
@@ -360,9 +369,7 @@ fn layout_tree_resolves_and_explains_under_sanitizers() {
 
 #[test]
 fn input_signals_owner_and_retained_field_run_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("input_signals.c", "input_signals", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run("input_signals.c", "input_signals", true, false) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi input signals: ok"
@@ -372,9 +379,7 @@ fn input_signals_owner_and_retained_field_run_under_sanitizers() {
 
 #[test]
 fn log_state_owned_signals_deliver_borrowed_entries_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("log_signals.c", "log_signals", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run("log_signals.c", "log_signals", true, false) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi log signals: ok"
@@ -560,9 +565,12 @@ fn skeleton3d_joint_cloner_takes_a_c_callback_under_sanitizers() {
 
 #[test]
 fn enum_payload_readers_read_back_c_built_values_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("enum_payload_readers.c", "enum_payload_readers", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "enum_payload_readers.c",
+        "enum_payload_readers",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi enum payload readers: ok"
@@ -626,8 +634,7 @@ fn quad_batch_unit_scalar_and_tuple_signals_run_under_sanitizers() {
 
 #[test]
 fn tilemap_borrowed_owner_signals_run_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("tilemap_signal.c", "tilemap_signal", true, false)
+    if let Some(output) = z_compile_link_and_run("tilemap_signal.c", "tilemap_signal", true, false)
     {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
@@ -678,9 +685,12 @@ fn text_format_fields_and_registry_handles_run_under_sanitizers() {
 
 #[test]
 fn text_measure_callback_drives_layout_and_releases_once_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("text_measure_function.c", "text_measure_function", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "text_measure_function.c",
+        "text_measure_function",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi text measure function: ok"
@@ -787,9 +797,7 @@ fn interaction_signal_rejection_links_static_library_and_runs() {
 
 #[test]
 fn node_signal_connect_emit_disconnect_runs_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("node_signal.c", "node_signal", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run("node_signal.c", "node_signal", true, false) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi node signal: ok"
@@ -814,12 +822,9 @@ fn generic_signal_compositions_run_under_sanitizers() {
 
 #[test]
 fn erased_signal_payload_relay_is_type_checked_under_sanitizers() {
-    if let Some(output) = z_compile_link_and_run(
-        "erased_signal_relay.c",
-        "erased_signal_relay",
-        true,
-        false,
-    ) {
+    if let Some(output) =
+        z_compile_link_and_run("erased_signal_relay.c", "erased_signal_relay", true, false)
+    {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi erased signal relay: ok"

@@ -12,11 +12,11 @@ mod haxe_js;
 mod haxe_js_typed;
 mod list_handle;
 mod native_string;
+mod offsets;
 mod option_field;
 mod option_pointer_field;
 mod option_string_field;
 mod option_u32_field;
-mod offsets;
 mod parse;
 mod raw_extern;
 mod record_list;
@@ -363,7 +363,11 @@ fn main() {
         .chain(direct_enum_fields.iter().map(|field| field.owner.clone()))
         .chain(direct_f64_fields.iter().map(|field| field.owner.clone()))
         .chain(direct_string_fields.iter().map(|field| field.owner.clone()))
-        .chain(optional_string_fields.iter().map(|field| field.owner.clone()))
+        .chain(
+            optional_string_fields
+                .iter()
+                .map(|field| field.owner.clone()),
+        )
         .chain(option_pointer_field::owner_and_pointee_types(
             &optional_pointer_fields,
         ))

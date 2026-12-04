@@ -1764,10 +1764,9 @@ fn collect_pub_structs_with_parser(
         .filter_map(|entry| entry.ok())
         .filter(|entry| {
             entry.path().extension().is_some_and(|ext| ext == "rs")
-                && entry
-                    .path()
-                    .file_stem()
-                    .is_some_and(|stem| library_modules.contains(&stem.to_string_lossy().to_string()))
+                && entry.path().file_stem().is_some_and(|stem| {
+                    library_modules.contains(&stem.to_string_lossy().to_string())
+                })
         })
         .collect();
     entries.sort_by_key(|entry| entry.file_name());
@@ -2097,8 +2096,8 @@ fn parse_pub_structs_with(
         };
 
         let is_generic = name_part[..name_part.find('{').unwrap()].contains('<');
-        let mut brace_depth = declaration.matches('{').count() as isize
-            - declaration.matches('}').count() as isize;
+        let mut brace_depth =
+            declaration.matches('{').count() as isize - declaration.matches('}').count() as isize;
 
         let mut fields = Vec::new();
         i += 1;
@@ -2348,7 +2347,10 @@ fn parse_optional_scalar_struct_field(line: &str) -> Option<StructField> {
     let name = name.strip_prefix("r#").unwrap_or(name).to_string();
     let ty = rest[colon + 1..].trim().to_string();
     let scalar = ty.strip_prefix("Option<")?.strip_suffix('>')?;
-    if !matches!(scalar, "f32" | "f64" | "i32" | "u32" | "u8" | "u16" | "bool") {
+    if !matches!(
+        scalar,
+        "f32" | "f64" | "i32" | "u32" | "u8" | "u16" | "bool"
+    ) {
         return None;
     }
     Some(StructField { name, ty })
@@ -2356,10 +2358,7 @@ fn parse_optional_scalar_struct_field(line: &str) -> Option<StructField> {
 
 fn parse_optional_struct_field(line: &str) -> Option<StructField> {
     let field = parse_public_struct_field(line)?;
-    field
-        .ty
-        .strip_prefix("Option<")?
-        .strip_suffix('>')?;
+    field.ty.strip_prefix("Option<")?.strip_suffix('>')?;
     Some(field)
 }
 
@@ -3115,7 +3114,10 @@ mod native_abi_tests {
     }
     #[test]
     fn gl_scan_crates_match_ffi_gl_scan_crates_exactly() {
-        assert_eq!(GL_SCAN_CRATES, ffi_crates_named("GL_SCAN_CRATES").as_slice());
+        assert_eq!(
+            GL_SCAN_CRATES,
+            ffi_crates_named("GL_SCAN_CRATES").as_slice()
+        );
     }
     #[test]
     fn scan_exclusions_are_exact_and_reasoned() {

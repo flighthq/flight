@@ -85,17 +85,24 @@ mod console_tests {
         let entry = LogEntry {
             level: LogLevel::Verbose,
             channel: Some("render".to_string()),
-            data: LogData::Record(HashMap::from([("frame".to_string(), LogValue::Number(7.0))])),
+            data: LogData::Record(HashMap::from([(
+                "frame".to_string(),
+                LogValue::Number(7.0),
+            )])),
             timestamp_ms: 8.0,
         };
         let lines = Mutex::new(Vec::new());
         let write = |level, text: &str| lines.lock().unwrap().push((level, text.to_string()));
         let formatter: LogFormatter = Arc::new(format_console_capture_envelope);
-        let json = r#"{"__flight":true,"t":8,"level":"verbose","channel":"render","data":{"frame":7}}"#;
+        let json =
+            r#"{"__flight":true,"t":8,"level":"verbose","channel":"render","data":{"frame":7}}"#;
 
         set_log_console_level(&state, LogLevel::None);
         write_console_capture_entry(Some(&state), &entry, &formatter, &write);
-        assert_eq!(*lines.lock().unwrap(), [(LogLevel::Debug, json.to_string())]);
+        assert_eq!(
+            *lines.lock().unwrap(),
+            [(LogLevel::Debug, json.to_string())]
+        );
 
         set_log_console_level(&state, LogLevel::Verbose);
         write_console_capture_entry(Some(&state), &entry, &formatter, &write);

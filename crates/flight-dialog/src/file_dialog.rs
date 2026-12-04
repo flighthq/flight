@@ -228,7 +228,9 @@ pub fn get_file_dialog_handle_read_source(
     handle: &Ref<FileDialogHandle>,
 ) -> (Option<String>, Option<FileDialogHandleOperations>) {
     let handle = handle.read().unwrap();
-    if !handle.reads_from_operations && let Some(path) = &handle.path {
+    if !handle.reads_from_operations
+        && let Some(path) = &handle.path
+    {
         return (Some(path.clone()), None);
     }
     return (None, handle.operations.clone());

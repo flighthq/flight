@@ -1,5 +1,5 @@
-mod callback_alias;
 mod bitmapfont_format_handles;
+mod callback_alias;
 mod claim_guard;
 mod effect_runner_handles;
 mod entity_node_seam;
@@ -16,8 +16,8 @@ mod renderer_handles;
 mod root_census;
 mod signal_identity;
 mod signal_lowering;
-mod skeleton3d_joint_cloner;
 mod signal_ref_connect;
+mod skeleton3d_joint_cloner;
 mod spritesheet_format_handles;
 mod textureatlas_format_handles;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1809,7 +1809,9 @@ fn is_read_only_writer(struct_name: &str, name: &str) -> bool {
 }
 
 fn get_snapshot_return(function: &str) -> Option<&'static SnapshotReturn> {
-    return SNAPSHOT_RETURNS.iter().find(|entry| entry.function == function);
+    return SNAPSHOT_RETURNS
+        .iter()
+        .find(|entry| entry.function == function);
 }
 
 fn get_render_state_backends() -> Vec<(&'static str, &'static str)> {
@@ -3317,14 +3319,17 @@ fn emit_enum_payload_readers(
                 "bool".to_string(),
                 "false".to_string(),
                 "if !out.is_null() { unsafe { *out = *payload; } }\n        true".to_string(),
-                format!("#[doc = \"flight-ffi contract|Writes the {variant} payload to out and returns true when value is {variant}; otherwise, or for NULL, returns false.\"]\n"),
+                format!(
+                    "#[doc = \"flight-ffi contract|Writes the {variant} payload to out and returns true when value is {variant}; otherwise, or for NULL, returns false.\"]\n"
+                ),
             )
         } else if ty == "String" {
             (
                 String::new(),
                 "*mut std::ffi::c_char".to_string(),
                 "std::ptr::null_mut()".to_string(),
-                "std::ffi::CString::new(payload.as_str()).unwrap_or_default().into_raw()".to_string(),
+                "std::ffi::CString::new(payload.as_str()).unwrap_or_default().into_raw()"
+                    .to_string(),
                 format!(
                     "#[doc = \"flight-ffi contract|Returns an owned copy of the {variant} text, or NULL when value is another variant or NULL.\"]\n{}",
                     ownership_doc("owned-return", "flight_free_string", "std::ffi::c_char")
@@ -3376,7 +3381,9 @@ fn emit_enum_payload_readers(
             continue;
         };
         if !seen_names.insert(reader.clone()) {
-            report.push(format!("not read: {name}::{variant}: {reader} already exists"));
+            report.push(format!(
+                "not read: {name}::{variant}: {reader} already exists"
+            ));
             continue;
         }
         writeln!(
@@ -3411,7 +3418,10 @@ fn get_ref_field_handle(ty: &str) -> Option<(String, bool, bool)> {
         Some(inner) => (inner.trim().to_string(), true),
         None => (resolved, false),
     };
-    let (inner, list) = match resolved.strip_prefix("Vec<").and_then(|rest| rest.strip_suffix('>')) {
+    let (inner, list) = match resolved
+        .strip_prefix("Vec<")
+        .and_then(|rest| rest.strip_suffix('>'))
+    {
         Some(element) => (element.trim().to_string(), true),
         None => (resolved.clone(), false),
     };
@@ -3419,10 +3429,19 @@ fn get_ref_field_handle(ty: &str) -> Option<(String, bool, bool)> {
     if !target.chars().all(|c| c.is_alphanumeric() || c == '_') {
         return None;
     }
-    return Some((format!("flight_sdk::Ref<{}>", qualify_type(target)), list, optional));
+    return Some((
+        format!("flight_sdk::Ref<{}>", qualify_type(target)),
+        list,
+        optional,
+    ));
 }
 
-fn generate_ref_field_readers(snake: &str, qualified: &str, field: &str, ty: &str) -> Vec<(String, String)> {
+fn generate_ref_field_readers(
+    snake: &str,
+    qualified: &str,
+    field: &str,
+    ty: &str,
+) -> Vec<(String, String)> {
     let Some((handle, list, optional)) = get_ref_field_handle(ty) else {
         return Vec::new();
     };
@@ -3487,7 +3506,11 @@ fn is_text_list_field(ty: &str) -> bool {
 
 // `{field}_len` counts the entries and `{field}_at` returns an owned copy of one, freed with
 // `flight_free_string`; a NULL record reads 0 and NULL, as does an index past the end.
-fn generate_text_list_field_readers(snake: &str, qualified: &str, field: &str) -> Vec<(String, String)> {
+fn generate_text_list_field_readers(
+    snake: &str,
+    qualified: &str,
+    field: &str,
+) -> Vec<(String, String)> {
     let len = format!("flight_get_{snake}_{field}_len");
     let at = format!("flight_get_{snake}_{field}_at");
     let owned = ownership_doc("owned-return", "flight_free_string", "std::ffi::c_char");
@@ -3535,7 +3558,10 @@ const REQUIRED_CAPABILITY_PICKS: &[RequiredCapabilityPick] = &[RequiredCapabilit
 // Replaces the generic lowering of `clone_skeleton3d_joint_hierarchy`, whose cloner parameter is an
 // Arc closure C cannot build, with the callback wrapper in `skeleton3d_joint_cloner`.
 fn apply_skeleton3d_joint_cloner(output: &str) -> String {
-    let generated = format!("#[unsafe(no_mangle)]\n{}", skeleton3d_joint_cloner::GENERATED);
+    let generated = format!(
+        "#[unsafe(no_mangle)]\n{}",
+        skeleton3d_joint_cloner::GENERATED
+    );
     let Some(start) = output.find(&generated) else {
         assert!(
             !output.contains("fn flight_clone_skeleton3d_joint_hierarchy("),
@@ -3564,9 +3590,9 @@ fn apply_required_capability_picks(output: &str) -> String {
     for pick in REQUIRED_CAPABILITY_PICKS {
         let required_param = format!("{}: *const flight_sdk::{}", pick.param, pick.required);
         let header = format!("pub unsafe extern \"C\" fn {}(", pick.function);
-        let start = output
-            .find(&header)
-            .unwrap_or_else(|| panic!("{} must be generated to take its capability", pick.function));
+        let start = output.find(&header).unwrap_or_else(|| {
+            panic!("{} must be generated to take its capability", pick.function)
+        });
         let end = start + output[start..].find("\n}\n").expect("wrapper body ends") + 3;
         let wrapper = &output[start..end];
         let borrow = format!("unsafe {{ &*{} }}", pick.param);
@@ -3641,8 +3667,10 @@ fn apply_dispose_on_free(output: &str) -> String {
 // and passes by reference (the document's interactive states and the interaction flags, both copied
 // into the interaction binding's runtime), so it keeps its generated default even though a runtime
 // embeds it.
-const CALLER_DATA_RUNTIME_FIELD_TYPES: &[&str] =
-    &["FlightDocumentInteractiveStates", "NodeInteractiveStateFlags"];
+const CALLER_DATA_RUNTIME_FIELD_TYPES: &[&str] = &[
+    "FlightDocumentInteractiveStates",
+    "NodeInteractiveStateFlags",
+];
 
 // Every struct a scanned `*Runtime` struct embeds by value as a field: package-private substate
 // its owner fills during an update pass, never caller data, so it gets no generated default.
@@ -5436,7 +5464,11 @@ pub fn generate(config: GenerateConfig) {
         writeln!(stats_file, "  public skip: {name}: {reason}").unwrap();
     }
     for (source, carrier) in &census_decisions.blocked_carriers {
-        writeln!(stats_file, "  blocked carrier: {source}: requires {carrier}").unwrap();
+        writeln!(
+            stats_file,
+            "  blocked carrier: {source}: requires {carrier}"
+        )
+        .unwrap();
     }
     for (name, blockers) in OWNERSHIP_BLOCKERS.lock().unwrap().iter() {
         if stats_public_skips.contains_key(name) {
@@ -5526,11 +5558,8 @@ pub fn generate(config: GenerateConfig) {
         seen_names.insert("flight_create_bold_markup_class_styles".to_string()),
         "flight_create_bold_markup_class_styles collides with an existing FFI symbol"
     );
-    boxed_types
-        .insert("flight_sdk::text_markup::contract::MarkupTagHandler".to_string());
-    boxed_types.insert(
-        "flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>".to_string(),
-    );
+    boxed_types.insert("flight_sdk::text_markup::contract::MarkupTagHandler".to_string());
+    boxed_types.insert("flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>".to_string());
     all_output.push_str(generate_text_markup_carrier_support());
     all_output = guard_text_markup_class_styles_registrar(&all_output);
     assert!(
@@ -5695,10 +5724,7 @@ pub fn generate(config: GenerateConfig) {
         ref_owned_owners: REF_OWNED_SIGNAL_OWNERS.get().unwrap(),
         enum_variants: &signal_lowering_enum_variants,
     };
-    let signal_lowering = generate_signal_lowering(
-        &signal_inventory,
-        &signal_lowering_context,
-    );
+    let signal_lowering = generate_signal_lowering(&signal_inventory, &signal_lowering_context);
     for (function, wrappers) in &signal_lowering.generic_compositions {
         census_decisions
             .generated
@@ -7145,7 +7171,12 @@ fn generate_declared_instantiations(
             let boxed: Vec<usize> = (0..lines.len())
                 .filter(|&index| lines[index].starts_with(&call) && lines[index].ends_with(")));"))
                 .collect();
-            assert_eq!(boxed.len(), 1, "{} must box its snapshot return once", entry.ffi_name);
+            assert_eq!(
+                boxed.len(),
+                1,
+                "{} must box its snapshot return once",
+                entry.ffi_name
+            );
             let line = lines[boxed[0]];
             let rewritten = format!(
                 "    return {}::<{}>({});",
@@ -10634,8 +10665,13 @@ fn generate_field_accessors(
         }
         // A handle field, optional or not, reads as a new reference rather than as an optional value.
         if REF_FIELD_RECORDS.contains(&struct_name) && get_ref_field_handle(&field.ty).is_some() {
-            assert!(!ref_only, "{struct_name} handle fields read an owned record");
-            for (name, code) in generate_ref_field_readers(&snake, &qualified, &field.name, &field.ty) {
+            assert!(
+                !ref_only,
+                "{struct_name} handle fields read an owned record"
+            );
+            for (name, code) in
+                generate_ref_field_readers(&snake, &qualified, &field.name, &field.ty)
+            {
                 if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
                     output.push_str(&code);
                     output.push('\n');
@@ -10681,7 +10717,10 @@ fn generate_field_accessors(
             continue;
         }
         if TEXT_LIST_FIELD_RECORDS.contains(&struct_name) && is_text_list_field(&field.ty) {
-            assert!(!ref_only, "{struct_name} text list fields read an owned record");
+            assert!(
+                !ref_only,
+                "{struct_name} text list fields read an owned record"
+            );
             for (name, code) in generate_text_list_field_readers(&snake, &qualified, &field.name) {
                 if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
                     output.push_str(&code);
@@ -10775,7 +10814,8 @@ fn generate_field_accessors(
                 .unwrap();
             }
         }
-        if !is_read_only_writer(struct_name, &setter_name) && seen_names.insert(setter_name.clone()) {
+        if !is_read_only_writer(struct_name, &setter_name) && seen_names.insert(setter_name.clone())
+        {
             if ref_only {
                 writeln!(
                     output,
@@ -12665,7 +12705,8 @@ fn generate_function_value_wrapper(
 }
 
 fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
-    if explicit_skip_category(&func.name).is_some() || blocked_native_carrier(&func.name).is_some() {
+    if explicit_skip_category(&func.name).is_some() || blocked_native_carrier(&func.name).is_some()
+    {
         return None;
     }
     // A shape-bounds handler decodes a command through `&dyn ShapeCommandArgumentCursor`, whose
@@ -22255,6 +22296,9 @@ mod read_only_record_tests {
         ] {
             assert!(is_read_only_writer(record, writer), "{writer}");
         }
-        assert!(!is_read_only_writer("Scene3DLightBlock", "flight_set_scene3_dlight_block_version"));
+        assert!(!is_read_only_writer(
+            "Scene3DLightBlock",
+            "flight_set_scene3_dlight_block_version"
+        ));
     }
 }

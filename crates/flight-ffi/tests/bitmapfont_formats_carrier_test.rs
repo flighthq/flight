@@ -19,9 +19,7 @@ fn bitmapfont_registry_entry_arc_has_one_typed_owned_carrier() {
     assert!(GENERATED.contains(&format!(
         "fn flight_register_bitmap_font_format(registry: *mut flight_sdk::BitmapFontFormatRegistry, kind: *const std::ffi::c_char, entry: *const {entry})"
     )));
-    assert!(GENERATED.contains(
-        "if entry.is_null() { return; }\n    let Some(ffi_text_kind)"
-    ));
+    assert!(GENERATED.contains("if entry.is_null() { return; }\n    let Some(ffi_text_kind)"));
     assert!(GENERATED.contains("unsafe { (*entry).clone() }"));
     assert!(!GENERATED.contains(&format!("entry as *const {entry}")));
 
@@ -46,9 +44,11 @@ fn bitmapfont_registry_entry_arc_has_one_typed_owned_carrier() {
         "flight_register_bitmap_font_format(void * arg0, const char * arg1, void * arg2 /* cloned; caller retains its handle */)"
     ));
     assert!(HEADER.contains("void * flight_clone_bm_font_text_format_entry(void * arg0);"));
-    assert!(ROOT_CENSUS.lines().any(|line| {
-        line == "bitmapfont-formats\tregisterBitmapFontFormat\tgenerated\t"
-    }));
+    assert!(
+        ROOT_CENSUS
+            .lines()
+            .any(|line| { line == "bitmapfont-formats\tregisterBitmapFontFormat\tgenerated\t" })
+    );
 }
 
 #[test]
@@ -60,9 +60,7 @@ pub unsafe extern "C" fn flight_register_bitmap_font_format(registry: *mut fligh
 }
 "#;
     let typed = bitmapfont_format_handles::type_entry_arc_handles(raw);
-    assert!(typed.contains(
-        "entry: *const std::sync::Arc<flight_sdk::BitmapFontFormatEntry>"
-    ));
+    assert!(typed.contains("entry: *const std::sync::Arc<flight_sdk::BitmapFontFormatEntry>"));
     assert!(typed.contains("if entry.is_null() { return; }"));
     assert!(typed.contains("register(unsafe { (*entry).clone() });"));
 }

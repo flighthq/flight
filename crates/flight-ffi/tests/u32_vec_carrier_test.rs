@@ -9,9 +9,7 @@ const ROOT_CENSUS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_censu
 #[test]
 fn mesh_position_groups_use_one_declared_tagged_u32_vector() {
     let handle = "FfiVecHandle<u32>";
-    assert!(GENERATED.contains(&format!(
-        "fn flight_vec_u32_create() -> *mut {handle}"
-    )));
+    assert!(GENERATED.contains(&format!("fn flight_vec_u32_create() -> *mut {handle}")));
     assert!(GENERATED.contains(&format!(
         "fn flight_compute_mesh_geometry_position_groups(out: *mut {handle}"
     )));

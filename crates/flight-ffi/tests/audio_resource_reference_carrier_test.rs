@@ -16,9 +16,7 @@ fn audio_resource_reference_has_one_owned_fixed_carrier() {
     )));
 
     for line in [
-        format!(
-            "produce|flight_create_named_external_audio_resource_reference|Box<{reference}>"
-        ),
+        format!("produce|flight_create_named_external_audio_resource_reference|Box<{reference}>"),
         "function|flight_create_named_external_audio_resource_reference|surface|reachable|-"
             .to_string(),
         "function|flight_explain_audio_resource_reference_resolution|surface|reachable|-"

@@ -448,13 +448,17 @@ fn residual_growth_in_build(
                         .any(|&(name, _)| name == key.1.as_str())
                     && transition == ("no_rust_implementation", "unreachable_carrier");
                 let gl_window_observer = key.0 == "render-gl"
-                    && matches!(key.1.as_str(), "attachWindowRenderContext" | "detachWindowRenderContext")
+                    && matches!(
+                        key.1.as_str(),
+                        "attachWindowRenderContext" | "detachWindowRenderContext"
+                    )
                     && transition == ("no_rust_implementation", "unreachable_carrier");
                 let surface_native_owner = key.0 == "surface"
                     && public_perimeter::SURFACE_NATIVE_OWNERS
                         .iter()
                         .any(|&(name, owner)| {
-                            let native_carrier = transition == ("no_rust_implementation", "unreachable_carrier");
+                            let native_carrier =
+                                transition == ("no_rust_implementation", "unreachable_carrier");
                             let gl_disabled = !host_gl
                                 && owner == "flight-render-gl"
                                 && transition == ("no_rust_implementation", "unscanned_crate");
@@ -1142,7 +1146,10 @@ fn texture_source_kinds_follow_their_native_owners() {
         "RenderTargetTextureSourceKind",
     ] {
         let prefix = format!("texture\t{name}\tgenerated\t");
-        assert!(census.lines().any(|line| line.starts_with(&prefix)), "{name}");
+        assert!(
+            census.lines().any(|line| line.starts_with(&prefix)),
+            "{name}"
+        );
     }
 }
 
@@ -1204,7 +1211,9 @@ fn gl_render_texture_destroy_and_explain_take_the_pool_handle_type() {
         let symbol = format!("flight_{operation}_gl_render_texture__texture2_d");
         let body = generated_wrapper(&symbol);
         assert!(body.contains("flight_sdk::Ref<flight_sdk::Texture2D>"));
-        assert!(!crate::generated("ffi_generated.rs").contains(&format!("fn flight_{operation}_gl_render_texture__texture(")));
+        assert!(!crate::generated("ffi_generated.rs").contains(&format!(
+            "fn flight_{operation}_gl_render_texture__texture("
+        )));
     }
 }
 
@@ -1249,7 +1258,8 @@ fn wrappers_wait_for_their_native_carriers() {
         ("log", "destroyFileLogSink"),
     ] {
         assert_eq!(
-            rows.get(&(package.to_string(), name.to_string())).map(String::as_str),
+            rows.get(&(package.to_string(), name.to_string()))
+                .map(String::as_str),
             Some("unreachable_carrier"),
         );
     }

@@ -656,16 +656,12 @@ mod whole_header_extern_coverage {
             };
             fs::write(
                 backend_dir.join("Typed.hx"),
-                format!(
-                    "extern class Typed {{\n{attribute}\nstatic function typed():Void;\n}}\n"
-                ),
+                format!("extern class Typed {{\n{attribute}\nstatic function typed():Void;\n}}\n"),
             )
             .unwrap();
             fs::write(
                 raw_dir.join("Raw.hx"),
-                format!(
-                    "extern class Raw {{\n{raw_attribute}\nstatic function raw():Void;\n}}\n"
-                ),
+                format!("extern class Raw {{\n{raw_attribute}\nstatic function raw():Void;\n}}\n"),
             )
             .unwrap();
         }

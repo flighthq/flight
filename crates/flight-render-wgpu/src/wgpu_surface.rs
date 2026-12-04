@@ -67,7 +67,9 @@ pub async fn create_wgpu_surface_from_native_handle(
     let surface: Ref<WgpuSurface> = allocate_surface(Some(handle.clone()));
     let erased: SurfaceRef = surface.clone();
     let defaults = WgpuHostAcquisitionOptions::default();
-    let acquisition = (capability.acquire)(&erased, options.unwrap_or(&defaults)).await.ok()?;
+    let acquisition = (capability.acquire)(&erased, options.unwrap_or(&defaults))
+        .await
+        .ok()?;
     {
         let mut surface = surface.write().unwrap();
         surface.provider = Some(capability.provider.clone());

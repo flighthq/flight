@@ -50,7 +50,10 @@ extern "C" fn clone_joint(
         return source as *mut FlightNode;
     }
     if let Some(joints) = &log.grow {
-        joints.write().unwrap().push(flight_sdk::create_particle_emitter_3d());
+        joints
+            .write()
+            .unwrap()
+            .push(flight_sdk::create_particle_emitter_3d());
     }
     let emitter = flight_sdk::create_particle_emitter_3d();
     let node = if log.concrete {
@@ -77,7 +80,10 @@ fn two_joint_skeleton() -> flight_sdk::Skeleton3D {
     );
 }
 
-fn clone_with(skeleton: &flight_sdk::Skeleton3D, log: &mut CloneLog) -> *mut flight_sdk::Skeleton3D {
+fn clone_with(
+    skeleton: &flight_sdk::Skeleton3D,
+    log: &mut CloneLog,
+) -> *mut flight_sdk::Skeleton3D {
     return unsafe {
         flight_clone_skeleton3d_joint_hierarchy(
             skeleton,
@@ -112,10 +118,16 @@ fn clones_every_joint_through_the_callback_and_reparents_the_clones() {
 #[test]
 fn refuses_a_missing_or_flat_clone_and_null_inputs() {
     let skeleton = two_joint_skeleton();
-    let mut refused = CloneLog { refuse_at: Some(1), ..CloneLog::new() };
+    let mut refused = CloneLog {
+        refuse_at: Some(1),
+        ..CloneLog::new()
+    };
     assert!(clone_with(&skeleton, &mut refused).is_null());
     assert_eq!(refused.indices, vec![0, 1]);
-    let mut flat = CloneLog { flat_at: Some(0), ..CloneLog::new() };
+    let mut flat = CloneLog {
+        flat_at: Some(0),
+        ..CloneLog::new()
+    };
     assert!(clone_with(&skeleton, &mut flat).is_null());
     assert_eq!(flat.indices, vec![0]);
     let mut untouched = CloneLog::new();
@@ -136,10 +148,16 @@ fn refuses_a_missing_or_flat_clone_and_null_inputs() {
 #[test]
 fn refuses_a_repeated_return_and_the_source_handle() {
     let skeleton = two_joint_skeleton();
-    let mut repeated = CloneLog { repeat_at: Some(1), ..CloneLog::new() };
+    let mut repeated = CloneLog {
+        repeat_at: Some(1),
+        ..CloneLog::new()
+    };
     assert!(clone_with(&skeleton, &mut repeated).is_null());
     assert_eq!(repeated.indices, vec![0, 1]);
-    let mut source = CloneLog { source_at: Some(0), ..CloneLog::new() };
+    let mut source = CloneLog {
+        source_at: Some(0),
+        ..CloneLog::new()
+    };
     assert!(clone_with(&skeleton, &mut source).is_null());
     assert_eq!(skeleton.joints.read().unwrap().len(), 2);
 }
@@ -148,7 +166,10 @@ fn refuses_a_repeated_return_and_the_source_handle() {
 #[test]
 fn accepts_a_3d_clone_behind_a_plain_node_handle() {
     let skeleton = two_joint_skeleton();
-    let mut concrete = CloneLog { concrete: true, ..CloneLog::new() };
+    let mut concrete = CloneLog {
+        concrete: true,
+        ..CloneLog::new()
+    };
     let cloned = clone_with(&skeleton, &mut concrete);
     assert!(!cloned.is_null());
     assert_eq!(unsafe { &*cloned }.joints.read().unwrap().len(), 2);
@@ -160,6 +181,9 @@ fn accepts_a_3d_clone_behind_a_plain_node_handle() {
 #[test]
 fn refuses_joints_that_change_while_cloning() {
     let skeleton = two_joint_skeleton();
-    let mut growing = CloneLog { grow: Some(skeleton.joints.clone()), ..CloneLog::new() };
+    let mut growing = CloneLog {
+        grow: Some(skeleton.joints.clone()),
+        ..CloneLog::new()
+    };
     assert!(clone_with(&skeleton, &mut growing).is_null());
 }

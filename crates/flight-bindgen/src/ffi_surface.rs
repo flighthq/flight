@@ -614,7 +614,9 @@ pub fn parse_owned_return_frees(text: &str) -> OwnedReturnFrees {
             continue;
         }
         if let Some((symbol, _)) = parse_ffi_declaration(line) {
-            out.entry(symbol).or_insert_with(Vec::new).push(free.clone());
+            out.entry(symbol)
+                .or_insert_with(Vec::new)
+                .push(free.clone());
         }
         pending = None;
     }
@@ -850,14 +852,17 @@ pub fn signature_has_native_node(signature: &FfiSignature) -> bool {
 /// floating-point lanes, flight-ffi replaces every C float/double parameter with one `_ARR` at the
 /// first float's position while retaining each non-float parameter in order. The array therefore
 /// has no single C position, but node handles and other non-float carriers still do.
-pub fn hl_param_c_positions(
-    c: &FfiSignature,
-    hl: &FfiSignature,
-) -> Option<Vec<Option<usize>>> {
+pub fn hl_param_c_positions(c: &FfiSignature, hl: &FfiSignature) -> Option<Vec<Option<usize>>> {
     if c.params.len() == hl.params.len() {
         return Some((0..c.params.len()).map(Some).collect());
     }
-    if hl.params.iter().filter(|code| code.as_str() == "_ARR").count() != 1 {
+    if hl
+        .params
+        .iter()
+        .filter(|code| code.as_str() == "_ARR")
+        .count()
+        != 1
+    {
         return None;
     }
     let mut packed = false;

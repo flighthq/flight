@@ -35,9 +35,13 @@ pub enum LogTransportDeliveryBoundary {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum LogTransportFlushOutcome {
-    Drained { delivery: LogTransportDeliveryBoundary },
+    Drained {
+        delivery: LogTransportDeliveryBoundary,
+    },
     Destroyed,
-    OperationFailed { message: String },
+    OperationFailed {
+        message: String,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -47,7 +51,8 @@ pub enum LogTransportDestroyOutcome {
     OperationFailed { message: String },
 }
 
-pub type LogTransportFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, FlightError>> + Send + 'a>>;
+pub type LogTransportFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, FlightError>> + Send + 'a>>;
 
 /// Caller-configured line destination. An accepted write enters the transport's FIFO.
 pub trait LogTransport: Entity + Send + Sync {
@@ -206,18 +211,18 @@ async fn destroy_transport(
     if let Some(finished) = writes_finished {
         let _ = finished.await;
     }
-    let flush = transport
-        .flush()
-        .await
-        .unwrap_or_else(|error| LogTransportFlushOutcome::OperationFailed {
+    let flush =
+        transport
+            .flush()
+            .await
+            .unwrap_or_else(|error| LogTransportFlushOutcome::OperationFailed {
+                message: error.message,
+            });
+    let destroy = transport.destroy().await.unwrap_or_else(|error| {
+        LogTransportDestroyOutcome::OperationFailed {
             message: error.message,
-        });
-    let destroy = transport
-        .destroy()
-        .await
-        .unwrap_or_else(|error| LogTransportDestroyOutcome::OperationFailed {
-            message: error.message,
-        });
+        }
+    });
     let reason = if matches!(flush, LogTransportFlushOutcome::OperationFailed { .. })
         || matches!(destroy, LogTransportDestroyOutcome::OperationFailed { .. })
     {
@@ -370,6 +375,9 @@ mod tests {
         writer.join().unwrap();
         let outcome = block_on(teardown);
         assert_eq!(outcome.reason, FileLogSinkDestroyReason::Destroyed);
-        assert_eq!(*calls.lock().unwrap(), ["pending line\n", "flush", "destroy"]);
+        assert_eq!(
+            *calls.lock().unwrap(),
+            ["pending line\n", "flush", "destroy"]
+        );
     }
 }

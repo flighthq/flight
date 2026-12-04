@@ -100,18 +100,10 @@ fn parse_emitted_function(line: &str) -> Option<(String, Vec<String>, String)> {
     let params = split_top_level(&body[open + 1..close])
         .into_iter()
         .filter(|param| !param.is_empty())
-        .map(|param| {
-            param
-                .split_once(':')
-                .map(|(_, ty)| normalize_rust_type(ty))
-        })
+        .map(|param| param.split_once(':').map(|(_, ty)| normalize_rust_type(ty)))
         .collect::<Option<Vec<_>>>()?;
     let rest = body[close + 1..].trim();
-    let ret = rest
-        .strip_prefix("->")?
-        .split_once('{')?
-        .0
-        .trim();
+    let ret = rest.strip_prefix("->")?.split_once('{')?.0.trim();
     Some((name.to_string(), params, normalize_rust_type(ret)))
 }
 
@@ -267,10 +259,7 @@ fn one_emitted<'a>(
     }
 }
 
-fn check_emitted_family(
-    field: &RecordListField,
-    emitted: &EmittedRustFunctions,
-) -> Vec<String> {
+fn check_emitted_family(field: &RecordListField, emitted: &EmittedRustFunctions) -> Vec<String> {
     let mut errors = Vec::new();
     let owner = format!("*const flight_sdk::{}", field.owner);
     let element = format!("*const flight_sdk::{}", field.element);
@@ -329,7 +318,12 @@ fn enforce_record_list_source(
     let mut source_by_symbol = BTreeMap::<String, Vec<&RecordListField>>::new();
     let parsed_types: BTreeSet<&str> = exports
         .iter()
-        .flat_map(|crate_export| crate_export.structs.iter().map(|structure| structure.name.as_str()))
+        .flat_map(|crate_export| {
+            crate_export
+                .structs
+                .iter()
+                .map(|structure| structure.name.as_str())
+        })
         .collect();
     for field in fields {
         let len = len_symbol(field);
@@ -343,10 +337,7 @@ fn enforce_record_list_source(
             // not ignored: any one companion entering either native surface is enforced below.
             continue;
         }
-        source_by_symbol
-            .entry(at)
-            .or_default()
-            .push(field);
+        source_by_symbol.entry(at).or_default().push(field);
         for generated in [field_view_type(field), element_view_type(&field.element)] {
             if parsed_types.contains(generated.as_str()) {
                 result.errors.push(format!(
@@ -508,7 +499,11 @@ pub fn generate_record_list_fields(
         }
     }
 
-    for element in fields.iter().map(|field| field.element.as_str()).collect::<BTreeSet<_>>() {
+    for element in fields
+        .iter()
+        .map(|field| field.element.as_str())
+        .collect::<BTreeSet<_>>()
+    {
         let view = element_view_type(element);
         write_if_changed(
             &backend_dir.join(format!("{view}.hx")),
@@ -559,11 +554,13 @@ pub fn verify_record_list_fields(
             if !owner.contains(&property) {
                 errors.push(format!(
                     "{} {}.{} is missing typed record-list property {property}",
-                    target.backend(), field.owner, field.field
+                    target.backend(),
+                    field.owner,
+                    field.field
                 ));
             }
-            let view_content = fs::read_to_string(backend_dir.join(format!("{view}.hx")))
-                .unwrap_or_default();
+            let view_content =
+                fs::read_to_string(backend_dir.join(format!("{view}.hx"))).unwrap_or_default();
             for symbol in [len_symbol(field), at_symbol(field)] {
                 if !view_content.contains(&target.attribute(&symbol)) {
                     errors.push(format!(
@@ -585,10 +582,9 @@ pub fn verify_record_list_fields(
                 ));
             }
             let element_view = element_view_type(&field.element);
-            let element_content = fs::read_to_string(
-                backend_dir.join(format!("{element_view}.hx")),
-            )
-            .unwrap_or_default();
+            let element_content =
+                fs::read_to_string(backend_dir.join(format!("{element_view}.hx")))
+                    .unwrap_or_default();
             if element_content.is_empty() || element_content.contains("function free") {
                 errors.push(format!(
                     "{} {element_view} is missing or exposes free on a borrowed element",
@@ -701,7 +697,12 @@ mod tests {
             NATIVE_RECORD_LIST_ELEMENTS,
         );
         assert!(owned.bound.is_empty());
-        assert!(owned.errors.iter().any(|error| error.contains("borrowed claim")));
+        assert!(
+            owned
+                .errors
+                .iter()
+                .any(|error| error.contains("borrowed claim"))
+        );
 
         let mut drifted = emitted("borrowed");
         drifted
@@ -716,14 +717,22 @@ mod tests {
             NATIVE_RECORD_LIST_ELEMENTS,
         );
         assert!(drifted.bound.is_empty());
-        assert!(drifted.errors.iter().any(|error| error.contains("expected")));
+        assert!(
+            drifted
+                .errors
+                .iter()
+                .any(|error| error.contains("expected"))
+        );
     }
 
     #[test]
     fn renders_read_only_views_without_free_or_mutable_accessors() {
         for target in [NativeOptionTarget::Hl, NativeOptionTarget::Cpp] {
             let source = render_field_view(&field(), target);
-            assert!(source.contains("public var length(get, never):Int"), "{source}");
+            assert!(
+                source.contains("public var length(get, never):Int"),
+                "{source}"
+            );
             assert!(source.contains("flight.ImportDiagnosticView"), "{source}");
             assert!(!source.contains("function free"), "{source}");
             assert!(!source.contains("at_mut"), "{source}");
@@ -740,7 +749,10 @@ mod tests {
         assert_eq!(fields.len(), 8, "{fields:?}");
         assert!(fields.iter().all(|field| field.field == "diagnostics"));
         assert_eq!(
-            fields.iter().map(|field| field.owner.as_str()).collect::<Vec<_>>(),
+            fields
+                .iter()
+                .map(|field| field.owner.as_str())
+                .collect::<Vec<_>>(),
             [
                 "LibgdxParseResult",
                 "ParticleConfigParseResult",

@@ -7,15 +7,12 @@ const ROOT_CENSUS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_censu
 
 #[test]
 fn audio_resource_failure_has_one_owned_null_unknown_carrier() {
-    assert!(GENERATED.contains(
-        "fn flight_create_null_unknown() -> *mut flight_sdk::Unknown"
-    ));
-    assert!(GENERATED.contains(
-        "fn flight_free_unknown(ptr: *mut flight_sdk::Unknown)"
-    ));
-    assert!(GENERATED.contains(
-        "fn flight_create_audio_resource_failure(cause: *const flight_sdk::Unknown)"
-    ));
+    assert!(GENERATED.contains("fn flight_create_null_unknown() -> *mut flight_sdk::Unknown"));
+    assert!(GENERATED.contains("fn flight_free_unknown(ptr: *mut flight_sdk::Unknown)"));
+    assert!(
+        GENERATED
+            .contains("fn flight_create_audio_resource_failure(cause: *const flight_sdk::Unknown)")
+    );
     assert!(GENERATED.contains("if cause.is_null() { return std::ptr::null_mut(); }"));
 
     for line in [

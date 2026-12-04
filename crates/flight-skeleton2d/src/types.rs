@@ -182,9 +182,15 @@ pub const SKELETON_2D_SLOT_ANIMATION_PATH: &[(&str, &str)] = &[
 pub const TRANSFORM_MODE_2D: &[(&str, TransformInherit2D)] = &[
     ("Normal", TRANSFORM_MODE_2D_NORMAL),
     ("OnlyTranslation", TRANSFORM_MODE_2D_ONLY_TRANSLATION),
-    ("NoRotationOrReflection", TRANSFORM_MODE_2D_NO_ROTATION_OR_REFLECTION),
+    (
+        "NoRotationOrReflection",
+        TRANSFORM_MODE_2D_NO_ROTATION_OR_REFLECTION,
+    ),
     ("NoScale", TRANSFORM_MODE_2D_NO_SCALE),
-    ("NoScaleOrReflection", TRANSFORM_MODE_2D_NO_SCALE_OR_REFLECTION),
+    (
+        "NoScaleOrReflection",
+        TRANSFORM_MODE_2D_NO_SCALE_OR_REFLECTION,
+    ),
 ];
 
 /// One bone in the flat, parent-before-child ordered array (TS `Bone2D`): local setup transform

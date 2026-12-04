@@ -955,11 +955,9 @@ fn assert_function_value_contract(
     push_error(errors, documented, || {
         return format!("{function} must document its alias's free as the owned-return release");
     });
-    push_error(
-        errors,
-        header_entry(header, &symbol).is_some(),
-        || return format!("{function} must appear in the header"),
-    );
+    push_error(errors, header_entry(header, &symbol).is_some(), || {
+        return format!("{function} must appear in the header");
+    });
 }
 
 #[test]

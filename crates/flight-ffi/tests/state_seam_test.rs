@@ -2228,9 +2228,10 @@ fn marked_shared_render_cache_promotes_only_the_owned_cache_carrier() {
     assert!(header.contains(
         "/* Caller owns the return value; call flight_free_wgpu_render_state_render_proxy_adapter_ref when done. */\nvoid * flight_use_wgpu_render_cache(void * arg0, const FlightNode * arg1, void * arg2 /* cloned; caller retains its handle */);"
     ));
-    assert!(header.contains(
-        "void flight_free_wgpu_render_state_render_proxy_adapter_ref(void * arg0);"
-    ));
+    assert!(
+        header
+            .contains("void flight_free_wgpu_render_state_render_proxy_adapter_ref(void * arg0);")
+    );
     assert!(graph.contains(
         "function|flight_create_shared_render_cache|surface|reachable|-\nconsume|flight_create_shared_render_cache|Box<flight_sdk::RenderCache>\nproduce|flight_create_shared_render_cache|Box<flight_sdk::Ref<flight_sdk::RenderCache>>\n"
     ));

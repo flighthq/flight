@@ -21,12 +21,8 @@ fn shortcut_modifier_vec_has_one_declared_tagged_carrier() {
     assert!(GENERATED.contains(&format!(
         "fn flight_vec_shortcut_modifier_get(handle: *const {handle}, index: usize, out: *mut u32) -> bool"
     )));
-    assert!(!GENERATED.contains(&format!(
-        "value: *const {element}) -> bool"
-    )));
-    assert!(HEADER.contains(
-        "bool flight_vec_shortcut_modifier_push(void * arg0, uint32_t arg1);"
-    ));
+    assert!(!GENERATED.contains(&format!("value: *const {element}) -> bool")));
+    assert!(HEADER.contains("bool flight_vec_shortcut_modifier_push(void * arg0, uint32_t arg1);"));
     assert!(HEADER.contains(
         "bool flight_vec_shortcut_modifier_get(void * arg0, size_t arg1, uint32_t * arg2);"
     ));

@@ -7,17 +7,14 @@ use flight_buffer::get_array_buffer_storage;
 use flight_entity::{get_record_value, throw_type_error};
 use flight_host::HostImageSource;
 use flight_host_image_codecs::{
-    create_image_codecs_host, destroy_image_codecs_host,
-    get_image_codecs_host_decode_capabilities,
+    create_image_codecs_host, destroy_image_codecs_host, get_image_codecs_host_decode_capabilities,
 };
-use flight_host_net::{
-    create_net_host, destroy_net_host, get_net_host_capability,
-};
+use flight_host_net::{create_net_host, destroy_net_host, get_net_host_capability};
+use flight_image::contract::register_host_image_dimension_resolver;
 use flight_image::{
     HostImageCapability, HostImageDimensions, ImageCrossOrigin, ImageResolverState,
     create_image_resolver_state, create_image_resource,
 };
-use flight_image::contract::register_host_image_dimension_resolver;
 use flight_image_codec::{DecodedImage, HostImageDecodeCapabilities};
 use flight_net::{
     NetCredentials, NetRedirect, NetRequest, NetRequestOptions, NetResponseBody, NetResponseType,
@@ -40,10 +37,7 @@ pub fn create_wgpu_image_host() -> WgpuImageHost {
     let alive = Arc::new(AtomicBool::new(true));
     let provider: flight_host::ProviderRef = Arc::new(WgpuImageHostProvider);
     let mut resolver = create_image_resolver_state();
-    register_host_image_dimension_resolver(
-        &mut resolver,
-        Arc::new(resolve_wgpu_source_dimensions),
-    );
+    register_host_image_dimension_resolver(&mut resolver, Arc::new(resolve_wgpu_source_dimensions));
 
     let bitmap_alive = alive.clone();
     let bitmap_provider = provider.clone();
@@ -57,24 +51,26 @@ pub fn create_wgpu_image_host() -> WgpuImageHost {
     let load_alive = alive.clone();
     let load_provider = provider.clone();
     let load_resolver = resolver.clone();
-    let load_image_from_url = Arc::new(move |url: String, cross_origin, signal| -> flight_image::HostImageResourceFuture {
-        require_alive(&load_alive);
-        if cross_origin == Some(ImageCrossOrigin::UseCredentials) {
-            throw_type_error("native image host refuses credentialed image requests");
-        }
-        let alive = load_alive.clone();
-        let decode = decode.clone();
-        let net = net_capability.clone();
-        let provider = load_provider.clone();
-        let resolver = load_resolver.clone();
-        return Box::pin(async move {
-            let (bytes, mime_type) = load_encoded_image(&alive, &net, &url, signal).await;
-            require_alive(&alive);
-            let decoded = decode_image(&decode, bytes, &mime_type).await;
-            require_alive(&alive);
-            return create_resource(&provider, &resolver, decoded);
-        });
-    });
+    let load_image_from_url = Arc::new(
+        move |url: String, cross_origin, signal| -> flight_image::HostImageResourceFuture {
+            require_alive(&load_alive);
+            if cross_origin == Some(ImageCrossOrigin::UseCredentials) {
+                throw_type_error("native image host refuses credentialed image requests");
+            }
+            let alive = load_alive.clone();
+            let decode = decode.clone();
+            let net = net_capability.clone();
+            let provider = load_provider.clone();
+            let resolver = load_resolver.clone();
+            return Box::pin(async move {
+                let (bytes, mime_type) = load_encoded_image(&alive, &net, &url, signal).await;
+                require_alive(&alive);
+                let decoded = decode_image(&decode, bytes, &mime_type).await;
+                require_alive(&alive);
+                return create_resource(&provider, &resolver, decoded);
+            });
+        },
+    );
 
     let capability = HostImageCapability {
         create_image_from_bitmap: Some(create_image_from_bitmap),
@@ -170,7 +166,10 @@ fn checked_dimensions(decoded: &DecodedImage) -> (u32, u32) {
 fn decoded_from_bitmap(bitmap: &Bitmap) -> DecodedImage {
     let width = bitmap.width as usize;
     let height = bitmap.height as usize;
-    let Some(length) = width.checked_mul(height).and_then(|pixels| pixels.checked_mul(4)) else {
+    let Some(length) = width
+        .checked_mul(height)
+        .and_then(|pixels| pixels.checked_mul(4))
+    else {
         throw_type_error("bitmap dimensions overflow");
     };
     if width == 0 || height == 0 || bitmap.data.len() != length {
@@ -259,7 +258,14 @@ async fn load_encoded_image(
     };
     let bytes = get_array_buffer_storage(buffer).read().unwrap().to_vec();
     let mime_type = get_record_value(&response.headers.read().unwrap(), "content-type")
-        .map(|value| value.split(';').next().unwrap_or("").trim().to_ascii_lowercase())
+        .map(|value| {
+            value
+                .split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase()
+        })
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| sniff_mime_type(&bytes).to_string());
     return (bytes, mime_type);

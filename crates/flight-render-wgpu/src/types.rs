@@ -80,8 +80,14 @@ pub const WGPU_TEXTURE_USAGE: &[(&str, u32)] = &[
         "RENDER_ATTACHMENT",
         wgpu::TextureUsages::RENDER_ATTACHMENT.bits(),
     ),
-    ("STORAGE_BINDING", wgpu::TextureUsages::STORAGE_BINDING.bits()),
-    ("TEXTURE_BINDING", wgpu::TextureUsages::TEXTURE_BINDING.bits()),
+    (
+        "STORAGE_BINDING",
+        wgpu::TextureUsages::STORAGE_BINDING.bits(),
+    ),
+    (
+        "TEXTURE_BINDING",
+        wgpu::TextureUsages::TEXTURE_BINDING.bits(),
+    ),
 ];
 
 /// The native payload of a `flight_host::WgpuDevice` handle (D26 Q1: a native device carries its

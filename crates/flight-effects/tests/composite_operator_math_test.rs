@@ -8,8 +8,17 @@ fn exposes_the_built_in_composite_operators() {
     assert_eq!(
         operators.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
         [
-            "Clear", "Copy", "DestinationAtop", "DestinationIn", "DestinationOut",
-            "DestinationOver", "SourceAtop", "SourceIn", "SourceOut", "SourceOver", "Xor",
+            "Clear",
+            "Copy",
+            "DestinationAtop",
+            "DestinationIn",
+            "DestinationOut",
+            "DestinationOver",
+            "SourceAtop",
+            "SourceIn",
+            "SourceOut",
+            "SourceOver",
+            "Xor",
         ]
     );
     assert!(operators.iter().all(|(name, value)| name == value));

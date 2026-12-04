@@ -63,7 +63,10 @@ pub const SPINE_BINARY_SECTION_KIND: &[(&str, &str)] = &[
     ("PathConstraints", SPINE_SECTION_KIND_PATH_CONSTRAINTS),
     ("Skins", SPINE_SECTION_KIND_SKINS),
     ("Slots", SPINE_SECTION_KIND_SLOTS),
-    ("TransformConstraints", SPINE_SECTION_KIND_TRANSFORM_CONSTRAINTS),
+    (
+        "TransformConstraints",
+        SPINE_SECTION_KIND_TRANSFORM_CONSTRAINTS,
+    ),
 ];
 pub const SPINE_BINARY_TIMELINE_KIND: &[(&str, &str)] = &[
     ("Bone", SPINE_TIMELINE_KIND_BONE),

@@ -1805,12 +1805,10 @@ pub fn native_list_handle_parameter(
     c_index: &mut usize,
     kind: &ParamKind,
 ) -> Option<String> {
-    let (
-        ParamKind::SliceConst(element)
-        | ParamKind::SliceMut(element)
-        | ParamKind::VecConst(element)
-        | ParamKind::VecMut(element)
-    ) = kind
+    let (ParamKind::SliceConst(element)
+    | ParamKind::SliceMut(element)
+    | ParamKind::VecConst(element)
+    | ParamKind::VecMut(element)) = kind
     else {
         return None;
     };

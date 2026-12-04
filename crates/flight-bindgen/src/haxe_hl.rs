@@ -246,8 +246,7 @@ pub fn generate(
                     .iter()
                     .filter(|field| resolve_ffi_field_access(element, field, ffi_surface).get)
                     .filter_map(|field| {
-                        list_view_field_type(&field.ty)
-                            .map(|ty| (to_camel_case(&field.name), ty))
+                        list_view_field_type(&field.ty).map(|ty| (to_camel_case(&field.name), ty))
                     })
                     .collect()
             })

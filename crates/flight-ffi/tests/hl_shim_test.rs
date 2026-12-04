@@ -201,9 +201,9 @@ fn random_gaussian_pair_outputs_are_typed_f64_hashlink_references() {
             let Some(suffix) = name.strip_prefix("flight_get_") else {
                 return false;
             };
-            return ["has", "clear", "set"].iter().all(|verb| {
-                shim.contains(&format!(", flight_{verb}_{suffix}, "))
-            });
+            return ["has", "clear", "set"]
+                .iter()
+                .all(|verb| shim.contains(&format!(", flight_{verb}_{suffix}, ")));
         })
         .collect();
     assert!(
@@ -1583,13 +1583,12 @@ fn returned_disposers_lower_to_callable_handles() {
         .iter()
         .map(|name| format!("pub unsafe extern \"C\" fn {name}"))
         .collect();
-    assert_eq!(
-        disposer_wrappers,
-        expected_wrappers
-    );
+    assert_eq!(disposer_wrappers, expected_wrappers);
     for name in disposer_names {
         assert!(
-            header.lines().any(|line| line.starts_with(&format!("void * {name}("))),
+            header
+                .lines()
+                .any(|line| line.starts_with(&format!("void * {name}("))),
             "{name} must return an opaque callable disposer handle in C"
         );
         assert!(
@@ -2199,9 +2198,7 @@ fn host_capability_bundles_clone_borrowed_host_capabilities() {
     let graph =
         fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();
     #[cfg(feature = "host-sdl-services")]
-    assert!(graph.contains(
-        "function|flight_create_resource_loader_context|surface|reachable|-\n"
-    ));
+    assert!(graph.contains("function|flight_create_resource_loader_context|surface|reachable|-\n"));
     #[cfg(not(feature = "host-sdl-services"))]
     assert!(graph.contains(
         "function|flight_create_resource_loader_context|surface|policy-exempt|host_capability\n"

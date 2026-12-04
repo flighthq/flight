@@ -79,9 +79,7 @@ pub const LOTTIE_SHAPE_ITEM_KIND: &[(&str, &str)] = &[
     ("Stroke", LOTTIE_SHAPE_ITEM_KIND_STROKE),
     ("TrimPath", LOTTIE_SHAPE_ITEM_KIND_TRIM_PATH),
 ];
-pub const SVG_CLIP_KIND: &[(&str, &str)] = &[
-    ("Path", SVG_CLIP_KIND_PATH),
-];
+pub const SVG_CLIP_KIND: &[(&str, &str)] = &[("Path", SVG_CLIP_KIND_PATH)];
 pub const SVG_ELEMENT_KIND: &[(&str, &str)] = &[
     ("Container", SVG_ELEMENT_KIND_CONTAINER),
     ("Geometry", SVG_ELEMENT_KIND_GEOMETRY),

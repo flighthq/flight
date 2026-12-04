@@ -137,7 +137,10 @@ fn crosses_prepare_scene_3d_render_as_an_owned_read_only_snapshot() {
         "    return ffi_snapshot_prepare_scene_3d_render::<flight_sdk::WgpuRenderState>(unsafe { &mut *state },"
     ));
     // The glue contains an SDK panic and returns NULL rather than unwinding into C.
-    assert!(wrappers.contains("let snapshot = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {"));
+    assert!(
+        wrappers
+            .contains("let snapshot = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {")
+    );
 }
 
 // Each backend's node-renderer registrar is the generic `register_node_renderer` at that backend's

@@ -21,9 +21,9 @@ fn log_state_enables_its_sdk_owned_signal_group_and_reaches_signal_support() {
     assert!(wrappers.contains(
         "pub unsafe extern \"C\" fn flight_enable_log_signals(state: *const std::ffi::c_void) -> *mut flight_sdk::LogSignals {\n    if state.is_null() { return std::ptr::null_mut(); }\n    return Box::into_raw(Box::new(flight_sdk::enable_log_signals(unsafe { &*(state as *const flight_sdk::Ref<flight_sdk::LogState>) })));\n}"
     ));
-    assert!(header.contains(
-        "Caller owns the return value; call flight_free_log_signals when done."
-    ));
+    assert!(
+        header.contains("Caller owns the return value; call flight_free_log_signals when done.")
+    );
     assert!(header.contains("void * flight_enable_log_signals(void * arg0);"));
     assert!(!stats.contains("extension_policy_skip(enable_log_signals)"));
     assert!(

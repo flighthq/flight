@@ -35,10 +35,7 @@ pub fn generate_native_string_ffi(out_dir: &Path, target: NativeOptionTarget) {
     write_if_changed(&path, &render_native_string_ffi(target));
 }
 
-pub fn verify_native_string_ffi(
-    backend_dir: &Path,
-    target: NativeOptionTarget,
-) -> Option<String> {
+pub fn verify_native_string_ffi(backend_dir: &Path, target: NativeOptionTarget) -> Option<String> {
     let helper = fs::read_to_string(backend_dir.join("NativeStringFfi.hx")).unwrap_or_default();
     let declaration = format!(
         "{}\n\tpublic static function freeString(value:{}):Void;",

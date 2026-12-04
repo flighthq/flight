@@ -18,18 +18,13 @@ fn textureatlas_registry_entry_arc_has_one_typed_owned_carrier() {
     assert!(GENERATED.contains(&format!(
         "fn flight_register_texture_atlas_format(registry: *mut flight_sdk::TextureAtlasFormatRegistry, kind: *const std::ffi::c_char, entry: *const {entry})"
     )));
-    assert!(GENERATED.contains(
-        "if entry.is_null() { return; }\n    let Some(ffi_text_kind)"
-    ));
+    assert!(GENERATED.contains("if entry.is_null() { return; }\n    let Some(ffi_text_kind)"));
     assert!(GENERATED.contains("unsafe { (*entry).clone() }"));
     assert!(!GENERATED.contains(&format!("entry as *const {entry}")));
 
     for line in [
-        format!(
-            "produce|flight_clone_aseprite_texture_atlas_format_entry|Box<{entry}>"
-        ),
-        "function|flight_clone_aseprite_texture_atlas_format_entry|surface|reachable|-"
-            .to_string(),
+        format!("produce|flight_clone_aseprite_texture_atlas_format_entry|Box<{entry}>"),
+        "function|flight_clone_aseprite_texture_atlas_format_entry|surface|reachable|-".to_string(),
         "function|flight_register_texture_atlas_format|surface|reachable|-".to_string(),
         "function|flight_free_texture_atlas_format_entry_arc|support|reachable|-".to_string(),
     ] {
@@ -38,12 +33,12 @@ fn textureatlas_registry_entry_arc_has_one_typed_owned_carrier() {
     assert!(HEADER.contains(
         "flight_register_texture_atlas_format(void * arg0, const char * arg1, void * arg2 /* cloned; caller retains its handle */)"
     ));
-    assert!(HEADER.contains(
-        "void * flight_clone_aseprite_texture_atlas_format_entry(void);"
-    ));
-    assert!(ROOT_CENSUS.lines().any(|line| {
-        line == "textureatlas-formats\tregisterTextureAtlasFormat\tgenerated\t"
-    }));
+    assert!(HEADER.contains("void * flight_clone_aseprite_texture_atlas_format_entry(void);"));
+    assert!(
+        ROOT_CENSUS.lines().any(|line| {
+            line == "textureatlas-formats\tregisterTextureAtlasFormat\tgenerated\t"
+        })
+    );
 }
 
 #[test]
@@ -55,9 +50,7 @@ pub unsafe extern "C" fn flight_register_texture_atlas_format(registry: *mut fli
 }
 "#;
     let typed = textureatlas_format_handles::type_entry_arc_handles(raw);
-    assert!(typed.contains(
-        "entry: *const std::sync::Arc<flight_sdk::TextureAtlasFormatEntry>"
-    ));
+    assert!(typed.contains("entry: *const std::sync::Arc<flight_sdk::TextureAtlasFormatEntry>"));
     assert!(typed.contains("if entry.is_null() { return; }"));
     assert!(typed.contains("register(unsafe { (*entry).clone() });"));
 }

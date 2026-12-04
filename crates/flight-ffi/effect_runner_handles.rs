@@ -172,17 +172,16 @@ pub struct EffectRunnerHandleOutput {
 
 /// Emits one typed borrowed producer per built-in runner and resolver, plus resolvers that compare
 /// only handle addresses and copy the selected Rust function value. No borrowed handle has a free.
-pub fn generate_gl_effect_runner_handles(
-    effects: &[BuiltinGlEffect],
-) -> EffectRunnerHandleOutput {
-    assert!(!effects.is_empty(), "the GL effect runner inventory is empty");
+pub fn generate_gl_effect_runner_handles(effects: &[BuiltinGlEffect]) -> EffectRunnerHandleOutput {
+    assert!(
+        !effects.is_empty(),
+        "the GL effect runner inventory is empty"
+    );
     let mut output = String::from(
         "pub struct FfiBuiltinGlEffectRunner {\n    _borrowed_only: [u8; 0],\n}\n\
          pub struct FfiBuiltinGlEffectResolver {\n    _borrowed_only: [u8; 0],\n}\n",
     );
-    output.push_str(
-        "pub struct FfiGlEffectRunner {\n    _owned_only: [u8; 0],\n}\n",
-    );
+    output.push_str("pub struct FfiGlEffectRunner {\n    _owned_only: [u8; 0],\n}\n");
     let mut producers = Vec::new();
     let mut report = Vec::new();
     let mut runner_statics = Vec::new();
@@ -272,8 +271,7 @@ pub fn generate_gl_effect_runner_handles(
 pub fn type_owned_gl_effect_runner(source: &str) -> String {
     let mut output = source.to_string();
     let ownership = "#[doc = \"flight-ffi ownership|owned-return|flight_free_gl_effect_runner|flight_sdk::GlEffectRunner\"]";
-    let typed_ownership =
-        "#[doc = \"flight-ffi ownership|owned-return|flight_free_gl_effect_runner|FfiGlEffectRunner\"]";
+    let typed_ownership = "#[doc = \"flight-ffi ownership|owned-return|flight_free_gl_effect_runner|FfiGlEffectRunner\"]";
     let lookup_signature = "pub unsafe extern \"C\" fn flight_get_gl_effect_runner(state: *const flight_sdk::GlRenderState, kind: *const std::ffi::c_char) -> *mut flight_sdk::GlEffectRunner";
     let typed_lookup_signature = "pub unsafe extern \"C\" fn flight_get_gl_effect_runner(state: *const flight_sdk::GlRenderState, kind: *const std::ffi::c_char) -> *mut FfiGlEffectRunner";
     let owned_return = "Some(v) => Box::into_raw(Box::new(v)),";
@@ -284,8 +282,10 @@ pub fn type_owned_gl_effect_runner(source: &str) -> String {
     let lookup_start = output[..signature_start]
         .rfind(ownership)
         .expect("the GL effect runner lookup has its ownership contract");
-    assert!(!output[lookup_start + ownership.len()..signature_start]
-        .contains("pub unsafe extern \"C\" fn"));
+    assert!(
+        !output[lookup_start + ownership.len()..signature_start]
+            .contains("pub unsafe extern \"C\" fn")
+    );
     let lookup_end = signature_start
         + output[signature_start..]
             .find("\n}\n")
@@ -349,7 +349,10 @@ pub fn guard_gl_effect_registrar(source: &str) -> String {
         "runner: *const flight_sdk::GlEffectRunner, is_resolvable: *const std::ffi::c_void",
         "runner: *const FfiBuiltinGlEffectRunner, is_resolvable: *const FfiBuiltinGlEffectResolver",
     );
-    assert_ne!(guarded, wrapper, "GL effect registrar runner signature drifted");
+    assert_ne!(
+        guarded, wrapper,
+        "GL effect registrar runner signature drifted"
+    );
     let kind = "    let Some(ffi_text_kind) = (unsafe { ffi_c_str(kind) }) else { return; };\n";
     assert_eq!(guarded.matches(kind).count(), 1);
     guarded = guarded.replacen(

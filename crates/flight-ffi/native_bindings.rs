@@ -420,10 +420,7 @@ fn scalar_pointer_c_type(ty: &Type) -> Option<String> {
 }
 
 fn uses_typed_scalar_pointer(function: &str, parameter: &str) -> bool {
-    if function.starts_with("flight_vec_")
-        && function.ends_with("_get")
-        && parameter == "out"
-    {
+    if function.starts_with("flight_vec_") && function.ends_with("_get") && parameter == "out" {
         return true;
     }
     return matches!(

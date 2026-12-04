@@ -16,9 +16,7 @@ fn spatial_indexing_notice_has_one_owned_fixed_carrier() {
     )));
 
     for line in [
-        format!(
-            "produce|flight_create_invalid_cell_size_spatial_indexing_notice|Box<{notice}>"
-        ),
+        format!("produce|flight_create_invalid_cell_size_spatial_indexing_notice|Box<{notice}>"),
         "function|flight_create_invalid_cell_size_spatial_indexing_notice|surface|reachable|-"
             .to_string(),
         "function|flight_format_spatial_indexing_notice|surface|reachable|-".to_string(),

@@ -228,15 +228,18 @@ fn enforce_optional_pointer_source(
                 Some(actual) => family_errors.push(format!(
                     "{symbol} is {actual:?} on the HashLink surface, expected {expected_hl:?}"
                 )),
-                None => family_errors.push(format!(
-                    "{symbol} is missing from the HashLink surface"
-                )),
+                None => {
+                    family_errors.push(format!("{symbol} is missing from the HashLink surface"))
+                }
             }
             if surface.native_skips.contains(&symbol) {
                 family_errors.push(format!("{symbol} is a reviewed native skip"));
             }
         }
-        let frees = owned_returns.get(&getter).map(Vec::as_slice).unwrap_or_default();
+        let frees = owned_returns
+            .get(&getter)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
         if frees.len() != 1 {
             family_errors.push(format!(
                 "{getter} has {} authoritative owned-return free claims, expected exactly one",
@@ -327,23 +330,27 @@ fn render_field_ffi(
     target: NativeOptionTarget,
 ) -> String {
     let mut output = String::new();
-    writeln!(output, "private extern class {owner}_OptionPointerFieldFfi {{").unwrap();
+    writeln!(
+        output,
+        "private extern class {owner}_OptionPointerFieldFfi {{"
+    )
+    .unwrap();
     for field in fields {
         let haxe_name = to_camel_case(&field.field);
         let pointee = backend_type(&field.pointee, target);
         let suffix = suffix(owner, &field.field);
         for (verb, params, ret) in [
-            ("has", format!("ptr:{}", target.handle()), "Bool".to_string()),
+            (
+                "has",
+                format!("ptr:{}", target.handle()),
+                "Bool".to_string(),
+            ),
             (
                 "clear",
                 format!("ptr:{}", target.handle()),
                 "Bool".to_string(),
             ),
-            (
-                "get",
-                format!("ptr:{}", target.handle()),
-                pointee.clone(),
-            ),
+            ("get", format!("ptr:{}", target.handle()), pointee.clone()),
             (
                 "set",
                 format!("ptr:{}, value:{pointee}", target.handle()),
@@ -441,7 +448,12 @@ pub fn generate_optional_pointer_fields(
         let content = fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
         let marker = format!("abstract {owner}({}) {{", target.handle());
-        assert_eq!(content.matches(&marker).count(), 1, "{} must contain one {marker}", path.display());
+        assert_eq!(
+            content.matches(&marker).count(),
+            1,
+            "{} must contain one {marker}",
+            path.display()
+        );
         let replacement = format!(
             "{}\n{marker}\n{}",
             render_field_ffi(owner, &owner_fields, target),
@@ -462,7 +474,12 @@ pub fn generate_optional_pointer_fields(
         let content = fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
         let marker = format!("abstract {pointee}({}) {{", target.handle());
-        assert_eq!(content.matches(&marker).count(), 1, "{} must contain one {marker}", path.display());
+        assert_eq!(
+            content.matches(&marker).count(),
+            1,
+            "{} must contain one {marker}",
+            path.display()
+        );
         let replacement = format!(
             "{}\n{marker}\n\tpublic inline function free():Void {pointee}_OwnedPointerFfi.free(cast this);\n",
             render_pointee_ffi(field, target)
@@ -495,14 +512,17 @@ pub fn verify_optional_pointer_fields(
             if !owner_content.contains(&property) {
                 errors.push(format!(
                     "{} {}.{} is missing typed property {property}",
-                    target.backend(), field.owner, field.field
+                    target.backend(),
+                    field.owner,
+                    field.field
                 ));
             }
             for (symbol, _, _) in expected_family(&field.owner, &field.field) {
                 if !owner_content.contains(&target.attribute(&symbol)) {
                     errors.push(format!(
                         "{} {symbol} is missing from the typed {} module",
-                        target.backend(), field.owner
+                        target.backend(),
+                        field.owner
                     ));
                 }
                 if raw_symbols.contains(&symbol) {
@@ -521,13 +541,16 @@ pub fn verify_optional_pointer_fields(
             {
                 errors.push(format!(
                     "{} {} has no typed owned-pointer free method for {}",
-                    target.backend(), field.pointee, field.free
+                    target.backend(),
+                    field.pointee,
+                    field.free
                 ));
             }
             if raw_symbols.contains(&field.free) {
                 errors.push(format!(
                     "{} {} was duplicated in raw externs",
-                    target.backend(), field.free
+                    target.backend(),
+                    field.free
                 ));
             }
         }
@@ -613,7 +636,12 @@ mod tests {
         );
         let ambiguous = enforce_optional_pointer_source(&source(), &surface, &owned);
         assert!(ambiguous.bound.is_empty());
-        assert!(ambiguous.errors.iter().any(|error| error.contains("2 authoritative")));
+        assert!(
+            ambiguous
+                .errors
+                .iter()
+                .any(|error| error.contains("2 authoritative"))
+        );
     }
 
     #[test]
@@ -627,14 +655,14 @@ mod tests {
             render_field_members(&fields),
             render_pointee_ffi(&result.bound[0], NativeOptionTarget::Hl)
         );
-        assert!(hl.contains("get_value(ptr:hl.Bytes):flight._hl.Value"), "{hl}");
+        assert!(
+            hl.contains("get_value(ptr:hl.Bytes):flight._hl.Value"),
+            "{hl}"
+        );
         assert!(hl.contains("Null<flight.Value>"), "{hl}");
         assert!(hl.contains("flight_free_value"), "{hl}");
         let cpp = render_field_ffi("Options", &fields, NativeOptionTarget::Cpp);
-        assert!(
-            cpp.contains("value:flight._cpp.Value"),
-            "{cpp}"
-        );
+        assert!(cpp.contains("value:flight._cpp.Value"), "{cpp}");
     }
 
     #[test]

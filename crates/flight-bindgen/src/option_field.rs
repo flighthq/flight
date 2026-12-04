@@ -216,9 +216,9 @@ pub fn enforce_optional_scalar_fields(
                 scalar: scalar.to_string(),
             };
             let expected = expected_family(&field);
-            let any_present = expected
-                .iter()
-                .any(|(symbol, _, _)| surface.c.contains_key(symbol) || surface.hl.contains_key(symbol));
+            let any_present = expected.iter().any(|(symbol, _, _)| {
+                surface.c.contains_key(symbol) || surface.hl.contains_key(symbol)
+            });
             if !any_present {
                 continue;
             }
@@ -294,10 +294,7 @@ pub fn prepare_native_option_owners(
         let backend_path = backend_dir.join(format!("{owner}.hx"));
         let backend = fs::read_to_string(&backend_path).unwrap_or_default();
         if backend.is_empty() || backend.contains(NATIVE_OPTION_OWNER_MARKER) {
-            write_if_changed(
-                &backend_path,
-                &render_native_option_owner(owner, target),
-            );
+            write_if_changed(&backend_path, &render_native_option_owner(owner, target));
         }
 
         let facade_path = flight_dir.join(format!("{owner}.hx"));
@@ -327,10 +324,7 @@ fn render_ffi_class(
         for (verb, params) in [
             ("has", format!("ptr:{}", target.handle())),
             ("clear", format!("ptr:{}", target.handle())),
-            (
-                "get",
-                format!("ptr:{}, out:{out_type}", target.handle()),
-            ),
+            ("get", format!("ptr:{}, out:{out_type}", target.handle())),
             (
                 "set",
                 format!("ptr:{}, value:{public_type}", target.handle()),
@@ -358,9 +352,7 @@ fn render_members(fields: &[&OptionalScalarField], target: NativeOptionTarget) -
         let carriers = scalar_carriers(&field.scalar).unwrap();
         let (storage, address) = match target {
             NativeOptionTarget::Hl => (carriers.hl_storage, "hl.Ref.make(out)"),
-            NativeOptionTarget::Cpp => {
-                (carriers.cpp_storage, "cpp.RawPointer.addressOf(out)")
-            }
+            NativeOptionTarget::Cpp => (carriers.cpp_storage, "cpp.RawPointer.addressOf(out)"),
         };
         let zero = if field.scalar == "bool" { "false" } else { "0" };
         let ffi = format!("{}_OptionFieldFfi", field.owner);
@@ -392,11 +384,7 @@ fn render_members(fields: &[&OptionalScalarField], target: NativeOptionTarget) -
         writeln!(output, "\t\t\t{ffi}.clear_{haxe_name}(this);").unwrap();
         writeln!(output, "\t\t\treturn null;").unwrap();
         writeln!(output, "\t\t}}").unwrap();
-        writeln!(
-            output,
-            "\t\t{ffi}.set_{haxe_name}(this, cast value);"
-        )
-        .unwrap();
+        writeln!(output, "\t\t{ffi}.set_{haxe_name}(this, cast value);").unwrap();
         writeln!(output, "\t\treturn value;").unwrap();
         writeln!(output, "\t}}").unwrap();
         writeln!(output).unwrap();
@@ -541,8 +529,10 @@ mod tests {
         assert!(partial.bound.is_empty());
         assert_eq!(
             partial.errors,
-            ["flight_get_options_amount is missing from the C surface".to_string(),
-             "flight_get_options_amount is missing from the HashLink surface".to_string()]
+            [
+                "flight_get_options_amount is missing from the C surface".to_string(),
+                "flight_get_options_amount is missing from the HashLink surface".to_string()
+            ]
         );
     }
 
@@ -552,7 +542,10 @@ mod tests {
         for (owner, field, reason) in OPTIONAL_SCALAR_FIELD_EXCLUSIONS {
             assert!(!owner.is_empty());
             assert!(!field.is_empty());
-            assert!(reason.split_whitespace().count() >= 6, "{owner}.{field}: {reason}");
+            assert!(
+                reason.split_whitespace().count() >= 6,
+                "{owner}.{field}: {reason}"
+            );
         }
     }
 
@@ -565,18 +558,13 @@ mod tests {
         let source_dir = crates_dir.join("flight-fixture").join("src");
         let _ = fs::remove_dir_all(&crates_dir);
         fs::create_dir_all(&source_dir).unwrap();
-        fs::write(
-            source_dir.join("lib.rs"),
-            "mod owner_test_helper;\n",
-        )
-        .unwrap();
+        fs::write(source_dir.join("lib.rs"), "mod owner_test_helper;\n").unwrap();
         fs::write(
             source_dir.join("owner_test_helper.rs"),
             "pub struct UnmentionedOptions {\n    pub amount: Option<f32>,\n}\n",
         )
         .unwrap();
-        let structs =
-            collect_optional_scalar_structs_from_crates(&crates_dir, &["flight-fixture"]);
+        let structs = collect_optional_scalar_structs_from_crates(&crates_dir, &["flight-fixture"]);
 
         assert_eq!(structs.len(), 1);
         assert_eq!(structs[0].name, "UnmentionedOptions");
@@ -594,10 +582,7 @@ mod tests {
         fs::create_dir_all(&backend_dir).unwrap();
         let standard = "package flight._hl;\n\nabstract StandardOptions(hl.Bytes) {\n}\n";
         fs::write(backend_dir.join("StandardOptions.hx"), standard).unwrap();
-        let owners = BTreeSet::from([
-            "MissingOptions".to_string(),
-            "StandardOptions".to_string(),
-        ]);
+        let owners = BTreeSet::from(["MissingOptions".to_string(), "StandardOptions".to_string()]);
 
         prepare_native_option_owners(&out, &owners, NativeOptionTarget::Hl);
 
@@ -648,7 +633,10 @@ mod tests {
             render_members(&fields, NativeOptionTarget::Hl)
         );
         assert!(hl.contains("out:hl.Ref<Single>"), "{hl}");
-        assert!(hl.contains("public var amount(get, set):Null<Single>"), "{hl}");
+        assert!(
+            hl.contains("public var amount(get, set):Null<Single>"),
+            "{hl}"
+        );
         assert!(hl.contains("hl.Ref.make(out)"), "{hl}");
         assert!(hl.contains("hasAmount():Bool"), "{hl}");
         assert!(hl.contains("clearAmount():Bool"), "{hl}");

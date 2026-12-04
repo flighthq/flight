@@ -43,8 +43,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use signal_lowering::{
     SignalFieldSpec, SignalLoweringContext as ModuleSignalLoweringContext, SignalPayloadClass,
     SignalPayloadSpec, classify_signal_payload, generate_signal_connection_query,
-    generate_signal_field_retainers, generate_signal_payload_operations, signal_owner_field_stem,
-    signal_generic_compositions, signal_payload_stem,
+    generate_signal_field_retainers, generate_signal_payload_operations,
+    signal_generic_compositions, signal_owner_field_stem, signal_payload_stem,
 };
 
 const INVENTORY: &str = include_str!("../signal_inventory.txt");
@@ -129,15 +129,15 @@ fn pointer_event_payload_emits_canonical_constructor_pair() {
     let generated = generate_signal_payload_operations(&specs, &context);
     syn::parse_file(&generated).expect("pointer event lowering must be valid Rust");
 
-    assert!(generated.contains(
-        "fn flight_create_pointer_event_data() -> *mut flight_sdk::PointerEventData"
-    ));
-    assert!(generated.contains(
-        "flight_sdk::interaction::contract::create_pointer_event_data()"
-    ));
-    assert!(generated.contains(
-        "fn flight_free_pointer_event_data(data: *mut flight_sdk::PointerEventData)"
-    ));
+    assert!(
+        generated
+            .contains("fn flight_create_pointer_event_data() -> *mut flight_sdk::PointerEventData")
+    );
+    assert!(generated.contains("flight_sdk::interaction::contract::create_pointer_event_data()"));
+    assert!(
+        generated
+            .contains("fn flight_free_pointer_event_data(data: *mut flight_sdk::PointerEventData)")
+    );
 }
 
 #[test]
@@ -153,7 +153,10 @@ fn enum_safe_emit_reports_a_refused_discriminant() {
     let ref_owned_owners = BTreeSet::new();
     let enum_variants = BTreeMap::from([(
         "SignalPhase".to_string(),
-        vec!["SignalPhase::First".to_string(), "SignalPhase::Last".to_string()],
+        vec![
+            "SignalPhase::First".to_string(),
+            "SignalPhase::Last".to_string(),
+        ],
     )]);
     let context = ModuleSignalLoweringContext {
         ref_owned_owners: &ref_owned_owners,
@@ -273,7 +276,10 @@ fn every_inventory_payload_receives_the_full_signal_operation_set() {
             );
         }
     }
-    assert_eq!(generated.matches("erase_signal_payload(payload)").count(), 25);
+    assert_eq!(
+        generated.matches("erase_signal_payload(payload)").count(),
+        25
+    );
     assert_eq!(generated.matches("emit_erased_signal(").count(), 25);
 }
 
@@ -486,15 +492,19 @@ fn every_actual_inventory_signal_field_receives_a_retained_accessor() {
     let specs: Vec<_> = fields
         .iter()
         .enumerate()
-        .map(|(index, (owner, field, declared, payload))| SignalFieldSpec {
-            owner,
-            owner_rust_type: Box::leak(format!("ResolvedSignalOwner{index}").into_boxed_str()),
-            field,
-            signal_rust_type: Box::leak(format!("ResolvedFieldPayload{index}").into_boxed_str()),
-            payload_stem: Box::leak(signal_payload_stem(payload).into_boxed_str()),
-            optional: declared.starts_with("Option<"),
-            shared: declared.contains("Ref<Signal<"),
-        })
+        .map(
+            |(index, (owner, field, declared, payload))| SignalFieldSpec {
+                owner,
+                owner_rust_type: Box::leak(format!("ResolvedSignalOwner{index}").into_boxed_str()),
+                field,
+                signal_rust_type: Box::leak(
+                    format!("ResolvedFieldPayload{index}").into_boxed_str(),
+                ),
+                payload_stem: Box::leak(signal_payload_stem(payload).into_boxed_str()),
+                optional: declared.starts_with("Option<"),
+                shared: declared.contains("Ref<Signal<"),
+            },
+        )
         .collect();
     let generated = generate_signal_field_retainers(&specs, &context);
     syn::parse_file(&generated).expect("inventory field retainers must be valid Rust");
@@ -562,10 +572,8 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
             payload: "Ref<GuiDialogCloseResult>".to_string(),
         },
     ];
-    let ref_owned_owners = BTreeSet::from([
-        "GuiDialogSignals".to_string(),
-        "NodeSignals".to_string(),
-    ]);
+    let ref_owned_owners =
+        BTreeSet::from(["GuiDialogSignals".to_string(), "NodeSignals".to_string()]);
     let enum_variants = BTreeMap::new();
     let context = SignalLoweringContext {
         ref_owned_owners: &ref_owned_owners,
@@ -578,25 +586,27 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
     assert!(generated.contains("fn flight_connect_unit_signal("));
     assert!(generated.contains("fn flight_connect_frame_tick_signal("));
     assert!(generated.contains("fn flight_connect_i32_i32_i16_signal("));
-    assert!(generated.contains(
-        "Signal<(flight_sdk::Ref<flight_sdk::TreeViewControllerItem>, bool)>"
-    ));
-    assert!(generated.contains(
-        "Signal<(flight_sdk::RenderRegistryTable, flight_sdk::Kind)>"
-    ));
-    assert!(generated.contains(
-        "fn flight_create_keyboard_event_data() -> *mut flight_sdk::KeyboardEventData"
-    ));
-    assert!(generated.contains(
-        "fn flight_free_keyboard_event_data(data: *mut flight_sdk::KeyboardEventData)"
-    ));
-    assert!(generated.contains(
-        "fn flight_create_input_signals() -> *mut flight_sdk::InputSignals"
-    ));
+    assert!(
+        generated.contains("Signal<(flight_sdk::Ref<flight_sdk::TreeViewControllerItem>, bool)>")
+    );
+    assert!(generated.contains("Signal<(flight_sdk::RenderRegistryTable, flight_sdk::Kind)>"));
+    assert!(
+        generated.contains(
+            "fn flight_create_keyboard_event_data() -> *mut flight_sdk::KeyboardEventData"
+        )
+    );
+    assert!(
+        generated.contains(
+            "fn flight_free_keyboard_event_data(data: *mut flight_sdk::KeyboardEventData)"
+        )
+    );
+    assert!(
+        generated.contains("fn flight_create_input_signals() -> *mut flight_sdk::InputSignals")
+    );
     assert!(generated.contains("flight_sdk::input::contract::create_input_signals()"));
-    assert!(generated.contains(
-        "fn flight_free_input_signals(signals: *mut flight_sdk::InputSignals)"
-    ));
+    assert!(
+        generated.contains("fn flight_free_input_signals(signals: *mut flight_sdk::InputSignals)")
+    );
     assert!(generated.contains(
         "fn flight_create_gui_dialog_entry(id: *const std::ffi::c_char, root: *const FlightNode) -> *mut std::ffi::c_void"
     ));

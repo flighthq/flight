@@ -71,8 +71,12 @@ fn generate() -> BTreeMap<String, String> {
             return ((*name).to_string(), content);
         })
         .collect();
-    std::fs::remove_dir_all(&out_dir)
-        .unwrap_or_else(|error| panic!("remove generated test output {}: {error}", out_dir.display()));
+    std::fs::remove_dir_all(&out_dir).unwrap_or_else(|error| {
+        panic!(
+            "remove generated test output {}: {error}",
+            out_dir.display()
+        )
+    });
     return generated;
 }
 

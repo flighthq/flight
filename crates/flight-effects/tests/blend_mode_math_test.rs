@@ -15,8 +15,19 @@ fn exposes_the_built_in_advanced_blend_modes() {
     assert_eq!(
         modes.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
         [
-            "Color", "ColorBurn", "ColorDodge", "Darken", "Difference", "Exclusion", "HardLight",
-            "Hue", "Lighten", "Luminosity", "Overlay", "Saturation", "SoftLight",
+            "Color",
+            "ColorBurn",
+            "ColorDodge",
+            "Darken",
+            "Difference",
+            "Exclusion",
+            "HardLight",
+            "Hue",
+            "Lighten",
+            "Luminosity",
+            "Overlay",
+            "Saturation",
+            "SoftLight",
         ]
     );
     assert!(modes.iter().all(|(name, value)| name == value));

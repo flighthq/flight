@@ -86,13 +86,22 @@ pub const NATIVE_OWNER_MOVES: &[(&str, &[(&str, &str)])] = &[
 pub const NATIVE_CARRIER_BLOCKED_FNS: &[(&str, &str)] = &[
     ("advance_video_texture", "HostVideoCapability"),
     ("attach_window_render_context", "HostGlCapability"),
-    ("capture_bitmap_from_image_resource", "HostBitmapReadbackCapability"),
+    (
+        "capture_bitmap_from_image_resource",
+        "HostBitmapReadbackCapability",
+    ),
     ("create_file_log_sink", "owned LogTransport"),
     ("create_gl_surface", "HostGlCapability"),
-    ("create_gl_surface_from_native_handle", "NativeSurfaceHandle"),
+    (
+        "create_gl_surface_from_native_handle",
+        "NativeSurfaceHandle",
+    ),
     ("create_video_texture", "HostVideoCapability"),
     ("create_wgpu_surface", "reachable WgpuSurface teardown"),
-    ("create_wgpu_surface_from_native_handle", "NativeSurfaceHandle"),
+    (
+        "create_wgpu_surface_from_native_handle",
+        "NativeSurfaceHandle",
+    ),
     ("destroy_file_log_sink", "Ref<FileLogSink>"),
     ("destroy_gl_surface", "Ref<GlSurface>"),
     ("destroy_wgpu_surface", "Ref<WgpuSurface>"),
@@ -106,10 +115,16 @@ pub const NATIVE_CARRIER_BLOCKED_FNS: &[(&str, &str)] = &[
 pub const PARTICLE_FORMAT_NATIVE_NAMES: &[(&str, &str)] = &[
     ("libgdxParticleFormat", "get_libgdx_particle_format"),
     ("particleAllFormats", "create_particle_all_formats"),
-    ("particleDesignerParticleFormat", "get_particle_designer_particle_format"),
+    (
+        "particleDesignerParticleFormat",
+        "get_particle_designer_particle_format",
+    ),
     ("pixiParticleFormat", "get_pixi_particle_format"),
     ("spineParticleFormat", "get_spine_particle_format"),
-    ("starlingPexParticleFormat", "get_starling_pex_particle_format"),
+    (
+        "starlingPexParticleFormat",
+        "get_starling_pex_particle_format",
+    ),
     ("unityParticleFormat", "get_unity_particle_format"),
 ];
 

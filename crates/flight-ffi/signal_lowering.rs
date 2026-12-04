@@ -33,8 +33,7 @@ const ERASED_SIGNAL_PAYLOADS: &[&str] = &[
 ];
 
 const SIGNAL_SCALARS: &[&str] = &[
-    "bool", "f32", "f64", "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64",
-    "usize",
+    "bool", "f32", "f64", "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize",
 ];
 
 /// Scanned generator facts shared by every signal payload and owner-field lowering.
@@ -195,18 +194,20 @@ pub(super) fn generate_signal_lowering(
         .zip(&owner_types)
         .zip(&field_payload_types)
         .zip(&field_payload_stems)
-        .map(|(((entry, owner_rust_type), signal_rust_type), payload_stem)| {
-            let (owner, field) = entry.item.split_once('.').unwrap();
-            SignalFieldSpec {
-                owner,
-                owner_rust_type,
-                field,
-                signal_rust_type,
-                payload_stem,
-                optional: entry.declared.starts_with("Option<"),
-                shared: entry.declared.contains("Ref<Signal<"),
-            }
-        })
+        .map(
+            |(((entry, owner_rust_type), signal_rust_type), payload_stem)| {
+                let (owner, field) = entry.item.split_once('.').unwrap();
+                SignalFieldSpec {
+                    owner,
+                    owner_rust_type,
+                    field,
+                    signal_rust_type,
+                    payload_stem,
+                    optional: entry.declared.starts_with("Option<"),
+                    shared: entry.declared.contains("Ref<Signal<"),
+                }
+            },
+        )
         .collect();
 
     let generic_compositions = signal_generic_compositions(&payload_specs);
@@ -458,9 +459,7 @@ pub fn generate_signal_payload_operations(
         .iter()
         .any(|spec| matches!(spec.class, SignalPayloadClass::Erased))
     {
-        out.push_str(
-            "pub struct FfiSignalPayloadRef {\n    _private: [u8; 0],\n}\n",
-        );
+        out.push_str("pub struct FfiSignalPayloadRef {\n    _private: [u8; 0],\n}\n");
     }
     let mut stems = BTreeSet::new();
     for spec in specs {
@@ -472,10 +471,7 @@ pub fn generate_signal_payload_operations(
         generate_connect_wrapper(&mut out, spec);
         generate_signal_operations(&mut out, spec, context);
     }
-    if specs
-        .iter()
-        .any(|spec| spec.payload == "KeyboardEventData")
-    {
+    if specs.iter().any(|spec| spec.payload == "KeyboardEventData") {
         out.push_str(
             r#"#[doc = "flight-ffi contract|Creates empty KeyboardEventData for a C caller to fill with the generated field setters and pass to flight_emit_keyboard_event_data_signal."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_keyboard_event_data|flight_sdk::KeyboardEventData"]
@@ -490,10 +486,7 @@ pub unsafe extern "C" fn flight_free_keyboard_event_data(data: *mut flight_sdk::
 "#,
         );
     }
-    if specs
-        .iter()
-        .any(|spec| spec.payload == "PointerEventData")
-    {
+    if specs.iter().any(|spec| spec.payload == "PointerEventData") {
         out.push_str(
             r#"#[doc = "flight-ffi contract|Creates canonical PointerEventData for a C caller to fill with the generated field setters and pass to flight_emit_pointer_event_data_signal."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_pointer_event_data|flight_sdk::PointerEventData"]
@@ -622,14 +615,12 @@ pub fn signal_generic_compositions(
                 "cancel" => Some(format!("flight_cancel_{}_signal", spec.stem)),
                 "clear" => Some(format!("flight_clear_{}_signal", spec.stem)),
                 "connect" => Some(format!("flight_connect_{}_signal", spec.stem)),
-                "connect_debounced" if spec.timer_safe => Some(format!(
-                    "flight_connect_{}_signal_debounced",
-                    spec.stem
-                )),
-                "connect_throttled" if spec.timer_safe => Some(format!(
-                    "flight_connect_{}_signal_throttled",
-                    spec.stem
-                )),
+                "connect_debounced" if spec.timer_safe => {
+                    Some(format!("flight_connect_{}_signal_debounced", spec.stem))
+                }
+                "connect_throttled" if spec.timer_safe => {
+                    Some(format!("flight_connect_{}_signal_throttled", spec.stem))
+                }
                 "connect_debounced" | "connect_throttled" => None,
                 "create" => Some(format!("flight_create_{}_signal", spec.stem)),
                 "emit" => Some(format!("flight_emit_{}_signal", spec.stem)),

@@ -116,8 +116,7 @@ mod clear_signal_timeout {
                 }),
             );
             let advance_state = state.clone();
-            let advance =
-                std::thread::spawn(move || advance_signal_timers(&advance_state, 10.0));
+            let advance = std::thread::spawn(move || advance_signal_timers(&advance_state, 10.0));
             entered_wait.recv().unwrap();
 
             clear_signal_timeout(&state, id);

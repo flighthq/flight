@@ -10,7 +10,9 @@ mod is_built_in_modifier_slot {
         let slots = flight_shading::MODIFIER_SLOT;
         assert_eq!(
             slots.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
-            ["Diffuse", "Effect", "Emissive", "Normal", "Specular", "Vertex"]
+            [
+                "Diffuse", "Effect", "Emissive", "Normal", "Specular", "Vertex"
+            ]
         );
         for &(name, slot) in slots {
             assert_eq!(name, slot);

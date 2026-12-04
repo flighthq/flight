@@ -41,9 +41,10 @@ fn create_outcome_seeds_the_canonical_shortcut_signal_owner() {
         "function|flight_retain_global_shortcut_on_trigger|support|reachable|-\nconsume|flight_retain_global_shortcut_on_trigger|Box<flight_sdk::Ref<flight_sdk::GlobalShortcut>>\nproduce|flight_retain_global_shortcut_on_trigger|Box<flight_sdk::Signal<()>>",
         "function|flight_free_global_shortcut_ref|support|reachable|-\nconsume|flight_free_global_shortcut_ref|Box<flight_sdk::Ref<flight_sdk::GlobalShortcut>>",
     ] {
-        assert!(graph.contains(row), "missing shortcut carrier graph row: {row}");
+        assert!(
+            graph.contains(row),
+            "missing shortcut carrier graph row: {row}"
+        );
     }
-    assert!(inventory.contains(
-        "producer|flight-shortcut|GlobalShortcut.on_trigger|ref-connect"
-    ));
+    assert!(inventory.contains("producer|flight-shortcut|GlobalShortcut.on_trigger|ref-connect"));
 }

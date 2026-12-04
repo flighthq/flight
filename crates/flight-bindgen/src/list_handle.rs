@@ -186,7 +186,10 @@ pub fn list_view_field_type(ty: &str) -> Option<String> {
         "i64" | "u64" => Some("haxe.Int64"),
         _ => None,
     };
-    if let Some(inner) = ty.strip_prefix("Option<").and_then(|ty| ty.strip_suffix('>')) {
+    if let Some(inner) = ty
+        .strip_prefix("Option<")
+        .and_then(|ty| ty.strip_suffix('>'))
+    {
         if inner == "String" {
             return Some("Null<String>".to_string());
         }
@@ -587,7 +590,10 @@ mod tests {
                 .all(|element| NATIVE_LIST_HANDLE_ELEMENTS.contains(element))
         );
         assert_eq!(list_view_field_type("f32").as_deref(), Some("Single"));
-        assert_eq!(list_view_field_type("Option<bool>").as_deref(), Some("Null<Bool>"));
+        assert_eq!(
+            list_view_field_type("Option<bool>").as_deref(),
+            Some("Null<Bool>")
+        );
         assert_eq!(
             list_view_field_type("Option<String>").as_deref(),
             Some("Null<String>")

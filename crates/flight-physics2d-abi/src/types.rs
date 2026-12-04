@@ -43,7 +43,10 @@ pub const PHYSICS2D_ABI_SOLVER_CONFIG_VALUE: &[(&str, usize)] = &[
         "SleepAngularThreshold",
         PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_SLEEP_ANGULAR_THRESHOLD,
     ),
-    ("TimeToSleep", PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_TIME_TO_SLEEP),
+    (
+        "TimeToSleep",
+        PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_TIME_TO_SLEEP,
+    ),
     (
         "PenetrationSlop",
         PHYSICS2D_ABI_SOLVER_CONFIG_VALUE_PENETRATION_SLOP,

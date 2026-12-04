@@ -19,7 +19,10 @@ fn shape_item_handler() -> LottieShapeItemHandler {
 #[test]
 fn public_format_kinds_work_as_registry_keys() {
     let mut registry = create_lottie_registry();
-    let (_, layer) = LOTTIE_LAYER_KIND.iter().find(|(name, _)| *name == "Shape").unwrap();
+    let (_, layer) = LOTTIE_LAYER_KIND
+        .iter()
+        .find(|(name, _)| *name == "Shape")
+        .unwrap();
     let (_, mask) = LOTTIE_MASK_KIND
         .iter()
         .find(|(name, _)| *name == "Additive")

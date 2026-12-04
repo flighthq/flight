@@ -194,10 +194,7 @@ pub fn enforce_direct_f64_fields(
         if fields[0].owner == fields[1].owner && fields[0].field == fields[1].field {
             result.errors.push(format!(
                 "{}.{} maps to both flight_get_{} and flight_get_{}",
-                fields[0].owner,
-                fields[0].field,
-                fields[0].symbol_suffix,
-                fields[1].symbol_suffix
+                fields[0].owner, fields[0].field, fields[0].symbol_suffix, fields[1].symbol_suffix
             ));
         }
     }
@@ -216,11 +213,7 @@ pub fn collect_direct_f64_structs(crates_dir: &Path) -> Vec<ParsedStruct> {
     return structs;
 }
 
-fn render_ffi_class(
-    owner: &str,
-    fields: &[&DirectF64Field],
-    target: NativeOptionTarget,
-) -> String {
+fn render_ffi_class(owner: &str, fields: &[&DirectF64Field], target: NativeOptionTarget) -> String {
     let mut output = String::new();
     writeln!(output, "private extern class {owner}_DirectF64FieldFfi {{").unwrap();
     for field in fields {

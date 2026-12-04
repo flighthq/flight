@@ -58,13 +58,17 @@ fn inventories_every_fixed_kind_gl_effect_registration() {
 #[test]
 fn lends_typed_borrowed_runner_and_resolver_handles() {
     let effects = inventory();
-    assert!(HEADER.contains(
-        "typedef struct FlightBuiltinGlEffectRunner FlightBuiltinGlEffectRunner;"
-    ));
-    assert!(HEADER.contains(
-        "typedef struct FlightBuiltinGlEffectResolver FlightBuiltinGlEffectResolver;"
-    ));
-    assert!(STATS.contains("FFI built-in GL effect handles: 47 runners, 2 resolvers, 49 producers"));
+    assert!(
+        HEADER.contains("typedef struct FlightBuiltinGlEffectRunner FlightBuiltinGlEffectRunner;")
+    );
+    assert!(
+        HEADER.contains(
+            "typedef struct FlightBuiltinGlEffectResolver FlightBuiltinGlEffectResolver;"
+        )
+    );
+    assert!(
+        STATS.contains("FFI built-in GL effect handles: 47 runners, 2 resolvers, 49 producers")
+    );
     for effect in effects {
         let producer = format!("flight_get_{}", effect.runner);
         assert!(GENERATED.contains(&format!(
@@ -98,7 +102,9 @@ fn kind_registrar_resolves_handles_and_is_reachable_from_c() {
         .split_once("\n}\n")
         .unwrap()
         .0;
-    let state = wrapper.find("ffi_resolve_sdl_gl_render_state(state)").unwrap();
+    let state = wrapper
+        .find("ffi_resolve_sdl_gl_render_state(state)")
+        .unwrap();
     let kind = wrapper.find("ffi_c_str(kind)").unwrap();
     let runner = wrapper
         .find("let Some(ffi_runner) = ffi_resolve_builtin_gl_effect_runner(runner)")
@@ -133,16 +139,12 @@ fn state_lookup_remains_an_owned_copy_with_its_matching_release() {
     assert!(GENERATED.contains(
         "pub unsafe extern \"C\" fn flight_free_gl_effect_runner(ptr: *mut FfiGlEffectRunner)"
     ));
-    assert!(GENERATED.contains(
-        "drop(Box::from_raw(ptr.cast::<flight_sdk::GlEffectRunner>()))"
-    ));
+    assert!(GENERATED.contains("drop(Box::from_raw(ptr.cast::<flight_sdk::GlEffectRunner>()))"));
     assert!(HEADER.contains("typedef struct FlightGlEffectRunner FlightGlEffectRunner;"));
     assert!(HEADER.contains(
         "FlightGlEffectRunner * flight_get_gl_effect_runner(void * arg0, const char * arg1);"
     ));
-    assert!(HEADER.contains(
-        "void flight_free_gl_effect_runner(FlightGlEffectRunner * arg0);"
-    ));
+    assert!(HEADER.contains("void flight_free_gl_effect_runner(FlightGlEffectRunner * arg0);"));
     assert!(!HEADER.contains("void flight_free_gl_effect_runner(void * arg0);"));
 }
 
@@ -161,7 +163,9 @@ fn owned_lookup_retyping_is_scoped_to_the_state_lookup_wrapper() {
     assert_eq!(typed.matches(ownership).count(), 1);
     assert_eq!(
         typed
-            .matches("flight-ffi ownership|owned-return|flight_free_gl_effect_runner|FfiGlEffectRunner")
+            .matches(
+                "flight-ffi ownership|owned-return|flight_free_gl_effect_runner|FfiGlEffectRunner"
+            )
             .count(),
         1
     );

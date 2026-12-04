@@ -6,8 +6,7 @@ use std::path::Path;
 use crate::ffi_surface::{FfiSignature, FfiSurface};
 use crate::haxe_common::{to_snake_case, write_if_changed};
 use crate::native_string::{
-    borrowed_string_type, generate_native_string_ffi, owned_string_type,
-    verify_native_string_ffi,
+    borrowed_string_type, generate_native_string_ffi, owned_string_type, verify_native_string_ffi,
 };
 use crate::option_field::NativeOptionTarget;
 use crate::parse::{
@@ -82,9 +81,7 @@ pub fn enforce_optional_string_fields(
         for parsed_field in &structure.fields {
             if OPTIONAL_STRING_FIELD_EXCLUSIONS
                 .iter()
-                .any(|(owner, field, _)| {
-                    structure.name == *owner && parsed_field.name == *field
-                })
+                .any(|(owner, field, _)| structure.name == *owner && parsed_field.name == *field)
             {
                 continue;
             }
@@ -96,9 +93,9 @@ pub fn enforce_optional_string_fields(
                 field: parsed_field.name.clone(),
             };
             let expected = expected_family(&field);
-            let any_present = expected
-                .iter()
-                .any(|(symbol, _, _)| surface.c.contains_key(symbol) || surface.hl.contains_key(symbol));
+            let any_present = expected.iter().any(|(symbol, _, _)| {
+                surface.c.contains_key(symbol) || surface.hl.contains_key(symbol)
+            });
             if !any_present {
                 continue;
             }
@@ -160,36 +157,51 @@ fn render_ffi_class(
     target: NativeOptionTarget,
 ) -> String {
     let mut output = String::new();
-    writeln!(output, "private extern class {owner}_OptionStringFieldFfi {{").unwrap();
+    writeln!(
+        output,
+        "private extern class {owner}_OptionStringFieldFfi {{"
+    )
+    .unwrap();
     for field in fields {
         let haxe_name = to_camel_case(&field.field);
         let suffix = format!("{}_{}", to_snake_case(owner), field.field);
         for (verb, params, ret) in [
             ("has", format!("ptr:{}", target.handle()), "Bool"),
             ("clear", format!("ptr:{}", target.handle()), "Bool"),
-            ("get", format!("ptr:{}", target.handle()), owned_string_type(target)),
+            (
+                "get",
+                format!("ptr:{}", target.handle()),
+                owned_string_type(target),
+            ),
             (
                 "set",
-                format!("ptr:{}, value:{}", target.handle(), borrowed_string_type(target)),
+                format!(
+                    "ptr:{}, value:{}",
+                    target.handle(),
+                    borrowed_string_type(target)
+                ),
                 "Bool",
             ),
         ] {
             let symbol = format!("flight_{verb}_{suffix}");
             writeln!(output, "\t{}", target.attribute(&symbol)).unwrap();
-            writeln!(output, "\tstatic function {verb}_{haxe_name}({params}):{ret};").unwrap();
+            writeln!(
+                output,
+                "\tstatic function {verb}_{haxe_name}({params}):{ret};"
+            )
+            .unwrap();
         }
     }
     writeln!(output, "}}").unwrap();
     return output;
 }
 
-fn render_getter(
-    output: &mut String,
-    ffi: &str,
-    haxe_name: &str,
-    target: NativeOptionTarget,
-) {
-    writeln!(output, "\tinline function get_{haxe_name}():Null<String> {{").unwrap();
+fn render_getter(output: &mut String, ffi: &str, haxe_name: &str, target: NativeOptionTarget) {
+    writeln!(
+        output,
+        "\tinline function get_{haxe_name}():Null<String> {{"
+    )
+    .unwrap();
     writeln!(output, "\t\tvar raw = {ffi}.get_{haxe_name}(this);").unwrap();
     writeln!(output, "\t\tif (raw == null) return null;").unwrap();
     match target {
@@ -224,12 +236,7 @@ fn render_getter(
     writeln!(output, "\t}}").unwrap();
 }
 
-fn render_setter(
-    output: &mut String,
-    ffi: &str,
-    haxe_name: &str,
-    target: NativeOptionTarget,
-) {
+fn render_setter(output: &mut String, ffi: &str, haxe_name: &str, target: NativeOptionTarget) {
     writeln!(
         output,
         "\tinline function set_{haxe_name}(value:Null<String>):Null<String> {{"
@@ -242,11 +249,7 @@ fn render_setter(
     match target {
         NativeOptionTarget::Hl => {
             writeln!(output, "\t\tvar encoded = haxe.io.Bytes.ofString(value);").unwrap();
-            writeln!(
-                output,
-                "\t\tvar raw = new hl.Bytes(encoded.length + 1);"
-            )
-            .unwrap();
+            writeln!(output, "\t\tvar raw = new hl.Bytes(encoded.length + 1);").unwrap();
             writeln!(
                 output,
                 "\t\traw.blit(0, encoded.getData(), 0, encoded.length);"
@@ -256,11 +259,7 @@ fn render_setter(
             writeln!(output, "\t\t{ffi}.set_{haxe_name}(this, raw);").unwrap();
         }
         NativeOptionTarget::Cpp => {
-            writeln!(
-                output,
-                "\t\t{ffi}.set_{haxe_name}(this, cast value);"
-            )
-            .unwrap();
+            writeln!(output, "\t\t{ffi}.set_{haxe_name}(this, cast value);").unwrap();
         }
     }
     writeln!(output, "\t\treturn value;").unwrap();
@@ -367,7 +366,10 @@ pub fn verify_optional_string_fields(
                     ));
                 }
             }
-            let getter_start = format!("inline function get_{}():Null<String> {{", to_camel_case(&field.field));
+            let getter_start = format!(
+                "inline function get_{}():Null<String> {{",
+                to_camel_case(&field.field)
+            );
             let setter_start = format!("inline function set_{}(", to_camel_case(&field.field));
             let getter = content
                 .split_once(&getter_start)
@@ -377,7 +379,9 @@ pub fn verify_optional_string_fields(
             if free_count != 1 {
                 errors.push(format!(
                     "{} {}.{} releases its owned getter {free_count} times, expected exactly once",
-                    target.backend(), field.owner, field.field
+                    target.backend(),
+                    field.owner,
+                    field.field
                 ));
             }
         }
@@ -427,15 +431,15 @@ mod tests {
         assert_eq!(complete.bound.len(), 1);
         assert!(complete.errors.is_empty());
 
-        let partial = enforce_optional_string_fields(
-            &structs(),
-            &surface("flight_get_options_label"),
-        );
+        let partial =
+            enforce_optional_string_fields(&structs(), &surface("flight_get_options_label"));
         assert!(partial.bound.is_empty());
         assert_eq!(
             partial.errors,
-            ["flight_get_options_label is missing from the C surface".to_string(),
-             "flight_get_options_label is missing from the HashLink surface".to_string()]
+            [
+                "flight_get_options_label is missing from the C surface".to_string(),
+                "flight_get_options_label is missing from the HashLink surface".to_string()
+            ]
         );
     }
 
@@ -445,7 +449,10 @@ mod tests {
         for (owner, field, reason) in OPTIONAL_STRING_FIELD_EXCLUSIONS {
             assert!(!owner.is_empty());
             assert!(!field.is_empty());
-            assert!(reason.split_whitespace().count() >= 6, "{owner}.{field}: {reason}");
+            assert!(
+                reason.split_whitespace().count() >= 6,
+                "{owner}.{field}: {reason}"
+            );
         }
 
         let read_only = ParsedStruct {
@@ -469,18 +476,13 @@ mod tests {
         let source_dir = crates_dir.join("flight-fixture").join("src");
         let _ = fs::remove_dir_all(&crates_dir);
         fs::create_dir_all(&source_dir).unwrap();
-        fs::write(
-            source_dir.join("lib.rs"),
-            "mod owner_test_helper;\n",
-        )
-        .unwrap();
+        fs::write(source_dir.join("lib.rs"), "mod owner_test_helper;\n").unwrap();
         fs::write(
             source_dir.join("owner_test_helper.rs"),
             "pub struct UnmentionedOptions {\n    pub label: Option<String>,\n}\n",
         )
         .unwrap();
-        let structs =
-            collect_optional_string_structs_from_crates(&crates_dir, &["flight-fixture"]);
+        let structs = collect_optional_string_structs_from_crates(&crates_dir, &["flight-fixture"]);
 
         assert_eq!(structs.len(), 1);
         assert_eq!(structs[0].name, "UnmentionedOptions");
@@ -500,7 +502,10 @@ mod tests {
             render_members(&fields, NativeOptionTarget::Hl)
         );
         assert!(hl.contains("get_label(ptr:hl.Bytes):hl.Bytes"), "{hl}");
-        assert!(hl.contains("set_label(ptr:hl.Bytes, value:hl.Bytes):Bool"), "{hl}");
+        assert!(
+            hl.contains("set_label(ptr:hl.Bytes, value:hl.Bytes):Bool"),
+            "{hl}"
+        );
         assert!(hl.contains("String.fromUTF8(raw)"), "{hl}");
         assert!(
             hl.contains("flight._hl.NativeStringFfi.freeString(raw)"),
@@ -513,14 +518,20 @@ mod tests {
             "{hl}"
         );
         assert!(hl.contains("new hl.Bytes(encoded.length + 1)"), "{hl}");
-        assert!(hl.contains("public var label(get, set):Null<String>"), "{hl}");
+        assert!(
+            hl.contains("public var label(get, set):Null<String>"),
+            "{hl}"
+        );
 
         let cpp = format!(
             "{}\n{}",
             render_ffi_class("Options", &fields, NativeOptionTarget::Cpp),
             render_members(&fields, NativeOptionTarget::Cpp)
         );
-        assert!(cpp.contains("get_label(ptr:cpp.Star<cpp.Void>):cpp.RawPointer<cpp.Char>"), "{cpp}");
+        assert!(
+            cpp.contains("get_label(ptr:cpp.Star<cpp.Void>):cpp.RawPointer<cpp.Char>"),
+            "{cpp}"
+        );
         assert!(cpp.contains("value:cpp.ConstCharStar"), "{cpp}");
         assert!(
             cpp.contains("flight._cpp.NativeStringFfi.freeString(raw)"),

@@ -120,10 +120,7 @@ mod cpp_raw_type {
             param("uint32_t *").as_deref(),
             Some("cpp.RawPointer<cpp.UInt32>")
         );
-        assert_eq!(
-            param("bool *").as_deref(),
-            Some("cpp.RawPointer<Bool>")
-        );
+        assert_eq!(param("bool *").as_deref(), Some("cpp.RawPointer<Bool>"));
         assert_eq!(
             param("uint8_t *").as_deref(),
             Some("cpp.RawPointer<cpp.UInt8>")
@@ -243,14 +240,8 @@ mod hl_raw_type {
         assert_eq!(param("_ARR").as_deref(), Some("hl.NativeArray<Float>"));
         assert_eq!(param("_REF(_I32)").as_deref(), Some("hl.Ref<Int>"));
         assert_eq!(param("_REF(_BOOL)").as_deref(), Some("hl.Ref<Bool>"));
-        assert_eq!(
-            param("_REF(_UI8)").as_deref(),
-            Some("hl.Ref<hl.UI8>")
-        );
-        assert_eq!(
-            param("_REF(_UI16)").as_deref(),
-            Some("hl.Ref<hl.UI16>")
-        );
+        assert_eq!(param("_REF(_UI8)").as_deref(), Some("hl.Ref<hl.UI8>"));
+        assert_eq!(param("_REF(_UI16)").as_deref(), Some("hl.Ref<hl.UI16>"));
         assert_eq!(
             param("_ABSTRACT(FlightGlEffectRunner)").as_deref(),
             Some("hl.Abstract<\"FlightGlEffectRunner\">")
@@ -279,13 +270,7 @@ mod plan_raw_externs {
     fn binds_every_symbol_without_a_typed_extern_exactly_once() {
         let surface = fixture_surface();
         let typed = declared(&["flight_get_audio_bus_gain"]);
-        let plan = plan_raw_externs(
-            &surface,
-            "_cpp",
-            &typed,
-            &[],
-            &BTreeMap::new(),
-        );
+        let plan = plan_raw_externs(&surface, "_cpp", &typed, &[], &BTreeMap::new());
         assert!(plan.errors.is_empty(), "{:?}", plan.errors);
         assert_eq!(plan.c_functions, surface.c.len());
         assert_eq!(plan.typed, 1);
@@ -306,13 +291,7 @@ mod plan_raw_externs {
     #[test]
     fn derives_hashlink_externs_from_define_prim_carriers() {
         let surface = fixture_surface();
-        let plan = plan_raw_externs(
-            &surface,
-            "_hl",
-            &BTreeSet::new(),
-            &[],
-            &BTreeMap::new(),
-        );
+        let plan = plan_raw_externs(&surface, "_hl", &BTreeSet::new(), &[], &BTreeMap::new());
         assert!(plan.errors.is_empty(), "{:?}", plan.errors);
         let capsule = find(&plan, "flight_create_capsule");
         assert_eq!(capsule.params, ["hl.NativeArray<Float>"]);
@@ -332,11 +311,7 @@ mod plan_raw_externs {
     #[test]
     fn reports_an_unmappable_symbol_without_exclusion_as_a_residual() {
         let mut surface = fixture_surface();
-        surface
-            .hl
-            .get_mut("flight_free_audio_bus")
-            .unwrap()
-            .ret = "_DYN".to_string();
+        surface.hl.get_mut("flight_free_audio_bus").unwrap().ret = "_DYN".to_string();
         let plan = plan_raw_externs(&surface, "_hl", &BTreeSet::new(), &[], &BTreeMap::new());
         assert_eq!(plan.errors.len(), 1);
         assert!(plan.errors[0].starts_with("residual flight_free_audio_bus"));
@@ -346,13 +321,7 @@ mod plan_raw_externs {
     fn reports_a_symbol_missing_from_the_hashlink_shim_as_a_residual() {
         let mut surface = fixture_surface();
         surface.hl.remove("flight_free_audio_bus");
-        let plan = plan_raw_externs(
-            &surface,
-            "_hl",
-            &BTreeSet::new(),
-            &[],
-            &BTreeMap::new(),
-        );
+        let plan = plan_raw_externs(&surface, "_hl", &BTreeSet::new(), &[], &BTreeMap::new());
         assert_eq!(plan.errors.len(), 1);
         assert!(plan.errors[0].contains("flight_free_audio_bus"));
         assert!(plan.errors[0].contains("no DEFINE_PRIM"));
