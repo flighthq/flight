@@ -89,12 +89,17 @@ fn reports_declared_instantiations_outside_the_source_census() {
     let stats = generated("ffi_stats.txt");
     for line in [
         // 67 derived: the render-state projections plus one addPhysics3DJoint per joint kind.
-        "FFI declared instantiations: 4 table wrappers, 67 derived wrappers, 1 carriers",
+        // 21 table: the four render entries, eight timer tween, six format kind map, three number.
+        "FFI declared instantiations: 21 table wrappers, 67 derived wrappers, 1 carriers",
         "  declared: flight_register_gl_node_renderer = flight-render::register_node_renderer<S = GlRenderState>",
         "  declared: flight_register_wgpu_node_renderer = flight-render::register_node_renderer<S = WgpuRenderState>",
         "  declared: flight_prepare_wgpu_scene_2d_render = flight-render::prepare_scene_2d_render<S = WgpuRenderState>",
         "  declared: flight_destroy_wgpu_scene_2d_render = flight-render::destroy_render_state<S = WgpuRenderState>",
         "  declared: flight_create_wgpu_scene_2d_render_proxies / flight_free_wgpu_scene_2d_render_proxies = RenderProxies2D<WgpuRenderState>",
+        "  declared: flight_complete_timer_tween = flight-tween::complete_tween<T = TimerTarget>",
+        "  declared: flight_pick_number = flight-math::pick<T = f64>",
+        "  declared: flight_concat_tilemap_format_kind_map = flight-registry::concat_kind_map<T = TilemapFormatEntry>",
+        "  declared: flight_get_tileset_format_kind_map_keys = flight-registry::get_kind_map_keys<T = TilesetFormatEntry>",
     ] {
         assert_line(&stats, line);
     }
