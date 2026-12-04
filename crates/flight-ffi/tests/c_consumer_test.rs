@@ -206,6 +206,16 @@ fn particle_object_pool_copies_simulates_and_releases_under_sanitizers() {
 }
 
 #[test]
+fn stl_counts_cross_as_i64_with_a_none_sentinel_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("stl_counts.c", "stl_counts", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi STL counts: ok"
+        );
+    }
+}
+
+#[test]
 fn obj_material_library_lends_mutable_materials_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("obj_material_library.c", "obj_material_library", true, false)

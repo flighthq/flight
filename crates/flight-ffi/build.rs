@@ -12362,6 +12362,8 @@ enum FfiReturn {
     OptionF64Return,
     OptionI32Return,
     OptionU32Return,
+    // `Option<usize>` as `i64`: -1 is None, and a value above `i64::MAX` saturates.
+    OptionUsizeReturn,
     OptionBoolReturn,
     // A copied byte buffer plus cursor. SDK ByteReader values borrow transient views of this data.
     OwnedByteReaderReturn,
@@ -12785,9 +12787,10 @@ fn invalid_parameter_return(value: &FfiReturn) -> &'static str {
         FfiReturn::Void | FfiReturn::TupleReturn(_) | FfiReturn::ArrayOutReturn(_) => "return;",
         FfiReturn::OptionTupleReturn(_) => "return false;",
         FfiReturn::BorrowedSliceReturn => "return std::ptr::null();",
-        FfiReturn::OptionEnumReturn | FfiReturn::OptionU32Return | FfiReturn::OptionBoolReturn => {
-            "return -1;"
-        }
+        FfiReturn::OptionEnumReturn
+        | FfiReturn::OptionU32Return
+        | FfiReturn::OptionUsizeReturn
+        | FfiReturn::OptionBoolReturn => "return -1;",
         FfiReturn::OptionF32Return => "return f32::NAN;",
         FfiReturn::OptionF64Return => "return f64::NAN;",
         FfiReturn::OptionI32Return => "return i64::MIN;",
@@ -13003,6 +13006,12 @@ fn generate_return_body(call_wrap: &FfiReturn, call: &str, preamble: &str) -> St
         FfiReturn::OptionU32Return => format!(
             "{preamble}    match {call} {{\n        \
                  Some(v) => v as i64,\n        \
+                 None => -1,\n    \
+                 }}"
+        ),
+        FfiReturn::OptionUsizeReturn => format!(
+            "{preamble}    match {call} {{\n        \
+                 Some(v) => i64::try_from(v).unwrap_or(i64::MAX),\n        \
                  None => -1,\n    \
                  }}"
         ),
@@ -20750,6 +20759,11 @@ fn map_return_to_ffi(ty: &str) -> Option<(String, FfiReturn)> {
     // Option<u32>, Option<u16> and Option<u8> -> i64 with -1 sentinel; every value fits exactly.
     if matches!(ty, "Option<u32>" | "Option<u16>" | "Option<u8>") {
         return Some((" -> i64".to_string(), FfiReturn::OptionU32Return));
+    }
+
+    // Option<usize> -> i64 with -1 sentinel, matching the `Option<usize>` parameter.
+    if ty == "Option<usize>" {
+        return Some((" -> i64".to_string(), FfiReturn::OptionUsizeReturn));
     }
 
     // Option<bool> -> i32 with -1 sentinel (0 false, 1 true), matching the `Option<bool>` parameter
