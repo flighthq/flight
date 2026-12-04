@@ -347,6 +347,7 @@ const VARIANT_PRODUCED_TYPES: &[&str] = &["flight_sdk::LogDataOrProvider"];
 const OPTIONS_PRODUCED_TYPES: &[&str] = &[
     "flight_sdk::MeshGeometryFromAttributesOptions",
     "flight_sdk::MeshGeometryOptions",
+    "flight_sdk::TilemapImportOptions",
 ];
 // Signal owners C only holds as a shared `Ref` handle; set once before the signal inventory report.
 static REF_OWNED_SIGNAL_OWNERS: OnceLock<BTreeSet<String>> = OnceLock::new();

@@ -88,3 +88,13 @@ fn by_value_options_get_field_constructors_that_copy_scalar_lists() {
         "pub unsafe extern \"C\" fn flight_create_mesh_geometry_from_attributes_options(positions_ptr: *const f64, positions_len: usize) -> *mut flight_sdk::MeshGeometryFromAttributesOptions {"
     ));
 }
+
+// Tilemap import options are consumed by value, and their field constructor (all fields optional)
+// is their producer, so applying them crosses to C.
+#[test]
+fn tilemap_import_options_are_produced_for_their_by_value_consumer() {
+    let out = Path::new(env!("OUT_DIR"));
+    let stats = fs::read_to_string(out.join("ffi_stats.txt")).unwrap();
+    assert!(!stats.contains("public skip: apply_tilemap_import_options:"));
+    assert!(stats.contains("  options constructor: flight_create_tilemap_import_options\n"));
+}

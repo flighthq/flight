@@ -56,6 +56,14 @@ int main(void) {
                   maps, sets, "<?xml version=\"1.0\"?><map version=\"1.10\"></map>") == NULL,
               "an unregistered format is no longer detected");
 
+  /* Import options are consumed by the apply call; empty options leave both registries as they were. */
+  void *options = flight_create_tilemap_import_options();
+  ok &= check(options != NULL, "build empty import options");
+  flight_apply_tilemap_import_options(maps, sets, options);
+  ok &= check(flight_get_tilemap_format(maps, "tiled.tmj") != NULL &&
+                  flight_get_tileset_format(sets, "tiled.tsx") != NULL,
+              "empty import options change no registry");
+
   flight_free_tileset_format_entry_kind_map(sets);
   flight_free_tilemap_format_entry_kind_map(maps);
 
