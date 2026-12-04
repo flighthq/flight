@@ -20597,7 +20597,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             let inner = inner.trim();
             if !inner.contains("dyn ") && !inner.contains('<') && !inner.contains("::") {
                 let qualified = qualify_type(inner);
-                return mapped_single(
+                return mapped_non_null(
                     name,
                     "*const std::ffi::c_void",
                     format!(

@@ -25,6 +25,12 @@ int main(void) {
 
   ok &= check(flight_create_mesh_geometry_ref(NULL) == NULL,
               "geometry transfer accepts NULL");
+  ok &= check(flight_create_mesh(NULL, materials) == NULL,
+              "mesh refuses NULL geometry");
+  ok &= check(flight_create_billboard(NULL, materials) == NULL,
+              "billboard refuses NULL geometry");
+  ok &= check(flight_create_instanced_mesh(NULL, materials, 1) == NULL,
+              "instanced mesh refuses NULL geometry");
   ok &= check(flight_create_mesh(geometry, NULL) == NULL,
               "mesh refuses NULL materials");
 
