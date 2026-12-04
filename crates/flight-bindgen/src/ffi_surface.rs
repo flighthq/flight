@@ -55,6 +55,11 @@ pub struct FfiSignature {
     pub params: Vec<String>,
 }
 
+// The free function named by flight-ffi immediately before an owned pointer return. A vector is
+// retained per producer so duplicate/contradictory ownership claims remain visible to bindgen
+// enforcement instead of being silently overwritten.
+pub type OwnedReturnFrees = BTreeMap<String, Vec<String>>;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeNodeCarrier {
     Node,
@@ -531,6 +536,39 @@ pub fn parse_ffi_header(text: &str) -> BTreeMap<String, FfiSignature> {
     return text.lines().filter_map(parse_ffi_declaration).collect();
 }
 
+pub fn parse_owned_return_frees(text: &str) -> OwnedReturnFrees {
+    let mut out = BTreeMap::new();
+    let mut pending = None;
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(free) = line
+            .strip_prefix("/* Caller owns the return value; call ")
+            .and_then(|rest| rest.strip_suffix(" when done. */"))
+        {
+            pending = Some(free.to_string());
+            continue;
+        }
+        let Some(free) = pending.as_ref() else {
+            continue;
+        };
+        if line.starts_with("/*") || line.is_empty() {
+            continue;
+        }
+        if let Some((symbol, _)) = parse_ffi_declaration(line) {
+            out.entry(symbol).or_insert_with(Vec::new).push(free.clone());
+        }
+        pending = None;
+    }
+    out
+}
+
+pub fn load_owned_return_frees(ffi_dir: &Path) -> OwnedReturnFrees {
+    let path = ffi_dir.join("flight_ffi.h");
+    let header = fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("could not read {}: {error}", path.display()));
+    parse_owned_return_frees(&header)
+}
+
 fn parse_haxe_function_signature(line: &str) -> Option<(Vec<String>, String)> {
     let start = line.find("function ")?;
     let open = line[start..].find('(')? + start;
@@ -869,6 +907,20 @@ mod tests {
         assert_eq!(
             haxe_type_to_hl("hl.Abstract<\"FlightBuiltinGlQuadMaterialRenderer\">"),
             Some("_ABSTRACT(FlightBuiltinGlQuadMaterialRenderer)".to_string())
+        );
+    }
+
+    #[test]
+    fn associates_owned_return_comments_with_the_next_declaration() {
+        let header = "/* Caller owns the return value; call flight_free_value when done. */\n\
+            void * flight_get_options_value(void * arg0);\n\
+            void flight_free_value(void * arg0);\n";
+        assert_eq!(
+            parse_owned_return_frees(header),
+            BTreeMap::from([(
+                "flight_get_options_value".to_string(),
+                vec!["flight_free_value".to_string()]
+            )])
         );
     }
 }

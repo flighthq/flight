@@ -10,6 +10,7 @@ mod haxe_js;
 mod haxe_js_typed;
 mod list_handle;
 mod option_field;
+mod option_pointer_field;
 mod option_string_field;
 mod option_u32_field;
 mod offsets;
@@ -48,6 +49,10 @@ fn main() {
     let mut ffi_surface = ffi_dir
         .as_ref()
         .map(|dir| ffi_surface::load_ffi_surface(dir));
+    let owned_return_frees = ffi_dir
+        .as_ref()
+        .map(|dir| ffi_surface::load_owned_return_frees(dir))
+        .unwrap_or_default();
     if let Some(surface) = ffi_surface.as_mut() {
         if let Err(errors) = haxe_common::enforce_native_binding_policy(
             &exports,
@@ -196,6 +201,33 @@ fn main() {
             optional_string_fields.len()
         );
     }
+    let optional_pointer_fields = match ffi_surface.as_ref() {
+        None => Vec::new(),
+        Some(surface) => {
+            let fields = option_pointer_field::enforce_optional_pointer_fields(
+                &crates_dir,
+                surface,
+                &owned_return_frees,
+            );
+            if !fields.errors.is_empty() {
+                for error in &fields.errors {
+                    eprintln!("optional pointer fields: {error}");
+                }
+                eprintln!(
+                    "{} optional pointer field violation(s); generation refused",
+                    fields.errors.len()
+                );
+                std::process::exit(1);
+            }
+            fields.bound
+        }
+    };
+    if ffi_surface.is_some() {
+        eprintln!(
+            "optional pointer fields: {} exact owned-get/borrowed-set quartets typed on every native backend",
+            optional_pointer_fields.len()
+        );
+    }
     let native_option_owners: BTreeSet<String> = optional_scalar_fields
         .iter()
         .map(|field| field.owner.clone())
@@ -206,6 +238,9 @@ fn main() {
                 .map(|field| field.owner.clone()),
         )
         .chain(optional_string_fields.iter().map(|field| field.owner.clone()))
+        .chain(option_pointer_field::owner_and_pointee_types(
+            &optional_pointer_fields,
+        ))
         .collect();
 
     let total_fns: usize = exports.iter().map(|e| e.fns.len()).sum();
@@ -234,6 +269,11 @@ fn main() {
                 &optional_string_fields,
                 option_field::NativeOptionTarget::Hl,
             );
+            option_pointer_field::generate_optional_pointer_fields(
+                &out_dir,
+                &optional_pointer_fields,
+                option_field::NativeOptionTarget::Hl,
+            );
             haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, false);
             dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
         }
@@ -257,6 +297,11 @@ fn main() {
             option_string_field::generate_optional_string_fields(
                 &out_dir,
                 &optional_string_fields,
+                option_field::NativeOptionTarget::Cpp,
+            );
+            option_pointer_field::generate_optional_pointer_fields(
+                &out_dir,
+                &optional_pointer_fields,
                 option_field::NativeOptionTarget::Cpp,
             );
             haxe_host::generate(&out_dir, ffi_surface.as_ref(), false, true);
@@ -308,6 +353,16 @@ fn main() {
             option_string_field::generate_optional_string_fields(
                 &out_dir,
                 &optional_string_fields,
+                option_field::NativeOptionTarget::Cpp,
+            );
+            option_pointer_field::generate_optional_pointer_fields(
+                &out_dir,
+                &optional_pointer_fields,
+                option_field::NativeOptionTarget::Hl,
+            );
+            option_pointer_field::generate_optional_pointer_fields(
+                &out_dir,
+                &optional_pointer_fields,
                 option_field::NativeOptionTarget::Cpp,
             );
             let rust_js = haxe_js::generate(&exports, &out_dir, ffi_surface.as_ref());
@@ -474,6 +529,25 @@ fn main() {
         eprintln!(
             "verified {} optional string field quartets own getters, borrow setters and stay absent from raw externs",
             optional_string_fields.len()
+        );
+        let option_pointer_errors = option_pointer_field::verify_optional_pointer_fields(
+            &out_dir,
+            &optional_pointer_fields,
+            option_targets,
+        );
+        if !option_pointer_errors.is_empty() {
+            for error in &option_pointer_errors {
+                eprintln!("optional pointer field: {error}");
+            }
+            eprintln!(
+                "{} generated optional pointer field error(s)",
+                option_pointer_errors.len()
+            );
+            std::process::exit(1);
+        }
+        eprintln!(
+            "verified {} optional pointer field quartets expose owned typed getters, borrowed setters and explicit frees",
+            optional_pointer_fields.len()
         );
     }
 }
