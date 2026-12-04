@@ -90,6 +90,35 @@ fn lends_typed_borrowed_runner_and_resolver_handles() {
     }
 }
 
+// A built-in runner's borrowed producer is its root-lane value's C counterpart, so the scan neither
+// wraps nor skips the runner function itself.
+#[test]
+fn each_builtin_runner_counts_as_generated_through_its_producer() {
+    let effects = inventory();
+    // Every `gl<Kind>EffectRunner` value; `getGlEffectRunner` and `hasGlEffectRunner` are lookups.
+    let generated_runners = ROOT_CENSUS
+        .lines()
+        .filter(|line| {
+            let mut columns = line.split('\t');
+            return columns.next() == Some("effects-gl")
+                && columns.next().is_some_and(|export| {
+                    return export.starts_with("gl") && export.ends_with("EffectRunner");
+                })
+                && columns.next() == Some("generated");
+        })
+        .count();
+    assert_eq!(generated_runners, effects.len());
+    for effect in &effects {
+        assert!(
+            !STATS.contains(&format!("public skip: {}:", effect.runner)),
+            "{} is lowered by its producer, not skipped",
+            effect.runner
+        );
+        assert!(!GENERATED.contains(&format!("fn flight_{}(", effect.runner)));
+    }
+    assert!(!STATS.contains("SDK-owned effect hook receives a private borrow-scoped context"));
+}
+
 #[test]
 fn kind_registrar_resolves_handles_and_is_reachable_from_c() {
     assert!(HEADER.contains(

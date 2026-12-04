@@ -855,249 +855,14 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
         "optional SDK callback has no declared C ownership contract",
     ),
     (
-        "gl_bevel_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_bitmap_displacement_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_blend_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_bloom_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_blur_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_bokeh_depth_of_field_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_camera_motion_blur_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_chromatic_aberration_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_composite_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_contact_shadows_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_convolution_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_crt_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_custom_shader_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_directional_blur_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_displacement_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_dither_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_drop_shadow_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_film_grain_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_fxaa_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_glitch_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_god_rays_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_gradient_bevel_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_gradient_glow_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_halftone_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_inner_glow_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_inner_shadow_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_kuwahara_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_lens_dirt_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_lens_distortion_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_lens_flare_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_median_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_motion_blur_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
         "gl_node2d_velocity_writer",
         "backend_behavior_policy_skip",
         "SDK-owned velocity hook receives a private borrow-scoped context",
     ),
     (
-        "gl_outer_glow_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_outline_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
         "gl_particle_emitter2d_velocity_writer",
         "backend_behavior_policy_skip",
         "SDK-owned velocity hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_pixelate_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_posterize_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_radial_blur_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_scanlines_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_screen_space_fog_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_sharpen_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_sketch_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_smaa_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_ssao_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_tilt_shift_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_tone_map_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_vignette_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_white_balance_effect_runner",
-        "backend_behavior_policy_skip",
-        "SDK-owned effect hook receives a private borrow-scoped context",
     ),
     (
         "is_gl_bitmap_displacement_effect_resolvable",
@@ -4788,6 +4553,22 @@ pub fn generate(config: GenerateConfig) {
     // name an SDK function already owns, so a binding derived from that function's own signature
     // cannot meet a different wrapper under the same symbol.
     let mut scanned_fn_names = BTreeSet::new();
+    // The built-in GL effect runners C reaches through their borrowed handle producers. The handle
+    // family below is their only lowering, so the scan neither wraps nor skips them.
+    let builtin_gl_effect_runners: BTreeSet<String> =
+        if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
+            let sources: Vec<String> =
+                collect_rust_source_files(&crates_dir.join("flight-effects-gl").join("src"))
+                    .iter()
+                    .map(|path| root_census::read_source_text(path).unwrap())
+                    .collect();
+            effect_runner_handles::collect_builtin_gl_effects(&sources)
+                .into_iter()
+                .map(|effect| effect.runner)
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
     for dir_name in get_scan_crates() {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
@@ -4821,6 +4602,12 @@ pub fn generate(config: GenerateConfig) {
                 census_decisions
                     .blocked_carriers
                     .insert(format!("{dir_name}|{}", func.name), carrier);
+                continue;
+            }
+            if dir_name == "flight-effects-gl" && builtin_gl_effect_runners.contains(&func.name) {
+                // Generated as its one borrowed producer, `flight_get_<runner>`.
+                stats_generated_sources += 1;
+                stats_generated_wrappers += 1;
                 continue;
             }
             if has_mono_dyn_param(func) {
@@ -5068,6 +4855,14 @@ pub fn generate(config: GenerateConfig) {
         writeln!(all_output).unwrap();
         all_output = effect_runner_handles::guard_gl_effect_registrar(&all_output);
         all_output = effect_runner_handles::type_owned_gl_effect_runner(&all_output);
+        // A built-in runner's borrowed producer is its root-lane value's C counterpart: C passes
+        // that handle wherever TypeScript passes the runner function.
+        for effect in &effects {
+            census_decisions.generated.insert(
+                format!("flight-effects-gl|{}", effect.runner),
+                BTreeSet::from([effect.runner_producer()]),
+            );
+        }
         return (effects, handles);
     });
 

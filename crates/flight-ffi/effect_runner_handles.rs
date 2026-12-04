@@ -17,7 +17,8 @@ pub struct BuiltinGlEffect {
 }
 
 impl BuiltinGlEffect {
-    fn runner_producer(&self) -> String {
+    /// The borrowed producer C calls for this runner, its root-lane value's C counterpart.
+    pub fn runner_producer(&self) -> String {
         format!("flight_get_{}", self.runner)
     }
 
