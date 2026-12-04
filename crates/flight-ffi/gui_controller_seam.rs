@@ -3,10 +3,12 @@
 pub const C_HANDLES: &[(&str, &str)] = &[
     ("FfiGuiController", "FlightGuiController"),
     ("FfiGuiControllerRuntime", "FlightGuiControllerRuntime"),
+    ("FfiGuiUnitSignal", "FlightGuiUnitSignal"),
 ];
 
 pub const OPERATIONS: &[&str] = &[
     "configure_gui_hit_area",
+    "connect_gui_signal",
     "create_gui_controller",
     "dispose_gui_controller",
     "set_gui_position",
@@ -19,11 +21,50 @@ pub const SUPPORT: &[&str] = &[
     "create_gui_controller_runtime",
     "free_gui_controller",
     "free_gui_controller_runtime",
+    "free_gui_unit_signal",
+    "get_button_controller_click_signal",
 ];
+
+pub const INTERACTION_CONNECTIONS: &[(&str, &str, &[&str])] = &[
+    ("focus", "Focus", &["OnFocusIn", "OnFocusOut"]),
+    ("keyboard", "Keyboard", &["OnKeyDown", "OnKeyUp"]),
+    ("pointer", "Pointer", crate::INTERACTION_POINTER_SIGNAL_NAMES),
+];
+
+pub fn generate_interaction_connection(
+    symbol: &str,
+    kind: &str,
+    payload: &str,
+    names: &[&str],
+) -> String {
+    let names = names
+        .iter()
+        .map(|name| format!("flight_sdk::InteractionSignalName::{name}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        r#"#[doc = "flight-ffi contract|Connects the selected {kind} signal through this GUI controller. The event is borrowed during the callback. Invalid inputs or a disposed runtime return false without retaining the callback context. Returning true transfers the context. The release runs once after disconnection and any in-flight callback, or immediately if disposal won the race."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn {symbol}(runtime: *const FfiGuiControllerRuntime, target: *const FlightNode, name: u32, callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const flight_sdk::{payload}EventData)>, callback_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> bool {{
+    let Some(runtime) = (unsafe {{ runtime.as_ref() }}) else {{ return false; }};
+    let Some(target) = (unsafe {{ ffi_gui_node_2d(target) }}) else {{ return false; }};
+    let Some(name) = ffi_enum_from_u32!(name, [{names}]) else {{ return false; }};
+    let Some(callback) = callback_fn else {{ return false; }};
+    if runtime.read().unwrap().disposed {{ return false; }}
+    let slot = flight_sdk::Gui{payload}Slot {{
+        callback: ffi_signal_slot(callback_ctx, release_fn, move |context, event: &flight_sdk::{payload}EventData| callback(context, event)),
+    }};
+    flight_sdk::connect_gui_interaction(runtime, &target, name, flight_sdk::GuiInteractionSlot::{payload}(slot));
+    true
+}}
+"#
+    )
+}
 
 pub const SOURCE: &str = r#"
 pub type FfiGuiController = flight_sdk::GuiController<()>;
 pub type FfiGuiControllerRuntime = flight_sdk::Ref<flight_sdk::GuiControllerRuntime<()>>;
+pub type FfiGuiUnitSignal = flight_sdk::Ref<flight_sdk::Signal<()>>;
 
 #[doc = "flight-ffi contract|Creates a GUI runtime with no application fields and no custom transition."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_gui_controller_runtime|FfiGuiControllerRuntime"]
@@ -79,6 +120,35 @@ pub unsafe extern "C" fn flight_configure_gui_hit_area(runtime: *const FfiGuiCon
     let Some(target) = (unsafe { ffi_gui_node_2d(target) }) else { return; };
     let Some(hit_area) = (unsafe { ffi_gui_node_2d(hit_area) }) else { return; };
     flight_sdk::configure_gui_hit_area(runtime, &target, &hit_area);
+}
+
+#[doc = "flight-ffi contract|Returns a shared handle to the button's click signal. The signal handle may outlive the input. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gui_unit_signal|FfiGuiUnitSignal"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_button_controller_click_signal(signals: *const flight_sdk::Ref<flight_sdk::ButtonControllerSignals>) -> *mut FfiGuiUnitSignal {
+    let Some(signals) = (unsafe { signals.as_ref() }) else { return std::ptr::null_mut(); };
+    let click = signals.read().unwrap().on_click.clone();
+    Box::into_raw(Box::new(click))
+}
+
+#[doc = "flight-ffi contract|Releases the caller's handle to a GUI unit signal."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gui_unit_signal(signal: *mut FfiGuiUnitSignal) {
+    if !signal.is_null() {
+        drop(unsafe { Box::from_raw(signal) });
+    }
+}
+
+#[doc = "flight-ffi contract|Connects a GUI unit signal until controller disposal. Invalid inputs or a disposed runtime return false and leave the context with the caller. Returning true transfers the context. The release runs once after disconnection and any in-flight callback, or immediately if disposal won the race."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_connect_gui_signal(runtime: *const FfiGuiControllerRuntime, signal: *const FfiGuiUnitSignal, callback_fn: Option<extern "C" fn(*mut std::ffi::c_void)>, callback_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> bool {
+    let Some(runtime) = (unsafe { runtime.as_ref() }) else { return false; };
+    let Some(signal) = (unsafe { signal.as_ref() }) else { return false; };
+    let Some(callback) = callback_fn else { return false; };
+    if runtime.read().unwrap().disposed { return false; }
+    let slot = ffi_signal_slot(callback_ctx, release_fn, move |context, _: &()| callback(context));
+    flight_sdk::connect_gui_signal(runtime, signal, slot);
+    true
 }
 
 fn ffi_gui_orientation(orientation: u32) -> Option<flight_sdk::GuiOrientation> {

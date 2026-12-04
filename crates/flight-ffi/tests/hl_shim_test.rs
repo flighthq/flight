@@ -1423,7 +1423,11 @@ fn spine_json_readers_cross_as_typed_c_and_hashlink_handles() {
 #[test]
 fn gui_controller_specialization_has_distinct_c_and_hashlink_handles() {
     let (header, shim) = generated();
-    for handle in ["FlightGuiController", "FlightGuiControllerRuntime"] {
+    for handle in [
+        "FlightGuiController",
+        "FlightGuiControllerRuntime",
+        "FlightGuiUnitSignal",
+    ] {
         assert!(header.contains(&format!("typedef struct {handle} {handle};")));
         assert!(shim.contains(&format!("_ABSTRACT({handle})")));
     }
@@ -1436,6 +1440,15 @@ fn gui_controller_specialization_has_distinct_c_and_hashlink_handles() {
     assert!(header.contains(
         "void flight_set_gui_position(const FlightGuiControllerRuntime * arg0, const FlightNode * arg1, uint32_t arg2, double arg3);"
     ));
+    for symbol in [
+        "flight_connect_gui_signal",
+        "flight_connect_gui_focus_interaction",
+        "flight_connect_gui_keyboard_interaction",
+        "flight_connect_gui_pointer_interaction",
+    ] {
+        assert!(header.contains(&format!("bool {symbol}(")));
+        assert!(shim.contains(&format!("({symbol})")));
+    }
 }
 
 // Default shape-bounds handler values compose ShapeBoundsCommand registrations. C holds each one as

@@ -7274,6 +7274,18 @@ fn generate_declared_instantiations(
             "{symbol} collides with an existing FFI symbol"
         );
     }
+    for (kind, payload, names) in gui_controller_seam::INTERACTION_CONNECTIONS {
+        let symbol = format!("flight_connect_gui_{kind}_interaction");
+        assert!(
+            seen_names.insert(symbol.clone()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+        output.push_str(&gui_controller_seam::generate_interaction_connection(
+            &symbol, kind, payload, names,
+        ));
+        report.push(format!("{symbol} = flight-gui::connect_gui_interaction<F = ()>"));
+        generated.push(("flight-gui|connect_gui_interaction".to_string(), symbol));
+    }
     for dispatch in collect_node_trait_dispatches(crates_dir) {
         let entry = Instantiation {
             crate_dir: dispatch.crate_dir.clone(),

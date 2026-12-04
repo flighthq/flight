@@ -11,7 +11,9 @@ use flight_node::{
     invalidate_node_local_transform,
 };
 use flight_scene2d::Node2DRef;
-use flight_signals::{Signal, SignalSlot, connect_signal, disconnect_signal};
+use flight_signals::{
+    Signal, SignalSlot, connect_signal_tracked, disconnect_signal_connection,
+};
 use std::sync::{Arc, RwLock};
 
 pub type GuiTransitionProperty = flight_interaction::contract::NodeInteractiveStateProperty;
@@ -110,11 +112,15 @@ pub fn configure_gui_hit_area<F>(
     target: &Node2DRef,
     hit_area: &Node2DRef,
 ) {
+    let mut runtime = runtime.write().unwrap();
+    if runtime.disposed {
+        return;
+    }
     let node: NodeRef = target.clone();
     let state = enable_node_interaction_state(&node);
     let previous = Arc::new(RwLock::new(state.write().unwrap().hit_area.take()));
     set_node_hit_area(&node, Some(HitArea::Node(hit_area.clone())));
-    runtime.write().unwrap().cleanups.push(Arc::new(move || {
+    runtime.cleanups.push(Arc::new(move || {
         set_node_hit_area(&node, previous.write().unwrap().take());
     }));
 }
@@ -127,54 +133,41 @@ pub fn connect_gui_interaction<F>(
     slot: GuiInteractionSlot,
 ) {
     let node: NodeRef = target.clone();
+    let mut runtime = runtime.write().unwrap();
+    if runtime.disposed {
+        return;
+    }
     let first = !runtime
-        .read()
-        .unwrap()
         .hit_states
         .iter()
         .any(|state| Arc::ptr_eq(&state.target, target));
     if first {
         let enabled = is_node_hit_test_enabled(&node);
-        runtime.write().unwrap().hit_states.push(GuiHitState {
+        runtime.hit_states.push(GuiHitState {
             target: target.clone(),
             enabled,
         });
         set_node_hit_test_enabled(&node, true);
     }
     let signals = enable_interaction_signals(&node);
-    let cleanup: Arc<dyn Fn() + Send + Sync> = match slot {
-        GuiInteractionSlot::Pointer(slot) => {
-            let id = {
-                let group = signals.read().unwrap();
-                connect_signal(pointer_signal(&group, name), slot.callback, None)
-            };
-            Arc::new(move || {
-                let group = signals.read().unwrap();
-                disconnect_signal(pointer_signal(&group, name), id);
-            })
-        }
-        GuiInteractionSlot::Keyboard(slot) => {
-            let id = {
-                let group = signals.read().unwrap();
-                connect_signal(keyboard_signal(&group, name), slot.callback, None)
-            };
-            Arc::new(move || {
-                let group = signals.read().unwrap();
-                disconnect_signal(keyboard_signal(&group, name), id);
-            })
-        }
-        GuiInteractionSlot::Focus(slot) => {
-            let id = {
-                let group = signals.read().unwrap();
-                connect_signal(focus_signal(&group, name), slot.callback, None)
-            };
-            Arc::new(move || {
-                let group = signals.read().unwrap();
-                disconnect_signal(focus_signal(&group, name), id);
-            })
+    let connection = {
+        let group = signals.read().unwrap();
+        match slot {
+            GuiInteractionSlot::Pointer(slot) => {
+                connect_signal_tracked(pointer_signal(&group, name), slot.callback, None)
+            }
+            GuiInteractionSlot::Keyboard(slot) => {
+                connect_signal_tracked(keyboard_signal(&group, name), slot.callback, None)
+            }
+            GuiInteractionSlot::Focus(slot) => {
+                connect_signal_tracked(focus_signal(&group, name), slot.callback, None)
+            }
         }
     };
-    runtime.write().unwrap().cleanups.push(cleanup);
+    runtime.cleanups.push(Arc::new(move || {
+        let _signal_owner = &signals;
+        disconnect_signal_connection(&connection);
+    }));
 }
 
 pub fn connect_gui_signal<F, T: 'static>(
@@ -182,10 +175,15 @@ pub fn connect_gui_signal<F, T: 'static>(
     signal: &Ref<Signal<T>>,
     slot: SignalSlot<T>,
 ) {
-    let id = connect_signal(&signal.read().unwrap(), slot, None);
+    let mut runtime = runtime.write().unwrap();
+    if runtime.disposed {
+        return;
+    }
+    let connection = connect_signal_tracked(&signal.read().unwrap(), slot, None);
     let signal = signal.clone();
-    runtime.write().unwrap().cleanups.push(Arc::new(move || {
-        return disconnect_signal(&signal.read().unwrap(), id);
+    runtime.cleanups.push(Arc::new(move || {
+        let _signal_owner = &signal;
+        disconnect_signal_connection(&connection);
     }));
 }
 
@@ -194,19 +192,17 @@ pub fn dispose_gui_controller<F>(controller: &GuiController<F>, clear: &dyn Fn()
 }
 
 pub(crate) fn dispose_runtime<F>(runtime: &Ref<GuiControllerRuntime<F>>, clear: &dyn Fn()) {
-    let cleanup_count = {
+    let cleanups = {
         let mut state = runtime.write().unwrap();
         if state.disposed {
             return;
         }
         state.disposed = true;
-        state.cleanups.len()
+        std::mem::take(&mut state.cleanups)
     };
-    for index in (0..cleanup_count).rev() {
-        let cleanup = runtime.read().unwrap().cleanups[index].clone();
+    for cleanup in cleanups.into_iter().rev() {
         cleanup();
     }
-    runtime.write().unwrap().cleanups.clear();
     let hit_states = std::mem::take(&mut runtime.write().unwrap().hit_states);
     for state in hit_states {
         let node: NodeRef = state.target;

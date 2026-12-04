@@ -121,12 +121,102 @@ fn gui_controller_specialization_operates_on_nodes_and_disposes_once() {
         flight_dispose_gui_controller(controller, Some(clear), context);
         assert_eq!(clears, 1);
         assert!(state.read().unwrap().hit_area.is_none());
+        flight_configure_gui_hit_area(runtime, target, hit_area);
+        assert!(state.read().unwrap().hit_area.is_none());
         flight_set_gui_position(runtime, target, x, 60.0);
         assert_eq!(target_2d.read().unwrap().node2d_fields().x, 30.0);
 
         flight_free_gui_controller_runtime(runtime);
         flight_free_gui_controller(controller);
         flight_free_node(hit_area);
+        flight_free_node(target);
+    }
+}
+
+#[test]
+fn gui_controller_specialization_releases_real_signal_contexts_on_disposal() {
+    struct Probe {
+        runtime: *const FfiGuiControllerRuntime,
+        calls: usize,
+        releases: usize,
+        released_without_runtime_lock: bool,
+    }
+
+    extern "C" fn receive(context: *mut std::ffi::c_void) {
+        let probe = unsafe { &mut *context.cast::<Probe>() };
+        probe.calls += 1;
+    }
+
+    extern "C" fn receive_pointer(
+        context: *mut std::ffi::c_void,
+        event: *const flight_sdk::PointerEventData,
+    ) {
+        if !event.is_null() {
+            receive(context);
+        }
+    }
+
+    extern "C" fn release(context: *mut std::ffi::c_void) {
+        let probe = unsafe { &mut *context.cast::<Probe>() };
+        probe.releases += 1;
+        probe.released_without_runtime_lock &= unsafe { &*probe.runtime }.try_write().is_ok();
+    }
+
+    unsafe {
+        let runtime = flight_create_gui_controller_runtime();
+        let controller = flight_create_gui_controller(runtime);
+        let target = flight_create_display_object();
+        let node2d = (*target).node2d.as_ref().unwrap();
+        let button = flight_sdk::create_button_controller(
+            &flight_sdk::create_button_controller_options(node2d.clone()),
+        );
+        let signals = flight_sdk::get_button_controller_signals(&button);
+        let click = flight_get_button_controller_click_signal(&signals);
+        let mut probe = Probe {
+            runtime,
+            calls: 0,
+            releases: 0,
+            released_without_runtime_lock: true,
+        };
+        let context = (&mut probe as *mut Probe).cast();
+        let click_name = flight_sdk::InteractionSignalName::OnClick;
+        assert!(!flight_connect_gui_pointer_interaction(
+            runtime,
+            target,
+            flight_sdk::InteractionSignalName::OnFocusIn as u32,
+            Some(receive_pointer),
+            context,
+            Some(release),
+        ));
+        assert!(flight_connect_gui_pointer_interaction(
+            runtime,
+            target,
+            click_name as u32,
+            Some(receive_pointer),
+            context,
+            Some(release),
+        ));
+        assert!(flight_connect_gui_signal(
+            runtime,
+            click,
+            Some(receive),
+            context,
+            Some(release),
+        ));
+        flight_free_gui_unit_signal(click);
+
+        flight_sdk::emit_gui_pointer(node2d, click_name, None);
+        assert_eq!(probe.calls, 2);
+        assert_eq!(probe.releases, 0);
+        flight_dispose_gui_controller(controller, None, std::ptr::null_mut());
+        assert_eq!(probe.releases, 2);
+        assert!(probe.released_without_runtime_lock);
+        flight_sdk::emit_gui_pointer(node2d, click_name, None);
+        assert_eq!(probe.calls, 2);
+
+        flight_sdk::dispose_button_controller(&button);
+        flight_free_gui_controller(controller);
+        flight_free_gui_controller_runtime(runtime);
         flight_free_node(target);
     }
 }
