@@ -1195,6 +1195,63 @@ fn modifier_upcasts_reach_the_open_family_stack_consumers() {
 }
 
 #[test]
+fn effect_output_and_input_carriers_reach_render_consumers() {
+    let functions = function_rows();
+    for (producer, carrier) in [
+        (
+            "flight_create_effect_capture_geometry",
+            "Box<flight_sdk::EffectCaptureGeometry>",
+        ),
+        (
+            "flight_create_effect_defaults",
+            "Box<flight_sdk::EffectDefaults>",
+        ),
+        (
+            "flight_create_effect_input_list",
+            "Box<Vec<flight_sdk::EffectInput>>",
+        ),
+        (
+            "flight_create_effect_padding_explanation",
+            "Box<flight_sdk::EffectPaddingExplanation>",
+        ),
+    ] {
+        assert_eq!(
+            edge_rows("produce", producer),
+            [carrier].into_iter().collect(),
+            "{producer} did not produce {carrier}"
+        );
+    }
+    assert_eq!(
+        edge_rows("consume", "flight_get_effect_input_list_data"),
+        ["Box<Vec<flight_sdk::EffectInput>>"]
+            .into_iter()
+            .collect()
+    );
+    assert_eq!(
+        edge_rows("produce", "flight_get_effect_input_list_data"),
+        ["*const flight_sdk::EffectInput"].into_iter().collect()
+    );
+    for function in [
+        "flight_compute_gl_effect_capture_geometry",
+        "flight_compute_wgpu_effect_capture_geometry",
+        "flight_explain_gl_effect_padding",
+        "flight_explain_wgpu_effect_padding",
+        "flight_get_effect_defaults",
+        "flight_validate_effect_list",
+    ] {
+        assert_eq!(
+            functions[function].classification, "reachable",
+            "effect carrier producer did not unlock {function}"
+        );
+        assert_eq!(functions[function].blocker, "-");
+        assert!(
+            !generated_baseline().contains(&format!("unreachable|{function}|")),
+            "{function} remained in the residual reachability baseline"
+        );
+    }
+}
+
+#[test]
 fn provisional_wgpu_host_carriers_reach_the_declared_render_sequence() {
     let expected_seeds = [
         "*const flight_sdk::SurfaceRef",

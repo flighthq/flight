@@ -354,6 +354,50 @@ fn upcasts_effect_implementers_to_owned_effect_handles() {
     );
 }
 
+// The effects render family uses caller-owned outputs and a borrowed EffectInput slice. C creates
+// each output through an explicit lifecycle and supplies the input slice through one contiguous
+// owned list, rather than fabricating Rust record or enum layouts.
+#[test]
+fn constructs_effect_output_and_input_carriers() {
+    let header = generated("flight_ffi.h");
+    for line in [
+        "void * flight_create_effect_capture_geometry(void);",
+        "void flight_free_effect_capture_geometry(void * arg0);",
+        "void * flight_create_effect_defaults(void);",
+        "size_t flight_get_effect_defaults_length(void * arg0);",
+        "bool flight_has_effect_default(void * arg0, const char * arg1);",
+        "void flight_free_effect_defaults(void * arg0);",
+        "void * flight_create_effect_input_list(bool arg0, bool arg1, bool arg2, bool arg3);",
+        "void * flight_get_effect_input_list_data(void * arg0);",
+        "size_t flight_get_effect_input_list_length(void * arg0);",
+        "void flight_free_effect_input_list(void * arg0);",
+        "void * flight_create_effect_padding_explanation(void);",
+        "void flight_free_effect_padding_explanation(void * arg0);",
+    ] {
+        assert_line(&header, line);
+    }
+    let shim = generated("flight_hl.c");
+    for line in [
+        "DEFINE_PRIM(_BYTES, flight_create_effect_capture_geometry, _NO_ARG);",
+        "DEFINE_PRIM(_BYTES, flight_create_effect_defaults, _NO_ARG);",
+        "DEFINE_PRIM(_BYTES, flight_create_effect_input_list, _BOOL _BOOL _BOOL _BOOL);",
+        "DEFINE_PRIM(_BYTES, flight_get_effect_input_list_data, _BYTES);",
+        "DEFINE_PRIM(_BYTES, flight_create_effect_padding_explanation, _NO_ARG);",
+    ] {
+        assert_line(&shim, line);
+    }
+    let wrappers = generated("ffi_generated.rs");
+    for line in [
+        "pub extern \"C\" fn flight_create_effect_capture_geometry() -> *mut flight_sdk::EffectCaptureGeometry {",
+        "pub extern \"C\" fn flight_create_effect_defaults() -> *mut flight_sdk::EffectDefaults {",
+        "pub extern \"C\" fn flight_create_effect_input_list(hdr: bool, depth: bool, motion: bool, temporal: bool) -> *mut Vec<flight_sdk::EffectInput> {",
+        "pub unsafe extern \"C\" fn flight_get_effect_input_list_data(inputs: *const Vec<flight_sdk::EffectInput>) -> *const flight_sdk::EffectInput {",
+        "pub extern \"C\" fn flight_create_effect_padding_explanation() -> *mut flight_sdk::EffectPaddingExplanation {",
+    ] {
+        assert_line(&wrappers, line);
+    }
+}
+
 // The eight built-in shading modifiers are real producers of the open Modifier family. Each
 // concrete handle upcasts to one independently owned ModifierRef, and the four public stack
 // consumers take arrays of those handles rather than inaccessible Rust trait objects.

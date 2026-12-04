@@ -60,6 +60,64 @@ int main(void) {
   void *unpadded = flight_create_effect_padding();
   flight_compute_wgpu_effect_padding(unpadded, bare, effects, 1);
   ok &= check(flight_get_effect_padding_left(unpadded) == 0.0, "an unregistered state does not pad");
+
+  /* Effect out-records have owned default constructors instead of requiring C to fabricate Rust
+   * layouts. The explanation changes from a missing resolver on the bare state to complete on the
+   * registered state, and the capture geometry remains a valid readable output on the false path. */
+  void *explanation = flight_create_effect_padding_explanation();
+  flight_explain_wgpu_effect_padding(explanation, bare, effects, 1);
+  ok &= check(flight_get_effect_padding_explanation_status(explanation) == 1,
+              "unregistered effect padding is explained");
+  flight_explain_wgpu_effect_padding(explanation, state, effects, 1);
+  ok &= check(flight_get_effect_padding_explanation_status(explanation) == 0,
+              "registered effect padding is complete");
+  flight_free_effect_padding_explanation(explanation);
+
+  void *capture = flight_create_effect_capture_geometry();
+  FlightNode *empty_sprite = flight_create_sprite();
+  ok &= check(capture != NULL && empty_sprite != NULL, "effect capture output and source");
+  ok &= check(!flight_compute_wgpu_effect_capture_geometry(capture, state, empty_sprite, effects, 1),
+              "an empty source has no effect capture geometry");
+  ok &= check(flight_get_effect_capture_geometry_target_width(capture) == 0.0 &&
+                  flight_get_effect_capture_geometry_target_height(capture) == 0.0,
+              "failed effect capture keeps its default output");
+  flight_free_node(empty_sprite);
+  flight_free_effect_capture_geometry(capture);
+
+  void *defaults = flight_create_effect_defaults();
+  ok &= check(defaults != NULL && flight_get_effect_defaults_length(defaults) == 0,
+              "empty effect defaults output");
+  flight_get_effect_defaults(defaults, "BlurEffect");
+  ok &= check(flight_get_effect_defaults_length(defaults) == 2 &&
+                  flight_has_effect_default(defaults, "blurX") &&
+                  flight_has_effect_default(defaults, "blurY"),
+              "blur effect defaults");
+  flight_free_effect_defaults(defaults);
+
+  /* validateEffectList borrows a contiguous EffectInput list built by the ABI. Bloom requires HDR:
+   * the empty list reports that input, while the HDR list satisfies the effect. */
+  void *bloom = flight_create_bloom_effect();
+  void *bloom_effect = flight_upcast_bloom_effect(bloom);
+  const void *bloom_effects[1] = {bloom_effect};
+  void *no_inputs = flight_create_effect_input_list(false, false, false, false);
+  ok &= check(flight_get_effect_input_list_length(no_inputs) == 0 &&
+                  flight_get_effect_input_list_data(no_inputs) == NULL &&
+                  flight_validate_effect_list(bloom_effects, 1,
+                                              flight_get_effect_input_list_data(no_inputs),
+                                              flight_get_effect_input_list_length(no_inputs)) == 0,
+              "missing HDR effect input");
+  void *hdr_input = flight_create_effect_input_list(true, false, false, false);
+  ok &= check(flight_get_effect_input_list_length(hdr_input) == 1 &&
+                  flight_get_effect_input_list_data(hdr_input) != NULL &&
+                  flight_validate_effect_list(bloom_effects, 1,
+                                              flight_get_effect_input_list_data(hdr_input),
+                                              flight_get_effect_input_list_length(hdr_input)) == -1,
+              "available HDR effect input");
+  flight_free_effect_input_list(no_inputs);
+  flight_free_effect_input_list(hdr_input);
+  flight_free_bloom_effect_ref(bloom);
+  flight_free_effect_ref(bloom_effect);
+
   flight_free_effect_padding(unpadded);
   flight_stand_in_destroy_wgpu_render_state(bare);
   flight_free_effect_padding(padding);

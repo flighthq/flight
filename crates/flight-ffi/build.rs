@@ -5728,6 +5728,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_gltf_draco_registry_support());
     all_output.push_str(generate_gltf_handler_ref_support());
     all_output.push_str(generate_scene3d_parser_handler_ref_support());
+    all_output.push_str(generate_effect_carrier_support());
     all_output.push_str(generate_scene3d_mutable_record_support());
     all_output.push_str(generate_mesh_family_carrier_support());
     all_output.push_str(generate_scene_coverage_catalog_support());
@@ -17215,6 +17216,88 @@ pub extern "C" fn flight_clone_obj_blinn_phong_material_handler() -> *mut flight
 pub unsafe extern "C" fn flight_free_obj_material_handler_ref(handler: *mut flight_sdk::Ref<flight_sdk::ObjMaterialHandler>) {
     if !handler.is_null() {
         unsafe { drop(Box::from_raw(handler)); }
+    }
+}
+"#
+}
+
+fn generate_effect_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned default EffectCaptureGeometry output for computeEffectCaptureGeometry."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_effect_capture_geometry|flight_sdk::EffectCaptureGeometry"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_effect_capture_geometry() -> *mut flight_sdk::EffectCaptureGeometry {
+    Box::into_raw(Box::new(Default::default()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_effect_capture_geometry(geometry: *mut flight_sdk::EffectCaptureGeometry) {
+    if !geometry.is_null() {
+        unsafe { drop(Box::from_raw(geometry)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned empty EffectDefaults output for getEffectDefaults."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_effect_defaults|flight_sdk::EffectDefaults"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_effect_defaults() -> *mut flight_sdk::EffectDefaults {
+    Box::into_raw(Box::new(Default::default()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_effect_defaults_length(defaults: *const flight_sdk::EffectDefaults) -> usize {
+    if defaults.is_null() { return 0; }
+    unsafe { &*defaults }.len()
+}
+#[doc = "flight-ffi contract|Returns whether defaults contains a value for key. NULL or invalid UTF-8 keys and NULL defaults return false."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_has_effect_default(defaults: *const flight_sdk::EffectDefaults, key: *const std::ffi::c_char) -> bool {
+    if defaults.is_null() { return false; }
+    let Some(key) = (unsafe { ffi_c_str(key) }) else { return false; };
+    unsafe { &*defaults }.contains_key(key)
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_effect_defaults(defaults: *mut flight_sdk::EffectDefaults) {
+    if !defaults.is_null() {
+        unsafe { drop(Box::from_raw(defaults)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned EffectInput list containing the requested built-in inputs in HDR, depth, motion, temporal order. The list data stays valid until the list is freed and may be passed with its length to validateEffectList."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_effect_input_list|Vec<flight_sdk::EffectInput>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_effect_input_list(hdr: bool, depth: bool, motion: bool, temporal: bool) -> *mut Vec<flight_sdk::EffectInput> {
+    let mut inputs = Vec::with_capacity(4);
+    if hdr { inputs.push(flight_sdk::EffectInput::Hdr); }
+    if depth { inputs.push(flight_sdk::EffectInput::Depth); }
+    if motion { inputs.push(flight_sdk::EffectInput::Motion); }
+    if temporal { inputs.push(flight_sdk::EffectInput::Temporal); }
+    Box::into_raw(Box::new(inputs))
+}
+#[doc = "flight-ffi contract|Returns the borrowed base of the EffectInput list, or NULL for NULL or empty lists. The pointer stays valid until the list is freed or mutated."]
+#[doc = "flight-ffi ownership|borrowed|the EffectInput list remains alive and unmodified"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_effect_input_list_data(inputs: *const Vec<flight_sdk::EffectInput>) -> *const flight_sdk::EffectInput {
+    if inputs.is_null() { return std::ptr::null(); }
+    let inputs = unsafe { &*inputs };
+    if inputs.is_empty() { std::ptr::null() } else { inputs.as_ptr() }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_effect_input_list_length(inputs: *const Vec<flight_sdk::EffectInput>) -> usize {
+    if inputs.is_null() { return 0; }
+    unsafe { &*inputs }.len()
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_effect_input_list(inputs: *mut Vec<flight_sdk::EffectInput>) {
+    if !inputs.is_null() {
+        unsafe { drop(Box::from_raw(inputs)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned default EffectPaddingExplanation output for explainEffectPadding."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_effect_padding_explanation|flight_sdk::EffectPaddingExplanation"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_effect_padding_explanation() -> *mut flight_sdk::EffectPaddingExplanation {
+    Box::into_raw(Box::new(Default::default()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_effect_padding_explanation(explanation: *mut flight_sdk::EffectPaddingExplanation) {
+    if !explanation.is_null() {
+        unsafe { drop(Box::from_raw(explanation)); }
     }
 }
 "#
