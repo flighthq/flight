@@ -6570,6 +6570,42 @@ fn generate_declared_instantiations(
     instantiations.extend(collect_dyn_upcast_instantiations(crates_dir));
     for entry in &instantiations {
         let func = instantiate_generic_fn(crates_dir, entry);
+        // C cannot build a slice of (kind, renderer) pairs, so the batch registrar takes parallel
+        // arrays of kinds and built-in handles; the SDK signature it calls is pinned here.
+        if entry.function == "register_node_renderers" {
+            let state_type = &entry.type_args[0].1;
+            let params: Vec<String> = func
+                .params
+                .iter()
+                .map(|param| strip_crate_paths(&strip_lifetimes(&param.ty)).replace(' ', ""))
+                .collect();
+            assert_eq!(
+                params,
+                [
+                    format!("&mut{state_type}"),
+                    format!("&[(Kind,&NodeRenderer<{state_type}>)]"),
+                ],
+                "{} must take the state and (kind, renderer) entries",
+                entry.ffi_name
+            );
+            assert!(
+                seen_names.insert(entry.ffi_name.clone()),
+                "{} collides with an existing FFI symbol",
+                entry.ffi_name
+            );
+            let wrapper =
+                renderer_handles::generate_node_renderers_registrar(&entry.ffi_name, state_type);
+            writeln!(output, "{wrapper}").unwrap();
+            report.push(format!(
+                "{} = {}::{}<S = {state_type}> over built-in handle arrays",
+                entry.ffi_name, entry.crate_dir, entry.function
+            ));
+            generated.push((
+                format!("{}|{}", entry.crate_dir, entry.function),
+                entry.ffi_name.clone(),
+            ));
+            continue;
+        }
         let Some((wrapper, boxed)) = generate_ffi_wrapper(&func) else {
             assert!(
                 !entry.declared,

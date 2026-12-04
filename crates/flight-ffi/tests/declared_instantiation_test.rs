@@ -88,10 +88,11 @@ fn calls_each_generic_with_its_explicit_backend() {
 fn reports_declared_instantiations_outside_the_source_census() {
     let stats = generated("ffi_stats.txt");
     for line in [
-        // 69 derived: the render-state projections (prepareScene3DRender among them, as an owned
-        // snapshot), one addPhysics3DJoint per joint kind, and appendShapePath.
+        // 70 derived: the render-state projections (prepareScene3DRender as an owned snapshot and
+        // registerNodeRenderers over built-in handle arrays among them), one addPhysics3DJoint per
+        // joint kind, and appendShapePath.
         // 21 table: the four render entries, eight timer tween, six format kind map, three number.
-        "FFI declared instantiations: 21 table wrappers, 69 derived wrappers, 1 carriers",
+        "FFI declared instantiations: 21 table wrappers, 70 derived wrappers, 1 carriers",
         "  declared: flight_prepare_wgpu_scene_3d_render = flight-render::prepare_scene_3d_render<S = WgpuRenderState>",
         "  declared: flight_register_gl_node_renderer = flight-render::register_node_renderer<S = GlRenderState>",
         "  declared: flight_register_wgpu_node_renderer = flight-render::register_node_renderer<S = WgpuRenderState>",
@@ -227,7 +228,11 @@ fn projects_render_state_generics_onto_each_backend_state() {
     );
     assert_line(
         &stats,
-        "  declared: flight_register_wgpu_node_renderers = flight-render::register_node_renderers does not lower",
+        "  declared: flight_register_wgpu_node_renderers = flight-render::register_node_renderers<S = WgpuRenderState> over built-in handle arrays",
+    );
+    assert_line(
+        &header,
+        "void flight_register_wgpu_node_renderers(void * arg0, const char * const * arg1, const FlightBuiltinWgpuNodeRenderer * const * arg2, size_t arg3);",
     );
     assert_line(
         &stats,

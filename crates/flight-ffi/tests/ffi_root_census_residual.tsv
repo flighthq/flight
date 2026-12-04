@@ -353,7 +353,6 @@ render	destroyCanvasHostSurface	unreachable_carrier
 render	explainScene3DPipelineCoverage	generic_function
 render	getCanvasHostSurface	unreachable_carrier
 render	mergeRenderOptions	unreachable_carrier
-render	registerNodeRenderers	generic_function
 render-gl	acquireGlRenderTexture	unscanned_crate
 render-gl	attachWindowRenderContext	unscanned_crate
 render-gl	beginGlCubeRenderFace	unscanned_crate

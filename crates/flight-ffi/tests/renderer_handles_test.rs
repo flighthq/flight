@@ -583,13 +583,22 @@ mod generate_renderer_handles {
                 continue;
             }
             let name = line[..line.find('(').unwrap()].rsplit(' ').next().unwrap();
+            // An array of handles (`FlightBuiltinX * const *`) crosses as bytes like every other
+            // pointer array; only a single handle is a typed abstract.
             let expected: Vec<String> = line
                 .match_indices("FlightBuiltin")
+                .filter(|(at, _)| {
+                    let rest = &line[*at..];
+                    return !rest[rest.find(' ').unwrap()..].starts_with(" * const *");
+                })
                 .map(|(at, _)| {
                     let rest = &line[at..];
                     format!("_ABSTRACT({})", &rest[..rest.find(' ').unwrap()])
                 })
                 .collect();
+            if expected.is_empty() {
+                continue;
+            }
             let prim = SHIM
                 .lines()
                 .find(|candidate| {
@@ -627,6 +636,9 @@ mod generate_renderer_handles {
         assert!(
             SHIM.contains("DEFINE_PRIM(_VOID, flight_free_wgpu_quad_material_renderer, _BYTES);")
         );
+        assert!(SHIM.contains(
+            "DEFINE_PRIM(_VOID, flight_register_wgpu_node_renderers, _BYTES _BYTES _BYTES _I32);"
+        ));
     }
 
     // Haxe, compiling against externs written from the shim's own primitive signatures, refuses every

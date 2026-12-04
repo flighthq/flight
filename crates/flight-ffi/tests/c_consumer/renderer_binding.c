@@ -5,7 +5,8 @@
  * read from a node, and to a caller's own kind; a node of the custom kind draws only once its kind
  * is bound. Handles of the other backend, another family, forged or NULL, a NULL kind, a kind that
  * is not UTF-8 and a NULL GL state are refused under the sanitizers; invalid bytes never become the
- * empty kind, which binds only on purpose. Each family's borrowed handle is its own C type, and a
+ * empty kind, which binds only on purpose. The batch registrar binds parallel arrays of kinds and
+ * handles all or nothing. Each family's borrowed handle is its own C type, and a
  * built-in forced through the owned quad material free by a cast is not freed.
  *
  * The checks run on a worker thread the main thread joins. Under FLIGHT_FFI_DELIBERATE_LEAK the
@@ -150,6 +151,34 @@ static int run_binding(void) {
   flight_register_wgpu_node_renderer(standard.state, shape_kind, shape_renderer);
   ok &= check(draw_frame(&standard, standard_root) == 1, "the standard kind draws");
   destroy_frame(&standard);
+
+  /* The batch registrar is all or nothing: a valid first entry stays unbound when any later entry
+   * is refused, and a fully valid batch binds every pair. */
+  const FlightBuiltinWgpuNodeRenderer *forged =
+      (const FlightBuiltinWgpuNodeRenderer *)((const char *)shape_renderer + 1);
+  const char *batch_kinds[2] = {shape_kind, CUSTOM_KIND};
+  const char *null_kind_batch[2] = {shape_kind, NULL};
+  const FlightBuiltinWgpuNodeRenderer *forged_batch[2] = {shape_renderer, forged};
+  const FlightBuiltinWgpuNodeRenderer *shape_batch[2] = {shape_renderer, shape_renderer};
+  Frame batch = create_frame();
+  flight_register_wgpu_node_renderer(batch.state, root_kind, scene_renderer);
+  flight_register_wgpu_node_renderers(batch.state, batch_kinds, forged_batch, 2);
+  ok &= check(draw_frame(&batch, standard_root) == 0, "a forged handle refuses the whole batch");
+  flight_register_wgpu_node_renderers(batch.state, null_kind_batch, shape_batch, 2);
+  ok &= check(draw_frame(&batch, standard_root) == 0, "a NULL kind refuses the whole batch");
+  flight_register_wgpu_node_renderers(batch.state, NULL, NULL, 0);
+  flight_register_wgpu_node_renderers(batch.state, NULL, shape_batch, 2);
+  flight_register_wgpu_node_renderers(NULL, batch_kinds, shape_batch, 2);
+  ok &= check(draw_frame(&batch, standard_root) == 0, "empty, NULL-array and NULL-state batches bind nothing");
+  flight_register_wgpu_node_renderers(batch.state, batch_kinds, shape_batch, 2);
+  ok &= check(draw_frame(&batch, standard_root) == 1, "a valid batch binds every pair");
+  destroy_frame(&batch);
+  const char *scene_kinds[2] = {root_kind, shape_kind};
+  const FlightBuiltinWgpuNodeRenderer *scene_batch[2] = {scene_renderer, shape_renderer};
+  Frame whole = create_frame();
+  flight_register_wgpu_node_renderers(whole.state, scene_kinds, scene_batch, 2);
+  ok &= check(draw_frame(&whole, standard_root) == 1, "one batch binds a whole scene");
+  destroy_frame(&whole);
 
   /* A kind that is not UTF-8 never becomes the empty kind: a node of the empty kind stays unbound
    * until the empty kind is bound on purpose. */

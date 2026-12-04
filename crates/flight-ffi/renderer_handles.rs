@@ -423,6 +423,43 @@ pub fn guard_node_renderer_instantiation(wrapper: &str, state_type: &str) -> Str
             .replacen(entry, &guard, 1);
 }
 
+/// The batch counterpart of `NODE_REGISTRAR_CONTRACT`: every entry is checked before any registers.
+pub const NODE_RENDERERS_REGISTRAR_CONTRACT: &str = "Binds each built-in node renderer to the kind at the same index on state, in order, exactly as the single registrar does for one pair. The batch is all or nothing: every kind and renderer is checked first, and if any renderer handle is NULL, of another backend or family, stale or forged, or any kind is NULL or not valid UTF-8, nothing is registered and state is left unchanged. A count of zero registers nothing; the arrays may be NULL only then.";
+
+/// Emits the backend's batch node-renderer registrar for `register_node_renderers<S>`, whose
+/// `&[(Kind, &'static NodeRenderer<S>)]` entries C cannot build: C passes parallel arrays of kinds
+/// and borrowed built-in handles. Each handle resolves against the backend's inventoried statics
+/// and each kind is validated before the SDK registers anything, so a bad entry anywhere refuses
+/// the whole batch. A wgpu state is claimed by the render-pass bracket's state guard, which matches
+/// this signature; a GL state has no guard, so its NULL check comes first.
+pub fn generate_node_renderers_registrar(ffi_name: &str, state_type: &str) -> String {
+    let family = match state_type {
+        "GlRenderState" => RendererFamily::GlNode,
+        "WgpuRenderState" => RendererFamily::WgpuNode,
+        _ => panic!("register_node_renderers has no built-in handle family for {state_type}"),
+    };
+    let mut contract =
+        format!("#[doc = \"flight-ffi contract|{NODE_RENDERERS_REGISTRAR_CONTRACT}\"]\n");
+    let state_check = if family == RendererFamily::GlNode {
+        contract.push_str(&format!(
+            "#[doc = \"flight-ffi contract|{GL_STATE_CONTRACT}\"]\n"
+        ));
+        "    if state.is_null() {\n        return;\n    }\n"
+    } else {
+        ""
+    };
+    return format!(
+        "{contract}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}(state: *mut flight_sdk::{state_type}, kinds: *const *const std::ffi::c_char, renderers: *const *const {borrowed}, len: usize) {{\n{state_check}    if len > 0 && (kinds.is_null() || renderers.is_null()) {{\n        return;\n    }}\n    let mut entries: Vec<(flight_sdk::Kind, &'static {carrier})> = Vec::with_capacity(len);\n    for index in 0..len {{\n        let kind = unsafe {{ *kinds.add(index) }};\n{kind_check}        let Some(renderer) = {resolver}(unsafe {{ *renderers.add(index) }}) else {{\n            return;\n        }};\n        entries.push((kind.to_string(), renderer));\n    }}\n    if state.is_null() {{ return; }}\n    flight_sdk::register_node_renderers::<flight_sdk::{state_type}>(unsafe {{ &mut *state }}, &entries);\n}}",
+        borrowed = family.borrowed(),
+        carrier = family.carrier(),
+        resolver = family.resolver(),
+        kind_check = validate_kind("return;")
+            .lines()
+            .map(|line| format!("    {line}\n"))
+            .collect::<String>(),
+    );
+}
+
 /// Rewrites a backend-projected `register_render_cache_node_renderer` so its erased renderer
 /// payload is the backend's borrowed built-in node-renderer handle. The resolver compares the
 /// address with the inventoried statics before returning the reference; it never reads a foreign

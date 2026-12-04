@@ -177,10 +177,17 @@ fn carrier(ty: &Type) -> Carrier {
                     _ => None,
                 };
                 // `c_char` pointees are arrays of borrowed C strings (`&[&str]` parameters).
-                let pointee = match pointee.as_deref() {
-                    Some("c_void") => "void",
-                    Some("c_char") => "char",
-                    Some("FlightNode") => "FlightNode",
+                // Built-in handle pointees (`FfiBuiltin*`) are arrays of borrowed SDK statics,
+                // spelled in C by their `FlightBuiltin*` names.
+                let builtin = pointee
+                    .as_deref()
+                    .filter(|name| name.starts_with("FfiBuiltin"))
+                    .map(|name| name.replacen("Ffi", "Flight", 1));
+                let pointee = match (pointee.as_deref(), builtin.as_deref()) {
+                    (_, Some(builtin)) => builtin,
+                    (Some("c_void"), _) => "void",
+                    (Some("c_char"), _) => "char",
+                    (Some("FlightNode"), _) => "FlightNode",
                     _ => panic!("unsupported pointer-to-pointer ABI"),
                 };
                 let inner_const = if inner.const_token.is_some() {
