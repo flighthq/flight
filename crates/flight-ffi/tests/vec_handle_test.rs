@@ -6,7 +6,7 @@
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 
-const FAMILIES: [(&str, &str, bool); 20] = [
+const FAMILIES: [(&str, &str, bool); 21] = [
     ("bidi_run", "flight_sdk::textbidi::contract::BidiRun", true),
     (
         "collada_element_count",
@@ -59,6 +59,7 @@ const FAMILIES: [(&str, &str, bool); 20] = [
         "flight_sdk::ThreeDsPivotEntry",
         false,
     ),
+    ("u32", "u32", true),
     ("u8", "u8", true),
     (
         "unpacked_rectangle_explanation",

@@ -93,6 +93,8 @@ mod flight_ffi_text_segment_vec_carrier_test;
 mod flight_ffi_textureatlas_formats_carrier_test;
 #[path = "token_scene_carrier_test.rs"]
 mod flight_ffi_token_scene_carrier_test;
+#[path = "u32_vec_carrier_test.rs"]
+mod flight_ffi_u32_vec_carrier_test;
 #[path = "vec_handle_test.rs"]
 mod flight_ffi_vec_handle_test;
 #[path = "wgpu_backend_scan_test.rs"]

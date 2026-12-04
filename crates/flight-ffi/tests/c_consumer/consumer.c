@@ -673,6 +673,54 @@ static void check_task_k_opaque_ownership(void) {
   flight_vec_shortcut_modifier_free(NULL);
 }
 
+static void check_mesh_position_group_vector(void) {
+  void *groups = flight_vec_u32_create();
+  uint32_t dirty = UINT32_MAX;
+  expect(groups != NULL && flight_vec_u32_push(groups, &dirty) &&
+             flight_vec_u32_len(groups) == 1,
+         "the caller owns and can seed a u32 vector handle");
+
+  void *geometry = flight_create_quad_mesh_geometry(2.0, 2.0);
+  expect(geometry != NULL, "the quad mesh crosses as an owned geometry");
+  flight_compute_mesh_geometry_position_groups(groups, geometry);
+  expect(flight_vec_u32_len(groups) == 4,
+         "position grouping clears and refills the caller-owned u32 vector");
+  for (size_t index = 0; index < 4; index += 1) {
+    const uint32_t *group = flight_vec_u32_get(groups, index);
+    expect(group != NULL && *group == (uint32_t)index,
+           "the quad's unique positions keep their own representative indices");
+  }
+  expect(flight_vec_u32_get(groups, 4) == NULL,
+         "a u32 vector read past the end returns NULL");
+  expect(!flight_vec_u32_push(groups, NULL) &&
+             flight_vec_u32_len(groups) == 4,
+         "a NULL u32 value is refused without changing its live vector");
+  flight_compute_mesh_geometry_position_groups(groups, NULL);
+  expect(flight_vec_u32_len(groups) == 4,
+         "a NULL mesh is refused without changing the output vector");
+
+  uint8_t marker = 9;
+  void *wrong_family = flight_vec_u8_create();
+  expect(wrong_family != NULL &&
+             flight_vec_u8_push(wrong_family, &marker),
+         "a different tagged vector family can be populated independently");
+  flight_compute_mesh_geometry_position_groups(wrong_family, geometry);
+  const uint8_t *preserved_marker = flight_vec_u8_get(wrong_family, 0);
+  expect(flight_vec_u8_len(wrong_family) == 1 && preserved_marker != NULL &&
+             *preserved_marker == marker,
+         "mesh position grouping refuses another vector family without mutation");
+  flight_vec_u8_free(wrong_family);
+  flight_compute_mesh_geometry_position_groups(NULL, geometry);
+
+  flight_free_mesh_geometry(geometry);
+  flight_vec_u32_free(groups);
+  expect(flight_vec_u32_len(NULL) == 0 &&
+             flight_vec_u32_get(NULL, 0) == NULL &&
+             !flight_vec_u32_push(NULL, &dirty),
+         "NULL u32 vector operations are refused before dereference");
+  flight_vec_u32_free(NULL);
+}
+
 static void check_by_value_ownership(void) {
   /* A transferred box belongs to the SDK after the call: the caller neither uses nor frees it. */
   void *vector = flight_create_vector2(1.0f, 2.0f);
@@ -1162,6 +1210,7 @@ int main(void) {
   check_typed_array_refs();
   check_string_maps();
   check_task_k_opaque_ownership();
+  check_mesh_position_group_vector();
   check_by_value_ownership();
   check_shared_bitmap_regions();
   check_enum_parameters();

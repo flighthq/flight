@@ -17333,7 +17333,8 @@ enum VecHandleShape {
 // produced by shape nodes, and the caller-owned ParticleObject pools the particle simulation spawns
 // into and updates in place.
 // Every consumer of one of these elements takes its handle, so each element type has one C
-// representation; other element types keep their existing lowering.
+// representation; other element types keep their existing lowering. The u32 family carries mesh
+// position-group outputs without exposing a raw Vec<u32> across the boundary.
 const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "AnimationTrackValidationDiagnostic",
     "BidiRun",
@@ -17369,6 +17370,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "UnpackedRectangleExplanation",
     "VideoResourceUrl",
     "i32",
+    "u32",
     "u8",
     "usize",
 ];
