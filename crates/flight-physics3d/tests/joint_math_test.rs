@@ -265,6 +265,27 @@ mod apply_physics_3d_joint_row_impulse {
     }
 }
 
+mod create_physics_3d_joint_frames {
+    use super::*;
+
+    #[test]
+    fn creates_identity_local_rotations_for_both_bodies() {
+        assert_eq!(
+            create_physics_3d_joint_frames(),
+            Physics3DJointFrames {
+                local_rotation_ax: 0.0,
+                local_rotation_ay: 0.0,
+                local_rotation_az: 0.0,
+                local_rotation_aw: 1.0,
+                local_rotation_bx: 0.0,
+                local_rotation_by: 0.0,
+                local_rotation_bz: 0.0,
+                local_rotation_bw: 1.0,
+            }
+        );
+    }
+}
+
 mod get_physics_3d_joint_row_mass {
     use super::*;
 

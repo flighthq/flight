@@ -757,6 +757,105 @@ static void check_mesh_triangle_vertex_indices(void) {
   flight_free_mesh_triangle_vertex_indices(NULL);
 }
 
+static void check_physics_3d_joint_frames(void) {
+  void *frames = flight_create_physics_3d_joint_frames();
+  expect(frames != NULL &&
+             flight_get_physics3_djoint_frames_local_rotation_ax(frames) ==
+                 0.0 &&
+             flight_get_physics3_djoint_frames_local_rotation_ay(frames) ==
+                 0.0 &&
+             flight_get_physics3_djoint_frames_local_rotation_az(frames) ==
+                 0.0 &&
+             flight_get_physics3_djoint_frames_local_rotation_aw(frames) ==
+                 1.0 &&
+             flight_get_physics3_djoint_frames_local_rotation_bx(frames) ==
+                 0.0 &&
+             flight_get_physics3_djoint_frames_local_rotation_by(frames) ==
+                 0.0 &&
+             flight_get_physics3_djoint_frames_local_rotation_bz(frames) ==
+                 0.0 &&
+             flight_get_physics3_djoint_frames_local_rotation_bw(frames) ==
+                 1.0,
+         "the joint-frame producer creates two identity rotations");
+
+  void *body_a = flight_create_rigid_body_3d();
+  void *body_b = flight_create_rigid_body_3d();
+  double basis_a[9] = {-1.0, -1.0, -1.0, -1.0, -1.0,
+                       -1.0, -1.0, -1.0, -1.0};
+  double basis_b[9] = {-1.0, -1.0, -1.0, -1.0, -1.0,
+                       -1.0, -1.0, -1.0, -1.0};
+  double rotation_a[4] = {-1.0, -1.0, -1.0, -1.0};
+  double rotation_b[4] = {-1.0, -1.0, -1.0, -1.0};
+  flight_read_frame_bases(basis_a, basis_b, body_a, body_b, frames);
+  flight_read_frame_rotations(rotation_a, rotation_b, body_a, body_b,
+                              frames);
+  expect(body_a != NULL && body_b != NULL && basis_a[0] == 1.0 &&
+             basis_a[1] == 0.0 && basis_a[2] == 0.0 && basis_a[3] == 0.0 &&
+             basis_a[4] == 1.0 && basis_a[5] == 0.0 && basis_a[6] == 0.0 &&
+             basis_a[7] == 0.0 && basis_a[8] == 1.0 && basis_b[0] == 1.0 &&
+             basis_b[4] == 1.0 && basis_b[8] == 1.0 && rotation_a[0] == 0.0 &&
+             rotation_a[1] == 0.0 && rotation_a[2] == 0.0 &&
+             rotation_a[3] == 1.0 && rotation_b[0] == 0.0 &&
+             rotation_b[1] == 0.0 && rotation_b[2] == 0.0 &&
+             rotation_b[3] == 1.0,
+         "joint-frame readers expose identity bases and rotations");
+
+  basis_a[0] = 17.0;
+  flight_read_frame_bases(basis_a, basis_b, NULL, body_b, frames);
+  flight_read_frame_bases(basis_a, basis_b, body_a, NULL, frames);
+  flight_read_frame_bases(basis_a, basis_b, body_a, body_b, NULL);
+  expect(basis_a[0] == 17.0,
+         "joint-frame readers refuse NULL inputs without mutating outputs");
+
+  expect(flight_set_physics3_djoint_frames_local_rotation_ax(frames, 1.0) ==
+             1.0 &&
+             flight_set_physics3_djoint_frames_local_rotation_ay(frames,
+                                                                  2.0) ==
+                 2.0 &&
+             flight_set_physics3_djoint_frames_local_rotation_az(frames,
+                                                                  3.0) ==
+                 3.0 &&
+             flight_set_physics3_djoint_frames_local_rotation_aw(frames,
+                                                                  4.0) ==
+                 4.0 &&
+             flight_set_physics3_djoint_frames_local_rotation_bx(frames,
+                                                                  5.0) ==
+                 5.0 &&
+             flight_set_physics3_djoint_frames_local_rotation_by(frames,
+                                                                  6.0) ==
+                 6.0 &&
+             flight_set_physics3_djoint_frames_local_rotation_bz(frames,
+                                                                  7.0) ==
+                 7.0 &&
+             flight_set_physics3_djoint_frames_local_rotation_bw(frames,
+                                                                  8.0) ==
+                 8.0,
+         "the caller-owned joint-frame record remains mutable");
+  flight_swap_physics_3d_joint_frames(frames);
+  expect(flight_get_physics3_djoint_frames_local_rotation_ax(frames) == 5.0 &&
+             flight_get_physics3_djoint_frames_local_rotation_ay(frames) ==
+                 6.0 &&
+             flight_get_physics3_djoint_frames_local_rotation_az(frames) ==
+                 7.0 &&
+             flight_get_physics3_djoint_frames_local_rotation_aw(frames) ==
+                 8.0 &&
+             flight_get_physics3_djoint_frames_local_rotation_bx(frames) ==
+                 1.0 &&
+             flight_get_physics3_djoint_frames_local_rotation_by(frames) ==
+                 2.0 &&
+             flight_get_physics3_djoint_frames_local_rotation_bz(frames) ==
+                 3.0 &&
+             flight_get_physics3_djoint_frames_local_rotation_bw(frames) ==
+                 4.0,
+         "joint-frame swapping exchanges both caller-authored rotations");
+  flight_swap_physics_3d_joint_frames(NULL);
+
+  flight_free_rigid_body3_d_ref(body_b);
+  flight_free_rigid_body3_d_ref(body_a);
+  flight_free_physics3_djoint_frames(frames);
+  flight_free_physics3_djoint_frames(NULL);
+}
+
 static void check_by_value_ownership(void) {
   /* A transferred box belongs to the SDK after the call: the caller neither uses nor frees it. */
   void *vector = flight_create_vector2(1.0f, 2.0f);
@@ -1248,6 +1347,7 @@ int main(void) {
   check_task_k_opaque_ownership();
   check_mesh_position_group_vector();
   check_mesh_triangle_vertex_indices();
+  check_physics_3d_joint_frames();
   check_by_value_ownership();
   check_shared_bitmap_regions();
   check_enum_parameters();

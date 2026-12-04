@@ -6,6 +6,7 @@ import {
   applyPhysics3DJointAngularImpulse,
   applyPhysics3DJointImpulse,
   applyPhysics3DJointRowImpulse,
+  createPhysics3DJointFrames,
   getPhysics3DJointRowMass,
   getPhysics3DJointRowVelocity,
   swapPhysics3DJointFrames,
@@ -162,6 +163,21 @@ describe('applyPhysics3DJointRowImpulse', () => {
         armB[2],
       ),
     ).toBeCloseTo(0, 12);
+  });
+});
+
+describe('createPhysics3DJointFrames', () => {
+  it('creates identity local rotations for both bodies', () => {
+    expect(createPhysics3DJointFrames()).toEqual({
+      localRotationAX: 0,
+      localRotationAY: 0,
+      localRotationAZ: 0,
+      localRotationAW: 1,
+      localRotationBX: 0,
+      localRotationBY: 0,
+      localRotationBZ: 0,
+      localRotationBW: 1,
+    });
   });
 });
 

@@ -113,6 +113,20 @@ pub fn apply_physics_3d_joint_row_impulse(
     b.angular_velocity_z += v[2];
 }
 
+/// Allocates the identity local rotations used by a frame-bearing joint before authoring applies its axes.
+pub fn create_physics_3d_joint_frames() -> Physics3DJointFrames {
+    return Physics3DJointFrames {
+        local_rotation_ax: 0.0,
+        local_rotation_ay: 0.0,
+        local_rotation_az: 0.0,
+        local_rotation_aw: 1.0,
+        local_rotation_bx: 0.0,
+        local_rotation_by: 0.0,
+        local_rotation_bz: 0.0,
+        local_rotation_bw: 1.0,
+    };
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn get_physics_3d_joint_row_mass(
     a: &RigidBody3D,

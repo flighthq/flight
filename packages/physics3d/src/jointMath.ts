@@ -111,6 +111,20 @@ export function applyPhysics3DJointRowImpulse(
   bodyB.angularVelocityZ += rowImpulseVector[2];
 }
 
+// Allocates the identity local rotations used by a frame-bearing joint before authoring applies its axes.
+export function createPhysics3DJointFrames(): Physics3DJointFrames {
+  return {
+    localRotationAX: 0,
+    localRotationAY: 0,
+    localRotationAZ: 0,
+    localRotationAW: 1,
+    localRotationBX: 0,
+    localRotationBY: 0,
+    localRotationBZ: 0,
+    localRotationBW: 1,
+  };
+}
+
 // The scalar effective mass of one constraint row, given its linear direction and the two angular arms the
 // row acts through. Returns 0 when the pair cannot move along the row at all, so the impulse computed from
 // it is zero rather than infinite.

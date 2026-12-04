@@ -47,6 +47,8 @@ mod flight_ffi_out_alias_test;
 mod flight_ffi_ownership_blocker_test;
 #[path = "particle_carrier_test.rs"]
 mod flight_ffi_particle_carrier_test;
+#[path = "physics_3d_joint_frames_carrier_test.rs"]
+mod flight_ffi_physics_3d_joint_frames_carrier_test;
 #[path = "public_perimeter_test.rs"]
 mod flight_ffi_public_perimeter_test;
 #[path = "registry_tokens_test.rs"]
