@@ -7,6 +7,7 @@ mod function_values;
 mod gui_controller_seam;
 mod host_seam;
 mod native_bindings;
+mod node_tween_seam;
 mod out_alias;
 mod public_perimeter;
 mod reachability;
@@ -7285,6 +7286,21 @@ fn generate_declared_instantiations(
         ));
         report.push(format!("{symbol} = flight-gui::connect_gui_interaction<F = ()>"));
         generated.push(("flight-gui|connect_gui_interaction".to_string(), symbol));
+    }
+    output.push_str(node_tween_seam::SOURCE);
+    for (function, symbol) in node_tween_seam::OPERATIONS {
+        assert!(
+            seen_names.insert((*symbol).to_string()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+        report.push(format!("{symbol} = flight-tween::{function}"));
+        generated.push((format!("flight-tween|{function}"), (*symbol).to_string()));
+    }
+    for symbol in node_tween_seam::SUPPORT {
+        assert!(
+            seen_names.insert((*symbol).to_string()),
+            "{symbol} collides with an existing FFI symbol"
+        );
     }
     for dispatch in collect_node_trait_dispatches(crates_dir) {
         let entry = Instantiation {

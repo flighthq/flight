@@ -1451,6 +1451,26 @@ fn gui_controller_specialization_has_distinct_c_and_hashlink_handles() {
     }
 }
 
+#[test]
+fn tween_specializations_have_typed_c_and_hashlink_handles() {
+    let (header, shim) = generated();
+    for handle in [
+        "FlightColorTween",
+        "FlightNode2DTween",
+        "FlightNode2DTweenList",
+        "FlightTweenColor",
+    ] {
+        assert!(header.contains(&format!("typedef struct {handle} {handle};")));
+        assert!(shim.contains(&format!("_ABSTRACT({handle})")));
+    }
+    assert!(header.contains(
+        "FlightNode2DTween * flight_get_node_2d_tween_list_at(const FlightNode2DTweenList * arg0, size_t arg1);"
+    ));
+    assert!(header.contains(
+        "FlightColorTween * flight_create_color_tween(void * arg0, const FlightTweenColor * arg1, double arg2, uint32_t arg3, void * arg4);"
+    ));
+}
+
 // Default shape-bounds handler values compose ShapeBoundsCommand registrations. C holds each one as
 // an owned ShapeBoundsCommandHandler and sets it on a command; it never calls one, since the
 // argument cursor a handler reads is private to flight-shape.

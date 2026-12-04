@@ -6,6 +6,121 @@ use flight_sdk::render_wgpu::contract::{create_wgpu_native_device, create_wgpu_r
 
 use crate::*;
 
+#[test]
+fn node_tween_specialization_updates_nodes_and_keeps_owned_snapshots() {
+    unsafe {
+        let manager = flight_create_tween_manager(std::ptr::null());
+        let target = flight_create_display_object();
+        let second = flight_create_display_object();
+        let view = (*target).node2d.as_ref().unwrap();
+        let start_revision = view.read().unwrap().node_runtime().local_transform_id;
+        let keys = [c"x".as_ptr()];
+        assert!(flight_apply_node_2d_tween(
+            manager,
+            target,
+            keys.as_ptr(),
+            [10.0].as_ptr(),
+            1,
+        ));
+        assert!(!flight_apply_node_2d_tween(
+            manager,
+            target,
+            [c"x".as_ptr(), c"position".as_ptr()].as_ptr(),
+            [500.0, 999.0].as_ptr(),
+            2,
+        ));
+        {
+            let node = view.read().unwrap();
+            assert_eq!(node.node2d_fields().x, 10.0);
+            assert_ne!(node.node_runtime().local_transform_id, start_revision);
+        }
+
+        let tween = flight_create_node_2d_tween(
+            manager,
+            target,
+            100.0,
+            keys.as_ptr(),
+            [100.0].as_ptr(),
+            1,
+            std::ptr::null(),
+        );
+        assert!(!tween.is_null());
+        flight_free_node_2d_tween(tween);
+        assert!(flight_has_node_2d_tweens_of(manager, target));
+        let snapshot = flight_get_node_2d_tweens_of(manager, target);
+        assert_eq!(flight_get_node_2d_tween_list_len(snapshot), 1);
+        let retained = flight_get_node_2d_tween_list_at(snapshot, 0);
+        assert!(!retained.is_null());
+        assert!(flight_get_node_2d_tween_list_at(snapshot, 1).is_null());
+        flight_free_node_2d_tween_list(snapshot);
+
+        flight_pause_node_2d_tweens(manager, target);
+        flight_update_tweens(manager, 50.0);
+        assert_eq!(view.read().unwrap().node2d_fields().x, 10.0);
+        flight_resume_node_2d_tweens(manager, target);
+        flight_update_tweens(manager, 50.0);
+        assert!(view.read().unwrap().node2d_fields().x > 10.0);
+        flight_stop_node_2d_tweens(manager, target, keys.as_ptr(), 1, std::ptr::null());
+        assert!(flight_sdk::is_tween_complete(&*retained));
+        flight_update_tweens(manager, 50.0);
+        assert!(!flight_has_node_2d_tweens_of(manager, target));
+        flight_free_node_2d_tween(retained);
+
+        let targets = flight_node_array_create();
+        assert!(flight_node_array_push(targets, target));
+        assert!(flight_node_array_push(targets, second));
+        let staggered = flight_create_node_2d_tween_stagger(
+            manager,
+            targets,
+            100.0,
+            keys.as_ptr(),
+            [200.0].as_ptr(),
+            1,
+            std::ptr::null(),
+            std::ptr::null(),
+        );
+        assert_eq!(flight_get_node_2d_tween_list_len(staggered), 2);
+        flight_free_node_array(targets);
+        flight_free_node_2d_tween_list(staggered);
+        flight_update_tweens(manager, 200.0);
+        assert_eq!(view.read().unwrap().node2d_fields().x, 200.0);
+        assert_eq!(
+            (*second)
+                .node2d
+                .as_ref()
+                .unwrap()
+                .read()
+                .unwrap()
+                .node2d_fields()
+                .x,
+            200.0
+        );
+
+        flight_free_tween_manager(manager);
+        flight_free_node(second);
+        flight_free_node(target);
+    }
+}
+
+#[test]
+fn color_tween_specialization_updates_the_owned_packed_color() {
+    unsafe {
+        let manager = flight_create_tween_manager(std::ptr::null());
+        let color = flight_create_tween_color(0x010203);
+        assert!(!color.is_null());
+        assert!(flight_create_tween_color(0x1000000).is_null());
+        let tween = flight_create_color_tween(manager, color, 100.0, 0x80c0ff, std::ptr::null());
+        assert!(!tween.is_null());
+        flight_free_color_tween(tween);
+        assert_eq!(flight_get_tween_color(color), 0x010203);
+        flight_update_tweens(manager, 100.0);
+        assert_eq!(flight_get_tween_color(color), 0x80c0ff);
+
+        flight_free_tween_color(color);
+        flight_free_tween_manager(manager);
+    }
+}
+
 mod flight_create_wgpu_scene_2d_render_proxies {
     use super::*;
 
