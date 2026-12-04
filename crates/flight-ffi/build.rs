@@ -3228,7 +3228,14 @@ fn generate_enum_variant_constructors(
 // Single-value enums C can construct but never receive from a reachable producer, so readers of
 // them would only read values C built itself and join the surface unreachable. They gain readers
 // when a reachable function returns them.
-const PAYLOAD_READERLESS_ENUMS: &[&str] = &["AsepriteDocument", "ShareContent"];
+const PAYLOAD_READERLESS_ENUMS: &[&str] = &[
+    "AsepriteDocument",
+    "ShareContent",
+    "SpritesheetFramePattern",
+    "TextureAtlasAsepriteDocument",
+    "TexturePackerAtlasDocument",
+    "TrayDropEvent",
+];
 
 // Reads back a single-value enum C holds: `_variant` is the variant's declaration index (-1 for
 // NULL), and each payload variant has one reader that is empty unless the value is that variant. A
