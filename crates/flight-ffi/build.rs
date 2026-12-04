@@ -3312,6 +3312,46 @@ fn apply_required_capability_picks(output: &str) -> String {
     return output;
 }
 
+// Entities whose owning package keeps a live host subscription in their binding slot. Freeing one
+// that is still attached would leave the host delivering into its signal, so the free runs the
+// owner's dispose first, which detaches the subscription; disposing an unattached one is a no-op.
+const DISPOSE_ON_FREE: &[(&str, &str)] = &[
+    ("ClipboardWatch", "dispose_clipboard_watch"),
+    ("MenuHighlight", "dispose_menu_highlight"),
+    ("MenuSelect", "dispose_menu_select"),
+];
+
+fn apply_dispose_on_free(output: &str) -> String {
+    let mut output = output.to_string();
+    for (ty, dispose) in DISPOSE_ON_FREE {
+        let free = format!(
+            "pub unsafe extern \"C\" fn flight_free_{}(ptr: *mut flight_sdk::{ty}) {{\n    if !ptr.is_null() {{\n        unsafe {{ drop(Box::from_raw(ptr)); }}\n    }}\n}}",
+            boxed_free_suffix(&qualify_type(ty))
+        );
+        if !output.contains(&free) {
+            // The type has no C carrier in this feature set.
+            continue;
+        }
+        let attributed = format!("#[unsafe(no_mangle)]\n{free}");
+        assert_eq!(output.matches(&attributed).count(), 1, "{ty} has one free");
+        let contract = format!(
+            "#[doc = \"flight-ffi contract|Disposes the {ty} first, so a still-attached one stops its host subscription before it is released; NULL is ignored.\"]\n"
+        );
+        output = output.replacen(
+            &attributed,
+            &(contract + &attributed).replacen(
+                "        unsafe { drop(Box::from_raw(ptr)); }",
+                &format!(
+                    "        unsafe {{ flight_sdk::{dispose}(&mut *ptr); }}\n        unsafe {{ drop(Box::from_raw(ptr)); }}"
+                ),
+                1,
+            ),
+            1,
+        );
+    }
+    return output;
+}
+
 // Caller-authored records that a `*Runtime` also keeps a copy of. Each is an input the caller fills
 // and passes by reference (the document's interactive states and the interaction flags, both copied
 // into the interaction binding's runtime), so it keeps its generated default even though a runtime
@@ -5867,6 +5907,7 @@ pub fn generate(config: GenerateConfig) {
     for line in &record_list_report {
         writeln!(stats_file, "FFI record list: {line}").unwrap();
     }
+    all_output = apply_dispose_on_free(&all_output);
     fs::write(out_dir.join("ffi_generated.rs"), &all_output).unwrap();
     let mixed =
         root_census::find_mixed_canonical_representations(&all_output, CANONICAL_REF_CARRIERS);

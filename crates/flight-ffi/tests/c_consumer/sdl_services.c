@@ -178,6 +178,20 @@ int main(int argc, char **argv) {
   flight_free_signal_connection(connection);
   flight_free_clipboard_watch(watch);
 
+  /* Freeing a still-attached watch disposes it first: its host subscription ends with it, so a
+   * connection that outlives the watch hears no later write. */
+  void *dropped = flight_create_clipboard_watch();
+  unsigned dropped_changes = 0;
+  void *dropped_connection = flight_connect_unit_signal(
+      flight_get_clipboard_watch_on_change(dropped), count_change, &dropped_changes, NULL, 0, false,
+      NULL);
+  CHECK(dropped != NULL && dropped_connection != NULL);
+  flight_attach_clipboard_watch(change, dropped);
+  flight_free_clipboard_watch(dropped);
+  CHECK(write_and_pump(host, clipboard, "Flight freed while attached") == 0);
+  CHECK(dropped_changes == 0);
+  flight_free_signal_connection(dropped_connection);
+
   struct text_result pending = {0};
   flight_read_clipboard_text(clipboard, complete_text, &pending);
   CHECK(pending.calls == 0);
