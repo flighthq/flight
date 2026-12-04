@@ -176,18 +176,32 @@ fn summary_counts(report: &str) -> [usize; 3] {
 }
 
 // The strict-C WGPU image proof constructs this context from the real image-resolver and SDL
-// service loans. Without both host sections the constructor is correctly policy-exempt; with both
-// it must become reachable. Keep this one proof-backed transition out of the broad snapshot ceiling
-// so adding any other exemption remains a regression.
+// service loans. The JSON preference calls have a strict-C test with the SDL service loan. Record
+// the exact transitions for these calls so the ceiling still flags other added exemptions.
 const PROVEN_HOST_DEPENDENT_EXEMPTION: &str =
     "exempt|flight_create_scene3d_resource_resolver_context|host_capability|transitive";
 
+const JSON_PREFERENCES_FUNCTIONS: &[&str] = &[
+    "flight_get_storage_json",
+    "flight_get_storage_json_or",
+    "flight_set_storage_json",
+];
+
 fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &str) -> bool {
-    return function == "flight_create_scene3d_resource_resolver_context"
-        && class == "exempt"
-        && generated
+    if class != "exempt" {
+        return false;
+    }
+    if function == "flight_create_scene3d_resource_resolver_context" {
+        return generated
             .lines()
             .any(|line| line == PROVEN_HOST_DEPENDENT_EXEMPTION);
+    }
+    if JSON_PREFERENCES_FUNCTIONS.contains(&function) {
+        let row =
+            format!("exempt|{function}|host_capability|*const flight_sdk::HostPreferencesCapability");
+        return generated.lines().any(|line| line == row);
+    }
+    return false;
 }
 
 fn baseline_regressions(committed: &str, generated: &str) -> Vec<String> {
@@ -288,6 +302,28 @@ fn scene3d_resolver_context_is_exempt_only_without_both_real_host_sections() {
             ("policy-exempt", "host_capability")
         );
         assert!(generated_baseline().contains(PROVEN_HOST_DEPENDENT_EXEMPTION));
+    }
+}
+
+#[test]
+fn json_preferences_reach_the_sdl_service_capability() {
+    let functions = function_rows();
+    let hosted = cfg!(feature = "host-sdl-services");
+    for name in JSON_PREFERENCES_FUNCTIONS {
+        let row = &functions[*name];
+        if hosted {
+            assert_eq!(
+                (row.classification, row.blocker),
+                ("reachable", "-"),
+                "{name}"
+            );
+        } else {
+            assert_eq!(
+                (row.classification, row.blocker),
+                ("policy-exempt", "host_capability"),
+                "{name}"
+            );
+        }
     }
 }
 

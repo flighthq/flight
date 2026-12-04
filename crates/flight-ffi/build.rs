@@ -11,6 +11,7 @@ mod native_bindings;
 mod node_material_data_list;
 mod node_tween_seam;
 mod out_alias;
+mod preferences_json_seam;
 mod public_perimeter;
 mod reachability;
 mod registry_carrier;
@@ -7390,6 +7391,16 @@ fn generate_declared_instantiations(
         );
         report.push(format!("{symbol} = flight-registry::{function}<T = Value>"));
         generated.push((format!("flight-registry|{function}"), (*symbol).to_string()));
+    }
+    output.push_str(preferences_json_seam::SOURCE);
+    for function in preferences_json_seam::OPERATIONS {
+        let symbol = format!("flight_{function}");
+        assert!(
+            seen_names.insert(symbol.clone()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+        report.push(format!("{symbol} = flight-preferences::{function}<T = Value>"));
+        generated.push((format!("flight-preferences|{function}"), symbol));
     }
     for dispatch in collect_node_trait_dispatches(crates_dir) {
         let entry = Instantiation {

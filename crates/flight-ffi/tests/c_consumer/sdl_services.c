@@ -1,4 +1,5 @@
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <threads.h>
@@ -77,6 +78,36 @@ int main(int argc, char **argv) {
    * and every namespaced operation accepts it until its one matching free. */
   void *preferences = flight_get_sdl_service_host_preferences(host);
   CHECK(preferences != NULL);
+  void *read_json = NULL;
+  CHECK(flight_get_storage_json(preferences, "strict-c-missing", &read_json, NULL) == 1);
+  CHECK(read_json == NULL);
+  void *json = flight_create_json_value("{\"answer\":42}");
+  CHECK(json != NULL);
+  CHECK(flight_set_storage_json(preferences, "strict-c-json", json, NULL, NULL) == 1);
+  flight_free_json_value(json);
+  CHECK(flight_get_storage_json(preferences, "strict-c-json", &read_json, NULL) == 1);
+  CHECK(read_json != NULL);
+  char *encoded = flight_get_json_value_text(read_json);
+  CHECK(encoded != NULL && strcmp(encoded, "{\"answer\":42}") == 0);
+  flight_free_string(encoded);
+  flight_free_json_value(read_json);
+
+  void *bad_item = flight_set_storage_item(preferences, "strict-c-invalid-json", "{", NULL);
+  CHECK(bad_item != NULL);
+  flight_free_storage_set_item_result(bad_item);
+  uint32_t read_error = UINT32_MAX;
+  CHECK(flight_get_storage_json(preferences, "strict-c-invalid-json", &read_json, &read_error) == 2);
+  CHECK(read_json == NULL && read_error != UINT32_MAX);
+  void *fallback = flight_create_json_value("null");
+  CHECK(fallback != NULL);
+  CHECK(flight_get_storage_json_or(preferences, "strict-c-invalid-json", fallback, &read_json, NULL) == 2);
+  CHECK(read_json != NULL && read_json != fallback);
+  encoded = flight_get_json_value_text(read_json);
+  CHECK(encoded != NULL && strcmp(encoded, "null") == 0);
+  flight_free_string(encoded);
+  flight_free_json_value(read_json);
+  flight_free_json_value(fallback);
+
   char namespace_prefix[] = "strict-c-profile";
   void *storage_namespace = flight_create_storage_namespace(namespace_prefix);
   CHECK(storage_namespace != NULL);
