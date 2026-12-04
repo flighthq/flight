@@ -6,7 +6,7 @@ pub fn create_entity_runtime() -> EntityRuntime {
     return EntityRuntime::default();
 }
 
-pub(crate) fn ensure_entity_runtime<T: Entity>(source: &mut T) -> &mut EntityRuntime {
+pub(crate) fn ensure_entity_runtime<T: Entity + ?Sized>(source: &mut T) -> &mut EntityRuntime {
     return source
         .entity_runtime_mut()
         .data
@@ -20,6 +20,6 @@ pub fn get_entity_runtime<T: Entity>(source: &T) -> Option<&EntityRuntime> {
 /// Returns true when the entity's runtime slot has been allocated -- i.e. the entity has been
 /// bound (attach_entity_binding) or otherwise given a runtime. A fresh or cloned entity has no
 /// runtime and returns false.
-pub fn has_entity_runtime<T: Entity>(source: &T) -> bool {
+pub fn has_entity_runtime<T: Entity + ?Sized>(source: &T) -> bool {
     return source.entity_runtime().data.is_some();
 }

@@ -2,6 +2,7 @@ mod callback_alias;
 mod bitmapfont_format_handles;
 mod claim_guard;
 mod effect_runner_handles;
+mod entity_node_seam;
 mod function_values;
 mod host_seam;
 mod native_bindings;
@@ -6727,6 +6728,20 @@ fn generate_declared_instantiations(
             entry.ffi_name.clone(),
         ));
     }
+    for seam in entity_node_seam::ENTITY_NODE_SEAMS {
+        assert!(
+            seen_names.insert(seam.symbol.to_string()),
+            "{} collides with an existing FFI symbol",
+            seam.symbol
+        );
+        writeln!(output, "{}", seam.source).unwrap();
+        report.push(format!(
+            "{} = {} over FlightNode as dyn Entity",
+            seam.symbol, seam.census_key
+        ));
+        generated.push((seam.census_key.to_string(), seam.symbol.to_string()));
+    }
+    boxed_types.insert(entity_node_seam::STRIPPED_ENTITY.to_string());
     for dispatch in collect_node_trait_dispatches(crates_dir) {
         let entry = Instantiation {
             crate_dir: dispatch.crate_dir.clone(),

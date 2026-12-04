@@ -14,7 +14,7 @@ pub fn clone_entity<T: Entity + Clone>(source: &T) -> T {
 /// Returns a plain struct with the runtime slot removed, ready for serialization.
 /// The runtime is explicitly non-serializable; this helper provides the one canonical
 /// strip path so each consuming package does not need to know about the runtime slot.
-pub fn strip_entity_runtime<T: Entity>(source: &T) -> EntityWithoutRuntime {
+pub fn strip_entity_runtime<T: Entity + ?Sized>(source: &T) -> EntityWithoutRuntime {
     // In TS, this copies all fields via spread and deletes the runtime key.
     // In Rust, for the base Entity type, EntityWithoutRuntime has no fields.
     // Concrete entity types would copy their specific data fields here.

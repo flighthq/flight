@@ -194,11 +194,7 @@ entity	detachEntityBinding	generic_function
 entity	enableEntityRuntimeGuards	unreachable_carrier
 entity	getEntityBinding	generic_function
 entity	getEntityBindingAs	generic_function
-entity	getEntityUid	generic_function
 entity	hasEntityBinding	generic_function
-entity	hasEntityRuntime	generic_function
-entity	setEntityUid	generic_function
-entity	stripEntityRuntime	generic_function
 filesystem	readDialogHandleBinaryFile	unreachable_carrier
 filesystem	readDialogHandleTextFile	unreachable_carrier
 filesystem	writeBinaryFileChunks	skip:ownership_policy_skip

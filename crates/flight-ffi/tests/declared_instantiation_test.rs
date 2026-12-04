@@ -88,11 +88,15 @@ fn calls_each_generic_with_its_explicit_backend() {
 fn reports_declared_instantiations_outside_the_source_census() {
     let stats = generated("ffi_stats.txt");
     for line in [
-        // 70 derived: the render-state projections (prepareScene3DRender as an owned snapshot and
+        // 74 derived: the render-state projections (prepareScene3DRender as an owned snapshot and
         // registerNodeRenderers over built-in handle arrays among them), one addPhysics3DJoint per
-        // joint kind, and appendShapePath.
+        // joint kind, appendShapePath, and the four entity runtime functions over FlightNode.
         // 21 table: the four render entries, eight timer tween, six format kind map, three number.
-        "FFI declared instantiations: 21 table wrappers, 70 derived wrappers, 1 carriers",
+        "FFI declared instantiations: 21 table wrappers, 74 derived wrappers, 1 carriers",
+        "  declared: flight_get_entity_uid = flight-entity|get_entity_uid over FlightNode as dyn Entity",
+        "  declared: flight_has_entity_runtime = flight-entity|has_entity_runtime over FlightNode as dyn Entity",
+        "  declared: flight_set_entity_uid = flight-entity|set_entity_uid over FlightNode as dyn Entity",
+        "  declared: flight_strip_entity_runtime = flight-entity|strip_entity_runtime over FlightNode as dyn Entity",
         "  declared: flight_prepare_wgpu_scene_3d_render = flight-render::prepare_scene_3d_render<S = WgpuRenderState>",
         "  declared: flight_register_gl_node_renderer = flight-render::register_node_renderer<S = GlRenderState>",
         "  declared: flight_register_wgpu_node_renderer = flight-render::register_node_renderer<S = WgpuRenderState>",

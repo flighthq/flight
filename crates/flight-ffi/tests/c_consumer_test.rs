@@ -432,6 +432,18 @@ fn number_random_instantiations_select_from_c_owned_arrays_under_sanitizers() {
 }
 
 #[test]
+fn entity_runtime_follows_the_node_across_handles_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("entity_node_seam.c", "entity_node_seam", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi entity node seam: ok"
+        );
+    }
+}
+
+#[test]
 fn timer_tween_instantiations_drive_a_c_owned_timer_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "timer_tween_instantiation.c",
