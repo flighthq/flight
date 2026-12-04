@@ -126,6 +126,34 @@ fn format_registries_are_distinct_opaque_c_types() {
 }
 
 #[test]
+fn node_interaction_state_handles_are_distinct_opaque_c_types() {
+    let Some(diagnostics) = z_strict_c_rejects("node_interaction_state_must_not_compile.c") else {
+        return;
+    };
+    for name in [
+        "FlightNodeInteractionState",
+        "FlightNodeInteractionStateRef",
+    ] {
+        assert!(
+            diagnostics.contains(name),
+            "strict C did not name the {name} boundary:\n{diagnostics}"
+        );
+    }
+    // Every case is rejected on its own, including a state cell returned where a record is expected.
+    for case in [
+        "record_reader_refuses_a_state_cell",
+        "cell_free_refuses_a_record",
+        "record_free_refuses_a_state_cell",
+        "record_refuses_a_state_cell_result",
+    ] {
+        assert!(
+            diagnostics.contains(&format!("In function '{case}'")),
+            "strict C accepted {case}:\n{diagnostics}"
+        );
+    }
+}
+
+#[test]
 fn c_consumer_links_static_library_and_runs() {
     if let Some(output) = z_compile_link_and_run("consumer.c", "consumer", true, false) {
         assert_eq!(

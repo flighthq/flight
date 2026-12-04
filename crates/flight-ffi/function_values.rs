@@ -10,10 +10,14 @@ use std::collections::BTreeMap;
 
 use quote::ToTokens;
 
-/// Callable aliases whose boxes C sees as a distinct opaque struct rather than `void *`, so a GL
-/// runner, a resolver or a velocity writer cannot be passed (or freed) as a WGPU effect runner.
-/// Only the C type changes: the Rust carrier is the same pointer to the alias.
+/// Handles C sees as a distinct opaque struct rather than `void *`: callable aliases, so a GL
+/// runner, a resolver or a velocity writer cannot be passed (or freed) as a WGPU effect runner, and
+/// a record beside its shared handle, so a node's interaction-state cell cannot be passed where the
+/// owned record is expected or freed by the other's free. Only the C type changes: the Rust carrier
+/// is the same pointer.
 pub const TYPED_C_HANDLES: &[(&str, &str)] = &[
+    ("NodeInteractionState", "FlightNodeInteractionState"),
+    ("NodeInteractionStateRef", "FlightNodeInteractionStateRef"),
     ("SpineJsonSectionHandler", "FlightSpineJsonSectionHandler"),
     ("SpineJsonTimelineHandler", "FlightSpineJsonTimelineHandler"),
     ("WgpuEffectResolver", "FlightWgpuEffectResolver"),

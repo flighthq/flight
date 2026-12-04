@@ -1498,7 +1498,7 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
         }
     }
     for (rust, c) in crate::function_values::TYPED_C_HANDLES {
-        if source.contains(&format!("flight_sdk::{rust}")) {
+        if mentions_sdk_type(&source, rust) {
             builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));
         }
     }
@@ -1723,4 +1723,19 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
     header.push_str("#ifdef __cplusplus\n}\n#endif\n#endif\n");
     std::fs::write(out.join("flight_ffi.h"), header).unwrap();
     std::fs::write(out.join("flight_hl.c"), shim).unwrap();
+}
+
+// Whether `source` names the SDK type `rust` itself, at the crate root or under a module path
+// (`flight_sdk::interaction::contract::NodeInteractionStateRef`), and not merely a longer type
+// that starts with the same name.
+fn mentions_sdk_type(source: &str, rust: &str) -> bool {
+    let is_ident = |c: char| return c.is_alphanumeric() || c == '_';
+    let needle = format!("::{rust}");
+    return source.match_indices(&needle).any(|(index, _)| {
+        let path_start = source[..index]
+            .rfind(|c: char| return !is_ident(c) && c != ':')
+            .map_or(0, |start| return start + 1);
+        let rest = &source[index + needle.len()..];
+        return source[path_start..index].starts_with("flight_sdk") && !rest.starts_with(is_ident);
+    });
 }
