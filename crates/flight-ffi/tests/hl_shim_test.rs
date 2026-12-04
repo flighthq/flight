@@ -1238,7 +1238,6 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
     let wrappers = generated_wrappers();
     let extension_points = [
         "allocate_glyph_rasterizer_backend_from_glyph_outline_source",
-        "create_filter_log_sink",
         "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
         "migrate_storage",
         "register_dragon_bones_section_handler",
@@ -1249,7 +1248,6 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
         "register_spine_json_section_handler",
         "register_spine_json_timeline_handler",
         "register_spine_skeleton_binary_parser",
-        "set_log_sink",
     ];
     let ownership_gaps = [
         "build_tilemap_layers_from_tiled",
@@ -1260,7 +1258,6 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
         "create_skeleton_2d",
         "create_skin_2d",
         "explain_host_capability_slot",
-        "get_memory_log_sink_entries",
         "report_import_diagnostic",
         "send_ipc_message",
         "transition_animation_state_machine",

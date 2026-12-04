@@ -63,9 +63,8 @@ fn log_state_enables_its_sdk_owned_signal_group_and_reaches_signal_support() {
         );
     }
 
-    // C can observe LogEntry values only while the SDK invokes a connected callback. It still
-    // cannot manufacture one to drive the generic emit helper.
-    assert!(graph.contains(
-        "function|flight_emit_log_entry_signal|support|unreachable|*const flight_sdk::LogEntry\n"
-    ));
+    // A memory sink's entries read back through a Vec<LogEntry> handle lend C a LogEntry it can pass
+    // to the generic emit helper, so the helper is reachable through that handle.
+    assert!(graph.contains("function|flight_emit_log_entry_signal|support|reachable|-\n"));
+    assert!(graph.contains("produce|flight_vec_log_entry_get|*const flight_sdk::LogEntry\n"));
 }

@@ -252,6 +252,16 @@ fn log_state_owned_signals_deliver_borrowed_entries_under_sanitizers() {
 }
 
 #[test]
+fn log_payloads_sinks_and_entries_cross_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("log_values.c", "log_values", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi log values: ok"
+        );
+    }
+}
+
+#[test]
 fn function_values_cross_as_owned_alias_boxes_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("function_values.c", "function_values", true, false)

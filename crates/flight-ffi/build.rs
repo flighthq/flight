@@ -131,6 +131,7 @@ const LOWERED_CALLBACK_ALIASES: &[&str] = &[
     "HitTestFunction",
     "HitTestPreciseFunction",
     "InputRepeatCallback",
+    "LogPredicate",
     "SignalSlot",
 ];
 
@@ -330,6 +331,10 @@ static TYPE_DEFINITIONS: OnceLock<BTreeMap<String, Vec<(bool, TypeDefinition)>>>
 // The set is discovered to a fixed point before emission: a consumer can depend on a producer, but
 // a cycle of consumers can never invent its own initial handle.
 static PRODUCIBLE_TYPES: OnceLock<Mutex<BTreeSet<String>>> = OnceLock::new();
+// Owned unions whose only producers are their generated variant constructors, which are emitted
+// after the scanned wrappers. They seed the producer fixed point, and generation asserts that a
+// variant constructor for each one was emitted.
+const VARIANT_PRODUCED_TYPES: &[&str] = &["flight_sdk::LogDataOrProvider"];
 // Signal owners C only holds as a shared `Ref` handle; set once before the signal inventory report.
 static REF_OWNED_SIGNAL_OWNERS: OnceLock<BTreeSet<String>> = OnceLock::new();
 // The one generation this process runs; set first by `generate`.
@@ -691,7 +696,6 @@ const OPAQUE_FALLBACK_EXCLUDED_TYPES: &[&str] = &[
     "BitmapTextMissingGlyphGuard",
     "FileDialogHandleOperations",
     "LayoutResolver",
-    "LogDataOrProvider",
     "TextInputCopyCallback",
 ];
 // Plain Clone data handles whose visible producer is borrowed. These cross by cloning from a
@@ -1193,7 +1197,6 @@ const WGPU_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
 // install only SDK-owned handlers.
 const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
     "allocate_glyph_rasterizer_backend_from_glyph_outline_source",
-    "create_filter_log_sink",
     "init_bounds_rectangle_runtime_trait",
     "init_transform2d_runtime_trait",
     "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
@@ -1207,7 +1210,6 @@ const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
     "register_spine_json_section_handler",
     "register_spine_json_timeline_handler",
     "register_spine_skeleton_binary_parser",
-    "set_log_sink",
 ];
 // These public functions install or retain caller-authored behavior objects. Their surrounding
 // data handles do not turn those callbacks, provider operations or function pointers into plain
@@ -1404,10 +1406,9 @@ const SIGNAL_PAYLOAD_POLICIES: &[(&str, &str)] = &[
     ("i32", "connect"),
     ("usize", "connect"),
 ];
-// These APIs need a complete typed ownership family before they can cross the ABI. A bare
-// `void *` neither proves where a Vec<LogSink> came from nor gives LogEntry collectors a lifecycle.
-const OWNERSHIP_POLICY_SKIP_FNS: &[&str] =
-    &["create_fanout_log_sink", "get_memory_log_sink_entries"];
+// These APIs need a complete typed ownership family before they can cross the ABI: the plain
+// Vec<T> handle family carries value elements, so a Vec<LogSink> of shared sinks has no handle yet.
+const OWNERSHIP_POLICY_SKIP_FNS: &[&str] = &["create_fanout_log_sink"];
 // The SDK compatibility barrel deliberately promotes these leading-underscore font helpers for
 // SDK assembly. They remain internal async host plumbing rather than caller-facing ABI. Inventory
 // them as source decisions so the barrel cannot silently enlarge or bypass the public perimeter.
@@ -3948,7 +3949,9 @@ pub fn generate(config: GenerateConfig) {
     // cannot bootstrap an otherwise unconstructible C handle. Policy exclusions run inside the
     // normal generators and therefore cannot become producers through this pre-pass.
     let _ = DYN_FIELD_VIEWS.set(collect_dyn_field_views(crates_dir));
-    let _ = PRODUCIBLE_TYPES.set(Mutex::new(BTreeSet::new()));
+    let _ = PRODUCIBLE_TYPES.set(Mutex::new(
+        VARIANT_PRODUCED_TYPES.iter().map(|ty| ty.to_string()).collect(),
+    ));
     loop {
         let mut discovered = BTreeSet::new();
         for dir_name in get_scan_crates() {
@@ -3976,7 +3979,8 @@ pub fn generate(config: GenerateConfig) {
         }
     }
 
-    let mut actual_produced_types = BTreeSet::new();
+    let mut actual_produced_types: BTreeSet<String> =
+        VARIANT_PRODUCED_TYPES.iter().map(|ty| ty.to_string()).collect();
     let mut actual_consumed_types = BTreeSet::new();
     // Every scanned public SDK function, lowered or skipped: a generated constructor never takes a
     // name an SDK function already owns, so a binding derived from that function's own signature
@@ -4745,6 +4749,17 @@ pub fn generate(config: GenerateConfig) {
         "flight_create_shape_bounds_command collides with an existing FFI symbol"
     );
     boxed_types.insert("flight_sdk::ShapeBoundsCommand".to_string());
+    all_output.push_str(generate_log_data_record_support());
+    for name in [
+        "flight_create_log_data_from_record",
+        "flight_insert_log_data_record_value",
+    ] {
+        assert!(
+            seen_names.insert(name.to_string()),
+            "{name} collides with an existing FFI symbol"
+        );
+    }
+    boxed_types.insert("flight_sdk::LogData".to_string());
     all_output.push_str(generate_particle_force_support());
     for name in [
         "flight_create_particle_force_from_drag_force",
@@ -4887,6 +4902,13 @@ pub fn generate(config: GenerateConfig) {
         &mut boxed_types,
     );
     all_output.push_str(&variant_constructors.output);
+    for ty in VARIANT_PRODUCED_TYPES {
+        assert!(
+            variant_constructors.report.iter().any(|line| line
+                .starts_with(&format!("variant constructor: flight_create_{}_from_", boxed_free_suffix(ty)))),
+            "{ty} seeds the producer fixed point but no variant constructor produces it"
+        );
+    }
     writeln!(
         stats_file,
         "FFI enum variant constructors: {}",
@@ -7514,6 +7536,7 @@ fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
                     || is_text_field_type(&ty)
                     || get_scalar_list_field_element(&ty).is_some()
                     || ty.starts_with("Option<")
+                    || is_function_value_alias(&strip_crate_paths(&ty))
                     || is_text_node_data_special_field(&struct_name, &ty)
                     || is_bitmap_text_node_data_special_field(&struct_name, &ty)
                     || is_quad_batch_node_data_special_field(&struct_name, &ty)
@@ -9635,6 +9658,21 @@ fn generate_field_accessors(
             }
             continue;
         }
+        if is_function_value_alias(&strip_crate_paths(&field.ty)) {
+            // Like the optional handler fields, a handler value joins the surface only where its
+            // record is reachable.
+            let (name, code) = generate_function_value_field_getter(
+                &snake,
+                &qualified,
+                ref_only,
+                &field.name,
+                &field.ty,
+            );
+            if seen_names.insert(name.clone()) {
+                FIELD_ENUM_ACCESSORS.lock().unwrap().push((name, code));
+            }
+            continue;
+        }
         let getter_name = format!("flight_get_{snake}_{}", field.name);
         let setter_name = format!("flight_set_{snake}_{}", field.name);
 
@@ -10381,6 +10419,39 @@ fn generate_string_field_accessors(
             ),
         ),
     ];
+}
+
+// The getter for one required handler-value field: an owned clone of the value, released with the
+// alias's generated free, and NULL for a NULL handle. There is no setter: a record that carries its
+// own handler (a memory sink's sink) is built around it.
+fn generate_function_value_field_getter(
+    snake: &str,
+    qualified: &str,
+    ref_only: bool,
+    field: &str,
+    ty: &str,
+) -> (String, String) {
+    let alias = qualify_type(&strip_crate_paths(ty));
+    let free = format!("flight_free_{}", boxed_free_suffix(&alias));
+    let name = format!("flight_get_{snake}_{field}");
+    let (param, read) = if ref_only {
+        (
+            "ptr: *const std::ffi::c_void".to_string(),
+            format!(
+                "    let value = unsafe {{ &*(ptr as *const flight_sdk::Ref<{qualified}>) }}.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n"
+            ),
+        )
+    } else {
+        (
+            format!("ptr: *const {qualified}"),
+            "    let value = unsafe { &*ptr };\n".to_string(),
+        )
+    };
+    let code = format!(
+        "#[doc = \"flight-ffi contract|Returns an owned copy of the {field} handler value, or NULL for a NULL handle.\"]\n{}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}({param}) -> *mut {alias} {{\n    if ptr.is_null() {{ return std::ptr::null_mut(); }}\n{read}    let out: {alias} = value.{field}.clone();\n    return Box::into_raw(Box::new(out));\n}}",
+        ownership_doc("owned-return", &free, &alias)
+    );
+    return (name, code);
 }
 
 // Accessors for one optional field: `has`, `get`, `set` and `clear`, so C can tell an absent value
@@ -14762,6 +14833,30 @@ pub unsafe extern "C" fn flight_create_shape_bounds_command(key: *const std::ffi
 "#
 }
 
+// A TypeScript log record is an object literal of log values. C builds the LogData record arm one
+// LogValue at a time; the message arm and the `LogData | LogDataProvider` payload come from their
+// generated variant constructors.
+fn generate_log_data_record_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned LogData holding an empty record. Add fields with flight_insert_log_data_record_value, wrap it with flight_create_log_data_or_provider_from_data, and release it with flight_free_log_data."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_log_data|flight_sdk::LogData"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_log_data_from_record() -> *mut flight_sdk::LogData {
+    Box::into_raw(Box::new(flight_sdk::LogData::Record(std::collections::HashMap::new())))
+}
+#[doc = "flight-ffi contract|Sets field key of a record LogData to a copy of value, replacing any earlier value; the caller keeps and still frees value. False when target is NULL or holds a message, or when key or value is NULL or key is not UTF-8."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_insert_log_data_record_value(target: *mut flight_sdk::LogData, key: *const std::ffi::c_char, value: *const flight_sdk::LogValue) -> bool {
+    if target.is_null() || value.is_null() {
+        return false;
+    }
+    let Some(key) = (unsafe { ffi_c_str(key) }) else { return false; };
+    let flight_sdk::LogData::Record(record) = (unsafe { &mut *target }) else { return false; };
+    record.insert(key.to_string(), unsafe { &*value }.clone());
+    return true;
+}
+"#
+}
+
 fn generate_particle_object_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates a caller-owned ParticleObject at the SDK default: alpha and both scales 1, position and rotation 0, not visible (a free pool slot), no blend mode or color transform. Set its fields, then copy it into a pool with flight_vec_particle_object_push as many times as the pool has slots; the pool keeps its own copies, so release this one with flight_free_particle_object whenever convenient."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_particle_object|flight_sdk::ParticleObject"]
@@ -16634,6 +16729,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "ColorKeyframe",
     "CurveKeyframe",
     "ImageResourceReference",
+    "LogEntry",
     "PackableRectangle",
     "ParticleCollider",
     "ParticleForce",

@@ -375,7 +375,6 @@ const RESIDUAL_SKIP_CANDIDATES: &[Candidate] = &[
 
 const EXTENSION_POLICY_SKIPS: &[&str] = &[
     "allocate_glyph_rasterizer_backend_from_glyph_outline_source",
-    "create_filter_log_sink",
     "init_bounds_rectangle_runtime_trait",
     "init_transform2d_runtime_trait",
     "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
@@ -389,7 +388,6 @@ const EXTENSION_POLICY_SKIPS: &[&str] = &[
     "register_spine_json_section_handler",
     "register_spine_json_timeline_handler",
     "register_spine_skeleton_binary_parser",
-    "set_log_sink",
 ];
 
 const OWNERSHIP_POLICY_SKIPS: &[&str] = &[
@@ -401,21 +399,6 @@ const OWNERSHIP_POLICY_SKIPS: &[&str] = &[
     "create_skeleton_2d",
     "create_skin_2d",
     "explain_host_capability_slot",
-    "get_memory_log_sink_entries",
-    "log",
-    "log_assert",
-    "log_debug",
-    "log_debug_with",
-    "log_error",
-    "log_error_with",
-    "log_info",
-    "log_info_with",
-    "log_once",
-    "log_verbose",
-    "log_verbose_with",
-    "log_warn",
-    "log_warn_with",
-    "log_with",
     "report_import_diagnostic",
     "send_ipc_message",
     "transition_animation_state_machine",
@@ -756,11 +739,11 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
         52,
         "the residual skip work inventory omission"
     );
-    assert_eq!(EXTENSION_POLICY_SKIPS.len(), 16);
-    assert_eq!(OWNERSHIP_POLICY_SKIPS.len(), 27);
+    assert_eq!(EXTENSION_POLICY_SKIPS.len(), 14);
+    assert_eq!(OWNERSHIP_POLICY_SKIPS.len(), 12);
     assert_eq!(SAFETY_POLICY_SKIPS.len(), 3);
-    assert_eq!(baseline_policy_decisions().len(), 47);
-    assert_eq!(final_policy_decisions().len(), 53);
+    assert_eq!(baseline_policy_decisions().len(), 30);
+    assert_eq!(final_policy_decisions().len(), 36);
 
     let mut names = BTreeSet::new();
     for candidate in RESIDUAL_SKIP_CANDIDATES {

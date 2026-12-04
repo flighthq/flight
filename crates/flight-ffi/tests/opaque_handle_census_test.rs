@@ -586,7 +586,12 @@ const OPAQUE_HANDLE_CANDIDATES: &[Candidate] = &[
         Contract::OwnedReturn
     ),
     ownership_skip!("write_binary_file_chunks", "ByteChunkStream", Owned),
-    extension_skip_group!("set_log_sink", "Option<LogSink>", Owned),
+    generated!(
+        "set_log_sink",
+        "Option<LogSink>",
+        Owned,
+        Contract::ClonedParam("sink")
+    ),
     extension_skip_group!("register_skeleton_2d_json_analyzer", "Detector", Owned),
     ownership_skip!("send_ipc_message", "IpcArguments", Owned),
     generated!(
@@ -1061,27 +1066,7 @@ const OPAQUE_HANDLE_BASELINE_GENERATED_OWNERSHIP_SKIPS: &[&str] = &[
     "explain_host_capability_slot",
 ];
 
-// These LogDataOrProvider functions were already skipped before the opaque handle work. The producer audit changes
-// their reason from an incidental unmapped type to the durable ownership policy.
-const OPAQUE_HANDLE_ADDITIONAL_OWNERSHIP_RECLASSIFICATIONS: &[&str] = &[
-    "log",
-    "log_assert",
-    "log_debug",
-    "log_debug_with",
-    "log_error",
-    "log_error_with",
-    "log_info",
-    "log_info_with",
-    "log_once",
-    "log_verbose",
-    "log_verbose_with",
-    "log_warn",
-    "log_warn_with",
-    "log_with",
-];
-
 const PRE_OPAQUE_HANDLE_EXTENSION_POLICY_SKIPS: &[&str] = &[
-    "create_filter_log_sink",
     "register_dragon_bones_section_handler",
     "register_dragon_bones_timeline_handler",
     "register_log_serializer",
@@ -1089,8 +1074,7 @@ const PRE_OPAQUE_HANDLE_EXTENSION_POLICY_SKIPS: &[&str] = &[
     "register_spine_json_timeline_handler",
     "register_spine_skeleton_binary_parser",
 ];
-const PRE_OPAQUE_HANDLE_OWNERSHIP_POLICY_SKIPS: &[&str] =
-    &["create_fanout_log_sink", "get_memory_log_sink_entries"];
+const PRE_OPAQUE_HANDLE_OWNERSHIP_POLICY_SKIPS: &[&str] = &["create_fanout_log_sink"];
 const PRE_OPAQUE_HANDLE_SAFETY_POLICY_SKIPS: &[&str] = &[
     "enable_clip_guards",
     "enable_statechart_guards",
@@ -1343,14 +1327,14 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::Generated)
             .count(),
-        101
+        102
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::ExtensionPolicySkip)
             .count(),
-        9
+        8
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
@@ -1429,7 +1413,6 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
     }
     for name in OPAQUE_HANDLE_BASELINE_GENERATED_OWNERSHIP_SKIPS
         .iter()
-        .chain(OPAQUE_HANDLE_ADDITIONAL_OWNERSHIP_RECLASSIFICATIONS)
     {
         assert!(
             changed_names.insert(name),
@@ -1438,7 +1421,7 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
     }
     assert_eq!(
         changed_names.len(),
-        136,
+        122,
         "complete the opaque handle work changed-source inventory"
     );
 
@@ -1478,11 +1461,6 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
         "ownership_policy_skip",
         OPAQUE_HANDLE_BASELINE_GENERATED_OWNERSHIP_SKIPS,
     );
-    insert_policy(
-        &mut expected_policy,
-        "ownership_policy_skip",
-        OPAQUE_HANDLE_ADDITIONAL_OWNERSHIP_RECLASSIFICATIONS,
-    );
 
     let actual_policy = policy_decisions(stats);
     let actual_unique: BTreeSet<_> = actual_policy.iter().cloned().collect();
@@ -1502,9 +1480,6 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
         let symbol = format!("flight_{function}");
         assert!(wrapper_block(wrappers, &symbol).is_none());
         assert!(header_entry(header, &symbol).is_none());
-        assert!(stats.contains(&format!("ownership_policy_skip({function})")));
-    }
-    for function in OPAQUE_HANDLE_ADDITIONAL_OWNERSHIP_RECLASSIFICATIONS {
         assert!(stats.contains(&format!("ownership_policy_skip({function})")));
     }
 }
