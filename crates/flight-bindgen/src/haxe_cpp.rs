@@ -20,7 +20,8 @@ use crate::haxe_common::{
 };
 use crate::list_handle::{
     NATIVE_LIST_HANDLE_ELEMENTS, NativeListTarget, enforce_list_handle_families,
-    list_handle_source, list_type, splice_owned_element_api, view_source, view_type,
+    list_handle_source, list_type, list_view_field_type, splice_owned_element_api, view_source,
+    view_type,
 };
 use crate::parse::{
     CrateExports, ParamKind, ParsedFn, ParsedStruct, ReturnKind, StructField, classify_param,
@@ -69,6 +70,7 @@ pub fn generate(crate_exports: &[CrateExports], out_dir: &Path, ffi_surface: Opt
         .unwrap_or_default()
         .into_iter()
         .collect();
+    all_opaque_types.extend(list_elements.iter().cloned());
     for element in &list_elements {
         let fields: Vec<(String, String)> = struct_map
             .get(element.as_str())
@@ -77,11 +79,9 @@ pub fn generate(crate_exports: &[CrateExports], out_dir: &Path, ffi_surface: Opt
                     .fields
                     .iter()
                     .filter(|field| resolve_ffi_field_access(element, field, ffi_surface).get)
-                    .map(|field| {
-                        (
-                            to_camel_case(&field.name),
-                            scalar_to_haxe(&field.ty).to_string(),
-                        )
+                    .filter_map(|field| {
+                        list_view_field_type(&field.ty)
+                            .map(|ty| (to_camel_case(&field.name), ty))
                     })
                     .collect()
             })

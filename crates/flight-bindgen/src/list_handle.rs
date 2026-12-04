@@ -15,7 +15,18 @@ use super::parse::CrateExports;
 // ABI is unchanged: these are existing flight-ffi functions, verified here before anything binds.
 
 /// The elements whose list handles HashLink and hxcpp bind, each reviewed with a real consumer.
-pub const NATIVE_LIST_HANDLE_ELEMENTS: &[&str] = &["ParticleObject"];
+pub const NATIVE_LIST_HANDLE_ELEMENTS: &[&str] = &[
+    "ColorKeyframe",
+    "CurveKeyframe",
+    "ParticleObject",
+    "TextSegment",
+    "VideoResourceUrl",
+];
+
+// `VideoResourceUrl` is re-exported through the crate's contract module, which the legacy root
+// export scan does not follow. Its source struct is independently discovered by the native option
+// owner pass, and its exact seven list/owned companions below remain the enforcement boundary.
+const SOURCE_ONLY_LIST_HANDLE_ELEMENTS: &[&str] = &["VideoResourceUrl"];
 
 /// The outcome of checking every reviewed list element against the native surfaces: the bound
 /// elements in sorted order, and every violation that must refuse generation.
@@ -146,7 +157,7 @@ pub fn enforce_list_handle_families(
                 }
             }
         }
-        if !parsed {
+        if !parsed && !SOURCE_ONLY_LIST_HANDLE_ELEMENTS.contains(element) {
             errors.push(format!("{element} is not a parsed SDK struct"));
             continue;
         }
@@ -161,6 +172,27 @@ pub fn enforce_list_handle_families(
 
 pub fn list_type(element: &str) -> String {
     return format!("{element}List");
+}
+
+/// The public Haxe type a borrowed list view may safely forward through the owned element. Fields
+/// outside this exact set stay off the view rather than becoming `Dynamic` or naming an owner
+/// property no typed native pass generated.
+pub fn list_view_field_type(ty: &str) -> Option<String> {
+    let scalar = |ty| match ty {
+        "f32" => Some("Single"),
+        "f64" => Some("Float"),
+        "bool" => Some("Bool"),
+        "i8" | "i16" | "i32" | "isize" | "u8" | "u16" | "u32" | "usize" => Some("Int"),
+        "i64" | "u64" => Some("haxe.Int64"),
+        _ => None,
+    };
+    if let Some(inner) = ty.strip_prefix("Option<").and_then(|ty| ty.strip_suffix('>')) {
+        if inner == "String" {
+            return Some("Null<String>".to_string());
+        }
+        return scalar(inner).map(|ty| format!("Null<{ty}>"));
+    }
+    return scalar(ty).map(str::to_string);
 }
 
 /// The owned `<E>List` source for one native package. Its `get` returns the borrowed `<E>View`.
@@ -543,6 +575,25 @@ mod tests {
                 "flight-particles defines a type named ParticleObjectView, which the generated ParticleObject list handle owns"
             ]
         );
+    }
+
+    #[test]
+    fn reviewed_list_inventories_are_exact_sorted_and_view_fields_stay_typed() {
+        assert!(NATIVE_LIST_HANDLE_ELEMENTS.is_sorted());
+        assert!(SOURCE_ONLY_LIST_HANDLE_ELEMENTS.is_sorted());
+        assert!(
+            SOURCE_ONLY_LIST_HANDLE_ELEMENTS
+                .iter()
+                .all(|element| NATIVE_LIST_HANDLE_ELEMENTS.contains(element))
+        );
+        assert_eq!(list_view_field_type("f32").as_deref(), Some("Single"));
+        assert_eq!(list_view_field_type("Option<bool>").as_deref(), Some("Null<Bool>"));
+        assert_eq!(
+            list_view_field_type("Option<String>").as_deref(),
+            Some("Null<String>")
+        );
+        assert_eq!(list_view_field_type("String"), None);
+        assert_eq!(list_view_field_type("Ref<Texture>"), None);
     }
 
     #[test]

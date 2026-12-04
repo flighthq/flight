@@ -149,6 +149,7 @@
     "haxe:native-option-scalar-fields": "bash ./scripts/check-haxe-native-option-scalar-fields.sh",
     "haxe:native-option-string-fields": "bash ./scripts/check-haxe-native-option-string-fields.sh",
     "haxe:native-particle-object-list": "bash ./scripts/check-haxe-native-particle-object-list.sh",
+    "haxe:native-tagged-struct-lists": "bash ./scripts/check-haxe-native-tagged-struct-lists.sh",
     "hermeticity": "tsx ./scripts/handRolledHermeticity.ts",
     "host-probe": "npm run dev:host-probe",
     "import-diagnostic-origins": "tsx ./scripts/import-diagnostic-origins.ts",

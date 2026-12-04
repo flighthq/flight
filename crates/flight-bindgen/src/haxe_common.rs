@@ -480,6 +480,19 @@ mod portable_module_tests {
         );
         assert_eq!(c_index, 1);
 
+        let required_vec = ParamKind::VecMut("ParticleObject".to_string());
+        let mut c_index = 0;
+        assert_eq!(
+            native_list_handle_parameter(
+                Some(&reviewed),
+                &function("update_particle_objects"),
+                &mut c_index,
+                &required_vec
+            ),
+            Some("ParticleObject".to_string())
+        );
+        assert_eq!(c_index, 1);
+
         let unreviewed = surface("rewind_particle_objects", "void * arg0, void * arg1", "");
         let counted = surface("update_particle_objects", "void * arg0, size_t arg1", "");
         let partial = surface(
@@ -1773,6 +1786,11 @@ const OPTIONAL_LIST_HANDLE_FUNCTIONS: &[&str] = &[
 // owned list handle (`<E>List`), proven with a real HashLink and hxcpp consumer.
 const LIST_HANDLE_CONSUMERS: &[&str] = &[
     "is_particle_objects_complete",
+    "particle_color_curve_to_keyframes",
+    "particle_curve_to_keyframes",
+    "segment_graphemes",
+    "segment_sentences",
+    "segment_words",
     "step_particle_objects",
     "update_particle_objects",
 ];
@@ -1787,7 +1805,13 @@ pub fn native_list_handle_parameter(
     c_index: &mut usize,
     kind: &ParamKind,
 ) -> Option<String> {
-    let (ParamKind::SliceConst(element) | ParamKind::SliceMut(element)) = kind else {
+    let (
+        ParamKind::SliceConst(element)
+        | ParamKind::SliceMut(element)
+        | ParamKind::VecConst(element)
+        | ParamKind::VecMut(element)
+    ) = kind
+    else {
         return None;
     };
     if !LIST_HANDLE_CONSUMERS.contains(&func.name.as_str())
