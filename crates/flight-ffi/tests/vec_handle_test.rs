@@ -93,16 +93,24 @@ mod vec_handle_family {
             );
             if has_push {
                 let push = body(&format!("flight_vec_{slug}_push"));
-                let copied = push
-                    .find(").cloned() else")
-                    .unwrap_or_else(|| panic!("{slug} push does not copy"));
-                let mutable = push
-                    .find(&format!("ffi_vec_{slug}_values(handle)"))
-                    .unwrap();
-                assert!(
-                    copied < mutable,
-                    "{slug} push borrows the values mutably before copying: {push}"
-                );
+                if slug == "shortcut_modifier" {
+                    assert!(push.starts_with(
+                        "handle: *mut FfiVecHandle<flight_sdk::ShortcutModifier>, value: u32) -> bool {\n    if unsafe { ffi_vec_shortcut_modifier_values_ref(handle) }.is_none()"
+                    ));
+                    assert!(push.contains("ffi_enum_from_u32!(value, ["));
+                    assert!(!push.contains("value.as_ref()"));
+                } else {
+                    let copied = push
+                        .find(").cloned() else")
+                        .unwrap_or_else(|| panic!("{slug} push does not copy"));
+                    let mutable = push
+                        .find(&format!("ffi_vec_{slug}_values(handle)"))
+                        .unwrap();
+                    assert!(
+                        copied < mutable,
+                        "{slug} push borrows the values mutably before copying: {push}"
+                    );
+                }
             } else {
                 assert!(!GENERATED.contains(&format!("fn flight_vec_{slug}_push(")));
             }
@@ -145,6 +153,11 @@ mod vec_handle_family {
             !GENERATED.contains("fn flight_vec_f32_create("),
             "only admitted elements get a family"
         );
+        let enum_get = body("flight_vec_shortcut_modifier_get");
+        assert!(enum_get.starts_with(
+            "handle: *const FfiVecHandle<flight_sdk::ShortcutModifier>, index: usize, out: *mut u32) -> bool {"
+        ));
+        assert!(!enum_get.contains("*const flight_sdk::ShortcutModifier"));
     }
 
     // A borrow into a handle's values, like _get, is anchored to the handle staying unwritten.

@@ -399,6 +399,12 @@ fn scalar_pointer_c_type(ty: &Type) -> Option<String> {
 }
 
 fn uses_typed_scalar_pointer(function: &str, parameter: &str) -> bool {
+    if function.starts_with("flight_vec_")
+        && function.ends_with("_get")
+        && parameter == "out"
+    {
+        return true;
+    }
     return matches!(
         (function, parameter),
         (
@@ -1179,12 +1185,40 @@ fn validate_vec_handles(file: &syn::File) {
             } else {
                 element
             };
-            let value = pointer_type(function_param(push, 1)).expect("push value pointer");
-            assert_eq!(
-                type_fingerprint(&value.elem),
-                element,
-                "{root}_push copies another element type"
-            );
+            let value = function_param(push, 1);
+            if let Some(value) = pointer_type(value) {
+                assert_eq!(
+                    type_fingerprint(&value.elem),
+                    element,
+                    "{root}_push copies another element type"
+                );
+            } else {
+                // Known Rust enums cross only as validated u32 discriminants. Their getter writes
+                // another u32 instead of lending C a writable pointer into Rust enum storage.
+                assert_eq!(
+                    type_fingerprint(value),
+                    "u32",
+                    "{root}_push's by-value element is not an enum discriminant"
+                );
+                let get = functions.get(&format!("{root}_get")).unwrap();
+                assert_eq!(
+                    get.sig.inputs.len(),
+                    3,
+                    "{root}_get must write an enum discriminant through an out pointer"
+                );
+                let out = pointer_type(function_param(get, 2)).expect("enum get out pointer");
+                assert!(out.mutability.is_some(), "{root}_get out must be mutable");
+                assert_eq!(
+                    type_fingerprint(&out.elem),
+                    "u32",
+                    "{root}_get writes another discriminant type"
+                );
+                assert_eq!(
+                    function_return(get).map(type_fingerprint).as_deref(),
+                    Some("bool"),
+                    "{root}_get must report whether it wrote a discriminant"
+                );
+            }
         }
         assert!(
             families

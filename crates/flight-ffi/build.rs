@@ -17273,6 +17273,9 @@ struct VecHandleSpec {
     slug: String,
     elem_ty: String,
     tag: u64,
+    // C exchanges a known enum as a checked u32 discriminant, never as a pointer that could
+    // materialize an invalid Rust enum or mutate enum storage behind a shared borrow.
+    enum_discriminant: bool,
     // Whether C can push a copy: only admitted, C-supplyable Clone elements get
     // flight_vec_<slug>_push.
     clone: bool,
@@ -17441,6 +17444,7 @@ fn vec_handle_element(inner: &str) -> Result<VecHandleSpec, String> {
         slug,
         elem_ty,
         tag,
+        enum_discriminant: is_known_enum(resolved),
         clone,
     });
 }
@@ -17616,7 +17620,22 @@ fn generate_vec_handle_support(specs: &BTreeSet<VecHandleSpec>) -> String {
             &format!("flight_vec_{slug}_free"),
             &handle_ty,
         );
-        let push = if spec.clone {
+        let push = if spec.enum_discriminant {
+            let enum_name = elem_ty.rsplit("::").next().unwrap_or(elem_ty);
+            let conversion = get_enum_conversion(enum_name, "value");
+            format!(
+                r#"#[doc = "flight-ffi contract|Appends the checked enum discriminant. Returns false for an invalid discriminant or a NULL or other-family handle."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_{slug}_push(handle: *mut FfiVecHandle<{elem_ty}>, value: u32) -> bool {{
+    if unsafe {{ ffi_vec_{slug}_values_ref(handle) }}.is_none() {{ return false; }}
+    let Some(value) = {conversion} else {{ return false; }};
+    let Some(values) = (unsafe {{ ffi_vec_{slug}_values(handle) }}) else {{ return false; }};
+    values.push(value);
+    return true;
+}}
+"#
+            )
+        } else if spec.clone {
             format!(
                 r#"#[doc = "flight-ffi contract|Appends a copy of *value, which may be an element of this same handle. Returns false for a NULL value or a NULL or other-family handle."]
 #[unsafe(no_mangle)]
@@ -17634,9 +17653,31 @@ pub unsafe extern "C" fn flight_vec_{slug}_push(handle: *mut FfiVecHandle<{elem_
         } else {
             String::new()
         };
-        let borrowed = borrowed_ownership_doc(&format!(
-            "the flight_vec_{slug} handle remains alive and is not pushed to or passed to a consumer that writes it"
-        ));
+        let get = if spec.enum_discriminant {
+            format!(
+                r#"#[doc = "flight-ffi contract|Writes the checked enum discriminant at index to out. Returns false past the end, for NULL, or for another-family handle."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_{slug}_get(handle: *const FfiVecHandle<{elem_ty}>, index: usize, out: *mut u32) -> bool {{
+    let Some(value) = (unsafe {{ ffi_vec_{slug}_values_ref(handle) }}).and_then(|values| return values.get(index)) else {{ return false; }};
+    let Some(out) = (unsafe {{ out.as_mut() }}) else {{ return false; }};
+    *out = *value as u32;
+    return true;
+}}
+"#
+            )
+        } else {
+            let borrowed = borrowed_ownership_doc(&format!(
+                "the flight_vec_{slug} handle remains alive and is not pushed to or passed to a consumer that writes it"
+            ));
+            format!(
+                r#"#[doc = "flight-ffi contract|The value at index, borrowed; NULL past the end or for a NULL or other-family handle."]
+{borrowed}#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_{slug}_get(handle: *const FfiVecHandle<{elem_ty}>, index: usize) -> *const {elem_ty} {{
+    return unsafe {{ ffi_vec_{slug}_values_ref(handle) }}.and_then(|values| return values.get(index)).map_or(std::ptr::null(), std::ptr::from_ref);
+}}
+"#
+            )
+        };
         writeln!(
             output,
             r#"unsafe fn ffi_vec_{slug}_values<'a>(handle: *mut FfiVecHandle<{elem_ty}>) -> Option<&'a mut Vec<{elem_ty}>> {{
@@ -17657,12 +17698,7 @@ pub unsafe extern "C" fn flight_vec_{slug}_create() -> *mut FfiVecHandle<{elem_t
 pub unsafe extern "C" fn flight_vec_{slug}_len(handle: *const FfiVecHandle<{elem_ty}>) -> usize {{
     return unsafe {{ ffi_vec_{slug}_values_ref(handle) }}.map_or(0, Vec::len);
 }}
-#[doc = "flight-ffi contract|The value at index, borrowed; NULL past the end or for a NULL or other-family handle."]
-{borrowed}#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_vec_{slug}_get(handle: *const FfiVecHandle<{elem_ty}>, index: usize) -> *const {elem_ty} {{
-    return unsafe {{ ffi_vec_{slug}_values_ref(handle) }}.and_then(|values| return values.get(index)).map_or(std::ptr::null(), std::ptr::from_ref);
-}}
-#[doc = "flight-ffi contract|Releases a handle from flight_vec_{slug}_create. NULL and other-family handles are ignored."]
+{get}#[doc = "flight-ffi contract|Releases a handle from flight_vec_{slug}_create. NULL and other-family handles are ignored."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_vec_{slug}_free(handle: *mut FfiVecHandle<{elem_ty}>) {{
     if unsafe {{ ffi_vec_{slug}_values(handle) }}.is_none() {{ return; }}

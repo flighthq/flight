@@ -649,20 +649,25 @@ static void check_task_k_opaque_ownership(void) {
                                               "Shift+Ctrl+K") &&
              flight_vec_shortcut_modifier_len(shortcut_modifiers) == 2,
          "accelerator parsing fills the caller-owned shortcut modifier vector");
-  void *first_shortcut_modifier =
-      flight_vec_shortcut_modifier_get(shortcut_modifiers, 0);
-  expect(first_shortcut_modifier != NULL &&
+  uint32_t first_shortcut_modifier = UINT32_MAX;
+  expect(flight_vec_shortcut_modifier_get(shortcut_modifiers, 0,
+                                          &first_shortcut_modifier) &&
              flight_vec_shortcut_modifier_push(shortcut_modifiers,
                                                first_shortcut_modifier) &&
              flight_vec_shortcut_modifier_len(shortcut_modifiers) == 3,
-         "shortcut modifier push copies a borrowed value before mutating its vector");
+         "shortcut modifier access copies a checked discriminant across the boundary");
+  expect(!flight_vec_shortcut_modifier_push(shortcut_modifiers, UINT32_MAX) &&
+             flight_vec_shortcut_modifier_len(shortcut_modifiers) == 3,
+         "shortcut modifier push refuses an invalid enum discriminant");
   expect(!flight_get_accelerator_modifiers(shortcut_modifiers, "NotAKey") &&
              flight_vec_shortcut_modifier_len(shortcut_modifiers) == 3,
          "failed accelerator parsing preserves the caller-owned vector");
   flight_vec_shortcut_modifier_free(shortcut_modifiers);
   expect(flight_vec_shortcut_modifier_len(NULL) == 0 &&
-             flight_vec_shortcut_modifier_get(NULL, 0) == NULL &&
-             !flight_vec_shortcut_modifier_push(NULL, NULL) &&
+             !flight_vec_shortcut_modifier_get(NULL, 0,
+                                               &first_shortcut_modifier) &&
+             !flight_vec_shortcut_modifier_get(NULL, 0, NULL) &&
+             !flight_vec_shortcut_modifier_push(NULL, first_shortcut_modifier) &&
              !flight_get_accelerator_modifiers(NULL, "Ctrl+K"),
          "NULL shortcut modifier vectors are refused before dereference");
   flight_vec_shortcut_modifier_free(NULL);
