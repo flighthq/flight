@@ -4227,12 +4227,11 @@ pub fn generate(config: GenerateConfig) {
     // Under the SDL GL feature, lend each built-in function through its own typed borrowed handle
     // and make the kind-taking registrar accept only handles from that complete inventory.
     let gl_effect_handles = is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL").then(|| {
-        let sources: Vec<String> = collect_rust_source_files(
-            &crates_dir.join("flight-effects-gl").join("src"),
-        )
-        .iter()
-        .map(|path| root_census::read_source_text(path).unwrap())
-        .collect();
+        let sources: Vec<String> =
+            collect_rust_source_files(&crates_dir.join("flight-effects-gl").join("src"))
+                .iter()
+                .map(|path| root_census::read_source_text(path).unwrap())
+                .collect();
         let effects = effect_runner_handles::collect_builtin_gl_effects(&sources);
         let handles = effect_runner_handles::generate_gl_effect_runner_handles(&effects);
         for name in &handles.producers {
@@ -4325,6 +4324,19 @@ pub fn generate(config: GenerateConfig) {
     // Their bodies are emitted once every owned carrier is known, below.
     let mut deferred_constants = Vec::new();
     for (dir_name, constant) in pending_constants {
+        // A shared closure crosses only as a caller-owned copy of a carrier C can already release;
+        // a borrowed pointer to one would be a value C can neither call nor pass anywhere.
+        if let ConstantShape::List(ListElement::Callable(ty)) = &constant.shape
+            && !boxed_types.contains(ty)
+        {
+            continue;
+        }
+        // A function is invoked only on records C can own, so every call stays reachable.
+        if let ConstantShape::List(ListElement::Call(params)) = &constant.shape
+            && params.iter().any(|param| !boxed_types.contains(&param.ty))
+        {
+            continue;
+        }
         // A built-in renderer static already crosses as its family's borrowed handle.
         if census_decisions
             .generated
@@ -6726,16 +6738,30 @@ enum ListElement {
     Scalar(String),
     SharedRef(String),
     Borrowed { ty: String, deref: usize },
-    // A value-namespace entry `(name, value)`: the name as text, the value as text, a scalar, or a
-    // checked enum's discriminant.
-    Named(NamedValue),
+    // A shared closure, by the crate alias C holds it as: always a caller-owned copy.
+    Callable(String),
+    // A plain function C invokes in place with its arguments.
+    Call(Vec<CallParam>),
+    // A value-namespace entry `(key, value)`: each field text, a scalar, a checked enum's
+    // discriminant, or (for the value) a named record.
+    Pair { key: PairField, value: PairField },
+    // A fixed-size scalar array, written whole through an out pointer.
+    ScalarArray(String, usize),
+}
+
+// One argument of a callable value: a reference to a named record, crossing as a pointer.
+#[derive(Clone)]
+struct CallParam {
+    ty: String,
+    mutable: bool,
 }
 
 #[derive(Clone)]
-enum NamedValue {
+enum PairField {
     Text,
     Scalar(String),
     Enum(String),
+    Record(String),
 }
 
 // Every TypeScript-public `pub const` or `pub static` of a scanned crate whose value crosses C: a
@@ -6848,8 +6874,25 @@ fn get_constant_shape(
     let inner = resolve_constant_alias(&inner, aliases);
     if let Some(element) = get_list_element_type(&inner) {
         // A list of a const item has no address to lend, so only text and scalars cross by copy.
-        let element = get_list_element(&resolve_constant_alias(&element, aliases))?;
-        if is_const && matches!(element, ListElement::Borrowed { .. }) {
+        let resolved = resolve_constant_alias(&element, aliases);
+        let element = match get_callable_alias(&element, aliases) {
+            Some(alias) => ListElement::Callable(qualify_type(&alias)),
+            None => match get_call_params(&resolved) {
+                Some(params) => ListElement::Call(params),
+                // A const array has no address of its own; a static, or a const `&[..]`, does.
+                None => get_list_element(
+                    &resolved,
+                    aliases,
+                    !is_const || matches!(inner, syn::Type::Reference(_)),
+                )?,
+            },
+        };
+        if is_const
+            && matches!(
+                element,
+                ListElement::Borrowed { .. } | ListElement::Callable(_) | ListElement::Call(_)
+            )
+        {
             return None;
         }
         return Some(ConstantShape::List(element));
@@ -6875,28 +6918,41 @@ fn get_constant_shape(
     }));
 }
 
-fn get_list_element(element: &syn::Type) -> Option<ListElement> {
+fn get_list_element(
+    element: &syn::Type,
+    aliases: &BTreeMap<String, syn::Type>,
+    addressable: bool,
+) -> Option<ListElement> {
     if let syn::Type::Tuple(tuple) = element {
-        let mut fields = tuple.elems.iter().map(|field| {
-            return normalize_token_type(&field.to_token_stream().to_string())
-                .replace("&'static str", "&str");
-        });
-        let (Some(name), Some(value), None) = (fields.next(), fields.next(), fields.next()) else {
+        let mut fields = tuple.elems.iter();
+        let (Some(key), Some(value), None) = (fields.next(), fields.next(), fields.next()) else {
             return None;
         };
-        if name != "&str" {
+        let key = get_pair_field(key, aliases)?;
+        let value = get_pair_field(value, aliases)?;
+        if matches!(key, PairField::Record(_))
+            || (matches!(value, PairField::Record(_)) && !addressable)
+        {
             return None;
         }
-        if value == "&str" {
-            return Some(ListElement::Named(NamedValue::Text));
+        return Some(ListElement::Pair { key, value });
+    }
+    if let syn::Type::Array(array) = element {
+        let scalar = normalize_token_type(&array.elem.to_token_stream().to_string());
+        let syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Int(length),
+            ..
+        }) = &array.len
+        else {
+            return None;
+        };
+        if !is_scalar(&scalar) {
+            return None;
         }
-        if is_scalar(&value) {
-            return Some(ListElement::Named(NamedValue::Scalar(value)));
-        }
-        if is_known_enum(&value) || is_field_enum(&value) {
-            return Some(ListElement::Named(NamedValue::Enum(value)));
-        }
-        return None;
+        return Some(ListElement::ScalarArray(
+            scalar,
+            length.base10_parse().ok()?,
+        ));
     }
     let text = normalize_token_type(&element.to_token_stream().to_string())
         .replace("&'static str", "&str");
@@ -6923,6 +6979,24 @@ fn get_list_element(element: &syn::Type) -> Option<ListElement> {
         ty: qualify_type(&name),
         deref: 0,
     });
+}
+
+// One field of a value-namespace entry, resolving a crate scalar alias such as `AppearanceFlags`.
+fn get_pair_field(field: &syn::Type, aliases: &BTreeMap<String, syn::Type>) -> Option<PairField> {
+    let resolved = resolve_constant_alias(field, aliases);
+    let text = normalize_token_type(&resolved.to_token_stream().to_string())
+        .replace("&'static str", "&str");
+    if text == "&str" {
+        return Some(PairField::Text);
+    }
+    if is_scalar(&text) {
+        return Some(PairField::Scalar(text));
+    }
+    if is_known_enum(&text) || is_field_enum(&text) {
+        return Some(PairField::Enum(text));
+    }
+    let name = get_plain_type_name(&resolved)?;
+    return Some(PairField::Record(qualify_type(&name)));
 }
 
 // The element type of a `Vec<E>`, `[E; N]` or `&[E]`.
@@ -6975,6 +7049,36 @@ fn get_plain_type_name(ty: &syn::Type) -> Option<String> {
     return Some(segment.ident.to_string());
 }
 
+// The arguments of a plain `fn(&A, &mut B)` returning nothing, each a reference to a named record.
+fn get_call_params(ty: &syn::Type) -> Option<Vec<CallParam>> {
+    let syn::Type::BareFn(function) = ty else {
+        return None;
+    };
+    if !matches!(function.output, syn::ReturnType::Default) || function.variadic.is_some() {
+        return None;
+    }
+    let mut params = Vec::new();
+    for input in &function.inputs {
+        let syn::Type::Reference(reference) = &input.ty else {
+            return None;
+        };
+        params.push(CallParam {
+            ty: qualify_type(&get_plain_type_name(&reference.elem)?),
+            mutable: reference.mutability.is_some(),
+        });
+    }
+    return Some(params);
+}
+
+// A crate-local alias naming a shared closure, `pub type Name = Arc<dyn Fn(..)>`: the alias itself is
+// the carrier C holds, so it is never resolved through to the closure.
+fn get_callable_alias(ty: &syn::Type, aliases: &BTreeMap<String, syn::Type>) -> Option<String> {
+    let name = get_plain_type_name(ty)?;
+    let target = aliases.get(&name)?;
+    let inner = get_single_generic(target, "Arc")?;
+    return matches!(inner, syn::Type::TraitObject(_)).then_some(name);
+}
+
 // A crate-local `pub type Name = T` resolved one level, so `SwfTagHandlerRef` reads as its `Arc`.
 fn resolve_constant_alias(ty: &syn::Type, aliases: &BTreeMap<String, syn::Type>) -> syn::Type {
     return get_plain_type_name(ty)
@@ -6986,10 +7090,14 @@ fn resolve_constant_alias(ty: &syn::Type, aliases: &BTreeMap<String, syn::Type>)
 // length and an indexed element.
 fn get_constant_value_symbols(constant: &ConstantValue, base: &str) -> Vec<String> {
     return match constant.shape {
-        ConstantShape::List(ListElement::Named(_)) => vec![
+        ConstantShape::List(ListElement::Pair { .. }) => vec![
             format!("{base}_len"),
-            format!("{base}_name_at"),
+            format!("{base}_key_at"),
             format!("{base}_value_at"),
+        ],
+        ConstantShape::List(ListElement::Call(_)) => vec![
+            format!("{base}_len"),
+            format!("{}_at", base.replacen("flight_get_", "flight_call_", 1)),
         ],
         ConstantShape::List(_) => vec![format!("{base}_len"), format!("{base}_at")],
         _ => vec![base.to_string()],
@@ -7011,6 +7119,39 @@ fn get_constant_value_boxed_types(constant: &ConstantValue) -> Option<String> {
             Some(format!("flight_sdk::Ref<{}>", qualify_type(target)))
         }
         _ => None,
+    };
+}
+
+// The `_key_at` or `_value_at` accessor of a value-namespace table: text as an owned copy, a scalar
+// or discriminant through an out pointer, and a record as a caller-owned copy or a lent element.
+fn generate_pair_field_accessor(
+    constant: &ConstantValue,
+    ffi_name: &str,
+    role: &str,
+    position: usize,
+    field: &PairField,
+    is_owned: &dyn Fn(&str) -> bool,
+) -> String {
+    let ConstantValue { name, path, .. } = constant;
+    return match field {
+        PairField::Text => format!(
+            "#[doc = \"flight-ffi contract|Returns an owned copy of the {role} of the {name} entry at index, freed with flight_free_string. An index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_{role}_at(index: usize) -> *mut std::ffi::c_char {{\n    let Some(entry) = {path}.get(index) else {{\n        return std::ptr::null_mut();\n    }};\n    return std::ffi::CString::new(entry.{position}).unwrap_or_default().into_raw();\n}}\n"
+        ),
+        PairField::Scalar(scalar) => format!(
+            "#[doc = \"flight-ffi contract|Writes the {role} of the {name} entry at index through out and returns true. An index past the end, or NULL out, returns false and writes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_{role}_at(index: usize, out: *mut {scalar}) -> bool {{\n    let Some(entry) = {path}.get(index) else {{\n        return false;\n    }};\n    if out.is_null() {{\n        return false;\n    }}\n    unsafe {{ *out = entry.{position}; }}\n    return true;\n}}\n"
+        ),
+        PairField::Enum(ty) => format!(
+            "#[doc = \"flight-ffi contract|Writes the {ty} discriminant of the {role} of the {name} entry at index through out and returns true. An index past the end, or NULL out, returns false and writes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_{role}_at(index: usize, out: *mut u32) -> bool {{\n    let Some(entry) = {path}.get(index) else {{\n        return false;\n    }};\n    if out.is_null() {{\n        return false;\n    }}\n    unsafe {{ *out = entry.{position} as u32; }}\n    return true;\n}}\n"
+        ),
+        PairField::Record(qualified) if is_owned(qualified) => {
+            let free = format!("flight_free_{}", boxed_free_suffix(qualified));
+            format!(
+                "#[doc = \"flight-ffi contract|Returns a caller-owned copy of the {role} of the {name} entry at index; the caller frees it with {free}. An index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|{qualified}\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_{role}_at(index: usize) -> *mut {qualified} {{\n    let Some(entry) = {path}.get(index) else {{\n        return std::ptr::null_mut();\n    }};\n    let value: {qualified} = Clone::clone(&entry.{position});\n    return Box::into_raw(Box::new(value));\n}}\n"
+            )
+        }
+        PairField::Record(qualified) => format!(
+            "#[doc = \"flight-ffi contract|Borrows the {role} of the {name} entry at index, which lives as long as the process. C never frees it; an index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|borrowed|the process remains alive\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_{role}_at(index: usize) -> *const {qualified} {{\n    let Some(entry) = {path}.get(index) else {{\n        return std::ptr::null();\n    }};\n    let value: &'static {qualified} = &entry.{position};\n    return std::ptr::from_ref(value);\n}}\n"
+        ),
     };
 }
 
@@ -7075,23 +7216,14 @@ fn generate_constant_value_accessor(
                 "#[doc = \"flight-ffi contract|Returns the number of elements of the {name} list.\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_len() -> usize {{\n    return {path}.len();\n}}\n"
             );
             let at = match element {
-                ListElement::Named(value) => {
-                    let name_at = format!(
-                        "#[doc = \"flight-ffi contract|Returns an owned copy of the name of the {name} entry at index, freed with flight_free_string. An index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_name_at(index: usize) -> *mut std::ffi::c_char {{\n    let Some((entry, _)) = {path}.get(index) else {{\n        return std::ptr::null_mut();\n    }};\n    return std::ffi::CString::new(*entry).unwrap_or_default().into_raw();\n}}\n"
-                    );
-                    let value_at = match value {
-                        NamedValue::Text => format!(
-                            "#[doc = \"flight-ffi contract|Returns an owned copy of the value of the {name} entry at index, freed with flight_free_string. An index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_value_at(index: usize) -> *mut std::ffi::c_char {{\n    let Some((_, value)) = {path}.get(index) else {{\n        return std::ptr::null_mut();\n    }};\n    return std::ffi::CString::new(*value).unwrap_or_default().into_raw();\n}}\n"
-                        ),
-                        NamedValue::Scalar(scalar) => format!(
-                            "#[doc = \"flight-ffi contract|Writes the value of the {name} entry at index through out and returns true. An index past the end, or NULL out, returns false and writes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_value_at(index: usize, out: *mut {scalar}) -> bool {{\n    let Some((_, value)) = {path}.get(index) else {{\n        return false;\n    }};\n    if out.is_null() {{\n        return false;\n    }}\n    unsafe {{ *out = *value; }}\n    return true;\n}}\n"
-                        ),
-                        NamedValue::Enum(ty) => format!(
-                            "#[doc = \"flight-ffi contract|Writes the {ty} discriminant of the {name} entry at index through out and returns true. An index past the end, or NULL out, returns false and writes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_value_at(index: usize, out: *mut u32) -> bool {{\n    let Some((_, value)) = {path}.get(index) else {{\n        return false;\n    }};\n    if out.is_null() {{\n        return false;\n    }}\n    unsafe {{ *out = *value as u32; }}\n    return true;\n}}\n"
-                        ),
-                    };
-                    format!("{name_at}{value_at}")
-                }
+                ListElement::Pair { key, value } => format!(
+                    "{}{}",
+                    generate_pair_field_accessor(constant, ffi_name, "key", 0, key, is_owned),
+                    generate_pair_field_accessor(constant, ffi_name, "value", 1, value, is_owned)
+                ),
+                ListElement::ScalarArray(scalar, length) => format!(
+                    "#[doc = \"flight-ffi contract|Writes the {length} {scalar} values of the {name} element at index through out, which must hold {length}, and returns true. An index past the end, or NULL out, returns false and writes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_at(index: usize, out: *mut {scalar}) -> bool {{\n    let Some(values) = {path}.get(index) else {{\n        return false;\n    }};\n    if out.is_null() {{\n        return false;\n    }}\n    unsafe {{ std::ptr::copy_nonoverlapping(values.as_ptr(), out, {length}) }};\n    return true;\n}}\n"
+                ),
                 ListElement::Text => format!(
                     "#[doc = \"flight-ffi contract|Returns an owned copy of the {name} element at index, freed with flight_free_string. An index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_at(index: usize) -> *mut std::ffi::c_char {{\n    let Some(text) = {path}.get(index) else {{\n        return std::ptr::null_mut();\n    }};\n    return std::ffi::CString::new(*text).unwrap_or_default().into_raw();\n}}\n"
                 ),
@@ -7103,6 +7235,58 @@ fn generate_constant_value_accessor(
                     let free = get_shared_ref_free(target);
                     format!(
                         "#[doc = \"flight-ffi contract|Returns a new handle sharing the {name} element at index; the caller frees it with {free}. An index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|flight_sdk::Ref<{qualified}>\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_at(index: usize) -> *mut std::ffi::c_void {{\n    let Some(element) = {path}.get(index) else {{\n        return std::ptr::null_mut();\n    }};\n    let value: flight_sdk::Ref<{qualified}> = Clone::clone(element);\n    return Box::into_raw(Box::new(value)) as *mut std::ffi::c_void;\n}}\n"
+                    )
+                }
+                ListElement::Call(params) => {
+                    let names: Vec<String> = params
+                        .iter()
+                        .enumerate()
+                        .map(|(index, param)| {
+                            let name =
+                                to_snake_case(param.ty.rsplit("::").next().unwrap_or(&param.ty));
+                            return if params[..index].iter().any(|other| other.ty == param.ty) {
+                                format!("{name}_{index}")
+                            } else {
+                                name
+                            };
+                        })
+                        .collect();
+                    let signature = params
+                        .iter()
+                        .zip(&names)
+                        .map(|(param, name)| {
+                            let pointer = if param.mutable { "*mut" } else { "*const" };
+                            return format!(", {name}: {pointer} {}", param.ty);
+                        })
+                        .collect::<String>();
+                    let checks = names
+                        .iter()
+                        .map(|name| format!("{name}.is_null()"))
+                        .collect::<Vec<_>>()
+                        .join(" || ");
+                    let arguments = params
+                        .iter()
+                        .zip(&names)
+                        .map(|(param, name)| {
+                            let borrow = if param.mutable { "&mut " } else { "&" };
+                            return format!("unsafe {{ {borrow}*{name} }}");
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    let guard = if checks.is_empty() {
+                        String::new()
+                    } else {
+                        format!("    if {checks} {{\n        return false;\n    }}\n")
+                    };
+                    let call = ffi_name.replacen("flight_get_", "flight_call_", 1);
+                    format!(
+                        "#[doc = \"flight-ffi contract|Invokes the {name} function at index with the given records and returns true. An index past the end, or a NULL record, returns false and invokes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {call}_at(index: usize{signature}) -> bool {{\n    let Some(function) = {path}.get(index) else {{\n        return false;\n    }};\n{guard}    function({arguments});\n    return true;\n}}\n"
+                    )
+                }
+                ListElement::Callable(qualified) => {
+                    let free = format!("flight_free_{}", boxed_free_suffix(qualified));
+                    format!(
+                        "#[doc = \"flight-ffi contract|Returns a caller-owned copy of the {name} element at index, sharing its closure; the caller frees it with {free}. An index past the end returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|{qualified}\"]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {ffi_name}_at(index: usize) -> *mut {qualified} {{\n    let Some(element) = {path}.get(index) else {{\n        return std::ptr::null_mut();\n    }};\n    let value: {qualified} = Clone::clone(element);\n    return Box::into_raw(Box::new(value));\n}}\n"
                     )
                 }
                 ListElement::Borrowed {
@@ -11558,8 +11742,10 @@ fn collect_mono_params(func: &ParsedFn) -> Vec<MonoParam> {
                 // These calls take the same 2D handle as their native producers.
                 let concrete_types = match (func.name.as_str(), p.name.as_str()) {
                     ("set_video_texture_source", "texture")
-                    | ("destroy_gl_render_texture" | "explain_gl_render_texture", "render_texture") =>
-                        vec!["Texture2D".to_string()],
+                    | (
+                        "destroy_gl_render_texture" | "explain_gl_render_texture",
+                        "render_texture",
+                    ) => vec!["Texture2D".to_string()],
                     _ => impls.iter().map(|s| s.to_string()).collect(),
                 };
                 result.push(MonoParam {

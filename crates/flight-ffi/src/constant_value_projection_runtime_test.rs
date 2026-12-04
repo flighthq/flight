@@ -96,12 +96,12 @@ fn a_shared_ref_list_crosses_as_new_handles_to_each_element() {
 }
 
 #[test]
-fn a_value_namespace_table_crosses_as_its_names_and_values() {
+fn a_value_namespace_table_crosses_as_its_keys_and_values() {
     unsafe {
         let table = flight_sdk::materials::BLEND_MODE;
         assert_eq!(flight_get_blend_mode_len(), table.len());
         for (index, (name, value)) in table.iter().enumerate() {
-            let name_text = flight_get_blend_mode_name_at(index);
+            let name_text = flight_get_blend_mode_key_at(index);
             let value_text = flight_get_blend_mode_value_at(index);
             assert_eq!(std::ffi::CStr::from_ptr(name_text).to_str().unwrap(), *name);
             assert_eq!(
@@ -111,7 +111,7 @@ fn a_value_namespace_table_crosses_as_its_names_and_values() {
             flight_free_string(name_text);
             flight_free_string(value_text);
         }
-        assert!(flight_get_blend_mode_name_at(table.len()).is_null());
+        assert!(flight_get_blend_mode_key_at(table.len()).is_null());
         assert!(flight_get_blend_mode_value_at(table.len()).is_null());
     }
 }
@@ -130,4 +130,90 @@ fn an_enum_type_value_crosses_as_one_discriminant_accessor_per_variant() {
         flight_get_fog_modifier_mode_linear(),
         flight_sdk::FogModifierMode::Linear as u32
     );
+}
+
+#[test]
+fn a_closure_list_crosses_as_handles_that_register_the_same_closure() {
+    unsafe {
+        let handlers = &*flight_sdk::scene2d_formats::SVG_ALL_ELEMENT_HANDLERS;
+        assert_eq!(flight_get_svg_all_element_handlers_len(), handlers.len());
+        let registry = flight_create_svg_registry();
+        let handler = flight_get_svg_all_element_handlers_at(0);
+        assert!(std::sync::Arc::ptr_eq(&*handler, &handlers[0]));
+        let kind = c"projected-element";
+        flight_register_svg_element_handler(registry, kind.as_ptr(), handler);
+        let registered = flight_get_svg_element_handler(registry, kind.as_ptr());
+        assert!(std::sync::Arc::ptr_eq(&*registered, &handlers[0]));
+        flight_free_svg_element_handler(registered);
+        flight_free_svg_element_handler(handler);
+        assert!(flight_get_svg_all_element_handlers_at(handlers.len()).is_null());
+        flight_free_svg_registry(registry);
+    }
+}
+
+#[test]
+fn a_function_list_is_invoked_in_place_on_a_record_c_owns() {
+    unsafe {
+        let mut expected = flight_sdk::create_rive_import_registry();
+        for registrar in flight_sdk::scene2d_formats::RIVE_ALL_REGISTRARS.iter() {
+            registrar(&mut expected);
+        }
+        let registry = flight_create_rive_import_registry();
+        assert_eq!(
+            flight_get_rive_all_registrars_len(),
+            flight_sdk::scene2d_formats::RIVE_ALL_REGISTRARS.len()
+        );
+        for index in 0..flight_get_rive_all_registrars_len() {
+            assert!(flight_call_rive_all_registrars_at(index, registry));
+        }
+        assert!(!expected.handlers.is_empty());
+        assert_eq!((*registry).handlers.len(), expected.handlers.len());
+        assert!(!flight_call_rive_all_registrars_at(0, std::ptr::null_mut()));
+        assert!(!flight_call_rive_all_registrars_at(
+            flight_get_rive_all_registrars_len(),
+            registry
+        ));
+        flight_free_rive_import_registry(registry);
+    }
+}
+
+#[test]
+fn a_numeric_key_table_crosses_its_keys_through_out_pointers() {
+    unsafe {
+        let table = flight_sdk::swf::SWF_TAG_NAMES;
+        assert_eq!(flight_get_swf_tag_names_len(), table.len());
+        let mut key = 0u32;
+        assert!(flight_get_swf_tag_names_key_at(0, &mut key));
+        assert_eq!(key, table[0].0);
+        let value = flight_get_swf_tag_names_value_at(0);
+        assert_eq!(
+            std::ffi::CStr::from_ptr(value).to_str().unwrap(),
+            table[0].1
+        );
+        flight_free_string(value);
+        assert!(!flight_get_swf_tag_names_key_at(table.len(), &mut key));
+    }
+}
+
+#[test]
+fn a_record_table_lends_its_entries_and_a_scalar_array_list_writes_whole_elements() {
+    unsafe {
+        let modes = flight_sdk::skeleton2d::TRANSFORM_MODE_2D;
+        assert_eq!(flight_get_transform_mode_2d_len(), modes.len());
+        // A const slice is 'static, though each use may name its own promoted copy.
+        for (index, (_, mode)) in modes.iter().enumerate() {
+            assert_eq!(*flight_get_transform_mode_2d_value_at(index), *mode);
+        }
+        assert!(flight_get_transform_mode_2d_value_at(modes.len()).is_null());
+
+        let normals = flight_sdk::scene3d_formats::MD2_ANORMS;
+        assert_eq!(flight_get_md2_anorms_len(), normals.len());
+        let mut normal = [0.0f64; 3];
+        assert!(flight_get_md2_anorms_at(5, normal.as_mut_ptr()));
+        assert_eq!(normal, normals[5]);
+        assert!(!flight_get_md2_anorms_at(
+            normals.len(),
+            normal.as_mut_ptr()
+        ));
+    }
 }
