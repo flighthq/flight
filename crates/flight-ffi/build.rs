@@ -855,16 +855,6 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
         "optional SDK callback has no declared C ownership contract",
     ),
     (
-        "gl_node2d_velocity_writer",
-        "backend_behavior_policy_skip",
-        "SDK-owned velocity hook receives a private borrow-scoped context",
-    ),
-    (
-        "gl_particle_emitter2d_velocity_writer",
-        "backend_behavior_policy_skip",
-        "SDK-owned velocity hook receives a private borrow-scoped context",
-    ),
-    (
         "is_gl_bitmap_displacement_effect_resolvable",
         "trait_carrier_policy_skip",
         "borrowed dyn Effect has no declared FFI trait carrier",

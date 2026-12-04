@@ -119,6 +119,31 @@ fn each_builtin_runner_counts_as_generated_through_its_producer() {
     assert!(!STATS.contains("SDK-owned effect hook receives a private borrow-scoped context"));
 }
 
+// The GL velocity writers cross as owned function values of their own opaque C type, as the WGPU
+// writers do: each producer boxes the SDK function, the registrar copies it, and the free releases
+// the box. Their root-lane values and the registrar are reachable from C.
+#[test]
+fn gl_velocity_writers_cross_as_typed_owned_function_values() {
+    assert!(HEADER.contains("typedef struct FlightGlVelocityWriter FlightGlVelocityWriter;"));
+    for line in [
+        "FlightGlVelocityWriter * flight_gl_node2d_velocity_writer(void);",
+        "FlightGlVelocityWriter * flight_gl_particle_emitter2d_velocity_writer(void);",
+        "void flight_register_gl_velocity_writer(void * arg0, const char * arg1, const FlightGlVelocityWriter * arg2);",
+        "void flight_free_gl_velocity_writer(FlightGlVelocityWriter * arg0);",
+    ] {
+        assert!(HEADER.contains(line), "header lacks `{line}`");
+    }
+    for export in [
+        "glNode2DVelocityWriter",
+        "glParticleEmitter2DVelocityWriter",
+        "registerGlVelocityWriter",
+    ] {
+        assert!(ROOT_CENSUS.contains(&format!("scene2d-gl\t{export}\tgenerated\t")));
+    }
+    assert!(GRAPH.contains("function|flight_register_gl_velocity_writer|surface|reachable|-"));
+    assert!(!STATS.contains("velocity hook receives a private borrow-scoped context"));
+}
+
 #[test]
 fn kind_registrar_resolves_handles_and_is_reachable_from_c() {
     assert!(HEADER.contains(
