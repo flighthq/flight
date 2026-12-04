@@ -5243,7 +5243,8 @@ pub fn generate(config: GenerateConfig) {
                         .and_then(|rest| rest.strip_suffix("]>"))
                         .map(|element| (element, true))
                 })
-                .filter(|(element, _)| is_scalar(element))
+                // A bool list would copy arbitrary C bytes into `bool`, which only 0 and 1 may hold.
+                .filter(|(element, _)| is_scalar(element) && *element != "bool")
             {
                 // A scalar list is a borrowed pointer and count the constructor copies; NULL with a
                 // nonzero count is refused rather than read.
