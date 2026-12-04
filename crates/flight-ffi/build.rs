@@ -4136,6 +4136,7 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
     "AssetDescriptor",
     "Bitmap",
     "Camera2D",
+    "FileDialogHandle",
     "GlobalShortcut",
     "LogState",
     "MidiAccess",

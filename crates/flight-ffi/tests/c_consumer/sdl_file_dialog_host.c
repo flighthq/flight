@@ -1,0 +1,103 @@
+/* Strict C reading of a FileDialogHandle a real host issued. The SDL service host runs its
+ * open-file dialog (here SDL's zenity driver, whose process stands in for the user's choice), and C
+ * receives the owned FileOpenDialogResult through the completion. C reads the result's variant, an
+ * owned copy of its selection and an owned clone of the selected handle; each outlives the value it
+ * was read from and is released once by its own free. The handle is the host's: it names the chosen
+ * file and its absolute path. A save dialog's single handle reads the same way through its handle
+ * selection. Nothing here builds a handle. */
+
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+#include <threads.h>
+
+#include "flight_ffi.h"
+
+#define CHECK(condition)                                                                     \
+  do {                                                                                       \
+    if (!(condition)) {                                                                      \
+      fprintf(stderr, "check failed at line %d: %s\n", __LINE__, #condition);                 \
+      return 1;                                                                              \
+    }                                                                                        \
+  } while (0)
+
+struct pointer_result {
+  unsigned calls;
+  void *value;
+  char *error;
+};
+
+static void complete_pointer(void *context, void *value, char *error) {
+  struct pointer_result *result = context;
+  result->calls++;
+  result->value = value;
+  result->error = error;
+}
+
+static int pump_until(FlightSdlServiceHost *host, const unsigned *calls) {
+  for (int attempt = 0; attempt < 1000 && *calls == 0; attempt++) {
+    flight_pump_sdl_service_host(host);
+    thrd_sleep(&(struct timespec){.tv_nsec = 10 * 1000 * 1000}, NULL);
+  }
+  return *calls == 1 ? 0 : 1;
+}
+
+int main(int argc, char **argv) {
+  CHECK(argc == 3);
+  const char *picked = argv[2];
+  FlightSdlServiceHost *host = flight_create_sdl_service_host(argv[1], "strict-c-dialog");
+  CHECK(host != NULL);
+  void *open_dialog = flight_get_sdl_service_host_file_open_dialog(host);
+  void *options = flight_create_open_file_dialog_options();
+  CHECK(open_dialog != NULL && options != NULL);
+
+  struct pointer_result shown = {0};
+  flight_show_open_file_dialog(open_dialog, options, complete_pointer, &shown);
+  CHECK(pump_until(host, &shown.calls) == 0);
+  CHECK(shown.error == NULL && shown.value != NULL);
+  void *result = shown.value;
+  CHECK(flight_get_file_open_dialog_result_variant(result) == 0);
+
+  void *selection = flight_get_file_open_dialog_result_selected(result);
+  CHECK(selection != NULL);
+  /* The selection and handle are copies: they outlive the result they were read from. */
+  flight_free_file_open_dialog_result(result);
+  CHECK(flight_get_file_dialog_selection_handles_len(selection) == 1);
+  CHECK(flight_get_file_dialog_selection_handles_at(selection, 1) == NULL);
+  void *handle = flight_get_file_dialog_selection_handles_at(selection, 0);
+  flight_free_file_dialog_selection(selection);
+  CHECK(handle != NULL);
+  char *path = flight_get_file_dialog_handle_path(handle);
+  char *name = flight_get_file_dialog_handle_name(handle);
+  CHECK(path != NULL && strcmp(path, picked) == 0);
+  const char *slash = strrchr(picked, '/');
+  CHECK(name != NULL && slash != NULL && strcmp(name, slash + 1) == 0);
+  flight_free_string(name);
+  flight_free_string(path);
+
+  flight_free_file_dialog_handle_ref(handle);
+  flight_free_open_file_dialog_options(options);
+
+  /* A save dialog's single handle reads the same way, through its handle selection. */
+  void *save_dialog = flight_get_sdl_service_host_file_save_dialog(host);
+  void *save_options = flight_create_save_file_dialog_options();
+  CHECK(save_dialog != NULL && save_options != NULL);
+  struct pointer_result saved = {0};
+  flight_show_save_file_dialog(save_dialog, save_options, complete_pointer, &saved);
+  CHECK(pump_until(host, &saved.calls) == 0);
+  CHECK(saved.error == NULL && saved.value != NULL);
+  CHECK(flight_get_file_save_dialog_result_variant(saved.value) == 0);
+  CHECK(flight_get_file_open_dialog_result_variant(NULL) == -1);
+  void *save_selection = flight_get_file_save_dialog_result_selected(saved.value);
+  flight_free_file_save_dialog_result(saved.value);
+  void *save_handle = flight_get_file_dialog_handle_selection_handle(save_selection);
+  flight_free_file_dialog_handle_selection(save_selection);
+  char *save_path = flight_get_file_dialog_handle_path(save_handle);
+  CHECK(save_path != NULL && strcmp(save_path, picked) == 0);
+  flight_free_string(save_path);
+  flight_free_file_dialog_handle_ref(save_handle);
+  flight_free_save_file_dialog_options(save_options);
+  CHECK(flight_destroy_sdl_service_host(host));
+  printf("flight-ffi SDL file dialog host: ok\n");
+  return 0;
+}

@@ -71,6 +71,72 @@ fn sdl_services_consumer_preserves_clipboard_completion_and_lifetimes() {
     );
 }
 
+// The open-file dialog runs through SDL's zenity driver. A `zenity` script first on PATH stands in for
+// the user: it reports a zenity version and prints the chosen file's absolute path, exactly the
+// output the real program gives SDL. The handle C reads back is the one the SDL host built from it.
+#[test]
+fn sdl_open_file_dialog_hands_c_a_host_issued_file_handle() {
+    let Some(consumer) = z_compile_and_link(
+        Library::HostSdlServices,
+        "sdl_file_dialog_host.c",
+        "sdl_file_dialog_host",
+        false,
+        false,
+        |_| vec!["-DFLIGHT_HOST_SDL_SERVICES=1".to_string()],
+    ) else {
+        return;
+    };
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = consumer.executable.parent().unwrap().join(format!(
+        "sdl-file-dialog-{}-{timestamp}",
+        std::process::id()
+    ));
+    let storage = root.join("storage");
+    let bin = root.join("bin");
+    std::fs::create_dir_all(&storage).unwrap();
+    std::fs::create_dir_all(&bin).unwrap();
+    let picked = root.canonicalize().unwrap().join("picked file.txt");
+    std::fs::write(&picked, "chosen through the host").unwrap();
+    let zenity = bin.join("zenity");
+    std::fs::write(
+        &zenity,
+        "#!/bin/sh\ncase \"$1\" in\n  --version) echo 3.44.0 ;;\n  *) printf '%s\\n' \"$FLIGHT_PICKED_FILE\" ;;\nesac\n",
+    )
+    .unwrap();
+    let mut permissions = std::fs::metadata(&zenity).unwrap().permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+    std::fs::set_permissions(&zenity, permissions).unwrap();
+    let path = format!(
+        "{}:{}",
+        bin.canonicalize().unwrap().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let result = Command::new(&consumer.executable)
+        .arg(storage.canonicalize().unwrap())
+        .arg(&picked)
+        .env("SDL_AUDIODRIVER", "dummy")
+        .env("SDL_VIDEODRIVER", "dummy")
+        .env("SDL_FILE_DIALOG_DRIVER", "zenity")
+        .env("FLIGHT_PICKED_FILE", &picked)
+        .env("PATH", path)
+        .output();
+    std::fs::remove_dir_all(root).unwrap();
+    let result = result.unwrap();
+    assert!(
+        result.status.success(),
+        "SDL file dialog C consumer failed: {}{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&result.stdout).trim(),
+        "flight-ffi SDL file dialog host: ok"
+    );
+}
+
 #[test]
 fn sdl_services_lend_spawn_to_a_c_byte_loader_that_reaches_resident_through_the_pump() {
     let Some(consumer) = z_compile_and_link(
