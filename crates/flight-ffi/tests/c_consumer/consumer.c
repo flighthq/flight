@@ -429,6 +429,39 @@ static void check_task_k_opaque_ownership(void) {
   flight_free_text_markup_guard_state(markup_guards);
   flight_free_markup_tag_registry(registry);
   flight_free_markup_tag_registry(NULL);
+
+  void *null_cause = flight_create_null_unknown();
+  expect(null_cause != NULL, "an explicit null Unknown crosses as an owned handle");
+  void *audio_failure = flight_create_audio_resource_failure(null_cause);
+  expect(audio_failure != NULL, "the borrowed Unknown constructs an owned audio failure handle");
+  void *image_failure = flight_create_image_resource_failure(null_cause);
+  expect(image_failure != NULL, "the borrowed Unknown constructs an owned image failure handle");
+  expect(!flight_is_mesh(null_cause) && !flight_is_instanced_mesh(null_cause),
+         "the explicit null Unknown is neither scene mesh kind");
+  flight_free_unknown(null_cause);
+  expect(flight_get_audio_resource_failure_kind(audio_failure) ==
+             flight_get_audio_resource_failure_kind_error(),
+         "the audio failure retains its canonical error kind after the cause is freed");
+  char *audio_failure_message = flight_get_audio_resource_failure_message(audio_failure);
+  expect(audio_failure_message != NULL && strcmp(audio_failure_message, "null") == 0,
+         "the explicit null cause serializes to the canonical null message");
+  expect(!flight_has_audio_resource_failure_name(audio_failure),
+         "the explicit null cause has no error name");
+  expect(flight_get_image_resource_failure_kind(image_failure) ==
+             flight_get_image_resource_failure_kind_error(),
+         "the image failure retains its canonical error kind after the cause is freed");
+  char *image_failure_message = flight_get_image_resource_failure_message(image_failure);
+  expect(image_failure_message != NULL && strcmp(image_failure_message, "null") == 0,
+         "the image failure retains the explicit null cause message");
+  expect(!flight_has_image_resource_failure_name(image_failure),
+         "the explicit null image cause has no error name");
+  flight_free_string(audio_failure_message);
+  flight_free_string(image_failure_message);
+  flight_free_audio_resource_failure_ref(audio_failure);
+  flight_free_image_resource_failure_ref(image_failure);
+  expect(flight_create_audio_resource_failure(NULL) == NULL,
+         "a NULL Unknown handle is refused before dereference");
+  flight_free_unknown(NULL);
 }
 
 static void check_by_value_ownership(void) {

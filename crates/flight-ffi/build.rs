@@ -4767,6 +4767,12 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_video_channel_outcome_support());
     all_output.push_str(generate_global_shortcut_carrier_support());
     assert!(
+        seen_names.insert("flight_create_null_unknown".to_string()),
+        "flight_create_null_unknown collides with an existing FFI symbol"
+    );
+    boxed_types.insert("flight_sdk::Unknown".to_string());
+    all_output.push_str(generate_audio_resource_failure_carrier_support());
+    assert!(
         seen_names.insert("flight_get_create_global_shortcut_outcome_shortcut".to_string()),
         "flight_get_create_global_shortcut_outcome_shortcut collides with an existing FFI symbol"
     );
@@ -14621,6 +14627,17 @@ pub unsafe extern "C" fn flight_get_create_global_shortcut_outcome_shortcut(outc
         flight_sdk::CreateGlobalShortcutOutcome::Created(created) => Box::into_raw(Box::new(created.shortcut.clone())) as *mut std::ffi::c_void,
         flight_sdk::CreateGlobalShortcutOutcome::Unparseable(_) => std::ptr::null_mut(),
     }
+}
+"#
+}
+
+fn generate_audio_resource_failure_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned Unknown containing JavaScript null. It may be borrowed by APIs such as flight_create_audio_resource_failure; release it with flight_free_unknown."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_unknown|flight_sdk::Unknown"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_null_unknown() -> *mut flight_sdk::Unknown {
+    let value: flight_sdk::Unknown = None;
+    Box::into_raw(Box::new(value))
 }
 "#
 }
