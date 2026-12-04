@@ -459,6 +459,21 @@ fn entity_runtime_follows_the_node_across_handles_under_sanitizers() {
 }
 
 #[test]
+fn interactive_state_bindings_apply_c_authored_states_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "node_interactive_state_binding.c",
+        "node_interactive_state_binding",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi node interactive state binding: ok"
+        );
+    }
+}
+
+#[test]
 fn timer_tween_instantiations_drive_a_c_owned_timer_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "timer_tween_instantiation.c",

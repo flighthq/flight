@@ -3206,8 +3206,20 @@ fn generate_enum_variant_constructors(
     };
 }
 
+// `Clone` records C builds field by field and stores in an optional field of another record by
+// copy (the per-phase overrides of a document's interactive states).
+const OPTIONAL_RECORD_FIELD_TYPES: &[&str] = &["FlightDocumentInteractiveState"];
+
+// Caller-authored records that a `*Runtime` also keeps a copy of. Each is an input the caller fills
+// and passes by reference (the document's interactive states and the interaction flags, both copied
+// into the interaction binding's runtime), so it keeps its generated default even though a runtime
+// embeds it.
+const CALLER_DATA_RUNTIME_FIELD_TYPES: &[&str] =
+    &["FlightDocumentInteractiveStates", "NodeInteractiveStateFlags"];
+
 // Every struct a scanned `*Runtime` struct embeds by value as a field: package-private substate
 // its owner fills during an update pass, never caller data, so it gets no generated default.
+// CALLER_DATA_RUNTIME_FIELD_TYPES are the exceptions.
 fn collect_runtime_field_types(crates_dir: &Path) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for crate_dir in get_scan_crates() {
@@ -5327,7 +5339,8 @@ pub fn generate(config: GenerateConfig) {
             || entity_types.contains(ty.as_str())
             || constructed_types.contains(ty.as_str())
             || ty.ends_with("Runtime")
-            || runtime_field_types.contains(ty.as_str())
+            || (runtime_field_types.contains(ty.as_str())
+                && !CALLER_DATA_RUNTIME_FIELD_TYPES.contains(&ty.as_str()))
             || is_host_supplied_type(ty)
         {
             continue;
@@ -11167,6 +11180,33 @@ fn generate_optional_field_accessors(
             ),
         ));
         out.push(wrapper(&set, true, &format!("present: *const {alias}"), "bool", "false", &format!(
+            "    if present.is_null() {{ return false; }}\n    value.{field} = Some(unsafe {{ (*present).clone() }});\n    true"
+        )));
+        return out;
+    }
+    if OPTIONAL_RECORD_FIELD_TYPES.contains(&inner) {
+        // An optional caller-authored record crosses as copies: C reads a fresh owned clone, NULL
+        // when absent, and sets the field from any record it holds, which it keeps and frees.
+        let record = qualify_type(inner);
+        let free = format!("flight_free_{}", boxed_free_suffix(&record));
+        let (_, getter_code) = wrapper(
+            &get,
+            false,
+            "",
+            &format!("*mut {record}"),
+            "std::ptr::null_mut()",
+            &format!(
+                "    match &value.{field} {{\n        Some(present) => Box::into_raw(Box::new(present.clone())),\n        None => std::ptr::null_mut(),\n    }}"
+            ),
+        );
+        out.push((
+            get.clone(),
+            format!(
+                "{}{getter_code}",
+                ownership_doc("owned-return", &free, &record)
+            ),
+        ));
+        out.push(wrapper(&set, true, &format!("present: *const {record}"), "bool", "false", &format!(
             "    if present.is_null() {{ return false; }}\n    value.{field} = Some(unsafe {{ (*present).clone() }});\n    true"
         )));
         return out;
