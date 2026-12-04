@@ -1693,6 +1693,14 @@ pub fn collect_pub_optional_scalar_structs(src_dir: &Path) -> Vec<ParsedStruct> 
     return collect_pub_structs_with_parser(src_dir, parse_pub_optional_scalar_structs);
 }
 
+/// Collects public source structs while retaining every public `Option<T>` field. Consumers that
+/// start from an ABI carrier (rather than a Rust type) use this broad inventory so the source type
+/// can prove what that carrier means; an unrecognized or ambiguous `T` must not be guessed from the
+/// carrier alone.
+pub fn collect_pub_optional_structs(src_dir: &Path) -> Vec<ParsedStruct> {
+    return collect_pub_structs_with_parser(src_dir, parse_pub_optional_structs);
+}
+
 /// Collects public source structs while retaining only public `Option<String>` fields. String getters
 /// return owned UTF-8 copies while setters borrow UTF-8 for the duration of the call, so bindgen
 /// handles them separately from scalar references. The exact native surface later decides which
@@ -1994,6 +2002,10 @@ pub fn parse_pub_optional_scalar_structs(content: &str, out: &mut Vec<ParsedStru
     parse_pub_structs_with(content, out, parse_optional_scalar_struct_field);
 }
 
+pub fn parse_pub_optional_structs(content: &str, out: &mut Vec<ParsedStruct>) {
+    parse_pub_structs_with(content, out, parse_optional_struct_field);
+}
+
 pub fn parse_pub_optional_string_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     parse_pub_structs_with(content, out, parse_optional_string_struct_field);
 }
@@ -2013,7 +2025,7 @@ fn parse_pub_structs_with(
         }
 
         let mut declaration = line.to_string();
-        while !declaration.contains('{') && i + 1 < lines.len() {
+        while !declaration.contains('{') && !declaration.contains(';') && i + 1 < lines.len() {
             i += 1;
             declaration.push(' ');
             declaration.push_str(lines[i].trim());
@@ -2289,6 +2301,15 @@ fn parse_optional_scalar_struct_field(line: &str) -> Option<StructField> {
         return None;
     }
     Some(StructField { name, ty })
+}
+
+fn parse_optional_struct_field(line: &str) -> Option<StructField> {
+    let field = parse_public_struct_field(line)?;
+    field
+        .ty
+        .strip_prefix("Option<")?
+        .strip_suffix('>')?;
+    Some(field)
 }
 
 fn parse_optional_string_struct_field(line: &str) -> Option<StructField> {
@@ -2853,6 +2874,18 @@ mod native_abi_tests {
         parse_pub_optional_string_structs(content, &mut strings);
         assert_eq!(strings.len(), 1);
         assert_eq!(strings[0].name, "StringOptions");
+    }
+    #[test]
+    fn optional_struct_scan_does_not_join_a_tuple_struct_to_the_next_record() {
+        let content = "pub struct FieldName(pub &'static str);\n\
+                       pub struct Options {\n\
+                           pub mode: Option<Mode>,\n\
+                       }\n";
+        let mut structs = Vec::new();
+        parse_pub_optional_structs(content, &mut structs);
+        assert_eq!(structs.len(), 1);
+        assert_eq!(structs[0].name, "Options");
+        assert_eq!(structs[0].fields[0].name, "mode");
     }
     #[test]
     fn library_module_scan_keeps_test_named_library_helpers_and_drops_cfg_test_modules() {

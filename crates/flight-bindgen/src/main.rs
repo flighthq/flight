@@ -11,6 +11,7 @@ mod haxe_js_typed;
 mod list_handle;
 mod option_field;
 mod option_string_field;
+mod option_u32_field;
 mod offsets;
 mod parse;
 mod raw_extern;
@@ -140,6 +141,34 @@ fn main() {
             optional_scalar_fields.len()
         );
     }
+    let optional_u32_source = option_u32_field::collect_optional_u32_source(&crates_dir);
+    let optional_u32_fields = match ffi_surface.as_ref() {
+        None => option_u32_field::OptionalU32Fields::default(),
+        Some(surface) => {
+            let fields =
+                option_u32_field::enforce_optional_u32_fields(&optional_u32_source, surface);
+            if !fields.errors.is_empty() {
+                for error in &fields.errors {
+                    eprintln!("optional u32 fields: {error}");
+                }
+                eprintln!(
+                    "{} optional u32 field violation(s); generation refused",
+                    fields.errors.len()
+                );
+                std::process::exit(1);
+            }
+            fields
+        }
+    };
+    if ffi_surface.is_some() {
+        eprintln!(
+            "optional u32 fields: {} exact families classified as {} scalar + {} enum; {} newly typed",
+            optional_u32_fields.scalar_families + optional_u32_fields.enum_families,
+            optional_u32_fields.scalar_families,
+            optional_u32_fields.enum_families,
+            optional_u32_fields.bound.len()
+        );
+    }
     let optional_string_structs = option_string_field::collect_optional_string_structs(&crates_dir);
     let optional_string_fields = match ffi_surface.as_ref() {
         None => Vec::new(),
@@ -170,6 +199,12 @@ fn main() {
     let native_option_owners: BTreeSet<String> = optional_scalar_fields
         .iter()
         .map(|field| field.owner.clone())
+        .chain(
+            optional_u32_fields
+                .bound
+                .iter()
+                .map(|field| field.owner.clone()),
+        )
         .chain(optional_string_fields.iter().map(|field| field.owner.clone()))
         .collect();
 
@@ -187,6 +222,11 @@ fn main() {
             option_field::generate_optional_scalar_fields(
                 &out_dir,
                 &optional_scalar_fields,
+                option_field::NativeOptionTarget::Hl,
+            );
+            option_u32_field::generate_optional_u32_fields(
+                &out_dir,
+                &optional_u32_fields.bound,
                 option_field::NativeOptionTarget::Hl,
             );
             option_string_field::generate_optional_string_fields(
@@ -207,6 +247,11 @@ fn main() {
             option_field::generate_optional_scalar_fields(
                 &out_dir,
                 &optional_scalar_fields,
+                option_field::NativeOptionTarget::Cpp,
+            );
+            option_u32_field::generate_optional_u32_fields(
+                &out_dir,
+                &optional_u32_fields.bound,
                 option_field::NativeOptionTarget::Cpp,
             );
             option_string_field::generate_optional_string_fields(
@@ -245,6 +290,16 @@ fn main() {
                 &optional_scalar_fields,
                 option_field::NativeOptionTarget::Cpp,
             );
+            option_u32_field::generate_optional_u32_fields(
+                &out_dir,
+                &optional_u32_fields.bound,
+                option_field::NativeOptionTarget::Hl,
+            );
+            option_u32_field::generate_optional_u32_fields(
+                &out_dir,
+                &optional_u32_fields.bound,
+                option_field::NativeOptionTarget::Cpp,
+            );
             option_string_field::generate_optional_string_fields(
                 &out_dir,
                 &optional_string_fields,
@@ -263,6 +318,13 @@ fn main() {
             generate_typed_js(&crates_dir, &out_dir, &rust_js, &facades);
         }
         other => unreachable!("cli accepted unknown target {other}"),
+    }
+
+    if target != "haxe-js" {
+        option_u32_field::generate_optional_u32_enum_facades(
+            &out_dir,
+            &optional_u32_fields.bound,
+        );
     }
 
     if target != "haxe-js" {
@@ -374,6 +436,25 @@ fn main() {
         eprintln!(
             "verified {} optional scalar field quartets are typed and absent from raw externs",
             optional_scalar_fields.len()
+        );
+        let option_u32_errors = option_u32_field::verify_optional_u32_fields(
+            &out_dir,
+            &optional_u32_fields.bound,
+            option_targets,
+        );
+        if !option_u32_errors.is_empty() {
+            for error in &option_u32_errors {
+                eprintln!("optional u32 field: {error}");
+            }
+            eprintln!(
+                "{} generated optional u32 field error(s)",
+                option_u32_errors.len()
+            );
+            std::process::exit(1);
+        }
+        eprintln!(
+            "verified {} optional enum/scalar-alias u32 quartets are typed and absent from raw externs",
+            optional_u32_fields.bound.len()
         );
         let option_string_errors = option_string_field::verify_optional_string_fields(
             &out_dir,
