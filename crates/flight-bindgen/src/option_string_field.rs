@@ -5,6 +5,10 @@ use std::path::Path;
 
 use crate::ffi_surface::{FfiSignature, FfiSurface};
 use crate::haxe_common::{to_snake_case, write_if_changed};
+use crate::native_string::{
+    borrowed_string_type, generate_native_string_ffi, owned_string_type,
+    verify_native_string_ffi,
+};
 use crate::option_field::NativeOptionTarget;
 use crate::parse::{
     ParsedStruct, SCAN_CRATES, collect_pub_optional_string_structs, to_camel_case, to_pascal_case,
@@ -150,20 +154,6 @@ fn collect_optional_string_structs_from_crates(
     structs.into_values().collect()
 }
 
-fn owned_string_type(target: NativeOptionTarget) -> &'static str {
-    match target {
-        NativeOptionTarget::Hl => "hl.Bytes",
-        NativeOptionTarget::Cpp => "cpp.RawPointer<cpp.Char>",
-    }
-}
-
-fn borrowed_string_type(target: NativeOptionTarget) -> &'static str {
-    match target {
-        NativeOptionTarget::Hl => "hl.Bytes",
-        NativeOptionTarget::Cpp => "cpp.ConstCharStar",
-    }
-}
-
 fn render_ffi_class(
     owner: &str,
     fields: &[&OptionalStringField],
@@ -193,15 +183,6 @@ fn render_ffi_class(
     return output;
 }
 
-fn render_owned_string_ffi(target: NativeOptionTarget) -> String {
-    return format!(
-        "package flight.{};\n\n@:noCompletion extern class OptionStringFieldFfi {{\n\t{}\n\tpublic static function freeString(value:{}):Void;\n}}\n",
-        target.backend(),
-        target.attribute("flight_free_string"),
-        owned_string_type(target)
-    );
-}
-
 fn render_getter(
     output: &mut String,
     ffi: &str,
@@ -220,7 +201,7 @@ fn render_getter(
             .unwrap();
             writeln!(
                 output,
-                "\t\tflight.{}.OptionStringFieldFfi.freeString(raw);",
+                "\t\tflight.{}.NativeStringFfi.freeString(raw);",
                 target.backend()
             )
             .unwrap();
@@ -233,7 +214,7 @@ fn render_getter(
             .unwrap();
             writeln!(
                 output,
-                "\t\tflight.{}.OptionStringFieldFfi.freeString(raw);",
+                "\t\tflight.{}.NativeStringFfi.freeString(raw);",
                 target.backend()
             )
             .unwrap();
@@ -319,11 +300,7 @@ pub fn generate_optional_string_fields(
     target: NativeOptionTarget,
 ) {
     if !fields.is_empty() {
-        let helper_path = out_dir
-            .join("flight")
-            .join(target.backend())
-            .join("OptionStringFieldFfi.hx");
-        write_if_changed(&helper_path, &render_owned_string_ffi(target));
+        generate_native_string_ffi(out_dir, target);
     }
     let grouped = fields.iter().fold(
         BTreeMap::<&str, Vec<&OptionalStringField>>::new(),
@@ -364,18 +341,10 @@ pub fn verify_optional_string_fields(
     for target in targets {
         let backend_dir = out_dir.join("flight").join(target.backend());
         let raw_symbols = declared_native_symbols(&backend_dir.join("raw"), target.backend());
-        let helper = fs::read_to_string(backend_dir.join("OptionStringFieldFfi.hx"))
-            .unwrap_or_default();
-        let free_decl = format!(
-            "{}\n\tpublic static function freeString(value:{}):Void;",
-            target.attribute("flight_free_string"),
-            owned_string_type(*target)
-        );
-        if !fields.is_empty() && !helper.contains(&free_decl) {
-            errors.push(format!(
-                "{} has no exact owned-pointer flight_free_string helper",
-                target.backend()
-            ));
+        if !fields.is_empty() {
+            if let Some(error) = verify_native_string_ffi(&backend_dir, *target) {
+                errors.push(error);
+            }
         }
         let mut type_contents = BTreeMap::new();
         for field in fields {
@@ -403,7 +372,7 @@ pub fn verify_optional_string_fields(
             let getter = content
                 .split_once(&getter_start)
                 .and_then(|(_, rest)| rest.split_once(&setter_start).map(|(getter, _)| getter));
-            let free = format!("flight.{}.OptionStringFieldFfi.freeString", target.backend());
+            let free = format!("flight.{}.NativeStringFfi.freeString", target.backend());
             let free_count = getter.map_or(0, |getter| getter.matches(&free).count());
             if free_count != 1 {
                 errors.push(format!(
@@ -534,11 +503,11 @@ mod tests {
         assert!(hl.contains("set_label(ptr:hl.Bytes, value:hl.Bytes):Bool"), "{hl}");
         assert!(hl.contains("String.fromUTF8(raw)"), "{hl}");
         assert!(
-            hl.contains("flight._hl.OptionStringFieldFfi.freeString(raw)"),
+            hl.contains("flight._hl.NativeStringFfi.freeString(raw)"),
             "{hl}"
         );
         assert_eq!(
-            hl.matches("flight._hl.OptionStringFieldFfi.freeString(raw)")
+            hl.matches("flight._hl.NativeStringFfi.freeString(raw)")
                 .count(),
             1,
             "{hl}"
@@ -554,18 +523,18 @@ mod tests {
         assert!(cpp.contains("get_label(ptr:cpp.Star<cpp.Void>):cpp.RawPointer<cpp.Char>"), "{cpp}");
         assert!(cpp.contains("value:cpp.ConstCharStar"), "{cpp}");
         assert!(
-            cpp.contains("flight._cpp.OptionStringFieldFfi.freeString(raw)"),
+            cpp.contains("flight._cpp.NativeStringFfi.freeString(raw)"),
             "{cpp}"
         );
         assert_eq!(
-            cpp.matches("flight._cpp.OptionStringFieldFfi.freeString(raw)")
+            cpp.matches("flight._cpp.NativeStringFfi.freeString(raw)")
                 .count(),
             1,
             "{cpp}"
         );
-        assert!(
-            render_owned_string_ffi(NativeOptionTarget::Cpp)
-                .contains("freeString(value:cpp.RawPointer<cpp.Char>):Void"),
+        assert_eq!(
+            owned_string_type(NativeOptionTarget::Cpp),
+            "cpp.RawPointer<cpp.Char>"
         );
     }
 }

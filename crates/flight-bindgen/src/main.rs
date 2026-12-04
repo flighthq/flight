@@ -1,6 +1,7 @@
 mod byte_result;
 mod cli;
 mod direct_f64_field;
+mod direct_string_field;
 mod dispatch;
 mod ffi_surface;
 mod haxe_common;
@@ -10,6 +11,7 @@ mod haxe_host;
 mod haxe_js;
 mod haxe_js_typed;
 mod list_handle;
+mod native_string;
 mod option_field;
 mod option_pointer_field;
 mod option_string_field;
@@ -267,6 +269,34 @@ fn main() {
             direct_f64_fields.len()
         );
     }
+    let direct_string_structs = direct_string_field::collect_direct_string_structs(&crates_dir);
+    let direct_string_fields = match ffi_surface.as_ref() {
+        None => Vec::new(),
+        Some(surface) => {
+            let fields = direct_string_field::enforce_direct_string_fields(
+                &direct_string_structs,
+                surface,
+                &owned_return_frees,
+            );
+            if !fields.errors.is_empty() {
+                for error in &fields.errors {
+                    eprintln!("direct string fields: {error}");
+                }
+                eprintln!(
+                    "{} direct string field violation(s); generation refused",
+                    fields.errors.len()
+                );
+                std::process::exit(1);
+            }
+            fields.bound
+        }
+    };
+    if ffi_surface.is_some() {
+        eprintln!(
+            "direct string fields: {} exact owned-get/borrowed-set pairs typed on every native backend",
+            direct_string_fields.len()
+        );
+    }
     let optional_string_structs = option_string_field::collect_optional_string_structs(&crates_dir);
     let optional_string_fields = match ffi_surface.as_ref() {
         None => Vec::new(),
@@ -332,6 +362,7 @@ fn main() {
         )
         .chain(direct_enum_fields.iter().map(|field| field.owner.clone()))
         .chain(direct_f64_fields.iter().map(|field| field.owner.clone()))
+        .chain(direct_string_fields.iter().map(|field| field.owner.clone()))
         .chain(optional_string_fields.iter().map(|field| field.owner.clone()))
         .chain(option_pointer_field::owner_and_pointee_types(
             &optional_pointer_fields,
@@ -369,6 +400,11 @@ fn main() {
             direct_f64_field::generate_direct_f64_fields(
                 &out_dir,
                 &direct_f64_fields,
+                option_field::NativeOptionTarget::Hl,
+            );
+            direct_string_field::generate_direct_string_fields(
+                &out_dir,
+                &direct_string_fields,
                 option_field::NativeOptionTarget::Hl,
             );
             option_string_field::generate_optional_string_fields(
@@ -414,6 +450,11 @@ fn main() {
             direct_f64_field::generate_direct_f64_fields(
                 &out_dir,
                 &direct_f64_fields,
+                option_field::NativeOptionTarget::Cpp,
+            );
+            direct_string_field::generate_direct_string_fields(
+                &out_dir,
+                &direct_string_fields,
                 option_field::NativeOptionTarget::Cpp,
             );
             option_string_field::generate_optional_string_fields(
@@ -490,6 +531,16 @@ fn main() {
             direct_f64_field::generate_direct_f64_fields(
                 &out_dir,
                 &direct_f64_fields,
+                option_field::NativeOptionTarget::Cpp,
+            );
+            direct_string_field::generate_direct_string_fields(
+                &out_dir,
+                &direct_string_fields,
+                option_field::NativeOptionTarget::Hl,
+            );
+            direct_string_field::generate_direct_string_fields(
+                &out_dir,
+                &direct_string_fields,
                 option_field::NativeOptionTarget::Cpp,
             );
             option_string_field::generate_optional_string_fields(
@@ -727,6 +778,25 @@ fn main() {
         eprintln!(
             "verified {} direct f64 getter/setter pairs are typed and absent from raw externs",
             direct_f64_fields.len()
+        );
+        let direct_string_errors = direct_string_field::verify_direct_string_fields(
+            &out_dir,
+            &direct_string_fields,
+            option_targets,
+        );
+        if !direct_string_errors.is_empty() {
+            for error in &direct_string_errors {
+                eprintln!("direct string field: {error}");
+            }
+            eprintln!(
+                "{} generated direct string field error(s)",
+                direct_string_errors.len()
+            );
+            std::process::exit(1);
+        }
+        eprintln!(
+            "verified {} direct string getter/setter pairs own getters, borrow setters and stay absent from raw externs",
+            direct_string_fields.len()
         );
         let option_string_errors = option_string_field::verify_optional_string_fields(
             &out_dir,

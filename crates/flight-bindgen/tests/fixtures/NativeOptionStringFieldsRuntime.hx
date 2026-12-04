@@ -10,12 +10,12 @@ class NativeOptionStringFieldsRuntime {
 		#if hl
 		var raw = flight._hl._fn.Protocol.createProtocolUrl(cast parts);
 		var value = @:privateAccess String.fromUTF8(raw);
-		flight._hl.OptionStringFieldFfi.freeString(raw);
+		flight._hl.NativeStringFfi.freeString(raw);
 		return value;
 		#elseif cpp
 		var raw = flight._cpp._fn.Protocol.createProtocolUrl(cast parts);
 		var value:String = (cast raw : cpp.ConstCharStar);
-		flight._cpp.OptionStringFieldFfi.freeString(cast raw);
+		flight._cpp.NativeStringFfi.freeString(cast raw);
 		return value;
 		#else
 		throw new haxe.Exception("NativeOptionStringFieldsRuntime requires HashLink or hxcpp");

@@ -146,6 +146,7 @@
     "haxe:native-byte-result": "bash ./scripts/check-haxe-native-byte-result.sh",
     "haxe:native-direct-enum-fields": "bash ./scripts/check-haxe-native-direct-enum-fields.sh",
     "haxe:native-direct-f64-fields": "bash ./scripts/check-haxe-native-direct-f64-fields.sh",
+    "haxe:native-direct-string-fields": "bash ./scripts/check-haxe-native-direct-string-fields.sh",
     "haxe:native-node-handle": "bash ./scripts/check-haxe-native-node-handle.sh",
     "haxe:native-option-owner-fields": "bash ./scripts/check-haxe-native-option-owner-fields.sh",
     "haxe:native-option-scalar-fields": "bash ./scripts/check-haxe-native-option-scalar-fields.sh",

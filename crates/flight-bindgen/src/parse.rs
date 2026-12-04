@@ -1734,6 +1734,13 @@ pub fn collect_pub_optional_string_structs(src_dir: &Path) -> Vec<ParsedStruct> 
     return collect_pub_structs_with_parser(src_dir, parse_pub_optional_string_structs);
 }
 
+/// Collects public source structs while retaining only required owned `String` fields. Their native
+/// getters return owned UTF-8 copies and their setters borrow UTF-8 only for the call, so bindgen
+/// verifies the ownership contract before exposing a native Haxe property.
+pub fn collect_pub_string_structs(src_dir: &Path) -> Vec<ParsedStruct> {
+    return collect_pub_structs_with_parser(src_dir, parse_pub_string_structs);
+}
+
 /// Collects public source structs while retaining named `Vec<Record>` fields. Native record-list
 /// binding uses these fields only after the generated Rust, C and HashLink signatures prove the
 /// same owner, element and borrowed lifetime.
@@ -2044,6 +2051,10 @@ pub fn parse_pub_named_structs(content: &str, out: &mut Vec<ParsedStruct>) {
 
 pub fn parse_pub_optional_string_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     parse_pub_structs_with(content, out, parse_optional_string_struct_field);
+}
+
+pub fn parse_pub_string_structs(content: &str, out: &mut Vec<ParsedStruct>) {
+    parse_pub_structs_with(content, out, parse_string_struct_field);
 }
 
 pub fn parse_pub_record_list_structs(content: &str, out: &mut Vec<ParsedStruct>) {
@@ -2368,6 +2379,14 @@ fn parse_named_struct_field(line: &str) -> Option<StructField> {
 fn parse_optional_string_struct_field(line: &str) -> Option<StructField> {
     let field = parse_public_struct_field(line)?;
     if field.ty != "Option<String>" {
+        return None;
+    }
+    Some(field)
+}
+
+fn parse_string_struct_field(line: &str) -> Option<StructField> {
+    let field = parse_public_struct_field(line)?;
+    if field.ty != "String" {
         return None;
     }
     Some(field)
@@ -2919,6 +2938,28 @@ mod native_abi_tests {
                 .map(|field| (field.name.as_str(), field.ty.as_str()))
                 .collect::<Vec<_>>(),
             [("label", "Option<String>")]
+        );
+    }
+    #[test]
+    fn string_struct_scan_keeps_only_required_owned_public_strings() {
+        let mut structs = Vec::new();
+        parse_pub_string_structs(
+            "pub struct Options {\n\
+             pub label: String,\n\
+             pub borrowed: &'static str,\n\
+             pub optional: Option<String>,\n\
+             private_name: String,\n\
+             }",
+            &mut structs,
+        );
+        assert_eq!(structs.len(), 1);
+        assert_eq!(
+            structs[0]
+                .fields
+                .iter()
+                .map(|field| (field.name.as_str(), field.ty.as_str()))
+                .collect::<Vec<_>>(),
+            [("label", "String")]
         );
     }
     #[test]
