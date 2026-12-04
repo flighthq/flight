@@ -38,7 +38,7 @@ pub(crate) struct FlightStandInWgpuRenderReport {
     pub proxy_hash: u64,
 }
 
-fn create_stand_in_render_state() -> Option<flight_sdk::WgpuRenderState> {
+pub(crate) fn create_stand_in_render_state() -> Option<flight_sdk::WgpuRenderState> {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     descriptor.backends = wgpu::Backends::NOOP;
     descriptor.backend_options.noop.enable = true;

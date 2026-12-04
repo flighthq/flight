@@ -8,6 +8,8 @@ mod enum_conversion;
 mod import_diagnostic_list;
 #[cfg(feature = "stand-in-wgpu-host")]
 mod stand_in_wgpu_host;
+#[cfg(all(test, feature = "stand-in-wgpu-host"))]
+mod wgpu_texture_resolver_table_runtime_test;
 
 #[cfg(test)]
 mod animation_carrier_runtime_test;
