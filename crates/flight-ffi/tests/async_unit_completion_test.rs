@@ -32,6 +32,12 @@ fn a_unit_result_with_an_unknown_rejection_completes_as_a_bool() {
     let comments = &header[header[..declaration].rfind(";\n").unwrap()..declaration];
     assert!(comments.contains("complete_fn(complete_ctx, true, NULL) when the operation fulfils"));
     assert!(comments.contains("released with flight_free_string"));
+    // A task dropped before it settles still completes, exactly once, as a rejection.
+    assert!(comments.contains("panics or is dropped before it settles"));
+    assert!(body.contains(
+        "complete_fn(crate::async_callback::get_ffi_async_context(&complete_ctx), false, crate::async_callback::get_ffi_async_dropped_string());"
+    ));
+    assert!(body.contains("guard.disarm();"));
     assert!(!stats.contains("public skip: when_fonts_ready:"));
 }
 
@@ -48,37 +54,50 @@ fn an_out_record_written_by_a_unit_future_round_trips_through_the_completion() {
     assert!(body.contains(
         "complete_fn: Option<extern \"C\" fn(*mut std::ffi::c_void, *mut flight_sdk::FontResource, *mut std::ffi::c_char)>"
     ));
-    // Every refusal runs before the out box is taken, so a refused call leaves it with the caller.
-    let take = body
-        .find("let mut ffi_async_out = unsafe { Box::from_raw(out) };")
-        .unwrap_or_else(|| panic!("the out box is not taken:\n{body}"));
+    // Every refusal runs before out is lent, so a refused call leaves it untouched; the wrapper
+    // never takes ownership of the caller's record.
+    let lend = body
+        .find("let ffi_async_out = crate::async_callback::FfiAsyncOut(out);")
+        .unwrap_or_else(|| panic!("out is not lent:\n{body}"));
     for refusal in ["if host_font_loading.is_null()", "if out.is_null()"] {
         assert!(
-            body.find(refusal).is_some_and(|at| at < take),
+            body.find(refusal).is_some_and(|at| at < lend),
             "{refusal}:\n{body}"
         );
     }
-    assert!(body.contains("(ffi_async_out, result)"));
-    assert!(body.contains("Ok((out, result)) => (Box::into_raw(out), match result {"));
+    assert!(!body.contains("Box::from_raw(out)"), "{body}");
+    // Once started, every completion, including a dropped task's, hands the same out back.
+    let returned = "crate::async_callback::get_ffi_async_out(&ffi_out_return)";
+    assert!(body.contains(&format!("Ok(result) => ({returned}, match result {{")));
+    assert!(body.contains(&format!("Err(error) => ({returned}, error),")));
+    assert!(body.contains(&format!(
+        "{returned}, crate::async_callback::get_ffi_async_dropped_string());"
+    )));
+    let guard = body
+        .find("let guard = crate::async_callback::FfiCompletionGuard::new(")
+        .unwrap();
+    let settle = body.find("settle_ffi_async(future).await").unwrap();
+    let disarm = body.find("guard.disarm();").unwrap();
+    assert!(guard < settle && settle < disarm, "{body}");
 
     for function in [
+        "flight_load_font_resource_from_bytes",
         "flight_load_font_resource_from_name",
-        "flight_detect_connectivity_reachability",
     ] {
         let declaration = header
             .find(&format!("void {function}("))
             .unwrap_or_else(|| panic!("{function} is declared"));
         let comments = &header[header[..declaration].rfind(";\n").unwrap()..declaration];
-        assert!(
-            comments.contains(
-                "leaves out with the caller and runs complete_fn(complete_ctx, NULL, error)"
-            ),
-            "{function}:\n{comments}"
-        );
-        assert!(comments.contains("with that same handle as its value"));
+        for term in [
+            "the call lends it to the operation and never frees it",
+            "completes with complete_fn(complete_ctx, NULL, error) without touching out",
+            "complete_fn runs exactly once with out itself as its value",
+            "when it rejects, panics or is dropped before it settles",
+        ] {
+            assert!(comments.contains(term), "{function}: {term}\n{comments}");
+        }
     }
     for name in [
-        "detect_connectivity_reachability",
         "load_font_resource_from_bytes",
         "load_font_resource_from_name",
         "load_font_resource_from_url",
@@ -86,5 +105,9 @@ fn an_out_record_written_by_a_unit_future_round_trips_through_the_completion() {
     ] {
         assert!(!stats.contains(&format!("public skip: {name}:")), "{name}");
     }
-    assert!(stats.contains("  state seam: flight_create_connectivity_reachability\n"));
+    // A round-trip needs a C producer for its out record. No host lends a reachability capability
+    // yet, so ConnectivityReachability has no constructor and the probe stays unmapped.
+    assert!(stats.contains(
+        "public skip: detect_connectivity_reachability: unmapped_return(FfiAsyncFnOutput<FfiAsyncOut<ConnectivityReachability, Result<(), FlightError>>>)"
+    ));
 }

@@ -188,6 +188,171 @@ mod tests {
         return bytes;
     }
 
+    // How a test font host's futures settle.
+    #[derive(Clone, Copy)]
+    enum FontHostAnswer {
+        Fulfil,
+        Reject,
+        // Never settles and drops its waker, as a host that discards a pending operation does.
+        Discard,
+    }
+
+    fn font_host(answer: FontHostAnswer) -> flight_sdk::HostFontLoadingCapability {
+        fn settle<T: Send + 'static>(
+            answer: FontHostAnswer,
+            value: T,
+        ) -> Pin<Box<dyn Future<Output = Result<T, flight_sdk::Unknown>> + Send>> {
+            return match answer {
+                FontHostAnswer::Fulfil => Box::pin(ready(Ok(value))),
+                FontHostAnswer::Reject => {
+                    let reason: flight_sdk::Unknown = Some(Arc::new("no such face".to_string()));
+                    Box::pin(ready(Err(reason)))
+                }
+                FontHostAnswer::Discard => Box::pin(std::future::pending()),
+            };
+        }
+        return flight_sdk::HostFontLoadingCapability {
+            add_font_face: Arc::new(|_face| {}),
+            check_font_face: Arc::new(|_font| false),
+            create_font_face: Arc::new(|_family, _source| unreachable!("no test creates a face")),
+            load_font_face: Arc::new(move |_face| settle(answer, ())),
+            load_font_faces: Arc::new(move |_font| settle(answer, Vec::new())),
+            provider: Arc::new(()),
+            when_ready: Arc::new(move || settle(answer, ())),
+        };
+    }
+
+    // Lends a fresh named resource to one load call and reports what its completion delivered.
+    fn load_by_name(
+        host: Option<&flight_sdk::HostFontLoadingCapability>,
+    ) -> (*mut flight_sdk::FontResource, Completion) {
+        let out = unsafe { crate::flight_create_font_resource() };
+        let family = std::ffi::CString::new("Synthetic").unwrap();
+        assert!(unsafe { crate::flight_set_font_resource_family(out, family.as_ptr()) });
+        let mut done = completion();
+        let host = host.map_or(std::ptr::null(), |host| host as *const _);
+        unsafe {
+            crate::flight_load_font_resource_from_name(
+                host,
+                out,
+                Some(record_completion::<flight_sdk::FontResource>),
+                completion_ctx(&mut done),
+            );
+        }
+        return (out, done);
+    }
+
+    mod flight_load_font_resource_from_name {
+        use super::*;
+
+        #[test]
+        fn hands_the_lent_out_back_when_the_load_fulfils() {
+            let host = font_host(FontHostAnswer::Fulfil);
+            let (out, done) = load_by_name(Some(&host));
+            assert_eq!(done.calls, 1);
+            assert_eq!(done.value, out as *mut std::ffi::c_void);
+            assert!(done.error.is_null());
+            unsafe { crate::flight_free_font_resource(out) };
+        }
+
+        #[test]
+        fn hands_the_lent_out_back_with_the_reason_when_the_load_rejects() {
+            let host = font_host(FontHostAnswer::Reject);
+            let (out, done) = load_by_name(Some(&host));
+            assert_eq!(done.calls, 1);
+            assert_eq!(done.value, out as *mut std::ffi::c_void);
+            assert_eq!(take_c_string(done.error), "no such face");
+            unsafe { crate::flight_free_font_resource(out) };
+        }
+
+        #[test]
+        fn completes_once_with_the_lent_out_when_the_host_discards_the_load() {
+            let host = font_host(FontHostAnswer::Discard);
+            let (out, done) = load_by_name(Some(&host));
+            assert_eq!(done.calls, 1);
+            assert_eq!(done.value, out as *mut std::ffi::c_void);
+            assert_eq!(
+                take_c_string(done.error),
+                "the operation was dropped before it settled"
+            );
+            unsafe { crate::flight_free_font_resource(out) };
+        }
+
+        #[test]
+        fn refuses_a_null_host_without_touching_out() {
+            let (out, done) = load_by_name(None);
+            assert_eq!(done.calls, 1);
+            assert!(done.value.is_null());
+            assert_eq!(take_c_string(done.error), "invalid argument");
+            unsafe { crate::flight_free_font_resource(out) };
+        }
+    }
+
+    // What one unit `complete_fn` call delivered.
+    struct ReadyCompletion {
+        calls: u32,
+        value: bool,
+        error: *mut std::ffi::c_char,
+    }
+
+    extern "C" fn record_ready(
+        ctx: *mut std::ffi::c_void,
+        value: bool,
+        error: *mut std::ffi::c_char,
+    ) {
+        let completion = unsafe { &mut *(ctx as *mut ReadyCompletion) };
+        completion.calls += 1;
+        completion.value = value;
+        completion.error = error;
+    }
+
+    fn when_ready(host: &flight_sdk::HostFontLoadingCapability) -> ReadyCompletion {
+        let mut done = ReadyCompletion {
+            calls: 0,
+            value: true,
+            error: std::ptr::null_mut(),
+        };
+        unsafe {
+            crate::flight_when_fonts_ready(
+                host,
+                Some(record_ready),
+                &mut done as *mut ReadyCompletion as *mut std::ffi::c_void,
+            );
+        }
+        return done;
+    }
+
+    mod flight_when_fonts_ready {
+        use super::*;
+
+        #[test]
+        fn completes_true_without_an_error_when_the_host_is_ready() {
+            let done = when_ready(&font_host(FontHostAnswer::Fulfil));
+            assert_eq!(done.calls, 1);
+            assert!(done.value);
+            assert!(done.error.is_null());
+        }
+
+        #[test]
+        fn completes_false_with_the_reason_when_readiness_rejects() {
+            let done = when_ready(&font_host(FontHostAnswer::Reject));
+            assert_eq!(done.calls, 1);
+            assert!(!done.value);
+            assert_eq!(take_c_string(done.error), "no such face");
+        }
+
+        #[test]
+        fn completes_false_once_when_the_host_discards_the_wait() {
+            let done = when_ready(&font_host(FontHostAnswer::Discard));
+            assert_eq!(done.calls, 1);
+            assert!(!done.value);
+            assert_eq!(
+                take_c_string(done.error),
+                "the operation was dropped before it settled"
+            );
+        }
+    }
+
     // An `async fn` lowered through owned captures: the future owns every argument, so a caller
     // may release its own copies as soon as the call returns; the completion runs exactly once.
     mod flight_write_clipboard_text {
@@ -556,7 +721,56 @@ mod tests {
 
 /// The caller's opaque `complete_ctx`, carried into the task. The caller owns it and guarantees it
 /// stays valid, and is safe to hand to the callback from the waking thread, until the callback runs.
+#[derive(Clone, Copy)]
 pub(crate) struct FfiAsyncContext(pub(crate) *mut std::ffi::c_void);
+
+/// A caller-owned `out` record an async wrapper writes through until its completion hands the same
+/// pointer back. The wrapper never frees it: the caller keeps ownership and lends it for the call.
+pub(crate) struct FfiAsyncOut<T>(pub(crate) *mut T);
+
+impl<T> Clone for FfiAsyncOut<T> {
+    fn clone(&self) -> Self {
+        return *self;
+    }
+}
+
+impl<T> Copy for FfiAsyncOut<T> {}
+
+// SAFETY: the caller lends `out` to the operation alone until the completion returns it, so only
+// the task that owns this pointer reads or writes the record, on whichever thread polls it.
+unsafe impl<T: Send> Send for FfiAsyncOut<T> {}
+
+// A call (not a field read) so an `async move` block captures the whole Send wrapper.
+pub(crate) fn get_ffi_async_out<T>(out: &FfiAsyncOut<T>) -> *mut T {
+    return out.0;
+}
+
+/// Completes an async wrapper's callback if its task is dropped before it settles, as happens when
+/// a host drops the waker of a future that never resolves. `disarm` after the regular completion.
+pub(crate) struct FfiCompletionGuard<F: FnOnce()>(Option<F>);
+
+impl<F: FnOnce()> FfiCompletionGuard<F> {
+    pub(crate) fn new(on_drop: F) -> Self {
+        return Self(Some(on_drop));
+    }
+
+    pub(crate) fn disarm(mut self) {
+        self.0 = None;
+    }
+}
+
+impl<F: FnOnce()> Drop for FfiCompletionGuard<F> {
+    fn drop(&mut self) {
+        if let Some(on_drop) = self.0.take() {
+            on_drop();
+        }
+    }
+}
+
+// The error a completion reports when its operation was dropped before it settled.
+pub(crate) fn get_ffi_async_dropped_string() -> *mut std::ffi::c_char {
+    return into_ffi_async_c_string("the operation was dropped before it settled".to_string());
+}
 
 struct FfiAsyncTask {
     future: Mutex<Option<Pin<Box<dyn Future<Output = ()> + Send>>>>,

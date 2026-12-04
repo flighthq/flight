@@ -1235,8 +1235,8 @@ const NULLABLE_PARAM_DOC_PREFIX: &str = "flight-ffi nullable|";
 // same gap exists for other Ref-produced types and is a separate ABI decision.
 const REF_LOCKED_PARAM_TYPES: &[&str] = &["InteractionManager"];
 // The header contract every `flight_connect_<payload>_signal` carries.
-const ASYNC_UNIT_COMPLETION_CONTRACT: &str = "complete_fn runs exactly once: complete_fn(complete_ctx, true, NULL) when the operation fulfils, or complete_fn(complete_ctx, false, error) when it rejects, refuses an argument or panics, where error is a caller-owned string released with flight_free_string. A NULL complete_fn starts nothing.";
-const ASYNC_OUT_COMPLETION_CONTRACT: &str = "out is the record the operation writes. A call refused before it starts (a NULL or invalid argument) leaves out with the caller and runs complete_fn(complete_ctx, NULL, error). Otherwise the call takes out, and complete_fn runs exactly once with that same handle as its value, written on fulfilment with a NULL error, or as the operation left it on rejection with a caller-owned error released by flight_free_string; do not use or free out in between. A panic while the operation runs frees out and completes with a NULL value. A NULL complete_fn starts nothing and leaves out with the caller.";
+const ASYNC_UNIT_COMPLETION_CONTRACT: &str = "complete_fn runs exactly once: complete_fn(complete_ctx, true, NULL) when the operation fulfils, or complete_fn(complete_ctx, false, error) when it rejects, refuses an argument, panics or is dropped before it settles (a host that discards a pending operation), where error is a caller-owned string released with flight_free_string. A NULL complete_fn starts nothing.";
+const ASYNC_OUT_COMPLETION_CONTRACT: &str = "out is a record the caller owns, such as one from its flight_create_* constructor; the call lends it to the operation and never frees it. A call refused before it starts (a NULL or invalid argument) completes with complete_fn(complete_ctx, NULL, error) without touching out. Once started, complete_fn runs exactly once with out itself as its value: written, with a NULL error, when the operation fulfils; as the operation left it, with an error, when it rejects, panics or is dropped before it settles (a host that discards a pending operation). error is a caller-owned string released with flight_free_string. Do not use or free out until complete_fn runs. A NULL complete_fn starts nothing and leaves out untouched.";
 const FILTER_LOG_SINK_CONTRACT: &str = "Returns an owned sink that forwards an entry to target only when predicate_fn(predicate_ctx, entry) returns true. predicate_fn runs synchronously on each thread that logs to a state this sink is installed on, directly or inside another sink, with no log state lock held; entry is borrowed for that call only. Calls from different threads may overlap, so predicate_fn and predicate_ctx must be thread-safe. NULL target or predicate_fn returns NULL without calling predicate_release. Otherwise predicate_release(predicate_ctx) (nullable) runs exactly once, with no log state lock held, on whichever thread drops the last clone of the returned sink: the last flight_free_log_sink, a state replacing or clearing it, a state's last handle being freed, or an emit that finishes after the sink was replaced. No predicate call runs after it; freeing the returned handle only releases that handle's clone.";
 const SIGNAL_CONNECT_CONTRACT: &str = "Connects callback_fn(callback_ctx, payload) to signal and returns an owned connection; NULL signal or callback_fn returns NULL without connecting and without calling release_fn. Callbacks run synchronously on the thread that emits the signal; borrowed payload pointers and handles are valid only during the call. release_fn (nullable) receives callback_ctx exactly once, with no signal or scope lock held, when the slot is torn down: flight_free_signal_connection (which disconnects), flight_disconnect_signal_connection, a once connection firing, disconnecting scope, clearing the signal, or dropping the last handle to the signal. The callback never runs after release_fn; a call already running on another thread finishes first, and the connection reports disconnected as soon as it is torn down. release_fn may call back into the signal. Higher priority runs first and equal priorities keep connect order; once disconnects after the first call; scope may be NULL.";
 // Item C: the decision for every `Signal<T>` payload on the public perimeter. `connect` emits one
@@ -12499,18 +12499,21 @@ fn async_fn_call(func: &ParsedFn, call_args: &[String]) -> Option<String> {
     if call_args.len() != func.params.len() {
         return None;
     }
-    // An out round-trip takes the caller's out box once every argument has been accepted, lends it
-    // to the future and hands it back with the result.
+    // An out round-trip lends the caller's out record to the future once every argument has been
+    // accepted; the completion hands the same pointer back, and nothing frees it.
     let out_round_trip = is_async_out_round_trip(func);
     let mut captures = Vec::new();
     let mut passes = Vec::new();
     for (index, (param, expr)) in func.params.iter().zip(call_args).enumerate() {
         if out_round_trip && param.name == "out" {
             captures.push(format!(
-                "let mut ffi_async_out = unsafe {{ Box::from_raw({}) }};",
+                "let ffi_async_out = crate::async_callback::FfiAsyncOut({});",
                 param.name
             ));
-            passes.push("&mut *ffi_async_out".to_string());
+            passes.push(
+                "unsafe { &mut *crate::async_callback::get_ffi_async_out(&ffi_async_out) }"
+                    .to_string(),
+            );
             continue;
         }
         let Some((capture, pass)) = async_fn_capture(&param.ty, expr, index) else {
@@ -12524,7 +12527,7 @@ fn async_fn_call(func: &ParsedFn, call_args: &[String]) -> Option<String> {
     }
     if out_round_trip {
         return Some(format!(
-            "{{ {captures} Box::pin(async move {{ let result = {function}({passes}).await; (ffi_async_out, result) }}) }}",
+            "{{ {captures} Box::pin(async move {{ {function}({passes}).await }}) }}",
             captures = captures.join(" "),
             function = sdk_function_path(func),
             passes = passes.join(", ")
@@ -12822,8 +12825,10 @@ fn get_async_callback_empty_value(value_ty: &str) -> &'static str {
 fn generate_async_callback_body(spec: &AsyncCallbackSpec, call: &str, preamble: &str) -> String {
     let value_ty = &spec.value_ty;
     let empty = get_async_callback_empty_value(value_ty);
-    // An out round-trip settles as `(out box, declared result)`: the box goes back to C on
-    // fulfilment and on rejection alike.
+    // Once an out round-trip starts, every completion hands the caller's `out` back: on fulfilment,
+    // rejection, a panic while polling, and a task dropped before it settles. Nothing frees it.
+    let out = "crate::async_callback::get_ffi_async_out(&ffi_out_return)";
+    let started_empty = if spec.out_round_trip { out } else { empty };
     let settled = if spec.out_round_trip {
         String::new()
     } else if spec.value_rust_ty == "()" {
@@ -12840,8 +12845,8 @@ fn generate_async_callback_body(spec: &AsyncCallbackSpec, call: &str, preamble: 
             "std::ptr::null_mut()"
         };
         format!(
-            "            Ok((out, {result})) => (Box::into_raw(out), {error}),\n            \
-                 Err(error) => ({empty}, error),"
+            "            Ok({result}) => ({out}, {error}),\n            \
+                 Err(error) => ({out}, error),"
         )
     } else if spec.fallible {
         format!(
@@ -12870,12 +12875,21 @@ fn generate_async_callback_body(spec: &AsyncCallbackSpec, call: &str, preamble: 
                      return;\n        \
                  }}\n    \
              }};\n    \
-             let complete_ctx = crate::async_callback::FfiAsyncContext(complete_ctx);\n    \
+             let complete_ctx = crate::async_callback::FfiAsyncContext(complete_ctx);\n{out_return}    \
              crate::async_callback::drive_ffi_async(Box::pin(async move {{\n        \
+                 let guard = crate::async_callback::FfiCompletionGuard::new(move || {{\n            \
+                     complete_fn(crate::async_callback::get_ffi_async_context(&complete_ctx), {started_empty}, crate::async_callback::get_ffi_async_dropped_string());\n        \
+                 }});\n        \
                  let (value, error) = match crate::async_callback::settle_ffi_async(future).await {{\n{arms}\n        \
                  }};\n        \
+                 guard.disarm();\n        \
                  complete_fn(crate::async_callback::get_ffi_async_context(&complete_ctx), value, error);\n    \
-             }}));"
+             }}));",
+        out_return = if spec.out_round_trip {
+            "    let ffi_out_return = crate::async_callback::FfiAsyncOut(out);\n"
+        } else {
+            ""
+        }
     )
 }
 
