@@ -5,6 +5,8 @@
 //! renderer-private scratch records). The color-adjustment feature contract and `GlShapeMesh` live
 //! in render-gl, which types the registry slot (D8 lowest namer).
 
+use std::sync::Arc;
+
 use flight_entity::Ref;
 use flight_host::CanvasRenderingContext2D;
 use flight_image::ImageResource;
@@ -84,6 +86,18 @@ pub type GlRichTextOverlay = fn(
     f32,
     &str,
 );
+
+/// The fallback that rasterizes the fills a GL render state cannot tessellate (TS `ShapeRasterizer`
+/// as `registerGlShapeRasterizer` holds it): render's `ShapeRasterizer<GlRenderState>`, named here
+/// so a C caller holds it as a handle of its own backend.
+pub type GlShapeRasterizer = Arc<
+    dyn Fn(
+            &CanvasRenderingContext2D,
+            &[flight_shape::ShapeCommandToken],
+            &mut flight_render_gl::GlRenderState,
+        ) + Send
+        + Sync,
+>;
 
 /// The position-only stencil program of the contour clip path (TS `ClipProgram`).
 #[derive(Clone, Debug, PartialEq, Eq)]

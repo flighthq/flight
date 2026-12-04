@@ -7,6 +7,8 @@
 //! module WeakMaps (D5). The color-adjustment feature contract and `WgpuShapeMesh` live in
 //! render-wgpu, which types the registry slot (D8 lowest namer).
 
+use std::sync::Arc;
+
 use flight_entity::Ref;
 use flight_host::CanvasRenderingContext2D;
 use flight_image::ImageResource;
@@ -47,6 +49,16 @@ pub struct WgpuRenderStats {
 /// `WgpuRichTextOverlay`): the context, the field, its layout, the field size and the displayed text.
 pub type WgpuRichTextOverlay =
     fn(&CanvasRenderingContext2D, &Ref<RichText>, &TextLayoutResult, f32, f32, &str);
+
+/// The fallback that rasterizes the fills a WGPU render state cannot tessellate (TS
+/// `ShapeRasterizer` as `registerWgpuShapeRasterizer` holds it): render's
+/// `ShapeRasterizer<WgpuRenderState>`, named here so a C caller holds it as a handle of its own
+/// backend.
+pub type WgpuShapeRasterizer = Arc<
+    dyn Fn(&CanvasRenderingContext2D, &[flight_shape::ShapeCommandToken], &mut WgpuRenderState)
+        + Send
+        + Sync,
+>;
 
 /// The per-node cache every shape strategy reads and writes (TS `WgpuShapeRendererData`): the
 /// tessellated half (`meshes`, `mesh_buffers`) and the rasterized half (`surface`, `image`, `last_*`).

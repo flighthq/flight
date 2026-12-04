@@ -2,17 +2,16 @@
 
 //! The shape-rasterizer registration (TS `wgpuShapeRasterizer.ts`): the fallback that draws fills
 //! the mesh path cannot express, held in render-wgpu's typed `ShapeRasterizer<WgpuRenderState>`
-//! slot.
+//! slot as a `WgpuShapeRasterizer`.
 
-use flight_render::ShapeRasterizer;
 use flight_render_wgpu::{
     WgpuRenderState, get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut,
 };
 
+use crate::types::WgpuShapeRasterizer;
+
 /// The rasterizer registered on `state`, or `None` (TS `getWgpuShapeRasterizer`).
-pub fn get_wgpu_shape_rasterizer(
-    state: &WgpuRenderState,
-) -> Option<ShapeRasterizer<WgpuRenderState>> {
+pub fn get_wgpu_shape_rasterizer(state: &WgpuRenderState) -> Option<WgpuShapeRasterizer> {
     return get_wgpu_render_state_runtime(state)
         .registries
         .shape_rasterizer
@@ -24,7 +23,7 @@ pub fn get_wgpu_shape_rasterizer(
 /// shapes and reports the rest as a registry miss. `None` removes one.
 pub fn register_wgpu_shape_rasterizer(
     state: &mut WgpuRenderState,
-    rasterizer: Option<ShapeRasterizer<WgpuRenderState>>,
+    rasterizer: Option<WgpuShapeRasterizer>,
 ) {
     get_wgpu_render_state_runtime_mut(state)
         .registries
