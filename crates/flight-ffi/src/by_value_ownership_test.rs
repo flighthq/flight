@@ -122,30 +122,8 @@ mod flight_release_vector2 {
     }
 
     #[test]
-    fn rejects_null_as_a_precondition_violation() {
-        // A NULL transfer is an assert inside an `extern "C"` wrapper, which aborts the process, so
-        // the check runs this module's probe in a child process.
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "by_value_ownership_test::flight_release_vector2::null_probe",
-                "--ignored",
-                "--test-threads=1",
-                "--nocapture",
-            ])
-            .output()
-            .unwrap();
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(!output.status.success(), "a NULL transfer must not return");
-        assert!(
-            stderr.contains("v must be an owned Vector2 handle"),
-            "{stderr}"
-        );
-    }
-
-    #[test]
-    #[ignore = "aborts by design; run only by rejects_null_as_a_precondition_violation"]
-    fn null_probe() {
+    fn refuses_null_without_aborting() {
+        // A NULL transfer has nothing to consume, so the wrapper returns without calling the SDK.
         unsafe { flight_release_vector2(std::ptr::null_mut()) };
     }
 }

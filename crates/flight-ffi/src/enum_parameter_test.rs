@@ -52,6 +52,23 @@ mod flight_create_path {
 mod flight_trigger_haptic_notification {
     use super::*;
 
+    // A live host whose operations all report unavailable: a NULL host is refused before the type
+    // is read, so each probe passes a real one to reach the discriminant check.
+    fn probe_haptics_host() -> flight_sdk::HostHapticsCapability {
+        return flight_sdk::HostHapticsCapability {
+            cancel: std::sync::Arc::new(|| false),
+            capabilities: std::sync::Arc::new(|_| {}),
+            impact: std::sync::Arc::new(|_, _| false),
+            is_supported: std::sync::Arc::new(|| false),
+            notification: std::sync::Arc::new(|_| false),
+            prepare: None,
+            selection: std::sync::Arc::new(|| false),
+            vibrate: std::sync::Arc::new(|_| false),
+            vibrate_pattern: std::sync::Arc::new(|_| false),
+            vibrate_waveform: None,
+        };
+    }
+
     #[test]
     fn rejects_values_outside_the_declared_variants() {
         for (probe, value) in [
@@ -74,13 +91,13 @@ mod flight_trigger_haptic_notification {
     #[test]
     #[ignore = "aborts by design; run by rejects_values_outside_the_declared_variants"]
     fn just_above_range_probe() {
-        unsafe { flight_trigger_haptic_notification(std::ptr::null(), 3) };
+        unsafe { flight_trigger_haptic_notification(&probe_haptics_host(), 3) };
     }
 
     #[test]
     #[ignore = "aborts by design; run by rejects_values_outside_the_declared_variants"]
     fn large_probe() {
-        unsafe { flight_trigger_haptic_notification(std::ptr::null(), u32::MAX) };
+        unsafe { flight_trigger_haptic_notification(&probe_haptics_host(), u32::MAX) };
     }
 }
 

@@ -22,18 +22,18 @@ fn animation_target_registry_reaches_kind_and_draw_order_consumers() {
     unsafe {
         let registry = flight_create_skeleton_2d_animation_target_registry();
         assert!(!registry.is_null());
-        let kinds = Box::into_raw(Box::new(Vec::<String>::new()));
+        let kinds = flight_vec_string_create();
 
-        flight_get_skeleton_2d_animation_target_binder_kinds(kinds.cast(), registry);
-        assert_eq!((*kinds).len(), 2);
+        flight_get_skeleton_2d_animation_target_binder_kinds(kinds, registry);
+        assert_eq!(flight_vec_string_len(kinds), 2);
         flight_register_skeleton_2d_draw_order_animation_binder(registry);
-        flight_get_skeleton_2d_animation_target_binder_kinds(kinds.cast(), registry);
-        assert_eq!((*kinds).len(), 3);
+        flight_get_skeleton_2d_animation_target_binder_kinds(kinds, registry);
+        assert_eq!(flight_vec_string_len(kinds), 3);
         flight_unregister_skeleton_2d_draw_order_animation_binder(registry);
-        flight_get_skeleton_2d_animation_target_binder_kinds(kinds.cast(), registry);
-        assert_eq!((*kinds).len(), 2);
+        flight_get_skeleton_2d_animation_target_binder_kinds(kinds, registry);
+        assert_eq!(flight_vec_string_len(kinds), 2);
 
-        drop(Box::from_raw(kinds));
+        flight_vec_string_free(kinds);
         flight_free_skeleton_2d_animation_target_registry(registry);
     }
 }
