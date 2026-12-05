@@ -706,6 +706,21 @@ fn skeleton2d_attachments_compute_world_points_under_sanitizers() {
 }
 
 #[test]
+fn spritesheet_and_selection_records_build_validate_and_select_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "spritesheet_selection_records.c",
+        "spritesheet_selection_records",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi spritesheet selection records: ok"
+        );
+    }
+}
+
+#[test]
 fn token_substitution_resolves_substitutes_and_explains_from_c_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("token_substitution.c", "token_substitution", true, false)

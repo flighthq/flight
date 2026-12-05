@@ -12,6 +12,7 @@ mod json_registry_seam;
 mod morph_binding_carriers;
 mod native_bindings;
 mod node_carriers;
+mod record_carriers;
 mod node_construction_seam;
 mod node_material_data_list;
 mod node_tween_seam;
@@ -5862,6 +5863,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(audio_carriers::SOURCE);
     all_output.push_str(&share_carriers::source());
     all_output.push_str(&node_carriers::source());
+    all_output.push_str(record_carriers::SOURCE);
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     assert!(
@@ -20348,6 +20350,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "ShapeCommandToken",
     "ShortcutModifier",
     "SfntFontTable",
+    "SpritesheetValidationDiagnostic",
     "StatechartCondition",
     "StatechartInput",
     "StatechartRegion",
