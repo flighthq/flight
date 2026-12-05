@@ -51,7 +51,7 @@ fn ffi_resolve_wgpu_video_lent_capability(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_VIDEO_WGPU"]
-#[doc = "flight-ffi contract|Creates a bounded WGPU-only native Y4M video owner with independent provider identity, native HTTP transport and video-only codec owner. Blob/object URLs, GL textures, audio and streaming codecs remain unsupported. Returns an owned opaque registry token, or NULL only when token minting is exhausted or construction panics."]
+#[doc = "flight-ffi contract|Creates a bounded WGPU-only native Y4M video owner with independent provider identity, native HTTP transport, host-owned Blob object URLs and video-only codec owner. GL textures, audio and streaming codecs remain unsupported. Returns an owned opaque registry token, or NULL only when token minting is exhausted or construction panics."]
 #[doc = "flight-ffi ownership|owned-return|flight_destroy_wgpu_video_host|FfiWgpuVideoHostHandle"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_wgpu_video_host() -> *mut FfiWgpuVideoHostHandle {
@@ -79,6 +79,41 @@ pub unsafe extern "C" fn flight_create_wgpu_video_host() -> *mut FfiWgpuVideoHos
         },
     );
     return std::ptr::without_provenance_mut(token);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_VIDEO_WGPU"]
+#[doc = "flight-ffi contract|Copies at most the owner's encoded-byte limit into a readable video/x-yuv4mpeg Blob. The returned handle is ordinary Arc<Blob> ownership accepted by flight_load_video_resource_from_blob; the owner retains a separate clone only while an object URL is live. NULL bytes are accepted only with length zero. NULL, stale, forged or destroyed owners, invalid UTF-8 MIME types and oversized inputs return NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_video_blob|std::sync::Arc<flight_sdk::Blob>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_wgpu_video_blob_from_bytes(
+    host: *mut FfiWgpuVideoHostHandle,
+    mime_type: *const std::ffi::c_char,
+    bytes: *const u8,
+    length: usize,
+) -> *mut std::sync::Arc<flight_sdk::Blob> {
+    let Some(mime_type) = (unsafe { ffi_c_str(mime_type) }) else {
+        return std::ptr::null_mut();
+    };
+    if bytes.is_null() && length != 0 {
+        return std::ptr::null_mut();
+    }
+    let bytes = unsafe { ffi_slice_from_raw_parts(bytes, length) };
+    let blob = ffi_with_wgpu_video_host(host, |entry| {
+        flight_host_video_wgpu::create_wgpu_video_blob(&entry.host, mime_type, bytes)
+    })
+    .flatten();
+    return blob.map_or(std::ptr::null_mut(), |blob| Box::into_raw(Box::new(blob)));
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_VIDEO_WGPU"]
+#[doc = "flight-ffi contract|Releases one caller-owned WGPU video Blob handle. NULL is a no-op. A live host object URL, if any, keeps its own Arc clone until resource revocation or host shutdown."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_wgpu_video_blob(
+    blob: *mut std::sync::Arc<flight_sdk::Blob>,
+) {
+    if !blob.is_null() {
+        unsafe { drop(Box::from_raw(blob)) };
+    }
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_VIDEO_WGPU"]

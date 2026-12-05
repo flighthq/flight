@@ -9,6 +9,7 @@ const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 const HL: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_hl.c"));
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
 const GRAPH: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
+const ROOT_RESIDUAL: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
 const STATS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_stats.txt"));
 
 mod check_host_scan_membership {
@@ -689,6 +690,37 @@ mod video_wgpu_build_section {
         ] {
             assert!(GRAPH.lines().any(|actual| actual == row), "missing {row}");
         }
+    }
+
+    #[test]
+    fn blob_producer_unlocks_the_portable_loader_with_existing_arc_ownership() {
+        for row in [
+            "function|flight_create_wgpu_video_blob_from_bytes|surface|reachable|-",
+            "produce|flight_create_wgpu_video_blob_from_bytes|Box<std::sync::Arc<flight_sdk::Blob>>",
+            "function|flight_load_video_resource_from_blob|surface|reachable|-",
+            "consume|flight_load_video_resource_from_blob|Box<std::sync::Arc<flight_sdk::Blob>>",
+        ] {
+            assert!(GRAPH.lines().any(|actual| actual == row), "missing {row}");
+        }
+        let start = GENERATED
+            .find("pub unsafe extern \"C\" fn flight_load_video_resource_from_blob(")
+            .unwrap();
+        let body = &GENERATED[start..start + GENERATED[start..].find("\n}\n").unwrap()];
+        assert!(body.contains("ffi_resolve_wgpu_video_lent_capability(host_video)"));
+        assert!(body.contains("blob as *const std::sync::Arc<flight_sdk::Blob>"));
+        assert!(!ROOT_RESIDUAL
+            .lines()
+            .any(|row| row == "video\tloadVideoResourceFromBlob\tunreachable_carrier"));
+
+        let section = HEADER
+            .split_once(
+                "#ifdef FLIGHT_HOST_VIDEO_WGPU\ntypedef struct FlightWgpuVideoHost FlightWgpuVideoHost;\n",
+            )
+            .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_HOST_VIDEO_WGPU */"))
+            .map(|(section, _)| section)
+            .unwrap();
+        assert!(section.contains(" flight_create_wgpu_video_blob_from_bytes("));
+        assert!(section.contains(" flight_free_wgpu_video_blob("));
     }
 
     #[test]

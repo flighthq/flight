@@ -25,7 +25,7 @@ pub fn external_source(source: &HostImageSource) -> Arc<dyn WgpuExternalImageSou
         .clone();
 }
 
-pub fn y4m_data_url() -> String {
+pub fn y4m_bytes() -> Vec<u8> {
     let mut bytes = b"YUV4MPEG2 W2 H1 F2:1 Ip C444\n".to_vec();
     bytes.extend_from_slice(b"FRAME\n");
     bytes.extend_from_slice(&[81, 145]);
@@ -35,6 +35,10 @@ pub fn y4m_data_url() -> String {
     bytes.extend_from_slice(&[41, 235]);
     bytes.extend_from_slice(&[240, 128]);
     bytes.extend_from_slice(&[110, 128]);
-    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    return bytes;
+}
+
+pub fn y4m_data_url() -> String {
+    let encoded = base64::engine::general_purpose::STANDARD.encode(y4m_bytes());
     return format!("data:video/x-yuv4mpeg;base64,{encoded}");
 }

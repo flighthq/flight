@@ -1262,9 +1262,10 @@ fn wgpu_image_host_loads_signals_survives_shutdown_and_renders_from_strict_c() {
     );
 }
 
-// The bounded Y4M owner from strict C: a tiny authored frame loads from a data URL, a foreign
-// owner cannot attach it, the six VideoTexture roots feed the generic texture carrier and a real
-// headless WGPU render, then repeated resource and owner teardown leaves retained handles inert.
+// The bounded Y4M owner from strict C: a tiny authored frame loads from both a data URL and the
+// portable Blob API, a foreign owner cannot attach it, the six VideoTexture roots feed the generic
+// texture carrier and a real headless WGPU render, Blob revocation and host shutdown clear their
+// retained owners, then repeated resource and owner teardown leaves retained handles inert.
 #[cfg(all(feature = "host-headless", feature = "host-video-wgpu"))]
 #[test]
 fn wgpu_video_host_loads_isolates_releases_and_renders_from_strict_c() {

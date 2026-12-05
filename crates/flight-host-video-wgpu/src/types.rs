@@ -1,7 +1,9 @@
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU32};
 use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::Instant;
 
+use flight_buffer::Blob;
 use flight_host::{HostImageSource, ProviderRef};
 use flight_host_net::NetHost;
 use flight_host_video_codecs::VideoCodecsHost;
@@ -31,9 +33,17 @@ pub(crate) struct VideoPlaybackState {
 
 pub(crate) struct WgpuVideoHostState {
     pub(crate) alive: AtomicBool,
+    pub(crate) max_encoded_bytes: usize,
     pub(crate) now: Arc<dyn Fn() -> Instant + Send + Sync>,
+    pub(crate) object_url_namespace: u64,
+    pub(crate) object_urls: Mutex<WgpuVideoObjectUrls>,
     pub(crate) provider: ProviderRef,
     pub(crate) sessions: Mutex<Vec<WgpuVideoSessionEntry>>,
+}
+
+pub(crate) struct WgpuVideoObjectUrls {
+    pub(crate) blobs: BTreeMap<String, Arc<Blob>>,
+    pub(crate) next_id: u64,
 }
 
 pub(crate) struct WgpuVideoSessionEntry {

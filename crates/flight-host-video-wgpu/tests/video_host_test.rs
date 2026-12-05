@@ -1,9 +1,12 @@
 use std::sync::Arc;
 
+use flight_buffer::create_blob;
 use flight_host_video_wgpu::*;
-use flight_video::VideoResourceLoadOptions;
+use flight_video::{
+    VideoResourceLoadOptions, destroy_video_resource, load_video_resource_from_blob,
+};
 
-use crate::support::{block_on, external_source, y4m_data_url};
+use crate::support::{block_on, external_source, y4m_bytes, y4m_data_url};
 
 mod create_wgpu_video_host {
     use super::*;
@@ -97,6 +100,86 @@ mod create_wgpu_video_host {
         destroy_wgpu_video_host(&mut host);
         assert!(!external.is_ready(2, 1));
     }
+
+    #[test]
+    fn loads_a_readable_blob_and_revokes_its_host_owned_url_with_the_resource() {
+        let host = create_wgpu_video_host();
+        let capability = get_wgpu_video_host_capability(&host).clone();
+        let blob = create_wgpu_video_blob(&host, "video/x-yuv4mpeg", &y4m_bytes()).unwrap();
+        let retained = Arc::downgrade(&blob);
+        let mut resource = block_on(load_video_resource_from_blob(
+            &capability,
+            &blob,
+            None,
+            None,
+        ))
+        .unwrap();
+        let url = resource.object_url.clone().unwrap();
+        assert_eq!(resource.object_url.as_deref(), Some(url.as_str()));
+        assert_eq!(
+            (capability.get_width.as_ref().unwrap())(resource.element.as_ref().unwrap()),
+            2.0
+        );
+        drop(blob);
+        assert!(retained.upgrade().is_some());
+
+        destroy_video_resource(&capability, &mut resource);
+        assert!(resource.object_url.is_none());
+        assert!(retained.upgrade().is_none());
+        assert!(block_on((capability.load_url.as_ref().unwrap())(&url, None, None)).is_err());
+    }
+
+    #[test]
+    fn object_urls_are_provider_isolated_and_shutdown_drops_every_retained_blob() {
+        let mut first = create_wgpu_video_host();
+        let second = create_wgpu_video_host();
+        let first_capability = get_wgpu_video_host_capability(&first).clone();
+        let second_capability = get_wgpu_video_host_capability(&second).clone();
+        let blob = create_wgpu_video_blob(&first, "video/x-yuv4mpeg", &y4m_bytes()).unwrap();
+        let retained = Arc::downgrade(&blob);
+        let url = (first_capability.create_object_url.as_ref().unwrap())(&blob);
+        drop(blob);
+        assert!(retained.upgrade().is_some());
+        assert!(block_on((second_capability.load_url.as_ref().unwrap())(&url, None, None)).is_err());
+
+        destroy_wgpu_video_host(&mut first);
+        assert!(retained.upgrade().is_none());
+        assert_eq!(
+            (first_capability.create_object_url.as_ref().unwrap())(
+                &create_wgpu_video_blob(&second, "video/x-yuv4mpeg", &y4m_bytes()).unwrap()
+            ),
+            ""
+        );
+        (first_capability.revoke_object_url.as_ref().unwrap())(&url);
+        (first_capability.revoke_object_url.as_ref().unwrap())(&url);
+    }
+
+    #[test]
+    fn rejects_an_oversized_blob_before_calling_its_reader() {
+        let host = create_wgpu_video_host();
+        let capability = get_wgpu_video_host_capability(&host);
+        let reader_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let reader_calls_for_callback = reader_calls.clone();
+        let blob = create_blob(
+            "video/x-yuv4mpeg".to_string(),
+            256 * 1024 * 1024 + 1,
+            None,
+            Some(Arc::new(move || {
+                reader_calls_for_callback.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                return Box::pin(std::future::ready(Err(None)));
+            })),
+        );
+        assert!(
+            block_on(load_video_resource_from_blob(
+                capability,
+                &blob,
+                None,
+                None
+            ))
+            .is_err()
+        );
+        assert_eq!(reader_calls.load(std::sync::atomic::Ordering::Relaxed), 0);
+    }
 }
 
 mod destroy_wgpu_video_host {
@@ -159,7 +242,8 @@ mod get_wgpu_video_host_capability {
             get_wgpu_video_host_provider(&host)
         ));
         assert!(capability.load_url.is_some());
-        assert!(capability.create_object_url.is_none());
+        assert!(capability.create_object_url.is_some());
+        assert!(capability.revoke_object_url.is_some());
         assert!(capability.attach_stream.is_none());
     }
 }

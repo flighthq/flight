@@ -2,8 +2,10 @@
  * two-pixel frame crosses the asynchronous data-URL loader and all six VideoTexture roots. A
  * second owner cannot attach the first owner's element. The concrete Texture2D handle then moves
  * through the explicit generic Texture bridge and renders through headless WGPU. Repeated resource
- * and owner teardown leaves retained handles and stale capability loans inert. Blob/object URLs,
- * GL textures, audio and streaming codecs intentionally remain outside this provider. */
+ * and owner teardown leaves retained handles and stale capability loans inert. A second copy of
+ * the frame crosses the portable Blob loader through a host-owned object URL; resource teardown
+ * revokes that URL and owner teardown clears another live one. GL textures, audio and streaming
+ * codecs intentionally remain outside this provider. */
 
 #define _POSIX_C_SOURCE 200809L
 
@@ -11,6 +13,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 
 #include "flight_ffi.h"
@@ -73,6 +76,9 @@ int main(void) {
    * The bounded decoder produces opaque RGBA red and green pixels. */
   const char *url = "data:video/x-yuv4mpeg;base64,"
                     "WVVWNE1QRUcyIFcyIEgxIEYxOjEgSXAgQzQ0NApGUkFNRQpRkVo28CI=";
+  uint8_t blob_bytes[] = "YUV4MPEG2 W2 H1 F1:1 Ip C444\n"
+                         "FRAME\n"
+                         "\x51\x91\x5a\x36\xf0\x22";
 
   FlightWgpuVideoHost *owner = flight_create_wgpu_video_host();
   FlightWgpuVideoHost *foreign_owner = flight_create_wgpu_video_host();
@@ -91,12 +97,39 @@ int main(void) {
   flight_load_video_resource_from_url(video, url, NULL, NULL, complete_pointer, &loaded);
   CHECK(wait_for_completion(&loaded));
   CHECK(loaded.error == NULL && loaded.value != NULL);
-  void *resource = loaded.value;
+  void *url_resource = loaded.value;
   destroy_completion(&loaded);
+  CHECK(flight_has_video_resource_element(url_resource));
+  CHECK(flight_is_video_resource_ready(video, url_resource));
+  CHECK(flight_get_video_resource_width(video, url_resource) == 2.0f);
+  CHECK(flight_get_video_resource_height(video, url_resource) == 1.0f);
+
+  /* The Blob handle is ordinary Arc<Blob> ownership. The portable loader synchronously creates a
+   * host-owned object URL clone before scheduling its read, so the caller can release its handle
+   * immediately while the async operation remains live. */
+  void *blob = flight_create_wgpu_video_blob_from_bytes(
+      owner, "video/x-yuv4mpeg", blob_bytes, sizeof(blob_bytes) - 1);
+  CHECK(blob != NULL);
+  Completion blob_loaded;
+  init_completion(&blob_loaded);
+  flight_load_video_resource_from_blob(video, blob, NULL, NULL, complete_pointer, &blob_loaded);
+  flight_free_wgpu_video_blob(blob);
+  CHECK(wait_for_completion(&blob_loaded));
+  CHECK(blob_loaded.error == NULL && blob_loaded.value != NULL);
+  void *resource = blob_loaded.value;
+  destroy_completion(&blob_loaded);
   CHECK(flight_has_video_resource_element(resource));
+  CHECK(flight_has_video_resource_object_url(resource));
   CHECK(flight_is_video_resource_ready(video, resource));
   CHECK(flight_get_video_resource_width(video, resource) == 2.0f);
   CHECK(flight_get_video_resource_height(video, resource) == 1.0f);
+  char *blob_url = flight_get_video_resource_object_url(resource);
+  CHECK(blob_url != NULL);
+  CHECK(strncmp(blob_url, "blob:flight-wgpu-video/", 23) == 0);
+
+  flight_dispose_video_resource(video, url_resource);
+  flight_dispose_video_resource(video, url_resource);
+  flight_free_video_resource(url_resource);
 
   /* A texture starts attached under the owning capability. Replacing its source through another
    * owner's capability must detach it rather than accepting a cross-provider element. */
@@ -167,6 +200,34 @@ int main(void) {
   CHECK(flight_get_video_texture_height__texture(video, render_texture) == -1.0f);
   CHECK(!flight_is_video_texture_frame_ready__texture(video, render_texture));
 
+  /* Revocation removes the host-owned Blob clone. Reusing the captured URL must fail even though
+   * the owner and its URL loader are still live. */
+  Completion revoked;
+  init_completion(&revoked);
+  flight_load_video_resource_from_url(video, blob_url, NULL, NULL, complete_pointer, &revoked);
+  CHECK(wait_for_completion(&revoked));
+  CHECK(revoked.value == NULL && revoked.error != NULL);
+  flight_free_string(revoked.error);
+  flight_free_string(blob_url);
+  destroy_completion(&revoked);
+
+  /* Leave a second object URL live across owner destruction. The Rust owner test asserts the
+   * retained Blob Arc is dropped there; strict C proves the resource itself remains safely freeable
+   * after the capability loan and every session have been invalidated. */
+  void *shutdown_blob = flight_create_wgpu_video_blob_from_bytes(
+      owner, "video/x-yuv4mpeg", blob_bytes, sizeof(blob_bytes) - 1);
+  CHECK(shutdown_blob != NULL);
+  Completion shutdown_loaded;
+  init_completion(&shutdown_loaded);
+  flight_load_video_resource_from_blob(video, shutdown_blob, NULL, NULL, complete_pointer,
+                                       &shutdown_loaded);
+  flight_free_wgpu_video_blob(shutdown_blob);
+  CHECK(wait_for_completion(&shutdown_loaded));
+  CHECK(shutdown_loaded.error == NULL && shutdown_loaded.value != NULL);
+  void *shutdown_resource = shutdown_loaded.value;
+  CHECK(flight_has_video_resource_object_url(shutdown_resource));
+  destroy_completion(&shutdown_loaded);
+
   flight_destroy_wgpu_video_host(owner);
   flight_destroy_wgpu_video_host(owner);
   CHECK(flight_is_wgpu_video_host_destroyed(owner));
@@ -189,6 +250,7 @@ int main(void) {
   CHECK(flight_is_wgpu_video_host_destroyed(foreign_owner));
 
   flight_free_video_resource(resource);
+  flight_free_video_resource(shutdown_resource);
   flight_destroy_wgpu_render_state(state, proxies);
   flight_free_wgpu_scene_2d_render_proxies(proxies);
   flight_free_wgpu_render_state(state);

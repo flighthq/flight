@@ -1,10 +1,13 @@
 use std::future::ready;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
 use base64::Engine;
-use flight_buffer::get_array_buffer_storage;
+use flight_buffer::{
+    Blob, BlobArrayBufferReader, create_array_buffer_from_bytes, create_blob,
+    get_array_buffer_storage, read_blob_array_buffer,
+};
 use flight_entity::{FlightError, FlightErrorKind};
 use flight_host::{HostImageSource, ProviderRef};
 use flight_host_net::{
@@ -31,8 +34,13 @@ use crate::playback_session::{
     release_video_session, set_video_session_current_time, set_video_session_looped,
     set_video_session_muted, set_video_session_playback_rate, set_video_session_volume,
 };
-use crate::types::{WgpuVideoHost, WgpuVideoHostState, WgpuVideoSession, WgpuVideoSessionEntry};
+use crate::types::{
+    WgpuVideoHost, WgpuVideoHostState, WgpuVideoObjectUrls, WgpuVideoSession,
+    WgpuVideoSessionEntry,
+};
 use crate::video_source::WgpuVideoExternalSource;
+
+static NEXT_WGPU_VIDEO_OBJECT_URL_NAMESPACE: AtomicU64 = AtomicU64::new(1);
 
 #[cfg(test)]
 mod tests {
@@ -85,6 +93,15 @@ fn create_capability(
     let can_play_state = state.clone();
     let can_play_type = Arc::new(move |mime_type: &str| {
         return can_play_state.alive.load(Ordering::Acquire) && is_y4m_mime_type(mime_type);
+    });
+
+    let create_object_url_state = state.clone();
+    let create_object_url = Arc::new(move |blob: &Arc<Blob>| {
+        return register_blob_object_url(&create_object_url_state, blob);
+    });
+    let revoke_object_url_state = state.clone();
+    let revoke_object_url = Arc::new(move |url: &str| {
+        revoke_blob_object_url(&revoke_object_url_state, url);
     });
 
     let get_current_time_state = state.clone();
@@ -216,7 +233,7 @@ fn create_capability(
         add_ended_listener: None,
         attach_stream: None,
         can_play_type,
-        create_object_url: None,
+        create_object_url: Some(create_object_url),
         create_video_element: None,
         get_current_time: Some(get_current_time),
         get_duration: Some(get_duration),
@@ -232,7 +249,7 @@ fn create_capability(
         play: Some(play),
         release_element: Some(release_element),
         remove_ended_listener: None,
-        revoke_object_url: None,
+        revoke_object_url: Some(revoke_object_url),
         set_current_time: Some(set_current_time),
         set_loop: Some(set_loop),
         set_muted: Some(set_muted),
@@ -279,7 +296,13 @@ pub fn create_wgpu_video_host() -> WgpuVideoHost {
         .expect("default video codec limits are valid");
     let state = Arc::new(WgpuVideoHostState {
         alive: AtomicBool::new(true),
+        max_encoded_bytes: codec_options.max_encoded_bytes,
         now: Arc::new(Instant::now),
+        object_url_namespace: NEXT_WGPU_VIDEO_OBJECT_URL_NAMESPACE.fetch_add(1, Ordering::Relaxed),
+        object_urls: Mutex::new(WgpuVideoObjectUrls {
+            blobs: Default::default(),
+            next_id: 1,
+        }),
         provider: Arc::new(WgpuVideoHostProvider),
         sessions: Mutex::new(Default::default()),
     });
@@ -294,6 +317,35 @@ pub fn create_wgpu_video_host() -> WgpuVideoHost {
         net,
         state,
     };
+}
+
+/// Copies bytes into a readable Blob accepted by this owner's bounded object-URL path. Oversized
+/// input and calls after owner destruction are refused before allocating Blob storage.
+pub fn create_wgpu_video_blob(
+    host: &WgpuVideoHost,
+    mime_type: &str,
+    bytes: &[u8],
+) -> Option<Arc<Blob>> {
+    if !host.state.alive.load(Ordering::Acquire)
+        || bytes.len() > host.state.max_encoded_bytes
+    {
+        return None;
+    }
+    let size = bytes.len();
+    let buffer = create_array_buffer_from_bytes(bytes.to_vec().into_boxed_slice());
+    if !host.state.alive.load(Ordering::Acquire) {
+        return None;
+    }
+    let reader: BlobArrayBufferReader = Arc::new(move || {
+        let buffer = buffer.clone();
+        return Box::pin(ready(Ok(buffer)));
+    });
+    return Some(create_blob(
+        mime_type.to_string(),
+        size,
+        None,
+        Some(reader),
+    ));
 }
 
 fn decode_data_url(data: &str, max_encoded_bytes: usize) -> Result<Vec<u8>, FlightError> {
@@ -346,6 +398,7 @@ async fn decode_video(
 /// destroys the nested network and codec owners.
 pub fn destroy_wgpu_video_host(host: &mut WgpuVideoHost) {
     if host.state.alive.swap(false, Ordering::AcqRel) {
+        host.state.object_urls.lock().unwrap().blobs.clear();
         let sessions = {
             let mut sessions = host.state.sessions.lock().unwrap();
             std::mem::take(&mut *sessions)
@@ -414,10 +467,14 @@ async fn load_encoded_video(
         return Err(video_error("native video load was aborted"));
     }
     if let Some(data) = url.strip_prefix("data:") {
-        return decode_data_url(
-            data,
-            create_video_codecs_host_options().max_encoded_bytes,
-        );
+        return decode_data_url(data, state.max_encoded_bytes);
+    }
+    if url.starts_with("blob:") {
+        let blob = state.object_urls.lock().unwrap().blobs.get(url).cloned();
+        let Some(blob) = blob else {
+            return Err(video_error("native video Blob URL is revoked or foreign"));
+        };
+        return load_blob_video(state, &blob, signal).await;
     }
     if !url.starts_with("http://") && !url.starts_with("https://") {
         return Err(video_error(
@@ -453,8 +510,7 @@ async fn load_encoded_video(
     };
     let storage = get_array_buffer_storage(buffer);
     let storage = storage.read().unwrap();
-    let max_encoded_bytes = create_video_codecs_host_options().max_encoded_bytes;
-    if storage.len() > max_encoded_bytes {
+    if storage.len() > state.max_encoded_bytes {
         return Err(video_error("native video input exceeds the host limit"));
     }
     let bytes = storage.to_vec();
@@ -462,6 +518,66 @@ async fn load_encoded_video(
         return Err(video_error("native video response is not Y4M"));
     }
     return Ok(bytes);
+}
+
+async fn load_blob_video(
+    state: &WgpuVideoHostState,
+    blob: &Blob,
+    signal: Option<AbortSignal>,
+) -> Result<Vec<u8>, FlightError> {
+    if blob.size > state.max_encoded_bytes {
+        return Err(video_error("native video Blob exceeds the host limit"));
+    }
+    if !is_y4m_mime_type(&blob.mime_type) {
+        return Err(video_error("native video Blob is not video/x-yuv4mpeg"));
+    }
+    let buffer = read_blob_array_buffer(blob)
+        .await
+        .map_err(|_| video_error("native video Blob is not readable"))?;
+    if !state.alive.load(Ordering::Acquire) {
+        return Err(video_error("WGPU video host was destroyed during Blob read"));
+    }
+    if signal.as_ref().is_some_and(is_abort_signal_aborted) {
+        return Err(video_error("native video load was aborted"));
+    }
+    let storage = get_array_buffer_storage(&buffer);
+    let storage = storage.read().unwrap();
+    if storage.len() != blob.size {
+        return Err(video_error("native video Blob size does not match its bytes"));
+    }
+    if storage.len() > state.max_encoded_bytes {
+        return Err(video_error("native video input exceeds the host limit"));
+    }
+    let bytes = storage.to_vec();
+    if !bytes.starts_with(b"YUV4MPEG2 ") {
+        return Err(video_error("native video Blob is not Y4M"));
+    }
+    return Ok(bytes);
+}
+
+fn register_blob_object_url(state: &WgpuVideoHostState, blob: &Arc<Blob>) -> String {
+    if !state.alive.load(Ordering::Acquire) {
+        return String::new();
+    }
+    let mut object_urls = state.object_urls.lock().unwrap();
+    if !state.alive.load(Ordering::Acquire) {
+        return String::new();
+    }
+    let Some(next_id) = object_urls.next_id.checked_add(1) else {
+        return String::new();
+    };
+    let id = object_urls.next_id;
+    object_urls.next_id = next_id;
+    let url = format!(
+        "blob:flight-wgpu-video/{}/{id}",
+        state.object_url_namespace
+    );
+    object_urls.blobs.insert(url.clone(), blob.clone());
+    return url;
+}
+
+fn revoke_blob_object_url(state: &WgpuVideoHostState, url: &str) {
+    state.object_urls.lock().unwrap().blobs.remove(url);
 }
 
 fn register_session(

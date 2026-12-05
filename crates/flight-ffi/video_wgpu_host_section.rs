@@ -10,6 +10,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
     handle: "FfiWgpuVideoHostHandle",
     c_handle: "FlightWgpuVideoHost",
     lowerings: &[
+        (
+            "create_wgpu_video_blob",
+            "flight_create_wgpu_video_blob_from_bytes",
+        ),
         ("create_wgpu_video_host", "flight_create_wgpu_video_host"),
         (
             "destroy_wgpu_video_host",
@@ -37,6 +41,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
     wrappers: &[],
     guard_consumers: None,
 };
+
+const ACCESSORS: &[&str] = &["flight_free_wgpu_video_blob"];
+
+const OFF_SURFACE: &[&str] = &["flight_free_wgpu_video_blob"];
 
 fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
     return [(
@@ -66,7 +74,7 @@ pub(crate) fn check_exports(exports: &BTreeSet<String>) -> Result<(), String> {
 pub(crate) fn generate() -> HostSection {
     let output = include_str!("video_wgpu_host_glue.rs").to_string();
     let parsed = syn::parse_file(&output).expect("WGPU video host glue parses");
-    let surface: Vec<String> = parsed
+    let mut surface: Vec<String> = parsed
         .items
         .iter()
         .filter_map(|item| {
@@ -77,12 +85,18 @@ pub(crate) fn generate() -> HostSection {
                 .then(|| function.sig.ident.to_string());
         })
         .collect();
-    let expected: BTreeSet<_> = FEATURE.lowerings.iter().map(|(_, c)| *c).collect();
+    let expected: BTreeSet<_> = FEATURE
+        .lowerings
+        .iter()
+        .map(|(_, c)| *c)
+        .chain(ACCESSORS.iter().copied())
+        .collect();
     assert_eq!(
         surface.iter().map(String::as_str).collect::<BTreeSet<_>>(),
         expected,
         "WGPU video host section must emit only the named functions",
     );
+    surface.retain(|name| !OFF_SURFACE.contains(&name.as_str()));
     let report = FEATURE
         .lowerings
         .iter()
