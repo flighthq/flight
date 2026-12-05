@@ -185,7 +185,6 @@ render	mergeRenderOptions	unreachable_carrier
 render-gl	registerGlCompressedTextureUpload	skip:backend_behavior_policy_skip
 render-wgpu	createBitmapFromWgpuScreenRenderTarget	unreachable_carrier
 render-wgpu	standardWgpuTextureResolvers	constant_value
-render-wgpu	withWgpuRenderTextures	generic_function
 scene-document	checkFlightDocumentFields	unreachable_carrier
 scene-document	getFlightDocumentResourceDependencies	skip:unmapped_return
 scene-document	selectFlightDocumentScene	skip:unmapped_return

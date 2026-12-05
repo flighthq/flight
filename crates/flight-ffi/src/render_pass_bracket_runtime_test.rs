@@ -247,6 +247,250 @@ mod flight_render_into_wgpu_render_texture {
     }
 }
 
+mod flight_with_wgpu_render_textures {
+    use super::*;
+
+    struct CallbackContext {
+        scene: *const Scene,
+        pool: *mut flight_sdk::WgpuRenderTexturePool,
+        descriptors: *const FfiWgpuRenderTextureDescriptorList,
+        descriptor: *const flight_sdk::RenderTargetDescriptor,
+        calls: usize,
+        callback_result: bool,
+        leak_pass: bool,
+        leaked_pass: usize,
+        retained_texture: *mut c_void,
+        cleared: bool,
+        nested_refused: bool,
+        teardown_refused: bool,
+        other_thread_refused: bool,
+        callback_scope_active: bool,
+        state_scope_survived: bool,
+        pool_scope_survived: bool,
+        released_on_callback_thread: bool,
+        recycled_on_callback_thread: bool,
+    }
+
+    extern "C" fn inspect_leases(
+        context: *mut c_void,
+        leases: *mut FfiWgpuRenderTextureLeaseList,
+    ) -> bool {
+        let context = unsafe { &mut *context.cast::<CallbackContext>() };
+        let scene = unsafe { &*context.scene };
+        context.calls += 1;
+        assert_eq!(
+            unsafe { flight_get_wgpu_render_texture_lease_list_len(leases) },
+            2
+        );
+        let first = unsafe { flight_get_wgpu_render_texture_lease_list_item(leases, 0) };
+        let second = unsafe { flight_get_wgpu_render_texture_lease_list_item(leases, 1) };
+        assert!(!first.is_null() && !second.is_null());
+        let device = &scene_state(scene).device;
+        context.cleared = unsafe {
+            flight_clear_wgpu_render_texture(
+                device,
+                scene.state,
+                context.pool,
+                first.cast(),
+            )
+        };
+        context.nested_refused = !unsafe {
+            flight_with_wgpu_render_textures(
+                scene.state,
+                context.pool,
+                context.descriptors,
+                Some(inspect_leases),
+                context as *mut CallbackContext as *mut c_void,
+            )
+        };
+        let state_claim = ffi_claim_wgpu_render_state(scene.state, true);
+        let pool_claim = ffi_claim_wgpu_render_texture_pool(context.pool);
+        context.callback_scope_active = ffi_is_wgpu_scoped_state(scene.state.addr())
+            && ffi_is_wgpu_scoped_render_texture_pool(context.pool.addr())
+            && state_claim.is_some()
+            && pool_claim.is_some();
+        drop(pool_claim);
+        drop(state_claim);
+        unsafe { flight_release_wgpu_render_texture(scene.state, context.pool, first.cast()) };
+        context.released_on_callback_thread = unsafe { &*context.pool }.leased.len() == 1;
+        if !context.released_on_callback_thread {
+            unsafe {
+                flight_free_texture2_d_ref(first);
+                flight_free_texture2_d_ref(second);
+                flight_free_wgpu_render_texture_lease_list(leases);
+            }
+            return false;
+        }
+        let recycled = unsafe {
+            flight_acquire_wgpu_render_texture(scene.state, context.pool, context.descriptor)
+        };
+        assert!(!recycled.is_null());
+        context.recycled_on_callback_thread = Arc::ptr_eq(unsafe { &*first }, unsafe {
+            &*recycled.cast::<flight_sdk::Ref<flight_sdk::Texture2D>>()
+        });
+        unsafe {
+            flight_release_wgpu_render_texture(scene.state, context.pool, recycled);
+            flight_free_texture2_d_ref(recycled.cast());
+        }
+        assert_eq!(unsafe { &*context.pool }.leased.len(), 1);
+
+        context.state_scope_survived = ffi_is_wgpu_scoped_state(scene.state.addr());
+        context.pool_scope_survived =
+            ffi_is_wgpu_scoped_render_texture_pool(context.pool.addr());
+        unsafe { flight_destroy_wgpu_render_texture_pool(scene.state, context.pool) };
+        context.teardown_refused = !unsafe { &*context.pool }.destroyed;
+        unsafe {
+            flight_submit_wgpu_frame(scene.state);
+            flight_free_wgpu_render_state(scene.state);
+        }
+
+        let state_address = scene.state.expose_provenance();
+        let pool_address = context.pool.expose_provenance();
+        let descriptor_address = context.descriptor.expose_provenance();
+        context.other_thread_refused = std::thread::spawn(move || {
+            let state = std::ptr::with_exposed_provenance(state_address);
+            let pool = std::ptr::with_exposed_provenance_mut(pool_address);
+            let descriptor = std::ptr::with_exposed_provenance(descriptor_address);
+            return unsafe { flight_acquire_wgpu_render_texture(state, pool, descriptor) }
+                .is_null()
+                && ffi_claim_wgpu_render_texture_pool(pool).is_none();
+        })
+        .join()
+        .unwrap();
+
+        if context.leak_pass {
+            let pass = unsafe {
+                flight_begin_wgpu_render_pass(scene.state, &scene.target, std::ptr::null())
+            };
+            assert!(!pass.is_null());
+            context.leaked_pass = pass.addr();
+        }
+        context.retained_texture = first.cast();
+        unsafe {
+            flight_free_texture2_d_ref(second);
+            flight_free_wgpu_render_texture_lease_list(leases);
+        }
+        return context.callback_result;
+    }
+
+    #[test]
+    fn lends_owned_texture_handles_and_scopes_state_and_pool_reentry() {
+        let scene = create_scene();
+        let pool = unsafe { flight_create_wgpu_render_texture_pool() };
+        let descriptor = unsafe { flight_create_render_target_descriptor() };
+        let descriptors = unsafe { flight_create_wgpu_render_texture_descriptor_list() };
+        assert!(!pool.is_null() && !descriptor.is_null() && !descriptors.is_null());
+        unsafe {
+            flight_set_render_target_descriptor_width(descriptor, 6.0);
+            flight_set_render_target_descriptor_height(descriptor, 4.0);
+        }
+        assert!(unsafe {
+            flight_append_wgpu_render_texture_descriptor_list(descriptors, descriptor)
+        });
+        assert!(unsafe {
+            flight_append_wgpu_render_texture_descriptor_list(descriptors, descriptor)
+        });
+        let mut context = CallbackContext {
+            scene: &scene,
+            pool,
+            descriptors,
+            descriptor,
+            calls: 0,
+            callback_result: false,
+            leak_pass: false,
+            leaked_pass: 0,
+            retained_texture: null_mut(),
+            cleared: false,
+            nested_refused: false,
+            teardown_refused: false,
+            other_thread_refused: false,
+            callback_scope_active: false,
+            state_scope_survived: false,
+            pool_scope_survived: false,
+            released_on_callback_thread: false,
+            recycled_on_callback_thread: false,
+        };
+
+        assert!(!unsafe {
+            flight_with_wgpu_render_textures(
+                scene.state,
+                pool,
+                descriptors,
+                Some(inspect_leases),
+                (&mut context as *mut CallbackContext).cast(),
+            )
+        });
+        assert_eq!(context.calls, 1);
+        assert!(context.cleared);
+        assert!(context.nested_refused);
+        assert!(context.teardown_refused);
+        assert!(context.other_thread_refused);
+        assert!(context.callback_scope_active);
+        assert!(context.state_scope_survived);
+        assert!(context.pool_scope_survived);
+        assert!(context.released_on_callback_thread);
+        assert!(context.recycled_on_callback_thread);
+        assert_eq!(unsafe { &*pool }.leased.len(), 0);
+        assert_eq!(unsafe { &*pool }.free.len(), 2);
+        assert!(!is_wgpu_render_state_claimed(scene.state));
+        assert!(ffi_wgpu_render_texture_pools().is_empty());
+        let retained = context.retained_texture;
+        unsafe { flight_release_wgpu_render_texture(scene.state, pool, retained) };
+        assert_eq!(unsafe { &*pool }.free.len(), 2);
+        unsafe { flight_free_texture2_d_ref(retained.cast()) };
+
+        context.callback_result = true;
+        context.retained_texture = null_mut();
+        assert!(unsafe {
+            flight_with_wgpu_render_textures(
+                scene.state,
+                pool,
+                descriptors,
+                Some(inspect_leases),
+                (&mut context as *mut CallbackContext).cast(),
+            )
+        });
+        assert_eq!(context.calls, 2);
+        assert_eq!(unsafe { &*pool }.leased.len(), 0);
+        unsafe { flight_free_texture2_d_ref(context.retained_texture.cast()) };
+
+        context.leak_pass = true;
+        context.retained_texture = null_mut();
+        assert!(!unsafe {
+            flight_with_wgpu_render_textures(
+                scene.state,
+                pool,
+                descriptors,
+                Some(inspect_leases),
+                (&mut context as *mut CallbackContext).cast(),
+            )
+        });
+        assert_eq!(context.calls, 3);
+        assert_ne!(context.leaked_pass, 0);
+        let leaked = std::ptr::without_provenance_mut(context.leaked_pass);
+        assert_eq!(inspect_wgpu_render_pass(leaked), None);
+        assert_eq!(get_wgpu_render_state_open_pass(scene.state), None);
+        unsafe { flight_free_texture2_d_ref(context.retained_texture.cast()) };
+
+        assert!(!unsafe {
+            flight_with_wgpu_render_textures(
+                scene.state,
+                pool,
+                descriptors,
+                None,
+                (&mut context as *mut CallbackContext).cast(),
+            )
+        });
+        assert_eq!(context.calls, 3);
+        unsafe {
+            flight_destroy_wgpu_render_texture_pool(scene.state, pool);
+            flight_free_wgpu_render_texture_pool(pool);
+            flight_free_wgpu_render_texture_descriptor_list(descriptors);
+            flight_free_render_target_descriptor(descriptor);
+        }
+    }
+}
+
 mod flight_destroy_wgpu_scene_2d_render {
     use super::*;
 

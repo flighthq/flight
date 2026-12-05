@@ -5959,6 +5959,10 @@ pub fn generate(config: GenerateConfig) {
             "flight_with_wgpu_frame_borrow",
         ),
         (
+            "flight-render-wgpu|with_wgpu_render_textures",
+            "flight_with_wgpu_render_textures",
+        ),
+        (
             "flight-effects-wgpu|set_wgpu_effect_velocity_texture",
             "flight_set_wgpu_effect_velocity_texture",
         ),
@@ -6430,6 +6434,14 @@ pub fn generate(config: GenerateConfig) {
             writeln!(
                 all_output,
                 "#[doc = \"flight-ffi contract|Releases one owned WGPU render state. NULL, a state another call holds, a state with an open pass, and the borrower inside flight_with_wgpu_frame_borrow are refused without reading or freeing the state.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_free_{snake}(ptr: *mut {boxed_ty}) {{\n    if ffi_is_wgpu_scoped_state(ptr.addr()) {{\n        return;\n    }}\n    let Some(_state_claim) = ffi_claim_wgpu_render_state(ptr, true) else {{\n        return;\n    }};\n    unsafe {{ drop(Box::from_raw(ptr)); }}\n}}"
+            )
+            .unwrap();
+            continue;
+        }
+        if boxed_ty == "flight_sdk::WgpuRenderTexturePool" {
+            writeln!(
+                all_output,
+                "#[doc = \"flight-ffi contract|Releases one owned WGPU render-texture pool. NULL, a pool another call holds, and the pool lent inside flight_with_wgpu_render_textures are refused without reading or freeing the pool.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_free_{snake}(ptr: *mut {boxed_ty}) {{\n    if ffi_is_wgpu_scoped_render_texture_pool(ptr.addr()) {{\n        return;\n    }}\n    let Some(_pool_claim) = ffi_claim_wgpu_render_texture_pool(ptr) else {{\n        return;\n    }};\n    unsafe {{ drop(Box::from_raw(ptr)); }}\n}}"
             )
             .unwrap();
             continue;
@@ -12727,6 +12739,16 @@ pub struct FfiWgpuTextureHandle {
     _token_only: [u8; 0],
 }
 
+/// The owned shared-texture list passed to one WGPU texture-pool callback.
+pub struct FfiWgpuRenderTextureLeaseList {
+    textures: Vec<flight_sdk::Ref<flight_sdk::Texture2D>>,
+}
+
+/// The caller-authored descriptor list consumed by one WGPU texture-pool bracket.
+pub struct FfiWgpuRenderTextureDescriptorList {
+    descriptors: Vec<flight_sdk::RenderTargetDescriptor>,
+}
+
 #[derive(Clone)]
 struct FfiWgpuTextureEntry {
     device: wgpu::Device,
@@ -12769,6 +12791,119 @@ pub unsafe extern "C" fn flight_set_wgpu_render_state_options_format(options: *m
     };
     options.format = format;
     return true;
+}
+
+#[doc = "flight-ffi contract|Creates an empty owned descriptor list for flight_with_wgpu_render_textures. Append borrowed descriptors in lease order, then release the list with flight_free_wgpu_render_texture_descriptor_list."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_render_texture_descriptor_list|FfiWgpuRenderTextureDescriptorList"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_wgpu_render_texture_descriptor_list() -> *mut FfiWgpuRenderTextureDescriptorList {
+    return Box::into_raw(Box::new(FfiWgpuRenderTextureDescriptorList {
+        descriptors: Vec::new(),
+    }));
+}
+
+#[doc = "flight-ffi contract|Appends a copy of descriptor to an owned WGPU render-texture descriptor list and returns true. NULL inputs return false without changing the list."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_append_wgpu_render_texture_descriptor_list(list: *mut FfiWgpuRenderTextureDescriptorList, descriptor: *const flight_sdk::RenderTargetDescriptor) -> bool {
+    let (Some(list), Some(descriptor)) = (unsafe { list.as_mut() }, unsafe { descriptor.as_ref() }) else {
+        return false;
+    };
+    list.descriptors.push(descriptor.clone());
+    return true;
+}
+
+#[doc = "flight-ffi contract|Releases an owned WGPU render-texture descriptor list. NULL is ignored."]
+#[doc = "flight-ffi nullable|list"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_wgpu_render_texture_descriptor_list(list: *mut FfiWgpuRenderTextureDescriptorList) {
+    if !list.is_null() {
+        unsafe { drop(Box::from_raw(list)); }
+    }
+}
+
+#[doc = "flight-ffi contract|Releases an owned WGPU render-texture lease list delivered to a flight_with_wgpu_render_textures callback. The Texture2D refs the list holds are shared clones only; freeing the list never changes the pool lease. NULL is ignored."]
+#[doc = "flight-ffi nullable|list"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_wgpu_render_texture_lease_list(list: *mut FfiWgpuRenderTextureLeaseList) {
+    if !list.is_null() {
+        unsafe { drop(Box::from_raw(list)); }
+    }
+}
+
+#[doc = "flight-ffi contract|Returns a fresh owned clone of the Texture2D ref at index, released with flight_free_texture2_d_ref, or NULL for a NULL list or out-of-range index. The clone describes a live pool lease only until the flight_with_wgpu_render_textures callback returns."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_texture2_d_ref|flight_sdk::Ref<flight_sdk::Texture2D>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_wgpu_render_texture_lease_list_item(list: *const FfiWgpuRenderTextureLeaseList, index: usize) -> *mut flight_sdk::Ref<flight_sdk::Texture2D> {
+    let Some(texture) = (unsafe { list.as_ref() }).and_then(|list| list.textures.get(index)) else {
+        return std::ptr::null_mut();
+    };
+    return Box::into_raw(Box::new(texture.clone()));
+}
+
+#[doc = "flight-ffi contract|Returns the number of Texture2D refs in an owned WGPU render-texture lease list, or zero for NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_wgpu_render_texture_lease_list_len(list: *const FfiWgpuRenderTextureLeaseList) -> usize {
+    return unsafe { list.as_ref() }.map_or(0, |list| list.textures.len());
+}
+
+#[doc = "flight-ffi contract|Leases one WGPU render texture per entry in the borrowed descriptor list, calls complete_fn(callback_ctx, lease_list) synchronously exactly once, then releases every lease still held before returning even when complete_fn returns false. lease_list is an owned list transferred to complete_fn and released with flight_free_wgpu_render_texture_lease_list; its item getter returns fresh owned Ref<Texture2D> clones. Items describe live leases only during the callback; retaining an item keeps its allocation alive but not its pool lease. Only the callback thread may synchronously re-enter state and pool through ordinary WGPU calls; every other thread is refused. Pool destruction and free, state submit, teardown and free, and nested texture brackets are refused during the callback. A leaked render pass is closed and makes this call return false. descriptors, state, pool and callback_ctx remain caller-owned; callback_ctx may be NULL. NULL required inputs, a claimed state or pool, an open pass, callback-scope exhaustion, an SDK lease error or a contained Rust panic returns false. A non-local jump or foreign exception must not cross complete_fn."]
+#[doc = "flight-ffi ownership|owned-callback|flight_free_wgpu_render_texture_lease_list|FfiWgpuRenderTextureLeaseList"]
+#[doc = "flight-ffi nullable|callback_ctx"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_with_wgpu_render_textures(
+    state: *mut flight_sdk::WgpuRenderState,
+    pool: *mut flight_sdk::WgpuRenderTexturePool,
+    descriptors: *const FfiWgpuRenderTextureDescriptorList,
+    complete_fn: Option<extern "C" fn(*mut std::ffi::c_void, *mut FfiWgpuRenderTextureLeaseList) -> bool>,
+    callback_ctx: *mut std::ffi::c_void,
+) -> bool {
+    let Some(complete_fn) = complete_fn else {
+        return false;
+    };
+    let Some(descriptors) = (unsafe { descriptors.as_ref() }) else {
+        return false;
+    };
+    let Some(_state_claim) = ffi_claim_wgpu_render_state(state, true) else {
+        return false;
+    };
+    let Some(_pool_claim) = ffi_claim_wgpu_render_texture_pool(pool) else {
+        return false;
+    };
+    let Some(_state_scope) = FfiWgpuScopedStateScope::enter(state.addr()) else {
+        return false;
+    };
+    let Some(_pool_scope) = FfiWgpuRenderTexturePoolScope::enter(pool.addr()) else {
+        return false;
+    };
+    let mut callback_clean = true;
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        return flight_sdk::with_wgpu_render_textures(
+            unsafe { &mut *state },
+            unsafe { &mut *pool },
+            &descriptors.descriptors,
+            |_, _, textures| {
+                let lease_list = Box::into_raw(Box::new(FfiWgpuRenderTextureLeaseList {
+                    textures: textures.to_vec(),
+                }));
+                let callback_result = complete_fn(callback_ctx, lease_list);
+                while let Some(token) = ffi_wgpu_render_state_open_token(state.addr()) {
+                    callback_clean = false;
+                    unsafe {
+                        flight_free_wgpu_render_pass_handle(std::ptr::with_exposed_provenance_mut(token));
+                    }
+                    if ffi_wgpu_render_state_open_token(state.addr()) == Some(token) {
+                        break;
+                    }
+                }
+                return callback_result;
+            },
+        );
+    }));
+    return result.is_ok_and(|callback_result| {
+        callback_result
+            && callback_clean
+            && ffi_wgpu_render_state_open_token(state.addr()).is_none()
+    });
 }
 
 #[doc = "flight-ffi contract|Borrows owner's live WGPU frame into borrower for one synchronous call to callback_fn(callback_ctx, borrower), returning the callback's boolean after both states are restored. Only the callback thread may re-enter borrower through ordinary state or render-pass calls; owner and every other thread stay refused. callback_fn must end every pass it opens before returning. A leaked pass is closed and makes this call return false. Submit, teardown, free and nested frame borrowing are refused during the callback. owner_state, borrower_state and callback_ctx remain caller-owned; callback_ctx may be NULL. NULL required inputs, identical or claimed states, an open pass, different devices, callback-scope exhaustion, or a contained Rust panic returns false. A non-local jump or foreign exception must not cross callback_fn."]
@@ -12900,6 +13035,9 @@ pub unsafe extern "C" fn flight_create_wgpu_texture_render_target(state: *const 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_clear_wgpu_render_texture(device: *const flight_sdk::WgpuDevice, state: *mut flight_sdk::WgpuRenderState, pool: *const flight_sdk::WgpuRenderTexturePool, render_texture: *mut std::ffi::c_void) -> bool {
     let Some(_state_claim) = ffi_claim_wgpu_render_state(state, true) else {
+        return false;
+    };
+    let Some(_pool_claim) = ffi_claim_wgpu_render_texture_pool(pool) else {
         return false;
     };
     if device.is_null() || state.is_null() || pool.is_null() || render_texture.is_null() {
@@ -14190,22 +14328,37 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
 
     let wgpu_pool_inputs = match func.name.as_str() {
         "acquire_wgpu_render_texture" => {
-            Some("state.is_null() || pool.is_null() || descriptor.is_null()")
+            Some((
+                "state.is_null() || pool.is_null() || descriptor.is_null()",
+                false,
+            ))
         }
         "release_wgpu_render_texture" => {
-            Some("state.is_null() || pool.is_null() || render_texture.is_null()")
+            Some((
+                "state.is_null() || pool.is_null() || render_texture.is_null()",
+                false,
+            ))
         }
-        "destroy_wgpu_render_texture_pool" => Some("state.is_null() || pool.is_null()"),
+        "destroy_wgpu_render_texture_pool" => {
+            Some(("state.is_null() || pool.is_null()", true))
+        }
         _ => None,
     };
-    let body = if let Some(null_input) = wgpu_pool_inputs {
+    let body = if let Some((null_input, scoped_forbidden)) = wgpu_pool_inputs {
         let inner = generate_return_body(&call_wrap, &call, &preamble)
             .lines()
             .map(|line| format!("    {line}"))
             .collect::<Vec<_>>()
             .join("\n");
+        let scoped_refusal = if scoped_forbidden {
+            format!(
+                "    if ffi_is_wgpu_scoped_render_texture_pool(pool.addr()) {{\n        {invalid_return}\n    }}\n"
+            )
+        } else {
+            String::new()
+        };
         format!(
-            "    if {null_input} {{\n        {invalid_return}\n    }}\n    return match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {{\n{inner}\n    }})) {{\n        Ok(result) => result,\n        Err(_) => {{ {invalid_return} }}\n    }};"
+            "    if {null_input} {{\n        {invalid_return}\n    }}\n{scoped_refusal}    let Some(_pool_claim) = ffi_claim_wgpu_render_texture_pool(pool) else {{\n        {invalid_return}\n    }};\n    return match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {{\n{inner}\n    }})) {{\n        Ok(result) => result,\n        Err(_) => {{ {invalid_return} }}\n    }};"
         )
     } else if UNWIND_CONTAINED_CALLBACK_FNS.contains(&func.name.as_str()) {
         let inner = generate_return_body(&call_wrap, &call, &preamble)

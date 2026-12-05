@@ -449,8 +449,8 @@ fn ffi_wgpu_render_passes() -> std::sync::MutexGuard<'static, FfiWgpuRenderPassR
     return FFI_WGPU_RENDER_PASSES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 }
 thread_local! {
-    // Only the synchronous callback thread may re-enter the borrower state held by
-    // flight_with_wgpu_frame_borrow. The owner stays claimed without a scoped exception.
+    // Only the synchronous callback thread may re-enter a state held by a callback bracket.
+    // The owner in flight_with_wgpu_frame_borrow stays claimed without a scoped exception.
     static FFI_WGPU_SCOPED_STATE: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 fn ffi_is_wgpu_scoped_state(address: usize) -> bool {
@@ -469,7 +469,7 @@ impl FfiWgpuScopedStateScope {
             state.set(Some(address));
             return true;
         }).unwrap_or(false);
-        return entered.then_some(Self(address));
+        return entered.then(|| Self(address));
     }
 }
 impl Drop for FfiWgpuScopedStateScope {
@@ -515,6 +515,84 @@ fn ffi_claim_wgpu_render_state(state: *const {qualifier}::{state}, require_close
         return None;
     }
     return Some(FfiWgpuRenderStateClaim {
+        address,
+        releases: true,
+    });
+}
+// WGPU texture-pool callbacks lend one pool back to the callback thread while the outer SDK call
+// still owns its mutable borrow. Keep the same one-thread scoped exception as render state, but in
+// a separate registry so pool free and mutation are also serialized without requiring a state.
+static FFI_WGPU_RENDER_TEXTURE_POOLS: std::sync::Mutex<std::collections::BTreeSet<usize>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+fn ffi_wgpu_render_texture_pools() -> std::sync::MutexGuard<'static, std::collections::BTreeSet<usize>> {
+    return FFI_WGPU_RENDER_TEXTURE_POOLS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+}
+thread_local! {
+    static FFI_WGPU_SCOPED_RENDER_TEXTURE_POOL: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+fn ffi_is_wgpu_scoped_render_texture_pool(address: usize) -> bool {
+    return FFI_WGPU_SCOPED_RENDER_TEXTURE_POOL
+        .try_with(|pool| pool.get() == Some(address))
+        .unwrap_or(false);
+}
+struct FfiWgpuRenderTexturePoolScope(usize);
+impl FfiWgpuRenderTexturePoolScope {
+    fn enter(address: usize) -> Option<Self> {
+        if address == 0 || !ffi_wgpu_render_texture_pools().contains(&address) {
+            return None;
+        }
+        let entered = FFI_WGPU_SCOPED_RENDER_TEXTURE_POOL
+            .try_with(|pool| {
+                if pool.get().is_some() {
+                    return false;
+                }
+                pool.set(Some(address));
+                return true;
+            })
+            .unwrap_or(false);
+        return entered.then(|| Self(address));
+    }
+}
+impl Drop for FfiWgpuRenderTexturePoolScope {
+    fn drop(&mut self) {
+        let _ = FFI_WGPU_SCOPED_RENDER_TEXTURE_POOL.try_with(|pool| {
+            if pool.get() == Some(self.0) {
+                pool.set(None);
+            }
+        });
+    }
+}
+struct FfiWgpuRenderTexturePoolClaim {
+    address: usize,
+    releases: bool,
+}
+impl Drop for FfiWgpuRenderTexturePoolClaim {
+    fn drop(&mut self) {
+        if self.releases {
+            ffi_wgpu_render_texture_pools().remove(&self.address);
+        }
+    }
+}
+fn ffi_claim_wgpu_render_texture_pool(
+    pool: *const {qualifier}::WgpuRenderTexturePool,
+) -> Option<FfiWgpuRenderTexturePoolClaim> {
+    if pool.is_null() {
+        return None;
+    }
+    let address = pool.addr();
+    let mut claimed = ffi_wgpu_render_texture_pools();
+    if ffi_is_wgpu_scoped_render_texture_pool(address) {
+        return claimed
+            .contains(&address)
+            .then_some(FfiWgpuRenderTexturePoolClaim {
+                address,
+                releases: false,
+            });
+    }
+    if !claimed.insert(address) {
+        return None;
+    }
+    return Some(FfiWgpuRenderTexturePoolClaim {
         address,
         releases: true,
     });

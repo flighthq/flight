@@ -261,7 +261,7 @@ render-gl	endGlCubeRenderFace	unscanned_crate
 render-gl	renderIntoGlRenderTexture	unscanned_crate
 render-gl	resolveGlTexture	unscanned_crate
 render-gl	withGlRenderState	unscanned_crate
-~render-gl	withGlRenderTextures	unscanned_crate	generic_function
+-render-gl	withGlRenderTextures	unscanned_crate
 ~scene2d-gl	getGlShapeRasterizer	unscanned_crate	skip:backend_behavior_policy_skip
 ~scene2d-gl	glBitmapTextRenderer	unscanned_crate	constant_value
 ~scene2d-gl	glMeshShapeRenderer	unscanned_crate	constant_value

@@ -74,6 +74,63 @@ static bool use_borrowed_wgpu_frame(void *opaque, void *borrower) {
   return ended;
 }
 
+typedef struct WgpuRenderTextureLeaseProbe {
+  void *device;
+  void *state;
+  void *target;
+  void *pool;
+  void *descriptors;
+  void *descriptor;
+  void *retained_texture;
+  FlightWgpuRenderPassHandle *leaked_pass;
+  unsigned calls;
+  bool callback_result;
+  bool leak_pass;
+  bool cleared;
+  bool nested_refused;
+  bool teardown_refused;
+  bool item_dimensions_match;
+} WgpuRenderTextureLeaseProbe;
+
+static bool inspect_wgpu_render_texture_leases(void *opaque, void *lease_list) {
+  WgpuRenderTextureLeaseProbe *probe = opaque;
+  probe->calls += 1;
+  bool valid = flight_get_wgpu_render_texture_lease_list_len(lease_list) == 2;
+  void *first = flight_get_wgpu_render_texture_lease_list_item(lease_list, 0);
+  void *second = flight_get_wgpu_render_texture_lease_list_item(lease_list, 1);
+  valid = valid && first != NULL && second != NULL;
+  void *generic_texture = flight_texture2_d_ref_into_texture_ref(second);
+  probe->item_dimensions_match = generic_texture != NULL &&
+                                 flight_get_texture_width__texture(generic_texture) == 6 &&
+                                 flight_get_texture_height__texture(generic_texture) == 4;
+  flight_free_texture_ref(generic_texture);
+  probe->cleared = first != NULL &&
+                   flight_clear_wgpu_render_texture(probe->device, probe->state, probe->pool, first);
+  probe->nested_refused = !flight_with_wgpu_render_textures(
+      probe->state, probe->pool, probe->descriptors, inspect_wgpu_render_texture_leases, probe);
+
+  flight_destroy_wgpu_render_texture_pool(probe->state, probe->pool);
+  flight_free_wgpu_render_texture_pool(probe->pool);
+  flight_submit_wgpu_frame(probe->state);
+  flight_free_wgpu_render_state(probe->state);
+  flight_release_wgpu_render_texture(probe->state, probe->pool, first);
+  void *recycled = flight_acquire_wgpu_render_texture(probe->state, probe->pool, probe->descriptor);
+  probe->teardown_refused = recycled != NULL &&
+                            flight_clear_wgpu_render_texture(probe->device, probe->state, probe->pool,
+                                                             recycled);
+  flight_release_wgpu_render_texture(probe->state, probe->pool, recycled);
+  flight_free_texture2_d_ref(recycled);
+
+  if (probe->leak_pass) {
+    probe->leaked_pass = flight_begin_wgpu_render_pass(probe->state, probe->target, NULL);
+    valid = valid && probe->leaked_pass != NULL;
+  }
+  probe->retained_texture = first;
+  flight_free_wgpu_render_texture_lease_list(lease_list);
+  return probe->callback_result && valid && probe->cleared && probe->nested_refused &&
+         probe->teardown_refused && probe->item_dimensions_match;
+}
+
 int main(int argc, char **argv) {
   CHECK(argc == 3);
   char *svg = read_text(argv[1]);
@@ -151,6 +208,54 @@ int main(int argc, char **argv) {
   CHECK(flight_get_wgpu_render_texture_explanation_height(effect_dest_explanation) == 8);
   flight_free_wgpu_render_texture_explanation(effect_dest_explanation);
   flight_submit_wgpu_frame(state);
+
+  /* The WGPU pool bracket transfers one owned list of shared Texture2D handles to C while it
+   * retains every actual lease. The callback thread may use the lent state and pool normally;
+   * nested brackets, teardown, free and submission stay refused, and every outstanding lease is
+   * returned even when the callback reports false or leaks a pass. */
+  void *lease_descriptor = flight_create_render_target_descriptor();
+  void *lease_descriptors = flight_create_wgpu_render_texture_descriptor_list();
+  void *lease_pool = flight_create_wgpu_render_texture_pool();
+  CHECK(lease_descriptor != NULL && lease_descriptors != NULL && lease_pool != NULL);
+  flight_set_render_target_descriptor_width(lease_descriptor, 6.0);
+  flight_set_render_target_descriptor_height(lease_descriptor, 4.0);
+  CHECK(flight_append_wgpu_render_texture_descriptor_list(lease_descriptors, lease_descriptor));
+  CHECK(flight_append_wgpu_render_texture_descriptor_list(lease_descriptors, lease_descriptor));
+  WgpuRenderTextureLeaseProbe lease_probe = {device, state, target, lease_pool, lease_descriptors,
+                                              lease_descriptor, NULL, NULL, 0, false, false, false,
+                                              false, false, false};
+  CHECK(!flight_with_wgpu_render_textures(state, lease_pool, lease_descriptors,
+                                           inspect_wgpu_render_texture_leases, &lease_probe));
+  CHECK(lease_probe.calls == 1 && lease_probe.retained_texture != NULL);
+  CHECK(lease_probe.cleared && lease_probe.nested_refused && lease_probe.teardown_refused &&
+        lease_probe.item_dimensions_match);
+  void *lease_explanation =
+      flight_explain_wgpu_render_texture(state, lease_probe.retained_texture);
+  CHECK(lease_explanation != NULL);
+  CHECK(flight_get_wgpu_render_texture_explanation_status(lease_explanation) == 1);
+  flight_free_wgpu_render_texture_explanation(lease_explanation);
+  flight_free_texture2_d_ref(lease_probe.retained_texture);
+  lease_probe.retained_texture = NULL;
+  lease_probe.callback_result = true;
+  CHECK(flight_with_wgpu_render_textures(state, lease_pool, lease_descriptors,
+                                          inspect_wgpu_render_texture_leases, &lease_probe));
+  CHECK(lease_probe.calls == 2 && lease_probe.retained_texture != NULL);
+  flight_free_texture2_d_ref(lease_probe.retained_texture);
+  lease_probe.retained_texture = NULL;
+  lease_probe.leak_pass = true;
+  CHECK(!flight_with_wgpu_render_textures(state, lease_pool, lease_descriptors,
+                                           inspect_wgpu_render_texture_leases, &lease_probe));
+  CHECK(lease_probe.calls == 3 && lease_probe.leaked_pass != NULL);
+  CHECK(!flight_end_wgpu_render_pass(lease_probe.leaked_pass));
+  flight_free_wgpu_render_pass_handle(lease_probe.leaked_pass);
+  flight_free_texture2_d_ref(lease_probe.retained_texture);
+  CHECK(!flight_with_wgpu_render_textures(state, lease_pool, lease_descriptors, NULL,
+                                           &lease_probe));
+  CHECK(lease_probe.calls == 3);
+  flight_destroy_wgpu_render_texture_pool(state, lease_pool);
+  flight_free_wgpu_render_texture_pool(lease_pool);
+  flight_free_wgpu_render_texture_descriptor_list(lease_descriptors);
+  flight_free_render_target_descriptor(lease_descriptor);
 
   /* Native WGPU values cross as device-bound registry tokens, never as wgpu layouts. The target
    * constructor lowers TextureFormat and optional values explicitly. External/effect consumers

@@ -93,6 +93,10 @@ fn backend_policy_partition_is_named_reasoned_and_closed() {
             "flight-render-wgpu\twithWgpuFrameBorrow\t",
         ),
         (
+            "flight_with_wgpu_render_textures",
+            "flight-render-wgpu\twithWgpuRenderTextures\t",
+        ),
+        (
             "flight_set_wgpu_effect_velocity_texture",
             "flight-effects-wgpu\tsetWgpuEffectVelocityTexture\t",
         ),
@@ -127,6 +131,10 @@ fn backend_policy_partition_is_named_reasoned_and_closed() {
         "callback_claim = ffi_close_scoped_wgpu_render_pass(token)",
         "if outer_call.entry.kind == FfiWgpuRenderPassKind::Scoped",
         "FfiWgpuScopedStateScope::enter(borrower_state.addr())",
+        "FfiWgpuRenderTexturePoolScope::enter(pool.addr())",
+        "ffi_claim_wgpu_render_texture_pool(pool)",
+        "flight_sdk::with_wgpu_render_textures(",
+        "FfiWgpuRenderTextureLeaseList",
         "ffi_is_wgpu_scoped_state(state.addr())",
         "callback_clean = false",
     ] {
@@ -136,6 +144,27 @@ fn backend_policy_partition_is_named_reasoned_and_closed() {
     assert!(HEADER.contains("must not send, share or retain the token"));
     assert!(HEADER.contains("Only the callback thread may re-enter borrower"));
     assert!(HEADER.contains("A leaked pass is closed and makes this call return false"));
+    assert!(HEADER.contains(
+        "bool flight_with_wgpu_render_textures(void * arg0, void * arg1, void * arg2, bool (*arg3)(void *, void *), void * arg4);"
+    ));
+    for prototype in [
+        "void * flight_create_wgpu_render_texture_descriptor_list(void);",
+        "bool flight_append_wgpu_render_texture_descriptor_list(void * arg0, void * arg1);",
+        "void flight_free_wgpu_render_texture_descriptor_list(void * arg0);",
+        "void flight_free_wgpu_render_texture_lease_list(void * arg0);",
+        "void * flight_get_wgpu_render_texture_lease_list_item(void * arg0, size_t arg1);",
+        "size_t flight_get_wgpu_render_texture_lease_list_len(void * arg0);",
+    ] {
+        assert_eq!(HEADER.matches(prototype).count(), 1, "{prototype}");
+    }
+    assert!(HEADER.contains("Only the callback thread may synchronously re-enter state and pool"));
+    assert!(HEADER.contains("Pool destruction and free, state submit, teardown and free"));
+    assert_eq!(
+        GENERATED
+            .matches("return entered.then(|| Self(address));")
+            .count(),
+        2
+    );
 
 }
 
