@@ -8,6 +8,7 @@ mod entity_node_seam;
 mod function_values;
 mod gui_controller_seam;
 mod host_seam;
+mod interaction_carriers;
 mod json_registry_seam;
 mod morph_binding_carriers;
 mod native_bindings;
@@ -5864,6 +5865,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(&share_carriers::source());
     all_output.push_str(&node_carriers::source());
     all_output.push_str(record_carriers::SOURCE);
+    all_output.push_str(interaction_carriers::SOURCE);
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     assert!(

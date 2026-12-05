@@ -211,8 +211,6 @@ input	detachPointerInput	unreachable_carrier
 input	detachRelativePointerInput	unreachable_carrier
 input	detachTextInput	unreachable_carrier
 input	detachWheelInput	unreachable_carrier
-interaction	connectInteractionDispatchLayer	unreachable_carrier
-interaction	describeGraphHit	unreachable_carrier
 interaction	setNodeHitArea	skip:ownership_policy_skip
 ipc	invokeIpc	skip:ownership_policy_skip
 ipc	onIpcInvoke	unreachable_carrier

@@ -706,6 +706,21 @@ fn skeleton2d_attachments_compute_world_points_under_sanitizers() {
 }
 
 #[test]
+fn interaction_dispatch_layer_and_hit_description_run_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "interaction_dispatch.c",
+        "interaction_dispatch",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi interaction dispatch: ok"
+        );
+    }
+}
+
+#[test]
 fn spritesheet_and_selection_records_build_validate_and_select_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "spritesheet_selection_records.c",

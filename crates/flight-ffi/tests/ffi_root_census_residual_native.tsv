@@ -118,8 +118,6 @@ image	createImageResource	unreachable_carrier
 image	createImageResourceFailure	unreachable_carrier
 image	isImageUrlSameOrigin	unreachable_carrier
 importdiagnostics	reportImportDiagnostic	skip:ownership_policy_skip
-interaction	connectInteractionDispatchLayer	unreachable_carrier
-interaction	describeGraphHit	unreachable_carrier
 interaction	setNodeHitArea	skip:ownership_policy_skip
 ipc	invokeIpc	skip:ownership_policy_skip
 ipc	onIpcInvoke	unreachable_carrier
