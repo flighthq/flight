@@ -42,7 +42,7 @@ pub async fn load_texture_atlas_from_base64(
 /// (including aborts) propagate unchanged.
 pub async fn load_texture_atlas_from_blob(
     host_image: &HostImageCapability,
-    blob: &Blob,
+    blob: &Arc<Blob>,
     signal: Option<&AbortSignal>,
 ) -> Ref<TextureAtlas> {
     let resource = load_image_resource_from_blob(host_image, blob, signal).await;
