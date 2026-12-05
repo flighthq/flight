@@ -401,6 +401,10 @@ const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
         "flight_create_log_sink_list",
     ),
     (
+        "flight_sdk::Physics3DJointSolver",
+        "flight_clone_physics_3d_joint_solver",
+    ),
+    (
         "flight_sdk::TiledTilesetLayout",
         "flight_create_tiled_tileset_layout",
     ),
@@ -5695,6 +5699,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(&generate_tile_format_entry_support());
     all_output.push_str(generate_tiled_tileset_layout_support());
     all_output.push_str(&generate_owned_list_support());
+    all_output.push_str(generate_physics_3d_joint_solver_support());
     for name in [
         "flight_create_log_data_from_record",
         "flight_insert_log_data_record_value",
@@ -17371,6 +17376,26 @@ pub unsafe extern "C" fn flight_free_{noun}_list(list: *mut Vec<{element}>) {{
 }}
 "#
     );
+}
+
+// A joint solver bundles SDK-authored prepare/solve callbacks over the world, so C never writes one.
+// It copies a registered solver, the built-ins included, and registers it under another kind or into
+// another world.
+fn generate_physics_3d_joint_solver_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Returns an owned copy of a joint solver sharing its callbacks, for flight_register_physics_3d_joint_solver, which takes ownership; otherwise release it with flight_free_physics_3d_joint_solver. NULL solver returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_physics_3d_joint_solver|flight_sdk::Physics3DJointSolver"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clone_physics_3d_joint_solver(solver: *const flight_sdk::Physics3DJointSolver) -> *mut flight_sdk::Physics3DJointSolver {
+    let Some(solver) = (unsafe { solver.as_ref() }) else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(solver.clone()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_physics_3d_joint_solver(solver: *mut flight_sdk::Physics3DJointSolver) {
+    if !solver.is_null() {
+        unsafe { drop(Box::from_raw(solver)); }
+    }
+}
+"#
 }
 
 fn generate_particle_object_support() -> &'static str {
