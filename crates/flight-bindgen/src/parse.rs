@@ -9,7 +9,7 @@ static NUMERIC_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
 // Mirrors flight-ffi's `LOWERED_U8_PARAM_ENUMS`: these repr(u8) SDK enums cross the generated C
 // function surface as direct uint32_t values, so their portable Haxe types must be Int-backed just
 // like the general repr(u32) enum inventory. Other repr(u8) enums retain their opaque pointer ABI.
-const DIRECT_U8_FUNCTION_ENUMS: &[&str] = &["BitmapCompositeMode", "ImageChannel"];
+const DIRECT_U8_FUNCTION_ENUMS: &[&str] = &["BitmapCompositeMode", "ImageChannel", "ViewportAlign"];
 // `pub type X = <scalar>;` and family kind (`pub type X = Kind;`) aliases by name, with the rule
 // flight-ffi applies: a handle or id alias crosses as its scalar and a kind alias as `Kind` text, so
 // a generic extern spells each the way the flight-ffi wrapper does. A name defined more than once
@@ -3075,7 +3075,7 @@ mod native_abi_tests {
     #[test]
     fn repr_u8_function_enums_use_integer_carriers() {
         let _ = production_exports();
-        for name in ["BitmapCompositeMode", "ImageChannel"] {
+        for name in ["BitmapCompositeMode", "ImageChannel", "ViewportAlign"] {
             assert!(
                 matches!(classify_param(name), Some(ParamKind::Enum(ref ty)) if ty == name),
                 "{name}"
