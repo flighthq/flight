@@ -850,13 +850,13 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
     ),
     (
         "begin_gl_cube_render_face",
-        "nested_bracket_policy_skip",
-        "cube face pass nests inside a caller-owned cube target outside the host bracket",
+        "host_seam_policy_skip",
+        "the SDL GL host section owns the cube face child-pass bracket",
     ),
     (
         "begin_gl_effect_pass",
-        "nested_bracket_policy_skip",
-        "nested effect pass borrows a caller-owned render pass",
+        "host_seam_policy_skip",
+        "the SDL GL host section owns the effect child-pass bracket",
     ),
     (
         "clear_gl_render_target",
@@ -900,13 +900,13 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
     ),
     (
         "end_gl_cube_render_face",
-        "nested_bracket_policy_skip",
-        "cube face pass nests inside a caller-owned cube target outside the host bracket",
+        "host_seam_policy_skip",
+        "the SDL GL host section restores the cube face child-pass bracket",
     ),
     (
         "end_gl_effect_pass",
-        "nested_bracket_policy_skip",
-        "nested effect pass borrows a caller-owned render pass",
+        "host_seam_policy_skip",
+        "the SDL GL host section restores the effect child-pass bracket",
     ),
     (
         "end_gl_render_pass",
@@ -5918,6 +5918,14 @@ pub fn generate(config: GenerateConfig) {
         (
             "flight-effects-wgpu|set_wgpu_effect_velocity_texture",
             "flight_set_wgpu_effect_velocity_texture",
+        ),
+        (
+            "flight-effects-wgpu|begin_wgpu_effect_pass",
+            "flight_begin_wgpu_effect_pass",
+        ),
+        (
+            "flight-effects-wgpu|end_wgpu_effect_pass",
+            "flight_end_wgpu_effect_pass",
         ),
     ] {
         assert!(
@@ -12631,6 +12639,16 @@ fn ffi_wgpu_texture_format(value: i32) -> Option<Option<wgpu::TextureFormat>> {
     });
 }
 
+#[doc = "flight-ffi contract|Sets options.format from the same 0 through 5 format codes as flight_create_wgpu_texture_handle; -1 clears the option. NULL options or an invalid code returns false without changing options."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_wgpu_render_state_options_format(options: *mut flight_sdk::WgpuRenderStateOptions, format: i32) -> bool {
+    let (Some(options), Some(format)) = (unsafe { options.as_mut() }, ffi_wgpu_texture_format(format)) else {
+        return false;
+    };
+    options.format = format;
+    return true;
+}
+
 fn ffi_render_target_color_space(value: i32) -> Option<Option<flight_sdk::RenderTargetColorSpace>> {
     return Some(match value {
         -1 => None,
@@ -12757,6 +12775,215 @@ pub unsafe extern "C" fn flight_set_wgpu_effect_velocity_texture(state: *const f
         Some(texture.texture)
     };
     return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::set_wgpu_effect_velocity_texture(pipeline, texture))).is_ok();
+}
+
+#[derive(Clone)]
+enum FfiEffectOperationValue {
+    Adjustment(flight_sdk::node::contract::AdjustmentRef),
+    Effect(flight_sdk::EffectRef),
+}
+
+unsafe fn ffi_clone_effect_operation_values(
+    kinds: *const u32,
+    values: *const *const std::ffi::c_void,
+    len: usize,
+) -> Option<Vec<FfiEffectOperationValue>> {
+    if len == 0 {
+        return Some(Vec::new());
+    }
+    if kinds.is_null() || values.is_null() {
+        return None;
+    }
+    let kinds = unsafe { std::slice::from_raw_parts(kinds, len) };
+    let values = unsafe { std::slice::from_raw_parts(values, len) };
+    let mut operations = Vec::with_capacity(len);
+    for (kind, value) in kinds.iter().zip(values) {
+        if value.is_null() {
+            return None;
+        }
+        operations.push(match *kind {
+            0 => FfiEffectOperationValue::Adjustment(
+                unsafe {
+                    &*(*value as *const flight_sdk::node::contract::AdjustmentRef)
+                }
+                .clone(),
+            ),
+            1 => FfiEffectOperationValue::Effect(
+                unsafe { &*(*value as *const flight_sdk::EffectRef) }.clone(),
+            ),
+            _ => return None,
+        });
+    }
+    return Some(operations);
+}
+
+fn ffi_wgpu_effect_operations(
+    values: &[FfiEffectOperationValue],
+) -> Vec<flight_sdk::WgpuEffectOperation> {
+    return values
+        .iter()
+        .cloned()
+        .map(|value| match value {
+            FfiEffectOperationValue::Adjustment(value) => {
+                flight_sdk::WgpuEffectOperation::Adjustment(value)
+            }
+            FfiEffectOperationValue::Effect(value) => {
+                flight_sdk::WgpuEffectOperation::Effect(value)
+            }
+        })
+        .collect();
+}
+
+fn ffi_gl_effect_operations(
+    values: &[FfiEffectOperationValue],
+) -> Vec<flight_sdk::EffectOperation> {
+    return values
+        .iter()
+        .cloned()
+        .map(|value| match value {
+            FfiEffectOperationValue::Adjustment(value) => {
+                flight_sdk::EffectOperation::Adjustment(value)
+            }
+            FfiEffectOperationValue::Effect(value) => flight_sdk::EffectOperation::Effect(value),
+        })
+        .collect();
+}
+
+#[doc = "flight-ffi contract|Begins an effect scene pass nested inside outer and returns its owned pass token. pipeline is borrowed mutably until the child is ended or freed; clear is optional and color_space is -1 for the default, 0 Linear or 1 Srgb. The outer pass remains open but refuses draws and end calls while the child is open. NULL, stale, non-top, claimed or invalid inputs and contained panics return NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_render_pass_handle|FfiWgpuRenderPassHandle"]
+#[doc = "flight-ffi nullable|clear"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_begin_wgpu_effect_pass(
+    outer: *mut FfiWgpuRenderPassHandle,
+    pipeline: *mut flight_sdk::WgpuEffectState,
+    clear: *const flight_sdk::RenderTargetClear,
+    color_space: i32,
+) -> *mut FfiWgpuRenderPassHandle {
+    let (Some(pipeline), Some(color_space)) = (
+        unsafe { pipeline.as_mut() },
+        ffi_render_target_color_space(color_space),
+    ) else {
+        return std::ptr::null_mut();
+    };
+    let Some(mut outer_call) = ffi_start_wgpu_render_pass_call(outer) else {
+        return std::ptr::null_mut();
+    };
+    match unsafe { ffi_classify_wgpu_render_pass(&outer_call.entry) } {
+        FfiWgpuRenderPassRelation::ExactTop => {}
+        FfiWgpuRenderPassRelation::ExactBelowTop => return std::ptr::null_mut(),
+        FfiWgpuRenderPassRelation::Stale => {
+            outer_call.settle = FfiWgpuRenderPassPhase::Stale;
+            return std::ptr::null_mut();
+        }
+    }
+    let state = std::ptr::with_exposed_provenance_mut::<flight_sdk::WgpuRenderState>(
+        outer_call.entry.state,
+    );
+    let outer_index = outer_call.entry.index;
+    let opened = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut outer_pass = flight_sdk::WgpuRenderPass {
+            state: unsafe { &mut *state },
+            index: outer_index,
+        };
+        let flight_sdk::WgpuRenderPass {
+            state: begun,
+            index,
+        } = flight_sdk::begin_wgpu_effect_pass(
+            &mut outer_pass,
+            pipeline,
+            unsafe { clear.as_ref() },
+            color_space,
+        );
+        let state_id = flight_sdk::entity::contract::get_entity_id(&*begun);
+        let record_id = flight_sdk::entity::contract::get_entity_id(
+            &flight_sdk::render_wgpu::contract::get_wgpu_render_state_runtime(begun).pass_stack
+                [index],
+        );
+        (state_id, index, record_id)
+    }));
+    let Ok((state_id, index, record_id)) = opened else {
+        return std::ptr::null_mut();
+    };
+    let entry = FfiWgpuRenderPassEntry {
+        state: state.expose_provenance(),
+        state_id,
+        index,
+        record_id,
+        parent: outer_call.token,
+        context: pipeline as *mut flight_sdk::WgpuEffectState as usize,
+        kind: FfiWgpuRenderPassKind::Effect,
+        phase: FfiWgpuRenderPassPhase::Open,
+    };
+    let Some(token) = ffi_register_wgpu_render_pass(entry) else {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            flight_sdk::end_wgpu_render_pass(flight_sdk::WgpuRenderPass {
+                state: unsafe { &mut *state },
+                index,
+            });
+        }));
+        return std::ptr::null_mut();
+    };
+    drop(outer_call);
+    return std::ptr::without_provenance_mut(token);
+}
+
+#[doc = "flight-ffi contract|Ends an effect child pass, applies its copied operation handles and restores its parent pass. operation kind 0 names an AdjustmentRef and kind 1 an EffectRef; the handles are borrowed and cloned. pipeline must be the same live value passed to begin. The child becomes an ended tombstone released with flight_free_wgpu_render_pass_handle. Invalid arrays, a wrong pipeline, a stale, non-top or claimed pass and contained panics return false."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_end_wgpu_effect_pass(
+    pass: *mut FfiWgpuRenderPassHandle,
+    pipeline: *mut flight_sdk::WgpuEffectState,
+    operation_kinds: *const u32,
+    operation_values: *const *const std::ffi::c_void,
+    operation_count: usize,
+) -> bool {
+    let Some(pipeline) = (unsafe { pipeline.as_mut() }) else {
+        return false;
+    };
+    let Some(values) = (unsafe {
+        ffi_clone_effect_operation_values(
+            operation_kinds,
+            operation_values,
+            operation_count,
+        )
+    }) else {
+        return false;
+    };
+    let operations = ffi_wgpu_effect_operations(&values);
+    let Some(mut call) = ffi_start_wgpu_render_pass_call(pass) else {
+        return false;
+    };
+    if call.entry.kind != FfiWgpuRenderPassKind::Effect
+        || call.entry.context != pipeline as *mut flight_sdk::WgpuEffectState as usize
+    {
+        return false;
+    }
+    match unsafe { ffi_classify_wgpu_render_pass(&call.entry) } {
+        FfiWgpuRenderPassRelation::ExactTop => {}
+        FfiWgpuRenderPassRelation::ExactBelowTop => return false,
+        FfiWgpuRenderPassRelation::Stale => {
+            call.settle = FfiWgpuRenderPassPhase::Stale;
+            return false;
+        }
+    }
+    let state = std::ptr::with_exposed_provenance_mut::<flight_sdk::WgpuRenderState>(
+        call.entry.state,
+    );
+    call.settle = FfiWgpuRenderPassPhase::Stale;
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        flight_sdk::end_wgpu_effect_pass(
+            flight_sdk::WgpuRenderPass {
+                state: unsafe { &mut *state },
+                index: call.entry.index,
+            },
+            pipeline,
+            &operations,
+        );
+    }));
+    if ended.is_err() {
+        return false;
+    }
+    call.settle = FfiWgpuRenderPassPhase::Ended;
+    return true;
 }
 
 #[doc = "flight-ffi contract|Switches from broadcast color to per-attachment colors and appends the next attachment's clear. Pass false for enabled to preserve that attachment. The clear is borrowed mutably for this call only. Returns false for NULL."]

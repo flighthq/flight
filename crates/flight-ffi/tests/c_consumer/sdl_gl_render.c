@@ -74,11 +74,13 @@ static bool draw_frame(FlightSdlGlHost *host, void *state, void *target, const F
                        unsigned char *frame) {
   void *proxies = flight_create_gl_scene_2d_render_proxies(host);
   if (proxies == NULL || !flight_prepare_gl_scene_2d_render(state, proxies, root)) {
+    fprintf(stderr, "draw_frame: proxy creation or prepare failed\n");
     flight_free_gl_scene_2d_render_proxies(proxies);
     return false;
   }
   void *pass = flight_begin_gl_render_pass(state, target, NULL);
   if (pass == NULL) {
+    fprintf(stderr, "draw_frame: begin pass failed\n");
     flight_free_gl_scene_2d_render_proxies(proxies);
     return false;
   }
@@ -86,8 +88,16 @@ static bool draw_frame(FlightSdlGlHost *host, void *state, void *target, const F
   bool ended = flight_end_gl_render_pass(state, pass);
   flight_free_gl_render_pass(pass);
   flight_free_gl_scene_2d_render_proxies(proxies);
-  return ended && flight_read_sdl_host_gl_pixels(host, 0, 0, SCENE_WIDTH, SCENE_HEIGHT, frame,
-                                                 (size_t)SCENE_WIDTH * SCENE_HEIGHT * 4);
+  if (!ended) {
+    fprintf(stderr, "draw_frame: end pass failed\n");
+    return false;
+  }
+  if (!flight_read_sdl_host_gl_pixels(host, 0, 0, SCENE_WIDTH, SCENE_HEIGHT, frame,
+                                      (size_t)SCENE_WIDTH * SCENE_HEIGHT * 4)) {
+    fprintf(stderr, "draw_frame: readback failed\n");
+    return false;
+  }
+  return true;
 }
 
 static int verify_scene_coverage(void *state) {
@@ -252,8 +262,6 @@ int main(void) {
   flight_free_gl_texture_handle(native_texture);
   flight_free_gl_texture_handle(native_texture);
   CHECK(!flight_set_gl_effect_velocity_texture(effect_state, stale_native_texture));
-  flight_destroy_gl_effect_state(state, effect_state);
-  flight_free_gl_effect_state(effect_state);
   flight_free_texture_ref(canonical_render_texture);
 
   void *target = flight_create_gl_screen_render_target(host, SCENE_WIDTH, SCENE_HEIGHT);
@@ -262,12 +270,6 @@ int main(void) {
   CHECK(flight_create_gl_cube_render_target(state, 0.0f, NULL) == NULL);
   void *cube = flight_create_gl_cube_render_target(state, 4.0f, NULL);
   CHECK(cube != NULL);
-  void *environment_texture = flight_get_gl_environment_capture_texture(cube);
-  CHECK(environment_texture != NULL);
-  flight_free_gl_texture_handle(environment_texture);
-  flight_destroy_gl_cube_render_target(cube);
-  flight_free_gl_cube_render_target(cube);
-  flight_free_gl_cube_render_target(cube);
   void *host_owned_cube = flight_create_gl_cube_render_target(state, 4.0f, NULL);
   CHECK(host_owned_cube != NULL && host_owned_cube != cube);
 
@@ -334,6 +336,26 @@ int main(void) {
   for (size_t index = 0; index < sizeof PROBES / sizeof PROBES[0]; ++index) {
     CHECK(pixel_matches(frame, PROBES[index].x, PROBES[index].y, PROBES[index].second_frame));
   }
+
+  void *cube_pass = flight_begin_gl_cube_render_face(state, cube, 2);
+  CHECK(cube_pass != NULL);
+  CHECK(!flight_end_gl_render_pass(state, cube_pass));
+  CHECK(flight_end_gl_cube_render_face(state, cube_pass));
+  flight_free_gl_render_pass(cube_pass);
+  void *environment_texture = flight_get_gl_environment_capture_texture(cube);
+  CHECK(environment_texture != NULL);
+  flight_free_gl_texture_handle(environment_texture);
+  flight_destroy_gl_cube_render_target(cube);
+  flight_free_gl_cube_render_target(cube);
+  flight_free_gl_cube_render_target(cube);
+
+  void *effect_pass = flight_begin_gl_effect_pass(state, effect_state, NULL, -1);
+  CHECK(effect_pass != NULL);
+  CHECK(!flight_end_gl_render_pass(state, effect_pass));
+  CHECK(flight_end_gl_effect_pass(state, effect_pass, effect_state, NULL, NULL, 0));
+  flight_free_gl_render_pass(effect_pass);
+  flight_destroy_gl_effect_state(state, effect_state);
+  flight_free_gl_effect_state(effect_state);
   free(frame);
 
   CHECK(flight_present_sdl_host_gl(host));

@@ -93,6 +93,14 @@ fn backend_policy_partition_is_named_reasoned_and_closed() {
             "flight_set_wgpu_effect_velocity_texture",
             "flight-effects-wgpu\tsetWgpuEffectVelocityTexture\t",
         ),
+        (
+            "flight_begin_wgpu_effect_pass",
+            "flight-effects-wgpu\tbeginWgpuEffectPass\t",
+        ),
+        (
+            "flight_end_wgpu_effect_pass",
+            "flight-effects-wgpu\tendWgpuEffectPass\t",
+        ),
     ] {
         assert_eq!(GENERATED.matches(&format!("fn {symbol}(")).count(), 1);
         assert_eq!(HEADER.matches(&format!(" {symbol}(")).count(), 1);
@@ -109,6 +117,9 @@ fn backend_policy_partition_is_named_reasoned_and_closed() {
         "ffi_is_registry_token(token, FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG)",
         "if texture.device != native.device",
         "ffi_claim_wgpu_render_state(state, true)",
+        "kind: FfiWgpuRenderPassKind::Effect",
+        "parent: outer_call.token",
+        "call.entry.context != pipeline as *mut flight_sdk::WgpuEffectState as usize",
     ] {
         assert!(GENERATED.contains(fragment), "missing {fragment}");
     }

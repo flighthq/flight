@@ -402,6 +402,11 @@ enum FfiWgpuRenderPassRelation {
     ExactBelowTop,
     Stale,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FfiWgpuRenderPassKind {
+    Render,
+    Effect,
+}
 // The C-visible pass handle type. No value of it is ever allocated or dereferenced: a handle
 // pointer is a render pass registry token, never reissued in any family.
 pub struct {handle} {
@@ -413,6 +418,9 @@ struct FfiWgpuRenderPassEntry {
     state_id: u64,
     index: usize,
     record_id: u64,
+    parent: usize,
+    context: usize,
+    kind: FfiWgpuRenderPassKind,
     phase: FfiWgpuRenderPassPhase,
 }
 // Every live handle by token, every state address inside a call, and each state's open bracket.
@@ -471,7 +479,17 @@ impl Drop for FfiWgpuRenderPassCall {
         }
         let terminal = matches!(self.settle, FfiWgpuRenderPassPhase::Ended | FfiWgpuRenderPassPhase::Stale);
         if terminal && registry.open.get(&self.entry.state) == Some(&self.token) {
-            registry.open.remove(&self.entry.state);
+            let restore_parent = self.settle == FfiWgpuRenderPassPhase::Ended
+                && self.entry.parent != 0
+                && registry.entries.get(&self.entry.parent).is_some_and(|parent| {
+                    parent.state == self.entry.state
+                        && matches!(parent.phase, FfiWgpuRenderPassPhase::Open | FfiWgpuRenderPassPhase::Busy)
+                });
+            if restore_parent {
+                registry.open.insert(self.entry.state, self.entry.parent);
+            } else {
+                registry.open.remove(&self.entry.state);
+            }
         }
         registry.claimed.remove(&self.entry.state);
     }
@@ -692,6 +710,9 @@ pub unsafe extern "C" fn {ffi_begin}({params}) -> *mut {handle} {
         state_id,
         index,
         record_id,
+        parent: 0,
+        context: 0,
+        kind: FfiWgpuRenderPassKind::Render,
         phase: FfiWgpuRenderPassPhase::Open,
     };
     let Some(token) = ffi_register_wgpu_render_pass(entry) else {
@@ -714,6 +735,9 @@ pub unsafe extern "C" fn {ffi_end}(pass: *mut {handle}) -> bool {
     let Some(mut call) = ffi_start_wgpu_render_pass_call(pass) else {
         return false;
     };
+    if call.entry.kind != FfiWgpuRenderPassKind::Render {
+        return false;
+    }
     match unsafe { ffi_classify_wgpu_render_pass(&call.entry) } {
         FfiWgpuRenderPassRelation::ExactTop => {}
         FfiWgpuRenderPassRelation::ExactBelowTop => return false,

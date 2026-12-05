@@ -1697,6 +1697,13 @@ struct FfiSdlGlHostEntry {
     objects: Vec<usize>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FfiSdlGlPassKind {
+    Render,
+    Effect,
+    CubeFace,
+}
+
 // One GL object lent through a host. The value is boxed once, so its address is stable for as
 // long as the entry lives; a render state also records its open pass, and a pass its state.
 struct FfiSdlGlObjectEntry {
@@ -1705,6 +1712,8 @@ struct FfiSdlGlObjectEntry {
     value: Box<dyn std::any::Any>,
     open_pass: usize,
     pass_state: usize,
+    pass_owner: usize,
+    pass_kind: FfiSdlGlPassKind,
 }
 
 #[derive(Default)]
@@ -1773,7 +1782,7 @@ fn ffi_lend_sdl_gl_object<T: 'static>(host: usize, tag: usize, value: T) -> usiz
             return Some(value);
         };
         entry.objects.push(token);
-        registry.objects.insert(token, FfiSdlGlObjectEntry { tag, host, value, open_pass: 0, pass_state: 0 });
+        registry.objects.insert(token, FfiSdlGlObjectEntry { tag, host, value, open_pass: 0, pass_state: 0, pass_owner: 0, pass_kind: FfiSdlGlPassKind::Render });
         return None;
     });
     return match rejected {
@@ -1823,7 +1832,11 @@ fn ffi_end_sdl_gl_open_pass(state: usize) -> bool {
     ) else {
         return false;
     };
-    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_sdk::end_gl_render_pass(unsafe { &*state_value }, unsafe { &*pass_value })));
+    let pass_kind = ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&pass).map(|entry| return entry.pass_kind)).flatten().unwrap_or(FfiSdlGlPassKind::Render);
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match pass_kind {
+        FfiSdlGlPassKind::CubeFace => flight_sdk::end_gl_cube_render_face(unsafe { &*state_value }, unsafe { &*pass_value }),
+        FfiSdlGlPassKind::Render | FfiSdlGlPassKind::Effect => flight_sdk::end_gl_render_pass(unsafe { &*state_value }, unsafe { &*pass_value }),
+    }));
     if !matches!(ended, Ok(Ok(()))) {
         return false;
     }
@@ -1911,11 +1924,16 @@ fn ffi_destroy_sdl_gl_host_entry(entry: FfiSdlGlHostEntry, objects: Vec<(usize, 
                 continue;
             }
             let pass = objects.iter().find(|(token, pass)| return *token == object.open_pass && pass.tag == FFI_SDL_GL_RENDER_PASS_TOKEN_TAG);
-            if let (Some(state), Some(pass)) = (
+            if let (Some(state), Some(pass_entry)) = (
                 object.value.downcast_ref::<flight_sdk::GlRenderState>(),
-                pass.and_then(|(_, pass)| return pass.value.downcast_ref::<flight_sdk::GlRenderPass>()),
+                pass.map(|(_, pass)| return pass),
             ) {
-                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_sdk::end_gl_render_pass(state, pass)));
+                if let Some(pass) = pass_entry.value.downcast_ref::<flight_sdk::GlRenderPass>() {
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match pass_entry.pass_kind {
+                        FfiSdlGlPassKind::CubeFace => flight_sdk::end_gl_cube_render_face(state, pass),
+                        FfiSdlGlPassKind::Render | FfiSdlGlPassKind::Effect => flight_sdk::end_gl_render_pass(state, pass),
+                    }));
+                }
             }
         }
     }
@@ -2548,6 +2566,183 @@ pub unsafe extern "C" fn flight_free_gl_cube_render_target(target: *mut flight_s
 }"#,
     },
     HostWrapper {
+        name: "flight_begin_gl_cube_render_face",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Begins the selected cube face as state's only open pass and returns its owned pass token. state and target must belong to the same live SDL GL host; face is 0 through 5. End it with flight_end_gl_cube_render_face or free it to restore the saved cube-face GL state. Refused, cross-host, already-open, invalid and contained-panic inputs return NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_render_pass|flight_sdk::GlRenderPass"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_begin_gl_cube_render_face(state: *mut flight_sdk::GlRenderState, target: *const flight_sdk::GlCubeRenderTarget, face: i32) -> *mut flight_sdk::GlRenderPass {
+    let (state_token, target_token) = (state.addr(), target.addr());
+    let (Some(state), Some(target)) = (
+        ffi_resolve_sdl_gl_render_state(state),
+        ffi_resolve_sdl_gl_cube_render_target(target),
+    ) else {
+        return std::ptr::null_mut();
+    };
+    let Some(host) = ffi_get_sdl_gl_object_host(state_token) else {
+        return std::ptr::null_mut();
+    };
+    if ffi_get_sdl_gl_object_host(target_token) != Some(host) || ffi_has_sdl_gl_open_pass(state_token) {
+        return std::ptr::null_mut();
+    }
+    let Ok(Ok(pass)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        flight_sdk::begin_gl_cube_render_face(unsafe { &mut *state }, unsafe { &*target }, face)
+    })) else {
+        return std::ptr::null_mut();
+    };
+    let pass_token = ffi_lend_sdl_gl_object(host, FFI_SDL_GL_RENDER_PASS_TOKEN_TAG, pass);
+    if pass_token == 0 {
+        return std::ptr::null_mut();
+    }
+    let _ = ffi_with_sdl_gl_registry(|registry| {
+        if let Some(entry) = registry.objects.get_mut(&pass_token) {
+            entry.pass_state = state_token;
+            entry.pass_owner = target_token;
+            entry.pass_kind = FfiSdlGlPassKind::CubeFace;
+        }
+        if let Some(entry) = registry.objects.get_mut(&state_token) {
+            entry.open_pass = pass_token;
+        }
+    });
+    return std::ptr::without_provenance_mut(pass_token);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_end_gl_cube_render_face",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Ends pass only when it is state's open cube-face child pass, restoring every saved cube-face GL state component. The ended pass remains an owned tombstone released with flight_free_gl_render_pass. Refused, wrong-kind, already-ended and contained-panic inputs return false."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_end_gl_cube_render_face(state: *const flight_sdk::GlRenderState, pass: *mut flight_sdk::GlRenderPass) -> bool {
+    let (state_token, pass_token) = (state.addr(), pass.addr());
+    let (Some(state), Some(pass)) = (
+        ffi_resolve_sdl_gl_render_state(state),
+        ffi_resolve_sdl_gl_render_pass(pass),
+    ) else {
+        return false;
+    };
+    if !ffi_is_sdl_gl_pass_open_on(state_token, pass_token) {
+        return false;
+    }
+    let is_cube_face = ffi_with_sdl_gl_registry(|registry| {
+        return registry.objects.get(&pass_token).is_some_and(|entry| {
+            entry.pass_kind == FfiSdlGlPassKind::CubeFace && entry.pass_owner != 0
+        });
+    }) == Some(true);
+    if !is_cube_face {
+        return false;
+    }
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        flight_sdk::end_gl_cube_render_face(unsafe { &*state }, unsafe { &*pass })
+    }));
+    if !matches!(ended, Ok(Ok(()))) {
+        return false;
+    }
+    let _ = ffi_with_sdl_gl_registry(|registry| {
+        if let Some(entry) = registry.objects.get_mut(&state_token) {
+            entry.open_pass = 0;
+        }
+    });
+    return true;
+}"#,
+    },
+    HostWrapper {
+        name: "flight_begin_gl_effect_pass",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Begins pipeline's effect scene as state's only open pass and returns its owned pass token. state and pipeline must belong to the same live SDL GL host. clear is optional; color_space is -1 for the default, 0 Linear or 1 Srgb. End it with flight_end_gl_effect_pass or free it to abort the application while closing the scene pass. Refused, cross-host, already-open, invalid and contained-panic inputs return NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_render_pass|flight_sdk::GlRenderPass"]
+#[doc = "flight-ffi nullable|clear"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_begin_gl_effect_pass(state: *mut flight_sdk::GlRenderState, pipeline: *mut flight_sdk::GlEffectState, clear: *const flight_sdk::RenderTargetClear, color_space: i32) -> *mut flight_sdk::GlRenderPass {
+    let (state_token, pipeline_token) = (state.addr(), pipeline.addr());
+    let (Some(state), Some(pipeline), Some(color_space)) = (
+        ffi_resolve_sdl_gl_render_state(state),
+        ffi_resolve_sdl_gl_effect_state(pipeline),
+        ffi_render_target_color_space(color_space),
+    ) else {
+        return std::ptr::null_mut();
+    };
+    let Some(host) = ffi_get_sdl_gl_object_host(state_token) else {
+        return std::ptr::null_mut();
+    };
+    if ffi_get_sdl_gl_object_host(pipeline_token) != Some(host) || ffi_has_sdl_gl_open_pass(state_token) {
+        return std::ptr::null_mut();
+    }
+    let Ok(Ok(pass)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        flight_sdk::begin_gl_effect_pass(
+            unsafe { &mut *state },
+            unsafe { &mut *pipeline },
+            unsafe { clear.as_ref() },
+            color_space,
+        )
+    })) else {
+        return std::ptr::null_mut();
+    };
+    let pass_token = ffi_lend_sdl_gl_object(host, FFI_SDL_GL_RENDER_PASS_TOKEN_TAG, pass);
+    if pass_token == 0 {
+        return std::ptr::null_mut();
+    }
+    let _ = ffi_with_sdl_gl_registry(|registry| {
+        if let Some(entry) = registry.objects.get_mut(&pass_token) {
+            entry.pass_state = state_token;
+            entry.pass_owner = pipeline_token;
+            entry.pass_kind = FfiSdlGlPassKind::Effect;
+        }
+        if let Some(entry) = registry.objects.get_mut(&state_token) {
+            entry.open_pass = pass_token;
+        }
+    });
+    return std::ptr::without_provenance_mut(pass_token);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_end_gl_effect_pass",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Ends state's open effect child pass, applies its copied operation handles and presents the result. operation kind 0 names an AdjustmentRef and kind 1 an EffectRef; handles are borrowed and cloned. pipeline must be the exact live host token passed to begin. The ended pass remains an owned tombstone released with flight_free_gl_render_pass. Invalid arrays, wrong-kind, foreign, stale and contained-panic inputs return false."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_end_gl_effect_pass(state: *mut flight_sdk::GlRenderState, pass: *mut flight_sdk::GlRenderPass, pipeline: *mut flight_sdk::GlEffectState, operation_kinds: *const u32, operation_values: *const *const std::ffi::c_void, operation_count: usize) -> bool {
+    let (state_token, pass_token, pipeline_token) = (state.addr(), pass.addr(), pipeline.addr());
+    let Some(values) = (unsafe { ffi_clone_effect_operation_values(operation_kinds, operation_values, operation_count) }) else {
+        return false;
+    };
+    let operations = ffi_gl_effect_operations(&values);
+    let (Some(state), Some(pass), Some(pipeline)) = (
+        ffi_resolve_sdl_gl_render_state(state),
+        ffi_resolve_sdl_gl_render_pass(pass),
+        ffi_resolve_sdl_gl_effect_state(pipeline),
+    ) else {
+        return false;
+    };
+    if !ffi_is_sdl_gl_pass_open_on(state_token, pass_token) {
+        return false;
+    }
+    let is_effect = ffi_with_sdl_gl_registry(|registry| {
+        return registry.objects.get(&pass_token).is_some_and(|entry| {
+            entry.pass_kind == FfiSdlGlPassKind::Effect && entry.pass_owner == pipeline_token
+        });
+    }) == Some(true);
+    if !is_effect {
+        return false;
+    }
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        flight_sdk::end_gl_effect_pass(
+            unsafe { &mut *state },
+            unsafe { &*pass },
+            unsafe { &mut *pipeline },
+            &operations,
+        )
+    }));
+    if !matches!(ended, Ok(Ok(()))) {
+        return false;
+    }
+    let _ = ffi_with_sdl_gl_registry(|registry| {
+        if let Some(entry) = registry.objects.get_mut(&state_token) {
+            entry.open_pass = 0;
+        }
+    });
+    return true;
+}"#,
+    },
+    HostWrapper {
         name: "flight_get_gl_environment_capture_texture",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Returns a borrowed native texture token for the cube target's environment capture. The target owns the GL texture and must remain live until the token is released; freeing the target first makes the token stale. The token belongs to the target's SDL GL host and is refused on another host or thread, or without its context current."]
@@ -2887,6 +3082,10 @@ pub unsafe extern "C" fn flight_end_gl_render_pass(state: *mut flight_sdk::GlRen
         return false;
     }
     if !ffi_is_sdl_gl_pass_open_on(state_token, pass_token) {
+        return false;
+    }
+    let is_render = ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&pass_token).map(|entry| return entry.pass_kind)).flatten() == Some(FfiSdlGlPassKind::Render);
+    if !is_render {
         return false;
     }
     return ffi_end_sdl_gl_open_pass(state_token);

@@ -57,7 +57,11 @@ int main(int argc, char **argv) {
   void *target = flight_create_headless_host_render_target(host, SCENE_WIDTH, SCENE_HEIGHT);
   CHECK(device != NULL && target != NULL);
 
-  void *state = flight_create_wgpu_render_state(device, NULL);
+  void *state_options = flight_create_wgpu_render_state_options();
+  CHECK(state_options != NULL);
+  CHECK(flight_set_wgpu_render_state_options_format(state_options, 0));
+  void *state = flight_create_wgpu_render_state(device, state_options);
+  flight_free_wgpu_render_state_options(state_options);
   CHECK(state != NULL);
   flight_register_wgpu_standard_material(state);
   flight_register_standard_wgpu_texture_resolvers(state);
@@ -92,8 +96,6 @@ int main(int argc, char **argv) {
   flight_free_wgpu_texture_handle(native_texture);
   CHECK(flight_create_external_wgpu_texture(state, stale_native_texture, NULL) == NULL);
   CHECK(!flight_set_wgpu_effect_velocity_texture(state, effect_state, stale_native_texture));
-  flight_destroy_wgpu_effect_state(state, effect_state);
-  flight_free_wgpu_effect_state(effect_state);
   flight_destroy_wgpu_texture_render_target(texture_target);
   flight_free_wgpu_texture_render_target(texture_target);
 
@@ -139,9 +141,18 @@ int main(int argc, char **argv) {
   CHECK(flight_prepare_wgpu_scene_2d_render(state, proxies, root));
   FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(state, target, NULL);
   CHECK(pass != NULL);
-  CHECK(flight_render_wgpu_scene2d(pass, proxies, root, NULL));
+  FlightWgpuRenderPassHandle *effect_pass =
+      flight_begin_wgpu_effect_pass(pass, effect_state, NULL, -1);
+  CHECK(effect_pass != NULL);
+  CHECK(!flight_render_wgpu_scene2d(pass, proxies, root, NULL));
+  CHECK(!flight_end_wgpu_render_pass(effect_pass));
+  CHECK(flight_render_wgpu_scene2d(effect_pass, proxies, root, NULL));
+  CHECK(flight_end_wgpu_effect_pass(effect_pass, effect_state, NULL, NULL, 0));
+  flight_free_wgpu_render_pass_handle(effect_pass);
   CHECK(flight_end_wgpu_render_pass(pass));
   flight_free_wgpu_render_pass_handle(pass);
+  flight_destroy_wgpu_effect_state(state, effect_state);
+  flight_free_wgpu_effect_state(effect_state);
   flight_submit_wgpu_frame(state);
 
   void *bitmap = flight_create_bitmap_from_headless_screen_render_target(target, 10000);
