@@ -706,6 +706,16 @@ fn skeleton2d_attachments_compute_world_points_under_sanitizers() {
 }
 
 #[test]
+fn file_log_sink_owns_a_c_transport_and_destroys_it_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("file_log_sink.c", "file_log_sink", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi file log sink: ok"
+        );
+    }
+}
+
+#[test]
 fn text_itemize_fills_a_tagged_item_list_from_c_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("text_itemize.c", "text_itemize", true, false) {
         let stdout = String::from_utf8_lossy(&output.stdout);

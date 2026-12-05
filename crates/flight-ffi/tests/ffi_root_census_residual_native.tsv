@@ -129,9 +129,7 @@ layout	registerLayoutResolver	skip:extension_policy_skip
 lighting	createLightProbeGrid	unreachable_carrier
 lighting	sampleLightProbeGrid	unreachable_carrier
 loader	queueResourceLoad	generic_function
-log	createFileLogSink	no_rust_implementation
 log	createFilterLogSink	skip:extension_policy_skip
-log	destroyFileLogSink	no_rust_implementation
 log	getMemoryLogSinkEntries	skip:ownership_policy_skip
 log	log	skip:ownership_policy_skip
 log	logAssert	skip:ownership_policy_skip

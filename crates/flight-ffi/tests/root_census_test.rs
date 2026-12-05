@@ -1271,14 +1271,18 @@ fn wrappers_wait_for_their_native_carriers() {
             "{source} must identify a known missing carrier"
         );
     }
-    assert!(!rust.contains("fn flight_get_file_log_sink_destroy_outcome_reason("));
-    assert!(!rust.contains("fn flight_set_file_log_sink_destroy_outcome_reason("));
+    // The C-implemented LogTransport carrier produces the owned transport the file log sink takes,
+    // so both sink wrappers and the teardown outcome's accessors are generated.
+    assert!(rust.contains("fn flight_create_file_log_sink("));
+    assert!(rust.contains("fn flight_destroy_file_log_sink("));
+    assert!(rust.contains("fn flight_get_file_log_sink_destroy_outcome_reason("));
     let rows = residual_rows(generated_residual());
-    for (package, name) in [("log", "destroyFileLogSink")] {
+    for (package, name) in [("log", "createFileLogSink"), ("log", "destroyFileLogSink")] {
         assert_eq!(
             rows.get(&(package.to_string(), name.to_string()))
                 .map(String::as_str),
-            Some("unreachable_carrier"),
+            None,
+            "{name}"
         );
     }
 }

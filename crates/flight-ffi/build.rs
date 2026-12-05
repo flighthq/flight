@@ -9,6 +9,7 @@ mod function_values;
 mod gui_controller_seam;
 mod host_seam;
 mod interaction_carriers;
+mod log_transport_carriers;
 mod json_registry_seam;
 mod morph_binding_carriers;
 mod native_bindings;
@@ -393,6 +394,10 @@ const OPTIONS_PRODUCED_TYPES: &[&str] = &[
 // (type, producer). They seed the fixed point, and generation asserts each producer was emitted. A
 // producer that takes inputs belongs here only when those inputs are themselves reachable.
 const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
+    (
+        "Box<dyn flight_sdk::LogTransport>",
+        "flight_create_log_transport",
+    ),
     (
         "Vec<flight_sdk::AnimationChannel>",
         "flight_create_animation_channel_list",
@@ -1065,6 +1070,10 @@ const NULLABLE_PARAM_DOC_PREFIX: &str = "flight-ffi nullable|";
 // write-locked for the call, as the SDK's own retained connectors lock it. Listed explicitly: the
 // same gap exists for other Ref-produced types and is a separate ABI decision.
 const REF_LOCKED_PARAM_TYPES: &[&str] = &["InteractionManager"];
+// Owned trait objects C builds through a carrier and hands over by value, as (parameter type, the
+// qualified box the carrier returns). The wrapper takes the box; NULL refuses the call.
+const OWNED_DYN_PARAMS: &[(&str, &str)] =
+    &[("Box<dyn LogTransport>", "Box<dyn flight_sdk::LogTransport>")];
 // The header contract every `flight_connect_<payload>_signal` carries.
 const ASYNC_UNIT_COMPLETION_CONTRACT: &str = "complete_fn runs exactly once: complete_fn(complete_ctx, true, NULL) when the operation fulfils, or complete_fn(complete_ctx, false, error) when it rejects, refuses an argument, panics or is dropped before it settles (a host that discards a pending operation), where error is a caller-owned string released with flight_free_string. A NULL complete_fn starts nothing. A dropped completion runs on whichever thread releases the operation, which may be inside host teardown, so complete_fn should not call back into that host; an operation its host keeps pending forever never completes.";
 const ASYNC_OUT_COMPLETION_CONTRACT: &str = "out is a record the caller owns, such as one from its flight_create_* constructor; the call lends it to the operation and never frees it. A call refused before it starts (a NULL or invalid argument) completes with complete_fn(complete_ctx, NULL, error) without touching out. Once started, complete_fn runs exactly once with out itself as its value: written, with a NULL error, when the operation fulfils; as the operation left it, with an error, when it rejects, panics or is dropped before it settles (a host that discards a pending operation). error is a caller-owned string released with flight_free_string. Do not use or free out until complete_fn runs. A NULL complete_fn starts nothing and leaves out untouched. A dropped completion runs on whichever thread releases the operation, which may be inside host teardown, so complete_fn should not call back into that host; an operation its host keeps pending forever never completes.";
@@ -5861,6 +5870,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(&node_carriers::source());
     all_output.push_str(record_carriers::SOURCE);
     all_output.push_str(interaction_carriers::SOURCE);
+    all_output.push_str(log_transport_carriers::SOURCE);
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     assert!(
@@ -10751,7 +10761,7 @@ fn get_param_ownership_note(ty: &str) -> Option<&'static str> {
         }
         return None;
     }
-    if is_opaque_transferred_generic(&ty) {
+    if is_opaque_transferred_generic(&ty) || OWNED_DYN_PARAMS.iter().any(|(owned, _)| *owned == ty) {
         return Some(TRANSFERRED);
     }
     if ty.contains('<') || is_scalar(&ty) || is_known_enum(&ty) {
@@ -19858,6 +19868,9 @@ fn owned_consumed_type(ty: &str) -> Option<String> {
     if let Some(parsed) = parse_closure_param(ty) {
         return callback_owned_option_type(&parsed.ret);
     }
+    if let Some((_, qualified)) = OWNED_DYN_PARAMS.iter().find(|(owned, _)| *owned == ty) {
+        return Some(qualified.to_string());
+    }
 
     if let Some(inner) = ty
         .strip_prefix("Option<")
@@ -22704,6 +22717,15 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     let ty = resolve_type_alias(&ty);
     let ty = ty.as_str();
     let lifetime_data_ty = ty.strip_suffix("<>").unwrap_or(ty);
+
+    if let Some((_, qualified)) = OWNED_DYN_PARAMS.iter().find(|(owned, _)| *owned == ty) {
+        return mapped_taken(
+            name,
+            "*mut std::ffi::c_void",
+            Some(ty),
+            format!("*unsafe {{ Box::from_raw({name} as *mut {qualified}) }}"),
+        );
+    }
 
     // A native drawable identity is host vocabulary, not a C layout. C instead lends the
     // canonical SurfaceRef token; the host guard resolves that token, and this short borrow clones

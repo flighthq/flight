@@ -89,7 +89,6 @@ pub const NATIVE_CARRIER_BLOCKED_FNS: &[(&str, &str)] = &[
         "capture_bitmap_from_image_resource",
         "HostBitmapReadbackCapability",
     ),
-    ("create_file_log_sink", "owned LogTransport"),
     ("create_gl_surface", "HostGlCapability"),
     (
         "create_gl_surface_from_native_handle",
@@ -100,7 +99,6 @@ pub const NATIVE_CARRIER_BLOCKED_FNS: &[(&str, &str)] = &[
         "create_wgpu_surface_from_native_handle",
         "NativeSurfaceHandle",
     ),
-    ("destroy_file_log_sink", "Ref<FileLogSink>"),
     ("destroy_gl_surface", "Ref<GlSurface>"),
     ("destroy_wgpu_surface", "Ref<WgpuSurface>"),
 ];
