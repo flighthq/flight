@@ -1266,11 +1266,11 @@ fn sdk_font_contract_promotions_have_explicit_decisions() {
     );
 
     let glyph_initializer = "flight_initialize_glyph_rasterizer_backend_from_glyph_outline_source";
-    assert!(!header.contains(&format!(" {glyph_initializer}(")));
-    assert!(!shim.contains(&format!("({glyph_initializer})")));
-    assert!(!wrappers.contains(&format!("fn {glyph_initializer}(")));
+    assert!(header.contains(&format!(" {glyph_initializer}(")));
+    assert!(shim.contains(&format!("({glyph_initializer})")));
+    assert!(wrappers.contains(&format!("fn {glyph_initializer}(")));
     assert!(stats.contains(
-        "SDK contract decision: initialize_glyph_rasterizer_backend_from_glyph_outline_source skipped: extension_policy_skip(initialize_glyph_rasterizer_backend_from_glyph_outline_source)"
+        "SDK contract decision: initialize_glyph_rasterizer_backend_from_glyph_outline_source generated: 1 wrapper(s)"
     ));
 
     for name in [
@@ -1291,10 +1291,6 @@ fn sdk_font_contract_promotions_have_explicit_decisions() {
 fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
     let (header, shim) = generated();
     let wrappers = generated_wrappers();
-    let extension_points = [
-        "allocate_glyph_rasterizer_backend_from_glyph_outline_source",
-        "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
-    ];
     let ownership_gaps = [
         "build_tilemap_layers_from_tiled",
         "create_animation_clip",
@@ -1308,13 +1304,6 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
         "transition_animation_state_machine",
         "write_binary_file_chunks",
     ];
-    for name in extension_points {
-        let symbol = format!("flight_{name}");
-        assert!(!header.contains(&format!(" {symbol}(")));
-        assert!(!shim.contains(&format!("({symbol})")));
-        assert!(!wrappers.contains(&format!("fn {symbol}(")));
-        assert!(generated_stats().contains(&format!("extension_policy_skip({name})")));
-    }
     for name in ownership_gaps {
         let symbol = format!("flight_{name}");
         assert!(!header.contains(&format!(" {symbol}(")));

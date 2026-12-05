@@ -28,6 +28,8 @@ mod generic_carrier_test;
 #[cfg(test)]
 mod gizmo_camera_identity_runtime_test;
 #[cfg(test)]
+mod glyph_rasterizer_backend_runtime_test;
+#[cfg(test)]
 mod hit_test_claim_runtime_test;
 #[cfg(all(test, feature = "host-sdl"))]
 mod host_sdl_gl_seam_test;

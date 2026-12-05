@@ -996,10 +996,8 @@ const WGPU_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
 // bulk registration functions are deliberately not here: they consume no caller behavior and
 // install only SDK-owned handlers.
 const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
-    "allocate_glyph_rasterizer_backend_from_glyph_outline_source",
     "init_bounds_rectangle_runtime_trait",
     "init_transform2d_runtime_trait",
-    "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
     "lerp_effect",
 ];
 // These public functions install or retain caller-authored behavior objects. Their surrounding

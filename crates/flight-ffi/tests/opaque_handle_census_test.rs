@@ -700,15 +700,17 @@ const OPAQUE_HANDLE_CANDIDATES: &[Candidate] = &[
         Shared,
         Contract::ClonedParam("image")
     ),
-    extension_skip_group!(
+    generated!(
         "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
         "Arc<GlyphOutlineSource>",
-        Shared
+        Shared,
+        Contract::ClonedParam("source")
     ),
-    extension_skip_group!(
+    generated!(
         "allocate_glyph_rasterizer_backend_from_glyph_outline_source",
         "Arc<GlyphOutlineSource>",
-        Shared
+        Shared,
+        Contract::ClonedParam("source")
     ),
     generated!(
         "create_skeleton_2d_draw_order_animation_target",
@@ -1340,14 +1342,14 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::Generated)
             .count(),
-        106
+        108
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::ExtensionPolicySkip)
             .count(),
-        5
+        3
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
