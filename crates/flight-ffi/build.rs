@@ -157,6 +157,7 @@ const LOWERED_CALLBACK_ALIASES: &[&str] = &[
     "AnyInteractionSignalSlot",
     "BitmapTextMissingGlyphGuard",
     "FileWatchListener",
+    "GltfDracoDecoder",
     "HitTestFunction",
     "HitTestPreciseFunction",
     "InputRepeatCallback",
@@ -379,10 +380,16 @@ const OPTIONS_PRODUCED_TYPES: &[&str] = &[
 ];
 // Owned handles whose only producer is handwritten support emitted after the scanned wrappers, as
 // (type, producer). They seed the fixed point, and generation asserts each producer was emitted.
-const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[(
-    IMPORT_DIAGNOSTIC_DETAIL_MAP_TYPE,
-    "flight_create_import_diagnostic_detail_map",
-)];
+const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
+    (
+        IMPORT_DIAGNOSTIC_DETAIL_MAP_TYPE,
+        "flight_create_import_diagnostic_detail_map",
+    ),
+    (
+        "flight_sdk::Ref<flight_sdk::GltfDracoMesh>",
+        "flight_create_gltf_draco_mesh_ref",
+    ),
+];
 // Signal owners C only holds as a shared `Ref` handle; set once before the signal inventory report.
 static REF_OWNED_SIGNAL_OWNERS: OnceLock<BTreeSet<String>> = OnceLock::new();
 // The one generation this process runs; set first by `generate`.
@@ -12809,6 +12816,25 @@ fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)>
             None,
         ));
     }
+    if func.name == "get_gltf_draco_decoder" {
+        return Some((
+            r#"#[doc = "flight-ffi contract|Returns a caller-owned clone of the decoder currently retained by this registry, or NULL while the registry is empty. The clone keeps the decoder callback context alive independently; release it with flight_free_gltf_draco_decoder."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gltf_draco_decoder|flight_sdk::GltfDracoDecoder"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_gltf_draco_decoder(registry: *const flight_sdk::GltfDracoRegistry) -> *mut flight_sdk::GltfDracoDecoder {
+    if registry.is_null() {
+        return std::ptr::null_mut();
+    }
+    match flight_sdk::get_gltf_draco_decoder(unsafe { &*registry }) {
+        Some(decoder) => Box::into_raw(Box::new(decoder)),
+        None => std::ptr::null_mut(),
+    }
+}
+"#
+            .to_string(),
+            Some("flight_sdk::GltfDracoDecoder".to_string()),
+        ));
+    }
     if explicit_skip_category(&func.name).is_some() || blocked_native_carrier(&func.name).is_some()
     {
         return None;
@@ -15953,6 +15979,29 @@ pub unsafe extern "C" fn flight_create_array_buffer_view_from_bytes(bytes: *cons
         .expect("a full-range view must fit its backing buffer");
     Box::into_raw(Box::new(view))
 }
+#[doc = "flight-ffi contract|Copies at most count bytes from the borrowed ArrayBufferView starting at view-relative offset into out and returns the number copied. NULL view or out returns zero; an offset past the view returns zero. The source remains owned by the SDK."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_read_array_buffer_view_bytes(view: *const flight_sdk::ArrayBufferView, offset: usize, out: *mut u8, count: usize) -> usize {
+    if view.is_null() || out.is_null() {
+        return 0;
+    }
+    let view = unsafe { &*view };
+    let storage = flight_sdk::get_array_buffer_storage(&view.buffer);
+    let storage = storage.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(start) = view.byte_offset.checked_add(offset) else {
+        return 0;
+    };
+    let Some(view_end) = view.byte_offset.checked_add(view.byte_length) else {
+        return 0;
+    };
+    if start > view_end || view_end > storage.len() {
+        return 0;
+    }
+    let source = &storage[start..view_end];
+    let copied = source.len().min(count);
+    unsafe { std::ptr::copy_nonoverlapping(source.as_ptr(), out, copied) };
+    return copied;
+}
 "#
 }
 
@@ -17291,6 +17340,113 @@ pub unsafe extern "C" fn flight_free_gltf_draco_registry(registry: *mut flight_s
     if !registry.is_null() {
         unsafe { drop(Box::from_raw(registry)); }
     }
+}
+#[doc = "flight-ffi contract|Creates an empty caller-owned shared glTF Draco mesh result. Populate its semantic attributes, optional indices and vertex count before returning a clone from a Draco decoder callback. Release it with flight_free_gltf_draco_mesh_ref."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gltf_draco_mesh_ref|flight_sdk::Ref<flight_sdk::GltfDracoMesh>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_gltf_draco_mesh_ref() -> *mut flight_sdk::Ref<flight_sdk::GltfDracoMesh> {
+    let mesh = flight_sdk::GltfDracoMesh {
+        attributes: std::sync::Arc::new(std::sync::RwLock::new(Default::default())),
+        indices: None,
+        vertex_count: 0,
+    };
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(mesh))))
+}
+#[doc = "flight-ffi contract|Clones a shared glTF Draco mesh handle for returning it from a decoder callback. NULL returns NULL. Each clone is released separately with flight_free_gltf_draco_mesh_ref."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gltf_draco_mesh_ref|flight_sdk::Ref<flight_sdk::GltfDracoMesh>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clone_gltf_draco_mesh_ref(mesh: *const flight_sdk::Ref<flight_sdk::GltfDracoMesh>) -> *mut flight_sdk::Ref<flight_sdk::GltfDracoMesh> {
+    if mesh.is_null() {
+        return std::ptr::null_mut();
+    }
+    Box::into_raw(Box::new(unsafe { &*mesh }.clone()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gltf_draco_mesh_ref(mesh: *mut flight_sdk::Ref<flight_sdk::GltfDracoMesh>) {
+    if !mesh.is_null() {
+        unsafe { drop(Box::from_raw(mesh)); }
+    }
+}
+#[doc = "flight-ffi contract|Copies one flat f32 attribute array into the shared Draco mesh under the UTF-8 glTF semantic. NULL mesh or semantic, invalid UTF-8, or NULL values with nonzero count returns false without mutation. The mesh owns the copy."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gltf_draco_mesh_attribute(mesh: *const flight_sdk::Ref<flight_sdk::GltfDracoMesh>, semantic: *const std::ffi::c_char, values: *const f32, count: usize) -> bool {
+    if mesh.is_null() || semantic.is_null() || (values.is_null() && count != 0) {
+        return false;
+    }
+    let Ok(semantic) = unsafe { std::ffi::CStr::from_ptr(semantic) }.to_str() else {
+        return false;
+    };
+    let values: Box<[f32]> = unsafe { ffi_slice_from_raw_parts(values, count) }.into();
+    let values = std::sync::Arc::new(std::sync::RwLock::new(values));
+    let mesh = unsafe { &*mesh }.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut attributes = mesh.attributes.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    flight_sdk::set_record_value(&mut attributes, semantic.to_string(), values);
+    return true;
+}
+#[doc = "flight-ffi contract|Copies the triangle indices into the shared Draco mesh. NULL mesh, or NULL values with nonzero count, returns false without mutation. The mesh owns the copy; an empty non-NULL/zero input records an empty index array, while an untouched mesh remains non-indexed."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gltf_draco_mesh_indices(mesh: *const flight_sdk::Ref<flight_sdk::GltfDracoMesh>, values: *const u32, count: usize) -> bool {
+    if mesh.is_null() || (values.is_null() && count != 0) {
+        return false;
+    }
+    let values: Box<[u32]> = unsafe { ffi_slice_from_raw_parts(values, count) }.into();
+    let values = std::sync::Arc::new(std::sync::RwLock::new(values));
+    unsafe { &*mesh }.write().unwrap_or_else(std::sync::PoisonError::into_inner).indices = Some(values);
+    return true;
+}
+#[doc = "flight-ffi contract|Sets the decoded vertex count on a shared Draco mesh. NULL returns false."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gltf_draco_mesh_vertex_count_ref(mesh: *const flight_sdk::Ref<flight_sdk::GltfDracoMesh>, vertex_count: usize) -> bool {
+    if mesh.is_null() {
+        return false;
+    }
+    unsafe { &*mesh }.write().unwrap_or_else(std::sync::PoisonError::into_inner).vertex_count = vertex_count;
+    return true;
+}
+#[doc = "flight-ffi contract|Returns the number of semantic-to-Draco-id entries in the borrowed callback attribute map. NULL returns zero."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_gltf_draco_attribute_id_count(attribute_ids: *const std::ffi::c_void) -> usize {
+    if attribute_ids.is_null() {
+        return 0;
+    }
+    let attribute_ids = unsafe { &*(attribute_ids as *const flight_sdk::Ref<flight_sdk::Record<f64>>) };
+    let attribute_ids = attribute_ids.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut keys = Vec::new();
+    flight_sdk::get_record_keys(&mut keys, &attribute_ids);
+    return keys.len();
+}
+#[doc = "flight-ffi contract|Returns an owned copy of the semantic key at index in JavaScript property order from the borrowed callback attribute map. NULL or an index past the end returns NULL. Release it with flight_free_string."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_gltf_draco_attribute_id_key(attribute_ids: *const std::ffi::c_void, index: usize) -> *mut std::ffi::c_char {
+    if attribute_ids.is_null() {
+        return std::ptr::null_mut();
+    }
+    let attribute_ids = unsafe { &*(attribute_ids as *const flight_sdk::Ref<flight_sdk::Record<f64>>) };
+    let attribute_ids = attribute_ids.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut keys = Vec::new();
+    flight_sdk::get_record_keys(&mut keys, &attribute_ids);
+    match keys.get(index) {
+        Some(key) => std::ffi::CString::new(key.as_str()).map_or(std::ptr::null_mut(), std::ffi::CString::into_raw),
+        None => std::ptr::null_mut(),
+    }
+}
+#[doc = "flight-ffi contract|Reads one semantic's Draco attribute id from the borrowed callback map into out. NULL inputs, invalid UTF-8, or a missing semantic return false without writing out."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_gltf_draco_attribute_id(attribute_ids: *const std::ffi::c_void, semantic: *const std::ffi::c_char, out: *mut f64) -> bool {
+    if attribute_ids.is_null() || semantic.is_null() || out.is_null() {
+        return false;
+    }
+    let Ok(semantic) = unsafe { std::ffi::CStr::from_ptr(semantic) }.to_str() else {
+        return false;
+    };
+    let attribute_ids = unsafe { &*(attribute_ids as *const flight_sdk::Ref<flight_sdk::Record<f64>>) };
+    let attribute_ids = attribute_ids.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(value) = flight_sdk::get_record_value(&attribute_ids, semantic) else {
+        return false;
+    };
+    unsafe { *out = *value };
+    return true;
 }
 "#
 }

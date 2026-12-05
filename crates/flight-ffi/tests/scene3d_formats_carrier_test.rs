@@ -47,14 +47,26 @@ fn gltf_draco_registry_unlocks_decoder_slot_consumers() {
 
     assert!(wrappers.contains("fn flight_create_gltf_draco_registry("));
     assert!(wrappers.contains("GltfDracoRegistry { decoder: None }"));
+    assert!(wrappers.contains("fn flight_create_gltf_draco_mesh_ref("));
+    assert!(wrappers.contains(
+        "decoder_fn: Option<extern \"C\" fn(*mut std::ffi::c_void, *const flight_sdk::ArrayBufferView, *const std::ffi::c_void) -> *mut flight_sdk::Ref<flight_sdk::GltfDracoMesh>>"
+    ));
+    assert!(wrappers.contains("flight_read_array_buffer_view_bytes"));
+    assert!(wrappers.contains("flight_get_gltf_draco_attribute_id("));
     assert!(header.contains("flight_create_gltf_draco_registry"));
     assert!(header.contains("flight_free_gltf_draco_registry"));
+    assert!(header.contains("flight_create_gltf_draco_mesh_ref"));
+    assert!(header.contains("flight_set_gltf_draco_mesh_attribute"));
+    assert!(header.contains("flight_set_gltf_draco_mesh_indices"));
 
     for row in [
         "function|flight_create_gltf_draco_registry|support|reachable|-",
         "produce|flight_create_gltf_draco_registry|Box<flight_sdk::GltfDracoRegistry>",
+        "function|flight_create_gltf_draco_mesh_ref|support|reachable|-",
+        "produce|flight_create_gltf_draco_mesh_ref|Box<flight_sdk::Ref<flight_sdk::GltfDracoMesh>>",
         "function|flight_get_gltf_draco_decoder|surface|reachable|-",
         "function|flight_has_gltf_draco_decoder|surface|reachable|-",
+        "function|flight_register_gltf_draco_decoder|surface|reachable|-",
         "function|flight_unregister_gltf_draco_decoder|surface|reachable|-",
         "function|flight_free_gltf_draco_registry|support|reachable|-",
     ] {
@@ -64,6 +76,7 @@ fn gltf_draco_registry_unlocks_decoder_slot_consumers() {
     for root in [
         "getGltfDracoDecoder",
         "hasGltfDracoDecoder",
+        "registerGltfDracoDecoder",
         "unregisterGltfDracoDecoder",
     ] {
         let row = format!("scene3d-formats\t{root}\tgenerated\t");

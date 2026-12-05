@@ -1,5 +1,72 @@
 use super::*;
 
+use std::ffi::{CStr, CString, c_void};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, RwLock};
+
+struct DracoProbe {
+    calls: AtomicUsize,
+    releases: Arc<AtomicUsize>,
+    saw_attribute_ids: AtomicBool,
+    saw_payload: AtomicBool,
+    mesh: flight_sdk::Ref<flight_sdk::GltfDracoMesh>,
+}
+
+extern "C" fn decode_draco(
+    ctx: *mut c_void,
+    bytes: *const flight_sdk::ArrayBufferView,
+    attribute_ids: *const c_void,
+) -> *mut flight_sdk::Ref<flight_sdk::GltfDracoMesh> {
+    if ctx.is_null() || bytes.is_null() || attribute_ids.is_null() {
+        return std::ptr::null_mut();
+    }
+    let probe = unsafe { &*ctx.cast::<DracoProbe>() };
+    let mut payload = [0_u8; 3];
+    let payload_len = unsafe {
+        flight_read_array_buffer_view_bytes(bytes, 0, payload.as_mut_ptr(), payload.len())
+    };
+    probe
+        .saw_payload
+        .store(payload_len == 3 && payload == [9, 8, 7], Ordering::SeqCst);
+
+    let position = CString::new("POSITION").unwrap();
+    let normal = CString::new("NORMAL").unwrap();
+    let mut position_id = -1.0;
+    let mut normal_id = -1.0;
+    let count = unsafe { flight_get_gltf_draco_attribute_id_count(attribute_ids) };
+    let first = unsafe { flight_get_gltf_draco_attribute_id_key(attribute_ids, 0) };
+    let second = unsafe { flight_get_gltf_draco_attribute_id_key(attribute_ids, 1) };
+    let keys_match = !first.is_null()
+        && !second.is_null()
+        && unsafe { CStr::from_ptr(first) }.to_bytes() == b"NORMAL"
+        && unsafe { CStr::from_ptr(second) }.to_bytes() == b"POSITION";
+    unsafe {
+        flight_free_string(first);
+        flight_free_string(second);
+    }
+    let ids_match = unsafe {
+        flight_get_gltf_draco_attribute_id(
+            attribute_ids,
+            position.as_ptr(),
+            &mut position_id,
+        ) && flight_get_gltf_draco_attribute_id(attribute_ids, normal.as_ptr(), &mut normal_id)
+    };
+    probe.saw_attribute_ids.store(
+        count == 2 && keys_match && ids_match && position_id == 0.0 && normal_id == 1.0,
+        Ordering::SeqCst,
+    );
+    probe.calls.fetch_add(1, Ordering::SeqCst);
+    return Box::into_raw(Box::new(probe.mesh.clone()));
+}
+
+extern "C" fn release_draco(ctx: *mut c_void) {
+    if ctx.is_null() {
+        return;
+    }
+    let probe = unsafe { Box::from_raw(ctx.cast::<DracoProbe>()) };
+    probe.releases.fetch_add(1, Ordering::SeqCst);
+}
+
 #[test]
 fn gltf_draco_registry_reaches_non_host_registry_consumers() {
     unsafe {
@@ -12,6 +79,101 @@ fn gltf_draco_registry_reaches_non_host_registry_consumers() {
         assert!(!flight_has_gltf_draco_decoder(registry));
 
         flight_free_gltf_draco_registry(registry);
+    }
+}
+
+#[test]
+fn retained_c_draco_decoder_receives_payload_and_returns_a_real_mesh() {
+    unsafe {
+        let mesh = flight_create_gltf_draco_mesh_ref();
+        assert!(!mesh.is_null());
+        let positions = [0.0_f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        let normals = [0.0_f32, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0];
+        let indices = [0_u32, 1, 2];
+        let position = CString::new("POSITION").unwrap();
+        let normal = CString::new("NORMAL").unwrap();
+        assert!(flight_set_gltf_draco_mesh_attribute(
+            mesh,
+            position.as_ptr(),
+            positions.as_ptr(),
+            positions.len(),
+        ));
+        assert!(flight_set_gltf_draco_mesh_attribute(
+            mesh,
+            normal.as_ptr(),
+            normals.as_ptr(),
+            normals.len(),
+        ));
+        assert!(flight_set_gltf_draco_mesh_indices(
+            mesh,
+            indices.as_ptr(),
+            indices.len(),
+        ));
+        assert!(flight_set_gltf_draco_mesh_vertex_count_ref(mesh, 3));
+
+        let releases = Arc::new(AtomicUsize::new(0));
+        let probe = Box::new(DracoProbe {
+            calls: AtomicUsize::new(0),
+            releases: releases.clone(),
+            saw_attribute_ids: AtomicBool::new(false),
+            saw_payload: AtomicBool::new(false),
+            mesh: (*mesh).clone(),
+        });
+        let probe_ptr = Box::into_raw(probe);
+        let registry = flight_create_gltf_draco_registry();
+        assert!(!registry.is_null());
+        flight_register_gltf_draco_decoder(
+            registry,
+            Some(decode_draco),
+            probe_ptr.cast::<c_void>(),
+            Some(release_draco),
+        );
+        assert!(flight_has_gltf_draco_decoder(registry));
+
+        let decoder = flight_get_gltf_draco_decoder(registry);
+        assert!(!decoder.is_null());
+        let buffer = flight_sdk::create_array_buffer_from_bytes(
+            vec![0xa5, 9, 8, 7, 0xee].into_boxed_slice(),
+        );
+        let view = flight_sdk::create_array_buffer_view(
+            &buffer,
+            1,
+            3,
+            flight_sdk::ArrayBufferViewKind::Uint8Array,
+        )
+        .unwrap();
+        let mut ids = flight_sdk::Record::default();
+        flight_sdk::set_record_value(&mut ids, "NORMAL".to_string(), 1.0);
+        flight_sdk::set_record_value(&mut ids, "POSITION".to_string(), 0.0);
+        let ids = Arc::new(RwLock::new(ids));
+        let returned = (&*decoder)(&view, &ids).unwrap();
+        let returned_mesh = returned.read().unwrap();
+        assert_eq!(returned_mesh.vertex_count, 3);
+        assert_eq!(
+            returned_mesh.indices.as_ref().unwrap().read().unwrap().as_ref(),
+            indices
+        );
+        let attributes = returned_mesh.attributes.read().unwrap();
+        assert_eq!(
+            flight_sdk::get_record_value(&attributes, "POSITION")
+                .unwrap()
+                .read()
+                .unwrap()
+                .as_ref(),
+            positions
+        );
+        drop(attributes);
+        drop(returned_mesh);
+        assert_eq!((*probe_ptr).calls.load(Ordering::SeqCst), 1);
+        assert!((*probe_ptr).saw_payload.load(Ordering::SeqCst));
+        assert!((*probe_ptr).saw_attribute_ids.load(Ordering::SeqCst));
+
+        flight_unregister_gltf_draco_decoder(registry);
+        assert_eq!(releases.load(Ordering::SeqCst), 0);
+        flight_free_gltf_draco_decoder(decoder);
+        assert_eq!(releases.load(Ordering::SeqCst), 1);
+        flight_free_gltf_draco_registry(registry);
+        flight_free_gltf_draco_mesh_ref(mesh);
     }
 }
 

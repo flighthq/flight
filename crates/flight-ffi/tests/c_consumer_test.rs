@@ -870,6 +870,18 @@ fn text_measure_callback_drives_layout_and_releases_once_under_sanitizers() {
     }
 }
 
+#[test]
+fn gltf_draco_decoder_and_mesh_carriers_run_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("gltf_draco_decoder.c", "gltf_draco_decoder", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi gltf draco decoder: ok"
+        );
+    }
+}
+
 // A plain Vec<T> handle is filled by a consumer, read, appended to and released from C, and a
 // handle of another family is refused by the consumer and by every accessor without being read.
 #[test]
