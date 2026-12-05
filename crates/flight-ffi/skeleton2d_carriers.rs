@@ -444,7 +444,10 @@ pub unsafe extern "C" fn flight_get_spine_binary_value_timeline_curve_count(time
 #[doc = "flight-ffi contract|Samples segment index of a segment easings result (from flight_build_spine_binary_segment_easings, flight_build_spine_segment_easings or flight_build_dragon_bones_segment_easings) at progress t into out. False, leaving out unwritten, when result or out is NULL, index is out of range, or the segment has no easing (it interpolates linearly)."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_sample_skeleton_2d_segment_easing(result: *const std::ffi::c_void, index: usize, t: f32, out: *mut f32) -> bool {
-    if result.is_null() || out.is_null() {
+    if result.is_null() {
+        return false;
+    }
+    if out.is_null() {
         return false;
     }
     let easings = unsafe { &*(result as *const Vec<Option<flight_sdk::EasingFn>>) };
