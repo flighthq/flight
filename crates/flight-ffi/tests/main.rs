@@ -31,6 +31,8 @@ mod flight_ffi_global_shortcut_carrier_test;
 mod flight_ffi_hl_shim_test;
 #[path = "host_seam_test.rs"]
 mod flight_ffi_host_seam_test;
+#[path = "image_resource_carrier_test.rs"]
+mod flight_ffi_image_resource_carrier_test;
 #[path = "lighting_carrier_test.rs"]
 mod flight_ffi_lighting_carrier_test;
 #[path = "log_signal_carrier_test.rs"]

@@ -413,8 +413,16 @@ const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
         "flight_create_statechart_guard_state",
     ),
     (
+        "std::sync::Arc<flight_sdk::CompressedImageData>",
+        "flight_create_compressed_image_data",
+    ),
+    (
         "flight_sdk::FileDialogHandleOperations",
         "flight_create_file_dialog_handle_operations",
+    ),
+    (
+        "flight_sdk::ImageUrlOriginContext",
+        "flight_create_image_url_origin_context",
     ),
     (
         "flight_sdk::Physics3DJointSolver",
@@ -5875,6 +5883,7 @@ pub fn generate(config: GenerateConfig) {
         );
     }
     all_output.push_str(generate_import_diagnostic_detail_map_support());
+    all_output.push_str(generate_image_resource_carrier_support());
     for (ty, producer) in SUPPORT_PRODUCED_TYPES {
         let emitted = all_output
             .split(&format!("fn {producer}("))
@@ -12606,6 +12615,56 @@ pub unsafe extern "C" fn flight_bitmap_as_texture_source(bitmap: *const std::ffi
     let bitmap = unsafe { &*(bitmap as *const flight_sdk::Ref<flight_sdk::Bitmap>) };
     let source: flight_sdk::TextureSourceRef = bitmap.clone();
     Box::into_raw(Box::new(source)) as *mut std::ffi::c_void
+}
+"#
+}
+
+fn generate_image_resource_carrier_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates caller-owned compressed image data by cloning the supplied texture-container metadata and shared byte payload. The caller retains both input handles, and either may be released immediately after this call. NULL returns NULL without retaining either input."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_compressed_image_data_arc|std::sync::Arc<flight_sdk::CompressedImageData>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_compressed_image_data(container: *const flight_sdk::TextureContainer, payload: *const std::ffi::c_void) -> *mut std::sync::Arc<flight_sdk::CompressedImageData> {
+    if container.is_null() || payload.is_null() { return std::ptr::null_mut(); }
+    let payload = unsafe { &*(payload as *const flight_sdk::Ref<Box<[u8]>>) }.clone();
+    Box::into_raw(Box::new(std::sync::Arc::new(flight_sdk::CompressedImageData {
+        container: unsafe { &*container }.clone(),
+        payload,
+    })))
+}
+
+#[doc = "flight-ffi contract|Releases one caller-owned compressed image data handle. Resources constructed from it retain their own shared handle. NULL is ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_compressed_image_data_arc(data: *mut std::sync::Arc<flight_sdk::CompressedImageData>) {
+    if !data.is_null() { unsafe { drop(Box::from_raw(data)); } }
+}
+
+#[doc = "flight-ffi contract|Returns an owned TextureSourceRef view of the same compressed image resource allocation. The resource handle remains caller-owned; either handle keeps the allocation alive independently. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_texture_source_ref|flight_sdk::TextureSourceRef"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_compressed_image_resource_as_texture_source(resource: *const std::ffi::c_void) -> *mut std::ffi::c_void {
+    if resource.is_null() { return std::ptr::null_mut(); }
+    let resource = unsafe { &*(resource as *const flight_sdk::Ref<flight_sdk::CompressedImageResource>) };
+    let source: flight_sdk::TextureSourceRef = resource.clone();
+    Box::into_raw(Box::new(source)) as *mut std::ffi::c_void
+}
+
+#[doc = "flight-ffi contract|Copies a caller-owned browser-origin context from UTF-8 href and origin strings. NULL or invalid UTF-8 returns NULL. Release a non-NULL result with flight_free_image_url_origin_context."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_image_url_origin_context|flight_sdk::ImageUrlOriginContext"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_image_url_origin_context(href: *const std::ffi::c_char, origin: *const std::ffi::c_char) -> *mut flight_sdk::ImageUrlOriginContext {
+    let (Some(href), Some(origin)) = (unsafe { ffi_c_str(href) }, unsafe { ffi_c_str(origin) }) else {
+        return std::ptr::null_mut();
+    };
+    Box::into_raw(Box::new(flight_sdk::ImageUrlOriginContext {
+        href: href.to_owned(),
+        origin: origin.to_owned(),
+    }))
+}
+
+#[doc = "flight-ffi contract|Releases one caller-owned browser-origin context. NULL is ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_image_url_origin_context(context: *mut flight_sdk::ImageUrlOriginContext) {
+    if !context.is_null() { unsafe { drop(Box::from_raw(context)); } }
 }
 "#
 }
