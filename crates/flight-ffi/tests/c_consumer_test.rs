@@ -328,6 +328,21 @@ fn scene_document_field_schema_callbacks_validate_under_sanitizers() {
     }
 }
 
+#[test]
+fn scene_document_borrowed_returns_validate_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "scene_document_selection_carriers.c",
+        "scene_document_selection_carriers",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi scene document selection carriers: ok"
+        );
+    }
+}
+
 #[cfg(feature = "native")]
 #[test]
 fn render_options_fragments_merge_and_release_under_sanitizers() {

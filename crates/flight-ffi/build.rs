@@ -12787,6 +12787,12 @@ fn generate_function_value_wrapper(
 }
 
 fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
+    if func.name == "select_flight_document_scene" {
+        return Some((
+            generate_scene_document_selection_support().to_string(),
+            None,
+        ));
+    }
     if explicit_skip_category(&func.name).is_some() || blocked_native_carrier(&func.name).is_some()
     {
         return None;
@@ -13452,6 +13458,10 @@ enum FfiReturn {
     SliceReturn(String),
     // A borrowed non-scalar slice returns its base and writes its length to `out_len`.
     BorrowedSliceReturn,
+    // An optional borrowed non-scalar slice uses the same ptr+len ABI. `None` is NULL with length
+    // zero; `Some(&[])` keeps Rust's non-NULL dangling slice base with length zero, so C can still
+    // distinguish an accepted empty list from a refused one without owning either value.
+    OptionBorrowedSliceReturn,
     RefReturn,
     OptionRefReturn,
     OptionBorrowedRefReturn,
@@ -13803,6 +13813,7 @@ fn is_async_callback_value(value: &FfiReturn) -> bool {
             | FfiReturn::OptionTupleReturn(_)
             | FfiReturn::SliceReturn(_)
             | FfiReturn::BorrowedSliceReturn
+            | FfiReturn::OptionBorrowedSliceReturn
             | FfiReturn::RefReturn
             | FfiReturn::OptionRefReturn
             | FfiReturn::OptionBorrowedRefReturn
@@ -13831,7 +13842,10 @@ fn append_tuple_out_params(ffi_params: &mut Vec<String>, call_wrap: &FfiReturn) 
 }
 
 fn append_borrowed_slice_out_param(ffi_params: &mut Vec<String>, call_wrap: &FfiReturn) {
-    if matches!(call_wrap, FfiReturn::BorrowedSliceReturn) {
+    if matches!(
+        call_wrap,
+        FfiReturn::BorrowedSliceReturn | FfiReturn::OptionBorrowedSliceReturn
+    ) {
         ffi_params.push("out_len: *mut usize".to_string());
     }
 }
@@ -13856,6 +13870,9 @@ fn invalid_parameter_return(value: &FfiReturn) -> &'static str {
         FfiReturn::Void | FfiReturn::TupleReturn(_) | FfiReturn::ArrayOutReturn(_) => "return;",
         FfiReturn::OptionTupleReturn(_) => "return false;",
         FfiReturn::BorrowedSliceReturn => "return std::ptr::null();",
+        FfiReturn::OptionBorrowedSliceReturn => {
+            "if !out_len.is_null() { unsafe { *out_len = 0; } } return std::ptr::null();"
+        }
         FfiReturn::OptionEnumReturn
         | FfiReturn::OptionU32Return
         | FfiReturn::OptionUsizeReturn
@@ -14122,6 +14139,18 @@ fn generate_return_body(call_wrap: &FfiReturn, call: &str, preamble: &str) -> St
             "{preamble}    let slice = {call};\n    \
                  if !out_len.is_null() {{ unsafe {{ *out_len = slice.len(); }} }}\n    \
                  return slice.as_ptr();"
+        ),
+        FfiReturn::OptionBorrowedSliceReturn => format!(
+            "{preamble}    match {call} {{\n        \
+                 Some(slice) => {{\n            \
+                     if !out_len.is_null() {{ unsafe {{ *out_len = slice.len(); }} }}\n            \
+                     slice.as_ptr()\n        \
+                 }},\n        \
+                 None => {{\n            \
+                     if !out_len.is_null() {{ unsafe {{ *out_len = 0; }} }}\n            \
+                     std::ptr::null()\n        \
+                 }},\n    \
+                 }}"
         ),
         FfiReturn::RefReturn => format!("{preamble}    return {call} as *const _;"),
         FfiReturn::OptionRefReturn => format!(
@@ -16297,8 +16326,71 @@ pub unsafe extern "C" fn flight_create_rive_path_record_from_commands(
 "#
 }
 
+fn generate_scene_document_selection_support() -> &'static str {
+    r#"#[repr(C)]
+pub struct FfiFlightDocumentSceneSelection {
+    refusal: Option<flight_sdk::FlightDocumentRefusalExplanation>,
+    scene: *const flight_sdk::FlightDocumentScene,
+    scene_index: Option<i64>,
+}
+#[doc = "flight-ffi contract|Validates and selects one scene from document. dimension is FlightDocumentSceneDimension and requested_scene_index is the requested index or INT64_MIN for the document default. The caller owns the non-NULL outcome and releases it with flight_flight_document_scene_selection_free before releasing document. A selected scene remains borrowed from document and is valid only while document stays alive and unchanged. NULL document or an invalid dimension returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_flight_document_scene_selection_free|FfiFlightDocumentSceneSelection"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_select_flight_document_scene(document: *const flight_sdk::FlightDocument, dimension: u32, requested_scene_index: i64) -> *mut FfiFlightDocumentSceneSelection {
+    if document.is_null() { return std::ptr::null_mut(); }
+    let Some(dimension) = ffi_enum_from_u32!(dimension, [
+        flight_sdk::FlightDocumentSceneDimension::Scene2D,
+        flight_sdk::FlightDocumentSceneDimension::Scene3D,
+    ]) else { return std::ptr::null_mut(); };
+    let selection = flight_sdk::select_flight_document_scene(
+        unsafe { &*document },
+        dimension,
+        (requested_scene_index != i64::MIN).then_some(requested_scene_index),
+    );
+    let scene = selection.scene.map_or(std::ptr::null(), std::ptr::from_ref);
+    Box::into_raw(Box::new(FfiFlightDocumentSceneSelection {
+        refusal: selection.refusal,
+        scene,
+        scene_index: selection.scene_index,
+    }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_flight_document_scene_selection_has_refusal(selection: *const FfiFlightDocumentSceneSelection) -> bool {
+    !selection.is_null() && unsafe { &*selection }.refusal.is_some()
+}
+#[doc = "flight-ffi contract|Transfers a present refusal from selection into a caller-owned handle exactly once. NULL, an accepted selection or a previously taken refusal returns NULL. The selection remains caller-owned."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_flight_document_refusal_explanation|flight_sdk::FlightDocumentRefusalExplanation"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_flight_document_scene_selection_take_refusal(selection: *mut FfiFlightDocumentSceneSelection) -> *mut flight_sdk::FlightDocumentRefusalExplanation {
+    if selection.is_null() { return std::ptr::null_mut(); }
+    let Some(refusal) = unsafe { &mut *selection }.refusal.take() else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(refusal))
+}
+#[doc = "flight-ffi contract|Returns selection's borrowed scene, or NULL for a refusal or NULL selection. The scene remains owned by the document passed to flight_select_flight_document_scene and is invalid once that document is changed or released."]
+#[doc = "flight-ffi ownership|borrowed|the document input handle passed to flight_select_flight_document_scene remains alive and unchanged"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_flight_document_scene_selection_get_scene(selection: *const FfiFlightDocumentSceneSelection) -> *const flight_sdk::FlightDocumentScene {
+    if selection.is_null() { return std::ptr::null(); }
+    unsafe { &*selection }.scene
+}
+#[doc = "flight-ffi contract|Returns selection's scene index, or INT64_MIN for a refusal or NULL selection."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_flight_document_scene_selection_get_scene_index(selection: *const FfiFlightDocumentSceneSelection) -> i64 {
+    if selection.is_null() { return i64::MIN; }
+    unsafe { &*selection }.scene_index.unwrap_or(i64::MIN)
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_flight_document_scene_selection_free(selection: *mut FfiFlightDocumentSceneSelection) {
+    if !selection.is_null() {
+        unsafe { drop(Box::from_raw(selection)); }
+    }
+}
+"#
+}
+
 fn generate_scene_document_carrier_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Creates a caller-owned empty Flight document fields map. Add authored string fields with flight_set_flight_document_fields_string; release it with flight_free_flight_document_fields."]
+    r#"
+#[doc = "flight-ffi contract|Creates a caller-owned empty Flight document fields map. Add authored string fields with flight_set_flight_document_fields_string; release it with flight_free_flight_document_fields."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_flight_document_fields|flight_sdk::FlightDocumentFields"]
 #[unsafe(no_mangle)]
 pub extern "C" fn flight_create_flight_document_fields() -> *mut flight_sdk::FlightDocumentFields {
@@ -18344,7 +18436,8 @@ fn wrapper_ownership_doc(
         FfiReturn::RefReturn
         | FfiReturn::OptionRefReturn
         | FfiReturn::OptionBorrowedRefReturn
-        | FfiReturn::BorrowedSliceReturn => {
+        | FfiReturn::BorrowedSliceReturn
+        | FfiReturn::OptionBorrowedSliceReturn => {
             Some(borrowed_ownership_doc(&borrowed_return_anchor(function)))
         }
         _ => None,
@@ -22608,13 +22701,20 @@ fn map_return_to_ffi(ty: &str) -> Option<(String, FfiReturn)> {
         }
     }
 
-    // Option<&'static [T]> -> nullable ptr (returned as-is, caller must not free)
+    // Option<&[T]> -> nullable ptr plus length (returned as-is, caller must not free). A scalar
+    // slice has no length output in the historical ABI; non-scalar records use the same explicit
+    // ptr+len shape as a required borrowed slice.
     if let Some(inner) = ty.strip_prefix("Option<&[") {
         if let Some(inner) = inner.strip_suffix("]>") {
             let inner = inner.trim();
             if is_scalar(inner) {
                 return Some((format!(" -> *const {inner}"), FfiReturn::OptionRefReturn));
             }
+            let qualified = qualify_opaque_type(inner)?;
+            return Some((
+                format!(" -> *const {qualified}"),
+                FfiReturn::OptionBorrowedSliceReturn,
+            ));
         }
     }
 

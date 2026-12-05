@@ -50,6 +50,78 @@ fn field_schema_and_fields_carriers_unlock_field_validation() {
 }
 
 #[test]
+fn borrowed_scene_document_returns_unlock_selection_and_dependencies() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let shim = generated("flight_hl.c");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let residual = generated("ffi_root_census_residual.tsv");
+
+    for symbol in [
+        "flight_get_flight_document_resource_dependencies",
+        "flight_select_flight_document_scene",
+        "flight_flight_document_scene_selection_has_refusal",
+        "flight_flight_document_scene_selection_take_refusal",
+        "flight_flight_document_scene_selection_get_scene",
+        "flight_flight_document_scene_selection_get_scene_index",
+        "flight_flight_document_scene_selection_free",
+    ] {
+        assert!(wrappers.contains(symbol), "missing Rust wrapper {symbol}");
+        assert!(header.contains(symbol), "missing C declaration {symbol}");
+        assert!(shim.contains(symbol), "missing HashLink primitive {symbol}");
+    }
+
+    let dependencies = wrappers
+        .split_once("fn flight_get_flight_document_resource_dependencies(")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+    assert!(dependencies.contains("out_len: *mut usize"));
+    assert!(dependencies.contains("Some(slice)"));
+    assert!(dependencies.contains("slice.as_ptr()"));
+    assert!(dependencies.contains("None =>"));
+    assert!(!dependencies.contains("Box::into_raw"));
+
+    let selection = wrappers
+        .split_once("fn flight_select_flight_document_scene(")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+    assert!(selection.contains("requested_scene_index != i64::MIN"));
+    assert!(selection.contains("selection.refusal"));
+    assert!(selection.contains("selection.scene_index"));
+
+    for row in [
+        "function|flight_get_flight_document_resource_dependencies|surface|reachable|-",
+        "produce|flight_get_flight_document_resource_dependencies|*const flight_sdk::FlightDocumentResourceDescriptor",
+        "function|flight_select_flight_document_scene|surface|reachable|-",
+        "produce|flight_select_flight_document_scene|Box<FfiFlightDocumentSceneSelection>",
+        "consume|flight_flight_document_scene_selection_get_scene|Box<FfiFlightDocumentSceneSelection>",
+        "produce|flight_flight_document_scene_selection_take_refusal|Box<flight_sdk::FlightDocumentRefusalExplanation>",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+    for root in [
+        "getFlightDocumentResourceDependencies",
+        "selectFlightDocumentScene",
+    ] {
+        let row = format!("scene-document\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+        assert!(
+            !residual.lines().any(|actual| actual.starts_with(&format!(
+                "scene-document\t{root}\t"
+            ))),
+            "{root} remained residual"
+        );
+    }
+}
+
+#[test]
 fn scene3d_document_records_unlock_scene_export() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
