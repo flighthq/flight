@@ -661,6 +661,7 @@ mod portable_module_tests {
                 "enable_audio_mixer_guards",
                 "enable_bitmap_text_guards",
                 "enable_camera_guards",
+                "enable_clip_guards",
                 "enable_collision_guards",
                 "enable_easing_guards",
                 "enable_flow_guards",
@@ -737,6 +738,7 @@ mod portable_module_tests {
                 "enable_audio_mixer_guards",
                 "enable_bitmap_text_guards",
                 "enable_camera_guards",
+                "enable_clip_guards",
                 "enable_collision_guards",
                 "enable_easing_guards",
                 "enable_flow_guards",
@@ -761,7 +763,7 @@ mod portable_module_tests {
                 "watch_path",
             ]
         );
-        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 26);
+        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 27);
         assert_eq!(
             RETAINED_CALLBACK_SKIP_REASON,
             "flight-ffi lowers the retained callback to a `(fn, ctx, release)` carrier; native binding awaits explicit bindgen callback/signal lowering"
@@ -912,6 +914,7 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     ("enable_audio_mixer_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_bitmap_text_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_camera_guards", RETAINED_CALLBACK_SKIP_REASON),
+    ("enable_clip_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_collision_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_easing_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_flow_guards", RETAINED_CALLBACK_SKIP_REASON),
@@ -1094,6 +1097,7 @@ pub const RETAINED_CALLBACK_CARRIER_SKIPS: &[&str] = &[
     "enable_audio_mixer_guards",
     "enable_bitmap_text_guards",
     "enable_camera_guards",
+    "enable_clip_guards",
     "enable_collision_guards",
     "enable_easing_guards",
     "enable_flow_guards",
