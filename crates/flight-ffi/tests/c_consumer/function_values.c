@@ -3,6 +3,8 @@
  * registries clone what they are given, so every value is freed right after registration. */
 
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -82,6 +84,50 @@ static void check_dragon_bones_readers(void) {
   flight_free_dragon_bones_registry(registry);
 }
 
+static int released_contexts = 0;
+
+static void count_release(void *ctx) {
+  (void)ctx;
+  released_contexts += 1;
+}
+
+static void ignore_missing_glyph(void *ctx, uint32_t code_point) {
+  (void)ctx;
+  (void)code_point;
+}
+
+static void ignore_copy(void *ctx, const char *text, size_t length) {
+  (void)ctx;
+  (void)text;
+  (void)length;
+}
+
+static void check_retained_c_callbacks(void) {
+  int context = 0;
+  void *guards = flight_create_bitmap_text_guard_state();
+  released_contexts = 0;
+  flight_set_bitmap_text_missing_glyph_guard(guards, ignore_missing_glyph, &context, count_release);
+  check(released_contexts == 0, "the SDK retains the missing-glyph guard context");
+  flight_set_bitmap_text_missing_glyph_guard(guards, NULL, &context, count_release);
+  check(released_contexts == 1, "clearing the guard releases its context exactly once");
+  flight_free_bitmap_text_guard_state(guards);
+
+  void *manager = flight_create_text_input_manager();
+  void *data = flight_create_text_input_keyboard_data();
+  released_contexts = 0;
+  check(!flight_dispatch_text_input_key_down(manager, data, NULL, ignore_copy, &context, count_release),
+        "an unfocused manager ignores the key");
+  check(released_contexts == 1, "an unretained copy callback releases its context once");
+  void *selectable = flight_create_selectable_rich_text_manager();
+  released_contexts = 0;
+  check(!flight_dispatch_selectable_rich_text_key_down(selectable, data, NULL, &context, count_release),
+        "a NULL copy callback is accepted");
+  check(released_contexts == 0, "a NULL copy callback never runs its release");
+  flight_free_selectable_rich_text_manager_ref(selectable);
+  flight_free_input_keyboard_data(data);
+  flight_free_text_input_manager_ref(manager);
+}
+
 static void check_layout_resolvers(void) {
   void *state = flight_create_layout_state();
   FlightLayoutResolver *anchor = flight_get_anchor_layout_resolver();
@@ -158,6 +204,7 @@ int main(void) {
   check_spine_section_handler();
   check_dragon_bones_readers();
   check_layout_resolvers();
+  check_retained_c_callbacks();
   check_spine_json_readers();
   check_shape_bounds_handler_field();
   check_wgpu_function_values();

@@ -481,6 +481,15 @@ fn outcome(candidate: &Candidate) -> Outcome {
     if candidate.function == "register_layout_resolver" {
         return Outcome::Generated;
     }
+    // A missing-glyph guard and a copy callback cross as nullable retained C callbacks.
+    if matches!(
+        candidate.function,
+        "dispatch_selectable_rich_text_key_down"
+            | "dispatch_text_input_key_down"
+            | "set_bitmap_text_missing_glyph_guard"
+    ) {
+        return Outcome::Generated;
+    }
     if candidate.group == Group::Behavior {
         return Outcome::ExtensionPolicySkip;
     }
@@ -722,7 +731,7 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
     assert_eq!(OWNERSHIP_POLICY_SKIPS.len(), 11);
     assert_eq!(SAFETY_POLICY_SKIPS.len(), 3);
     assert_eq!(baseline_policy_decisions().len(), 24);
-    assert_eq!(final_policy_decisions().len(), 29);
+    assert_eq!(final_policy_decisions().len(), 26);
 
     let mut names = BTreeSet::new();
     for candidate in RESIDUAL_SKIP_CANDIDATES {
@@ -757,7 +766,7 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| outcome(candidate) == Outcome::Generated)
             .count(),
-        12
+        15
     );
     assert_eq!(
         RESIDUAL_SKIP_CANDIDATES
@@ -771,7 +780,7 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| outcome(candidate) == Outcome::ExtensionPolicySkip)
             .count(),
-        4
+        1
     );
     assert_eq!(
         RESIDUAL_SKIP_CANDIDATES
@@ -887,7 +896,7 @@ fn residual_skip_final_public_skip_set_is_only_named_policy() {
     let (_, generated, skipped) = source_census(stats);
     assert!(
         generated >= expected_generated && skipped <= expected_skipped,
-        "all 12 actionable carriers must generate and no source may fall back to a skip: {generated} generated (floor {expected_generated}), {skipped} skipped (ceiling {expected_skipped})"
+        "all 15 actionable carriers must generate and no source may fall back to a skip: {generated} generated (floor {expected_generated}), {skipped} skipped (ceiling {expected_skipped})"
     );
     let expected_extras = MONOMORPHIZED_EXTRAS
         + BACKEND_SCAN_MONOMORPHIZED_EXTRAS

@@ -155,6 +155,7 @@ fn get_binding_name(name: &str) -> String {
 // `&[AnySlot]`) are absent because their payloads have no C lowering yet, aliased or not.
 const LOWERED_CALLBACK_ALIASES: &[&str] = &[
     "AnyInteractionSignalSlot",
+    "BitmapTextMissingGlyphGuard",
     "FileWatchListener",
     "HitTestFunction",
     "HitTestPreciseFunction",
@@ -165,6 +166,7 @@ const LOWERED_CALLBACK_ALIASES: &[&str] = &[
     "Scene2DDocumentImporterMatcher",
     "Scene3DGuardClock",
     "SignalSlot",
+    "TextInputCopyCallback",
 ];
 
 // The checked definitions of `LOWERED_CALLBACK_ALIASES`; set once after scanning.
@@ -740,6 +742,14 @@ const EXTENSION_POINT_TYPES: &[&str] = &[
     "StorageMigration",
     "TextureAtlasFormatEntry",
 ];
+// Functions that hand the SDK a nullable retained C callback the SDK may run during the call. The
+// call is unwind-contained, so a panic the callback provokes returns the invalid value instead of
+// unwinding across the C boundary.
+const UNWIND_CONTAINED_CALLBACK_FNS: &[&str] = &[
+    "dispatch_selectable_rich_text_key_down",
+    "dispatch_text_input_key_down",
+    "set_bitmap_text_missing_glyph_guard",
+];
 const OPAQUE_FALLBACK_EXCLUDED_TYPES: &[&str] = &[
     "BitmapTextMissingGlyphGuard",
     "FileDialogHandleOperations",
@@ -989,9 +999,6 @@ const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
 // data, so a generic opaque fallback would erase the lifetime and teardown contract.
 const BEHAVIOR_POLICY_SKIP_FNS: &[&str] = &[
     "create_file_dialog_handle",
-    "dispatch_selectable_rich_text_key_down",
-    "dispatch_text_input_key_down",
-    "set_bitmap_text_missing_glyph_guard",
 ];
 // This opt-in diagnostic guard retains a caller-supplied live clock and returns guard teardown.
 // It is an extension boundary, unlike the immediate consumption callbacks Task M lowers below.
@@ -13055,6 +13062,15 @@ fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)>
         format!(
             "    if {null_input} {{\n        {invalid_return}\n    }}\n    return match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {{\n{inner}\n    }})) {{\n        Ok(result) => result,\n        Err(_) => {{ {invalid_return} }}\n    }};"
         )
+    } else if UNWIND_CONTAINED_CALLBACK_FNS.contains(&func.name.as_str()) {
+        let inner = generate_return_body(&call_wrap, &call, &preamble)
+            .lines()
+            .map(|line| format!("    {line}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        format!(
+            "    return match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {{\n{inner}\n    }})) {{\n        Ok(result) => result,\n        Err(_) => {{ {invalid_return} }}\n    }};"
+        )
     } else if func.name == "watch_geolocation_position" {
         format!(
             "{preamble}    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {call})) {{\n        Ok(value) => value,\n        Err(_) => i32::MIN,\n    }}"
@@ -21972,9 +21988,11 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 strip_crate_paths(&strip_lifetimes(&resolve_type_alias(inner.trim())));
             if let Some(parsed) = parse_closure_param(&resolved_inner) {
                 if parsed.is_arc
-                    && parsed.params.iter().all(|(cty, _)| {
+                    && parsed.params.iter().all(|(cty, borrowed)| {
                         let resolved = strip_crate_paths(&resolve_type_alias(cty));
-                        is_scalar(&resolved) || is_known_enum(&resolved)
+                        is_scalar(&resolved)
+                            || is_known_enum(&resolved)
+                            || (*borrowed && resolved == "str")
                     })
                     && (parsed.ret == "void" || is_scalar(&parsed.ret))
                 {
@@ -21983,7 +22001,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                     let mut ffi_fn_params = vec!["*mut std::ffi::c_void".to_string()];
                     let mut ffi_fn_args_str = Vec::new();
                     let mut outer_closure_params = Vec::new();
-                    for (i, (cty, _)) in parsed.params.iter().enumerate() {
+                    for (i, (cty, borrowed)) in parsed.params.iter().enumerate() {
                         let resolved_cty = strip_crate_paths(&resolve_type_alias(cty));
                         let arg_name = format!("__a{i}");
                         if is_known_enum(&resolved_cty) {
@@ -21991,6 +22009,15 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                             ffi_fn_args_str.push(format!("{arg_name} as u32"));
                             outer_closure_params
                                 .push(format!("{arg_name}: {}", qualify_type(&resolved_cty)));
+                        } else if *borrowed && resolved_cty == "str" {
+                            // Text crosses as a UTF-8 byte slice valid only for the call, as the
+                            // text measurement callback passes it: not NUL-terminated.
+                            ffi_fn_params.push("*const std::ffi::c_char".to_string());
+                            ffi_fn_params.push("usize".to_string());
+                            ffi_fn_args_str
+                                .push(format!("{arg_name}.as_ptr() as *const std::ffi::c_char"));
+                            ffi_fn_args_str.push(format!("{arg_name}.len()"));
+                            outer_closure_params.push(format!("{arg_name}: &str"));
                         } else {
                             ffi_fn_params.push(resolved_cty.clone());
                             ffi_fn_args_str.push(arg_name.clone());
