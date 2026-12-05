@@ -1462,6 +1462,10 @@ pub fn classify_return(ty: &str) -> Option<ReturnKind> {
             if matches!(inner, "i32" | "u32" | "u16" | "u8") {
                 return Some(ReturnKind::Scalar("i64".to_string()));
             }
+            // flight-ffi returns `Option<bool>` as an i32: 1, 0, or -1 for none.
+            if inner == "bool" {
+                return Some(ReturnKind::Scalar("i32".to_string()));
+            }
             if is_scalar(inner) {
                 return Some(ReturnKind::Scalar(inner.to_string()));
             }
@@ -2892,6 +2896,13 @@ mod native_abi_tests {
         ] {
             assert!(classify_return(ty).is_none(), "{ty}");
         }
+    }
+    #[test]
+    fn optional_bool_return_matches_ffi_tri_state_policy() {
+        assert!(matches!(
+            classify_return("Option<bool>"),
+            Some(ReturnKind::Scalar(ref ty)) if ty == "i32"
+        ));
     }
     #[test]
     fn optional_scalar_tuple_return_matches_ffi_presence_policy() {
