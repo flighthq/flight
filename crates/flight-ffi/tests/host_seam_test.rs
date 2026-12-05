@@ -604,6 +604,10 @@ mod image_wgpu_build_section {
     fn resolves_the_lent_capability_and_resolver_in_image_consumers() {
         for (name, resolver) in [
             (
+                "flight_capture_bitmap_from_image_resource",
+                "ffi_resolve_wgpu_image_lent_readback(host_bitmap_readback)",
+            ),
+            (
                 "flight_create_image_resource_from_bitmap",
                 "ffi_resolve_wgpu_image_lent_capability(host_image)",
             ),

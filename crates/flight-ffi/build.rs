@@ -1291,7 +1291,9 @@ fn explicit_skip_category(name: &str) -> Option<&'static str> {
 }
 
 fn blocked_native_carrier(name: &str) -> Option<&'static str> {
-    if (is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL")
+    if (is_cargo_feature_enabled("CARGO_FEATURE_HOST_IMAGE_WGPU")
+        && public_perimeter::HOST_IMAGE_WGPU_SATISFIED_NATIVE_CARRIER_FNS.contains(&name))
+        || (is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL")
         && public_perimeter::HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS.contains(&name))
         || (is_cargo_feature_enabled("CARGO_FEATURE_HOST_WINIT")
             && public_perimeter::HOST_WINIT_SATISFIED_NATIVE_CARRIER_FNS.contains(&name))

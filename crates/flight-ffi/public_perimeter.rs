@@ -105,6 +105,12 @@ pub const NATIVE_CARRIER_BLOCKED_FNS: &[(&str, &str)] = &[
     ("destroy_wgpu_surface", "Ref<WgpuSurface>"),
 ];
 
+// The WGPU image host lends the readback capability together with the exact image-source family it
+// creates. Keep the function in the blocked inventory so builds without that owner still wait for a
+// real producer.
+pub const HOST_IMAGE_WGPU_SATISFIED_NATIVE_CARRIER_FNS: &[&str] =
+    &["capture_bitmap_from_image_resource"];
+
 // The SDL window host lends this carrier in host-sdl and native builds. Keep the functions in the
 // blocked inventory so every other feature set continues to wait for a real producer.
 pub const HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS: &[&str] = &[

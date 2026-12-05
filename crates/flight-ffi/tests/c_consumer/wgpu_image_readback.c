@@ -34,6 +34,15 @@ int main(void) {
   flight_set_bitmap_pixel(input, 1, 0, UINT32_C(0x90abcdef));
   void *resource = flight_create_image_resource_from_bitmap(image, input);
   CHECK(resource != NULL);
+  flight_free_bitmap_ref(input);
+
+  /* The resource owns the exact host source independently of its caller-owned input. */
+  void *captured = flight_capture_bitmap_from_image_resource(readback, resource);
+  CHECK(captured != NULL);
+  CHECK(flight_get_bitmap_pixel(captured, 0, 0) == UINT32_C(0x12345678));
+  CHECK(flight_get_bitmap_pixel(captured, 1, 0) == UINT32_C(0x90abcdef));
+  CHECK(flight_capture_bitmap_from_image_resource(foreign_readback, resource) == NULL);
+
   void *source = flight_get_wgpu_image_host_source(first, resource);
   CHECK(source != NULL);
   CHECK(flight_get_wgpu_image_host_source(second, resource) == NULL);
@@ -77,15 +86,16 @@ int main(void) {
   CHECK(flight_get_wgpu_image_host_capability(first) == NULL);
   CHECK(flight_get_wgpu_image_host_bitmap_readback_capability(first) == NULL);
   CHECK(flight_get_wgpu_image_host_source(first, resource) == NULL);
+  CHECK(flight_capture_bitmap_from_image_resource(readback, resource) == NULL);
   CHECK(flight_create_bitmap_from_image_source(readback, source, 2, 1) == NULL);
   CHECK(flight_explain_bitmap_readback(readback, source, 2, 1) == NULL);
   CHECK(!flight_is_image_resource_empty(resource));
 
+  flight_free_bitmap_ref(captured);
   flight_free_bitmap_ref(scaled);
   flight_free_bitmap_ref(exact);
   flight_free_wgpu_image_host_source(source);
   flight_free_image_resource_ref(resource);
-  flight_free_bitmap_ref(input);
   flight_destroy_wgpu_image_host(second);
   puts("flight-ffi WGPU image readback: ok");
   return 0;

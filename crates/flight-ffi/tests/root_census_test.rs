@@ -1245,7 +1245,9 @@ fn wgpu_render_texture_pool_rejects_null_inputs_and_contains_panics() {
 fn wrappers_wait_for_their_native_carriers() {
     let rust = crate::generated("ffi_generated.rs");
     for &(function, _) in public_perimeter::NATIVE_CARRIER_BLOCKED_FNS {
-        let generated_by_host = (cfg!(feature = "host-sdl")
+        let generated_by_host = (cfg!(feature = "host-image-wgpu")
+            && public_perimeter::HOST_IMAGE_WGPU_SATISFIED_NATIVE_CARRIER_FNS.contains(&function))
+            || (cfg!(feature = "host-sdl")
             && public_perimeter::HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS.contains(&function))
             || (cfg!(feature = "host-winit")
                 && public_perimeter::HOST_WINIT_SATISFIED_NATIVE_CARRIER_FNS.contains(&function));
