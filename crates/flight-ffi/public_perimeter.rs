@@ -105,6 +105,14 @@ pub const NATIVE_CARRIER_BLOCKED_FNS: &[(&str, &str)] = &[
     ("destroy_wgpu_surface", "Ref<WgpuSurface>"),
 ];
 
+// The SDL window host lends this carrier in host-sdl and native builds. Keep the functions in the
+// blocked inventory so every other feature set continues to wait for a real producer.
+pub const HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS: &[&str] = &[
+    "attach_window_render_context",
+    "create_gl_surface",
+    "destroy_gl_surface",
+];
+
 // Rust factories supply the callback-bearing values that TypeScript initializes as descriptors.
 pub const PARTICLE_FORMAT_NATIVE_NAMES: &[(&str, &str)] = &[
     ("libgdxParticleFormat", "get_libgdx_particle_format"),

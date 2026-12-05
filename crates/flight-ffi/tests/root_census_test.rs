@@ -1245,7 +1245,13 @@ fn wgpu_render_texture_pool_rejects_null_inputs_and_contains_panics() {
 fn wrappers_wait_for_their_native_carriers() {
     let rust = crate::generated("ffi_generated.rs");
     for &(function, _) in public_perimeter::NATIVE_CARRIER_BLOCKED_FNS {
-        assert!(!rust.contains(&format!("fn flight_{function}(")));
+        let generated_by_sdl = cfg!(feature = "host-sdl")
+            && public_perimeter::HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS.contains(&function);
+        assert_eq!(
+            rust.contains(&format!("fn flight_{function}(")),
+            generated_by_sdl,
+            "{function}",
+        );
         assert!(!rust.contains(&format!("fn flight_{function}__")));
     }
     let mut documented_sources = BTreeSet::new();
@@ -1291,6 +1297,7 @@ fn particle_descriptors_use_their_native_factories() {
 fn sdl_builtins_have_reachable_gl_wrappers() {
     for (package, operation) in [
         ("effects-gl", "createGlEffectState"),
+        ("render-gl", "attachWindowRenderContext"),
         ("render-gl", "createGlTextureRenderTarget"),
         ("render-gl", "beginGlRenderPass"),
         ("render-gl", "createGlRenderState"),
@@ -1300,6 +1307,8 @@ fn sdl_builtins_have_reachable_gl_wrappers() {
         ("scene3d-gl", "renderGlScene3D"),
         ("scene2d-gl", "renderGlScene2D"),
         ("scene3d-gl", "bakeGlEnvironmentIbl"),
+        ("surface", "createGlSurface"),
+        ("surface", "destroyGlSurface"),
     ] {
         let expected = format!("{package}\t{operation}\tgenerated");
         assert!(

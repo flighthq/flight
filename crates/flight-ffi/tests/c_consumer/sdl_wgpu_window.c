@@ -81,6 +81,7 @@ int main(void) {
   void *lifecycle = flight_get_sdl_host_lifecycle_capability(host);
   void *app_cap = flight_get_sdl_host_app_loop_capability(host);
   CHECK(device && capability && surface && ingress && source && lifecycle && app_cap);
+  CHECK(flight_get_sdl_host_gl_capability(host) == NULL);
   CHECK(flight_get_sdl_host_window_capabilities(host) != NULL);
   CHECK(flight_get_sdl_host_window_geometry_capability(host) != NULL);
   CHECK(flight_get_sdl_host_window_visibility_capability(host) != NULL);

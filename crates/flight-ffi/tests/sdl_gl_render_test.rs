@@ -40,7 +40,11 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
     let graph = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
     for function in [
         "flight_create_sdl_host",
+        "flight_get_sdl_host_gl_capability",
         "flight_make_sdl_host_gl_context_current",
+        "flight_attach_window_render_context",
+        "flight_create_gl_surface",
+        "flight_destroy_gl_surface",
         "flight_gl_render_infrastructure",
         "flight_create_gl_render_state",
         "flight_explain_gl_mesh_geometry_uv_sets",
@@ -73,6 +77,9 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
             "{function} is not reachable with host-sdl",
         );
     }
+    assert!(graph.contains(
+        "produce|flight_create_gl_surface|Box<flight_sdk::Ref<flight_sdk::GlSurface>>\n"
+    ));
 }
 
 #[cfg(target_os = "linux")]

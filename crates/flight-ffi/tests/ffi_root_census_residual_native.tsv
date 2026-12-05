@@ -261,7 +261,6 @@ render	createCanvasHostSurface	unreachable_carrier
 render	destroyCanvasHostSurface	unreachable_carrier
 render	getCanvasHostSurface	unreachable_carrier
 render	mergeRenderOptions	unreachable_carrier
-render-gl	attachWindowRenderContext	no_rust_implementation
 render-gl	beginGlCubeRenderFace	skip:nested_bracket_policy_skip
 render-gl	createExternalGlTexture	skip:native_layout_policy_skip
 render-gl	endGlCubeRenderFace	skip:nested_bracket_policy_skip
@@ -379,7 +378,6 @@ surface	createCanvasSurfaceFromNativeHandle	skip:ownership_policy_skip
 surface	createGlSurfaceFromNativeHandle	unreachable_carrier
 surface	createWgpuSurfaceFromNativeHandle	unreachable_carrier
 surface	destroyCanvasSurface	unreachable_carrier
-surface	destroyGlSurface	unreachable_carrier
 surface	destroyWgpuSurface	unreachable_carrier
 text	disableTextLabelGuards	unreachable_carrier
 text	enableTextLabelGuards	unreachable_carrier

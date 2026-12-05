@@ -156,6 +156,20 @@ int main(void) {
   }
   CHECK(flight_make_sdl_host_gl_context_current(host));
 
+  /* The GL capability is a host-owned token. It unlocks the generic surface lifecycle and the
+   * window render-context subscription without exposing or copying the native SDL handle. */
+  void *gl_capability = flight_get_sdl_host_gl_capability(host);
+  void *app_window = flight_create_app_window();
+  void *host_surface = flight_create_sdl_host_surface(host);
+  CHECK(gl_capability != NULL && app_window != NULL && host_surface != NULL);
+  flight_attach_window_render_context(gl_capability, app_window, host_surface);
+  void *gl_surface = flight_create_gl_surface(gl_capability, app_window, SCENE_WIDTH, SCENE_HEIGHT,
+                                              NULL);
+  CHECK(gl_surface != NULL);
+  flight_destroy_gl_surface(gl_capability, gl_surface);
+  flight_free_gl_surface_ref(gl_surface);
+  flight_detach_window_render_context(app_window);
+
   /* The infrastructure binds no node renderer, so every kind below draws only once bound. */
   void *state_options = flight_gl_render_infrastructure();
   CHECK(state_options != NULL);
@@ -290,6 +304,10 @@ int main(void) {
 
   /* Destroying the host makes every handle it lent stale, the host's own included. */
   flight_destroy_sdl_host(host);
+  CHECK(flight_get_sdl_host_gl_capability(host) == NULL);
+  CHECK(flight_create_gl_surface(gl_capability, app_window, SCENE_WIDTH, SCENE_HEIGHT, NULL) ==
+        NULL);
+  flight_free_app_window_ref(app_window);
   CHECK(!flight_present_sdl_host_gl(host));
   CHECK(flight_create_gl_cube_render_target(state, 4.0f, NULL) == NULL);
   flight_free_gl_cube_render_target(host_owned_cube);

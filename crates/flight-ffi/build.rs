@@ -1250,6 +1250,11 @@ fn explicit_skip_category(name: &str) -> Option<&'static str> {
 }
 
 fn blocked_native_carrier(name: &str) -> Option<&'static str> {
+    if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL")
+        && public_perimeter::HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS.contains(&name)
+    {
+        return None;
+    }
     return public_perimeter::NATIVE_CARRIER_BLOCKED_FNS
         .iter()
         .find_map(|&(function, carrier)| (function == name).then_some(carrier));
@@ -12858,6 +12863,29 @@ pub unsafe extern "C" fn flight_get_gltf_draco_decoder(registry: *const flight_s
     if explicit_skip_category(&func.name).is_some() || blocked_native_carrier(&func.name).is_some()
     {
         return None;
+    }
+    // Keep the successful nullable GL-surface result typed in generated Rust. The C header still
+    // projects it as void *, while reachability can prove that the owned Ref carrier returned here
+    // is paired with its generated release instead of treating the opaque nullable pointer as an
+    // unproven producer.
+    if func.name == "create_gl_surface" {
+        return Some((
+            r#"#[doc = "flight-ffi nullable|options"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_surface_ref|flight_sdk::Ref<flight_sdk::GlSurface>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_gl_surface(capability: *const flight_sdk::HostGlCapability, window: *const std::ffi::c_void, width: f64, height: f64, options: *const flight_sdk::GlContextOptions) -> *mut flight_sdk::Ref<flight_sdk::GlSurface> {
+    if capability.is_null() || window.is_null() {
+        return std::ptr::null_mut();
+    }
+    match flight_sdk::create_gl_surface(unsafe { &*capability }, unsafe { &*(window as *const flight_sdk::Ref<flight_sdk::AppWindow>) }, width, height, if options.is_null() { None } else { Some(unsafe { &*options }) }) {
+        Some(v) => Box::into_raw(Box::new(v)),
+        None => std::ptr::null_mut(),
+    }
+}
+"#
+            .to_string(),
+            Some("flight_sdk::Ref<flight_sdk::GlSurface>".to_string()),
+        ));
     }
     // A shape-bounds handler decodes a command through `&dyn ShapeCommandArgumentCursor`, whose
     // only implementation is private to flight-shape: C can hold the handler as a value and

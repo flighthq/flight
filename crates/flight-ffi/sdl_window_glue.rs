@@ -38,6 +38,9 @@ fn ffi_collect_sdl_window(host: &flight_host_sdl::SdlHost) -> Option<FfiSdlWindo
     window.lend(sdl::get_sdl_host_input_source(host).clone())?;
     window.lend(sdl::get_sdl_host_lifecycle_capability(host).clone())?;
     window.lend(sdl::create_sdl_host_surface(host))?;
+    if let Some(capability) = sdl::get_sdl_host_gl_capability(host) {
+        window.lend(capability.clone())?;
+    }
     if let Some(capability) = sdl::get_sdl_host_window_appearance_capability(host) {
         window.lend(capability.clone())?;
     }
@@ -244,6 +247,14 @@ pub unsafe extern "C" fn flight_get_sdl_host_input_source(host: *const FfiSdlGlH
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_sdl_host_lifecycle_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostLifecycleCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostGlCapability from the SDL window host on its creator thread. Returns NULL for a WGPU, stale or foreign-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_gl_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostGlCapability {
     return ffi_get_sdl_window_carrier(host);
 }
 
