@@ -409,6 +409,10 @@ const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
         "flight_create_blob_from_bytes",
     ),
     (
+        "flight_sdk::Ref<flight_sdk::statechart::contract::StatechartGuardState>",
+        "flight_create_statechart_guard_state",
+    ),
+    (
         "flight_sdk::FileDialogHandleOperations",
         "flight_create_file_dialog_handle_operations",
     ),
@@ -823,7 +827,6 @@ const SAFETY_POLICY_SKIP_FNS: &[&str] = &[
     "apply_gl_effects_to_render_texture",
     "apply_wgpu_effects_to_render_texture",
     "enable_clip_guards",
-    "enable_statechart_guards",
     // The capability contains a host-supplied Arc<dyn Fn>; C cannot construct it soundly.
     "get_connectivity_online",
 ];
@@ -5716,6 +5719,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_byte_chunk_stream_support());
     all_output.push_str(&generate_file_dialog_operations_support());
     all_output.push_str(generate_blob_support());
+    all_output.push_str(generate_statechart_guard_state_support());
     for name in [
         "flight_create_log_data_from_record",
         "flight_insert_log_data_record_value",
@@ -17623,6 +17627,26 @@ pub unsafe extern "C" fn flight_create_blob_from_bytes(mime_type: *const std::ff
 pub unsafe extern "C" fn flight_free_blob_ref(blob: *mut std::sync::Arc<flight_sdk::Blob>) {
     if !blob.is_null() {
         unsafe { drop(Box::from_raw(blob)); }
+    }
+}
+"#
+}
+
+// TypeScript keeps the statechart guards' chart-id counter at module scope, starting at 1. The
+// Rust guards take that state explicitly, so C creates one shared record and passes it to every
+// flight_enable_statechart_guards call that should number charts together.
+fn generate_statechart_guard_state_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned shared statechart guard state with no charts numbered and the next chart id 1. Pass it to flight_enable_statechart_guards, which keeps its own share, and release it with flight_free_statechart_guard_state_ref."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_statechart_guard_state_ref|flight_sdk::Ref<flight_sdk::statechart::contract::StatechartGuardState>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_statechart_guard_state() -> *mut flight_sdk::Ref<flight_sdk::statechart::contract::StatechartGuardState> {
+    let state = flight_sdk::statechart::contract::StatechartGuardState { chart_ids: Vec::new(), next_chart_id: 1 };
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(state))))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_statechart_guard_state_ref(state: *mut flight_sdk::Ref<flight_sdk::statechart::contract::StatechartGuardState>) {
+    if !state.is_null() {
+        unsafe { drop(Box::from_raw(state)); }
     }
 }
 "#
