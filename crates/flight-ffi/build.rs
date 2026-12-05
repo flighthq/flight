@@ -21593,9 +21593,9 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 .map(|(_, alias)| qualify_type(alias));
             let ref_element = supported_ref_inner(inner.trim())
                 .map(|ref_inner| format!("flight_sdk::Ref<{}>", qualify_type(ref_inner)));
-            let handle_record = command_carriers::HANDLE_SLICE_RECORDS
-                .contains(&inner.trim())
-                .then(|| qualify_type(inner.trim()));
+            let handle_record = (command_carriers::HANDLE_SLICE_RECORDS.contains(&inner.trim())
+                || skeleton2d_carriers::HANDLE_SLICE_RECORDS.contains(&inner.trim()))
+            .then(|| qualify_type(inner.trim()));
             if let Some(element_ty) = ref_element.or(opaque_alias).or(handle_record) {
                 let ptr_name = format!("{name}_ptr");
                 let len_name = format!("{name}_len");
