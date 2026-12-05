@@ -49,6 +49,8 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         "flight_make_sdl_host_gl_context_current",
         "flight_attach_window_render_context",
         "flight_create_gl_surface",
+        "flight_create_gl_surface_from_native_handle",
+        "flight_create_wgpu_surface_from_native_handle",
         "flight_destroy_gl_surface",
         "flight_gl_render_infrastructure",
         "flight_create_gl_render_state",

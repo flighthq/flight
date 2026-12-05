@@ -13475,6 +13475,12 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
             param.name
         ));
     }
+    if func.params.iter().any(|param| {
+        strip_crate_paths(&strip_lifetimes(&resolve_type_alias(param.ty.trim())))
+            == "&NativeSurfaceHandle"
+    }) {
+        notes.push_str("#[doc = \"flight-ffi contract|The handle parameter is a borrowed SurfaceRef carrier. The wrapper resolves a live host token, reads and clones its private NativeSurfaceHandle for this call, and never exposes the native handle or its ownership to C.\"]\n");
+    }
     if func.name == "create_filter_log_sink" {
         notes.push_str(&format!(
             "#[doc = \"flight-ffi contract|{FILTER_LOG_SINK_CONTRACT}\"]\n"
@@ -21917,6 +21923,30 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     let ty = resolve_type_alias(&ty);
     let ty = ty.as_str();
     let lifetime_data_ty = ty.strip_suffix("<>").unwrap_or(ty);
+
+    // A native drawable identity is host vocabulary, not a C layout. C instead lends the
+    // canonical SurfaceRef token; the host guard resolves that token, and this short borrow clones
+    // the surface's private native handle before the SDK call. The handle itself never crosses C.
+    if ty == "&NativeSurfaceHandle" {
+        let clean = get_binding_name(name);
+        return Some(MappedParam {
+            ffi_params: vec![(
+                name.to_string(),
+                "*const flight_sdk::SurfaceRef".to_string(),
+            )],
+            bindings: vec![
+                format!("    if {name}.is_null() {{ {INVALID_NODE_RETURN} }}"),
+                format!("    let ffi_surface_{clean} = unsafe {{ &*{name} }};"),
+                format!(
+                    "    let ffi_surface_guard_{clean} = ffi_surface_{clean}.read().unwrap_or_else(std::sync::PoisonError::into_inner);"
+                ),
+                format!(
+                    "    let Some(ffi_native_{clean}) = flight_sdk::get_surface_handle(&*ffi_surface_guard_{clean}) else {{ {INVALID_NODE_RETURN} }};"
+                ),
+            ],
+            call_expr: format!("&ffi_native_{clean}"),
+        });
+    }
 
     if let Some(mapped) = map_node_param(name, ty) {
         return mapped;

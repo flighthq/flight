@@ -26,6 +26,19 @@ struct observation {
   bool checked_run;
 };
 
+struct surface_completion {
+  void *value;
+  char *error;
+  unsigned calls;
+};
+
+static void complete_surface(void *opaque, void *value, char *error) {
+  struct surface_completion *completion = opaque;
+  completion->value = value;
+  completion->error = error;
+  completion->calls++;
+}
+
 static void pointer_moved(void *opaque, void *data) {
   struct observation *seen = opaque;
   if (flight_get_input_pointer_data_x(data) == 24.0 &&
@@ -91,6 +104,13 @@ int main(void) {
   void *canvas_routes = flight_create_canvas_host_surfaces();
   CHECK(device && capability && surface && ingress && source && lifecycle && app_cap &&
         canvas_capability && canvas_routes);
+  struct surface_completion wrapped_surface = {NULL, NULL, 0};
+  flight_create_wgpu_surface_from_native_handle(capability, surface, NULL, complete_surface,
+                                                &wrapped_surface);
+  CHECK(wrapped_surface.calls == 1 && wrapped_surface.error == NULL &&
+        wrapped_surface.value != NULL);
+  flight_destroy_wgpu_surface(capability, wrapped_surface.value);
+  flight_free_wgpu_surface_ref(wrapped_surface.value);
   void *canvas_surface =
       flight_create_canvas_host_surface(canvas_routes, canvas_capability, 32.0, 24.0);
   CHECK(canvas_surface != NULL);
@@ -174,6 +194,11 @@ int main(void) {
   CHECK(flight_get_sdl_host_canvas_capability(host) == NULL);
   CHECK(flight_create_canvas_host_surface(canvas_routes, canvas_capability, 1.0, 1.0) == NULL);
   CHECK(flight_create_sdl_host_surface(host) == NULL);
+  struct surface_completion stale_surface = {NULL, NULL, 0};
+  flight_create_wgpu_surface_from_native_handle(capability, surface, NULL, complete_surface,
+                                                &stale_surface);
+  CHECK(stale_surface.calls == 1 && stale_surface.value == NULL && stale_surface.error != NULL);
+  flight_free_string(stale_surface.error);
   CHECK(flight_create_wgpu_render_state(device, NULL) == NULL);
   CHECK(flight_begin_wgpu_render_pass(state, target, NULL) == NULL);
   flight_destroy_wgpu_render_state(state, proxies);

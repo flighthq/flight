@@ -1279,6 +1279,29 @@ fn wrappers_wait_for_their_native_carriers() {
     }
 }
 
+#[cfg(feature = "host-sdl")]
+#[test]
+fn native_surface_handle_wrappers_resolve_surface_ref_tokens() {
+    for name in [
+        "flight_create_gl_surface_from_native_handle",
+        "flight_create_wgpu_surface_from_native_handle",
+    ] {
+        let wrapper = generated_wrapper(name);
+        assert!(
+            wrapper.contains("handle: *const flight_sdk::SurfaceRef"),
+            "{name} must accept the canonical surface carrier"
+        );
+        assert!(
+            wrapper.contains("ffi_resolve_sdl_window_carrier(handle)"),
+            "{name} must resolve the host-lent token"
+        );
+        assert!(
+            wrapper.contains("flight_sdk::get_surface_handle(&*ffi_surface_guard_handle)"),
+            "{name} must clone the private native identity from the surface"
+        );
+    }
+}
+
 #[test]
 fn particle_descriptors_use_their_native_factories() {
     let census = generated_census();
@@ -1304,6 +1327,8 @@ fn sdl_builtins_have_reachable_gl_wrappers() {
         ("scene2d-gl", "renderGlScene2D"),
         ("scene3d-gl", "bakeGlEnvironmentIbl"),
         ("surface", "createGlSurface"),
+        ("surface", "createGlSurfaceFromNativeHandle"),
+        ("surface", "createWgpuSurfaceFromNativeHandle"),
         ("surface", "destroyGlSurface"),
     ] {
         let expected = format!("{package}\t{operation}\tgenerated");

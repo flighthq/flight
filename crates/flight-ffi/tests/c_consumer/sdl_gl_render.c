@@ -168,6 +168,10 @@ int main(void) {
   CHECK(gl_surface != NULL);
   flight_destroy_gl_surface(gl_capability, gl_surface);
   flight_free_gl_surface_ref(gl_surface);
+  gl_surface = flight_create_gl_surface_from_native_handle(gl_capability, host_surface, NULL);
+  CHECK(gl_surface != NULL);
+  flight_destroy_gl_surface(gl_capability, gl_surface);
+  flight_free_gl_surface_ref(gl_surface);
   flight_detach_window_render_context(app_window);
 
   /* The infrastructure binds no node renderer, so every kind below draws only once bound. */
@@ -307,6 +311,7 @@ int main(void) {
   CHECK(flight_get_sdl_host_gl_capability(host) == NULL);
   CHECK(flight_create_gl_surface(gl_capability, app_window, SCENE_WIDTH, SCENE_HEIGHT, NULL) ==
         NULL);
+  CHECK(flight_create_gl_surface_from_native_handle(gl_capability, host_surface, NULL) == NULL);
   flight_free_app_window_ref(app_window);
   CHECK(!flight_present_sdl_host_gl(host));
   CHECK(flight_create_gl_cube_render_target(state, 4.0f, NULL) == NULL);
