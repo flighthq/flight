@@ -1,0 +1,30 @@
+[package]
+name = "flight-host-video-gl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Native Y4M video playback host producing GL external image sources"
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[dependencies]
+flight-buffer = { workspace = true }
+flight-host = { workspace = true }
+flight-host-video-native = { path = "../flight-host-video-native", version = "0.6.0" }
+flight-render-gl = { workspace = true }
+flight-video = { workspace = true }
+
+[dev-dependencies]
+base64 = "0.23"
+
+[lints]
+workspace = true

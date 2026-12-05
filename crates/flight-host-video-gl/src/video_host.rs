@@ -1,0 +1,64 @@
+use std::sync::Arc;
+
+use flight_buffer::Blob;
+use flight_host::{HostImageSource, ProviderRef};
+use flight_host_video_native::{
+    NativeVideoSourceFactory, create_native_video_blob, create_native_video_host,
+    destroy_native_video_host, get_native_video_host_capability, get_native_video_host_provider,
+    is_native_video_host_destroyed, set_native_video_host_current_time,
+};
+use flight_render_gl::{GlExternalImageSource, create_gl_external_host_image_source};
+use flight_video::HostVideoCapability;
+
+use crate::types::GlVideoHost;
+use crate::video_source::GlVideoExternalSource;
+
+/// Creates one bounded Y4M video-only playback owner with GL external-image payloads.
+pub fn create_gl_video_host() -> GlVideoHost {
+    let source_factory: NativeVideoSourceFactory = Arc::new(|provider, source| {
+        let external: Arc<dyn GlExternalImageSource> = Arc::new(GlVideoExternalSource { source });
+        return create_gl_external_host_image_source(provider, external);
+    });
+    return GlVideoHost {
+        core: create_native_video_host("gl", source_factory),
+    };
+}
+
+/// Copies bytes into a readable Blob accepted by this owner's bounded object-URL path.
+pub fn create_gl_video_blob(
+    host: &GlVideoHost,
+    mime_type: &str,
+    bytes: &[u8],
+) -> Option<Arc<Blob>> {
+    return create_native_video_blob(&host.core, mime_type, bytes);
+}
+
+/// Invalidates retained callbacks and releases every live decoded session exactly once.
+pub fn destroy_gl_video_host(host: &mut GlVideoHost) {
+    destroy_native_video_host(&mut host.core);
+}
+
+/// The Y4M playback capability borrowed from the live owner.
+pub fn get_gl_video_host_capability(host: &GlVideoHost) -> &HostVideoCapability {
+    return get_native_video_host_capability(&host.core);
+}
+
+/// The provider identity shared by the capability and all elements it creates.
+pub fn get_gl_video_host_provider(host: &GlVideoHost) -> &ProviderRef {
+    return get_native_video_host_provider(&host.core);
+}
+
+/// Whether the owner, its callbacks and all decoded sessions have been invalidated.
+pub fn is_gl_video_host_destroyed(host: &GlVideoHost) -> bool {
+    return is_native_video_host_destroyed(&host.core);
+}
+
+/// Selects a frame time for a live source owned by this host.
+// flight-lint: allow(f64) D1: host video current time is canonical JS-number seconds
+pub fn set_gl_video_host_current_time(
+    host: &GlVideoHost,
+    source: &Arc<HostImageSource>,
+    value: f64,
+) -> bool {
+    return set_native_video_host_current_time(&host.core, source, value);
+}

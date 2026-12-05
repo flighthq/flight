@@ -1166,6 +1166,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-host-video-gl"
+version = "0.6.0"
+dependencies = [
+ "base64",
+ "flight-buffer",
+ "flight-host",
+ "flight-host-video-native",
+ "flight-render-gl",
+ "flight-video",
+]
+
+[[package]]
 name = "flight-host-video-native"
 version = "0.6.0"
 dependencies = [
