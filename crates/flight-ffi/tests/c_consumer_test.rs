@@ -706,6 +706,21 @@ fn skeleton2d_attachments_compute_world_points_under_sanitizers() {
 }
 
 #[test]
+fn physics3d_collider_lifecycle_runs_through_the_shared_handle_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "physics3d_collider_lifecycle.c",
+        "physics3d_collider_lifecycle",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi physics3d collider lifecycle: ok"
+        );
+    }
+}
+
+#[test]
 fn share_records_build_content_and_files_for_the_core_checks_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("share_records.c", "share_records", true, false) {
         assert_eq!(

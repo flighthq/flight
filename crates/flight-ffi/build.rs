@@ -21061,6 +21061,7 @@ fn resolve_type_alias(ty: &str) -> String {
         ("Node3DRef", "Ref<dyn Node3D>"),
         ("NodeRef", "Ref<dyn Node>"),
         ("Physics2DContactRef", "Ref<Physics2DContact>"),
+        ("Physics3DColliderRef", "Ref<Physics3DCollider>"),
         ("RigidBody3DRef", "Ref<RigidBody3D>"),
         (
             "Scene2DResourceFailureGuardStateRef",
