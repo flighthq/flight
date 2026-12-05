@@ -5,7 +5,6 @@ use crate::clip_region::{
     set_clip_region_contours_guard, set_clip_region_release_guard, set_clip_region_use_guard,
 };
 use crate::clip_region_strings::get_clip_region_contours_reason_string;
-use crate::types::LogState;
 
 const DOUBLE_RELEASE_MESSAGE: &str = "releaseClipRegion: this region is already in the pool, so it is being released twice. Two later acquireClipRegion calls will hand back the same object and the clips will alias each other. Every acquireClipRegion pairs with exactly one releaseClipRegion, and the region must not be used after release.";
 const USE_AFTER_RELEASE_MESSAGE: &str = "A released ClipRegion was used while it was still in the pool. Do not retain or access a region after releaseClipRegion; acquire a new region before use.";
@@ -19,7 +18,10 @@ pub fn disable_clip_guards() {
 /// Installs the opt-in lifecycle diagnostics. The clock capability is captured now but sampled only
 /// if an invalid contour, double release, or use-after-release is actually observed.
 // flight-lint: allow(f64) the injected clock returns a millisecond operation timestamp
-pub fn enable_clip_guards(log_state: &LogState, clock: Arc<dyn Fn() -> f64 + Send + Sync>) {
+pub fn enable_clip_guards(
+    log_state: &flight_log::LogStateRef,
+    clock: Arc<dyn Fn() -> f64 + Send + Sync>,
+) {
     let contour_log = log_state.clone();
     let contour_clock = clock.clone();
     set_clip_region_contours_guard(Some(Arc::new(move |explanation, _| {
