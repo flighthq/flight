@@ -110,7 +110,9 @@ pub const NATIVE_CARRIER_BLOCKED_FNS: &[(&str, &str)] = &[
 pub const HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS: &[&str] = &[
     "attach_window_render_context",
     "create_gl_surface",
+    "create_wgpu_surface",
     "destroy_gl_surface",
+    "destroy_wgpu_surface",
 ];
 
 // Rust factories supply the callback-bearing values that TypeScript initializes as descriptors.

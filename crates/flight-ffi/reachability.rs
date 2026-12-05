@@ -547,9 +547,16 @@ fn collect_function_carriers(
     }
 
     match ownership.as_ref().map(|ownership| ownership.kind) {
-        Some(
-            OwnershipKind::OwnedReturn | OwnershipKind::OwnedCallback | OwnershipKind::OwnedOutput,
-        ) => {
+        Some(OwnershipKind::OwnedCallback | OwnershipKind::OwnedOutput) => {
+            let owned_type = ownership
+                .as_ref()
+                .and_then(|ownership| ownership.owned_type.as_deref())
+                .expect("owned FFI delivery type");
+            if let Some(carrier) = owned_carrier(owned_type) {
+                carriers.produces.insert(carrier);
+            }
+        }
+        Some(OwnershipKind::OwnedReturn) => {
             let owned_type = ownership
                 .as_ref()
                 .and_then(|ownership| ownership.owned_type.as_deref())
@@ -1090,6 +1097,60 @@ mod tests {
             "{reachable:?}"
         );
         assert!(reachable.contains("flight_read_explained"), "{reachable:?}");
+    }
+
+    #[test]
+    fn nullable_async_callback_results_seed_their_owned_carrier() {
+        let source = r#"
+            #[doc = "flight-ffi ownership|owned-callback|flight_free_surface_ref|flight_sdk::Ref<flight_sdk::Surface>"]
+            pub unsafe extern "C" fn flight_create_surface(
+                complete_fn: Option<extern "C" fn(*mut std::ffi::c_void)>,
+            ) {
+                let value: Option<flight_sdk::Ref<flight_sdk::Surface>> = unreachable!();
+                let value = match value {
+                    Some(arc) => Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void,
+                    None => std::ptr::null_mut(),
+                };
+                complete_fn.unwrap()(value);
+            }
+            pub unsafe extern "C" fn flight_destroy_surface(surface: *const std::ffi::c_void) {
+                let _surface = unsafe {
+                    &*(surface as *const flight_sdk::Ref<flight_sdk::Surface>)
+                };
+                unreachable!()
+            }
+            pub unsafe extern "C" fn flight_free_surface_ref(surface: *mut std::ffi::c_void) {
+                unsafe {
+                    drop(Box::from_raw(
+                        surface as *mut flight_sdk::Ref<flight_sdk::Surface>,
+                    ));
+                }
+            }
+        "#;
+        let surface = BTreeSet::from([
+            "flight_create_surface".to_string(),
+            "flight_destroy_surface".to_string(),
+        ]);
+        let reports = generate(
+            source,
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+            &surface,
+        );
+        assert!(reports.graph.contains(
+            "produce|flight_create_surface|Box<flight_sdk::Ref<flight_sdk::Surface>>"
+        ));
+        assert!(reports.graph.contains(
+            "function|flight_destroy_surface|surface|reachable|-"
+        ));
+        assert!(
+            !reports
+                .baseline
+                .contains("unreachable|flight_destroy_surface|"),
+            "{}",
+            reports.baseline
+        );
     }
 
     #[test]

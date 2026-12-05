@@ -1270,11 +1270,7 @@ fn wrappers_wait_for_their_native_carriers() {
     assert!(!rust.contains("fn flight_get_file_log_sink_destroy_outcome_reason("));
     assert!(!rust.contains("fn flight_set_file_log_sink_destroy_outcome_reason("));
     let rows = residual_rows(generated_residual());
-    for (package, name) in [
-        ("surface", "createWgpuSurface"),
-        ("surface", "destroyWgpuSurface"),
-        ("log", "destroyFileLogSink"),
-    ] {
+    for (package, name) in [("log", "destroyFileLogSink")] {
         assert_eq!(
             rows.get(&(package.to_string(), name.to_string()))
                 .map(String::as_str),
