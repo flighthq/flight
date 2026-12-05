@@ -17,6 +17,8 @@ fn winit_lent_carriers_make_the_window_sequence_reachable() {
         "flight_pump_winit_host",
         "flight_start_app_loop",
         "flight_attach_pointer_input",
+        "flight_create_wgpu_surface_from_native_handle",
+        "flight_destroy_wgpu_surface",
         "flight_create_wgpu_render_state",
         "flight_create_wgpu_screen_render_target",
         "flight_begin_wgpu_render_pass",

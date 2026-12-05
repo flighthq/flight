@@ -42,6 +42,19 @@ struct run_observation {
   bool valid;
 };
 
+struct surface_completion {
+  void *value;
+  char *error;
+  unsigned calls;
+};
+
+static void complete_surface(void *opaque, void *value, char *error) {
+  struct surface_completion *completion = opaque;
+  completion->value = value;
+  completion->error = error;
+  completion->calls++;
+}
+
 static bool run_frame(void *opaque, double time_ms) {
   struct run_observation *observation = opaque;
   observation->valid = observation->valid && time_ms >= observation->time_ms &&
@@ -126,6 +139,13 @@ int main(void) {
   void *ingress = flight_get_winit_host_input_ingress_capability(host);
   void *source = flight_get_winit_host_input_source(host);
   CHECK(device && wgpu && surface && app_cap && lifecycle && ingress && source);
+  struct surface_completion wrapped_surface = {NULL, NULL, 0};
+  flight_create_wgpu_surface_from_native_handle(wgpu, surface, NULL, complete_surface,
+                                                &wrapped_surface);
+  CHECK(wrapped_surface.calls == 1 && wrapped_surface.error == NULL &&
+        wrapped_surface.value != NULL);
+  flight_destroy_wgpu_surface(wgpu, wrapped_surface.value);
+  flight_free_wgpu_surface_ref(wrapped_surface.value);
   void *screen = flight_create_wgpu_screen_render_target(wgpu, device, surface, NULL);
   CHECK(screen);
   flight_destroy_wgpu_screen_render_target(screen);
@@ -216,6 +236,11 @@ int main(void) {
   CHECK(flight_get_winit_host_lifecycle_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_ingress_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_source(host) == NULL);
+  struct surface_completion stale_surface = {NULL, NULL, 0};
+  flight_create_wgpu_surface_from_native_handle(wgpu, surface, NULL, complete_surface,
+                                                &stale_surface);
+  CHECK(stale_surface.calls == 1 && stale_surface.value == NULL && stale_surface.error != NULL);
+  flight_free_string(stale_surface.error);
   CHECK(flight_create_wgpu_screen_render_target(wgpu, device, surface, NULL) == NULL);
   CHECK(flight_create_wgpu_render_state(device, NULL) == NULL);
   CHECK(flight_begin_wgpu_render_pass(state, target, NULL) == NULL);

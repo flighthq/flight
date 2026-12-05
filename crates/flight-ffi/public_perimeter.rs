@@ -117,6 +117,13 @@ pub const HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS: &[&str] = &[
     "destroy_wgpu_surface",
 ];
 
+// The Winit window host lends the same opaque surface identity for WGPU acquisition. It has no GL
+// carrier and does not expose the AppWindow input needed by create_wgpu_surface.
+pub const HOST_WINIT_SATISFIED_NATIVE_CARRIER_FNS: &[&str] = &[
+    "create_wgpu_surface_from_native_handle",
+    "destroy_wgpu_surface",
+];
+
 // Rust factories supply the callback-bearing values that TypeScript initializes as descriptors.
 pub const PARTICLE_FORMAT_NATIVE_NAMES: &[(&str, &str)] = &[
     ("libgdxParticleFormat", "get_libgdx_particle_format"),

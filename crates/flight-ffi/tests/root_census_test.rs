@@ -1245,11 +1245,13 @@ fn wgpu_render_texture_pool_rejects_null_inputs_and_contains_panics() {
 fn wrappers_wait_for_their_native_carriers() {
     let rust = crate::generated("ffi_generated.rs");
     for &(function, _) in public_perimeter::NATIVE_CARRIER_BLOCKED_FNS {
-        let generated_by_sdl = cfg!(feature = "host-sdl")
-            && public_perimeter::HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS.contains(&function);
+        let generated_by_host = (cfg!(feature = "host-sdl")
+            && public_perimeter::HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS.contains(&function))
+            || (cfg!(feature = "host-winit")
+                && public_perimeter::HOST_WINIT_SATISFIED_NATIVE_CARRIER_FNS.contains(&function));
         assert_eq!(
             rust.contains(&format!("fn flight_{function}(")),
-            generated_by_sdl,
+            generated_by_host,
             "{function}",
         );
         assert!(!rust.contains(&format!("fn flight_{function}__")));
@@ -1277,6 +1279,15 @@ fn wrappers_wait_for_their_native_carriers() {
             Some("unreachable_carrier"),
         );
     }
+}
+
+#[cfg(feature = "host-winit")]
+#[test]
+fn winit_native_surface_handle_wrapper_resolves_surface_ref_tokens() {
+    let wrapper = generated_wrapper("flight_create_wgpu_surface_from_native_handle");
+    assert!(wrapper.contains("handle: *const flight_sdk::SurfaceRef"));
+    assert!(wrapper.contains("ffi_resolve_winit_lent_surface(handle)"));
+    assert!(wrapper.contains("flight_sdk::get_surface_handle(&*ffi_surface_guard_handle)"));
 }
 
 #[cfg(feature = "host-sdl")]
