@@ -26,7 +26,6 @@ fn concrete_render_options_fragments_unlock_both_merge_instantiations() {
         "void * flight_create_wgpu_render_options_fragment(void);",
         "void flight_free_gl_render_options_fragment(void * arg0);",
         "void flight_free_wgpu_render_options_fragment(void * arg0);",
-        "void * flight_merge_gl_render_options(const void * const * arg0, size_t arg1);",
         "void * flight_merge_wgpu_render_options(const void * const * arg0, size_t arg1);",
     ] {
         assert!(header.lines().any(|actual| actual == line), "missing {line}");
@@ -36,7 +35,6 @@ fn concrete_render_options_fragments_unlock_both_merge_instantiations() {
         "DEFINE_PRIM(_BYTES, flight_create_wgpu_render_options_fragment, _NO_ARG);",
         "DEFINE_PRIM(_VOID, flight_free_gl_render_options_fragment, _BYTES);",
         "DEFINE_PRIM(_VOID, flight_free_wgpu_render_options_fragment, _BYTES);",
-        "DEFINE_PRIM(_BYTES, flight_merge_gl_render_options, _BYTES _I32);",
         "DEFINE_PRIM(_BYTES, flight_merge_wgpu_render_options, _BYTES _I32);",
     ] {
         assert!(shim.lines().any(|actual| actual == line), "missing {line}");
@@ -44,10 +42,40 @@ fn concrete_render_options_fragments_unlock_both_merge_instantiations() {
     for row in [
         "produce|flight_create_gl_render_options_fragment|Box<flight_sdk::RenderStateOptions<flight_sdk::GlRenderState>>",
         "produce|flight_create_wgpu_render_options_fragment|Box<flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState>>",
-        "function|flight_merge_gl_render_options|surface|reachable|-",
         "function|flight_merge_wgpu_render_options|surface|reachable|-",
     ] {
         assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+    #[cfg(feature = "host-sdl")]
+    for (generated, line) in [
+        (
+            header.as_str(),
+            "void * flight_merge_gl_render_options(const void * const * arg0, size_t arg1);",
+        ),
+        (
+            shim.as_str(),
+            "DEFINE_PRIM(_BYTES, flight_merge_gl_render_options, _BYTES _I32);",
+        ),
+        (
+            graph.as_str(),
+            "function|flight_merge_gl_render_options|surface|reachable|-",
+        ),
+    ] {
+        assert!(
+            generated.lines().any(|actual| actual == line),
+            "missing {line}"
+        );
+    }
+    #[cfg(not(feature = "host-sdl"))]
+    for (generated, symbol) in [
+        (header.as_str(), "flight_merge_gl_render_options"),
+        (shim.as_str(), "flight_merge_gl_render_options"),
+        (graph.as_str(), "flight_merge_gl_render_options"),
+    ] {
+        assert!(
+            !generated.contains(symbol),
+            "{symbol} must stay behind the GL host feature"
+        );
     }
     assert!(
         census
