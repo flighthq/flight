@@ -13239,7 +13239,7 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
         if resolved_ty == "&mut ByteReader<>" || resolved_ty == "&mut ByteReader" {
             let clean = get_binding_name(&param.name);
             reader_writebacks.push(format!(
-                "        ffi_owned_{clean}.offset = sdk_{clean}.offset;"
+                "        ffi_reader_{clean}.offset = sdk_{clean}.offset;"
             ));
         }
 
@@ -14771,6 +14771,16 @@ unsafe fn ffi_slice_from_raw_parts_mut<'a, T>(values: *mut T, count: usize) -> &
     assert!(!values.is_null() || count == 0, "null mutable slice must have length zero");
     let values = if values.is_null() { std::ptr::NonNull::<T>::dangling().as_ptr() } else { values };
     unsafe { std::slice::from_raw_parts_mut(values, count) }
+}
+unsafe fn ffi_owned_nullable_c_string_array(values: *const *const std::ffi::c_char, count: usize) -> Vec<Option<String>> {
+    unsafe { ffi_slice_from_raw_parts(values, count) }.iter().map(|value| {
+        (!value.is_null()).then(|| {
+            unsafe { std::ffi::CStr::from_ptr(*value) }
+                .to_str()
+                .expect("string array contains invalid UTF-8")
+                .to_owned()
+        })
+    }).collect()
 }
 unsafe fn ffi_owned_c_string_array(values: *const *const std::ffi::c_char, count: usize) -> Vec<String> {
     unsafe { ffi_slice_from_raw_parts(values, count) }.iter().map(|value| {
@@ -21969,16 +21979,18 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     }
 
     // The handle owns bytes and cursor, but never an SDK ByteReader. Borrow its bytes into a
-    // transient view for exactly one call; mutable wrappers write the resulting cursor back.
+    // transient view for exactly one call; mutable wrappers write the resulting cursor back. The
+    // borrow is not named with OWNED_TAKE_PREFIX: hoist_owned_takes would lift it above the null
+    // assert and dereference a NULL handle.
     if ty == "&ByteReader<>" || ty == "&ByteReader" {
         let clean = get_binding_name(name);
         return Some(MappedParam {
             ffi_params: vec![(name.to_string(), "*const FfiOwnedByteReader".to_string())],
             bindings: vec![
                 format!("    assert!(!{name}.is_null(), \"{name} must be a byte-reader handle\");"),
-                format!("    let ffi_owned_{clean} = unsafe {{ &*{name} }};"),
+                format!("    let ffi_reader_{clean} = unsafe {{ &*{name} }};"),
                 format!(
-                    "    let sdk_{clean} = flight_sdk::ByteReader {{ view: &ffi_owned_{clean}.bytes, offset: ffi_owned_{clean}.offset }};"
+                    "    let sdk_{clean} = flight_sdk::ByteReader {{ view: &ffi_reader_{clean}.bytes, offset: ffi_reader_{clean}.offset }};"
                 ),
             ],
             call_expr: format!("&sdk_{clean}"),
@@ -21990,9 +22002,9 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             ffi_params: vec![(name.to_string(), "*mut FfiOwnedByteReader".to_string())],
             bindings: vec![
                 format!("    assert!(!{name}.is_null(), \"{name} must be a byte-reader handle\");"),
-                format!("    let ffi_owned_{clean} = unsafe {{ &mut *{name} }};"),
+                format!("    let ffi_reader_{clean} = unsafe {{ &mut *{name} }};"),
                 format!(
-                    "    let mut sdk_{clean} = flight_sdk::ByteReader {{ view: &ffi_owned_{clean}.bytes, offset: ffi_owned_{clean}.offset }};"
+                    "    let mut sdk_{clean} = flight_sdk::ByteReader {{ view: &ffi_reader_{clean}.bytes, offset: ffi_reader_{clean}.offset }};"
                 ),
             ],
             call_expr: format!("&mut sdk_{clean}"),
@@ -22457,6 +22469,27 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             ],
             bindings: vec![format!(
                 "    let {binding_name} = unsafe {{ ffi_owned_c_string_array({ptr_name}, {len_name}) }};"
+            )],
+            call_expr: format!("&{binding_name}"),
+        });
+    }
+
+    // A nullable string table crosses as an array of NUL-terminated strings in which a NULL entry
+    // is None, copied for the call like the non-null arm above.
+    if ty == "&[Option<String>]" {
+        let ptr_name = format!("{name}_ptr");
+        let len_name = format!("{name}_len");
+        let binding_name = format!("{}_strings", name.trim_start_matches('_'));
+        return Some(MappedParam {
+            ffi_params: vec![
+                (
+                    ptr_name.clone(),
+                    "*const *const std::ffi::c_char".to_string(),
+                ),
+                (len_name.clone(), "usize".to_string()),
+            ],
+            bindings: vec![format!(
+                "    let {binding_name} = unsafe {{ ffi_owned_nullable_c_string_array({ptr_name}, {len_name}) }};"
             )],
             call_expr: format!("&{binding_name}"),
         });
