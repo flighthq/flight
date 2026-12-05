@@ -183,6 +183,16 @@ static int check_shaping(const char *font_path, size_t expected_glyphs, float ex
   CHECK(flight_get_shaped_run_glyph_count(run) == expected_glyphs);
   CHECK(flight_get_shaped_run_advance_width(run) == expected_advance);
   flight_free_shaped_run_ref(run);
+
+  /* Glyph extents for the generated font's .notdef and 'A' glyphs fill a tagged caller-owned list
+   * through the lent shaper: every requested glyph gets an entry, and the batch counts the glyphs
+   * the face resolved, here only the outlined 'A'. */
+  int32_t glyph_ids[] = {0, 1};
+  void *extents = flight_vec_glyph_extents_create();
+  CHECK(flight_get_glyph_extents_batch(extents, shaper, glyph_ids, 2, format) == 1);
+  CHECK(flight_vec_glyph_extents_len(extents) == 2);
+  CHECK(flight_get_glyph_extents_batch(extents, shaper, glyph_ids, 2, NULL) == 0);
+  flight_vec_glyph_extents_free(extents);
   CHECK(take_reason(flight_explain_text_host_shape(host, "AAA", format, NULL)) == 0);
   CHECK(take_reason(flight_explain_text_host_metrics(host, format)) == 0);
 

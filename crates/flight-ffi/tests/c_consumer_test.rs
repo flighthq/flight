@@ -706,6 +706,18 @@ fn skeleton2d_attachments_compute_world_points_under_sanitizers() {
 }
 
 #[test]
+fn text_itemize_fills_a_tagged_item_list_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("text_itemize.c", "text_itemize", true, false) {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(
+            stdout.trim().lines().last(),
+            Some("flight-ffi text itemize: ok"),
+            "{stdout}"
+        );
+    }
+}
+
+#[test]
 fn interaction_dispatch_layer_and_hit_description_run_from_c_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "interaction_dispatch.c",
