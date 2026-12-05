@@ -94,6 +94,9 @@ fn enabled_features() -> Vec<&'static str> {
     if cfg!(feature = "host-image-wgpu") {
         features.push("host-image-wgpu");
     }
+    if cfg!(all(unix, feature = "host-ipc-unix")) {
+        features.push("host-ipc-unix");
+    }
     if cfg!(feature = "host-net") {
         features.push("host-net");
     }

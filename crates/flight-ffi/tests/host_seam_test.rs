@@ -319,6 +319,7 @@ mod guard_lent_carrier_consumers {
     feature = "host-headless",
     feature = "host-image-codecs",
     feature = "host-image-wgpu",
+    all(unix, feature = "host-ipc-unix"),
     feature = "host-net",
     feature = "host-sdl",
     feature = "host-sdl-services",
@@ -343,6 +344,24 @@ mod default_build_isolation {
             assert!(!artifact.contains("flight-ffi section|"), "{name}");
         }
     }
+}
+
+#[cfg(all(unix, feature = "host-ipc-unix"))]
+#[test]
+fn unix_ipc_producers_and_consumer_share_one_guarded_section() {
+    let feature = host_feature("host-ipc-unix");
+    let section = HEADER
+        .split_once("#ifdef FLIGHT_HOST_IPC_UNIX\n")
+        .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_HOST_IPC_UNIX */"))
+        .map(|(section, _)| section)
+        .expect("Unix IPC declarations are guarded together");
+    for (_, name) in feature.lowerings {
+        let declaration = format!(" {name}(");
+        assert!(section.contains(&declaration), "{name}");
+        assert_eq!(HEADER.matches(&declaration).count(), 1, "{name}");
+    }
+    assert!(section.contains("FlightUnixIpcTarget * flight_duplicate_unix_ipc_target("));
+    assert!(section.contains("const FlightUnixIpcTarget *"));
 }
 
 #[cfg(feature = "host-headless")]
