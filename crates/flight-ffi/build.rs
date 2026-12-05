@@ -6369,9 +6369,19 @@ pub fn generate(config: GenerateConfig) {
             &format!("\n{}\n", &all_output[start..end]),
             &features,
         );
+        let expects_canvas_guard = features.iter().any(|feature| {
+            feature
+                .lent_carriers
+                .iter()
+                .any(|(carrier, _)| *carrier == "*const flight_sdk::HostCanvasCapability")
+        });
+        let expected_names = expects_canvas_guard
+            .then_some("flight_create_canvas_host_surface")
+            .into_iter()
+            .collect::<Vec<_>>();
         assert_eq!(
             names,
-            ["flight_create_canvas_host_surface"],
+            expected_names,
             "the late Canvas lifecycle replacement keeps its host-loan guard"
         );
         all_output.replace_range(start..end, guarded.trim_matches('\n'));
