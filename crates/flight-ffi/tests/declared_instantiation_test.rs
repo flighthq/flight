@@ -485,6 +485,50 @@ fn transfers_wgpu_targets_into_their_shared_handles() {
     );
 }
 
+#[cfg(feature = "host-sdl")]
+#[test]
+fn constructs_gl_scene3d_forward_light_outputs() {
+    let header = generated("flight_ffi.h");
+    for line in [
+        "void * flight_create_gl_scene_3d_forward_light_list(void);",
+        "void flight_free_gl_scene3_dforward_light_list(void * arg0);",
+    ] {
+        assert_line(&header, line);
+    }
+    let shim = generated("flight_hl.c");
+    for line in [
+        "DEFINE_PRIM(_BYTES, flight_create_gl_scene_3d_forward_light_list, _NO_ARG);",
+        "DEFINE_PRIM(_VOID, flight_free_gl_scene3_dforward_light_list, _BYTES);",
+    ] {
+        assert_line(&shim, line);
+    }
+    let wrappers = generated("ffi_generated.rs");
+    for line in [
+        "pub unsafe extern \"C\" fn flight_create_gl_scene_3d_forward_light_list() -> *mut flight_sdk::GlScene3DForwardLightList {",
+        "pub unsafe extern \"C\" fn flight_free_gl_scene3_dforward_light_list(ptr: *mut flight_sdk::GlScene3DForwardLightList) {",
+    ] {
+        assert_line(&wrappers, line);
+    }
+    let graph = generated("ffi_reachability_graph.tsv");
+    assert_line(
+        &graph,
+        "produce|flight_create_gl_scene_3d_forward_light_list|Box<flight_sdk::GlScene3DForwardLightList>",
+    );
+    assert_line(
+        &graph,
+        "function|flight_prepare_gl_scene3d_forward_lights|surface|reachable|-",
+    );
+    assert_line(
+        &generated("ffi_root_census.tsv"),
+        "scene3d-gl\tprepareGlScene3DForwardLights\tgenerated\t",
+    );
+    assert!(
+        !generated("ffi_root_census_residual.tsv")
+            .contains("scene3d-gl\tprepareGlScene3DForwardLights\t"),
+        "GL forward-light preparation remains in the residual"
+    );
+}
+
 // The eight built-in shading modifiers are real producers of the open Modifier family. Each
 // concrete handle upcasts to one independently owned ModifierRef, and the four public stack
 // consumers take arrays of those handles rather than inaccessible Rust trait objects.

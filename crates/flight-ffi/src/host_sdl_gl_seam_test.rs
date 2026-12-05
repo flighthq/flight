@@ -191,6 +191,28 @@ mod flight_sdl_gl_host_section {
         unsafe { flight_free_gl_render_state_options(std::ptr::null_mut()) };
     }
 
+    #[test]
+    fn creates_owned_gl_scene3d_forward_light_outputs() {
+        let lights = unsafe { flight_create_gl_scene_3d_forward_light_list() };
+        assert!(!lights.is_null());
+        assert_eq!(
+            unsafe { flight_get_gl_scene3_dforward_light_list_mesh_count(lights) },
+            0
+        );
+        assert_eq!(
+            unsafe { flight_set_gl_scene3_dforward_light_list_mesh_count(lights, 7) },
+            7
+        );
+        assert_eq!(
+            unsafe { flight_get_gl_scene3_dforward_light_list_mesh_count(lights) },
+            7
+        );
+        unsafe {
+            flight_free_gl_scene3_dforward_light_list(lights);
+            flight_free_gl_scene3_dforward_light_list(std::ptr::null_mut());
+        }
+    }
+
     fn forged_host() -> *mut FfiSdlGlHostHandle {
         return mint(FFI_SDL_GL_HOST_TOKEN_TAG).cast();
     }

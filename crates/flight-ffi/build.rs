@@ -5594,6 +5594,15 @@ pub fn generate(config: GenerateConfig) {
     }
     boxed_types.insert("flight_sdk::Scene3DAppearanceState".to_string());
     all_output.push_str(generate_scene3d_mutable_record_support());
+    if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
+        let name = "flight_create_gl_scene_3d_forward_light_list";
+        assert!(
+            seen_names.insert(name.to_string()),
+            "{name} collides with an existing FFI symbol"
+        );
+        boxed_types.insert("flight_sdk::GlScene3DForwardLightList".to_string());
+        all_output.push_str(generate_gl_scene3d_forward_light_list_support());
+    }
     all_output.push_str(generate_mesh_family_carrier_support());
     all_output.push_str(generate_scene_coverage_catalog_support());
     all_output.push_str(generate_md5_joint_support());
@@ -17662,6 +17671,16 @@ pub unsafe extern "C" fn flight_free_skin_influence(influence: *mut flight_sdk::
     if !influence.is_null() {
         unsafe { drop(Box::from_raw(influence)); }
     }
+}
+"#
+}
+
+fn generate_gl_scene3d_forward_light_list_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned default GlScene3DForwardLightList output for prepareGlScene3DForwardLights."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_scene3_dforward_light_list|flight_sdk::GlScene3DForwardLightList"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_gl_scene_3d_forward_light_list() -> *mut flight_sdk::GlScene3DForwardLightList {
+    Box::into_raw(Box::new(Default::default()))
 }
 "#
 }
