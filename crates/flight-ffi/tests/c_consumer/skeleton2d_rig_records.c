@@ -2,7 +2,8 @@
  * fields, names them through their accessors, and finds one by name in an array of record handles,
  * which each call copies, so the records stay C's. A slot with no attachment takes deform offsets
  * authored for no attachment, reads them back through the slot and through the deform record the
- * write returns, and clears them with NULL offsets. */
+ * write returns, and clears them with NULL offsets. A published attachment is a shared identity: a
+ * slot shows it, and offsets authored for it apply only while the slot shows that same one. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -73,6 +74,42 @@ int main(void) {
                   flight_get_skeleton_2d_slot_deform_offsets(hand) == NULL,
               "NULL offsets clear the deform");
 
+  void *plate_record = flight_create_region_attachment_2d();
+  flight_set_region_attachment2_d_name(plate_record, "plate");
+  void *plate = flight_publish_region_attachment_2d(plate_record);
+  void *glove = flight_publish_mesh_attachment_2d(flight_create_mesh_attachment_2d());
+  char *plate_kind = flight_get_attachment_2d_ref_kind(plate);
+  char *region_kind = flight_region_attachment_2d_kind();
+  char *plate_name = flight_get_attachment_2d_ref_name(plate);
+  ok &= check(plate != NULL && glove != NULL && plate_kind != NULL && region_kind != NULL &&
+                  strcmp(plate_kind, region_kind) == 0 && plate_name != NULL &&
+                  strcmp(plate_name, "plate") == 0 && flight_get_attachment_2d_ref_name(glove) == NULL,
+              "a published attachment keeps its kind and name");
+  flight_free_string(plate_name);
+  flight_free_string(region_kind);
+  flight_free_string(plate_kind);
+  ok &= check(flight_publish_region_attachment_2d(NULL) == NULL && flight_get_slot2_d_attachment(hand) == NULL,
+              "nothing publishes from NULL and a fresh slot shows nothing");
+
+  flight_set_slot2_d_attachment(hand, plate);
+  void *shown_attachment = flight_get_slot2_d_attachment(hand);
+  ok &= check(flight_equals_attachment_2d_ref(shown_attachment, plate) &&
+                  !flight_equals_attachment_2d_ref(shown_attachment, glove) &&
+                  !flight_equals_attachment_2d_ref(NULL, plate),
+              "the slot shows the published attachment itself");
+  flight_free_attachment_2d_ref(shown_attachment);
+  flight_set_skeleton_2d_slot_deform(hand, plate, offsets, 4);
+  const float *plate_offsets = flight_get_skeleton_2d_slot_deform_offsets(hand);
+  ok &= check(plate_offsets != NULL && plate_offsets[3] == 2.0f,
+              "offsets authored for the shown attachment apply");
+  flight_set_slot2_d_attachment(hand, glove);
+  ok &= check(flight_get_skeleton_2d_slot_deform_offsets(hand) == NULL,
+              "offsets authored for another attachment do not apply");
+  flight_set_slot2_d_attachment(hand, NULL);
+  ok &= check(flight_get_slot2_d_attachment(hand) == NULL, "NULL shows nothing");
+
+  flight_free_attachment_2d_ref(glove);
+  flight_free_attachment_2d_ref(plate);
   flight_free_slot_2d(hand);
   flight_free_slot_2d(body);
   flight_free_bone_2d(arm);
