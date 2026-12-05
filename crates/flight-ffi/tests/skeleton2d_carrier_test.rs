@@ -246,3 +246,47 @@ fn attachment_records_unlock_their_world_space_consumers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn callback_and_shared_constraint_carriers_unlock_solvers_binders_and_draw_order() {
+    let wrappers = generated("ffi_generated.rs");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    for publish in [
+        "flight_publish_skeleton_2d_ik_constraint",
+        "flight_publish_skeleton_2d_path_constraint",
+        "flight_publish_skeleton_2d_transform_constraint",
+    ] {
+        assert!(wrappers.contains(&format!("fn {publish}(")));
+        let row = format!("produce|{publish}|Box<flight_sdk::Skeleton2DConstraintRef>");
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+    // A slice of constraints or draw-order moves crosses as an array of handles, never by value.
+    assert!(wrappers.contains("constraints_ptr: *const *const std::ffi::c_void"));
+    assert!(wrappers.contains("moves_ptr: *const *const std::ffi::c_void"));
+
+    for row in [
+        "function|flight_create_skeleton_2d_animation_target_binder|support|reachable|-",
+        "produce|flight_create_skeleton_2d_animation_target_binder|Box<flight_sdk::Skeleton2DAnimationTargetBinder>",
+        "function|flight_create_skeleton_2d_constraint_solver|support|reachable|-",
+        "produce|flight_create_skeleton_2d_constraint_solver|Box<flight_sdk::skeleton2d::contract::Skeleton2DConstraintSolver>",
+        "function|flight_create_spine_draw_order_move|support|reachable|-",
+        "function|flight_register_skeleton_2d_animation_target_binder|surface|reachable|-",
+        "function|flight_register_skeleton_2d_constraint_solver|surface|reachable|-",
+        "function|flight_solve_skeleton_2d_constraints|surface|reachable|-",
+        "function|flight_resolve_spine_draw_ordering|surface|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for (lane, root) in [
+        ("skeleton2d", "registerSkeleton2DAnimationTargetBinder"),
+        ("skeleton2d", "registerSkeleton2DConstraintSolver"),
+        ("skeleton2d", "solveSkeleton2DConstraints"),
+        ("skeleton2d-formats", "resolveSpineDrawOrdering"),
+    ] {
+        let row = format!("{lane}\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}

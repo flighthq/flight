@@ -1,4 +1,5 @@
-//! The skeleton2d contract-lane records C builds and reads: attachments, bones and slots.
+//! The skeleton2d records C builds and reads: attachments, bones, slots, published constraints
+//! and Spine draw-order moves.
 //!
 //! These records are not re-exported from the skeleton2d crate root, so the generic struct scan
 //! projects no field accessors for them. Each attachment listed here gets a caller-owned
@@ -29,7 +30,26 @@ const RIG_RECORDS: &[(&str, &str)] = &[("Bone2D", "bone_2d"), ("Slot2D", "slot_2
 
 /// The `&[T]` record parameters that cross as an array of record handles, each cloned for the
 /// call, because the record holds owned strings and shared handles C cannot lay out by value.
-pub const HANDLE_SLICE_RECORDS: &[&str] = &["Bone2D", "Slot2D"];
+pub const HANDLE_SLICE_RECORDS: &[&str] = &[
+    "Bone2D",
+    "Skeleton2DConstraintRef",
+    "Slot2D",
+    "SpineDrawOrderMove",
+];
+
+/// Concrete constraint records as (record, publish stem); each publishes into a shared
+/// `Skeleton2DConstraintRef`, the identity `solve_skeleton_2d_constraints` takes a list of.
+const CONSTRAINT_RECORDS: &[(&str, &str)] = &[
+    ("Skeleton2DIkConstraint", "skeleton_2d_ik_constraint"),
+    ("Skeleton2DPathConstraint", "skeleton_2d_path_constraint"),
+    (
+        "Skeleton2DTransformConstraint",
+        "skeleton_2d_transform_constraint",
+    ),
+];
+
+/// The shared constraint identity C holds once it publishes a constraint record.
+const SHARED_CONSTRAINT: &str = "flight_sdk::Skeleton2DConstraintRef";
 
 /// Contract-lane records a skeleton2d function already returns, so only their fields need a C view.
 const RETURNED_RECORDS: &[&str] = &["Skeleton2DClippingAttachmentSlotRange"];
@@ -87,6 +107,27 @@ pub unsafe extern "C" fn flight_publish_{stem}(attachment: *mut {ty}) -> *mut {S
         .unwrap();
     }
     out.push_str(SHARED_SOURCE);
+    for (record, stem) in CONSTRAINT_RECORDS {
+        let ty = format!("flight_sdk::{record}");
+        writeln!(
+            out,
+            r#"#[doc = "flight-ffi contract|Publishes a {record} C built as a shared Skeleton2DConstraintRef, the handle a constraint list holds for solving. The record moves into the shared handle, so the caller no longer frees it; NULL returns NULL."]
+#[doc = "ffi-param constraint: ownership transferred; do not use or free after call"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton_2d_constraint_ref|{SHARED_CONSTRAINT}"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_publish_{stem}(constraint: *mut {ty}) -> *mut {SHARED_CONSTRAINT} {{
+    if constraint.is_null() {{
+        return std::ptr::null_mut();
+    }}
+    let constraint = unsafe {{ *Box::from_raw(constraint) }};
+    let shared: {SHARED_CONSTRAINT} = std::sync::Arc::new(std::sync::RwLock::new(constraint));
+    Box::into_raw(Box::new(shared))
+}}"#
+        )
+        .unwrap();
+    }
+    out.push_str(CONSTRAINT_AND_MOVE_SOURCE);
+    out.push_str(CALLBACK_SOURCE);
     for (record, stem) in RIG_RECORDS {
         let ty = format!("flight_sdk::skeleton2d::contract::{record}");
         writeln!(
@@ -169,5 +210,78 @@ pub unsafe extern "C" fn flight_free_attachment_2d_ref(attachment: *mut flight_s
     if !attachment.is_null() {
         unsafe { drop(Box::from_raw(attachment)); }
     }
+}
+"#;
+
+/// The shared constraint handle's kind and free, and the Spine draw-order move a resolve takes a
+/// list of.
+const CONSTRAINT_AND_MOVE_SOURCE: &str = r#"#[doc = "flight-ffi contract|Returns the shared constraint's kind, the key its solver is registered under, as a caller-owned string; NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_skeleton_2d_constraint_ref_kind(constraint: *const flight_sdk::Skeleton2DConstraintRef) -> *mut std::ffi::c_char {
+    if constraint.is_null() {
+        return std::ptr::null_mut();
+    }
+    let guard = unsafe { &*constraint }.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    return std::ffi::CString::new(flight_sdk::skeleton2d::contract::Skeleton2DConstraint::kind(&*guard)).unwrap_or_default().into_raw();
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_skeleton_2d_constraint_ref(constraint: *mut flight_sdk::Skeleton2DConstraintRef) {
+    if !constraint.is_null() {
+        unsafe { drop(Box::from_raw(constraint)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned Spine draw-order move: the slot at slot_index moves offset places from its setup position."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_spine_draw_order_move|flight_sdk::SpineDrawOrderMove"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_spine_draw_order_move(slot_index: i32, offset: i32) -> *mut flight_sdk::SpineDrawOrderMove {
+    Box::into_raw(Box::new(flight_sdk::SpineDrawOrderMove { offset, slot_index }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_spine_draw_order_move(draw_order_move: *mut flight_sdk::SpineDrawOrderMove) {
+    if !draw_order_move.is_null() {
+        unsafe { drop(Box::from_raw(draw_order_move)); }
+    }
+}
+"#;
+
+/// C callbacks wrapped as the binder and solver handles the skeleton2d registries hold. Each wrapper
+/// retains `ctx` for as long as any handle or registry entry shares the callback, and calls
+/// `release` with it once the last one drops.
+const CALLBACK_SOURCE: &str = r#"#[doc = "flight-ffi contract|Wraps a C animation target binder as a caller-owned Skeleton2DAnimationTargetBinder handle to register under a target kind. bind_fn is called with ctx, the channel, the setup skeleton, the pose skeleton it writes (valid only during the call), the channel's target reference, the sample time and the guard state. The handle and every registry entry it is registered into share ctx; release, if not NULL, is called with ctx once the last of them drops. A NULL bind_fn returns NULL and releases nothing."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton2_danimation_target_binder|flight_sdk::Skeleton2DAnimationTargetBinder"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_skeleton_2d_animation_target_binder(bind_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const flight_sdk::AnimationChannel, *const flight_sdk::Skeleton2D, *mut flight_sdk::Skeleton2D, *const flight_sdk::Unknown, f64, *const flight_sdk::skeleton2d::contract::Skeleton2DGuardState)>, ctx: *mut std::ffi::c_void, release: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::Skeleton2DAnimationTargetBinder {
+    let Some(bind_fn) = bind_fn else {
+        return std::ptr::null_mut();
+    };
+    let guard = FfiSignalCallbackRelease { ctx: ctx as usize, release };
+    let binder: flight_sdk::Skeleton2DAnimationTargetBinder = std::sync::Arc::new(move |channel: &flight_sdk::AnimationChannel, setup: &flight_sdk::Skeleton2D, pose: &mut flight_sdk::Skeleton2D, target: &flight_sdk::Unknown, time: f64, guards: &flight_sdk::skeleton2d::contract::Skeleton2DGuardState| {
+        bind_fn(guard.ctx(), channel, setup, pose, target, time, guards);
+    });
+    Box::into_raw(Box::new(binder))
+}
+#[doc = "flight-ffi contract|Wraps a C constraint solver as a caller-owned Skeleton2DConstraintSolver handle to register under a constraint kind. solve_fn is called with ctx, the skeleton it solves (valid only during the call) and the constraint record C published (a Skeleton2DIkConstraint, Skeleton2DPathConstraint or Skeleton2DTransformConstraint, whichever this kind was given; borrowed for the call). The handle and every registry entry it is registered into share ctx; release, if not NULL, is called with ctx once the last of them drops. A NULL solve_fn returns NULL and releases nothing."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton2_dconstraint_solver|flight_sdk::skeleton2d::contract::Skeleton2DConstraintSolver"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_skeleton_2d_constraint_solver(solve_fn: Option<extern "C" fn(*mut std::ffi::c_void, *mut flight_sdk::Skeleton2D, *const std::ffi::c_void)>, ctx: *mut std::ffi::c_void, release: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::skeleton2d::contract::Skeleton2DConstraintSolver {
+    let Some(solve_fn) = solve_fn else {
+        return std::ptr::null_mut();
+    };
+    let guard = FfiSignalCallbackRelease { ctx: ctx as usize, release };
+    let solver: flight_sdk::skeleton2d::contract::Skeleton2DConstraintSolver = std::sync::Arc::new(move |skeleton: &mut flight_sdk::Skeleton2D, constraint: &dyn flight_sdk::skeleton2d::contract::Skeleton2DConstraint| {
+        let any = constraint.as_any();
+        let record: *const std::ffi::c_void = if let Some(ik) = any.downcast_ref::<flight_sdk::Skeleton2DIkConstraint>() {
+            ik as *const _ as *const std::ffi::c_void
+        } else if let Some(path) = any.downcast_ref::<flight_sdk::Skeleton2DPathConstraint>() {
+            path as *const _ as *const std::ffi::c_void
+        } else if let Some(transform) = any.downcast_ref::<flight_sdk::Skeleton2DTransformConstraint>() {
+            transform as *const _ as *const std::ffi::c_void
+        } else {
+            return;
+        };
+        solve_fn(guard.ctx(), skeleton, record);
+    });
+    Box::into_raw(Box::new(solver))
 }
 "#;
