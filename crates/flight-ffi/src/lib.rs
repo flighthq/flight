@@ -14,6 +14,8 @@ mod wgpu_texture_resolver_table_runtime_test;
 #[cfg(test)]
 mod animation_carrier_runtime_test;
 #[cfg(test)]
+mod animation_clip_runtime_test;
+#[cfg(test)]
 mod animation_state_machine_runtime_test;
 #[cfg(test)]
 mod by_value_ownership_test;

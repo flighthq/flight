@@ -389,6 +389,10 @@ const OPTIONS_PRODUCED_TYPES: &[&str] = &[
 // producer that takes inputs belongs here only when those inputs are themselves reachable.
 const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
     (
+        "Vec<flight_sdk::AnimationChannel>",
+        "flight_create_animation_channel_list",
+    ),
+    (
         "flight_sdk::TiledTilesetLayout",
         "flight_create_tiled_tileset_layout",
     ),
@@ -5683,6 +5687,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_effect_field_roles_support());
     all_output.push_str(&generate_tile_format_entry_support());
     all_output.push_str(generate_tiled_tileset_layout_support());
+    all_output.push_str(generate_animation_channel_list_support());
     for name in [
         "flight_create_log_data_from_record",
         "flight_insert_log_data_record_value",
@@ -17257,6 +17262,37 @@ pub unsafe extern "C" fn flight_free_tiled_tileset_layout(layout: *mut flight_sd
 "#
 }
 
+// An animation clip takes its channels as one owned list, as the TypeScript `channels` array. C
+// fills the list with copies of channels from flight_create_animation_channel, then hands it to
+// flight_create_animation_clip, which takes ownership.
+fn generate_animation_channel_list_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates an empty caller-owned animation channel list. Append with flight_push_animation_channel_list, then pass it to flight_create_animation_clip, which takes ownership, or release it with flight_free_animation_channel_list."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_animation_channel_list|Vec<flight_sdk::AnimationChannel>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_animation_channel_list() -> *mut Vec<flight_sdk::AnimationChannel> {
+    Box::into_raw(Box::new(Vec::new()))
+}
+#[doc = "flight-ffi contract|Appends a copy of channel, sharing its track and target, to list; the caller keeps and still frees channel. False when list or channel is NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_push_animation_channel_list(list: *mut Vec<flight_sdk::AnimationChannel>, channel: *const flight_sdk::AnimationChannel) -> bool {
+    let (Some(list), Some(channel)) = (unsafe { list.as_mut() }, unsafe { channel.as_ref() }) else { return false; };
+    list.push(channel.clone());
+    true
+}
+#[doc = "flight-ffi contract|Returns the number of channels in list; 0 for NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_animation_channel_list_length(list: *const Vec<flight_sdk::AnimationChannel>) -> usize {
+    unsafe { list.as_ref() }.map_or(0, Vec::len)
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_animation_channel_list(list: *mut Vec<flight_sdk::AnimationChannel>) {
+    if !list.is_null() {
+        unsafe { drop(Box::from_raw(list)); }
+    }
+}
+"#
+}
+
 fn generate_particle_object_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates a caller-owned ParticleObject at the SDK default: alpha and both scales 1, position and rotation 0, not visible (a free pool slot), no blend mode or color transform. Set its fields, then copy it into a pool with flight_vec_particle_object_push as many times as the pool has slots; the pool keeps its own copies, so release this one with flight_free_particle_object whenever convenient."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_particle_object|flight_sdk::ParticleObject"]
@@ -19628,6 +19664,7 @@ enum VecHandleShape {
 // representation; other element types keep their existing lowering. The u32 family carries mesh
 // position-group outputs without exposing a raw Vec<u32> across the boundary.
 const VEC_HANDLE_ELEMENTS: &[&str] = &[
+    "AnimationClipEvent",
     "AnimationStateMachineState",
     "AnimationTrackValidationDiagnostic",
     "BidiRun",

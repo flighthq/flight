@@ -379,7 +379,6 @@ const EXTENSION_POLICY_SKIPS: &[&str] = &[
 ];
 
 const OWNERSHIP_POLICY_SKIPS: &[&str] = &[
-    "create_animation_clip",
     "create_canvas_surface_from_native_handle",
     "create_fanout_log_sink",
     "create_skeleton_2d",
@@ -717,10 +716,10 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
         "the residual skip work inventory omission"
     );
     assert_eq!(EXTENSION_POLICY_SKIPS.len(), 2);
-    assert_eq!(OWNERSHIP_POLICY_SKIPS.len(), 8);
+    assert_eq!(OWNERSHIP_POLICY_SKIPS.len(), 7);
     assert_eq!(SAFETY_POLICY_SKIPS.len(), 3);
-    assert_eq!(baseline_policy_decisions().len(), 13);
-    assert_eq!(final_policy_decisions().len(), 15);
+    assert_eq!(baseline_policy_decisions().len(), 12);
+    assert_eq!(final_policy_decisions().len(), 14);
 
     let mut names = BTreeSet::new();
     for candidate in RESIDUAL_SKIP_CANDIDATES {
