@@ -43,6 +43,9 @@ enum Contract {
         nullable: bool,
     },
     SliceParam(&'static str),
+    // A string table crossing as `{p}_ptr` (an array of C strings) and `{p}_len`, copied into
+    // owned strings for the call rather than reinterpreted as Rust strings.
+    StringArrayParam(&'static str),
     SliceReturn,
     VecParam {
         parameter: &'static str,
@@ -986,7 +989,7 @@ const OPAQUE_HANDLE_CANDIDATES: &[Candidate] = &[
         "read_spine_binary_string_reference",
         "&[Option<String>]",
         Slice,
-        Contract::SliceParam("strings")
+        Contract::StringArrayParam("strings")
     ),
     generated!(
         "get_bitmap_text_pages",
@@ -1770,6 +1773,22 @@ fn opaque_handle_generated_surface_satisfies_every_inventory_contract() {
                     || {
                         format!(
                             "{} does not lower {} to a borrowed ptr+len pair",
+                            candidate.function, candidate.carrier
+                        )
+                    },
+                );
+            }
+            Contract::StringArrayParam(parameter) => {
+                push_error(
+                    &mut errors,
+                    block.contains(&format!("{parameter}_ptr: *const *const std::ffi::c_char"))
+                        && block.contains(&format!("{parameter}_len: usize"))
+                        && block.contains("c_string_array(")
+                        && !block.contains("as *const Option<String>")
+                        && !block.contains("as *const String"),
+                    || {
+                        format!(
+                            "{} does not copy {} from a C string array",
                             candidate.function, candidate.carrier
                         )
                     },
