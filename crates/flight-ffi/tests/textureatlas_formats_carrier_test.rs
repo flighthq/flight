@@ -7,7 +7,64 @@ mod textureatlas_format_handles;
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
 const GRAPH: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
+const HL_SHIM: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_hl.c"));
 const ROOT_CENSUS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census.tsv"));
+const ROOT_RESIDUAL: &str =
+    include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
+
+#[test]
+fn typed_document_values_unlock_both_textureatlas_document_parsers() {
+    for symbol in [
+        "flight_create_texture_atlas_aseprite_array_document_value",
+        "flight_create_texture_atlas_aseprite_hash_document_value",
+        "flight_create_texture_atlas_aseprite_document_from_array",
+        "flight_create_texture_atlas_aseprite_document_from_hash",
+        "flight_parse_texture_atlas_aseprite_document",
+        "flight_create_texture_packer_atlas_array_document_value",
+        "flight_create_texture_packer_atlas_hash_document_value",
+        "flight_create_texture_packer_atlas_document_from_array",
+        "flight_create_texture_packer_atlas_document_from_hash",
+        "flight_parse_texture_packer_atlas_document",
+    ] {
+        assert!(GENERATED.contains(symbol), "missing Rust wrapper {symbol}");
+        assert!(HEADER.contains(symbol), "missing C declaration {symbol}");
+        assert!(HL_SHIM.contains(symbol), "missing HashLink primitive {symbol}");
+    }
+
+    for row in [
+        "function|flight_create_texture_atlas_aseprite_array_document_value|surface|reachable|-",
+        "produce|flight_create_texture_atlas_aseprite_array_document_value|Box<flight_sdk::TextureAtlasAsepriteArrayDocumentValue>",
+        "function|flight_create_texture_atlas_aseprite_hash_document_value|surface|reachable|-",
+        "produce|flight_create_texture_atlas_aseprite_document_from_array|Box<flight_sdk::TextureAtlasAsepriteDocument>",
+        "produce|flight_create_texture_atlas_aseprite_document_from_hash|Box<flight_sdk::TextureAtlasAsepriteDocument>",
+        "function|flight_parse_texture_atlas_aseprite_document|surface|reachable|-",
+        "function|flight_create_texture_packer_atlas_array_document_value|surface|reachable|-",
+        "produce|flight_create_texture_packer_atlas_array_document_value|Box<flight_sdk::TexturePackerAtlasArrayDocumentValue>",
+        "function|flight_create_texture_packer_atlas_hash_document_value|surface|reachable|-",
+        "produce|flight_create_texture_packer_atlas_document_from_array|Box<flight_sdk::TexturePackerAtlasDocument>",
+        "produce|flight_create_texture_packer_atlas_document_from_hash|Box<flight_sdk::TexturePackerAtlasDocument>",
+        "function|flight_parse_texture_packer_atlas_document|surface|reachable|-",
+    ] {
+        assert!(GRAPH.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "parseTextureAtlasAsepriteDocument",
+        "parseTexturePackerAtlasDocument",
+    ] {
+        let generated = format!("textureatlas-formats\t{root}\tgenerated\t");
+        assert!(
+            ROOT_CENSUS.lines().any(|actual| actual == generated),
+            "missing {generated}"
+        );
+        assert!(
+            !ROOT_RESIDUAL
+                .lines()
+                .any(|actual| actual.starts_with(&format!("textureatlas-formats\t{root}\t"))),
+            "{root} remained residual"
+        );
+    }
+}
 
 #[test]
 fn textureatlas_registry_entry_arc_has_one_typed_owned_carrier() {

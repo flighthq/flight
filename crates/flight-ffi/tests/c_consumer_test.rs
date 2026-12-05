@@ -343,6 +343,21 @@ fn scene_document_borrowed_returns_validate_under_sanitizers() {
     }
 }
 
+#[test]
+fn textureatlas_typed_documents_validate_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "textureatlas_typed_documents.c",
+        "textureatlas_typed_documents",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi texture-atlas typed documents: ok"
+        );
+    }
+}
+
 #[cfg(feature = "native")]
 #[test]
 fn render_options_fragments_merge_and_release_under_sanitizers() {

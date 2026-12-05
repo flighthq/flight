@@ -41,6 +41,12 @@ pub enum TextureAtlasScale {
     String(TextureAtlasScaleString),
 }
 
+impl Default for TextureAtlasScale {
+    fn default() -> Self {
+        return Self::Number(TextureAtlasScaleNumber { value: 1.0 });
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 #[repr(C)]
 pub struct TextureAtlasAsepriteRect {
@@ -50,7 +56,7 @@ pub struct TextureAtlasAsepriteRect {
     pub y: f32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 #[repr(C)]
 pub struct TextureAtlasAsepriteSize {
     pub h: f32,
@@ -92,7 +98,7 @@ pub struct TextureAtlasAsepriteArrayFrame {
     pub trimmed: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextureAtlasAsepriteMeta {
     pub app: String,
     pub format: String,
@@ -109,24 +115,24 @@ pub struct TextureAtlasAsepriteNamedFrame {
     pub name: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextureAtlasAsepriteArrayDocument {
     pub frames: Vec<TextureAtlasAsepriteArrayFrame>,
     pub meta: TextureAtlasAsepriteMeta,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextureAtlasAsepriteHashDocument {
     pub frames: Vec<TextureAtlasAsepriteNamedFrame>,
     pub meta: TextureAtlasAsepriteMeta,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextureAtlasAsepriteArrayDocumentValue {
     pub value: TextureAtlasAsepriteArrayDocument,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextureAtlasAsepriteHashDocumentValue {
     pub value: TextureAtlasAsepriteHashDocument,
 }
@@ -146,7 +152,7 @@ pub struct TexturePackerAtlasRect {
     pub y: f32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 #[repr(C)]
 pub struct TexturePackerAtlasSize {
     pub h: f32,
@@ -192,7 +198,7 @@ pub struct TexturePackerAtlasArrayFrame {
     pub trimmed: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TexturePackerAtlasMeta {
     pub app: String,
     pub format: String,
@@ -209,24 +215,24 @@ pub struct TexturePackerAtlasNamedFrame {
     pub name: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TexturePackerAtlasArrayDocument {
     pub frames: Vec<TexturePackerAtlasArrayFrame>,
     pub meta: TexturePackerAtlasMeta,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TexturePackerAtlasHashDocument {
     pub frames: Vec<TexturePackerAtlasNamedFrame>,
     pub meta: TexturePackerAtlasMeta,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TexturePackerAtlasArrayDocumentValue {
     pub value: TexturePackerAtlasArrayDocument,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TexturePackerAtlasHashDocumentValue {
     pub value: TexturePackerAtlasHashDocument,
 }
