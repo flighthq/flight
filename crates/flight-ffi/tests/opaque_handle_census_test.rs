@@ -446,7 +446,12 @@ const OPAQUE_HANDLE_CANDIDATES: &[Candidate] = &[
         "init_transform2d_runtime_trait",
         "Option<&Transform2DRuntimeMethods>"
     ),
-    extension_skip!("lerp_effect", "Option<&EffectFieldRoles>"),
+    generated!(
+        "lerp_effect",
+        "Option<&EffectFieldRoles>",
+        Borrowed,
+        Contract::SliceParam("roles")
+    ),
     // Mutable or owned structs, aliases, and returns (28).
     generated!(
         "register_markup_class_styles",
@@ -1342,14 +1347,14 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::Generated)
             .count(),
-        108
+        109
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::ExtensionPolicySkip)
             .count(),
-        3
+        2
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES

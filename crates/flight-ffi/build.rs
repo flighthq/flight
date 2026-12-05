@@ -998,7 +998,6 @@ const WGPU_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
 const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
     "init_bounds_rectangle_runtime_trait",
     "init_transform2d_runtime_trait",
-    "lerp_effect",
 ];
 // These public functions install or retain caller-authored behavior objects. Their surrounding
 // data handles do not turn those callbacks, provider operations or function pointers into plain
@@ -5503,6 +5502,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_log_data_record_support());
     all_output.push_str(generate_rive_core_object_handler_support());
     all_output.push_str(generate_storage_migration_support());
+    all_output.push_str(generate_effect_field_roles_support());
     for name in [
         "flight_create_log_data_from_record",
         "flight_insert_log_data_record_value",
@@ -16947,6 +16947,21 @@ pub unsafe extern "C" fn flight_free_storage_migration(migration: *mut flight_sd
 "#
 }
 
+// The SDK's effect field-role table, the default flight_lerp_effect applies when its roles are NULL.
+fn generate_effect_field_roles_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Returns the SDK effect field-role table, valid for the life of the process, and writes its row count to out_len when out_len is not NULL. Pass it, or any contiguous run of its rows, as flight_lerp_effect roles."]
+#[doc = "flight-ffi ownership|borrowed|the process remains alive"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_effect_field_roles(out_len: *mut usize) -> *const flight_sdk::EffectKindFieldRoles {
+    let roles = flight_sdk::EFFECT_FIELD_ROLES;
+    if let Some(out_len) = unsafe { out_len.as_mut() } {
+        *out_len = roles.len();
+    }
+    roles.as_ptr()
+}
+"#
+}
+
 fn generate_particle_object_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates a caller-owned ParticleObject at the SDK default: alpha and both scales 1, position and rotation 0, not visible (a free pool slot), no blend mode or color transform. Set its fields, then copy it into a pool with flight_vec_particle_object_push as many times as the pool has slots; the pool keeps its own copies, so release this one with flight_free_particle_object whenever convenient."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_particle_object|flight_sdk::ParticleObject"]
@@ -21374,6 +21389,31 @@ fn map_skeleton_2d_json_analyzer_param(name: &str, ty: &str) -> Option<MappedPar
     });
 }
 
+// Effect field roles are an SDK-owned `'static` table of kind and field names. C passes a borrowed run
+// of its rows as a pointer and length: NULL for the SDK default, or rows read from
+// flight_get_effect_field_roles, which stay valid for the life of the process.
+fn map_effect_field_roles_param(name: &str, ty: &str) -> Option<MappedParam> {
+    let compact: String = ty.chars().filter(|c| !c.is_whitespace()).collect();
+    if !matches!(
+        compact.as_str(),
+        "Option<&EffectFieldRoles>" | "Option<&[EffectKindFieldRoles]>"
+    ) {
+        return None;
+    }
+    let ptr_name = format!("{name}_ptr");
+    let len_name = format!("{name}_len");
+    return Some(MappedParam {
+        ffi_params: vec![
+            (ptr_name.clone(), format!("*const {QUALIFIER}::EffectKindFieldRoles")),
+            (len_name.clone(), "usize".to_string()),
+        ],
+        bindings: Vec::new(),
+        call_expr: format!(
+            "if {ptr_name}.is_null() {{ None }} else {{ Some(unsafe {{ ffi_slice_from_raw_parts({ptr_name}, {len_name}) }}) }}"
+        ),
+    });
+}
+
 fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
     // An explicit reference lifetime can sit between `&` and a typed-array alias, so run the alias
@@ -21392,6 +21432,9 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         return Some(mapped);
     }
     if let Some(mapped) = map_skeleton_2d_json_analyzer_param(name, ty) {
+        return Some(mapped);
+    }
+    if let Some(mapped) = map_effect_field_roles_param(name, ty) {
         return Some(mapped);
     }
     // A glTF source crosses as its JSON text, the one variant C can build: no public producer
