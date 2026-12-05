@@ -11,6 +11,7 @@ mod host_seam;
 mod json_registry_seam;
 mod morph_binding_carriers;
 mod native_bindings;
+mod node_carriers;
 mod node_construction_seam;
 mod node_material_data_list;
 mod node_tween_seam;
@@ -54,7 +55,7 @@ static FIELD_ENUMS: OnceLock<BTreeMap<String, KnownEnum>> = OnceLock::new();
 // Byte-sized enums whose direct public function parameters have an ordinary closed discriminant
 // ABI. The generator accepts them by u32, validates against every declared variant, then calls the
 // SDK with the real enum. Admission is exact so a new repr(u8) enum cannot silently widen the ABI.
-const LOWERED_U8_PARAM_ENUMS: &[&str] = &["BitmapCompositeMode", "ImageChannel"];
+const LOWERED_U8_PARAM_ENUMS: &[&str] = &["BitmapCompositeMode", "ImageChannel", "ViewportAlign"];
 // Field-enum accessors, held back from their struct's output so they join the C surface only when
 // the struct itself is reachable (like record-list element accessors).
 static FIELD_ENUM_ACCESSORS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
@@ -5860,6 +5861,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(&skeleton2d_carriers::source());
     all_output.push_str(audio_carriers::SOURCE);
     all_output.push_str(&share_carriers::source());
+    all_output.push_str(&node_carriers::source());
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     assert!(

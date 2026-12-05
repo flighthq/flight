@@ -706,6 +706,21 @@ fn skeleton2d_attachments_compute_world_points_under_sanitizers() {
 }
 
 #[test]
+fn node_fit_and_color_adjustments_run_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "node_fit_adjustments.c",
+        "node_fit_adjustments",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi node fit adjustments: ok"
+        );
+    }
+}
+
+#[test]
 fn physics3d_collider_lifecycle_runs_through_the_shared_handle_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "physics3d_collider_lifecycle.c",
