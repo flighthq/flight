@@ -1981,7 +1981,7 @@ fn count_sdl_gl_objects() -> usize {
 fn insert_sdl_gl_test_object(host: usize, tag: usize, open_pass: usize, pass_state: usize) -> usize {
     let token = ffi_mint_registry_token(tag).unwrap();
     let _ = ffi_with_sdl_gl_registry(|registry| {
-        registry.objects.insert(token, FfiSdlGlObjectEntry { tag, host, value: Box::new(()), open_pass, pass_state });
+        registry.objects.insert(token, FfiSdlGlObjectEntry { tag, host, value: Box::new(()), open_pass, pass_state, pass_owner: 0, pass_kind: FfiSdlGlPassKind::Render });
     });
     return token;
 }
