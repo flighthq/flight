@@ -20,6 +20,8 @@ mod net_host_section;
 mod sdl_services_section;
 #[path = "text_host_section.rs"]
 mod text_host_section;
+#[path = "video_gl_host_section.rs"]
+mod video_gl_host_section;
 #[path = "video_wgpu_host_section.rs"]
 mod video_wgpu_host_section;
 #[path = "winit_host_section.rs"]
@@ -69,6 +71,7 @@ pub const HOST_FEATURES: &[HostFeature] = &[
     SDL_FEATURE,
     sdl_services_section::FEATURE,
     text_host_section::FEATURE,
+    video_gl_host_section::FEATURE,
     video_wgpu_host_section::FEATURE,
     winit_host_section::FEATURE,
 ];
@@ -500,6 +503,9 @@ pub fn check_host_scan_membership(
     if feature.feature == text_host_section::FEATURE.feature {
         return text_host_section::check_exports(exports);
     }
+    if feature.feature == video_gl_host_section::FEATURE.feature {
+        return video_gl_host_section::check_exports(exports);
+    }
     if feature.feature == video_wgpu_host_section::FEATURE.feature {
         return video_wgpu_host_section::check_exports(exports);
     }
@@ -566,6 +572,9 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
     }
     if feature.feature == text_host_section::FEATURE.feature {
         return text_host_section::generate();
+    }
+    if feature.feature == video_gl_host_section::FEATURE.feature {
+        return video_gl_host_section::generate();
     }
     if feature.feature == video_wgpu_host_section::FEATURE.feature {
         return video_wgpu_host_section::generate();

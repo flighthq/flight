@@ -43,12 +43,15 @@ host-image-codecs = ["dep:flight-host-image-codecs"]
 # Links and scans flight-host-image-wgpu: an opaque native HTTP PNG/JPEG image host and the image
 # capability plus matching resolver state it lends, in the header's FLIGHT_HOST_IMAGE_WGPU section.
 host-image-wgpu = ["dep:flight-host-image-wgpu"]
+# Links and scans flight-host-video-gl: an opaque bounded Y4M playback owner and the video
+# capability it lends, in the header's FLIGHT_HOST_VIDEO_GL section.
+host-video-gl = ["dep:flight-host-video-gl"]
 # Links and scans flight-host-video-wgpu: an opaque bounded Y4M playback owner and the video
 # capability it lends, in the header's FLIGHT_HOST_VIDEO_WGPU section.
 host-video-wgpu = ["dep:flight-host-video-wgpu"]
 # The bundled native build C and Haxe consumers link: the SDL host with its native services and the
-# six role hosts (net, image codecs, WGPU image, WGPU video, audio codecs, text) in one library and
-# one header.
+# seven role hosts (net, image codecs, WGPU image, GL video, WGPU video, audio codecs, text) in one
+# library and one header.
 native = [
     "host-audio-codecs",
     "host-image-codecs",
@@ -57,6 +60,7 @@ native = [
     "host-sdl",
     "host-sdl-services",
     "host-text",
+    "host-video-gl",
     "host-video-wgpu",
 ]
 # Links and scans flight-host-net: an opaque native HTTP host and the HTTP capability it lends to
@@ -80,6 +84,7 @@ flight-host-audio-codecs = { path = "../flight-host-audio-codecs", version = "0.
 flight-host-headless = { path = "../flight-host-headless", version = "0.6.0", optional = true }
 flight-host-image-codecs = { path = "../flight-host-image-codecs", version = "0.6.0", optional = true }
 flight-host-image-wgpu = { path = "../flight-host-image-wgpu", version = "0.6.0", optional = true }
+flight-host-video-gl = { path = "../flight-host-video-gl", version = "0.6.0", optional = true }
 flight-host-video-wgpu = { path = "../flight-host-video-wgpu", version = "0.6.0", optional = true }
 flight-host-net = { path = "../flight-host-net", version = "0.6.0", optional = true }
 flight-host-sdl = { path = "../flight-host-sdl", version = "0.6.0", optional = true }

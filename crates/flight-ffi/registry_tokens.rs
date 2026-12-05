@@ -250,6 +250,16 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_WGPU_VIDEO_CAPABILITY_TOKEN_TAG",
         tag: 91,
     },
+    TokenFamily {
+        name: "GL video host handle",
+        tag_const: "FFI_GL_VIDEO_HOST_TOKEN_TAG",
+        tag: 93,
+    },
+    TokenFamily {
+        name: "GL video host lent capability",
+        tag_const: "FFI_GL_VIDEO_CAPABILITY_TOKEN_TAG",
+        tag: 95,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

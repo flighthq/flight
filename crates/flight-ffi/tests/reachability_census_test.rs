@@ -357,9 +357,9 @@ fn json_preferences_reach_the_sdl_service_capability() {
 }
 
 #[test]
-fn video_texture_operations_reach_the_wgpu_video_host_capability() {
+fn video_texture_operations_reach_a_native_video_host_capability() {
     let functions = function_rows();
-    let hosted = cfg!(feature = "host-video-wgpu");
+    let hosted = cfg!(any(feature = "host-video-gl", feature = "host-video-wgpu"));
     for name in VIDEO_TEXTURE_FUNCTIONS {
         let row = &functions[*name];
         if hosted {

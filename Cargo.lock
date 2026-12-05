@@ -879,6 +879,7 @@ dependencies = [
  "flight-host-net",
  "flight-host-sdl",
  "flight-host-text",
+ "flight-host-video-gl",
  "flight-host-video-wgpu",
  "flight-host-winit",
  "flight-sdk",

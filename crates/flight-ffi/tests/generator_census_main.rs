@@ -106,6 +106,9 @@ fn enabled_features() -> Vec<&'static str> {
     if cfg!(feature = "host-text") {
         features.push("host-text");
     }
+    if cfg!(feature = "host-video-gl") {
+        features.push("host-video-gl");
+    }
     if cfg!(feature = "host-video-wgpu") {
         features.push("host-video-wgpu");
     }

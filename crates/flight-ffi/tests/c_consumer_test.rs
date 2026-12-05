@@ -2073,6 +2073,11 @@ fn build_static_library(library: Library) -> PathBuf {
             "host-headless,host-video-wgpu",
             "flight-ffi-host-video-wgpu",
         )),
+        #[cfg(all(feature = "host-sdl", feature = "host-video-gl"))]
+        Library::HostVideoGl => Some((
+            "host-sdl,host-video-gl",
+            "flight-ffi-host-video-gl",
+        )),
         #[cfg(feature = "host-net")]
         Library::HostNet => Some(("host-net", "flight-ffi-host-net")),
         Library::StandInWgpuHost => Some(("stand-in-wgpu-host", "flight-ffi-stand-in-wgpu-host")),
@@ -2325,6 +2330,10 @@ fn z_compile_and_link(
     let video_wgpu = library == Library::HostVideoWgpu;
     #[cfg(not(all(feature = "host-headless", feature = "host-video-wgpu")))]
     let video_wgpu = false;
+    #[cfg(all(feature = "host-sdl", feature = "host-video-gl"))]
+    let video_gl = library == Library::HostVideoGl;
+    #[cfg(not(all(feature = "host-sdl", feature = "host-video-gl")))]
+    let video_gl = false;
     let host_section = library == Library::HostHeadless || image_wgpu_scene3d || video_wgpu;
     #[cfg(feature = "host-net")]
     let net_section = library == Library::HostNet;
@@ -2397,6 +2406,8 @@ fn z_compile_and_link(
     }
     if native {
         compile.args(["-DFLIGHT_HOST_SDL", "-DFLIGHT_HOST_SDL_SERVICES"]);
+    } else if video_gl {
+        compile.arg("-DFLIGHT_HOST_SDL");
     } else if image_wgpu_scene3d {
         compile.arg("-DFLIGHT_HOST_SDL_SERVICES");
     }
@@ -2414,6 +2425,9 @@ fn z_compile_and_link(
     }
     if video_wgpu || native {
         compile.arg("-DFLIGHT_HOST_VIDEO_WGPU");
+    }
+    if video_gl || native {
+        compile.arg("-DFLIGHT_HOST_VIDEO_GL");
     }
     if net_section || image_wgpu_scene3d || native {
         compile.arg("-DFLIGHT_HOST_NET");
@@ -2558,6 +2572,8 @@ enum Library {
     HostImageWgpuScene3d,
     #[cfg(all(feature = "host-headless", feature = "host-video-wgpu"))]
     HostVideoWgpu,
+    #[cfg(all(feature = "host-sdl", feature = "host-video-gl"))]
+    HostVideoGl,
     #[cfg(feature = "host-net")]
     HostNet,
     #[cfg(feature = "host-sdl")]
