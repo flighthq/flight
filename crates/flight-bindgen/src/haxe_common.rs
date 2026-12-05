@@ -690,6 +690,7 @@ mod portable_module_tests {
                 "pack_rectangles",
                 "particle_color_curve_from_keyframes",
                 "particle_curve_from_keyframes",
+                "register_scene2d_document_importer",
                 "register_wgpu_mesh_material_renderer",
                 "set_signal_timeout",
                 "set_storage_items",
@@ -748,13 +749,14 @@ mod portable_module_tests {
                 "enable_text_shaper_guards",
                 "enable_texture_atlas_guards",
                 "enable_tray_guards",
+                "register_scene2d_document_importer",
                 "set_signal_timeout",
                 "start_input_key_repeat_timer",
                 "watch_geolocation_position",
                 "watch_path",
             ]
         );
-        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 23);
+        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 24);
         assert_eq!(
             RETAINED_CALLBACK_SKIP_REASON,
             "flight-ffi lowers the retained callback to a `(fn, ctx, release)` carrier; native binding awaits explicit bindgen callback/signal lowering"
@@ -797,15 +799,19 @@ mod portable_module_tests {
                 if path.extension().is_none_or(|ext| ext != "rs") {
                     continue;
                 }
-                for line in fs::read_to_string(&path).unwrap().lines() {
-                    let Some(rest) = line.trim().strip_prefix("pub type ") else {
-                        continue;
-                    };
+                let content = fs::read_to_string(&path).unwrap();
+                for rest in content.split("pub type ").skip(1) {
                     let Some((name, target)) = rest.split_once('=') else {
                         continue;
                     };
-                    let target = target.trim().trim_start_matches("std::sync::");
-                    if target.starts_with("Arc<dyn Fn") {
+                    let target: String = target
+                        .split(';')
+                        .next()
+                        .unwrap_or(target)
+                        .split_whitespace()
+                        .collect();
+                    let target = target.trim_start_matches("std::sync::");
+                    if target.starts_with("Arc<dynFn") {
                         let name = name.split('<').next().unwrap().trim();
                         retained_aliases.insert(name.to_string());
                     }
@@ -973,6 +979,10 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
         "flight-ffi lowers the CurveKeyframe slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent keyframe-count parameter",
     ),
     (
+        "register_scene2d_document_importer",
+        RETAINED_CALLBACK_SKIP_REASON,
+    ),
+    (
         "register_wgpu_mesh_material_renderer",
         "flight-ffi HashLink binds the validated `_ABSTRACT(FlightBuiltinWgpuMeshMaterialRenderer)` carrier; the generic SDK opaque wrapper is `hl.Bytes` and cannot bind it safely (hxcpp already agrees)",
     ),
@@ -1082,6 +1092,7 @@ pub const RETAINED_CALLBACK_CARRIER_SKIPS: &[&str] = &[
     "enable_text_shaper_guards",
     "enable_texture_atlas_guards",
     "enable_tray_guards",
+    "register_scene2d_document_importer",
     "set_signal_timeout",
     "start_input_key_repeat_timer",
     "watch_geolocation_position",
