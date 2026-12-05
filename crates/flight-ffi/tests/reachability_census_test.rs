@@ -187,6 +187,18 @@ const JSON_PREFERENCES_FUNCTIONS: &[&str] = &[
     "flight_set_storage_json",
 ];
 
+// The strict-C WGPU video proof obtains the real HostVideoCapability loan from the native host
+// section and exercises this complete operation set. Without that host section the same wrappers
+// remain policy-exempt on the capability instead of disappearing from the generated surface.
+const VIDEO_TEXTURE_FUNCTIONS: &[&str] = &[
+    "flight_advance_video_texture__texture",
+    "flight_create_video_texture",
+    "flight_get_video_texture_height__texture",
+    "flight_get_video_texture_width__texture",
+    "flight_is_video_texture_frame_ready__texture",
+    "flight_set_video_texture_source__texture2_d",
+];
+
 const BYTE_ASSET_OPERATIONS: &[(&str, &str)] = &[
     ("acquireAsset", "flight_acquire_asset_bytes"),
     ("getAsset", "flight_get_asset_bytes"),
@@ -205,6 +217,11 @@ fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &s
     if JSON_PREFERENCES_FUNCTIONS.contains(&function) {
         let row =
             format!("exempt|{function}|host_capability|*const flight_sdk::HostPreferencesCapability");
+        return generated.lines().any(|line| line == row);
+    }
+    if VIDEO_TEXTURE_FUNCTIONS.contains(&function) {
+        let row =
+            format!("exempt|{function}|host_capability|*const flight_sdk::HostVideoCapability");
         return generated.lines().any(|line| line == row);
     }
     if function == "flight_queue_i32_resource_load"
@@ -335,6 +352,27 @@ fn json_preferences_reach_the_sdl_service_capability() {
                 ("policy-exempt", "host_capability"),
                 "{name}"
             );
+        }
+    }
+}
+
+#[test]
+fn video_texture_operations_reach_the_wgpu_video_host_capability() {
+    let functions = function_rows();
+    let hosted = cfg!(feature = "host-video-wgpu");
+    for name in VIDEO_TEXTURE_FUNCTIONS {
+        let row = &functions[*name];
+        if hosted {
+            assert_eq!((row.classification, row.blocker), ("reachable", "-"), "{name}");
+        } else {
+            assert_eq!(
+                (row.classification, row.blocker),
+                ("policy-exempt", "host_capability"),
+                "{name}"
+            );
+            let baseline_row =
+                format!("exempt|{name}|host_capability|*const flight_sdk::HostVideoCapability");
+            assert!(generated_baseline().lines().any(|line| line == baseline_row));
         }
     }
 }
