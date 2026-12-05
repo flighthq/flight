@@ -1404,8 +1404,36 @@ fn dragon_bones_readers_cross_as_typed_c_and_hashlink_handles() {
                 "HashLink shim lacks {symbol}"
             );
         }
+        assert!(header.contains(&format!(
+            "{carrier} * flight_get_dragon_bones_{family}_handler_entry_handle(void * arg0);"
+        )));
         assert!(shim.contains(&format!("_ABSTRACT({carrier})")));
     }
+}
+
+#[test]
+fn layout_resolvers_cross_as_typed_c_and_hashlink_handles() {
+    let (header, shim) = generated();
+    assert!(header.contains("typedef struct FlightLayoutResolver FlightLayoutResolver;"));
+    assert!(header.contains(
+        "void flight_register_layout_resolver(void * arg0, const char * arg1, const FlightLayoutResolver * arg2);"
+    ));
+    assert!(header.contains("void flight_free_layout_resolver(FlightLayoutResolver * arg0);"));
+    for kind in ["anchor", "flex", "grid"] {
+        let symbol = format!("flight_get_{kind}_layout_resolver");
+        assert!(
+            header.contains(&format!("FlightLayoutResolver * {symbol}(void);")),
+            "header lacks typed resolver {symbol}"
+        );
+        assert!(
+            shim.contains(&format!("({symbol})")),
+            "HashLink shim lacks {symbol}"
+        );
+    }
+    assert!(shim.contains("_ABSTRACT(FlightLayoutResolver)"));
+    assert!(generated_wrappers().contains(
+        "flight_sdk::register_layout_resolver(unsafe { &mut *state }, ffi_text_kind, if resolver.is_null() { None } else { Some(unsafe { *resolver }) });"
+    ));
 }
 
 #[test]

@@ -476,6 +476,11 @@ fn outcome(candidate: &Candidate) -> Outcome {
     if candidate.group == Group::ImportContext {
         return Outcome::FunctionValue;
     }
+    // The built-in resolvers cross as typed `FlightLayoutResolver` values, so the registration
+    // generates: a value registers or replaces a kind and NULL removes it.
+    if candidate.function == "register_layout_resolver" {
+        return Outcome::Generated;
+    }
     if candidate.group == Group::Behavior {
         return Outcome::ExtensionPolicySkip;
     }
@@ -717,7 +722,7 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
     assert_eq!(OWNERSHIP_POLICY_SKIPS.len(), 11);
     assert_eq!(SAFETY_POLICY_SKIPS.len(), 3);
     assert_eq!(baseline_policy_decisions().len(), 24);
-    assert_eq!(final_policy_decisions().len(), 30);
+    assert_eq!(final_policy_decisions().len(), 29);
 
     let mut names = BTreeSet::new();
     for candidate in RESIDUAL_SKIP_CANDIDATES {
@@ -752,7 +757,7 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| outcome(candidate) == Outcome::Generated)
             .count(),
-        11
+        12
     );
     assert_eq!(
         RESIDUAL_SKIP_CANDIDATES
@@ -766,7 +771,7 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| outcome(candidate) == Outcome::ExtensionPolicySkip)
             .count(),
-        5
+        4
     );
     assert_eq!(
         RESIDUAL_SKIP_CANDIDATES
@@ -882,7 +887,7 @@ fn residual_skip_final_public_skip_set_is_only_named_policy() {
     let (_, generated, skipped) = source_census(stats);
     assert!(
         generated >= expected_generated && skipped <= expected_skipped,
-        "all 11 actionable carriers must generate and no source may fall back to a skip: {generated} generated (floor {expected_generated}), {skipped} skipped (ceiling {expected_skipped})"
+        "all 12 actionable carriers must generate and no source may fall back to a skip: {generated} generated (floor {expected_generated}), {skipped} skipped (ceiling {expected_skipped})"
     );
     let expected_extras = MONOMORPHIZED_EXTRAS
         + BACKEND_SCAN_MONOMORPHIZED_EXTRAS
@@ -1056,13 +1061,18 @@ fn residual_skip_generated_surface_satisfies_every_carrier_contract() {
                 );
             }
             Contract::OptionalLayoutResolver => {
-                assert_callback_contract(candidate, block, prototype, &mut errors);
                 push_error(
                     &mut errors,
-                    block.contains("out_ptr")
-                        && block.contains("out_len")
-                        && block.contains("intrinsic_sizes"),
-                    || format!("{} loses resolver slice bounds", candidate.function),
+                    prototype.contains("const FlightLayoutResolver *")
+                        && block.contains(
+                            "if resolver.is_null() { None } else { Some(unsafe { *resolver }) }",
+                        ),
+                    || {
+                        format!(
+                            "{} does not take a typed resolver value that NULL removes",
+                            candidate.function
+                        )
+                    },
                 );
             }
             Contract::NestedOptionalString => {

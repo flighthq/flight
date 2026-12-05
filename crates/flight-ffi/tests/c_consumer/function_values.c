@@ -62,11 +62,40 @@ static void check_dragon_bones_readers(void) {
   FlightDragonBonesSectionHandler *section = flight_get_dragon_bones_bones_section_reader();
   FlightDragonBonesTimelineHandler *timeline = flight_get_dragon_bones_bone_timeline_reader();
   check(registry != NULL && section != NULL && timeline != NULL, "DragonBones typed readers");
-  flight_register_dragon_bones_section_handler(registry, "bone", section);
+  flight_register_dragon_bones_section_handler(registry, "x-flight-bone", section);
   flight_register_dragon_bones_timeline_handler(registry, "bone", timeline);
   flight_free_dragon_bones_section_handler(section);
   flight_free_dragon_bones_timeline_handler(timeline);
+  bool found = false;
+  size_t count = flight_get_dragon_bones_registry_section_handlers_len(registry);
+  for (size_t index = 0; index < count; index += 1) {
+    void *entry = flight_get_dragon_bones_registry_section_handlers_at(registry, index);
+    char *kind = flight_get_dragon_bones_section_handler_entry_kind(entry);
+    if (kind != NULL && strcmp(kind, "x-flight-bone") == 0) {
+      FlightDragonBonesSectionHandler *held = flight_get_dragon_bones_section_handler_entry_handle(entry);
+      found = held != NULL;
+      flight_free_dragon_bones_section_handler(held);
+    }
+    flight_free_string(kind);
+  }
+  check(found, "DragonBones registry hands back an owned copy of the registered reader");
   flight_free_dragon_bones_registry(registry);
+}
+
+static void check_layout_resolvers(void) {
+  void *state = flight_create_layout_state();
+  FlightLayoutResolver *anchor = flight_get_anchor_layout_resolver();
+  FlightLayoutResolver *flex = flight_get_flex_layout_resolver();
+  FlightLayoutResolver *grid = flight_get_grid_layout_resolver();
+  check(state != NULL && anchor != NULL && flex != NULL && grid != NULL, "layout resolver values");
+  flight_register_layout_resolver(state, "x-flight-anchor", anchor);
+  flight_register_layout_resolver(state, "x-flight-anchor", flex);
+  flight_register_layout_resolver(state, "x-flight-grid", grid);
+  flight_register_layout_resolver(state, "x-flight-grid", NULL);
+  flight_free_layout_resolver(anchor);
+  flight_free_layout_resolver(flex);
+  flight_free_layout_resolver(grid);
+  flight_free_layout_state(state);
 }
 
 static void check_spine_json_readers(void) {
@@ -128,6 +157,7 @@ int main(void) {
   check_lottie_layer_handler();
   check_spine_section_handler();
   check_dragon_bones_readers();
+  check_layout_resolvers();
   check_spine_json_readers();
   check_shape_bounds_handler_field();
   check_wgpu_function_values();

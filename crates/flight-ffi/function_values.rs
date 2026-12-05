@@ -20,6 +20,7 @@ pub const TYPED_C_HANDLES: &[(&str, &str)] = &[
     ("DragonBonesTimelineHandler", "FlightDragonBonesTimelineHandler"),
     ("GlShapeRasterizer", "FlightGlShapeRasterizer"),
     ("GlVelocityWriter", "FlightGlVelocityWriter"),
+    ("LayoutResolver", "FlightLayoutResolver"),
     ("NodeInteractionState", "FlightNodeInteractionState"),
     ("NodeInteractionStateRef", "FlightNodeInteractionStateRef"),
     ("SpineJsonSectionHandler", "FlightSpineJsonSectionHandler"),

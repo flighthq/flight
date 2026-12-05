@@ -743,7 +743,6 @@ const EXTENSION_POINT_TYPES: &[&str] = &[
 const OPAQUE_FALLBACK_EXCLUDED_TYPES: &[&str] = &[
     "BitmapTextMissingGlyphGuard",
     "FileDialogHandleOperations",
-    "LayoutResolver",
     "TextInputCopyCallback",
 ];
 // Plain Clone data handles whose visible producer is borrowed. These cross by cloning from a
@@ -992,7 +991,6 @@ const BEHAVIOR_POLICY_SKIP_FNS: &[&str] = &[
     "create_file_dialog_handle",
     "dispatch_selectable_rich_text_key_down",
     "dispatch_text_input_key_down",
-    "register_layout_resolver",
     "set_bitmap_text_missing_glyph_guard",
 ];
 // This opt-in diagnostic guard retains a caller-supplied live clock and returns guard teardown.
@@ -4479,6 +4477,22 @@ pub fn generate(config: GenerateConfig) {
             .map(|ty| ty.to_string())
             .collect(),
     ));
+    // A public function-value constant is an owned producer of its alias, `flight_get_<name>()`,
+    // whether or not any function of that alias has a call wrapper of its own.
+    {
+        let mut producible = PRODUCIBLE_TYPES.get().unwrap().lock().unwrap();
+        for dir_name in get_scan_crates() {
+            let src_dir = crates_dir.join(dir_name).join("src");
+            if !src_dir.exists() {
+                continue;
+            }
+            for constant in collect_constant_values(&src_dir) {
+                if let ConstantShape::FunctionValue(alias) = &constant.shape {
+                    producible.insert(qualify_type(&alias.name));
+                }
+            }
+        }
+    }
     loop {
         let mut discovered = BTreeSet::new();
         for dir_name in get_scan_crates() {
