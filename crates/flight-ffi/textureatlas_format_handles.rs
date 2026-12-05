@@ -28,15 +28,20 @@ pub fn type_entry_arc_handles(source: &str) -> String {
     let wrapper = &output[range.clone()];
     let raw_param = "entry: *const std::ffi::c_void";
     let registry_guard = "    if registry.is_null() { return; }\n";
+    // The shared-handle mapper refuses a NULL entry after the other guards; the typed carrier refuses
+    // it directly after the registry, so the guard moves there rather than appearing twice.
+    let entry_guard = "    if entry.is_null() { return; }\n";
     let raw_clone = format!("unsafe {{ (*(entry as *const {ENTRY_ARC})).clone() }}");
     assert_eq!(wrapper.matches(raw_param).count(), 1);
     assert_eq!(wrapper.matches(registry_guard).count(), 1);
+    assert!(wrapper.matches(entry_guard).count() <= 1);
     assert_eq!(wrapper.matches(&raw_clone).count(), 1);
     let typed = wrapper
+        .replacen(entry_guard, "", 1)
         .replacen(raw_param, &format!("entry: *const {ENTRY_ARC}"), 1)
         .replacen(
             registry_guard,
-            &(registry_guard.to_string() + "    if entry.is_null() { return; }\n"),
+            &(registry_guard.to_string() + entry_guard),
             1,
         )
         .replacen(&raw_clone, "unsafe { (*entry).clone() }", 1);
