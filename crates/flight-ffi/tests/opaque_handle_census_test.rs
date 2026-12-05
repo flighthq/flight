@@ -620,8 +620,22 @@ const OPAQUE_HANDLE_CANDIDATES: &[Candidate] = &[
         "Option<NativeSurfaceHandle>",
         Owned
     ),
-    ownership_skip!("create_animation_state_machine", "Option<StateRef>", Owned),
-    ownership_skip!("transition_animation_state_machine", "StateRef", Owned),
+    generated!(
+        "create_animation_state_machine",
+        "Option<StateRef>",
+        Owned,
+        Contract::OwnedReturn
+    ),
+    generated!(
+        "transition_animation_state_machine",
+        "StateRef",
+        Owned,
+        Contract::BorrowedParam {
+            parameter: "machine",
+            mutable: true,
+            nullable: false,
+        }
+    ),
     generated!(
         "register_particle_format",
         "ParticleFormatCodec",
@@ -1348,7 +1362,7 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::Generated)
             .count(),
-        110
+        112
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
@@ -1362,7 +1376,7 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::OwnershipPolicySkip)
             .count(),
-        6
+        4
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES

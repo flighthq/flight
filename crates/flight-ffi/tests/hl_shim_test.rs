@@ -848,15 +848,18 @@ fn permission_name_arrays_use_owned_string_carriers() {
     );
 }
 
-// A Clone Rust type still needs a genuine public producer before C may transfer it. StateRef has
-// none, so its callback-bearing transition remains outside the ABI.
+// A Clone Rust type still needs a genuine public producer before C may transfer it. StateRef's
+// generated variant constructors are that producer, so the transition's optional easing curve
+// lowers to a nullable typed function pointer with its context and release.
 #[test]
 fn optional_callbacks_lower_to_nullable_typed_function_pointers() {
     let (header, shim) = generated();
-    assert!(!header.contains(" flight_transition_animation_state_machine("));
-    assert!(!shim.contains("(flight_transition_animation_state_machine)"));
+    assert!(header.contains(
+        "bool flight_transition_animation_state_machine(void * arg0, void * arg1 /* ownership transferred; do not use or free after call */, double arg2, float (*arg3)(void *, float), void * arg4, void (*arg5)(void *));"
+    ));
+    assert!(shim.contains("(flight_transition_animation_state_machine)"));
     assert!(
-        generated_stats().contains("ownership_policy_skip(transition_animation_state_machine)")
+        !generated_stats().contains("ownership_policy_skip(transition_animation_state_machine)")
     );
 }
 
@@ -1293,14 +1296,12 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
     let wrappers = generated_wrappers();
     let ownership_gaps = [
         "create_animation_clip",
-        "create_animation_state_machine",
         "create_canvas_surface_from_native_handle",
         "create_fanout_log_sink",
         "create_skeleton_2d",
         "create_skin_2d",
         "explain_host_capability_slot",
         "send_ipc_message",
-        "transition_animation_state_machine",
         "write_binary_file_chunks",
     ];
     for name in ownership_gaps {

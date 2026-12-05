@@ -371,7 +371,11 @@ static PRODUCIBLE_TYPES: OnceLock<Mutex<BTreeSet<String>>> = OnceLock::new();
 // Owned unions whose only producers are their generated variant constructors, which are emitted
 // after the scanned wrappers. They seed the producer fixed point, and generation asserts that a
 // variant constructor for each one was emitted.
-const VARIANT_PRODUCED_TYPES: &[&str] = &["flight_sdk::HitArea", "flight_sdk::LogDataOrProvider"];
+const VARIANT_PRODUCED_TYPES: &[&str] = &[
+    "flight_sdk::HitArea",
+    "flight_sdk::LogDataOrProvider",
+    "flight_sdk::StateRef",
+];
 // Options records taken by value whose only producer is their generated field constructor, which
 // is emitted after the scanned wrappers. They seed the fixed point the same way, and generation
 // asserts that each constructor was emitted.
@@ -17736,12 +17740,6 @@ pub unsafe extern "C" fn flight_animation_state_machine_into_ref(machine: *mut f
     Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(machine))))
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_free_animation_state_machine(machine: *mut flight_sdk::AnimationStateMachine) {
-    if !machine.is_null() {
-        unsafe { drop(Box::from_raw(machine)); }
-    }
-}
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_free_animation_state_machine_ref(machine: *mut flight_sdk::Ref<flight_sdk::AnimationStateMachine>) {
     if !machine.is_null() {
         unsafe { drop(Box::from_raw(machine)); }
@@ -19630,6 +19628,7 @@ enum VecHandleShape {
 // representation; other element types keep their existing lowering. The u32 family carries mesh
 // position-group outputs without exposing a raw Vec<u32> across the boundary.
 const VEC_HANDLE_ELEMENTS: &[&str] = &[
+    "AnimationStateMachineState",
     "AnimationTrackValidationDiagnostic",
     "BidiRun",
     "CffIndexEntry",

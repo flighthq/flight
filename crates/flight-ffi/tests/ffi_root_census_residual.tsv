@@ -3,8 +3,6 @@ adjustments	bakeColorLut	unreachable_carrier
 adjustments	bakeColorLutForRun	unreachable_carrier
 adjustments	sampleColorLut	unreachable_carrier
 animation	createAnimationClip	skip:ownership_policy_skip
-animation	createAnimationStateMachine	skip:ownership_policy_skip
-animation	transitionAnimationStateMachine	skip:ownership_policy_skip
 app	attachWindow	unreachable_carrier
 app	attachWindowResize	unreachable_carrier
 app	exitAppInputPointerLock	unreachable_carrier
