@@ -1,17 +1,5 @@
 # skeleton2d-formats: exports where the shared classifier gets it wrong.
 
-exclude:
-  - dragonBonesAnimationsSectionReader
-  - dragonBonesBoneTimelineReader
-  - dragonBonesBonesSectionReader
-  - dragonBonesDeformTimelineReader
-  - dragonBonesIkConstraintsSectionReader
-  - dragonBonesIkTimelineReader
-  - dragonBonesSkinsSectionReader
-  - dragonBonesSlotTimelineReader
-  - dragonBonesSlotsSectionReader
-  - dragonBonesZOrderTimelineReader
-
 protected:
   - DRAGONBONES_REQUIREMENT_KEY_NAMESPACE
   - SPINE_BINARY_REQUIREMENT_KEY_NAMESPACE
