@@ -286,7 +286,6 @@ scene-document	getFlightDocumentResourceDependencies	skip:unmapped_return
 scene-document	selectFlightDocumentScene	skip:unmapped_return
 scene2d	HtmlView.data.element	node_data_field_accessor
 scene2d	createNode2D	generic_function
-scene2d-formats	registerRiveCoreObjectHandler	skip:extension_policy_skip
 scene2d-gl	getGlShapeRasterizer	skip:backend_behavior_policy_skip
 scene2d-gl	glNode2DVelocityWriter	skip:backend_behavior_policy_skip
 scene2d-gl	glParticleEmitter2DVelocityWriter	skip:backend_behavior_policy_skip

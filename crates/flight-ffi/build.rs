@@ -1002,7 +1002,6 @@ const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
     "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
     "lerp_effect",
     "migrate_storage",
-    "register_rive_core_object_handler",
 ];
 // These public functions install or retain caller-authored behavior objects. Their surrounding
 // data handles do not turn those callbacks, provider operations or function pointers into plain
@@ -5505,6 +5504,7 @@ pub fn generate(config: GenerateConfig) {
     );
     boxed_types.insert("flight_sdk::ShapeBoundsCommand".to_string());
     all_output.push_str(generate_log_data_record_support());
+    all_output.push_str(generate_rive_core_object_handler_support());
     for name in [
         "flight_create_log_data_from_record",
         "flight_insert_log_data_record_value",
@@ -16904,6 +16904,26 @@ pub unsafe extern "C" fn flight_get_log_data_record_value(data: *const flight_sd
 "#
 }
 
+// A Rive core-object handler bundles SDK-authored import callbacks over private import contexts, so C
+// never builds one. It reads one out of a registry entry as a shared handle instead, and may register
+// it under another type key or into another registry.
+fn generate_rive_core_object_handler_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Returns a new handle sharing the handler of a Rive registry entry, for flight_register_rive_core_object_handler; the registry keeps its own share. Release it with flight_free_rive_core_object_handler. NULL entry returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_rive_core_object_handler|std::sync::Arc<flight_sdk::RiveCoreObjectHandler>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_rive_core_object_handler_entry_handle(entry: *const flight_sdk::RiveCoreObjectHandlerEntry) -> *mut std::sync::Arc<flight_sdk::RiveCoreObjectHandler> {
+    let Some(entry) = (unsafe { entry.as_ref() }) else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(entry.handle.clone()))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_rive_core_object_handler(handler: *mut std::sync::Arc<flight_sdk::RiveCoreObjectHandler>) {
+    if !handler.is_null() {
+        unsafe { drop(Box::from_raw(handler)); }
+    }
+}
+"#
+}
+
 fn generate_particle_object_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates a caller-owned ParticleObject at the SDK default: alpha and both scales 1, position and rotation 0, not visible (a free pool slot), no blend mode or color transform. Set its fields, then copy it into a pool with flight_vec_particle_object_push as many times as the pool has slots; the pool keeps its own copies, so release this one with flight_free_particle_object whenever convenient."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_particle_object|flight_sdk::ParticleObject"]
@@ -20827,7 +20847,7 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
     }
 
     if let Some(qualified) = opaque_clone_handle_type(ty) {
-        return mapped_single(
+        return mapped_non_null(
             name,
             "*const std::ffi::c_void",
             format!("unsafe {{ (*({name} as *const {qualified})).clone() }}"),

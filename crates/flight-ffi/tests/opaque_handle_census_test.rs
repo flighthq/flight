@@ -758,10 +758,11 @@ const OPAQUE_HANDLE_CANDIDATES: &[Candidate] = &[
         Shared,
         Contract::ClonedParam("compressed")
     ),
-    extension_skip_group!(
+    generated!(
         "register_rive_core_object_handler",
         "Arc<RiveCoreObjectHandler>",
-        Shared
+        Shared,
+        Contract::ClonedParam("importer")
     ),
     generated!(
         "register_spritesheet_format",
@@ -1334,14 +1335,14 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::Generated)
             .count(),
-        104
+        105
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::ExtensionPolicySkip)
             .count(),
-        7
+        6
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
