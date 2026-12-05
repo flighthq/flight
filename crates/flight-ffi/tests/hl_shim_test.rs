@@ -1295,8 +1295,6 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
         "allocate_glyph_rasterizer_backend_from_glyph_outline_source",
         "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
         "migrate_storage",
-        "register_dragon_bones_section_handler",
-        "register_dragon_bones_timeline_handler",
         "register_log_serializer",
         "register_rive_core_object_handler",
         "register_skeleton_2d_json_analyzer",
