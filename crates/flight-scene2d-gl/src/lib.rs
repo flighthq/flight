@@ -82,4 +82,5 @@ pub use contract::GL_SPRITE_RENDERER;
 pub use contract::GL_TEXT_LABEL_RENDERER;
 
 pub use contract::GlRichTextOverlay;
+pub use contract::GlShapeRasterizer;
 pub use contract::GlShapeRendererData;

@@ -85,4 +85,5 @@ pub use contract::WGPU_TILEMAP_RENDERER;
 pub use contract::WgpuRenderStats;
 pub use contract::WgpuRichTextOverlay;
 pub use contract::WgpuScene2DRenderPreset;
+pub use contract::WgpuShapeRasterizer;
 pub use contract::WgpuShapeRendererData;
