@@ -652,6 +652,7 @@ mod portable_module_tests {
                 "build_particle_color_curve",
                 "collect_import_diagnostics",
                 "connect_interaction_signal",
+                "create_animation_clip",
                 "create_requirement_set",
                 "create_statechart",
                 "create_statechart_region",
@@ -885,6 +886,10 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
         "flight-ffi wraps the callback in a `bool` completion status; the generic extern returns Void",
     ),
     ("connect_interaction_signal", ROOTED_CONNECTION_SKIP_REASON),
+    (
+        "create_animation_clip",
+        "flight-ffi lowers the AnimationClipEvent slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent event-count parameter",
+    ),
     (
         "create_requirement_set",
         "flight-ffi lowers covers to a canonical string array plus length and requirements to one live `FfiRequirementList`, not two generic pointer-plus-length slices",
