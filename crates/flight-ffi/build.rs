@@ -10,6 +10,7 @@ mod gui_controller_seam;
 mod host_seam;
 mod interaction_carriers;
 mod log_transport_carriers;
+mod text_font_carriers;
 mod json_registry_seam;
 mod morph_binding_carriers;
 mod native_bindings;
@@ -5871,6 +5872,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(record_carriers::SOURCE);
     all_output.push_str(interaction_carriers::SOURCE);
     all_output.push_str(log_transport_carriers::SOURCE);
+    all_output.push_str(text_font_carriers::SOURCE);
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     assert!(
@@ -21498,9 +21500,11 @@ fn resolve_type_alias(ty: &str) -> String {
         ("SocketGuardStateRef", "Ref<SocketGuardState>"),
         ("StatechartGuardStateRef", "Ref<StatechartGuardState>"),
         ("TimelineRef", "Ref<Timeline>"),
+        ("BitmapFontClock", clock_alias),
         ("BitmapTextClock", clock_alias),
         ("ClockProvider", clock_alias),
         ("EasingFn", "Arc<dyn Fn(f32) -> f32 + Send + Sync>"),
+        ("GlyphAtlasClock", clock_alias),
         ("MovieClipGuardClock", clock_alias),
         ("NodeGuardClock", clock_alias),
         ("Physics2DGuardClock", clock_alias),

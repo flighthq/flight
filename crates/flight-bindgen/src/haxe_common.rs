@@ -659,6 +659,7 @@ mod portable_module_tests {
                 "create_statechart_state",
                 "create_statechart_transition",
                 "enable_audio_mixer_guards",
+                "enable_bitmap_font_guards",
                 "enable_bitmap_text_guards",
                 "enable_camera_guards",
                 "enable_clip_guards",
@@ -666,6 +667,7 @@ mod portable_module_tests {
                 "enable_easing_guards",
                 "enable_flow_guards",
                 "enable_geometry_pool_guards",
+                "enable_glyph_atlas_guards",
                 "enable_movie_clip_guards",
                 "enable_node_guards",
                 "enable_physics2d_guards",
@@ -736,6 +738,7 @@ mod portable_module_tests {
             [
                 "connect_interaction_signal",
                 "enable_audio_mixer_guards",
+                "enable_bitmap_font_guards",
                 "enable_bitmap_text_guards",
                 "enable_camera_guards",
                 "enable_clip_guards",
@@ -743,6 +746,7 @@ mod portable_module_tests {
                 "enable_easing_guards",
                 "enable_flow_guards",
                 "enable_geometry_pool_guards",
+                "enable_glyph_atlas_guards",
                 "enable_movie_clip_guards",
                 "enable_node_guards",
                 "enable_physics2d_guards",
@@ -763,7 +767,7 @@ mod portable_module_tests {
                 "watch_path",
             ]
         );
-        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 27);
+        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 29);
         assert_eq!(
             RETAINED_CALLBACK_SKIP_REASON,
             "flight-ffi lowers the retained callback to a `(fn, ctx, release)` carrier; native binding awaits explicit bindgen callback/signal lowering"
@@ -912,6 +916,7 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
         STATECHART_RECORD_LIST_SKIP_REASON,
     ),
     ("enable_audio_mixer_guards", RETAINED_CALLBACK_SKIP_REASON),
+    ("enable_bitmap_font_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_bitmap_text_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_camera_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_clip_guards", RETAINED_CALLBACK_SKIP_REASON),
@@ -919,6 +924,7 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     ("enable_easing_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_flow_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_geometry_pool_guards", RETAINED_CALLBACK_SKIP_REASON),
+    ("enable_glyph_atlas_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_movie_clip_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_node_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_physics2d_guards", RETAINED_CALLBACK_SKIP_REASON),
@@ -1095,6 +1101,7 @@ pub const NATIVE_NEVER_ACCESSORS: &[(&str, &str)] = &[
 pub const RETAINED_CALLBACK_CARRIER_SKIPS: &[&str] = &[
     "connect_interaction_signal",
     "enable_audio_mixer_guards",
+    "enable_bitmap_font_guards",
     "enable_bitmap_text_guards",
     "enable_camera_guards",
     "enable_clip_guards",
@@ -1102,6 +1109,7 @@ pub const RETAINED_CALLBACK_CARRIER_SKIPS: &[&str] = &[
     "enable_easing_guards",
     "enable_flow_guards",
     "enable_geometry_pool_guards",
+    "enable_glyph_atlas_guards",
     "enable_movie_clip_guards",
     "enable_node_guards",
     "enable_physics2d_guards",
