@@ -46,7 +46,6 @@ fn image_resource_construction_carriers_are_reachable_and_owned() {
         "function|flight_create_compressed_image_resource|surface|reachable|-",
         "function|flight_compressed_image_resource_as_texture_source|support|reachable|-",
         "produce|flight_compressed_image_resource_as_texture_source|Box<flight_sdk::TextureSourceRef>",
-        "function|flight_create_image_resource|surface|reachable|-",
         "function|flight_create_image_resource_failure|surface|reachable|-",
         "function|flight_create_image_url_origin_context|support|reachable|-",
         "produce|flight_create_image_url_origin_context|Box<flight_sdk::ImageUrlOriginContext>",
@@ -55,15 +54,36 @@ fn image_resource_construction_carriers_are_reachable_and_owned() {
         assert!(graph.lines().any(|actual| actual == row), "missing {row}");
     }
 
+    let image_resource_row = if cfg!(feature = "host-image-wgpu") {
+        "function|flight_create_image_resource|surface|reachable|-"
+    } else {
+        "function|flight_create_image_resource|surface|unreachable|Box<std::sync::Arc<flight_sdk::HostImageSource>>"
+    };
+    assert!(
+        graph.lines().any(|actual| actual == image_resource_row),
+        "missing {image_resource_row}"
+    );
+
     for root in [
         "createCompressedImageResource",
-        "createImageResource",
         "createImageResourceFailure",
         "isImageUrlSameOrigin",
     ] {
         let row = format!("image\t{root}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
+
+    let image_resource_census = if cfg!(feature = "host-image-wgpu") {
+        "image\tcreateImageResource\tgenerated\t"
+    } else {
+        "image\tcreateImageResource\tactionable\tunreachable_carrier"
+    };
+    assert!(
+        census
+            .lines()
+            .any(|actual| actual == image_resource_census),
+        "missing {image_resource_census}"
+    );
 
     for symbol in [
         "flight_create_compressed_image_data",
