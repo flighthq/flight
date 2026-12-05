@@ -381,8 +381,17 @@ const OPTIONS_PRODUCED_TYPES: &[&str] = &[
     "flight_sdk::TilemapImportOptions",
 ];
 // Owned handles whose only producer is handwritten support emitted after the scanned wrappers, as
-// (type, producer). They seed the fixed point, and generation asserts each producer was emitted.
+// (type, producer). They seed the fixed point, and generation asserts each producer was emitted. A
+// producer that takes inputs belongs here only when those inputs are themselves reachable.
 const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
+    (
+        "flight_sdk::TilemapFormatEntry",
+        "flight_clone_tilemap_format_entry",
+    ),
+    (
+        "flight_sdk::TilesetFormatEntry",
+        "flight_clone_tileset_format_entry",
+    ),
     (
         IMPORT_DIAGNOSTIC_DETAIL_MAP_TYPE,
         "flight_create_import_diagnostic_detail_map",
@@ -5508,6 +5517,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_rive_core_object_handler_support());
     all_output.push_str(generate_storage_migration_support());
     all_output.push_str(generate_effect_field_roles_support());
+    all_output.push_str(&generate_tile_format_entry_support());
     for name in [
         "flight_create_log_data_from_record",
         "flight_insert_log_data_record_value",
@@ -5664,8 +5674,13 @@ pub fn generate(config: GenerateConfig) {
     }
     all_output.push_str(generate_import_diagnostic_detail_map_support());
     for (ty, producer) in SUPPORT_PRODUCED_TYPES {
+        let emitted = all_output
+            .split(&format!("fn {producer}("))
+            .nth(1)
+            .and_then(|rest| rest.split_once('\n'))
+            .is_some_and(|(signature, _)| signature.ends_with(&format!(") -> *mut {ty} {{")));
         assert!(
-            all_output.contains(&format!("fn {producer}() -> *mut {ty} {{")),
+            emitted,
             "{ty} seeds the producer fixed point but {producer} was not emitted"
         );
     }
@@ -16988,6 +17003,50 @@ pub unsafe extern "C" fn flight_get_effect_field_roles(out_len: *mut usize) -> *
     roles.as_ptr()
 }
 "#
+}
+
+// Tilemap and tileset format entries are SDK-authored detect/parse callback pairs. C reads them from
+// a built-in descriptor or a registry and registers an owned copy, under the same kind or another.
+fn generate_tile_format_entry_support() -> String {
+    let mut output = String::new();
+    for (noun, entry, descriptor) in [
+        ("tilemap", "TilemapFormatEntry", "TilemapFormatDescriptor"),
+        ("tileset", "TilesetFormatEntry", "TilesetFormatDescriptor"),
+    ] {
+        output.push_str(&format!(
+            r#"#[doc = "flight-ffi contract|Returns an owned copy of a {noun} format entry sharing its detect and parse callbacks, for flight_register_{noun}_format, which takes ownership; otherwise release it with flight_free_{noun}_format_entry. NULL entry returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_{noun}_format_entry|flight_sdk::{entry}"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clone_{noun}_format_entry(entry: *const flight_sdk::{entry}) -> *mut flight_sdk::{entry} {{
+    let Some(entry) = (unsafe {{ entry.as_ref() }}) else {{ return std::ptr::null_mut(); }};
+    Box::into_raw(Box::new(entry.clone()))
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_{noun}_format_entry(entry: *mut flight_sdk::{entry}) {{
+    if !entry.is_null() {{
+        unsafe {{ drop(Box::from_raw(entry)); }}
+    }}
+}}
+#[doc = "flight-ffi contract|Lends the entry of a {noun} format descriptor, valid while the descriptor is alive and unchanged. NULL descriptor returns NULL."]
+#[doc = "flight-ffi ownership|borrowed|the descriptor remains alive"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_{noun}_format_descriptor_entry(descriptor: *const flight_sdk::{descriptor}) -> *const flight_sdk::{entry} {{
+    match unsafe {{ descriptor.as_ref() }} {{
+        Some(descriptor) => &descriptor.entry,
+        None => std::ptr::null(),
+    }}
+}}
+#[doc = "flight-ffi contract|Returns an owned copy of the kind of a {noun} format descriptor, freed with flight_free_string. NULL descriptor returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_{noun}_format_descriptor_kind(descriptor: *const flight_sdk::{descriptor}) -> *mut std::ffi::c_char {{
+    let Some(descriptor) = (unsafe {{ descriptor.as_ref() }}) else {{ return std::ptr::null_mut(); }};
+    std::ffi::CString::new(descriptor.kind.as_str()).unwrap_or_default().into_raw()
+}}
+"#
+        ));
+    }
+    return output;
 }
 
 fn generate_particle_object_support() -> &'static str {
