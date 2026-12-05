@@ -8,10 +8,10 @@ use flight_buffer::get_array_buffer_storage;
 use flight_entity::{FlightError, FlightErrorKind};
 use flight_host::{HostImageSource, ProviderRef};
 use flight_host_net::{
-    create_net_host, destroy_net_host, get_net_host_capability,
+    create_net_host, create_net_host_options, destroy_net_host, get_net_host_capability,
 };
 use flight_host_video_codecs::{
-    create_video_codecs_host, dispose_video_codecs_host,
+    create_video_codecs_host, create_video_codecs_host_options, dispose_video_codecs_host,
     get_video_codecs_host_decode_capabilities,
 };
 use flight_net::{
@@ -31,8 +31,48 @@ use crate::playback_session::{
     release_video_session, set_video_session_current_time, set_video_session_looped,
     set_video_session_muted, set_video_session_playback_rate, set_video_session_volume,
 };
-use crate::types::{WgpuVideoHost, WgpuVideoHostState, WgpuVideoSession, source_key};
+use crate::types::{WgpuVideoHost, WgpuVideoHostState, WgpuVideoSession, WgpuVideoSessionEntry};
 use crate::video_source::WgpuVideoExternalSource;
+
+#[cfg(test)]
+mod tests {
+    use base64::Engine;
+    use flight_video_codec::{DecodedVideo, DecodedVideoFrame};
+
+    use super::*;
+
+    #[test]
+    fn data_urls_are_rejected_at_the_encoded_input_limit() {
+        let encoded = base64::engine::general_purpose::STANDARD.encode([0u8; 9]);
+        let url = format!("video/x-yuv4mpeg;base64,{encoded}");
+        assert!(decode_data_url(&url, 8).is_err());
+    }
+
+    #[test]
+    fn dropping_the_source_drops_an_unretained_session() {
+        let host = create_wgpu_video_host();
+        let source = create_session_source(
+            &host.state,
+            DecodedVideo {
+                frame_rate_den: 1,
+                frame_rate_num: 1,
+                frames: vec![DecodedVideoFrame {
+                    data: vec![255, 0, 0, 255].into_boxed_slice(),
+                }]
+                .into_boxed_slice(),
+                height: 1,
+                width: 1,
+            },
+            false,
+        )
+        .unwrap();
+        let session = host.state.sessions.lock().unwrap()[0].session.clone();
+
+        drop(source);
+
+        assert!(session.upgrade().is_none());
+    }
+}
 
 struct WgpuVideoHostProvider;
 
@@ -231,8 +271,12 @@ fn create_session_source(
 /// Creates one bounded Y4M video-only playback owner with its native HTTP and codec hosts.
 // flight-lint: allow(hidden-state) D5: the native playback owner injects one monotonic clock into every session it owns
 pub fn create_wgpu_video_host() -> WgpuVideoHost {
-    let net = create_net_host(None);
-    let codecs = create_video_codecs_host(None).expect("default video codec limits are valid");
+    let codec_options = create_video_codecs_host_options();
+    let mut net_options = create_net_host_options();
+    net_options.max_response_bytes = codec_options.max_encoded_bytes;
+    let net = create_net_host(Some(&net_options));
+    let codecs = create_video_codecs_host(Some(&codec_options))
+        .expect("default video codec limits are valid");
     let state = Arc::new(WgpuVideoHostState {
         alive: AtomicBool::new(true),
         now: Arc::new(Instant::now),
@@ -252,7 +296,7 @@ pub fn create_wgpu_video_host() -> WgpuVideoHost {
     };
 }
 
-fn decode_data_url(data: &str) -> Result<Vec<u8>, FlightError> {
+fn decode_data_url(data: &str, max_encoded_bytes: usize) -> Result<Vec<u8>, FlightError> {
     let Some((metadata, encoded)) = data.split_once(',') else {
         return Err(video_error("video data URL is malformed"));
     };
@@ -265,9 +309,21 @@ fn decode_data_url(data: &str) -> Result<Vec<u8>, FlightError> {
             "native video host accepts base64 video/x-yuv4mpeg data URLs",
         ));
     }
-    return base64::engine::general_purpose::STANDARD
+    let max_base64_bytes = max_encoded_bytes
+        .checked_add(2)
+        .and_then(|value| value.checked_div(3))
+        .and_then(|value| value.checked_mul(4))
+        .ok_or_else(|| video_error("native video encoded-byte limit overflows"))?;
+    if encoded.len() > max_base64_bytes {
+        return Err(video_error("native video input exceeds the host limit"));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
         .decode(encoded)
-        .map_err(|_| video_error("video data URL has invalid base64"));
+        .map_err(|_| video_error("video data URL has invalid base64"))?;
+    if bytes.len() > max_encoded_bytes {
+        return Err(video_error("native video input exceeds the host limit"));
+    }
+    return Ok(bytes);
 }
 
 async fn decode_video(
@@ -294,7 +350,10 @@ pub fn destroy_wgpu_video_host(host: &mut WgpuVideoHost) {
             let mut sessions = host.state.sessions.lock().unwrap();
             std::mem::take(&mut *sessions)
         };
-        for session in sessions.into_values().filter_map(|session| session.upgrade()) {
+        for session in sessions
+            .into_iter()
+            .filter_map(|entry| entry.session.upgrade())
+        {
             release_video_session(&session);
         }
         destroy_net_host(&mut host.net);
@@ -311,13 +370,16 @@ fn get_session(
     {
         return None;
     }
-    return state
-        .sessions
-        .lock()
-        .unwrap()
-        .get(&source_key(source))
-        .and_then(|session| session.upgrade())
-        .filter(|session| !is_video_session_released(session));
+    return state.sessions.lock().unwrap().iter().find_map(|entry| {
+        let registered_source = entry.source.upgrade()?;
+        if !Arc::ptr_eq(&registered_source, source) {
+            return None;
+        }
+        return entry
+            .session
+            .upgrade()
+            .filter(|session| !is_video_session_released(session));
+    });
 }
 
 /// The Y4M playback capability borrowed from the live owner.
@@ -352,7 +414,10 @@ async fn load_encoded_video(
         return Err(video_error("native video load was aborted"));
     }
     if let Some(data) = url.strip_prefix("data:") {
-        return decode_data_url(data);
+        return decode_data_url(
+            data,
+            create_video_codecs_host_options().max_encoded_bytes,
+        );
     }
     if !url.starts_with("http://") && !url.starts_with("https://") {
         return Err(video_error(
@@ -386,7 +451,13 @@ async fn load_encoded_video(
     let Some(NetResponseBody::Buffer(buffer)) = response.body.as_ref() else {
         return Err(video_error("native video request did not return bytes"));
     };
-    let bytes = get_array_buffer_storage(buffer).read().unwrap().to_vec();
+    let storage = get_array_buffer_storage(buffer);
+    let storage = storage.read().unwrap();
+    let max_encoded_bytes = create_video_codecs_host_options().max_encoded_bytes;
+    if storage.len() > max_encoded_bytes {
+        return Err(video_error("native video input exceeds the host limit"));
+    }
+    let bytes = storage.to_vec();
     if !bytes.starts_with(b"YUV4MPEG2 ") {
         return Err(video_error("native video response is not Y4M"));
     }
@@ -402,8 +473,11 @@ fn register_session(
     if !state.alive.load(Ordering::Acquire) {
         return false;
     }
-    sessions.retain(|_, value| value.strong_count() > 0);
-    sessions.insert(source_key(source), Arc::downgrade(session));
+    sessions.retain(|entry| entry.source.strong_count() > 0 || entry.session.strong_count() > 0);
+    sessions.push(WgpuVideoSessionEntry {
+        session: Arc::downgrade(session),
+        source: Arc::downgrade(source),
+    });
     return true;
 }
 
@@ -411,12 +485,18 @@ fn release_session(state: &WgpuVideoHostState, source: &Arc<HostImageSource>) {
     if !Arc::ptr_eq(&state.provider, &source.provider) {
         return;
     }
-    let session = state
-        .sessions
-        .lock()
-        .unwrap()
-        .remove(&source_key(source))
-        .and_then(|session| session.upgrade());
+    let session = {
+        let mut sessions = state.sessions.lock().unwrap();
+        let Some(index) = sessions.iter().position(|entry| {
+            return entry
+                .source
+                .upgrade()
+                .is_some_and(|registered| Arc::ptr_eq(&registered, source));
+        }) else {
+            return;
+        };
+        sessions.swap_remove(index).session.upgrade()
+    };
     if let Some(session) = session {
         release_video_session(&session);
     }

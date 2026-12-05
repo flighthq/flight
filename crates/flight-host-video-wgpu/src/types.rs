@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU32};
 use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::Instant;
@@ -34,7 +33,12 @@ pub(crate) struct WgpuVideoHostState {
     pub(crate) alive: AtomicBool,
     pub(crate) now: Arc<dyn Fn() -> Instant + Send + Sync>,
     pub(crate) provider: ProviderRef,
-    pub(crate) sessions: Mutex<BTreeMap<usize, Weak<WgpuVideoSession>>>,
+    pub(crate) sessions: Mutex<Vec<WgpuVideoSessionEntry>>,
+}
+
+pub(crate) struct WgpuVideoSessionEntry {
+    pub(crate) session: Weak<WgpuVideoSession>,
+    pub(crate) source: Weak<HostImageSource>,
 }
 
 pub(crate) struct WgpuVideoSession {
@@ -42,8 +46,4 @@ pub(crate) struct WgpuVideoSession {
     pub(crate) playback: Mutex<VideoPlaybackState>,
     pub(crate) release_count: AtomicU32,
     pub(crate) released: AtomicBool,
-}
-
-pub(crate) fn source_key(source: &Arc<HostImageSource>) -> usize {
-    return Arc::as_ptr(source) as usize;
 }

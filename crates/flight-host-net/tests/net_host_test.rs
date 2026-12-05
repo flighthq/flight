@@ -44,6 +44,7 @@ mod create_net_host_options {
         let options = create_net_host_options();
         assert_eq!(options.redirect_limit, 20);
         assert_eq!(options.max_idle_connections, 10);
+        assert_eq!(options.max_response_bytes, usize::MAX);
     }
 }
 

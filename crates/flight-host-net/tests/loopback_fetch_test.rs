@@ -516,6 +516,16 @@ mod failures {
     }
 
     #[test]
+    fn response_storage_stops_at_the_host_byte_limit() {
+        let server = start_loopback_server(Arc::new(|_| ok_reply(b"123456789")));
+        let mut options = create_net_host_options();
+        options.max_response_bytes = 8;
+        let host = create_net_host(Some(&options));
+        let response = fetch(&host, &create_get_request(&server.url("/large")), None);
+        assert_host_failure(&response, NetHostResponseExplanationReason::NetworkError);
+    }
+
+    #[test]
     fn timeout_fails_a_stalled_body_within_the_bound() {
         let server = start_stalling_server();
         let host = create_net_host(None);

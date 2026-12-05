@@ -17,6 +17,7 @@ pub fn create_net_host(options: Option<&NetHostOptions>) -> NetHost {
     let transport = Arc::new(RwLock::new(Some(create_net_transport(
         options.max_idle_connections,
         options.redirect_limit,
+        options.max_response_bytes,
     ))));
     let request_transport = transport.clone();
     let provider: flight_host::ProviderRef = Arc::new(NetHostProvider);
@@ -41,6 +42,7 @@ pub fn create_net_host_options() -> NetHostOptions {
     return NetHostOptions {
         max_idle_connections: 10,
         redirect_limit: 20,
+        max_response_bytes: usize::MAX,
     };
 }
 

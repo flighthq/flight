@@ -21,6 +21,7 @@ use crate::types::NetHostResponseExplanationReason;
 pub(crate) struct NetTransport {
     agent: Agent,
     closed: Arc<AtomicBool>,
+    max_response_bytes: usize,
     redirect_limit: u32,
 }
 
@@ -62,7 +63,11 @@ struct NetTransportSourceReader<R: Read> {
     inner: R,
 }
 
-pub(crate) fn create_net_transport(max_idle_connections: u32, redirect_limit: u32) -> NetTransport {
+pub(crate) fn create_net_transport(
+    max_idle_connections: u32,
+    redirect_limit: u32,
+    max_response_bytes: usize,
+) -> NetTransport {
     let config = Agent::config_builder()
         .allow_non_standard_methods(true)
         .http_status_as_error(false)
@@ -74,6 +79,7 @@ pub(crate) fn create_net_transport(max_idle_connections: u32, redirect_limit: u3
     return NetTransport {
         agent: Agent::new_with_config(config),
         closed: Arc::new(AtomicBool::new(false)),
+        max_response_bytes,
         redirect_limit,
     };
 }
@@ -271,6 +277,13 @@ fn send_net_transport_request(
         })?;
         if read == 0 {
             break;
+        }
+        if body
+            .len()
+            .checked_add(read)
+            .is_none_or(|length| length > transport.max_response_bytes)
+        {
+            return Err(NetHostResponseExplanationReason::NetworkError);
         }
         body.extend_from_slice(&chunk[..read]);
         if !on_chunk(&chunk[..read]) {

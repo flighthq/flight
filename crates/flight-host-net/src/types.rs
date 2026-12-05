@@ -26,6 +26,9 @@ pub struct NetHostOptions {
     pub max_idle_connections: u32,
     /// Redirects followed before a `follow` request fails as `too many redirects`.
     pub redirect_limit: u32,
+    /// Maximum response bytes retained after content decoding. The default is unbounded so the
+    /// general-purpose host preserves Fetch behavior; bounded native owners may lower it.
+    pub max_response_bytes: usize,
 }
 
 /// Why a net host answered a request with a status-0 transport-failure response. Each reason has

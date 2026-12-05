@@ -72,6 +72,31 @@ mod create_wgpu_video_host {
         (second_capability.release_element.as_ref().unwrap())(&source);
         assert!((first_capability.is_ready.as_ref().unwrap())(&source));
     }
+
+    #[test]
+    fn never_resolves_a_dropped_source_through_an_unrelated_provider_handle() {
+        let mut host = create_wgpu_video_host();
+        let capability = get_wgpu_video_host_capability(&host).clone();
+        let source = block_on((capability.load_url.as_ref().unwrap())(
+            &y4m_data_url(),
+            None,
+            None,
+        ))
+        .unwrap();
+        let external = external_source(&source);
+        let unrelated = Arc::new(flight_host::HostImageSource {
+            provider: get_wgpu_video_host_provider(&host).clone(),
+            handle: Arc::new(()),
+        });
+        drop(source);
+
+        assert_eq!((capability.get_width.as_ref().unwrap())(&unrelated), 0.0);
+        (capability.release_element.as_ref().unwrap())(&unrelated);
+        assert!(external.is_ready(2, 1));
+
+        destroy_wgpu_video_host(&mut host);
+        assert!(!external.is_ready(2, 1));
+    }
 }
 
 mod destroy_wgpu_video_host {
