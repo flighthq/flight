@@ -20,6 +20,7 @@ host-net = []
 host-sdl = []
 host-sdl-services = []
 host-text = []
+host-video-wgpu = []
 host-winit = []
 native = [
     "host-audio-codecs",
@@ -29,6 +30,7 @@ native = [
     "host-sdl",
     "host-sdl-services",
     "host-text",
+    "host-video-wgpu",
 ]
 stand-in-wgpu-host = []
 

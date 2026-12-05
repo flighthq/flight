@@ -5380,6 +5380,7 @@ pub fn generate(config: GenerateConfig) {
     ));
     all_output.push_str(generate_tray_animation_state_support());
     all_output.push_str(generate_video_resource_ref_support());
+    all_output.push_str(generate_texture2_d_ref_support());
     all_output.push_str(generate_wgpu_texture_render_target_ref_support());
     all_output.push_str(generate_video_channel_outcome_support());
     all_output.push_str(generate_global_shortcut_carrier_support());
@@ -15785,6 +15786,25 @@ pub unsafe extern "C" fn flight_free_video_resource_ref(resource: *mut flight_sd
     if !resource.is_null() {
         unsafe { drop(Box::from_raw(resource)); }
     }
+}
+"#
+}
+
+fn generate_texture2_d_ref_support() -> &'static str {
+    r#"#[doc = "ffi-param texture: ownership transferred; do not use or free after call"]
+#[doc = "flight-ffi contract|Consumes one non-NULL caller-owned Ref<Texture2D> handle and returns a canonical Ref<Texture> handle containing the same 2D texture value. The source Arc is preserved, so provider identity and video-session lookup survive the conversion. NULL returns NULL. After a successful call the input pointer is invalid and must not be passed to flight_free_texture2_d_ref. Release the returned handle with flight_free_texture_ref."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_texture_ref|flight_sdk::Ref<flight_sdk::Texture>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_texture2_d_ref_into_texture_ref(texture: *mut flight_sdk::Ref<flight_sdk::Texture2D>) -> *mut flight_sdk::Ref<flight_sdk::Texture> {
+    if texture.is_null() { return std::ptr::null_mut(); }
+    let texture = *unsafe { Box::from_raw(texture) };
+    let texture = texture
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(
+        flight_sdk::Texture::Texture2D(texture),
+    ))))
 }
 "#
 }

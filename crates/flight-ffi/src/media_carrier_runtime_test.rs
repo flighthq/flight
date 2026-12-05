@@ -186,6 +186,47 @@ fn owned_video_resource_moves_into_ref_and_reaches_playback() {
 }
 
 #[test]
+fn concrete_texture2_d_ref_moves_into_generic_texture_ref_with_source_identity() {
+    unsafe {
+        assert!(flight_texture2_d_ref_into_texture_ref(std::ptr::null_mut()).is_null());
+
+        let host_video = video_host();
+        let raw_resource = flight_create_video_resource();
+        let element = Arc::new(flight_sdk::HostImageSource {
+            provider: host_video.provider.clone(),
+            handle: Arc::new(11_i32),
+        });
+        (*raw_resource).element = Some(element.clone());
+        let concrete = flight_create_video_texture(&host_video, raw_resource, std::ptr::null());
+        assert!(!concrete.is_null());
+
+        let generic = flight_texture2_d_ref_into_texture_ref(concrete.cast());
+        assert!(!generic.is_null());
+        let generic_ref = &*generic;
+        let generic_guard = generic_ref
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let flight_sdk::Texture::Texture2D(texture) = &*generic_guard else {
+            panic!("concrete bridge changed the texture dimension");
+        };
+        let source = texture.source.as_ref().expect("video texture source");
+        let source_guard = source
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let source_any: &dyn std::any::Any = &*source_guard;
+        let image = source_any
+            .downcast_ref::<flight_sdk::ImageResource>()
+            .expect("video texture image source");
+        assert!(Arc::ptr_eq(&image.source, &element));
+        drop(source_guard);
+        drop(generic_guard);
+
+        flight_free_texture_ref(generic);
+        flight_free_video_resource(raw_resource);
+    }
+}
+
+#[test]
 fn optional_video_playback_outcome_transfers_channel_once() {
     unsafe {
         let host_video = video_host();

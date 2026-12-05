@@ -8,6 +8,7 @@ pub(super) mod host_seam;
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 const HL: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_hl.c"));
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
+const GRAPH: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
 const STATS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_stats.txt"));
 
 mod check_host_scan_membership {
@@ -68,6 +69,22 @@ mod check_host_scan_membership {
         let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
         assert!(
             error.contains("missing [\"get_wgpu_image_host_provider\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn accepts_exactly_the_public_functions_of_the_wgpu_video_crate() {
+        let feature = host_feature("host-video-wgpu");
+        let mut exports = crate_exports("flight-host-video-wgpu");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.remove("get_wgpu_video_host_provider");
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("missing [\"get_wgpu_video_host_provider\"]"),
             "{error}"
         );
     }
@@ -289,6 +306,7 @@ mod guard_lent_carrier_consumers {
     feature = "host-sdl",
     feature = "host-sdl-services",
     feature = "host-text",
+    feature = "host-video-wgpu",
     feature = "host-winit"
 )))]
 mod default_build_isolation {
@@ -602,6 +620,87 @@ mod image_wgpu_build_section {
             .map(|(section, _)| section)
             .expect("the header has one guarded WGPU image host section");
         for (_, name) in host_feature("host-image-wgpu").lowerings {
+            assert!(section.contains(&format!(" {name}(")), "{name}");
+            assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
+        }
+    }
+}
+
+#[cfg(feature = "host-video-wgpu")]
+mod video_wgpu_build_section {
+    use super::*;
+
+    #[test]
+    fn records_every_lowering_and_provider_omission_in_the_census() {
+        let feature = host_feature("host-video-wgpu");
+        assert!(STATS.contains(&format!(
+            "FFI host feature host-video-wgpu: {} crate functions lowered from flight-host-video-wgpu\n",
+            feature.lowerings.len()
+        )));
+        for (source, name) in feature.lowerings {
+            assert!(
+                STATS.contains(&format!("  host: host-video-wgpu {name} <- {source}\n")),
+                "{name}"
+            );
+        }
+        assert!(STATS.contains(
+            "  host: host-video-wgpu omitted get_wgpu_video_host_provider: provider identity is compared inside Rust; C has no provider carrier\n"
+        ));
+    }
+
+    #[test]
+    fn resolves_the_lent_capability_in_every_video_texture_consumer() {
+        for name in [
+            "flight_advance_video_texture__texture",
+            "flight_create_video_texture",
+            "flight_get_video_texture_height__texture",
+            "flight_get_video_texture_width__texture",
+            "flight_is_video_texture_frame_ready__texture",
+            "flight_set_video_texture_source__texture2_d",
+        ] {
+            let start = GENERATED
+                .find(&format!("pub unsafe extern \"C\" fn {name}("))
+                .unwrap();
+            let body = &GENERATED[start..start + GENERATED[start..].find("\n}\n").unwrap()];
+            assert!(
+                body.contains("ffi_resolve_wgpu_video_lent_capability(host_video)"),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn concrete_texture2_d_handle_has_an_explicit_generic_texture_bridge() {
+        let bridge = GENERATED
+            .split_once("fn flight_texture2_d_ref_into_texture_ref(")
+            .unwrap()
+            .1
+            .split_once("\n}")
+            .unwrap()
+            .0;
+        assert!(bridge.contains("Box::from_raw(texture)"));
+        assert!(bridge.contains("flight_sdk::Texture::Texture2D(texture)"));
+        assert!(HEADER.contains("flight_texture2_d_ref_into_texture_ref"));
+
+        for row in [
+            "function|flight_texture2_d_ref_into_texture_ref|support|reachable|-",
+            "consume|flight_texture2_d_ref_into_texture_ref|Box<flight_sdk::Ref<flight_sdk::Texture2D>>",
+            "produce|flight_texture2_d_ref_into_texture_ref|Box<flight_sdk::Ref<flight_sdk::Texture>>",
+        ] {
+            assert!(GRAPH.lines().any(|actual| actual == row), "missing {row}");
+        }
+    }
+
+    #[test]
+    fn wraps_every_video_host_declaration_in_one_guarded_section() {
+        let section = HEADER
+            .split_once(
+                "#ifdef FLIGHT_HOST_VIDEO_WGPU\ntypedef struct FlightWgpuVideoHost FlightWgpuVideoHost;\n",
+            )
+            .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_HOST_VIDEO_WGPU */"))
+            .map(|(section, _)| section)
+            .expect("the header has one guarded WGPU video host section");
+        for (_, name) in host_feature("host-video-wgpu").lowerings {
             assert!(section.contains(&format!(" {name}(")), "{name}");
             assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
         }

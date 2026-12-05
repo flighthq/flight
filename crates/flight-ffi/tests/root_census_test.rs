@@ -1267,7 +1267,6 @@ fn wrappers_wait_for_their_native_carriers() {
     for (package, name) in [
         ("surface", "createWgpuSurface"),
         ("surface", "destroyWgpuSurface"),
-        ("texture", "createVideoTexture"),
         ("log", "destroyFileLogSink"),
     ] {
         assert_eq!(

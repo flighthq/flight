@@ -1247,6 +1247,26 @@ fn wgpu_image_host_loads_signals_survives_shutdown_and_renders_from_strict_c() {
     );
 }
 
+// The bounded Y4M owner from strict C: a tiny authored frame loads from a data URL, a foreign
+// owner cannot attach it, the six VideoTexture roots feed the generic texture carrier and a real
+// headless WGPU render, then repeated resource and owner teardown leaves retained handles inert.
+#[cfg(all(feature = "host-headless", feature = "host-video-wgpu"))]
+#[test]
+fn wgpu_video_host_loads_isolates_releases_and_renders_from_strict_c() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::HostVideoWgpu,
+        "wgpu_video_host.c",
+        "wgpu_video_host",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi WGPU video: ok"
+        );
+    }
+}
+
 // Render objects outliving their host, under the sanitizers: a pass open on a non-empty scene
 // across the destroy, and states drawing on other threads while it happens.
 #[cfg(feature = "host-headless")]
@@ -2032,6 +2052,11 @@ fn build_static_library(library: Library) -> PathBuf {
             "host-headless,host-image-wgpu,host-net,host-sdl-services",
             "flight-ffi-host-image-wgpu-scene3d",
         )),
+        #[cfg(all(feature = "host-headless", feature = "host-video-wgpu"))]
+        Library::HostVideoWgpu => Some((
+            "host-headless,host-video-wgpu",
+            "flight-ffi-host-video-wgpu",
+        )),
         #[cfg(feature = "host-net")]
         Library::HostNet => Some(("host-net", "flight-ffi-host-net")),
         Library::StandInWgpuHost => Some(("stand-in-wgpu-host", "flight-ffi-stand-in-wgpu-host")),
@@ -2280,7 +2305,11 @@ fn z_compile_and_link(
         feature = "host-sdl-services"
     )))]
     let image_wgpu_scene3d = false;
-    let host_section = library == Library::HostHeadless || image_wgpu_scene3d;
+    #[cfg(all(feature = "host-headless", feature = "host-video-wgpu"))]
+    let video_wgpu = library == Library::HostVideoWgpu;
+    #[cfg(not(all(feature = "host-headless", feature = "host-video-wgpu")))]
+    let video_wgpu = false;
+    let host_section = library == Library::HostHeadless || image_wgpu_scene3d || video_wgpu;
     #[cfg(feature = "host-net")]
     let net_section = library == Library::HostNet;
     #[cfg(not(feature = "host-net"))]
@@ -2366,6 +2395,9 @@ fn z_compile_and_link(
     }
     if image_wgpu_scene3d || native {
         compile.arg("-DFLIGHT_HOST_IMAGE_WGPU");
+    }
+    if video_wgpu || native {
+        compile.arg("-DFLIGHT_HOST_VIDEO_WGPU");
     }
     if net_section || image_wgpu_scene3d || native {
         compile.arg("-DFLIGHT_HOST_NET");
@@ -2508,6 +2540,8 @@ enum Library {
         feature = "host-sdl-services"
     ))]
     HostImageWgpuScene3d,
+    #[cfg(all(feature = "host-headless", feature = "host-video-wgpu"))]
+    HostVideoWgpu,
     #[cfg(feature = "host-net")]
     HostNet,
     #[cfg(feature = "host-sdl")]
