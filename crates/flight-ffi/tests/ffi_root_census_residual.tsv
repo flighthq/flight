@@ -156,13 +156,10 @@ effects-gl	setGlEffectApplicationGuard	unscanned_crate
 effects-gl	setGlEffectStateSkipGuard	unscanned_crate
 effects-gl	setGlEffectVelocityTexture	unscanned_crate
 effects-wgpu	applyWgpuEffectsToRenderTexture	skip:safety_policy_skip
-effects-wgpu	beginWgpuEffectPass	skip:nested_bracket_policy_skip
-effects-wgpu	endWgpuEffectPass	skip:nested_bracket_policy_skip
 effects-wgpu	explainWgpuEffectApplication	unreachable_carrier
 effects-wgpu	isWgpuBitmapDisplacementEffectResolvable	skip:trait_carrier_policy_skip
 effects-wgpu	isWgpuEffectResolvable	skip:trait_carrier_policy_skip
 effects-wgpu	registerWgpuBlendEffectBackdrop	unreachable_carrier
-effects-wgpu	setWgpuEffectVelocityTexture	skip:native_layout_policy_skip
 entity	allocateEntity	generic_function
 entity	attachEntityBinding	generic_function
 entity	cloneEntity	generic_function
@@ -274,9 +271,6 @@ physics3d	beginJointSolve	skip:unmapped_return
 physics3d	enablePhysics3DGuards	unreachable_carrier
 physics3d	explainPhysics3DJoints	unreachable_carrier
 physics3d	getPhysics3DBroadphaseBodyIndices	skip:unmapped_return
-physics3d	readFrameBases	unreachable_carrier
-physics3d	readFrameRotations	unreachable_carrier
-physics3d	swapPhysics3DJointFrames	unreachable_carrier
 preferences	getStorageJSON	generic_function
 preferences	getStorageJSONOr	generic_function
 preferences	setStorageJSON	generic_function
@@ -347,8 +341,6 @@ render-gl	standardGlTextureResolvers	unscanned_crate
 render-gl	withGlRenderState	unscanned_crate
 render-gl	withGlRenderTextures	unscanned_crate
 render-wgpu	createBitmapFromWgpuScreenRenderTarget	unreachable_carrier
-render-wgpu	createExternalWgpuTexture	skip:native_layout_policy_skip
-render-wgpu	createWgpuTextureRenderTarget	skip:native_layout_policy_skip
 render-wgpu	renderIntoWgpuRenderTexture	skip:scoped_callback_policy_skip
 render-wgpu	withWgpuFrameBorrow	generic_function
 render-wgpu	withWgpuRenderTextures	generic_function

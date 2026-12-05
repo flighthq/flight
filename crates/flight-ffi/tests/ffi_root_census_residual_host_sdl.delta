@@ -197,8 +197,8 @@ scene3d-gl	setGlScene3DTime	unscanned_crate
 ~effects-gl	applyBlurEffectToGlRenderTextures	unscanned_crate	skip:safety_policy_skip
 ~effects-gl	applyGaussianBlurToGlRenderTextures	unscanned_crate	skip:safety_policy_skip
 ~effects-gl	applyGlEffectsToRenderTexture	unscanned_crate	skip:safety_policy_skip
-~effects-gl	beginGlEffectPass	unscanned_crate	skip:nested_bracket_policy_skip
-~effects-gl	endGlEffectPass	unscanned_crate	skip:nested_bracket_policy_skip
+effects-gl	beginGlEffectPass	unscanned_crate
+effects-gl	endGlEffectPass	unscanned_crate
 ~effects-gl	glBevelEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glBitmapDisplacementEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glBlendEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
@@ -249,17 +249,17 @@ scene3d-gl	setGlScene3DTime	unscanned_crate
 ~effects-gl	isGlBitmapDisplacementEffectResolvable	unscanned_crate	skip:trait_carrier_policy_skip
 ~effects-gl	isGlCustomShaderEffectResolvable	unscanned_crate	skip:trait_carrier_policy_skip
 ~effects-gl	isGlEffectResolvable	unscanned_crate	skip:trait_carrier_policy_skip
-~effects-gl	registerGlBlendEffectBackdrop	unscanned_crate	skip:native_layout_policy_skip
+effects-gl	registerGlBlendEffectBackdrop	unscanned_crate
 ~effects-gl	registerGlEffect	unscanned_crate	unreachable_carrier
-~effects-gl	setGlEffectVelocityTexture	unscanned_crate	skip:native_layout_policy_skip
+effects-gl	setGlEffectVelocityTexture	unscanned_crate
 ~render-gl	attachWindowRenderContext	unscanned_crate	no_rust_implementation
-~render-gl	beginGlCubeRenderFace	unscanned_crate	skip:nested_bracket_policy_skip
-~render-gl	createExternalGlTexture	unscanned_crate	skip:native_layout_policy_skip
+render-gl	beginGlCubeRenderFace	unscanned_crate
+render-gl	createExternalGlTexture	unscanned_crate
 ~render-gl	detachWindowRenderContext	unscanned_crate	no_rust_implementation
-~render-gl	endGlCubeRenderFace	unscanned_crate	skip:nested_bracket_policy_skip
+render-gl	endGlCubeRenderFace	unscanned_crate
 ~render-gl	registerGlCompressedTextureUpload	unscanned_crate	skip:backend_behavior_policy_skip
 ~render-gl	renderIntoGlRenderTexture	unscanned_crate	generic_function
-~render-gl	resolveGlTexture	unscanned_crate	skip:native_layout_policy_skip
+render-gl	resolveGlTexture	unscanned_crate
 ~render-gl	withGlRenderState	unscanned_crate	generic_function
 ~render-gl	withGlRenderTextures	unscanned_crate	generic_function
 ~scene2d-gl	getGlShapeRasterizer	unscanned_crate	skip:backend_behavior_policy_skip
@@ -290,7 +290,7 @@ scene3d-gl	setGlScene3DTime	unscanned_crate
 ~scene3d-gl	emissiveGlModifierSnippet	unscanned_crate	constant_value
 ~scene3d-gl	envReflectGlModifierSnippet	unscanned_crate	constant_value
 ~scene3d-gl	fogGlModifierSnippet	unscanned_crate	constant_value
-~scene3d-gl	getGlEnvironmentCaptureTexture	unscanned_crate	skip:native_layout_policy_skip
+scene3d-gl	getGlEnvironmentCaptureTexture	unscanned_crate
 ~scene3d-gl	glBlinnPhongMeshMaterialRenderer	unscanned_crate	constant_value
 ~scene3d-gl	glCustomShaderMeshMaterialRenderer	unscanned_crate	constant_value
 ~scene3d-gl	glDepthMeshMaterialRenderer	unscanned_crate	constant_value
