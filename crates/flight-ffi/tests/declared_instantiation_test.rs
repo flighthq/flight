@@ -229,10 +229,39 @@ fn projects_render_state_generics_onto_each_backend_state() {
     ] {
         assert_eq!(wrappers.matches(call).count(), 1, "{call}");
     }
-    assert!(
-        !header.contains("flight_are_gl_color_adjustments_enabled"),
-        "GL instantiations need the SDL GL host that resolves GL state tokens"
-    );
+    if cfg!(feature = "host-sdl") {
+        for line in [
+            "bool flight_are_gl_color_adjustments_enabled(void * arg0);",
+            "void flight_enable_gl_color_adjustments(void * arg0);",
+            "void flight_register_gl_blur_effect_padding_resolver(void * arg0);",
+            "void flight_register_gl_render_cache_node_renderer(void * arg0, const FlightBuiltinGlNodeRenderer * arg1);",
+            "void flight_compute_gl_effect_padding(void * arg0, void * arg1, const void * const * arg2, size_t arg3);",
+            "void * flight_explain_gl_render_registries_misses(void * arg0);",
+            "void * flight_enable_gl_render_registry_signals(void * arg0);",
+        ] {
+            assert_line(&header, line);
+        }
+        for line in [
+            "DEFINE_PRIM(_BOOL, flight_are_gl_color_adjustments_enabled, _BYTES);",
+            "DEFINE_PRIM(_VOID, flight_register_gl_blur_effect_padding_resolver, _BYTES);",
+            "DEFINE_PRIM(_VOID, flight_register_gl_render_cache_node_renderer, _BYTES _ABSTRACT(FlightBuiltinGlNodeRenderer));",
+            "DEFINE_PRIM(_BYTES, flight_enable_gl_render_registry_signals, _BYTES);",
+        ] {
+            assert_line(&shim, line);
+        }
+        for call in [
+            "flight_sdk::are_color_adjustments_enabled::<flight_sdk::GlRenderState>(",
+            "flight_sdk::register_blur_effect_padding_resolver::<flight_sdk::GlRenderState>(",
+            "flight_sdk::compute_effect_padding::<flight_sdk::GlRenderState>(",
+        ] {
+            assert_eq!(wrappers.matches(call).count(), 1, "{call}");
+        }
+    } else {
+        assert!(
+            !header.contains("flight_are_gl_color_adjustments_enabled"),
+            "GL instantiations need the SDL GL host that resolves GL state tokens"
+        );
+    }
     let stats = generated("ffi_stats.txt");
     assert_line(
         &stats,

@@ -2232,9 +2232,16 @@ fn marked_shared_render_cache_promotes_only_the_owned_cache_carrier() {
     assert!(graph.contains(
         "function|flight_create_shared_render_cache|surface|reachable|-\nconsume|flight_create_shared_render_cache|Box<flight_sdk::RenderCache>\nproduce|flight_create_shared_render_cache|Box<flight_sdk::Ref<flight_sdk::RenderCache>>\n"
     ));
-    assert!(graph.contains(
+    let refresh_classification = if cfg!(any(
+        feature = "host-headless",
+        feature = "host-sdl",
+        feature = "host-winit"
+    )) {
+        "function|flight_refresh_wgpu_render_cache|surface|reachable|-\n"
+    } else {
         "function|flight_refresh_wgpu_render_cache|surface|policy-exempt|provisional_wgpu_host\n"
-    ));
+    };
+    assert!(graph.contains(refresh_classification));
     assert!(graph.contains(
         "consume|flight_refresh_wgpu_render_cache|Box<flight_sdk::Ref<flight_sdk::RenderCache>>\n"
     ));
