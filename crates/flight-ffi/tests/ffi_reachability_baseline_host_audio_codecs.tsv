@@ -1462,6 +1462,7 @@ exempt|flight_load_asset_group|host_capability|transitive
 exempt|flight_load_audio_resource_from_url|host_capability|*const flight_sdk::HostNetCapability
 exempt|flight_load_bytes|host_capability|*const flight_sdk::HostNetCapability
 exempt|flight_load_image_resource_from_base64|host_capability|*const flight_sdk::HostImageCapability
+exempt|flight_load_image_resource_from_blob|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_load_image_resource_from_bytes|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_load_image_resource_from_url|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_load_scene3d_document_bytes_from_url|host_capability|*const flight_sdk::HostNetCapability
@@ -1477,6 +1478,7 @@ exempt|flight_load_scene3d_document_from_obj_url|host_capability|*const flight_s
 exempt|flight_load_scene3d_document_text_from_url|host_capability|*const flight_sdk::HostNetCapability
 exempt|flight_load_text|host_capability|*const flight_sdk::HostNetCapability
 exempt|flight_load_texture_atlas_from_base64|host_capability|*const flight_sdk::HostImageCapability
+exempt|flight_load_texture_atlas_from_blob|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_load_texture_atlas_from_bytes|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_load_texture_atlas_from_url|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_load_video_resource_from_blob|host_capability|*const flight_sdk::HostVideoCapability
