@@ -1299,7 +1299,6 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
         "create_skeleton_2d",
         "create_skin_2d",
         "send_ipc_message",
-        "write_binary_file_chunks",
     ];
     for name in ownership_gaps {
         let symbol = format!("flight_{name}");
@@ -1946,11 +1945,9 @@ fn by_value_parameters_follow_rust_ownership() {
     assert!(header.contains(" flight_register_particle_format("));
     assert!(wrappers.contains("codec: *const flight_sdk::ParticleFormatCodec"));
     assert!(wrappers.contains("unsafe { (*codec).clone() }"));
-    for name in ["send_ipc_message", "write_binary_file_chunks"] {
-        let symbol = format!("flight_{name}");
-        assert!(!header.contains(&format!(" {symbol}(")));
-        assert!(stats.contains(&format!("ownership_policy_skip({name})")));
-    }
+    assert!(!header.contains(" flight_send_ipc_message("));
+    assert!(stats.contains("ownership_policy_skip(send_ipc_message)"));
+    assert!(header.contains(" flight_write_binary_file_chunks("));
 }
 
 // Public-function enums whose crate roots do not re-export them cross as exact `u32`

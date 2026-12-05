@@ -18,6 +18,8 @@ mod animation_clip_runtime_test;
 #[cfg(test)]
 mod animation_state_machine_runtime_test;
 #[cfg(test)]
+mod byte_chunk_stream_runtime_test;
+#[cfg(test)]
 mod by_value_ownership_test;
 #[cfg(test)]
 mod constant_value_projection_runtime_test;

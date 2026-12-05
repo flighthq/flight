@@ -113,7 +113,6 @@ entity	enableEntityRuntimeGuards	unreachable_carrier
 entity	getEntityBinding	generic_function
 entity	getEntityBindingAs	generic_function
 entity	hasEntityBinding	generic_function
-filesystem	writeBinaryFileChunks	skip:ownership_policy_skip
 font	_loadFontFaceFromBytes	skip:sdk_internal_contract_export
 font	_loadFontFaceFromUrl	skip:sdk_internal_contract_export
 font	_loadFontFaceFromUrls	skip:sdk_internal_contract_export

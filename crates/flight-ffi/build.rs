@@ -401,6 +401,10 @@ const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
         "flight_create_log_sink_list",
     ),
     (
+        "flight_sdk::ByteChunkStream",
+        "flight_create_byte_chunk_stream",
+    ),
+    (
         "flight_sdk::Physics3DJointSolver",
         "flight_clone_physics_3d_joint_solver",
     ),
@@ -5700,6 +5704,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_tiled_tileset_layout_support());
     all_output.push_str(&generate_owned_list_support());
     all_output.push_str(generate_physics_3d_joint_solver_support());
+    all_output.push_str(generate_byte_chunk_stream_support());
     for name in [
         "flight_create_log_data_from_record",
         "flight_insert_log_data_record_value",
@@ -17403,6 +17408,47 @@ pub unsafe extern "C" fn flight_clone_physics_3d_joint_solver(solver: *const fli
 pub unsafe extern "C" fn flight_free_physics_3d_joint_solver(solver: *mut flight_sdk::Physics3DJointSolver) {
     if !solver.is_null() {
         unsafe { drop(Box::from_raw(solver)); }
+    }
+}
+"#
+}
+
+// A TypeScript chunk source is an async iterable of byte arrays. C supplies the same sequence by
+// answering pulls: each poll of the stream asks next_fn for the next chunk, copies it, and yields it.
+fn generate_byte_chunk_stream_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned byte chunk stream pulled from next_fn. Each pull calls next_fn(next_ctx, buffer, capacity, out_len) on the thread polling the stream, lending a buffer of capacity bytes (65536) for that call only: copy the next chunk's bytes into it, write their count to out_len and return 1; return 0 at the end, or a negative value to fail the stream with an error item. A count above capacity is an error; split a larger chunk across pulls. After the end or an error next_fn is not called again. Pass the stream to flight_write_binary_file_chunks, which takes ownership, or release it with flight_free_byte_chunk_stream. NULL next_fn returns NULL without calling next_release; otherwise next_release(next_ctx) (nullable) runs exactly once, when the stream is dropped."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_byte_chunk_stream|flight_sdk::ByteChunkStream"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_byte_chunk_stream(next_fn: Option<extern "C" fn(*mut std::ffi::c_void, *mut u8, usize, *mut usize) -> i32>, next_ctx: *mut std::ffi::c_void, next_release: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::ByteChunkStream {
+    const CAPACITY: usize = 65536;
+    let Some(next_fn) = next_fn else { return std::ptr::null_mut(); };
+    let guard = FfiSignalCallbackRelease { ctx: next_ctx as usize, release: next_release };
+    let mut finished = false;
+    let mut buffer = vec![0_u8; CAPACITY];
+    let stream = futures::stream::poll_fn(move |_| {
+        if finished {
+            return std::task::Poll::Ready(None);
+        }
+        let mut length: usize = 0;
+        let status = next_fn(guard.ctx(), buffer.as_mut_ptr(), CAPACITY, &mut length);
+        if status == 0 {
+            finished = true;
+            return std::task::Poll::Ready(None);
+        }
+        if status < 0 || length > CAPACITY {
+            finished = true;
+            return std::task::Poll::Ready(Some(Err(None)));
+        }
+        let chunk: Box<[u8]> = buffer[..length].into();
+        return std::task::Poll::Ready(Some(Ok(chunk)));
+    });
+    let stream: flight_sdk::ByteChunkStream = Box::pin(stream);
+    Box::into_raw(Box::new(stream))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_byte_chunk_stream(stream: *mut flight_sdk::ByteChunkStream) {
+    if !stream.is_null() {
+        unsafe { drop(Box::from_raw(stream)); }
     }
 }
 "#

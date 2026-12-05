@@ -883,6 +883,7 @@ dependencies = [
  "flight-host-video-wgpu",
  "flight-host-winit",
  "flight-sdk",
+ "futures",
  "glow 0.18.0",
  "quote",
  "serde_json",

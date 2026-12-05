@@ -47,6 +47,8 @@ enum Contract {
     // owned strings for the call rather than reinterpreted as Rust strings.
     StringArrayParam(&'static str),
     SliceReturn,
+    // An owned box the wrapper takes from C, documented as an ownership transfer.
+    TakenParam(&'static str),
     VecParam {
         parameter: &'static str,
         owned: bool,
@@ -598,7 +600,12 @@ const OPAQUE_HANDLE_CANDIDATES: &[Candidate] = &[
         Owned,
         Contract::OwnedReturn
     ),
-    ownership_skip!("write_binary_file_chunks", "ByteChunkStream", Owned),
+    generated!(
+        "write_binary_file_chunks",
+        "ByteChunkStream",
+        Owned,
+        Contract::TakenParam("chunks")
+    ),
     generated!(
         "set_log_sink",
         "Option<LogSink>",
@@ -1362,7 +1369,7 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::Generated)
             .count(),
-        112
+        113
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
@@ -1376,7 +1383,7 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::OwnershipPolicySkip)
             .count(),
-        4
+        3
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
@@ -1861,6 +1868,14 @@ fn opaque_handle_generated_surface_satisfies_every_inventory_contract() {
                         );
                     }
                 }
+            }
+            Contract::TakenParam(parameter) => {
+                push_error(
+                    &mut errors,
+                    block.contains(&format!("Box::from_raw({parameter}"))
+                        && prototype.contains("ownership transferred"),
+                    || format!("{} does not take owned {parameter}", candidate.function),
+                );
             }
             Contract::MapParam {
                 parameter,

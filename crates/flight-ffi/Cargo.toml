@@ -91,6 +91,7 @@ flight-host-sdl = { path = "../flight-host-sdl", version = "0.6.0", optional = t
 flight-host-text = { path = "../flight-host-text", version = "0.6.0", optional = true }
 flight-host-winit = { path = "../flight-host-winit", version = "0.6.0", optional = true }
 flight-sdk = { workspace = true }
+futures = "0.3"
 glow = { version = "0.18.0", optional = true }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "noop"], optional = true }

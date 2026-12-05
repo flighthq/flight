@@ -1755,6 +1755,7 @@ exempt|flight_vibrate_device_pattern|host_capability|*const flight_sdk::HostHapt
 exempt|flight_vibrate_device_waveform|host_capability|*const flight_sdk::HostHapticsCapability
 exempt|flight_watch_geolocation_position|host_capability|*const flight_sdk::HostGeolocationCapability
 exempt|flight_write_binary_file|host_capability|*const flight_sdk::HostFileSystemCapability
+exempt|flight_write_binary_file_chunks|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_write_clipboard_bookmark|host_capability|*const flight_sdk::HostClipboardBookmarkCapability
 exempt|flight_write_clipboard_format|host_capability|*const flight_sdk::HostClipboardFormatsCapability
 exempt|flight_write_clipboard_html|host_capability|*const flight_sdk::HostClipboardFormatsCapability
