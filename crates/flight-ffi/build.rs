@@ -1,4 +1,5 @@
 mod audio_carriers;
+mod bitmap_pixel_guards;
 mod bitmapfont_format_handles;
 mod callback_alias;
 mod claim_guard;
@@ -5873,6 +5874,8 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(interaction_carriers::SOURCE);
     all_output.push_str(log_transport_carriers::SOURCE);
     all_output.push_str(text_font_carriers::SOURCE);
+    all_output.push_str(bitmap_pixel_guards::SOURCE);
+    bitmap_pixel_guards::guard(&mut all_output);
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     assert!(

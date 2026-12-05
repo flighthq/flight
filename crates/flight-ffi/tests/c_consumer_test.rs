@@ -716,6 +716,18 @@ fn file_log_sink_owns_a_c_transport_and_destroys_it_under_sanitizers() {
 }
 
 #[test]
+fn bitmap_composite_writes_real_pixels_from_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("bitmap_composite.c", "bitmap_composite", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi bitmap composite: ok"
+        );
+    }
+}
+
+#[test]
 fn text_font_inputs_read_woff_and_retain_guard_clocks_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("text_font_inputs.c", "text_font_inputs", true, false)
