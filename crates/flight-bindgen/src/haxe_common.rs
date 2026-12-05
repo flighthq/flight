@@ -695,6 +695,7 @@ mod portable_module_tests {
                 "set_signal_timeout",
                 "set_storage_items",
                 "start_input_key_repeat_timer",
+                "transition_animation_state_machine",
                 "watch_geolocation_position",
                 "watch_path",
                 "write_shape_geometry_command_end",
@@ -752,11 +753,12 @@ mod portable_module_tests {
                 "register_scene2d_document_importer",
                 "set_signal_timeout",
                 "start_input_key_repeat_timer",
+                "transition_animation_state_machine",
                 "watch_geolocation_position",
                 "watch_path",
             ]
         );
-        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 24);
+        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 25);
         assert_eq!(
             RETAINED_CALLBACK_SKIP_REASON,
             "flight-ffi lowers the retained callback to a `(fn, ctx, release)` carrier; native binding awaits explicit bindgen callback/signal lowering"
@@ -827,7 +829,10 @@ mod portable_module_tests {
         let takes_retained_callback = |func: &ParsedFn| {
             return func.params.iter().any(|param| {
                 let ty: String = param.ty.split_whitespace().collect();
-                let ty = ty.strip_prefix("Option<").unwrap_or(&ty);
+                let ty = ty
+                    .strip_prefix("Option<")
+                    .and_then(|inner| inner.strip_suffix('>'))
+                    .unwrap_or(&ty);
                 let base = ty.split('<').next().unwrap();
                 return ty.starts_with("Arc<dynFn") || retained_aliases.contains(base);
             });
@@ -995,6 +1000,10 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
         "start_input_key_repeat_timer",
         RETAINED_CALLBACK_SKIP_REASON,
     ),
+    (
+        "transition_animation_state_machine",
+        RETAINED_CALLBACK_SKIP_REASON,
+    ),
     ("watch_geolocation_position", RETAINED_CALLBACK_SKIP_REASON),
     ("watch_path", RETAINED_CALLBACK_SKIP_REASON),
     (
@@ -1095,6 +1104,7 @@ pub const RETAINED_CALLBACK_CARRIER_SKIPS: &[&str] = &[
     "register_scene2d_document_importer",
     "set_signal_timeout",
     "start_input_key_repeat_timer",
+    "transition_animation_state_machine",
     "watch_geolocation_position",
     "watch_path",
 ];
