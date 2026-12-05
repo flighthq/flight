@@ -7,7 +7,8 @@ use flight_animation::contract::{
 };
 use flight_easing::contract::ease_cubic_bezier;
 use flight_importdiagnostics::{
-    ImportDiagnosticDetailValue, ImportDiagnosticSeverity, report_import_diagnostic,
+    ImportDiagnostic, ImportDiagnosticDetailValue, ImportDiagnosticSeverity,
+    report_import_diagnostic,
 };
 use flight_skeleton2d::contract::{
     SKELETON_2D_ANIMATION_PATH_ROTATION, SKELETON_2D_ANIMATION_PATH_SCALE,
@@ -43,7 +44,7 @@ pub struct SpineBinaryValueTimeline {
 pub fn build_spine_binary_segment_easings(
     timeline: &SpineBinaryValueTimeline,
     values: usize,
-    diagnostics: Option<&mut Vec<flight_importdiagnostics::ImportDiagnostic>>,
+    diagnostics: Option<&mut Vec<ImportDiagnostic>>,
 ) -> Option<Vec<Option<flight_animation::EasingFn>>> {
     let mut easings = Vec::with_capacity(timeline.curves.len());
     let mut curved = false;

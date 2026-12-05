@@ -130,6 +130,7 @@ pub unsafe extern "C" fn flight_publish_{stem}(constraint: *mut {ty}) -> *mut {S
     out.push_str(CALLBACK_SOURCE);
     out.push_str(FORMAT_SOURCE);
     out.push_str(DRAW_ORDER_SOURCE);
+    out.push_str(SEGMENT_EASING_SOURCE);
     for (record, stem) in RIG_RECORDS {
         let ty = format!("flight_sdk::skeleton2d::contract::{record}");
         writeln!(
@@ -406,5 +407,49 @@ pub unsafe extern "C" fn flight_free_shared_node_order_list(shared: *mut flight_
     if !shared.is_null() {
         unsafe { drop(Box::from_raw(shared)); }
     }
+}
+"#;
+
+const SEGMENT_EASING_SOURCE: &str = r#"#[doc = "flight-ffi contract|Creates an empty caller-owned Spine binary value timeline. Fill its times and values through its accessors and its per-segment curves with flight_push_spine_binary_value_timeline_curve, then build its segment easings."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_spine_binary_value_timeline|flight_sdk::SpineBinaryValueTimeline"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_spine_binary_value_timeline() -> *mut flight_sdk::SpineBinaryValueTimeline {
+    Box::into_raw(Box::new(flight_sdk::SpineBinaryValueTimeline { curves: Vec::new(), times: Vec::new(), values: Vec::new() }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_spine_binary_value_timeline(timeline: *mut flight_sdk::SpineBinaryValueTimeline) {
+    if !timeline.is_null() {
+        unsafe { drop(Box::from_raw(timeline)); }
+    }
+}
+#[doc = "flight-ffi contract|Appends the next segment's curve to timeline: a copy of points, four absolute Bezier control values (time, value, time, value) per component, or no curve for NULL points. False when timeline is NULL, or points is NULL with a nonzero length."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_push_spine_binary_value_timeline_curve(timeline: *mut flight_sdk::SpineBinaryValueTimeline, points: *const f64, len: usize) -> bool {
+    let Some(timeline) = (unsafe { timeline.as_mut() }) else { return false; };
+    if points.is_null() {
+        if len != 0 {
+            return false;
+        }
+        timeline.curves.push(None);
+        return true;
+    }
+    timeline.curves.push(Some(unsafe { std::slice::from_raw_parts(points, len) }.to_vec()));
+    true
+}
+#[doc = "flight-ffi contract|Returns the number of segment curves in timeline, curved or not; 0 for NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_spine_binary_value_timeline_curve_count(timeline: *const flight_sdk::SpineBinaryValueTimeline) -> usize {
+    unsafe { timeline.as_ref() }.map_or(0, |timeline| timeline.curves.len())
+}
+#[doc = "flight-ffi contract|Samples segment index of a segment easings result (from flight_build_spine_binary_segment_easings, flight_build_spine_segment_easings or flight_build_dragon_bones_segment_easings) at progress t into out. False, leaving out unwritten, when result or out is NULL, index is out of range, or the segment has no easing (it interpolates linearly)."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_sample_skeleton_2d_segment_easing(result: *const std::ffi::c_void, index: usize, t: f32, out: *mut f32) -> bool {
+    if result.is_null() || out.is_null() {
+        return false;
+    }
+    let easings = unsafe { &*(result as *const Vec<Option<flight_sdk::EasingFn>>) };
+    let Some(Some(easing)) = easings.get(index) else { return false; };
+    unsafe { *out = easing(t); }
+    true
 }
 "#;
