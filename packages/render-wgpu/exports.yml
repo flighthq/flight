@@ -84,7 +84,6 @@ protected:
   - registerWgpuMaterialRenderer
   - registerWgpuRenderStateTeardown
   - releaseWgpuTextureRenderTarget
-  - resizeWgpuTextureRenderTarget
   - resolveWgpuMaterialRenderer
   - resolveWgpuShader
   - resumeWgpuRenderPass
