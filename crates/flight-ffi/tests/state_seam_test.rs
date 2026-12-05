@@ -1036,6 +1036,7 @@ fn marked_glyph_atlas_options_unlock_the_atlas_and_downstream_glyph_families() {
         "createGlyphSourceFromGlyphAtlas",
         "disableGlyphAtlasGuards",
         "disposeGlyphAtlas",
+        "enableGlyphAtlasGuards",
         "explainGlyphAtlasEntry",
         "getGlyphAtlasBitmap",
         "getGlyphAtlasDirtyRegion",
@@ -1050,12 +1051,6 @@ fn marked_glyph_atlas_options_unlock_the_atlas_and_downstream_glyph_families() {
                 .any(|line| line == format!("glyphatlas\t{export}\tgenerated\t"))
         );
     }
-    assert!(
-        census
-            .lines()
-            .any(|line| line
-                == "glyphatlas\tenableGlyphAtlasGuards\tactionable\tunreachable_carrier")
-    );
     assert!(!reachability.contains("flight_sdk::GlyphAtlasOptions"));
 }
 
