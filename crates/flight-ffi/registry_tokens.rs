@@ -260,6 +260,11 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_GL_VIDEO_CAPABILITY_TOKEN_TAG",
         tag: 95,
     },
+    TokenFamily {
+        name: "canvas host surface routing table",
+        tag_const: "FFI_CANVAS_HOST_SURFACES_TOKEN_TAG",
+        tag: 97,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

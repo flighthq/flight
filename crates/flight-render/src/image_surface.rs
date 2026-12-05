@@ -7,6 +7,13 @@ use flight_surface::{CanvasSurface, HostCanvasCapability};
 
 use crate::CanvasHostSurfaces;
 
+/// Creates the caller-owned table that remembers which host issued each canvas surface.
+// flight-lint: allow(conform-extra) D5: C needs an owner for the source module WeakMap replacement
+// flight-ffi: root-state-seam
+pub fn create_canvas_host_surfaces() -> CanvasHostSurfaces {
+    return CanvasHostSurfaces::default();
+}
+
 // flight-lint: allow(f64) the canvas width and height are the TS Number device-pixel extent, carried as f64 for exact transport; the host narrows and validates them once where it writes its device extent (foreman-536d86b7, foreman-f740c531)
 // flight-lint: allow(conform-params) D5 caller-owned ownership table replaces the TS module WeakMap
 pub fn create_canvas_host_surface(

@@ -3485,6 +3485,159 @@ fn apply_dispose_on_free(output: &str) -> String {
     return output;
 }
 
+// The SDK's CanvasHostSurfaces is caller-owned bookkeeping, but a raw box would let a stale or
+// foreign-thread C pointer mutate the table before the creating host can refuse the operation.
+// Keep its ABI type for the carrier graph while making the C value a never-reissued creator-thread
+// registry token. HostCanvasCapability remains host-issued: this seam creates no capability and
+// only remembers the one that successfully created each surface.
+const CANVAS_HOST_SURFACES_SUPPORT: &str = r#"std::thread_local! {
+    static FFI_CANVAS_HOST_SURFACES: std::cell::RefCell<std::collections::BTreeMap<usize, flight_sdk::CanvasHostSurfaces>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+fn ffi_with_canvas_host_surfaces<R>(handle: *const flight_sdk::CanvasHostSurfaces, run: impl FnOnce(&flight_sdk::CanvasHostSurfaces) -> R) -> Option<R> {
+    let token = handle.addr();
+    if handle.is_null() || !ffi_is_registry_token(token, FFI_CANVAS_HOST_SURFACES_TOKEN_TAG) {
+        return None;
+    }
+    FFI_CANVAS_HOST_SURFACES.with(|registry| {
+        let registry = registry.try_borrow().ok()?;
+        Some(run(registry.get(&token)?))
+    })
+}
+fn ffi_with_canvas_host_surfaces_mut<R>(handle: *mut flight_sdk::CanvasHostSurfaces, run: impl FnOnce(&mut flight_sdk::CanvasHostSurfaces) -> R) -> Option<R> {
+    let token = handle.addr();
+    if handle.is_null() || !ffi_is_registry_token(token, FFI_CANVAS_HOST_SURFACES_TOKEN_TAG) {
+        return None;
+    }
+    FFI_CANVAS_HOST_SURFACES.with(|registry| {
+        let mut registry = registry.try_borrow_mut().ok()?;
+        Some(run(registry.get_mut(&token)?))
+    })
+}
+"#;
+
+fn replace_canvas_host_surfaces_function(
+    output: &str,
+    name: &str,
+    contract: &str,
+    replacement: &str,
+) -> String {
+    let signature = format!("pub unsafe extern \"C\" fn {name}(");
+    let start = output
+        .find(&signature)
+        .unwrap_or_else(|| panic!("{name} must be generated"));
+    let attribute = "#[unsafe(no_mangle)]\n";
+    let attribute_start = output[..start]
+        .rfind(attribute)
+        .filter(|at| *at + attribute.len() == start)
+        .unwrap_or_else(|| panic!("{name} must follow its no_mangle attribute"));
+    let end = start + output[start..].find("\n}\n").expect("wrapper body ends") + 3;
+    return format!(
+        "{}#[doc = \"flight-ffi contract|{contract}\"]\n{attribute}{replacement}\n{}",
+        &output[..attribute_start],
+        &output[end..]
+    );
+}
+
+fn apply_canvas_host_surfaces_lifecycle(output: &str) -> String {
+    let mut output = replace_canvas_host_surfaces_function(
+        output,
+        "flight_create_canvas_host_surfaces",
+        "Creates an empty caller-owned canvas-host routing table as an opaque creator-thread token. The table records only host-issued capabilities that successfully create a surface. Release an empty table with flight_free_canvas_host_surfaces; NULL is returned only when the registry sequence is exhausted.",
+        r#"pub unsafe extern "C" fn flight_create_canvas_host_surfaces() -> *mut flight_sdk::CanvasHostSurfaces {
+    let Some(token) = ffi_mint_registry_token(FFI_CANVAS_HOST_SURFACES_TOKEN_TAG) else {
+        return std::ptr::null_mut();
+    };
+    let inserted = FFI_CANVAS_HOST_SURFACES.with(|registry| {
+        let Ok(mut registry) = registry.try_borrow_mut() else { return false; };
+        registry.insert(token, flight_sdk::create_canvas_host_surfaces());
+        true
+    });
+    if !inserted {
+        return std::ptr::null_mut();
+    }
+    std::ptr::without_provenance_mut(token)
+}"#,
+    );
+    output = replace_canvas_host_surfaces_function(
+        &output,
+        "flight_create_canvas_host_surface",
+        "Creates a canvas surface through the borrowed host-issued capability and records that exact capability in surfaces. surfaces must be a live creator-thread token. NULL, forged, stale, other-family, foreign-thread or reentrant tables, a NULL capability, host refusal or a contained panic return NULL without adding an entry. Release the returned handle with flight_free_canvas_surface_ref after routing its teardown through flight_destroy_canvas_host_surface.",
+        r#"pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight_sdk::CanvasHostSurfaces, host: *const flight_sdk::HostCanvasCapability, width: f64, height: f64) -> *mut flight_sdk::Ref<flight_sdk::CanvasSurface> {
+    if host.is_null() {
+        return std::ptr::null_mut();
+    }
+    let created = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        ffi_with_canvas_host_surfaces_mut(surfaces, |surfaces| {
+            flight_sdk::create_canvas_host_surface(surfaces, unsafe { &*host }, width, height)
+        })
+    }))
+    .ok()
+    .flatten()
+    .flatten();
+    match created {
+        Some(v) => Box::into_raw(Box::new(v)),
+        None => std::ptr::null_mut(),
+    }
+}"#,
+    );
+    output = replace_canvas_host_surfaces_function(
+        &output,
+        "flight_destroy_canvas_host_surface",
+        "Routes a surface teardown once through the exact host capability that created it, then forgets the entry. NULL, forged, stale, other-family, foreign-thread or reentrant tables, NULL or unknown surfaces and contained panics are ignored without changing another entry.",
+        r#"pub unsafe extern "C" fn flight_destroy_canvas_host_surface(surfaces: *mut flight_sdk::CanvasHostSurfaces, surface: *const std::ffi::c_void) {
+    if surface.is_null() {
+        return;
+    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        ffi_with_canvas_host_surfaces_mut(surfaces, |surfaces| {
+            flight_sdk::destroy_canvas_host_surface(surfaces, unsafe { &*(surface as *const flight_sdk::Ref<flight_sdk::CanvasSurface>) });
+        })
+    }));
+}"#,
+    );
+    output = replace_canvas_host_surfaces_function(
+        &output,
+        "flight_get_canvas_host_surface",
+        "Returns an owned clone of the exact host-issued capability that created surface; release it with flight_free_host_canvas_capability. NULL, forged, stale, other-family, foreign-thread or reentrant tables, NULL or unknown surfaces and contained panics return NULL.",
+        r#"pub unsafe extern "C" fn flight_get_canvas_host_surface(surfaces: *const flight_sdk::CanvasHostSurfaces, surface: *const std::ffi::c_void) -> *mut flight_sdk::HostCanvasCapability {
+    if surface.is_null() {
+        return std::ptr::null_mut();
+    }
+    let host = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        ffi_with_canvas_host_surfaces(surfaces, |surfaces| {
+            flight_sdk::get_canvas_host_surface(surfaces, unsafe { &*(surface as *const flight_sdk::Ref<flight_sdk::CanvasSurface>) })
+        })
+    }))
+    .ok()
+    .flatten()
+    .flatten();
+    match host {
+        Some(host) => Box::into_raw(Box::new(host)),
+        None => std::ptr::null_mut(),
+    }
+}"#,
+    );
+    output = replace_canvas_host_surfaces_function(
+        &output,
+        "flight_free_canvas_host_surfaces",
+        "Releases an empty canvas-host routing table on its creator thread. NULL, forged, stale, other-family, foreign-thread or reentrant tokens, and a table that still owns surface routes, are ignored; destroy every routed surface and retry.",
+        r#"pub unsafe extern "C" fn flight_free_canvas_host_surfaces(ptr: *mut flight_sdk::CanvasHostSurfaces) {
+    let token = ptr.addr();
+    if ptr.is_null() || !ffi_is_registry_token(token, FFI_CANVAS_HOST_SURFACES_TOKEN_TAG) {
+        return;
+    }
+    FFI_CANVAS_HOST_SURFACES.with(|registry| {
+        let Ok(mut registry) = registry.try_borrow_mut() else { return; };
+        if registry.get(&token).is_some_and(|surfaces| surfaces.hosts.is_empty()) {
+            registry.remove(&token);
+        }
+    });
+}"#,
+    );
+    output.push_str(CANVAS_HOST_SURFACES_SUPPORT);
+    return output;
+}
+
 // Caller-authored records that a `*Runtime` also keeps a copy of. Each is an input the caller fills
 // and passes by reference (the document's interactive states and the interaction flags, both copied
 // into the interaction binding's runtime), so it keeps its generated default even though a runtime
@@ -4947,6 +5100,9 @@ pub fn generate(config: GenerateConfig) {
     all_output = aliased;
     writeln!(all_output, "// registry tokens").unwrap();
     all_output.push_str(&registry_tokens::generate_registry_token_support());
+    all_output.push_str(&registry_tokens::family_tag_const(
+        "FFI_CANVAS_HOST_SURFACES_TOKEN_TAG",
+    ));
     let brackets = generate_borrow_erased_brackets(crates_dir, &mut seen_names);
     writeln!(all_output, "// borrow-erased brackets").unwrap();
     all_output.push_str(&brackets.output);
@@ -6164,6 +6320,8 @@ pub fn generate(config: GenerateConfig) {
         )
         .unwrap();
     }
+
+    all_output = apply_canvas_host_surfaces_lifecycle(&all_output);
 
     for (_, section) in &host_sections {
         all_output.push_str(&section.output);
@@ -12907,6 +13065,27 @@ pub unsafe extern "C" fn flight_create_gl_surface(capability: *const flight_sdk:
             Some("flight_sdk::Ref<flight_sdk::GlSurface>".to_string()),
         ));
     }
+    // As with GL surfaces above, keep the nullable host-created canvas result typed in Rust. The
+    // table itself is caller-owned, while the supplied capability remains host-issued; the paired
+    // Ref release makes the successful producer safe for the reachability fixed point.
+    if func.name == "create_canvas_host_surface" {
+        return Some((
+            r#"#[doc = "flight-ffi ownership|owned-return|flight_free_canvas_surface_ref|flight_sdk::Ref<flight_sdk::CanvasSurface>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight_sdk::CanvasHostSurfaces, host: *const flight_sdk::HostCanvasCapability, width: f64, height: f64) -> *mut flight_sdk::Ref<flight_sdk::CanvasSurface> {
+    if surfaces.is_null() || host.is_null() {
+        return std::ptr::null_mut();
+    }
+    match flight_sdk::create_canvas_host_surface(unsafe { &mut *surfaces }, unsafe { &*host }, width, height) {
+        Some(v) => Box::into_raw(Box::new(v)),
+        None => std::ptr::null_mut(),
+    }
+}
+"#
+            .to_string(),
+            Some("flight_sdk::Ref<flight_sdk::CanvasSurface>".to_string()),
+        ));
+    }
     // A shape-bounds handler decodes a command through `&dyn ShapeCommandArgumentCursor`, whose
     // only implementation is private to flight-shape: C can hold the handler as a value and
     // register it, but has no cursor to call it with.
@@ -18604,6 +18783,14 @@ fn result_container_type(value: &FfiReturn) -> Option<String> {
 fn owned_producer_types(func: &ParsedFn) -> BTreeSet<String> {
     if let Some(alias) = get_function_value_producer_type(func) {
         return BTreeSet::from([alias]);
+    }
+    // The Canvas host wrapper deliberately narrows the SDK's nullable return to a typed owned
+    // pointer after creator-thread routing succeeds. The generic source-signature mapper cannot
+    // see that handwritten lowering, so seed the exact carrier it emits for the fixed point.
+    if func.name == "create_canvas_host_surface" {
+        return BTreeSet::from([
+            "flight_sdk::Ref<flight_sdk::CanvasSurface>".to_string(),
+        ]);
     }
     let Some(ret) = &func.ret else {
         return BTreeSet::new();

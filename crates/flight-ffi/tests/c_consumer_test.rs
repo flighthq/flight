@@ -2039,6 +2039,25 @@ fn render_view_resize_borrows_its_parts_for_one_call_under_sanitizers() {
     }
 }
 
+// A host-issued Canvas capability creates surfaces through the caller-owned routing table. The
+// table retains exact provenance, refuses foreign-thread mutation and cannot be freed while a
+// route remains; the host's owned clone refuses new work after the issuing host is destroyed.
+#[test]
+fn canvas_host_surface_routes_preserve_host_and_creator_thread_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::StandInWgpuHost,
+        "canvas_host_surfaces.c",
+        "canvas_host_surfaces",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi canvas host surfaces: ok"
+        );
+    }
+}
+
 // The node-trait dispatch from strict C: one wrapper per `T: ShapeNode` generic runs on a Shape,
 // refuses other kinds and NULL, and refuses an aliased copy instead of deadlocking.
 #[test]

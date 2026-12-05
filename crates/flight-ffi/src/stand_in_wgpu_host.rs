@@ -8,6 +8,7 @@
 // flight-lint: allow-file(f64) stand-in host: target sizes and shape coordinates are the SDK's f64 lanes
 
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::task::{Context, Poll, Waker};
 
@@ -17,6 +18,97 @@ use flight_sdk::render_wgpu::contract::{
 };
 
 use crate::FlightNode;
+
+struct StandInCanvasHost {
+    capability: flight_sdk::HostCanvasCapability,
+    live: Arc<AtomicBool>,
+    destroyed: Arc<AtomicUsize>,
+}
+
+std::thread_local! {
+    static STAND_IN_CANVAS_HOSTS: std::cell::RefCell<std::collections::BTreeMap<usize, Box<StandInCanvasHost>>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+/// Issues a creator-thread canvas capability for the strict-C CanvasHostSurfaces proof. This is a
+/// test-only stand-in, never part of the default library or generated header.
+#[unsafe(no_mangle)]
+pub(crate) extern "C" fn flight_stand_in_create_canvas_host_capability()
+-> *const flight_sdk::HostCanvasCapability {
+    let creator = std::thread::current().id();
+    let live = Arc::new(AtomicBool::new(true));
+    let destroyed = Arc::new(AtomicUsize::new(0));
+    let create_live = live.clone();
+    let destroy_live = live.clone();
+    let destroy_count = destroyed.clone();
+    let capability = flight_sdk::HostCanvasCapability {
+        provider: Arc::new("flight-ffi-stand-in-canvas-host"),
+        acquire: Arc::new(|_, _| None),
+        create: Arc::new(|_, _, _, _| None),
+        create_surface: Arc::new(move |width, height| {
+            if std::thread::current().id() != creator
+                || !create_live.load(Ordering::SeqCst)
+                || !width.is_finite()
+                || !height.is_finite()
+                || width <= 0.0
+                || height <= 0.0
+            {
+                return None;
+            }
+            return Some(flight_sdk::allocate_surface::<flight_sdk::CanvasSurface>(
+                None,
+            ));
+        }),
+        destroy_surface: Arc::new(move |_| {
+            if std::thread::current().id() == creator && destroy_live.load(Ordering::SeqCst) {
+                destroy_count.fetch_add(1, Ordering::SeqCst);
+            }
+        }),
+        release: Arc::new(|_| {}),
+    };
+    let host = Box::new(StandInCanvasHost {
+        capability,
+        live,
+        destroyed,
+    });
+    let capability = &raw const host.capability;
+    STAND_IN_CANVAS_HOSTS.with(|hosts| {
+        hosts.borrow_mut().insert(capability.addr(), host);
+    });
+    return capability;
+}
+
+/// Invalidates and releases a stand-in canvas host on its creator thread.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn flight_stand_in_destroy_canvas_host_capability(
+    capability: *const flight_sdk::HostCanvasCapability,
+) -> bool {
+    if capability.is_null() {
+        return false;
+    }
+    return STAND_IN_CANVAS_HOSTS.with(|hosts| {
+        let Some(host) = hosts.borrow_mut().remove(&capability.addr()) else {
+            return false;
+        };
+        host.live.store(false, Ordering::SeqCst);
+        true
+    });
+}
+
+/// Reads how many routed surfaces this stand-in host has destroyed.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn flight_stand_in_canvas_host_destroy_count(
+    capability: *const flight_sdk::HostCanvasCapability,
+) -> usize {
+    if capability.is_null() {
+        return 0;
+    }
+    return STAND_IN_CANVAS_HOSTS.with(|hosts| {
+        hosts
+            .borrow()
+            .get(&capability.addr())
+            .map_or(0, |host| host.destroyed.load(Ordering::SeqCst))
+    });
+}
 
 /// What a live sequence and its reference compare after each step: the pass records, the open
 /// encoders and target, the encoder count, the uniform, quad-batch and shape-mesh pipeline writes

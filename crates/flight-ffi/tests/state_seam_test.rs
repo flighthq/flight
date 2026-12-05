@@ -52,6 +52,79 @@ fn root_exported_effect_padding_constructor_owns_the_borrowed_carrier() {
 }
 
 #[test]
+fn canvas_host_surface_table_preserves_host_provenance_and_unlocks_its_lifecycle() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+    let residual = generated("ffi_root_census_residual.tsv");
+    let stats = generated("ffi_stats.txt");
+
+    assert!(stats.contains("  state seam: flight_create_canvas_host_surfaces\n"));
+    assert!(wrappers.contains("const FFI_CANVAS_HOST_SURFACES_TOKEN_TAG: usize = 97;"));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_canvas_host_surfaces() -> *mut flight_sdk::CanvasHostSurfaces {\n    let Some(token) = ffi_mint_registry_token(FFI_CANVAS_HOST_SURFACES_TOKEN_TAG)"
+    ));
+    assert!(wrappers.contains(
+        "if registry.get(&token).is_some_and(|surfaces| surfaces.hosts.is_empty())"
+    ));
+    assert!(header.contains(
+        "Caller owns the return value; call flight_free_canvas_host_surfaces when done."
+    ));
+    assert!(header.contains(
+        "void * flight_create_canvas_host_surface(void * arg0, void * arg1, double arg2, double arg3);"
+    ));
+    assert!(graph.contains(
+        "produce|flight_create_canvas_host_surface|Box<flight_sdk::Ref<flight_sdk::CanvasSurface>>\n"
+    ));
+
+    for (package, operation, function) in [
+        (
+            "render",
+            "createCanvasHostSurface",
+            "flight_create_canvas_host_surface",
+        ),
+        (
+            "render",
+            "destroyCanvasHostSurface",
+            "flight_destroy_canvas_host_surface",
+        ),
+        (
+            "render",
+            "getCanvasHostSurface",
+            "flight_get_canvas_host_surface",
+        ),
+        (
+            "surface",
+            "destroyCanvasSurface",
+            "flight_destroy_canvas_surface",
+        ),
+    ] {
+        assert!(
+            graph.contains(&format!(
+                "function|{function}|surface|policy-exempt|host_capability\n"
+            )),
+            "{function} must stay tied to a host-issued capability"
+        );
+        assert!(
+            census
+                .lines()
+                .any(|line| line == format!("{package}\t{operation}\tgenerated\t")),
+            "{package}.{operation} remains outside the generated root"
+        );
+        assert!(
+            !residual
+                .lines()
+                .any(|line| line.starts_with(&format!("{package}\t{operation}\t"))),
+            "{package}.{operation} remains in the residual"
+        );
+    }
+    assert!(residual.contains(
+        "surface\tcreateCanvasSurfaceFromNativeHandle\tskip:ownership_policy_skip\n"
+    ));
+}
+
+#[test]
 fn app_login_item_like_carrier_unlocks_partial_login_settings() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
