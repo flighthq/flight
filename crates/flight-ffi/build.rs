@@ -1001,7 +1001,6 @@ const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
     "init_transform2d_runtime_trait",
     "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
     "lerp_effect",
-    "migrate_storage",
 ];
 // These public functions install or retain caller-authored behavior objects. Their surrounding
 // data handles do not turn those callbacks, provider operations or function pointers into plain
@@ -5505,6 +5504,7 @@ pub fn generate(config: GenerateConfig) {
     boxed_types.insert("flight_sdk::ShapeBoundsCommand".to_string());
     all_output.push_str(generate_log_data_record_support());
     all_output.push_str(generate_rive_core_object_handler_support());
+    all_output.push_str(generate_storage_migration_support());
     for name in [
         "flight_create_log_data_from_record",
         "flight_insert_log_data_record_value",
@@ -16919,6 +16919,31 @@ pub unsafe extern "C" fn flight_get_rive_core_object_handler_entry_handle(entry:
 pub unsafe extern "C" fn flight_free_rive_core_object_handler(handler: *mut std::sync::Arc<flight_sdk::RiveCoreObjectHandler>) {
     if !handler.is_null() {
         unsafe { drop(Box::from_raw(handler)); }
+    }
+}
+"#
+}
+
+// A TypeScript storage migration is a `{ version, migrate }` literal. C builds the same record with a
+// retained callback that receives the namespace prefix migrate_storage passes, NULL for the root
+// namespace.
+fn generate_storage_migration_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned StorageMigration to version. flight_migrate_storage calls migrate_fn(migrate_ctx, prefix) once when it applies this migration, before checkpointing version; prefix is the namespace prefix as UTF-8, borrowed for that call only, or NULL for the root namespace. NULL migrate_fn returns NULL without calling migrate_release. Otherwise migrate_release(migrate_ctx) (nullable) runs exactly once, when flight_free_storage_migration releases the record."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_storage_migration|flight_sdk::StorageMigration"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_storage_migration(version: u32, migrate_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_char)>, migrate_ctx: *mut std::ffi::c_void, migrate_release: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::StorageMigration {
+    let Some(migrate_fn) = migrate_fn else { return std::ptr::null_mut(); };
+    let guard = FfiSignalCallbackRelease { ctx: migrate_ctx as usize, release: migrate_release };
+    let migrate = std::sync::Arc::new(move |prefix: Option<&str>| {
+        let prefix = prefix.map(|prefix| std::ffi::CString::new(prefix).unwrap_or_default());
+        migrate_fn(guard.ctx(), prefix.as_ref().map_or(std::ptr::null(), |prefix| prefix.as_ptr()));
+    });
+    Box::into_raw(Box::new(flight_sdk::StorageMigration { migrate, version }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_storage_migration(migration: *mut flight_sdk::StorageMigration) {
+    if !migration.is_null() {
+        unsafe { drop(Box::from_raw(migration)); }
     }
 }
 "#

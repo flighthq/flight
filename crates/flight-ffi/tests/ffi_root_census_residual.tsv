@@ -318,7 +318,6 @@ physics3d-abi	getPhysics3DAbiSetColliderCommandByteLength	unreachable_carrier
 physics3d-abi	writePhysics3DAbiSetColliderCommand	unreachable_carrier
 preferences	getStorageJSON	generic_function
 preferences	getStorageJSONOr	generic_function
-preferences	migrateStorage	skip:extension_policy_skip
 preferences	setStorageJSON	generic_function
 quadbatch	QuadBatch.data.ids	node_data_field_accessor
 quadbatch	QuadBatch.data.material_data	node_data_field_accessor

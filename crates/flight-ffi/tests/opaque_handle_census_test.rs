@@ -949,7 +949,12 @@ const OPAQUE_HANDLE_CANDIDATES: &[Candidate] = &[
         Slice,
         Contract::SliceParam("slots")
     ),
-    extension_skip_group!("migrate_storage", "&[&StorageMigration]", Slice),
+    generated!(
+        "migrate_storage",
+        "&[&StorageMigration]",
+        Slice,
+        Contract::SliceParam("migrations")
+    ),
     generated!(
         "create_rive_animation_clips",
         "&[Option<Node2DRef>]",
@@ -1335,14 +1340,14 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::Generated)
             .count(),
-        105
+        106
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::ExtensionPolicySkip)
             .count(),
-        6
+        5
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES

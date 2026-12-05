@@ -1465,6 +1465,7 @@ exempt|flight_load_video_resource_from_url|host_capability|*const flight_sdk::Ho
 exempt|flight_load_video_resource_from_urls|host_capability|*const flight_sdk::HostVideoCapability
 exempt|flight_make_directory|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_maximize_window|host_capability|*const flight_sdk::HostWindowStateCapability
+exempt|flight_migrate_storage|host_capability|*const flight_sdk::HostPreferencesCapability
 exempt|flight_minimize_window|host_capability|*const flight_sdk::HostWindowStateCapability
 exempt|flight_move_shell_item_to_trash|host_capability|*const flight_sdk::HostShellTrashCapability
 exempt|flight_move_shell_items_to_trash|host_capability|*const flight_sdk::HostShellTrashCapability

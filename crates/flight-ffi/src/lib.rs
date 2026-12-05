@@ -84,6 +84,8 @@ mod skeleton3d_joint_cloner_runtime_test;
 #[cfg(test)]
 mod spine_binary_parser_runtime_test;
 #[cfg(test)]
+mod storage_migration_runtime_test;
+#[cfg(test)]
 mod swf_carrier_runtime_test;
 #[cfg(test)]
 mod task_k_runtime_test;

@@ -1063,8 +1063,8 @@ fn slice_and_fixed_array_carriers_have_exact_c_and_hashlink_shapes() {
     }
 
     let stats = generated_stats();
-    assert!(!header.contains(" flight_migrate_storage("));
-    assert!(stats.contains("extension_policy_skip(migrate_storage)"));
+    assert!(header.contains(" flight_migrate_storage("));
+    assert!(!stats.contains("extension_policy_skip(migrate_storage)"));
     assert!(!stats.contains("unmapped_param(&[Option<Node2DRef>])"));
 }
 
@@ -1294,7 +1294,6 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
     let extension_points = [
         "allocate_glyph_rasterizer_backend_from_glyph_outline_source",
         "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
-        "migrate_storage",
     ];
     let ownership_gaps = [
         "build_tilemap_layers_from_tiled",
