@@ -670,7 +670,7 @@ impl HostAudioDecodeCapabilities {
 
     pub async fn load_resource_from_blob(
         &self,
-        blob: &Blob,
+        blob: &Arc<Blob>,
         signal: Option<&AbortSignal>,
         decoders: Option<&AudioDecoderRegistry>,
     ) -> Ref<AudioResource> {

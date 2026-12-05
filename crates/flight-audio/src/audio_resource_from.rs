@@ -115,7 +115,7 @@ pub async fn load_audio_resource_from_base64(
 
 pub async fn load_audio_resource_from_blob(
     audio_decode: &HostAudioDecodeCapabilities,
-    blob: &Blob,
+    blob: &Arc<Blob>,
     signal: Option<&AbortSignal>,
     decoders: Option<&AudioDecoderRegistry>,
 ) -> Ref<AudioResource> {
