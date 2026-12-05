@@ -706,6 +706,21 @@ fn skeleton2d_attachments_compute_world_points_under_sanitizers() {
 }
 
 #[test]
+fn skeleton2d_formats_take_c_callbacks_and_draw_order_shares_lists_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "skeleton2d_formats.c",
+        "skeleton2d_formats",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi skeleton2d formats: ok"
+        );
+    }
+}
+
+#[test]
 fn skeleton2d_rig_records_find_bones_and_slots_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "skeleton2d_rig_records.c",

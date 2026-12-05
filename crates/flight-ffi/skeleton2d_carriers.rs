@@ -128,6 +128,8 @@ pub unsafe extern "C" fn flight_publish_{stem}(constraint: *mut {ty}) -> *mut {S
     }
     out.push_str(CONSTRAINT_AND_MOVE_SOURCE);
     out.push_str(CALLBACK_SOURCE);
+    out.push_str(FORMAT_SOURCE);
+    out.push_str(DRAW_ORDER_SOURCE);
     for (record, stem) in RIG_RECORDS {
         let ty = format!("flight_sdk::skeleton2d::contract::{record}");
         writeln!(
@@ -283,5 +285,126 @@ pub unsafe extern "C" fn flight_create_skeleton_2d_constraint_solver(solve_fn: O
         solve_fn(guard.ctx(), skeleton, record);
     });
     Box::into_raw(Box::new(solver))
+}
+"#;
+
+/// C format callbacks wrapped as the detector and parser handles `register_skeleton_2d_format`
+/// takes. The document text crosses as a NUL-terminated copy valid only for the call, with its
+/// byte length; text holding a NUL byte cannot cross, so it is never detected and never parsed.
+const FORMAT_SOURCE: &str = r#"#[doc = "flight-ffi contract|Wraps a C skeleton format detector as a caller-owned Skeleton2DFormatDetector handle to register with a parser. detect_fn is called with ctx, the document text (NUL-terminated, valid only during the call) and its byte length, and returns whether its format claims the text. The handle and the format registration share ctx; release, if not NULL, is called with ctx once the last of them drops. A NULL detect_fn returns NULL and releases nothing."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton_2d_format_detector|flight_sdk::Skeleton2DFormatDetector"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_skeleton_2d_format_detector(detect_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_char, usize) -> bool>, ctx: *mut std::ffi::c_void, release: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::Skeleton2DFormatDetector {
+    let Some(detect_fn) = detect_fn else {
+        return std::ptr::null_mut();
+    };
+    let guard = FfiSignalCallbackRelease { ctx: ctx as usize, release };
+    let detector: flight_sdk::Skeleton2DFormatDetector = std::sync::Arc::new(move |text: &str| {
+        let Ok(text_c) = std::ffi::CString::new(text) else {
+            return false;
+        };
+        return detect_fn(guard.ctx(), text_c.as_ptr(), text.len());
+    });
+    Box::into_raw(Box::new(detector))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_skeleton_2d_format_detector(detector: *mut flight_sdk::Skeleton2DFormatDetector) {
+    if !detector.is_null() {
+        unsafe { drop(Box::from_raw(detector)); }
+    }
+}
+#[doc = "flight-ffi contract|Wraps a C skeleton format parser as a caller-owned Skeleton2DFormatParser handle to register with a detector. parse_fn is called with ctx, the document text (NUL-terminated, valid only during the call), its byte length and the caller's import diagnostic list (NULL when the caller collects none; valid only during the call), and returns a newly owned Skeleton2DImport, which the wrapper takes, or NULL when it cannot parse the text. The handle and the format registration share ctx; release, if not NULL, is called with ctx once the last of them drops. A NULL parse_fn returns NULL and releases nothing."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton_2d_format_parser|flight_sdk::Skeleton2DFormatParser"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_skeleton_2d_format_parser(parse_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_char, usize, *mut FfiImportDiagnosticList) -> *mut flight_sdk::Skeleton2DImport>, ctx: *mut std::ffi::c_void, release: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::Skeleton2DFormatParser {
+    let Some(parse_fn) = parse_fn else {
+        return std::ptr::null_mut();
+    };
+    let guard = FfiSignalCallbackRelease { ctx: ctx as usize, release };
+    let parser: flight_sdk::Skeleton2DFormatParser = std::sync::Arc::new(move |text: &str, diagnostics: Option<&mut Vec<flight_sdk::ImportDiagnostic>>| {
+        let Ok(text_c) = std::ffi::CString::new(text) else {
+            return None;
+        };
+        let parsed = match diagnostics {
+            Some(values) => ffi_with_import_diagnostic_list(values, |list| parse_fn(guard.ctx(), text_c.as_ptr(), text.len(), list)),
+            None => parse_fn(guard.ctx(), text_c.as_ptr(), text.len(), std::ptr::null_mut()),
+        };
+        if parsed.is_null() {
+            return None;
+        }
+        return Some(unsafe { *Box::from_raw(parsed) });
+    });
+    Box::into_raw(Box::new(parser))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_skeleton_2d_format_parser(parser: *mut flight_sdk::Skeleton2DFormatParser) {
+    if !parser.is_null() {
+        unsafe { drop(Box::from_raw(parser)); }
+    }
+}
+"#;
+
+/// The shared slot-to-node list and order list a draw-order target retains. The target keeps both
+/// identities, so a binder writes the order into the list the caller shares, and the caller reads it
+/// back through a snapshot.
+const DRAW_ORDER_SOURCE: &str = r#"#[doc = "flight-ffi contract|Creates a caller-owned shared slot-to-node list for draw-order targets: entry i is the node slot i draws, or none for a NULL entry. Each node is shared, so the caller keeps and still frees its handles. A NULL array with a nonzero length, or an invalid node handle, returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skeleton_2d_slot_nodes|flight_sdk::Ref<Vec<Option<flight_sdk::NodeRef>>>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_skeleton_2d_slot_nodes(nodes: *const *const FlightNode, nodes_len: usize) -> *mut flight_sdk::Ref<Vec<Option<flight_sdk::NodeRef>>> {
+    if nodes.is_null() && nodes_len != 0 {
+        return std::ptr::null_mut();
+    }
+    let handles: &[*const FlightNode] = unsafe { ffi_slice_from_raw_parts(nodes, nodes_len) };
+    let mut slots: Vec<Option<flight_sdk::NodeRef>> = Vec::with_capacity(handles.len());
+    for handle in handles {
+        if handle.is_null() {
+            slots.push(None);
+            continue;
+        }
+        let Some(node) = (unsafe { ffi_node_handle(*handle) }) else {
+            return std::ptr::null_mut();
+        };
+        slots.push(Some(node.node.clone()));
+    }
+    let shared: flight_sdk::Ref<Vec<Option<flight_sdk::NodeRef>>> = std::sync::Arc::new(std::sync::RwLock::new(slots));
+    Box::into_raw(Box::new(shared))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_skeleton_2d_slot_nodes(nodes: *mut flight_sdk::Ref<Vec<Option<flight_sdk::NodeRef>>>) {
+    if !nodes.is_null() {
+        unsafe { drop(Box::from_raw(nodes)); }
+    }
+}
+#[doc = "flight-ffi contract|Moves a NodeOrderList C built into a shared handle a draw-order target retains, so the order its binder writes lands in the list the caller shares. The caller no longer frees the list it passed; NULL returns NULL."]
+#[doc = "ffi-param list: ownership transferred; do not use or free after call"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_shared_node_order_list|flight_sdk::Ref<flight_sdk::NodeOrderList>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_share_node_order_list(list: *mut flight_sdk::NodeOrderList) -> *mut flight_sdk::Ref<flight_sdk::NodeOrderList> {
+    if list.is_null() {
+        return std::ptr::null_mut();
+    }
+    let list = unsafe { *Box::from_raw(list) };
+    let shared: flight_sdk::Ref<flight_sdk::NodeOrderList> = std::sync::Arc::new(std::sync::RwLock::new(list));
+    Box::into_raw(Box::new(shared))
+}
+#[doc = "flight-ffi contract|Returns a caller-owned snapshot of a shared order list's entries, read with the NodeOrderList functions; later writes to the shared list do not reach it. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_node_order_list|flight_sdk::NodeOrderList"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clone_shared_node_order_list(shared: *const flight_sdk::Ref<flight_sdk::NodeOrderList>) -> *mut flight_sdk::NodeOrderList {
+    if shared.is_null() {
+        return std::ptr::null_mut();
+    }
+    let source = unsafe { &*shared }.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut snapshot = flight_sdk::create_node_order_list();
+    snapshot.entry_count = source.entry_count;
+    snapshot.nodes = source.nodes.clone();
+    snapshot.sort_keys = source.sort_keys.clone();
+    Box::into_raw(Box::new(snapshot))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_shared_node_order_list(shared: *mut flight_sdk::Ref<flight_sdk::NodeOrderList>) {
+    if !shared.is_null() {
+        unsafe { drop(Box::from_raw(shared)); }
+    }
 }
 "#;

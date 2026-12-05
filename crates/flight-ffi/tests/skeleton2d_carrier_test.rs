@@ -290,3 +290,31 @@ fn callback_and_shared_constraint_carriers_unlock_solvers_binders_and_draw_order
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn format_callbacks_and_shared_draw_order_lists_unlock_their_consumers() {
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    for row in [
+        "produce|flight_create_skeleton_2d_format_detector|Box<flight_sdk::Skeleton2DFormatDetector>",
+        "produce|flight_create_skeleton_2d_format_parser|Box<flight_sdk::Skeleton2DFormatParser>",
+        "produce|flight_create_skeleton_2d_slot_nodes|Box<flight_sdk::Ref<Vec<Option<flight_sdk::Ref<dyn flight_sdk::Node>>>>>",
+        "produce|flight_share_node_order_list|Box<flight_sdk::Ref<flight_sdk::NodeOrderList>>",
+        "function|flight_register_skeleton_2d_format|surface|reachable|-",
+        "function|flight_create_skeleton_2d_draw_order_animation_target|surface|reachable|-",
+        "function|flight_create_skeleton_2d_draw_order_channel|surface|reachable|-",
+        "function|flight_clone_shared_node_order_list|support|reachable|-",
+    ] {
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for (lane, root) in [
+        ("skeleton2d", "createSkeleton2DDrawOrderAnimationTarget"),
+        ("skeleton2d", "createSkeleton2DDrawOrderChannel"),
+        ("skeleton2d-formats", "registerSkeleton2DFormat"),
+    ] {
+        let row = format!("{lane}\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
