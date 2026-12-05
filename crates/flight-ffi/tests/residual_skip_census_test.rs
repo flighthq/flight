@@ -385,9 +385,7 @@ const OWNERSHIP_POLICY_SKIPS: &[&str] = &[
     "send_ipc_message",
 ];
 
-const SAFETY_POLICY_SKIPS: &[&str] = &[
-    "enable_clip_guards",
-];
+const SAFETY_POLICY_SKIPS: &[&str] = &[];
 
 const PRE_RESIDUAL_SKIP_GENERATED_SOURCES: usize = 3376;
 const PRE_RESIDUAL_SKIP_SKIPPED_SOURCES: usize = 707;
@@ -714,9 +712,9 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
     );
     assert_eq!(EXTENSION_POLICY_SKIPS.len(), 2);
     assert_eq!(OWNERSHIP_POLICY_SKIPS.len(), 4);
-    assert_eq!(SAFETY_POLICY_SKIPS.len(), 1);
-    assert_eq!(baseline_policy_decisions().len(), 7);
-    assert_eq!(final_policy_decisions().len(), 8);
+    assert_eq!(SAFETY_POLICY_SKIPS.len(), 0);
+    assert_eq!(baseline_policy_decisions().len(), 6);
+    assert_eq!(final_policy_decisions().len(), 7);
 
     let mut names = BTreeSet::new();
     for candidate in RESIDUAL_SKIP_CANDIDATES {

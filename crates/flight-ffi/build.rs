@@ -835,7 +835,6 @@ const SAFETY_POLICY_SKIP_FNS: &[&str] = &[
     "apply_gaussian_blur_to_gl_render_textures",
     "apply_gl_effects_to_render_texture",
     "apply_wgpu_effects_to_render_texture",
-    "enable_clip_guards",
 ];
 // GL backend sources outside the generated surface, scanned only with the `host-sdl` feature.
 // Each decision is literal, like the WGPU list below: a GL function the host section lowers over

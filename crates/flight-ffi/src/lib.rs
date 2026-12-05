@@ -26,6 +26,8 @@ mod byte_chunk_stream_runtime_test;
 #[cfg(test)]
 mod by_value_ownership_test;
 #[cfg(test)]
+mod clip_guards_runtime_test;
+#[cfg(test)]
 mod constant_value_projection_runtime_test;
 #[cfg(test)]
 mod declared_instantiation_test;
