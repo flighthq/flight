@@ -67,6 +67,59 @@ int main(int argc, char **argv) {
   flight_register_standard_wgpu_texture_resolvers(state);
   flight_register_wgpu_scene2d_render_preset(state);
 
+  /* One pool owns all three canonical RenderTexture leases. An unready source is an ordinary
+   * negative result; the narrow clear helper then resolves the live host device token, verifies
+   * pool ownership and records a real transparent render pass. The registered blur must publish a
+   * sampleable destination, while a mutable alias is refused before the SDK sees it. */
+  void *effect_texture_pool = flight_create_wgpu_render_texture_pool();
+  void *effect_texture_descriptor = flight_create_render_target_descriptor();
+  CHECK(effect_texture_pool != NULL && effect_texture_descriptor != NULL);
+  flight_set_render_target_descriptor_width(effect_texture_descriptor, 8.0);
+  flight_set_render_target_descriptor_height(effect_texture_descriptor, 8.0);
+  void *effect_source =
+      flight_acquire_wgpu_render_texture(state, effect_texture_pool, effect_texture_descriptor);
+  void *effect_dest =
+      flight_acquire_wgpu_render_texture(state, effect_texture_pool, effect_texture_descriptor);
+  void *effect_scratch =
+      flight_acquire_wgpu_render_texture(state, effect_texture_pool, effect_texture_descriptor);
+  flight_free_render_target_descriptor(effect_texture_descriptor);
+  CHECK(effect_source != NULL && effect_dest != NULL && effect_scratch != NULL);
+
+  void *blur = flight_create_blur_effect();
+  CHECK(blur != NULL);
+  CHECK(flight_set_blur_effect_blur_x(blur, 1.0));
+  CHECK(flight_set_blur_effect_blur_y(blur, 1.0));
+  void *blur_effect = flight_upcast_blur_effect(blur);
+  CHECK(blur_effect != NULL);
+  const void *effects[] = {blur_effect};
+  flight_register_wgpu_blur_effect(state);
+  CHECK(!flight_apply_wgpu_effects_to_render_texture(
+      state, effect_texture_pool, effect_source, effect_dest, effect_scratch, effects, 1));
+
+  FlightHeadlessHost *foreign_host = flight_create_headless_host(NULL);
+  CHECK(foreign_host != NULL);
+  void *foreign_device = flight_get_headless_host_wgpu_device(foreign_host);
+  CHECK(foreign_device != NULL);
+  CHECK(!flight_clear_wgpu_render_texture(foreign_device, state, effect_texture_pool,
+                                           effect_source));
+  flight_destroy_headless_host(foreign_host);
+  CHECK(!flight_clear_wgpu_render_texture(foreign_device, state, effect_texture_pool,
+                                           effect_source));
+  flight_begin_wgpu_frame(state);
+  CHECK(flight_clear_wgpu_render_texture(device, state, effect_texture_pool, effect_source));
+  CHECK(!flight_apply_wgpu_effects_to_render_texture(
+      state, effect_texture_pool, effect_source, effect_source, effect_scratch, effects, 1));
+  CHECK(flight_apply_wgpu_effects_to_render_texture(
+      state, effect_texture_pool, effect_source, effect_dest, effect_scratch, effects, 1));
+  CHECK(flight_is_wgpu_render_texture_ready(state, effect_dest));
+  void *effect_dest_explanation = flight_explain_wgpu_render_texture(state, effect_dest);
+  CHECK(effect_dest_explanation != NULL);
+  CHECK(flight_get_wgpu_render_texture_explanation_status(effect_dest_explanation) == 0);
+  CHECK(flight_get_wgpu_render_texture_explanation_width(effect_dest_explanation) == 8);
+  CHECK(flight_get_wgpu_render_texture_explanation_height(effect_dest_explanation) == 8);
+  flight_free_wgpu_render_texture_explanation(effect_dest_explanation);
+  flight_submit_wgpu_frame(state);
+
   /* Native WGPU values cross as device-bound registry tokens, never as wgpu layouts. The target
    * constructor lowers TextureFormat and optional values explicitly. External/effect consumers
    * clone the token's texture only after matching its originating device. */
@@ -154,6 +207,13 @@ int main(int argc, char **argv) {
   flight_destroy_wgpu_effect_state(state, effect_state);
   flight_free_wgpu_effect_state(effect_state);
   flight_submit_wgpu_frame(state);
+  flight_destroy_wgpu_render_texture_pool(state, effect_texture_pool);
+  flight_free_wgpu_render_texture_pool(effect_texture_pool);
+  flight_free_texture2_d_ref(effect_source);
+  flight_free_texture2_d_ref(effect_dest);
+  flight_free_texture2_d_ref(effect_scratch);
+  flight_free_effect_ref(blur_effect);
+  flight_free_blur_effect_ref(blur);
 
   void *bitmap = flight_create_bitmap_from_headless_screen_render_target(target, 10000);
   CHECK(bitmap != NULL);

@@ -5902,7 +5902,28 @@ pub fn generate(config: GenerateConfig) {
     }
     all_output.push_str(generate_capture_baseline_provenance_support());
     all_output.push_str(generate_scene_coverage_registration_support());
-    all_output.push_str(generate_render_target_clear_support());
+    assert!(
+        seen_names.insert("flight_clear_wgpu_render_texture".to_string()),
+        "flight_clear_wgpu_render_texture collides with an existing FFI symbol"
+    );
+    let mut render_target_clear_support = generate_render_target_clear_support().to_string();
+    if !host_sections.is_empty() {
+        let features: Vec<_> = host_sections.iter().map(|(feature, _)| *feature).collect();
+        let (guarded, names) = host_seam::guard_lent_carrier_consumers(
+            &format!("\n{render_target_clear_support}\n"),
+            &features,
+        );
+        render_target_clear_support = guarded
+            .strip_prefix('\n')
+            .and_then(|source| source.strip_suffix('\n'))
+            .expect("the render-target support keeps its surrounding lines")
+            .to_string();
+        for name in &names {
+            writeln!(stats_file, "  host lent carrier consumer: {name}").unwrap();
+        }
+        lent_carrier_consumers.extend(names);
+    }
+    all_output.push_str(&render_target_clear_support);
     for (source, wrapper) in [
         (
             "flight-render-wgpu|create_external_wgpu_texture",
@@ -12722,6 +12743,41 @@ pub unsafe extern "C" fn flight_create_wgpu_texture_render_target(state: *const 
         return std::ptr::null_mut();
     };
     return Box::into_raw(Box::new(target));
+}
+
+#[doc = "flight-ffi contract|Clears one live render-texture lease to transparent through a real WGPU render pass, making it ready for sampling. device must be a live host-lent token for state's exact device, pool must be live and bound to that device, and render_texture must be one of its outstanding leases. Every input is borrowed and retains its generated pointer contract. NULL, stale or wrong-device device tokens, destroyed or foreign pools, non-leases, claimed or open-pass state, and contained panics return false."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clear_wgpu_render_texture(device: *const flight_sdk::WgpuDevice, state: *mut flight_sdk::WgpuRenderState, pool: *const flight_sdk::WgpuRenderTexturePool, render_texture: *mut std::ffi::c_void) -> bool {
+    let Some(_state_claim) = ffi_claim_wgpu_render_state(state, true) else {
+        return false;
+    };
+    if device.is_null() || state.is_null() || pool.is_null() || render_texture.is_null() {
+        return false;
+    }
+    let device = unsafe { &*device };
+    let state = unsafe { &mut *state };
+    let pool = unsafe { &*pool };
+    let render_texture = unsafe { &*(render_texture as *const flight_sdk::Ref<flight_sdk::Texture2D>) };
+    if !std::sync::Arc::ptr_eq(&device.handle, &state.device.handle)
+        || pool.destroyed
+        || !pool.device.as_ref().is_some_and(|owner| std::sync::Arc::ptr_eq(&owner.handle, &state.device.handle))
+        || !pool.leased.iter().any(|lease| std::sync::Arc::ptr_eq(lease, render_texture))
+    {
+        return false;
+    }
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut render_texture = render_texture.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+        flight_sdk::render_into_wgpu_render_texture(
+            state,
+            &mut render_texture,
+            |_| {},
+            &flight_sdk::RenderTargetClear {
+                color: Some([0.0, 0.0, 0.0, 0.0]),
+                ..Default::default()
+            },
+        );
+    }))
+    .is_ok()
 }
 
 #[doc = "flight-ffi contract|Wraps texture as a caller-owned shared Texture2D when the texture token was allocated on state's exact WGPU device. The token and options are borrowed; the caller retains them. A NULL, stale, forged, cross-device or claimed state, NULL options and contained panics return NULL."]

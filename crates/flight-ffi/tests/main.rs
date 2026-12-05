@@ -25,6 +25,8 @@ mod flight_ffi_claim_guard_test;
 mod flight_ffi_declared_instantiation_test;
 #[path = "effect_runner_handles_test.rs"]
 mod flight_ffi_effect_runner_handles_test;
+#[path = "effect_texture_safety_test.rs"]
+mod flight_ffi_effect_texture_safety_test;
 #[path = "global_shortcut_carrier_test.rs"]
 mod flight_ffi_global_shortcut_carrier_test;
 #[path = "hl_shim_test.rs"]

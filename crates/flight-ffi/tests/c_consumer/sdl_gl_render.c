@@ -204,6 +204,64 @@ int main(void) {
   flight_destroy_gl_render_texture__texture2_d(state, render_texture);
   flight_free_texture2_d_ref(render_texture);
 
+  /* The three target-to-target effect entries share the same pool-owned Texture2D handles. The
+   * generated lock group refuses every mutable alias before GL sees it, then the distinct calls
+   * run their real two-pass and registered-chain recipes. */
+  void *effect_texture_descriptor = flight_create_render_target_descriptor();
+  void *effect_texture_pool = flight_create_gl_render_texture_pool(host);
+  CHECK(effect_texture_descriptor != NULL && effect_texture_pool != NULL);
+  flight_set_render_target_descriptor_width(effect_texture_descriptor, 8.0);
+  flight_set_render_target_descriptor_height(effect_texture_descriptor, 8.0);
+  void *effect_source =
+      flight_acquire_gl_render_texture(state, effect_texture_pool, effect_texture_descriptor);
+  void *effect_dest =
+      flight_acquire_gl_render_texture(state, effect_texture_pool, effect_texture_descriptor);
+  void *effect_scratch =
+      flight_acquire_gl_render_texture(state, effect_texture_pool, effect_texture_descriptor);
+  flight_free_render_target_descriptor(effect_texture_descriptor);
+  CHECK(effect_source != NULL && effect_dest != NULL && effect_scratch != NULL);
+  CHECK(flight_clear_gl_render_texture(state, effect_source));
+  CHECK(flight_clear_gl_render_texture(state, effect_dest));
+  CHECK(flight_clear_gl_render_texture(state, effect_scratch));
+
+  void *blur = flight_create_blur_effect();
+  CHECK(blur != NULL);
+  CHECK(flight_set_blur_effect_blur_x(blur, 1.0));
+  CHECK(flight_set_blur_effect_blur_y(blur, 1.0));
+  void *blur_effect = flight_upcast_blur_effect(blur);
+  void *gaussian = flight_create_gl_gaussian_blur_options();
+  CHECK(blur_effect != NULL && gaussian != NULL);
+  CHECK(flight_set_gl_gaussian_blur_options_blur_x(gaussian, 1.0f));
+  CHECK(flight_set_gl_gaussian_blur_options_blur_y(gaussian, 1.0f));
+  const void *effects[] = {blur_effect};
+  flight_register_gl_blur_effect(state);
+
+  CHECK(flight_apply_blur_effect_to_gl_render_textures(state, effect_source, effect_dest,
+                                                        effect_dest, blur) == -1);
+  CHECK(flight_apply_gaussian_blur_to_gl_render_textures(state, effect_source, effect_dest,
+                                                          effect_dest, gaussian) == -1);
+  CHECK(flight_apply_gl_effects_to_render_texture(state, effect_texture_pool, effect_source,
+                                                   effect_dest, effect_dest, effects, 1) == -1);
+  CHECK(flight_apply_blur_effect_to_gl_render_textures(state, effect_source, effect_dest,
+                                                        effect_scratch, blur) == 1);
+  CHECK(flight_clear_gl_render_texture(state, effect_dest));
+  CHECK(flight_clear_gl_render_texture(state, effect_scratch));
+  CHECK(flight_apply_gaussian_blur_to_gl_render_textures(state, effect_source, effect_dest,
+                                                          effect_scratch, gaussian) == 1);
+  CHECK(flight_clear_gl_render_texture(state, effect_dest));
+  CHECK(flight_clear_gl_render_texture(state, effect_scratch));
+  CHECK(flight_apply_gl_effects_to_render_texture(state, effect_texture_pool, effect_source,
+                                                   effect_dest, effect_scratch, effects, 1) == 1);
+
+  CHECK(flight_destroy_gl_render_texture_pool(state, effect_texture_pool));
+  flight_free_gl_render_texture_pool(effect_texture_pool);
+  flight_free_texture2_d_ref(effect_source);
+  flight_free_texture2_d_ref(effect_dest);
+  flight_free_texture2_d_ref(effect_scratch);
+  flight_free_gl_gaussian_blur_options(gaussian);
+  flight_free_effect_ref(blur_effect);
+  flight_free_blur_effect_ref(blur);
+
   /* Built-in effect runners cross only as SDK-owned borrowed handles. The kind-taking registrar
    * copies the selected function value into the state, so releasing an owned lookup copy does not
    * unregister it or affect the borrowed handle. */
