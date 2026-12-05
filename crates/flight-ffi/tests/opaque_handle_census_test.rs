@@ -597,7 +597,12 @@ const OPAQUE_HANDLE_CANDIDATES: &[Candidate] = &[
         Owned,
         Contract::ClonedParam("sink")
     ),
-    extension_skip_group!("register_skeleton_2d_json_analyzer", "Detector", Owned),
+    generated!(
+        "register_skeleton_2d_json_analyzer",
+        "Detector",
+        Owned,
+        Contract::CallbackParam("detect")
+    ),
     ownership_skip!("send_ipc_message", "IpcArguments", Owned),
     generated!(
         "find_nodes_in_marquee_selection",
@@ -1329,14 +1334,14 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::Generated)
             .count(),
-        103
+        104
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::ExtensionPolicySkip)
             .count(),
-        8
+        7
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES

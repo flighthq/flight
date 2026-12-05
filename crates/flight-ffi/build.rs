@@ -1003,7 +1003,6 @@ const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
     "lerp_effect",
     "migrate_storage",
     "register_rive_core_object_handler",
-    "register_skeleton_2d_json_analyzer",
 ];
 // These public functions install or retain caller-authored behavior objects. Their surrounding
 // data handles do not turn those callbacks, provider operations or function pointers into plain
@@ -1024,6 +1023,8 @@ const REF_LOCKED_PARAM_TYPES: &[&str] = &["InteractionManager"];
 // The header contract every `flight_connect_<payload>_signal` carries.
 const ASYNC_UNIT_COMPLETION_CONTRACT: &str = "complete_fn runs exactly once: complete_fn(complete_ctx, true, NULL) when the operation fulfils, or complete_fn(complete_ctx, false, error) when it rejects, refuses an argument, panics or is dropped before it settles (a host that discards a pending operation), where error is a caller-owned string released with flight_free_string. A NULL complete_fn starts nothing. A dropped completion runs on whichever thread releases the operation, which may be inside host teardown, so complete_fn should not call back into that host; an operation its host keeps pending forever never completes.";
 const ASYNC_OUT_COMPLETION_CONTRACT: &str = "out is a record the caller owns, such as one from its flight_create_* constructor; the call lends it to the operation and never frees it. A call refused before it starts (a NULL or invalid argument) completes with complete_fn(complete_ctx, NULL, error) without touching out. Once started, complete_fn runs exactly once with out itself as its value: written, with a NULL error, when the operation fulfils; as the operation left it, with an error, when it rejects, panics or is dropped before it settles (a host that discards a pending operation). error is a caller-owned string released with flight_free_string. Do not use or free out until complete_fn runs. A NULL complete_fn starts nothing and leaves out untouched. A dropped completion runs on whichever thread releases the operation, which may be inside host teardown, so complete_fn should not call back into that host; an operation its host keeps pending forever never completes.";
+// The registration side of map_skeleton_2d_json_analyzer_param.
+const SKELETON_2D_JSON_ANALYZER_CONTRACT: &str = "Installs an analyzer for format, replacing and releasing any earlier analyzer for format while keeping its place in detection order; a new format is tried after the built-in and earlier analyzers. During flight_analyze_skeleton_2d_json, detect_fn receives the parsed document as a borrowed JSON object value, valid for that call only, and returns true when the document is its format. census_fn then receives the same value and an empty borrowed string count map; the counts set with flight_set_string_count_map_value when it returns become the analysis counts. Neither borrowed handle may be retained or freed. Calls from different threads may overlap, so both callbacks and their contexts must be thread-safe. NULL format, detect_fn or census_fn returns without calling either release. Otherwise detect_release(detect_ctx) and census_release(census_ctx) (each nullable) run exactly once, after flight_unregister_skeleton_2d_json_analyzer or a later registration for format removes this analyzer and any analysis already using it finishes.";
 // The registration side of map_spine_binary_parser_param.
 const SPINE_BINARY_PARSER_CONTRACT: &str = "Installs parser_fn for every .skel whose header version folds to the same major.minor key as version, replacing and releasing any earlier parser for that key. parser_fn runs synchronously inside flight_parse_spine_skeleton_binary_versioned with bytes_ptr and bytes_len borrowed for that call only. diagnostics is NULL when the caller collects none; otherwise it is a borrowed diagnostic list, valid for that call only, that the parser may append to, for example by passing it to flight_parse_spine_skeleton_binary, and must not retain. Return a new Skeleton2DImport, which the SDK takes ownership of, or NULL to refuse the file. Calls from different threads may overlap, so parser_fn and parser_ctx must be thread-safe. NULL version or parser_fn returns without calling parser_release. Otherwise parser_release(parser_ctx) (nullable) runs exactly once, after a later registration replaces this parser for its key and any parse already using it finishes.";
 // The registration side of map_log_serializer_param.
@@ -13202,6 +13203,11 @@ pub unsafe extern "C" fn flight_get_gltf_draco_decoder(registry: *const flight_s
             "#[doc = \"flight-ffi contract|{FILTER_LOG_SINK_CONTRACT}\"]\n"
         ));
     }
+    if func.name == "register_skeleton_2d_json_analyzer" {
+        notes.push_str(&format!(
+            "#[doc = \"flight-ffi contract|{SKELETON_2D_JSON_ANALYZER_CONTRACT}\"]\n"
+        ));
+    }
     if func.name == "register_spine_skeleton_binary_parser" {
         notes.push_str(&format!(
             "#[doc = \"flight-ffi contract|{SPINE_BINARY_PARSER_CONTRACT}\"]\n"
@@ -15410,6 +15416,22 @@ pub unsafe extern "C" fn flight_get_string_count_map_key(map: *const FfiStringCo
 pub unsafe extern "C" fn flight_get_string_count_map_value(map: *const FfiStringCountMap, key: *const std::ffi::c_char) -> i64 {
     let (Some(values), Some(key)) = (unsafe { get_ffi_string_count_map(map) }, unsafe { get_ffi_key(key) }) else { return -1; };
     values.get(key).map_or(-1, |count| *count as i64)
+}
+#[doc = "flight-ffi contract|Sets the count for key to count, replacing any earlier count. False when map is not a live string count map or key is NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_string_count_map_value(map: *mut FfiStringCountMap, key: *const std::ffi::c_char, count: usize) -> bool {
+    let (Some(values), Some(key)) = (unsafe { ffi_string_count_map_values(map) }, unsafe { get_ffi_key(key) }) else { return false; };
+    values.insert(key.to_string(), count);
+    true
+}
+// Lends C an empty registered count map for one call and returns what it holds afterwards. A map C
+// destroyed instead is simply gone and yields no counts, never a second free.
+fn ffi_with_string_count_map(run: impl FnOnce(*mut FfiStringCountMap)) -> std::collections::HashMap<String, usize> {
+    let map = Box::into_raw(Box::new(FfiStringCountMap { values: std::collections::HashMap::new() }));
+    get_ffi_string_count_map_registry().insert(map as usize);
+    run(map);
+    let registered = get_ffi_string_count_map_registry().remove(&(map as usize));
+    if registered { unsafe { Box::from_raw(map) }.values } else { std::collections::HashMap::new() }
 }
 // The key at `index` in ascending order, written to `out_key`; false when out of range.
 #[unsafe(no_mangle)]
@@ -21266,6 +21288,49 @@ fn map_spine_binary_parser_param(name: &str, ty: &str) -> Option<MappedParam> {
     });
 }
 
+// A Skeleton2D JSON analyzer pairs a detector and a census over one JSON document record. C sees
+// the record as a borrowed JSON object value, read with flight_get_json_value_text. The detector
+// answers whether the record is its format; the census fills a lent, empty string count map with
+// flight_set_string_count_map_value, and the counts it holds when the callback returns are the
+// analysis counts.
+fn map_skeleton_2d_json_analyzer_param(name: &str, ty: &str) -> Option<MappedParam> {
+    let compact: String = ty.chars().filter(|c| !c.is_whitespace()).collect();
+    let is_detector = match compact.as_str() {
+        "Detector" | "Arc<dynFn(&JsonRecord)->bool+Send+Sync>" => true,
+        "Census" | "Arc<dynFn(&JsonRecord)->HashMap<String,usize>+Send+Sync>" => false,
+        _ => return None,
+    };
+    let fn_name = format!("{name}_fn");
+    let ctx_name = format!("{name}_ctx");
+    let release_name = format!("{name}_release");
+    let record = format!("&{QUALIFIER}::skeleton2d_formats::contract::JsonRecord");
+    let (fn_sig, body) = if is_detector {
+        (
+            "extern \"C\" fn(*mut std::ffi::c_void, *const serde_json::Value) -> bool".to_string(),
+            "__fp(__guard.ctx(), &__value)".to_string(),
+        )
+    } else {
+        (
+            "extern \"C\" fn(*mut std::ffi::c_void, *const serde_json::Value, *mut FfiStringCountMap)".to_string(),
+            "ffi_with_string_count_map(|__counts| __fp(__guard.ctx(), &__value, __counts))".to_string(),
+        )
+    };
+    let call_expr = format!(
+        "{{ let __guard = FfiSignalCallbackRelease {{ ctx: {ctx_name} as usize, release: {release_name} }}; let __f = {fn_name} as usize; std::sync::Arc::new(move |__record: {record}| {{ let __fp: {fn_sig} = unsafe {{ std::mem::transmute(__f) }}; let __value = serde_json::Value::Object((**__record).clone()); {body} }}) }}"
+    );
+    return Some(MappedParam {
+        ffi_params: vec![
+            (fn_name.clone(), format!("Option<{fn_sig}>")),
+            (ctx_name, "*mut std::ffi::c_void".to_string()),
+            (release_name, FFI_RELEASE_FN_TYPE.to_string()),
+        ],
+        bindings: vec![format!(
+            "    let Some({fn_name}) = {fn_name} else {{ {INVALID_NODE_RETURN} }};"
+        )],
+        call_expr,
+    });
+}
+
 fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
     // An explicit reference lifetime can sit between `&` and a typed-array alias, so run the alias
@@ -21281,6 +21346,9 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         return Some(mapped);
     }
     if let Some(mapped) = map_spine_binary_parser_param(name, ty) {
+        return Some(mapped);
+    }
+    if let Some(mapped) = map_skeleton_2d_json_analyzer_param(name, ty) {
         return Some(mapped);
     }
     // A glTF source crosses as its JSON text, the one variant C can build: no public producer

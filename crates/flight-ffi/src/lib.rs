@@ -74,6 +74,8 @@ mod signal_connection_runtime_test;
 #[cfg(test)]
 mod skeleton2d_carrier_runtime_test;
 #[cfg(test)]
+mod skeleton2d_json_analyzer_runtime_test;
+#[cfg(test)]
 mod skeleton3d_carrier_runtime_test;
 #[cfg(test)]
 mod skeleton3d_joint_cloner_runtime_test;
