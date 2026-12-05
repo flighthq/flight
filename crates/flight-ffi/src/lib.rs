@@ -38,6 +38,8 @@ mod interaction_reentry_runtime_test;
 #[cfg(test)]
 mod interaction_signal_runtime_test;
 #[cfg(test)]
+mod log_serializer_runtime_test;
+#[cfg(test)]
 mod media_carrier_runtime_test;
 #[cfg(test)]
 mod midi_carrier_runtime_test;
@@ -75,6 +77,8 @@ mod skeleton2d_carrier_runtime_test;
 mod skeleton3d_carrier_runtime_test;
 #[cfg(test)]
 mod skeleton3d_joint_cloner_runtime_test;
+#[cfg(test)]
+mod spine_binary_parser_runtime_test;
 #[cfg(test)]
 mod swf_carrier_runtime_test;
 #[cfg(test)]

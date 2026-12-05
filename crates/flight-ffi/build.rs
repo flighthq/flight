@@ -163,10 +163,12 @@ const LOWERED_CALLBACK_ALIASES: &[&str] = &[
     "InputRepeatCallback",
     "InstancedMeshVisitor",
     "LogPredicate",
+    "LogSerializer",
     "Scene2DDocumentImporter",
     "Scene2DDocumentImporterMatcher",
     "Scene3DGuardClock",
     "SignalSlot",
+    "SpineBinaryParser",
     "TextInputCopyCallback",
 ];
 
@@ -996,10 +998,8 @@ const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
     "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
     "lerp_effect",
     "migrate_storage",
-    "register_log_serializer",
     "register_rive_core_object_handler",
     "register_skeleton_2d_json_analyzer",
-    "register_spine_skeleton_binary_parser",
 ];
 // These public functions install or retain caller-authored behavior objects. Their surrounding
 // data handles do not turn those callbacks, provider operations or function pointers into plain
@@ -1020,6 +1020,10 @@ const REF_LOCKED_PARAM_TYPES: &[&str] = &["InteractionManager"];
 // The header contract every `flight_connect_<payload>_signal` carries.
 const ASYNC_UNIT_COMPLETION_CONTRACT: &str = "complete_fn runs exactly once: complete_fn(complete_ctx, true, NULL) when the operation fulfils, or complete_fn(complete_ctx, false, error) when it rejects, refuses an argument, panics or is dropped before it settles (a host that discards a pending operation), where error is a caller-owned string released with flight_free_string. A NULL complete_fn starts nothing. A dropped completion runs on whichever thread releases the operation, which may be inside host teardown, so complete_fn should not call back into that host; an operation its host keeps pending forever never completes.";
 const ASYNC_OUT_COMPLETION_CONTRACT: &str = "out is a record the caller owns, such as one from its flight_create_* constructor; the call lends it to the operation and never frees it. A call refused before it starts (a NULL or invalid argument) completes with complete_fn(complete_ctx, NULL, error) without touching out. Once started, complete_fn runs exactly once with out itself as its value: written, with a NULL error, when the operation fulfils; as the operation left it, with an error, when it rejects, panics or is dropped before it settles (a host that discards a pending operation). error is a caller-owned string released with flight_free_string. Do not use or free out until complete_fn runs. A NULL complete_fn starts nothing and leaves out untouched. A dropped completion runs on whichever thread releases the operation, which may be inside host teardown, so complete_fn should not call back into that host; an operation its host keeps pending forever never completes.";
+// The registration side of map_spine_binary_parser_param.
+const SPINE_BINARY_PARSER_CONTRACT: &str = "Installs parser_fn for every .skel whose header version folds to the same major.minor key as version, replacing and releasing any earlier parser for that key. parser_fn runs synchronously inside flight_parse_spine_skeleton_binary_versioned with bytes_ptr and bytes_len borrowed for that call only. diagnostics is NULL when the caller collects none; otherwise it is a borrowed diagnostic list, valid for that call only, that the parser may append to, for example by passing it to flight_parse_spine_skeleton_binary, and must not retain. Return a new Skeleton2DImport, which the SDK takes ownership of, or NULL to refuse the file. Calls from different threads may overlap, so parser_fn and parser_ctx must be thread-safe. NULL version or parser_fn returns without calling parser_release. Otherwise parser_release(parser_ctx) (nullable) runs exactly once, after a later registration replaces this parser for its key and any parse already using it finishes.";
+// The registration side of map_log_serializer_param.
+const LOG_SERIALIZER_CONTRACT: &str = "Installs func_fn for records whose __kind field is the string kind, replacing and releasing any earlier serializer for kind. func_fn runs synchronously while an entry is formatted, with no log state lock held; record is a borrowed record LogData valid for that call only, read with flight_get_log_data_record_length, flight_get_log_data_record_key and flight_get_log_data_record_value. Return a new record LogData, which the SDK takes ownership of, or NULL to keep record unchanged; a message LogData also keeps record unchanged and is freed. Calls from different threads may overlap, so func_fn and func_ctx must be thread-safe. NULL state, kind or func_fn returns without calling func_release. Otherwise func_release(func_ctx) (nullable) runs exactly once, after the state replaces or clears this serializer or its last handle is freed, and after any formatting call already using it finishes.";
 const FILTER_LOG_SINK_CONTRACT: &str = "Returns an owned sink that forwards an entry to target only when predicate_fn(predicate_ctx, entry) returns true. predicate_fn runs synchronously on each thread that logs to a state this sink is installed on, directly or inside another sink, with no log state lock held; entry is borrowed for that call only. Calls from different threads may overlap, so predicate_fn and predicate_ctx must be thread-safe. NULL target or predicate_fn returns NULL without calling predicate_release. Otherwise predicate_release(predicate_ctx) (nullable) runs exactly once, with no log state lock held, on whichever thread drops the last clone of the returned sink: the last flight_free_log_sink, a state replacing or clearing it, a state's last handle being freed, or an emit that finishes after the sink was replaced. No predicate call runs after it; freeing the returned handle only releases that handle's clone.";
 const SIGNAL_CONNECT_CONTRACT: &str = "Connects callback_fn(callback_ctx, payload) to signal and returns an owned connection; NULL signal or callback_fn returns NULL without connecting and without calling release_fn. Callbacks run synchronously on the thread that emits the signal; borrowed payload pointers and handles are valid only during the call. release_fn (nullable) receives callback_ctx exactly once, with no signal or scope lock held, when the slot is torn down: flight_free_signal_connection (which disconnects), flight_disconnect_signal_connection, a once connection firing, disconnecting scope, clearing the signal, or dropping the last handle to the signal. The callback never runs after release_fn; a call already running on another thread finishes first, and the connection reports disconnected as soon as it is torn down. release_fn may call back into the signal. Higher priority runs first and equal priorities keep connect order; once disconnects after the first call; scope may be NULL.";
 // Item C: the decision for every `Signal<T>` payload on the public perimeter. `connect` emits one
@@ -13191,6 +13195,16 @@ pub unsafe extern "C" fn flight_get_gltf_draco_decoder(registry: *const flight_s
             "#[doc = \"flight-ffi contract|{FILTER_LOG_SINK_CONTRACT}\"]\n"
         ));
     }
+    if func.name == "register_spine_skeleton_binary_parser" {
+        notes.push_str(&format!(
+            "#[doc = \"flight-ffi contract|{SPINE_BINARY_PARSER_CONTRACT}\"]\n"
+        ));
+    }
+    if func.name == "register_log_serializer" {
+        notes.push_str(&format!(
+            "#[doc = \"flight-ffi contract|{LOG_SERIALIZER_CONTRACT}\"]\n"
+        ));
+    }
     if func.name == "write_file_atomic" {
         notes.push_str("#[doc = \"flight-ffi contract|data_kind tag: 0 means bytes; 1 means UTF-8 text; all other tags are invalid.\"]\n");
     }
@@ -15451,6 +15465,7 @@ fn generate_import_diagnostic_list_support() -> String {
         "fn get_ffi_import_diagnostic_lists() -> std::sync::MutexGuard<'static, std::collections::BTreeSet<usize>> {\n    FFI_IMPORT_DIAGNOSTIC_LISTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)\n}\n\
          fn is_ffi_import_diagnostic_list(list: *const FfiImportDiagnosticList) -> bool {\n    !list.is_null() && get_ffi_import_diagnostic_lists().contains(&(list as usize))\n}\n\
          unsafe fn ffi_import_diagnostic_list_values<'a>(list: *mut FfiImportDiagnosticList) -> Option<&'a mut Vec<flight_sdk::ImportDiagnostic>> {\n    if !is_ffi_import_diagnostic_list(list) { return None; }\n    Some(unsafe { &mut (*list).values })\n}\n\
+         // Lends a Rust-owned diagnostic Vec to C as a registered list for one call. The entries move\n// into a heap list and back afterwards; a list C destroyed instead is simply gone, never freed twice.\nfn ffi_with_import_diagnostic_list<R>(values: &mut Vec<flight_sdk::ImportDiagnostic>, run: impl FnOnce(*mut FfiImportDiagnosticList) -> R) -> R {\n    let list = Box::into_raw(Box::new(FfiImportDiagnosticList { values: std::mem::take(values) }));\n    get_ffi_import_diagnostic_lists().insert(list as usize);\n    let result = run(list);\n    let registered = get_ffi_import_diagnostic_lists().remove(&(list as usize));\n    if registered { *values = unsafe { Box::from_raw(list) }.values; }\n    result\n}\n\
          unsafe fn ffi_import_diagnostic_list_item<'a>(list: *const FfiImportDiagnosticList, index: usize) -> Option<&'a flight_sdk::ImportDiagnostic> {\n    if !is_ffi_import_diagnostic_list(list) { return None; }\n    unsafe { &(*list).values }.get(index)\n}\n\
          // Detail entries are indexed in the UTF-16 key order `format_import_diagnostic` prints them in.\n\
          unsafe fn ffi_import_diagnostic_list_detail<'a>(list: *const FfiImportDiagnosticList, index: usize, detail_index: usize) -> Option<(&'a String, &'a flight_sdk::ImportDiagnosticDetailValue)> {\n    let detail = unsafe { ffi_import_diagnostic_list_item(list, index) }?.detail.as_ref()?;\n    let mut entries: Vec<_> = detail.iter().collect();\n    entries.sort_by(|left, right| left.0.encode_utf16().cmp(right.0.encode_utf16()));\n    entries.get(detail_index).copied()\n}\n\
@@ -16831,6 +16846,31 @@ pub unsafe extern "C" fn flight_insert_log_data_record_value(target: *mut flight
     let flight_sdk::LogData::Record(record) = (unsafe { &mut *target }) else { return false; };
     record.insert(key.to_string(), unsafe { &*value }.clone());
     return true;
+}
+#[doc = "flight-ffi contract|Returns the number of fields in a record LogData; 0 when data is NULL or holds a message."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_log_data_record_length(data: *const flight_sdk::LogData) -> usize {
+    let Some(flight_sdk::LogData::Record(record)) = (unsafe { data.as_ref() }) else { return 0; };
+    return record.len();
+}
+#[doc = "flight-ffi contract|Returns an owned copy of the record field key at index in ascending byte order, freed with flight_free_string; indices 0 through flight_get_log_data_record_length - 1 name every field once. NULL when data is NULL, holds a message, or index is past the end."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_log_data_record_key(data: *const flight_sdk::LogData, index: usize) -> *mut std::ffi::c_char {
+    let Some(flight_sdk::LogData::Record(record)) = (unsafe { data.as_ref() }) else { return std::ptr::null_mut(); };
+    let mut keys: Vec<&String> = record.keys().collect();
+    keys.sort();
+    let Some(key) = keys.get(index) else { return std::ptr::null_mut(); };
+    return std::ffi::CString::new(key.as_str()).unwrap_or_default().into_raw();
+}
+#[doc = "flight-ffi contract|Returns an owned copy of record field key, freed with flight_free_log_value. NULL when data is NULL or holds a message, when key is NULL or not UTF-8, or when the record has no such field."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_log_value|flight_sdk::LogValue"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_log_data_record_value(data: *const flight_sdk::LogData, key: *const std::ffi::c_char) -> *mut flight_sdk::LogValue {
+    let Some(flight_sdk::LogData::Record(record)) = (unsafe { data.as_ref() }) else { return std::ptr::null_mut(); };
+    let Some(key) = (unsafe { ffi_c_str(key) }) else { return std::ptr::null_mut(); };
+    let Some(value) = record.get(key) else { return std::ptr::null_mut(); };
+    return Box::into_raw(Box::new(value.clone()));
 }
 "#
 }
@@ -21150,6 +21190,75 @@ fn map_ref_only_borrow(name: &str, ty: &str) -> Option<MappedParam> {
     });
 }
 
+// A LogSerializer maps one `__kind` record to its replacement. C reads and builds that record as
+// the record arm of a LogData, the same value flight_create_log_data_from_record builds: the
+// callback borrows a LogData holding a copy of the input record and returns a new owned LogData,
+// which the wrapper consumes. A NULL or message-arm result keeps the input record unchanged, so a
+// callback that declines a value leaves the log entry as the SDK would have written it.
+fn map_log_serializer_param(name: &str, ty: &str) -> Option<MappedParam> {
+    let compact: String = ty.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact != "Arc<dynFn(&HashMap<String,LogValue>)->HashMap<String,LogValue>+Send+Sync>" {
+        return None;
+    }
+    let fn_name = format!("{name}_fn");
+    let ctx_name = format!("{name}_ctx");
+    let release_name = format!("{name}_release");
+    let fn_sig = format!(
+        "extern \"C\" fn(*mut std::ffi::c_void, *const {QUALIFIER}::LogData) -> *mut {QUALIFIER}::LogData"
+    );
+    let call_expr = format!(
+        "{{ let __guard = FfiSignalCallbackRelease {{ ctx: {ctx_name} as usize, release: {release_name} }}; let __f = {fn_name} as usize; std::sync::Arc::new(move |__record: &std::collections::HashMap<String, {QUALIFIER}::LogValue>| {{ let __fp: {fn_sig} = unsafe {{ std::mem::transmute(__f) }}; let __input = {QUALIFIER}::LogData::Record(__record.clone()); let __output = __fp(__guard.ctx(), &__input); if __output.is_null() {{ return __record.clone(); }} match *unsafe {{ Box::from_raw(__output) }} {{ {QUALIFIER}::LogData::Record(__map) => __map, {QUALIFIER}::LogData::Message(_) => __record.clone() }} }}) }}"
+    );
+    return Some(MappedParam {
+        ffi_params: vec![
+            (fn_name.clone(), format!("Option<{fn_sig}>")),
+            (ctx_name, "*mut std::ffi::c_void".to_string()),
+            (release_name, FFI_RELEASE_FN_TYPE.to_string()),
+        ],
+        bindings: vec![format!(
+            "    let Some({fn_name}) = {fn_name} else {{ {INVALID_NODE_RETURN} }};"
+        )],
+        call_expr,
+    });
+}
+
+// A SpineBinaryParser reads one `.skel` layout. The C parser borrows the bytes as a pointer and
+// length, and borrows the caller's diagnostic list as an FfiImportDiagnosticList (NULL when the
+// caller collects none) that it appends to as flight_parse_spine_skeleton_binary does. It returns a
+// new owned Skeleton2DImport, which the wrapper consumes, or NULL to refuse the file. The lent list
+// is a real registered list for the duration of the call; its entries move back to the caller's
+// list afterwards, so a parser that destroys it instead only discards what it collected.
+fn map_spine_binary_parser_param(name: &str, ty: &str) -> Option<MappedParam> {
+    let compact: String = ty.chars().filter(|c| !c.is_whitespace()).collect();
+    if !matches!(
+        compact.as_str(),
+        "Arc<dynFn(&Uint8Array,Option<&mutVec<ImportDiagnostic>>)->Option<Skeleton2DImport>+Send+Sync>"
+            | "Arc<dynFn(&[u8],Option<&mutVec<ImportDiagnostic>>)->Option<Skeleton2DImport>+Send+Sync>"
+    ) {
+        return None;
+    }
+    let fn_name = format!("{name}_fn");
+    let ctx_name = format!("{name}_ctx");
+    let release_name = format!("{name}_release");
+    let fn_sig = format!(
+        "extern \"C\" fn(*mut std::ffi::c_void, *const u8, usize, *mut FfiImportDiagnosticList) -> *mut {QUALIFIER}::Skeleton2DImport"
+    );
+    let call_expr = format!(
+        "{{ let __guard = FfiSignalCallbackRelease {{ ctx: {ctx_name} as usize, release: {release_name} }}; let __f = {fn_name} as usize; std::sync::Arc::new(move |__bytes: &[u8], __diagnostics: Option<&mut Vec<{QUALIFIER}::ImportDiagnostic>>| {{ let __fp: {fn_sig} = unsafe {{ std::mem::transmute(__f) }}; let __output = match __diagnostics {{ None => __fp(__guard.ctx(), __bytes.as_ptr(), __bytes.len(), std::ptr::null_mut()), Some(__values) => ffi_with_import_diagnostic_list(__values, |__list| __fp(__guard.ctx(), __bytes.as_ptr(), __bytes.len(), __list)) }}; if __output.is_null() {{ None }} else {{ Some(*unsafe {{ Box::from_raw(__output) }}) }} }}) }}"
+    );
+    return Some(MappedParam {
+        ffi_params: vec![
+            (fn_name.clone(), format!("Option<{fn_sig}>")),
+            (ctx_name, "*mut std::ffi::c_void".to_string()),
+            (release_name, FFI_RELEASE_FN_TYPE.to_string()),
+        ],
+        bindings: vec![format!(
+            "    let Some({fn_name}) = {fn_name} else {{ {INVALID_NODE_RETURN} }};"
+        )],
+        call_expr,
+    });
+}
+
 fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
     // An explicit reference lifetime can sit between `&` and a typed-array alias, so run the alias
@@ -21160,6 +21269,12 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
 
     if let Some(mapped) = map_node_param(name, ty) {
         return mapped;
+    }
+    if let Some(mapped) = map_log_serializer_param(name, ty) {
+        return Some(mapped);
+    }
+    if let Some(mapped) = map_spine_binary_parser_param(name, ty) {
+        return Some(mapped);
     }
     // A glTF source crosses as its JSON text, the one variant C can build: no public producer
     // yields the shared `Ref<GltfDocument>` the document variant borrows.

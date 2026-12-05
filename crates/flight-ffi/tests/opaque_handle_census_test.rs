@@ -1075,10 +1075,7 @@ const OPAQUE_HANDLE_BASELINE_GENERATED_OWNERSHIP_SKIPS: &[&str] = &[
     "explain_host_capability_slot",
 ];
 
-const PRE_OPAQUE_HANDLE_EXTENSION_POLICY_SKIPS: &[&str] = &[
-    "register_log_serializer",
-    "register_spine_skeleton_binary_parser",
-];
+const PRE_OPAQUE_HANDLE_EXTENSION_POLICY_SKIPS: &[&str] = &[];
 const PRE_OPAQUE_HANDLE_OWNERSHIP_POLICY_SKIPS: &[&str] = &["create_fanout_log_sink"];
 const PRE_OPAQUE_HANDLE_SAFETY_POLICY_SKIPS: &[&str] = &[
     "enable_clip_guards",

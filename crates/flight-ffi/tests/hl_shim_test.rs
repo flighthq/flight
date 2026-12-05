@@ -1295,10 +1295,8 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
         "allocate_glyph_rasterizer_backend_from_glyph_outline_source",
         "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
         "migrate_storage",
-        "register_log_serializer",
         "register_rive_core_object_handler",
         "register_skeleton_2d_json_analyzer",
-        "register_spine_skeleton_binary_parser",
     ];
     let ownership_gaps = [
         "build_tilemap_layers_from_tiled",
