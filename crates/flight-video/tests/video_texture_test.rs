@@ -54,7 +54,7 @@ fn test_video_host() -> HostVideoCapability {
 
 fn make_video_resource(ready_state: u32, video_width: f32, video_height: f32) -> VideoResource {
     let element = Arc::new(HostImageSource {
-        provider: Arc::new(()),
+        provider: video_provider(),
         handle: Arc::new(FakeElement {
             ready_state,
             video_height,
@@ -290,6 +290,27 @@ mod create_video_texture {
         let texture = create_video_texture(&host, &create_video_resource(), Some(&options));
         assert!(source_of(&texture).is_none());
         assert_eq!(texture.texture_fields().version, 0xffffffff);
+    }
+
+    #[test]
+    fn rejects_a_source_from_a_different_provider() {
+        let host = test_video_host();
+        let foreign = Arc::new(HostImageSource {
+            provider: Arc::new("foreign video provider"),
+            handle: Arc::new(FakeElement {
+                ready_state: 4,
+                video_height: 240.0,
+                video_width: 320.0,
+            }),
+        });
+        let texture = create_video_texture(
+            &host,
+            &video_resource_of(Some(foreign), None, None),
+            None,
+        );
+        assert!(source_of(&texture).is_none());
+        assert_eq!(get_video_texture_width(&host, &texture), -1.0);
+        assert!(!is_video_texture_frame_ready(&host, &texture));
     }
 }
 
@@ -568,5 +589,26 @@ mod set_video_texture_source {
         let error = thrown.downcast::<flight_entity::FlightError>().unwrap();
         assert_eq!(error.kind, flight_entity::FlightErrorKind::Error);
         assert_eq!(error.message, "setVideoTextureSource requires a Texture2D");
+    }
+
+    #[test]
+    fn detaches_when_the_replacement_belongs_to_a_different_provider() {
+        let host = test_video_host();
+        let mut texture = create_video_texture(&host, &default_resource(), None);
+        let foreign = Arc::new(HostImageSource {
+            provider: Arc::new("foreign video provider"),
+            handle: Arc::new(FakeElement {
+                ready_state: 4,
+                video_height: 480.0,
+                video_width: 640.0,
+            }),
+        });
+        set_video_texture_source(
+            &host,
+            &mut texture,
+            &video_resource_of(Some(foreign), None, None),
+        );
+        assert!(source_of(&texture).is_none());
+        assert_eq!(texture.texture_fields().version, 0xffffffff);
     }
 }

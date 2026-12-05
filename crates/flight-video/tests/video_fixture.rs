@@ -1,8 +1,8 @@
 use std::future::Future;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::task::{Context, Poll, Waker};
 
-use flight_host::HostImageSource;
+use flight_host::{HostImageSource, ProviderRef};
 use flight_video::contract::*;
 
 /// What a fake host recorded: teardown order, released elements and revoked URLs.
@@ -70,7 +70,7 @@ pub fn fake_video_host(state: FakeVideoState) -> FakeVideoHost {
 /// A host with only the required probe.
 pub fn probing_host(can_play_type: Arc<dyn Fn(&str) -> bool + Send + Sync>) -> HostVideoCapability {
     return HostVideoCapability {
-        provider: Arc::new(()),
+        provider: video_provider(),
         add_ended_listener: None,
         attach_stream: None,
         can_play_type,
@@ -102,7 +102,13 @@ pub fn probing_host(can_play_type: Arc<dyn Fn(&str) -> bool + Send + Sync>) -> H
 /// A distinct opaque host video source; tests compare sources by `Arc::ptr_eq`.
 pub fn video_source() -> Arc<HostImageSource> {
     return Arc::new(HostImageSource {
-        provider: Arc::new(()),
+        provider: video_provider(),
         handle: Arc::new(()),
     });
+}
+
+/// The shared provider used by the fake host and every source it creates.
+pub fn video_provider() -> ProviderRef {
+    static PROVIDER: OnceLock<ProviderRef> = OnceLock::new();
+    return PROVIDER.get_or_init(|| Arc::new(())).clone();
 }

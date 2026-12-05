@@ -21,9 +21,9 @@ use crate::types::*;
 
 #[cfg(all(test, feature = "object-api"))]
 mod sugar_tests {
-    use std::sync::Arc;
+    use std::sync::{Arc, OnceLock};
 
-    use flight_host::HostImageSource;
+    use flight_host::{HostImageSource, ProviderRef};
     use flight_texture::TextureUvTransform;
 
     use crate::contract::*;
@@ -43,7 +43,7 @@ mod sugar_tests {
 
     fn test_host() -> HostVideoCapability {
         return HostVideoCapability {
-            provider: Arc::new(()),
+            provider: test_provider(),
             add_ended_listener: None,
             attach_stream: None,
             can_play_type: Arc::new(|_mime| true),
@@ -74,10 +74,15 @@ mod sugar_tests {
 
     fn test_resource() -> VideoResource {
         let element = Arc::new(HostImageSource {
-            provider: Arc::new(()),
+            provider: test_provider(),
             handle: Arc::new(()),
         });
         return video_resource_of(Some(element), None, None);
+    }
+
+    fn test_provider() -> ProviderRef {
+        static PROVIDER: OnceLock<ProviderRef> = OnceLock::new();
+        return PROVIDER.get_or_init(|| Arc::new(())).clone();
     }
 
     #[test]
@@ -159,6 +164,9 @@ fn create_video_image_resource(
     source: &VideoResource,
 ) -> Option<Ref<ImageResource>> {
     let element = source.element.clone()?;
+    if !Arc::ptr_eq(&element.provider, &host_video.provider) {
+        return None;
+    }
     let image = create_image_resource(element.clone(), &create_image_resolver_state());
     {
         let mut resource = image.write().unwrap();

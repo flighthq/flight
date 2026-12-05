@@ -1165,6 +1165,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-host-video-wgpu"
+version = "0.6.0"
+dependencies = [
+ "base64",
+ "flight-buffer",
+ "flight-entity",
+ "flight-host",
+ "flight-host-net",
+ "flight-host-video-codecs",
+ "flight-net",
+ "flight-render-wgpu",
+ "flight-stream",
+ "flight-video",
+ "flight-video-codec",
+ "wgpu",
+]
+
+[[package]]
 name = "flight-host-winit"
 version = "0.6.0"
 dependencies = [
