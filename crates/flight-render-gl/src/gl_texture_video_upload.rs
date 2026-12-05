@@ -4,7 +4,10 @@
 
 use flight_image::ImageResource;
 
-use crate::{GlImageSourceToken, upload_gl_texture_element};
+use crate::{
+    GlImageSourceToken, get_gl_external_image_source, try_upload_gl_external_image_source,
+    upload_gl_texture_element,
+};
 
 pub fn upload_gl_texture_video_frame(
     gl: &glow::Context,
@@ -15,17 +18,30 @@ pub fn upload_gl_texture_video_frame(
     if image.version == uploaded_version {
         return uploaded_version;
     }
-    let Some(source) = image
+    if let Some(source) = image
         .source
         .handle
         .as_ref()
         .downcast_ref::<GlImageSourceToken>()
-    else {
+    {
+        if !source.ready || source.width == 0 || source.height == 0 {
+            return uploaded_version;
+        }
+        upload_gl_texture_element(gl, glow::TEXTURE_2D, source, internal_format);
+        return image.version;
+    }
+    let Some(source) = get_gl_external_image_source(&image.source) else {
         return uploaded_version;
     };
-    if !source.ready || source.width == 0 || source.height == 0 {
-        return uploaded_version;
-    }
-    upload_gl_texture_element(gl, glow::TEXTURE_2D, source, internal_format);
-    return image.version;
+    return if try_upload_gl_external_image_source(
+        gl,
+        glow::TEXTURE_2D,
+        source.as_ref(),
+        false,
+        internal_format,
+    ) {
+        image.version
+    } else {
+        uploaded_version
+    };
 }

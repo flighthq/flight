@@ -22,9 +22,9 @@ use glow::HasContext;
 use crate::{
     GlBitmapShader, GlBlendEquation, GlBlendFactor, GlBlendRealization, GlBlendSignature,
     GlBoundShader, GlImageSourceToken, GlRenderState, GlTextureCacheEntry, GlTextureRealization,
-    ensure_default_gl_bitmap_shader, set_gl_attributes, set_gl_matrix_from_values,
-    upload_gl_texture_data, upload_gl_texture_element_premultiplied,
-    upload_gl_texture_image_resource,
+    ensure_default_gl_bitmap_shader, get_gl_external_image_source, set_gl_attributes,
+    set_gl_matrix_from_values, try_upload_gl_external_image_source, upload_gl_texture_data,
+    upload_gl_texture_element_premultiplied, upload_gl_texture_image_resource,
 };
 
 pub fn create_gl_texture(state: &GlRenderState) -> Result<glow::NativeTexture, String> {
@@ -486,7 +486,7 @@ pub fn bind_gl_video_texture(
         glow::RGBA
     });
     if image.version != entry.version {
-        if let Some(source) = image
+        let uploaded = if let Some(source) = image
             .source
             .handle
             .as_ref()
@@ -499,8 +499,23 @@ pub fn bind_gl_video_texture(
                     source,
                     internal_format,
                 );
-                entry.version = image.version;
+                true
+            } else {
+                false
             }
+        } else if let Some(source) = get_gl_external_image_source(&image.source) {
+            try_upload_gl_external_image_source(
+                &state.gl,
+                glow::TEXTURE_2D,
+                source.as_ref(),
+                true,
+                internal_format,
+            )
+        } else {
+            false
+        };
+        if uploaded {
+            entry.version = image.version;
         }
     }
     state

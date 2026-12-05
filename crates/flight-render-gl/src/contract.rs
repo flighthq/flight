@@ -8,6 +8,7 @@ pub use crate::explain_gl_texture_resolution::*;
 pub use crate::gl_compressed_texture::*;
 pub use crate::gl_cube_render_target::*;
 pub use crate::gl_draw::*;
+pub use crate::gl_external_image_source::*;
 pub use crate::gl_external_texture::*;
 pub use crate::gl_fullscreen_pass::*;
 pub use crate::gl_linear_to_srgb_pass::*;

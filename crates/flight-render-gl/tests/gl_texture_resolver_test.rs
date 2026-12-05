@@ -1,12 +1,12 @@
 //! flight-compiler: target-native
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use flight_entity::{Ref, allocate_entity};
 use flight_image::ImageResource;
 use flight_render::ExternalTexture;
-use flight_render_gl::{GlRenderState, GlTextureRealization};
+use flight_render_gl::{GlExternalImageSource, GlRenderState, GlTextureRealization};
 use flight_texture::{
     RenderTargetColorSpace, Texture2D, TextureColorSpace, TextureSourceRef, TextureVariant,
     create_texture_2d,
@@ -19,6 +19,18 @@ static FIRST_CALLS: AtomicUsize = AtomicUsize::new(0);
 static SECOND_CALLS: AtomicUsize = AtomicUsize::new(0);
 static GENERIC_CALLS: AtomicUsize = AtomicUsize::new(0);
 static SPECIFIC_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+struct DynamicSource {
+    frame: Mutex<Vec<u8>>,
+}
+
+impl GlExternalImageSource for DynamicSource {
+    fn with_current_rgba8_frame(&self, visitor: &mut dyn FnMut(u32, u32, &[u8])) -> bool {
+        let frame = self.frame.lock().unwrap();
+        visitor(1, 1, &frame);
+        return true;
+    }
+}
 
 fn make_image_texture(
     image: Option<Ref<ImageResource>>,
@@ -124,6 +136,36 @@ mod register_gl_image_texture_resolver {
     use super::*;
     use crate::gl_test_helper::{calls_named, calls_with, make_state};
     use flight_render_gl::{register_gl_image_texture_resolver, resolve_gl_texture};
+
+    #[test]
+    fn routes_a_dynamic_host_carrier_through_advancing_frame_uploads() {
+        let mut state = make_state();
+        let dynamic = Arc::new(DynamicSource {
+            frame: Mutex::new(vec![255, 0, 0, 255]),
+        });
+        let external: Arc<dyn GlExternalImageSource> = dynamic.clone();
+        let source = Arc::new(flight_render_gl::create_gl_external_host_image_source(
+            Arc::new(()),
+            external,
+        ));
+        let image = flight_image::create_image_resource(
+            source,
+            &flight_image::create_image_resolver_state(),
+        );
+        let texture = make_image_texture(Some(image.clone()), TextureColorSpace::Srgb);
+        register_gl_image_texture_resolver(&mut state);
+
+        let first = resolve_gl_texture(&mut state, &texture, None, None);
+        *dynamic.frame.lock().unwrap() = vec![0, 0, 255, 255];
+        image.write().unwrap().version = 1;
+        let second = resolve_gl_texture(&mut state, &texture, None, None);
+
+        assert_eq!(second, first);
+        let uploads = calls_with("tex_image_2d");
+        assert_eq!(uploads.len(), 2);
+        assert_eq!(uploads[0].bytes, vec![255, 0, 0, 255]);
+        assert_eq!(uploads[1].bytes, vec![0, 0, 255, 255]);
+    }
 
     #[test]
     fn resolves_through_the_source_keyed_upload_cache() {

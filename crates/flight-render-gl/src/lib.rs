@@ -13,6 +13,7 @@ mod explain_gl_texture_resolution;
 mod gl_compressed_texture;
 mod gl_cube_render_target;
 mod gl_draw;
+mod gl_external_image_source;
 mod gl_external_texture;
 mod gl_fullscreen_pass;
 mod gl_linear_to_srgb_pass;

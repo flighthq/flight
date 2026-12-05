@@ -16,6 +16,8 @@ mod flight_render_gl_gl_compressed_texture_test;
 mod flight_render_gl_gl_cube_render_target_test;
 #[path = "gl_draw_test.rs"]
 mod flight_render_gl_gl_draw_test;
+#[path = "gl_external_image_source_test.rs"]
+mod flight_render_gl_gl_external_image_source_test;
 #[path = "gl_external_texture_test.rs"]
 mod flight_render_gl_gl_external_texture_test;
 #[path = "gl_fullscreen_pass_test.rs"]

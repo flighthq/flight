@@ -148,9 +148,29 @@ mod bind_gl_texture_realization {
     }
 }
 mod bind_gl_video_texture {
-    use crate::gl_test_helper::{calls_named, make_image_resource, make_state};
-    use flight_render_gl::bind_gl_video_texture;
+    use std::sync::{Arc, Mutex};
+
+    use crate::gl_test_helper::{calls_named, calls_with, make_image_resource, make_state};
+    use flight_render_gl::{
+        GlExternalImageSource, bind_gl_video_texture, create_gl_external_host_image_source,
+    };
     use flight_texture::create_texture_2d;
+
+    struct DynamicSource {
+        frame: Mutex<Vec<u8>>,
+    }
+
+    impl GlExternalImageSource for DynamicSource {
+        fn with_current_rgba8_frame(
+            &self,
+            visitor: &mut dyn FnMut(u32, u32, &[u8]),
+        ) -> bool {
+            let frame = self.frame.lock().unwrap();
+            visitor(1, 1, &frame);
+            return true;
+        }
+    }
+
     #[test]
     fn uploads_a_ready_frame_once_per_version() {
         let state = make_state();
@@ -161,6 +181,34 @@ mod bind_gl_video_texture {
         let second = bind_gl_video_texture(&state, &texture, &image, None).unwrap();
         assert_eq!(first, second);
         assert_eq!(calls_named("tex_image_2d"), 1);
+    }
+
+    #[test]
+    fn uploads_distinct_dynamic_frames_from_one_source_only_after_each_valid_version() {
+        let state = make_state();
+        let texture = create_texture_2d();
+        let dynamic = Arc::new(DynamicSource {
+            frame: Mutex::new(vec![255, 0, 0, 255]),
+        });
+        let external: Arc<dyn GlExternalImageSource> = dynamic.clone();
+        let source = Arc::new(create_gl_external_host_image_source(
+            Arc::new(()),
+            external,
+        ));
+        let image = flight_image::create_image_resource(
+            source,
+            &flight_image::create_image_resolver_state(),
+        );
+
+        bind_gl_video_texture(&state, &texture, &image.read().unwrap(), None).unwrap();
+        *dynamic.frame.lock().unwrap() = vec![0, 0, 255, 255];
+        image.write().unwrap().version = 1;
+        bind_gl_video_texture(&state, &texture, &image.read().unwrap(), None).unwrap();
+
+        let uploads = calls_with("tex_image_2d");
+        assert_eq!(uploads.len(), 2);
+        assert_eq!(uploads[0].bytes, vec![255, 0, 0, 255]);
+        assert_eq!(uploads[1].bytes, vec![0, 0, 255, 255]);
     }
 }
 mod convert_rgba8_alpha_encoding {

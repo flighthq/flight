@@ -23,7 +23,7 @@ use flight_texture::{
 use crate::{
     GlRenderState, GlTextureRealization, GlTextureResolver, bind_gl_bitmap_texture,
     bind_gl_compressed_image_texture, bind_gl_image_resource_texture, bind_gl_render_texture,
-    bind_gl_texture_realization,
+    bind_gl_texture_realization, bind_gl_video_texture, get_gl_external_image_source,
 };
 
 pub fn register_gl_bitmap_texture_resolver(state: &mut GlRenderState) {
@@ -132,15 +132,25 @@ fn resolve_gl_image_texture(
     let source = get_texture_source(texture)?;
     let source = source.read().unwrap();
     let image = (&*source as &dyn Any).downcast_ref::<ImageResource>()?;
-    let handle = bind_gl_image_resource_texture(
-        state,
-        image,
-        Some(&texture.texture_fields().sampler),
-        None,
-        premultiply,
-        color_space,
-    )
-    .ok()?;
+    let handle = if get_gl_external_image_source(&image.source).is_some() {
+        bind_gl_video_texture(
+            state,
+            texture,
+            image,
+            Some(&texture.texture_fields().sampler),
+        )
+        .ok()?
+    } else {
+        bind_gl_image_resource_texture(
+            state,
+            image,
+            Some(&texture.texture_fields().sampler),
+            None,
+            premultiply,
+            color_space,
+        )
+        .ok()?
+    };
     return Some(GlTextureRealization {
         straight_alpha: false,
         texture: handle,
