@@ -832,14 +832,9 @@ const OPAQUE_FALLBACK_EXCLUDED_TYPES: &[&str] = &[
 // Plain Clone data handles whose visible producer is borrowed. These cross by cloning from a
 // caller-retained pointer, never by reconstructing ownership with Box::from_raw.
 const CALLER_RETAINED_CLONE_TYPES: &[&str] = &["ParticleFormatCodec"];
-const SAFETY_POLICY_SKIP_FNS: &[&str] = &[
-    // The three RenderTexture borrows must be proven pairwise distinct or grouped under one lock;
-    // the current ABI only arbitrates two same-allocation borrows.
-    "apply_blur_effect_to_gl_render_textures",
-    "apply_gaussian_blur_to_gl_render_textures",
-    "apply_gl_effects_to_render_texture",
-    "apply_wgpu_effects_to_render_texture",
-];
+// Three-or-more Ref borrows are grouped under one ordered lock set, so no remaining public
+// function needs a safety-policy skip.
+const SAFETY_POLICY_SKIP_FNS: &[&str] = &[];
 // GL backend sources outside the generated surface, scanned only with the `host-sdl` feature.
 // Each decision is literal, like the WGPU list below: a GL function the host section lowers over
 // its tokens is named here as such, so it cannot also be emitted as an ordinary scanned wrapper.

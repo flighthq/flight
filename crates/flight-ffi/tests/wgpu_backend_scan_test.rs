@@ -60,23 +60,18 @@ fn backend_policy_partition_is_named_reasoned_and_closed() {
             ]
             .iter()
             .any(|category| line.contains(category))
-                || *line
-                    == "apply_wgpu_effects_to_render_texture: safety_policy_skip(apply_wgpu_effects_to_render_texture)"
         })
         .collect::<Vec<_>>();
     // The host-sdl build's GL backend scan adds 66 backend policy rows. A ceiling: lowering a
     // backend policy skip passes without editing it.
     let host_sdl_backend_skips = if cfg!(feature = "host-sdl") { 66 } else { 0 };
     assert!(
-        backend_skips.len() <= 63 + host_sdl_backend_skips,
+        backend_skips.len() <= 62 + host_sdl_backend_skips,
         "backend policy skips rose to {}",
         backend_skips.len()
     );
     assert!(
-        backend_skips
-            .iter()
-            .filter(|line| !line.contains("apply_wgpu_effects_to_render_texture"))
-            .all(|line| line.contains(": ")),
+        backend_skips.iter().all(|line| line.contains(": ")),
         "every backend-specific policy row carries a code-facing reason"
     );
 
