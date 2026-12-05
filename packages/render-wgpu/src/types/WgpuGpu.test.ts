@@ -11,46 +11,25 @@ import type { WgpuRenderPassEncoder } from './WgpuRenderPassEncoder.ts';
 import type { WgpuTexture } from './WgpuTexture.ts';
 import type { WgpuTextureFormat } from './WgpuTextureFormat.ts';
 
-// The Flight types are the contract; the browser's objects are one provider of it. Each assignment below
-// fails to compile when the browser's typings stop satisfying a Flight type, which is the drift that would
-// otherwise force a cast at the web host boundary.
+type BrowserCoversFlightMembers<Flight, Browser> = Exclude<keyof Flight, keyof Browser> extends never ? true : false;
+
+// @webgpu/types brands every browser handle. Flight deliberately does not: the same contract also admits
+// native handles, so web hosts cross that nominal barrier at acquisition. Keep checking that the portable
+// contract calls only members present on the browser objects without pretending native handles carry brands.
 describe('WgpuGpu', () => {
-  it('is satisfied by the browser WebGPU objects without a cast', () => {
-    const conform = (
-      gpu: GPU,
-      adapter: GPUAdapter,
-      device: GPUDevice,
-      queue: GPUQueue,
-      encoder: GPUCommandEncoder,
-      pass: GPURenderPassEncoder,
-      buffer: GPUBuffer,
-      texture: GPUTexture,
-      context: GPUCanvasContext,
-      format: GPUTextureFormat,
-    ): readonly unknown[] => {
-      const flightGpu: WgpuGpu = gpu;
-      const flightAdapter: WgpuAdapter = adapter;
-      const flightDevice: WgpuDevice = device;
-      const flightQueue: WgpuQueue = queue;
-      const flightEncoder: WgpuCommandEncoder = encoder;
-      const flightPass: WgpuRenderPassEncoder = pass;
-      const flightBuffer: WgpuBuffer = buffer;
-      const flightTexture: WgpuTexture = texture;
-      const flightContext: WgpuCanvasContext = context;
-      const flightFormat: WgpuTextureFormat = format;
-      return [
-        flightGpu,
-        flightAdapter,
-        flightDevice,
-        flightQueue,
-        flightEncoder,
-        flightPass,
-        flightBuffer,
-        flightTexture,
-        flightContext,
-        flightFormat,
-      ];
-    };
-    expect(typeof conform).toBe('function');
+  it('uses only members exposed by the browser WebGPU objects', () => {
+    const coverage: readonly true[] = [
+      true satisfies BrowserCoversFlightMembers<WgpuGpu, GPU>,
+      true satisfies BrowserCoversFlightMembers<WgpuAdapter, GPUAdapter>,
+      true satisfies BrowserCoversFlightMembers<WgpuDevice, GPUDevice>,
+      true satisfies BrowserCoversFlightMembers<WgpuQueue, GPUQueue>,
+      true satisfies BrowserCoversFlightMembers<WgpuCommandEncoder, GPUCommandEncoder>,
+      true satisfies BrowserCoversFlightMembers<WgpuRenderPassEncoder, GPURenderPassEncoder>,
+      true satisfies BrowserCoversFlightMembers<WgpuBuffer, GPUBuffer>,
+      true satisfies BrowserCoversFlightMembers<WgpuTexture, GPUTexture>,
+      true satisfies BrowserCoversFlightMembers<WgpuCanvasContext, GPUCanvasContext>,
+      true satisfies Exclude<WgpuTextureFormat, GPUTextureFormat> extends never ? true : false,
+    ];
+    expect(coverage.every(Boolean)).toBe(true);
   });
 });

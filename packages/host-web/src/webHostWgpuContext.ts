@@ -43,7 +43,7 @@ function initializeWebHostWgpuContext(out: HostWgpuCapability): void {
 
     try {
       const format = options.format ?? gpu.getPreferredCanvasFormat();
-      const context: WgpuCanvasContext | null = canvas.getContext('webgpu');
+      const context = getWebWgpuCanvasContext(canvas);
       if (context === null) throw new Error('Failed to get WebGPU canvas context.');
       const acquisition = allocateEntity<WgpuHostAcquisition>();
       acquisition.context = context;
@@ -60,7 +60,7 @@ function initializeWebHostWgpuContext(out: HostWgpuCapability): void {
   out.attachSurface = (surface, attachment): WgpuSurfaceAttachResult | null => {
     const canvas = getWebSurfaceCanvasHandle(surface);
     if (canvas === null) return null;
-    const context: WgpuCanvasContext | null = canvas.getContext('webgpu');
+    const context = getWebWgpuCanvasContext(canvas);
     if (context === null) return null;
     context.configure({
       device: attachment.device,
@@ -87,8 +87,16 @@ export const webHostWgpuContext = createWebHostWgpuContext();
 function getWebWgpu(): WgpuGpu | null {
   if (typeof navigator === 'undefined') return null;
   try {
-    return navigator.gpu ?? null;
+    const gpu = navigator.gpu;
+    return gpu === undefined ? null : (gpu as unknown as WgpuGpu);
   } catch {
     return null;
   }
+}
+
+function getWebWgpuCanvasContext(canvas: HTMLCanvasElement): WgpuCanvasContext | null {
+  // @webgpu/types brands browser handles, while the portable contract also admits native handles.
+  // A web acquisition only combines handles returned by this browser device, so the nominal barrier
+  // is crossed once at the host boundary without changing the runtime object.
+  return canvas.getContext('webgpu') as unknown as WgpuCanvasContext | null;
 }

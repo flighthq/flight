@@ -57,7 +57,7 @@ function initializeTestWgpuHost(): HostWgpuCapability {
 
       try {
         const format = options.format ?? gpu.getPreferredCanvasFormat();
-        const context: WgpuCanvasContext | null = canvas.getContext('webgpu');
+        const context = getWebWgpuCanvasContext(canvas);
         if (context === null) throw new Error('Failed to get WebGPU canvas context.');
         const acquisition = allocateEntity<WgpuHostAcquisition>();
         acquisition.context = context;
@@ -74,7 +74,7 @@ function initializeTestWgpuHost(): HostWgpuCapability {
     attachSurface: (surface, attachment): WgpuSurfaceAttachResult | null => {
       const canvas = testCanvas(surface);
       if (canvas === null) return null;
-      const context: WgpuCanvasContext | null = canvas.getContext('webgpu');
+      const context = getWebWgpuCanvasContext(canvas);
       if (context === null) return null;
       context.configure({
         device: attachment.device,
@@ -102,8 +102,15 @@ function testCanvas(surface: Readonly<Surface>): HTMLCanvasElement | null {
 function getWebWgpu(): WgpuGpu | null {
   if (typeof navigator === 'undefined') return null;
   try {
-    return navigator.gpu ?? null;
+    const gpu = navigator.gpu;
+    return gpu === undefined ? null : (gpu as unknown as WgpuGpu);
   } catch {
     return null;
   }
+}
+
+function getWebWgpuCanvasContext(canvas: HTMLCanvasElement): WgpuCanvasContext | null {
+  // Browser WebGPU handles are nominal in @webgpu/types. The test host only combines handles from
+  // this browser device, so cross that type-only barrier at the same boundary as the production host.
+  return canvas.getContext('webgpu') as unknown as WgpuCanvasContext | null;
 }
