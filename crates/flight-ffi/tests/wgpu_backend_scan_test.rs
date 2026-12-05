@@ -85,6 +85,10 @@ fn backend_policy_partition_is_named_reasoned_and_closed() {
             "flight-render-wgpu\tcreateWgpuTextureRenderTarget\t",
         ),
         (
+            "flight_render_into_wgpu_render_texture",
+            "flight-render-wgpu\trenderIntoWgpuRenderTexture\t",
+        ),
+        (
             "flight_set_wgpu_effect_velocity_texture",
             "flight-effects-wgpu\tsetWgpuEffectVelocityTexture\t",
         ),
@@ -115,9 +119,14 @@ fn backend_policy_partition_is_named_reasoned_and_closed() {
         "kind: FfiWgpuRenderPassKind::Effect",
         "parent: outer_call.token",
         "call.entry.context != pipeline as *mut flight_sdk::WgpuEffectState as usize",
+        "kind: FfiWgpuRenderPassKind::Scoped",
+        "callback_claim = ffi_close_scoped_wgpu_render_pass(token)",
+        "if outer_call.entry.kind == FfiWgpuRenderPassKind::Scoped",
     ] {
         assert!(GENERATED.contains(fragment), "missing {fragment}");
     }
+    assert!(HEADER.contains("synchronously on the callback thread"));
+    assert!(HEADER.contains("must not send, share or retain the token"));
 
 }
 

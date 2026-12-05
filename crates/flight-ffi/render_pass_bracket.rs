@@ -128,7 +128,7 @@ pub fn generate_bracket_consumer(
     let mut required = vec!["pass".to_string()];
     let mut nullable = Vec::new();
     let mut bindings = Vec::new();
-    let mut call_args = vec!["&mut ffi_pass".to_string()];
+    let mut call_args = vec!["ffi_pass".to_string()];
     for param in params {
         for (name, ty) in &param.ffi_params {
             ffi_params.push(format!("{name}: {ty}"));
@@ -406,6 +406,7 @@ enum FfiWgpuRenderPassRelation {
 enum FfiWgpuRenderPassKind {
     Render,
     Effect,
+    Scoped,
 }
 // The C-visible pass handle type. No value of it is ever allocated or dereferenced: a handle
 // pointer is a render pass registry token, never reissued in any family.
@@ -507,7 +508,11 @@ fn ffi_start_wgpu_render_pass_release(pass: *mut {handle}) -> Option<FfiWgpuRend
         return None;
     }
     let mut registry = ffi_wgpu_render_passes();
-    let phase = registry.entries.get(&token)?.phase;
+    let entry = *registry.entries.get(&token)?;
+    if entry.kind == FfiWgpuRenderPassKind::Scoped {
+        return None;
+    }
+    let phase = entry.phase;
     if matches!(phase, FfiWgpuRenderPassPhase::Ended | FfiWgpuRenderPassPhase::Stale) {
         registry.entries.remove(&token);
         return None;
@@ -544,6 +549,23 @@ fn ffi_register_wgpu_render_pass(entry: FfiWgpuRenderPassEntry) -> Option<usize>
     registry.entries.insert(token, entry);
     registry.open.insert(entry.state, token);
     return Some(token);
+}
+// Closes a callback-scoped token while the callback pass is still alive, reclaims its state for
+// the SDK code that ends the pass, and makes every retained copy of the token stale. The callback
+// contract requires every call through the token to have returned first.
+fn ffi_close_scoped_wgpu_render_pass(token: usize) -> Option<FfiWgpuRenderStateClaim> {
+    let mut registry = ffi_wgpu_render_passes();
+    let entry = *registry.entries.get(&token)?;
+    if entry.kind != FfiWgpuRenderPassKind::Scoped
+        || entry.phase != FfiWgpuRenderPassPhase::Open
+        || registry.open.get(&entry.state) != Some(&token)
+        || !registry.claimed.insert(entry.state)
+    {
+        return None;
+    }
+    registry.entries.remove(&token);
+    registry.open.remove(&entry.state);
+    return Some(FfiWgpuRenderStateClaim(entry.state));
 }
 // Before a begin on a state the caller has claimed: the open bracket recorded at this address is
 // released when its state or record no longer matches, and keeps the state refused when it does.
@@ -643,7 +665,12 @@ fn is_wgpu_render_pass_registry_poisoned() -> bool {
 // record at the captured index, then whether it is the innermost pass. Nothing past a failed step
 // is read. The caller holds the state's claim, so no FFI call mutates the state meanwhile.
 unsafe fn ffi_classify_wgpu_render_pass(entry: &FfiWgpuRenderPassEntry) -> FfiWgpuRenderPassRelation {
-    let state: &{qualifier}::{state} = unsafe { &*std::ptr::with_exposed_provenance::<{qualifier}::{state}>(entry.state) };
+    let state: &{qualifier}::{state} = if entry.kind == FfiWgpuRenderPassKind::Scoped {
+        let pass = unsafe { &*std::ptr::with_exposed_provenance::<{qualifier}::render_wgpu::contract::{borrowed}<'_>>(entry.context) };
+        &*pass.state
+    } else {
+        unsafe { &*std::ptr::with_exposed_provenance::<{qualifier}::{state}>(entry.state) }
+    };
     trace_wgpu_render_pass_validation("state_id");
     if {qualifier}::entity::contract::get_entity_id(state) != entry.state_id {
         return FfiWgpuRenderPassRelation::Stale;
@@ -794,7 +821,13 @@ pub unsafe extern "C" fn {ffi}({params}) -> bool {
     let state = std::ptr::with_exposed_provenance_mut::<{qualifier}::{state}>(call.entry.state);
     let index = call.entry.index;
 {bindings}    let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut ffi_pass = {qualifier}::render_wgpu::contract::{borrowed} { state: unsafe { &mut *state }, index };
+        let mut ffi_pass_value;
+        let ffi_pass = if call.entry.kind == FfiWgpuRenderPassKind::Scoped {
+            unsafe { &mut *std::ptr::with_exposed_provenance_mut::<{qualifier}::render_wgpu::contract::{borrowed}<'_>>(call.entry.context) }
+        } else {
+            ffi_pass_value = {qualifier}::render_wgpu::contract::{borrowed} { state: unsafe { &mut *state }, index };
+            &mut ffi_pass_value
+        };
         {qualifier}::{function}({args});
     }));
     return drawn.is_ok();

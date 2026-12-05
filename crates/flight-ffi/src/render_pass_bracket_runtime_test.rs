@@ -144,6 +144,109 @@ mod flight_begin_wgpu_render_pass {
     }
 }
 
+mod flight_render_into_wgpu_render_texture {
+    use super::*;
+
+    struct CallbackContext {
+        scene: *const Scene,
+        calls: usize,
+        token: usize,
+        drew_before_refused_lifecycle: bool,
+        drew_after_refused_lifecycle: bool,
+        end_was_refused: bool,
+    }
+
+    extern "C" fn render(context: *mut c_void, pass: *mut FfiWgpuRenderPassHandle) {
+        let context = unsafe { &mut *context.cast::<CallbackContext>() };
+        let scene = unsafe { &*context.scene };
+        context.calls += 1;
+        context.token = pass.addr();
+        assert_eq!(pass_entry(pass).kind, FfiWgpuRenderPassKind::Scoped);
+        context.drew_before_refused_lifecycle = scene_render_2d(scene, pass);
+        context.end_was_refused = !unsafe { flight_end_wgpu_render_pass(pass) };
+        unsafe { flight_free_wgpu_render_pass_handle(pass) };
+        context.drew_after_refused_lifecycle = scene_render_2d(scene, pass);
+    }
+
+    #[test]
+    fn lends_the_exact_pass_only_for_the_synchronous_callback() {
+        let scene = create_scene();
+        let options = flight_sdk::CreateRenderTextureOptions {
+            width: 8,
+            height: 8,
+            ..Default::default()
+        };
+        let render_texture: flight_sdk::Ref<flight_sdk::Texture2D> =
+            Arc::new(RwLock::new(flight_sdk::create_render_texture(&options)));
+        let mut context = CallbackContext {
+            scene: &scene,
+            calls: 0,
+            token: 0,
+            drew_before_refused_lifecycle: false,
+            drew_after_refused_lifecycle: false,
+            end_was_refused: false,
+        };
+        let clear = flight_sdk::RenderTargetClear::default();
+
+        assert!(unsafe {
+            flight_render_into_wgpu_render_texture(
+                scene.state,
+                (&render_texture as *const flight_sdk::Ref<flight_sdk::Texture2D>)
+                    .cast_mut()
+                    .cast(),
+                Some(render),
+                (&mut context as *mut CallbackContext).cast(),
+                &clear,
+            )
+        });
+        assert_eq!(context.calls, 1);
+        assert!(context.drew_before_refused_lifecycle);
+        assert!(context.end_was_refused);
+        assert!(context.drew_after_refused_lifecycle);
+        assert!(
+            inspect_wgpu_render_pass(std::ptr::without_provenance_mut(context.token)).is_none()
+        );
+        assert!(!scene_render_2d(
+            &scene,
+            std::ptr::without_provenance_mut(context.token)
+        ));
+        assert_eq!(get_wgpu_render_state_open_pass(scene.state), None);
+        assert!(!is_wgpu_render_state_claimed(scene.state));
+        assert!(scene_record_ids(&scene).is_empty());
+        assert!(flight_sdk::is_wgpu_render_texture_ready(
+            scene_state_mut(&scene),
+            &render_texture.read().unwrap()
+        ));
+    }
+
+    #[test]
+    fn rejects_a_null_callback_without_realizing_the_texture() {
+        let scene = create_scene();
+        let options = flight_sdk::CreateRenderTextureOptions {
+            width: 8,
+            height: 8,
+            ..Default::default()
+        };
+        let render_texture: flight_sdk::Ref<flight_sdk::Texture2D> =
+            Arc::new(RwLock::new(flight_sdk::create_render_texture(&options)));
+        let clear = flight_sdk::RenderTargetClear::default();
+
+        assert!(!unsafe {
+            flight_render_into_wgpu_render_texture(
+                scene.state,
+                (&render_texture as *const flight_sdk::Ref<flight_sdk::Texture2D>)
+                    .cast_mut()
+                    .cast(),
+                None,
+                null_mut(),
+                &clear,
+            )
+        });
+        assert!(scene_record_ids(&scene).is_empty());
+        assert_eq!(get_wgpu_render_state_open_pass(scene.state), None);
+    }
+}
+
 mod flight_destroy_wgpu_scene_2d_render {
     use super::*;
 

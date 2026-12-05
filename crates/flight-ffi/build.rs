@@ -1026,7 +1026,7 @@ const WGPU_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
     (
         "render_into_wgpu_render_texture",
         "scoped_callback_policy_skip",
-        "scoped FnOnce borrows a render pass without a C callback contract",
+        "emitted by the scoped render-pass callback wrapper",
     ),
     (
         "render_wgpu_environment_skybox",
@@ -5942,6 +5942,10 @@ pub fn generate(config: GenerateConfig) {
         (
             "flight-render-wgpu|create_wgpu_texture_render_target",
             "flight_create_wgpu_texture_render_target",
+        ),
+        (
+            "flight-render-wgpu|render_into_wgpu_render_texture",
+            "flight_render_into_wgpu_render_texture",
         ),
         (
             "flight-effects-wgpu|set_wgpu_effect_velocity_texture",
@@ -12790,6 +12794,67 @@ pub unsafe extern "C" fn flight_clear_wgpu_render_texture(device: *const flight_
     .is_ok()
 }
 
+#[doc = "flight-ffi contract|Renders synchronously into render_texture and calls callback_fn(callback_ctx, pass) exactly once with a scoped render-pass token. callback_fn may pass the token to flight_render_wgpu_scene2d, flight_render_wgpu_scene3d and flight_render_wgpu_environment_skybox synchronously on the callback thread. It must not send, share or retain the token, access or free state or render_texture outside the token, or return before every call through the token returns. The token is borrowed for the callback only: end and free refuse it, nested effect passes refuse it, and every use after callback_fn returns fails. state, render_texture, callback_ctx and clear remain caller-owned; callback_ctx may be NULL. NULL required inputs, a claimed or open-pass state, token exhaustion, a callback contract violation detected on return, or a contained Rust panic returns false. A non-local jump or foreign exception must not cross callback_fn."]
+#[doc = "flight-ffi nullable|callback_ctx"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_render_into_wgpu_render_texture(
+    state: *mut flight_sdk::WgpuRenderState,
+    render_texture: *mut std::ffi::c_void,
+    callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, *mut FfiWgpuRenderPassHandle)>,
+    callback_ctx: *mut std::ffi::c_void,
+    clear: *const flight_sdk::RenderTargetClear,
+) -> bool {
+    if state.is_null() || render_texture.is_null() || callback_fn.is_none() || clear.is_null() {
+        return false;
+    }
+    let Some(initial_claim) = ffi_claim_wgpu_render_state(state, true) else {
+        return false;
+    };
+    let render_texture = unsafe {
+        &*(render_texture as *const flight_sdk::Ref<flight_sdk::Texture2D>)
+    };
+    let callback_fn = callback_fn.expect("the callback was checked");
+    let mut initial_claim = Some(initial_claim);
+    let mut callback_claim = None;
+    let mut callback_completed = false;
+    let rendered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut render_texture = render_texture
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        flight_sdk::render_into_wgpu_render_texture(
+            unsafe { &mut *state },
+            &mut render_texture,
+            |pass| {
+                let state_id = flight_sdk::entity::contract::get_entity_id(&*pass.state);
+                let record_id = flight_sdk::entity::contract::get_entity_id(
+                    &flight_sdk::render_wgpu::contract::get_wgpu_render_state_runtime(pass.state)
+                        .pass_stack[pass.index],
+                );
+                let entry = FfiWgpuRenderPassEntry {
+                    state: state.expose_provenance(),
+                    state_id,
+                    index: pass.index,
+                    record_id,
+                    parent: 0,
+                    context: (pass as *mut flight_sdk::WgpuRenderPass<'_>).expose_provenance(),
+                    kind: FfiWgpuRenderPassKind::Scoped,
+                    phase: FfiWgpuRenderPassPhase::Open,
+                };
+                let Some(token) = ffi_register_wgpu_render_pass(entry) else {
+                    return;
+                };
+                drop(initial_claim.take());
+                callback_fn(callback_ctx, std::ptr::without_provenance_mut(token));
+                callback_claim = ffi_close_scoped_wgpu_render_pass(token);
+                callback_completed = callback_claim.is_some();
+            },
+            unsafe { &*clear },
+        );
+    }));
+    drop(callback_claim);
+    return rendered.is_ok() && callback_completed;
+}
+
 #[doc = "flight-ffi contract|Wraps texture as a caller-owned shared Texture2D when the texture token was allocated on state's exact WGPU device. The token and options are borrowed; the caller retains them. A NULL, stale, forged, cross-device or claimed state, NULL options and contained panics return NULL."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_texture2_d_ref|flight_sdk::Ref<flight_sdk::Texture2D>"]
 #[unsafe(no_mangle)]
@@ -12931,6 +12996,9 @@ pub unsafe extern "C" fn flight_begin_wgpu_effect_pass(
     let Some(mut outer_call) = ffi_start_wgpu_render_pass_call(outer) else {
         return std::ptr::null_mut();
     };
+    if outer_call.entry.kind == FfiWgpuRenderPassKind::Scoped {
+        return std::ptr::null_mut();
+    }
     match unsafe { ffi_classify_wgpu_render_pass(&outer_call.entry) } {
         FfiWgpuRenderPassRelation::ExactTop => {}
         FfiWgpuRenderPassRelation::ExactBelowTop => return std::ptr::null_mut(),

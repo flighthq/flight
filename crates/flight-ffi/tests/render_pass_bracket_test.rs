@@ -343,6 +343,10 @@ mod generated_bracket {
             .find("if !ffi_is_registry_token(token, FFI_RENDER_PASS_TOKEN_TAG) {\n        return None;\n    }")
             .expect("pass release skips the family check");
         assert!(family < release.find("ffi_wgpu_render_passes()").unwrap());
+        assert!(release.contains("entry.kind == FfiWgpuRenderPassKind::Scoped"));
+        let consumer = z_function("flight_render_wgpu_scene2d");
+        assert!(consumer.contains("call.entry.kind == FfiWgpuRenderPassKind::Scoped"));
+        assert!(consumer.contains("call.entry.context"));
     }
 
     #[test]
@@ -484,7 +488,7 @@ mod generated_bracket {
             let body = z_function(consumer.ffi_name);
             let boundary = body.find("std::panic::catch_unwind(").unwrap();
             let call = body
-                .find(&format!("flight_sdk::{}(&mut ffi_pass", consumer.function))
+                .find(&format!("flight_sdk::{}(ffi_pass", consumer.function))
                 .unwrap();
             assert!(boundary < call, "{body}");
             assert_eq!(body.matches("catch_unwind").count(), 1, "{body}");
@@ -565,6 +569,7 @@ mod generated_bracket {
         expected.extend([
             "flight_begin_wgpu_effect_pass",
             "flight_end_wgpu_effect_pass",
+            "flight_render_into_wgpu_render_texture",
         ]);
         expected.sort();
         assert_eq!(takes_handle, expected);
@@ -713,6 +718,7 @@ mod header {
             "bool flight_render_wgpu_scene2d(FlightWgpuRenderPassHandle * arg0, void * arg1, const FlightNode * arg2, void * arg3);",
             "bool flight_render_wgpu_scene3d(FlightWgpuRenderPassHandle * arg0, const FlightNode * arg1, void * arg2, void * arg3, void * arg4);",
             "bool flight_render_wgpu_environment_skybox(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, double arg3);",
+            "bool flight_render_into_wgpu_render_texture(void * arg0, void * arg1, void (*arg2)(void *, FlightWgpuRenderPassHandle *), void * arg3, void * arg4);",
             "FlightWgpuRenderPassHandle * flight_begin_wgpu_effect_pass(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, int32_t arg3);",
             "bool flight_end_wgpu_effect_pass(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, const void * const * arg3, size_t arg4);",
         ] {
@@ -722,7 +728,7 @@ mod header {
             .lines()
             .filter(|line| line.contains("FlightWgpuRenderPassHandle *"))
             .collect();
-        assert_eq!(typed.len(), 8, "{typed:?}");
+        assert_eq!(typed.len(), 9, "{typed:?}");
         assert!(!HEADER.contains("wgpu::"));
     }
 
