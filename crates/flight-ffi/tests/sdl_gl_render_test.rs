@@ -40,6 +40,9 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         "bool flight_with_gl_render_state(void * arg0, bool (*arg1)(void *), void * arg2);"
     ));
     assert!(header.contains(
+        "bool flight_with_gl_render_textures(void * arg0, void * arg1, void * arg2, bool (*arg3)(void *, void *), void * arg4);"
+    ));
+    assert!(header.contains(
         "bool flight_render_into_gl_render_texture(void * arg0, void * arg1, void (*arg2)(void *, void *), void * arg3, void * arg4);"
     ));
 
@@ -50,6 +53,15 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         .expect("the SDL GL state bracket wrapper is emitted");
     assert!(with_state.contains("FfiSdlGlCallbackScope::enter()"));
     assert!(with_state.contains("flight_sdk::with_gl_render_state("));
+
+    let with_textures = generated
+        .split("fn flight_with_gl_render_textures(")
+        .nth(1)
+        .and_then(|rest| return rest.split("\n}\n").next())
+        .expect("the SDL GL render-texture pool bracket wrapper is emitted");
+    assert!(with_textures.contains("FfiSdlGlCallbackScope::enter()"));
+    assert!(with_textures.contains("flight_sdk::with_gl_render_textures("));
+    assert!(with_textures.contains("FfiGlRenderTextureLeaseList"));
 
     let render_into = generated
         .split("fn flight_render_into_gl_render_texture(")
@@ -89,6 +101,7 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         "flight_gl_render_infrastructure",
         "flight_create_gl_render_state",
         "flight_with_gl_render_state",
+        "flight_with_gl_render_textures",
         "flight_render_into_gl_render_texture",
         "flight_explain_gl_mesh_geometry_uv_sets",
         "flight_explain_gl_scene2d_coverage",

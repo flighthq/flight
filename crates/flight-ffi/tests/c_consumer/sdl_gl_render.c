@@ -64,6 +64,20 @@ typedef struct GlRenderTextureCallbackProbe {
   bool end_refused;
 } GlRenderTextureCallbackProbe;
 
+typedef struct GlRenderTextureLeaseProbe {
+  FlightSdlGlHost *host;
+  void *state;
+  void *pool;
+  void *descriptors;
+  void *retained_texture;
+  int calls;
+  bool callback_result;
+  bool state_refused;
+  bool pool_refused;
+  bool nested_refused;
+  bool item_dimensions_match;
+} GlRenderTextureLeaseProbe;
+
 static bool visit_raw_gl_scope(void *opaque) {
   GlStateBracketProbe *probe = opaque;
   probe->calls += 1;
@@ -78,6 +92,33 @@ static void draw_into_gl_render_texture(void *opaque, void *pass) {
   probe->state_only_refused = flight_get_gl_current_render_pass(probe->state) == NULL;
   probe->end_refused = !flight_end_gl_render_pass(probe->state, pass);
   flight_render_gl_scene2d(probe->state, probe->proxies, pass, probe->root, NULL);
+}
+
+static bool inspect_gl_render_texture_leases(void *opaque, void *lease_list) {
+  GlRenderTextureLeaseProbe *probe = opaque;
+  probe->calls += 1;
+  bool valid = flight_get_gl_render_texture_lease_list_len(lease_list) == 2;
+  void *first = flight_get_gl_render_texture_lease_list_item(lease_list, 0);
+  void *second = flight_get_gl_render_texture_lease_list_item(lease_list, 1);
+  valid = valid && first != NULL && second != NULL;
+  probe->state_refused = first != NULL && !flight_clear_gl_render_texture(probe->state, first);
+  probe->pool_refused = first != NULL &&
+                        !flight_release_gl_render_texture(probe->state, probe->pool, first);
+  probe->nested_refused = !flight_with_gl_render_textures(
+      probe->state, probe->pool, probe->descriptors, inspect_gl_render_texture_leases, probe);
+  flight_free_gl_render_texture_pool(probe->pool);
+  flight_destroy_sdl_host(probe->host);
+  if (first != NULL) {
+    probe->retained_texture = first;
+  }
+  void *generic_texture = flight_texture2_d_ref_into_texture_ref(second);
+  probe->item_dimensions_match = generic_texture != NULL &&
+                                  flight_get_texture_width__texture(generic_texture) == 6 &&
+                                  flight_get_texture_height__texture(generic_texture) == 4;
+  flight_free_texture_ref(generic_texture);
+  flight_free_gl_render_texture_lease_list(lease_list);
+  return probe->callback_result && valid && probe->state_refused && probe->pool_refused &&
+         probe->nested_refused && probe->item_dimensions_match;
 }
 
 /* Interior pixels of each rectangle after the offset, top-down, and a background corner. */
@@ -236,6 +277,40 @@ int main(void) {
   CHECK(!flight_with_gl_render_state(state, NULL, &bracket_probe));
   CHECK(bracket_probe.calls == 2);
   CHECK(flight_make_sdl_host_gl_context_current(host));
+
+  /* The pool bracket owns every lease but transfers an owned list of shared Texture2D handles to
+   * its callback. Generic texture inspection remains available; every GL registry route is
+   * refused until the callback returns, including pool/host teardown and nested brackets. */
+  void *lease_descriptor = flight_create_render_target_descriptor();
+  void *lease_descriptors = flight_create_gl_render_texture_descriptor_list();
+  void *lease_pool = flight_create_gl_render_texture_pool(host);
+  CHECK(lease_descriptor != NULL && lease_descriptors != NULL && lease_pool != NULL);
+  flight_set_render_target_descriptor_width(lease_descriptor, 6.0);
+  flight_set_render_target_descriptor_height(lease_descriptor, 4.0);
+  CHECK(flight_append_gl_render_texture_descriptor_list(lease_descriptors, lease_descriptor));
+  CHECK(flight_append_gl_render_texture_descriptor_list(lease_descriptors, lease_descriptor));
+  GlRenderTextureLeaseProbe lease_probe = {host,  state, lease_pool, lease_descriptors, NULL, 0,
+                                           false, false, false,    false,             false};
+  CHECK(!flight_with_gl_render_textures(state, lease_pool, lease_descriptors,
+                                        inspect_gl_render_texture_leases, &lease_probe));
+  CHECK(lease_probe.calls == 1 && lease_probe.retained_texture != NULL);
+  CHECK(lease_probe.state_refused && lease_probe.pool_refused && lease_probe.nested_refused &&
+        lease_probe.item_dimensions_match);
+  CHECK(!flight_release_gl_render_texture(state, lease_pool, lease_probe.retained_texture));
+  flight_free_texture2_d_ref(lease_probe.retained_texture);
+  lease_probe.retained_texture = NULL;
+  lease_probe.callback_result = true;
+  CHECK(flight_with_gl_render_textures(state, lease_pool, lease_descriptors,
+                                       inspect_gl_render_texture_leases, &lease_probe));
+  CHECK(lease_probe.calls == 2 && lease_probe.retained_texture != NULL);
+  CHECK(!flight_release_gl_render_texture(state, lease_pool, lease_probe.retained_texture));
+  flight_free_texture2_d_ref(lease_probe.retained_texture);
+  CHECK(!flight_with_gl_render_textures(state, lease_pool, lease_descriptors, NULL, &lease_probe));
+  CHECK(lease_probe.calls == 2);
+  CHECK(flight_destroy_gl_render_texture_pool(state, lease_pool));
+  flight_free_gl_render_texture_pool(lease_pool);
+  flight_free_gl_render_texture_descriptor_list(lease_descriptors);
+  flight_free_render_target_descriptor(lease_descriptor);
 
   /* The value constructor and backend pools share the canonical owned Ref<Texture2D> family. */
   void *render_texture_options = flight_create_create_render_texture_options();

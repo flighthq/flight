@@ -188,7 +188,6 @@ registry	getOrdinalTableEntry	generic_function
 registry	withKindMapEntry	generic_function
 render	mergeRenderOptions	unreachable_carrier
 render-gl	registerGlCompressedTextureUpload	skip:backend_behavior_policy_skip
-render-gl	withGlRenderTextures	generic_function
 render-wgpu	createBitmapFromWgpuScreenRenderTarget	unreachable_carrier
 render-wgpu	standardWgpuTextureResolvers	constant_value
 render-wgpu	withWgpuRenderTextures	generic_function

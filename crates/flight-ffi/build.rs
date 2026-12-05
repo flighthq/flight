@@ -6660,6 +6660,10 @@ pub fn generate(config: GenerateConfig) {
                 "flight_render_into_gl_render_texture",
             ),
             (
+                "flight-render-gl|with_gl_render_textures",
+                "flight_with_gl_render_textures",
+            ),
+            (
                 "flight-render-gl|with_gl_render_state",
                 "flight_with_gl_render_state",
             ),
