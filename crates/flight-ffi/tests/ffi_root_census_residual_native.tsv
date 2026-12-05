@@ -196,7 +196,6 @@ render-gl	renderIntoGlRenderTexture	generic_function
 render-gl	withGlRenderState	generic_function
 render-gl	withGlRenderTextures	generic_function
 render-wgpu	createBitmapFromWgpuScreenRenderTarget	unreachable_carrier
-render-wgpu	renderIntoWgpuRenderTexture	skip:scoped_callback_policy_skip
 render-wgpu	standardWgpuTextureResolvers	constant_value
 render-wgpu	withWgpuFrameBorrow	generic_function
 render-wgpu	withWgpuRenderTextures	generic_function
