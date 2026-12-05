@@ -405,6 +405,10 @@ const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
         "flight_create_byte_chunk_stream",
     ),
     (
+        "std::sync::Arc<flight_sdk::Blob>",
+        "flight_create_blob_from_bytes",
+    ),
+    (
         "flight_sdk::FileDialogHandleOperations",
         "flight_create_file_dialog_handle_operations",
     ),
@@ -5709,6 +5713,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_physics_3d_joint_solver_support());
     all_output.push_str(generate_byte_chunk_stream_support());
     all_output.push_str(&generate_file_dialog_operations_support());
+    all_output.push_str(generate_blob_support());
     for name in [
         "flight_create_log_data_from_record",
         "flight_insert_log_data_record_value",
@@ -17590,6 +17595,35 @@ pub unsafe extern "C" fn flight_free_file_dialog_{noun}_completion(completion: *
         ));
     }
     return output;
+}
+
+// A TypeScript `new Blob([bytes], { type })`: C supplies the bytes once and the blob serves a fresh
+// copy of them to every `arrayBuffer()` read, as a JavaScript Blob does.
+fn generate_blob_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned shared Blob holding a copy of len bytes, with MIME type mime_type (NULL is the empty type). Each arrayBuffer read of the blob yields a new buffer with a copy of those bytes. Release the handle with flight_free_blob_ref; functions that take a blob keep their own share. NULL bytes with a nonzero len, or a mime_type that is not UTF-8, returns NULL."]
+#[doc = "flight-ffi nullable|mime_type"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_blob_ref|std::sync::Arc<flight_sdk::Blob>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_blob_from_bytes(mime_type: *const std::ffi::c_char, bytes: *const u8, len: usize) -> *mut std::sync::Arc<flight_sdk::Blob> {
+    if bytes.is_null() && len != 0 { return std::ptr::null_mut(); }
+    let mime_type = if mime_type.is_null() { String::new() } else {
+        let Some(text) = (unsafe { ffi_c_str(mime_type) }) else { return std::ptr::null_mut(); };
+        text.to_string()
+    };
+    let contents: std::sync::Arc<[u8]> = unsafe { ffi_slice_from_raw_parts(bytes, len) }.into();
+    let reader: flight_sdk::BlobArrayBufferReader = std::sync::Arc::new(move || {
+        let copy: Box<[u8]> = contents.as_ref().into();
+        Box::pin(async move { Ok(flight_sdk::create_array_buffer_from_bytes(copy)) })
+    });
+    Box::into_raw(Box::new(flight_sdk::create_blob(mime_type, len, None, Some(reader))))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_blob_ref(blob: *mut std::sync::Arc<flight_sdk::Blob>) {
+    if !blob.is_null() {
+        unsafe { drop(Box::from_raw(blob)); }
+    }
+}
+"#
 }
 
 fn generate_particle_object_support() -> &'static str {

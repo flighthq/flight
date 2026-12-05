@@ -3969,7 +3969,6 @@ unreachable|flight_iterate_instanced_mesh_instances|*const flight_sdk::Instanced
 unreachable|flight_load_audio_resource_from_urls|*const flight_sdk::AudioResourceUrl
 unreachable|flight_load_scene2d_document_from_url|*const flight_sdk::Scene2DDocumentFetcher
 unreachable|flight_load_scene3d_resources|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
-unreachable|flight_load_video_resource_from_blob|Box<std::sync::Arc<flight_sdk::Blob>>
 unreachable|flight_lock_app_input_pointer|Box<flight_sdk::Ref<flight_sdk::AppPointerLockState>>
 unreachable|flight_map_scale9_shape_commands|*const flight_sdk::ShapeScale9Mapper
 unreachable|flight_merge_gl_render_options|Box<flight_sdk::RenderStateOptions<flight_sdk::GlRenderState>>

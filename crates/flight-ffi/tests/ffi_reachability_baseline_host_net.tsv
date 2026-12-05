@@ -1458,6 +1458,7 @@ exempt|flight_load_image_resource_from_url|host_capability|*const flight_sdk::Ho
 exempt|flight_load_texture_atlas_from_base64|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_load_texture_atlas_from_bytes|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_load_texture_atlas_from_url|host_capability|*const flight_sdk::HostImageCapability
+exempt|flight_load_video_resource_from_blob|host_capability|*const flight_sdk::HostVideoCapability
 exempt|flight_load_video_resource_from_url|host_capability|*const flight_sdk::HostVideoCapability
 exempt|flight_load_video_resource_from_urls|host_capability|*const flight_sdk::HostVideoCapability
 exempt|flight_make_directory|host_capability|*const flight_sdk::HostFileSystemCapability
@@ -4184,7 +4185,6 @@ unreachable|flight_load_audio_resource_from_urls|*const flight_sdk::AudioResourc
 unreachable|flight_load_scene2d_document_from_url|*const flight_sdk::Scene2DDocumentFetcher
 unreachable|flight_load_scene2d_image_resources|*const flight_sdk::HostImageDecodeCapabilities
 unreachable|flight_load_scene3d_resources|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
-unreachable|flight_load_video_resource_from_blob|Box<std::sync::Arc<flight_sdk::Blob>>
 unreachable|flight_lock_app_input_pointer|Box<flight_sdk::Ref<flight_sdk::AppPointerLockState>>
 unreachable|flight_map_scale9_shape_commands|*const flight_sdk::ShapeScale9Mapper
 unreachable|flight_merge_wgpu_render_options|Box<flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState>>
