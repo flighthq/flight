@@ -121,6 +121,8 @@ mod text_measure_function_runtime_test;
 mod tile_format_entry_runtime_test;
 #[cfg(test)]
 mod tiled_tileset_layout_runtime_test;
+#[cfg(test)]
+mod union_all_paths_runtime_test;
 #[cfg(all(test, feature = "host-headless", feature = "host-winit"))]
 mod winit_lent_carriers_test;
 

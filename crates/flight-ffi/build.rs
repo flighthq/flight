@@ -13184,6 +13184,34 @@ pub unsafe extern "C" fn flight_build_particle_color_curve(
             ));
             return Some((wrapper, None));
         }
+        // Every input path and the output are Ref<Path> handles of one allocation type, so they are
+        // locked as one group: each distinct path once, in address order, and an output that is also
+        // an input is refused rather than read while it is being written.
+        "union_all_paths" => {
+            assert_eq!(func.params.len(), 4);
+            assert_eq!(func.params[2].ty, "&[&Path]");
+            return Some((
+                String::from(
+                    r#"#[doc = "flight-ffi contract|Writes the union of paths_len borrowed Path handles into out. Returns without writing when out or path_boolean_kernel is NULL, when paths_ptr is NULL with a nonzero paths_len, when any element is NULL, or when out is also one of the paths. Repeated inputs are read once."]
+#[doc = "flight-ffi nullable|options"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_union_all_paths(out: *mut std::ffi::c_void, path_boolean_kernel: *const flight_sdk::PathBooleanKernel, paths_ptr: *const *const std::ffi::c_void, paths_len: usize, options: *const flight_sdk::PathBooleanOptions) {
+    if out.is_null() || path_boolean_kernel.is_null() || (paths_ptr.is_null() && paths_len != 0) { return; }
+    let pointers = unsafe { ffi_slice_from_raw_parts(paths_ptr, paths_len) };
+    if pointers.iter().any(|pointer| pointer.is_null()) { return; }
+    let mut arcs = vec![unsafe { &*(out as *const flight_sdk::Ref<flight_sdk::Path>) }];
+    arcs.extend(pointers.iter().map(|pointer| unsafe { &*(*pointer as *const flight_sdk::Ref<flight_sdk::Path>) }));
+    let mut mutable = vec![false; arcs.len()];
+    mutable[0] = true;
+    let Some(mut group) = ffi_lock_ref_group(&arcs, &mutable) else { return; };
+    let mut guard_out = group.take_write(0);
+    let paths: Vec<_> = (1..arcs.len()).map(|member| group.read(member)).collect();
+    flight_sdk::union_all_paths(&mut guard_out, unsafe { &*path_boolean_kernel }, &paths, if options.is_null() { None } else { Some(unsafe { &*options }) });
+}"#,
+                ),
+                None,
+            ));
+        }
         "collect_import_diagnostics" => {
             assert_eq!(func.params.len(), 2);
             assert_eq!(func.params[0].ty, "&mut Vec<ImportDiagnostic>");
