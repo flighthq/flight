@@ -194,9 +194,9 @@ scene3d-gl	resolveGlMeshMaterialRenderer	unscanned_crate
 scene3d-gl	resolveGlModifierSnippet	unscanned_crate
 scene3d-gl	setGlPbrTransmissionSceneColor	unscanned_crate
 scene3d-gl	setGlScene3DTime	unscanned_crate
-~effects-gl	applyBlurEffectToGlRenderTextures	unscanned_crate	skip:safety_policy_skip
-~effects-gl	applyGaussianBlurToGlRenderTextures	unscanned_crate	skip:safety_policy_skip
-~effects-gl	applyGlEffectsToRenderTexture	unscanned_crate	skip:safety_policy_skip
+effects-gl	applyBlurEffectToGlRenderTextures	unscanned_crate
+effects-gl	applyGaussianBlurToGlRenderTextures	unscanned_crate
+effects-gl	applyGlEffectsToRenderTexture	unscanned_crate
 effects-gl	beginGlEffectPass	unscanned_crate
 effects-gl	endGlEffectPass	unscanned_crate
 ~effects-gl	glBevelEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
