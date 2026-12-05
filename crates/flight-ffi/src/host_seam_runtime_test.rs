@@ -90,6 +90,73 @@ mod flight_create_bitmap_from_headless_screen_render_target {
     }
 }
 
+mod flight_wgpu_screen_render_target_into_ref {
+    use super::*;
+
+    struct Completion {
+        calls: usize,
+        value: *mut std::ffi::c_void,
+        error: *mut c_char,
+    }
+
+    extern "C" fn complete(
+        ctx: *mut std::ffi::c_void,
+        value: *mut std::ffi::c_void,
+        error: *mut c_char,
+    ) {
+        let completion = unsafe { &mut *ctx.cast::<Completion>() };
+        completion.calls += 1;
+        completion.value = value;
+        completion.error = error;
+    }
+
+    #[test]
+    fn moves_a_real_owned_target_into_the_async_capture_handle() {
+        let Some(host) = create_test_host("moves_a_real_owned_target_into_the_async_capture_handle")
+        else {
+            return;
+        };
+        let capability = unsafe { flight_get_headless_host_wgpu_capability(host) };
+        let device = unsafe { flight_get_headless_host_wgpu_device(host) };
+        let surface = unsafe { flight_create_headless_host_surface(host, 4, 4) };
+        let owned = unsafe {
+            flight_create_wgpu_screen_render_target(capability, device, surface, null())
+        };
+        assert!(!owned.is_null());
+        assert!(unsafe { flight_wgpu_screen_render_target_into_ref(null_mut()) }.is_null());
+        let shared = unsafe { flight_wgpu_screen_render_target_into_ref(owned) };
+        assert!(!shared.is_null());
+
+        let mut completion = Completion {
+            calls: 0,
+            value: null_mut(),
+            error: null_mut(),
+        };
+        unsafe {
+            flight_create_bitmap_from_wgpu_screen_render_target(
+                shared.cast(),
+                0,
+                Some(complete),
+                (&mut completion as *mut Completion).cast(),
+            );
+        }
+        assert_eq!(completion.calls, 1);
+        assert!(completion.value.is_null());
+        assert!(!completion.error.is_null());
+        let error = unsafe { CStr::from_ptr(completion.error) }
+            .to_string_lossy()
+            .into_owned();
+        assert!(error.contains("enableWgpuScreenRenderTargetCapture"));
+        unsafe { flight_free_string(completion.error) };
+
+        unsafe {
+            flight_destroy_wgpu_screen_render_target_ref(shared);
+            flight_free_wgpu_screen_render_target_ref(shared);
+            flight_destroy_headless_host(host);
+        }
+    }
+}
+
 mod flight_create_headless_host {
     use super::*;
 

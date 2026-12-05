@@ -428,9 +428,12 @@ fn constructs_effect_output_and_input_carriers() {
 }
 
 #[test]
-fn transfers_wgpu_texture_targets_into_shared_effect_handles() {
+fn transfers_wgpu_targets_into_their_shared_handles() {
     let header = generated("flight_ffi.h");
     for line in [
+        "void * flight_wgpu_screen_render_target_into_ref(void * arg0 /* ownership transferred; do not use or free after call */);",
+        "void flight_destroy_wgpu_screen_render_target_ref(void * arg0);",
+        "void flight_free_wgpu_screen_render_target_ref(void * arg0);",
         "void * flight_wgpu_texture_render_target_into_ref(void * arg0 /* ownership transferred; do not use or free after call */);",
         "void flight_destroy_wgpu_texture_render_target_ref(void * arg0);",
         "void flight_free_wgpu_texture_render_target_ref(void * arg0);",
@@ -439,6 +442,9 @@ fn transfers_wgpu_texture_targets_into_shared_effect_handles() {
     }
     let shim = generated("flight_hl.c");
     for line in [
+        "DEFINE_PRIM(_BYTES, flight_wgpu_screen_render_target_into_ref, _BYTES);",
+        "DEFINE_PRIM(_VOID, flight_destroy_wgpu_screen_render_target_ref, _BYTES);",
+        "DEFINE_PRIM(_VOID, flight_free_wgpu_screen_render_target_ref, _BYTES);",
         "DEFINE_PRIM(_BYTES, flight_wgpu_texture_render_target_into_ref, _BYTES);",
         "DEFINE_PRIM(_VOID, flight_destroy_wgpu_texture_render_target_ref, _BYTES);",
         "DEFINE_PRIM(_VOID, flight_free_wgpu_texture_render_target_ref, _BYTES);",
@@ -447,12 +453,36 @@ fn transfers_wgpu_texture_targets_into_shared_effect_handles() {
     }
     let wrappers = generated("ffi_generated.rs");
     for line in [
+        "pub unsafe extern \"C\" fn flight_wgpu_screen_render_target_into_ref(target: *mut flight_sdk::WgpuScreenRenderTarget) -> *mut flight_sdk::Ref<flight_sdk::WgpuScreenRenderTarget> {",
+        "pub unsafe extern \"C\" fn flight_destroy_wgpu_screen_render_target_ref(target: *const flight_sdk::Ref<flight_sdk::WgpuScreenRenderTarget>) {",
+        "pub unsafe extern \"C\" fn flight_free_wgpu_screen_render_target_ref(target: *mut flight_sdk::Ref<flight_sdk::WgpuScreenRenderTarget>) {",
         "pub unsafe extern \"C\" fn flight_wgpu_texture_render_target_into_ref(target: *mut flight_sdk::WgpuTextureRenderTarget) -> *mut flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget> {",
         "pub unsafe extern \"C\" fn flight_destroy_wgpu_texture_render_target_ref(target: *const flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget>) {",
         "pub unsafe extern \"C\" fn flight_free_wgpu_texture_render_target_ref(target: *mut flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget>) {",
     ] {
         assert_line(&wrappers, line);
     }
+    let graph = generated("ffi_reachability_graph.tsv");
+    assert_line(
+        &graph,
+        "produce|flight_wgpu_screen_render_target_into_ref|Box<flight_sdk::Ref<flight_sdk::WgpuScreenRenderTarget>>",
+    );
+    assert!(
+        graph.lines().any(|line| {
+            line == "function|flight_create_bitmap_from_wgpu_screen_render_target|surface|reachable|-"
+                || line == "function|flight_create_bitmap_from_wgpu_screen_render_target|surface|policy-exempt|provisional_wgpu_host"
+        }),
+        "screen capture did not join the real or provisional WGPU host fixed point"
+    );
+    assert_line(
+        &generated("ffi_root_census.tsv"),
+        "render-wgpu\tcreateBitmapFromWgpuScreenRenderTarget\tgenerated\t",
+    );
+    assert!(
+        !generated("ffi_root_census_residual.tsv")
+            .contains("render-wgpu\tcreateBitmapFromWgpuScreenRenderTarget\t"),
+        "screen capture remains in the residual"
+    );
 }
 
 // The eight built-in shading modifiers are real producers of the open Modifier family. Each
