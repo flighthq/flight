@@ -4,6 +4,8 @@ const BUILD: &str = include_str!("../build.rs");
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 const STATS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_stats.txt"));
+const ROOT_RESIDUAL: &str =
+    include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
 
 fn constant_block(name: &str) -> &'static str {
     let start = BUILD.find(name).unwrap_or_else(|| panic!("missing {name}"));
@@ -78,14 +80,39 @@ fn backend_policy_partition_is_named_reasoned_and_closed() {
         "every backend-specific policy row carries a code-facing reason"
     );
 
-    for symbol in [
-        "flight_create_external_wgpu_texture",
-        "flight_create_wgpu_texture_render_target",
-        "flight_set_wgpu_effect_velocity_texture",
+    for (symbol, source) in [
+        (
+            "flight_create_external_wgpu_texture",
+            "flight-render-wgpu\tcreateExternalWgpuTexture\t",
+        ),
+        (
+            "flight_create_wgpu_texture_render_target",
+            "flight-render-wgpu\tcreateWgpuTextureRenderTarget\t",
+        ),
+        (
+            "flight_set_wgpu_effect_velocity_texture",
+            "flight-effects-wgpu\tsetWgpuEffectVelocityTexture\t",
+        ),
     ] {
-        assert!(!GENERATED.contains(&format!("fn {symbol}(")));
-        assert!(!HEADER.contains(&format!(" {symbol}(")));
+        assert_eq!(GENERATED.matches(&format!("fn {symbol}(")).count(), 1);
+        assert_eq!(HEADER.matches(&format!(" {symbol}(")).count(), 1);
+        assert!(!ROOT_RESIDUAL.contains(source), "{source} remains residual");
     }
+    for symbol in [
+        "flight_create_wgpu_texture_handle",
+        "flight_free_wgpu_texture_handle",
+    ] {
+        assert_eq!(GENERATED.matches(&format!("fn {symbol}(")).count(), 1);
+        assert_eq!(HEADER.matches(&format!(" {symbol}(")).count(), 1);
+    }
+    for fragment in [
+        "ffi_is_registry_token(token, FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG)",
+        "if texture.device != native.device",
+        "ffi_claim_wgpu_render_state(state, true)",
+    ] {
+        assert!(GENERATED.contains(fragment), "missing {fragment}");
+    }
+
 }
 
 #[test]

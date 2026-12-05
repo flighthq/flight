@@ -263,6 +263,7 @@ const SDL_FEATURE: HostFeature = HostFeature {
         "FFI_SDL_GL_EFFECT_STATE_TOKEN_TAG",
         "FFI_SDL_GL_RENDER_TEXTURE_POOL_TOKEN_TAG",
         "FFI_SDL_GL_SHAPE_RENDERER_DATA_TOKEN_TAG",
+        "FFI_SDL_GL_NATIVE_TEXTURE_TOKEN_TAG",
     ],
     support: SDL_GL_SUPPORT_TEMPLATE,
     wrappers: SDL_GL_WRAPPERS,
@@ -1671,6 +1672,19 @@ pub struct FfiSdlGlHostHandle {
     _token_only: [u8; 0],
 }
 
+/// A borrowed native GL texture name. Never allocated: a pointer of this type is a registry token.
+pub struct FfiGlTextureHandle {
+    _token_only: [u8; 0],
+}
+
+// A native texture name and the live GL object that owns it. The token never owns or deletes the
+// GL texture; resolving it requires both this entry and its owner to remain live on the same host.
+#[derive(Clone, Copy)]
+struct FfiSdlGlNativeTexture {
+    texture: glow::NativeTexture,
+    owner: usize,
+}
+
 // One live SDL GL host: the SDL host, its acquired GL context, the glow context and context state
 // built over it, the core-profile vertex array it binds, and the GL objects lent through it in
 // creation order.
@@ -2010,6 +2024,25 @@ fn ffi_resolve_sdl_gl_render_texture_pool(pool: *const flight_sdk::GlRenderTextu
 }
 fn ffi_resolve_sdl_gl_shape_renderer_data(data: *const flight_sdk::GlShapeRendererData) -> Option<*mut flight_sdk::GlShapeRendererData> {
     return ffi_resolve_sdl_gl_object(data.addr(), FFI_SDL_GL_SHAPE_RENDERER_DATA_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_native_texture(handle: *const FfiGlTextureHandle) -> Option<glow::NativeTexture> {
+    let token = handle.addr();
+    if !ffi_is_registry_token(token, FFI_SDL_GL_NATIVE_TEXTURE_TOKEN_TAG) {
+        return None;
+    }
+    return ffi_with_sdl_gl_registry(|registry| {
+        let entry = registry.objects.get(&token)?;
+        if entry.tag != FFI_SDL_GL_NATIVE_TEXTURE_TOKEN_TAG || !ffi_is_sdl_gl_host_ready(registry, entry.host) {
+            return None;
+        }
+        let native = entry.value.downcast_ref::<FfiSdlGlNativeTexture>()?;
+        let owner = registry.objects.get(&native.owner)?;
+        if owner.host != entry.host {
+            return None;
+        }
+        return Some(native.texture);
+    })
+    .flatten();
 }
 
 // A screen or texture render target token, as the GL render target it names.
@@ -2512,6 +2545,142 @@ pub unsafe extern "C" fn flight_create_gl_cube_render_target(state: *const fligh
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_free_gl_cube_render_target(target: *mut flight_sdk::GlCubeRenderTarget) {
     ffi_release_sdl_gl_object(target.addr(), FFI_SDL_GL_CUBE_RENDER_TARGET_TOKEN_TAG);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_get_gl_environment_capture_texture",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Returns a borrowed native texture token for the cube target's environment capture. The target owns the GL texture and must remain live until the token is released; freeing the target first makes the token stale. The token belongs to the target's SDL GL host and is refused on another host or thread, or without its context current."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_texture_handle|FfiGlTextureHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_gl_environment_capture_texture(target: *const flight_sdk::GlCubeRenderTarget) -> *mut FfiGlTextureHandle {
+    let target_token = target.addr();
+    let Some(target) = ffi_resolve_sdl_gl_cube_render_target(target) else {
+        return std::ptr::null_mut();
+    };
+    let Some(host) = ffi_get_sdl_gl_object_host(target_token) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(texture) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::get_gl_environment_capture_texture(unsafe { &*target }))) else {
+        return std::ptr::null_mut();
+    };
+    let value = FfiSdlGlNativeTexture { texture, owner: target_token };
+    return std::ptr::without_provenance_mut(ffi_lend_sdl_gl_object(host, FFI_SDL_GL_NATIVE_TEXTURE_TOKEN_TAG, value));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_resolve_gl_texture",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Resolves a canonical shared Texture through state and returns its borrowed native GL name as a host-bound token. texture is borrowed and remains caller-owned. The state owns the realization, so it must remain live until the token is released. premultiply below zero and working_color_space -1 mean absent; color space 0 is Linear and 1 is Srgb. Invalid inputs, stale handles and contained panics return NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_texture_handle|FfiGlTextureHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_resolve_gl_texture(state: *mut flight_sdk::GlRenderState, texture: *const std::ffi::c_void, premultiply: i32, working_color_space: i32) -> *mut FfiGlTextureHandle {
+    let state_token = state.addr();
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return std::ptr::null_mut();
+    };
+    if texture.is_null() {
+        return std::ptr::null_mut();
+    }
+    let working_color_space = match working_color_space {
+        -1 => None,
+        0 => Some(flight_sdk::RenderTargetColorSpace::Linear),
+        1 => Some(flight_sdk::RenderTargetColorSpace::Srgb),
+        _ => return std::ptr::null_mut(),
+    };
+    let texture = unsafe { &*(texture as *const flight_sdk::Ref<flight_sdk::Texture>) };
+    let texture = texture.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Ok(Some(native)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        flight_sdk::resolve_gl_texture(unsafe { &mut *state }, &*texture as &dyn flight_sdk::TextureVariant, (premultiply >= 0).then_some(premultiply != 0), working_color_space)
+    })) else {
+        return std::ptr::null_mut();
+    };
+    let Some(host) = ffi_get_sdl_gl_object_host(state_token) else {
+        return std::ptr::null_mut();
+    };
+    let value = FfiSdlGlNativeTexture { texture: native, owner: state_token };
+    return std::ptr::without_provenance_mut(ffi_lend_sdl_gl_object(host, FFI_SDL_GL_NATIVE_TEXTURE_TOKEN_TAG, value));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_create_external_gl_texture",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Wraps a borrowed native GL texture token as a caller-owned shared Texture2D. state and texture must belong to the same live SDL GL host. The texture token's owner must outlive the external texture's use; dispose it with flight_dispose_external_gl_texture before releasing that owner. options is borrowed and required. Refused or stale inputs and contained panics return NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_texture2_d_ref|flight_sdk::Ref<flight_sdk::Texture2D>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_external_gl_texture(state: *mut flight_sdk::GlRenderState, texture: *const FfiGlTextureHandle, options: *const flight_sdk::CreateExternalTextureOptions) -> *mut std::ffi::c_void {
+    let state_token = state.addr();
+    let texture_token = texture.addr();
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return std::ptr::null_mut();
+    };
+    let (Some(native), Some(options)) = (ffi_resolve_sdl_gl_native_texture(texture), unsafe { options.as_ref() }) else {
+        return std::ptr::null_mut();
+    };
+    if ffi_get_sdl_gl_object_host(state_token) != ffi_get_sdl_gl_object_host(texture_token) {
+        return std::ptr::null_mut();
+    }
+    let Ok(texture) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::create_external_gl_texture(unsafe { &mut *state }, native, options))) else {
+        return std::ptr::null_mut();
+    };
+    let texture: flight_sdk::Ref<flight_sdk::Texture2D> = std::sync::Arc::new(std::sync::RwLock::new(texture));
+    return Box::into_raw(Box::new(texture)) as *mut std::ffi::c_void;
+}"#,
+    },
+    HostWrapper {
+        name: "flight_register_gl_blend_effect_backdrop",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Registers texture under backdrop_key for the GL blend effect. state and texture must belong to the same live SDL GL host, and the texture token's owner must outlive every effect use. The key is copied. Returns false for NULL, invalid UTF-8, foreign, stale or refused inputs and for contained panics."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_register_gl_blend_effect_backdrop(state: *const flight_sdk::GlRenderState, backdrop_key: *const std::ffi::c_char, texture: *const FfiGlTextureHandle) -> bool {
+    let state_token = state.addr();
+    let texture_token = texture.addr();
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return false;
+    };
+    let (Some(backdrop_key), Some(texture)) = (unsafe { ffi_c_str(backdrop_key) }, ffi_resolve_sdl_gl_native_texture(texture)) else {
+        return false;
+    };
+    if ffi_get_sdl_gl_object_host(state_token) != ffi_get_sdl_gl_object_host(texture_token) {
+        return false;
+    }
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::register_gl_blend_effect_backdrop(unsafe { &*state }, backdrop_key, texture))).is_ok();
+}"#,
+    },
+    HostWrapper {
+        name: "flight_set_gl_effect_velocity_texture",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Sets pipeline's borrowed velocity texture, or clears it when texture is NULL. A non-NULL token must belong to the pipeline's SDL GL host and its owner must outlive every effect use. Returns false for foreign, stale or refused inputs and for contained panics."]
+#[doc = "flight-ffi nullable|texture"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gl_effect_velocity_texture(pipeline: *mut flight_sdk::GlEffectState, texture: *const FfiGlTextureHandle) -> bool {
+    let pipeline_token = pipeline.addr();
+    let texture_token = texture.addr();
+    let Some(pipeline) = ffi_resolve_sdl_gl_effect_state(pipeline) else {
+        return false;
+    };
+    let texture = if texture.is_null() {
+        None
+    } else {
+        let Some(native) = ffi_resolve_sdl_gl_native_texture(texture) else {
+            return false;
+        };
+        if ffi_get_sdl_gl_object_host(pipeline_token) != ffi_get_sdl_gl_object_host(texture_token) {
+            return false;
+        }
+        Some(native)
+    };
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::set_gl_effect_velocity_texture(unsafe { &mut *pipeline }, texture))).is_ok();
+}"#,
+    },
+    HostWrapper {
+        name: "flight_free_gl_texture_handle",
+        surface: false,
+        source: r#"#[doc = "flight-ffi contract|Releases a borrowed native GL texture token without deleting the GL texture its live owner holds. NULL, stale, wrong-family and wrong-thread handles are ignored."]
+#[doc = "flight-ffi nullable|texture"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gl_texture_handle(texture: *mut FfiGlTextureHandle) {
+    ffi_release_sdl_gl_object(texture.addr(), FFI_SDL_GL_NATIVE_TEXTURE_TOKEN_TAG);
 }"#,
     },
     HostWrapper {

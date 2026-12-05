@@ -28,7 +28,7 @@ path = "src/bin/offsets.rs"
 [features]
 # Noop-backend WGPU state and target producers standing in for the host seam that supplies them,
 # for live C tests of the render pass bracket. Never part of the default library or header.
-stand-in-wgpu-host = ["dep:wgpu"]
+stand-in-wgpu-host = []
 # Links and scans flight-host-headless: an opaque headless host and the device, capability,
 # surface and render-target carriers it lends, in the header's FLIGHT_HOST_HEADLESS section.
 # Links and scans flight-host-audio-codecs: an opaque native WAV and Ogg Vorbis decode host and the
@@ -94,7 +94,7 @@ flight-sdk = { workspace = true }
 futures = "0.3"
 glow = { version = "0.18.0", optional = true }
 serde_json = { version = "1", default-features = false, features = ["std"] }
-wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "noop"], optional = true }
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "noop"] }
 
 [dev-dependencies]
 cc = "1.11.2"

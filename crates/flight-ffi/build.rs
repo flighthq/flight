@@ -867,8 +867,8 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
     ),
     (
         "create_external_gl_texture",
-        "native_layout_policy_skip",
-        "consumes native GL texture ownership",
+        "host_seam_policy_skip",
+        "the SDL GL host section lowers a host-bound native texture token",
     ),
     (
         "create_gl_cube_render_target",
@@ -912,8 +912,8 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
     ),
     (
         "get_gl_environment_capture_texture",
-        "native_layout_policy_skip",
-        "returns a native GL texture name",
+        "host_seam_policy_skip",
+        "the SDL GL host section returns a target-bound native texture token",
     ),
     (
         "get_gl_current_render_pass",
@@ -947,8 +947,8 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
     ),
     (
         "register_gl_blend_effect_backdrop",
-        "native_layout_policy_skip",
-        "consumes a native GL texture name",
+        "host_seam_policy_skip",
+        "the SDL GL host section resolves a host-bound native texture token",
     ),
     (
         "register_gl_quad_material_renderer",
@@ -967,13 +967,13 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
     ),
     (
         "resolve_gl_texture",
-        "native_layout_policy_skip",
-        "returns a native GL texture name",
+        "host_seam_policy_skip",
+        "the SDL GL host section returns a state-bound native texture token",
     ),
     (
         "set_gl_effect_velocity_texture",
-        "native_layout_policy_skip",
-        "consumes an optional native GL texture name",
+        "host_seam_policy_skip",
+        "the SDL GL host section resolves an optional host-bound native texture token",
     ),
 ];
 // WGPU backend sources outside the declared render sequence. Each decision is literal so a new
@@ -5144,6 +5144,9 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(&registry_tokens::family_tag_const(
         "FFI_CANVAS_HOST_SURFACES_TOKEN_TAG",
     ));
+    all_output.push_str(&registry_tokens::family_tag_const(
+        "FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG",
+    ));
     let brackets = generate_borrow_erased_brackets(crates_dir, &mut seen_names);
     writeln!(all_output, "// borrow-erased brackets").unwrap();
     all_output.push_str(&brackets.output);
@@ -5897,6 +5900,28 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_capture_baseline_provenance_support());
     all_output.push_str(generate_scene_coverage_registration_support());
     all_output.push_str(generate_render_target_clear_support());
+    for (source, wrapper) in [
+        (
+            "flight-render-wgpu|create_external_wgpu_texture",
+            "flight_create_external_wgpu_texture",
+        ),
+        (
+            "flight-render-wgpu|create_wgpu_texture_render_target",
+            "flight_create_wgpu_texture_render_target",
+        ),
+        (
+            "flight-effects-wgpu|set_wgpu_effect_velocity_texture",
+            "flight_set_wgpu_effect_velocity_texture",
+        ),
+    ] {
+        assert!(
+            seen_names.insert(wrapper.to_string()),
+            "native texture carrier wrapper {wrapper} collides"
+        );
+        census_decisions
+            .generated
+            .insert(source.to_string(), BTreeSet::from([wrapper.to_string()]));
+    }
     all_output.push_str(generate_texture_container_support());
     all_output.push_str(generate_bitmap_texture_source_support());
     all_output.push_str(generate_accessibility_node_support());
@@ -12559,6 +12584,173 @@ pub unsafe extern "C" fn flight_create_render_target_clear_color(red: f32, green
         color: Some([red, green, blue, alpha]),
         ..Default::default()
     }))
+}
+
+/// An owned native WGPU texture. Never allocated: a pointer of this type is a registry token.
+pub struct FfiWgpuTextureHandle {
+    _token_only: [u8; 0],
+}
+
+#[derive(Clone)]
+struct FfiWgpuTextureEntry {
+    device: wgpu::Device,
+    texture: wgpu::Texture,
+}
+
+static FFI_WGPU_NATIVE_TEXTURES: std::sync::Mutex<std::collections::BTreeMap<usize, FfiWgpuTextureEntry>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn ffi_wgpu_native_textures() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<usize, FfiWgpuTextureEntry>> {
+    return FFI_WGPU_NATIVE_TEXTURES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+}
+
+fn ffi_resolve_wgpu_texture_handle(handle: *const FfiWgpuTextureHandle) -> Option<FfiWgpuTextureEntry> {
+    let token = handle.addr();
+    if !ffi_is_registry_token(token, FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG) {
+        return None;
+    }
+    return ffi_wgpu_native_textures().get(&token).cloned();
+}
+
+fn ffi_wgpu_texture_format(value: i32) -> Option<Option<wgpu::TextureFormat>> {
+    return Some(match value {
+        -1 => None,
+        0 => Some(wgpu::TextureFormat::Rgba8Unorm),
+        1 => Some(wgpu::TextureFormat::Rgba8UnormSrgb),
+        2 => Some(wgpu::TextureFormat::Bgra8Unorm),
+        3 => Some(wgpu::TextureFormat::Bgra8UnormSrgb),
+        4 => Some(wgpu::TextureFormat::Rgba16Float),
+        5 => Some(wgpu::TextureFormat::Rgba32Float),
+        _ => return None,
+    });
+}
+
+fn ffi_render_target_color_space(value: i32) -> Option<Option<flight_sdk::RenderTargetColorSpace>> {
+    return Some(match value {
+        -1 => None,
+        0 => Some(flight_sdk::RenderTargetColorSpace::Linear),
+        1 => Some(flight_sdk::RenderTargetColorSpace::Srgb),
+        _ => return None,
+    });
+}
+
+#[doc = "flight-ffi contract|Allocates an owned native WGPU texture on state's device and returns a non-dereferenced registry token. width and height must be nonzero. format -1 uses state's format; 0 Rgba8Unorm, 1 Rgba8UnormSrgb, 2 Bgra8Unorm, 3 Bgra8UnormSrgb, 4 Rgba16Float and 5 Rgba32Float. The texture supports sampling, render attachment and copies. Refused state, invalid format, allocation failure or a contained panic returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_texture_handle|FfiWgpuTextureHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_wgpu_texture_handle(state: *const flight_sdk::WgpuRenderState, width: u32, height: u32, format: i32) -> *mut FfiWgpuTextureHandle {
+    let Some(_state_claim) = ffi_claim_wgpu_render_state(state, true) else {
+        return std::ptr::null_mut();
+    };
+    let (Some(state), Some(format)) = (unsafe { state.as_ref() }, ffi_wgpu_texture_format(format)) else {
+        return std::ptr::null_mut();
+    };
+    if width == 0 || height == 0 {
+        return std::ptr::null_mut();
+    }
+    let native = flight_sdk::get_wgpu_render_state_native_device(state);
+    let format = format.unwrap_or(state.format);
+    let Ok(texture) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| native.device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    }))) else {
+        return std::ptr::null_mut();
+    };
+    let Some(token) = ffi_mint_registry_token(FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG) else {
+        return std::ptr::null_mut();
+    };
+    ffi_wgpu_native_textures().insert(token, FfiWgpuTextureEntry { device: native.device, texture });
+    return std::ptr::without_provenance_mut(token);
+}
+
+#[doc = "flight-ffi contract|Releases one owned native WGPU texture token. Textures already cloned into Flight state or effect storage retain their own WGPU reference. NULL, forged, stale and wrong-family handles are ignored."]
+#[doc = "flight-ffi nullable|texture"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_wgpu_texture_handle(texture: *mut FfiWgpuTextureHandle) {
+    let token = texture.addr();
+    if ffi_is_registry_token(token, FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG) {
+        ffi_wgpu_native_textures().remove(&token);
+    }
+}
+
+#[doc = "flight-ffi contract|Allocates an offscreen WGPU texture render target on state. format -1 uses state's format and otherwise uses the same 0 through 5 format codes as flight_create_wgpu_texture_handle. color_space -1 uses the SDK default, 0 Linear and 1 Srgb. sample_count -1 uses the SDK default; nonnegative values are forwarded. Invalid inputs, a claimed state, allocation failure and contained panics return NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_texture_render_target|flight_sdk::WgpuTextureRenderTarget"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_wgpu_texture_render_target(state: *const flight_sdk::WgpuRenderState, width: f64, height: f64, format: i32, color_space: i32, sample_count: i32) -> *mut flight_sdk::WgpuTextureRenderTarget {
+    let Some(_state_claim) = ffi_claim_wgpu_render_state(state, true) else {
+        return std::ptr::null_mut();
+    };
+    let (Some(state), Some(format), Some(color_space)) = (
+        unsafe { state.as_ref() },
+        ffi_wgpu_texture_format(format),
+        ffi_render_target_color_space(color_space),
+    ) else {
+        return std::ptr::null_mut();
+    };
+    let sample_count = match sample_count {
+        -1 => None,
+        value if value >= 0 => Some(value as u32),
+        _ => return std::ptr::null_mut(),
+    };
+    let Ok(target) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::create_wgpu_texture_render_target(state, width, height, format, color_space, sample_count))) else {
+        return std::ptr::null_mut();
+    };
+    return Box::into_raw(Box::new(target));
+}
+
+#[doc = "flight-ffi contract|Wraps texture as a caller-owned shared Texture2D when the texture token was allocated on state's exact WGPU device. The token and options are borrowed; the caller retains them. A NULL, stale, forged, cross-device or claimed state, NULL options and contained panics return NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_texture2_d_ref|flight_sdk::Ref<flight_sdk::Texture2D>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_external_wgpu_texture(state: *mut flight_sdk::WgpuRenderState, texture: *const FfiWgpuTextureHandle, options: *const flight_sdk::CreateExternalTextureOptions) -> *mut std::ffi::c_void {
+    let Some(_state_claim) = ffi_claim_wgpu_render_state(state, true) else {
+        return std::ptr::null_mut();
+    };
+    let (Some(state), Some(texture), Some(options)) = (
+        unsafe { state.as_mut() },
+        ffi_resolve_wgpu_texture_handle(texture),
+        unsafe { options.as_ref() },
+    ) else {
+        return std::ptr::null_mut();
+    };
+    let native = flight_sdk::get_wgpu_render_state_native_device(state);
+    if texture.device != native.device {
+        return std::ptr::null_mut();
+    }
+    let Ok(texture) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::create_external_wgpu_texture(state, texture.texture, options))) else {
+        return std::ptr::null_mut();
+    };
+    let texture: flight_sdk::Ref<flight_sdk::Texture2D> = std::sync::Arc::new(std::sync::RwLock::new(texture));
+    return Box::into_raw(Box::new(texture)) as *mut std::ffi::c_void;
+}
+
+#[doc = "flight-ffi contract|Sets pipeline's velocity texture to a clone of texture when it belongs to state's exact WGPU device, or clears it when texture is NULL. state, pipeline and texture are borrowed. Returns false for a NULL, stale, forged, cross-device or claimed state, NULL pipeline and contained panics."]
+#[doc = "flight-ffi nullable|texture"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_wgpu_effect_velocity_texture(state: *const flight_sdk::WgpuRenderState, pipeline: *mut flight_sdk::WgpuEffectState, texture: *const FfiWgpuTextureHandle) -> bool {
+    let Some(_state_claim) = ffi_claim_wgpu_render_state(state, true) else {
+        return false;
+    };
+    let (Some(state), Some(pipeline)) = (unsafe { state.as_ref() }, unsafe { pipeline.as_mut() }) else {
+        return false;
+    };
+    let texture = if texture.is_null() {
+        None
+    } else {
+        let Some(texture) = ffi_resolve_wgpu_texture_handle(texture) else {
+            return false;
+        };
+        let native = flight_sdk::get_wgpu_render_state_native_device(state);
+        if texture.device != native.device {
+            return false;
+        }
+        Some(texture.texture)
+    };
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::set_wgpu_effect_velocity_texture(pipeline, texture))).is_ok();
 }
 
 #[doc = "flight-ffi contract|Switches from broadcast color to per-attachment colors and appends the next attachment's clear. Pass false for enabled to preserve that attachment. The clear is borrowed mutably for this call only. Returns false for NULL."]

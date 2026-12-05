@@ -270,6 +270,16 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_WGPU_IMAGE_READBACK_TOKEN_TAG",
         tag: 99,
     },
+    TokenFamily {
+        name: "SDL GL borrowed native texture",
+        tag_const: "FFI_SDL_GL_NATIVE_TEXTURE_TOKEN_TAG",
+        tag: 101,
+    },
+    TokenFamily {
+        name: "WGPU owned native texture",
+        tag_const: "FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG",
+        tag: 103,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

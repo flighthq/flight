@@ -63,6 +63,40 @@ int main(int argc, char **argv) {
   flight_register_standard_wgpu_texture_resolvers(state);
   flight_register_wgpu_scene2d_render_preset(state);
 
+  /* Native WGPU values cross as device-bound registry tokens, never as wgpu layouts. The target
+   * constructor lowers TextureFormat and optional values explicitly. External/effect consumers
+   * clone the token's texture only after matching its originating device. */
+  void *native_texture = flight_create_wgpu_texture_handle(state, 4, 4, -1);
+  void *texture_target =
+      flight_create_wgpu_texture_render_target(state, 4.0, 4.0, -1, -1, -1);
+  void *external_options = flight_create_create_external_texture_options();
+  CHECK(native_texture != NULL && texture_target != NULL && external_options != NULL);
+  flight_set_create_external_texture_options_width(external_options, 4);
+  flight_set_create_external_texture_options_height(external_options, 4);
+  CHECK(flight_create_external_wgpu_texture(state, texture_target, external_options) == NULL);
+  void *external_texture2d =
+      flight_create_external_wgpu_texture(state, native_texture, external_options);
+  CHECK(external_texture2d != NULL);
+  void *external_texture = flight_texture2_d_ref_into_texture_ref(external_texture2d);
+  CHECK(external_texture != NULL);
+  CHECK(flight_dispose_external_wgpu_texture__texture(state, external_texture));
+  flight_free_texture_ref(external_texture);
+  flight_free_create_external_texture_options(external_options);
+
+  void *effect_state = flight_create_wgpu_effect_state(state, NULL);
+  CHECK(effect_state != NULL);
+  CHECK(flight_set_wgpu_effect_velocity_texture(state, effect_state, native_texture));
+  CHECK(flight_set_wgpu_effect_velocity_texture(state, effect_state, NULL));
+  void *stale_native_texture = native_texture;
+  flight_free_wgpu_texture_handle(native_texture);
+  flight_free_wgpu_texture_handle(native_texture);
+  CHECK(flight_create_external_wgpu_texture(state, stale_native_texture, NULL) == NULL);
+  CHECK(!flight_set_wgpu_effect_velocity_texture(state, effect_state, stale_native_texture));
+  flight_destroy_wgpu_effect_state(state, effect_state);
+  flight_free_wgpu_effect_state(effect_state);
+  flight_destroy_wgpu_texture_render_target(texture_target);
+  flight_free_wgpu_texture_render_target(texture_target);
+
   /* The render-cache state is one plain carrier the caller owns: built over the owner's device
    * tier, refused for a NULL owner, independent of the device state it was built from, and never
    * closed by the owner's teardown, so the caller destroys and frees it after the owner below. */

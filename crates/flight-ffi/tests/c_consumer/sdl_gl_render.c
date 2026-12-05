@@ -216,12 +216,55 @@ int main(void) {
 
   flight_register_gl_standard_material(state);
   flight_register_standard_gl_texture_resolvers(state);
+
+  /* Native GL names cross only as host-bound tokens tied to the state or target that owns them. */
+  void *native_render_texture_options = flight_create_create_render_texture_options();
+  CHECK(native_render_texture_options != NULL);
+  flight_set_create_render_texture_options_width(native_render_texture_options, 4);
+  flight_set_create_render_texture_options_height(native_render_texture_options, 4);
+  void *native_render_texture = flight_create_render_texture(native_render_texture_options);
+  flight_free_create_render_texture_options(native_render_texture_options);
+  CHECK(native_render_texture != NULL);
+  CHECK(flight_clear_gl_render_texture(state, native_render_texture));
+  void *canonical_render_texture =
+      flight_texture2_d_ref_into_texture_ref(native_render_texture);
+  CHECK(canonical_render_texture != NULL);
+  void *native_texture = flight_resolve_gl_texture(state, canonical_render_texture, -1, -1);
+  CHECK(native_texture != NULL);
+
+  void *external_options = flight_create_create_external_texture_options();
+  CHECK(external_options != NULL);
+  flight_set_create_external_texture_options_width(external_options, 4);
+  flight_set_create_external_texture_options_height(external_options, 4);
+  void *external_texture =
+      flight_create_external_gl_texture(state, native_texture, external_options);
+  flight_free_create_external_texture_options(external_options);
+  CHECK(external_texture != NULL);
+  CHECK(flight_dispose_external_gl_texture(state, external_texture));
+  flight_free_texture2_d_ref(external_texture);
+
+  void *effect_state = flight_create_gl_effect_state(state, NULL);
+  CHECK(effect_state != NULL);
+  CHECK(flight_register_gl_blend_effect_backdrop(state, "flight.ffi.native", native_texture));
+  CHECK(flight_set_gl_effect_velocity_texture(effect_state, native_texture));
+  CHECK(flight_set_gl_effect_velocity_texture(effect_state, NULL));
+  void *stale_native_texture = native_texture;
+  flight_free_gl_texture_handle(native_texture);
+  flight_free_gl_texture_handle(native_texture);
+  CHECK(!flight_set_gl_effect_velocity_texture(effect_state, stale_native_texture));
+  flight_destroy_gl_effect_state(state, effect_state);
+  flight_free_gl_effect_state(effect_state);
+  flight_free_texture_ref(canonical_render_texture);
+
   void *target = flight_create_gl_screen_render_target(host, SCENE_WIDTH, SCENE_HEIGHT);
   CHECK(target != NULL);
   CHECK(flight_create_gl_cube_render_target(NULL, 4.0f, NULL) == NULL);
   CHECK(flight_create_gl_cube_render_target(state, 0.0f, NULL) == NULL);
   void *cube = flight_create_gl_cube_render_target(state, 4.0f, NULL);
   CHECK(cube != NULL);
+  void *environment_texture = flight_get_gl_environment_capture_texture(cube);
+  CHECK(environment_texture != NULL);
+  flight_free_gl_texture_handle(environment_texture);
   flight_destroy_gl_cube_render_target(cube);
   flight_free_gl_cube_render_target(cube);
   flight_free_gl_cube_render_target(cube);
