@@ -34,7 +34,7 @@ const ADJUSTMENTS: &[(&str, &str)] = &[
     ("TintAdjustment", "tint_adjustment"),
 ];
 
-const SHARED: &str = "flight_sdk::node::contract::AdjustmentRef";
+const SHARED: &str = "flight_sdk::Ref<dyn flight_sdk::Adjustment>";
 
 pub fn source() -> String {
     let mut out = String::new();
@@ -62,7 +62,7 @@ pub unsafe extern "C" fn flight_publish_{stem}(record: *mut flight_sdk::{record}
 }
 
 const SHARED_SOURCE: &str = r#"#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_free_adjustment_ref(adjustment: *mut flight_sdk::node::contract::AdjustmentRef) {
+pub unsafe extern "C" fn flight_free_adjustment_ref(adjustment: *mut flight_sdk::Ref<dyn flight_sdk::Adjustment>) {
     if !adjustment.is_null() {
         unsafe { drop(Box::from_raw(adjustment)); }
     }

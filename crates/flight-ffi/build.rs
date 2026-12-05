@@ -16275,6 +16275,11 @@ impl flight_sdk::ShapeBoundsContext for FfiShapeBoundsContext {
 "#
 }
 
+// Families C fills itself, one shared handle at a time, rather than only reading what the SDK
+// wrote. The push clones the caller's handle, so the caller may free it at once, and refuses a
+// handle of another family with false instead of the read accessors' assertion.
+const VEC_REF_PUSH_SLUGS: &[&str] = &["dyn_adjustment"];
+
 fn generate_vec_ref_handle_support(specs: &BTreeSet<VecRefHandleSpec>) -> String {
     if specs.is_empty() {
         return String::new();
@@ -16336,6 +16341,21 @@ pub unsafe extern "C" fn flight_vec_ref_{slug}_free(handle: *mut FfiVecRefHandle
 }}"#
         )
         .unwrap();
+        if VEC_REF_PUSH_SLUGS.contains(&slug.as_str()) {
+            writeln!(
+                output,
+                r#"#[doc = "flight-ffi contract|Appends a share of value (a caller-owned Ref<{slug}> handle) to the end of handle; the caller keeps and may free value at once. False, appending nothing, when handle or value is NULL or handle is a vector of another family."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_vec_ref_{slug}_push(handle: *mut FfiVecRefHandle<{inner_ty}>, value: *const flight_sdk::Ref<{inner_ty}>) -> bool {{
+    if handle.is_null() || value.is_null() {{ return false; }}
+    let handle = unsafe {{ &mut *handle }};
+    if handle.tag != {tag} {{ return false; }}
+    handle.values.push(unsafe {{ &*value }}.clone());
+    true
+}}"#
+            )
+            .unwrap();
+        }
     }
     output
 }
@@ -21051,6 +21071,7 @@ fn resolve_type_alias(ty: &str) -> String {
         ("SourceId", "u64"),
         ("Kind", "String"),
         ("NetMethod", "String"),
+        ("AdjustmentRef", "Ref<dyn Adjustment>"),
         ("AnimationPlayerRef", "Ref<AnimationPlayer>"),
         ("AnimationStateMachineRef", "Ref<AnimationStateMachine>"),
         ("CameraGuardStateRef", "Ref<CameraGuardState>"),

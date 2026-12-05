@@ -706,6 +706,18 @@ fn skeleton2d_attachments_compute_world_points_under_sanitizers() {
 }
 
 #[test]
+fn adjustment_runs_push_shares_and_bake_a_color_lut_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("adjustment_runs.c", "adjustment_runs", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi adjustment runs: ok"
+        );
+    }
+}
+
+#[test]
 fn node_fit_and_color_adjustments_run_from_c_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "node_fit_adjustments.c",
