@@ -1,3 +1,4 @@
+mod audio_carriers;
 mod bitmapfont_format_handles;
 mod callback_alias;
 mod claim_guard;
@@ -5854,6 +5855,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_skeleton2d_animation_registry_support());
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
     all_output.push_str(&skeleton2d_carriers::source());
+    all_output.push_str(audio_carriers::SOURCE);
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     assert!(
@@ -22879,7 +22881,8 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 .map(|(_, alias)| qualify_type(alias));
             let ref_element = supported_ref_inner(inner.trim())
                 .map(|ref_inner| format!("flight_sdk::Ref<{}>", qualify_type(ref_inner)));
-            let handle_record = (command_carriers::HANDLE_SLICE_RECORDS.contains(&inner.trim())
+            let handle_record = (audio_carriers::HANDLE_SLICE_RECORDS.contains(&inner.trim())
+                || command_carriers::HANDLE_SLICE_RECORDS.contains(&inner.trim())
                 || skeleton2d_carriers::HANDLE_SLICE_RECORDS.contains(&inner.trim()))
             .then(|| qualify_type(inner.trim()));
             if let Some(element_ty) = ref_element.or(opaque_alias).or(handle_record) {

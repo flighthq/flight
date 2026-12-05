@@ -477,8 +477,9 @@ static void check_task_k_opaque_ownership(void) {
              !flight_get_audio_resource_reference_resolution_explanation_retryable(
                  audio_reference_explanation),
          "the external reference explains its kind and unresolved state");
+  const void *audio_references[] = {audio_reference};
   void *found_audio_reference =
-      flight_find_audio_resource_reference_by_name(audio_reference, 1, "fixture");
+      flight_find_audio_resource_reference_by_name(audio_references, 1, "fixture");
   expect(found_audio_reference != NULL,
          "the one-element reference slice finds the named shared entity");
   expect(!flight_reset_failed_audio_resource_reference(audio_reference),

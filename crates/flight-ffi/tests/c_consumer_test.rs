@@ -1177,6 +1177,25 @@ fn audio_codecs_host_section_decodes_through_the_lent_group_under_sanitizers() {
     }
 }
 
+// Candidate URLs and reference lists cross as handle arrays, and an external reference resolves
+// through a C fetch whose completion the caller settles after the fetch returned.
+#[cfg(feature = "host-audio-codecs")]
+#[test]
+fn audio_resources_select_find_and_resolve_through_a_c_fetch_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::HostAudioCodecs,
+        "audio_resources.c",
+        "audio_resources",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi audio resources: ok"
+        );
+    }
+}
+
 // A font loaded from bytes through a text host from strict C, shaped through the SDK's own
 // flight_shape_text_run on the shaper that host lends, against the Rust API's shaping of the same
 // generated font.

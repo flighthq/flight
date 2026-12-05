@@ -28,11 +28,17 @@ fn audio_resource_reference_has_one_owned_fixed_carrier() {
         assert!(GRAPH.lines().any(|candidate| candidate == line), "{line}");
     }
     assert!(HEADER.contains("flight_create_named_external_audio_resource_reference"));
+    // Resolving needs the decode capabilities an audio codecs host lends; the fetch is C-built.
+    let resolve = if cfg!(feature = "host-audio-codecs") {
+        "audio\tresolveAudioResourceReference\tgenerated\t"
+    } else {
+        "audio\tresolveAudioResourceReference\tactionable\tunreachable_carrier"
+    };
     for line in [
         "audio\texplainAudioResourceReferenceResolution\tgenerated\t",
         "audio\tfindAudioResourceReferenceByName\tgenerated\t",
         "audio\tresetFailedAudioResourceReference\tgenerated\t",
-        "audio\tresolveAudioResourceReference\tactionable\tunreachable_carrier",
+        resolve,
     ] {
         assert!(
             ROOT_CENSUS.lines().any(|candidate| candidate == line),
