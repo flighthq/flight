@@ -1240,6 +1240,26 @@ fn headless_host_section_links_and_runs_under_sanitizers() {
     }
 }
 
+// A real caller-owned screen target is moved into its shared capture handle, borrowed as the
+// generic render target for exactly one submitted frame, and read back through the async C
+// wrapper after its creating host has gone away. Read-back before submission must reject.
+#[cfg(feature = "host-headless")]
+#[test]
+fn wgpu_screen_capture_reads_a_submitted_owned_target_from_c() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::HostHeadless,
+        "wgpu_screen_capture.c",
+        "wgpu_screen_capture",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi WGPU screen capture: ok"
+        );
+    }
+}
+
 // The bundled native build: one library and one header serve every service section. Each service's
 // strict-C program is compiled with every section's guard defined at once, SDL included, linked
 // against the single native library, and run against the same fixtures as its own feature.

@@ -432,6 +432,7 @@ fn transfers_wgpu_targets_into_their_shared_handles() {
     let header = generated("flight_ffi.h");
     for line in [
         "void * flight_wgpu_screen_render_target_into_ref(void * arg0 /* ownership transferred; do not use or free after call */);",
+        "bool flight_with_wgpu_screen_render_target(void * arg0, bool (*arg1)(void *, void *), void * arg2);",
         "void flight_destroy_wgpu_screen_render_target_ref(void * arg0);",
         "void flight_free_wgpu_screen_render_target_ref(void * arg0);",
         "void * flight_wgpu_texture_render_target_into_ref(void * arg0 /* ownership transferred; do not use or free after call */);",
@@ -443,6 +444,7 @@ fn transfers_wgpu_targets_into_their_shared_handles() {
     let shim = generated("flight_hl.c");
     for line in [
         "DEFINE_PRIM(_BYTES, flight_wgpu_screen_render_target_into_ref, _BYTES);",
+        "DEFINE_PRIM(_BOOL, flight_with_wgpu_screen_render_target, _BYTES _BYTES _BYTES);",
         "DEFINE_PRIM(_VOID, flight_destroy_wgpu_screen_render_target_ref, _BYTES);",
         "DEFINE_PRIM(_VOID, flight_free_wgpu_screen_render_target_ref, _BYTES);",
         "DEFINE_PRIM(_BYTES, flight_wgpu_texture_render_target_into_ref, _BYTES);",
@@ -454,6 +456,7 @@ fn transfers_wgpu_targets_into_their_shared_handles() {
     let wrappers = generated("ffi_generated.rs");
     for line in [
         "pub unsafe extern \"C\" fn flight_wgpu_screen_render_target_into_ref(target: *mut flight_sdk::WgpuScreenRenderTarget) -> *mut flight_sdk::Ref<flight_sdk::WgpuScreenRenderTarget> {",
+        "pub unsafe extern \"C\" fn flight_with_wgpu_screen_render_target(",
         "pub unsafe extern \"C\" fn flight_destroy_wgpu_screen_render_target_ref(target: *const flight_sdk::Ref<flight_sdk::WgpuScreenRenderTarget>) {",
         "pub unsafe extern \"C\" fn flight_free_wgpu_screen_render_target_ref(target: *mut flight_sdk::Ref<flight_sdk::WgpuScreenRenderTarget>) {",
         "pub unsafe extern \"C\" fn flight_wgpu_texture_render_target_into_ref(target: *mut flight_sdk::WgpuTextureRenderTarget) -> *mut flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget> {",

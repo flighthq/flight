@@ -17168,6 +17168,22 @@ pub unsafe extern "C" fn flight_wgpu_screen_render_target_into_ref(target: *mut 
     let target = *unsafe { Box::from_raw(target) };
     Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(target))))
 }
+#[doc = "flight-ffi contract|Borrows one shared WGPU screen target as a WgpuRenderTarget for one synchronous callback_fn(callback_ctx, target) call, returning the callback result. The callback target is valid only during that call and must not be retained; the shared handle and callback_ctx remain caller-owned. NULL required inputs or a contained Rust panic returns false. A non-local jump or foreign exception must not cross callback_fn."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_with_wgpu_screen_render_target(
+    target: *const flight_sdk::Ref<flight_sdk::WgpuScreenRenderTarget>,
+    callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const flight_sdk::WgpuRenderTarget) -> bool>,
+    callback_ctx: *mut std::ffi::c_void,
+) -> bool {
+    let (Some(target), Some(callback_fn)) = (unsafe { target.as_ref() }, callback_fn) else {
+        return false;
+    };
+    let target = flight_sdk::WgpuRenderTarget::Screen(target.clone());
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        callback_fn(callback_ctx, &target)
+    }))
+    .unwrap_or(false);
+}
 #[doc = "flight-ffi contract|Destroys a WGPU screen render target's GPU storage through a live shared handle without consuming the handle. NULL changes nothing."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_destroy_wgpu_screen_render_target_ref(target: *const flight_sdk::Ref<flight_sdk::WgpuScreenRenderTarget>) {
