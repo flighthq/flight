@@ -175,9 +175,11 @@ fn summary_counts(report: &str) -> [usize; 3] {
     return [1, 3, 5].map(|index| fields[index].parse().unwrap());
 }
 
-// The strict-C WGPU image proof constructs this context from the real image-resolver and SDL
-// service loans. The JSON preference calls have a strict-C test with the SDL service loan. Record
-// the exact transitions for these calls so the ceiling still flags other added exemptions.
+// The strict-C WGPU image proof constructs this context from a host image-resolver state and SDL
+// service loans. Reachability needs only the service loans because the portable image-state
+// constructor already produces the other input. The JSON preference calls have a strict-C test
+// with the SDL service loan. Record the exact transitions so the ceiling still flags other added
+// exemptions.
 const PROVEN_HOST_DEPENDENT_EXEMPTION: &str =
     "exempt|flight_create_scene3d_resource_resolver_context|host_capability|transitive";
 
@@ -342,19 +344,39 @@ fn generated_reachability_stays_within_the_committed_ceiling() {
 }
 
 #[test]
-fn scene3d_resolver_context_is_exempt_only_without_both_real_host_sections() {
+fn scene3d_resolver_context_follows_the_loader_service_provenance() {
     let functions = function_rows();
-    let row = &functions["flight_create_scene3d_resource_resolver_context"];
-    let hosted = cfg!(all(
-        feature = "host-image-wgpu",
-        feature = "host-sdl-services"
-    ));
+    let image_state = &functions["flight_create_image_resolver_state"];
+    let loader = &functions["flight_create_resource_loader_context"];
+    let context = &functions["flight_create_scene3d_resource_resolver_context"];
+    assert_eq!(
+        (image_state.classification, image_state.blocker),
+        ("reachable", "-")
+    );
+    assert_eq!(
+        edge_rows(
+            "consume",
+            "flight_create_scene3d_resource_resolver_context"
+        ),
+        [
+            "Box<flight_sdk::ImageResolverState>",
+            "Box<flight_sdk::ResourceLoaderContext>",
+        ]
+        .into_iter()
+        .collect()
+    );
+    let hosted = cfg!(feature = "host-sdl-services");
     if hosted {
-        assert_eq!((row.classification, row.blocker), ("reachable", "-"));
+        assert_eq!((loader.classification, loader.blocker), ("reachable", "-"));
+        assert_eq!((context.classification, context.blocker), ("reachable", "-"));
         assert!(!generated_baseline().contains(PROVEN_HOST_DEPENDENT_EXEMPTION));
     } else {
         assert_eq!(
-            (row.classification, row.blocker),
+            (loader.classification, loader.blocker),
+            ("policy-exempt", "host_capability")
+        );
+        assert_eq!(
+            (context.classification, context.blocker),
             ("policy-exempt", "host_capability")
         );
         assert!(generated_baseline().contains(PROVEN_HOST_DEPENDENT_EXEMPTION));
