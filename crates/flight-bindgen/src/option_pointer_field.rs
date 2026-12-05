@@ -33,6 +33,11 @@ const OPTIONAL_POINTER_FIELD_EXCLUSIONS: &[(&str, &str, &str)] = &[
         "fetch",
         "the retained image fetch callback has no borrowed-pointer setter on the native surface",
     ),
+    (
+        "Slot2D",
+        "attachment",
+        "a shared dyn Attachment2D has no named pointee record; it crosses as an opaque Attachment2DRef handle",
+    ),
 ];
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
