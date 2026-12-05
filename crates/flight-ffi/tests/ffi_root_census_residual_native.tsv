@@ -300,8 +300,6 @@ shape	mapScale9ShapeCommands	unreachable_carrier
 shape	writeShapeGeometryCommandEnd	unreachable_carrier
 share	canShareContent	unreachable_carrier
 share	canShareFiles	unreachable_carrier
-share	hasShareContentFields	unreachable_carrier
-share	isShareFileValid	unreachable_carrier
 share	shareContent	unreachable_carrier
 share	shareContentWithResult	unreachable_carrier
 share	shareFiles	unreachable_carrier

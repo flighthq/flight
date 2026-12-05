@@ -28,6 +28,7 @@ mod signal_identity;
 mod signal_lowering;
 mod signal_ref_connect;
 mod skeleton2d_carriers;
+mod share_carriers;
 mod skeleton_json_seam;
 mod skeleton3d_joint_cloner;
 mod spritesheet_format_handles;
@@ -5858,6 +5859,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_skeleton2d_constraint_carrier_support());
     all_output.push_str(&skeleton2d_carriers::source());
     all_output.push_str(audio_carriers::SOURCE);
+    all_output.push_str(&share_carriers::source());
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
     assert!(

@@ -706,6 +706,16 @@ fn skeleton2d_attachments_compute_world_points_under_sanitizers() {
 }
 
 #[test]
+fn share_records_build_content_and_files_for_the_core_checks_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("share_records.c", "share_records", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi share records: ok"
+        );
+    }
+}
+
+#[test]
 fn skeleton2d_binary_helpers_read_string_tables_and_sample_segment_easings_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "skeleton2d_binary_helpers.c",
