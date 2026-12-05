@@ -299,14 +299,7 @@ pub fn classify(
     let mut crate_items: BTreeMap<String, RustItems> = BTreeMap::new();
     let mut rows = Vec::new();
     for (package, export) in collect_root_values(packages_dir) {
-        let native_name = if package == "particles-formats" {
-            public_perimeter::PARTICLE_FORMAT_NATIVE_NAMES
-                .iter()
-                .find_map(|&(name, native)| (name == export.as_str()).then_some(native))
-                .unwrap_or(export.as_str())
-        } else {
-            &export
-        };
+        let native_name = public_perimeter::get_native_export_name(&package, &export);
         let key = public_perimeter::get_export_key(native_name);
         let native_owner = native_value_owner(&package, &export).filter(|owner| {
             let items = crate_items

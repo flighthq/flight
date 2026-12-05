@@ -91,10 +91,17 @@ fn fail_layout_resolution(
     state.last_failure_parent_index = parent_index;
     state.last_failure_required_length = required_length;
     state.last_failure_resolver_kind = resolver_kind;
+    // Copy the guard out of the state before calling it, so the call holds no borrow of the state.
     let guard = state.guard;
-    if let Some(guard_fn) = guard {
+    let guard_callback = state.guard_callback.clone();
+    if guard.is_some() || guard_callback.is_some() {
         if let Some(exp) = explain_layout_resolution(state, tree, node_index) {
-            guard_fn(&exp);
+            if let Some(guard_fn) = guard {
+                guard_fn(&exp);
+            }
+            if let Some(callback) = guard_callback {
+                callback(&exp);
+            }
         }
     }
     return false;

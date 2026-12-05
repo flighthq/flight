@@ -164,12 +164,14 @@ fn get_binding_name(name: &str) -> String {
 const LOWERED_CALLBACK_ALIASES: &[&str] = &[
     "AnyInteractionSignalSlot",
     "BitmapTextMissingGlyphGuard",
+    "EntityRuntimeWriteCallback",
     "FileWatchListener",
     "GltfDracoDecoder",
     "HitTestFunction",
     "HitTestPreciseFunction",
     "InputRepeatCallback",
     "InstancedMeshVisitor",
+    "LayoutResolutionCallback",
     "LogPredicate",
     "LogSerializer",
     "Scene2DDocumentImporter",
@@ -7185,6 +7187,17 @@ fn collect_ts_exports(src_dir: &Path) -> TsExportPerimeter {
                     .public
                     .insert(public_perimeter::get_export_key(native));
             }
+        }
+    }
+    for &(owner, name, native) in public_perimeter::CALLBACK_GUARD_NATIVE_NAMES {
+        if owner == package
+            && perimeter
+                .public
+                .contains(&public_perimeter::get_export_key(name))
+        {
+            perimeter
+                .public
+                .insert(public_perimeter::get_export_key(native));
         }
     }
     return perimeter;
@@ -24188,6 +24201,13 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 ffi_fn_params.push(format!("*const {qualified}"));
                 ffi_fn_args_str.push(format!("{arg_name} as *const _ as *const {qualified}"));
                 outer_closure_params.push(format!("{arg_name}: &{qualified}"));
+            } else if !*is_ref && is_known_enum(&resolved_cty) {
+                // A unit enum passed by value reaches C as its discriminant, the same `u32` its
+                // generated discriminant accessors return.
+                let qualified = qualify_type(&resolved_cty);
+                ffi_fn_params.push("u32".to_string());
+                ffi_fn_args_str.push(format!("{arg_name} as u32"));
+                outer_closure_params.push(format!("{arg_name}: {qualified}"));
             } else {
                 return None;
             }

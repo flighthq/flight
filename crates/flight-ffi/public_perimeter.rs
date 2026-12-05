@@ -128,6 +128,18 @@ pub const HOST_WINIT_SATISFIED_NATIVE_CARRIER_FNS: &[&str] = &[
     "destroy_wgpu_surface",
 ];
 
+// Guard registrations whose TypeScript sink is a function value, which carries its own context.
+// The native counterpart is the closure-backed form, sharing the guard slot with the fn-pointer
+// entry point that Rust callers keep; only the closure form can retain a C context.
+pub const CALLBACK_GUARD_NATIVE_NAMES: &[(&str, &str, &str)] = &[
+    (
+        "entity",
+        "enableEntityRuntimeGuards",
+        "enable_entity_runtime_guards_with",
+    ),
+    ("layout", "enableLayoutGuards", "enable_layout_guards_with"),
+];
+
 // Rust factories supply the callback-bearing values that TypeScript initializes as descriptors.
 pub const PARTICLE_FORMAT_NATIVE_NAMES: &[(&str, &str)] = &[
     ("libgdxParticleFormat", "get_libgdx_particle_format"),
@@ -816,4 +828,20 @@ thread_local! {
         const { std::cell::RefCell::new(BTreeMap::new()) };
     static EXTERNAL_REEXPORTS: std::cell::RefCell<BTreeMap<(PathBuf, String), BTreeSet<String>>> =
         const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+/// The native function a root export is generated through, when it is not the export's own name.
+pub fn get_native_export_name<'a>(package: &str, export: &'a str) -> &'a str {
+    if package == "particles-formats" {
+        if let Some(native) = PARTICLE_FORMAT_NATIVE_NAMES
+            .iter()
+            .find_map(|&(name, native)| (name == export).then_some(native))
+        {
+            return native;
+        }
+    }
+    return CALLBACK_GUARD_NATIVE_NAMES
+        .iter()
+        .find_map(|&(owner, name, native)| (owner == package && name == export).then_some(native))
+        .unwrap_or(export);
 }

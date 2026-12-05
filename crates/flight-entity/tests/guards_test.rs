@@ -2,6 +2,7 @@
 //! Rust-only because native thread-local reporting replaces the Proxy behavior covered in guards.test.ts.
 
 use std::cell::RefCell;
+use std::sync::Arc;
 
 use flight_entity::*;
 
@@ -80,6 +81,29 @@ mod set_entity_runtime_guard_mode_tests {
 
         set_entity_runtime_guard_mode(false);
         assert!(!are_entity_runtime_guards_enabled());
+    }
+}
+
+mod set_entity_runtime_write_callback_tests {
+    use super::*;
+
+    #[test]
+    fn shares_the_slot_with_the_function_guard() {
+        set_entity_runtime_guard_mode(true);
+        let callback: EntityRuntimeWriteCallback = Arc::new(record_slot);
+        set_entity_runtime_write_callback(Some(callback.clone()));
+        report_entity_runtime_write(EntityRuntimeWriteSlot::BindingSlot);
+        assert_eq!(
+            take_recorded_slots(),
+            vec![EntityRuntimeWriteSlot::BindingSlot]
+        );
+
+        set_entity_runtime_write_guard(None);
+        assert_eq!(Arc::strong_count(&callback), 1);
+        report_entity_runtime_write(EntityRuntimeWriteSlot::RuntimeSlot);
+        assert!(take_recorded_slots().is_empty());
+
+        set_entity_runtime_guard_mode(false);
     }
 }
 

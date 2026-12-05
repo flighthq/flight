@@ -14,6 +14,7 @@ pub fn create_layout_state() -> LayoutState {
 
 pub fn initialize_layout_state(out: &mut LayoutState) {
     out.guard = None;
+    out.guard_callback = None;
     out.last_failure_actual_length = 0;
     out.last_failure_kind = None;
     out.last_failure_node_index = -1;

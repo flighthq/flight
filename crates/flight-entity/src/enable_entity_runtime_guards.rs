@@ -1,7 +1,10 @@
 //! flight-compiler: target-native
 
-use crate::guards::{set_entity_runtime_guard_mode, set_entity_runtime_write_guard};
-use crate::types::EntityRuntimeWriteGuard;
+use crate::guards::{
+    set_entity_runtime_guard_mode, set_entity_runtime_write_callback,
+    set_entity_runtime_write_guard,
+};
+use crate::types::{EntityRuntimeWriteCallback, EntityRuntimeWriteGuard};
 
 /// Uninstalls the guard installed by enable_entity_runtime_guards, restoring unguarded entities.
 pub fn disable_entity_runtime_guards() {
@@ -21,4 +24,13 @@ pub fn disable_entity_runtime_guards() {
 pub fn enable_entity_runtime_guards(report: EntityRuntimeWriteGuard) {
     set_entity_runtime_guard_mode(true);
     set_entity_runtime_write_guard(Some(report));
+}
+
+/// `enable_entity_runtime_guards` with a reporter that carries its own context, such as a native
+/// caller's callback. It replaces any installed reporter, and `disable_entity_runtime_guards`
+/// drops it.
+// flight-lint: allow(conform-extra) native callers report through a closure that carries a context, which a TypeScript function value already does
+pub fn enable_entity_runtime_guards_with(report: EntityRuntimeWriteCallback) {
+    set_entity_runtime_guard_mode(true);
+    set_entity_runtime_write_callback(Some(report));
 }

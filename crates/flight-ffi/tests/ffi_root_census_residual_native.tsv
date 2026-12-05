@@ -79,7 +79,6 @@ entity	attachEntityBinding	generic_function
 entity	cloneEntity	generic_function
 entity	createGuardedEntity	generic_function
 entity	detachEntityBinding	generic_function
-entity	enableEntityRuntimeGuards	unreachable_carrier
 entity	getEntityBinding	generic_function
 entity	getEntityBindingAs	generic_function
 entity	hasEntityBinding	generic_function
@@ -115,7 +114,6 @@ ipc	sendIpcMessage	skip:ownership_policy_skip
 keyboard	attachSoftKeyboard	skip:async_uncapturable_argument
 keyboard	setSoftKeyboardResizeMode	skip:ownership_policy_skip
 keyboard	setSoftKeyboardStyle	skip:ownership_policy_skip
-layout	enableLayoutGuards	unreachable_carrier
 layout	registerLayoutResolver	skip:extension_policy_skip
 lighting	createLightProbeGrid	unreachable_carrier
 lighting	sampleLightProbeGrid	unreachable_carrier

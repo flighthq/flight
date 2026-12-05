@@ -1,6 +1,7 @@
 //! flight-compiler: rust-only
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use flight_entity::EntityRuntimeSlot;
 
@@ -215,6 +216,11 @@ pub struct LayoutResolutionExplanation {
 
 pub type LayoutResolutionGuard = fn(&LayoutResolutionExplanation);
 
+/// A resolution guard that carries its own context, installed through `enable_layout_guards_with`.
+/// It shares the state's one guard slot with a `LayoutResolutionGuard`: installing either clears
+/// the other, and dropping the state drops the context.
+pub type LayoutResolutionCallback = Arc<dyn Fn(&LayoutResolutionExplanation) + Send + Sync>;
+
 // -- Layout state --
 
 #[derive(Default)]
@@ -222,6 +228,8 @@ pub type LayoutResolutionGuard = fn(&LayoutResolutionExplanation);
 pub struct LayoutState {
     runtime: EntityRuntimeSlot,
     pub guard: Option<LayoutResolutionGuard>,
+    // flight-lint: allow(conform-extra) the context-carrying half of the guard slot, for native callers
+    pub guard_callback: Option<LayoutResolutionCallback>,
     pub last_failure_actual_length: i32,
     pub last_failure_kind: Option<LayoutResolutionFailureKind>,
     pub last_failure_node_index: i32,

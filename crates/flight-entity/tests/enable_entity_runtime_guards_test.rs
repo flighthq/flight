@@ -2,6 +2,7 @@
 //! Rust-only because thread-local function pointers replace the Proxy behavior covered in TypeScript.
 
 use std::cell::RefCell;
+use std::sync::Arc;
 
 use flight_entity::*;
 
@@ -67,5 +68,82 @@ mod enable_entity_runtime_guards_tests {
         let slots = take_recorded_slots();
         assert!(slots.is_empty());
         assert_eq!(are_entity_runtime_guards_enabled(), false);
+    }
+}
+
+mod enable_entity_runtime_guards_with_tests {
+    use super::*;
+
+    #[test]
+    fn a_callback_may_replace_the_guard_while_it_runs() {
+        let callback: EntityRuntimeWriteCallback = Arc::new(|slot| {
+            record_slot(slot);
+            enable_entity_runtime_guards(record_slot);
+        });
+        enable_entity_runtime_guards_with(callback);
+
+        report_entity_runtime_write(EntityRuntimeWriteSlot::BindingSlot);
+        report_entity_runtime_write(EntityRuntimeWriteSlot::RuntimeSlot);
+        assert_eq!(
+            take_recorded_slots(),
+            vec![
+                EntityRuntimeWriteSlot::BindingSlot,
+                EntityRuntimeWriteSlot::RuntimeSlot,
+            ]
+        );
+
+        disable_entity_runtime_guards();
+    }
+
+    #[test]
+    fn disabling_drops_the_callback() {
+        let callback: EntityRuntimeWriteCallback = Arc::new(record_slot);
+        enable_entity_runtime_guards_with(callback.clone());
+        assert_eq!(Arc::strong_count(&callback), 2);
+
+        disable_entity_runtime_guards();
+        assert_eq!(Arc::strong_count(&callback), 1);
+        report_entity_runtime_write(EntityRuntimeWriteSlot::RuntimeSlot);
+        assert!(take_recorded_slots().is_empty());
+    }
+
+    #[test]
+    fn installs_a_context_carrying_reporter_for_this_thread_only() {
+        let recorded = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = recorded.clone();
+        enable_entity_runtime_guards_with(Arc::new(move |slot| sink.lock().unwrap().push(slot)));
+
+        report_entity_runtime_write(EntityRuntimeWriteSlot::RuntimeSlot);
+        std::thread::spawn(|| {
+            assert_eq!(are_entity_runtime_guards_enabled(), false);
+            report_entity_runtime_write(EntityRuntimeWriteSlot::BindingSlot);
+        })
+        .join()
+        .unwrap();
+        assert_eq!(
+            *recorded.lock().unwrap(),
+            vec![EntityRuntimeWriteSlot::RuntimeSlot]
+        );
+
+        disable_entity_runtime_guards();
+    }
+
+    #[test]
+    fn replaces_an_installed_reporter_of_either_form() {
+        let first: EntityRuntimeWriteCallback = Arc::new(|_| {});
+        enable_entity_runtime_guards_with(first.clone());
+        let second: EntityRuntimeWriteCallback = Arc::new(record_slot);
+        enable_entity_runtime_guards_with(second.clone());
+        assert_eq!(Arc::strong_count(&first), 1);
+
+        enable_entity_runtime_guards(record_slot);
+        assert_eq!(Arc::strong_count(&second), 1);
+        report_entity_runtime_write(EntityRuntimeWriteSlot::RuntimeSlot);
+        assert_eq!(
+            take_recorded_slots(),
+            vec![EntityRuntimeWriteSlot::RuntimeSlot]
+        );
+
+        disable_entity_runtime_guards();
     }
 }

@@ -1,8 +1,11 @@
 //! flight-compiler: target-native
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
-use crate::types::{Entity, EntityRuntime, EntityRuntimeWriteGuard, EntityRuntimeWriteSlot};
+use crate::types::{
+    Entity, EntityRuntime, EntityRuntimeWriteCallback, EntityRuntimeWriteGuard,
+    EntityRuntimeWriteSlot,
+};
 
 /// Creates a guarded entity that warns when the runtime slot is written directly rather
 /// than through a public helper such as attach_entity_binding. In TypeScript this uses
@@ -37,11 +40,14 @@ pub fn report_entity_runtime_write(slot: EntityRuntimeWriteSlot) {
     if !are_entity_runtime_guards_enabled() {
         return;
     }
-    WRITE_GUARD.with(|g| {
-        if let Some(guard) = g.get() {
-            guard(slot);
-        }
-    });
+    // Take the reporter out of the slot before calling it, so a reporter that reinstalls or
+    // removes the guard does not run inside a borrow of the slot.
+    let reporter = WRITE_GUARD.with(|g| g.borrow().clone());
+    match reporter {
+        Some(EntityRuntimeWriteReporter::Function(guard)) => guard(slot),
+        Some(EntityRuntimeWriteReporter::Callback(callback)) => callback(slot),
+        None => {}
+    }
 }
 
 /// Turns the guarding mode on or off. This is the machinery seam, not the caller-facing
@@ -51,12 +57,30 @@ pub fn set_entity_runtime_guard_mode(enabled: bool) {
     GUARDS_ENABLED.with(|g| g.set(enabled));
 }
 
+/// The diagnostics seam for a direct slot write, as a reporter that carries its own context. It
+/// shares the slot `set_entity_runtime_write_guard` fills; None uninstalls whichever is installed,
+/// dropping a callback's context.
+// flight-lint: allow(conform-extra) native callers report through a closure that carries a context, which a TypeScript function value already does
+pub fn set_entity_runtime_write_callback(callback: Option<EntityRuntimeWriteCallback>) {
+    let previous =
+        WRITE_GUARD.with(|g| g.replace(callback.map(EntityRuntimeWriteReporter::Callback)));
+    drop(previous);
+}
+
 /// The diagnostics seam for a direct slot write. None uninstalls it.
 pub fn set_entity_runtime_write_guard(guard: Option<EntityRuntimeWriteGuard>) {
-    WRITE_GUARD.with(|g| g.set(guard));
+    let previous = WRITE_GUARD.with(|g| g.replace(guard.map(EntityRuntimeWriteReporter::Function)));
+    drop(previous);
+}
+
+// The one reporter a thread's guarded writes go to: a plain function or a context-carrying closure.
+#[derive(Clone)]
+enum EntityRuntimeWriteReporter {
+    Callback(EntityRuntimeWriteCallback),
+    Function(EntityRuntimeWriteGuard),
 }
 
 thread_local! {
     static GUARDS_ENABLED: Cell<bool> = const { Cell::new(false) };
-    static WRITE_GUARD: Cell<Option<EntityRuntimeWriteGuard>> = const { Cell::new(None) };
+    static WRITE_GUARD: RefCell<Option<EntityRuntimeWriteReporter>> = const { RefCell::new(None) };
 }

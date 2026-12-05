@@ -668,6 +668,7 @@ mod portable_module_tests {
                 "enable_flow_guards",
                 "enable_geometry_pool_guards",
                 "enable_glyph_atlas_guards",
+                "enable_layout_guards_with",
                 "enable_movie_clip_guards",
                 "enable_node_guards",
                 "enable_physics2d_guards",
@@ -747,6 +748,7 @@ mod portable_module_tests {
                 "enable_flow_guards",
                 "enable_geometry_pool_guards",
                 "enable_glyph_atlas_guards",
+                "enable_layout_guards_with",
                 "enable_movie_clip_guards",
                 "enable_node_guards",
                 "enable_physics2d_guards",
@@ -767,7 +769,7 @@ mod portable_module_tests {
                 "watch_path",
             ]
         );
-        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 29);
+        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 30);
         assert_eq!(
             RETAINED_CALLBACK_SKIP_REASON,
             "flight-ffi lowers the retained callback to a `(fn, ctx, release)` carrier; native binding awaits explicit bindgen callback/signal lowering"
@@ -925,6 +927,7 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     ("enable_flow_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_geometry_pool_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_glyph_atlas_guards", RETAINED_CALLBACK_SKIP_REASON),
+    ("enable_layout_guards_with", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_movie_clip_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_node_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_physics2d_guards", RETAINED_CALLBACK_SKIP_REASON),
@@ -1110,6 +1113,7 @@ pub const RETAINED_CALLBACK_CARRIER_SKIPS: &[&str] = &[
     "enable_flow_guards",
     "enable_geometry_pool_guards",
     "enable_glyph_atlas_guards",
+    "enable_layout_guards_with",
     "enable_movie_clip_guards",
     "enable_node_guards",
     "enable_physics2d_guards",

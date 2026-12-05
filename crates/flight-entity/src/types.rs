@@ -3,6 +3,7 @@
 //! flight-compiler: identity-alias NonEntityCreateResult descriptor
 
 use std::fmt;
+use std::sync::Arc;
 
 use crate::ir::AnySlot;
 
@@ -57,6 +58,11 @@ pub enum EntityRuntimeWriteSlot {
 
 /// Callback for reporting guarded writes to entity runtime slots.
 pub type EntityRuntimeWriteGuard = fn(EntityRuntimeWriteSlot);
+
+/// A reporter for guarded writes that carries its own context, installed through
+/// `enable_entity_runtime_guards_with`. It occupies the same per-thread slot as an
+/// `EntityRuntimeWriteGuard`; installing either replaces the other.
+pub type EntityRuntimeWriteCallback = Arc<dyn Fn(EntityRuntimeWriteSlot) + Send + Sync>;
 
 /// Describes what a guarded direct write means, as plain data rather than a
 /// rendered message.
