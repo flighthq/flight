@@ -16,7 +16,7 @@ enum Contract {
     BorrowedContext,
     OptionalScalarCallback,
     OptionalStringCallback,
-    OptionalBehaviorVTable,
+    OptionalOperationsRecord,
     OptionalLayoutResolver,
     NestedOptionalString,
     BorrowedByteUnion,
@@ -279,7 +279,7 @@ const RESIDUAL_SKIP_CANDIDATES: &[Candidate] = &[
         "create_file_dialog_handle",
         "unmapped_param(Option<FileDialogHandleOperations>)",
         Behavior,
-        OptionalBehaviorVTable
+        OptionalOperationsRecord
     ),
     candidate!(
         "register_layout_resolver",
@@ -466,10 +466,12 @@ fn outcome(candidate: &Candidate) -> Outcome {
     if candidate.function == "register_layout_resolver" {
         return Outcome::Generated;
     }
-    // A missing-glyph guard and a copy callback cross as nullable retained C callbacks.
+    // A missing-glyph guard and a copy callback cross as nullable retained C callbacks, and file
+    // dialog operations as a C-built record of retained callbacks that settle owned completions.
     if matches!(
         candidate.function,
-        "dispatch_selectable_rich_text_key_down"
+        "create_file_dialog_handle"
+            | "dispatch_selectable_rich_text_key_down"
             | "dispatch_text_input_key_down"
             | "set_bitmap_text_missing_glyph_guard"
     ) {
@@ -716,7 +718,7 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
     assert_eq!(OWNERSHIP_POLICY_SKIPS.len(), 4);
     assert_eq!(SAFETY_POLICY_SKIPS.len(), 3);
     assert_eq!(baseline_policy_decisions().len(), 9);
-    assert_eq!(final_policy_decisions().len(), 11);
+    assert_eq!(final_policy_decisions().len(), 10);
 
     let mut names = BTreeSet::new();
     for candidate in RESIDUAL_SKIP_CANDIDATES {
@@ -751,7 +753,7 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| outcome(candidate) == Outcome::Generated)
             .count(),
-        15
+        16
     );
     assert_eq!(
         RESIDUAL_SKIP_CANDIDATES
@@ -765,7 +767,7 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| outcome(candidate) == Outcome::ExtensionPolicySkip)
             .count(),
-        1
+        0
     );
     assert_eq!(
         RESIDUAL_SKIP_CANDIDATES
@@ -1035,23 +1037,21 @@ fn residual_skip_generated_surface_satisfies_every_carrier_contract() {
                     );
                 }
             }
-            Contract::OptionalBehaviorVTable => {
+            // C builds the operations record with flight_create_file_dialog_handle_operations and a
+            // `(fn, ctx, release)` setter per operation; each operation settles an owned completion.
+            // The handle constructor takes the record, and NULL omits every operation.
+            Contract::OptionalOperationsRecord => {
                 push_error(
                     &mut errors,
-                    block.contains("VTable")
-                        && block.contains("context")
-                        && block.contains("catch_unwind"),
+                    block.contains(
+                        "if operations.is_null() { None } else { Some(*unsafe { Box::from_raw(operations as *mut flight_sdk::FileDialogHandleOperations) }) }",
+                    ) && prototype.contains("ownership transferred"),
                     || {
                         format!(
-                            "{} lacks a context-bearing, unwind-contained behavior vtable",
+                            "{} does not take a nullable owned operations record",
                             candidate.function
                         )
                     },
-                );
-                push_error(
-                    &mut errors,
-                    prototype.contains("VTable") && prototype.contains("void *"),
-                    || format!("{} header lacks its behavior vtable", candidate.function),
                 );
             }
             Contract::OptionalLayoutResolver => {

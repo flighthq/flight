@@ -33,7 +33,6 @@ collision	cloneCollisionColliderShape3D	unreachable_carrier
 connectivity	detectConnectivityReachability	skip:unmapped_return
 connectivity	getConnectivityOnline	skip:safety_policy_skip
 debug	measureDebugSpan	generic_function
-dialog	createFileDialogHandle	skip:extension_policy_skip
 easing	easePiecewise	unreachable_carrier
 effects	computeEffectCaptureGeometry	unreachable_carrier
 effects	explainEffectPadding	unreachable_carrier

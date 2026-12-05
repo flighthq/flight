@@ -405,6 +405,10 @@ const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
         "flight_create_byte_chunk_stream",
     ),
     (
+        "flight_sdk::FileDialogHandleOperations",
+        "flight_create_file_dialog_handle_operations",
+    ),
+    (
         "flight_sdk::Physics3DJointSolver",
         "flight_clone_physics_3d_joint_solver",
     ),
@@ -802,7 +806,6 @@ const UNWIND_CONTAINED_CALLBACK_FNS: &[&str] = &[
 ];
 const OPAQUE_FALLBACK_EXCLUDED_TYPES: &[&str] = &[
     "BitmapTextMissingGlyphGuard",
-    "FileDialogHandleOperations",
     "TextInputCopyCallback",
 ];
 // Plain Clone data handles whose visible producer is borrowed. These cross by cloning from a
@@ -1039,9 +1042,7 @@ const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
 // These public functions install or retain caller-authored behavior objects. Their surrounding
 // data handles do not turn those callbacks, provider operations or function pointers into plain
 // data, so a generic opaque fallback would erase the lifetime and teardown contract.
-const BEHAVIOR_POLICY_SKIP_FNS: &[&str] = &[
-    "create_file_dialog_handle",
-];
+const BEHAVIOR_POLICY_SKIP_FNS: &[&str] = &[];
 // This opt-in diagnostic guard retains a caller-supplied live clock and returns guard teardown.
 // It is an extension boundary, unlike the immediate consumption callbacks Task M lowers below.
 const GUARD_POLICY_SKIP_FNS: &[&str] = &["enable_scene3d_resource_failure_guards"];
@@ -5707,6 +5708,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(&generate_owned_list_support());
     all_output.push_str(generate_physics_3d_joint_solver_support());
     all_output.push_str(generate_byte_chunk_stream_support());
+    all_output.push_str(&generate_file_dialog_operations_support());
     for name in [
         "flight_create_log_data_from_record",
         "flight_insert_log_data_record_value",
@@ -17470,6 +17472,124 @@ pub unsafe extern "C" fn flight_free_byte_chunk_stream(stream: *mut flight_sdk::
     }
 }
 "#
+}
+
+// TypeScript file dialog operations are async provider functions. C supplies each one as a callback
+// that receives an owned completion and settles it exactly once, then or later, on any thread; the
+// SDK future it backs resolves when the completion is settled. This is the asset byte loader's
+// completion pattern, with one completion type per result shape.
+fn generate_file_dialog_operations_support() -> String {
+    let mut output = String::from(
+        r#"// The settled result, and the waker of the dialog future awaiting it.
+pub struct FfiFileDialogCompletion<T> {
+    slot: std::sync::Arc<std::sync::Mutex<(Option<Result<T, String>>, Option<std::task::Waker>)>>,
+}
+pub type FfiFileDialogBytesCompletion = FfiFileDialogCompletion<Option<Box<[u8]>>>;
+pub type FfiFileDialogTextCompletion = FfiFileDialogCompletion<Option<String>>;
+pub type FfiFileDialogWriteCompletion = FfiFileDialogCompletion<bool>;
+struct FfiFileDialogFuture<T> {
+    slot: std::sync::Arc<std::sync::Mutex<(Option<Result<T, String>>, Option<std::task::Waker>)>>,
+}
+impl<T> std::future::Future for FfiFileDialogFuture<T> {
+    type Output = Result<T, flight_sdk::entity::contract::FlightError>;
+    fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Self::Output> {
+        let mut slot = self.slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match slot.0.take() {
+            Some(Ok(value)) => std::task::Poll::Ready(Ok(value)),
+            Some(Err(message)) => std::task::Poll::Ready(Err(flight_sdk::entity::contract::FlightError {
+                kind: flight_sdk::entity::contract::FlightErrorKind::Error,
+                message,
+            })),
+            None => {
+                slot.1 = Some(cx.waker().clone());
+                std::task::Poll::Pending
+            }
+        }
+    }
+}
+// A fresh completion for C and the future it settles.
+fn ffi_file_dialog_completion<T: Send + 'static>() -> (*mut FfiFileDialogCompletion<T>, flight_sdk::DialogProviderFuture<T>) {
+    let slot = std::sync::Arc::new(std::sync::Mutex::new((None, None)));
+    let completion = Box::into_raw(Box::new(FfiFileDialogCompletion { slot: slot.clone() }));
+    (completion, Box::pin(FfiFileDialogFuture { slot }))
+}
+fn ffi_settle_file_dialog<T>(completion: *mut FfiFileDialogCompletion<T>, outcome: Result<T, String>) {
+    let completion = unsafe { Box::from_raw(completion) };
+    let waker = {
+        let mut slot = completion.slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        slot.0 = Some(outcome);
+        slot.1.take()
+    };
+    if let Some(waker) = waker {
+        waker.wake();
+    }
+}
+#[doc = "flight-ffi contract|Creates caller-owned file dialog handle operations with every operation omitted. Supply operations with the flight_set_file_dialog_handle_operations_* setters, then pass the record to flight_create_file_dialog_handle, which takes ownership, or release it with flight_free_file_dialog_handle_operations."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_file_dialog_handle_operations|flight_sdk::FileDialogHandleOperations"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_file_dialog_handle_operations() -> *mut flight_sdk::FileDialogHandleOperations {
+    Box::into_raw(Box::new(flight_sdk::FileDialogHandleOperations::default()))
+}
+"#,
+    );
+    let setter_contract = "Supplies one operation, replacing and releasing any earlier one. Each call of the operation calls op_fn synchronously on the calling thread with op_ctx, its borrowed inputs (valid for that call only; signal is NULL when the caller passes none) and an owned completion; op_fn settles the completion exactly once, during the call or later on any thread, and must not block waiting on it. NULL operations or op_fn returns false without calling op_release. Otherwise op_release(op_ctx) (nullable) runs exactly once, when the operations record and every handle sharing the operation are dropped.";
+    for (field, alias, completion, params, args, closure_params) in [
+        ("read_binary", "FileDialogReadBinary", "FfiFileDialogBytesCompletion", "", "", "signal: Option<&flight_sdk::AbortSignal>"),
+        ("read_text", "FileDialogReadText", "FfiFileDialogTextCompletion", "", "", "signal: Option<&flight_sdk::AbortSignal>"),
+        ("write_binary", "FileDialogWriteBinary", "FfiFileDialogWriteCompletion", "*const u8, usize, ", "bytes.as_ptr(), bytes.len(), ", "bytes: &[u8], signal: Option<&flight_sdk::AbortSignal>"),
+        ("write_text", "FileDialogWriteText", "FfiFileDialogWriteCompletion", "*const u8, usize, ", "text.as_ptr(), text.len(), ", "text: &str, signal: Option<&flight_sdk::AbortSignal>"),
+    ] {
+        output.push_str(&format!(
+            r#"#[doc = "flight-ffi contract|{setter_contract}"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_file_dialog_handle_operations_{field}(operations: *mut flight_sdk::FileDialogHandleOperations, op_fn: Option<extern "C" fn(*mut std::ffi::c_void, {params}*const flight_sdk::AbortSignal, *mut {completion})>, op_ctx: *mut std::ffi::c_void, op_release: Option<extern "C" fn(*mut std::ffi::c_void)>) -> bool {{
+    let Some(operations) = (unsafe {{ operations.as_mut() }}) else {{ return false; }};
+    let Some(op_fn) = op_fn else {{ return false; }};
+    let guard = std::sync::Arc::new(FfiSignalCallbackRelease {{ ctx: op_ctx as usize, release: op_release }});
+    let operation: flight_sdk::{alias} = std::sync::Arc::new(move |{closure_params}| {{
+        let (completion, future) = ffi_file_dialog_completion();
+        let signal = signal.map_or(std::ptr::null(), std::ptr::from_ref);
+        op_fn(guard.ctx(), {args}signal, completion);
+        future
+    }});
+    operations.{field} = Some(operation);
+    true
+}}
+"#
+        ));
+    }
+    for (noun, completion, value_params, value_doc, value_expr) in [
+        ("read_binary", "FfiFileDialogBytesCompletion", "present: bool, bytes: *const u8, len: usize", "the bytes, a copy of len bytes, when present is true, or no bytes (the source's null) when present is false", "if !present { None } else { if bytes.is_null() && len != 0 { return false; } Some(unsafe { ffi_slice_from_raw_parts(bytes, len) }.into()) }"),
+        ("read_text", "FfiFileDialogTextCompletion", "text: *const std::ffi::c_char", "a copy of the UTF-8 text, or no text (the source's null) when text is NULL", "if text.is_null() { None } else { let Some(text) = (unsafe { ffi_c_str(text) }) else { return false; }; Some(text.to_string()) }"),
+        ("write", "FfiFileDialogWriteCompletion", "succeeded: bool", "whether the write succeeded", "succeeded"),
+    ] {
+        output.push_str(&format!(
+            r#"#[doc = "flight-ffi contract|Settles a file dialog {noun} completion with {value_doc}, and consumes it. A NULL completion or invalid input returns false and consumes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_complete_file_dialog_{noun}(completion: *mut {completion}, {value_params}) -> bool {{
+    if completion.is_null() {{ return false; }}
+    let value = {value_expr};
+    ffi_settle_file_dialog(completion, Ok(value));
+    true
+}}
+#[doc = "flight-ffi contract|Fails a file dialog {noun} completion with a copy of message (NULL or invalid UTF-8 uses a generic message) and consumes it. A NULL completion returns false."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_fail_file_dialog_{noun}(completion: *mut {completion}, message: *const std::ffi::c_char) -> bool {{
+    if completion.is_null() {{ return false; }}
+    let message = unsafe {{ ffi_c_str(message) }}.unwrap_or("file dialog operation failed").to_string();
+    ffi_settle_file_dialog(completion, Err(message));
+    true
+}}
+#[doc = "flight-ffi contract|Abandons a file dialog {noun} completion: fails it and consumes it. NULL is ignored. Each completion is passed to exactly one of flight_complete_file_dialog_{noun}, flight_fail_file_dialog_{noun} and this function."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_file_dialog_{noun}_completion(completion: *mut {completion}) {{
+    if completion.is_null() {{ return; }}
+    ffi_settle_file_dialog(completion, Err("file dialog operation abandoned".to_string()));
+}}
+"#
+        ));
+    }
+    return output;
 }
 
 fn generate_particle_object_support() -> &'static str {
