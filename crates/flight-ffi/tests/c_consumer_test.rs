@@ -706,6 +706,20 @@ fn skeleton2d_attachments_compute_world_points_under_sanitizers() {
 }
 
 #[test]
+fn token_substitution_resolves_substitutes_and_explains_from_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("token_substitution.c", "token_substitution", true, false)
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(
+            stdout.trim().lines().last(),
+            Some("flight-ffi token substitution: ok"),
+            "{stdout}"
+        );
+    }
+}
+
+#[test]
 fn adjustment_runs_push_shares_and_bake_a_color_lut_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("adjustment_runs.c", "adjustment_runs", true, false)
