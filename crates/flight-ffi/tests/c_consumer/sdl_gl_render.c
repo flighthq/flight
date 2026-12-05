@@ -54,11 +54,30 @@ typedef struct GlStateBracketProbe {
   bool registry_reentry_result;
 } GlStateBracketProbe;
 
+typedef struct GlRenderTextureCallbackProbe {
+  void *state;
+  void *proxies;
+  const FlightNode *root;
+  void *pass;
+  int calls;
+  bool state_only_refused;
+  bool end_refused;
+} GlRenderTextureCallbackProbe;
+
 static bool visit_raw_gl_scope(void *opaque) {
   GlStateBracketProbe *probe = opaque;
   probe->calls += 1;
   probe->registry_reentry_result = flight_make_sdl_host_gl_context_current(probe->host);
   return probe->callback_result;
+}
+
+static void draw_into_gl_render_texture(void *opaque, void *pass) {
+  GlRenderTextureCallbackProbe *probe = opaque;
+  probe->calls += 1;
+  probe->pass = pass;
+  probe->state_only_refused = flight_get_gl_current_render_pass(probe->state) == NULL;
+  probe->end_refused = !flight_end_gl_render_pass(probe->state, pass);
+  flight_render_gl_scene2d(probe->state, probe->proxies, pass, probe->root, NULL);
 }
 
 /* Interior pixels of each rectangle after the offset, top-down, and a background corner. */
@@ -416,6 +435,45 @@ int main(void) {
   }
 
   flight_register_gl_node_renderer(state, CUSTOM_KIND, shape_renderer);
+
+  /* The render-texture callback receives a scoped pass token. Drawing through its exact state and
+   * pass pair succeeds, while state-only lookup and caller-driven end are refused. The token is
+   * stale on return and a NULL callback never opens the SDK bracket. */
+  void *callback_descriptor = flight_create_render_target_descriptor();
+  void *callback_pool = flight_create_gl_render_texture_pool(host);
+  void *callback_proxies = flight_create_gl_scene_2d_render_proxies(host);
+  CHECK(callback_descriptor != NULL && callback_pool != NULL && callback_proxies != NULL);
+  flight_set_render_target_descriptor_width(callback_descriptor, SCENE_WIDTH);
+  flight_set_render_target_descriptor_height(callback_descriptor, SCENE_HEIGHT);
+  void *callback_texture =
+      flight_acquire_gl_render_texture(state, callback_pool, callback_descriptor);
+  flight_free_render_target_descriptor(callback_descriptor);
+  CHECK(callback_texture != NULL);
+  CHECK(flight_prepare_gl_scene_2d_render(state, callback_proxies, root));
+  void *callback_clear = flight_create_render_target_clear_color(0.0f, 0.0f, 0.0f, 1.0f);
+  CHECK(callback_clear != NULL);
+  GlRenderTextureCallbackProbe callback_probe = {state, callback_proxies, root, NULL, 0, false,
+                                                  false};
+  CHECK(flight_render_into_gl_render_texture(state, callback_texture, draw_into_gl_render_texture,
+                                             &callback_probe, callback_clear));
+  CHECK(callback_probe.calls == 1 && callback_probe.pass != NULL);
+  CHECK(callback_probe.state_only_refused && callback_probe.end_refused);
+  void *callback_explanation =
+      flight_explain_gl_render_texture__texture2_d(state, callback_texture);
+  CHECK(callback_explanation != NULL);
+  CHECK(flight_get_gl_render_texture_explanation_status(callback_explanation) == 0);
+  flight_free_gl_render_texture_explanation(callback_explanation);
+  CHECK(!flight_end_gl_render_pass(state, callback_probe.pass));
+  CHECK(!flight_render_into_gl_render_texture(state, callback_texture, NULL, &callback_probe,
+                                              callback_clear));
+  CHECK(callback_probe.calls == 1);
+  flight_free_render_target_clear(callback_clear);
+  flight_free_gl_scene_2d_render_proxies(callback_proxies);
+  CHECK(flight_release_gl_render_texture(state, callback_pool, callback_texture));
+  CHECK(flight_destroy_gl_render_texture_pool(state, callback_pool));
+  flight_free_gl_render_texture_pool(callback_pool);
+  flight_free_texture2_d_ref(callback_texture);
+
   CHECK(draw_frame(host, state, target, root, frame));
   for (size_t index = 0; index < sizeof PROBES / sizeof PROBES[0]; ++index) {
     CHECK(pixel_matches(frame, PROBES[index].x, PROBES[index].y, PROBES[index].second_frame));

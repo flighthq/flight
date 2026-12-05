@@ -6639,18 +6639,27 @@ pub fn generate(config: GenerateConfig) {
                     .extend(wrappers.iter().map(|wrapper| (**wrapper).clone()));
             }
         }
-        // Generic callback functions are excluded from the ordinary wrapper scan, so this host
-        // lowering cannot inherit the policy-skip credit path above. Credit its exact surface
-        // wrapper directly after proving that the host section emitted it.
-        let wrapper = "flight_with_gl_render_state";
-        assert!(
-            sdl.surface.iter().any(|surface| surface == wrapper),
-            "the SDL GL state bracket lowering must remain in the host surface"
-        );
-        census_decisions.generated.insert(
-            "flight-render-gl|with_gl_render_state".to_string(),
-            BTreeSet::from([wrapper.to_string()]),
-        );
+        // Generic callback functions are excluded from the ordinary wrapper scan, so these host
+        // lowerings cannot inherit the policy-skip credit path above. Credit their exact surface
+        // wrappers directly after proving that the host section emitted each one.
+        for (source, wrapper) in [
+            (
+                "flight-render-gl|render_into_gl_render_texture",
+                "flight_render_into_gl_render_texture",
+            ),
+            (
+                "flight-render-gl|with_gl_render_state",
+                "flight_with_gl_render_state",
+            ),
+        ] {
+            assert!(
+                sdl.surface.iter().any(|surface| surface == wrapper),
+                "the SDL GL callback lowering {wrapper} must remain in the host surface"
+            );
+            census_decisions
+                .generated
+                .insert(source.to_string(), BTreeSet::from([wrapper.to_string()]));
+        }
     }
     for (_, index) in root_census::get_package_index_paths(&packages_dir) {
         emit_cargo_directive(&format!("rerun-if-changed={}", index.display()));

@@ -1535,13 +1535,33 @@ pub fn guard_sdl_gl_token_carriers(generated: &str) -> (String, Vec<String>) {
             Some(ty) if ty.starts_with("*const ") => "return std::ptr::null();".to_string(),
             Some(_) => "return Default::default();".to_string(),
         };
+        let state = carriers
+            .iter()
+            .find(|(_, carrier, _)| return *carrier == "flight_sdk::GlRenderState");
+        let pass = carriers
+            .iter()
+            .find(|(_, carrier, _)| return *carrier == "flight_sdk::GlRenderPass");
+        let paired_render_call = state.zip(pass);
         let mut lines: Vec<String> = wrapper.lines().map(str::to_string).collect();
         let mut body = lines.split_off(1).join("\n");
         let mut prelude = Vec::new();
+        if let Some(((state, _, _), (pass, _, _))) = paired_render_call {
+            prelude.push(format!(
+                "    let Some((ffi_gl_{}, ffi_gl_{})) = ffi_resolve_sdl_gl_render_call({state}, {pass}) else {{ {failure} }};",
+                state.trim_start_matches('_'),
+                pass.trim_start_matches('_'),
+            ));
+        }
         for (param, carrier, resolver) in &carriers {
             let local = format!("ffi_gl_{}", param.trim_start_matches('_'));
             let nullable = body.contains(&format!("{param}.is_null()"));
-            if nullable {
+            let resolved_by_pair = paired_render_call.is_some_and(|((state, _, _), (pass, _, _))| {
+                param == state || param == pass
+            });
+            if resolved_by_pair {
+                // The paired resolver admits an exact callback-scoped pass while ordinary state
+                // and pass resolution stays refused for every other wrapper during the callback.
+            } else if nullable {
                 prelude.push(format!(
                     "    let {local}: *mut {carrier} = if {param}.is_null() {{ std::ptr::null_mut() }} else {{ match {resolver}({param}) {{ Some(resolved) => resolved, None => {{ {failure} }} }} }};"
                 ));
@@ -1572,17 +1592,6 @@ pub fn guard_sdl_gl_token_carriers(generated: &str) -> (String, Vec<String>) {
                     && !body.contains(&format!("*({param} ")),
                 "{name}: the GL carrier {param} is still dereferenced as a pointer after token resolution"
             );
-        }
-        let state = carriers
-            .iter()
-            .find(|(_, carrier, _)| return *carrier == "flight_sdk::GlRenderState");
-        let pass = carriers
-            .iter()
-            .find(|(_, carrier, _)| return *carrier == "flight_sdk::GlRenderPass");
-        if let (Some((state, _, _)), Some((pass, _, _))) = (state, pass) {
-            prelude.push(format!(
-                "    if !ffi_is_sdl_gl_pass_open_on({state}.addr(), {pass}.addr()) {{ {failure} }}"
-            ));
         }
         if let Some((_, _, tag, _)) = returned {
             let Some((owner, _, _)) = carriers.first() else {
@@ -1716,6 +1725,15 @@ struct FfiSdlGlObjectEntry {
     pass_kind: FfiSdlGlPassKind,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FfiSdlGlScopedPassEntry {
+    host: usize,
+    state_token: usize,
+    pass_token: usize,
+    state: *mut flight_sdk::GlRenderState,
+    pass: *mut flight_sdk::GlRenderPass,
+}
+
 #[derive(Default)]
 struct FfiSdlGlRegistry {
     hosts: std::collections::BTreeMap<usize, FfiSdlGlHostEntry>,
@@ -1726,6 +1744,7 @@ thread_local! {
     static FFI_SDL_GL: std::cell::RefCell<FfiSdlGlRegistry> = std::cell::RefCell::new(FfiSdlGlRegistry::default());
     static FFI_SDL_WINDOW_FAILURE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
     static FFI_SDL_GL_CALLBACK_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FFI_SDL_GL_SCOPED_PASS: std::cell::RefCell<Option<FfiSdlGlScopedPassEntry>> = const { std::cell::RefCell::new(None) };
 }
 
 // A foreign callback inside with_gl_render_state may issue raw GL commands, but cannot re-enter
@@ -1734,10 +1753,137 @@ thread_local! {
 struct FfiSdlGlCallbackScope;
 impl FfiSdlGlCallbackScope {
     fn enter() -> Option<Self> {
+        if FFI_SDL_GL_SCOPED_PASS
+            .try_with(|scope| return scope.borrow().is_some())
+            .unwrap_or(true)
+        {
+            return None;
+        }
         let entered = FFI_SDL_GL_CALLBACK_ACTIVE
             .try_with(|active| return !active.replace(true))
             .ok()?;
         return entered.then_some(Self);
+    }
+}
+
+// A render-texture callback receives one pass token that is valid only while its SDK pass is
+// alive. Ordinary state and pass resolvers refuse the callback; only a wrapper taking the exact
+// pair can recover these pointers through ffi_resolve_sdl_gl_render_call. The token is never put
+// in the owned-object registry, so end and free cannot consume or outlive the SDK-owned pass.
+struct FfiSdlGlScopedPassScope {
+    entry: FfiSdlGlScopedPassEntry,
+    closed: bool,
+}
+impl FfiSdlGlScopedPassScope {
+    fn enter(
+        host: usize,
+        state_token: usize,
+        state: *mut flight_sdk::GlRenderState,
+        pass: *mut flight_sdk::GlRenderPass,
+    ) -> Option<Self> {
+        if FFI_SDL_GL_CALLBACK_ACTIVE
+            .try_with(std::cell::Cell::get)
+            .unwrap_or(true)
+            || FFI_SDL_GL_SCOPED_PASS
+                .try_with(|scope| return scope.borrow().is_some())
+                .unwrap_or(true)
+        {
+            return None;
+        }
+        let pass_token = ffi_mint_registry_token(FFI_SDL_GL_RENDER_PASS_TOKEN_TAG)?;
+        let registered = ffi_with_sdl_gl_registry(|registry| {
+            if !ffi_is_sdl_gl_host_ready(registry, host) {
+                return false;
+            }
+            let Some(entry) = registry.objects.get_mut(&state_token) else {
+                return false;
+            };
+            if entry.tag != FFI_SDL_GL_RENDER_STATE_TOKEN_TAG
+                || entry.host != host
+                || entry.open_pass != 0
+            {
+                return false;
+            }
+            entry.open_pass = pass_token;
+            return true;
+        }) == Some(true);
+        if !registered {
+            return None;
+        }
+        let entry = FfiSdlGlScopedPassEntry {
+            host,
+            state_token,
+            pass_token,
+            state,
+            pass,
+        };
+        let installed = FFI_SDL_GL_SCOPED_PASS
+            .try_with(|scope| {
+                let mut scope = scope.borrow_mut();
+                if scope.is_some() {
+                    return false;
+                }
+                *scope = Some(entry);
+                return true;
+            })
+            .unwrap_or(false);
+        if !installed {
+            let _ = ffi_with_sdl_gl_registry(|registry| {
+                if let Some(state) = registry.objects.get_mut(&state_token)
+                    && state.open_pass == pass_token
+                {
+                    state.open_pass = 0;
+                }
+            });
+            return None;
+        }
+        return Some(Self {
+            entry,
+            closed: false,
+        });
+    }
+
+    fn pass_token(&self) -> usize {
+        return self.entry.pass_token;
+    }
+
+    fn close(mut self) -> bool {
+        let closed = self.finish();
+        self.closed = true;
+        return closed;
+    }
+
+    fn finish(&self) -> bool {
+        let removed = FFI_SDL_GL_SCOPED_PASS
+            .try_with(|scope| {
+                let mut scope = scope.borrow_mut();
+                if *scope != Some(self.entry) {
+                    return false;
+                }
+                *scope = None;
+                return true;
+            })
+            .unwrap_or(false);
+        if !removed {
+            return false;
+        }
+        return ffi_with_sdl_gl_registry(|registry| {
+            let Some(state) = registry.objects.get_mut(&self.entry.state_token) else {
+                return false;
+            };
+            if state.open_pass != self.entry.pass_token {
+                return false;
+            }
+            state.open_pass = 0;
+            return true;
+        }) == Some(true);
+    }
+}
+impl Drop for FfiSdlGlScopedPassScope {
+    fn drop(&mut self) {
+        if !self.closed {
+            let _ = self.finish();
+        }
     }
 }
 impl Drop for FfiSdlGlCallbackScope {
@@ -1927,6 +2073,12 @@ fn ffi_take_sdl_gl_host(token: usize) -> Option<(FfiSdlGlHostEntry, Vec<(usize, 
     if !ffi_is_registry_token(token, FFI_SDL_GL_HOST_TOKEN_TAG) {
         return None;
     }
+    if FFI_SDL_GL_SCOPED_PASS
+        .try_with(|scope| return scope.borrow().is_some_and(|scope| scope.host == token))
+        .unwrap_or(true)
+    {
+        return None;
+    }
     return ffi_with_sdl_gl_registry(|registry| {
         let entry = registry.hosts.remove(&token)?;
         let objects = entry.objects.iter().rev().filter_map(|object| return registry.objects.remove(object).map(|value| return (*object, value))).collect();
@@ -2039,7 +2191,39 @@ fn ffi_with_ready_sdl_gl_host<R>(host: *const FfiSdlGlHostHandle, body: impl FnO
 }
 
 fn ffi_resolve_sdl_gl_render_state(state: *const flight_sdk::GlRenderState) -> Option<*mut flight_sdk::GlRenderState> {
+    if FFI_SDL_GL_SCOPED_PASS
+        .try_with(|scope| return scope.borrow().is_some())
+        .unwrap_or(true)
+    {
+        return None;
+    }
     return ffi_resolve_sdl_gl_object(state.addr(), FFI_SDL_GL_RENDER_STATE_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_render_call(
+    state: *const flight_sdk::GlRenderState,
+    pass: *const flight_sdk::GlRenderPass,
+) -> Option<(*mut flight_sdk::GlRenderState, *mut flight_sdk::GlRenderPass)> {
+    let scoped = FFI_SDL_GL_SCOPED_PASS
+        .try_with(|scope| return *scope.borrow())
+        .ok()
+        .flatten();
+    if let Some(scoped) = scoped {
+        let exact = ffi_with_sdl_gl_registry(|registry| {
+            return state.addr() == scoped.state_token
+                && pass.addr() == scoped.pass_token
+                && ffi_is_sdl_gl_host_ready(registry, scoped.host)
+                && registry.objects.get(&scoped.state_token).is_some_and(|entry| {
+                    entry.tag == FFI_SDL_GL_RENDER_STATE_TOKEN_TAG
+                        && entry.host == scoped.host
+                        && entry.open_pass == scoped.pass_token
+                });
+        }) == Some(true);
+        return exact.then_some((scoped.state, scoped.pass));
+    }
+    let state_value = ffi_resolve_sdl_gl_render_state(state)?;
+    let pass_value = ffi_resolve_sdl_gl_render_pass(pass)?;
+    return ffi_is_sdl_gl_pass_open_on(state.addr(), pass.addr())
+        .then_some((state_value, pass_value));
 }
 fn ffi_resolve_sdl_gl_texture_render_target(target: *const flight_sdk::GlTextureRenderTarget) -> Option<*mut flight_sdk::GlTextureRenderTarget> {
     return ffi_resolve_sdl_gl_object(target.addr(), FFI_SDL_GL_TEXTURE_RENDER_TARGET_TOKEN_TAG);
@@ -2503,16 +2687,9 @@ pub unsafe extern "C" fn flight_resolve_gl_quad_material_renderer__standard_mate
 #[doc = "flight-ffi nullable|target"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_render_gl_scene3d(state: *mut flight_sdk::GlRenderState, pass: *mut flight_sdk::GlRenderPass, target: *mut std::ffi::c_void, source: *const FlightNode, camera: *const flight_sdk::Camera3D, lights: *const flight_sdk::Scene3DLights) {
-    let (state_token, pass_token) = (state.addr(), pass.addr());
-    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+    let Some((state, pass)) = ffi_resolve_sdl_gl_render_call(state, pass) else {
         return;
     };
-    let Some(pass) = ffi_resolve_sdl_gl_render_pass(pass) else {
-        return;
-    };
-    if !ffi_is_sdl_gl_pass_open_on(state_token, pass_token) {
-        return;
-    }
     let target = if target.is_null() {
         None
     } else {
@@ -2573,6 +2750,69 @@ pub unsafe extern "C" fn flight_with_gl_render_state(state: *mut flight_sdk::GlR
         return flight_sdk::with_gl_render_state(unsafe { &mut *state }, |_| return callback_fn(callback_ctx));
     }))
     .unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_render_into_gl_render_texture",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Renders synchronously into render_texture and calls callback_fn(callback_ctx, pass) exactly once with a callback-scoped GL pass token. callback_fn may pass state and the token together to GL draw wrappers synchronously on this thread. It must not retain the token, access or free state or render_texture outside a draw through the exact pair, or return before every call through the token returns. State-only operations, end, free, nested passes and every use after callback_fn returns are refused. state, render_texture, callback_ctx and clear remain caller-owned; callback_ctx may be NULL. NULL or refused inputs, a state with an open pass, token exhaustion, a callback contract violation detected on return, an SDK render error or a contained Rust panic returns false. A non-local jump or foreign exception must not cross callback_fn."]
+#[doc = "flight-ffi nullable|callback_ctx"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_render_into_gl_render_texture(
+    state: *mut flight_sdk::GlRenderState,
+    render_texture: *mut std::ffi::c_void,
+    callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, *mut flight_sdk::GlRenderPass)>,
+    callback_ctx: *mut std::ffi::c_void,
+    clear: *const flight_sdk::RenderTargetClear,
+) -> bool {
+    if render_texture.is_null() || callback_fn.is_none() || clear.is_null() {
+        return false;
+    }
+    let state_token = state.addr();
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return false;
+    };
+    if ffi_has_sdl_gl_open_pass(state_token) {
+        return false;
+    }
+    let Some(host) = ffi_get_sdl_gl_object_host(state_token) else {
+        return false;
+    };
+    let render_texture = unsafe {
+        &*(render_texture as *const flight_sdk::Ref<flight_sdk::Texture2D>)
+    };
+    let callback_fn = callback_fn.expect("the callback was checked");
+    let mut callback_completed = false;
+    let rendered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut render_texture = render_texture
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        return flight_sdk::render_into_gl_render_texture(
+            unsafe { &mut *state },
+            &mut render_texture,
+            |callback_state, pass| {
+                let Some(scope) = FfiSdlGlScopedPassScope::enter(
+                    host,
+                    state_token,
+                    callback_state,
+                    pass as *const flight_sdk::GlRenderPass as *mut flight_sdk::GlRenderPass,
+                ) else {
+                    return Err("the callback-scoped GL pass could not be issued".to_string());
+                };
+                callback_fn(
+                    callback_ctx,
+                    std::ptr::without_provenance_mut(scope.pass_token()),
+                );
+                callback_completed = scope.close();
+                if !callback_completed {
+                    return Err("the callback-scoped GL pass did not close".to_string());
+                }
+                return Ok(());
+            },
+            unsafe { &*clear },
+        );
+    }));
+    return matches!(rendered, Ok(Ok(()))) && callback_completed;
 }"#,
     },
     HostWrapper {

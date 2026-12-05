@@ -39,6 +39,9 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
     assert!(header.contains(
         "bool flight_with_gl_render_state(void * arg0, bool (*arg1)(void *), void * arg2);"
     ));
+    assert!(header.contains(
+        "bool flight_render_into_gl_render_texture(void * arg0, void * arg1, void (*arg2)(void *, void *), void * arg3, void * arg4);"
+    ));
 
     let with_state = generated
         .split("fn flight_with_gl_render_state(")
@@ -47,6 +50,26 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         .expect("the SDL GL state bracket wrapper is emitted");
     assert!(with_state.contains("FfiSdlGlCallbackScope::enter()"));
     assert!(with_state.contains("flight_sdk::with_gl_render_state("));
+
+    let render_into = generated
+        .split("fn flight_render_into_gl_render_texture(")
+        .nth(1)
+        .and_then(|rest| return rest.split("\n}\n").next())
+        .expect("the scoped GL render-texture wrapper is emitted");
+    assert!(render_into.contains("FfiSdlGlScopedPassScope::enter("));
+    assert!(render_into.contains("flight_sdk::render_into_gl_render_texture("));
+    let scene2d = generated
+        .split("fn flight_render_gl_scene2d(")
+        .nth(1)
+        .and_then(|rest| return rest.split("\n}\n").next())
+        .expect("the GL scene2d draw wrapper is emitted");
+    assert!(scene2d.contains("ffi_resolve_sdl_gl_render_call(state, _pass)"));
+    let scene3d = generated
+        .split("fn flight_render_gl_scene3d(")
+        .nth(1)
+        .and_then(|rest| return rest.split("\n}\n").next())
+        .expect("the GL scene3d draw wrapper is emitted");
+    assert!(scene3d.contains("ffi_resolve_sdl_gl_render_call(state, pass)"));
 
     let graph = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
     for function in [
@@ -66,6 +89,7 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         "flight_gl_render_infrastructure",
         "flight_create_gl_render_state",
         "flight_with_gl_render_state",
+        "flight_render_into_gl_render_texture",
         "flight_explain_gl_mesh_geometry_uv_sets",
         "flight_explain_gl_scene2d_coverage",
         "flight_explain_gl_scene3d_coverage",

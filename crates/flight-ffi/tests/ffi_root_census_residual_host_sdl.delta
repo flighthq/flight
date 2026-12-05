@@ -258,7 +258,7 @@ render-gl	createExternalGlTexture	unscanned_crate
 ~render-gl	detachWindowRenderContext	unscanned_crate	no_rust_implementation
 render-gl	endGlCubeRenderFace	unscanned_crate
 ~render-gl	registerGlCompressedTextureUpload	unscanned_crate	skip:backend_behavior_policy_skip
-~render-gl	renderIntoGlRenderTexture	unscanned_crate	generic_function
+render-gl	renderIntoGlRenderTexture	unscanned_crate
 render-gl	resolveGlTexture	unscanned_crate
 render-gl	withGlRenderState	unscanned_crate
 ~render-gl	withGlRenderTextures	unscanned_crate	generic_function

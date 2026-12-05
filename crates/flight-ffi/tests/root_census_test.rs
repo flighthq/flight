@@ -1339,6 +1339,7 @@ fn sdl_builtins_have_reachable_gl_wrappers() {
         ("render-gl", "createGlRenderState"),
         ("render-gl", "createGlRenderViewResources"),
         ("render-gl", "createGlScreenRenderTarget"),
+        ("render-gl", "renderIntoGlRenderTexture"),
         ("render-gl", "resolveGlQuadMaterialRenderer"),
         ("render-gl", "withGlRenderState"),
         ("scene3d-gl", "renderGlScene3D"),
