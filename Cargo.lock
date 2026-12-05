@@ -1166,7 +1166,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "flight-host-video-wgpu"
+name = "flight-host-video-native"
 version = "0.6.0"
 dependencies = [
  "base64",
@@ -1176,10 +1176,21 @@ dependencies = [
  "flight-host-net",
  "flight-host-video-codecs",
  "flight-net",
- "flight-render-wgpu",
  "flight-stream",
  "flight-video",
  "flight-video-codec",
+]
+
+[[package]]
+name = "flight-host-video-wgpu"
+version = "0.6.0"
+dependencies = [
+ "base64",
+ "flight-buffer",
+ "flight-host",
+ "flight-host-video-native",
+ "flight-render-wgpu",
+ "flight-video",
  "wgpu",
 ]
 

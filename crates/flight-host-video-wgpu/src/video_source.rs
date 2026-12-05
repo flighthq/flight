@@ -1,17 +1,14 @@
 use std::sync::Arc;
-use std::time::Instant;
 
+use flight_host_video_native::{
+    NativeVideoFrameSource, get_native_video_frame_source_height,
+    get_native_video_frame_source_width, is_native_video_frame_source_ready,
+    with_native_video_frame_source_rgba8_frame,
+};
 use flight_render_wgpu::{WgpuExternalCopyError, WgpuExternalImageSource};
 
-use crate::playback_session::{
-    get_video_session_current_frame_index, get_video_session_height, get_video_session_width,
-    is_video_session_ready,
-};
-use crate::types::WgpuVideoSession;
-
 pub(crate) struct WgpuVideoExternalSource {
-    pub(crate) now: Arc<dyn Fn() -> Instant + Send + Sync>,
-    pub(crate) session: Arc<WgpuVideoSession>,
+    pub(crate) source: Arc<NativeVideoFrameSource>,
 }
 
 fn copy_wgpu_video_external_source(
@@ -30,57 +27,60 @@ fn copy_wgpu_video_external_source(
     {
         return Err(WgpuExternalCopyError::NotReady);
     }
-    let Some(frame_index) = get_video_session_current_frame_index(&source.session, (source.now)())
-    else {
-        return Err(WgpuExternalCopyError::NotReady);
-    };
-    let decoded = source.session.decoded.read().unwrap();
-    let Some(decoded) = decoded.as_ref() else {
-        return Err(WgpuExternalCopyError::NotReady);
-    };
-    let Some(frame) = decoded.frames.get(frame_index) else {
-        return Err(WgpuExternalCopyError::NotReady);
-    };
-    let premultiplied;
-    let pixels = if premultiplied_alpha {
-        premultiplied = premultiply_rgba(&frame.data);
-        premultiplied.as_slice()
-    } else {
-        frame.data.as_ref()
-    };
     let Some(bytes_per_row) = width.checked_mul(4) else {
         return Err(WgpuExternalCopyError::Invalid(
             "native video frame row size overflows".to_string(),
         ));
     };
-    queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: 0,
-            origin,
-            aspect: wgpu::TextureAspect::All,
-        },
-        pixels,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(bytes_per_row),
-            rows_per_image: Some(height),
-        },
-        wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
+    let mut copied = false;
+    let available = with_native_video_frame_source_rgba8_frame(
+        &source.source,
+        &mut |frame_width, frame_height, pixels| {
+            if frame_width != width || frame_height != height {
+                return;
+            }
+            let premultiplied;
+            let pixels = if premultiplied_alpha {
+                premultiplied = premultiply_rgba(pixels);
+                premultiplied.as_slice()
+            } else {
+                pixels
+            };
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture,
+                    mip_level: 0,
+                    origin,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                pixels,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(bytes_per_row),
+                    rows_per_image: Some(height),
+                },
+                wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+            );
+            copied = true;
         },
     );
-    return Ok(());
+    return if available && copied {
+        Ok(())
+    } else {
+        Err(WgpuExternalCopyError::NotReady)
+    };
 }
 
 fn get_wgpu_video_external_source_height(source: &WgpuVideoExternalSource) -> u32 {
-    return get_video_session_height(&source.session);
+    return get_native_video_frame_source_height(&source.source);
 }
 
 fn get_wgpu_video_external_source_width(source: &WgpuVideoExternalSource) -> u32 {
-    return get_video_session_width(&source.session);
+    return get_native_video_frame_source_width(&source.source);
 }
 
 fn is_wgpu_video_external_source_ready(
@@ -88,7 +88,7 @@ fn is_wgpu_video_external_source_ready(
     width: u32,
     height: u32,
 ) -> bool {
-    return is_video_session_ready(&source.session)
+    return is_native_video_frame_source_ready(&source.source)
         && width != 0
         && height != 0
         && width == get_wgpu_video_external_source_width(source)

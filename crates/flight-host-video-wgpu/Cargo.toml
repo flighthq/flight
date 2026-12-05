@@ -17,18 +17,15 @@ name = "tests"
 path = "tests/main.rs"
 
 [dependencies]
-base64 = "0.23"
 flight-buffer = { workspace = true }
-flight-entity = { workspace = true }
 flight-host = { workspace = true }
-flight-host-net = { path = "../flight-host-net", version = "0.6.0" }
-flight-host-video-codecs = { path = "../flight-host-video-codecs", version = "0.6.0" }
-flight-net = { workspace = true }
+flight-host-video-native = { path = "../flight-host-video-native", version = "0.6.0" }
 flight-render-wgpu = { workspace = true }
-flight-stream = { workspace = true }
 flight-video = { workspace = true }
-flight-video-codec = { workspace = true }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl"] }
+
+[dev-dependencies]
+base64 = "0.23"
 
 [lints]
 workspace = true

@@ -1,0 +1,28 @@
+[package]
+name = "flight-host-video-native"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Renderer-neutral native HTTP Y4M video playback owner"
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+base64 = "0.23"
+flight-buffer = { workspace = true }
+flight-entity = { workspace = true }
+flight-host = { workspace = true }
+flight-host-net = { path = "../flight-host-net", version = "0.6.0" }
+flight-host-video-codecs = { path = "../flight-host-video-codecs", version = "0.6.0" }
+flight-net = { workspace = true }
+flight-stream = { workspace = true }
+flight-video = { workspace = true }
+flight-video-codec = { workspace = true }
+
+[lints]
+workspace = true

@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use flight_video_codec::DecodedVideo;
 
-use crate::types::{VideoPlaybackState, WgpuVideoSession};
+use crate::types::{VideoPlaybackState, NativeVideoSession};
 
 #[cfg(test)]
 mod tests {
@@ -12,7 +12,7 @@ mod tests {
     use super::*;
 
     // flight-lint: allow(hidden-state) test fixture snapshots a monotonic instant only to initialize an idle session
-    fn session() -> WgpuVideoSession {
+    fn session() -> NativeVideoSession {
         return create_video_session(
             DecodedVideo {
                 frame_rate_den: 1,
@@ -46,7 +46,7 @@ pub(crate) fn create_video_session(
     decoded: DecodedVideo,
     muted: bool,
     now: Instant,
-) -> Option<WgpuVideoSession> {
+) -> Option<NativeVideoSession> {
     let frame_bytes = decoded.width.checked_mul(decoded.height)?.checked_mul(4)?;
     if decoded.width == 0
         || decoded.height == 0
@@ -60,7 +60,7 @@ pub(crate) fn create_video_session(
     {
         return None;
     }
-    return Some(WgpuVideoSession {
+    return Some(NativeVideoSession {
         decoded: std::sync::RwLock::new(Some(decoded)),
         playback: std::sync::Mutex::new(VideoPlaybackState {
             current_time: 0.0,
@@ -79,7 +79,7 @@ pub(crate) fn create_video_session(
 
 // flight-lint: allow(f64) D1: frame choice derives from the canonical host video clock seconds
 pub(crate) fn get_video_session_current_frame_index(
-    session: &WgpuVideoSession,
+    session: &NativeVideoSession,
     now: Instant,
 ) -> Option<usize> {
     if is_video_session_released(session) {
@@ -99,7 +99,7 @@ pub(crate) fn get_video_session_current_frame_index(
 }
 
 // flight-lint: allow(f64) D1: host video current time is canonical JS-number seconds
-pub(crate) fn get_video_session_current_time(session: &WgpuVideoSession, now: Instant) -> f64 {
+pub(crate) fn get_video_session_current_time(session: &NativeVideoSession, now: Instant) -> f64 {
     if is_video_session_released(session) {
         return 0.0;
     }
@@ -110,7 +110,7 @@ pub(crate) fn get_video_session_current_time(session: &WgpuVideoSession, now: In
 }
 
 // flight-lint: allow(f64) D1: host video duration is canonical JS-number seconds
-pub(crate) fn get_video_session_duration(session: &WgpuVideoSession) -> f64 {
+pub(crate) fn get_video_session_duration(session: &NativeVideoSession) -> f64 {
     let decoded = session.decoded.read().unwrap();
     let Some(decoded) = decoded.as_ref() else {
         return 0.0;
@@ -119,7 +119,7 @@ pub(crate) fn get_video_session_duration(session: &WgpuVideoSession) -> f64 {
         / f64::from(decoded.frame_rate_num);
 }
 
-pub(crate) fn get_video_session_height(session: &WgpuVideoSession) -> u32 {
+pub(crate) fn get_video_session_height(session: &NativeVideoSession) -> u32 {
     if is_video_session_released(session) {
         return 0;
     }
@@ -130,15 +130,15 @@ pub(crate) fn get_video_session_height(session: &WgpuVideoSession) -> u32 {
         .unwrap_or(0);
 }
 
-pub(crate) fn get_video_session_looped(session: &WgpuVideoSession) -> bool {
+pub(crate) fn get_video_session_looped(session: &NativeVideoSession) -> bool {
     return !is_video_session_released(session) && session.playback.lock().unwrap().looped;
 }
 
-pub(crate) fn get_video_session_muted(session: &WgpuVideoSession) -> bool {
+pub(crate) fn get_video_session_muted(session: &NativeVideoSession) -> bool {
     return !is_video_session_released(session) && session.playback.lock().unwrap().muted;
 }
 
-pub(crate) fn get_video_session_playback_rate(session: &WgpuVideoSession) -> f32 {
+pub(crate) fn get_video_session_playback_rate(session: &NativeVideoSession) -> f32 {
     return if is_video_session_released(session) {
         0.0
     } else {
@@ -146,7 +146,7 @@ pub(crate) fn get_video_session_playback_rate(session: &WgpuVideoSession) -> f32
     };
 }
 
-pub(crate) fn get_video_session_volume(session: &WgpuVideoSession) -> f32 {
+pub(crate) fn get_video_session_volume(session: &NativeVideoSession) -> f32 {
     return if is_video_session_released(session) {
         0.0
     } else {
@@ -154,7 +154,7 @@ pub(crate) fn get_video_session_volume(session: &WgpuVideoSession) -> f32 {
     };
 }
 
-pub(crate) fn get_video_session_width(session: &WgpuVideoSession) -> u32 {
+pub(crate) fn get_video_session_width(session: &NativeVideoSession) -> u32 {
     if is_video_session_released(session) {
         return 0;
     }
@@ -165,16 +165,16 @@ pub(crate) fn get_video_session_width(session: &WgpuVideoSession) -> u32 {
         .unwrap_or(0);
 }
 
-pub(crate) fn is_video_session_ready(session: &WgpuVideoSession) -> bool {
+pub(crate) fn is_video_session_ready(session: &NativeVideoSession) -> bool {
     return !is_video_session_released(session) && session.decoded.read().unwrap().is_some();
 }
 
-pub(crate) fn is_video_session_released(session: &WgpuVideoSession) -> bool {
+pub(crate) fn is_video_session_released(session: &NativeVideoSession) -> bool {
     return session.released.load(Ordering::Acquire);
 }
 
 // flight-lint: allow(f64) D1: host video pause synchronizes canonical JS-number seconds
-pub(crate) fn pause_video_session(session: &WgpuVideoSession, now: Instant) {
+pub(crate) fn pause_video_session(session: &NativeVideoSession, now: Instant) {
     if is_video_session_released(session) {
         return;
     }
@@ -185,7 +185,7 @@ pub(crate) fn pause_video_session(session: &WgpuVideoSession, now: Instant) {
 }
 
 // flight-lint: allow(f64) D1: host video play synchronizes canonical JS-number seconds
-pub(crate) fn play_video_session(session: &WgpuVideoSession, now: Instant) -> bool {
+pub(crate) fn play_video_session(session: &NativeVideoSession, now: Instant) -> bool {
     if is_video_session_released(session) {
         return false;
     }
@@ -201,7 +201,7 @@ pub(crate) fn play_video_session(session: &WgpuVideoSession, now: Instant) -> bo
     return true;
 }
 
-pub(crate) fn release_video_session(session: &WgpuVideoSession) {
+pub(crate) fn release_video_session(session: &NativeVideoSession) {
     if !session.released.swap(true, Ordering::AcqRel) {
         session.release_count.fetch_add(1, Ordering::AcqRel);
         *session.decoded.write().unwrap() = None;
@@ -211,7 +211,7 @@ pub(crate) fn release_video_session(session: &WgpuVideoSession) {
 
 // flight-lint: allow(f64) D1: host video current time is canonical JS-number seconds
 pub(crate) fn set_video_session_current_time(
-    session: &WgpuVideoSession,
+    session: &NativeVideoSession,
     value: f64,
     now: Instant,
 ) {
@@ -225,13 +225,13 @@ pub(crate) fn set_video_session_current_time(
     playback.started_time = playback.current_time;
 }
 
-pub(crate) fn set_video_session_looped(session: &WgpuVideoSession, value: bool) {
+pub(crate) fn set_video_session_looped(session: &NativeVideoSession, value: bool) {
     if !is_video_session_released(session) {
         session.playback.lock().unwrap().looped = value;
     }
 }
 
-pub(crate) fn set_video_session_muted(session: &WgpuVideoSession, value: bool) {
+pub(crate) fn set_video_session_muted(session: &NativeVideoSession, value: bool) {
     if !is_video_session_released(session) {
         session.playback.lock().unwrap().muted = value;
     }
@@ -239,7 +239,7 @@ pub(crate) fn set_video_session_muted(session: &WgpuVideoSession, value: bool) {
 
 // flight-lint: allow(f64) D1: host video playback rate synchronizes canonical JS-number seconds
 pub(crate) fn set_video_session_playback_rate(
-    session: &WgpuVideoSession,
+    session: &NativeVideoSession,
     value: f32,
     now: Instant,
 ) {
@@ -254,7 +254,7 @@ pub(crate) fn set_video_session_playback_rate(
     playback.started_time = playback.current_time;
 }
 
-pub(crate) fn set_video_session_volume(session: &WgpuVideoSession, value: f32) {
+pub(crate) fn set_video_session_volume(session: &NativeVideoSession, value: f32) {
     if !is_video_session_released(session) && value.is_finite() {
         session.playback.lock().unwrap().volume = value.clamp(0.0, 1.0);
     }
