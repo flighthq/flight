@@ -13478,6 +13478,27 @@ pub unsafe extern "C" fn flight_build_particle_color_curve(
             ));
             return Some((wrapper, None));
         }
+        // The world's published broadphase membership is a set whose mutation already has its own
+        // verbs (publish/withdraw); C reads it as an ascending copy into a caller-owned i32 list.
+        "get_physics_3d_broadphase_body_indices" => {
+            assert_eq!(func.params.len(), 1);
+            assert_eq!(func.params[0].ty, "&mut Physics3DWorld");
+            return Some((
+                String::from(
+                    r#"#[doc = "flight-ffi contract|Replaces the contents of out with the world's published broadphase body indices in ascending order. Returns without writing when out is NULL or another list family, or when world is NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_physics_3d_broadphase_body_indices(out: *mut FfiVecHandle<i32>, world: *mut flight_sdk::Physics3DWorld) {
+    let Some(out_values) = (unsafe { ffi_vec_i32_values(out) }) else { return; };
+    if world.is_null() { return; }
+    let indices = flight_sdk::get_physics_3d_broadphase_body_indices(unsafe { &mut *world });
+    out_values.clear();
+    out_values.extend(indices.iter().copied());
+    out_values.sort_unstable();
+}"#,
+                ),
+                None,
+            ));
+        }
         // Every input path and the output are Ref<Path> handles of one allocation type, so they are
         // locked as one group: each distinct path once, in address order, and an output that is also
         // an input is refused rather than read while it is being written.
@@ -14432,6 +14453,9 @@ enum FfiReturn {
     // zero; `Some(&[])` keeps Rust's non-NULL dangling slice base with length zero, so C can still
     // distinguish an accepted empty list from a refused one without owning either value.
     OptionBorrowedSliceReturn,
+    // A `&mut Vec<scalar>` workspace the SDK sized in place: C receives its mutable base and writes
+    // its length to `out_len`, borrowed while the input handle stays alive and unaliased.
+    MutBorrowedSliceReturn,
     RefReturn,
     OptionRefReturn,
     OptionBorrowedRefReturn,
@@ -14784,6 +14808,7 @@ fn is_async_callback_value(value: &FfiReturn) -> bool {
             | FfiReturn::SliceReturn(_)
             | FfiReturn::BorrowedSliceReturn
             | FfiReturn::OptionBorrowedSliceReturn
+            | FfiReturn::MutBorrowedSliceReturn
             | FfiReturn::RefReturn
             | FfiReturn::OptionRefReturn
             | FfiReturn::OptionBorrowedRefReturn
@@ -14814,7 +14839,9 @@ fn append_tuple_out_params(ffi_params: &mut Vec<String>, call_wrap: &FfiReturn) 
 fn append_borrowed_slice_out_param(ffi_params: &mut Vec<String>, call_wrap: &FfiReturn) {
     if matches!(
         call_wrap,
-        FfiReturn::BorrowedSliceReturn | FfiReturn::OptionBorrowedSliceReturn
+        FfiReturn::BorrowedSliceReturn
+            | FfiReturn::OptionBorrowedSliceReturn
+            | FfiReturn::MutBorrowedSliceReturn
     ) {
         ffi_params.push("out_len: *mut usize".to_string());
     }
@@ -14842,6 +14869,9 @@ fn invalid_parameter_return(value: &FfiReturn) -> &'static str {
         FfiReturn::BorrowedSliceReturn => "return std::ptr::null();",
         FfiReturn::OptionBorrowedSliceReturn => {
             "if !out_len.is_null() { unsafe { *out_len = 0; } } return std::ptr::null();"
+        }
+        FfiReturn::MutBorrowedSliceReturn => {
+            "if !out_len.is_null() { unsafe { *out_len = 0; } } return std::ptr::null_mut();"
         }
         FfiReturn::OptionEnumReturn
         | FfiReturn::OptionU32Return
@@ -15109,6 +15139,11 @@ fn generate_return_body(call_wrap: &FfiReturn, call: &str, preamble: &str) -> St
             "{preamble}    let slice = {call};\n    \
                  if !out_len.is_null() {{ unsafe {{ *out_len = slice.len(); }} }}\n    \
                  return slice.as_ptr();"
+        ),
+        FfiReturn::MutBorrowedSliceReturn => format!(
+            "{preamble}    let slice = {call};\n    \
+                 if !out_len.is_null() {{ unsafe {{ *out_len = slice.len(); }} }}\n    \
+                 return slice.as_mut_ptr();"
         ),
         FfiReturn::OptionBorrowedSliceReturn => format!(
             "{preamble}    match {call} {{\n        \
@@ -20095,7 +20130,8 @@ fn wrapper_ownership_doc(
         | FfiReturn::OptionRefReturn
         | FfiReturn::OptionBorrowedRefReturn
         | FfiReturn::BorrowedSliceReturn
-        | FfiReturn::OptionBorrowedSliceReturn => {
+        | FfiReturn::OptionBorrowedSliceReturn
+        | FfiReturn::MutBorrowedSliceReturn => {
             Some(borrowed_ownership_doc(&borrowed_return_anchor(function)))
         }
         _ => None,
@@ -24645,6 +24681,20 @@ fn map_return_to_ffi(ty: &str) -> Option<(String, FfiReturn)> {
             " -> *mut std::ffi::c_char".to_string(),
             FfiReturn::StringReturn,
         ));
+    }
+
+    // &mut Vec<scalar> -> the SDK-sized workspace's mutable base plus length.
+    if let Some(inner) = ty
+        .strip_prefix("&mut Vec<")
+        .and_then(|rest| rest.strip_suffix('>'))
+    {
+        let inner = inner.trim();
+        if is_scalar(inner) {
+            return Some((
+                format!(" -> *mut {inner}"),
+                FfiReturn::MutBorrowedSliceReturn,
+            ));
+        }
     }
 
     // &'static [T] -> boxed copy for FFI boundary

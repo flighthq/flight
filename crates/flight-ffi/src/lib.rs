@@ -70,6 +70,8 @@ mod notification_identity_runtime_test;
 #[cfg(test)]
 mod owned_list_runtime_test;
 #[cfg(test)]
+mod physics_3d_borrowed_state_runtime_test;
+#[cfg(test)]
 mod physics_3d_joint_solver_runtime_test;
 #[cfg(test)]
 mod physics_joint_field_view_runtime_test;
