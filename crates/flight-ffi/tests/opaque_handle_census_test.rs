@@ -1026,10 +1026,11 @@ const OPAQUE_HANDLE_CANDIDATES: &[Candidate] = &[
         Vec,
         Contract::VecReturn
     ),
-    ownership_skip!(
+    generated!(
         "build_tilemap_layers_from_tiled",
         "Option<Vec<TilemapData>>",
-        Vec
+        Vec,
+        Contract::VecReturn
     ),
 ];
 
@@ -1347,7 +1348,7 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::Generated)
             .count(),
-        109
+        110
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
@@ -1361,7 +1362,7 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::OwnershipPolicySkip)
             .count(),
-        7
+        6
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES

@@ -385,6 +385,10 @@ const OPTIONS_PRODUCED_TYPES: &[&str] = &[
 // producer that takes inputs belongs here only when those inputs are themselves reachable.
 const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
     (
+        "flight_sdk::TiledTilesetLayout",
+        "flight_create_tiled_tileset_layout",
+    ),
+    (
         "flight_sdk::TilemapFormatEntry",
         "flight_clone_tilemap_format_entry",
     ),
@@ -5518,6 +5522,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_storage_migration_support());
     all_output.push_str(generate_effect_field_roles_support());
     all_output.push_str(&generate_tile_format_entry_support());
+    all_output.push_str(generate_tiled_tileset_layout_support());
     for name in [
         "flight_create_log_data_from_record",
         "flight_insert_log_data_record_value",
@@ -17047,6 +17052,26 @@ pub unsafe extern "C" fn flight_get_{noun}_format_descriptor_kind(descriptor: *c
         ));
     }
     return output;
+}
+
+// The layout a Tiled tileset resolver answers with: tile size plus an optional shared atlas. C
+// builds it for the resolver callback of flight_build_tilemap_layers_from_tiled, which takes it.
+fn generate_tiled_tileset_layout_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned TiledTilesetLayout with the given tile size and atlas, a shared texture atlas handle the layout keeps its own share of, or NULL for none. Return it from a tileset resolver, which hands ownership to the SDK, or release it with flight_free_tiled_tileset_layout."]
+#[doc = "flight-ffi nullable|atlas"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_tiled_tileset_layout|flight_sdk::TiledTilesetLayout"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_tiled_tileset_layout(tile_width: f64, tile_height: f64, atlas: *const flight_sdk::Ref<flight_sdk::TextureAtlas>) -> *mut flight_sdk::TiledTilesetLayout {
+    let atlas = (unsafe { atlas.as_ref() }).cloned();
+    Box::into_raw(Box::new(flight_sdk::TiledTilesetLayout { atlas, tile_height, tile_width }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_tiled_tileset_layout(layout: *mut flight_sdk::TiledTilesetLayout) {
+    if !layout.is_null() {
+        unsafe { drop(Box::from_raw(layout)); }
+    }
+}
+"#
 }
 
 fn generate_particle_object_support() -> &'static str {

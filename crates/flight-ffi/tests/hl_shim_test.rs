@@ -1292,7 +1292,6 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
     let (header, shim) = generated();
     let wrappers = generated_wrappers();
     let ownership_gaps = [
-        "build_tilemap_layers_from_tiled",
         "create_animation_clip",
         "create_animation_state_machine",
         "create_canvas_surface_from_native_handle",
