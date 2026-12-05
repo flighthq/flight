@@ -115,6 +115,7 @@ const NATIVE_RESIDUAL: Option<(&str, &str)> = None;
 // full file.
 const NATIVE_RESIDUAL_DELTA_PATH: &str =
     "crates/flight-ffi/tests/ffi_root_census_residual_native.delta";
+const TARGETED_IPC_RESIDUAL: &str = "ipc\tsendIpcMessageTo\tgeneric_function";
 #[cfg(all(
     feature = "host-audio-codecs",
     not(any(
@@ -206,12 +207,21 @@ fn apply_residual_delta(residual: &str, delta: &str) -> String {
 // build, otherwise the committed default residual less the host delta when the build has one.
 fn expected_residual() -> String {
     if let Some((native, _)) = NATIVE_RESIDUAL {
-        return native.to_string();
+        return native_residual_for_target(native.to_string());
     }
     return match HOST_RESIDUAL_DELTA {
         Some((delta, _)) => apply_residual_delta(COMMITTED_RESIDUAL, delta),
         None => COMMITTED_RESIDUAL.to_string(),
     };
+}
+
+fn native_residual_for_target(mut residual: String) -> String {
+    // The headline native ceiling is measured on Unix. Other targets still lack a provider.
+    if !cfg!(unix) && !residual.lines().any(|line| line == TARGETED_IPC_RESIDUAL) {
+        residual.push_str(TARGETED_IPC_RESIDUAL);
+        residual.push('\n');
+    }
+    residual
 }
 
 fn residual_rows(text: &str) -> BTreeMap<(String, String), String> {
@@ -276,15 +286,15 @@ fn base_residual() -> Option<String> {
     let base = census_base()?;
     if let Some((_, native_path)) = NATIVE_RESIDUAL {
         if let Some(native) = git(&["show", &format!("{base}:{native_path}")]) {
-            return Some(native);
+            return Some(native_residual_for_target(native));
         }
         let residual = git(&["show", &format!("{base}:{RESIDUAL_PATH}")])?;
-        return Some(
+        return Some(native_residual_for_target(
             match git(&["show", &format!("{base}:{NATIVE_RESIDUAL_DELTA_PATH}")]) {
                 Some(delta) => apply_residual_delta(&residual, &delta),
                 None => residual,
             },
-        );
+        ));
     }
     let residual = git(&["show", &format!("{base}:{RESIDUAL_PATH}")])?;
     if let Some((_, delta_path)) = HOST_RESIDUAL_DELTA
@@ -500,6 +510,28 @@ fn row(package: &str, export: &str, status: Status) -> Row {
 
 mod census_residual {
     use super::*;
+
+    #[test]
+    fn targeted_ipc_coverage_requires_the_unix_provider() {
+        let census = generated_census();
+        if cfg!(all(unix, feature = "host-ipc-unix")) {
+            assert!(
+                census
+                    .lines()
+                    .any(|line| line == "ipc\tsendIpcMessageTo\tgenerated\t")
+            );
+            let graph = crate::generated("ffi_reachability_graph.tsv");
+            assert!(graph.lines().any(|line| {
+                line == "function|flight_send_unix_ipc_message_to|surface|reachable|-"
+            }));
+        } else {
+            assert!(
+                generated_residual()
+                    .lines()
+                    .any(|line| line == TARGETED_IPC_RESIDUAL)
+            );
+        }
+    }
 
     // The committed residual is a ceiling. The derived residual may drop rows or move a cause
     // forward without touching it; a row the ceiling lacks, or a cause that moves any other way,

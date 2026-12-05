@@ -28,6 +28,7 @@ native = [
     "host-audio-codecs",
     "host-image-codecs",
     "host-image-wgpu",
+    "host-ipc-unix",
     "host-net",
     "host-sdl",
     "host-sdl-services",

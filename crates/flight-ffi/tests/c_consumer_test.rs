@@ -2688,6 +2688,9 @@ fn z_compile_and_link(
     if net_section || image_wgpu_scene3d || native {
         compile.arg("-DFLIGHT_HOST_NET");
     }
+    if cfg!(unix) && native {
+        compile.arg("-DFLIGHT_HOST_IPC_UNIX");
+    }
     compile.args(extra(&work_dir));
     compile.arg("-c").arg(&source).arg("-o").arg(&object);
     let compiled = run(&mut compile, "compile the C consumer");
