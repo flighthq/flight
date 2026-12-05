@@ -14,6 +14,8 @@ mod audio_codecs_host_section;
 mod image_codecs_host_section;
 #[path = "image_wgpu_host_section.rs"]
 mod image_wgpu_host_section;
+#[path = "ipc_unix_host_section.rs"]
+mod ipc_unix_host_section;
 #[path = "net_host_section.rs"]
 mod net_host_section;
 #[path = "sdl_services_section.rs"]
@@ -67,6 +69,7 @@ pub const HOST_FEATURES: &[HostFeature] = &[
     HEADLESS_FEATURE,
     image_codecs_host_section::FEATURE,
     image_wgpu_host_section::FEATURE,
+    ipc_unix_host_section::FEATURE,
     net_host_section::FEATURE,
     SDL_FEATURE,
     sdl_services_section::FEATURE,

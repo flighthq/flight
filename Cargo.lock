@@ -876,6 +876,7 @@ dependencies = [
  "flight-host-headless",
  "flight-host-image-codecs",
  "flight-host-image-wgpu",
+ "flight-host-ipc-unix",
  "flight-host-net",
  "flight-host-sdl",
  "flight-host-text",
@@ -1075,6 +1076,16 @@ dependencies = [
  "flight-texture",
  "pollster",
  "wgpu",
+]
+
+[[package]]
+name = "flight-host-ipc-unix"
+version = "0.6.0"
+dependencies = [
+ "flight-host",
+ "flight-ipc",
+ "libc",
+ "serde_json",
 ]
 
 [[package]]

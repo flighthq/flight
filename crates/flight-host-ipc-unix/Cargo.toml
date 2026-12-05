@@ -1,0 +1,22 @@
+[package]
+name = "flight-host-ipc-unix"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Targeted IPC over connected Unix streams supplied by an embedding host"
+autotests = false
+
+[lib]
+doctest = false
+
+[target.'cfg(unix)'.dependencies]
+flight-host = { workspace = true }
+flight-ipc = { workspace = true }
+libc = "0.2"
+serde_json = "1"
+
+[lints]
+workspace = true

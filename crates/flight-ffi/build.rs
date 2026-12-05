@@ -9262,6 +9262,18 @@ fn generate_host_sections(
         if !is_cargo_feature_enabled(feature.feature_env) {
             continue;
         }
+        if feature.feature == "host-ipc-unix" {
+            let config = GENERATE_CONFIG.get().unwrap();
+            let unix_target = if config.cargo_directives {
+                env::var("CARGO_CFG_TARGET_FAMILY")
+                    .is_ok_and(|families| families.split(',').any(|family| family == "unix"))
+            } else {
+                cfg!(unix)
+            };
+            if !unix_target {
+                continue;
+            }
+        }
         let src_dir = crates_dir.join(feature.crate_dir).join("src");
         emit_cargo_directive(&format!("rerun-if-changed={}", src_dir.display()));
         let sources: Vec<String> = collect_rust_source_files(&src_dir)

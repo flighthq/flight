@@ -1412,6 +1412,33 @@ fn net_host_section_fetches_from_a_loopback_server_under_sanitizers() {
     }
 }
 
+// The child process reads and checks the two real Unix stream endpoints used from strict C.
+#[cfg(all(unix, feature = "host-ipc-unix"))]
+#[test]
+fn unix_ipc_host_preserves_target_identity_under_sanitizers() {
+    let Some(consumer) = z_compile_and_link(
+        Library::HostIpcUnix,
+        "ipc_unix_host.c",
+        "ipc_unix_host",
+        true,
+        false,
+        |_| vec!["-DFLIGHT_HOST_IPC_UNIX=1".to_string()],
+    ) else {
+        return;
+    };
+    let output = consumer.command().output().unwrap();
+    assert!(
+        output.status.success(),
+        "Unix IPC C consumer failed:\n{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "flight-ffi Unix IPC host: ok"
+    );
+}
+
 // The WGPU image owner from strict C: a glTF document and its external PNG cross two independent
 // loopback HTTP owners, the Scene3D resolver emits its availability signal, every owning resolver
 // and host is torn down, and the completed immutable source is first uploaded only afterwards by a
@@ -2307,6 +2334,8 @@ fn build_static_library(library: Library) -> PathBuf {
         )),
         #[cfg(feature = "host-net")]
         Library::HostNet => Some(("host-net", "flight-ffi-host-net")),
+        #[cfg(all(unix, feature = "host-ipc-unix"))]
+        Library::HostIpcUnix => Some(("host-ipc-unix", "flight-ffi-host-ipc-unix")),
         Library::StandInWgpuHost => Some(("stand-in-wgpu-host", "flight-ffi-stand-in-wgpu-host")),
         #[cfg(feature = "host-sdl")]
         Library::HostSdl => {
@@ -2803,6 +2832,8 @@ enum Library {
     HostVideoGl,
     #[cfg(feature = "host-net")]
     HostNet,
+    #[cfg(all(unix, feature = "host-ipc-unix"))]
+    HostIpcUnix,
     #[cfg(feature = "host-sdl")]
     HostSdl,
     #[cfg(feature = "host-sdl-services")]

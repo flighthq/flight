@@ -280,6 +280,16 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG",
         tag: 103,
     },
+    TokenFamily {
+        name: "Unix IPC host handle",
+        tag_const: "FFI_UNIX_IPC_HOST_TOKEN_TAG",
+        tag: 105,
+    },
+    TokenFamily {
+        name: "Unix IPC target handle",
+        tag_const: "FFI_UNIX_IPC_TARGET_TOKEN_TAG",
+        tag: 107,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

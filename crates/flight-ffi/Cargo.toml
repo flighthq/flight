@@ -43,6 +43,8 @@ host-image-codecs = ["dep:flight-host-image-codecs"]
 # Links and scans flight-host-image-wgpu: an opaque native HTTP PNG/JPEG image host and the image
 # capability plus matching resolver state it lends, in the header's FLIGHT_HOST_IMAGE_WGPU section.
 host-image-wgpu = ["dep:flight-host-image-wgpu"]
+# Exposes embedding-owned connected Unix stream IPC under FLIGHT_HOST_IPC_UNIX.
+host-ipc-unix = ["dep:flight-host-ipc-unix"]
 # Links and scans flight-host-video-gl: an opaque bounded Y4M playback owner and the video
 # capability it lends, in the header's FLIGHT_HOST_VIDEO_GL section.
 host-video-gl = ["dep:flight-host-video-gl"]
@@ -95,6 +97,9 @@ futures = "0.3"
 glow = { version = "0.18.0", optional = true }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "noop"] }
+
+[target.'cfg(unix)'.dependencies]
+flight-host-ipc-unix = { path = "../flight-host-ipc-unix", version = "0.6.0", optional = true }
 
 [dev-dependencies]
 cc = "1.11.2"
