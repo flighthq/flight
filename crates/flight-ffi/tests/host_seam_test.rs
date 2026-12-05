@@ -362,6 +362,8 @@ fn unix_ipc_producers_and_consumer_share_one_guarded_section() {
     }
     assert!(section.contains("FlightUnixIpcTarget * flight_duplicate_unix_ipc_target("));
     assert!(section.contains("const FlightUnixIpcTarget *"));
+    assert!(section.contains("call flight_free_unix_ipc_host when done"));
+    assert!(section.contains("void flight_free_unix_ipc_host(FlightUnixIpcHost * arg0);"));
 }
 
 #[cfg(feature = "host-headless")]

@@ -98,7 +98,9 @@ int main(void) {
   CHECK(fcntl(second[0], F_GETFD) >= 0);
   CHECK(close(second[0]) == 0);
   flight_free_unix_ipc_target(second_target);
-  CHECK(flight_destroy_unix_ipc_host(foreign_host));
+  flight_free_unix_ipc_host(foreign_host);
+  CHECK(!flight_destroy_unix_ipc_host(foreign_host));
+  flight_free_unix_ipc_host(NULL);
   flight_free_json_value(invalid);
   flight_free_json_value(args);
 

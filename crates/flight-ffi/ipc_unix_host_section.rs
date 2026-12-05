@@ -53,7 +53,7 @@ const WRAPPERS: &[HostWrapper] = &[
         name: "flight_create_unix_ipc_host",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Creates a Unix IPC provider with no endpoints. The caller owns the returned token. NULL means no handle could be allocated."]
-#[doc = "flight-ffi ownership|owned-return|flight_destroy_unix_ipc_host|FfiUnixIpcHostHandle"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_unix_ipc_host|FfiUnixIpcHostHandle"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_unix_ipc_host() -> *mut FfiUnixIpcHostHandle {
     let Some(token) = ffi_mint_registry_token(FFI_UNIX_IPC_HOST_TOKEN_TAG) else { return std::ptr::null_mut(); };
@@ -70,6 +70,15 @@ pub unsafe extern "C" fn flight_create_unix_ipc_host() -> *mut FfiUnixIpcHostHan
 pub unsafe extern "C" fn flight_destroy_unix_ipc_host(host: *mut FfiUnixIpcHostHandle) -> bool {
     let host = ffi_unix_ipc().hosts.remove(&host.addr());
     host.is_some_and(|host| flight_host_ipc_unix::destroy_unix_ipc_host(&host))
+}"#,
+    },
+    HostWrapper {
+        name: "flight_free_unix_ipc_host",
+        surface: false,
+        source: r#"#[doc = "flight-ffi contract|Releases the owned host token and closes its endpoint duplicates. Its target tokens still need to be freed. NULL, stale and unknown host tokens are ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_unix_ipc_host(host: *mut FfiUnixIpcHostHandle) {
+    unsafe { flight_destroy_unix_ipc_host(host); }
 }"#,
     },
     HostWrapper {
