@@ -15,7 +15,7 @@ use crate::upload_gl_texture_data;
 pub trait GlExternalImageSource: Send + Sync {
     /// Visits the current frame synchronously. A `true` result promises that the visitor was called
     /// once; `false` means no frame is currently available. The borrowed bytes never escape this
-    /// call.
+    /// call. The visitor must not call back into the source or its owning video host.
     fn with_current_rgba8_frame(&self, visitor: &mut dyn FnMut(u32, u32, &[u8])) -> bool;
 }
 
@@ -42,7 +42,8 @@ pub(crate) fn get_gl_external_image_source(
 
 /// Uploads one valid current RGBA8 frame. Zero extents, overflow, an inexact byte length, a missing
 /// frame, or a source that does not make exactly one visit return `false` without advancing caller
-/// cache state.
+/// cache state. A contract-violating second visit can follow an already completed first upload, but
+/// still returns `false` so the caller retries rather than accepting the frame version.
 // flight-lint: allow(conform-extra) D17: native GL validates and consumes the backend-owned frame inside its non-escaping visitor
 pub fn try_upload_gl_external_image_source(
     gl: &glow::Context,

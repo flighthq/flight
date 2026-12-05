@@ -9,6 +9,9 @@ use crate::{
     upload_gl_texture_element,
 };
 
+/// Uploads one changed video frame in straight-alpha form and returns the accepted image version.
+/// Callers that retain a realization must therefore mark it as straight-alpha. The higher-level
+/// `bind_gl_video_texture` path instead premultiplies and records a matching realization.
 pub fn upload_gl_texture_video_frame(
     gl: &glow::Context,
     image: &ImageResource,

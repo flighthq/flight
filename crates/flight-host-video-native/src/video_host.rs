@@ -505,6 +505,7 @@ pub fn is_native_video_frame_source_ready(source: &NativeVideoFrameSource) -> bo
 
 /// Visits one current RGBA8 frame while the decoded storage is read-locked. The borrowed bytes
 /// cannot escape this call; release waits for an active visit and all later visits refuse work.
+/// The visitor must not call back into this video host or source while the visit is active.
 pub fn with_native_video_frame_source_rgba8_frame(
     source: &NativeVideoFrameSource,
     visitor: &mut dyn FnMut(u32, u32, &[u8]),
