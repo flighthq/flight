@@ -278,7 +278,7 @@ impl HostImageCapability {
 
     pub async fn load_resource_from_blob(
         &self,
-        blob: &Blob,
+        blob: &Arc<Blob>,
         signal: Option<&AbortSignal>,
     ) -> Ref<ImageResource> {
         return load_image_resource_from_blob(self, blob, signal).await;

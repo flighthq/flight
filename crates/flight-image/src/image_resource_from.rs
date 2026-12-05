@@ -1,5 +1,7 @@
 //! flight-compiler: target-native
 
+use std::sync::Arc;
+
 use flight_bitmap::{Bitmap, HostBitmapReadbackCapability, create_bitmap_from_image_source};
 use flight_buffer::{Blob, get_array_buffer_storage, read_blob_array_buffer};
 use flight_entity::{FlightError, FlightErrorKind, Ref, Uint8Array};
@@ -117,7 +119,7 @@ pub async fn load_image_resource_from_base64(
 
 pub async fn load_image_resource_from_blob(
     host_image: &HostImageCapability,
-    blob: &Blob,
+    blob: &Arc<Blob>,
     signal: Option<&AbortSignal>,
 ) -> Ref<ImageResource> {
     if let Some(signal) = signal {
