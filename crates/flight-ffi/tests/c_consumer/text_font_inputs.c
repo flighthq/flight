@@ -1,6 +1,7 @@
 // A C caller reads a WOFF font it built (one zlib-compressed table) through the SDK's DEFLATE
-// decompressor, checks its table checksums, and enables the bitmap font, glyph atlas and text label
-// guards with clocks whose contexts are released exactly once.
+// decompressor, checks its table checksums, builds a static bitmap font from glyph and page data,
+// and enables the bitmap font, glyph atlas and text label guards with clocks whose contexts are
+// released exactly once.
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -11,6 +12,9 @@
 #include "flight_ffi.h"
 
 #define TABLE_LENGTH 64u
+
+// BitmapFontGlyphExplanationReason discriminants, in declaration order.
+enum { GLYPH_EMPTY = 0, GLYPH_MISSING = 1, GLYPH_NO_PAGES = 2, GLYPH_OK = 3 };
 
 static bool check(bool condition, const char *message) {
   if (!condition) {
@@ -104,6 +108,52 @@ static bool check_woff(void) {
   return ok;
 }
 
+// Explains codepoint in font and checks its reason, renderability and width.
+static bool check_glyph(void *font, uint32_t codepoint, uint32_t reason, bool renderable,
+                        uint32_t width, const char *message) {
+  void *explanation = flight_explain_bitmap_font_glyph(font, codepoint);
+  bool ok = check(explanation != NULL &&
+                      flight_get_bitmap_font_glyph_explanation_reason(explanation) == reason &&
+                      flight_get_bitmap_font_glyph_explanation_renderable(explanation) == renderable &&
+                      flight_get_bitmap_font_glyph_explanation_glyph_width(explanation) == width,
+                  message);
+  flight_free_bitmap_font_glyph_explanation(explanation);
+  return ok;
+}
+
+static bool check_bitmap_font(void) {
+  bool ok = true;
+  void *guards = flight_create_bitmap_font_guard_state();
+  void *glyph = flight_create_bitmap_font_glyph_data('A');
+  flight_set_bitmap_font_glyph_data_width(glyph, 8);
+  flight_set_bitmap_font_glyph_data_height(glyph, 8);
+  flight_set_bitmap_font_glyph_data_advance(glyph, 9.0f);
+  flight_set_bitmap_font_glyph_data_page(glyph, 0);
+
+  void *data = flight_create_bitmap_font_data(NULL);
+  ok &= check(flight_push_bitmap_font_data_glyph(data, glyph) &&
+                  !flight_push_bitmap_font_data_glyph(NULL, glyph) &&
+                  !flight_push_bitmap_font_data_glyph(data, NULL),
+              "a glyph is copied into the font data; NULL pushes nothing");
+  void *font = flight_create_bitmap_font(guards, data);
+  ok &= check(font != NULL, "a font is built from data without pages");
+  ok &= check_glyph(font, 'A', GLYPH_NO_PAGES, false, 8, "a glyph without pages cannot render");
+  flight_free_bitmap_font_ref(font);
+
+  void *atlas = flight_create_texture_atlas();
+  ok &= check(flight_push_bitmap_font_data_page(data, atlas), "the atlas becomes page 0");
+  font = flight_create_bitmap_font(guards, data);
+  ok &= check_glyph(font, 'A', GLYPH_OK, true, 8, "the glyph on page 0 renders at its width");
+  ok &= check_glyph(font, 'B', GLYPH_MISSING, false, 0, "a codepoint the data never named has no glyph");
+  flight_free_bitmap_font_ref(font);
+
+  flight_free_texture_atlas_ref(atlas);
+  flight_free_bitmap_font_data(data);
+  flight_free_bitmap_font_glyph_data(glyph);
+  flight_free_bitmap_font_guard_state_ref(guards);
+  return ok;
+}
+
 struct clock_context {
   int releases;
 };
@@ -155,6 +205,7 @@ static bool check_guards(void) {
 
 int main(void) {
   bool ok = check_woff();
+  ok &= check_bitmap_font();
   ok &= check_guards();
   if (!ok) {
     return 1;

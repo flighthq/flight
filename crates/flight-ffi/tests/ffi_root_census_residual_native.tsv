@@ -12,7 +12,6 @@ assets	registerAssetManifest	unreachable_carrier
 bitmap	compositeBitmapPixels	unreachable_carrier
 bitmap	compositeBitmapRegion	unreachable_carrier
 bitmap	copyBitmapChannel	unreachable_carrier
-bitmapfont	createBitmapFont	unreachable_carrier
 bitmapfont-formats	registerBitmapFontFormat	unreachable_carrier
 bitmaptext	setBitmapTextMissingGlyphGuard	skip:extension_policy_skip
 clipboard	writeClipboard	unreachable_carrier
