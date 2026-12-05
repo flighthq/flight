@@ -1,5 +1,5 @@
 // A C caller registers its own skeleton format, a detector and a parser that delegates to the Spine
-// parser, and builds the shared slot nodes and order list a draw-order target and channel retain.
+// parser, and builds the shared slot nodes and order list a draw-order clip reorders when applied.
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -92,6 +92,34 @@ static bool check_formats(void) {
   return ok;
 }
 
+// Builds a clip from the channel, applies it through the registered draw-order binder, and reads
+// the shared order list back: slot 0 (front) keys 2, the empty slot 1 adds nothing, slot 2 keys 1.
+static bool apply_draw_order_clip(void *channel, void *order, FlightNode *front, FlightNode *back) {
+  void *channels = flight_create_animation_channel_list();
+  bool ok = flight_push_animation_channel_list(channels, channel);
+  void *events = flight_vec_animation_clip_event_create();
+  void *clip = flight_create_animation_clip(channels, 1.0, events);
+  flight_vec_animation_clip_event_free(events);
+  void *binders = flight_create_skeleton_2d_animation_target_registry();
+  flight_register_skeleton_2d_draw_order_animation_binder(binders);
+  void *guards = flight_create_skeleton_2d_guard_state();
+  void *setup = flight_create_empty_skeleton_2d();
+  void *pose = flight_clone_skeleton_2d(setup);
+  flight_apply_animation_clip_to_skeleton_2d(clip, setup, pose, 0.0, binders, guards);
+
+  void *snapshot = flight_clone_shared_node_order_list(order);
+  ok = ok && clip != NULL && snapshot != NULL && flight_get_node_order_list_entry_count(snapshot) == 2 &&
+       flight_get_node_order_list_entry_sort_key(snapshot, front) == 2.0 &&
+       flight_get_node_order_list_entry_sort_key(snapshot, back) == 1.0;
+  flight_free_node_order_list(snapshot);
+  flight_free_skeleton_2d(pose);
+  flight_free_skeleton_2d(setup);
+  flight_free_skeleton2_dguard_state(guards);
+  flight_free_skeleton_2d_animation_target_registry(binders);
+  flight_free_animation_clip_ref(clip);
+  return ok;
+}
+
 static bool check_draw_order(void) {
   bool ok = true;
   FlightNode *front = flight_create_node2d(NULL);
@@ -119,6 +147,8 @@ static bool check_draw_order(void) {
   flight_set_skeleton2_ddraw_order_timeline_orderings(timeline, orderings, 3);
   void *channel = flight_create_skeleton_2d_draw_order_channel(timeline, nodes, order);
   ok &= check(channel != NULL, "a whole timeline becomes a draw-order channel");
+  ok &= check(apply_draw_order_clip(channel, order, front, back),
+              "a clip of the channel reorders the shared list through the draw-order binder");
   flight_free_animation_channel(channel);
   float two_times[] = {0.0f, 1.0f};
   flight_set_skeleton2_ddraw_order_timeline_times(timeline, two_times, 2);
@@ -127,9 +157,9 @@ static bool check_draw_order(void) {
   flight_free_skeleton2_ddraw_order_timeline(timeline);
 
   void *snapshot = flight_clone_shared_node_order_list(order);
-  ok &= check(snapshot != NULL && flight_get_node_order_list_entry_count(snapshot) == 0 &&
+  ok &= check(snapshot != NULL && flight_get_node_order_list_entry_count(snapshot) == 2 &&
                   flight_clone_shared_node_order_list(NULL) == NULL,
-              "a snapshot reads the shared order list");
+              "a snapshot reads the order the clip applied");
   flight_free_node_order_list(snapshot);
   flight_free_shared_node_order_list(order);
   flight_free_skeleton_2d_slot_nodes(nodes);
