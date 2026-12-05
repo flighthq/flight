@@ -1101,13 +1101,12 @@ const ROOT_DISCOVERY_PUBLIC_ACTIONABLE_SKIPS: usize = 40 + CANONICAL_CARRIER_SKI
 
 // The producer fixed point also finds pre-opaque-handle wrappers that consumed boxes no public wrapper
 // could produce. They are removals from the baseline generated set, not members of the original
-// opaque-fallback skip inventory. create_animation_clip left this set once C could build its
-// owned channel list.
-const OPAQUE_HANDLE_BASELINE_GENERATED_OWNERSHIP_SKIPS: &[&str] =
-    &["create_skin_2d", "explain_host_capability_slot"];
+// opaque-fallback skip inventory. create_animation_clip and explain_host_capability_slot left this
+// set once C could build their owned channel and backend lists.
+const OPAQUE_HANDLE_BASELINE_GENERATED_OWNERSHIP_SKIPS: &[&str] = &["create_skin_2d"];
 
 const PRE_OPAQUE_HANDLE_EXTENSION_POLICY_SKIPS: &[&str] = &[];
-const PRE_OPAQUE_HANDLE_OWNERSHIP_POLICY_SKIPS: &[&str] = &["create_fanout_log_sink"];
+const PRE_OPAQUE_HANDLE_OWNERSHIP_POLICY_SKIPS: &[&str] = &[];
 const PRE_OPAQUE_HANDLE_SAFETY_POLICY_SKIPS: &[&str] = &[
     "enable_clip_guards",
     "enable_statechart_guards",
@@ -1452,7 +1451,7 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
     }
     assert_eq!(
         changed_names.len(),
-        121,
+        120,
         "complete the opaque handle work changed-source inventory"
     );
 

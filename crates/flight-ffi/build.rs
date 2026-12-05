@@ -393,6 +393,14 @@ const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
         "flight_create_animation_channel_list",
     ),
     (
+        "Vec<flight_sdk::HostCapabilityBackend>",
+        "flight_create_capability_slot_backend_list",
+    ),
+    (
+        "Vec<flight_sdk::LogSink>",
+        "flight_create_log_sink_list",
+    ),
+    (
         "flight_sdk::TiledTilesetLayout",
         "flight_create_tiled_tileset_layout",
     ),
@@ -1220,9 +1228,8 @@ const SIGNAL_PAYLOAD_POLICIES: &[(&str, &str)] = &[
     ("i32", "connect"),
     ("usize", "connect"),
 ];
-// These APIs need a complete typed ownership family before they can cross the ABI: the plain
-// Vec<T> handle family carries value elements, so a Vec<LogSink> of shared sinks has no handle yet.
-const OWNERSHIP_POLICY_SKIP_FNS: &[&str] = &["create_fanout_log_sink"];
+// These APIs need a complete typed ownership family before they can cross the ABI.
+const OWNERSHIP_POLICY_SKIP_FNS: &[&str] = &[];
 // The SDK compatibility barrel deliberately promotes these leading-underscore font helpers for
 // SDK assembly. They remain internal async host plumbing rather than caller-facing ABI. Inventory
 // them as source decisions so the barrel cannot silently enlarge or bypass the public perimeter.
@@ -5687,7 +5694,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_effect_field_roles_support());
     all_output.push_str(&generate_tile_format_entry_support());
     all_output.push_str(generate_tiled_tileset_layout_support());
-    all_output.push_str(generate_animation_channel_list_support());
+    all_output.push_str(&generate_owned_list_support());
     for name in [
         "flight_create_log_data_from_record",
         "flight_insert_log_data_record_value",
@@ -17288,35 +17295,82 @@ pub unsafe extern "C" fn flight_free_tiled_tileset_layout(layout: *mut flight_sd
 "#
 }
 
-// An animation clip takes its channels as one owned list, as the TypeScript `channels` array. C
-// fills the list with copies of channels from flight_create_animation_channel, then hands it to
-// flight_create_animation_clip, which takes ownership.
-fn generate_animation_channel_list_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Creates an empty caller-owned animation channel list. Append with flight_push_animation_channel_list, then pass it to flight_create_animation_clip, which takes ownership, or release it with flight_free_animation_channel_list."]
-#[doc = "flight-ffi ownership|owned-return|flight_free_animation_channel_list|Vec<flight_sdk::AnimationChannel>"]
+// Some SDK functions take an owned `Vec<T>` of shared handles or records, as a TypeScript array
+// argument. C fills a caller-owned list, then hands it to that function, which takes ownership.
+// Handle elements are appended as copies of a caller-held handle; record elements by their fields.
+fn generate_owned_list_support() -> String {
+    let mut output = String::new();
+    for (noun, element, consumer, append) in [
+        (
+            "animation_channel",
+            "flight_sdk::AnimationChannel",
+            "flight_create_animation_clip",
+            "a copy of channel, sharing its track and target",
+        ),
+        (
+            "log_sink",
+            "flight_sdk::LogSink",
+            "flight_create_fanout_log_sink",
+            "a share of sink",
+        ),
+    ] {
+        output.push_str(&format!(
+            r#"#[doc = "flight-ffi contract|Creates an empty caller-owned {noun} list. Append with flight_push_{noun}_list, then pass it to {consumer}, which takes ownership, or release it with flight_free_{noun}_list."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_{noun}_list|Vec<{element}>"]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_create_animation_channel_list() -> *mut Vec<flight_sdk::AnimationChannel> {
+pub unsafe extern "C" fn flight_create_{noun}_list() -> *mut Vec<{element}> {{
     Box::into_raw(Box::new(Vec::new()))
-}
-#[doc = "flight-ffi contract|Appends a copy of channel, sharing its track and target, to list; the caller keeps and still frees channel. False when list or channel is NULL."]
+}}
+#[doc = "flight-ffi contract|Appends {append} to list; the caller keeps and still frees its own handle. False when list or the element is NULL."]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_push_animation_channel_list(list: *mut Vec<flight_sdk::AnimationChannel>, channel: *const flight_sdk::AnimationChannel) -> bool {
-    let (Some(list), Some(channel)) = (unsafe { list.as_mut() }, unsafe { channel.as_ref() }) else { return false; };
-    list.push(channel.clone());
+pub unsafe extern "C" fn flight_push_{noun}_list(list: *mut Vec<{element}>, element: *const {element}) -> bool {{
+    let (Some(list), Some(element)) = (unsafe {{ list.as_mut() }}, unsafe {{ element.as_ref() }}) else {{ return false; }};
+    list.push(element.clone());
     true
-}
-#[doc = "flight-ffi contract|Returns the number of channels in list; 0 for NULL."]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_get_animation_channel_list_length(list: *const Vec<flight_sdk::AnimationChannel>) -> usize {
-    unsafe { list.as_ref() }.map_or(0, Vec::len)
-}
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_free_animation_channel_list(list: *mut Vec<flight_sdk::AnimationChannel>) {
-    if !list.is_null() {
-        unsafe { drop(Box::from_raw(list)); }
-    }
-}
+}}
 "#
+        ));
+        output.push_str(&owned_list_length_and_free(noun, element));
+    }
+    // Named for the slot explanation it feeds, not as a host constructor: C never builds a host.
+    let noun = "capability_slot_backend";
+    let element = "flight_sdk::HostCapabilityBackend";
+    output.push_str(&format!(
+        r#"#[doc = "flight-ffi contract|Creates an empty caller-owned list of backends that provide a capability slot. Append with flight_push_{noun}_list, then pass it to flight_explain_host_capability_slot, which takes ownership, or release it with flight_free_{noun}_list."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_{noun}_list|Vec<{element}>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_{noun}_list() -> *mut Vec<{element}> {{
+    Box::into_raw(Box::new(Vec::new()))
+}}
+#[doc = "flight-ffi contract|Appends one backend record copied from its UTF-8 package name, entry point and platform. False when list or any text is NULL or not UTF-8."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_push_{noun}_list(list: *mut Vec<{element}>, package_name: *const std::ffi::c_char, entry_point: *const std::ffi::c_char, platform: *const std::ffi::c_char) -> bool {{
+    let Some(list) = (unsafe {{ list.as_mut() }}) else {{ return false; }};
+    let (Some(package_name), Some(entry_point), Some(platform)) = (unsafe {{ ffi_c_str(package_name) }}, unsafe {{ ffi_c_str(entry_point) }}, unsafe {{ ffi_c_str(platform) }}) else {{ return false; }};
+    list.push({element} {{ entry_point: entry_point.to_string(), package_name: package_name.to_string(), platform: platform.to_string() }});
+    true
+}}
+"#
+    ));
+    output.push_str(&owned_list_length_and_free(noun, element));
+    return output;
+}
+
+fn owned_list_length_and_free(noun: &str, element: &str) -> String {
+    return format!(
+        r#"#[doc = "flight-ffi contract|Returns the number of elements in a {noun} list; 0 for NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_{noun}_list_length(list: *const Vec<{element}>) -> usize {{
+    unsafe {{ list.as_ref() }}.map_or(0, Vec::len)
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_{noun}_list(list: *mut Vec<{element}>) {{
+    if !list.is_null() {{
+        unsafe {{ drop(Box::from_raw(list)); }}
+    }}
+}}
+"#
+    );
 }
 
 fn generate_particle_object_support() -> &'static str {

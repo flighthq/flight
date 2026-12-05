@@ -16,10 +16,6 @@ fn every_ownership_skip_names_the_carrier_it_waits_on() {
         .collect();
     assert!(!skipped.is_empty());
     for name in skipped {
-        // An explicitly listed ownership policy carries its reason in OWNERSHIP_POLICY_SKIP_FNS.
-        if name == "create_fanout_log_sink" {
-            continue;
-        }
         let prefix = format!("  ownership blocker: {name}: needs a producer of ");
         assert!(
             stats.lines().any(|line| line.starts_with(&prefix)),
