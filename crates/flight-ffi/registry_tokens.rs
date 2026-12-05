@@ -265,6 +265,11 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_CANVAS_HOST_SURFACES_TOKEN_TAG",
         tag: 97,
     },
+    TokenFamily {
+        name: "WGPU image host lent bitmap readback capability",
+        tag_const: "FFI_WGPU_IMAGE_READBACK_TOKEN_TAG",
+        tag: 99,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

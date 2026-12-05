@@ -42,6 +42,8 @@ pub use contract::destroy_sdl_host;
 pub use contract::explain_sdl_host_failure;
 pub use contract::explain_sdl_pump_status;
 pub use contract::get_sdl_host_app_loop_capability;
+pub use contract::get_sdl_host_canvas_capabilities;
+pub use contract::get_sdl_host_canvas_capability;
 pub use contract::get_sdl_host_gl_capabilities;
 pub use contract::get_sdl_host_gl_capability;
 pub use contract::get_sdl_host_input_ingress_capability;

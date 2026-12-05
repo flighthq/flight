@@ -1,8 +1,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, RwLock};
 
 use base64::Engine;
-use flight_bitmap::Bitmap;
+use flight_bitmap::contract::{BitmapReadbackBackendReason, BitmapReadbackOutcome};
+use flight_bitmap::{Bitmap, BitmapReadbackMode, HostBitmapReadbackCapability, create_bitmap};
 use flight_buffer::get_array_buffer_storage;
 use flight_entity::{get_record_value, throw_type_error};
 use flight_host::HostImageSource;
@@ -23,7 +25,7 @@ use flight_render_wgpu::{WgpuExternalImageSource, create_wgpu_external_host_imag
 use flight_texture::{AlphaType, PixelFormat};
 
 use crate::image_source::ImmutableRgbaImageSource;
-use crate::types::WgpuImageHost;
+use crate::types::{WgpuImageHost, WgpuImageSourcePixels, WgpuImageSources};
 
 struct WgpuImageHostProvider;
 
@@ -36,21 +38,29 @@ pub fn create_wgpu_image_host() -> WgpuImageHost {
     let decode = get_image_codecs_host_decode_capabilities(&codecs).clone();
     let alive = Arc::new(AtomicBool::new(true));
     let provider: flight_host::ProviderRef = Arc::new(WgpuImageHostProvider);
+    let sources: WgpuImageSources = Arc::new(Mutex::new(BTreeMap::new()));
     let mut resolver = create_image_resolver_state();
     register_host_image_dimension_resolver(&mut resolver, Arc::new(resolve_wgpu_source_dimensions));
 
     let bitmap_alive = alive.clone();
     let bitmap_provider = provider.clone();
     let bitmap_resolver = resolver.clone();
+    let bitmap_sources = sources.clone();
     let create_image_from_bitmap = Arc::new(move |bitmap: &Bitmap| {
         require_alive(&bitmap_alive);
         let decoded = decoded_from_bitmap(bitmap);
-        return create_resource(&bitmap_provider, &bitmap_resolver, decoded);
+        return create_resource(
+            &bitmap_provider,
+            &bitmap_resolver,
+            &bitmap_sources,
+            decoded,
+        );
     });
 
     let load_alive = alive.clone();
     let load_provider = provider.clone();
     let load_resolver = resolver.clone();
+    let load_sources = sources.clone();
     let load_image_from_url = Arc::new(
         move |url: String, cross_origin, signal| -> flight_image::HostImageResourceFuture {
             require_alive(&load_alive);
@@ -62,15 +72,34 @@ pub fn create_wgpu_image_host() -> WgpuImageHost {
             let net = net_capability.clone();
             let provider = load_provider.clone();
             let resolver = load_resolver.clone();
+            let sources = load_sources.clone();
             return Box::pin(async move {
                 let (bytes, mime_type) = load_encoded_image(&alive, &net, &url, signal).await;
                 require_alive(&alive);
                 let decoded = decode_image(&decode, bytes, &mime_type).await;
                 require_alive(&alive);
-                return create_resource(&provider, &resolver, decoded);
+                return create_resource(&provider, &resolver, &sources, decoded);
             });
         },
     );
+
+    let readback_alive = alive.clone();
+    let readback_provider = provider.clone();
+    let readback_sources = sources.clone();
+    let readback = HostBitmapReadbackCapability {
+        provider: provider.clone(),
+        read_bitmap: Arc::new(move |source, width, height, mode| {
+            require_alive(&readback_alive);
+            return read_wgpu_image_source(
+                &readback_provider,
+                &readback_sources,
+                source,
+                width,
+                height,
+                mode,
+            );
+        }),
+    };
 
     let capability = HostImageCapability {
         create_image_from_bitmap: Some(create_image_from_bitmap),
@@ -84,7 +113,9 @@ pub fn create_wgpu_image_host() -> WgpuImageHost {
         codecs,
         net,
         provider,
+        readback,
         resolver,
+        sources,
     };
 }
 
@@ -101,6 +132,26 @@ pub fn destroy_wgpu_image_host(host: &mut WgpuImageHost) {
 /// owner's shared alive state and fail closed after destruction.
 pub fn get_wgpu_image_host_capability(host: &WgpuImageHost) -> &HostImageCapability {
     return &host.capability;
+}
+
+/// The matching bitmap readback capability, borrowed from the live owner. It accepts only exact
+/// source identities completed by this host and returns straight RGBA8 pixels.
+pub fn get_wgpu_image_host_bitmap_readback_capability(
+    host: &WgpuImageHost,
+) -> &HostBitmapReadbackCapability {
+    return &host.readback;
+}
+
+/// Clones the source carried by a resource completed by this live owner. A resource from another
+/// provider, or one whose source identity is not registered with this owner, is refused.
+pub fn get_wgpu_image_host_source(
+    host: &WgpuImageHost,
+    resource: &flight_entity::Ref<flight_image::ImageResource>,
+) -> Option<Arc<HostImageSource>> {
+    require_alive(&host.alive);
+    let source = resource.read().unwrap().source.clone();
+    source_pixels(&host.provider, &host.sources, &source)?;
+    return Some(source);
 }
 
 /// The matching resolver state, borrowed from the live owner. It recognizes only this WGPU
@@ -128,19 +179,106 @@ fn require_alive(alive: &AtomicBool) {
 fn create_resource(
     provider: &flight_host::ProviderRef,
     resolver: &ImageResolverState,
+    sources: &WgpuImageSources,
     decoded: DecodedImage,
 ) -> flight_entity::Ref<flight_image::ImageResource> {
     let (width, height) = checked_dimensions(&decoded);
+    let pixels: Arc<[u8]> = decoded.data.into();
     let source: Arc<dyn WgpuExternalImageSource> = Arc::new(ImmutableRgbaImageSource {
         height,
-        pixels: decoded.data,
+        pixels: pixels.clone(),
         width,
     });
     let source = Arc::new(create_wgpu_external_host_image_source(
         provider.clone(),
         source,
     ));
+    let key = Arc::as_ptr(&source) as usize;
+    let mut sources = sources.lock().unwrap();
+    sources.retain(|_, entry| entry.source.strong_count() != 0);
+    sources.insert(
+        key,
+        WgpuImageSourcePixels {
+            height,
+            pixels,
+            source: Arc::downgrade(&source),
+            width,
+        },
+    );
+    drop(sources);
     return create_image_resource(source, resolver);
+}
+
+fn source_pixels(
+    provider: &flight_host::ProviderRef,
+    sources: &WgpuImageSources,
+    source: &Arc<HostImageSource>,
+) -> Option<WgpuImageSourcePixels> {
+    if !Arc::ptr_eq(provider, &source.provider) {
+        return None;
+    }
+    let entry = sources
+        .lock()
+        .unwrap()
+        .get(&(Arc::as_ptr(source) as usize))?
+        .clone();
+    let registered = entry.source.upgrade()?;
+    if !Arc::ptr_eq(&registered, source) {
+        return None;
+    }
+    return Some(entry);
+}
+
+fn read_wgpu_image_source(
+    provider: &flight_host::ProviderRef,
+    sources: &WgpuImageSources,
+    source: &Arc<HostImageSource>,
+    width: u32,
+    height: u32,
+    mode: BitmapReadbackMode,
+) -> BitmapReadbackOutcome {
+    let Some(entry) = source_pixels(provider, sources, source) else {
+        return BitmapReadbackOutcome {
+            bitmap: None,
+            reason: BitmapReadbackBackendReason::NoCanvas,
+        };
+    };
+    if mode == BitmapReadbackMode::Probe {
+        return BitmapReadbackOutcome {
+            bitmap: None,
+            reason: BitmapReadbackBackendReason::Ok,
+        };
+    }
+    let Some(pixel_count) = usize::try_from(width)
+        .ok()
+        .and_then(|width| usize::try_from(height).ok().and_then(|height| width.checked_mul(height)))
+    else {
+        return BitmapReadbackOutcome {
+            bitmap: None,
+            reason: BitmapReadbackBackendReason::NoCanvas,
+        };
+    };
+    if pixel_count > 64 * 1024 * 1024 {
+        return BitmapReadbackOutcome {
+            bitmap: None,
+            reason: BitmapReadbackBackendReason::NoCanvas,
+        };
+    }
+    let mut bitmap = create_bitmap(width, height, None);
+    for y in 0..height {
+        let source_y = u64::from(y) * u64::from(entry.height) / u64::from(height);
+        for x in 0..width {
+            let source_x = u64::from(x) * u64::from(entry.width) / u64::from(width);
+            let source_offset = ((source_y * u64::from(entry.width) + source_x) * 4) as usize;
+            let target_offset = ((u64::from(y) * u64::from(width) + u64::from(x)) * 4) as usize;
+            bitmap.data[target_offset..target_offset + 4]
+                .copy_from_slice(&entry.pixels[source_offset..source_offset + 4]);
+        }
+    }
+    return BitmapReadbackOutcome {
+        bitmap: Some(bitmap),
+        reason: BitmapReadbackBackendReason::Ok,
+    };
 }
 
 fn checked_dimensions(decoded: &DecodedImage) -> (u32, u32) {

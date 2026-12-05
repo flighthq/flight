@@ -47,12 +47,12 @@ use flight_screen::{
     HostScreenCapabilities, HostScreenQueryCapability, ScreenInfo, create_screen_info,
 };
 use flight_surface::{
-    GlContextOptions, HostGlCapabilities, HostGlCapability, HostSurfaceCapabilities,
-    HostSurfaceDisplayCapability, HostSurfaceResizeCapability, HostWgpuCapabilities,
-    HostWgpuCapability, SurfaceBase, SurfaceRef, WgpuHostAcquisition, WgpuHostAcquisitionOptions,
-    WgpuHostAcquisitionOwnership, WgpuPresentationSurface, WgpuProviderFuture,
-    WgpuSurfaceAttachResult, WgpuSurfaceAttachment, allocate_surface, create_wgpu_host_acquisition,
-    get_surface_handle,
+    CanvasSurface, GlContextOptions, HostCanvasCapabilities, HostCanvasCapability,
+    HostGlCapabilities, HostGlCapability, HostSurfaceCapabilities, HostSurfaceDisplayCapability,
+    HostSurfaceResizeCapability, HostWgpuCapabilities, HostWgpuCapability, SurfaceBase, SurfaceRef,
+    WgpuHostAcquisition, WgpuHostAcquisitionOptions, WgpuHostAcquisitionOwnership,
+    WgpuPresentationSurface, WgpuProviderFuture, WgpuSurfaceAttachResult, WgpuSurfaceAttachment,
+    allocate_surface, create_wgpu_host_acquisition, get_surface_handle,
 };
 use futures::executor::block_on;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
@@ -232,6 +232,8 @@ struct ProviderState {
     source_handle: Arc<dyn Any + Send + Sync>,
     backend: SdlHostRenderBackend,
     alive: Arc<AtomicBool>,
+    creator_thread: ThreadId,
+    canvas_surfaces: Mutex<BTreeSet<usize>>,
     start: Instant,
     lifecycle: AtomicU32,
     exit_code: AtomicI32,
@@ -284,6 +286,7 @@ pub struct SdlHost {
     created_thread: ThreadId,
     native: SdlNativeState,
     state: Arc<ProviderState>,
+    canvas_capabilities: HostCanvasCapabilities,
     window_capabilities: HostWindowCapabilities,
     app_loop_capability: HostAppLoopCapability,
     lifecycle_capability: HostLifecycleCapability,
@@ -323,6 +326,45 @@ fn create_app_loop_capability(state: &Arc<ProviderState>) -> HostAppLoopCapabili
                 .lock()
                 .unwrap()
                 .remove(&handle.0);
+        }),
+    };
+}
+
+fn create_canvas_capabilities(state: &Arc<ProviderState>) -> HostCanvasCapabilities {
+    let create_state = state.clone();
+    let destroy_state = state.clone();
+    return HostCanvasCapabilities {
+        context: Some(HostCanvasCapability {
+            provider: state.provider.clone(),
+            acquire: Arc::new(|_surface, _options| None),
+            create: Arc::new(|_window, _width, _height, _options| None),
+            create_surface: Arc::new(move |width, height| {
+                if !create_state.is_alive_on_creator_thread()
+                    || !width.is_finite()
+                    || !height.is_finite()
+                    || width <= 0.0
+                    || height <= 0.0
+                {
+                    return None;
+                }
+                let surface = allocate_surface::<CanvasSurface>(None);
+                create_state
+                    .canvas_surfaces
+                    .lock()
+                    .unwrap()
+                    .insert(Arc::as_ptr(&surface) as usize);
+                return Some(surface);
+            }),
+            destroy_surface: Arc::new(move |surface| {
+                if destroy_state.is_alive_on_creator_thread() {
+                    destroy_state
+                        .canvas_surfaces
+                        .lock()
+                        .unwrap()
+                        .remove(&(Arc::as_ptr(surface) as usize));
+                }
+            }),
+            release: Arc::new(|_surface| {}),
         }),
     };
 }
@@ -672,6 +714,8 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         source_handle: source_handle.clone(),
         backend: options.render_backend,
         alive,
+        creator_thread: std::thread::current().id(),
+        canvas_surfaces: Mutex::new(BTreeSet::new()),
         start: Instant::now(),
         lifecycle: AtomicU32::new(AppLifecycleState::Active as u32),
         exit_code: AtomicI32::new(0),
@@ -704,6 +748,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         gl_token,
     });
     let window_capabilities = create_window_capabilities(&state);
+    let canvas_capabilities = create_canvas_capabilities(&state);
     let app_loop_capability = create_app_loop_capability(&state);
     let lifecycle_capability = create_lifecycle_capability(&state);
     let screen_capabilities = create_screen_capabilities(&state);
@@ -739,6 +784,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         created_thread: std::thread::current().id(),
         native,
         state,
+        canvas_capabilities,
         window_capabilities,
         app_loop_capability,
         lifecycle_capability,
@@ -1221,6 +1267,16 @@ pub fn get_sdl_host_app_loop_capability(host: &SdlHost) -> &HostAppLoopCapabilit
     return &host.app_loop_capability;
 }
 
+/// Borrows the aggregate Canvas 2D capability group.
+pub fn get_sdl_host_canvas_capabilities(host: &SdlHost) -> &HostCanvasCapabilities {
+    return &host.canvas_capabilities;
+}
+
+/// Borrows the host-owned Canvas surface lifecycle capability.
+pub fn get_sdl_host_canvas_capability(host: &SdlHost) -> Option<&HostCanvasCapability> {
+    return host.canvas_capabilities.context.as_ref();
+}
+
 /// Borrows the aggregate GL capability group.
 pub fn get_sdl_host_gl_capabilities(host: &SdlHost) -> &HostGlCapabilities {
     return &host.gl_capabilities;
@@ -1664,6 +1720,11 @@ impl ProviderState {
             && Arc::ptr_eq(&self.source_handle, &source.handle);
     }
 
+    fn is_alive_on_creator_thread(&self) -> bool {
+        return self.creator_thread == std::thread::current().id()
+            && self.alive.load(Ordering::Acquire);
+    }
+
     fn is_our_surface(&self, surface: &SurfaceRef) -> bool {
         let borrowed = surface.read().unwrap();
         let Some(handle) = get_surface_handle(&*borrowed) else {
@@ -1719,6 +1780,7 @@ impl ProviderState {
 
     fn shutdown(&self) {
         self.alive.store(false, Ordering::Release);
+        self.canvas_surfaces.lock().unwrap().clear();
         self.frame_callbacks.lock().unwrap().clear();
         *self.input.lock().unwrap() = InputAttachments::default();
         self.commands.lock().unwrap().clear();

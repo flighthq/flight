@@ -1,8 +1,10 @@
+use std::sync::Arc;
+
 use flight_render_wgpu::{WgpuExternalCopyError, WgpuExternalImageSource};
 
 pub(crate) struct ImmutableRgbaImageSource {
     pub(crate) height: u32,
-    pub(crate) pixels: Box<[u8]>,
+    pub(crate) pixels: Arc<[u8]>,
     pub(crate) width: u32,
 }
 

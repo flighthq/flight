@@ -17,8 +17,16 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_wgpu_image_host_capability",
         ),
         (
+            "get_wgpu_image_host_bitmap_readback_capability",
+            "flight_get_wgpu_image_host_bitmap_readback_capability",
+        ),
+        (
             "get_wgpu_image_host_resolver_state",
             "flight_get_wgpu_image_host_resolver_state",
+        ),
+        (
+            "get_wgpu_image_host_source",
+            "flight_get_wgpu_image_host_source",
         ),
         (
             "is_wgpu_image_host_destroyed",
@@ -42,13 +50,22 @@ const LENT_CARRIERS: &[(&str, &str)] = &[
         "*const flight_sdk::ImageResolverState",
         "ffi_resolve_wgpu_image_lent_resolver",
     ),
+    (
+        "*const flight_sdk::HostBitmapReadbackCapability",
+        "ffi_resolve_wgpu_image_lent_readback",
+    ),
 ];
 
 const TOKEN_NAMES: &[&str] = &[
     "FFI_WGPU_IMAGE_HOST_TOKEN_TAG",
     "FFI_WGPU_IMAGE_CAPABILITY_TOKEN_TAG",
+    "FFI_WGPU_IMAGE_READBACK_TOKEN_TAG",
     "FFI_WGPU_IMAGE_RESOLVER_TOKEN_TAG",
 ];
+
+const ACCESSORS: &[&str] = &["flight_free_wgpu_image_host_source"];
+
+const OFF_SURFACE: &[&str] = &["flight_free_wgpu_image_host_source"];
 
 fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
     return [(
@@ -78,7 +95,7 @@ pub(crate) fn check_exports(exports: &BTreeSet<String>) -> Result<(), String> {
 pub(crate) fn generate() -> HostSection {
     let output = include_str!("image_wgpu_host_glue.rs").to_string();
     let parsed = syn::parse_file(&output).expect("WGPU image host glue parses");
-    let surface: Vec<String> = parsed
+    let mut surface: Vec<String> = parsed
         .items
         .iter()
         .filter_map(|item| {
@@ -89,12 +106,18 @@ pub(crate) fn generate() -> HostSection {
                 .then(|| function.sig.ident.to_string());
         })
         .collect();
-    let expected: BTreeSet<_> = FEATURE.lowerings.iter().map(|(_, c)| *c).collect();
+    let expected: BTreeSet<_> = FEATURE
+        .lowerings
+        .iter()
+        .map(|(_, c)| *c)
+        .chain(ACCESSORS.iter().copied())
+        .collect();
     assert_eq!(
         surface.iter().map(String::as_str).collect::<BTreeSet<_>>(),
         expected,
         "WGPU image host section must emit only the named functions",
     );
+    surface.retain(|name| !OFF_SURFACE.contains(&name.as_str()));
     let report = FEATURE
         .lowerings
         .iter()

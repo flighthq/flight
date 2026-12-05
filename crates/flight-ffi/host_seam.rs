@@ -177,6 +177,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_host_app_loop_capability",
         ),
         (
+            "get_sdl_host_canvas_capability",
+            "flight_get_sdl_host_canvas_capability",
+        ),
+        (
             "get_sdl_host_input_ingress_capability",
             "flight_get_sdl_host_input_ingress_capability",
         ),
@@ -271,6 +275,10 @@ const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_sdl_window_carrier",
     ),
     (
+        "*const flight_sdk::HostCanvasCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
         "*const flight_sdk::HostInputIngressCapability",
         "ffi_resolve_sdl_window_carrier",
     ),
@@ -358,6 +366,7 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_get_sdl_host_window_z_order_capability",
     "flight_get_sdl_host_window_capabilities",
     "flight_get_sdl_host_app_loop_capability",
+    "flight_get_sdl_host_canvas_capability",
     "flight_get_sdl_host_input_ingress_capability",
     "flight_get_sdl_host_input_source",
     "flight_get_sdl_host_lifecycle_capability",
@@ -428,6 +437,10 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
     ("disconnect_sdl_gamepad_id", SDL_INPUT_TRANSLATION),
     ("get_sdl_gamepad_id", SDL_INPUT_TRANSLATION),
     ("get_sdl_host_gl_capabilities", SDL_WITHDRAWN_CAPABILITY),
+    (
+        "get_sdl_host_canvas_capabilities",
+        SDL_WITHDRAWN_CAPABILITY,
+    ),
     (
         "get_sdl_host_native_window",
         "a native window handle has no portable C meaning",

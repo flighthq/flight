@@ -34,6 +34,9 @@ fn ffi_collect_sdl_window(host: &flight_host_sdl::SdlHost) -> Option<FfiSdlWindo
         carriers: std::cell::RefCell::new(std::collections::BTreeMap::new()),
     };
     window.lend(sdl::get_sdl_host_app_loop_capability(host).clone())?;
+    if let Some(capability) = sdl::get_sdl_host_canvas_capability(host) {
+        window.lend(capability.clone())?;
+    }
     window.lend(sdl::get_sdl_host_input_ingress_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_input_source(host).clone())?;
     window.lend(sdl::get_sdl_host_lifecycle_capability(host).clone())?;
@@ -223,6 +226,14 @@ pub unsafe extern "C" fn flight_create_sdl_host_render_target(host: *const FfiSd
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_sdl_host_app_loop_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostAppLoopCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostCanvasCapability from the SDL window host on its creator thread. Returns NULL for a stale, forged or foreign-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_canvas_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostCanvasCapability {
     return ffi_get_sdl_window_carrier(host);
 }
 

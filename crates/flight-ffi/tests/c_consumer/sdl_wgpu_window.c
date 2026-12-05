@@ -19,6 +19,9 @@
 
 struct observation {
   FlightSdlGlHost *host;
+  void *canvas_routes;
+  void *canvas_capability;
+  void *canvas_surface;
   bool moved;
   bool checked_run;
 };
@@ -43,7 +46,11 @@ static bool stop_after_frame(void *opaque, double elapsed_ms) {
 static int refuse_foreign_thread(void *opaque) {
   struct observation *seen = opaque;
   CHECK(flight_get_sdl_host_input_source(seen->host) == NULL);
+  CHECK(flight_get_sdl_host_canvas_capability(seen->host) == NULL);
   CHECK(flight_get_sdl_host_wgpu_device(seen->host) == NULL);
+  CHECK(flight_create_canvas_host_surface(seen->canvas_routes, seen->canvas_capability, 2.0, 3.0) ==
+        NULL);
+  CHECK(flight_get_canvas_host_surface(seen->canvas_routes, seen->canvas_surface) == NULL);
   CHECK(flight_pump_sdl_host(seen->host, NULL) == -1);
   flight_destroy_sdl_host(seen->host);
   return 0;
@@ -80,19 +87,34 @@ int main(void) {
   void *source = flight_get_sdl_host_input_source(host);
   void *lifecycle = flight_get_sdl_host_lifecycle_capability(host);
   void *app_cap = flight_get_sdl_host_app_loop_capability(host);
-  CHECK(device && capability && surface && ingress && source && lifecycle && app_cap);
+  void *canvas_capability = flight_get_sdl_host_canvas_capability(host);
+  void *canvas_routes = flight_create_canvas_host_surfaces();
+  CHECK(device && capability && surface && ingress && source && lifecycle && app_cap &&
+        canvas_capability && canvas_routes);
+  void *canvas_surface =
+      flight_create_canvas_host_surface(canvas_routes, canvas_capability, 32.0, 24.0);
+  CHECK(canvas_surface != NULL);
+  void *canvas_copy = flight_get_canvas_host_surface(canvas_routes, canvas_surface);
+  CHECK(canvas_copy != NULL);
+  flight_free_host_canvas_capability(canvas_copy);
   CHECK(flight_get_sdl_host_gl_capability(host) == NULL);
   CHECK(flight_get_sdl_host_window_capabilities(host) != NULL);
   CHECK(flight_get_sdl_host_window_geometry_capability(host) != NULL);
   CHECK(flight_get_sdl_host_window_visibility_capability(host) != NULL);
   CHECK(!flight_make_sdl_host_gl_context_current(host));
 
-  struct observation seen = {host, false, false};
+  struct observation seen = {host, canvas_routes, canvas_capability, canvas_surface, false, false};
   thrd_t thread;
   int denied = 1;
   CHECK(thrd_create(&thread, refuse_foreign_thread, &seen) == thrd_success);
   CHECK(thrd_join(thread, &denied) == thrd_success && denied == 0);
   CHECK(flight_get_sdl_host_wgpu_device(host) == device);
+  canvas_copy = flight_get_canvas_host_surface(canvas_routes, canvas_surface);
+  CHECK(canvas_copy != NULL);
+  flight_free_host_canvas_capability(canvas_copy);
+  flight_destroy_canvas_host_surface(canvas_routes, canvas_surface);
+  CHECK(flight_get_canvas_host_surface(canvas_routes, canvas_surface) == NULL);
+  flight_free_canvas_surface_ref(canvas_surface);
 
   void *manager = flight_create_input_manager();
   void *app = flight_create_app_loop();
@@ -149,6 +171,8 @@ int main(void) {
   CHECK(flight_pump_sdl_host(host, NULL) == 1);
   flight_destroy_sdl_host(host);
   CHECK(flight_get_sdl_host_wgpu_device(host) == NULL);
+  CHECK(flight_get_sdl_host_canvas_capability(host) == NULL);
+  CHECK(flight_create_canvas_host_surface(canvas_routes, canvas_capability, 1.0, 1.0) == NULL);
   CHECK(flight_create_sdl_host_surface(host) == NULL);
   CHECK(flight_create_wgpu_render_state(device, NULL) == NULL);
   CHECK(flight_begin_wgpu_render_pass(state, target, NULL) == NULL);
@@ -157,6 +181,7 @@ int main(void) {
   flight_free_wgpu_render_state(state);
   flight_free_input_manager_ref(manager);
   flight_free_app_loop_ref(app);
+  flight_free_canvas_host_surfaces(canvas_routes);
   puts("flight-ffi SDL WGPU window: ok");
   return 0;
 }

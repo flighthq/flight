@@ -1978,10 +1978,8 @@ unreachable|flight_create_audio_resource_reference_from_embedded|*const flight_s
 unreachable|flight_create_audio_resource_reference_from_external|*const flight_sdk::ExternalAudioResourceReferenceValue
 unreachable|flight_create_billboard|*const flight_sdk::MeshMaterials
 unreachable|flight_create_bitmap_font|*const flight_sdk::BitmapFontData
-unreachable|flight_create_bitmap_from_image_source|Box<std::sync::Arc<flight_sdk::HostImageSource>>
 unreachable|flight_create_bitmap_from_wgpu_screen_render_target|Box<flight_sdk::Ref<flight_sdk::WgpuScreenRenderTarget>>
 unreachable|flight_create_built_in_scene3d_resource_resolver|*const flight_sdk::Scene3DResourceResolverContext
-unreachable|flight_create_canvas_host_surface|*mut flight_sdk::CanvasHostSurfaces
 unreachable|flight_create_composite_command|*const flight_sdk::CommandRef
 unreachable|flight_create_compressed_image_resource|Box<std::sync::Arc<flight_sdk::CompressedImageData>>
 unreachable|flight_create_create_global_shortcut_outcome_from_created|*const flight_sdk::CreateGlobalShortcutOutcomeCreated
@@ -1995,7 +1993,6 @@ unreachable|flight_create_global_shortcut_query_outcome_from_query_provider_fail
 unreachable|flight_create_global_shortcut_query_outcome_from_registered|*const flight_sdk::GlobalShortcutQueryOutcomeRegistered
 unreachable|flight_create_global_shortcut_query_outcome_from_unparseable|*const flight_sdk::GlobalShortcutQueryOutcomeUnparseable
 unreachable|flight_create_image_open_dialog_result_from_selected|*const flight_sdk::DialogImageSelection
-unreachable|flight_create_image_resource|Box<std::sync::Arc<flight_sdk::HostImageSource>>
 unreachable|flight_create_image_resource_failure|*const flight_sdk::Unknown
 unreachable|flight_create_image_resource_reference_from_embedded|*const flight_sdk::EmbeddedImageResourceReferenceValue
 unreachable|flight_create_image_resource_reference_from_external|*const flight_sdk::ExternalImageResourceReferenceValue
@@ -2065,8 +2062,6 @@ unreachable|flight_create_video_capture_dialog_result_from_selected|*const fligh
 unreachable|flight_deform_skeleton_2d_mesh_attachment|*const flight_sdk::skeleton2d::contract::MeshAttachment2D
 unreachable|flight_deform_skeleton_2d_path_attachment|*const flight_sdk::skeleton2d::contract::PathAttachment2D
 unreachable|flight_describe_graph_hit|*mut flight_sdk::HitTestResult
-unreachable|flight_destroy_canvas_host_surface|*mut flight_sdk::CanvasHostSurfaces
-unreachable|flight_destroy_canvas_surface|Box<flight_sdk::Ref<flight_sdk::CanvasSurface>>
 unreachable|flight_detach_global_shortcut|Box<flight_sdk::Ref<flight_sdk::GlobalShortcut>>
 unreachable|flight_disable_scene3d_resource_failure_guards|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 unreachable|flight_disable_text_label_guards|Box<flight_sdk::Ref<flight_sdk::text::contract::TextLayoutContext>>
@@ -2099,7 +2094,6 @@ unreachable|flight_equals_material__standard_material__material2_dfields|*const 
 unreachable|flight_execute_command|*const flight_sdk::CommandRef
 unreachable|flight_exit_app_input_pointer_lock|Box<flight_sdk::Ref<flight_sdk::AppPointerLockState>>
 unreachable|flight_explain_audio_resource_reference_resolution|Box<flight_sdk::AudioResourceReference>
-unreachable|flight_explain_bitmap_readback|Box<std::sync::Arc<flight_sdk::HostImageSource>>
 unreachable|flight_explain_command_dispatch|*const flight_sdk::CommandRef
 unreachable|flight_explain_flight_document_scene_token_resolution|Box<flight_sdk::FlightDocumentScene>
 unreachable|flight_explain_flight_document_scene_token_substitution|Box<flight_sdk::FlightDocumentScene>
@@ -2279,7 +2273,6 @@ unreachable|flight_get_bitmap_font_page_record_id|*const flight_sdk::BitmapFontP
 unreachable|flight_get_bitmap_font_record_base|*const flight_sdk::BitmapFontRecord
 unreachable|flight_get_bitmap_font_record_encoding|*const flight_sdk::BitmapFontRecord
 unreachable|flight_get_bitmap_font_record_line_height|*const flight_sdk::BitmapFontRecord
-unreachable|flight_get_bitmap_pixel_channel|*const flight_sdk::ImageChannel
 unreachable|flight_get_bitmap_readback_resolution_reason|*const flight_sdk::BitmapReadbackResolution
 unreachable|flight_get_bitmap_text_data_ellipsis|*const flight_sdk::BitmapTextData
 unreachable|flight_get_bitmap_text_data_letter_spacing|*const flight_sdk::BitmapTextData
@@ -2293,7 +2286,6 @@ unreachable|flight_get_bitmap_text_runtime_truncated|*const flight_sdk::BitmapTe
 unreachable|flight_get_blob_mime_type|*const flight_sdk::Blob
 unreachable|flight_get_blob_size|*const flight_sdk::Blob
 unreachable|flight_get_camera_guard_state_enabled|*const flight_sdk::CameraGuardState
-unreachable|flight_get_canvas_host_surface|*const flight_sdk::CanvasHostSurfaces
 unreachable|flight_get_catalog_registration_module|*const flight_sdk::CatalogRegistration
 unreachable|flight_get_catalog_registration_registrar|*const flight_sdk::CatalogRegistration
 unreachable|flight_get_cff_index_end_offset|Box<flight_sdk::CffIndex>

@@ -1120,6 +1120,23 @@ fn native_library_serves_every_service_section_under_sanitizers() {
     }
 }
 
+#[cfg(feature = "native")]
+#[test]
+fn wgpu_image_host_reads_exact_pixels_through_strict_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::Native,
+        "wgpu_image_readback.c",
+        "wgpu_image_readback",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi WGPU image readback: ok"
+        );
+    }
+}
+
 // WAV and Ogg Vorbis decode from strict C through the SDK's own audio loader, on the decode group an
 // audio codecs host lends. The fixtures are generated here and decoded by the Rust host for the
 // expected samples.

@@ -6331,6 +6331,32 @@ pub fn generate(config: GenerateConfig) {
     }
 
     all_output = apply_canvas_host_surfaces_lifecycle(&all_output);
+    if !host_sections.is_empty() {
+        // The Canvas routing-table lifecycle is installed after the generic wrapper pass because
+        // its destructor must replace the generated boxed free above. Reapply the host-loan guard
+        // to its capability consumer so the late replacement cannot restore a raw token read.
+        let signature =
+            "pub unsafe extern \"C\" fn flight_create_canvas_host_surface(";
+        let start = all_output
+            .find(signature)
+            .expect("the Canvas host surface creator was installed");
+        let end = start
+            + all_output[start..]
+                .find("\n}\n")
+                .expect("the Canvas host surface creator body ends")
+            + 2;
+        let features: Vec<_> = host_sections.iter().map(|(feature, _)| *feature).collect();
+        let (guarded, names) = host_seam::guard_lent_carrier_consumers(
+            &format!("\n{}\n", &all_output[start..end]),
+            &features,
+        );
+        assert_eq!(
+            names,
+            ["flight_create_canvas_host_surface"],
+            "the late Canvas lifecycle replacement keeps its host-loan guard"
+        );
+        all_output.replace_range(start..end, guarded.trim_matches('\n'));
+    }
 
     for (_, section) in &host_sections {
         all_output.push_str(&section.output);

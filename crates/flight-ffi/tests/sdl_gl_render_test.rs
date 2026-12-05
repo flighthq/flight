@@ -40,6 +40,11 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
     let graph = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
     for function in [
         "flight_create_sdl_host",
+        "flight_get_sdl_host_canvas_capability",
+        "flight_create_canvas_host_surfaces",
+        "flight_create_canvas_host_surface",
+        "flight_get_canvas_host_surface",
+        "flight_destroy_canvas_host_surface",
         "flight_get_sdl_host_gl_capability",
         "flight_make_sdl_host_gl_context_current",
         "flight_attach_window_render_context",
@@ -142,6 +147,82 @@ fn sdl_gl_render_consumer_compiles_as_strict_c() {
             ])
             .arg(source),
         "compile the SDL GL C consumer against the generated header",
+    );
+}
+
+// The Canvas surface carrier must originate from the production SDL host, remain confined to the
+// creator thread, and refuse retained routes after that host is destroyed. This proof deliberately
+// needs no pointer automation or screen capture, so a missing desktop helper cannot turn it into a
+// skip.
+#[cfg(target_os = "linux")]
+#[test]
+fn sdl_canvas_host_lends_live_surface_routes_through_strict_c() {
+    for tool in ["xvfb-run", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP SDL Canvas C consumer: {tool} is unavailable");
+            return;
+        }
+    }
+    #[cfg(feature = "native")]
+    let library = Library::Native;
+    #[cfg(not(feature = "native"))]
+    let library = Library::HostSdl;
+    let Some(consumer) = z_compile_and_link(
+        library,
+        "sdl_canvas_host.c",
+        "sdl_canvas_host",
+        false,
+        false,
+        |_| vec!["-DFLIGHT_HOST_SDL=1".to_string()],
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let display_dir = executable
+        .parent()
+        .unwrap()
+        .join(format!("canvas-x11-{}-{timestamp}", std::process::id()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&display_dir)
+        .unwrap();
+    let mut command = Command::new("timeout");
+    command
+        .args([
+            "-k",
+            "5s",
+            "60s",
+            "xvfb-run",
+            "-a",
+            "-s",
+            "-screen 0 1280x720x24",
+        ])
+        .arg(&executable)
+        .current_dir(&display_dir)
+        .env("LIBGL_ALWAYS_SOFTWARE", "1")
+        .env("SDL_VIDEO_DRIVER", "x11")
+        .env("TMPDIR", &display_dir)
+        .env("XDG_RUNTIME_DIR", &display_dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET");
+    let output = command
+        .output()
+        .expect("run the strict-C SDL Canvas consumer under Xvfb");
+    std::fs::remove_dir_all(&display_dir).unwrap();
+    assert!(
+        output.status.success(),
+        "SDL Canvas C host proof failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi SDL Canvas host: ok")
     );
 }
 

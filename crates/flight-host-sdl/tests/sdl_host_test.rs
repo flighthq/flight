@@ -5,6 +5,8 @@ use flight_host_sdl::*;
 
 fn assert_borrowed_lifetimes<'host>(host: &'host SdlHost) {
     let _: Option<&'host flight_host::WgpuDevice> = get_sdl_host_wgpu_device(host);
+    let _: Option<&'host flight_surface::HostCanvasCapability> =
+        get_sdl_host_canvas_capability(host);
     let _: Option<&'host flight_screen::HostScreenQueryCapability> =
         get_sdl_host_screen_query_capability(host);
     let _: Option<&'host flight_surface::HostSurfaceDisplayCapability> =
@@ -45,6 +47,11 @@ macro_rules! assert_leaf {
 fn assert_common_capabilities(host: &SdlHost) {
     assert_borrowed_lifetimes(host);
     let provider = &get_sdl_host_app_loop_capability(host).provider;
+    assert_leaf!(
+        get_sdl_host_canvas_capability(host),
+        get_sdl_host_canvas_capabilities(host).context,
+        provider
+    );
     assert!(Arc::ptr_eq(
         provider,
         &get_sdl_host_native_window(host).provider
@@ -328,8 +335,19 @@ fn main() {
     drop(synthetic_sdl);
 
     let wgpu = get_sdl_host_wgpu_capability(&host).unwrap().clone();
+    let canvas = get_sdl_host_canvas_capability(&host).unwrap().clone();
+    let canvas_surface = (canvas.create_surface)(32.0, 24.0).expect("create canvas surface");
+    let foreign_canvas = canvas.clone();
+    assert!(
+        std::thread::spawn(move || (foreign_canvas.create_surface)(1.0, 1.0))
+            .join()
+            .unwrap()
+            .is_none()
+    );
+    (canvas.destroy_surface)(&canvas_surface);
     let surface = create_sdl_host_surface(&host);
     destroy_sdl_host(host).expect("destroy wgpu host");
+    assert!((canvas.create_surface)(1.0, 1.0).is_none());
     assert!(!(wgpu.is_supported)());
     assert!(
         futures::executor::block_on((wgpu.acquire)(
@@ -423,6 +441,16 @@ mod explain_sdl_pump_status {
 }
 
 mod get_sdl_host_app_loop_capability {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_host_canvas_capabilities {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_host_canvas_capability {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
