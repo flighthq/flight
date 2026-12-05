@@ -1725,11 +1725,36 @@ struct FfiSdlGlRegistry {
 thread_local! {
     static FFI_SDL_GL: std::cell::RefCell<FfiSdlGlRegistry> = std::cell::RefCell::new(FfiSdlGlRegistry::default());
     static FFI_SDL_WINDOW_FAILURE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static FFI_SDL_GL_CALLBACK_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+// A foreign callback inside with_gl_render_state may issue raw GL commands, but cannot re-enter
+// Flight's SDL GL registry while the SDK holds the state's unique bracket borrow. The scope is
+// thread-local because every SDL GL handle is already confined to its host's creator thread.
+struct FfiSdlGlCallbackScope;
+impl FfiSdlGlCallbackScope {
+    fn enter() -> Option<Self> {
+        let entered = FFI_SDL_GL_CALLBACK_ACTIVE
+            .try_with(|active| return !active.replace(true))
+            .ok()?;
+        return entered.then_some(Self);
+    }
+}
+impl Drop for FfiSdlGlCallbackScope {
+    fn drop(&mut self) {
+        let _ = FFI_SDL_GL_CALLBACK_ACTIVE.try_with(|active| active.set(false));
+    }
 }
 
 // Runs `body` with this thread's registry. `None` when the registry is unavailable: the thread is
-// shutting down, or a wrapper re-entered the registry, which no wrapper does.
+// shutting down, a wrapper re-entered the registry, or a scoped foreign GL callback is active.
 fn ffi_with_sdl_gl_registry<R>(body: impl FnOnce(&mut FfiSdlGlRegistry) -> R) -> Option<R> {
+    if FFI_SDL_GL_CALLBACK_ACTIVE
+        .try_with(std::cell::Cell::get)
+        .unwrap_or(true)
+    {
+        return None;
+    }
     return FFI_SDL_GL
         .try_with(|registry| return registry.try_borrow_mut().ok().map(|mut registry| return body(&mut registry)))
         .ok()
@@ -2526,6 +2551,28 @@ pub unsafe extern "C" fn flight_create_gl_render_state(host: *mut FfiSdlGlHostHa
         return std::ptr::null_mut();
     };
     return std::ptr::without_provenance_mut(ffi_lend_sdl_gl_object(token, FFI_SDL_GL_RENDER_STATE_TOKEN_TAG, state));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_with_gl_render_state",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Saves state's tracked GL bindings and capabilities, calls callback_fn(callback_ctx) synchronously exactly once, then restores the saved state even when callback_fn returns false. callback_fn may issue raw GL commands on the current context, but while it runs Flight refuses every SDL GL registry operation, including GL-host, state, target and pass operations; SDL window operations outside that registry are not part of this bracket. callback_fn must not call a non-local jump or let a foreign exception cross the callback boundary. callback_ctx remains caller-owned and may be NULL. Returns callback_fn's value after restoration, or false for a NULL callback, refused state, nested callback, or contained Rust panic. The callback runs only on the SDL GL host's creator thread with its context current."]
+#[doc = "flight-ffi nullable|callback_ctx"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_with_gl_render_state(state: *mut flight_sdk::GlRenderState, callback_fn: Option<extern "C" fn(*mut std::ffi::c_void) -> bool>, callback_ctx: *mut std::ffi::c_void) -> bool {
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return false;
+    };
+    let Some(callback_fn) = callback_fn else {
+        return false;
+    };
+    let Some(_callback_scope) = FfiSdlGlCallbackScope::enter() else {
+        return false;
+    };
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        return flight_sdk::with_gl_render_state(unsafe { &mut *state }, |_| return callback_fn(callback_ctx));
+    }))
+    .unwrap_or(false);
 }"#,
     },
     HostWrapper {

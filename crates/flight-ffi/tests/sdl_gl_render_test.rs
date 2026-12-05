@@ -36,6 +36,17 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
     assert!(header.contains(
         "void * flight_explain_gl_mesh_geometry_uv_sets(void * arg0, const uint32_t * arg1, size_t arg2);"
     ));
+    assert!(header.contains(
+        "bool flight_with_gl_render_state(void * arg0, bool (*arg1)(void *), void * arg2);"
+    ));
+
+    let with_state = generated
+        .split("fn flight_with_gl_render_state(")
+        .nth(1)
+        .and_then(|rest| return rest.split("\n}\n").next())
+        .expect("the SDL GL state bracket wrapper is emitted");
+    assert!(with_state.contains("FfiSdlGlCallbackScope::enter()"));
+    assert!(with_state.contains("flight_sdk::with_gl_render_state("));
 
     let graph = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
     for function in [
@@ -54,6 +65,7 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         "flight_destroy_gl_surface",
         "flight_gl_render_infrastructure",
         "flight_create_gl_render_state",
+        "flight_with_gl_render_state",
         "flight_explain_gl_mesh_geometry_uv_sets",
         "flight_explain_gl_scene2d_coverage",
         "flight_explain_gl_scene3d_coverage",

@@ -60,6 +60,16 @@ mod flight_sdl_gl_host_section {
         assert!(ffi_take_sdl_window(host.addr()).is_some());
     }
 
+    #[test]
+    fn scoped_foreign_gl_callback_refuses_registry_reentry() {
+        assert!(ffi_with_sdl_gl_registry(|_| ()).is_some());
+        let scope = FfiSdlGlCallbackScope::enter().expect("the first callback scope enters");
+        assert!(ffi_with_sdl_gl_registry(|_| ()).is_none());
+        assert!(FfiSdlGlCallbackScope::enter().is_none());
+        drop(scope);
+        assert!(ffi_with_sdl_gl_registry(|_| ()).is_some());
+    }
+
     // Begin, end, the current-pass lookup and free refuse forged, other-family and NULL state and
     // pass handles, and repeated frees of them are ignored.
     #[test]

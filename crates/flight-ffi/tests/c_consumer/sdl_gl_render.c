@@ -47,6 +47,20 @@ typedef struct Probe {
   uint32_t second_frame;
 } Probe;
 
+typedef struct GlStateBracketProbe {
+  FlightSdlGlHost *host;
+  int calls;
+  bool callback_result;
+  bool registry_reentry_result;
+} GlStateBracketProbe;
+
+static bool visit_raw_gl_scope(void *opaque) {
+  GlStateBracketProbe *probe = opaque;
+  probe->calls += 1;
+  probe->registry_reentry_result = flight_make_sdl_host_gl_context_current(probe->host);
+  return probe->callback_result;
+}
+
 /* Interior pixels of each rectangle after the offset, top-down, and a background corner. */
 static const Probe PROBES[] = {
     {12, 9, 0xffffffffu, 0xff0000ffu},
@@ -191,6 +205,18 @@ int main(void) {
   flight_free_gl_render_state_options(state_options);
   CHECK(state != NULL);
   CHECK(verify_scene_coverage(state) == 0);
+
+  GlStateBracketProbe bracket_probe = {host, 0, true, true};
+  CHECK(flight_with_gl_render_state(state, visit_raw_gl_scope, &bracket_probe));
+  CHECK(bracket_probe.calls == 1);
+  CHECK(!bracket_probe.registry_reentry_result);
+  bracket_probe.callback_result = false;
+  CHECK(!flight_with_gl_render_state(state, visit_raw_gl_scope, &bracket_probe));
+  CHECK(bracket_probe.calls == 2);
+  CHECK(!bracket_probe.registry_reentry_result);
+  CHECK(!flight_with_gl_render_state(state, NULL, &bracket_probe));
+  CHECK(bracket_probe.calls == 2);
+  CHECK(flight_make_sdl_host_gl_context_current(host));
 
   /* The value constructor and backend pools share the canonical owned Ref<Texture2D> family. */
   void *render_texture_options = flight_create_create_render_texture_options();

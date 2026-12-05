@@ -260,7 +260,7 @@ render-gl	endGlCubeRenderFace	unscanned_crate
 ~render-gl	registerGlCompressedTextureUpload	unscanned_crate	skip:backend_behavior_policy_skip
 ~render-gl	renderIntoGlRenderTexture	unscanned_crate	generic_function
 render-gl	resolveGlTexture	unscanned_crate
-~render-gl	withGlRenderState	unscanned_crate	generic_function
+render-gl	withGlRenderState	unscanned_crate
 ~render-gl	withGlRenderTextures	unscanned_crate	generic_function
 ~scene2d-gl	getGlShapeRasterizer	unscanned_crate	skip:backend_behavior_policy_skip
 ~scene2d-gl	glBitmapTextRenderer	unscanned_crate	constant_value

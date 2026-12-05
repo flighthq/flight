@@ -1340,6 +1340,7 @@ fn sdl_builtins_have_reachable_gl_wrappers() {
         ("render-gl", "createGlRenderViewResources"),
         ("render-gl", "createGlScreenRenderTarget"),
         ("render-gl", "resolveGlQuadMaterialRenderer"),
+        ("render-gl", "withGlRenderState"),
         ("scene3d-gl", "renderGlScene3D"),
         ("scene2d-gl", "renderGlScene2D"),
         ("scene3d-gl", "bakeGlEnvironmentIbl"),
