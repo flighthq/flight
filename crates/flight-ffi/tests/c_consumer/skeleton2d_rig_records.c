@@ -22,16 +22,16 @@ int main(void) {
   int ok = 1;
   void *root = flight_create_bone_2d();
   void *arm = flight_create_bone_2d();
-  ok &= check(root != NULL && arm != NULL && flight_get_bone_2d_parent_index(root) == -1 &&
-                  flight_get_bone_2d_scale_x(root) == 1.0 && !flight_has_bone_2d_name(root),
+  ok &= check(root != NULL && arm != NULL && flight_get_bone2_d_parent_index(root) == -1 &&
+                  flight_get_bone2_d_scale_x(root) == 1.0 && !flight_has_bone2_d_name(root),
               "bones start at their default fields");
-  flight_set_bone_2d_name(root, "root");
-  flight_set_bone_2d_name(arm, "arm");
-  flight_set_bone_2d_parent_index(arm, 0);
-  flight_set_bone_2d_length(arm, 12.5);
-  char *arm_name = flight_get_bone_2d_name(arm);
+  flight_set_bone2_d_name(root, "root");
+  flight_set_bone2_d_name(arm, "arm");
+  flight_set_bone2_d_parent_index(arm, 0);
+  flight_set_bone2_d_length(arm, 12.5);
+  char *arm_name = flight_get_bone2_d_name(arm);
   ok &= check(arm_name != NULL && strcmp(arm_name, "arm") == 0 &&
-                  flight_get_bone_2d_parent_index(arm) == 0 && flight_get_bone_2d_length(arm) == 12.5,
+                  flight_get_bone2_d_parent_index(arm) == 0 && flight_get_bone2_d_length(arm) == 12.5,
               "a bone's fields read back");
   flight_free_string(arm_name);
   const void *bones[] = {root, arm};
@@ -43,14 +43,14 @@ int main(void) {
 
   void *body = flight_create_slot_2d();
   void *hand = flight_create_slot_2d();
-  flight_set_slot_2d_name(body, "body");
-  flight_set_slot_2d_name(hand, "hand");
-  flight_set_slot_2d_bone_index(hand, 1);
-  flight_set_slot_2d_color(hand, 0xff8040ffu);
+  flight_set_slot2_d_name(body, "body");
+  flight_set_slot2_d_name(hand, "hand");
+  flight_set_slot2_d_bone_index(hand, 1);
+  flight_set_slot2_d_color(hand, 0xff8040ffu);
   uint32_t color = 0;
-  ok &= check(flight_get_slot_2d_bone_index(hand) == 1 && flight_has_slot_2d_color(hand) &&
-                  flight_get_slot_2d_color(hand, &color) && color == 0xff8040ffu &&
-                  !flight_has_slot_2d_color(body),
+  ok &= check(flight_get_slot2_d_bone_index(hand) == 1 && flight_has_slot2_d_color(hand) &&
+                  flight_get_slot2_d_color(hand, &color) && color == 0xff8040ffu &&
+                  !flight_has_slot2_d_color(body),
               "a slot's fields read back");
   const void *slots[] = {body, hand};
   ok &= check(flight_index_of_spine_slot(slots, 2, "hand") == 1 &&

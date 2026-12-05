@@ -10649,12 +10649,7 @@ fn generate_field_accessors(
             .collect();
         return generate_node_field_accessors(struct_name, &scalar_fields, seen_names);
     }
-    // Contract-lane records keep their crate's own `_2d` spelling, as their constructors do.
-    let snake = if skeleton2d_carriers::is_accessor_record(struct_name) {
-        type_name_snake_case(struct_name)
-    } else {
-        to_snake_case(struct_name)
-    };
+    let snake = to_snake_case(struct_name);
     let qualified = qualify_type(struct_name);
     let ref_only = is_ref_only_borrow_type(struct_name);
     let mut output = String::new();

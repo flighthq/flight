@@ -3,8 +3,9 @@
 //! These records are not re-exported from the skeleton2d crate root, so the generic struct scan
 //! projects no field accessors for them. Each attachment listed here gets a caller-owned
 //! constructor at its canonical kind, each bone and slot one at its default fields, and each record
-//! C can hold, built or returned, has its field accessors projected under the crate's own `_2d`
-//! spelling. A bone or slot list crosses as an array of record handles (see
+//! C can hold, built or returned, has its field accessors projected. Accessors spell the owner as
+//! every other record's do (`slot2_d`), which is how the bindings generator matches each accessor
+//! family to its source field. A bone or slot list crosses as an array of record handles (see
 //! `HANDLE_SLICE_RECORDS`).
 
 use std::fmt::Write;

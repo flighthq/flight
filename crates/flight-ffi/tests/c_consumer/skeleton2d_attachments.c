@@ -39,14 +39,14 @@ int main(void) {
               "a skeleton with one placed bone");
 
   void *region = flight_create_region_attachment_2d();
-  ok &= check(region != NULL && flight_get_region_attachment_2d_scale_x(region) == 0.0,
+  ok &= check(region != NULL && flight_get_region_attachment2_d_scale_x(region) == 0.0,
               "a region at its default fields");
-  flight_set_region_attachment_2d_width(region, 4.0);
-  flight_set_region_attachment_2d_height(region, 2.0);
-  flight_set_region_attachment_2d_scale_x(region, 1.0);
-  flight_set_region_attachment_2d_scale_y(region, 1.0);
-  ok &= check(flight_set_region_attachment_2d_name(region, "plate"), "the region's name");
-  char *name = flight_get_region_attachment_2d_name(region);
+  flight_set_region_attachment2_d_width(region, 4.0);
+  flight_set_region_attachment2_d_height(region, 2.0);
+  flight_set_region_attachment2_d_scale_x(region, 1.0);
+  flight_set_region_attachment2_d_scale_y(region, 1.0);
+  ok &= check(flight_set_region_attachment2_d_name(region, "plate"), "the region's name");
+  char *name = flight_get_region_attachment2_d_name(region);
   ok &= check(name != NULL && strcmp(name, "plate") == 0, "the region's name reads back");
   flight_free_string(name);
   float corners[8] = {0};
@@ -62,12 +62,12 @@ int main(void) {
   const float expected_world[] = {11.0f, 22.0f, 13.0f, 24.0f};
 
   void *mesh = flight_create_mesh_attachment_2d();
-  ok &= check(mesh != NULL && !flight_has_mesh_attachment_2d_vertices(mesh), "an empty mesh");
-  ok &= check(flight_set_mesh_attachment_2d_vertices(mesh, local, 4) &&
-                  flight_has_mesh_attachment_2d_vertices(mesh),
+  ok &= check(mesh != NULL && !flight_has_mesh_attachment2_d_vertices(mesh), "an empty mesh");
+  ok &= check(flight_set_mesh_attachment2_d_vertices(mesh, local, 4) &&
+                  flight_has_mesh_attachment2_d_vertices(mesh),
               "the mesh's vertices");
   size_t vertex_len = 0;
-  ok &= check(flight_get_mesh_attachment_2d_vertices(mesh, NULL, 0, &vertex_len) && vertex_len == 4,
+  ok &= check(flight_get_mesh_attachment2_d_vertices(mesh, NULL, 0, &vertex_len) && vertex_len == 4,
               "the mesh's vertex length");
   float mesh_world[4] = {0};
   flight_deform_skeleton_2d_mesh_attachment(mesh_world, 4, mesh, skeleton, 0, NULL, 0, guards);
@@ -79,9 +79,9 @@ int main(void) {
 
   void *path = flight_create_path_attachment_2d();
   unsigned char commands[] = {1, 2};
-  flight_set_path_attachment_2d_vertices(path, local, 4);
-  flight_set_path_attachment_2d_commands(path, commands, 2);
-  flight_set_path_attachment_2d_point_count(path, 2);
+  flight_set_path_attachment2_d_vertices(path, local, 4);
+  flight_set_path_attachment2_d_commands(path, commands, 2);
+  flight_set_path_attachment2_d_point_count(path, 2);
   void *path_out = flight_create_path(-1);
   flight_deform_skeleton_2d_path_attachment(path_out, path, skeleton, 0, NULL, 0, guards);
   double path_world[4] = {0};
@@ -98,31 +98,31 @@ int main(void) {
   flight_free_path_ref(path_out);
 
   void *box = flight_create_bounding_box_attachment_2d();
-  flight_set_bounding_box_attachment_2d_vertices(box, local, 4);
-  flight_set_bounding_box_attachment_2d_point_count(box, 2);
+  flight_set_bounding_box_attachment2_d_vertices(box, local, 4);
+  flight_set_bounding_box_attachment2_d_point_count(box, 2);
   float box_world[4] = {0};
   flight_compute_skeleton_2d_bounding_box_attachment_vertices(box_world, 4, box, skeleton, 0, NULL,
                                                               0, guards);
-  ok &= check(box != NULL && flight_get_bounding_box_attachment_2d_point_count(box) == 2 &&
+  ok &= check(box != NULL && flight_get_bounding_box_attachment2_d_point_count(box) == 2 &&
                   points_are(box_world, expected_world, 4),
               "the bounding box's world points");
 
   void *clip = flight_create_clipping_attachment_2d();
-  flight_set_clipping_attachment_2d_vertices(clip, local, 4);
+  flight_set_clipping_attachment2_d_vertices(clip, local, 4);
   float clip_world[4] = {0};
   flight_compute_skeleton_2d_clipping_attachment_vertices(clip_world, 4, clip, skeleton, 0, NULL, 0,
                                                           guards);
   ok &= check(clip != NULL && points_are(clip_world, expected_world, 4),
               "the clipping polygon's world points");
-  flight_set_clipping_attachment_2d_end_slot_index(clip, 3);
+  flight_set_clipping_attachment2_d_end_slot_index(clip, 3);
   void *range = flight_get_skeleton_2d_clipping_attachment_slot_range(clip, 0, 5);
-  ok &= check(range != NULL && flight_get_skeleton_2d_clipping_attachment_slot_range_start(range) == 1 &&
-                  flight_get_skeleton_2d_clipping_attachment_slot_range_end(range) == 4,
+  ok &= check(range != NULL && flight_get_skeleton2_dclipping_attachment_slot_range_start(range) == 1 &&
+                  flight_get_skeleton2_dclipping_attachment_slot_range_end(range) == 4,
               "the clipping slot range runs through its end slot");
   flight_free_skeleton2_dclipping_attachment_slot_range(range);
-  flight_set_clipping_attachment_2d_end_slot_index(clip, 9);
+  flight_set_clipping_attachment2_d_end_slot_index(clip, 9);
   range = flight_get_skeleton_2d_clipping_attachment_slot_range(clip, 0, 5);
-  ok &= check(flight_get_skeleton_2d_clipping_attachment_slot_range_end(range) == 5,
+  ok &= check(flight_get_skeleton2_dclipping_attachment_slot_range_end(range) == 5,
               "the clipping slot range stops at the slot count");
   flight_free_skeleton2_dclipping_attachment_slot_range(range);
 

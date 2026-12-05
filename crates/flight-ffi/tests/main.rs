@@ -85,6 +85,8 @@ mod flight_ffi_signal_lowering_test;
 mod flight_ffi_signal_ref_connect_test;
 #[path = "signal_timer_state_carrier_test.rs"]
 mod flight_ffi_signal_timer_state_carrier_test;
+#[path = "skeleton2d_carrier_test.rs"]
+mod flight_ffi_skeleton2d_carrier_test;
 #[path = "spatial_carrier_test.rs"]
 mod flight_ffi_spatial_carrier_test;
 #[path = "spritesheet_formats_carrier_test.rs"]

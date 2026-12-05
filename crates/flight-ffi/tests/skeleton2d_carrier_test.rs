@@ -225,15 +225,14 @@ fn attachment_records_unlock_their_world_space_consumers() {
         ] {
             assert!(graph.lines().any(|actual| actual == row), "missing {row}");
         }
-        // Accessors keep the crate's `_2d` spelling, never the generic `2_d` split.
-        assert!(wrappers.contains(&format!("fn flight_get_{stem}_name(")));
-        assert!(!wrappers.contains(&format!(
-            "fn flight_get_{}_name(",
-            stem.replace("_2d", "2_d")
-        )));
+        // Accessors spell the owner as the bindings generator derives it from the type name, so
+        // each accessor family matches its source field there.
+        let owner = stem.replace("_2d", "2_d");
+        assert!(wrappers.contains(&format!("fn flight_get_{owner}_name(")));
+        assert!(!wrappers.contains(&format!("fn flight_get_{stem}_name(")));
     }
-    assert!(wrappers.contains("fn flight_get_skeleton_2d_clipping_attachment_slot_range_start("));
-    assert!(wrappers.contains("fn flight_get_skeleton_2d_clipping_attachment_slot_range_end("));
+    assert!(wrappers.contains("fn flight_get_skeleton2_dclipping_attachment_slot_range_start("));
+    assert!(wrappers.contains("fn flight_get_skeleton2_dclipping_attachment_slot_range_end("));
 
     for root in [
         "computeSkeleton2DBoundingBoxAttachmentVertices",
