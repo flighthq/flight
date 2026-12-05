@@ -6,6 +6,10 @@ use std::sync::OnceLock;
 static KNOWN_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
 static ALL_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
 static NUMERIC_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
+// Mirrors flight-ffi's `LOWERED_U8_PARAM_ENUMS`: these repr(u8) SDK enums cross the generated C
+// function surface as direct uint32_t values, so their portable Haxe types must be Int-backed just
+// like the general repr(u32) enum inventory. Other repr(u8) enums retain their opaque pointer ABI.
+const DIRECT_U8_FUNCTION_ENUMS: &[&str] = &["BitmapCompositeMode", "ImageChannel"];
 // `pub type X = <scalar>;` and family kind (`pub type X = Kind;`) aliases by name, with the rule
 // flight-ffi applies: a handle or id alias crosses as its scalar and a kind alias as `Kind` text, so
 // a generic extern spells each the way the flight-ffi wrapper does. A name defined more than once
@@ -2174,12 +2178,15 @@ pub fn parse_simple_enums(content: &str, out: &mut BTreeSet<String>) {
             continue;
         }
 
-        let has_repr_u32 = {
+        let has_direct_integer_repr = {
             let mut k = (i as isize) - 1;
             let mut found = false;
             while k >= 0 {
                 let kline = lines[k as usize].trim();
-                if kline == "#[repr(u32)]" {
+                if kline == "#[repr(u32)]"
+                    || (kline == "#[repr(u8)]"
+                        && DIRECT_U8_FUNCTION_ENUMS.contains(&name.as_str()))
+                {
                     found = true;
                     break;
                 }
@@ -2192,7 +2199,7 @@ pub fn parse_simple_enums(content: &str, out: &mut BTreeSet<String>) {
             found
         };
 
-        if !has_repr_u32 {
+        if !has_direct_integer_repr {
             i += 1;
             continue;
         }
@@ -2249,12 +2256,15 @@ pub fn parse_enums_with_variants(content: &str, out: &mut Vec<ParsedEnum>) {
             continue;
         }
 
-        let has_repr_u32 = {
+        let has_direct_integer_repr = {
             let mut k = (i as isize) - 1;
             let mut found = false;
             while k >= 0 {
                 let kline = lines[k as usize].trim();
-                if kline == "#[repr(u32)]" {
+                if kline == "#[repr(u32)]"
+                    || (kline == "#[repr(u8)]"
+                        && DIRECT_U8_FUNCTION_ENUMS.contains(&name.as_str()))
+                {
                     found = true;
                     break;
                 }
@@ -2267,7 +2277,7 @@ pub fn parse_enums_with_variants(content: &str, out: &mut Vec<ParsedEnum>) {
             found
         };
 
-        if !has_repr_u32 {
+        if !has_direct_integer_repr {
             i += 1;
             continue;
         }
@@ -3044,6 +3054,40 @@ mod native_abi_tests {
             classify_param("MotionPathDirection"),
             Some(ParamKind::Enum(ref name)) if name == "MotionPathDirection"
         ));
+    }
+    #[test]
+    fn repr_u8_function_enums_use_integer_carriers() {
+        let _ = production_exports();
+        for name in ["BitmapCompositeMode", "ImageChannel"] {
+            assert!(
+                matches!(classify_param(name), Some(ParamKind::Enum(ref ty)) if ty == name),
+                "{name}"
+            );
+        }
+    }
+    #[test]
+    fn repr_u8_unit_enums_are_collected_with_variants() {
+        let source = "#[derive(Clone, Copy)]\n\
+                      #[repr(u8)]\n\
+                      pub enum BitmapCompositeMode {\n\
+                          First = 3,\n\
+                          Second,\n\
+                      }\n";
+        let mut names = BTreeSet::new();
+        parse_simple_enums(source, &mut names);
+        assert_eq!(
+            names,
+            BTreeSet::from(["BitmapCompositeMode".to_string()])
+        );
+
+        let mut enums = Vec::new();
+        parse_enums_with_variants(source, &mut enums);
+        assert_eq!(enums.len(), 1);
+        assert_eq!(enums[0].name, "BitmapCompositeMode");
+        assert_eq!(enums[0].variants[0].name, "First");
+        assert_eq!(enums[0].variants[0].value, 3);
+        assert_eq!(enums[0].variants[1].name, "Second");
+        assert_eq!(enums[0].variants[1].value, 4);
     }
     #[test]
     fn numeric_union_directives_collect_each_named_enum() {
