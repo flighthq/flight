@@ -1,10 +1,11 @@
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::task::{Context, Poll, Wake, Waker};
 
 use flight_entity::{FlightError, FlightErrorKind, Uint8Array, Unknown};
-use futures::FutureExt;
-use futures::future::Shared;
 use futures::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// One result modeled as an asynchronous operation failure (D10/D15).
@@ -14,8 +15,15 @@ pub type StreamResult<T> = Result<T, FlightError>;
 /// A TS Promise stored in a field (D20). Cloneable and executor-neutral: every clone observes the
 /// same result, and the underlying operation runs once. Use `Ref<T>`/`Arc<T>` as the output when
 /// the value itself is not `Clone`. Returned promises stay `async fn`, not this type.
-// flight-lint: allow(contract-vocabulary) D20: futures::future::Shared is the implementation behind the SharedFuture vocabulary row
-pub type SharedFuture<T> = Shared<Pin<Box<dyn Future<Output = T> + Send>>>;
+///
+/// Waiting clones are woken only after the shared state's lock is released, and the operation is
+/// polled outside it, so an executor that polls a woken task on the waking thread can poll this
+/// future again from inside that wake.
+pub struct SharedFuture<T> {
+    inner: Arc<SharedFutureInner<T>>,
+    // This clone's slot in the waiter table, distinct per clone.
+    key: usize,
+}
 
 /// An asynchronous source of byte chunks (D20; TS `AsyncIterable<Readonly<Uint8Array>>`). Each item
 /// is one logical chunk, so chunk boundaries survive; an `Err` is the iterator's rejection, carried
@@ -55,11 +63,24 @@ pub fn create_readable_stream(reader: Box<dyn AsyncRead + Send + Unpin>) -> Read
     return ReadableStream { inner: reader };
 }
 
-// flight-lint: allow(contract-vocabulary) D20: futures::future::Shared is the implementation behind the SharedFuture vocabulary row
 pub fn create_shared_future<T: Clone>(
     future: Pin<Box<dyn Future<Output = T> + Send>>,
 ) -> SharedFuture<T> {
-    return future.shared();
+    let inner = Arc::new(SharedFutureInner {
+        state: Mutex::new(SharedFutureState {
+            future: Some(future),
+            output: None,
+            polling: false,
+        }),
+        waiters: Arc::new(SharedFutureWaiters {
+            next_key: AtomicUsize::new(1),
+            table: Mutex::new(SharedFutureWaiterTable {
+                notified: false,
+                wakers: HashMap::new(),
+            }),
+        }),
+    });
+    return SharedFuture { inner, key: 0 };
 }
 
 // flight-lint: allow(contract-vocabulary) D20: futures-io AsyncWrite is the implementation type at the flight-stream construction boundary; the IR name is WritableStream
@@ -135,4 +156,146 @@ pub async fn write_writable_stream(
         Ok(count) => Ok(count),
         Err(error) => Err(to_flight_error(error)),
     };
+}
+
+impl<T> SharedFuture<T> {
+    /// Whether `self` and `other` are clones of the same shared operation.
+    pub fn ptr_eq(&self, other: &Self) -> bool {
+        return Arc::ptr_eq(&self.inner, &other.inner);
+    }
+}
+
+impl<T> std::fmt::Debug for SharedFuture<T> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        return formatter
+            .debug_struct("SharedFuture")
+            .finish_non_exhaustive();
+    }
+}
+
+impl<T> Clone for SharedFuture<T> {
+    fn clone(&self) -> Self {
+        let key = self.inner.waiters.next_key.fetch_add(1, Ordering::Relaxed);
+        return SharedFuture {
+            inner: Arc::clone(&self.inner),
+            key,
+        };
+    }
+}
+
+impl<T> Drop for SharedFuture<T> {
+    fn drop(&mut self) {
+        self.inner.waiters.lock().wakers.remove(&self.key);
+    }
+}
+
+impl<T: Clone> Future for SharedFuture<T> {
+    type Output = T;
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<T> {
+        let this = self.get_mut();
+        let waiters = &this.inner.waiters;
+        let mut state = this.inner.lock_state();
+        if let Some(output) = &state.output {
+            return Poll::Ready(output.clone());
+        }
+        waiters
+            .lock()
+            .wakers
+            .insert(this.key, context.waker().clone());
+        if state.polling {
+            // The clone already polling the operation wakes this one when it settles.
+            return Poll::Pending;
+        }
+        let Some(mut future) = state.future.take() else {
+            return Poll::Pending;
+        };
+        state.polling = true;
+        drop(state);
+        let notifier = Waker::from(Arc::clone(waiters));
+        loop {
+            waiters.lock().notified = false;
+            let poll = future.as_mut().poll(&mut Context::from_waker(&notifier));
+            let mut state = this.inner.lock_state();
+            match poll {
+                Poll::Ready(output) => {
+                    state.output = Some(output.clone());
+                    state.polling = false;
+                    drop(state);
+                    // This clone returns the output itself; only the others need waking.
+                    waiters.lock().wakers.remove(&this.key);
+                    waiters.wake_all();
+                    return Poll::Ready(output);
+                }
+                Poll::Pending => {
+                    let mut table = waiters.lock();
+                    if table.notified {
+                        // The operation woke itself while being polled; poll it again now.
+                        drop(table);
+                        drop(state);
+                        continue;
+                    }
+                    table.wakers.insert(this.key, context.waker().clone());
+                    drop(table);
+                    state.future = Some(future);
+                    state.polling = false;
+                    return Poll::Pending;
+                }
+            }
+        }
+    }
+}
+
+struct SharedFutureInner<T> {
+    state: Mutex<SharedFutureState<T>>,
+    waiters: Arc<SharedFutureWaiters>,
+}
+
+impl<T> SharedFutureInner<T> {
+    fn lock_state(&self) -> std::sync::MutexGuard<'_, SharedFutureState<T>> {
+        return self.state.lock().unwrap_or_else(PoisonError::into_inner);
+    }
+}
+
+struct SharedFutureState<T> {
+    future: Option<Pin<Box<dyn Future<Output = T> + Send>>>,
+    output: Option<T>,
+    polling: bool,
+}
+
+// The waiting clones' wakers, apart from the output so the waker the operation sees needs no bound
+// on it. Wakers are taken under the lock and woken after it is released.
+struct SharedFutureWaiters {
+    next_key: AtomicUsize,
+    table: Mutex<SharedFutureWaiterTable>,
+}
+
+impl SharedFutureWaiters {
+    fn lock(&self) -> std::sync::MutexGuard<'_, SharedFutureWaiterTable> {
+        return self.table.lock().unwrap_or_else(PoisonError::into_inner);
+    }
+
+    fn wake_all(&self) {
+        let wakers: Vec<Waker> = self.lock().wakers.drain().map(|(_, waker)| waker).collect();
+        for waker in wakers {
+            waker.wake();
+        }
+    }
+}
+
+impl Wake for SharedFutureWaiters {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.lock().notified = true;
+        self.wake_all();
+    }
+}
+
+struct SharedFutureWaiterTable {
+    // Set by a wake of the operation, so a clone polling it polls again instead of losing the wake.
+    notified: bool,
+    wakers: HashMap<usize, Waker>,
 }

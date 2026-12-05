@@ -7,7 +7,7 @@
 use std::sync::{Arc, Mutex};
 
 use flight_signals::{create_signal, emit_signal};
-use flight_stream::SharedFuture;
+use flight_stream::{SharedFuture, create_shared_future};
 use futures::FutureExt;
 use futures::channel::oneshot;
 
@@ -67,7 +67,7 @@ pub fn create_wgpu_native_device_with_loss_hook(
     let native = WgpuNativeDevice {
         device,
         queue,
-        lost: lost.boxed().shared(),
+        lost: create_shared_future(lost.boxed()),
         host_spawn,
         command_observer: Arc::new(std::sync::RwLock::new(None)),
     };

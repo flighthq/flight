@@ -189,6 +189,39 @@ impl Wake for RecordingWake {
     }
 }
 
+// A waiter that polls its shared clone on the waking thread, as an executor that polls woken tasks
+// inline does, and reports the result.
+struct InlinePoller {
+    future: Mutex<Option<Pin<Box<SharedFuture<i32>>>>>,
+    result: Mutex<Option<std::sync::mpsc::Sender<i32>>>,
+}
+
+impl InlinePoller {
+    fn poll_inline(self: &Arc<Self>) {
+        let waker = Waker::from(self.clone());
+        let mut future = self.future.lock().unwrap();
+        let Some(pinned) = future.as_mut() else {
+            return;
+        };
+        if let Poll::Ready(value) = pinned.as_mut().poll(&mut Context::from_waker(&waker)) {
+            *future = None;
+            if let Some(sender) = self.result.lock().unwrap().take() {
+                sender.send(value).unwrap();
+            }
+        }
+    }
+}
+
+impl Wake for InlinePoller {
+    fn wake(self: Arc<Self>) {
+        self.poll_inline();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.poll_inline();
+    }
+}
+
 mod abort_writable_stream {
     use super::*;
 
@@ -385,6 +418,65 @@ mod create_shared_future {
         assert!(recorder_b.woken.load(Ordering::SeqCst));
         assert_eq!(first.as_mut().poll(&mut context_a), Poll::Ready(9));
         assert_eq!(second.as_mut().poll(&mut context_b), Poll::Ready(9));
+    }
+
+    // A waiter woken from another thread polls the shared future again inside that wake. The wake
+    // must not hold the shared state's lock, or that inline poll deadlocks on it.
+    #[test]
+    fn clones_share_one_operation_identity() {
+        let shared = create_shared_future(Box::pin(std::future::ready(1)));
+        let other = create_shared_future(Box::pin(std::future::ready(1)));
+        assert!(shared.ptr_eq(&shared.clone()));
+        assert!(!shared.ptr_eq(&other));
+    }
+
+    #[test]
+    fn lets_a_waiter_poll_again_from_inside_its_wake() {
+        let ready = Arc::new(Mutex::new(false));
+        let inner_waker = Arc::new(Mutex::new(None));
+        let shared = create_shared_future(Box::pin(ManualFuture {
+            ready: ready.clone(),
+            waker: inner_waker.clone(),
+            value: 11,
+        }));
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let poller = Arc::new(InlinePoller {
+            future: Mutex::new(Some(Box::pin(shared.clone()))),
+            result: Mutex::new(Some(sender)),
+        });
+        poller.poll_inline();
+        assert!(receiver.try_recv().is_err());
+        let settler = std::thread::spawn(move || {
+            *ready.lock().unwrap() = true;
+            let waker = inner_waker.lock().unwrap().take().unwrap();
+            waker.wake();
+        });
+        assert_eq!(
+            receiver.recv_timeout(std::time::Duration::from_secs(10)),
+            Ok(11)
+        );
+        settler.join().unwrap();
+        assert_eq!(block_on(shared), 11);
+    }
+
+    #[test]
+    fn polls_again_when_the_operation_wakes_itself_while_being_polled() {
+        let polls = Arc::new(AtomicUsize::new(0));
+        let shared = create_shared_future(Box::pin(CountdownFuture {
+            polls: polls.clone(),
+            remaining: 3,
+            value: 4,
+        }));
+        let recorder = Arc::new(RecordingWake {
+            woken: AtomicBool::new(false),
+        });
+        let waker = Waker::from(recorder.clone());
+        let mut observer = Box::pin(shared.clone());
+        assert_eq!(
+            observer.as_mut().poll(&mut Context::from_waker(&waker)),
+            Poll::Ready(4)
+        );
+        assert_eq!(polls.load(Ordering::SeqCst), 3);
     }
 }
 

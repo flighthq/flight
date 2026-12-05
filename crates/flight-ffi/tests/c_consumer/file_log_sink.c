@@ -1,6 +1,7 @@
 // A C caller implements a log transport, installs a file log sink that owns it, logs a line through
-// the sink, and destroys the sink: flush and destroy settle their completions, and each operation's
-// context is released exactly once.
+// the sink, and destroys the sink: flush and destroy settle their completions, during the call or
+// later from another thread, and each operation's context is released exactly once. An alarm bounds
+// the whole program, so a teardown that never settles fails instead of hanging.
 
 #define _POSIX_C_SOURCE 200809L
 
@@ -11,6 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "flight_ffi.h"
 
@@ -65,15 +67,31 @@ static uint32_t write_line(void *ctx, void *bytes, size_t len, void *retry_after
   return 0;
 }
 
-// Settled during the call. A flush settled later from another thread deadlocks today: the sink's
-// shared teardown future wakes its waiters under its own lock and the FFI executor re-polls inline
-// on the waking thread (reported to the executor owner); this test pins the synchronous path.
+// Settled during the call.
 static void flush_now(void *ctx, void *completion) {
   struct transport_context *context = ctx;
   pthread_mutex_lock(&context->lock);
   context->flushes += 1;
   pthread_mutex_unlock(&context->lock);
   flight_complete_log_transport_flush(completion, DELIVERY_OPERATING_SYSTEM);
+}
+
+static void *settle_flush_later(void *completion) {
+  pause_ms(50);
+  flight_complete_log_transport_flush(completion, DELIVERY_OPERATING_SYSTEM);
+  return NULL;
+}
+
+// Settled later from another thread. The sink's teardown is a shared future that wakes its waiters
+// under its own lock, so the settle must not re-poll the teardown on that call stack.
+static void flush_later(void *ctx, void *completion) {
+  struct transport_context *context = ctx;
+  pthread_mutex_lock(&context->lock);
+  context->flushes += 1;
+  pthread_mutex_unlock(&context->lock);
+  pthread_t thread;
+  pthread_create(&thread, NULL, settle_flush_later, completion);
+  pthread_detach(thread);
 }
 
 static void destroy_now(void *ctx, void *completion) {
@@ -139,8 +157,10 @@ static int releases(struct transport_context *context) {
   return total;
 }
 
-int main(void) {
+// Runs one sink over a transport whose flush settles through flush_fn; mode names it in failures.
+static bool run_sink(void (*flush_fn)(void *, void *), const char *mode) {
   bool ok = true;
+  fprintf(stderr, "file log sink: %s flush\n", mode);
   struct transport_context context = {0};
   pthread_mutex_init(&context.lock, NULL);
 
@@ -149,7 +169,7 @@ int main(void) {
                   !flight_set_log_transport_operations_write(NULL, write_line, &context, release_write),
               "a NULL record or operation is refused without a release");
   ok &= check(flight_set_log_transport_operations_write(operations, write_line, &context, release_write) &&
-                  flight_set_log_transport_operations_flush(operations, flush_now, &context, release_flush) &&
+                  flight_set_log_transport_operations_flush(operations, flush_fn, &context, release_flush) &&
                   flight_set_log_transport_operations_destroy(operations, destroy_now, &context, release_destroy),
               "the three operations are supplied");
   void *transport = flight_create_log_transport(operations);
@@ -199,6 +219,14 @@ int main(void) {
   pthread_cond_destroy(&result.settled);
   pthread_mutex_destroy(&result.lock);
   pthread_mutex_destroy(&context.lock);
+  return ok;
+}
+
+int main(void) {
+  // A teardown that never settles fails the program here instead of hanging its caller.
+  alarm(120);
+  bool ok = run_sink(flush_now, "synchronous");
+  ok &= run_sink(flush_later, "deferred");
   if (!ok) {
     return 1;
   }
