@@ -716,6 +716,18 @@ fn file_log_sink_owns_a_c_transport_and_destroys_it_under_sanitizers() {
 }
 
 #[test]
+fn diagnostic_lists_fill_tagged_lists_from_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("diagnostic_lists.c", "diagnostic_lists", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi diagnostic lists: ok"
+        );
+    }
+}
+
+#[test]
 fn guard_callbacks_isolate_states_and_threads_and_release_once_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("guard_callbacks.c", "guard_callbacks", true, false)
