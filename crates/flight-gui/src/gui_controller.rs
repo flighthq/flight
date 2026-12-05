@@ -198,10 +198,19 @@ pub(crate) fn dispose_runtime<F>(runtime: &Ref<GuiControllerRuntime<F>>, clear: 
             return;
         }
         state.disposed = true;
-        std::mem::take(&mut state.cleanups)
+        state.cleanups.clone()
     };
-    for cleanup in cleanups.into_iter().rev() {
-        cleanup();
+    // Keep the registered list visible to reentrant callbacks. Release it outside the lock,
+    // including when a callback unwinds and the remaining callbacks are skipped.
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        for cleanup in cleanups.into_iter().rev() {
+            cleanup();
+        }
+    }));
+    let cleanups = std::mem::take(&mut runtime.write().unwrap().cleanups);
+    drop(cleanups);
+    if let Err(error) = result {
+        std::panic::resume_unwind(error);
     }
     let hit_states = std::mem::take(&mut runtime.write().unwrap().hit_states);
     for state in hit_states {

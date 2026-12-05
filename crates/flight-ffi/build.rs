@@ -9125,6 +9125,14 @@ fn is_shape_node_data_special_field(struct_name: &str, ty: &str) -> bool {
         return false;
     }
     let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+    if struct_name == "MorphShapeData"
+        && matches!(
+            resolved.as_str(),
+            "Ref<PathMorph>" | "Vec<MorphShapePaintBinding>" | "Vec<MorphShapePathBinding>"
+        )
+    {
+        return true;
+    }
     matches!(
         resolved.as_str(),
         "ShapeScale9Grid" | "Vec<ShapeCommandToken>"

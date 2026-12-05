@@ -462,9 +462,6 @@ shading	getModifierDefineKey	unreachable_carrier
 shading	getUnregisteredModifierKinds	unreachable_carrier
 shading	isModifierStackValid	unreachable_carrier
 shading	orderModifierStack	unreachable_carrier
-shape	MorphShape.data.morph	node_data_field_accessor
-shape	MorphShape.data.paint_bindings	node_data_field_accessor
-shape	MorphShape.data.path_bindings	node_data_field_accessor
 shape	mapScale9ShapeCommands	unreachable_carrier
 shape	writeShapeGeometryCommandEnd	unreachable_carrier
 share	canShareContent	unreachable_carrier

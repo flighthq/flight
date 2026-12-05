@@ -111,14 +111,17 @@ int main(int argc, char **argv) {
   CHECK(flight_get_asset_byte_length(library, "hero") == (int64_t)sizeof payload);
   void *resident = flight_get_asset_bytes(library, "hero");
   CHECK(resident != NULL && flight_vec_u8_len(resident) == sizeof payload);
-  CHECK(*flight_vec_u8_get(resident, 0) == payload[0]);
+  const uint8_t *first = flight_vec_u8_get(resident, 0);
+  CHECK(first != NULL && *first == payload[0]);
   flight_vec_u8_free(resident);
   CHECK(state.loads == 1);
 
   FlightAssetByteAcquisition *cached = flight_acquire_asset_bytes(library, "hero");
   CHECK(cached != NULL && flight_poll_asset_byte_acquisition(cached, NULL) == 1);
   CHECK(flight_poll_asset_byte_acquisition(cached, &resident) == 1);
-  CHECK(resident != NULL && *flight_vec_u8_get(resident, 1) == payload[1]);
+  CHECK(resident != NULL);
+  const uint8_t *second = flight_vec_u8_get(resident, 1);
+  CHECK(second != NULL && *second == payload[1]);
   flight_vec_u8_free(resident);
   flight_free_asset_byte_acquisition(cached);
   flight_release_asset(library, "hero");

@@ -356,6 +356,10 @@ fn carrier(ty: &Type) -> Carrier {
                 } else {
                     "char *".to_string()
                 }
+            } else if pointer.const_token.is_some()
+                && matches!(&*pointer.elem, Type::Path(path) if path.path.segments.last().is_some_and(|part| part.ident == "HostFileSystemCapability"))
+            {
+                "const void *".to_string()
             } else {
                 // Expose SDK pointers as opaque C carriers, matching the generated Haxe handles.
                 "void *".to_string()
