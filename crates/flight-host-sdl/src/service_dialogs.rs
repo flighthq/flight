@@ -9,10 +9,11 @@ use flight_dialog::contract::*;
 use flight_entity::contract::entries;
 use flight_entity::{FlightError, FlightErrorKind, Ref};
 use flight_host::ProviderRef;
-use flight_stream::{AbortSignal, is_abort_signal_aborted, throw_if_aborted};
-use futures::FutureExt;
+use flight_stream::{
+    AbortSignal, SharedFuture, create_shared_future, is_abort_signal_aborted, throw_if_aborted,
+};
 use futures::channel::oneshot;
-use futures::future::{Either, Shared, select};
+use futures::future::{Either, select};
 use sdl3::dialog::{self, DialogFileFilter};
 use sdl3::messagebox::{self, ButtonData, ClickedButton, MessageBoxButtonFlag, MessageBoxFlag};
 use sdl3::video::Window;
@@ -21,7 +22,7 @@ type DialogJob = Box<dyn FnOnce() + Send>;
 
 pub(crate) struct ServiceDialogs {
     commands: Mutex<Option<Vec<DialogJob>>>,
-    disposed: Shared<oneshot::Receiver<()>>,
+    disposed: SharedFuture<Result<(), oneshot::Canceled>>,
     dispose: Mutex<Option<oneshot::Sender<()>>>,
 }
 
@@ -112,7 +113,7 @@ pub(crate) fn create_service_dialogs() -> ServiceDialogs {
     let (dispose, disposed) = oneshot::channel();
     ServiceDialogs {
         commands: Mutex::new(Some(Vec::new())),
-        disposed: disposed.shared(),
+        disposed: create_shared_future(Box::pin(disposed)),
         dispose: Mutex::new(Some(dispose)),
     }
 }

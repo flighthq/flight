@@ -473,7 +473,7 @@ pub const ENTRIES: &[Entry] = &[
         cpp: "std::shared_future<T>",
         haxe: "futures.Future<T>",
         status: Status::Established,
-        note: "D20 (user 2026-10-21): a TS Promise stored in a field; cloneable and executor-neutral, settles once and every clone observes the same result; defined in flight-stream over futures::future::Shared. Use Ref/Arc as the output when T is not Clone; returned promises stay async fn",
+        note: "D20 (user 2026-10-21): a TS Promise stored in a field; cloneable and executor-neutral, settles once and every clone observes the same result; defined in flight-stream as a Flight type that wakes waiters outside its lock, so an executor may poll a woken task inline; construct it with create_shared_future, never futures::future::Shared. Use Ref/Arc as the output when T is not Clone; returned promises stay async fn",
     },
     Entry {
         rust: "ReadableStream",
