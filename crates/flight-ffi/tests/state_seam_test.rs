@@ -1714,10 +1714,24 @@ fn marked_text_shaper_pool_seeds_its_owned_carrier() {
             "TextShaper pool root row was not removed from the residual: {export}"
         );
     }
+    // The pool seam owns no TextItem arrays: itemization fills the caller's own tagged TextItem
+    // list, which the pool constructor never produces or mentions.
     assert!(
         census
             .lines()
-            .any(|line| line == "textshaper\titemizeText\tactionable\tunreachable_carrier"),
+            .any(|line| line == "textshaper\titemizeText\tgenerated\t"),
+        "itemizeText reaches C through its own tagged TextItem list"
+    );
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_itemize_text(out: *mut FfiVecHandle<flight_sdk::TextItem>,"
+    ));
+    let pool = wrappers
+        .split("pub unsafe extern \"C\" fn flight_create_shaped_run_pool(")
+        .nth(1)
+        .and_then(|rest| rest.split("\n}\n").next())
+        .expect("the shaped-run pool constructor is generated");
+    assert!(
+        !pool.contains("TextItem"),
         "the shaped-run pool seam must not claim ownership of TextItem arrays"
     );
 }
