@@ -1156,6 +1156,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-host-video-codecs"
+version = "0.6.0"
+dependencies = [
+ "flight-host",
+ "flight-stream",
+ "flight-video-codec",
+]
+
+[[package]]
 name = "flight-host-winit"
 version = "0.6.0"
 dependencies = [
@@ -2792,6 +2801,14 @@ dependencies = [
  "flight-log",
  "flight-stream",
  "flight-texture",
+]
+
+[[package]]
+name = "flight-video-codec"
+version = "0.6.0"
+dependencies = [
+ "flight-host",
+ "flight-stream",
 ]
 
 [[package]]

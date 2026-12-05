@@ -1,0 +1,25 @@
+[package]
+name = "flight-host-video-codecs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Bounded Rust-native YUV4MPEG2 video-only decode provider for Flight"
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[dependencies]
+flight-host = { workspace = true }
+flight-stream = { workspace = true }
+flight-video-codec = { workspace = true }
+
+[lints]
+workspace = true

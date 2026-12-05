@@ -166,6 +166,7 @@ default-members = [
     "crates/flight-useragent",
     "crates/flight-velocity",
     "crates/flight-video",
+    "crates/flight-video-codec",
     "crates/flight-webcam",
     "crates/flight-xml",
 ]
@@ -227,6 +228,7 @@ flight-skeleton3d = { path = "crates/flight-skeleton3d", version = "0.6.0" }
 flight-skeleton2d-formats = { path = "crates/flight-skeleton2d-formats", version = "0.6.0" }
 flight-velocity = { path = "crates/flight-velocity", version = "0.6.0" }
 flight-video = { path = "crates/flight-video", version = "0.6.0" }
+flight-video-codec = { path = "crates/flight-video-codec", version = "0.6.0" }
 flight-bitmap = { path = "crates/flight-bitmap", version = "0.6.0" }
 flight-bitmap-wasm = { path = "crates/flight-bitmap-wasm" }
 flight-bitmapfont = { path = "crates/flight-bitmapfont", version = "0.6.0" }

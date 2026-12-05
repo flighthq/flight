@@ -1,0 +1,19 @@
+[package]
+name = "flight-video-codec"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Renderer-neutral decoded video frames and host decode capability contracts"
+
+[lib]
+doctest = false
+
+[dependencies]
+flight-host = { workspace = true }
+flight-stream = { workspace = true }
+
+[lints]
+workspace = true
