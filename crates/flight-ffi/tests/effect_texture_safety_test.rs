@@ -35,9 +35,16 @@ fn wgpu_effect_textures_claim_state_and_refuse_mutable_aliases() {
     assert!(HEADER.contains(
         "bool flight_apply_wgpu_effects_to_render_texture(void * arg0, void * arg1, void * arg2, void * arg3, void * arg4, const void * const * arg5, size_t arg6);"
     ));
-    assert!(GRAPH.contains(
-        "function|flight_apply_wgpu_effects_to_render_texture|surface|reachable|-\n"
-    ));
+    let graph_row = if cfg!(any(
+        feature = "host-headless",
+        feature = "host-sdl",
+        feature = "host-winit"
+    )) {
+        "function|flight_apply_wgpu_effects_to_render_texture|surface|reachable|-"
+    } else {
+        "function|flight_apply_wgpu_effects_to_render_texture|surface|policy-exempt|provisional_wgpu_host"
+    };
+    assert!(GRAPH.lines().any(|actual| actual == graph_row));
     assert!(CENSUS.contains("effects-wgpu\tapplyWgpuEffectsToRenderTexture\tgenerated\t\n"));
     assert!(!RESIDUAL.contains("applyWgpuEffectsToRenderTexture"));
 }
