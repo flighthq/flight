@@ -205,6 +205,29 @@ const BYTE_ASSET_OPERATIONS: &[(&str, &str)] = &[
     ("registerAssetLoader", "flight_register_asset_byte_loader"),
 ];
 
+// The SDL renderer host and the optional SDL service host do not supply app-update, global-
+// shortcut or shell capabilities. These outcome readers therefore stop at the same documented
+// host boundary in default, host-sdl-services and native builds. The host-sdl ceiling predates
+// that exact boundary, so admit only these named rows instead of raising its committed ceiling.
+const UNSUPPLIED_SDL_SERVICE_OUTCOME_FUNCTIONS: &[&str] = &[
+    "flight_get_app_update_check_outcome_check_in_progress",
+    "flight_get_app_update_check_outcome_downloaded",
+    "flight_get_app_update_check_outcome_not_available",
+    "flight_get_app_update_check_outcome_operation_failed",
+    "flight_get_app_update_check_outcome_variant",
+    "flight_get_global_shortcut_query_outcome_not_registered",
+    "flight_get_global_shortcut_query_outcome_query_provider_failed",
+    "flight_get_global_shortcut_query_outcome_registered",
+    "flight_get_global_shortcut_query_outcome_unparseable",
+    "flight_get_global_shortcut_query_outcome_variant",
+    "flight_get_shell_path_open_outcome_ok",
+    "flight_get_shell_path_open_outcome_operation_failed",
+    "flight_get_shell_path_open_outcome_variant",
+    "flight_get_shell_shortcut_link_read_outcome_ok",
+    "flight_get_shell_shortcut_link_read_outcome_operation_failed",
+    "flight_get_shell_shortcut_link_read_outcome_variant",
+];
+
 fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &str) -> bool {
     if class != "exempt" {
         return false;
@@ -227,6 +250,10 @@ fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &s
     if function == "flight_queue_i32_resource_load"
         || BYTE_ASSET_OPERATIONS.iter().any(|(_, symbol)| *symbol == function)
     {
+        let row = format!("exempt|{function}|host_capability|transitive");
+        return generated.lines().any(|line| line == row);
+    }
+    if UNSUPPLIED_SDL_SERVICE_OUTCOME_FUNCTIONS.contains(&function) {
         let row = format!("exempt|{function}|host_capability|transitive");
         return generated.lines().any(|line| line == row);
     }
@@ -374,6 +401,25 @@ fn video_texture_operations_reach_a_native_video_host_capability() {
                 format!("exempt|{name}|host_capability|*const flight_sdk::HostVideoCapability");
             assert!(generated_baseline().lines().any(|line| line == baseline_row));
         }
+    }
+}
+
+#[test]
+fn unsupplied_sdl_service_outcomes_stop_at_the_exact_host_boundary() {
+    let functions = function_rows();
+    for name in UNSUPPLIED_SDL_SERVICE_OUTCOME_FUNCTIONS {
+        let row = &functions[*name];
+        assert_eq!(
+            (row.classification, row.blocker),
+            ("policy-exempt", "host_capability"),
+            "{name}"
+        );
+        assert!(
+            generated_baseline()
+                .lines()
+                .any(|row| row == format!("exempt|{name}|host_capability|transitive")),
+            "{name}"
+        );
     }
 }
 
@@ -543,6 +589,22 @@ fn proof_backed_exemption_accepts_only_the_exact_constructor_row() {
             "unreachable or exempt count 0 -> 1",
         ]
     );
+
+    for function in UNSUPPLIED_SDL_SERVICE_OUTCOME_FUNCTIONS {
+        let exact = format!(
+            "summary|policy-exempt|1|unreachable|0|blocking-carriers|0\nexempt|{function}|host_capability|transitive\n"
+        );
+        assert!(baseline_regressions(ceiling, &exact).is_empty(), "{function}");
+        let wrong_blocker = exact.replace("|transitive", "|*const RemovedCarrier");
+        assert_eq!(
+            baseline_regressions(ceiling, &wrong_blocker),
+            [
+                format!("new exempt: {function}"),
+                "unreachable or exempt count 0 -> 1".to_string(),
+            ],
+            "{function}"
+        );
+    }
 }
 
 #[derive(Debug)]
