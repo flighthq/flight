@@ -326,7 +326,6 @@ render-gl	standardGlTextureResolvers	unscanned_crate
 render-gl	withGlRenderState	unscanned_crate
 render-gl	withGlRenderTextures	unscanned_crate
 render-wgpu	createBitmapFromWgpuScreenRenderTarget	unreachable_carrier
-render-wgpu	withWgpuFrameBorrow	generic_function
 render-wgpu	withWgpuRenderTextures	generic_function
 scene-document	checkFlightDocumentFields	unreachable_carrier
 scene-document	getFlightDocumentResourceDependencies	skip:unmapped_return

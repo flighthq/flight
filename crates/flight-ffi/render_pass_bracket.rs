@@ -211,6 +211,7 @@ pub fn generate_bracket_support(
         .replace("{handle}", bracket.handle)
         .replace("{borrowed}", bracket.borrowed)
         .replace("{state}", bracket.state)
+        .replace("{ffi_free}", bracket.ffi_free)
         .replace("{qualifier}", QUALIFIER);
 }
 
@@ -267,6 +268,7 @@ pub fn guard_bracket_state_wrappers(
             Some(_) => "return Default::default();".to_string(),
         };
         let teardown = returns.is_empty() && bracket.teardowns.contains(&name);
+        let scoped_forbidden = teardown || name == "flight_submit_wgpu_frame";
         let attribute = "#[unsafe(no_mangle)]\n";
         if out.ends_with(attribute) {
             out.truncate(out.len() - attribute.len());
@@ -281,6 +283,11 @@ pub fn guard_bracket_state_wrappers(
             out.push_str(attribute);
         }
         out.push_str(line);
+        if scoped_forbidden {
+            out.push_str(&format!(
+                "    if ffi_is_wgpu_scoped_state({state_param}.addr()) {{ {failure} }}\n"
+            ));
+        }
         out.push_str(&format!(
             "    let Some(_bracket_state_claim) = ffi_claim_wgpu_render_state({state_param}, true) else {{ {failure} }};\n"
         ));
@@ -441,11 +448,50 @@ static FFI_WGPU_RENDER_PASSES: std::sync::Mutex<FfiWgpuRenderPassRegistry> = std
 fn ffi_wgpu_render_passes() -> std::sync::MutexGuard<'static, FfiWgpuRenderPassRegistry> {
     return FFI_WGPU_RENDER_PASSES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 }
-// A state held by one call. Dropping it, also while unwinding, releases the state.
-struct FfiWgpuRenderStateClaim(usize);
+thread_local! {
+    // Only the synchronous callback thread may re-enter the borrower state held by
+    // flight_with_wgpu_frame_borrow. The owner stays claimed without a scoped exception.
+    static FFI_WGPU_SCOPED_STATE: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+fn ffi_is_wgpu_scoped_state(address: usize) -> bool {
+    return FFI_WGPU_SCOPED_STATE.try_with(|state| state.get() == Some(address)).unwrap_or(false);
+}
+struct FfiWgpuScopedStateScope(usize);
+impl FfiWgpuScopedStateScope {
+    fn enter(address: usize) -> Option<Self> {
+        if address == 0 || !ffi_wgpu_render_passes().claimed.contains(&address) {
+            return None;
+        }
+        let entered = FFI_WGPU_SCOPED_STATE.try_with(|state| {
+            if state.get().is_some() {
+                return false;
+            }
+            state.set(Some(address));
+            return true;
+        }).unwrap_or(false);
+        return entered.then_some(Self(address));
+    }
+}
+impl Drop for FfiWgpuScopedStateScope {
+    fn drop(&mut self) {
+        let _ = FFI_WGPU_SCOPED_STATE.try_with(|state| {
+            if state.get() == Some(self.0) {
+                state.set(None);
+            }
+        });
+    }
+}
+// A state held by one call. A nested callback-thread claim observes the outer scoped claim and
+// therefore does not release it when the nested call returns.
+struct FfiWgpuRenderStateClaim {
+    address: usize,
+    releases: bool,
+}
 impl Drop for FfiWgpuRenderStateClaim {
     fn drop(&mut self) {
-        ffi_wgpu_render_passes().claimed.remove(&self.0);
+        if self.releases {
+            ffi_wgpu_render_passes().claimed.remove(&self.address);
+        }
     }
 }
 // Claims a state no other call holds. With `require_closed`, a state an open pass borrows is
@@ -459,10 +505,19 @@ fn ffi_claim_wgpu_render_state(state: *const {qualifier}::{state}, require_close
     if require_closed && registry.open.contains_key(&address) {
         return None;
     }
+    if ffi_is_wgpu_scoped_state(address) {
+        return registry.claimed.contains(&address).then_some(FfiWgpuRenderStateClaim {
+            address,
+            releases: false,
+        });
+    }
     if !registry.claimed.insert(address) {
         return None;
     }
-    return Some(FfiWgpuRenderStateClaim(address));
+    return Some(FfiWgpuRenderStateClaim {
+        address,
+        releases: true,
+    });
 }
 // One call through an Open handle: the handle is Busy and its state claimed until the call drops.
 // Dropping it, on return or while unwinding, settles the handle to `settle`, for a terminal phase
@@ -471,6 +526,7 @@ struct FfiWgpuRenderPassCall {
     token: usize,
     entry: FfiWgpuRenderPassEntry,
     settle: FfiWgpuRenderPassPhase,
+    releases_claim: bool,
 }
 impl Drop for FfiWgpuRenderPassCall {
     fn drop(&mut self) {
@@ -492,7 +548,9 @@ impl Drop for FfiWgpuRenderPassCall {
                 registry.open.remove(&self.entry.state);
             }
         }
-        registry.claimed.remove(&self.entry.state);
+        if self.releases_claim {
+            registry.claimed.remove(&self.entry.state);
+        }
     }
 }
 // Starts a call on `pass`: the token must name a live Open handle whose state no other call holds.
@@ -529,9 +587,18 @@ fn ffi_start_locked_wgpu_render_pass_call(registry: &mut FfiWgpuRenderPassRegist
     if entry.phase != FfiWgpuRenderPassPhase::Open {
         return None;
     }
-    if !registry.claimed.insert(entry.state) {
-        return None;
-    }
+    let scoped = ffi_is_wgpu_scoped_state(entry.state);
+    let releases_claim = if scoped {
+        if !registry.claimed.contains(&entry.state) {
+            return None;
+        }
+        false
+    } else {
+        if !registry.claimed.insert(entry.state) {
+            return None;
+        }
+        true
+    };
     if let Some(live) = registry.entries.get_mut(&token) {
         live.phase = FfiWgpuRenderPassPhase::Busy;
     }
@@ -539,6 +606,7 @@ fn ffi_start_locked_wgpu_render_pass_call(registry: &mut FfiWgpuRenderPassRegist
         token,
         entry,
         settle: FfiWgpuRenderPassPhase::Open,
+        releases_claim,
     });
 }
 // Issues a render pass token for a newly opened pass and records it as its state's open bracket.
@@ -556,16 +624,27 @@ fn ffi_register_wgpu_render_pass(entry: FfiWgpuRenderPassEntry) -> Option<usize>
 fn ffi_close_scoped_wgpu_render_pass(token: usize) -> Option<FfiWgpuRenderStateClaim> {
     let mut registry = ffi_wgpu_render_passes();
     let entry = *registry.entries.get(&token)?;
+    let callback_scoped = ffi_is_wgpu_scoped_state(entry.state);
     if entry.kind != FfiWgpuRenderPassKind::Scoped
         || entry.phase != FfiWgpuRenderPassPhase::Open
         || registry.open.get(&entry.state) != Some(&token)
-        || !registry.claimed.insert(entry.state)
+        || if callback_scoped {
+            !registry.claimed.contains(&entry.state)
+        } else {
+            !registry.claimed.insert(entry.state)
+        }
     {
         return None;
     }
     registry.entries.remove(&token);
     registry.open.remove(&entry.state);
-    return Some(FfiWgpuRenderStateClaim(entry.state));
+    return Some(FfiWgpuRenderStateClaim {
+        address: entry.state,
+        releases: !callback_scoped,
+    });
+}
+fn ffi_wgpu_render_state_open_token(state: usize) -> Option<usize> {
+    return ffi_wgpu_render_passes().open.get(&state).copied();
 }
 // Before a begin on a state the caller has claimed: the open bracket recorded at this address is
 // released when its state or record no longer matches, and keeps the state refused when it does.

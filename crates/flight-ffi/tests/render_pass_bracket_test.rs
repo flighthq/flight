@@ -476,7 +476,11 @@ mod generated_bracket {
             "{reclaimed}"
         );
         let release = z_between(section, "impl Drop for FfiWgpuRenderStateClaim {", "\n}\n");
-        assert!(release.contains("claimed.remove(&self.0)"), "{release}");
+        assert!(release.contains("if self.releases"), "{release}");
+        assert!(
+            release.contains("claimed.remove(&self.address)"),
+            "{release}"
+        );
         assert!(section.contains(
             "FFI_WGPU_RENDER_PASSES.lock().unwrap_or_else(std::sync::PoisonError::into_inner)"
         ));
@@ -608,14 +612,28 @@ mod guard_bracket_state_wrappers {
                 .split_once(':')
                 .unwrap()
                 .0;
+            let name = &signature[..signature.find('(').unwrap()];
+            let scoped_forbidden = name == "flight_submit_wgpu_frame"
+                || BORROW_ERASED_BRACKETS[0].teardowns.contains(&name);
+            let claim_at = if scoped_forbidden {
+                assert_eq!(
+                    lines[at + 1],
+                    format!(
+                        "    if ffi_is_wgpu_scoped_state({state}.addr()) {{ return; }}"
+                    )
+                );
+                at + 2
+            } else {
+                at + 1
+            };
             assert!(
-                lines[at + 1].starts_with(&format!(
+                lines[claim_at].starts_with(&format!(
                     "    let Some(_bracket_state_claim) = ffi_claim_wgpu_render_state({state}, true) else {{"
                 )),
                 "{line}\n{}",
-                lines[at + 1]
+                lines[claim_at]
             );
-            guarded.push(&signature[..signature.find('(').unwrap()]);
+            guarded.push(name);
         }
         guarded.sort();
         let mut reported: Vec<&str> = STATS
@@ -668,11 +686,17 @@ mod guard_bracket_state_wrappers {
             let claim = body
                 .find("let Some(_bracket_state_claim) = ffi_claim_wgpu_render_state(")
                 .unwrap_or_else(|| panic!("{teardown} skips the state claim"));
+            let scoped = body
+                .find("if ffi_is_wgpu_scoped_state(")
+                .unwrap_or_else(|| panic!("{teardown} accepts the scoped borrower"));
             let boundary = body
                 .find("let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {\n")
                 .unwrap_or_else(|| panic!("{teardown} lets a teardown panic reach C"));
             let call = boundary + body[boundary..].find("    flight_sdk::").unwrap();
-            assert!(claim < boundary && boundary < call, "{teardown}: {body}");
+            assert!(
+                scoped < claim && claim < boundary && boundary < call,
+                "{teardown}: {body}"
+            );
             assert!(body.trim_end().ends_with("}));"), "{teardown}: {body}");
             let before = &GENERATED[..GENERATED.find(&format!("fn {teardown}(")).unwrap()];
             let docs = &before[before.rfind("\n}\n").unwrap()..];

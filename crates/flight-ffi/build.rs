@@ -5953,6 +5953,10 @@ pub fn generate(config: GenerateConfig) {
             "flight_render_into_wgpu_render_texture",
         ),
         (
+            "flight-render-wgpu|with_wgpu_frame_borrow",
+            "flight_with_wgpu_frame_borrow",
+        ),
+        (
             "flight-effects-wgpu|set_wgpu_effect_velocity_texture",
             "flight_set_wgpu_effect_velocity_texture",
         ),
@@ -6416,6 +6420,14 @@ pub fn generate(config: GenerateConfig) {
             writeln!(
                 all_output,
                 "#[doc = \"flight-ffi contract|Releases this GL object through the SDL GL host that lent it, on that host's thread with its GL context current. NULL, forged, stale, other-family and other-thread handles are ignored.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_free_{snake}(ptr: *mut {boxed_ty}) {{\n    ffi_release_sdl_gl_object(ptr.addr(), {tag});\n}}"
+            )
+            .unwrap();
+            continue;
+        }
+        if boxed_ty == "flight_sdk::WgpuRenderState" {
+            writeln!(
+                all_output,
+                "#[doc = \"flight-ffi contract|Releases one owned WGPU render state. NULL, a state another call holds, a state with an open pass, and the borrower inside flight_with_wgpu_frame_borrow are refused without reading or freeing the state.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_free_{snake}(ptr: *mut {boxed_ty}) {{\n    if ffi_is_wgpu_scoped_state(ptr.addr()) {{\n        return;\n    }}\n    let Some(_state_claim) = ffi_claim_wgpu_render_state(ptr, true) else {{\n        return;\n    }};\n    unsafe {{ drop(Box::from_raw(ptr)); }}\n}}"
             )
             .unwrap();
             continue;
@@ -12705,6 +12717,53 @@ pub unsafe extern "C" fn flight_set_wgpu_render_state_options_format(options: *m
     };
     options.format = format;
     return true;
+}
+
+#[doc = "flight-ffi contract|Borrows owner's live WGPU frame into borrower for one synchronous call to callback_fn(callback_ctx, borrower), returning the callback's boolean after both states are restored. Only the callback thread may re-enter borrower through ordinary state or render-pass calls; owner and every other thread stay refused. callback_fn must end every pass it opens before returning. A leaked pass is closed and makes this call return false. Submit, teardown, free and nested frame borrowing are refused during the callback. owner_state, borrower_state and callback_ctx remain caller-owned; callback_ctx may be NULL. NULL required inputs, identical or claimed states, an open pass, different devices, callback-scope exhaustion, or a contained Rust panic returns false. A non-local jump or foreign exception must not cross callback_fn."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_with_wgpu_frame_borrow(
+    owner_state: *mut flight_sdk::WgpuRenderState,
+    borrower_state: *mut flight_sdk::WgpuRenderState,
+    callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, *mut flight_sdk::WgpuRenderState) -> bool>,
+    callback_ctx: *mut std::ffi::c_void,
+) -> bool {
+    let Some(callback_fn) = callback_fn else {
+        return false;
+    };
+    let Some(_owner_claim) = ffi_claim_wgpu_render_state(owner_state, true) else {
+        return false;
+    };
+    let Some(_borrower_claim) = ffi_claim_wgpu_render_state(borrower_state, true) else {
+        return false;
+    };
+    let Some(_scope) = FfiWgpuScopedStateScope::enter(borrower_state.addr()) else {
+        return false;
+    };
+    let mut callback_clean = true;
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        return flight_sdk::with_wgpu_frame_borrow(
+            unsafe { &mut *owner_state },
+            unsafe { &mut *borrower_state },
+            |borrower| {
+                let callback_result = callback_fn(callback_ctx, borrower);
+                while let Some(token) = ffi_wgpu_render_state_open_token(borrower_state.addr()) {
+                    callback_clean = false;
+                    unsafe {
+                        flight_free_wgpu_render_pass_handle(std::ptr::with_exposed_provenance_mut(token));
+                    }
+                    if ffi_wgpu_render_state_open_token(borrower_state.addr()) == Some(token) {
+                        break;
+                    }
+                }
+                return callback_result;
+            },
+        );
+    }));
+    return result.is_ok_and(|callback_result| {
+        callback_result
+            && callback_clean
+            && ffi_wgpu_render_state_open_token(borrower_state.addr()).is_none()
+    });
 }
 
 fn ffi_render_target_color_space(value: i32) -> Option<Option<flight_sdk::RenderTargetColorSpace>> {

@@ -191,7 +191,6 @@ render-gl	registerGlCompressedTextureUpload	skip:backend_behavior_policy_skip
 render-gl	withGlRenderTextures	generic_function
 render-wgpu	createBitmapFromWgpuScreenRenderTarget	unreachable_carrier
 render-wgpu	standardWgpuTextureResolvers	constant_value
-render-wgpu	withWgpuFrameBorrow	generic_function
 render-wgpu	withWgpuRenderTextures	generic_function
 scene-document	checkFlightDocumentFields	unreachable_carrier
 scene-document	getFlightDocumentResourceDependencies	skip:unmapped_return

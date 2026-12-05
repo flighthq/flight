@@ -89,6 +89,10 @@ fn backend_policy_partition_is_named_reasoned_and_closed() {
             "flight-render-wgpu\trenderIntoWgpuRenderTexture\t",
         ),
         (
+            "flight_with_wgpu_frame_borrow",
+            "flight-render-wgpu\twithWgpuFrameBorrow\t",
+        ),
+        (
             "flight_set_wgpu_effect_velocity_texture",
             "flight-effects-wgpu\tsetWgpuEffectVelocityTexture\t",
         ),
@@ -122,11 +126,16 @@ fn backend_policy_partition_is_named_reasoned_and_closed() {
         "kind: FfiWgpuRenderPassKind::Scoped",
         "callback_claim = ffi_close_scoped_wgpu_render_pass(token)",
         "if outer_call.entry.kind == FfiWgpuRenderPassKind::Scoped",
+        "FfiWgpuScopedStateScope::enter(borrower_state.addr())",
+        "ffi_is_wgpu_scoped_state(state.addr())",
+        "callback_clean = false",
     ] {
         assert!(GENERATED.contains(fragment), "missing {fragment}");
     }
     assert!(HEADER.contains("synchronously on the callback thread"));
     assert!(HEADER.contains("must not send, share or retain the token"));
+    assert!(HEADER.contains("Only the callback thread may re-enter borrower"));
+    assert!(HEADER.contains("A leaked pass is closed and makes this call return false"));
 
 }
 

@@ -42,6 +42,38 @@ static char *read_text(const char *path) {
   return text;
 }
 
+typedef struct WgpuFrameBorrowProbe {
+  void *owner;
+  void *borrower;
+  void *target;
+  FlightWgpuRenderPassHandle *leaked_pass;
+  unsigned calls;
+  bool leak_pass;
+} WgpuFrameBorrowProbe;
+
+static bool use_borrowed_wgpu_frame(void *opaque, void *borrower) {
+  WgpuFrameBorrowProbe *probe = opaque;
+  probe->calls += 1;
+  if (borrower != probe->borrower ||
+      flight_create_wgpu_texture_handle(probe->owner, 1, 1, -1) != NULL ||
+      flight_with_wgpu_frame_borrow(borrower, probe->owner, use_borrowed_wgpu_frame, probe)) {
+    return false;
+  }
+  flight_submit_wgpu_frame(borrower);
+  flight_free_wgpu_render_state(borrower);
+  FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(borrower, probe->target, NULL);
+  if (pass == NULL) {
+    return false;
+  }
+  if (probe->leak_pass) {
+    probe->leaked_pass = pass;
+    return true;
+  }
+  bool ended = flight_end_wgpu_render_pass(pass);
+  flight_free_wgpu_render_pass_handle(pass);
+  return ended;
+}
+
 int main(int argc, char **argv) {
   CHECK(argc == 3);
   char *svg = read_text(argv[1]);
@@ -165,6 +197,18 @@ int main(int argc, char **argv) {
   flight_register_wgpu_scene2d_render_preset(cache_state);
   void *cache_proxies = flight_create_wgpu_scene_2d_render_proxies();
   CHECK(cache_proxies != NULL);
+  WgpuFrameBorrowProbe frame_borrow = {state, cache_state, target, NULL, 0, true};
+  CHECK(!flight_with_wgpu_frame_borrow(state, cache_state, use_borrowed_wgpu_frame,
+                                        &frame_borrow));
+  CHECK(frame_borrow.calls == 1 && frame_borrow.leaked_pass != NULL);
+  CHECK(!flight_end_wgpu_render_pass(frame_borrow.leaked_pass));
+  flight_free_wgpu_render_pass_handle(frame_borrow.leaked_pass);
+  frame_borrow.leak_pass = false;
+  CHECK(flight_with_wgpu_frame_borrow(state, cache_state, use_borrowed_wgpu_frame,
+                                       &frame_borrow));
+  CHECK(frame_borrow.calls == 2);
+  CHECK(!flight_with_wgpu_frame_borrow(state, cache_state, NULL, &frame_borrow));
+  CHECK(frame_borrow.calls == 2);
 
   FlightNode *root = flight_create_display_object();
   FlightNode *shapes = flight_create_scene2d_from_svg_document(svg, NULL, NULL);

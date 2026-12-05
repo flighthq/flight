@@ -682,6 +682,171 @@ mod flight_render_wgpu_scene2d {
     }
 }
 
+mod flight_with_wgpu_frame_borrow {
+    use super::*;
+
+    struct CallbackContext {
+        owner: *mut flight_sdk::WgpuRenderState,
+        expected_borrower: *mut flight_sdk::WgpuRenderState,
+        target: *const WgpuRenderTarget,
+        calls: usize,
+        leaked_pass: usize,
+        leak_pass: bool,
+        nested_refused: bool,
+        owner_refused: bool,
+        other_thread_refused: bool,
+        submit_refused: bool,
+    }
+
+    extern "C" fn no_op_callback(
+        _context: *mut c_void,
+        _borrower: *mut flight_sdk::WgpuRenderState,
+    ) -> bool {
+        return true;
+    }
+
+    extern "C" fn use_borrower(
+        context: *mut c_void,
+        borrower: *mut flight_sdk::WgpuRenderState,
+    ) -> bool {
+        let context = unsafe { &mut *context.cast::<CallbackContext>() };
+        assert_eq!(borrower, context.expected_borrower);
+        context.calls += 1;
+
+        let owner_texture = unsafe { flight_create_wgpu_texture_handle(context.owner, 1, 1, -1) };
+        context.owner_refused = owner_texture.is_null();
+        if !owner_texture.is_null() {
+            unsafe { flight_free_wgpu_texture_handle(owner_texture) };
+        }
+
+        let borrower_address = borrower.expose_provenance();
+        context.other_thread_refused = std::thread::spawn(move || {
+            let texture = unsafe {
+                flight_create_wgpu_texture_handle(
+                    std::ptr::with_exposed_provenance_mut(borrower_address),
+                    1,
+                    1,
+                    -1,
+                )
+            };
+            if !texture.is_null() {
+                unsafe { flight_free_wgpu_texture_handle(texture) };
+            }
+            return texture.is_null();
+        })
+        .join()
+        .unwrap();
+
+        context.nested_refused = !unsafe {
+            flight_with_wgpu_frame_borrow(
+                borrower,
+                context.owner,
+                Some(no_op_callback),
+                null_mut(),
+            )
+        };
+
+        let serial = unsafe { get_wgpu_render_state_runtime(&*borrower) }.command_encoder_serial;
+        unsafe { flight_submit_wgpu_frame(borrower) };
+        context.submit_refused = unsafe {
+            let runtime = get_wgpu_render_state_runtime(&*borrower);
+            runtime.command_encoder.is_some() && runtime.command_encoder_serial == serial
+        };
+
+        unsafe { flight_free_wgpu_render_state(borrower) };
+        let pass = unsafe { flight_begin_wgpu_render_pass(borrower, context.target, null()) };
+        assert!(!pass.is_null(), "the scoped borrower remained alive and callable");
+        if context.leak_pass {
+            context.leaked_pass = pass.addr();
+        } else {
+            assert!(unsafe { flight_end_wgpu_render_pass(pass) });
+            unsafe { flight_free_wgpu_render_pass_handle(pass) };
+        }
+        return true;
+    }
+
+    #[test]
+    fn lends_only_the_borrower_to_the_synchronous_callback() {
+        let scene = create_scene();
+        let borrower = create_borrower(&scene);
+        let mut context = CallbackContext {
+            owner: scene.state,
+            expected_borrower: borrower,
+            target: &scene.target,
+            calls: 0,
+            leaked_pass: 0,
+            leak_pass: false,
+            nested_refused: false,
+            owner_refused: false,
+            other_thread_refused: false,
+            submit_refused: false,
+        };
+        assert!(unsafe {
+            flight_with_wgpu_frame_borrow(
+                scene.state,
+                borrower,
+                Some(use_borrower),
+                (&mut context as *mut CallbackContext).cast(),
+            )
+        });
+        assert_eq!(context.calls, 1);
+        assert!(context.nested_refused);
+        assert!(context.owner_refused);
+        assert!(context.other_thread_refused);
+        assert!(context.submit_refused);
+        assert!(!is_wgpu_render_state_claimed(scene.state));
+        assert!(!is_wgpu_render_state_claimed(borrower));
+        assert_eq!(get_wgpu_render_state_open_pass(borrower), None);
+        unsafe { flight_free_wgpu_render_state(borrower) };
+    }
+
+    #[test]
+    fn closes_a_callback_leaked_pass_and_reports_failure() {
+        let scene = create_scene();
+        let borrower = create_borrower(&scene);
+        let mut context = CallbackContext {
+            owner: scene.state,
+            expected_borrower: borrower,
+            target: &scene.target,
+            calls: 0,
+            leaked_pass: 0,
+            leak_pass: true,
+            nested_refused: false,
+            owner_refused: false,
+            other_thread_refused: false,
+            submit_refused: false,
+        };
+        assert!(!unsafe {
+            flight_with_wgpu_frame_borrow(
+                scene.state,
+                borrower,
+                Some(use_borrower),
+                (&mut context as *mut CallbackContext).cast(),
+            )
+        });
+        let leaked: *mut FfiWgpuRenderPassHandle =
+            std::ptr::without_provenance_mut(context.leaked_pass);
+        assert!(!leaked.is_null());
+        assert_eq!(inspect_wgpu_render_pass(leaked), None);
+        assert_eq!(get_wgpu_render_state_open_pass(borrower), None);
+        assert!(unsafe { get_wgpu_render_state_runtime(&*borrower) }
+            .pass_stack
+            .is_empty());
+        assert!(!is_wgpu_render_state_claimed(scene.state));
+        assert!(!is_wgpu_render_state_claimed(borrower));
+        unsafe { flight_free_wgpu_render_state(borrower) };
+    }
+
+    fn create_borrower(scene: &Scene) -> *mut flight_sdk::WgpuRenderState {
+        let flight_sdk::WgpuOffscreenRenderStateResult::Ok(result) =
+            flight_sdk::create_wgpu_offscreen_render_state(scene_state(scene))
+        else {
+            panic!("the noop device stays live");
+        };
+        return Box::into_raw(Box::new(result.state));
+    }
+}
+
 mod registry_poisoning {
     use super::*;
 
