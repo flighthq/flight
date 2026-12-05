@@ -671,6 +671,7 @@ mod portable_module_tests {
                 "enable_scene2d_resource_failure_guards",
                 "enable_snapshot_guards",
                 "enable_socket_guards",
+                "enable_statechart_guards",
                 "enable_text_bidi_guards",
                 "enable_text_segment_guards",
                 "enable_text_shaper_guards",
@@ -746,6 +747,7 @@ mod portable_module_tests {
                 "enable_scene2d_resource_failure_guards",
                 "enable_snapshot_guards",
                 "enable_socket_guards",
+                "enable_statechart_guards",
                 "enable_text_bidi_guards",
                 "enable_text_segment_guards",
                 "enable_text_shaper_guards",
@@ -759,7 +761,7 @@ mod portable_module_tests {
                 "watch_path",
             ]
         );
-        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 25);
+        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 26);
         assert_eq!(
             RETAINED_CALLBACK_SKIP_REASON,
             "flight-ffi lowers the retained callback to a `(fn, ctx, release)` carrier; native binding awaits explicit bindgen callback/signal lowering"
@@ -923,6 +925,7 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     ),
     ("enable_snapshot_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_socket_guards", RETAINED_CALLBACK_SKIP_REASON),
+    ("enable_statechart_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_text_bidi_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_text_segment_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_text_shaper_guards", RETAINED_CALLBACK_SKIP_REASON),
@@ -1101,6 +1104,7 @@ pub const RETAINED_CALLBACK_CARRIER_SKIPS: &[&str] = &[
     "enable_scene2d_resource_failure_guards",
     "enable_snapshot_guards",
     "enable_socket_guards",
+    "enable_statechart_guards",
     "enable_text_bidi_guards",
     "enable_text_segment_guards",
     "enable_text_shaper_guards",
