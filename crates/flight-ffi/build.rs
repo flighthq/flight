@@ -980,8 +980,6 @@ const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
     "initialize_glyph_rasterizer_backend_from_glyph_outline_source",
     "lerp_effect",
     "migrate_storage",
-    "register_dragon_bones_section_handler",
-    "register_dragon_bones_timeline_handler",
     "register_log_serializer",
     "register_rive_core_object_handler",
     "register_skeleton_2d_json_analyzer",

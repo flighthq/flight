@@ -1076,8 +1076,6 @@ const OPAQUE_HANDLE_BASELINE_GENERATED_OWNERSHIP_SKIPS: &[&str] = &[
 ];
 
 const PRE_OPAQUE_HANDLE_EXTENSION_POLICY_SKIPS: &[&str] = &[
-    "register_dragon_bones_section_handler",
-    "register_dragon_bones_timeline_handler",
     "register_log_serializer",
     "register_spine_skeleton_binary_parser",
 ];

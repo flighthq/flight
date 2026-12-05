@@ -16,6 +16,8 @@ use quote::ToTokens;
 /// owned record is expected or freed by the other's free. Only the C type changes: the Rust carrier
 /// is the same pointer.
 pub const TYPED_C_HANDLES: &[(&str, &str)] = &[
+    ("DragonBonesSectionHandler", "FlightDragonBonesSectionHandler"),
+    ("DragonBonesTimelineHandler", "FlightDragonBonesTimelineHandler"),
     ("GlShapeRasterizer", "FlightGlShapeRasterizer"),
     ("GlVelocityWriter", "FlightGlVelocityWriter"),
     ("NodeInteractionState", "FlightNodeInteractionState"),

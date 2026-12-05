@@ -1374,6 +1374,43 @@ fn wgpu_function_values_cross_as_typed_c_handles() {
 }
 
 #[test]
+fn dragon_bones_readers_cross_as_typed_c_and_hashlink_handles() {
+    let (header, shim) = generated();
+    for (carrier, family, readers) in [
+        (
+            "FlightDragonBonesSectionHandler",
+            "section",
+            ["animations", "bones", "ik_constraints", "skins", "slots"],
+        ),
+        (
+            "FlightDragonBonesTimelineHandler",
+            "timeline",
+            ["bone", "deform", "ik", "slot", "z_order"],
+        ),
+    ] {
+        assert!(header.contains(&format!("typedef struct {carrier} {carrier};")));
+        assert!(header.contains(&format!(
+            "void flight_register_dragon_bones_{family}_handler(void * arg0, const char * arg1, const {carrier} * arg2 /* cloned; caller retains its handle */);"
+        )));
+        assert!(header.contains(&format!(
+            "void flight_free_dragon_bones_{family}_handler({carrier} * arg0);"
+        )));
+        for reader in readers {
+            let symbol = format!("flight_get_dragon_bones_{reader}_{family}_reader");
+            assert!(
+                header.contains(&format!("{carrier} * {symbol}(void);")),
+                "header lacks typed reader {symbol}"
+            );
+            assert!(
+                shim.contains(&format!("({symbol})")),
+                "HashLink shim lacks {symbol}"
+            );
+        }
+        assert!(shim.contains(&format!("_ABSTRACT({carrier})")));
+    }
+}
+
+#[test]
 fn spine_json_readers_cross_as_typed_c_and_hashlink_handles() {
     let (header, shim) = generated();
     for (carrier, family, readers) in [

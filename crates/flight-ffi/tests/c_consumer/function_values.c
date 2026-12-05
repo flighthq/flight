@@ -57,6 +57,18 @@ static void check_spine_section_handler(void) {
   flight_free_spine_binary_registry(registry);
 }
 
+static void check_dragon_bones_readers(void) {
+  void *registry = flight_create_dragon_bones_registry();
+  FlightDragonBonesSectionHandler *section = flight_get_dragon_bones_bones_section_reader();
+  FlightDragonBonesTimelineHandler *timeline = flight_get_dragon_bones_bone_timeline_reader();
+  check(registry != NULL && section != NULL && timeline != NULL, "DragonBones typed readers");
+  flight_register_dragon_bones_section_handler(registry, "bone", section);
+  flight_register_dragon_bones_timeline_handler(registry, "bone", timeline);
+  flight_free_dragon_bones_section_handler(section);
+  flight_free_dragon_bones_timeline_handler(timeline);
+  flight_free_dragon_bones_registry(registry);
+}
+
 static void check_spine_json_readers(void) {
   void *registry = flight_create_spine_json_registry();
   FlightSpineJsonSectionHandler *section = flight_get_spine_json_bones_section_reader();
@@ -115,6 +127,7 @@ static void check_wgpu_function_values(void) {
 int main(void) {
   check_lottie_layer_handler();
   check_spine_section_handler();
+  check_dragon_bones_readers();
   check_spine_json_readers();
   check_shape_bounds_handler_field();
   check_wgpu_function_values();
