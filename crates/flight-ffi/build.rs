@@ -470,6 +470,10 @@ const GL_SCAN_CRATES: &[&str] = &[
     "flight-scene3d-gl",
 ];
 
+// Capability-only crates included in the Task-S structural inventory but not the generated ABI.
+// Their public storage types are renderer-neutral host implementation details, not SDK carriers.
+const HOST_CAPABILITY_SCAN_CRATES: &[&str] = &["flight-video-codec"];
+
 const SCAN_CRATES: &[&str] = &[
     "flight-abc",
     "flight-accessibility",
@@ -4441,7 +4445,10 @@ pub fn generate(config: GenerateConfig) {
     let _ = BORROW_PRODUCTION.set(borrow_production);
 
     let mut host_capability_inventory = Vec::new();
-    for dir_name in get_scan_crates() {
+    for dir_name in get_scan_crates()
+        .into_iter()
+        .chain(HOST_CAPABILITY_SCAN_CRATES.iter().copied())
+    {
         let src_dir = crates_dir.join(dir_name).join("src");
         if src_dir.exists() {
             host_capability_inventory.extend(collect_host_capability_inventory(

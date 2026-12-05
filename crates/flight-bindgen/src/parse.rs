@@ -41,6 +41,12 @@ pub const GL_SCAN_CRATES: &[&str] = &[
     "flight-scene3d-gl",
 ];
 
+// Mirrors flight-ffi's inventory-only capability scan. These crates declare host capabilities but
+// do not otherwise cross the generated SDK ABI, so scanning them for externs would fabricate a
+// surface for their renderer-neutral storage types.
+#[cfg(test)]
+pub const HOST_CAPABILITY_SCAN_CRATES: &[&str] = &["flight-video-codec"];
+
 // Mirrors flight-ffi's always-on `SCAN_CRATES` exactly, minus `SCAN_EXCLUDED_CRATES`: every crate
 // that crosses the default C ABI is scanned here so each generated wrapper can receive a Haxe
 // extern. Both lists iterate in the same order, so first-seen name deduplication resolves
@@ -3115,7 +3121,10 @@ mod native_abi_tests {
         let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let unscanned: Vec<String> = host_capability_types_by_crate(crates_dir)
             .into_keys()
-            .filter(|dir_name| !SCAN_CRATES.contains(&dir_name.as_str()))
+            .filter(|dir_name| {
+                return !SCAN_CRATES.contains(&dir_name.as_str())
+                    && !HOST_CAPABILITY_SCAN_CRATES.contains(&dir_name.as_str());
+            })
             .collect();
         assert_eq!(unscanned, Vec::<String>::new());
     }
@@ -3125,6 +3134,7 @@ mod native_abi_tests {
         let missing: Vec<&str> = SCAN_CRATES
             .iter()
             .chain(GL_SCAN_CRATES)
+            .chain(HOST_CAPABILITY_SCAN_CRATES)
             .copied()
             .filter(|dir_name| !crates_dir.join(dir_name).join("src").is_dir())
             .collect();
@@ -3132,7 +3142,7 @@ mod native_abi_tests {
     }
     #[test]
     fn scan_crates_are_strictly_ascending() {
-        for crates in [SCAN_CRATES, GL_SCAN_CRATES] {
+        for crates in [SCAN_CRATES, GL_SCAN_CRATES, HOST_CAPABILITY_SCAN_CRATES] {
             for pair in crates.windows(2) {
                 assert!(pair[0] < pair[1], "{} must precede {}", pair[0], pair[1]);
             }
@@ -3161,6 +3171,13 @@ mod native_abi_tests {
         assert_eq!(
             GL_SCAN_CRATES,
             ffi_crates_named("GL_SCAN_CRATES").as_slice()
+        );
+    }
+    #[test]
+    fn host_capability_scan_crates_match_ffi_inventory_scan_exactly() {
+        assert_eq!(
+            HOST_CAPABILITY_SCAN_CRATES,
+            ffi_crates_named("HOST_CAPABILITY_SCAN_CRATES").as_slice()
         );
     }
     #[test]
@@ -3193,12 +3210,11 @@ mod native_abi_tests {
         let Some(start) = FFI_BUILD_SOURCE.find(&declaration) else {
             return Vec::new();
         };
-        let block = &FFI_BUILD_SOURCE[start..];
+        let block = &FFI_BUILD_SOURCE[start + declaration.len()..];
         let block = &block[..block.find("];").unwrap()];
         block
-            .lines()
-            .skip(1)
-            .map(|line| line.trim().trim_end_matches(',').trim_matches('"'))
+            .split(',')
+            .map(|entry| entry.trim().trim_matches('"'))
             .filter(|line| !line.is_empty())
             .collect()
     }

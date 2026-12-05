@@ -1,5 +1,5 @@
 # task-s capability inventory v1
-# structs=242 root_public=242 contract_only=0 fields=795 callbacks=438 required=360 optional=78 families=304
+# structs=244 root_public=244 contract_only=0 fields=798 callbacks=439 required=361 optional=78 families=305
 kind	crate	source	struct	root_lane	field_index	field	requirement	type_or_signature	arguments	return	async	borrow	carrier
 struct	flight-accessibility	crates/flight-accessibility/src/types.rs	HostAccessibilityCapabilities	public				1 fields
 field	flight-accessibility	crates/flight-accessibility/src/types.rs	HostAccessibilityCapabilities	public	0	tree	non-callback	Option < HostAccessibilityCapability >
@@ -1038,6 +1038,11 @@ callback	flight-video	crates/flight-video/src/types.rs	HostVideoCapability	publi
 callback	flight-video	crates/flight-video/src/types.rs	HostVideoCapability	public	23	set_muted	optional	fn(& Arc < HostImageSource >, bool) -> ()	& Arc < HostImageSource >, bool	()	no	shared	mapped:pointer
 callback	flight-video	crates/flight-video/src/types.rs	HostVideoCapability	public	24	set_playback_rate	optional	fn(& Arc < HostImageSource >, f32) -> ()	& Arc < HostImageSource >, f32	()	no	shared	mapped:pointer
 callback	flight-video	crates/flight-video/src/types.rs	HostVideoCapability	public	25	set_volume	optional	fn(& Arc < HostImageSource >, f32) -> ()	& Arc < HostImageSource >, f32	()	no	shared	mapped:pointer
+struct	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoDecodeCapabilities	public				1 fields
+field	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoDecodeCapabilities	public	0	y4m	non-callback	Option < HostVideoDecodeFormatCapability >
+struct	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoDecodeFormatCapability	public				2 fields
+callback	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoDecodeFormatCapability	public	0	decode	required	fn(Vec < u8 >, AbortSignal) -> VideoDecodeFuture	Vec < u8 >, AbortSignal	VideoDecodeFuture	yes	none	unsupported:future
+field	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoDecodeFormatCapability	public	1	provider	non-callback	ProviderRef
 family			F001				1 uses	fn(& AccessibilityNode) -> AccessibilityOperationOutcome < AccessibilityTreeBlockReason >
 family			F002				1 uses	fn(& AppLoginItemLike) -> ()
 family			F003				1 uses	fn(& Arc < Blob >) -> String
@@ -1322,23 +1327,24 @@ family			F281				2 uses	fn(String, String) -> ClipboardBoolFuture
 family			F282				1 uses	fn(Vec < ClipboardWriteItem >) -> ClipboardBoolFuture
 family			F283				1 uses	fn(Vec < Ref < MenuItemTemplate > >, f32, f32) -> MenuPopupFuture
 family			F284				1 uses	fn(Vec < String >) -> ClipboardItemsFuture
-family			F285				1 uses	fn(Vec < u8 >, Option < ImageDecodeOptions >) -> ImageDecodeFuture
-family			F286				1 uses	fn(WindowCloseRequestListener, Arc < dyn Fn () + Send + Sync >) -> AppUnsubscribe
-family			F287				1 uses	fn(WindowMoveListener) -> AppUnsubscribe
-family			F288				1 uses	fn(WindowVisibilityListener) -> AppUnsubscribe
-family			F289				1 uses	fn(bool) -> ()
-family			F290				2 uses	fn(bool) -> SoftKeyboardSetterFuture
-family			F291				1 uses	fn(bool) -> i32
-family			F292				1 uses	fn(bool, Option < StatusBarAnimation >) -> ()
-family			F293				1 uses	fn(f32) -> AudioDeviceHandle
-family			F294				1 uses	fn(f32) -> PowerIdleState
-family			F295				1 uses	fn(f32) -> bool
-family			F296				2 uses	fn(f64, Arc < dyn Fn () + Send + Sync >) -> TimerHandle
-family			F297				1 uses	fn(f64, f64) -> Option < Ref < CanvasSurface > >
-family			F298				3 uses	fn(i32) -> ()
-family			F299				1 uses	fn(i32) -> AppProviderFuture < bool >
-family			F300				1 uses	fn(i32) -> Option < GlyphExtents >
-family			F301				1 uses	fn(i32) -> String
-family			F302				2 uses	fn(i32) -> i32
-family			F303				1 uses	fn(u32, & GlyphRasterizeOptions) -> Option < GlyphRasterizedBitmap >
-family			F304				1 uses	fn(u32, Option < bool >) -> ()
+family			F285				1 uses	fn(Vec < u8 >, AbortSignal) -> VideoDecodeFuture
+family			F286				1 uses	fn(Vec < u8 >, Option < ImageDecodeOptions >) -> ImageDecodeFuture
+family			F287				1 uses	fn(WindowCloseRequestListener, Arc < dyn Fn () + Send + Sync >) -> AppUnsubscribe
+family			F288				1 uses	fn(WindowMoveListener) -> AppUnsubscribe
+family			F289				1 uses	fn(WindowVisibilityListener) -> AppUnsubscribe
+family			F290				1 uses	fn(bool) -> ()
+family			F291				2 uses	fn(bool) -> SoftKeyboardSetterFuture
+family			F292				1 uses	fn(bool) -> i32
+family			F293				1 uses	fn(bool, Option < StatusBarAnimation >) -> ()
+family			F294				1 uses	fn(f32) -> AudioDeviceHandle
+family			F295				1 uses	fn(f32) -> PowerIdleState
+family			F296				1 uses	fn(f32) -> bool
+family			F297				2 uses	fn(f64, Arc < dyn Fn () + Send + Sync >) -> TimerHandle
+family			F298				1 uses	fn(f64, f64) -> Option < Ref < CanvasSurface > >
+family			F299				3 uses	fn(i32) -> ()
+family			F300				1 uses	fn(i32) -> AppProviderFuture < bool >
+family			F301				1 uses	fn(i32) -> Option < GlyphExtents >
+family			F302				1 uses	fn(i32) -> String
+family			F303				2 uses	fn(i32) -> i32
+family			F304				1 uses	fn(u32, & GlyphRasterizeOptions) -> Option < GlyphRasterizedBitmap >
+family			F305				1 uses	fn(u32, Option < bool >) -> ()
