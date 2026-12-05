@@ -39,7 +39,6 @@ clip	enableClipGuards	skip:safety_policy_skip
 clipboard	writeClipboard	unreachable_carrier
 collision	cloneCollisionColliderShape3D	unreachable_carrier
 connectivity	detectConnectivityReachability	skip:unmapped_return
-connectivity	getConnectivityOnline	skip:safety_policy_skip
 debug	measureDebugSpan	generic_function
 easing	easePiecewise	unreachable_carrier
 effects	computeEffectCaptureGeometry	unreachable_carrier

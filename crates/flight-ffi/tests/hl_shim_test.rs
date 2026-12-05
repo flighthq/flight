@@ -481,14 +481,20 @@ fn non_entity_create_result_uses_inner_carriers_and_owned_ref_handles() {
     assert!(!stats.contains("NonEntityCreateResult"));
 }
 
-// C cannot construct a HostConnectivityStatusCapability because it contains an `Arc<dyn Fn>`.
+// C cannot construct a HostConnectivityStatusCapability, which holds an `Arc<dyn Fn>`; that is true of
+// every host capability, so the getter generates and is classified exempt|host_capability until a
+// host lends one, like the other host-capability getters.
 #[test]
-fn connectivity_callback_capability_stays_outside_the_ffi_perimeter() {
+fn connectivity_getter_is_a_host_capability_exemption() {
     let wrappers = generated_wrappers();
-    let (header, shim) = generated();
-    for output in [&wrappers, &header, &shim] {
-        assert!(!output.contains("flight_get_connectivity_online"));
-    }
+    let (header, _) = generated();
+    assert!(wrappers.contains("fn flight_get_connectivity_online("));
+    assert!(header.contains(" flight_get_connectivity_online("));
+    let graph =
+        fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_reachability_graph.tsv")).unwrap();
+    assert!(graph.contains(
+        "function|flight_get_connectivity_online|surface|policy-exempt|host_capability\n"
+    ));
 }
 
 #[test]

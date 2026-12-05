@@ -1117,8 +1117,7 @@ const OPAQUE_HANDLE_BASELINE_GENERATED_OWNERSHIP_SKIPS: &[&str] = &["create_skin
 
 const PRE_OPAQUE_HANDLE_EXTENSION_POLICY_SKIPS: &[&str] = &[];
 const PRE_OPAQUE_HANDLE_OWNERSHIP_POLICY_SKIPS: &[&str] = &[];
-const PRE_OPAQUE_HANDLE_SAFETY_POLICY_SKIPS: &[&str] =
-    &["enable_clip_guards", "get_connectivity_online"];
+const PRE_OPAQUE_HANDLE_SAFETY_POLICY_SKIPS: &[&str] = &["enable_clip_guards"];
 
 fn generated_wrappers() -> &'static str {
     crate::generated("ffi_generated.rs")

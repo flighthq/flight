@@ -835,8 +835,6 @@ const SAFETY_POLICY_SKIP_FNS: &[&str] = &[
     "apply_gl_effects_to_render_texture",
     "apply_wgpu_effects_to_render_texture",
     "enable_clip_guards",
-    // The capability contains a host-supplied Arc<dyn Fn>; C cannot construct it soundly.
-    "get_connectivity_online",
 ];
 // GL backend sources outside the generated surface, scanned only with the `host-sdl` feature.
 // Each decision is literal, like the WGPU list below: a GL function the host section lowers over
