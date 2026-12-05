@@ -114,6 +114,8 @@ fn is_empty_style(style: &ContainerStyle) -> bool {
     return matches!(style, ContainerStyle::None);
 }
 
+pub const ANCHOR_LAYOUT_RESOLVER: LayoutResolver = anchor_layout_resolver;
+
 pub fn register_anchor_layout_resolver(state: &mut LayoutState) {
     register_layout_resolver(state, ANCHOR_LAYOUT_KIND, Some(anchor_layout_resolver));
 }

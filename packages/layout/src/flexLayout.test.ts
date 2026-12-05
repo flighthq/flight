@@ -1,4 +1,4 @@
-import { registerFlexLayoutResolver } from './flexLayout.ts';
+import { flexLayoutResolver, registerFlexLayoutResolver } from './flexLayout.ts';
 import { createLayoutState } from './layoutState.ts';
 import { explainLayoutResolution, resolveLayoutTree } from './resolveLayoutTree.ts';
 import type { FlexLayoutContainerStyle, FlexLayoutItemStyle, LayoutNode } from './types.ts';
@@ -19,6 +19,14 @@ function resolve(nodes: LayoutNode[], intrinsicSizes: number[], width = 200, hei
   expect(resolveLayoutTree(out, state, { nodes }, intrinsicSizes, width, height)).toBe(true);
   return out;
 }
+
+describe('flexLayoutResolver', () => {
+  it('is the resolver registerFlexLayoutResolver installs', () => {
+    const state = createLayoutState();
+    registerFlexLayoutResolver(state);
+    expect(state.resolvers.get(FlexLayoutKind)).toBe(flexLayoutResolver);
+  });
+});
 
 describe('registerFlexLayoutResolver', () => {
   it('uses intrinsic sizes for basis-auto and distributes growth', () => {

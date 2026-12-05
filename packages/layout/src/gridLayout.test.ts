@@ -1,4 +1,4 @@
-import { registerGridLayoutResolver } from './gridLayout.ts';
+import { gridLayoutResolver, registerGridLayoutResolver } from './gridLayout.ts';
 import { createLayoutState } from './layoutState.ts';
 import { explainLayoutResolution, resolveLayoutTree } from './resolveLayoutTree.ts';
 import type { GridLayoutContainerStyle, GridLayoutItemStyle, LayoutNode } from './types.ts';
@@ -19,6 +19,14 @@ function resolve(nodes: LayoutNode[], intrinsicSizes: number[], width = 200, hei
   expect(resolveLayoutTree(out, state, { nodes }, intrinsicSizes, width, height)).toBe(true);
   return out;
 }
+
+describe('gridLayoutResolver', () => {
+  it('is the resolver registerGridLayoutResolver installs', () => {
+    const state = createLayoutState();
+    registerGridLayoutResolver(state);
+    expect(state.resolvers.get(GridLayoutKind)).toBe(gridLayoutResolver);
+  });
+});
 
 describe('registerGridLayoutResolver', () => {
   it('sizes fixed, fractional, and intrinsic tracks', () => {

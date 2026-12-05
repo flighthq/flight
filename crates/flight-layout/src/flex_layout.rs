@@ -402,6 +402,8 @@ fn is_valid_flex_item(s: &FlexLayoutItemStyle) -> bool {
     return is_non_negative_optional(s.grow) && is_non_negative_optional(s.shrink);
 }
 
+pub const FLEX_LAYOUT_RESOLVER: LayoutResolver = flex_layout_resolver;
+
 pub fn register_flex_layout_resolver(state: &mut LayoutState) {
     register_layout_resolver(state, FLEX_LAYOUT_KIND, Some(flex_layout_resolver));
 }

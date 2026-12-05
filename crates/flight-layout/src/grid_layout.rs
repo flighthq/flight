@@ -370,6 +370,8 @@ fn is_valid_track_list(tracks: &[GridLayoutTrack]) -> bool {
     return true;
 }
 
+pub const GRID_LAYOUT_RESOLVER: LayoutResolver = grid_layout_resolver;
+
 pub fn register_grid_layout_resolver(state: &mut LayoutState) {
     register_layout_resolver(state, GRID_LAYOUT_KIND, Some(grid_layout_resolver));
 }

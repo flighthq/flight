@@ -2,11 +2,7 @@ import { registerLayoutResolver } from './layoutState.ts';
 import type { AnchorLayoutItemStyle, LayoutResolver, LayoutState, ViewportAlign } from './types.ts';
 import { AnchorLayoutKind, LayoutResolutionFailureKind } from './types.ts';
 
-export function registerAnchorLayoutResolver(state: Readonly<LayoutState>): void {
-  registerLayoutResolver(state, AnchorLayoutKind, anchorLayoutResolver);
-}
-
-const anchorLayoutResolver: LayoutResolver = (out, tree, intrinsicSizes, parentIndex, childIndex) => {
+export const anchorLayoutResolver: LayoutResolver = (out, tree, intrinsicSizes, parentIndex, childIndex) => {
   const parentStyle = tree.nodes[parentIndex].containerStyle;
   if (!isEmptyStyle(parentStyle)) return LayoutResolutionFailureKind.InvalidContainerStyle;
   const itemStyle = tree.nodes[childIndex].itemStyle;
@@ -48,6 +44,10 @@ const anchorLayoutResolver: LayoutResolver = (out, tree, intrinsicSizes, parentI
   out[childOffset + 3] = height;
   return null;
 };
+
+export function registerAnchorLayoutResolver(state: Readonly<LayoutState>): void {
+  registerLayoutResolver(state, AnchorLayoutKind, anchorLayoutResolver);
+}
 
 function isEmptyStyle(value: object | null): boolean {
   if (value === null) return true;

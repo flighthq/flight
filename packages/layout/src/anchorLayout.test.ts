@@ -1,4 +1,4 @@
-import { registerAnchorLayoutResolver } from './anchorLayout.ts';
+import { anchorLayoutResolver, registerAnchorLayoutResolver } from './anchorLayout.ts';
 import { createLayoutState } from './layoutState.ts';
 import { explainLayoutResolution, resolveLayoutTree } from './resolveLayoutTree.ts';
 import type { AnchorLayoutItemStyle, LayoutNode, LayoutTree } from './types.ts';
@@ -15,6 +15,14 @@ function resolve(nodes: LayoutNode[], intrinsicSizes: number[], width = 200, hei
   expect(resolveLayoutTree(out, state, { nodes }, intrinsicSizes, width, height)).toBe(true);
   return out;
 }
+
+describe('anchorLayoutResolver', () => {
+  it('is the resolver registerAnchorLayoutResolver installs', () => {
+    const state = createLayoutState();
+    registerAnchorLayoutResolver(state);
+    expect(state.resolvers.get(AnchorLayoutKind)).toBe(anchorLayoutResolver);
+  });
+});
 
 describe('registerAnchorLayoutResolver', () => {
   it.each([

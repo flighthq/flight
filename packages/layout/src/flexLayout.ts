@@ -13,11 +13,7 @@ import type {
 } from './types.ts';
 import { FlexLayoutKind, LayoutResolutionFailureKind } from './types.ts';
 
-export function registerFlexLayoutResolver(state: Readonly<LayoutState>): void {
-  registerLayoutResolver(state, FlexLayoutKind, flexLayoutResolver);
-}
-
-const flexLayoutResolver: LayoutResolver = (out, tree, intrinsicSizes, parentIndex, childIndex) => {
+export const flexLayoutResolver: LayoutResolver = (out, tree, intrinsicSizes, parentIndex, childIndex) => {
   const containerValue = tree.nodes[parentIndex].containerStyle;
   if (!isFlexLayoutContainerStyle(containerValue)) return LayoutResolutionFailureKind.InvalidContainerStyle;
   const itemValue = tree.nodes[childIndex].itemStyle;
@@ -146,6 +142,10 @@ const flexLayoutResolver: LayoutResolver = (out, tree, intrinsicSizes, parentInd
   out[childOffset + 3] = row ? targetCrossSize : targetMainSize;
   return null;
 };
+
+export function registerFlexLayoutResolver(state: Readonly<LayoutState>): void {
+  registerLayoutResolver(state, FlexLayoutKind, flexLayoutResolver);
+}
 
 // Repeatedly freezes items whose weighted reduction reaches zero, then rescales the remaining deficit.
 // This is the flex shrink freeze loop without a temporary item array.

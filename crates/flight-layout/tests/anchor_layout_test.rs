@@ -30,6 +30,18 @@ fn resolve(nodes: Vec<LayoutNode>, intrinsic_sizes: &[f64], width: f64, height: 
     return out;
 }
 
+mod anchor_layout_resolver {
+    use super::*;
+
+    #[test]
+    fn is_the_resolver_register_anchor_layout_resolver_installs() {
+        let mut state = create_layout_state();
+        register_anchor_layout_resolver(&mut state);
+        let installed: LayoutResolver = state.resolvers[ANCHOR_LAYOUT_KIND];
+        assert!(std::ptr::fn_addr_eq(installed, ANCHOR_LAYOUT_RESOLVER));
+    }
+}
+
 mod register_anchor_layout_resolver {
     use super::*;
 

@@ -54,6 +54,18 @@ fn assert_approx(actual: impl Into<f64>, expected: f64, label: &str) {
     );
 }
 
+mod flex_layout_resolver {
+    use super::*;
+
+    #[test]
+    fn is_the_resolver_register_flex_layout_resolver_installs() {
+        let mut state = create_layout_state();
+        register_flex_layout_resolver(&mut state);
+        let installed: LayoutResolver = state.resolvers[FLEX_LAYOUT_KIND];
+        assert!(std::ptr::fn_addr_eq(installed, FLEX_LAYOUT_RESOLVER));
+    }
+}
+
 mod register_flex_layout_resolver {
     use super::*;
 

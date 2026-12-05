@@ -14,9 +14,11 @@ pub mod contract;
 // the public signatures require, and native kind getters. The initializer and D9e string
 // conversions stay in `contract`.
 pub use contract::ANCHOR_LAYOUT_KIND;
+pub use contract::ANCHOR_LAYOUT_RESOLVER;
 pub use contract::AnchorLayoutItemStyle;
 pub use contract::ContainerStyle;
 pub use contract::FLEX_LAYOUT_KIND;
+pub use contract::FLEX_LAYOUT_RESOLVER;
 pub use contract::FlexAlignSelf;
 pub use contract::FlexBasis;
 pub use contract::FlexLayoutAlign;
@@ -26,6 +28,7 @@ pub use contract::FlexLayoutItemStyle;
 pub use contract::FlexLayoutJustify;
 pub use contract::FlexLayoutWrap;
 pub use contract::GRID_LAYOUT_KIND;
+pub use contract::GRID_LAYOUT_RESOLVER;
 pub use contract::GridLayoutContainerStyle;
 pub use contract::GridLayoutItemStyle;
 pub use contract::GridLayoutTrack;

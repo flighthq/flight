@@ -9,11 +9,7 @@ import type {
 } from './types.ts';
 import { GridLayoutKind, LayoutResolutionFailureKind } from './types.ts';
 
-export function registerGridLayoutResolver(state: Readonly<LayoutState>): void {
-  registerLayoutResolver(state, GridLayoutKind, gridLayoutResolver);
-}
-
-const gridLayoutResolver: LayoutResolver = (out, tree, intrinsicSizes, parentIndex, childIndex) => {
+export const gridLayoutResolver: LayoutResolver = (out, tree, intrinsicSizes, parentIndex, childIndex) => {
   const containerValue = tree.nodes[parentIndex].containerStyle;
   if (!isGridLayoutContainerStyle(containerValue)) return LayoutResolutionFailureKind.InvalidContainerStyle;
   const itemValue = tree.nodes[childIndex].itemStyle;
@@ -71,6 +67,10 @@ const gridLayoutResolver: LayoutResolver = (out, tree, intrinsicSizes, parentInd
   out[childOffset + 3] = height;
   return null;
 };
+
+export function registerGridLayoutResolver(state: Readonly<LayoutState>): void {
+  registerLayoutResolver(state, GridLayoutKind, gridLayoutResolver);
+}
 
 function getGridTrackSize(
   tree: Readonly<LayoutTree>,
