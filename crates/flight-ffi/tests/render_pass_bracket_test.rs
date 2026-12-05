@@ -311,6 +311,9 @@ mod generated_bracket {
                 "state_id: u64,",
                 "index: usize,",
                 "record_id: u64,",
+                "parent: usize,",
+                "context: usize,",
+                "kind: FfiWgpuRenderPassKind,",
                 "phase: FfiWgpuRenderPassPhase,",
             ]
         );
@@ -559,6 +562,10 @@ mod generated_bracket {
         }
         takes_handle.sort();
         let mut expected = z_bracket_symbols();
+        expected.extend([
+            "flight_begin_wgpu_effect_pass",
+            "flight_end_wgpu_effect_pass",
+        ]);
         expected.sort();
         assert_eq!(takes_handle, expected);
     }
@@ -706,6 +713,8 @@ mod header {
             "bool flight_render_wgpu_scene2d(FlightWgpuRenderPassHandle * arg0, void * arg1, const FlightNode * arg2, void * arg3);",
             "bool flight_render_wgpu_scene3d(FlightWgpuRenderPassHandle * arg0, const FlightNode * arg1, void * arg2, void * arg3, void * arg4);",
             "bool flight_render_wgpu_environment_skybox(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, double arg3);",
+            "FlightWgpuRenderPassHandle * flight_begin_wgpu_effect_pass(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, int32_t arg3);",
+            "bool flight_end_wgpu_effect_pass(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, const void * const * arg3, size_t arg4);",
         ] {
             assert_eq!(HEADER.matches(prototype).count(), 1, "{prototype}");
         }
@@ -713,7 +722,7 @@ mod header {
             .lines()
             .filter(|line| line.contains("FlightWgpuRenderPassHandle *"))
             .collect();
-        assert_eq!(typed.len(), 6, "{typed:?}");
+        assert_eq!(typed.len(), 8, "{typed:?}");
         assert!(!HEADER.contains("wgpu::"));
     }
 
@@ -834,7 +843,10 @@ mod reachability {
             .collect();
         assert_eq!(
             producers,
-            [format!("produce|flight_begin_wgpu_render_pass|{handle}")]
+            [
+                format!("produce|flight_begin_wgpu_effect_pass|{handle}"),
+                format!("produce|flight_begin_wgpu_render_pass|{handle}"),
+            ]
         );
         let mut consumers: Vec<_> = GRAPH
             .lines()
@@ -843,6 +855,10 @@ mod reachability {
             .collect();
         consumers.sort();
         let mut expected: Vec<_> = z_bracket_symbols().into_iter().skip(1).collect();
+        expected.extend([
+            "flight_begin_wgpu_effect_pass",
+            "flight_end_wgpu_effect_pass",
+        ]);
         expected.sort();
         assert_eq!(consumers, expected);
         // The graph names the caller-owned allocation. Begin takes a const pointer and borrows it
