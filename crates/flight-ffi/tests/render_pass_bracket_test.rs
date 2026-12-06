@@ -287,12 +287,16 @@ mod generated_bracket {
                 "bracket support contains {banned}"
             );
         }
-        // The only `'static` lifetimes are the test-only trace's step names and the guard of the
-        // process-wide registry.
+        // The only `'static` lifetimes are the test-only trace's step names and guards of the two
+        // process-wide token registries: render-pass identities and render-texture pool identities.
         assert!(
             !section
                 .replace("&'static str", "")
                 .replace("MutexGuard<'static, FfiWgpuRenderPassRegistry>", "")
+                .replace(
+                    "MutexGuard<'static, std::collections::BTreeSet<usize>>",
+                    ""
+                )
                 .contains("'static"),
             "bracket support names a 'static borrow"
         );
