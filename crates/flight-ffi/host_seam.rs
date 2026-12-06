@@ -2608,6 +2608,81 @@ pub unsafe extern "C" fn flight_read_sdl_host_gl_pixels(host: *mut FfiSdlGlHostH
 }"#,
     },
     HostWrapper {
+        name: "flight_select_gl_compressed_texture_format",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Returns the index of the first canonical TextureContainerFormat candidate supported for native compressed upload by state's live GL context, or SIZE_MAX when none is supported. Candidates are borrowed UTF-8 strings. A refused state, NULL candidates, NULL or invalid UTF-8 entries and unknown formats do not reach GL; invalid entries are skipped. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current). A Rust panic is contained and returns SIZE_MAX."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_select_gl_compressed_texture_format(state: *mut flight_sdk::GlRenderState, candidates: *const *const std::ffi::c_char, candidates_len: usize) -> usize {
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return usize::MAX;
+    };
+    if candidates.is_null() {
+        return usize::MAX;
+    }
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let state = unsafe { &*state };
+        let candidates = unsafe { std::slice::from_raw_parts(candidates, candidates_len) };
+        for (index, candidate) in candidates.iter().copied().enumerate() {
+            let Some(candidate) = (unsafe { ffi_c_str(candidate) }) else {
+                continue;
+            };
+            let Some(format) = flight_sdk::texture_formats::contract::parse_texture_container_format(candidate) else {
+                continue;
+            };
+            if flight_sdk::get_gl_compressed_texture_format(&state.gl, format) != -1 {
+                return index;
+            }
+        }
+        return usize::MAX;
+    }))
+    .unwrap_or(usize::MAX);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_upload_gl_compressed_image",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Creates and binds one temporary GL texture, then dispatches state's registered compressed-texture uploader for resource in linear or sRGB space. Returns true only when an uploader is registered, it accepts the resource, and GL reports no upload error. The temporary texture is deleted before return. A refused state or NULL resource returns false without reaching GL. The resource is borrowed for this call only. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current). A Rust panic is contained and returns false."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_upload_gl_compressed_image(state: *mut flight_sdk::GlRenderState, resource: *const std::ffi::c_void, srgb: bool) -> bool {
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return false;
+    };
+    let Some(resource) = (unsafe { (resource as *const flight_sdk::Ref<flight_sdk::CompressedImageResource>).as_ref() }) else {
+        return false;
+    };
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let state = unsafe { &*state };
+        let Some(upload) = state.gl_registries.compressed_texture_upload else {
+            return false;
+        };
+        let Ok(texture) = flight_sdk::create_gl_texture(state) else {
+            return false;
+        };
+        for _ in 0..8 {
+            if unsafe { glow::HasContext::get_error(&*state.gl) } == glow::NO_ERROR {
+                break;
+            }
+        }
+        let color_space = if srgb {
+            flight_sdk::TextureColorSpace::Srgb
+        } else {
+            flight_sdk::TextureColorSpace::Linear
+        };
+        let resource = resource.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let uploaded = upload(
+            &state.gl,
+            &resource,
+            state.gl_registries.compressed_texture_decoder,
+            color_space,
+        );
+        let clean = unsafe { glow::HasContext::get_error(&*state.gl) } == glow::NO_ERROR;
+        unsafe { glow::HasContext::delete_texture(&*state.gl, texture); }
+        return uploaded && clean;
+    }))
+    .unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
         name: "flight_register_gl_quad_material_renderer",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Binds the built-in GL 2D quad material renderer renderer to the material kind kind on state, replacing any renderer the kind had. A refused state, a NULL or non-UTF-8 kind, or a renderer that is not a built-in GL quad material renderer leaves state unchanged. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]

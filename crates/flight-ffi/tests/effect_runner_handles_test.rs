@@ -144,13 +144,44 @@ fn gl_velocity_writers_cross_as_typed_owned_function_values() {
     assert!(!STATS.contains("velocity hook receives a private borrow-scoped context"));
 }
 
-// The GL compressed upload seam toggles like its WGPU twin: C passes a plain `bool`.
+// Strict C can choose a format supported by the live context, build one complete compressed level,
+// and drive the registered uploader while the host wrapper retains temporary GL texture ownership.
 #[test]
-fn gl_compressed_texture_upload_toggles_from_c_by_flag() {
-    assert!(
-        HEADER
-            .contains("void flight_register_gl_compressed_texture_upload(void * arg0, bool arg1);")
-    );
+fn gl_compressed_texture_upload_dispatches_from_strict_c() {
+    for line in [
+        "void flight_register_gl_compressed_texture_upload(void * arg0, bool arg1);",
+        "bool flight_configure_texture_container_single_2d_level(",
+        "size_t flight_select_gl_compressed_texture_format(",
+        "bool flight_upload_gl_compressed_image(",
+    ] {
+        assert!(HEADER.contains(line), "header lacks `{line}`");
+    }
+    let selection = GENERATED
+        .split_once("fn flight_select_gl_compressed_texture_format(")
+        .unwrap()
+        .1
+        .split_once("\n}\n")
+        .unwrap()
+        .0;
+    assert!(selection.contains("ffi_resolve_sdl_gl_render_state(state)"));
+    assert!(selection.contains("get_gl_compressed_texture_format(&state.gl, format)"));
+    let upload = GENERATED
+        .split_once("fn flight_upload_gl_compressed_image(")
+        .unwrap()
+        .1
+        .split_once("\n}\n")
+        .unwrap()
+        .0;
+    for operation in [
+        "ffi_resolve_sdl_gl_render_state(state)",
+        "gl_registries.compressed_texture_upload",
+        "create_gl_texture(state)",
+        "upload(",
+        "get_error(&*state.gl)",
+        "delete_texture(&*state.gl, texture)",
+    ] {
+        assert!(upload.contains(operation), "upload lacks `{operation}`");
+    }
     assert!(ROOT_CENSUS.contains("render-gl\tregisterGlCompressedTextureUpload\tgenerated\t"));
     assert!(!STATS.contains("unit placeholder with no C meaning"));
 }

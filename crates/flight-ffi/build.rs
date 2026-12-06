@@ -13479,6 +13479,30 @@ pub unsafe extern "C" fn flight_create_texture_container(format: *const std::ffi
         levels: Vec::new(),
     }))
 }
+
+#[doc = "flight-ffi contract|Configures container as one two-dimensional mip level whose bytes occupy payload[0..byte_length]. Width, height and byte_length must all be nonzero. On success depth, mip_levels, layers and faces become one and the previous levels are replaced. NULL or zero input returns false without changing container."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_configure_texture_container_single_2d_level(container: *mut flight_sdk::TextureContainer, width: usize, height: usize, byte_length: usize) -> bool {
+    if width == 0 || height == 0 || byte_length == 0 {
+        return false;
+    }
+    let Some(container) = (unsafe { container.as_mut() }) else {
+        return false;
+    };
+    container.width = width;
+    container.height = height;
+    container.depth = 1;
+    container.mip_levels = 1;
+    container.layers = 1;
+    container.faces = 1;
+    container.levels = vec![flight_sdk::TextureContainerLevel {
+        byte_offset: 0,
+        byte_length,
+        width,
+        height,
+    }];
+    return true;
+}
 "#
 }
 

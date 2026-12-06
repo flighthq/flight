@@ -163,6 +163,54 @@ static bool pixel_matches(const unsigned char *frame, int x, int y, uint32_t rgb
          near_channel(pixel[3], (unsigned char)rgba);
 }
 
+static int verify_gl_compressed_texture_upload(void *state) {
+  static const char *const candidates[] = {
+      "notAFormat", "bc1", "etc2Rgb", "bc3", "etc2Rgba", "bc7", "astc4x4",
+  };
+  const size_t candidate_count = sizeof(candidates) / sizeof(candidates[0]);
+
+  CHECK(flight_select_gl_compressed_texture_format(NULL, candidates, candidate_count) == SIZE_MAX);
+  CHECK(flight_select_gl_compressed_texture_format(state, NULL, candidate_count) == SIZE_MAX);
+  size_t selected =
+      flight_select_gl_compressed_texture_format(state, candidates, candidate_count);
+  CHECK(selected > 0 && selected < candidate_count);
+
+  const char *format = candidates[selected];
+  size_t byte_length =
+      strcmp(format, "bc1") == 0 || strcmp(format, "etc2Rgb") == 0 ? 8 : 16;
+  const uint8_t block[16] = {
+      0x00, 0xf8, 0xe0, 0x07, 0x00, 0x55, 0xaa, 0xff,
+      0x10, 0x32, 0x54, 0x76, 0x98, 0xba, 0xdc, 0xfe,
+  };
+  void *container = flight_create_texture_container(format);
+  void *payload = flight_create_uint8_array_ref((void *)block, byte_length);
+  CHECK(container != NULL && payload != NULL);
+  CHECK(!flight_configure_texture_container_single_2d_level(NULL, 4, 4, byte_length));
+  CHECK(!flight_configure_texture_container_single_2d_level(container, 4, 4, 0));
+  CHECK(flight_configure_texture_container_single_2d_level(container, 4, 4, byte_length));
+
+  void *compressed = flight_create_compressed_image_data(container, payload);
+  CHECK(compressed != NULL);
+  flight_free_texture_container(container);
+  flight_free_uint8_array_ref(payload);
+  void *resource = flight_create_compressed_image_resource(compressed);
+  CHECK(resource != NULL);
+  flight_free_compressed_image_data_arc(compressed);
+
+  flight_register_gl_compressed_texture_upload(state, false);
+  CHECK(!flight_upload_gl_compressed_image(state, resource, false));
+  flight_register_gl_compressed_texture_upload(state, true);
+  CHECK(flight_upload_gl_compressed_image(state, resource, false));
+  CHECK(flight_upload_gl_compressed_image(state, resource, true));
+  flight_register_gl_compressed_texture_upload(state, false);
+  CHECK(!flight_upload_gl_compressed_image(state, resource, false));
+  CHECK(!flight_upload_gl_compressed_image(NULL, resource, false));
+  CHECK(!flight_upload_gl_compressed_image(state, NULL, false));
+
+  flight_free_compressed_image_resource_ref(resource);
+  return 0;
+}
+
 /* Prepares fresh proxies, draws root into target in one pass, and reads the frame back. Fresh
  * proxies per frame make every node newly seen, so each frame resolves its renderers by kind. */
 static bool draw_frame(FlightSdlGlHost *host, void *state, void *target, const FlightNode *root,
@@ -376,6 +424,7 @@ int main(void) {
   flight_free_gl_render_state_options(state_options);
   CHECK(state != NULL);
   CHECK(verify_scene_coverage(state) == 0);
+  CHECK(verify_gl_compressed_texture_upload(state) == 0);
 
   GlStateBracketProbe bracket_probe = {host, 0, true, true};
   CHECK(flight_with_gl_render_state(state, visit_raw_gl_scope, &bracket_probe));
