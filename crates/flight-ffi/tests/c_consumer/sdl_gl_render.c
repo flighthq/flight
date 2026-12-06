@@ -222,6 +222,21 @@ static bool read_gl_effect_pixel(void *state, void *target, int x, int y, uint8_
   return flight_read_gl_render_target_pixels(state, target, x, y, 1, 1, pixel, 4);
 }
 
+static bool read_gl_effect_image(void *state, void *target, uint8_t pixels[8 * 8 * 4]) {
+  return flight_read_gl_render_target_pixels(state, target, 0, 0, 8, 8, pixels, 8 * 8 * 4);
+}
+
+static unsigned int gl_effect_red_range(const uint8_t pixels[8 * 8 * 4]) {
+  uint8_t minimum = 255;
+  uint8_t maximum = 0;
+  for (size_t index = 0; index < 8 * 8; ++index) {
+    uint8_t red = pixels[index * 4];
+    minimum = red < minimum ? red : minimum;
+    maximum = red > maximum ? red : maximum;
+  }
+  return (unsigned int)maximum - minimum;
+}
+
 static int verify_gl_effect_runner_dispatch(void *state) {
   void *source = flight_create_gl_velocity_target(state, 8.0, 8.0);
   void *destination = flight_create_gl_velocity_target(state, 8.0, 8.0);
@@ -371,6 +386,73 @@ static int verify_gl_effect_runner_dispatch(void *state) {
   CHECK(abs((int)scanline_dark[0] - (int)scanline_light[0]) > 150 &&
         near_channel(scanline_dark[3], 255) && near_channel(scanline_light[3], 255));
 
+  void *film_grain = flight_create_film_grain_effect();
+  void *film_grain_effect = flight_upcast_film_grain_effect(film_grain);
+  const FlightBuiltinGlEffectRunner *film_grain_runner =
+      flight_get_gl_film_grain_effect_runner();
+  CHECK(film_grain != NULL && film_grain_effect != NULL && film_grain_runner != NULL);
+  CHECK(flight_set_film_grain_effect_intensity(film_grain, 0.8f));
+  CHECK(flight_set_film_grain_effect_size(film_grain, 1.0));
+  CHECK(flight_set_film_grain_effect_seed(film_grain, 0.5f));
+  flight_register_gl_effect(state, "flight.ffi.FilmGrain", film_grain_runner, NULL);
+  CHECK(clear_gl_effect_target(source, 0.5f, 0.5f, 0.5f, 1.0f));
+  CHECK(clear_gl_effect_target(destination, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.FilmGrain", source, destination,
+                                           film_grain_effect));
+  uint8_t grain_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, destination, grain_pixels));
+  CHECK(gl_effect_red_range(grain_pixels) > 150);
+
+  void *pixelate = flight_create_pixelate_effect();
+  void *pixelate_effect = flight_upcast_pixelate_effect(pixelate);
+  const FlightBuiltinGlEffectRunner *pixelate_runner = flight_get_gl_pixelate_effect_runner();
+  CHECK(pixelate != NULL && pixelate_effect != NULL && pixelate_runner != NULL);
+  CHECK(flight_set_pixelate_effect_size(pixelate, 2.0));
+  flight_register_gl_effect(state, "flight.ffi.Pixelate", pixelate_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Pixelate", destination, scratch,
+                                           pixelate_effect));
+  uint8_t pixelated[8 * 8 * 4] = {0};
+  uint8_t pixelated_block_start[4] = {0};
+  uint8_t pixelated_block_end[4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, pixelated));
+  CHECK(read_gl_effect_pixel(state, scratch, 0, 0, pixelated_block_start));
+  CHECK(read_gl_effect_pixel(state, scratch, 1, 1, pixelated_block_end));
+  CHECK(gl_effect_red_range(pixelated) > 50 &&
+        near_channel(pixelated_block_start[0], pixelated_block_end[0]));
+
+  void *halftone = flight_create_halftone_effect();
+  void *halftone_effect = flight_upcast_halftone_effect(halftone);
+  const FlightBuiltinGlEffectRunner *halftone_runner = flight_get_gl_halftone_effect_runner();
+  CHECK(halftone != NULL && halftone_effect != NULL && halftone_runner != NULL);
+  CHECK(flight_set_halftone_effect_scale(halftone, 4.0));
+  CHECK(flight_set_halftone_effect_angle(halftone, 0.0));
+  flight_register_gl_effect(state, "flight.ffi.Halftone", halftone_runner, NULL);
+  CHECK(clear_gl_effect_target(source, 0.5f, 0.5f, 0.5f, 1.0f));
+  CHECK(clear_gl_effect_target(destination, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Halftone", source, destination,
+                                           halftone_effect));
+  uint8_t halftone_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, destination, halftone_pixels));
+  CHECK(gl_effect_red_range(halftone_pixels) > 100);
+
+  void *crt = flight_create_crt_effect();
+  void *crt_effect = flight_upcast_crt_effect(crt);
+  const FlightBuiltinGlEffectRunner *crt_runner = flight_get_gl_crt_effect_runner();
+  CHECK(crt != NULL && crt_effect != NULL && crt_runner != NULL);
+  CHECK(flight_set_crt_effect_curvature(crt, 0.0f));
+  CHECK(flight_set_crt_effect_scanline_intensity(crt, 1.0f));
+  CHECK(flight_set_crt_effect_vignette(crt, 0.0f));
+  CHECK(flight_set_crt_effect_aberration(crt, 0.0f));
+  flight_register_gl_effect(state, "flight.ffi.Crt", crt_runner, NULL);
+  CHECK(clear_gl_effect_target(source, 1.0f, 1.0f, 1.0f, 1.0f));
+  CHECK(clear_gl_effect_target(destination, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Crt", source, destination,
+                                           crt_effect));
+  uint8_t crt_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, destination, crt_pixels));
+  CHECK(gl_effect_red_range(crt_pixels) > 200);
+
   CHECK(!flight_apply_registered_gl_effect(NULL, "flight.ffi.Bloom", source, destination,
                                             bloom_effect));
   CHECK(!flight_apply_registered_gl_effect(state, NULL, source, destination, bloom_effect));
@@ -379,6 +461,14 @@ static int verify_gl_effect_runner_dispatch(void *state) {
 
   flight_free_effect_ref(bloom_effect);
   flight_free_bloom_effect_ref(bloom);
+  flight_free_effect_ref(crt_effect);
+  flight_free_crt_effect_ref(crt);
+  flight_free_effect_ref(halftone_effect);
+  flight_free_halftone_effect_ref(halftone);
+  flight_free_effect_ref(pixelate_effect);
+  flight_free_pixelate_effect_ref(pixelate);
+  flight_free_effect_ref(film_grain_effect);
+  flight_free_film_grain_effect_ref(film_grain);
   flight_free_effect_ref(scanlines_effect);
   flight_free_scanlines_effect_ref(scanlines);
   flight_free_effect_ref(dither_effect);

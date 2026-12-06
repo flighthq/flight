@@ -210,19 +210,19 @@ effects-gl	endGlEffectPass	unscanned_crate
 ~effects-gl	glCompositeEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glContactShadowsEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glConvolutionEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
-~effects-gl	glCrtEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glCrtEffectRunner	unscanned_crate
 ~effects-gl	glCustomShaderEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glDirectionalBlurEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glDisplacementEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 -effects-gl	glDitherEffectRunner	unscanned_crate
 ~effects-gl	glDropShadowEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
-~effects-gl	glFilmGrainEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glFilmGrainEffectRunner	unscanned_crate
 ~effects-gl	glFxaaEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glGlitchEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glGodRaysEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glGradientBevelEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glGradientGlowEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
-~effects-gl	glHalftoneEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glHalftoneEffectRunner	unscanned_crate
 ~effects-gl	glInnerGlowEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glInnerShadowEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glKuwaharaEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
@@ -233,7 +233,7 @@ effects-gl	endGlEffectPass	unscanned_crate
 ~effects-gl	glMotionBlurEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glOuterGlowEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glOutlineEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
-~effects-gl	glPixelateEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glPixelateEffectRunner	unscanned_crate
 -effects-gl	glPosterizeEffectRunner	unscanned_crate
 ~effects-gl	glRadialBlurEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 -effects-gl	glScanlinesEffectRunner	unscanned_crate

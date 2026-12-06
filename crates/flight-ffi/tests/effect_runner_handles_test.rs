@@ -250,6 +250,31 @@ fn next_color_only_gl_effect_runner_batch_has_independent_pixel_proofs() {
     }
 }
 
+#[test]
+fn spatial_stylization_gl_effect_runner_batch_has_independent_pixel_proofs() {
+    for (runner, c_name) in [
+        ("glCrtEffectRunner", "crt"),
+        ("glFilmGrainEffectRunner", "film_grain"),
+        ("glHalftoneEffectRunner", "halftone"),
+        ("glPixelateEffectRunner", "pixelate"),
+    ] {
+        assert!(ROOT_CENSUS.contains(&format!("effects-gl\t{runner}\tgenerated\t")));
+        assert!(SDL_GL_RENDER_SOURCE.contains(&format!("flight_get_gl_{c_name}_effect_runner()")));
+    }
+    for observation in [
+        "gl_effect_red_range(grain_pixels) > 150",
+        "gl_effect_red_range(pixelated) > 50",
+        "near_channel(pixelated_block_start[0], pixelated_block_end[0])",
+        "gl_effect_red_range(halftone_pixels) > 100",
+        "gl_effect_red_range(crt_pixels) > 200",
+    ] {
+        assert!(
+            SDL_GL_RENDER_SOURCE.contains(observation),
+            "strict-C proof lacks `{observation}`"
+        );
+    }
+}
+
 // A GL state's shape rasterizer crosses as its own handle: the getter hands out an owned clone, the
 // registrar clones the caller's handle, and NULL removes the registered rasterizer.
 #[test]
