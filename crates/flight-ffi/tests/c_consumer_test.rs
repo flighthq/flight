@@ -432,6 +432,73 @@ fn enum_refusals_return_the_declared_default_from_c_under_sanitizers() {
     }
 }
 
+// The entity binding group from C over its one C instantiation, a FlightNode entity carrying a
+// FlightEntityBinding: attach, has, get and detach across node kinds and handle aliases,
+// replacement, release when the last reference goes, and NULL refusals. A binding of another native
+// type on a node (getEntityBindingAs refusing a wrong downcast) is not reachable from C and stays
+// Rust-proven.
+#[test]
+fn entity_binding_lifecycle_from_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("entity_binding.c", "entity_binding", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi entity binding: ok"
+        );
+    }
+}
+
+// The binding calls take typed FlightNode and FlightEntityBinding handles, so strict C refuses a
+// handle of the wrong kind at compile time: the probe compiles cleanly, and each wrong-kind case
+// fails on an incompatible pointer type.
+#[test]
+fn entity_binding_refuses_wrong_kind_handles_in_strict_c() {
+    let work_dir = Path::new(env!("OUT_DIR")).join("flight-ffi-c-entity-binding-wrong-kind");
+    fs::create_dir_all(&work_dir).unwrap();
+    let compiler = cc::Build::new()
+        .cargo_metadata(false)
+        .target(env!("FLIGHT_FFI_TARGET"))
+        .host(env!("FLIGHT_FFI_HOST"))
+        .opt_level(0)
+        .debug(false)
+        .out_dir(&work_dir)
+        .get_compiler();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("c_consumer")
+        .join("entity_binding_wrong_kind.c");
+    let strict = [
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-Werror",
+        "-fsyntax-only",
+    ];
+    let mut compile = compiler.to_command();
+    compile
+        .args(strict)
+        .arg(format!("-I{}", env!("OUT_DIR")))
+        .arg(&source);
+    run(&mut compile, "compile the entity binding probe with the right handles");
+    for case in 1..=3 {
+        let mut wrong = compiler.to_command();
+        wrong
+            .args(strict)
+            .arg(format!("-DWRONG_KIND={case}"))
+            .arg(format!("-I{}", env!("OUT_DIR")))
+            .arg(&source);
+        let output = wrong.output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "wrong-kind case {case} compiled");
+        assert!(
+            stderr.contains("incompatible pointer type"),
+            "wrong-kind case {case} failed for another reason: {stderr}"
+        );
+    }
+}
+
 // createOrdinalTable and getOrdinalTableEntry from C over their one C instantiation, the JSON
 // ordinal table: valid lookups return owned copies, and a missing slot, an out-of-range ordinal or a
 // NULL table reads as missing. This proves OrdinalTable<serde_json::Value> only.

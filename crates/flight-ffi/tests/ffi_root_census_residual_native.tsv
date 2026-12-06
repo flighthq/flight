@@ -20,13 +20,8 @@ effects-gl	glOuterGlowEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glScreenSpaceFogEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glSsaoEffectRunner	skip:backend_behavior_policy_skip
 entity	allocateEntity	generic_function
-entity	attachEntityBinding	generic_function
 entity	cloneEntity	generic_function
 entity	createGuardedEntity	generic_function
-entity	detachEntityBinding	generic_function
-entity	getEntityBinding	generic_function
-entity	getEntityBindingAs	generic_function
-entity	hasEntityBinding	generic_function
 font	_loadFontFaceFromBytes	skip:sdk_internal_contract_export
 font	_loadFontFaceFromUrl	skip:sdk_internal_contract_export
 font	_loadFontFaceFromUrls	skip:sdk_internal_contract_export
