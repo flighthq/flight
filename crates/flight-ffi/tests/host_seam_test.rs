@@ -364,9 +364,16 @@ fn unix_ipc_producers_and_consumer_share_one_guarded_section() {
     assert!(section.contains("const FlightUnixIpcTarget *"));
     assert!(section.contains("call flight_free_unix_ipc_host when done"));
     assert!(section.contains("void flight_free_unix_ipc_host(FlightUnixIpcHost * arg0);"));
+    let subscription_type =
+        "typedef struct FlightUnixIpcMessageSubscription FlightUnixIpcMessageSubscription;";
+    let typedef = section
+        .find(subscription_type)
+        .expect("Unix IPC subscription typedef");
+    assert_eq!(HEADER.matches(subscription_type).count(), 1);
     for name in ["flight_on_unix_ipc_message", "flight_once_unix_ipc_message"] {
         let declaration = format!("FlightUnixIpcMessageSubscription * {name}(");
-        assert!(section.contains(&declaration), "{name}");
+        let prototype = section.find(&declaration).expect(name);
+        assert!(typedef < prototype, "{name}");
         assert_eq!(HEADER.matches(&declaration).count(), 1, "{name}");
     }
     assert!(section.contains("void flight_free_unix_ipc_message_subscription(FlightUnixIpcMessageSubscription * arg0);"));

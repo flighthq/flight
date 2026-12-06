@@ -1581,6 +1581,13 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
                         writeln!(header, "typedef struct {0} {0};", feature.c_handle).unwrap();
                     }
                 }
+                if guard == "FLIGHT_HOST_IPC_UNIX" {
+                    writeln!(
+                        header,
+                        "typedef struct FlightUnixIpcMessageSubscription FlightUnixIpcMessageSubscription;"
+                    )
+                    .unwrap();
+                }
                 writeln!(shim, "#ifdef {guard}").unwrap();
             }
             open_section = section;
