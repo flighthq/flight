@@ -1024,6 +1024,16 @@ fn color_lut_bake_runs_c_transforms_in_order_and_releases_once_under_sanitizers(
 }
 
 #[test]
+fn node_2d_tweens_move_position_and_scale_through_their_lifecycle_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("node_2d_tween.c", "node_2d_tween", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi node 2d tween: ok"
+        );
+    }
+}
+
+#[test]
 fn node_trait_groups_initialize_c_built_records_and_options_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("node_trait_groups.c", "node_trait_groups", true, false)

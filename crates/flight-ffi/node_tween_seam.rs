@@ -20,6 +20,7 @@ pub const OPERATIONS: &[(&str, &str)] = &[
 ];
 
 pub const SUPPORT: &[&str] = &[
+    "flight_complete_node_2d_tween",
     "flight_create_tween_color",
     "flight_free_color_tween",
     "flight_free_node_2d_tween",
@@ -27,7 +28,14 @@ pub const SUPPORT: &[&str] = &[
     "flight_free_tween_color",
     "flight_get_node_2d_tween_list_at",
     "flight_get_node_2d_tween_list_len",
+    "flight_get_node_2d_tween_progress",
     "flight_get_tween_color",
+    "flight_pause_node_2d_tween",
+    "flight_restart_node_2d_tween",
+    "flight_resume_node_2d_tween",
+    "flight_seek_node_2d_tween",
+    "flight_set_node_2d_tween_progress",
+    "flight_stop_node_2d_tween",
 ];
 
 pub const SOURCE: &str = r#"
@@ -113,6 +121,63 @@ pub unsafe extern "C" fn flight_create_node_2d_tween_stagger(manager: *const fli
     let Some(props) = (unsafe { ffi_node_2d_tween_properties(keys, values, count) }) else { return std::ptr::null_mut(); };
     let tweens = flight_sdk::create_tween_stagger(manager, &targets, duration, &props, unsafe { stagger.as_ref() }, unsafe { options.as_ref() });
     Box::into_raw(Box::new(tweens))
+}
+
+#[doc = "flight-ffi contract|Completes one 2D node tween now: its properties take their end values (start values when reversed), the node's local transform is invalidated, and on_complete fires once. NULL is ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_complete_node_2d_tween(tween: *const FfiNode2DTween) {
+    let Some(tween) = (unsafe { tween.as_ref() }) else { return; };
+    flight_sdk::complete_tween(tween);
+}
+
+#[doc = "flight-ffi contract|Pauses one 2D node tween; later manager updates leave it and its node unchanged. NULL is ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_pause_node_2d_tween(tween: *const FfiNode2DTween) {
+    let Some(tween) = (unsafe { tween.as_ref() }) else { return; };
+    flight_sdk::pause_tween(tween);
+}
+
+#[doc = "flight-ffi contract|Resumes one paused 2D node tween. NULL is ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_resume_node_2d_tween(tween: *const FfiNode2DTween) {
+    let Some(tween) = (unsafe { tween.as_ref() }) else { return; };
+    flight_sdk::resume_tween(tween);
+}
+
+#[doc = "flight-ffi contract|Returns one 2D node tween's progress through its delay and duration, from 0 to 1. NULL returns 0."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_node_2d_tween_progress(tween: *const FfiNode2DTween) -> f32 {
+    let Some(tween) = (unsafe { tween.as_ref() }) else { return 0.0; };
+    flight_sdk::get_tween_progress(tween)
+}
+
+#[doc = "flight-ffi contract|Rewinds one 2D node tween without writing the node: the next manager update re-reads the node's current values as the start. include_delay waits out the delay again first. NULL is ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_restart_node_2d_tween(tween: *const FfiNode2DTween, include_delay: bool) {
+    let Some(tween) = (unsafe { tween.as_ref() }) else { return; };
+    flight_sdk::restart_tween(tween, include_delay);
+}
+
+#[doc = "flight-ffi contract|Moves one 2D node tween to time_seconds of its delay plus duration (clamped) and writes the eased values for that time to the node, invalidating its local transform. NULL is ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_seek_node_2d_tween(tween: *const FfiNode2DTween, time_seconds: f64) {
+    let Some(tween) = (unsafe { tween.as_ref() }) else { return; };
+    flight_sdk::seek_tween(tween, time_seconds);
+}
+
+#[doc = "flight-ffi contract|Moves one 2D node tween to progress (0 to 1) of its delay plus duration and writes the eased values to the node. NULL is ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_node_2d_tween_progress(tween: *const FfiNode2DTween, progress: f32) {
+    let Some(tween) = (unsafe { tween.as_ref() }) else { return; };
+    flight_sdk::set_tween_progress(tween, progress);
+}
+
+#[doc = "flight-ffi contract|Stops one 2D node tween: it is marked complete, so later updates no longer move its node. With options.complete it first writes its end values and fires on_complete unless options.send_event is false. NULL tween is ignored; options may be NULL."]
+#[doc = "flight-ffi nullable|options"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_stop_node_2d_tween(tween: *const FfiNode2DTween, options: *const flight_sdk::StopTweenOptions) {
+    let Some(tween) = (unsafe { tween.as_ref() }) else { return; };
+    flight_sdk::stop_tween(tween, unsafe { options.as_ref() });
 }
 
 #[doc = "flight-ffi contract|Returns an owned snapshot of the manager's tween handles for a valid 2D node. An invalid input returns NULL."]

@@ -468,6 +468,11 @@ fn uses_typed_scalar_pointer(function: &str, parameter: &str) -> bool {
         ) | (
             "flight_create_mesh_morph_target",
             "position_deltas" | "normal_deltas" | "tangent_deltas"
+        ) | (
+            "flight_apply_node_2d_tween"
+                | "flight_create_node_2d_tween"
+                | "flight_create_node_2d_tween_stagger",
+            "values"
         )
     );
 }

@@ -1524,6 +1524,12 @@ fn tween_specializations_have_typed_c_and_hashlink_handles() {
         "FlightNode2DTween * flight_get_node_2d_tween_list_at(const FlightNode2DTweenList * arg0, size_t arg1);"
     ));
     assert!(header.contains(
+        "FlightNode2DTween * flight_create_node_2d_tween(void * arg0, const FlightNode * arg1, double arg2, const char * const * arg3, const double * arg4, size_t arg5, void * arg6);"
+    ));
+    assert!(header.contains(
+        "bool flight_apply_node_2d_tween(void * arg0, const FlightNode * arg1, const char * const * arg2, const double * arg3, size_t arg4);"
+    ));
+    assert!(header.contains(
         "FlightColorTween * flight_create_color_tween(void * arg0, const FlightTweenColor * arg1, double arg2, uint32_t arg3, void * arg4);"
     ));
 }

@@ -424,12 +424,5 @@ textinput	dispatchSelectableRichTextKeyDown	skip:extension_policy_skip
 textinput	dispatchTextInputKeyDown	skip:extension_policy_skip
 tilemap	Tilemap.data.material_data	node_data_field_accessor
 tilemap-formats	applyTilemapImportOptions	skip:ownership_policy_skip
-tween	applyTween	generic_function
 tween	createColorTween	generic_function
-tween	createTween	generic_function
 tween	createTweenStagger	generic_function
-tween	getTweensOf	generic_function
-tween	hasTweensOf	generic_function
-tween	pauseTweens	generic_function
-tween	resumeTweens	generic_function
-tween	stopTweens	generic_function
