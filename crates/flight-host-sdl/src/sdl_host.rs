@@ -11,26 +11,30 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use flight_app::{
-    AppFrameCallback, AppUnsubscribe, HostAppLoopCapability, HostWindowAppearanceCapability,
+    AppFrameCallback, AppProviderFuture, AppUnsubscribe, FullscreenTargetHandle,
+    HostAppLoopCapability, HostElementFullscreenCapability, HostWindowAppearanceCapability,
     HostWindowCapabilities, HostWindowFocusCapability, HostWindowFullscreenCapability,
     HostWindowGeometryCapability, HostWindowLifecycleCapability,
     HostWindowSizeConstraintsCapability, HostWindowStateCapability, HostWindowVisibilityCapability,
     HostWindowZOrderCapability, WindowBounds, WindowCloseRequestListener, WindowMoveListener,
-    WindowOptions, WindowResizeListener,
+    WindowOptions, WindowResizeListener, WindowResizeTargetHandle,
 };
+use flight_entity::{Ref, allocate_entity};
 use flight_geometry::Vector2;
 use flight_host::{
     FrameRequestHandle, HostSpawnCapability, InputIngressSource, NativeSurfaceHandle,
     NativeWindowHandle, ProviderRef, WgpuDevice,
 };
 use flight_input::{
-    GamepadMapping, HostInputIngressCapability, InputGamepadConnectData, InputIngressAttach,
-    InputIngressSink,
+    GamepadMapping, HostInputIngressCapability, HostInputPointerLockCapability,
+    InputGamepadConnectData, InputIngressAttach, InputIngressSink, InputPointerLockExitFuture,
+    InputPointerLockExitOutcome, InputPointerLockExitReason, InputPointerLockRequestFuture,
+    InputPointerLockRequestOutcome, InputPointerLockRequestReason, InputTargetHandle,
 };
 use flight_lifecycle::{
     AppLaunchKind, AppLifecycleState, HostLifecycleCapability, LifecycleListener,
@@ -54,6 +58,7 @@ use flight_surface::{
     WgpuPresentationSurface, WgpuProviderFuture, WgpuSurfaceAttachResult, WgpuSurfaceAttachment,
     allocate_surface, create_wgpu_host_acquisition, get_surface_handle,
 };
+use futures::channel::oneshot;
 use futures::executor::block_on;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use sdl3::event::{Event, WindowEvent};
@@ -182,11 +187,15 @@ enum SdlWindowCommand {
         maximized: bool,
         visible: bool,
     },
+    // Element fullscreen and pointer lock report whether SDL applied the change on the next pump;
+    // a command dropped unapplied (host shut down) drops its sender, which reads as not applied.
+    ElementFullscreen(bool, oneshot::Sender<bool>),
     Focus,
     Fullscreen(bool),
     Hide,
     Maximize,
     Minimize,
+    PointerLock(bool, oneshot::Sender<bool>),
     Position(i32, i32),
     ReconfigureWgpu(u32, u32),
     Restore,
@@ -298,7 +307,19 @@ pub struct SdlHost {
     input_source: InputIngressSource,
     native_window: NativeWindowHandle,
     surface: SurfaceRef,
+    targets: SdlWindowTargets,
+    element_fullscreen_capability: HostElementFullscreenCapability,
+    pointer_lock_capability: HostInputPointerLockCapability,
     _not_send: PhantomData<Rc<()>>,
+}
+
+// The host's window is the one element it can make fullscreen, lock the pointer to, or report the
+// content-box size of, so it mints one provider-bound target of each kind for it.
+#[derive(Clone)]
+struct SdlWindowTargets {
+    fullscreen: Ref<FullscreenTargetHandle>,
+    pointer_lock: Ref<InputTargetHandle>,
+    resize: Ref<WindowResizeTargetHandle>,
 }
 
 fn create_app_loop_capability(state: &Arc<ProviderState>) -> HostAppLoopCapability {
@@ -366,6 +387,34 @@ fn create_canvas_capabilities(state: &Arc<ProviderState>) -> HostCanvasCapabilit
             }),
             release: Arc::new(|_surface| {}),
         }),
+    };
+}
+
+fn create_element_fullscreen_capability(
+    state: &Arc<ProviderState>,
+    targets: &SdlWindowTargets,
+) -> HostElementFullscreenCapability {
+    let request_state = state.clone();
+    let exit_state = state.clone();
+    let window_target = targets.fullscreen.clone();
+    return HostElementFullscreenCapability {
+        provider: state.provider.clone(),
+        exit: Arc::new(move || {
+            request_window_change(&exit_state, |sender| {
+                SdlWindowCommand::ElementFullscreen(false, sender)
+            })
+        }),
+        // Only the host window's own target can enter fullscreen; any other target is not an
+        // element this host owns, so the request settles false without touching the window.
+        request: Arc::new(move |target: &Ref<FullscreenTargetHandle>| {
+            if !Arc::ptr_eq(target, &window_target) {
+                return Box::pin(async { Ok(false) }) as AppProviderFuture<bool>;
+            }
+            return request_window_change(&request_state, |sender| {
+                SdlWindowCommand::ElementFullscreen(true, sender)
+            });
+        }),
+        subscribe: None,
     };
 }
 
@@ -566,6 +615,71 @@ fn create_lifecycle_capability(state: &Arc<ProviderState>) -> HostLifecycleCapab
     };
 }
 
+fn create_pointer_lock_capability(
+    state: &Arc<ProviderState>,
+    targets: &SdlWindowTargets,
+) -> HostInputPointerLockCapability {
+    let request_state = state.clone();
+    let exit_state = state.clone();
+    // The request receives the target already borrowed out of its lock, so it is compared by the
+    // address of its value. The closure holds a share of the target, which keeps that address
+    // fixed for as long as the capability can be called.
+    let window_target = targets.pointer_lock.clone();
+    let window_target_address = {
+        let target = window_target.read().unwrap();
+        &*target as *const InputTargetHandle as usize
+    };
+    return HostInputPointerLockCapability {
+        provider: state.provider.clone(),
+        exit: Arc::new(move || -> InputPointerLockExitFuture {
+            if !exit_state.alive.load(Ordering::Acquire) {
+                return Box::pin(async {
+                    InputPointerLockExitOutcome {
+                        reason: InputPointerLockExitReason::ApiUnavailable,
+                    }
+                });
+            }
+            let (sender, applied) = oneshot::channel();
+            exit_state.enqueue(SdlWindowCommand::PointerLock(false, sender));
+            return Box::pin(async move {
+                let reason = match applied.await {
+                    Ok(true) => InputPointerLockExitReason::Ok,
+                    _ => InputPointerLockExitReason::OperationFailed,
+                };
+                InputPointerLockExitOutcome { reason }
+            });
+        }),
+        request: Arc::new(
+            move |target: &InputTargetHandle| -> InputPointerLockRequestFuture {
+                let _held_target = &window_target;
+                if target as *const InputTargetHandle as usize != window_target_address {
+                    return Box::pin(async {
+                        InputPointerLockRequestOutcome {
+                            reason: InputPointerLockRequestReason::TargetNotFound,
+                        }
+                    });
+                }
+                if !request_state.alive.load(Ordering::Acquire) {
+                    return Box::pin(async {
+                        InputPointerLockRequestOutcome {
+                            reason: InputPointerLockRequestReason::ApiUnavailable,
+                        }
+                    });
+                }
+                let (sender, applied) = oneshot::channel();
+                request_state.enqueue(SdlWindowCommand::PointerLock(true, sender));
+                return Box::pin(async move {
+                    let reason = match applied.await {
+                        Ok(true) => InputPointerLockRequestReason::Ok,
+                        _ => InputPointerLockRequestReason::OperationFailed,
+                    };
+                    InputPointerLockRequestOutcome { reason }
+                });
+            },
+        ),
+    };
+}
+
 fn create_screen_capabilities(state: &Arc<ProviderState>) -> HostScreenCapabilities {
     let all_state = state.clone();
     let primary_state = state.clone();
@@ -756,6 +870,13 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
     let surface_capabilities = create_surface_capabilities(&state);
     let wgpu_capabilities = create_wgpu_capabilities(&state);
     let gl_capabilities = create_gl_capabilities(&state);
+    let targets = SdlWindowTargets {
+        fullscreen: Arc::new(RwLock::new(allocate_entity())),
+        pointer_lock: Arc::new(RwLock::new(allocate_entity())),
+        resize: Arc::new(RwLock::new(allocate_entity())),
+    };
+    let element_fullscreen_capability = create_element_fullscreen_capability(&state, &targets);
+    let pointer_lock_capability = create_pointer_lock_capability(&state, &targets);
     let input_source = InputIngressSource {
         provider: provider.clone(),
         handle: source_handle.clone(),
@@ -796,6 +917,9 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         input_source,
         native_window,
         surface,
+        targets,
+        element_fullscreen_capability,
+        pointer_lock_capability,
         _not_send: PhantomData,
     };
     host.open_initial_gamepads()?;
@@ -1277,6 +1401,19 @@ pub fn get_sdl_host_canvas_capability(host: &SdlHost) -> Option<&HostCanvasCapab
     return host.canvas_capabilities.context.as_ref();
 }
 
+/// Borrows the element fullscreen capability. It accepts only the host window's own target from
+/// [`get_sdl_host_fullscreen_target`] and settles once a pump has applied the change.
+pub fn get_sdl_host_element_fullscreen_capability(
+    host: &SdlHost,
+) -> &HostElementFullscreenCapability {
+    return &host.element_fullscreen_capability;
+}
+
+/// Borrows the provider-bound fullscreen target that names the host window.
+pub fn get_sdl_host_fullscreen_target(host: &SdlHost) -> &Ref<FullscreenTargetHandle> {
+    return &host.targets.fullscreen;
+}
+
 /// Borrows the aggregate GL capability group.
 pub fn get_sdl_host_gl_capabilities(host: &SdlHost) -> &HostGlCapabilities {
     return &host.gl_capabilities;
@@ -1292,6 +1429,15 @@ pub fn get_sdl_host_input_ingress_capability(host: &SdlHost) -> &HostInputIngres
     return &host.input_ingress_capability;
 }
 
+/// Borrows the pointer-lock capability, backed by SDL relative mouse mode on the host window. It
+/// accepts only the target from [`get_sdl_host_pointer_lock_target`] and settles once a pump has
+/// applied the change.
+pub fn get_sdl_host_input_pointer_lock_capability(
+    host: &SdlHost,
+) -> &HostInputPointerLockCapability {
+    return &host.pointer_lock_capability;
+}
+
 /// Borrows the host-owned input source used with SDK attach functions.
 pub fn get_sdl_host_input_source(host: &SdlHost) -> &InputIngressSource {
     return &host.input_source;
@@ -1305,6 +1451,11 @@ pub fn get_sdl_host_lifecycle_capability(host: &SdlHost) -> &HostLifecycleCapabi
 /// Borrows the opaque native window identity.
 pub fn get_sdl_host_native_window(host: &SdlHost) -> &NativeWindowHandle {
     return &host.native_window;
+}
+
+/// Borrows the provider-bound input target that names the host window for pointer lock.
+pub fn get_sdl_host_pointer_lock_target(host: &SdlHost) -> &Ref<InputTargetHandle> {
+    return &host.targets.pointer_lock;
 }
 
 /// Borrows the monitor/screen capability group.
@@ -1392,6 +1543,11 @@ pub fn get_sdl_host_window_lifecycle_capability(
     host: &SdlHost,
 ) -> Option<&HostWindowLifecycleCapability> {
     return host.window_capabilities.lifecycle.as_ref();
+}
+
+/// Borrows the provider-bound resize target that names the host window's content box.
+pub fn get_sdl_host_window_resize_target(host: &SdlHost) -> &Ref<WindowResizeTargetHandle> {
+    return &host.targets.resize;
 }
 
 /// Borrows the filled window size-constraints capability.
@@ -1546,6 +1702,20 @@ pub fn request_sdl_host_exit(host: &SdlHost) -> Result<(), SdlHostFailure> {
     require_creator_thread(host)?;
     host.state.alive.store(false, Ordering::Release);
     return Ok(());
+}
+
+// Queues a window change whose outcome SDL reports on the next pump. A host that is no longer
+// alive, or that shuts down before applying the change, settles false.
+fn request_window_change(
+    state: &Arc<ProviderState>,
+    command: impl FnOnce(oneshot::Sender<bool>) -> SdlWindowCommand,
+) -> AppProviderFuture<bool> {
+    if !state.alive.load(Ordering::Acquire) {
+        return Box::pin(async { Ok(false) });
+    }
+    let (sender, applied) = oneshot::channel();
+    state.enqueue(command(sender));
+    return Box::pin(async move { Ok(applied.await.unwrap_or(false)) });
 }
 
 fn require_creator_thread(host: &SdlHost) -> Result<(), SdlHostFailure> {
@@ -1913,6 +2083,18 @@ impl SdlHost {
                     window.hide();
                 }
             }
+            SdlWindowCommand::ElementFullscreen(enabled, applied) => {
+                // On window systems where a window manager carries out fullscreen, SDL_SyncWindow
+                // waits for it; where none can, the window simply stays as it was. Either way the
+                // outcome is whether the window reached the requested state, not whether the
+                // request was accepted.
+                let requested = window.set_fullscreen(enabled).is_ok();
+                if requested {
+                    unsafe { sdl3::sys::video::SDL_SyncWindow(window.raw()) };
+                }
+                let fullscreen = window.fullscreen_state() != sdl3::video::FullscreenType::Off;
+                let _ = applied.send(requested && fullscreen == enabled);
+            }
             SdlWindowCommand::Focus => {
                 window.raise();
             }
@@ -1927,6 +2109,14 @@ impl SdlHost {
             }
             SdlWindowCommand::Minimize => {
                 window.minimize();
+            }
+            SdlWindowCommand::PointerLock(enabled, applied) => {
+                let set = unsafe {
+                    sdl3::sys::mouse::SDL_SetWindowRelativeMouseMode(window.raw(), enabled)
+                };
+                let locked =
+                    unsafe { sdl3::sys::mouse::SDL_GetWindowRelativeMouseMode(window.raw()) };
+                let _ = applied.send(set && locked == enabled);
             }
             SdlWindowCommand::Position(x, y) => {
                 window.set_position(WindowPos::Positioned(x), WindowPos::Positioned(y));

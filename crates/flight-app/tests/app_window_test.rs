@@ -48,7 +48,7 @@ fn veto(win: &Ref<AppWindow>) {
 }
 
 fn pointer_lock_state() -> Ref<AppPointerLockState> {
-    return Arc::new(std::sync::RwLock::new(create_app_pointer_lock_state()));
+    return create_app_pointer_lock_state();
 }
 
 fn exit_reason(reason: InputPointerLockExitReason) -> InputPointerLockExitOutcome {
@@ -555,7 +555,7 @@ mod create_app_pointer_lock_state {
     fn starts_with_no_provider_pinned() {
         // With nothing pinned, exit uses the supplied provider.
         let (lock, calls) = pointer_lock_backend();
-        let state = Arc::new(std::sync::RwLock::new(create_app_pointer_lock_state()));
+        let state = create_app_pointer_lock_state();
         block_on(exit_app_input_pointer_lock(&state, &lock));
         assert_eq!(calls_of(&calls), vec!["exit"]);
     }

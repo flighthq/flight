@@ -1,3 +1,5 @@
+app	attachWindowResize	unreachable_carrier
+app	requestAppWindowFullscreen	unreachable_carrier
 effects-gl	areGlEffectGuardsEnabled	unscanned_crate
 effects-gl	createGlEffectState	unscanned_crate
 effects-gl	destroyGlEffectState	unscanned_crate

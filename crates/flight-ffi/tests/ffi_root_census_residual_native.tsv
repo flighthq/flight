@@ -1,9 +1,5 @@
 # package	export	cause
 app	attachWindow	unreachable_carrier
-app	attachWindowResize	unreachable_carrier
-app	exitAppInputPointerLock	unreachable_carrier
-app	lockAppInputPointer	unreachable_carrier
-app	requestAppWindowFullscreen	unreachable_carrier
 assets	acquireAsset	generic_function
 assets	getAsset	generic_function
 assets	registerAssetLoader	generic_function

@@ -681,6 +681,7 @@ mod portable_module_tests {
                 "enable_text_shaper_guards",
                 "enable_texture_atlas_guards",
                 "enable_tray_guards",
+                "exit_app_input_pointer_lock",
                 "explain_shape_tessellation",
                 "explain_unpacked_rectangles",
                 "find_requirement_catalog_entries",
@@ -692,6 +693,7 @@ mod portable_module_tests {
                 "has_non_solid_shape_fill",
                 "has_non_solid_shape_stroke",
                 "has_shape_fill",
+                "lock_app_input_pointer",
                 "map_scale9_shape_commands",
                 "pack_rectangles",
                 "particle_color_curve_from_keyframes",
@@ -866,6 +868,8 @@ mod portable_module_tests {
 // generic native externs would bind the wrong ABI. JS/ESM still exports each one.
 const STATECHART_RECORD_LIST_SKIP_REASON: &str = "flight-ffi lowers each statechart record slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent record length parameter";
 
+const POINTER_LOCK_COMPLETION_SKIP_REASON: &str = "flight-ffi settles the pointer-lock future through a completion callback that hands C the owned outcome, so the generic extern would return a nonexistent future handle";
+
 pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     (
         "append_rive_shape_geometry",
@@ -944,6 +948,10 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     ("enable_texture_atlas_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_tray_guards", RETAINED_CALLBACK_SKIP_REASON),
     (
+        "exit_app_input_pointer_lock",
+        POINTER_LOCK_COMPLETION_SKIP_REASON,
+    ),
+    (
         "explain_shape_tessellation",
         "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
     ),
@@ -986,6 +994,10 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     (
         "has_shape_fill",
         "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
+    ),
+    (
+        "lock_app_input_pointer",
+        POINTER_LOCK_COMPLETION_SKIP_REASON,
     ),
     (
         "map_scale9_shape_commands",

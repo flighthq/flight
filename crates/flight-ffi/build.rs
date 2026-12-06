@@ -817,6 +817,12 @@ const ASYNC_FUTURE_ALIASES: &[(&str, bool)] = &[
     ("TrayFuture", false),
     ("VideoProviderFuture", true),
 ];
+// Non-generic provider future aliases, with the output each settles to. They cross as completion
+// callbacks exactly like the generic ones above; none of them can reject.
+const FIXED_ASYNC_FUTURE_ALIASES: &[(&str, &str)] = &[
+    ("InputPointerLockExitFuture", "InputPointerLockExitOutcome"),
+    ("InputPointerLockRequestFuture", "InputPointerLockRequestOutcome"),
+];
 
 // Behavior-bearing values with established Arc or borrowed-slice carriers. The outer carrier owns
 // the lifetime contract; bare callback/guard wrappers remain excluded below.
@@ -5685,6 +5691,11 @@ pub fn generate(config: GenerateConfig) {
     }
     boxed_types.insert("flight_sdk::Ref<flight_sdk::MidiAccess>".to_string());
     boxed_types.insert("flight_sdk::MidiPort".to_string());
+    // Window hosts mint the fullscreen and resize targets that name their own window and hand C
+    // owned shares of them; the SDK has no constructor for either, so their release is declared
+    // here for every build, beside the host sections that produce them.
+    boxed_types.insert("flight_sdk::Ref<flight_sdk::FullscreenTargetHandle>".to_string());
+    boxed_types.insert("flight_sdk::Ref<flight_sdk::WindowResizeTargetHandle>".to_string());
     all_output.push_str(generate_array_buffer_view_support());
     all_output.push_str(generate_font_formats_carrier_support());
     assert!(
@@ -15136,6 +15147,11 @@ fn async_future_output(ty: &str) -> Option<(String, bool)> {
             return None;
         }
         return Some((canonical_async_output(&resolved).0, false));
+    }
+    for &(alias, output) in FIXED_ASYNC_FUTURE_ALIASES {
+        if ty == alias {
+            return Some((output.to_string(), false));
+        }
     }
     for &(alias, fallible) in ASYNC_FUTURE_ALIASES {
         if let Some(output) = ty

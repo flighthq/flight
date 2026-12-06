@@ -289,6 +289,102 @@ fn sdl_canvas_host_lends_live_surface_routes_through_strict_c() {
     );
 }
 
+// Drives a real SDL window on a private X11 server: the C program resizes it, requests fullscreen
+// and leaves it, and locks and releases the pointer, each settled from SDL's own window state. It
+// runs once on a bare server, where nothing can carry out fullscreen, and once more under openbox
+// when that window manager is installed, where fullscreen must cover the screen.
+#[cfg(target_os = "linux")]
+#[test]
+fn sdl_window_controls_resize_fullscreen_and_lock_the_pointer_through_strict_c() {
+    for tool in ["xvfb-run", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP SDL window controls C consumer: {tool} is unavailable");
+            return;
+        }
+    }
+    #[cfg(feature = "native")]
+    let library = Library::Native;
+    #[cfg(not(feature = "native"))]
+    let library = Library::HostSdl;
+    let Some(consumer) = z_compile_and_link(
+        library,
+        "sdl_window_controls.c",
+        "sdl_window_controls",
+        false,
+        false,
+        |_| vec!["-DFLIGHT_HOST_SDL=1".to_string()],
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    run_sdl_window_controls(&executable, false);
+    if Command::new("openbox").arg("--version").output().is_ok() {
+        run_sdl_window_controls(&executable, true);
+    } else {
+        eprintln!("SKIP SDL window controls under a window manager: openbox is unavailable");
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn run_sdl_window_controls(executable: &Path, window_manager: bool) {
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let display_dir = executable.parent().unwrap().join(format!(
+        "window-controls-x11-{}-{window_manager}-{timestamp}",
+        std::process::id()
+    ));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&display_dir)
+        .unwrap();
+    let mut command = Command::new("timeout");
+    command.args([
+        "-k",
+        "5s",
+        "60s",
+        "xvfb-run",
+        "-a",
+        "-s",
+        "-screen 0 1280x720x24",
+    ]);
+    if window_manager {
+        // The window manager must own the display before the window maps.
+        command
+            .args([
+                "sh",
+                "-c",
+                "openbox & sleep 1; exec \"$0\" --window-manager",
+            ])
+            .arg(executable);
+    } else {
+        command.arg(executable);
+    }
+    let output = command
+        .current_dir(&display_dir)
+        .env("LIBGL_ALWAYS_SOFTWARE", "1")
+        .env("SDL_VIDEO_DRIVER", "x11")
+        .env("TMPDIR", &display_dir)
+        .env("XDG_RUNTIME_DIR", &display_dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .output()
+        .expect("run the strict-C SDL window controls consumer under Xvfb");
+    std::fs::remove_dir_all(&display_dir).unwrap();
+    assert!(
+        output.status.success(),
+        "SDL window controls C proof failed (window manager: {window_manager}, {}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi SDL window controls: ok")
+    );
+}
+
 // Opens the window on a private X11 server and renders through Mesa's software GL driver, so the
 // frames the C program checks are the same everywhere.
 #[cfg(target_os = "linux")]

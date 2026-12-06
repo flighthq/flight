@@ -34,6 +34,11 @@ fn ffi_collect_sdl_window(host: &flight_host_sdl::SdlHost) -> Option<FfiSdlWindo
         carriers: std::cell::RefCell::new(std::collections::BTreeMap::new()),
     };
     window.lend(sdl::get_sdl_host_app_loop_capability(host).clone())?;
+    window.lend(sdl::get_sdl_host_element_fullscreen_capability(host).clone())?;
+    window.lend(sdl::get_sdl_host_fullscreen_target(host).clone())?;
+    window.lend(sdl::get_sdl_host_input_pointer_lock_capability(host).clone())?;
+    window.lend(sdl::get_sdl_host_pointer_lock_target(host).clone())?;
+    window.lend(sdl::get_sdl_host_window_resize_target(host).clone())?;
     if let Some(capability) = sdl::get_sdl_host_canvas_capability(host) {
         window.lend(capability.clone())?;
     }
@@ -127,6 +132,23 @@ fn ffi_get_sdl_window_carrier<T: 'static>(
     return ffi_find_sdl_window(host.addr())
         .and_then(|entry| entry.get::<T>())
         .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+// The host's window targets are shared Refs, handed to C as fresh owned clones rather than tokens:
+// a target is an argument the SDK compares by identity, not a carrier it reads.
+fn ffi_clone_sdl_window_target<T: 'static>(
+    host: *const FfiSdlGlHostHandle,
+) -> *mut std::ffi::c_void {
+    let Some(entry) = ffi_find_sdl_window(host.addr()) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(carriers) = entry.carriers.try_borrow() else {
+        return std::ptr::null_mut();
+    };
+    return carriers
+        .values()
+        .find_map(|value| value.downcast_ref::<flight_sdk::Ref<T>>().cloned())
+        .map_or(std::ptr::null_mut(), |target| Box::into_raw(Box::new(target)).cast());
 }
 
 fn ffi_resolve_sdl_window_carrier<T: Clone + 'static>(handle: *const T) -> Option<T> {
@@ -243,6 +265,46 @@ pub unsafe extern "C" fn flight_get_sdl_host_canvas_capability(host: *const FfiS
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_sdl_host_input_ingress_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostInputIngressCapability {
     return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostElementFullscreenCapability from the SDL window host on its creator thread. It accepts only the target from flight_get_sdl_host_fullscreen_target; any other target settles false. A request settles once flight_pump_sdl_host applies it, true when the window reached the requested state. Returns NULL for a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_element_fullscreen_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostElementFullscreenCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Returns a fresh owned share of the FullscreenTargetHandle naming the SDL host window, the one target its element fullscreen capability accepts. Returns NULL for a refused host."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_fullscreen_target_handle_ref|flight_sdk::Ref<flight_sdk::FullscreenTargetHandle>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_fullscreen_target(host: *const FfiSdlGlHostHandle) -> *mut std::ffi::c_void {
+    return ffi_clone_sdl_window_target::<flight_sdk::FullscreenTargetHandle>(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostInputPointerLockCapability from the SDL window host on its creator thread, backed by SDL relative mouse mode on the host window. It accepts only the target from flight_get_sdl_host_pointer_lock_target; any other target reports target-not-found. A request or exit settles once flight_pump_sdl_host applies it. Returns NULL for a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_input_pointer_lock_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostInputPointerLockCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Returns a fresh owned share of the InputTargetHandle naming the SDL host window, the one target its pointer-lock capability accepts. Returns NULL for a refused host."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_input_target_handle_ref|flight_sdk::Ref<flight_sdk::InputTargetHandle>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_pointer_lock_target(host: *const FfiSdlGlHostHandle) -> *mut std::ffi::c_void {
+    return ffi_clone_sdl_window_target::<flight_sdk::InputTargetHandle>(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Returns a fresh owned share of the WindowResizeTargetHandle naming the SDL host window's content box, for flight_attach_window_resize with the host's geometry capability. Returns NULL for a refused host."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_window_resize_target_handle_ref|flight_sdk::Ref<flight_sdk::WindowResizeTargetHandle>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_window_resize_target(host: *const FfiSdlGlHostHandle) -> *mut std::ffi::c_void {
+    return ffi_clone_sdl_window_target::<flight_sdk::WindowResizeTargetHandle>(host);
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]

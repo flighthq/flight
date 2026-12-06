@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|594|unreachable|3963|blocking-carriers|1109
+summary|policy-exempt|592|unreachable|3955|blocking-carriers|1102
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -241,8 +241,6 @@ carrier|3|*const flight_sdk::ImageUrlOriginContext
 carrier|3|*const flight_sdk::ImportDiagnostic
 carrier|1|*const flight_sdk::IndexBufferU16
 carrier|1|*const flight_sdk::IndexBufferU32
-carrier|1|*const flight_sdk::InputPointerLockExitOutcome
-carrier|1|*const flight_sdk::InputPointerLockRequestOutcome
 carrier|2|*const flight_sdk::InstancedMeshCullRuntime
 carrier|2|*const flight_sdk::InstancedMeshInstanceRemoved
 carrier|1|*const flight_sdk::InteractionDispatchLayer
@@ -740,8 +738,6 @@ carrier|2|*mut flight_sdk::HtmlViewData
 carrier|1|*mut flight_sdk::ImageBitmapComposition
 carrier|2|*mut flight_sdk::ImageUrlOriginContext
 carrier|3|*mut flight_sdk::ImportDiagnostic
-carrier|1|*mut flight_sdk::InputPointerLockExitOutcome
-carrier|1|*mut flight_sdk::InputPointerLockRequestOutcome
 carrier|2|*mut flight_sdk::InstancedMeshCullRuntime
 carrier|2|*mut flight_sdk::InstancedMeshInstanceRemoved
 carrier|5|*mut flight_sdk::InteractionPointerState
@@ -1060,13 +1056,11 @@ carrier|1|Box<flight_sdk::Ref<dyn flight_sdk::Adjustment>>
 carrier|2|Box<flight_sdk::Ref<dyn flight_sdk::Material2D>>
 carrier|2|Box<flight_sdk::Ref<dyn flight_sdk::MaterialData>>
 carrier|4|Box<flight_sdk::Ref<dyn flight_sdk::Modifier>>
-carrier|2|Box<flight_sdk::Ref<flight_sdk::AppPointerLockState>>
 carrier|8|Box<flight_sdk::Ref<flight_sdk::AudioResourceFailure>>
 carrier|2|Box<flight_sdk::Ref<flight_sdk::Billboard>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::CanvasSurface>>
 carrier|5|Box<flight_sdk::Ref<flight_sdk::FileDialogHandle>>
 carrier|14|Box<flight_sdk::Ref<flight_sdk::FlowState>>
-carrier|1|Box<flight_sdk::Ref<flight_sdk::FullscreenTargetHandle>>
 carrier|3|Box<flight_sdk::Ref<flight_sdk::GlobalShortcut>>
 carrier|16|Box<flight_sdk::Ref<flight_sdk::GlyphEntry>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::GuiDialogCloseResult>>
@@ -1088,7 +1082,6 @@ carrier|6|Box<flight_sdk::Ref<flight_sdk::TreeViewControllerItem>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::WgpuScreenRenderTarget>>
 carrier|10|Box<flight_sdk::Ref<flight_sdk::WgpuTextureEntry>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget>>
-carrier|1|Box<flight_sdk::Ref<flight_sdk::WindowResizeTargetHandle>>
 carrier|2|Box<flight_sdk::Ref<flight_sdk::text::contract::TextLayoutContext>>
 carrier|3|Box<flight_sdk::ShapeBoundsCommand>
 carrier|1|Box<flight_sdk::ShareContent>
@@ -1153,7 +1146,6 @@ exempt|flight_attach_status_bar|host_capability|*const flight_sdk::HostStatusBar
 exempt|flight_attach_storage|host_capability|*const flight_sdk::HostPreferencesChangeCapability
 exempt|flight_attach_window_drop_file|host_capability|*const flight_sdk::HostInputDropFileCapability
 exempt|flight_attach_window_focus|host_capability|*const flight_sdk::HostInputFocusCapability
-exempt|flight_attach_window_fullscreen|host_capability|*const flight_sdk::HostElementFullscreenCapability
 exempt|flight_attach_window_orientation|host_capability|*const flight_sdk::HostScreenChangeCapability
 exempt|flight_attach_window_render_state|host_capability|*const flight_sdk::HostSurfaceResizeCapability
 exempt|flight_begin_wgpu_effect_pass|provisional_wgpu_host|transitive
@@ -1236,7 +1228,6 @@ exempt|flight_enable_resource_loader_item_signals|host_capability|transitive
 exempt|flight_enable_tray_guards|host_capability|transitive
 exempt|flight_enable_video_channel_signals|host_capability|transitive
 exempt|flight_encode_bitmap|host_capability|*const flight_sdk::HostBitmapEncodeCapability
-exempt|flight_exit_app_window_fullscreen|host_capability|*const flight_sdk::HostElementFullscreenCapability
 exempt|flight_explain_asset_load|host_capability|transitive
 exempt|flight_explain_bitmap_encode_failure|host_capability|*const flight_sdk::HostBitmapEncodeCapability
 exempt|flight_explain_net_response|host_capability|transitive
@@ -1759,7 +1750,6 @@ unreachable|flight_attach_midi_access_state_subscription|Box<flight_sdk::Ref<fli
 unreachable|flight_attach_midi_input_message_subscription|Box<flight_sdk::Ref<flight_sdk::MidiInputPort>>
 unreachable|flight_attach_midi_port_state_subscription|*const flight_sdk::MidiPort
 unreachable|flight_attach_window|*const flight_sdk::NativeWindowHandle
-unreachable|flight_attach_window_resize|Box<flight_sdk::Ref<flight_sdk::WindowResizeTargetHandle>>
 unreachable|flight_bake_color_lut_for_run|Box<flight_sdk::Ref<dyn flight_sdk::Adjustment>>
 unreachable|flight_build_rich_text_layout_params|Box<flight_sdk::TextMeasureFunction>
 unreachable|flight_build_spine_binary_segment_easings|*const flight_sdk::SpineBinaryValueTimeline
@@ -2212,7 +2202,6 @@ unreachable|flight_equals_material__material_fields__material2_dfields|*const fl
 unreachable|flight_equals_material__shaded_material__material2_dfields|*const flight_sdk::Material2DFields
 unreachable|flight_equals_material__standard_material__material2_dfields|*const flight_sdk::Material2DFields
 unreachable|flight_execute_command|*const flight_sdk::CommandRef
-unreachable|flight_exit_app_input_pointer_lock|Box<flight_sdk::Ref<flight_sdk::AppPointerLockState>>
 unreachable|flight_explain_audio_resource_reference_resolution|Box<flight_sdk::AudioResourceReference>
 unreachable|flight_explain_bitmap_readback|Box<std::sync::Arc<flight_sdk::HostImageSource>>
 unreachable|flight_explain_command_dispatch|*const flight_sdk::CommandRef
@@ -2843,8 +2832,6 @@ unreachable|flight_get_image_url_origin_context_origin|*const flight_sdk::ImageU
 unreachable|flight_get_import_diagnostic_kind|*const flight_sdk::ImportDiagnostic
 unreachable|flight_get_import_diagnostic_origin|*const flight_sdk::ImportDiagnostic
 unreachable|flight_get_import_diagnostic_severity|*const flight_sdk::ImportDiagnostic
-unreachable|flight_get_input_pointer_lock_exit_outcome_reason|*const flight_sdk::InputPointerLockExitOutcome
-unreachable|flight_get_input_pointer_lock_request_outcome_reason|*const flight_sdk::InputPointerLockRequestOutcome
 unreachable|flight_get_instanced_mesh_cull_runtime_instance_local_bounds_version|*const flight_sdk::InstancedMeshCullRuntime
 unreachable|flight_get_instanced_mesh_instance_count|Box<flight_sdk::Ref<flight_sdk::InstancedMesh>>
 unreachable|flight_get_instanced_mesh_instance_removed_index|*const flight_sdk::InstancedMeshInstanceRemoved
@@ -4064,7 +4051,6 @@ unreachable|flight_load_audio_resource_from_url|*const flight_sdk::HostAudioDeco
 unreachable|flight_load_audio_resource_from_urls|*const flight_sdk::AudioResourceUrl
 unreachable|flight_load_scene2d_image_resources|*const flight_sdk::HostImageDecodeCapabilities
 unreachable|flight_load_scene3d_resources|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
-unreachable|flight_lock_app_input_pointer|Box<flight_sdk::Ref<flight_sdk::AppPointerLockState>>
 unreachable|flight_on_ipc_invoke|*const flight_sdk::IpcInvokeHandler
 unreachable|flight_on_ipc_message|*const flight_sdk::IpcMessageListener
 unreachable|flight_once_ipc_message|*const flight_sdk::IpcMessageListener
@@ -4101,7 +4087,6 @@ unreachable|flight_register_wgpu_velocity_writer|*const flight_sdk::WgpuVelocity
 unreachable|flight_remove_namespaced_storage_item|*const flight_sdk::StorageNamespace
 unreachable|flight_remove_physics_3d_collider|Box<flight_sdk::Physics3DColliderRef>
 unreachable|flight_replace_flow_state|Box<flight_sdk::Ref<flight_sdk::FlowState>>
-unreachable|flight_request_app_window_fullscreen|Box<flight_sdk::Ref<flight_sdk::FullscreenTargetHandle>>
 unreachable|flight_reset_failed_audio_resource_reference|Box<flight_sdk::AudioResourceReference>
 unreachable|flight_resolve_audio_resource_reference|*const flight_sdk::AudioResourceFetch
 unreachable|flight_resolve_flight_document_scene_tokens|Box<flight_sdk::FlightDocumentScene>
@@ -4737,8 +4722,6 @@ unreachable|flight_set_image_url_origin_context_origin|*mut flight_sdk::ImageUrl
 unreachable|flight_set_import_diagnostic_kind|*mut flight_sdk::ImportDiagnostic
 unreachable|flight_set_import_diagnostic_origin|*mut flight_sdk::ImportDiagnostic
 unreachable|flight_set_import_diagnostic_severity|*mut flight_sdk::ImportDiagnostic
-unreachable|flight_set_input_pointer_lock_exit_outcome_reason|*mut flight_sdk::InputPointerLockExitOutcome
-unreachable|flight_set_input_pointer_lock_request_outcome_reason|*mut flight_sdk::InputPointerLockRequestOutcome
 unreachable|flight_set_instanced_mesh_cull_runtime_instance_local_bounds_version|*mut flight_sdk::InstancedMeshCullRuntime
 unreachable|flight_set_instanced_mesh_instance_removed_index|*mut flight_sdk::InstancedMeshInstanceRemoved
 unreachable|flight_set_instanced_mesh_instance_removed_swap_source|*mut flight_sdk::InstancedMeshInstanceRemoved

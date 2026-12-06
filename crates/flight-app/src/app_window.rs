@@ -731,10 +731,12 @@ pub trait AppWindowMethods {
     fn request_window_close(&self) -> bool;
 }
 
-/// Caller-owned pointer-lock state with no provider pinned (D5).
+/// Caller-owned shared pointer-lock state with no provider pinned (D5). Lock and exit read and pin
+/// the provider through this one shared handle.
 // flight-lint: allow(conform-extra) D5: caller-owned pointer-lock state replaces the TS module-level `_pointerLockBackend`
-pub fn create_app_pointer_lock_state() -> AppPointerLockState {
-    return AppPointerLockState { backend: None };
+// flight-ffi: root-state-seam
+pub fn create_app_pointer_lock_state() -> Ref<AppPointerLockState> {
+    return Arc::new(RwLock::new(AppPointerLockState { backend: None }));
 }
 
 /// Creates a window with the source defaults: visible, resizable, opaque, unbounded maximum size,
