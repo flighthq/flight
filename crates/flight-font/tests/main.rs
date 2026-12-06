@@ -4,6 +4,8 @@ mod support;
 mod flight_font_font_face_load_test;
 #[path = "font_format_test.rs"]
 mod flight_font_font_format_test;
+#[path = "font_resource_from_fetch_test.rs"]
+mod flight_font_font_resource_from_fetch_test;
 #[path = "font_resource_from_test.rs"]
 mod flight_font_font_resource_from_test;
 #[path = "font_resource_test.rs"]

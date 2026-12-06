@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|874|unreachable|3722|blocking-carriers|1066
+summary|policy-exempt|876|unreachable|3722|blocking-carriers|1066
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1411,6 +1411,8 @@ exempt|flight_load_font_resource_from_bytes|host_capability|*const flight_sdk::H
 exempt|flight_load_font_resource_from_name|host_capability|*const flight_sdk::HostFontLoadingCapability
 exempt|flight_load_font_resource_from_url|host_capability|*const flight_sdk::HostFontLoadingCapability
 exempt|flight_load_font_resource_from_urls|host_capability|*const flight_sdk::HostFontLoadingCapability
+exempt|flight_load_font_resource_from_url_with_fetch|host_capability|*const flight_sdk::HostFontLoadingCapability
+exempt|flight_load_font_resource_from_urls_with_fetch|host_capability|*const flight_sdk::HostFontLoadingCapability
 exempt|flight_when_fonts_ready|host_capability|*const flight_sdk::HostFontLoadingCapability
 exempt|flight_is_geolocation_available|host_capability|*const flight_sdk::HostGeolocationCapability
 exempt|flight_is_haptics_supported|host_capability|*const flight_sdk::HostHapticsCapability

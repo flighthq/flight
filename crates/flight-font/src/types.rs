@@ -256,6 +256,21 @@ pub struct HostFontLoadingCapability {
     pub when_ready: Arc<dyn Fn() -> FontFaceLoadFuture + Send + Sync>,
 }
 
+/// A rejected URL fetch carries the transport's exact unknown rejection value.
+// flight-lint: allow(contract-vocabulary) D15/D10: a rejected fetch preserves the transport Unknown payload
+pub type FontUrlFetchFuture =
+    Pin<Box<dyn Future<Output = Result<ArrayBufferView, Unknown>> + Send>>;
+
+/// An explicit URL byte source, the sibling of a font loader that constructs faces from bytes only.
+/// A native caller composes it from its own transport and passes it beside the loader: each URL
+/// source is fetched to bytes, in order, before the loader sees it. The loader is never changed,
+/// and a caller that passes none keeps the loader's own URL handling.
+#[derive(Clone)]
+pub struct HostFontUrlFetchCapability {
+    pub fetch_font_url: Arc<dyn Fn(&str) -> FontUrlFetchFuture + Send + Sync>,
+    pub provider: ProviderRef,
+}
+
 /// Font capability group aggregated by the top-level host.
 #[derive(Clone, Default)]
 pub struct HostFontCapabilities {

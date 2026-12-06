@@ -159,8 +159,6 @@ font	_loadFontFaceFromBytes	skip:sdk_internal_contract_export
 font	_loadFontFaceFromUrl	skip:sdk_internal_contract_export
 font	_loadFontFaceFromUrls	skip:sdk_internal_contract_export
 font	_loadFontFacesFromName	skip:sdk_internal_contract_export
-font	loadFontResourceFromUrl	skip:unmapped_return
-font	loadFontResourceFromUrls	skip:unmapped_return
 gui	configureGuiHitArea	generic_function
 gui	connectGuiInteraction	generic_function
 gui	connectGuiSignal	generic_function

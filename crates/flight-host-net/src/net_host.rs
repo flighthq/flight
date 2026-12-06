@@ -3,11 +3,16 @@
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
+use flight_buffer::{ArrayBufferViewKind, create_array_buffer_view, get_array_buffer_byte_length};
 use flight_connectivity::{
     HostConnectivityReachabilityCapability, create_connectivity_reachability,
 };
-use flight_entity::{Record, set_record_value};
-use flight_net::{HostNetCapabilities, HostNetCapability, NetRequest, NetRequestOptions};
+use flight_entity::{FlightError, FlightErrorKind, Record, Unknown, set_record_value};
+use flight_font::HostFontUrlFetchCapability;
+use flight_net::{
+    HostNetCapabilities, HostNetCapability, NetRequest, NetRequestOptions, NetResponseBody,
+    NetResponseType,
+};
 
 use crate::net_host_request::send_net_host_request;
 use crate::net_transport::{close_net_transport, create_net_transport};
@@ -39,6 +44,52 @@ pub fn create_net_host(options: Option<&NetHostOptions>) -> NetHost {
         http,
         provider,
         transport,
+    };
+}
+
+/// Creates an owned font URL fetch capability that shares the host's HTTP pool and shutdown, for
+/// the URL font loads of a loader that constructs faces from bytes only. Each URL is fetched with
+/// one GET as an array buffer and resolves to a view of the whole body. A transport failure, a
+/// non-2xx status, or a destroyed host rejects with a `NotReadableError` naming the URL, so the
+/// loader falls back to the next source.
+// flight-lint: allow(conform-extra) Native-only HTTP host adapter: the byte fetch a native font loader takes beside it; TypeScript hosts load font URLs natively
+pub fn create_net_host_font_url_fetch_capability(host: &NetHost) -> HostFontUrlFetchCapability {
+    let send_net_request = host.http.send_net_request.clone();
+    return HostFontUrlFetchCapability {
+        fetch_font_url: Arc::new(move |url| {
+            let send_net_request = send_net_request.clone();
+            let url = url.to_string();
+            return Box::pin(async move {
+                let request = Arc::new(RwLock::new(NetRequest {
+                    method: "GET".to_string(),
+                    url: url.clone(),
+                    response_type: Some(NetResponseType::ArrayBuffer),
+                    ..NetRequest::default()
+                }));
+                let response = send_net_request(request, None)
+                    .await
+                    .map_err(|error| return Some(Arc::new(error) as _))?;
+                let response = response.read().unwrap();
+                if !response.ok {
+                    return Err(font_url_fetch_failure(
+                        &url,
+                        &format!("{} {}", response.status, response.status_text),
+                    ));
+                }
+                let Some(NetResponseBody::Buffer(buffer)) = &response.body else {
+                    return Err(font_url_fetch_failure(&url, "no array buffer body"));
+                };
+                let length = get_array_buffer_byte_length(buffer);
+                return create_array_buffer_view(
+                    buffer,
+                    0,
+                    length,
+                    ArrayBufferViewKind::Uint8Array,
+                )
+                .ok_or_else(|| return font_url_fetch_failure(&url, "no array buffer body"));
+            });
+        }),
+        provider: host.provider.clone(),
     };
 }
 
@@ -110,6 +161,13 @@ pub fn destroy_net_host(host: &mut NetHost) {
     if let Some(transport) = transport {
         close_net_transport(transport);
     }
+}
+
+fn font_url_fetch_failure(url: &str, reason: &str) -> Unknown {
+    return Some(Arc::new(FlightError {
+        kind: FlightErrorKind::NotReadableError,
+        message: format!("font URL fetch failed for {url}: {reason}"),
+    }));
 }
 
 /// The net capability group, with its `http` slot filled, for consumers that take the group.

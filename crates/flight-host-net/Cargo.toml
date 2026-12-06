@@ -25,6 +25,7 @@ https = ["ureq/rustls"]
 flight-buffer = { workspace = true }
 flight-connectivity = { workspace = true }
 flight-entity = { workspace = true }
+flight-font = { workspace = true }
 flight-host = { workspace = true }
 flight-net = { workspace = true }
 flight-signals = { workspace = true }

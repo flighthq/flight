@@ -1376,6 +1376,44 @@ fn native_library_serves_every_service_section_under_sanitizers() {
     }
 }
 
+// Native URL font loads from strict C: the net host's font URL fetch beside the text host's
+// byte-only loader, in one library with both sections, against a loopback server serving the
+// generated font. An owned FontUrl list falls back past a 404 and a body that is not a font, in
+// order, and never fetches past the source that loads; a missing fetch, a refused loader and a
+// destroyed net host send nothing.
+#[cfg(all(feature = "host-net", feature = "host-text"))]
+#[test]
+fn net_and_text_host_sections_load_font_urls_through_the_net_host_fetch_under_sanitizers() {
+    let text = text_fixture::write();
+    let server = net_loopback::start_with_font(std::fs::read(&text.font).unwrap());
+    let url = format!("http://{}", server.address);
+    let glyphs = text.glyph_count.to_string();
+    if let Some(output) = z_compile_link_and_run_with_args(
+        Library::HostNetText,
+        "font_url_fetch.c",
+        "font_url_fetch",
+        true,
+        false,
+        &[Path::new(&url), Path::new(&glyphs)],
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi font URL fetch: ok"
+        );
+        assert_eq!(
+            server.paths(),
+            [
+                "/font.ttf",
+                "/missing.woff2",
+                "/bytes",
+                "/font.ttf",
+                "/missing.woff2",
+                "/bytes"
+            ]
+        );
+    }
+}
+
 #[cfg(feature = "native")]
 #[test]
 fn wgpu_image_host_reads_exact_pixels_through_strict_c_under_sanitizers() {
@@ -2436,6 +2474,8 @@ fn build_static_library(library: Library) -> PathBuf {
         )),
         #[cfg(feature = "host-net")]
         Library::HostNet => Some(("host-net", "flight-ffi-host-net")),
+        #[cfg(all(feature = "host-net", feature = "host-text"))]
+        Library::HostNetText => Some(("host-net,host-text", "flight-ffi-host-net-text")),
         #[cfg(all(unix, feature = "host-ipc-unix"))]
         Library::HostIpcUnix => Some(("host-ipc-unix", "flight-ffi-host-ipc-unix")),
         Library::StandInWgpuHost => Some(("stand-in-wgpu-host", "flight-ffi-stand-in-wgpu-host")),
@@ -2656,7 +2696,9 @@ fn z_compile_and_link(
     let native = library == Library::Native;
     #[cfg(not(feature = "native"))]
     let native = false;
-    #[cfg(feature = "host-text")]
+    #[cfg(all(feature = "host-net", feature = "host-text"))]
+    let text_section = matches!(library, Library::HostText | Library::HostNetText);
+    #[cfg(all(feature = "host-text", not(feature = "host-net")))]
     let text_section = library == Library::HostText;
     #[cfg(not(feature = "host-text"))]
     let text_section = false;
@@ -2693,7 +2735,9 @@ fn z_compile_and_link(
     #[cfg(not(all(feature = "host-sdl", feature = "host-video-gl")))]
     let video_gl = false;
     let host_section = library == Library::HostHeadless || image_wgpu_scene3d || video_wgpu;
-    #[cfg(feature = "host-net")]
+    #[cfg(all(feature = "host-net", feature = "host-text"))]
+    let net_section = matches!(library, Library::HostNet | Library::HostNetText);
+    #[cfg(all(feature = "host-net", not(feature = "host-text")))]
     let net_section = library == Library::HostNet;
     #[cfg(not(feature = "host-net"))]
     let net_section = false;
@@ -2937,6 +2981,8 @@ enum Library {
     HostVideoGl,
     #[cfg(feature = "host-net")]
     HostNet,
+    #[cfg(all(feature = "host-net", feature = "host-text"))]
+    HostNetText,
     #[cfg(all(unix, feature = "host-ipc-unix"))]
     HostIpcUnix,
     #[cfg(feature = "host-sdl")]
@@ -3434,19 +3480,29 @@ mod net_loopback {
     }
 
     pub fn start() -> LoopbackServer {
+        return start_serving(None);
+    }
+
+    // Also serves `font` at /font.ttf, for the native URL font loads.
+    #[cfg(feature = "host-text")]
+    pub fn start_with_font(font: Vec<u8>) -> LoopbackServer {
+        return start_serving(Some(Arc::new(font)));
+    }
+
+    fn start_serving(font: Option<Arc<Vec<u8>>>) -> LoopbackServer {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let paths = Arc::new(Mutex::new(Vec::new()));
         let recorded = paths.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                serve(stream, &recorded);
+                serve(stream, &recorded, font.as_deref());
             }
         });
         return LoopbackServer { address, paths };
     }
 
-    fn serve(stream: TcpStream, paths: &Mutex<Vec<String>>) {
+    fn serve(stream: TcpStream, paths: &Mutex<Vec<String>>, font: Option<&Vec<u8>>) {
         let mut reader = BufReader::new(stream);
         let mut request_line = String::new();
         if reader.read_line(&mut request_line).is_err() {
@@ -3481,6 +3537,7 @@ mod net_loopback {
                     .map(|index| (index * 31 + 7) as u8)
                     .collect(),
             ),
+            "/font.ttf" if font.is_some() => ("200 OK", "font/ttf", font.unwrap().clone()),
             _ => ("404 Not Found", "text/plain", b"missing".to_vec()),
         };
         let mut stream = reader.into_inner();

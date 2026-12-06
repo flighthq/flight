@@ -41,6 +41,8 @@ mod enum_parameter_test;
 mod file_dialog_operations_runtime_test;
 #[cfg(test)]
 mod font_formats_carrier_runtime_test;
+#[cfg(all(test, feature = "host-net", feature = "host-text"))]
+mod font_url_fetch_runtime_test;
 #[cfg(test)]
 mod generic_carrier_test;
 #[cfg(test)]

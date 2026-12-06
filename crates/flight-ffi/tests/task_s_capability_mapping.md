@@ -6,11 +6,11 @@ construction is withdrawn from the alpha ABI. The machine-readable companion is
 
 ## Census
 
-- 244 structs whose exact name starts with `Host` and contains `Capabilit`
+- 245 structs whose exact name starts with `Host` and contains `Capabilit`
 - 239 public SDK-lane structs and 5 net/share contract-lane structs
-- 798 fields in declaration order
-- 439 callable fields: 361 required and 78 optional
-- 305 canonical signature families
+- 800 fields in declaration order
+- 440 callable fields: 362 required and 78 optional
+- 306 canonical signature families
 - 187 callback-bearing structs, of which 184 are public and 3 are contract-only
 - 302 synchronous and 137 future-returning callbacks
 - Borrow shapes: 231 owned/scalar-only, 193 shared-borrow, and 15 shared-plus-mutable-borrow
@@ -75,5 +75,5 @@ ownership and cancellation protocol before it can return to a later ABI.
   owned-string runtime tokens. Mutation cases inject `flight_create_string(` and
   `struct FfiHostFuture` and require both reintroductions to be detected.
 - The source oracle reparses every workspace crate with `syn`, compares a frozen 1,350-line
-  inventory, and independently cross-checks the generated 244-struct/798-field/439-callback report
+  inventory, and independently cross-checks the generated 245-struct/800-field/440-callback report
   and the exact 29 withdrawn priorities.

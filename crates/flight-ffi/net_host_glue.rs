@@ -118,6 +118,19 @@ pub unsafe extern "C" fn flight_create_net_host(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Creates an owned font URL fetch capability for flight_load_font_resource_from_url_with_fetch and flight_load_font_resource_from_urls_with_fetch: each URL is fetched with one GET through the host's HTTP pool, and a transport failure or non-2xx status rejects that source so the next one is tried. Release it with flight_free_net_host_font_url_fetch_capability. The capability shares the host's shutdown, so after flight_destroy_net_host every fetch through it rejects without touching the network. Returns NULL for a destroyed, unknown or foreign host."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_net_host_font_url_fetch_capability|flight_sdk::HostFontUrlFetchCapability"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_net_host_font_url_fetch_capability(
+    host: *mut FfiNetHostHandle,
+) -> *mut flight_sdk::HostFontUrlFetchCapability {
+    return ffi_with_net_host(host, |entry| {
+        flight_host_net::create_net_host_font_url_fetch_capability(&entry.host)
+    })
+    .map_or(std::ptr::null_mut(), |capability| Box::into_raw(Box::new(capability)));
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
 #[doc = "flight-ffi contract|Creates an owned reachability capability for flight_detect_connectivity_reachability that probes through the host's HTTP pool: a HEAD request, reachable on a 2xx status with its latency in milliseconds; an abort, transport failure, or expired or invalid timeout reports reachable false with latency -1. Release it with flight_free_net_host_reachability_capability. The capability shares the host's shutdown, so after flight_destroy_net_host a probe through it resolves as unreachable without touching the network. Returns NULL for a destroyed, unknown or foreign host."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_net_host_reachability_capability|flight_sdk::HostConnectivityReachabilityCapability"]
 #[unsafe(no_mangle)]
@@ -192,6 +205,17 @@ pub unsafe extern "C" fn flight_free_net_host_options(ptr: *mut flight_host_net:
         unsafe {
             drop(Box::from_raw(ptr));
         }
+    }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Releases an owned font URL fetch capability. A load already started keeps its own copy and still completes. NULL is a no-op."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_net_host_font_url_fetch_capability(
+    ptr: *mut flight_sdk::HostFontUrlFetchCapability,
+) {
+    if !ptr.is_null() {
+        unsafe { drop(Box::from_raw(ptr)) };
     }
 }
 

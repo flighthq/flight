@@ -36,6 +36,69 @@ mod create_net_host {
     }
 }
 
+mod create_net_host_font_url_fetch_capability {
+    use super::*;
+
+    use flight_buffer::get_array_buffer_storage;
+    use flight_entity::{FlightError, FlightErrorKind, Unknown};
+
+    fn fetch(url: &str) -> Result<Vec<u8>, Unknown> {
+        let host = create_net_host(None);
+        let capability = create_net_host_font_url_fetch_capability(&host);
+        let view = block_on_within(url, TEST_DEADLINE, (capability.fetch_font_url)(url))?;
+        let storage = get_array_buffer_storage(&view.buffer);
+        let bytes = storage.read().unwrap();
+        return Ok(bytes[view.byte_offset..view.byte_offset + view.byte_length].to_vec());
+    }
+
+    fn rejection(error: &Unknown) -> FlightError {
+        return error
+            .as_ref()
+            .and_then(|value| value.downcast_ref::<FlightError>())
+            .cloned()
+            .unwrap();
+    }
+
+    #[test]
+    fn fetches_the_whole_body_with_one_get() {
+        let body: Vec<u8> = (0..4099).map(|index| (index * 13 + 5) as u8).collect();
+        let served = body.clone();
+        let server = start_loopback_server(Arc::new(move |_| ok_reply(&served)));
+        assert_eq!(fetch(&server.url("/face.ttf")).unwrap(), body);
+        let requests = server.received();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].method, "GET");
+        assert_eq!(requests[0].path, "/face.ttf");
+    }
+
+    #[test]
+    fn a_non_success_status_rejects_as_not_readable() {
+        let server = start_loopback_server(Arc::new(|_| Reply::Full {
+            status: 404,
+            reason: "Not Found",
+            headers: vec![],
+            body: b"missing".to_vec(),
+        }));
+        let url = server.url("/missing.woff2");
+        let error = rejection(&fetch(&url).unwrap_err());
+        assert_eq!(error.kind, FlightErrorKind::NotReadableError);
+        assert!(error.message.contains(&url) && error.message.contains("404"));
+    }
+
+    #[test]
+    fn host_shutdown_rejects_without_sending() {
+        let server = start_loopback_server(Arc::new(|_| ok_reply(b"face")));
+        let mut host = create_net_host(None);
+        let capability = create_net_host_font_url_fetch_capability(&host);
+        destroy_net_host(&mut host);
+        let url = server.url("/destroyed.ttf");
+        let error =
+            block_on_within(&url, TEST_DEADLINE, (capability.fetch_font_url)(&url)).unwrap_err();
+        assert_eq!(rejection(&error).kind, FlightErrorKind::NotReadableError);
+        assert_eq!(server.accepted(), 0);
+    }
+}
+
 mod create_net_host_options {
     use super::*;
 

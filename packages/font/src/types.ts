@@ -19,6 +19,13 @@ export interface HostFontLoadingCapability {
   whenReady(): Promise<void>;
 }
 
+// An explicit URL byte source beside a font loader that constructs faces from bytes: each URL
+// source is fetched to bytes, in order, before the loader sees it. A caller that passes none keeps
+// the loader's own URL handling.
+export interface HostFontUrlFetchCapability {
+  fetchFontUrl(url: string): Promise<Uint8Array>;
+}
+
 // Shared vertical line metrics for a glyph source, in pixels at the source's size.
 export interface GlyphMetrics {
   ascent: number;
