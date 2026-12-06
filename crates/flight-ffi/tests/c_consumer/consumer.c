@@ -494,7 +494,11 @@ static void check_task_k_opaque_ownership(void) {
   flight_free_audio_resource_reference(NULL);
 
   void *probe_position = flight_create_vector3(0.0, 0.0, 0.0);
-  void *probe = flight_create_light_probe(probe_position, NULL, 0);
+  float probe_coefficients[27];
+  for (size_t i = 0; i < 27; ++i) {
+    probe_coefficients[i] = (float)(i + 1);
+  }
+  void *probe = flight_create_light_probe(probe_position, probe_coefficients, 27);
   expect(probe != NULL, "create_light_probe transfers an owned plain probe");
   void *shared_probe = flight_share_light_probe(probe);
   expect(shared_probe != NULL, "share_light_probe transfers an owned shared probe handle");
@@ -506,11 +510,12 @@ static void check_task_k_opaque_ownership(void) {
   expect(probe_grid != NULL, "the shared probe constructs an owned 1x1x1 grid");
   flight_free_light_probe(probe);
   flight_free_light_probe_ref(shared_probe);
-  float sampled_sh[27] = {1.0f};
+  float sampled_sh[27] = {0.0f};
   expect(flight_sample_light_probe_grid(sampled_sh, 27, probe_position, probe_grid),
          "the grid retains its shared probe after both caller probe handles are freed");
   for (size_t i = 0; i < 27; ++i) {
-    expect(sampled_sh[i] == 0.0f, "the canonical empty probe samples zero radiance");
+    expect(sampled_sh[i] == probe_coefficients[i],
+           "the 1x1x1 grid samples the probe's known SH coefficient");
   }
   expect(flight_share_light_probe(NULL) == NULL,
          "a NULL plain probe is refused before clone");

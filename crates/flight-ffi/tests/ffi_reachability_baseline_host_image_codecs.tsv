@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|872|unreachable|3762|blocking-carriers|1097
+summary|policy-exempt|872|unreachable|3758|blocking-carriers|1096
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1013,7 +1013,6 @@ carrier|2|Box<flight_sdk::GlobalShortcutAttachOutcome>
 carrier|2|Box<flight_sdk::GlobalShortcutDetachOutcome>
 carrier|1|Box<flight_sdk::GltfDracoDecoder>
 carrier|12|Box<flight_sdk::LayoutResolutionExplanation>
-carrier|3|Box<flight_sdk::LightProbeGrid>
 carrier|1|Box<flight_sdk::LottieLayerHandler>
 carrier|1|Box<flight_sdk::LottieMaskHandler>
 carrier|1|Box<flight_sdk::LottieShapeItemHandler>
@@ -2376,7 +2375,6 @@ unreachable|flight_create_image_resource_reference_from_external|*const flight_s
 unreachable|flight_create_index_buffer_from_u_16|*const flight_sdk::IndexBufferU16
 unreachable|flight_create_index_buffer_from_u_32|*const flight_sdk::IndexBufferU32
 unreachable|flight_create_instanced_mesh|*const flight_sdk::MeshMaterials
-unreachable|flight_create_light_probe_grid|Box<flight_sdk::Ref<flight_sdk::LightProbe>>
 unreachable|flight_create_locale_input_from_list|*const flight_sdk::intl::contract::LocaleList
 unreachable|flight_create_mesh|*const flight_sdk::MeshMaterials
 unreachable|flight_create_node_interactive_state_binding|*const flight_sdk::FlightDocumentInteractiveStates
@@ -3024,7 +3022,6 @@ unreachable|flight_get_layout_resolution_explanation_node_index|Box<flight_sdk::
 unreachable|flight_get_layout_resolution_explanation_parent_index|Box<flight_sdk::LayoutResolutionExplanation>
 unreachable|flight_get_layout_resolution_explanation_required_length|Box<flight_sdk::LayoutResolutionExplanation>
 unreachable|flight_get_layout_resolution_explanation_resolver_kind|Box<flight_sdk::LayoutResolutionExplanation>
-unreachable|flight_get_light_probe_grid_enabled|Box<flight_sdk::LightProbeGrid>
 unreachable|flight_get_load_progress_loaded|*const flight_sdk::LoadProgress
 unreachable|flight_get_load_progress_phase|*const flight_sdk::LoadProgress
 unreachable|flight_get_load_progress_total|*const flight_sdk::LoadProgress
@@ -4278,7 +4275,6 @@ unreachable|flight_resolve_wgpu_quad_material_renderer__material2_dfields|*const
 unreachable|flight_retry_failed_scene3d_resources|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
 unreachable|flight_reveal_scene3d_resources_on_resolve|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 unreachable|flight_sample_color_lut|Box<flight_sdk::ColorLut>
-unreachable|flight_sample_light_probe_grid|Box<flight_sdk::LightProbeGrid>
 unreachable|flight_segment_graphemes|Box<Vec<flight_sdk::TextSegment>>
 unreachable|flight_segment_sentences|Box<Vec<flight_sdk::TextSegment>>
 unreachable|flight_segment_words|Box<Vec<flight_sdk::TextSegment>>
@@ -4812,7 +4808,6 @@ unreachable|flight_set_layout_resolution_explanation_node_index|Box<flight_sdk::
 unreachable|flight_set_layout_resolution_explanation_parent_index|Box<flight_sdk::LayoutResolutionExplanation>
 unreachable|flight_set_layout_resolution_explanation_required_length|Box<flight_sdk::LayoutResolutionExplanation>
 unreachable|flight_set_layout_resolution_explanation_resolver_kind|Box<flight_sdk::LayoutResolutionExplanation>
-unreachable|flight_set_light_probe_grid_enabled|Box<flight_sdk::LightProbeGrid>
 unreachable|flight_set_load_progress_loaded|*mut flight_sdk::LoadProgress
 unreachable|flight_set_load_progress_phase|*mut flight_sdk::LoadProgress
 unreachable|flight_set_load_progress_total|*mut flight_sdk::LoadProgress

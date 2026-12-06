@@ -209,8 +209,6 @@ ipc	sendIpcMessageTo	generic_function
 keyboard	setSoftKeyboardResizeMode	skip:ownership_policy_skip
 keyboard	setSoftKeyboardStyle	skip:ownership_policy_skip
 layout	registerLayoutResolver	skip:extension_policy_skip
-lighting	createLightProbeGrid	unreachable_carrier
-lighting	sampleLightProbeGrid	unreachable_carrier
 loader	queueResourceLoad	generic_function
 meshgeometry	createMeshGeometry	skip:ownership_policy_skip
 meshgeometry	createMeshGeometryFromAttributes	skip:ownership_policy_skip

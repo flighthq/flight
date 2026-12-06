@@ -299,6 +299,18 @@ fn meshgeometry_carriers_build_query_group_and_blend_under_sanitizers() {
 }
 
 #[test]
+fn light_probe_grid_constructs_and_samples_known_coefficients_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("light_probe_grid.c", "light_probe_grid", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi light probe grid: ok"
+        );
+    }
+}
+
+#[test]
 fn bitmap_enum_carriers_drive_live_pixel_operations_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "bitmap_enum_carriers.c",

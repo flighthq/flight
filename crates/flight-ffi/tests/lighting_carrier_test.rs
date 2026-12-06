@@ -20,7 +20,9 @@ fn light_probe_grid_has_one_owned_shared_probe_carrier() {
         format!("produce|flight_share_light_probe|Box<{shared}>"),
         "function|flight_share_light_probe|surface|reachable|-".to_string(),
         "function|flight_create_light_probe_grid|surface|reachable|-".to_string(),
+        "function|flight_get_light_probe_grid_enabled|surface|reachable|-".to_string(),
         "function|flight_sample_light_probe_grid|surface|reachable|-".to_string(),
+        "function|flight_set_light_probe_grid_enabled|surface|reachable|-".to_string(),
         "function|flight_free_light_probe_ref|support|reachable|-".to_string(),
     ] {
         assert!(GRAPH.lines().any(|candidate| candidate == line), "{line}");
