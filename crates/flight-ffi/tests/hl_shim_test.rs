@@ -972,11 +972,11 @@ fn provider_future_returns_lower_to_typed_completion_callbacks() {
     let (header, shim) = generated();
     assert_line(
         &header,
-        "void flight_file_exists(void * arg0, const char * arg1, void (*arg2)(void *, bool, char *), void * arg3);",
+        "void flight_file_exists(const void * arg0, const char * arg1, void (*arg2)(void *, bool, char *), void * arg3);",
     );
     assert_line(
         &shim,
-        "HL_PRIM void HL_NAME(flight_file_exists)(vbyte * arg0, vbyte * arg1, vbyte * arg2, vbyte * arg3) { flight_file_exists((void *)arg0, (const char *)arg1, (void (*)(void *, bool, char *))arg2, (void *)arg3); }",
+        "HL_PRIM void HL_NAME(flight_file_exists)(vbyte * arg0, vbyte * arg1, vbyte * arg2, vbyte * arg3) { flight_file_exists((const void *)arg0, (const char *)arg1, (void (*)(void *, bool, char *))arg2, (void *)arg3); }",
     );
     assert_line(
         &shim,
@@ -1827,8 +1827,8 @@ fn native_contract_docs_stay_attached_to_native_symbols() {
         (
             "data_kind tag: 0 means bytes; 1 means UTF-8 text; all other tags are invalid.",
             None,
-            "void flight_write_file_atomic(void * arg0, const char * arg1, uint32_t arg2, const uint8_t * arg3, size_t arg4, void * arg5, void (*arg6)(void *, bool, char *), void * arg7);",
-            "HL_PRIM void HL_NAME(flight_write_file_atomic)(vbyte * arg0, vbyte * arg1, int arg2, vbyte * arg3, int arg4, vbyte * arg5, vbyte * arg6, vbyte * arg7) { flight_write_file_atomic((void *)arg0, (const char *)arg1, (uint32_t)arg2, (const uint8_t *)arg3, (size_t)arg4, (void *)arg5, (void (*)(void *, bool, char *))arg6, (void *)arg7); }",
+            "void flight_write_file_atomic(const void * arg0, const char * arg1, uint32_t arg2, const uint8_t * arg3, size_t arg4, void * arg5, void (*arg6)(void *, bool, char *), void * arg7);",
+            "HL_PRIM void HL_NAME(flight_write_file_atomic)(vbyte * arg0, vbyte * arg1, int arg2, vbyte * arg3, int arg4, vbyte * arg5, vbyte * arg6, vbyte * arg7) { flight_write_file_atomic((const void *)arg0, (const char *)arg1, (uint32_t)arg2, (const uint8_t *)arg3, (size_t)arg4, (void *)arg5, (void (*)(void *, bool, char *))arg6, (void *)arg7); }",
         ),
         (
             "Segment kind: 0 move, 1 line, 2 quadratic, 3 cubic, 4 close; unused coordinates are zero. The path is visited as it was when the call began. Callback and context are valid only until this function returns and must not be retained.",
