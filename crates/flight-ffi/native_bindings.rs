@@ -462,6 +462,12 @@ fn uses_typed_scalar_pointer(function: &str, parameter: &str) -> bool {
         ) | (
             "flight_explain_gl_mesh_geometry_uv_sets",
             "requested_uv_sets_ptr"
+        ) | (
+            "flight_create_polyhedron_mesh_geometry",
+            "vertex_positions_ptr" | "face_indices_ptr"
+        ) | (
+            "flight_create_mesh_morph_target",
+            "position_deltas" | "normal_deltas" | "tangent_deltas"
         )
     );
 }

@@ -284,6 +284,21 @@ fn mesh_geometry_options_copy_scalar_lists_under_sanitizers() {
 }
 
 #[test]
+fn meshgeometry_carriers_build_query_group_and_blend_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "meshgeometry_carriers.c",
+        "meshgeometry_carriers",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi meshgeometry carriers: ok"
+        );
+    }
+}
+
+#[test]
 fn bitmap_enum_carriers_drive_live_pixel_operations_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "bitmap_enum_carriers.c",

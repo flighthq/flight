@@ -19708,6 +19708,81 @@ pub unsafe extern "C" fn flight_free_mesh_materials(materials: *mut flight_sdk::
         unsafe { drop(Box::from_raw(materials)); }
     }
 }
+#[doc = "flight-ffi contract|Creates a caller-owned mesh morph target by copying the required position deltas and any supplied normal and tangent deltas. NULL is accepted only with a zero length; NULL optional arrays become None. Release the result with flight_free_mesh_morph_target."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_mesh_morph_target|flight_sdk::MeshMorphTarget"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_mesh_morph_target(
+    position_deltas: *const f64,
+    position_deltas_len: usize,
+    normal_deltas: *const f64,
+    normal_deltas_len: usize,
+    tangent_deltas: *const f64,
+    tangent_deltas_len: usize,
+) -> *mut flight_sdk::MeshMorphTarget {
+    if (position_deltas.is_null() && position_deltas_len != 0)
+        || (normal_deltas.is_null() && normal_deltas_len != 0)
+        || (tangent_deltas.is_null() && tangent_deltas_len != 0)
+    {
+        return std::ptr::null_mut();
+    }
+    let position_deltas = unsafe { ffi_slice_from_raw_parts(position_deltas, position_deltas_len) }
+        .to_vec()
+        .into_boxed_slice();
+    let normal_deltas = (!normal_deltas.is_null()).then(|| {
+        unsafe { ffi_slice_from_raw_parts(normal_deltas, normal_deltas_len) }
+            .to_vec()
+            .into_boxed_slice()
+    });
+    let tangent_deltas = (!tangent_deltas.is_null()).then(|| {
+        unsafe { ffi_slice_from_raw_parts(tangent_deltas, tangent_deltas_len) }
+            .to_vec()
+            .into_boxed_slice()
+    });
+    Box::into_raw(Box::new(flight_sdk::MeshMorphTarget {
+        position_deltas,
+        normal_deltas,
+        tangent_deltas,
+    }))
+}
+#[doc = "flight-ffi contract|Releases a mesh morph target returned by flight_create_mesh_morph_target. NULL is a no-op."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_mesh_morph_target(target: *mut flight_sdk::MeshMorphTarget) {
+    if !target.is_null() {
+        unsafe { drop(Box::from_raw(target)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates an empty caller-owned mesh morph. Add cloned targets and their weights with flight_append_mesh_morph_target; release the result with flight_free_mesh_morph."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_mesh_morph|flight_sdk::MeshMorph"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_mesh_morph() -> *mut flight_sdk::MeshMorph {
+    Box::into_raw(Box::new(flight_sdk::MeshMorph {
+        targets: std::sync::Arc::new(Vec::new()),
+        weights: Box::new([]),
+    }))
+}
+#[doc = "flight-ffi contract|Clones one target into a caller-owned mesh morph and appends its matching weight. Returns false for NULL handles without changing either value; the target remains caller-owned."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_append_mesh_morph_target(
+    morph: *mut flight_sdk::MeshMorph,
+    target: *const flight_sdk::MeshMorphTarget,
+    weight: f64,
+) -> bool {
+    let (Some(morph), Some(target)) = (unsafe { morph.as_mut() }, unsafe { target.as_ref() }) else {
+        return false;
+    };
+    std::sync::Arc::make_mut(&mut morph.targets).push(target.clone());
+    let mut weights = morph.weights.to_vec();
+    weights.push(weight);
+    morph.weights = weights.into_boxed_slice();
+    true
+}
+#[doc = "flight-ffi contract|Releases a mesh morph returned by flight_create_mesh_morph. NULL is a no-op."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_mesh_morph(morph: *mut flight_sdk::MeshMorph) {
+    if !morph.is_null() {
+        unsafe { drop(Box::from_raw(morph)); }
+    }
+}
 "#;
 }
 
@@ -24110,6 +24185,52 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                     call_expr: format!(
                         "unsafe {{ ffi_slice_from_raw_parts_mut({ptr_name}, {len_name}) }}"
                     ),
+                });
+            }
+        }
+    }
+
+    // &[[T; N]] of scalars -> one flat scalar pointer plus the fixed-array count. Copy each group
+    // into an owned Rust array for the call: C can author scalar storage, but it cannot construct
+    // an opaque Rust fixed-array carrier for reachability.
+    if let Some(inner) = ty.strip_prefix("&[").and_then(|inner| inner.strip_suffix(']')) {
+        if let Some((element, length)) = inner
+            .trim()
+            .strip_prefix('[')
+            .and_then(|array| array.strip_suffix(']'))
+            .and_then(|array| array.split_once(';'))
+        {
+            let element = element.trim();
+            let length = length.trim();
+            if is_scalar(element)
+                && let Ok(length_value) = length.parse::<usize>()
+                && length_value > 0
+            {
+                let qualified = qualify_type(element);
+                let ptr_name = format!("{name}_ptr");
+                let len_name = format!("{name}_len");
+                let binding_name = format!("{}_fixed_arrays", name.trim_start_matches('_'));
+                let array_values = (0..length_value)
+                    .map(|index| format!("values[{index}]"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                return Some(MappedParam {
+                    ffi_params: vec![
+                        (ptr_name.clone(), format!("*const {qualified}")),
+                        (len_name.clone(), "usize".to_string()),
+                    ],
+                    bindings: vec![
+                        format!(
+                            "    let {binding_name}_flat_len = {len_name}.checked_mul({length_value}).expect(\"fixed-array slice length overflow\");"
+                        ),
+                        format!(
+                            "    let {binding_name}_flat = unsafe {{ ffi_slice_from_raw_parts({ptr_name}, {binding_name}_flat_len) }};"
+                        ),
+                        format!(
+                            "    let {binding_name}: Vec<[{qualified}; {length_value}]> = {binding_name}_flat.chunks_exact({length_value}).map(|values| [{array_values}]).collect();"
+                        ),
+                    ],
+                    call_expr: format!("&{binding_name}"),
                 });
             }
         }

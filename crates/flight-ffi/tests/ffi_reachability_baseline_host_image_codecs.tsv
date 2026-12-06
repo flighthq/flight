@@ -4,10 +4,9 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|857|unreachable|3770|blocking-carriers|1103
+summary|policy-exempt|857|unreachable|3762|blocking-carriers|1097
 carrier|1|*const ()
 carrier|1|*const Option<String>
-carrier|1|*const [u32;3]
 carrier|3|*const flight_sdk::AbcInstruction
 carrier|2|*const flight_sdk::AbortError
 carrier|4|*const flight_sdk::AmbientLightReading
@@ -250,8 +249,6 @@ carrier|5|*const flight_sdk::MediaSessionArtwork
 carrier|7|*const flight_sdk::MeshGeometryFromAttributesOptions
 carrier|9|*const flight_sdk::MeshGeometryOptions
 carrier|3|*const flight_sdk::MeshMaterials
-carrier|2|*const flight_sdk::MeshMorph
-carrier|1|*const flight_sdk::MeshMorphTarget
 carrier|4|*const flight_sdk::MeshSubset
 carrier|3|*const flight_sdk::MeshTriangleVertexIndices
 carrier|5|*const flight_sdk::MidiAccessLifecycleFailure
@@ -734,10 +731,8 @@ carrier|7|*mut flight_sdk::MediaSessionActionDetails
 carrier|5|*mut flight_sdk::MediaSessionArtwork
 carrier|5|*mut flight_sdk::MeshGeometryFromAttributesOptions
 carrier|5|*mut flight_sdk::MeshGeometryOptions
-carrier|1|*mut flight_sdk::MeshMorph
-carrier|1|*mut flight_sdk::MeshMorphTarget
 carrier|2|*mut flight_sdk::MeshSubset
-carrier|4|*mut flight_sdk::MeshTriangleVertexIndices
+carrier|3|*mut flight_sdk::MeshTriangleVertexIndices
 carrier|5|*mut flight_sdk::MidiAccessLifecycleFailure
 carrier|3|*mut flight_sdk::MidiEventBackendAttachOutcome
 carrier|1|*mut flight_sdk::MidiEventReleaseOutcome
@@ -998,7 +993,6 @@ carrier|2|Box<Vec<flight_sdk::SpritesheetValidationDiagnostic>>
 carrier|1|Box<Vec<flight_sdk::TextItem>>
 carrier|3|Box<Vec<flight_sdk::TextSegment>>
 carrier|2|Box<Vec<flight_sdk::TextSelectionRectangle>>
-carrier|1|Box<Vec<u32>>
 carrier|4|Box<flight_sdk::AbcFile>
 carrier|4|Box<flight_sdk::AcceleratorParseError>
 carrier|3|Box<flight_sdk::AudioResourceReference>
@@ -2021,7 +2015,6 @@ unreachable|flight_attach_window|*const flight_sdk::NativeWindowHandle
 unreachable|flight_attach_window_resize|Box<flight_sdk::Ref<flight_sdk::WindowResizeTargetHandle>>
 unreachable|flight_bake_color_lut|Box<flight_sdk::ColorTransformFunction>
 unreachable|flight_bake_color_lut_for_run|Box<flight_sdk::Ref<dyn flight_sdk::Adjustment>>
-unreachable|flight_blend_mesh_geometry_morph|*const flight_sdk::MeshMorph
 unreachable|flight_build_rich_text_layout_params|Box<flight_sdk::TextMeasureFunction>
 unreachable|flight_build_spine_binary_segment_easings|*const flight_sdk::SpineBinaryValueTimeline
 unreachable|flight_can_share_content|Box<flight_sdk::Ref<flight_sdk::ShareContent>>
@@ -2313,7 +2306,6 @@ unreachable|flight_close_midi_port|*const flight_sdk::MidiPort
 unreachable|flight_collide_physics_3d_collider_shapes|Box<flight_sdk::CollisionColliderShape3D>
 unreachable|flight_composite_bitmap_pixels|*const flight_sdk::BitmapCompositeMode
 unreachable|flight_composite_bitmap_region|*const flight_sdk::BitmapCompositeMode
-unreachable|flight_compute_mesh_geometry_position_groups|Box<Vec<u32>>
 unreachable|flight_compute_physics_3d_collider_mass_data|*const flight_sdk::Physics3DCollider
 unreachable|flight_compute_scene2d_fit_align_x|*const flight_sdk::ViewportAlign
 unreachable|flight_compute_scene2d_fit_align_y|*const flight_sdk::ViewportAlign
@@ -2376,7 +2368,6 @@ unreachable|flight_create_node_interactive_state_binding|*const flight_sdk::Flig
 unreachable|flight_create_photo_capture_dialog_result_from_selected|*const flight_sdk::DialogPhotoSelection
 unreachable|flight_create_physics_3d_collider|Box<flight_sdk::CollisionColliderShape3D>
 unreachable|flight_create_physics_3d_collider_world_shape|Box<flight_sdk::CollisionColliderShape3D>
-unreachable|flight_create_polyhedron_mesh_geometry|*const [u32;3]
 unreachable|flight_create_requirement_catalog|*const flight_sdk::RequirementDisposition
 unreachable|flight_create_scene3d_resource_resolver|*const flight_sdk::Scene3DResourceResolverContext
 unreachable|flight_create_scene_document_yaml_subset_result_from_refusal|*const flight_sdk::SceneDocumentYamlSubsetRefusal
@@ -3061,9 +3052,6 @@ unreachable|flight_get_mesh_geometry_options_subsets_index_offset|*const flight_
 unreachable|flight_get_mesh_geometry_options_subsets_len|*const flight_sdk::MeshGeometryOptions
 unreachable|flight_get_mesh_geometry_options_topology|*const flight_sdk::MeshGeometryOptions
 unreachable|flight_get_mesh_geometry_options_vertices|*const flight_sdk::MeshGeometryOptions
-unreachable|flight_get_mesh_geometry_triangle_vertex_indices|*mut flight_sdk::MeshTriangleVertexIndices
-unreachable|flight_get_mesh_morph_target_position_deltas|*const flight_sdk::MeshMorphTarget
-unreachable|flight_get_mesh_morph_weights|*const flight_sdk::MeshMorph
 unreachable|flight_get_mesh_subset_index_count|*const flight_sdk::MeshSubset
 unreachable|flight_get_mesh_subset_index_offset|*const flight_sdk::MeshSubset
 unreachable|flight_get_mesh_triangle_vertex_indices_i0|*const flight_sdk::MeshTriangleVertexIndices
@@ -4849,8 +4837,6 @@ unreachable|flight_set_mesh_geometry_options_subsets|*mut flight_sdk::MeshGeomet
 unreachable|flight_set_mesh_geometry_options_topology|*mut flight_sdk::MeshGeometryOptions
 unreachable|flight_set_mesh_geometry_options_vertices|*mut flight_sdk::MeshGeometryOptions
 unreachable|flight_set_mesh_geometry_subsets|*const flight_sdk::MeshSubset
-unreachable|flight_set_mesh_morph_target_position_deltas|*mut flight_sdk::MeshMorphTarget
-unreachable|flight_set_mesh_morph_weights|*mut flight_sdk::MeshMorph
 unreachable|flight_set_mesh_subset_index_count|*mut flight_sdk::MeshSubset
 unreachable|flight_set_mesh_subset_index_offset|*mut flight_sdk::MeshSubset
 unreachable|flight_set_mesh_triangle_vertex_indices_i0|*mut flight_sdk::MeshTriangleVertexIndices
