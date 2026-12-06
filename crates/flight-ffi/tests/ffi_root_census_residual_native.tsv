@@ -119,8 +119,6 @@ log	logWarn	skip:ownership_policy_skip
 log	logWarnWith	skip:ownership_policy_skip
 log	logWith	skip:ownership_policy_skip
 log	setLogSink	skip:extension_policy_skip
-meshgeometry	createMeshGeometry	skip:ownership_policy_skip
-meshgeometry	createMeshGeometryFromAttributes	skip:ownership_policy_skip
 movieclip	MovieClip.data.runtime	node_data_field_accessor
 node	createNode	generic_function
 node	initAppearanceRuntimeTrait	unreachable_carrier

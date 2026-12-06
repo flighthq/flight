@@ -297,6 +297,8 @@ fn particle_object_pool_copies_simulates_and_releases_under_sanitizers() {
     }
 }
 
+// Real indexed geometry from both mesh geometry constructors, which consume their options on
+// every call, and the attribute inputs they refuse instead of panicking across the boundary.
 #[test]
 fn mesh_geometry_options_copy_scalar_lists_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(

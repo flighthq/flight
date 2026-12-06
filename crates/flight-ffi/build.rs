@@ -5839,6 +5839,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_scene3d_parser_handler_ref_support());
     all_output.push_str(generate_effect_carrier_support());
     all_output.push_str(EASING_SEGMENT_SUPPORT);
+    all_output.push_str(MESH_GEOMETRY_OPTIONS_INDEX_SUPPORT);
     for name in [
         "flight_create_scene3d_appearance_state",
         "flight_free_scene3d_appearance_state",
@@ -14110,6 +14111,12 @@ fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)>
             None,
         ));
     }
+    if func.name == "create_mesh_geometry_from_attributes" {
+        return Some((
+            CREATE_MESH_GEOMETRY_FROM_ATTRIBUTES_WRAPPER.to_string(),
+            Some("flight_sdk::MeshGeometry".to_string()),
+        ));
+    }
     if func.name == "ease_piecewise" {
         return Some((
             EASE_PIECEWISE_WRAPPER.to_string(),
@@ -18028,6 +18035,63 @@ pub unsafe extern "C" fn flight_create_rive_path_record_from_commands(
 }
 "#
 }
+
+// createMeshGeometryFromAttributes reads a normal triple and a uv pair for every position and
+// follows every index into the positions, so short attribute lists or an index past the last
+// position would panic across the boundary. C gets NULL for those instead. The options are still
+// consumed by every call, as the SDK takes them by value.
+const CREATE_MESH_GEOMETRY_FROM_ATTRIBUTES_WRAPPER: &str = r#"#[doc = "ffi-param options: ownership transferred; do not use or free after call"]
+#[doc = "flight-ffi contract|Builds a caller-owned MeshGeometry from the attribute options, which every call consumes, whether or not it succeeds. positions are xyz triples (a trailing partial triple is ignored, as in the SDK). Present normals need an xyz triple and present uvs a uv pair for every position, and every present index must name a position. NULL options, short normals or uvs, or an index past the last position return NULL; a panic while building is contained and also returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_mesh_geometry|flight_sdk::MeshGeometry"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_mesh_geometry_from_attributes(options: *mut flight_sdk::MeshGeometryFromAttributesOptions) -> *mut flight_sdk::MeshGeometry {
+    if options.is_null() { return std::ptr::null_mut(); }
+    let options = *unsafe { Box::from_raw(options) };
+    let vertex_count = options.positions.len() / 3;
+    if options.normals.as_ref().is_some_and(|normals| normals.len() < vertex_count * 3) { return std::ptr::null_mut(); }
+    if options.uvs.as_ref().is_some_and(|uvs| uvs.len() < vertex_count * 2) { return std::ptr::null_mut(); }
+    let names_a_position = |index: usize| index < vertex_count;
+    let indices_in_range = match &options.indices {
+        None => true,
+        Some(flight_sdk::MeshAttributeIndices::Values(values)) => values.iter().all(|index| names_a_position(*index as usize)),
+        Some(flight_sdk::MeshAttributeIndices::Uint16(values)) => values.iter().all(|index| names_a_position(*index as usize)),
+        Some(flight_sdk::MeshAttributeIndices::Uint32(values)) => values.iter().all(|index| names_a_position(*index as usize)),
+    };
+    if !indices_in_range { return std::ptr::null_mut(); }
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::create_mesh_geometry_from_attributes(options)))
+        .map_or(std::ptr::null_mut(), |geometry| Box::into_raw(Box::new(geometry)))
+}
+"#;
+
+// Index setters for the two mesh geometry options records, whose index fields are unions the field
+// accessors do not lower. Each copies the caller's values.
+const MESH_GEOMETRY_OPTIONS_INDEX_SUPPORT: &str = r#"#[doc = "flight-ffi contract|Sets the options' indices to a 16-bit index buffer holding a copy of values; createMeshGeometry promotes it to 32 bits when the vertex count needs it. Returns false for NULL options, or NULL values with a nonzero len."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_mesh_geometry_options_indices_u16(options: *mut flight_sdk::MeshGeometryOptions, values: *const u16, len: usize) -> bool {
+    let Some(options) = (unsafe { options.as_mut() }) else { return false; };
+    if values.is_null() && len != 0 { return false; }
+    let data: Box<[u16]> = unsafe { ffi_slice_from_raw_parts(values, len) }.into();
+    options.indices = Some(flight_sdk::IndexBuffer::U16(flight_sdk::IndexBufferU16 { data: std::sync::Arc::new(std::sync::RwLock::new(data)) }));
+    true
+}
+#[doc = "flight-ffi contract|Sets the options' indices to a 32-bit index buffer holding a copy of values. Returns false for NULL options, or NULL values with a nonzero len."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_mesh_geometry_options_indices_u32(options: *mut flight_sdk::MeshGeometryOptions, values: *const u32, len: usize) -> bool {
+    let Some(options) = (unsafe { options.as_mut() }) else { return false; };
+    if values.is_null() && len != 0 { return false; }
+    let data: Box<[u32]> = unsafe { ffi_slice_from_raw_parts(values, len) }.into();
+    options.indices = Some(flight_sdk::IndexBuffer::U32(flight_sdk::IndexBufferU32 { data: std::sync::Arc::new(std::sync::RwLock::new(data)) }));
+    true
+}
+#[doc = "flight-ffi contract|Sets the attribute options' indices to a copy of values. Returns false for NULL options, or NULL values with a nonzero len."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_mesh_geometry_from_attributes_options_indices(options: *mut flight_sdk::MeshGeometryFromAttributesOptions, values: *const u32, len: usize) -> bool {
+    let Some(options) = (unsafe { options.as_mut() }) else { return false; };
+    if values.is_null() && len != 0 { return false; }
+    options.indices = Some(flight_sdk::MeshAttributeIndices::Values(unsafe { ffi_slice_from_raw_parts(values, len) }.to_vec()));
+    true
+}
+"#;
 
 // easePiecewise throws for an empty segment list or a total weight that is not positive. C gets
 // NULL for those, checked before the SDK is called, rather than a panic across the boundary.

@@ -199,8 +199,6 @@ keyboard	setSoftKeyboardResizeMode	skip:ownership_policy_skip
 keyboard	setSoftKeyboardStyle	skip:ownership_policy_skip
 layout	registerLayoutResolver	skip:extension_policy_skip
 loader	queueResourceLoad	generic_function
-meshgeometry	createMeshGeometry	skip:ownership_policy_skip
-meshgeometry	createMeshGeometryFromAttributes	skip:ownership_policy_skip
 movieclip	MovieClip.data.runtime	node_data_field_accessor
 node	createNode	generic_function
 node	initAppearanceRuntimeTrait	unreachable_carrier
