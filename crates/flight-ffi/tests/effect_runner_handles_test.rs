@@ -12,6 +12,7 @@ const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs
 const GRAPH: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 const ROOT_CENSUS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census.tsv"));
+const SDL_GL_RENDER_SOURCE: &str = include_str!("c_consumer/sdl_gl_render.c");
 const STATS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_stats.txt"));
 
 fn inventory() -> Vec<effect_runner_handles::BuiltinGlEffect> {
@@ -222,6 +223,30 @@ fn compatible_gl_effect_runners_dispatch_with_observable_strict_c_output() {
         "glVignetteEffectRunner",
     ] {
         assert!(ROOT_CENSUS.contains(&format!("effects-gl\t{runner}\tgenerated\t")));
+    }
+}
+
+#[test]
+fn next_color_only_gl_effect_runner_batch_has_independent_pixel_proofs() {
+    for (runner, c_name) in [
+        ("glDitherEffectRunner", "dither"),
+        ("glScanlinesEffectRunner", "scanlines"),
+        ("glToneMapEffectRunner", "tone_map"),
+        ("glWhiteBalanceEffectRunner", "white_balance"),
+    ] {
+        assert!(ROOT_CENSUS.contains(&format!("effects-gl\t{runner}\tgenerated\t")));
+        assert!(SDL_GL_RENDER_SOURCE.contains(&format!("flight_get_gl_{c_name}_effect_runner()")));
+    }
+    for observation in [
+        "balanced[0] > balanced_source[0] + 40",
+        "tone_mapped[0] + 80 < tone_map_source[0]",
+        "abs((int)dither_low[0] - (int)dither_high[0]) > 200",
+        "abs((int)scanline_dark[0] - (int)scanline_light[0]) > 150",
+    ] {
+        assert!(
+            SDL_GL_RENDER_SOURCE.contains(observation),
+            "strict-C proof lacks `{observation}`"
+        );
     }
 }
 

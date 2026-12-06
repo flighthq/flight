@@ -299,6 +299,78 @@ static int verify_gl_effect_runner_dispatch(void *state) {
   CHECK(read_gl_effect_pixel(state, destination, 4, 4, bloomed));
   CHECK(bloomed[0] > 100 && bloomed[1] > 100 && bloomed[2] > 100);
 
+  void *white_balance = flight_create_white_balance_effect();
+  void *white_balance_effect = flight_upcast_white_balance_effect(white_balance);
+  const FlightBuiltinGlEffectRunner *white_balance_runner =
+      flight_get_gl_white_balance_effect_runner();
+  CHECK(white_balance != NULL && white_balance_effect != NULL && white_balance_runner != NULL);
+  CHECK(flight_set_white_balance_effect_temperature(white_balance, 0.5f));
+  CHECK(flight_set_white_balance_effect_tint(white_balance, 0.5f));
+  flight_register_gl_effect(state, "flight.ffi.WhiteBalance", white_balance_runner, NULL);
+  CHECK(clear_gl_effect_target(source, 0.5f, 0.5f, 0.5f, 1.0f));
+  CHECK(clear_gl_effect_target(destination, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.WhiteBalance", source, destination,
+                                           white_balance_effect));
+  uint8_t balanced_source[4] = {0};
+  uint8_t balanced[4] = {0};
+  CHECK(read_gl_effect_pixel(state, source, 4, 4, balanced_source));
+  CHECK(read_gl_effect_pixel(state, destination, 4, 4, balanced));
+  CHECK(balanced[0] > balanced_source[0] + 40 && balanced[1] > balanced_source[1] + 40 &&
+        balanced[2] + 40 < balanced_source[2] && near_channel(balanced[3], 255));
+
+  void *tone_map = flight_create_tone_map_effect();
+  void *tone_map_effect = flight_upcast_tone_map_effect(tone_map);
+  const FlightBuiltinGlEffectRunner *tone_map_runner = flight_get_gl_tone_map_effect_runner();
+  CHECK(tone_map != NULL && tone_map_effect != NULL && tone_map_runner != NULL);
+  CHECK(flight_set_tone_map_effect_exposure(tone_map, 0.25f));
+  flight_register_gl_effect(state, "flight.ffi.ToneMap", tone_map_runner, NULL);
+  CHECK(clear_gl_effect_target(source, 0.8f, 0.8f, 0.8f, 1.0f));
+  CHECK(clear_gl_effect_target(destination, 1.0f, 1.0f, 1.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.ToneMap", source, destination,
+                                           tone_map_effect));
+  uint8_t tone_map_source[4] = {0};
+  uint8_t tone_mapped[4] = {0};
+  CHECK(read_gl_effect_pixel(state, source, 4, 4, tone_map_source));
+  CHECK(read_gl_effect_pixel(state, destination, 4, 4, tone_mapped));
+  CHECK(tone_mapped[0] + 80 < tone_map_source[0] && tone_mapped[1] + 80 < tone_map_source[1] &&
+        tone_mapped[2] + 80 < tone_map_source[2] && near_channel(tone_mapped[3], 255));
+
+  void *dither = flight_create_dither_effect();
+  void *dither_effect = flight_upcast_dither_effect(dither);
+  const FlightBuiltinGlEffectRunner *dither_runner = flight_get_gl_dither_effect_runner();
+  CHECK(dither != NULL && dither_effect != NULL && dither_runner != NULL);
+  CHECK(flight_set_dither_effect_levels(dither, 2.0f));
+  flight_register_gl_effect(state, "flight.ffi.Dither", dither_runner, NULL);
+  CHECK(clear_gl_effect_target(source, 0.5f, 0.5f, 0.5f, 1.0f));
+  CHECK(clear_gl_effect_target(destination, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Dither", source, destination,
+                                           dither_effect));
+  uint8_t dither_low[4] = {0};
+  uint8_t dither_high[4] = {0};
+  CHECK(read_gl_effect_pixel(state, destination, 0, 0, dither_low));
+  CHECK(read_gl_effect_pixel(state, destination, 1, 0, dither_high));
+  CHECK(abs((int)dither_low[0] - (int)dither_high[0]) > 200 &&
+        dither_low[0] == dither_low[1] && dither_low[1] == dither_low[2] &&
+        dither_high[0] == dither_high[1] && dither_high[1] == dither_high[2]);
+
+  void *scanlines = flight_create_scanlines_effect();
+  void *scanlines_effect = flight_upcast_scanlines_effect(scanlines);
+  const FlightBuiltinGlEffectRunner *scanlines_runner = flight_get_gl_scanlines_effect_runner();
+  CHECK(scanlines != NULL && scanlines_effect != NULL && scanlines_runner != NULL);
+  CHECK(flight_set_scanlines_effect_count(scanlines, 8.0f));
+  CHECK(flight_set_scanlines_effect_intensity(scanlines, 1.0f));
+  flight_register_gl_effect(state, "flight.ffi.Scanlines", scanlines_runner, NULL);
+  CHECK(clear_gl_effect_target(source, 1.0f, 1.0f, 1.0f, 1.0f));
+  CHECK(clear_gl_effect_target(destination, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Scanlines", source, destination,
+                                           scanlines_effect));
+  uint8_t scanline_dark[4] = {0};
+  uint8_t scanline_light[4] = {0};
+  CHECK(read_gl_effect_pixel(state, destination, 4, 0, scanline_dark));
+  CHECK(read_gl_effect_pixel(state, destination, 4, 1, scanline_light));
+  CHECK(abs((int)scanline_dark[0] - (int)scanline_light[0]) > 150 &&
+        near_channel(scanline_dark[3], 255) && near_channel(scanline_light[3], 255));
+
   CHECK(!flight_apply_registered_gl_effect(NULL, "flight.ffi.Bloom", source, destination,
                                             bloom_effect));
   CHECK(!flight_apply_registered_gl_effect(state, NULL, source, destination, bloom_effect));
@@ -307,6 +379,14 @@ static int verify_gl_effect_runner_dispatch(void *state) {
 
   flight_free_effect_ref(bloom_effect);
   flight_free_bloom_effect_ref(bloom);
+  flight_free_effect_ref(scanlines_effect);
+  flight_free_scanlines_effect_ref(scanlines);
+  flight_free_effect_ref(dither_effect);
+  flight_free_dither_effect_ref(dither);
+  flight_free_effect_ref(tone_map_effect);
+  flight_free_tone_map_effect_ref(tone_map);
+  flight_free_effect_ref(white_balance_effect);
+  flight_free_white_balance_effect_ref(white_balance);
   flight_free_effect_ref(blur_effect);
   flight_free_blur_effect_ref(blur);
   flight_free_effect_ref(vignette_effect);

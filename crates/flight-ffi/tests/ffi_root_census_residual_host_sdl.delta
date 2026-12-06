@@ -214,7 +214,7 @@ effects-gl	endGlEffectPass	unscanned_crate
 ~effects-gl	glCustomShaderEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glDirectionalBlurEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glDisplacementEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
-~effects-gl	glDitherEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glDitherEffectRunner	unscanned_crate
 ~effects-gl	glDropShadowEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glFilmGrainEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glFxaaEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
@@ -236,16 +236,16 @@ effects-gl	endGlEffectPass	unscanned_crate
 ~effects-gl	glPixelateEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 -effects-gl	glPosterizeEffectRunner	unscanned_crate
 ~effects-gl	glRadialBlurEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
-~effects-gl	glScanlinesEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glScanlinesEffectRunner	unscanned_crate
 ~effects-gl	glScreenSpaceFogEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glSharpenEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glSketchEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glSmaaEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glSsaoEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glTiltShiftEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
-~effects-gl	glToneMapEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glToneMapEffectRunner	unscanned_crate
 -effects-gl	glVignetteEffectRunner	unscanned_crate
-~effects-gl	glWhiteBalanceEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glWhiteBalanceEffectRunner	unscanned_crate
 effects-gl	isGlBitmapDisplacementEffectResolvable	unscanned_crate
 effects-gl	isGlCustomShaderEffectResolvable	unscanned_crate
 effects-gl	isGlEffectResolvable	unscanned_crate
