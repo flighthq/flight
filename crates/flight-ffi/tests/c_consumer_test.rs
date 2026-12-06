@@ -244,6 +244,21 @@ fn particle_collider_lists_clamp_and_reflect_under_sanitizers() {
     }
 }
 
+// easePiecewise from C through an EasingSegment record list: two distinct weighted segments each
+// interpolate their own slice of [0,1], unweighted segments split it evenly, and NULL, empty and
+// non-positive-weight inputs return NULL instead of reaching the SDK's throwing preconditions.
+#[test]
+fn easing_piecewise_interpolates_distinct_segments_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("easing_piecewise.c", "easing_piecewise", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi easing piecewise: ok"
+        );
+    }
+}
+
 #[test]
 fn particle_force_lists_accelerate_and_drag_under_sanitizers() {
     if let Some(output) =

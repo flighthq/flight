@@ -5838,6 +5838,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_gltf_handler_ref_support());
     all_output.push_str(generate_scene3d_parser_handler_ref_support());
     all_output.push_str(generate_effect_carrier_support());
+    all_output.push_str(EASING_SEGMENT_SUPPORT);
     for name in [
         "flight_create_scene3d_appearance_state",
         "flight_free_scene3d_appearance_state",
@@ -14102,6 +14103,12 @@ fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)>
             None,
         ));
     }
+    if func.name == "ease_piecewise" {
+        return Some((
+            EASE_PIECEWISE_WRAPPER.to_string(),
+            Some("flight_sdk::EasingFunction".to_string()),
+        ));
+    }
     if func.name == "select_flight_document_scene" {
         return Some((
             generate_scene_document_selection_support().to_string(),
@@ -17993,6 +18000,43 @@ pub unsafe extern "C" fn flight_create_rive_path_record_from_commands(
 }
 "#
 }
+
+// easePiecewise throws for an empty segment list or a total weight that is not positive. C gets
+// NULL for those, checked before the SDK is called, rather than a panic across the boundary.
+const EASE_PIECEWISE_WRAPPER: &str = r#"#[doc = "flight-ffi contract|Splices the segments across [0,1] by relative weight (an absent weight counts as 1) and returns the caller-owned easing function. segments may be the data of an EasingSegment list with its length. NULL segments, an empty list, or weights whose total is not positive return NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_easing_function|flight_sdk::EasingFunction"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_ease_piecewise(segments_ptr: *const flight_sdk::EasingSegment, segments_len: usize) -> *mut flight_sdk::EasingFunction {
+    if segments_ptr.is_null() || segments_len == 0 { return std::ptr::null_mut(); }
+    let segments = unsafe { ffi_slice_from_raw_parts(segments_ptr, segments_len) };
+    let total_weight: f32 = segments.iter().map(|segment| segment.weight.unwrap_or(1.0)).sum();
+    if !(total_weight > 0.0) { return std::ptr::null_mut(); }
+    return Box::into_raw(Box::new(flight_sdk::ease_piecewise(segments)));
+}
+"#;
+
+// An easing segment C builds from an easing function it holds, for the EasingSegment record list
+// easePiecewise reads, and the evaluation C needs to observe any easing function it holds.
+const EASING_SEGMENT_SUPPORT: &str = r#"#[doc = "flight-ffi contract|Creates a caller-owned easing segment sharing ease, with no weight (an absent weight counts as 1); set one with flight_set_easing_segment_weight. The caller keeps and still frees ease. NULL ease returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_easing_segment|flight_sdk::EasingSegment"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_easing_segment(ease: *const flight_sdk::EasingFunction) -> *mut flight_sdk::EasingSegment {
+    let Some(ease) = (unsafe { ease.as_ref() }) else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(flight_sdk::EasingSegment { ease: ease.clone(), weight: None }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_easing_segment(segment: *mut flight_sdk::EasingSegment) {
+    if !segment.is_null() {
+        unsafe { drop(Box::from_raw(segment)); }
+    }
+}
+#[doc = "flight-ffi contract|Returns ease evaluated at t, or NaN for NULL ease. A panic inside the easing function is contained and returns NaN."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_evaluate_easing_function(ease: *const flight_sdk::EasingFunction, t: f32) -> f32 {
+    let Some(ease) = (unsafe { ease.as_ref() }) else { return f32::NAN; };
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ease(t))).unwrap_or(f32::NAN)
+}
+"#;
 
 fn generate_scene_document_selection_support() -> &'static str {
     r#"#[repr(C)]

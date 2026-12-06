@@ -26,7 +26,6 @@ bitmaptext	setBitmapTextMissingGlyphGuard	skip:extension_policy_skip
 clipboard	writeClipboard	unreachable_carrier
 collision	cloneCollisionColliderShape3D	unreachable_carrier
 debug	measureDebugSpan	generic_function
-easing	easePiecewise	unreachable_carrier
 effects-gl	applyBlurEffectToGlRenderTextures	unscanned_crate
 effects-gl	applyGaussianBlurToGlRenderTextures	unscanned_crate
 effects-gl	applyGlEffectsToRenderTexture	unscanned_crate
