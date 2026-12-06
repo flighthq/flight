@@ -1,5 +1,4 @@
 # package	export	cause
-debug	measureDebugSpan	generic_function
 effects-gl	glBitmapDisplacementEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glBlendEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glBokehDepthOfFieldEffectRunner	skip:backend_behavior_policy_skip

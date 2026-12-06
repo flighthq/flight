@@ -432,6 +432,25 @@ fn enum_refusals_return_the_declared_default_from_c_under_sanitizers() {
     }
 }
 
+// measureDebugSpan from C over its one C instantiation, T = i32: the work runs once between the
+// clock's open and close samples and its result is written; an active debug session reports one
+// Debug entry stamped at the close, and the JSON console sink the session installed prints its
+// measured elapsedMs (17.25 - 10.0) on stdout. Disabled sessions and refused inputs report nothing.
+#[test]
+fn debug_span_times_and_reports_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("debug_span.c", "debug_span", true, false) {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let reports: Vec<&str> = stdout
+            .lines()
+            .filter(|line| line.contains("\"elapsedMs\""))
+            .collect();
+        assert_eq!(reports.len(), 1, "{stdout}");
+        assert!(reports[0].contains("\"elapsedMs\":7.25"), "{stdout}");
+        assert!(reports[0].contains("\"label\":\"compute\""), "{stdout}");
+        assert_eq!(stdout.trim().lines().last(), Some("flight-ffi debug span: ok"));
+    }
+}
+
 // The GUI generic controller family from C over its one C instantiation, GuiControllerRuntime<()>
 // on 2D nodes: create and dispose, position, scale, visibility and visual properties read back
 // from the node, a hit area held until disposal, and pointer, keyboard, focus and click-signal
