@@ -21,6 +21,10 @@ fn local_typed_c_handles() -> impl Iterator<Item = (&'static str, &'static str)>
     [
         &[("FfiAssetByteAcquisition", "FlightAssetByteAcquisition")],
         &[("FfiUnixIpcTargetHandle", "FlightUnixIpcTarget")],
+        &[(
+            "FfiUnixIpcMessageSubscription",
+            "FlightUnixIpcMessageSubscription",
+        )],
         crate::entity_node_seam::C_HANDLES,
         crate::gui_controller_seam::C_HANDLES,
         crate::json_registry_seam::C_HANDLES,

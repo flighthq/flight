@@ -1,38 +1,50 @@
-//! Targeted process messages on connected Unix-domain stream sockets.
+//! Process messages on connected Unix-domain stream sockets.
 //!
 //! The embedder supplies each connection. The provider duplicates the descriptor with
 //! close-on-exec and owns that duplicate until the target closes or the host is destroyed. The
 //! embedder may close its original after attachment. If it keeps the original, it must reserve
-//! the write side for the provider while the target is live. Attach each connected stream once.
+//! writes for the provider while the target is live. If it polls that target, it must also reserve
+//! reads for the provider. Attach each connected stream once.
 //!
 //! Each message is a JSON array containing the channel and ordered argument array, followed by
 //! one newline. Sends use the socket's configured blocking mode and never wait for a reply. A
 //! write error retires the duplicate. The peer should discard an incomplete trailing frame.
-//! The provider is available only on Unix targets.
+//!
+//! Register through `get_unix_ipc_message_capability` and call `poll_unix_ipc_message` for each
+//! target to deliver incoming messages. Each poll dispatches at most one frame on the caller's
+//! thread. Subscriptions match the exact channel across targets issued by that host. The provider
+//! is available only on Unix targets.
 
 #![cfg(unix)]
 
 use std::io::{self, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock, TryLockError, Weak};
 
 use flight_host::ProviderRef;
 use flight_ipc::contract::{
-    HostIpcTargetedSendCapability, IpcArguments, create_host_ipc_targeted_send_capability,
-    send_ipc_message_to,
+    HostIpcMessageCapability, HostIpcTargetedSendCapability, IpcArguments,
+    create_host_ipc_targeted_send_capability, send_ipc_message_to,
 };
 use serde_json::Value;
+
+mod receive;
+
+use receive::{Connection, Subscriptions, create_message_capability, read_message};
 
 pub struct UnixIpcHost {
     provider: ProviderRef,
     targets: Mutex<HostTargets>,
     capability: HostIpcTargetedSendCapability<SendRequest>,
+    message: HostIpcMessageCapability,
+    subscriptions: Arc<Subscriptions>,
+    dispatch: Mutex<()>,
 }
 
 pub struct UnixIpcTarget {
     provider: ProviderRef,
-    stream: Mutex<Option<UnixStream>>,
+    connection: Mutex<Option<Connection>>,
 }
 
 #[derive(Default)]
@@ -51,7 +63,7 @@ struct SendRequest {
 /// Closes the target's duplicate. The embedder's original socket descriptor is left open.
 pub fn close_unix_ipc_target(target: &UnixIpcTarget) -> bool {
     target
-        .stream
+        .connection
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .take()
@@ -68,10 +80,14 @@ pub fn create_unix_ipc_host() -> UnixIpcHost {
             let _ = request.outcome.set(outcome);
         },
     ));
+    let subscriptions = Arc::new(Subscriptions::new());
     UnixIpcHost {
         provider,
         targets: Mutex::default(),
         capability,
+        message: create_message_capability(&subscriptions),
+        subscriptions,
+        dispatch: Mutex::default(),
     }
 }
 
@@ -91,6 +107,7 @@ pub fn destroy_unix_ipc_host(host: &UnixIpcHost) -> bool {
     for endpoint in endpoints.into_iter().filter_map(|target| target.upgrade()) {
         close_unix_ipc_target(&endpoint);
     }
+    host.subscriptions.close();
     true
 }
 
@@ -122,11 +139,58 @@ pub fn duplicate_unix_ipc_target(
     }
     let target = Arc::new(UnixIpcTarget {
         provider: host.provider.clone(),
-        stream: Mutex::new(Some(stream)),
+        connection: Mutex::new(Some(Connection::new(stream))),
     });
     targets.endpoints.retain(|endpoint| endpoint.strong_count() != 0);
     targets.endpoints.push(Arc::downgrade(&target));
     Ok(target)
+}
+
+/// Borrows the host's message subscription capability for all of its connected targets.
+/// A registration after host destruction has no effect.
+pub fn get_unix_ipc_message_capability(host: &UnixIpcHost) -> &HostIpcMessageCapability {
+    &host.message
+}
+
+/// Reads one newline-delimited message from this target and dispatches it to the host's listeners
+/// for its channel. Returns `Ok(false)` when no complete message is ready or another call is
+/// already polling this host. The caller can retry without changing the socket's blocking mode.
+/// Callbacks run on this thread and may register, unregister, send, or close the host or target.
+/// EOF, malformed frames and frames larger than 1 MiB retire the duplicate and return an error.
+pub fn poll_unix_ipc_message(host: &UnixIpcHost, target: &UnixIpcTarget) -> io::Result<bool> {
+    if !Arc::ptr_eq(&host.provider, &target.provider) {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    // Serialize dispatch on a host without blocking a poll from inside one of its callbacks.
+    let _dispatch = match host.dispatch.try_lock() {
+        Ok(dispatch) => dispatch,
+        Err(TryLockError::WouldBlock) => return Ok(false),
+        Err(TryLockError::Poisoned(error)) => error.into_inner(),
+    };
+    let message = {
+        let mut connection = match target.connection.try_lock() {
+            Ok(connection) => connection,
+            Err(TryLockError::WouldBlock) => return Ok(false),
+            Err(TryLockError::Poisoned(error)) => error.into_inner(),
+        };
+        let socket = connection.as_mut().ok_or(io::ErrorKind::NotConnected)?;
+        let result = read_message(socket);
+        if result.is_err() {
+            connection.take();
+        }
+        result?
+    };
+    let Some((channel, arguments)) = message else {
+        return Ok(false);
+    };
+    let arguments: IpcArguments = arguments
+        .into_iter()
+        .map(|value| {
+            (!value.is_null()).then(|| Box::new(value) as Box<dyn std::any::Any + Send + Sync>)
+        })
+        .collect();
+    host.subscriptions.dispatch(&channel, &arguments);
+    Ok(true)
 }
 
 /// Sends ordered JSON arguments through the target's issuing provider.
@@ -198,14 +262,14 @@ fn write_message(
         .collect::<Result<Vec<_>, _>>()?;
     let mut frame = serde_json::to_vec(&(channel, values)).map_err(io::Error::other)?;
     frame.push(b'\n');
-    let mut socket = target
-        .stream
+    let mut connection = target
+        .connection
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let stream = socket.as_mut().ok_or(io::ErrorKind::NotConnected)?;
-    let result = stream.write_all(&frame);
+    let socket = connection.as_mut().ok_or(io::ErrorKind::NotConnected)?;
+    let result = socket.stream.write_all(&frame);
     if result.is_err() {
-        socket.take();
+        connection.take();
     }
     result
 }

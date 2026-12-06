@@ -1850,6 +1850,32 @@ fn unix_ipc_host_preserves_target_identity_under_sanitizers() {
     );
 }
 
+#[cfg(all(unix, feature = "host-ipc-unix"))]
+#[test]
+fn unix_ipc_receive_dispatches_real_stream_messages_under_sanitizers() {
+    let Some(consumer) = z_compile_and_link(
+        Library::HostIpcUnix,
+        "ipc_unix_receive.c",
+        "ipc_unix_receive",
+        true,
+        false,
+        |_| vec!["-DFLIGHT_HOST_IPC_UNIX=1".to_string()],
+    ) else {
+        return;
+    };
+    let output = consumer.command().output().unwrap();
+    assert!(
+        output.status.success(),
+        "Unix IPC receive C consumer failed:\n{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "flight-ffi Unix IPC receive: ok"
+    );
+}
+
 // The WGPU image owner from strict C: one glTF texture resolves and one gets a real HTTP failure.
 // Resolver-scoped failure guards isolate their retained C clocks and logs, then release both
 // contexts exactly once. Every owner is torn down before the successful immutable source is first

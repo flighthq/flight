@@ -115,7 +115,23 @@ const NATIVE_RESIDUAL: Option<(&str, &str)> = None;
 // full file.
 const NATIVE_RESIDUAL_DELTA_PATH: &str =
     "crates/flight-ffi/tests/ffi_root_census_residual_native.delta";
-const TARGETED_IPC_RESIDUAL: &str = "ipc\tsendIpcMessageTo\tgeneric_function";
+const UNIX_IPC_SURFACE: &[(&str, &str, &str)] = &[
+    (
+        "onIpcMessage",
+        "flight_on_unix_ipc_message",
+        "unreachable_carrier",
+    ),
+    (
+        "onceIpcMessage",
+        "flight_once_unix_ipc_message",
+        "unreachable_carrier",
+    ),
+    (
+        "sendIpcMessageTo",
+        "flight_send_unix_ipc_message_to",
+        "generic_function",
+    ),
+];
 #[cfg(all(
     feature = "host-audio-codecs",
     not(any(
@@ -219,9 +235,14 @@ fn expected_residual() -> String {
 
 fn native_residual_for_target(mut residual: String) -> String {
     // The headline native ceiling is measured on Unix. Other targets still lack a provider.
-    if !cfg!(unix) && !residual.lines().any(|line| line == TARGETED_IPC_RESIDUAL) {
-        residual.push_str(TARGETED_IPC_RESIDUAL);
-        residual.push('\n');
+    if !cfg!(unix) {
+        for (export, _, cause) in UNIX_IPC_SURFACE {
+            let row = format!("ipc\t{export}\t{cause}");
+            if !residual.lines().any(|line| line == row) {
+                residual.push_str(&row);
+                residual.push('\n');
+            }
+        }
     }
     residual
 }
@@ -526,22 +547,17 @@ mod census_residual {
     #[test]
     fn targeted_ipc_coverage_requires_the_unix_provider() {
         let census = generated_census();
-        if cfg!(all(unix, feature = "host-ipc-unix")) {
-            assert!(
-                census
-                    .lines()
-                    .any(|line| line == "ipc\tsendIpcMessageTo\tgenerated\t")
-            );
-            let graph = crate::generated("ffi_reachability_graph.tsv");
-            assert!(graph.lines().any(|line| {
-                line == "function|flight_send_unix_ipc_message_to|surface|reachable|-"
-            }));
-        } else {
-            assert!(
-                generated_residual()
-                    .lines()
-                    .any(|line| line == TARGETED_IPC_RESIDUAL)
-            );
+        for (export, wrapper, cause) in UNIX_IPC_SURFACE {
+            if cfg!(all(unix, feature = "host-ipc-unix")) {
+                let row = format!("ipc\t{export}\tgenerated\t");
+                assert!(census.lines().any(|line| line == row), "{export}");
+                let graph = crate::generated("ffi_reachability_graph.tsv");
+                let node = format!("function|{wrapper}|surface|reachable|-");
+                assert!(graph.lines().any(|line| line == node), "{wrapper}");
+            } else {
+                let row = format!("ipc\t{export}\t{cause}");
+                assert!(generated_residual().lines().any(|line| line == row), "{export}");
+            }
         }
     }
 

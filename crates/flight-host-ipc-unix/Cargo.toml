@@ -6,7 +6,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
-description = "Targeted IPC over connected Unix streams supplied by an embedding host"
+description = "Message IPC over connected Unix streams supplied by an embedding host"
 autotests = false
 
 [lib]

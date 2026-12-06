@@ -15,11 +15,19 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "duplicate_unix_ipc_target",
             "flight_duplicate_unix_ipc_target",
         ),
+        ("poll_unix_ipc_message", "flight_poll_unix_ipc_message"),
         ("send_unix_ipc_message_to", "flight_send_unix_ipc_message_to"),
     ],
     lent_carriers: &[],
-    excluded: &[],
-    token_names: &["FFI_UNIX_IPC_HOST_TOKEN_TAG", "FFI_UNIX_IPC_TARGET_TOKEN_TAG"],
+    excluded: &[(
+        "get_unix_ipc_message_capability",
+        "the C subscription operations resolve the capability from the live Unix IPC host token",
+    )],
+    token_names: &[
+        "FFI_UNIX_IPC_HOST_TOKEN_TAG",
+        "FFI_UNIX_IPC_TARGET_TOKEN_TAG",
+        "FFI_UNIX_IPC_SUBSCRIPTION_TOKEN_TAG",
+    ],
     support: SUPPORT,
     wrappers: WRAPPERS,
     guard_consumers: None,
@@ -32,19 +40,63 @@ pub struct FfiUnixIpcHostHandle {
 
 pub type FfiUnixIpcTargetHandle = flight_host_ipc_unix::UnixIpcTarget;
 
+pub struct FfiUnixIpcMessageSubscription {
+    _token_only: [u8; 0],
+}
+
 struct FfiUnixIpcRegistry {
     hosts: std::collections::BTreeMap<usize, std::sync::Arc<flight_host_ipc_unix::UnixIpcHost>>,
+    subscriptions: std::collections::BTreeMap<usize, flight_sdk::IpcUnsubscribe>,
     targets: std::collections::BTreeMap<usize, std::sync::Arc<flight_host_ipc_unix::UnixIpcTarget>>,
 }
 
 static FFI_UNIX_IPC: std::sync::Mutex<FfiUnixIpcRegistry> =
     std::sync::Mutex::new(FfiUnixIpcRegistry {
         hosts: std::collections::BTreeMap::new(),
+        subscriptions: std::collections::BTreeMap::new(),
         targets: std::collections::BTreeMap::new(),
     });
 
 fn ffi_unix_ipc() -> std::sync::MutexGuard<'static, FfiUnixIpcRegistry> {
     FFI_UNIX_IPC.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn ffi_subscribe_unix_ipc_message(
+    host: *const FfiUnixIpcHostHandle,
+    channel: *const std::ffi::c_char,
+    callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const serde_json::Value)>,
+    callback_ctx: *mut std::ffi::c_void,
+    release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>,
+    once: bool,
+) -> *mut FfiUnixIpcMessageSubscription {
+    let host = ffi_unix_ipc().hosts.get(&host.addr()).cloned();
+    let (Some(host), Some(callback_fn)) = (host, callback_fn) else {
+        return std::ptr::null_mut();
+    };
+    let Some(channel) = (unsafe { ffi_c_str(channel) }) else {
+        return std::ptr::null_mut();
+    };
+    let Some(token) = ffi_mint_registry_token(FFI_UNIX_IPC_SUBSCRIPTION_TOKEN_TAG) else {
+        return std::ptr::null_mut();
+    };
+    let guard = FfiSignalCallbackRelease { ctx: callback_ctx as usize, release: release_fn };
+    let listener: flight_sdk::IpcMessageListener = std::sync::Arc::new(move |arguments| {
+        let arguments = serde_json::Value::Array(arguments.iter().map(|argument| {
+            argument.as_ref()
+                .and_then(|value| value.downcast_ref::<serde_json::Value>())
+                .cloned()
+                .unwrap_or(serde_json::Value::Null)
+        }).collect());
+        callback_fn(guard.ctx(), &arguments);
+    });
+    let capability = flight_host_ipc_unix::get_unix_ipc_message_capability(&host);
+    let stop = if once {
+        flight_sdk::once_ipc_message(capability, channel, listener)
+    } else {
+        flight_sdk::on_ipc_message(capability, channel, listener)
+    };
+    ffi_unix_ipc().subscriptions.insert(token, stop);
+    std::ptr::without_provenance_mut(token)
 }
 "#;
 
@@ -84,7 +136,7 @@ pub unsafe extern "C" fn flight_free_unix_ipc_host(host: *mut FfiUnixIpcHostHand
     HostWrapper {
         name: "flight_duplicate_unix_ipc_target",
         surface: true,
-        source: r#"#[doc = "flight-ffi contract|Duplicates an already-connected Unix stream socket with close-on-exec and returns its provider-bound target token. Attach each stream once. The caller keeps ownership of descriptor on success and failure. The original descriptor may be closed immediately. If it stays open, only the provider writes to the socket while this target is live. Invalid inputs return NULL."]
+        source: r#"#[doc = "flight-ffi contract|Duplicates an already-connected Unix stream socket with close-on-exec and returns its provider-bound target token. Attach each stream once. The caller keeps ownership of descriptor on success and failure. The original descriptor may be closed immediately. While this target is live, reserve writes for the provider and reserve reads as well if polling the target. Invalid inputs return NULL."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_unix_ipc_target|FfiUnixIpcTargetHandle"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_duplicate_unix_ipc_target(host: *const FfiUnixIpcHostHandle, descriptor: i32) -> *mut FfiUnixIpcTargetHandle {
@@ -94,6 +146,56 @@ pub unsafe extern "C" fn flight_duplicate_unix_ipc_target(host: *const FfiUnixIp
     let Some(token) = ffi_mint_registry_token(FFI_UNIX_IPC_TARGET_TOKEN_TAG) else { return std::ptr::null_mut(); };
     ffi_unix_ipc().targets.insert(token, target);
     std::ptr::without_provenance_mut(token)
+}"#,
+    },
+    HostWrapper {
+        name: "flight_on_unix_ipc_message",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Registers callback_fn(callback_ctx, arguments) for every message on the UTF-8 channel from a target of this host. Poll the target to dispatch. The callback borrows the ordered JSON array during that call and must not retain or free it. A NULL result leaves the context caller-owned. On acceptance, optional release_fn receives the context exactly once after unregister or host destruction and after any callback already selected for delivery has finished. Release can run on the polling, unregistering or destroying thread."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_unix_ipc_message_subscription|FfiUnixIpcMessageSubscription"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_on_unix_ipc_message(host: *const FfiUnixIpcHostHandle, channel: *const std::ffi::c_char, callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const serde_json::Value)>, callback_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut FfiUnixIpcMessageSubscription {
+    ffi_subscribe_unix_ipc_message(host, channel, callback_fn, callback_ctx, release_fn, false)
+}"#,
+    },
+    HostWrapper {
+        name: "flight_once_unix_ipc_message",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Like flight_on_unix_ipc_message, for the next matching message only. The provider unregisters before invoking callback_fn and releases its context after delivery. The caller still owns the returned subscription token and must free it. Free the token before delivery to cancel."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_unix_ipc_message_subscription|FfiUnixIpcMessageSubscription"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_once_unix_ipc_message(host: *const FfiUnixIpcHostHandle, channel: *const std::ffi::c_char, callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const serde_json::Value)>, callback_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut FfiUnixIpcMessageSubscription {
+    ffi_subscribe_unix_ipc_message(host, channel, callback_fn, callback_ctx, release_fn, true)
+}"#,
+    },
+    HostWrapper {
+        name: "flight_poll_unix_ipc_message",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Pumps at most one newline-delimited JSON message from the selected live target issued by host. Returns 1 for a complete valid frame even with no matching listeners, 0 when no complete frame is available or the host or target is busy, and -1 for an invalid endpoint, EOF or a receive error. Malformed frames and frames over 1 MiB retire the provider's duplicate. Partial frames stay buffered and the socket blocking mode is preserved. Callbacks run on this thread and may unregister, send or close the host or target."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_poll_unix_ipc_message(host: *const FfiUnixIpcHostHandle, target: *const FfiUnixIpcTargetHandle) -> i32 {
+    let (host, target) = {
+        let registry = ffi_unix_ipc();
+        (registry.hosts.get(&host.addr()).cloned(), registry.targets.get(&target.addr()).cloned())
+    };
+    let (Some(host), Some(target)) = (host, target) else { return -1; };
+    match flight_host_ipc_unix::poll_unix_ipc_message(&host, &target) {
+        Ok(true) => 1,
+        Ok(false) => 0,
+        Err(_) => -1,
+    }
+}"#,
+    },
+    HostWrapper {
+        name: "flight_free_unix_ipc_message_subscription",
+        surface: false,
+        source: r#"#[doc = "flight-ffi contract|Unregisters this listener and releases its owned token. NULL, stale and other-family tokens are ignored. A callback already selected for delivery retains its context until it finishes."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_unix_ipc_message_subscription(subscription: *mut FfiUnixIpcMessageSubscription) {
+    let stop = ffi_unix_ipc().subscriptions.remove(&subscription.addr());
+    if let Some(stop) = stop {
+        stop();
+    }
 }"#,
     },
     HostWrapper {

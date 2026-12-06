@@ -6783,20 +6783,25 @@ pub fn generate(config: GenerateConfig) {
                 .insert(source.to_string(), BTreeSet::from([wrapper.to_string()]));
         }
     }
-    // The Unix host supplies the real target identity for this generic IPC operation.
+    // The Unix host supplies connected targets and a real message subscription capability.
     if let Some((_, ipc)) = host_sections
         .iter()
         .find(|(feature, _)| feature.feature == "host-ipc-unix")
     {
-        let wrapper = "flight_send_unix_ipc_message_to";
-        assert!(
-            ipc.surface.iter().any(|surface| surface == wrapper),
-            "the Unix host must expose its targeted IPC wrapper"
-        );
-        census_decisions.generated.insert(
-            "flight-ipc|send_ipc_message_to".to_string(),
-            BTreeSet::from([wrapper.to_string()]),
-        );
+        for (source, wrapper) in [
+            ("on_ipc_message", "flight_on_unix_ipc_message"),
+            ("once_ipc_message", "flight_once_unix_ipc_message"),
+            ("send_ipc_message_to", "flight_send_unix_ipc_message_to"),
+        ] {
+            assert!(
+                ipc.surface.iter().any(|surface| surface == wrapper),
+                "the Unix host must expose {wrapper}"
+            );
+            census_decisions.generated.insert(
+                format!("flight-ipc|{source}"),
+                BTreeSet::from([wrapper.to_string()]),
+            );
+        }
     }
     for (_, index) in root_census::get_package_index_paths(&packages_dir) {
         emit_cargo_directive(&format!("rerun-if-changed={}", index.display()));

@@ -290,6 +290,11 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_UNIX_IPC_TARGET_TOKEN_TAG",
         tag: 107,
     },
+    TokenFamily {
+        name: "Unix IPC message subscription",
+        tag_const: "FFI_UNIX_IPC_SUBSCRIPTION_TOKEN_TAG",
+        tag: 109,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.
