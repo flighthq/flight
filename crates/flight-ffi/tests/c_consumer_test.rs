@@ -397,6 +397,24 @@ fn image_resource_values_and_origins_reach_c_under_sanitizers() {
     }
 }
 
+// Particle and spritesheet format registries from C: registered kinds are listed in order, and a
+// vendor kind registered from C dispatches real Starling PEX and TexturePacker text until it is
+// unregistered.
+#[test]
+fn particle_and_spritesheet_formats_dispatch_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "particle_spritesheet_formats.c",
+        "particle_spritesheet_formats",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi particle spritesheet formats: ok"
+        );
+    }
+}
+
 #[test]
 fn particle_force_lists_accelerate_and_drag_under_sanitizers() {
     if let Some(output) =

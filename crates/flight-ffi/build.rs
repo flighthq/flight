@@ -5869,6 +5869,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(BITMAP_FONT_PARSE_OPTIONS_SUPPORT);
     all_output.push_str(SPATIAL_INDEXING_GUARD_SUPPORT);
     all_output.push_str(SHAPE_COMMAND_GEOMETRY_SUPPORT);
+    all_output.push_str(PARTICLE_CONFIG_PARSE_RESULT_SUPPORT);
     for name in [
         "flight_create_scene3d_appearance_state",
         "flight_free_scene3d_appearance_state",
@@ -18279,6 +18280,16 @@ pub unsafe extern "C" fn flight_map_scale9_shape_commands(out: *mut FfiVecHandle
     let Some(source_values) = (unsafe { ffi_vec_shape_command_token_values_ref(source) }) else { return; };
     let Some(out_values) = (unsafe { ffi_vec_shape_command_token_values(out) }) else { return; };
     flight_sdk::map_scale9_shape_commands(out_values, source_values.as_slice(), mapper);
+}
+"#;
+
+// The parsed config of a particle parse result, which the field accessors do not lower because it
+// is held by value. C reads it through the existing particle emitter config getters.
+const PARTICLE_CONFIG_PARSE_RESULT_SUPPORT: &str = r#"#[doc = "flight-ffi contract|Returns the parse result's config, borrowed: a refused parse holds the default config. NULL result returns NULL."]
+#[doc = "flight-ffi ownership|borrowed|the particle config parse result remains alive and unchanged"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_particle_config_parse_result_config(result: *const flight_sdk::ParticleConfigParseResult) -> *const flight_sdk::ParticleEmitterConfig {
+    unsafe { result.as_ref() }.map_or(std::ptr::null(), |result| std::ptr::from_ref(&result.config))
 }
 "#;
 

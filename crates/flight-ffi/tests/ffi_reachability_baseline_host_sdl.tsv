@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|592|unreachable|3951|blocking-carriers|1100
+summary|policy-exempt|592|unreachable|3949|blocking-carriers|1098
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1007,7 +1007,6 @@ carrier|1|*mut flight_sdk::skeleton2d::contract::Slot2D
 carrier|1|Box<Vec<flight_sdk::CommandRef>>
 carrier|1|Box<Vec<flight_sdk::GlyphExtents>>
 carrier|1|Box<Vec<flight_sdk::ParticleConfigIssue>>
-carrier|1|Box<Vec<flight_sdk::ParticleFormatKind>>
 carrier|1|Box<Vec<flight_sdk::Physics3DJointExplanation>>
 carrier|1|Box<Vec<flight_sdk::ScreenInfo>>
 carrier|1|Box<Vec<flight_sdk::ShortcutModifier>>
@@ -1110,7 +1109,6 @@ carrier|6|Box<flight_sdk::Woff2Triplet>
 carrier|1|Box<flight_sdk::skeleton2d::contract::Skeleton2DConstraintSolver>
 carrier|1|Box<std::sync::Arc<flight_sdk::Blob>>
 carrier|3|Box<std::sync::Arc<flight_sdk::HostImageSource>>
-carrier|1|Box<std::sync::Arc<flight_sdk::SpritesheetFormatEntry>>
 exempt|flight_acquire_power_keep_awake|host_capability|*const flight_sdk::HostPowerKeepAwakeCapability
 exempt|flight_add_app_recent_document|host_capability|*const flight_sdk::HostAppRecentDocumentsCapability
 exempt|flight_add_audio_bus_to_mixer|host_capability|*const flight_sdk::HostAudioMixerCapability
@@ -3198,7 +3196,6 @@ unreachable|flight_get_reg_exp_last_index|*const flight_sdk::RegExp
 unreachable|flight_get_reg_exp_match_range_end|*const flight_sdk::RegExpMatchRange
 unreachable|flight_get_reg_exp_match_range_start|*const flight_sdk::RegExpMatchRange
 unreachable|flight_get_reg_exp_source|*const flight_sdk::RegExp
-unreachable|flight_get_registered_particle_formats|Box<Vec<flight_sdk::ParticleFormatKind>>
 unreachable|flight_get_render_queue_entry_count|*const flight_sdk::RenderQueue
 unreachable|flight_get_render_queue_entry_proxy|*const flight_sdk::RenderQueueEntry
 unreachable|flight_get_render_state_fields_allow_smoothing|*const flight_sdk::RenderStateFields
@@ -4072,7 +4069,6 @@ unreachable|flight_register_shape_bounds_command|Box<flight_sdk::ShapeBoundsComm
 unreachable|flight_register_skeleton_2d_animation_target_binder|Box<flight_sdk::Skeleton2DAnimationTargetBinder>
 unreachable|flight_register_skeleton_2d_constraint_solver|Box<flight_sdk::skeleton2d::contract::Skeleton2DConstraintSolver>
 unreachable|flight_register_skeleton_2d_format|*const flight_sdk::Skeleton2DFormatDetector
-unreachable|flight_register_spritesheet_format|Box<std::sync::Arc<flight_sdk::SpritesheetFormatEntry>>
 unreachable|flight_register_svg_clip_handler|Box<flight_sdk::SvgClipHandler>
 unreachable|flight_register_svg_element_handler|Box<flight_sdk::SvgElementHandler>
 unreachable|flight_register_wgpu_blend_effect_backdrop|Box<flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget>>
