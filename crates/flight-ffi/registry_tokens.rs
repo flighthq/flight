@@ -305,6 +305,16 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_UNIX_IPC_INVOKE_COMPLETION_TOKEN_TAG",
         tag: 113,
     },
+    TokenFamily {
+        name: "native platform host handle",
+        tag_const: "FFI_NATIVE_PLATFORM_HOST_TOKEN_TAG",
+        tag: 115,
+    },
+    TokenFamily {
+        name: "native platform host lent capability",
+        tag_const: "FFI_NATIVE_PLATFORM_CAPABILITY_TOKEN_TAG",
+        tag: 117,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

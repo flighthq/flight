@@ -310,10 +310,72 @@ fn collect_derive_types(crates_dir: &Path, derives: &[&str]) -> BTreeSet<String>
         .collect();
 }
 
+// Every scanned unit-variant enum with a `#[default]` variant: its name, that variant and its
+// discriminant (its declared value, else one past the previous variant's). A name the scan finds
+// twice with different defaults, or once without one, is left out, so its refusal stays the generic
+// one.
+fn collect_default_enum_variants(crates_dir: &Path) -> BTreeMap<String, (String, i64)> {
+    let mut verdicts: BTreeMap<String, Option<(String, i64)>> = BTreeMap::new();
+    for dir_name in SCAN_CRATES {
+        let Ok(entries) = fs::read_dir(crates_dir.join(dir_name).join("src")) else {
+            continue;
+        };
+        let mut paths: Vec<_> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| root_census::is_library_path(path))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let Ok(file) = root_census::parse_rust_source(
+                &root_census::read_source_text(&path).unwrap_or_default(),
+            ) else {
+                continue;
+            };
+            for item in &file.items {
+                let syn::Item::Enum(value) = item else {
+                    continue;
+                };
+                let mut discriminant = -1i64;
+                let mut declared = None;
+                for variant in &value.variants {
+                    discriminant = match &variant.discriminant {
+                        Some((
+                            _,
+                            syn::Expr::Lit(syn::ExprLit {
+                                lit: syn::Lit::Int(int),
+                                ..
+                            }),
+                        )) => int.base10_parse().unwrap_or(discriminant + 1),
+                        _ => discriminant + 1,
+                    };
+                    if variant
+                        .attrs
+                        .iter()
+                        .any(|attribute| attribute.path().is_ident("default"))
+                    {
+                        declared = Some((variant.ident.to_string(), discriminant));
+                    }
+                }
+                let name = value.ident.to_string();
+                let agreed = match verdicts.get(&name) {
+                    Some(previous) if *previous != declared => None,
+                    _ => declared,
+                };
+                verdicts.insert(name, agreed);
+            }
+        }
+    }
+    return verdicts
+        .into_iter()
+        .filter_map(|(name, declared)| declared.map(|declared| (name, declared)))
+        .collect();
+}
+
 static CLONE_TYPES: OnceLock<BTreeSet<String>> = OnceLock::new();
-// Scanned types that derive `Default`, so an enum's own declared default can stand for a refused
-// call instead of its first discriminant.
-static DEFAULT_TYPES: OnceLock<BTreeSet<String>> = OnceLock::new();
+// Scanned enums that declare a `#[default]` variant, with that variant's name and discriminant, so
+// an enum's own declared default stands for a refused call instead of its first discriminant.
+static DEFAULT_ENUM_VARIANTS: OnceLock<BTreeMap<String, (String, i64)>> = OnceLock::new();
 // Scanned crates' `pub type X = Result<T, FlightError>;` aliases: an `async fn` returning `X`
 // settles fallibly with `T`, so its rejection reaches C as the completion error string.
 static RESULT_ALIASES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -4650,7 +4712,7 @@ pub fn generate(config: GenerateConfig) {
     let _ = KNOWN_ENUMS.set(known_enums);
     let _ = TYPE_DEFINITIONS.set(type_definitions);
     let _ = CLONE_TYPES.set(collect_clone_types(crates_dir));
-    let _ = DEFAULT_TYPES.set(collect_derive_types(crates_dir, &["Default"]));
+    let _ = DEFAULT_ENUM_VARIANTS.set(collect_default_enum_variants(crates_dir));
     let _ = RESULT_ALIASES.set(collect_result_aliases(crates_dir));
     let _ = RECORD_TYPES.set(collect_record_types(crates_dir));
     let (root_type_names, contract_only_type_modules) = collect_type_lanes(crates_dir);
@@ -14605,6 +14667,12 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
             "#[doc = \"{NULLABLE_PARAM_DOC_PREFIX}{param}\"]\n"
         ));
     }
+    notes.push_str(&get_declared_default_refusal_doc(
+        func.ret.as_deref(),
+        &call_wrap,
+        &guard_bindings,
+        &invalid_return,
+    ));
     for param in &func.params {
         if let Some(kind) = optional_node_ref_slice_kind(&param.ty) {
             let required_view = match kind {
@@ -15022,7 +15090,7 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
             matches!(call_wrap, FfiReturn::AsyncCallback(_)),
         )
         .unwrap_or_default();
-        let notes: String = func
+        let mut notes: String = func
             .params
             .iter()
             .filter_map(|param| {
@@ -15030,6 +15098,12 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
                     .map(|note| format!("#[doc = \"ffi-param {}: {note}\"]\n", param.name))
             })
             .collect();
+        notes.push_str(&get_declared_default_refusal_doc(
+            func.ret.as_deref(),
+            &call_wrap,
+            &bindings,
+            &invalid_return,
+        ));
 
         wrappers.push((
             ffi_name.clone(),
@@ -15547,14 +15621,48 @@ fn append_async_callback_params(ffi_params: &mut Vec<String>, call_wrap: &FfiRet
 // `Unknown` or `None` variant) refuses with that variant, so a missing capability or handle never
 // reads as the enum's first, real value; any other return refuses as `invalid_parameter_return`.
 fn get_invalid_return(ret: Option<&str>, call_wrap: &FfiReturn) -> String {
-    if let (FfiReturn::EnumReturn, Some(ret)) = (call_wrap, ret) {
-        let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ret.trim())));
-        let name = ty.rsplit("::").next().unwrap_or(&ty);
-        if DEFAULT_TYPES.get().is_some_and(|types| types.contains(name)) {
-            return format!("return {}::default() as u32;", qualify_type(name));
-        }
+    if let Some((name, _)) = get_declared_default_enum_return(ret, call_wrap) {
+        return format!("return {}::default() as u32;", qualify_type(&name));
     }
     return invalid_parameter_return(call_wrap).to_string();
+}
+
+// The enum an enum-returning wrapper refuses with, and its declared default variant and
+// discriminant; `None` for any other return.
+fn get_declared_default_enum_return(
+    ret: Option<&str>,
+    call_wrap: &FfiReturn,
+) -> Option<(String, (String, i64))> {
+    let (FfiReturn::EnumReturn, Some(ret)) = (call_wrap, ret) else {
+        return None;
+    };
+    let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ret.trim())));
+    let name = ty.rsplit("::").next().unwrap_or(&ty).to_string();
+    let declared = DEFAULT_ENUM_VARIANTS.get()?.get(&name)?.clone();
+    return Some((name, declared));
+}
+
+// The header contract naming a refused call's result, for a wrapper that can refuse and refuses with
+// its enum's declared default; empty otherwise.
+fn get_declared_default_refusal_doc(
+    ret: Option<&str>,
+    call_wrap: &FfiReturn,
+    bindings: &[String],
+    invalid_return: &str,
+) -> String {
+    if !bindings
+        .iter()
+        .any(|binding| binding.contains(invalid_return))
+    {
+        return String::new();
+    }
+    let Some((name, (variant, discriminant))) = get_declared_default_enum_return(ret, call_wrap)
+    else {
+        return String::new();
+    };
+    return format!(
+        "#[doc = \"flight-ffi contract|A refused argument (NULL, or a handle that names nothing live) returns {name} {variant} ({discriminant}), the enum's declared default.\"]\n"
+    );
 }
 
 fn invalid_parameter_return(value: &FfiReturn) -> &'static str {

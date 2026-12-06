@@ -2133,22 +2133,91 @@ fn generated_wrappers() -> String {
     return fs::read_to_string(Path::new(env!("OUT_DIR")).join("ffi_generated.rs")).unwrap();
 }
 
-// A plain struct a wrapper takes by pointer and that derives Default gets an owned default
-// constructor; entities and runtime state never do, and a name a wrapper already owns is kept.
 // A refused enum return reads as the enum's own declared default, so a missing capability never
 // names the first real variant: an absent platform is Unknown, not Web. An enum without a declared
 // default keeps the zero refusal.
 #[test]
 fn enum_returns_refuse_with_the_enum_declared_default() {
+    let (header, _) = generated();
     let wrappers = generated_wrappers();
-    assert_line(
-        &wrappers,
-        "    if host_platform.is_null() { return flight_sdk::PlatformName::default() as u32; }",
-    );
-    assert_line(
-        &wrappers,
-        "    if host_platform.is_null() { return flight_sdk::PlatformRuntime::default() as u32; }",
-    );
+    // Each wrapper whose refusal moved off the enum's first discriminant, with the declared default
+    // it now returns and that value's discriminant. BitmapFontEncoding's default is Raster, so a
+    // NULL font reads Raster (1) where it read Msdf (0).
+    for (function, declaration, enum_name, variant, discriminant) in [
+        (
+            "flight_get_platform_name",
+            "uint32_t flight_get_platform_name(void * arg0);",
+            "PlatformName",
+            "Unknown",
+            6,
+        ),
+        (
+            "flight_get_platform_kind",
+            "uint32_t flight_get_platform_kind(void * arg0);",
+            "PlatformKind",
+            "Unknown",
+            3,
+        ),
+        (
+            "flight_get_platform_engine",
+            "uint32_t flight_get_platform_engine(void * arg0);",
+            "PlatformEngine",
+            "Unknown",
+            3,
+        ),
+        (
+            "flight_get_platform_runtime",
+            "uint32_t flight_get_platform_runtime(void * arg0);",
+            "PlatformRuntime",
+            "Unknown",
+            5,
+        ),
+        (
+            "flight_parse_user_agent_name",
+            "uint32_t flight_parse_user_agent_name(const char * arg0);",
+            "PlatformName",
+            "Unknown",
+            6,
+        ),
+        (
+            "flight_parse_user_agent_engine",
+            "uint32_t flight_parse_user_agent_engine(const char * arg0);",
+            "PlatformEngine",
+            "Unknown",
+            3,
+        ),
+        (
+            "flight_get_bitmap_font_encoding",
+            "uint32_t flight_get_bitmap_font_encoding(void * arg0);",
+            "BitmapFontEncoding",
+            "Raster",
+            1,
+        ),
+    ] {
+        let body_start = wrappers
+            .find(&format!("pub unsafe extern \"C\" fn {function}("))
+            .unwrap_or_else(|| panic!("{function} is generated"));
+        let body =
+            &wrappers[body_start..body_start + wrappers[body_start..].find("\n}\n").unwrap()];
+        assert!(
+            body.contains(&format!(
+                "return flight_sdk::{enum_name}::default() as u32;"
+            )),
+            "{function} refuses with {enum_name}::default()"
+        );
+        let contract = format!(
+            "/* A refused argument (NULL, or a handle that names nothing live) returns {enum_name} {variant} ({discriminant}), the enum's declared default. */"
+        );
+        let at = header
+            .find(&format!("\n{declaration}\n"))
+            .unwrap_or_else(|| panic!("{declaration} is declared"));
+        let preamble = &header[..at];
+        let comments = &preamble[preamble.rfind(";\n").unwrap()..];
+        assert!(
+            comments.lines().any(|line| line == contract),
+            "{function} documents its refusal value: {contract}"
+        );
+    }
     let start = wrappers
         .find("pub unsafe extern \"C\" fn flight_get_gizmo_mode(")
         .unwrap();
@@ -2156,6 +2225,8 @@ fn enum_returns_refuse_with_the_enum_declared_default() {
     assert!(body.contains("return Default::default();"));
 }
 
+// A plain struct a wrapper takes by pointer and that derives Default gets an owned default
+// constructor; entities and runtime state never do, and a name a wrapper already owns is kept.
 #[test]
 fn enum_variant_constructors_lower_each_single_value_variant() {
     let (header, _) = generated();

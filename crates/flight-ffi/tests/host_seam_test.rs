@@ -321,6 +321,7 @@ mod guard_lent_carrier_consumers {
     feature = "host-image-wgpu",
     all(unix, feature = "host-ipc-unix"),
     feature = "host-net",
+    feature = "host-platform-native",
     feature = "host-sdl",
     feature = "host-sdl-services",
     feature = "host-text",

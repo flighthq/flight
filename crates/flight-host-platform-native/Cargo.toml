@@ -1,0 +1,24 @@
+[package]
+name = "flight-host-platform-native"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Native platform identity host: fills the platform capability from the compile-time target and what the running OS reports"
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[dependencies]
+flight-host = { workspace = true }
+flight-platform = { workspace = true }
+
+[lints]
+workspace = true

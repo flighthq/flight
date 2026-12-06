@@ -18,6 +18,8 @@ mod image_wgpu_host_section;
 mod ipc_unix_host_section;
 #[path = "net_host_section.rs"]
 mod net_host_section;
+#[path = "platform_native_host_section.rs"]
+mod platform_native_host_section;
 #[path = "sdl_services_section.rs"]
 mod sdl_services_section;
 #[path = "text_host_section.rs"]
@@ -71,6 +73,7 @@ pub const HOST_FEATURES: &[HostFeature] = &[
     image_wgpu_host_section::FEATURE,
     ipc_unix_host_section::FEATURE,
     net_host_section::FEATURE,
+    platform_native_host_section::FEATURE,
     SDL_FEATURE,
     sdl_services_section::FEATURE,
     text_host_section::FEATURE,
@@ -566,6 +569,9 @@ pub fn check_host_scan_membership(
     if feature.feature == net_host_section::FEATURE.feature {
         return net_host_section::check_exports(exports);
     }
+    if feature.feature == platform_native_host_section::FEATURE.feature {
+        return platform_native_host_section::check_exports(exports);
+    }
     if feature.feature == sdl_services_section::FEATURE.feature {
         return sdl_services_section::check_exports(exports);
     }
@@ -635,6 +641,9 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
     }
     if feature.feature == net_host_section::FEATURE.feature {
         return net_host_section::generate();
+    }
+    if feature.feature == platform_native_host_section::FEATURE.feature {
+        return platform_native_host_section::generate();
     }
     if feature.feature == sdl_services_section::FEATURE.feature {
         return sdl_services_section::generate();
@@ -723,6 +732,15 @@ const HEADLESS_LENT_CARRIERS: &[(&str, &str)] = &[
 /// that it resolves each such argument to the carrier its live host holds before anything else
 /// reads it, returning its failure value otherwise, and borrows the resolved clone in place of the
 /// caller's pointer. Returns the rewritten source and the rewritten wrapper names.
+// The statement a wrapper runs when `param` is NULL (`if param.is_null() { <statement> }`), if it
+// has one.
+fn get_null_refusal(wrapper: &str, param: &str) -> Option<String> {
+    let check = format!("if {param}.is_null() {{ ");
+    let start = wrapper.find(&check)? + check.len();
+    let length = wrapper[start..].find(" }")?;
+    return Some(wrapper[start..start + length].to_string());
+}
+
 pub fn guard_lent_carrier_consumers(
     generated: &str,
     features: &[&HostFeature],
@@ -773,7 +791,10 @@ pub fn guard_lent_carrier_consumers(
             Some("bool") => "return false;".to_string(),
             Some(ty) if ty.starts_with("*mut ") => "return std::ptr::null_mut();".to_string(),
             Some(ty) if ty.starts_with("*const ") => "return std::ptr::null();".to_string(),
-            Some(_) => "return Default::default();".to_string(),
+            // A value return refuses a dead token as the wrapper refuses NULL for that argument, so
+            // an enum with a declared default answers a stale token with that default too.
+            Some(_) => get_null_refusal(wrapper, lent[0].0)
+                .unwrap_or_else(|| "return Default::default();".to_string()),
         };
         let mut lines: Vec<String> = wrapper.lines().map(str::to_string).collect();
         let mut insert_at = 1;

@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|412|unreachable|3933|blocking-carriers|1090
+summary|policy-exempt|401|unreachable|3933|blocking-carriers|1090
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1268,11 +1268,6 @@ exempt|flight_get_permission_request_outcome_reason|host_capability|transitive
 exempt|flight_get_permission_request_outcome_state|host_capability|transitive
 exempt|flight_get_permission_state|host_capability|*const flight_sdk::HostPermissionsCapability
 exempt|flight_get_permission_states|host_capability|*const flight_sdk::HostPermissionsCapability
-exempt|flight_get_platform_engine|host_capability|*const flight_sdk::HostPlatformCapability
-exempt|flight_get_platform_info|host_capability|*const flight_sdk::HostPlatformCapability
-exempt|flight_get_platform_kind|host_capability|*const flight_sdk::HostPlatformCapability
-exempt|flight_get_platform_name|host_capability|*const flight_sdk::HostPlatformCapability
-exempt|flight_get_platform_runtime|host_capability|*const flight_sdk::HostPlatformCapability
 exempt|flight_get_power_battery_health|host_capability|*const flight_sdk::HostPowerBatteryHealthCapability
 exempt|flight_get_power_status|host_capability|*const flight_sdk::HostPowerStatusCapability
 exempt|flight_get_power_system_idle_state|host_capability|*const flight_sdk::HostPowerIdleCapability
@@ -1366,12 +1361,6 @@ exempt|flight_is_connectivity_save_data_enabled|host_capability|*const flight_sd
 exempt|flight_is_geolocation_available|host_capability|*const flight_sdk::HostGeolocationCapability
 exempt|flight_is_haptics_supported|host_capability|*const flight_sdk::HostHapticsCapability
 exempt|flight_is_image_resource_empty|host_capability|transitive
-exempt|flight_is_platform_desktop|host_capability|*const flight_sdk::HostPlatformCapability
-exempt|flight_is_platform_mobile|host_capability|*const flight_sdk::HostPlatformCapability
-exempt|flight_is_platform_native|host_capability|*const flight_sdk::HostPlatformCapability
-exempt|flight_is_platform_touch|host_capability|*const flight_sdk::HostPlatformCapability
-exempt|flight_is_platform_version_at_least|host_capability|*const flight_sdk::HostPlatformCapability
-exempt|flight_is_platform_web|host_capability|*const flight_sdk::HostPlatformCapability
 exempt|flight_is_power_keep_awake_active|host_capability|*const flight_sdk::HostPowerKeepAwakeCapability
 exempt|flight_is_protocol_scheme_default|host_capability|*const flight_sdk::HostProtocolDefaultCapability
 exempt|flight_is_protocol_scheme_registered|host_capability|*const flight_sdk::HostProtocolRegistrationQueryCapability

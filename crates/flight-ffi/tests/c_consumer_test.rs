@@ -414,6 +414,24 @@ fn accelerator_modifiers_map_per_platform_from_c_under_sanitizers() {
     }
 }
 
+// Each wrapper whose enum declares its own default refuses a NULL argument with that default from
+// C, the value its header contract names: Unknown for the platform readers and user-agent parsers,
+// Raster for a NULL bitmap font.
+#[test]
+fn enum_refusals_return_the_declared_default_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "enum_refusal_defaults.c",
+        "enum_refusal_defaults",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi enum refusal defaults: ok"
+        );
+    }
+}
+
 // Collider shapes cloned from C: a box and a sphere authored field by field clone into shapes that
 // outlive their source and that ray casts hit exactly where the authored geometry puts them. A
 // triangle mesh and a heightfield shared into collider shapes clone deeply: an edit through the
@@ -1823,6 +1841,35 @@ fn net_host_section_fetches_from_a_loopback_server_under_sanitizers() {
     }
 }
 
+// The native platform host from strict C: its lent capability feeds the SDK's platform readers with
+// the compile-time target and, on Linux, the running kernel release, and the platform it names
+// drives accelerator resolution. A destroyed, NULL or forged host or capability reads as Unknown.
+#[cfg(feature = "host-platform-native")]
+#[test]
+fn platform_native_host_reports_the_running_platform_under_sanitizers() {
+    let Some(consumer) = z_compile_and_link(
+        Library::HostPlatformNative,
+        "platform_native_host.c",
+        "platform_native_host",
+        true,
+        false,
+        |_| vec!["-DFLIGHT_HOST_PLATFORM_NATIVE=1".to_string()],
+    ) else {
+        return;
+    };
+    let output = consumer.command().output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "flight-ffi native platform host: ok"
+    );
+}
+
 // The child process reads and checks the two real Unix stream endpoints used from strict C.
 #[cfg(all(unix, feature = "host-ipc-unix"))]
 #[test]
@@ -2806,6 +2853,10 @@ fn build_static_library(library: Library) -> PathBuf {
         Library::HostNetText => Some(("host-net,host-text", "flight-ffi-host-net-text")),
         #[cfg(all(unix, feature = "host-ipc-unix"))]
         Library::HostIpcUnix => Some(("host-ipc-unix", "flight-ffi-host-ipc-unix")),
+        #[cfg(feature = "host-platform-native")]
+        Library::HostPlatformNative => {
+            Some(("host-platform-native", "flight-ffi-host-platform-native"))
+        }
         Library::StandInWgpuHost => Some(("stand-in-wgpu-host", "flight-ffi-stand-in-wgpu-host")),
         #[cfg(feature = "host-sdl")]
         Library::HostSdl => {
@@ -3165,6 +3216,9 @@ fn z_compile_and_link(
     if cfg!(unix) && native {
         compile.arg("-DFLIGHT_HOST_IPC_UNIX");
     }
+    if native {
+        compile.arg("-DFLIGHT_HOST_PLATFORM_NATIVE");
+    }
     compile.args(extra(&work_dir));
     compile.arg("-c").arg(&source).arg("-o").arg(&object);
     let compiled = run(&mut compile, "compile the C consumer");
@@ -3313,6 +3367,8 @@ enum Library {
     HostNetText,
     #[cfg(all(unix, feature = "host-ipc-unix"))]
     HostIpcUnix,
+    #[cfg(feature = "host-platform-native")]
+    HostPlatformNative,
     #[cfg(feature = "host-sdl")]
     HostSdl,
     #[cfg(feature = "host-sdl-services")]

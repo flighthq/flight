@@ -52,14 +52,15 @@ host-video-gl = ["dep:flight-host-video-gl"]
 # capability it lends, in the header's FLIGHT_HOST_VIDEO_WGPU section.
 host-video-wgpu = ["dep:flight-host-video-wgpu"]
 # The bundled native build C and Haxe consumers link: the SDL host with its native services and the
-# role hosts (net, image codecs, WGPU image, GL video, WGPU video, audio codecs, text) in one library
-# and one header. On Unix this also includes the connected-stream IPC host.
+# role hosts (net, platform identity, image codecs, WGPU image, GL video, WGPU video, audio codecs,
+# text) in one library and one header. On Unix this also includes the connected-stream IPC host.
 native = [
     "host-audio-codecs",
     "host-image-codecs",
     "host-image-wgpu",
     "host-ipc-unix",
     "host-net",
+    "host-platform-native",
     "host-sdl",
     "host-sdl-services",
     "host-text",
@@ -69,6 +70,10 @@ native = [
 # Links and scans flight-host-net: an opaque native HTTP host and the HTTP capability it lends to
 # every net consumer, in the header's FLIGHT_HOST_NET section.
 host-net = ["dep:flight-host-net"]
+# Links and scans flight-host-platform-native: an opaque native platform identity host and the
+# platform capability it lends to every platform reader, in the header's FLIGHT_HOST_PLATFORM_NATIVE
+# section.
+host-platform-native = ["dep:flight-host-platform-native"]
 # Links flight-host-sdl and scans the GL backend crates: an SDL window with a current GL context,
 # and the GL render state, targets, passes and registrations driven through it, in the header's
 # FLIGHT_HOST_SDL section. Builds SDL3 from source, so it needs a C toolchain and CMake.
@@ -90,6 +95,7 @@ flight-host-image-wgpu = { path = "../flight-host-image-wgpu", version = "0.6.0"
 flight-host-video-gl = { path = "../flight-host-video-gl", version = "0.6.0", optional = true }
 flight-host-video-wgpu = { path = "../flight-host-video-wgpu", version = "0.6.0", optional = true }
 flight-host-net = { path = "../flight-host-net", version = "0.6.0", optional = true }
+flight-host-platform-native = { path = "../flight-host-platform-native", version = "0.6.0", optional = true }
 flight-host-sdl = { path = "../flight-host-sdl", version = "0.6.0", optional = true }
 flight-host-text = { path = "../flight-host-text", version = "0.6.0", optional = true }
 flight-host-winit = { path = "../flight-host-winit", version = "0.6.0", optional = true }
