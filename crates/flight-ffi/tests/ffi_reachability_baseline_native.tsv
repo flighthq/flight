@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|413|unreachable|3989|blocking-carriers|1121
+summary|policy-exempt|413|unreachable|3984|blocking-carriers|1119
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -113,7 +113,6 @@ carrier|1|*const flight_sdk::DialogVideoSelection
 carrier|6|*const flight_sdk::DragonBonesBoneTransform
 carrier|1|*const flight_sdk::DragonBonesSectionHandlerEntry
 carrier|1|*const flight_sdk::DragonBonesTimelineHandlerEntry
-carrier|3|*const flight_sdk::EasingSegment
 carrier|1|*const flight_sdk::EmbeddedAudioResourceReferenceValue
 carrier|1|*const flight_sdk::EmbeddedImageResourceReferenceValue
 carrier|2|*const flight_sdk::EntityRuntime
@@ -630,7 +629,6 @@ carrier|3|*mut flight_sdk::DialogVideo
 carrier|6|*mut flight_sdk::DragonBonesBoneTransform
 carrier|1|*mut flight_sdk::DragonBonesSectionHandlerEntry
 carrier|1|*mut flight_sdk::DragonBonesTimelineHandlerEntry
-carrier|2|*mut flight_sdk::EasingSegment
 carrier|2|*mut flight_sdk::EntityRuntime
 carrier|1|*mut flight_sdk::FileDialogFilter
 carrier|4|*mut flight_sdk::FileDialogHandle
@@ -1632,7 +1630,6 @@ unreachable|flight_clear_collada_light_definition_name|*mut flight_sdk::ColladaL
 unreachable|flight_clear_collada_orthographic_camera_definition_name|*mut flight_sdk::ColladaOrthographicCameraDefinition
 unreachable|flight_clear_collada_parse_context_base_url|*mut flight_sdk::ColladaParseContext
 unreachable|flight_clear_collada_perspective_camera_definition_name|*mut flight_sdk::ColladaPerspectiveCameraDefinition
-unreachable|flight_clear_easing_segment_weight|*mut flight_sdk::EasingSegment
 unreachable|flight_clear_entity_runtime_uid|*mut flight_sdk::EntityRuntime
 unreachable|flight_clear_flow_state_name|Box<flight_sdk::Ref<flight_sdk::FlowState>>
 unreachable|flight_clear_flow_state_render_below|Box<flight_sdk::Ref<flight_sdk::FlowState>>
@@ -2027,7 +2024,6 @@ unreachable|flight_dispose_midi_access|Box<flight_sdk::Ref<flight_sdk::MidiAcces
 unreachable|flight_dispose_midi_port|*const flight_sdk::MidiPort
 unreachable|flight_dispose_node_interactive_state_binding|Box<flight_sdk::NodeInteractiveStateBinding>
 unreachable|flight_dispose_scene3d_resource_resolver|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
-unreachable|flight_ease_piecewise|*const flight_sdk::EasingSegment
 unreachable|flight_enable_bitmap_font_guards|*const flight_sdk::BitmapFontClock
 unreachable|flight_enable_entity_runtime_guards|*const flight_sdk::EntityRuntimeWriteGuard
 unreachable|flight_enable_glyph_atlas_guards|*const flight_sdk::GlyphAtlasClock
@@ -2327,7 +2323,6 @@ unreachable|flight_get_dragon_bones_bone_transform_x|*const flight_sdk::DragonBo
 unreachable|flight_get_dragon_bones_bone_transform_y|*const flight_sdk::DragonBonesBoneTransform
 unreachable|flight_get_dragon_bones_section_handler_entry_kind|*const flight_sdk::DragonBonesSectionHandlerEntry
 unreachable|flight_get_dragon_bones_timeline_handler_entry_kind|*const flight_sdk::DragonBonesTimelineHandlerEntry
-unreachable|flight_get_easing_segment_weight|*const flight_sdk::EasingSegment
 unreachable|flight_get_entity_runtime_uid|*const flight_sdk::EntityRuntime
 unreachable|flight_get_file_dialog_filter_name|*const flight_sdk::FileDialogFilter
 unreachable|flight_get_file_dialog_handle_operations|Box<flight_sdk::Ref<flight_sdk::FileDialogHandle>>
@@ -3631,7 +3626,6 @@ unreachable|flight_has_collada_light_definition_name|*const flight_sdk::ColladaL
 unreachable|flight_has_collada_orthographic_camera_definition_name|*const flight_sdk::ColladaOrthographicCameraDefinition
 unreachable|flight_has_collada_parse_context_base_url|*const flight_sdk::ColladaParseContext
 unreachable|flight_has_collada_perspective_camera_definition_name|*const flight_sdk::ColladaPerspectiveCameraDefinition
-unreachable|flight_has_easing_segment_weight|*const flight_sdk::EasingSegment
 unreachable|flight_has_entity_runtime_uid|*const flight_sdk::EntityRuntime
 unreachable|flight_has_flow_state_name|Box<flight_sdk::Ref<flight_sdk::FlowState>>
 unreachable|flight_has_flow_state_render_below|Box<flight_sdk::Ref<flight_sdk::FlowState>>
@@ -4229,7 +4223,6 @@ unreachable|flight_set_dragon_bones_bone_transform_x|*mut flight_sdk::DragonBone
 unreachable|flight_set_dragon_bones_bone_transform_y|*mut flight_sdk::DragonBonesBoneTransform
 unreachable|flight_set_dragon_bones_section_handler_entry_kind|*mut flight_sdk::DragonBonesSectionHandlerEntry
 unreachable|flight_set_dragon_bones_timeline_handler_entry_kind|*mut flight_sdk::DragonBonesTimelineHandlerEntry
-unreachable|flight_set_easing_segment_weight|*mut flight_sdk::EasingSegment
 unreachable|flight_set_entity_runtime_uid|*mut flight_sdk::EntityRuntime
 unreachable|flight_set_file_dialog_filter_name|*mut flight_sdk::FileDialogFilter
 unreachable|flight_set_file_watch_event_path|*mut flight_sdk::FileWatchEvent
