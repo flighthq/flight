@@ -5857,6 +5857,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(MESH_GEOMETRY_OPTIONS_INDEX_SUPPORT);
     all_output.push_str(BITMAP_FONT_PARSE_OPTIONS_SUPPORT);
     all_output.push_str(SPATIAL_INDEXING_GUARD_SUPPORT);
+    all_output.push_str(SHAPE_COMMAND_GEOMETRY_SUPPORT);
     for name in [
         "flight_create_scene3d_appearance_state",
         "flight_free_scene3d_appearance_state",
@@ -14152,6 +14153,9 @@ fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)>
             None,
         ));
     }
+    if func.name == "map_scale9_shape_commands" {
+        return Some((MAP_SCALE9_SHAPE_COMMANDS_WRAPPER.to_string(), None));
+    }
     if func.name == "create_mesh_geometry_from_attributes" {
         return Some((
             CREATE_MESH_GEOMETRY_FROM_ATTRIBUTES_WRAPPER.to_string(),
@@ -18223,6 +18227,69 @@ pub unsafe extern "C" fn flight_create_mesh_geometry_from_attributes(options: *m
     if !indices_in_range { return std::ptr::null_mut(); }
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::create_mesh_geometry_from_attributes(options)))
         .map_or(std::ptr::null_mut(), |geometry| Box::into_raw(Box::new(geometry)))
+}
+"#;
+
+// mapScale9ShapeCommands may map a stream in place (`out` aliasing `source`). Two C handles naming
+// one list would borrow its values mutably and shared at once, so the same handle maps from a
+// snapshot of itself instead, which leaves the same result the SDK's in-place path does.
+const MAP_SCALE9_SHAPE_COMMANDS_WRAPPER: &str = r#"#[doc = "flight-ffi contract|Rewrites the shape command stream in source through mapper into out, replacing out's commands; out and source may be the same list, which then maps in place. A NULL mapper, or a NULL or other-family list, leaves out unchanged."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_map_scale9_shape_commands(out: *mut FfiVecHandle<flight_sdk::ShapeCommandToken>, source: *const FfiVecHandle<flight_sdk::ShapeCommandToken>, mapper: *const flight_sdk::ShapeScale9Mapper) {
+    let Some(mapper) = (unsafe { mapper.as_ref() }) else { return; };
+    if unsafe { ffi_vec_shape_command_token_values_ref(source) }.is_none() { return; }
+    if out.cast_const() == source {
+        let Some(values) = (unsafe { ffi_vec_shape_command_token_values(out) }) else { return; };
+        let snapshot = values.clone();
+        flight_sdk::map_scale9_shape_commands(values, snapshot.as_slice(), mapper);
+        return;
+    }
+    let Some(source_values) = (unsafe { ffi_vec_shape_command_token_values_ref(source) }) else { return; };
+    let Some(out_values) = (unsafe { ffi_vec_shape_command_token_values(out) }) else { return; };
+    flight_sdk::map_scale9_shape_commands(out_values, source_values.as_slice(), mapper);
+}
+"#;
+
+// The nine-slice mapper and the geometry-end record, neither of which C could make: the mapper is
+// two C functions sharing one context, and the end is a caller-owned x/y record.
+const SHAPE_COMMAND_GEOMETRY_SUPPORT: &str = r#"#[doc = "flight-ffi contract|Creates a caller-owned nine-slice mapper for flight_map_scale9_shape_commands from two C functions: map_x_fn maps an x coordinate and map_y_fn a y coordinate, each receiving ctx. release_fn (nullable) receives ctx exactly once when the mapper is freed. A NULL map_x_fn or map_y_fn returns NULL without retaining ctx. Release it with flight_free_shape_scale9_mapper."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_shape_scale9_mapper|flight_sdk::ShapeScale9Mapper"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_shape_scale9_mapper(map_x_fn: Option<extern "C" fn(*mut std::ffi::c_void, f64) -> f64>, map_y_fn: Option<extern "C" fn(*mut std::ffi::c_void, f64) -> f64>, ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::ShapeScale9Mapper {
+    let (Some(map_x_fn), Some(map_y_fn)) = (map_x_fn, map_y_fn) else { return std::ptr::null_mut(); };
+    let context = std::sync::Arc::new(FfiSignalCallbackRelease { ctx: ctx.expose_provenance(), release: release_fn });
+    let x_context = context.clone();
+    let map_x: flight_sdk::shape::contract::Scale9Mapper = std::sync::Arc::new(move |value| map_x_fn(x_context.ctx(), value));
+    let map_y: flight_sdk::shape::contract::Scale9Mapper = std::sync::Arc::new(move |value| map_y_fn(context.ctx(), value));
+    Box::into_raw(Box::new(flight_sdk::ShapeScale9Mapper { map_x, map_y }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_shape_scale9_mapper(mapper: *mut flight_sdk::ShapeScale9Mapper) {
+    if !mapper.is_null() {
+        unsafe { drop(Box::from_raw(mapper)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates a caller-owned shape geometry end at (0, 0) for flight_write_shape_geometry_command_end. Release it with flight_free_shape_geometry_end."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_shape_geometry_end|flight_sdk::shape::contract::ShapeGeometryEnd"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_shape_geometry_end() -> *mut flight_sdk::shape::contract::ShapeGeometryEnd {
+    Box::into_raw(Box::new(flight_sdk::shape::contract::ShapeGeometryEnd { x: 0.0, y: 0.0 }))
+}
+#[doc = "flight-ffi contract|Returns the end's x coordinate, or NaN for NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_shape_geometry_end_x(end: *const flight_sdk::shape::contract::ShapeGeometryEnd) -> f64 {
+    unsafe { end.as_ref() }.map_or(f64::NAN, |end| end.x)
+}
+#[doc = "flight-ffi contract|Returns the end's y coordinate, or NaN for NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_shape_geometry_end_y(end: *const flight_sdk::shape::contract::ShapeGeometryEnd) -> f64 {
+    unsafe { end.as_ref() }.map_or(f64::NAN, |end| end.y)
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_shape_geometry_end(end: *mut flight_sdk::shape::contract::ShapeGeometryEnd) {
+    if !end.is_null() {
+        unsafe { drop(Box::from_raw(end)); }
+    }
 }
 "#;
 

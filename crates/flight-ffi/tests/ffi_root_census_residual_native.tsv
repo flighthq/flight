@@ -140,8 +140,6 @@ scene2d	createNode2D	generic_function
 scene2d-gl	glNode2DVelocityWriter	skip:backend_behavior_policy_skip
 scene2d-gl	glParticleEmitter2DVelocityWriter	skip:backend_behavior_policy_skip
 scene3d	createNode3D	generic_function
-shape	mapScale9ShapeCommands	unreachable_carrier
-shape	writeShapeGeometryCommandEnd	unreachable_carrier
 share	canShareContent	unreachable_carrier
 share	canShareFiles	unreachable_carrier
 share	shareContent	unreachable_carrier

@@ -369,6 +369,20 @@ fn spatial_indexing_notices_are_formatted_and_delivered_to_c_under_sanitizers() 
     }
 }
 
+// A real shape's commands mapped from C through a nine-slice mapper built from C functions, into
+// another list and in place, and each geometry command's end position read back.
+#[test]
+fn shape_commands_map_through_scale9_and_report_their_ends_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("shape_scale9_commands.c", "shape_scale9_commands", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi shape scale9 commands: ok"
+        );
+    }
+}
+
 #[test]
 fn particle_force_lists_accelerate_and_drag_under_sanitizers() {
     if let Some(output) =

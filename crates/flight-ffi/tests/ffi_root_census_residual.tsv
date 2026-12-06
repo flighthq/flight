@@ -388,8 +388,6 @@ scene3d-gl	toonGlModifierSnippet	unscanned_crate
 scene3d-gl	transmissionVolumePbrGlExtension	unscanned_crate
 scene3d-gl	vertexDisplaceGlModifierSnippet	unscanned_crate
 scene3d-gl	wrappedDiffusePbrGlExtension	unscanned_crate
-shape	mapScale9ShapeCommands	unreachable_carrier
-shape	writeShapeGeometryCommandEnd	unreachable_carrier
 share	canShareContent	unreachable_carrier
 share	canShareFiles	unreachable_carrier
 share	shareContent	unreachable_carrier

@@ -1,0 +1,174 @@
+/* Shape command streams from C: a real shape's commands are rewritten through a nine-slice mapper
+ * built from two C functions (x -> 2x + 1, y -> 3y) into another list and in place, leaving the
+ * source list unchanged in the first case. The mapped stream drives a second shape, and each
+ * geometry command's end position is read back with writeShapeGeometryCommandEnd: line ends at
+ * their mapped point, a rectangle at its mapped origin, a circle at its rightmost point, while a
+ * fill command reports no geometry. Refused inputs change nothing. Every handle is released once. */
+
+#include <math.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "flight_ffi.h"
+
+static int failures = 0;
+
+static void check(bool ok, const char *what) {
+  if (!ok) {
+    printf("flight-ffi shape scale9 commands: FAILED %s\n", what);
+    failures += 1;
+  }
+}
+
+static bool near(double actual, double expected) { return fabs(actual - expected) < 1e-9; }
+
+struct MapperProbe {
+  int calls;
+  int releases;
+};
+
+static double map_x(void *ctx, double x) {
+  ((struct MapperProbe *)ctx)->calls += 1;
+  return 2.0 * x + 1.0;
+}
+
+static double map_y(void *ctx, double y) {
+  ((struct MapperProbe *)ctx)->calls += 1;
+  return 3.0 * y;
+}
+
+static void release_mapper(void *ctx) { ((struct MapperProbe *)ctx)->releases += 1; }
+
+static double number_at(void *commands, size_t index) {
+  double value = NAN;
+  flight_get_shape_command_token_number(flight_vec_shape_command_token_get(commands, index), &value);
+  return value;
+}
+
+/* The token index of the first command named name, or SIZE_MAX. */
+static size_t find_command(void *commands, const char *name) {
+  size_t index = 0;
+  size_t length = flight_vec_shape_command_token_len(commands);
+  while (index + 1 < length) {
+    char *key = flight_get_shape_command_token_string(flight_vec_shape_command_token_get(commands, index));
+    bool found = key != NULL && strcmp(key, name) == 0;
+    flight_free_string(key);
+    if (found) {
+      return index;
+    }
+    index += 2 + (size_t)number_at(commands, index + 1);
+  }
+  return SIZE_MAX;
+}
+
+static bool args_are(void *commands, const char *name, const double *expected, size_t count) {
+  size_t index = find_command(commands, name);
+  if (index == SIZE_MAX) {
+    printf("no %s command\n", name);
+    return false;
+  }
+  for (size_t arg = 0; arg < count; arg += 1) {
+    if (!near(number_at(commands, index + 2 + arg), expected[arg])) {
+      printf("%s argument %zu is %g, expected %g\n", name, arg, number_at(commands, index + 2 + arg),
+             expected[arg]);
+      return false;
+    }
+  }
+  return true;
+}
+
+/* Writes a command's end into end and returns whether it is geometry. */
+static bool end_of(void *end, void *commands, const char *name) {
+  size_t index = find_command(commands, name);
+  return index != SIZE_MAX &&
+         flight_write_shape_geometry_command_end(end, 0.0, 0.0, name, commands, index + 2);
+}
+
+int main(void) {
+  FlightNode *shape = flight_create_shape();
+  flight_append_shape_begin_fill(shape, 0x336699ffu, 1.0);
+  flight_append_shape_move_to(shape, 10.0, 20.0);
+  flight_append_shape_line_to(shape, 30.0, 40.0);
+  flight_append_shape_rectangle(shape, 5.0, 5.0, 10.0, 10.0);
+  flight_append_shape_circle(shape, 50.0, 60.0, 5.0);
+  flight_append_shape_end_fill(shape);
+  void *source = flight_get_shape_commands(shape);
+
+  struct MapperProbe probe = {0, 0};
+  check(flight_create_shape_scale9_mapper(NULL, map_y, &probe, release_mapper) == NULL &&
+            flight_create_shape_scale9_mapper(map_x, NULL, &probe, release_mapper) == NULL &&
+            probe.releases == 0,
+        "a mapper needs both axes and retains nothing otherwise");
+  void *mapper = flight_create_shape_scale9_mapper(map_x, map_y, &probe, release_mapper);
+  check(mapper != NULL, "a mapper is built from two C functions");
+
+  void *mapped = flight_vec_shape_command_token_create();
+  flight_map_scale9_shape_commands(mapped, source, mapper);
+  check(probe.calls > 0, "the C functions map the coordinates");
+  check(flight_vec_shape_command_token_len(mapped) == flight_vec_shape_command_token_len(source),
+        "mapping keeps the token stream's shape");
+  const double moved[] = {21.0, 60.0};
+  const double lined[] = {61.0, 120.0};
+  const double rectangle[] = {11.0, 15.0, 20.0, 30.0};
+  check(args_are(mapped, "moveTo", moved, 2) && args_are(mapped, "lineTo", lined, 2),
+        "move and line points map through both axes");
+  check(args_are(mapped, "drawRectangle", rectangle, 4),
+        "a rectangle maps its origin and re-measures its mapped corners");
+  const double source_move[] = {10.0, 20.0};
+  check(args_are(source, "moveTo", source_move, 2), "mapping into another list leaves the source");
+
+  FlightNode *copy = flight_create_shape();
+  check(flight_set_shape_commands(copy, mapped) &&
+            flight_get_shape_command_count(copy) == flight_get_shape_command_count(shape),
+        "the mapped stream drives another shape");
+
+  /* Command termination: each geometry command's end position. */
+  void *end = flight_create_shape_geometry_end();
+  check(end_of(end, mapped, "lineTo") && near(flight_get_shape_geometry_end_x(end), 61.0) &&
+            near(flight_get_shape_geometry_end_y(end), 120.0),
+        "a line ends at its mapped point");
+  check(end_of(end, mapped, "drawRectangle") && near(flight_get_shape_geometry_end_x(end), 11.0) &&
+            near(flight_get_shape_geometry_end_y(end), 15.0),
+        "a rectangle ends at its mapped origin");
+  size_t circle = find_command(mapped, "drawCircle");
+  check(end_of(end, mapped, "drawCircle") &&
+            near(flight_get_shape_geometry_end_x(end),
+                 number_at(mapped, circle + 2) + number_at(mapped, circle + 4)) &&
+            near(flight_get_shape_geometry_end_y(end), number_at(mapped, circle + 3)),
+        "a circle ends at its rightmost point");
+  check(!end_of(end, mapped, "beginFill"), "a fill command reports no geometry");
+  check(!flight_write_shape_geometry_command_end(NULL, 0.0, 0.0, "lineTo", mapped, 0) &&
+            !flight_write_shape_geometry_command_end(end, 0.0, 0.0, NULL, mapped, 0),
+        "NULL ends and names are refused");
+
+  /* In place: the same list is both source and destination. */
+  flight_map_scale9_shape_commands(source, source, mapper);
+  check(args_are(source, "moveTo", moved, 2) && args_are(source, "drawRectangle", rectangle, 4),
+        "mapping a list onto itself maps it in place");
+
+  int calls = probe.calls;
+  flight_map_scale9_shape_commands(mapped, source, NULL);
+  void *wrong_family = flight_vec_u8_create();
+  flight_map_scale9_shape_commands(wrong_family, source, mapper);
+  flight_map_scale9_shape_commands(mapped, wrong_family, mapper);
+  check(probe.calls == calls && args_are(mapped, "moveTo", moved, 2),
+        "a NULL mapper or another list family changes nothing");
+  flight_vec_u8_free(wrong_family);
+
+  flight_free_shape_geometry_end(end);
+  flight_free_node(copy);
+  flight_vec_shape_command_token_free(mapped);
+  check(probe.releases == 0, "the mapper keeps its context while alive");
+  flight_free_shape_scale9_mapper(mapper);
+  check(probe.releases == 1, "freeing the mapper releases its context once");
+  flight_vec_shape_command_token_free(source);
+  flight_free_node(shape);
+
+  if (failures != 0) {
+    return 1;
+  }
+  puts("flight-ffi shape scale9 commands: ok");
+  return 0;
+}

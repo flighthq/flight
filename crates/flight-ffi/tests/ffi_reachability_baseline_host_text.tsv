@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|856|unreachable|3693|blocking-carriers|1054
+summary|policy-exempt|856|unreachable|3691|blocking-carriers|1052
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -363,7 +363,6 @@ carrier|1|*const flight_sdk::ScreenChangeEvent
 carrier|2|*const flight_sdk::SelectionModifierState
 carrier|2|*const flight_sdk::SfntTableRange
 carrier|2|*const flight_sdk::ShapeFillRegion
-carrier|1|*const flight_sdk::ShapeScale9Mapper
 carrier|2|*const flight_sdk::ShapeStrokeRegion
 carrier|4|*const flight_sdk::ShareFile
 carrier|6|*const flight_sdk::ShareFilesContent
@@ -953,7 +952,6 @@ carrier|1|*mut flight_sdk::WgpuVertexBufferLayoutRecord
 carrier|3|*mut flight_sdk::WgpuVideoTextureState
 carrier|5|*mut flight_sdk::Woff2TableEntry
 carrier|3|*mut flight_sdk::WoffChecksumMismatch
-carrier|1|*mut flight_sdk::shape::contract::ShapeGeometryEnd
 carrier|1|*mut flight_sdk::skeleton2d::contract::Slot2D
 carrier|1|Box<Vec<flight_sdk::CommandRef>>
 carrier|1|Box<Vec<flight_sdk::GlyphExtents>>
@@ -4121,7 +4119,6 @@ unreachable|flight_load_audio_resource_from_urls|*const flight_sdk::AudioResourc
 unreachable|flight_load_scene2d_image_resources|*const flight_sdk::HostImageDecodeCapabilities
 unreachable|flight_load_scene3d_resources|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
 unreachable|flight_lock_app_input_pointer|Box<flight_sdk::Ref<flight_sdk::AppPointerLockState>>
-unreachable|flight_map_scale9_shape_commands|*const flight_sdk::ShapeScale9Mapper
 unreachable|flight_on_ipc_invoke|*const flight_sdk::IpcInvokeHandler
 unreachable|flight_on_ipc_message|*const flight_sdk::IpcMessageListener
 unreachable|flight_once_ipc_message|*const flight_sdk::IpcMessageListener
@@ -5628,4 +5625,3 @@ unreachable|flight_write_dialog_handle_binary_file|Box<flight_sdk::Ref<flight_sd
 unreachable|flight_write_dialog_handle_text_file|Box<flight_sdk::Ref<flight_sdk::FileDialogHandle>>
 unreachable|flight_write_physics3d_abi_set_collider_command|*const flight_sdk::Physics3DCollider
 unreachable|flight_write_physics_3d_collider_bounds|*const flight_sdk::Physics3DCollider
-unreachable|flight_write_shape_geometry_command_end|*mut flight_sdk::shape::contract::ShapeGeometryEnd
