@@ -488,6 +488,65 @@ static int verify_gl_effect_runner_dispatch(void *state) {
   CHECK(read_gl_effect_image(state, scratch, sharpened_pixels));
   CHECK(gl_effect_changed_red_pixels(grain_pixels, sharpened_pixels, 30) > 20);
 
+  void *outline = flight_create_outline_effect();
+  void *outline_effect = flight_upcast_outline_effect(outline);
+  const FlightBuiltinGlEffectRunner *outline_runner = flight_get_gl_outline_effect_runner();
+  CHECK(outline != NULL && outline_effect != NULL && outline_runner != NULL);
+  CHECK(flight_set_outline_effect_threshold(outline, 0.05f));
+  CHECK(flight_set_outline_effect_thickness(outline, 1.0));
+  CHECK(flight_set_outline_effect_color(outline, 0xff0000ffu));
+  flight_register_gl_effect(state, "flight.ffi.Outline", outline_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Outline", destination, scratch,
+                                           outline_effect));
+  uint8_t outline_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, outline_pixels));
+  CHECK(gl_effect_chromatic_pixels(outline_pixels, 80) > 32);
+
+  void *kuwahara = flight_create_kuwahara_effect();
+  void *kuwahara_effect = flight_upcast_kuwahara_effect(kuwahara);
+  const FlightBuiltinGlEffectRunner *kuwahara_runner = flight_get_gl_kuwahara_effect_runner();
+  CHECK(kuwahara != NULL && kuwahara_effect != NULL && kuwahara_runner != NULL);
+  CHECK(flight_set_kuwahara_effect_radius(kuwahara, 4.0));
+  flight_register_gl_effect(state, "flight.ffi.Kuwahara", kuwahara_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Kuwahara", destination, scratch,
+                                           kuwahara_effect));
+  uint8_t kuwahara_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, kuwahara_pixels));
+  CHECK(gl_effect_changed_red_pixels(grain_pixels, kuwahara_pixels, 30) > 24);
+
+  void *sketch = flight_create_sketch_effect();
+  void *sketch_effect = flight_upcast_sketch_effect(sketch);
+  const FlightBuiltinGlEffectRunner *sketch_runner = flight_get_gl_sketch_effect_runner();
+  CHECK(sketch != NULL && sketch_effect != NULL && sketch_runner != NULL);
+  CHECK(flight_set_sketch_effect_strength(sketch, 2.0f));
+  flight_register_gl_effect(state, "flight.ffi.Sketch", sketch_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Sketch", destination, scratch,
+                                           sketch_effect));
+  uint8_t sketch_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, sketch_pixels));
+  CHECK(gl_effect_red_range(sketch_pixels) > 60 &&
+        gl_effect_changed_red_pixels(grain_pixels, sketch_pixels, 30) > 48);
+
+  void *glitch = flight_create_glitch_effect();
+  void *glitch_effect = flight_upcast_glitch_effect(glitch);
+  const FlightBuiltinGlEffectRunner *glitch_runner = flight_get_gl_glitch_effect_runner();
+  CHECK(glitch != NULL && glitch_effect != NULL && glitch_runner != NULL);
+  CHECK(flight_set_glitch_effect_intensity(glitch, 1.0f));
+  CHECK(flight_set_glitch_effect_block_size(glitch, 2.0));
+  CHECK(flight_set_glitch_effect_color_shift(glitch, 2.0));
+  CHECK(flight_set_glitch_effect_seed(glitch, 0.25f));
+  flight_register_gl_effect(state, "flight.ffi.Glitch", glitch_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Glitch", destination, scratch,
+                                           glitch_effect));
+  uint8_t glitch_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, glitch_pixels));
+  CHECK(gl_effect_chromatic_pixels(glitch_pixels, 30) > 16 &&
+        gl_effect_changed_red_pixels(grain_pixels, glitch_pixels, 30) > 32);
+
   void *pixelate = flight_create_pixelate_effect();
   void *pixelate_effect = flight_upcast_pixelate_effect(pixelate);
   const FlightBuiltinGlEffectRunner *pixelate_runner = flight_get_gl_pixelate_effect_runner();
@@ -554,6 +613,14 @@ static int verify_gl_effect_runner_dispatch(void *state) {
   flight_free_pixelate_effect_ref(pixelate);
   flight_free_effect_ref(film_grain_effect);
   flight_free_film_grain_effect_ref(film_grain);
+  flight_free_effect_ref(glitch_effect);
+  flight_free_glitch_effect_ref(glitch);
+  flight_free_effect_ref(sketch_effect);
+  flight_free_sketch_effect_ref(sketch);
+  flight_free_effect_ref(kuwahara_effect);
+  flight_free_kuwahara_effect_ref(kuwahara);
+  flight_free_effect_ref(outline_effect);
+  flight_free_outline_effect_ref(outline);
   flight_free_effect_ref(sharpen_effect);
   flight_free_sharpen_effect_ref(sharpen);
   flight_free_effect_ref(median_effect);

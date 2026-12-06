@@ -299,6 +299,32 @@ fn sampled_and_filtered_gl_effect_runner_batch_has_independent_pixel_proofs() {
     }
 }
 
+#[test]
+fn edge_and_neighborhood_gl_effect_runner_batch_has_independent_pixel_proofs() {
+    for (runner, c_name) in [
+        ("glGlitchEffectRunner", "glitch"),
+        ("glKuwaharaEffectRunner", "kuwahara"),
+        ("glOutlineEffectRunner", "outline"),
+        ("glSketchEffectRunner", "sketch"),
+    ] {
+        assert!(ROOT_CENSUS.contains(&format!("effects-gl\t{runner}\tgenerated\t")));
+        assert!(SDL_GL_RENDER_SOURCE.contains(&format!("flight_get_gl_{c_name}_effect_runner()")));
+    }
+    for observation in [
+        "gl_effect_chromatic_pixels(outline_pixels, 80) > 32",
+        "gl_effect_changed_red_pixels(grain_pixels, kuwahara_pixels, 30) > 24",
+        "gl_effect_red_range(sketch_pixels) > 60",
+        "gl_effect_changed_red_pixels(grain_pixels, sketch_pixels, 30) > 48",
+        "gl_effect_chromatic_pixels(glitch_pixels, 30) > 16",
+        "gl_effect_changed_red_pixels(grain_pixels, glitch_pixels, 30) > 32",
+    ] {
+        assert!(
+            SDL_GL_RENDER_SOURCE.contains(observation),
+            "strict-C proof lacks `{observation}`"
+        );
+    }
+}
+
 // A GL state's shape rasterizer crosses as its own handle: the getter hands out an owned clone, the
 // registrar clones the caller's handle, and NULL removes the registered rasterizer.
 #[test]
