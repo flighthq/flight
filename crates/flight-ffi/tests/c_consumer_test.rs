@@ -397,6 +397,23 @@ fn image_resource_values_and_origins_reach_c_under_sanitizers() {
     }
 }
 
+// Accelerator modifiers from C: canonical parsing, CommandOrControl resolved and every modifier
+// labelled per explicit platform, and an absent platform capability reading as Unknown.
+#[test]
+fn accelerator_modifiers_map_per_platform_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "accelerator_modifiers.c",
+        "accelerator_modifiers",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi accelerator modifiers: ok"
+        );
+    }
+}
+
 // Collider shapes cloned from C: a box and a sphere authored field by field clone into shapes that
 // outlive their source and that ray casts hit exactly where the authored geometry puts them. A
 // triangle mesh and a heightfield shared into collider shapes clone deeply: an edit through the

@@ -2129,6 +2129,27 @@ fn generated_wrappers() -> String {
 
 // A plain struct a wrapper takes by pointer and that derives Default gets an owned default
 // constructor; entities and runtime state never do, and a name a wrapper already owns is kept.
+// A refused enum return reads as the enum's own declared default, so a missing capability never
+// names the first real variant: an absent platform is Unknown, not Web. An enum without a declared
+// default keeps the zero refusal.
+#[test]
+fn enum_returns_refuse_with_the_enum_declared_default() {
+    let wrappers = generated_wrappers();
+    assert_line(
+        &wrappers,
+        "    if host_platform.is_null() { return flight_sdk::PlatformName::default() as u32; }",
+    );
+    assert_line(
+        &wrappers,
+        "    if host_platform.is_null() { return flight_sdk::PlatformRuntime::default() as u32; }",
+    );
+    let start = wrappers
+        .find("pub unsafe extern \"C\" fn flight_get_gizmo_mode(")
+        .unwrap();
+    let body = &wrappers[start..start + wrappers[start..].find("\n}\n").unwrap()];
+    assert!(body.contains("return Default::default();"));
+}
+
 #[test]
 fn enum_variant_constructors_lower_each_single_value_variant() {
     let (header, _) = generated();

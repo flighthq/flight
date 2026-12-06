@@ -311,6 +311,9 @@ fn collect_derive_types(crates_dir: &Path, derives: &[&str]) -> BTreeSet<String>
 }
 
 static CLONE_TYPES: OnceLock<BTreeSet<String>> = OnceLock::new();
+// Scanned types that derive `Default`, so an enum's own declared default can stand for a refused
+// call instead of its first discriminant.
+static DEFAULT_TYPES: OnceLock<BTreeSet<String>> = OnceLock::new();
 // Scanned crates' `pub type X = Result<T, FlightError>;` aliases: an `async fn` returning `X`
 // settles fallibly with `T`, so its rejection reaches C as the completion error string.
 static RESULT_ALIASES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -4647,6 +4650,7 @@ pub fn generate(config: GenerateConfig) {
     let _ = KNOWN_ENUMS.set(known_enums);
     let _ = TYPE_DEFINITIONS.set(type_definitions);
     let _ = CLONE_TYPES.set(collect_clone_types(crates_dir));
+    let _ = DEFAULT_TYPES.set(collect_derive_types(crates_dir, &["Default"]));
     let _ = RESULT_ALIASES.set(collect_result_aliases(crates_dir));
     let _ = RECORD_TYPES.set(collect_record_types(crates_dir));
     let (root_type_names, contract_only_type_modules) = collect_type_lanes(crates_dir);
@@ -14432,10 +14436,10 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
         (None, None) => (String::new(), FfiReturn::Void),
         (None, Some(ty)) => map_return_to_ffi(ty)?,
     };
-    let invalid_return = invalid_parameter_return(&call_wrap);
+    let invalid_return = get_invalid_return(func.ret.as_deref(), &call_wrap);
     hoist_owned_takes(&mut guard_bindings);
     for binding in &mut guard_bindings {
-        *binding = binding.replace(INVALID_NODE_RETURN, invalid_return);
+        *binding = binding.replace(INVALID_NODE_RETURN, &invalid_return);
     }
     // A returned disposer maps only for an allowlisted, callback-free call; the type alone is not
     // consent.
@@ -14964,10 +14968,10 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
         if !ok {
             continue;
         }
-        let invalid_return = invalid_parameter_return(&call_wrap);
+        let invalid_return = get_invalid_return(func.ret.as_deref(), &call_wrap);
         hoist_owned_takes(&mut bindings);
         for binding in &mut bindings {
-            *binding = binding.replace(INVALID_NODE_RETURN, invalid_return);
+            *binding = binding.replace(INVALID_NODE_RETURN, &invalid_return);
         }
         append_tuple_out_params(&mut ffi_params, &call_wrap);
         append_borrowed_slice_out_param(&mut ffi_params, &call_wrap);
@@ -15529,6 +15533,20 @@ fn append_async_callback_params(ffi_params: &mut Vec<String>, call_wrap: &FfiRet
         spec.value_ty
     ));
     ffi_params.push("complete_ctx: *mut std::ffi::c_void".to_string());
+}
+
+// A wrapper's failure result for a refused argument. An enum that declares its own default (an
+// `Unknown` or `None` variant) refuses with that variant, so a missing capability or handle never
+// reads as the enum's first, real value; any other return refuses as `invalid_parameter_return`.
+fn get_invalid_return(ret: Option<&str>, call_wrap: &FfiReturn) -> String {
+    if let (FfiReturn::EnumReturn, Some(ret)) = (call_wrap, ret) {
+        let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ret.trim())));
+        let name = ty.rsplit("::").next().unwrap_or(&ty);
+        if DEFAULT_TYPES.get().is_some_and(|types| types.contains(name)) {
+            return format!("return {}::default() as u32;", qualify_type(name));
+        }
+    }
+    return invalid_parameter_return(call_wrap).to_string();
 }
 
 fn invalid_parameter_return(value: &FfiReturn) -> &'static str {
