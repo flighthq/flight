@@ -58,6 +58,8 @@ mod interaction_signal_runtime_test;
 #[cfg(test)]
 mod log_serializer_runtime_test;
 #[cfg(test)]
+mod material_of_kind_runtime_test;
+#[cfg(test)]
 mod media_carrier_runtime_test;
 #[cfg(test)]
 mod midi_carrier_runtime_test;

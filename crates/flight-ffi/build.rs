@@ -13705,6 +13705,10 @@ pub unsafe extern "C" fn flight_set_node3d_alpha(node: *mut FlightNode, value: f
 }"#
 }
 
+// DYN_MONO traits whose objects expose `as_any`, so a monomorphized wrapper can recover its own
+// concrete type from a returned trait-object borrow.
+const DYN_MONO_DOWNCAST_TRAITS: &[&str] = &["Material"];
+
 fn extract_dyn_trait(ty: &str) -> Option<String> {
     let inner = ty.strip_prefix("&mut ").or_else(|| ty.strip_prefix('&'))?;
     let inner = inner.strip_prefix("dyn ")?;
@@ -14548,6 +14552,35 @@ fn collect_mono_params(func: &ParsedFn) -> Vec<MonoParam> {
     result
 }
 
+// `Option<&dyn T>` narrowed from the shared borrow of the one monomorphized `T` input, with the
+// same lifetime. Each wrapper downcasts the result back to its own concrete type through `as_any`,
+// so C reads back the typed handle it lent, or NULL. Returns the index of that input.
+fn mono_downcast_return(func: &ParsedFn, mono_params: &[MonoParam]) -> Option<usize> {
+    let raw_ret = func.ret.as_deref()?.trim();
+    let ret = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(raw_ret)));
+    if !ret.starts_with("Option<&dyn ") {
+        return None;
+    }
+    let trait_name = mono_dyn_trait(&ret)?;
+    if !DYN_MONO_DOWNCAST_TRAITS.contains(&trait_name.as_str()) {
+        return None;
+    }
+    let [param] = mono_params else {
+        return None;
+    };
+    let raw_param = func.params[param.index].ty.trim();
+    let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(raw_param)));
+    if ty.contains("&mut ") || mono_dyn_trait(&ty)? != trait_name {
+        return None;
+    }
+    if let Some(lifetime) = explicit_lifetime(raw_ret)
+        && !raw_param.contains(lifetime)
+    {
+        return None;
+    }
+    return Some(param.index);
+}
+
 fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String>)> {
     if explicit_skip_category(&func.name).is_some()
         || blocked_native_carrier(&func.name).is_some()
@@ -14561,8 +14594,10 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
         return Vec::new();
     }
 
+    let downcast_return = mono_downcast_return(func, &mono_params);
     let (ret_decl, call_wrap) = match &func.ret {
         None => (String::new(), FfiReturn::Void),
+        Some(_) if downcast_return.is_some() => (String::new(), FfiReturn::OptionBorrowedRefReturn),
         Some(ty) => match map_return_to_ffi(ty) {
             Some(r) => r,
             None => return Vec::new(),
@@ -14615,6 +14650,23 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
     for combo in &combos {
         let suffix: Vec<String> = combo.iter().map(|(_, ty)| to_snake_case(ty)).collect();
         let ffi_name = format!("flight_{}__{}", func.name, suffix.join("__"));
+        let downcast_type = match downcast_return {
+            Some(index) => {
+                // The wrapper only hands back the handle C lent it, so a concrete type C can
+                // neither own nor lock directly has nothing to narrow.
+                let concrete = combo.iter().find(|(idx, _)| *idx == index).unwrap().1;
+                let qualified = qualify_type(concrete);
+                if is_ref_only_borrow_type(concrete) || !has_owned_producer(&qualified) {
+                    continue;
+                }
+                Some(qualified)
+            }
+            None => None,
+        };
+        let ret_decl = match &downcast_type {
+            Some(qualified) => format!(" -> *const {qualified}"),
+            None => ret_decl.clone(),
+        };
 
         let mut ffi_params = Vec::new();
         let mut call_args = Vec::new();
@@ -14727,6 +14779,12 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
                     sentinel = func.ret_sentinel
                 ),
             )
+        };
+        let call = match &downcast_type {
+            Some(qualified) => {
+                format!("{call}.and_then(|value| value.as_any().downcast_ref::<{qualified}>())")
+            }
+            None => call,
         };
 
         let preamble = if bindings.is_empty() {
