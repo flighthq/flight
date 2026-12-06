@@ -5816,6 +5816,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_effect_carrier_support());
     all_output.push_str(EASING_SEGMENT_SUPPORT);
     all_output.push_str(MESH_GEOMETRY_OPTIONS_INDEX_SUPPORT);
+    all_output.push_str(BITMAP_FONT_PARSE_OPTIONS_SUPPORT);
     for name in [
         "flight_create_scene3d_appearance_state",
         "flight_free_scene3d_appearance_state",
@@ -18056,6 +18057,30 @@ pub unsafe extern "C" fn flight_create_mesh_geometry_from_attributes(options: *m
     if !indices_in_range { return std::ptr::null_mut(); }
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::create_mesh_geometry_from_attributes(options)))
         .map_or(std::ptr::null_mut(), |geometry| Box::into_raw(Box::new(geometry)))
+}
+"#;
+
+// The page resolver of BitmapFontParseOptions, from a C callback. Every glyph of a parsed BMFont
+// must name a resolved page, so without it no font with glyphs parses from C. The callback returns a
+// borrowed texture atlas handle the parser clones, and its context is released with the options'
+// last copy, as with the Scene2D resolver options.
+const BITMAP_FONT_PARSE_OPTIONS_SUPPORT: &str = r#"#[doc = "flight-ffi contract|Sets the page resolver the bitmap font parsers call once per declared page with its id and file name. resolve_fn returns a borrowed texture atlas handle, such as one from flight_create_texture_atlas, which the parser clones, or NULL to leave that page unresolved; a glyph on an unresolved page fails the parse. ctx is passed to resolve_fn and handed to release_fn (nullable) exactly once when the resolver is replaced or the options' last copy is released. A NULL resolve_fn clears the resolver and does not retain ctx. Returns false, retaining nothing, for NULL options."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_bitmap_font_parse_options_page_resolver(options: *mut flight_sdk::BitmapFontParseOptions, resolve_fn: Option<extern "C" fn(*mut std::ffi::c_void, i32, *const std::ffi::c_char) -> *const std::ffi::c_void>, resolve_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> bool {
+    let Some(options) = (unsafe { options.as_mut() }) else { return false; };
+    let Some(resolve_fn) = resolve_fn else {
+        options.resolve_page = None;
+        return true;
+    };
+    let context = std::sync::Arc::new(FfiSignalCallbackRelease { ctx: resolve_ctx.expose_provenance(), release: release_fn });
+    let resolver: flight_sdk::BitmapFontPageResolver = std::sync::Arc::new(move |page_id, file| {
+        let file = std::ffi::CString::new(file).ok()?;
+        let atlas = resolve_fn(context.ctx(), page_id, file.as_ptr());
+        if atlas.is_null() { return None; }
+        Some(unsafe { &*(atlas as *const flight_sdk::Ref<flight_sdk::TextureAtlas>) }.clone())
+    });
+    options.resolve_page = Some(resolver);
+    true
 }
 "#;
 

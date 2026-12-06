@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|863|unreachable|3722|blocking-carriers|1065
+summary|policy-exempt|863|unreachable|3721|blocking-carriers|1064
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1071,7 +1071,6 @@ carrier|4|Box<flight_sdk::Woff2CompositeGlyphMeasure>
 carrier|4|Box<flight_sdk::Woff2TableDirectory>
 carrier|6|Box<flight_sdk::Woff2Triplet>
 carrier|1|Box<flight_sdk::skeleton2d::contract::Skeleton2DConstraintSolver>
-carrier|1|Box<std::sync::Arc<flight_sdk::BitmapFontFormatEntry>>
 carrier|1|Box<std::sync::Arc<flight_sdk::Blob>>
 carrier|1|Box<std::sync::Arc<flight_sdk::CompressedImageData>>
 carrier|3|Box<std::sync::Arc<flight_sdk::HostImageSource>>
@@ -4207,7 +4206,6 @@ unreachable|flight_read_spine_binary_string_reference|*const Option<String>
 unreachable|flight_read_woff_checksum_mismatches|*const flight_sdk::Decompressor
 unreachable|flight_read_woff_font|*const flight_sdk::Decompressor
 unreachable|flight_register_asset_manifest|*const flight_sdk::AssetManifest
-unreachable|flight_register_bitmap_font_format|Box<std::sync::Arc<flight_sdk::BitmapFontFormatEntry>>
 unreachable|flight_register_command_binding|Box<flight_sdk::CommandBindingRef>
 unreachable|flight_register_default_command_bindings|*const flight_sdk::CommandPropertyAccessRef
 unreachable|flight_register_gl_node_renderer|*mut flight_sdk::GlRenderState

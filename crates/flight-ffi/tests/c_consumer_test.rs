@@ -289,6 +289,21 @@ fn node_hit_areas_set_from_c_decide_hit_tests_under_sanitizers() {
     }
 }
 
+// A bitmap font format registered from C under a vendor kind is the one the registry dispatches to,
+// with a C page resolver supplying the declared page, and the dispatched font's missing glyphs reach
+// a missing-glyph guard installed from C during layout.
+#[test]
+fn bitmap_font_formats_dispatch_and_missing_glyphs_reach_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("bitmap_font_dispatch.c", "bitmap_font_dispatch", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi bitmap font dispatch: ok"
+        );
+    }
+}
+
 #[test]
 fn particle_force_lists_accelerate_and_drag_under_sanitizers() {
     if let Some(output) =
