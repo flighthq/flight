@@ -210,8 +210,6 @@ notification	disposeNotificationReplySubscription	skip:async_uncapturable_argume
 quadbatch	QuadBatch.data.ids	node_data_field_accessor
 quadbatch	QuadBatch.data.material_data	node_data_field_accessor
 quadbatch	QuadBatch.data.transforms	node_data_field_accessor
-registry	createOrdinalTable	generic_function
-registry	getOrdinalTableEntry	generic_function
 registry	withKindMapEntry	generic_function
 render	createCanvasHostSurface	unreachable_carrier
 render	destroyCanvasHostSurface	unreachable_carrier

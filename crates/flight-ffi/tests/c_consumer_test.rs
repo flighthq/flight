@@ -432,6 +432,21 @@ fn enum_refusals_return_the_declared_default_from_c_under_sanitizers() {
     }
 }
 
+// createOrdinalTable and getOrdinalTableEntry from C over their one C instantiation, the JSON
+// ordinal table: valid lookups return owned copies, and a missing slot, an out-of-range ordinal or a
+// NULL table reads as missing. This proves OrdinalTable<serde_json::Value> only.
+#[test]
+fn json_ordinal_table_looks_up_ordinals_from_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("json_ordinal_table.c", "json_ordinal_table", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi json ordinal table: ok"
+        );
+    }
+}
+
 // The JSON preference calls in a build with no preferences host: each refuses with 0, writes no out
 // pointer and leaves the borrowed JSON value with the caller. The round trip and fallbacks over the
 // real native preferences provider are proven in sdl_services.c.
