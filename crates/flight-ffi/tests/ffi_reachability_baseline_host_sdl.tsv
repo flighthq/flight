@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|590|unreachable|4021|blocking-carriers|1139
+summary|policy-exempt|590|unreachable|4018|blocking-carriers|1138
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -253,7 +253,6 @@ carrier|1|*const flight_sdk::InputPointerLockExitOutcome
 carrier|1|*const flight_sdk::InputPointerLockRequestOutcome
 carrier|2|*const flight_sdk::InstancedMeshCullRuntime
 carrier|2|*const flight_sdk::InstancedMeshInstanceRemoved
-carrier|1|*const flight_sdk::InstancedMeshVisitor
 carrier|1|*const flight_sdk::InteractionDispatchLayer
 carrier|5|*const flight_sdk::InteractionPointerState
 carrier|1|*const flight_sdk::IpcInvokeHandler
@@ -502,7 +501,7 @@ carrier|1|*const flight_sdk::UnityColorOverLifetime
 carrier|7|*const flight_sdk::UnityParticleDocument
 carrier|1|*const flight_sdk::UnityRotationOverLifetime
 carrier|3|*const flight_sdk::UnitySizeOverLifetime
-carrier|4|*const flight_sdk::Unknown
+carrier|2|*const flight_sdk::Unknown
 carrier|6|*const flight_sdk::VertexDisplaceModifierOptions
 carrier|2|*const flight_sdk::ViewportAlign
 carrier|4|*const flight_sdk::WgpuAdapterCapabilities
@@ -4102,8 +4101,6 @@ unreachable|flight_init_transform3d_runtime_trait|*mut flight_sdk::HasTransform3
 unreachable|flight_init_transform3d_trait|*mut flight_sdk::HasTransform3D
 unreachable|flight_invalidate_physics_3d_collider|Box<flight_sdk::Physics3DColliderRef>
 unreachable|flight_is_image_url_same_origin|*const flight_sdk::ImageUrlOriginContext
-unreachable|flight_is_instanced_mesh|*const flight_sdk::Unknown
-unreachable|flight_is_mesh|*const flight_sdk::Unknown
 unreachable|flight_is_modifier_stack_valid|Box<flight_sdk::Ref<dyn flight_sdk::Modifier>>
 unreachable|flight_is_particle_objects_complete|*const flight_sdk::ParticleObject
 unreachable|flight_is_physics2d_contact_valid|*const flight_sdk::Physics2DContact
@@ -4111,7 +4108,6 @@ unreachable|flight_is_share_file_valid|*const flight_sdk::ShareFile
 unreachable|flight_is_text_layout_truncated|Box<flight_sdk::TextLayoutParams>
 unreachable|flight_is_tree_view_controller_item_expanded|Box<flight_sdk::Ref<flight_sdk::TreeViewControllerItem>>
 unreachable|flight_itemize_text|Box<Vec<flight_sdk::TextItem>>
-unreachable|flight_iterate_instanced_mesh_instances|*const flight_sdk::InstancedMeshVisitor
 unreachable|flight_load_audio_resource_from_base64|*const flight_sdk::HostAudioDecodeCapabilities
 unreachable|flight_load_audio_resource_from_blob|*const flight_sdk::HostAudioDecodeCapabilities
 unreachable|flight_load_audio_resource_from_bytes|*const flight_sdk::HostAudioDecodeCapabilities
