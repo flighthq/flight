@@ -5818,6 +5818,10 @@ pub fn generate(config: GenerateConfig) {
         "flight_create_wgpu_render_options_fragment",
         "flight_free_gl_render_options_fragment",
         "flight_free_wgpu_render_options_fragment",
+        "flight_get_gl_render_options_fragment_stroke_tessellator_mode",
+        "flight_get_wgpu_render_options_fragment_stroke_tessellator_mode",
+        "flight_set_gl_render_options_fragment_stroke_tessellator_mode",
+        "flight_set_wgpu_render_options_fragment_stroke_tessellator_mode",
     ] {
         assert!(
             seen_names.insert(name.to_string()),
@@ -19220,7 +19224,32 @@ pub extern "C" fn flight_create_scene2d_resources_output() -> *mut flight_sdk::S
 // TypeScript builds mergeRenderOptions fragments as object literals. C starts from the same empty
 // defaults for each concrete backend and can populate admitted fields before merging them.
 fn generate_render_options_carrier_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Creates a caller-owned empty GL render-options fragment for mergeGlRenderOptions. Populate admitted fields before merging; the merge copies the fragment and the caller retains it."]
+    r#"fn ffi_get_render_options_stroke_tessellator_mode<S: flight_sdk::RenderState>(
+    options: *const flight_sdk::RenderStateOptions<S>,
+) -> u32 {
+    let Some(options) = (unsafe { options.as_ref() }) else { return u32::MAX; };
+    match options.stroke_tessellator {
+        None => 0,
+        Some(None) => 1,
+        Some(Some(_)) => 2,
+    }
+}
+
+fn ffi_set_render_options_stroke_tessellator_mode<S: flight_sdk::RenderState>(
+    options: *mut flight_sdk::RenderStateOptions<S>,
+    mode: u32,
+) -> bool {
+    let Some(options) = (unsafe { options.as_mut() }) else { return false; };
+    options.stroke_tessellator = match mode {
+        0 => None,
+        1 => Some(None),
+        2 => Some(Some(|_, _, _| None)),
+        _ => return false,
+    };
+    true
+}
+
+#[doc = "flight-ffi contract|Creates a caller-owned empty GL render-options fragment for mergeGlRenderOptions. Populate admitted fields before merging; the merge copies the fragment and the caller retains it."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_gl_render_options_fragment|flight_sdk::RenderStateOptions<flight_sdk::GlRenderState>"]
 #[unsafe(no_mangle)]
 pub extern "C" fn flight_create_gl_render_options_fragment() -> *mut flight_sdk::RenderStateOptions<flight_sdk::GlRenderState> {
@@ -19229,6 +19258,16 @@ pub extern "C" fn flight_create_gl_render_options_fragment() -> *mut flight_sdk:
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_free_gl_render_options_fragment(options: *mut flight_sdk::RenderStateOptions<flight_sdk::GlRenderState>) {
     if !options.is_null() { unsafe { drop(Box::from_raw(options)); } }
+}
+#[doc = "flight-ffi contract|Returns the GL fragment stroke-tessellator mode: 0 inherits, 1 explicitly disables, 2 installs a no-op tessellator, and UINT32_MAX reports NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_gl_render_options_fragment_stroke_tessellator_mode(options: *const flight_sdk::RenderStateOptions<flight_sdk::GlRenderState>) -> u32 {
+    ffi_get_render_options_stroke_tessellator_mode(options)
+}
+#[doc = "flight-ffi contract|Sets the GL fragment stroke-tessellator mode: 0 inherits, 1 explicitly disables, and 2 installs a no-op tessellator. NULL or another mode returns false without changing the fragment."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gl_render_options_fragment_stroke_tessellator_mode(options: *mut flight_sdk::RenderStateOptions<flight_sdk::GlRenderState>, mode: u32) -> bool {
+    ffi_set_render_options_stroke_tessellator_mode(options, mode)
 }
 #[doc = "flight-ffi contract|Creates a caller-owned empty WGPU render-options fragment for mergeWgpuRenderOptions. Populate admitted fields before merging; the merge copies the fragment and the caller retains it."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_render_options_fragment|flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState>"]
@@ -19239,6 +19278,16 @@ pub extern "C" fn flight_create_wgpu_render_options_fragment() -> *mut flight_sd
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_free_wgpu_render_options_fragment(options: *mut flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState>) {
     if !options.is_null() { unsafe { drop(Box::from_raw(options)); } }
+}
+#[doc = "flight-ffi contract|Returns the WGPU fragment stroke-tessellator mode: 0 inherits, 1 explicitly disables, 2 installs a no-op tessellator, and UINT32_MAX reports NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_wgpu_render_options_fragment_stroke_tessellator_mode(options: *const flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState>) -> u32 {
+    ffi_get_render_options_stroke_tessellator_mode(options)
+}
+#[doc = "flight-ffi contract|Sets the WGPU fragment stroke-tessellator mode: 0 inherits, 1 explicitly disables, and 2 installs a no-op tessellator. NULL or another mode returns false without changing the fragment."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_wgpu_render_options_fragment_stroke_tessellator_mode(options: *mut flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState>, mode: u32) -> bool {
+    ffi_set_render_options_stroke_tessellator_mode(options, mode)
 }
 "#
 }

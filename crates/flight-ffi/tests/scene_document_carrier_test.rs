@@ -3,6 +3,8 @@
 use std::fs;
 use std::path::Path;
 
+const REACHABILITY_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
+
 fn generated(name: &str) -> String {
     return fs::read_to_string(Path::new(env!("OUT_DIR")).join(name)).unwrap();
 }
@@ -14,6 +16,7 @@ fn field_schema_and_fields_carriers_unlock_field_validation() {
     let shim = generated("flight_hl.c");
     let graph = generated("ffi_reachability_graph.tsv");
     let census = generated("ffi_root_census.tsv");
+    let residual = generated("ffi_root_census_residual.tsv");
 
     for symbol in [
         "flight_create_flight_document_fields",
@@ -47,6 +50,35 @@ fn field_schema_and_fields_carriers_unlock_field_validation() {
             .lines()
             .any(|actual| actual == "scene-document\tcheckFlightDocumentFields\tgenerated\t")
     );
+    assert!(!residual
+        .lines()
+        .any(|actual| actual.starts_with("scene-document\tcheckFlightDocumentFields\t")));
+    for carrier in [
+        "carrier|6|*const flight_sdk::FlightDocumentFieldSchema",
+        "carrier|2|*mut flight_sdk::FlightDocumentFieldSchema",
+    ] {
+        assert!(
+            !REACHABILITY_BASELINE.lines().any(|line| line == carrier),
+            "stale blocking carrier {carrier}"
+        );
+    }
+    for function in [
+        "flight_check_flight_document_fields",
+        "flight_get_flight_document_field_schema_default_value_kind",
+        "flight_get_flight_document_field_schema_default_value_string",
+        "flight_get_flight_document_field_schema_name",
+        "flight_get_flight_document_field_schema_required",
+        "flight_has_flight_document_field_schema_default_value",
+        "flight_set_flight_document_field_schema_name",
+        "flight_set_flight_document_field_schema_required",
+    ] {
+        assert!(
+            !REACHABILITY_BASELINE
+                .lines()
+                .any(|line| line.starts_with(&format!("unreachable|{function}|"))),
+            "stale unreachable ceiling for {function}"
+        );
+    }
 }
 
 #[test]

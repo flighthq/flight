@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|844|unreachable|3752|blocking-carriers|1088
+summary|policy-exempt|844|unreachable|3743|blocking-carriers|1079
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -128,7 +128,6 @@ carrier|4|*const flight_sdk::FileDialogHandle
 carrier|2|*const flight_sdk::FileDialogHandleSelection
 carrier|1|*const flight_sdk::FileDialogSelection
 carrier|2|*const flight_sdk::FileWatchEvent
-carrier|6|*const flight_sdk::FlightDocumentFieldSchema
 carrier|2|*const flight_sdk::FlightDocumentInteractiveStates
 carrier|1|*const flight_sdk::FlightDocumentLayoutNode
 carrier|1|*const flight_sdk::FlightDocumentResourceDescriptor
@@ -622,7 +621,6 @@ carrier|2|*mut flight_sdk::EntityRuntime
 carrier|1|*mut flight_sdk::FileDialogFilter
 carrier|4|*mut flight_sdk::FileDialogHandle
 carrier|2|*mut flight_sdk::FileWatchEvent
-carrier|2|*mut flight_sdk::FlightDocumentFieldSchema
 carrier|1|*mut flight_sdk::FlightDocumentLayoutNode
 carrier|1|*mut flight_sdk::FlightDocumentResourceDescriptor
 carrier|1|*mut flight_sdk::FlightDocumentToken
@@ -1061,7 +1059,6 @@ carrier|10|Box<flight_sdk::Ref<flight_sdk::WgpuTextureEntry>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::WindowResizeTargetHandle>>
 carrier|2|Box<flight_sdk::Ref<flight_sdk::text::contract::TextLayoutContext>>
-carrier|1|Box<flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState>>
 carrier|3|Box<flight_sdk::ShapeBoundsCommand>
 carrier|1|Box<flight_sdk::ShareContent>
 carrier|1|Box<flight_sdk::Skeleton2DAnimationTargetBinder>
@@ -1997,7 +1994,6 @@ unreachable|flight_build_rich_text_layout_params|Box<flight_sdk::TextMeasureFunc
 unreachable|flight_build_spine_binary_segment_easings|*const flight_sdk::SpineBinaryValueTimeline
 unreachable|flight_can_share_content|Box<flight_sdk::Ref<flight_sdk::ShareContent>>
 unreachable|flight_can_share_files|Box<flight_sdk::Ref<flight_sdk::ShareFile>>
-unreachable|flight_check_flight_document_fields|*const flight_sdk::FlightDocumentFieldSchema
 unreachable|flight_clear_animation_crossfade_channel_from_index|*mut flight_sdk::AnimationCrossfadeChannel
 unreachable|flight_clear_animation_crossfade_channel_to_index|*mut flight_sdk::AnimationCrossfadeChannel
 unreachable|flight_clear_animation_track_validation_diagnostic_index|*mut flight_sdk::AnimationTrackValidationDiagnostic
@@ -2731,10 +2727,6 @@ unreachable|flight_get_file_dialog_filter_name|*const flight_sdk::FileDialogFilt
 unreachable|flight_get_file_dialog_handle_operations|Box<flight_sdk::Ref<flight_sdk::FileDialogHandle>>
 unreachable|flight_get_file_watch_event_path|*const flight_sdk::FileWatchEvent
 unreachable|flight_get_file_watch_event_type_|*const flight_sdk::FileWatchEvent
-unreachable|flight_get_flight_document_field_schema_default_value_kind|*const flight_sdk::FlightDocumentFieldSchema
-unreachable|flight_get_flight_document_field_schema_default_value_string|*const flight_sdk::FlightDocumentFieldSchema
-unreachable|flight_get_flight_document_field_schema_name|*const flight_sdk::FlightDocumentFieldSchema
-unreachable|flight_get_flight_document_field_schema_required|*const flight_sdk::FlightDocumentFieldSchema
 unreachable|flight_get_flight_document_layout_node_parent_index|*const flight_sdk::FlightDocumentLayoutNode
 unreachable|flight_get_flight_document_resource_descriptor_key|*const flight_sdk::FlightDocumentResourceDescriptor
 unreachable|flight_get_flight_document_token_key|*const flight_sdk::FlightDocumentToken
@@ -3915,7 +3907,6 @@ unreachable|flight_has_collada_parse_context_base_url|*const flight_sdk::Collada
 unreachable|flight_has_collada_perspective_camera_definition_name|*const flight_sdk::ColladaPerspectiveCameraDefinition
 unreachable|flight_has_easing_segment_weight|*const flight_sdk::EasingSegment
 unreachable|flight_has_entity_runtime_uid|*const flight_sdk::EntityRuntime
-unreachable|flight_has_flight_document_field_schema_default_value|*const flight_sdk::FlightDocumentFieldSchema
 unreachable|flight_has_flow_state_name|Box<flight_sdk::Ref<flight_sdk::FlowState>>
 unreachable|flight_has_flow_state_render_below|Box<flight_sdk::Ref<flight_sdk::FlowState>>
 unreachable|flight_has_flow_state_update_below|Box<flight_sdk::Ref<flight_sdk::FlowState>>
@@ -4176,7 +4167,6 @@ unreachable|flight_load_scene2d_image_resources|*const flight_sdk::HostImageDeco
 unreachable|flight_load_scene3d_resources|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
 unreachable|flight_lock_app_input_pointer|Box<flight_sdk::Ref<flight_sdk::AppPointerLockState>>
 unreachable|flight_map_scale9_shape_commands|*const flight_sdk::ShapeScale9Mapper
-unreachable|flight_merge_wgpu_render_options|Box<flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState>>
 unreachable|flight_on_ipc_invoke|*const flight_sdk::IpcInvokeHandler
 unreachable|flight_on_ipc_message|*const flight_sdk::IpcMessageListener
 unreachable|flight_once_ipc_message|*const flight_sdk::IpcMessageListener
@@ -4512,8 +4502,6 @@ unreachable|flight_set_entity_runtime_uid|*mut flight_sdk::EntityRuntime
 unreachable|flight_set_file_dialog_filter_name|*mut flight_sdk::FileDialogFilter
 unreachable|flight_set_file_watch_event_path|*mut flight_sdk::FileWatchEvent
 unreachable|flight_set_file_watch_event_type_|*mut flight_sdk::FileWatchEvent
-unreachable|flight_set_flight_document_field_schema_name|*mut flight_sdk::FlightDocumentFieldSchema
-unreachable|flight_set_flight_document_field_schema_required|*mut flight_sdk::FlightDocumentFieldSchema
 unreachable|flight_set_flight_document_layout_node_parent_index|*mut flight_sdk::FlightDocumentLayoutNode
 unreachable|flight_set_flight_document_resource_descriptor_key|*mut flight_sdk::FlightDocumentResourceDescriptor
 unreachable|flight_set_flight_document_token_key|*mut flight_sdk::FlightDocumentToken

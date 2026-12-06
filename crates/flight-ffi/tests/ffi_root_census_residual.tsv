@@ -251,7 +251,6 @@ registry	withKindMapEntry	generic_function
 render	createCanvasHostSurface	unreachable_carrier
 render	destroyCanvasHostSurface	unreachable_carrier
 render	getCanvasHostSurface	unreachable_carrier
-render	mergeRenderOptions	unreachable_carrier
 render-gl	acquireGlRenderTexture	unscanned_crate
 render-gl	attachWindowRenderContext	unscanned_crate
 render-gl	beginGlCubeRenderFace	unscanned_crate
@@ -308,7 +307,6 @@ render-gl	standardGlBlendRealizations	unscanned_crate
 render-gl	standardGlTextureResolvers	unscanned_crate
 render-gl	withGlRenderState	unscanned_crate
 render-gl	withGlRenderTextures	unscanned_crate
-scene-document	checkFlightDocumentFields	unreachable_carrier
 scene-document	getFlightDocumentResourceDependencies	skip:unmapped_return
 scene-document	selectFlightDocumentScene	skip:unmapped_return
 scene2d	HtmlView.data.element	node_data_field_accessor

@@ -3,18 +3,20 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "flight_ffi.h"
 
 typedef struct ValidatorContext {
   int calls;
   int releases;
+  bool accepts;
 } ValidatorContext;
 
 static bool validate_present_string(void *opaque, void *value) {
   ValidatorContext *context = (ValidatorContext *)opaque;
   context->calls += 1;
-  return value != NULL;
+  return context->accepts && value != NULL;
 }
 
 static void release_validator(void *opaque) {
@@ -31,7 +33,7 @@ static int check(int ok, const char *what) {
 
 int main(void) {
   int ok = 1;
-  ValidatorContext context = {0, 0};
+  ValidatorContext context = {0, 0, true};
   void *fields = flight_create_flight_document_fields();
   void *schema = flight_create_flight_document_field_schema(
       "title", true, validate_present_string, &context, release_validator);
@@ -47,11 +49,30 @@ int main(void) {
   ok &= check(refusal == NULL && context.calls == 1,
               "validator accepts present field");
 
+  context.accepts = false;
+  refusal = flight_check_flight_document_fields(fields, schema, 1, 7, "fields");
+  char *refusal_path = flight_get_flight_document_refusal_explanation_path(refusal);
+  ok &= check(refusal != NULL && context.calls == 2 &&
+                  flight_get_flight_document_refusal_explanation_reason(refusal) ==
+                      flight_get_flight_document_refusal_reason_field_invalid() &&
+                  refusal_path != NULL &&
+                  strcmp(refusal_path, "scenes[7].fields.title") == 0,
+              "validator rejection reports the authored field path");
+  flight_free_string(refusal_path);
+  flight_free_flight_document_refusal_explanation(refusal);
+  context.accepts = true;
+
   ok &= check(flight_set_flight_document_field_schema_name(schema, "missing"),
               "rename schema");
   refusal = flight_check_flight_document_fields(fields, schema, 1, 0, "fields");
-  ok &= check(refusal != NULL && context.calls == 1,
+  refusal_path = flight_get_flight_document_refusal_explanation_path(refusal);
+  ok &= check(refusal != NULL && context.calls == 2 &&
+                  flight_get_flight_document_refusal_explanation_reason(refusal) ==
+                      flight_get_flight_document_refusal_reason_field_invalid() &&
+                  refusal_path != NULL &&
+                  strcmp(refusal_path, "scenes[0].fields.missing") == 0,
               "required missing field refuses before callback");
+  flight_free_string(refusal_path);
   flight_free_flight_document_refusal_explanation(refusal);
 
   flight_free_flight_document_fields(fields);

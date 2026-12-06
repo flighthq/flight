@@ -3,6 +3,8 @@
 use std::fs;
 use std::path::Path;
 
+const REACHABILITY_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
+
 fn generated(name: &str) -> String {
     return fs::read_to_string(Path::new(env!("OUT_DIR")).join(name)).unwrap();
 }
@@ -14,6 +16,7 @@ fn concrete_render_options_fragments_unlock_both_merge_instantiations() {
     let shim = generated("flight_hl.c");
     let graph = generated("ffi_reachability_graph.tsv");
     let census = generated("ffi_root_census.tsv");
+    let residual = generated("ffi_root_census_residual.tsv");
 
     for line in [
         "pub extern \"C\" fn flight_create_gl_render_options_fragment() -> *mut flight_sdk::RenderStateOptions<flight_sdk::GlRenderState> {",
@@ -39,6 +42,19 @@ fn concrete_render_options_fragments_unlock_both_merge_instantiations() {
     ] {
         assert!(shim.lines().any(|actual| actual == line), "missing {line}");
     }
+    for symbol in [
+        "flight_get_gl_render_options_fragment_stroke_tessellator_mode",
+        "flight_get_wgpu_render_options_fragment_stroke_tessellator_mode",
+        "flight_set_gl_render_options_fragment_stroke_tessellator_mode",
+        "flight_set_wgpu_render_options_fragment_stroke_tessellator_mode",
+    ] {
+        assert!(wrappers.contains(symbol), "missing Rust wrapper {symbol}");
+        assert!(header.contains(symbol), "missing C declaration {symbol}");
+        assert!(shim.contains(symbol), "missing HashLink primitive {symbol}");
+    }
+    assert!(wrappers.contains("0 => None,"));
+    assert!(wrappers.contains("1 => Some(None),"));
+    assert!(wrappers.contains("2 => Some(Some(|_, _, _| None)),"));
     for row in [
         "produce|flight_create_gl_render_options_fragment|Box<flight_sdk::RenderStateOptions<flight_sdk::GlRenderState>>",
         "produce|flight_create_wgpu_render_options_fragment|Box<flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState>>",
@@ -83,4 +99,11 @@ fn concrete_render_options_fragments_unlock_both_merge_instantiations() {
             .any(|actual| actual == "render\tmergeRenderOptions\tgenerated\t"),
         "mergeRenderOptions did not leave the residual"
     );
+    assert!(!residual
+        .lines()
+        .any(|actual| actual.starts_with("render\tmergeRenderOptions\t")));
+    assert!(!REACHABILITY_BASELINE.lines().any(|line| {
+        line == "carrier|1|Box<flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState>>"
+            || line.starts_with("unreachable|flight_merge_wgpu_render_options|")
+    }));
 }
