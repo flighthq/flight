@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|574|unreachable|4046|blocking-carriers|1160
+summary|policy-exempt|589|unreachable|4046|blocking-carriers|1160
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1170,6 +1170,7 @@ exempt|flight_add_app_recent_document|host_capability|*const flight_sdk::HostApp
 exempt|flight_add_audio_bus_to_mixer|host_capability|*const flight_sdk::HostAudioMixerCapability
 exempt|flight_announce_accessibility|host_capability|*const flight_sdk::HostAccessibilityCapability
 exempt|flight_append_text_file|host_capability|*const flight_sdk::HostFileSystemCapability
+exempt|flight_apply_wgpu_effects_to_render_texture|provisional_wgpu_host|transitive
 exempt|flight_are_asset_guards_enabled|host_capability|transitive
 exempt|flight_attach_app_activate|host_capability|*const flight_sdk::HostAppActivateCapability
 exempt|flight_attach_app_all_windows_closed|host_capability|*const flight_sdk::HostAppAllWindowsClosedCapability
@@ -1200,6 +1201,7 @@ exempt|flight_attach_window_focus|host_capability|*const flight_sdk::HostInputFo
 exempt|flight_attach_window_fullscreen|host_capability|*const flight_sdk::HostElementFullscreenCapability
 exempt|flight_attach_window_orientation|host_capability|*const flight_sdk::HostScreenChangeCapability
 exempt|flight_attach_window_render_state|host_capability|*const flight_sdk::HostSurfaceResizeCapability
+exempt|flight_begin_wgpu_effect_pass|provisional_wgpu_host|transitive
 exempt|flight_bounce_app_dock|host_capability|*const flight_sdk::HostAppDockCapability
 exempt|flight_can_access_file|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_can_play_audio_type|host_capability|*const flight_sdk::HostAudioCodecCapability
@@ -1210,6 +1212,13 @@ exempt|flight_cancel_device_vibration|host_capability|*const flight_sdk::HostHap
 exempt|flight_cancel_resource_load|host_capability|transitive
 exempt|flight_cancel_scheduled_notification|host_capability|transitive
 exempt|flight_check_for_app_update|host_capability|Box<flight_sdk::Ref<flight_sdk::HostUpdaterCommandCapability>>
+exempt|flight_clear_wgpu_render_texture|provisional_wgpu_host|*const flight_sdk::WgpuDevice
+exempt|flight_create_external_wgpu_texture|provisional_wgpu_host|transitive
+exempt|flight_create_wgpu_texture_render_target|provisional_wgpu_host|transitive
+exempt|flight_end_wgpu_effect_pass|provisional_wgpu_host|transitive
+exempt|flight_explain_wgpu_scene_3d_pipeline_coverage|provisional_wgpu_host|transitive
+exempt|flight_get_scene3_drender_list_lights|provisional_wgpu_host|transitive
+exempt|flight_get_scene3_drender_list_view_projection|provisional_wgpu_host|transitive
 exempt|flight_install_downloaded_update|host_capability|Box<flight_sdk::Ref<flight_sdk::HostUpdaterCommandCapability>>
 exempt|flight_clear_accessibility_tree|host_capability|*const flight_sdk::HostAccessibilityCapability
 exempt|flight_clear_app_recent_documents|host_capability|*const flight_sdk::HostAppRecentDocumentsCapability
@@ -1493,6 +1502,10 @@ exempt|flight_load_font_resource_from_bytes|host_capability|*const flight_sdk::H
 exempt|flight_load_font_resource_from_name|host_capability|*const flight_sdk::HostFontLoadingCapability
 exempt|flight_load_font_resource_from_url|host_capability|*const flight_sdk::HostFontLoadingCapability
 exempt|flight_load_font_resource_from_urls|host_capability|*const flight_sdk::HostFontLoadingCapability
+exempt|flight_prepare_wgpu_scene_3d_render|provisional_wgpu_host|transitive
+exempt|flight_register_wgpu_node_renderers|provisional_wgpu_host|transitive
+exempt|flight_render_into_wgpu_render_texture|provisional_wgpu_host|transitive
+exempt|flight_set_wgpu_effect_velocity_texture|provisional_wgpu_host|transitive
 exempt|flight_when_fonts_ready|host_capability|*const flight_sdk::HostFontLoadingCapability
 exempt|flight_is_geolocation_available|host_capability|*const flight_sdk::HostGeolocationCapability
 exempt|flight_is_haptics_supported|host_capability|*const flight_sdk::HostHapticsCapability
@@ -1754,6 +1767,8 @@ exempt|flight_vibrate_device|host_capability|*const flight_sdk::HostHapticsCapab
 exempt|flight_vibrate_device_pattern|host_capability|*const flight_sdk::HostHapticsCapability
 exempt|flight_vibrate_device_waveform|host_capability|*const flight_sdk::HostHapticsCapability
 exempt|flight_watch_geolocation_position|host_capability|*const flight_sdk::HostGeolocationCapability
+exempt|flight_with_wgpu_frame_borrow|provisional_wgpu_host|transitive
+exempt|flight_with_wgpu_render_textures|provisional_wgpu_host|transitive
 exempt|flight_write_binary_file|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_write_binary_file_chunks|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_write_clipboard_bookmark|host_capability|*const flight_sdk::HostClipboardBookmarkCapability
