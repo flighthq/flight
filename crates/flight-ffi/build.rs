@@ -5316,15 +5316,14 @@ pub fn generate(config: GenerateConfig) {
             );
         }
     }
-    let shape_rasterizer_support = generate_shape_rasterizer_support(
+    let deferred_shape_rasterizer_support = generate_shape_rasterizer_support(
         is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL"),
         include_shape_hosts,
     );
     assert!(
-        syn::parse_file(&shape_rasterizer_support).is_ok(),
-        "invalid shape support:\n{shape_rasterizer_support}"
+        syn::parse_file(&deferred_shape_rasterizer_support).is_ok(),
+        "invalid shape support:\n{deferred_shape_rasterizer_support}"
     );
-    all_output.push_str(&shape_rasterizer_support);
 
     all_output = apply_required_capability_picks(&all_output);
     all_output = apply_skeleton3d_joint_cloner(&all_output);
@@ -5638,6 +5637,9 @@ pub fn generate(config: GenerateConfig) {
 
     validate_required_vec_ref_handle_specs(&vec_ref_handle_specs);
     all_output.push_str(&generate_vec_ref_handle_support(&vec_ref_handle_specs));
+    // Shape rasterizers are ordinary owned callback support, not part of the borrow-erased render
+    // pass bracket. Keep them beyond the bracket section's exact tagged-handle boundary.
+    all_output.push_str(&deferred_shape_rasterizer_support);
     all_output.push_str(&generate_audio_channel_ref_accessor_support(
         &vec_ref_handle_specs,
     ));
