@@ -384,7 +384,6 @@ share	canShareFiles	unreachable_carrier
 share	shareContent	unreachable_carrier
 share	shareContentWithResult	unreachable_carrier
 share	shareFiles	unreachable_carrier
-shortcut	getAcceleratorModifiers	unreachable_carrier
 skeleton2d	createSkeleton2D	skip:ownership_policy_skip
 skeleton2d	createSkin2D	skip:ownership_policy_skip
 skeleton2d-formats	dragonBonesFrames	generic_function

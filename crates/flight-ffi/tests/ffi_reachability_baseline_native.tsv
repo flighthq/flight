@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|412|unreachable|3934|blocking-carriers|1091
+summary|policy-exempt|412|unreachable|3933|blocking-carriers|1090
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1004,7 +1004,6 @@ carrier|1|Box<Vec<flight_sdk::GlyphExtents>>
 carrier|1|Box<Vec<flight_sdk::ParticleConfigIssue>>
 carrier|1|Box<Vec<flight_sdk::Physics3DJointExplanation>>
 carrier|1|Box<Vec<flight_sdk::ScreenInfo>>
-carrier|1|Box<Vec<flight_sdk::ShortcutModifier>>
 carrier|2|Box<Vec<flight_sdk::SpritesheetValidationDiagnostic>>
 carrier|1|Box<Vec<flight_sdk::TextItem>>
 carrier|4|Box<flight_sdk::AbcFile>
@@ -2028,7 +2027,6 @@ unreachable|flight_get_abc_instruction_opcode|*const flight_sdk::AbcInstruction
 unreachable|flight_get_abc_instruction_operands|*const flight_sdk::AbcInstruction
 unreachable|flight_get_abort_error_message|*const flight_sdk::AbortError
 unreachable|flight_get_abort_error_name|*const flight_sdk::AbortError
-unreachable|flight_get_accelerator_modifiers|Box<Vec<flight_sdk::ShortcutModifier>>
 unreachable|flight_get_accelerator_parse_error_reason|Box<flight_sdk::AcceleratorParseError>
 unreachable|flight_get_accelerator_parse_error_token|Box<flight_sdk::AcceleratorParseError>
 unreachable|flight_get_ambient_light_reading_accuracy|*const flight_sdk::AmbientLightReading
