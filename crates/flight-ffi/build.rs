@@ -935,21 +935,6 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
         "the SDL GL host section lowers it over host-issued tokens",
     ),
     (
-        "is_gl_bitmap_displacement_effect_resolvable",
-        "trait_carrier_policy_skip",
-        "borrowed dyn Effect has no declared FFI trait carrier",
-    ),
-    (
-        "is_gl_custom_shader_effect_resolvable",
-        "trait_carrier_policy_skip",
-        "borrowed dyn Effect has no declared FFI trait carrier",
-    ),
-    (
-        "is_gl_effect_resolvable",
-        "trait_carrier_policy_skip",
-        "borrowed dyn Effect has no declared FFI trait carrier",
-    ),
-    (
         "present_gl_render_target",
         "host_seam_policy_skip",
         "the SDL GL host section lowers it over host-issued tokens",
@@ -1019,16 +1004,6 @@ const WGPU_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
         "emitted by the borrow-erased bracket table",
     ),
     (
-        "is_wgpu_bitmap_displacement_effect_resolvable",
-        "trait_carrier_policy_skip",
-        "borrowed dyn Effect has no declared FFI trait carrier",
-    ),
-    (
-        "is_wgpu_effect_resolvable",
-        "trait_carrier_policy_skip",
-        "borrowed dyn Effect has no declared FFI trait carrier",
-    ),
-    (
         "render_into_wgpu_render_texture",
         "scoped_callback_policy_skip",
         "emitted by the scoped render-pass callback wrapper",
@@ -1090,6 +1065,7 @@ const LOG_SERIALIZER_CONTRACT: &str = "Installs func_fn for records whose __kind
 const FILTER_LOG_SINK_CONTRACT: &str = "Returns an owned sink that forwards an entry to target only when predicate_fn(predicate_ctx, entry) returns true. predicate_fn runs synchronously on each thread that logs to a state this sink is installed on, directly or inside another sink, with no log state lock held; entry is borrowed for that call only. Calls from different threads may overlap, so predicate_fn and predicate_ctx must be thread-safe. NULL target or predicate_fn returns NULL without calling predicate_release. Otherwise predicate_release(predicate_ctx) (nullable) runs exactly once, with no log state lock held, on whichever thread drops the last clone of the returned sink: the last flight_free_log_sink, a state replacing or clearing it, a state's last handle being freed, or an emit that finishes after the sink was replaced. No predicate call runs after it; freeing the returned handle only releases that handle's clone.";
 const SIGNAL_CONNECT_CONTRACT: &str = "Connects callback_fn(callback_ctx, payload) to signal and returns an owned connection; NULL signal or callback_fn returns NULL without connecting and without calling release_fn. Callbacks run synchronously on the thread that emits the signal; borrowed payload pointers and handles are valid only during the call. release_fn (nullable) receives callback_ctx exactly once, with no signal or scope lock held, when the slot is torn down: flight_free_signal_connection (which disconnects), flight_disconnect_signal_connection, a once connection firing, disconnecting scope, clearing the signal, or dropping the last handle to the signal. The callback never runs after release_fn; a call already running on another thread finishes first, and the connection reports disconnected as soon as it is torn down. release_fn may call back into the signal. Higher priority runs first and equal priorities keep connect order; once disconnects after the first call; scope may be NULL.";
 const SCENE3D_RESOURCE_FAILURE_GUARD_CONTRACT: &str = "Installs a resolver-scoped failure guard and returns its owned callable disposer. A real failed resource attempt synchronously samples clock_fn(clock_ctx) on the thread reporting the failure; calls may overlap, so the callback and context must be thread-safe. NULL resolver, log state or clock_fn returns NULL without retaining clock_ctx or calling clock_release. Otherwise the SDK takes the callback context: clock_release(clock_ctx) (nullable) runs exactly once after flight_call_disposer on the returned handle or flight_disable_scene3d_resource_failure_guards disconnects the guard and every callback already running has finished. Enabling an already-enabled resolver leaves its existing guard installed and releases the new callback before returning. flight_free_disposer only frees that handle and does not disable the guard; call the disposer or disable the guard before releasing the resolver.";
+const EFFECT_RESOLVABILITY_CONTRACT: &str = "Borrows effect through its caller-owned EffectRef handle for this synchronous query; state and effect remain caller-owned. Returns false for a NULL effect handle or an unavailable state. The backend-specific result may depend on registries and texture resources installed on that exact state.";
 // Item C: the decision for every `Signal<T>` payload on the public perimeter. `connect` emits one
 // `flight_connect_<payload>_signal` wrapper whose callback argument follows Task M's lowering
 // rules (unit, scalar, checked enum as u32, `&PlainStruct` and `&Ref<T>` as borrowed handles);
@@ -14315,6 +14291,9 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
                 let qualified_ref = qualify_type(ref_alias);
                 let name = &param.name;
                 let clean = get_binding_name(name);
+                guard_bindings.push(format!(
+                    "    if {name}.is_null() {{ {INVALID_NODE_RETURN} }}"
+                ));
                 if ty.starts_with("&mut ") {
                     guard_bindings.push(format!(
                         "    let arc_{clean} = unsafe {{ &*({name} as *const {qualified_ref}) }};\n    \
@@ -14568,6 +14547,18 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
     if func.name == "enable_scene3d_resource_failure_guards" {
         notes.push_str(&format!(
             "#[doc = \"flight-ffi contract|{SCENE3D_RESOURCE_FAILURE_GUARD_CONTRACT}\"]\n"
+        ));
+    }
+    if matches!(
+        func.name.as_str(),
+        "is_gl_bitmap_displacement_effect_resolvable"
+            | "is_gl_custom_shader_effect_resolvable"
+            | "is_gl_effect_resolvable"
+            | "is_wgpu_bitmap_displacement_effect_resolvable"
+            | "is_wgpu_effect_resolvable"
+    ) {
+        notes.push_str(&format!(
+            "#[doc = \"flight-ffi contract|{EFFECT_RESOLVABILITY_CONTRACT}\"]\n"
         ));
     }
     if func.name == "register_skeleton_2d_json_analyzer" {
@@ -19968,6 +19959,21 @@ pub unsafe extern "C" fn flight_free_effect_input_list(inputs: *mut Vec<flight_s
     if !inputs.is_null() {
         unsafe { drop(Box::from_raw(inputs)); }
     }
+}
+#[doc = "flight-ffi contract|Sets effect.map to a shared clone of map, or clears it when map is NULL. effect and map remain caller-owned. Returns false for a NULL effect handle; otherwise the assignment is complete before returning."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_bitmap_displacement_effect_map(effect: *mut flight_sdk::Ref<flight_sdk::BitmapDisplacementEffect>, map: *const flight_sdk::Ref<flight_sdk::Texture2D>) -> bool {
+    if effect.is_null() { return false; }
+    let map = if map.is_null() {
+        None
+    } else {
+        Some(unsafe { &*map }.clone())
+    };
+    unsafe { &*effect }
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .map = map;
+    true
 }
 #[doc = "flight-ffi contract|Creates a caller-owned default EffectPaddingExplanation output for explainEffectPadding."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_effect_padding_explanation|flight_sdk::EffectPaddingExplanation"]

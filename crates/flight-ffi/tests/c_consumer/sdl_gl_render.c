@@ -497,6 +497,48 @@ int main(void) {
   flight_free_create_render_texture_options(native_render_texture_options);
   CHECK(native_render_texture != NULL);
   CHECK(flight_clear_gl_render_texture(state, native_render_texture));
+
+  /* The open Effect argument is the existing owned EffectRef carrier. A real host-bound texture
+   * resolver refuses an absent map, accepts the live render texture, and follows clearing it. */
+  void *bitmap_displacement = flight_create_bitmap_displacement_effect();
+  void *bitmap_displacement_effect =
+      flight_upcast_bitmap_displacement_effect(bitmap_displacement);
+  CHECK(bitmap_displacement != NULL && bitmap_displacement_effect != NULL);
+  flight_register_gl_bitmap_displacement_effect(state);
+  CHECK(!flight_is_gl_bitmap_displacement_effect_resolvable(state, NULL));
+  CHECK(!flight_is_gl_effect_resolvable(state, NULL));
+  CHECK(!flight_is_gl_bitmap_displacement_effect_resolvable(state,
+                                                              bitmap_displacement_effect));
+  CHECK(!flight_is_gl_effect_resolvable(state, bitmap_displacement_effect));
+  CHECK(flight_set_bitmap_displacement_effect_map(bitmap_displacement,
+                                                   native_render_texture));
+  CHECK(flight_is_gl_bitmap_displacement_effect_resolvable(state,
+                                                             bitmap_displacement_effect));
+  CHECK(flight_is_gl_effect_resolvable(state, bitmap_displacement_effect));
+  CHECK(flight_set_bitmap_displacement_effect_map(bitmap_displacement, NULL));
+  CHECK(!flight_is_gl_bitmap_displacement_effect_resolvable(state,
+                                                              bitmap_displacement_effect));
+  CHECK(!flight_is_gl_effect_resolvable(state, bitmap_displacement_effect));
+  flight_free_effect_ref(bitmap_displacement_effect);
+  flight_free_bitmap_displacement_effect_ref(bitmap_displacement);
+
+  /* The custom-shader resolver is state-local as well: the effect is refused until the exact key
+   * has source on this state, then both the specialized and registry queries accept it. */
+  void *custom_shader = flight_create_custom_shader_effect();
+  void *custom_shader_effect = flight_upcast_custom_shader_effect(custom_shader);
+  CHECK(custom_shader != NULL && custom_shader_effect != NULL);
+  CHECK(flight_set_custom_shader_effect_shader_key(custom_shader, "flight.ffi.resolvable"));
+  flight_register_gl_custom_shader_effect(state);
+  CHECK(!flight_is_gl_custom_shader_effect_resolvable(state, custom_shader_effect));
+  CHECK(!flight_is_gl_effect_resolvable(state, custom_shader_effect));
+  flight_register_gl_custom_shader_source(
+      state, "flight.ffi.resolvable",
+      "#version 330 core\nout vec4 color; void main() { color = vec4(1.0); }");
+  CHECK(flight_is_gl_custom_shader_effect_resolvable(state, custom_shader_effect));
+  CHECK(flight_is_gl_effect_resolvable(state, custom_shader_effect));
+  flight_free_effect_ref(custom_shader_effect);
+  flight_free_custom_shader_effect_ref(custom_shader);
+
   void *canonical_render_texture =
       flight_texture2_d_ref_into_texture_ref(native_render_texture);
   CHECK(canonical_render_texture != NULL);

@@ -50,6 +50,37 @@ fn wgpu_effect_textures_claim_state_and_refuse_mutable_aliases() {
 }
 
 #[test]
+fn wgpu_effect_resolvability_borrows_the_existing_effect_ref_carrier() {
+    for symbol in [
+        "flight_is_wgpu_bitmap_displacement_effect_resolvable",
+        "flight_is_wgpu_effect_resolvable",
+    ] {
+        let body = wrapper(symbol);
+        let claim = body.find("ffi_claim_wgpu_render_state(state, true)").unwrap();
+        let null = body.find("if effect.is_null()").unwrap();
+        let borrow = body
+            .find("effect as *const flight_sdk::EffectRef")
+            .unwrap();
+        let call = body.find("flight_sdk::is_wgpu_").unwrap();
+        assert!(claim < null && null < borrow && borrow < call, "{symbol}");
+        assert!(HEADER.contains(&format!("bool {symbol}(void * arg0, void * arg1);")));
+    }
+    assert!(HEADER.contains(
+        "bool flight_set_bitmap_displacement_effect_map(void * arg0, void * arg1);"
+    ));
+    assert!(GRAPH.contains(
+        "function|flight_set_bitmap_displacement_effect_map|support|reachable|-\nconsume|flight_set_bitmap_displacement_effect_map|Box<flight_sdk::Ref<flight_sdk::BitmapDisplacementEffect>>\nconsume|flight_set_bitmap_displacement_effect_map|Box<flight_sdk::Ref<flight_sdk::Texture2D>>"
+    ));
+    for root in [
+        "effects-wgpu\tisWgpuBitmapDisplacementEffectResolvable\tgenerated\t",
+        "effects-wgpu\tisWgpuEffectResolvable\tgenerated\t",
+    ] {
+        assert!(CENSUS.lines().any(|line| line == root), "missing {root}");
+        assert!(!RESIDUAL.contains(root.split('\t').nth(1).unwrap()));
+    }
+}
+
+#[test]
 fn wgpu_clear_support_uses_one_live_pool_lease_and_a_real_render_pass() {
     let body = wrapper("flight_clear_wgpu_render_texture");
     assert!(body.contains("ffi_claim_wgpu_render_state(state, true)"));
@@ -101,5 +132,33 @@ fn gl_effect_textures_resolve_host_tokens_before_one_three_texture_lock_group() 
         assert!(CENSUS.lines().any(|line| line == root), "missing {root}");
         let residual_root = root.trim_end_matches("generated\t");
         assert!(!RESIDUAL.contains(residual_root), "residual {root}");
+    }
+}
+
+#[cfg(feature = "host-sdl")]
+#[test]
+fn gl_effect_resolvability_resolves_the_host_state_before_borrowing_effect() {
+    for symbol in [
+        "flight_is_gl_bitmap_displacement_effect_resolvable",
+        "flight_is_gl_custom_shader_effect_resolvable",
+        "flight_is_gl_effect_resolvable",
+    ] {
+        let body = wrapper(symbol);
+        let state = body.find("ffi_resolve_sdl_gl_render_state(state)").unwrap();
+        let null = body.find("if effect.is_null()").unwrap();
+        let borrow = body
+            .find("effect as *const flight_sdk::EffectRef")
+            .unwrap();
+        let call = body.find("flight_sdk::is_gl_").unwrap();
+        assert!(state < null && null < borrow && borrow < call, "{symbol}");
+        assert!(HEADER.contains(&format!("bool {symbol}(void * arg0, void * arg1);")));
+    }
+    for root in [
+        "effects-gl\tisGlBitmapDisplacementEffectResolvable\tgenerated\t",
+        "effects-gl\tisGlCustomShaderEffectResolvable\tgenerated\t",
+        "effects-gl\tisGlEffectResolvable\tgenerated\t",
+    ] {
+        assert!(CENSUS.lines().any(|line| line == root), "missing {root}");
+        assert!(!RESIDUAL.contains(root.split('\t').nth(1).unwrap()));
     }
 }

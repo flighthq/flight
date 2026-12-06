@@ -174,6 +174,24 @@ int main(int argc, char **argv) {
   flight_free_render_target_descriptor(effect_texture_descriptor);
   CHECK(effect_source != NULL && effect_dest != NULL && effect_scratch != NULL);
 
+  /* The open Effect carrier crosses as the same owned EffectRef used by effect chains. The real
+   * host-bound texture resolver refuses an absent or unready map, then accepts that exact pool
+   * texture after a real clear pass publishes it. The kind registry delegates to the same result. */
+  void *bitmap_displacement = flight_create_bitmap_displacement_effect();
+  void *bitmap_displacement_effect =
+      flight_upcast_bitmap_displacement_effect(bitmap_displacement);
+  CHECK(bitmap_displacement != NULL && bitmap_displacement_effect != NULL);
+  flight_register_wgpu_bitmap_displacement_effect(state);
+  CHECK(!flight_is_wgpu_bitmap_displacement_effect_resolvable(state, NULL));
+  CHECK(!flight_is_wgpu_effect_resolvable(state, NULL));
+  CHECK(!flight_is_wgpu_bitmap_displacement_effect_resolvable(
+      state, bitmap_displacement_effect));
+  CHECK(!flight_is_wgpu_effect_resolvable(state, bitmap_displacement_effect));
+  CHECK(flight_set_bitmap_displacement_effect_map(bitmap_displacement, effect_source));
+  CHECK(!flight_is_wgpu_bitmap_displacement_effect_resolvable(
+      state, bitmap_displacement_effect));
+  CHECK(!flight_is_wgpu_effect_resolvable(state, bitmap_displacement_effect));
+
   void *blur = flight_create_blur_effect();
   CHECK(blur != NULL);
   CHECK(flight_set_blur_effect_blur_x(blur, 1.0));
@@ -196,6 +214,9 @@ int main(int argc, char **argv) {
                                            effect_source));
   flight_begin_wgpu_frame(state);
   CHECK(flight_clear_wgpu_render_texture(device, state, effect_texture_pool, effect_source));
+  CHECK(flight_is_wgpu_bitmap_displacement_effect_resolvable(
+      state, bitmap_displacement_effect));
+  CHECK(flight_is_wgpu_effect_resolvable(state, bitmap_displacement_effect));
   CHECK(!flight_apply_wgpu_effects_to_render_texture(
       state, effect_texture_pool, effect_source, effect_source, effect_scratch, effects, 1));
   CHECK(flight_apply_wgpu_effects_to_render_texture(
@@ -208,6 +229,10 @@ int main(int argc, char **argv) {
   CHECK(flight_get_wgpu_render_texture_explanation_height(effect_dest_explanation) == 8);
   flight_free_wgpu_render_texture_explanation(effect_dest_explanation);
   flight_submit_wgpu_frame(state);
+  CHECK(flight_set_bitmap_displacement_effect_map(bitmap_displacement, NULL));
+  CHECK(!flight_is_wgpu_bitmap_displacement_effect_resolvable(
+      state, bitmap_displacement_effect));
+  CHECK(!flight_is_wgpu_effect_resolvable(state, bitmap_displacement_effect));
 
   /* The WGPU pool bracket transfers one owned list of shared Texture2D handles to C while it
    * retains every actual lease. The callback thread may use the lent state and pool normally;
@@ -358,6 +383,8 @@ int main(int argc, char **argv) {
   flight_submit_wgpu_frame(state);
   flight_destroy_wgpu_render_texture_pool(state, effect_texture_pool);
   flight_free_wgpu_render_texture_pool(effect_texture_pool);
+  flight_free_effect_ref(bitmap_displacement_effect);
+  flight_free_bitmap_displacement_effect_ref(bitmap_displacement);
   flight_free_texture2_d_ref(effect_source);
   flight_free_texture2_d_ref(effect_dest);
   flight_free_texture2_d_ref(effect_scratch);

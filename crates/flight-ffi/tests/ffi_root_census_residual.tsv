@@ -144,8 +144,6 @@ effects-gl	setGlCustomShaderSourceGuard	unscanned_crate
 effects-gl	setGlEffectApplicationGuard	unscanned_crate
 effects-gl	setGlEffectStateSkipGuard	unscanned_crate
 effects-gl	setGlEffectVelocityTexture	unscanned_crate
-effects-wgpu	isWgpuBitmapDisplacementEffectResolvable	skip:trait_carrier_policy_skip
-effects-wgpu	isWgpuEffectResolvable	skip:trait_carrier_policy_skip
 entity	allocateEntity	generic_function
 entity	attachEntityBinding	generic_function
 entity	cloneEntity	generic_function

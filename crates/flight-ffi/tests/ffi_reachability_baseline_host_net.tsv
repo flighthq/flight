@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|848|unreachable|3722|blocking-carriers|1065
+summary|policy-exempt|850|unreachable|3722|blocking-carriers|1065
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1789,7 +1789,9 @@ exempt|flight_get_wgpu_texture_render_target_width|provisional_wgpu_host|transit
 exempt|flight_has_texture_resolution_explanation_kind|provisional_wgpu_host|transitive
 exempt|flight_has_wgpu_effect_runner|provisional_wgpu_host|transitive
 exempt|flight_has_wgpu_scene3d_coverage|provisional_wgpu_host|transitive
+exempt|flight_is_wgpu_bitmap_displacement_effect_resolvable|provisional_wgpu_host|transitive
 exempt|flight_is_wgpu_device_lost|provisional_wgpu_host|transitive
+exempt|flight_is_wgpu_effect_resolvable|provisional_wgpu_host|transitive
 exempt|flight_is_wgpu_render_texture_ready|provisional_wgpu_host|transitive
 exempt|flight_prepare_wgpu_scene_2d_render|provisional_wgpu_host|transitive
 exempt|flight_prepare_wgpu_scene_3d_render|provisional_wgpu_host|transitive
