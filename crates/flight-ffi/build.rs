@@ -22718,7 +22718,12 @@ fn resolve_type_alias(ty: &str) -> String {
         }
     }
 
-    let like_aliases: &[(&str, &str)] = &[("Scene3DLightsLike", "Scene3DLights")];
+    // A manifest is a plain list of descriptor Refs, so a borrowed one crosses as an array of
+    // descriptor handles, the same Ref-slice form as any other `&[Ref<T>]` parameter.
+    let like_aliases: &[(&str, &str)] = &[
+        ("Scene3DLightsLike", "Scene3DLights"),
+        ("AssetManifest", "[Ref<AssetDescriptor>]"),
+    ];
     for &(alias, resolved) in like_aliases {
         if let Some(rest) = ty.strip_prefix("&mut ") {
             if rest.trim() == alias {

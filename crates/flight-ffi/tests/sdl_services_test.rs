@@ -171,3 +171,42 @@ fn sdl_services_lend_spawn_to_a_c_byte_loader_that_reaches_resident_through_the_
         String::from_utf8_lossy(&result.stderr),
     );
 }
+
+#[test]
+fn sdl_services_asset_library_registers_a_c_manifest_of_descriptor_copies() {
+    let Some(consumer) = z_compile_and_link(
+        Library::HostSdlServices,
+        "sdl_services_asset_manifest.c",
+        "sdl_services_asset_manifest",
+        false,
+        false,
+        |_| vec!["-DFLIGHT_HOST_SDL_SERVICES=1".to_string()],
+    ) else {
+        return;
+    };
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = consumer.executable.parent().unwrap().join(format!(
+        "sdl-service-manifest-{}-{timestamp}",
+        std::process::id()
+    ));
+    std::fs::create_dir(&root).unwrap();
+    let result = Command::new(&consumer.executable)
+        .arg(root.canonicalize().unwrap())
+        .env("SDL_AUDIODRIVER", "dummy")
+        .env("SDL_VIDEODRIVER", "dummy")
+        .output();
+    std::fs::remove_dir_all(root).unwrap();
+    let result = result.unwrap();
+    assert!(
+        result.status.success(),
+        "SDL services asset manifest C consumer failed: {}",
+        String::from_utf8_lossy(&result.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&result.stdout).trim(),
+        "flight-ffi SDL asset manifest: ok"
+    );
+}

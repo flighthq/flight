@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|879|unreachable|3703|blocking-carriers|1056
+summary|policy-exempt|880|unreachable|3702|blocking-carriers|1055
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -25,7 +25,6 @@ carrier|9|*const flight_sdk::AsepriteMeta
 carrier|1|*const flight_sdk::AsepriteNamedFrame
 carrier|2|*const flight_sdk::AssetEntry
 carrier|2|*const flight_sdk::AssetLoadProgress
-carrier|1|*const flight_sdk::AssetManifest
 carrier|1|*const flight_sdk::AudioResourceFetch
 carrier|5|*const flight_sdk::AudioResourceUrl
 carrier|6|*const flight_sdk::Awd2Block
@@ -1492,6 +1491,7 @@ exempt|flight_read_shell_shortcut_link|host_capability|*const flight_sdk::HostSh
 exempt|flight_read_text_file|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_refresh_device_info|host_capability|*const flight_sdk::HostDeviceCapability
 exempt|flight_register_asset_descriptor|host_capability|transitive
+exempt|flight_register_asset_manifest|host_capability|transitive
 exempt|flight_register_protocol_scheme|host_capability|*const flight_sdk::HostProtocolRegistrationCapability
 exempt|flight_register_protocol_schemes|host_capability|*const flight_sdk::HostProtocolRegistrationCapability
 exempt|flight_register_sprite_hit_test|host_capability|Box<std::sync::Arc<flight_sdk::HostBitmapReadbackCapability>>
@@ -4169,7 +4169,6 @@ unreachable|flight_read_frame_rotations|*const flight_sdk::Physics3DJointFrames
 unreachable|flight_read_spine_binary_string_reference|*const Option<String>
 unreachable|flight_read_woff_checksum_mismatches|*const flight_sdk::Decompressor
 unreachable|flight_read_woff_font|*const flight_sdk::Decompressor
-unreachable|flight_register_asset_manifest|*const flight_sdk::AssetManifest
 unreachable|flight_register_command_binding|Box<flight_sdk::CommandBindingRef>
 unreachable|flight_register_default_command_bindings|*const flight_sdk::CommandPropertyAccessRef
 unreachable|flight_register_gl_node_renderer|*mut flight_sdk::GlRenderState

@@ -7,7 +7,6 @@ app	requestAppWindowFullscreen	unreachable_carrier
 assets	acquireAsset	generic_function
 assets	getAsset	generic_function
 assets	registerAssetLoader	generic_function
-assets	registerAssetManifest	unreachable_carrier
 audio	getAudioDecodeSlot	unreachable_carrier
 audio	hasAudioDecodeSlot	unreachable_carrier
 audio	loadAudioResourceFromBase64	unreachable_carrier
