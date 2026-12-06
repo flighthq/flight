@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|413|unreachable|4029|blocking-carriers|1155
+summary|policy-exempt|413|unreachable|4025|blocking-carriers|1152
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -382,7 +382,6 @@ carrier|2|*const flight_sdk::Scene2DImageResourceLoadProgress
 carrier|5|*const flight_sdk::Scene2DRenderExplanation
 carrier|6|*const flight_sdk::Scene2DResourceFailureNotice
 carrier|1|*const flight_sdk::Scene3DAnimationTarget
-carrier|1|*const flight_sdk::Scene3DAppearanceState
 carrier|3|*const flight_sdk::Scene3DDocumentAnimation
 carrier|2|*const flight_sdk::Scene3DDocumentAnimationChannel
 carrier|2|*const flight_sdk::Scene3DDocumentMaterialFields
@@ -390,7 +389,6 @@ carrier|5|*const flight_sdk::Scene3DDocumentMesh
 carrier|5|*const flight_sdk::Scene3DDocumentNode
 carrier|3|*const flight_sdk::Scene3DDocumentScene
 carrier|1|*const flight_sdk::Scene3DFormatFeatureRequirements
-carrier|1|*const flight_sdk::Scene3DGuardClock
 carrier|6|*const flight_sdk::Scene3DMetadata
 carrier|4|*const flight_sdk::Scene3DRenderList
 carrier|8|*const flight_sdk::Scene3DRenderProxy
@@ -891,7 +889,6 @@ carrier|5|*mut flight_sdk::Scene2DRenderExplanation
 carrier|6|*mut flight_sdk::Scene2DResourceFailureNotice
 carrier|1|*mut flight_sdk::Scene2DResources
 carrier|1|*mut flight_sdk::Scene3DAnimationTarget
-carrier|2|*mut flight_sdk::Scene3DAppearanceState
 carrier|3|*mut flight_sdk::Scene3DDocumentAnimation
 carrier|2|*mut flight_sdk::Scene3DDocumentAnimationChannel
 carrier|2|*mut flight_sdk::Scene3DDocumentMaterialFields
@@ -2069,7 +2066,6 @@ unreachable|flight_enable_glyph_atlas_guards|*const flight_sdk::GlyphAtlasClock
 unreachable|flight_enable_layout_guards|*const flight_sdk::LayoutResolutionGuard
 unreachable|flight_enable_net_guards|*const flight_sdk::NetClock
 unreachable|flight_enable_physics_3d_guards|*const flight_sdk::Physics3DGuardClock
-unreachable|flight_enable_scene3d_guards|*const flight_sdk::Scene3DGuardClock
 unreachable|flight_enable_scene3d_resource_signals|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 unreachable|flight_enable_text_label_guards|Box<flight_sdk::Ref<flight_sdk::text::contract::TextLayoutContext>>
 unreachable|flight_enqueue_gui_dialog|Box<flight_sdk::Ref<flight_sdk::GuiDialogEntry>>
@@ -2862,7 +2858,6 @@ unreachable|flight_get_net_response_explanation_status|Box<flight_sdk::NetRespon
 unreachable|flight_get_net_response_explanation_status_text|Box<flight_sdk::NetResponseExplanation>
 unreachable|flight_get_net_response_explanation_url|Box<flight_sdk::NetResponseExplanation>
 unreachable|flight_get_node2_danimation_target_path|*const flight_sdk::Node2DAnimationTarget
-unreachable|flight_get_node3d_world_alpha|*mut flight_sdk::Scene3DAppearanceState
 unreachable|flight_get_node_interactive_state_binding_runtime_disposed|*const flight_sdk::NodeInteractiveStateBindingRuntime
 unreachable|flight_get_node_interactive_state_explanation_kind|Box<flight_sdk::NodeInteractiveStateExplanation>
 unreachable|flight_get_node_interactive_state_explanation_property|Box<flight_sdk::NodeInteractiveStateExplanation>
@@ -3203,7 +3198,6 @@ unreachable|flight_get_scene2_dresource_failure_notice_total|*const flight_sdk::
 unreachable|flight_get_scene2_dresource_failure_notice_unresolved|*const flight_sdk::Scene2DResourceFailureNotice
 unreachable|flight_get_scene2_dresource_failure_notice_url|*const flight_sdk::Scene2DResourceFailureNotice
 unreachable|flight_get_scene3_danimation_target_path|*const flight_sdk::Scene3DAnimationTarget
-unreachable|flight_get_scene3_dappearance_state_world_appearance_revision|*const flight_sdk::Scene3DAppearanceState
 unreachable|flight_get_scene3_ddocument_animation_channel_node|*const flight_sdk::Scene3DDocumentAnimationChannel
 unreachable|flight_get_scene3_ddocument_animation_channel_path|*const flight_sdk::Scene3DDocumentAnimationChannel
 unreachable|flight_get_scene3_ddocument_animation_duration|*const flight_sdk::Scene3DDocumentAnimation
@@ -5142,7 +5136,6 @@ unreachable|flight_set_scene2_dresource_failure_notice_total|*mut flight_sdk::Sc
 unreachable|flight_set_scene2_dresource_failure_notice_unresolved|*mut flight_sdk::Scene2DResourceFailureNotice
 unreachable|flight_set_scene2_dresource_failure_notice_url|*mut flight_sdk::Scene2DResourceFailureNotice
 unreachable|flight_set_scene3_danimation_target_path|*mut flight_sdk::Scene3DAnimationTarget
-unreachable|flight_set_scene3_dappearance_state_world_appearance_revision|*mut flight_sdk::Scene3DAppearanceState
 unreachable|flight_set_scene3_ddocument_animation_channel_node|*mut flight_sdk::Scene3DDocumentAnimationChannel
 unreachable|flight_set_scene3_ddocument_animation_channel_path|*mut flight_sdk::Scene3DDocumentAnimationChannel
 unreachable|flight_set_scene3_ddocument_animation_duration|*mut flight_sdk::Scene3DDocumentAnimation

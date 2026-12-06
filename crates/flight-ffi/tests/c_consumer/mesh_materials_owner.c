@@ -115,9 +115,17 @@ int main(void) {
 
   void *appearance = flight_create_scene3d_appearance_state();
   ok &= check(appearance != NULL, "create appearance state");
-  ok &= check(flight_set_node3d_alpha(instances, 0.25f), "set Node3D alpha");
-  ok &= check(flight_get_node3d_world_alpha(instances, appearance) == 0.25f,
-              "appearance state evaluates world alpha");
+  FlightNode *added_instance = flight_add_node_child(mesh, instances);
+  ok &= check(added_instance != NULL &&
+                  flight_node_equals(added_instance, instances),
+              "attach the instanced mesh under a real Node3D parent");
+  flight_free_node(added_instance);
+  ok &= check(flight_set_node3d_alpha(mesh, 0.5f) &&
+                  flight_set_node3d_alpha(instances, 0.25f),
+              "set parent and child Node3D alpha");
+  ok &= check(flight_get_node3d_world_alpha(mesh, appearance) == 0.5f &&
+                  flight_get_node3d_world_alpha(instances, appearance) == 0.125f,
+              "appearance state multiplies alpha through the Node3D parent chain");
   flight_free_scene3d_appearance_state(appearance);
 
   void *guard = flight_create_scene3d_guard_state();

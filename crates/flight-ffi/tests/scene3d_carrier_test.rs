@@ -58,7 +58,9 @@ fn scene3d_node_callbacks_and_appearance_state_join_the_real_fixed_point() {
         "function|flight_iterate_instanced_mesh_instances|surface|reachable|-",
         "function|flight_create_scene3d_appearance_state|support|reachable|-",
         "produce|flight_create_scene3d_appearance_state|Box<flight_sdk::Scene3DAppearanceState>",
+        "function|flight_get_scene3_dappearance_state_world_appearance_revision|surface|reachable|-",
         "function|flight_get_node3d_world_alpha|surface|reachable|-",
+        "function|flight_set_scene3_dappearance_state_world_appearance_revision|surface|reachable|-",
         "function|flight_free_scene3d_appearance_state|support|reachable|-",
     ] {
         assert!(graph.lines().any(|actual| actual == row), "missing {row}");
@@ -80,9 +82,13 @@ fn scene3d_node_callbacks_and_appearance_state_join_the_real_fixed_point() {
 
     let baseline = generated("ffi_reachability_baseline.tsv");
     for function in [
+        "flight_enable_scene3d_guards",
+        "flight_get_scene3_dappearance_state_world_appearance_revision",
+        "flight_get_node3d_world_alpha",
         "flight_is_instanced_mesh",
         "flight_is_mesh",
         "flight_iterate_instanced_mesh_instances",
+        "flight_set_scene3_dappearance_state_world_appearance_revision",
     ] {
         assert!(
             !baseline.contains(&format!("unreachable|{function}|")),

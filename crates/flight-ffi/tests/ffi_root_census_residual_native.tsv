@@ -188,8 +188,6 @@ scene2d-resources	resolveScene2DResources	unreachable_carrier
 scene2d-wgpu	getWgpuShapeRasterizer	skip:backend_behavior_policy_skip
 scene2d-wgpu	registerWgpuShapeRasterizer	skip:backend_behavior_policy_skip
 scene3d	createNode3D	generic_function
-scene3d	enableScene3DGuards	unreachable_carrier
-scene3d	getNode3DWorldAlpha	unreachable_carrier
 scene3d-formats	collectGltfFeatures	skip:unmapped_param
 scene3d-formats	countAsciiStlFacets	skip:unmapped_return
 scene3d-formats	createScene3DFromGltf	skip:unmapped_param
