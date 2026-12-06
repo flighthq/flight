@@ -134,6 +134,63 @@ fn gltf_handler_refs_unlock_direct_registrars() {
 }
 
 #[test]
+fn gltf_json_sources_and_handler_slices_reach_real_importers() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    assert!(wrappers.contains("let ffi_gltf_source = flight_sdk::GltfSource::Json("));
+    assert!(wrappers.contains("fn flight_get_scene3_ddocument_camera_count("));
+    for function in [
+        "flight_collect_gltf_features",
+        "flight_create_scene3d_from_gltf",
+        "flight_create_scene3d_from_gltf_with_core_feature_handlers",
+        "flight_create_scene3ds_from_gltf",
+        "flight_parse_gltf",
+        "flight_parse_gltf_requirements",
+        "flight_parse_gltf_with_core_feature_handlers",
+        "flight_get_scene3_ddocument_camera_count",
+        "flight_get_scene3_d_root_child_count",
+    ] {
+        assert!(header.contains(function), "missing {function}");
+    }
+
+    for function in [
+        "flight_collect_gltf_features",
+        "flight_create_scene3d_from_gltf",
+        "flight_create_scene3d_from_gltf_with_core_feature_handlers",
+        "flight_create_scene3ds_from_gltf",
+        "flight_parse_gltf",
+        "flight_parse_gltf_requirements",
+        "flight_parse_gltf_with_core_feature_handlers",
+    ] {
+        let row = format!("function|{function}|surface|reachable|-");
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+    for function in [
+        "flight_get_scene3_ddocument_camera_count",
+        "flight_get_scene3_d_root_child_count",
+    ] {
+        let row = format!("function|{function}|support|reachable|-");
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+
+    for root in [
+        "collectGltfFeatures",
+        "createScene3DFromGltf",
+        "createScene3DFromGltfWithCoreFeatureHandlers",
+        "createScene3DsFromGltf",
+        "parseGltf",
+        "parseGltfRequirements",
+        "parseGltfWithCoreFeatureHandlers",
+    ] {
+        let row = format!("scene3d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
+
+#[test]
 fn canonical_parser_handler_refs_unlock_section_parsers() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");

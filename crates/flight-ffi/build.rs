@@ -19504,6 +19504,24 @@ pub unsafe extern "C" fn flight_get_scene3_ddocument_mesh_count(document: *const
     }
     return unsafe { &*document }.read().unwrap_or_else(std::sync::PoisonError::into_inner).meshes.len();
 }
+#[doc = "flight-ffi contract|Returns the number of cameras produced by the selected glTF core-feature handlers in a parsed Scene3D document. NULL returns zero."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_scene3_ddocument_camera_count(document: *const flight_sdk::Ref<flight_sdk::Scene3DDocument>) -> usize {
+    if document.is_null() {
+        return 0;
+    }
+    return unsafe { &*document }.read().unwrap_or_else(std::sync::PoisonError::into_inner).cameras.len();
+}
+#[doc = "flight-ffi contract|Returns the authored child count on a Scene3D root. NULL returns zero."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_scene3_d_root_child_count(scene: *const flight_sdk::Scene3D) -> usize {
+    if scene.is_null() {
+        return 0;
+    }
+    return flight_sdk::get_node_child_count(
+        &(unsafe { &*scene }.root.clone() as flight_sdk::NodeRef),
+    );
+}
 #[doc = "flight-ffi contract|Returns the vertex count of one decoded document mesh. NULL or an index past the end returns zero."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_scene3_ddocument_mesh_vertex_count(document: *const flight_sdk::Ref<flight_sdk::Scene3DDocument>, index: usize) -> u32 {
