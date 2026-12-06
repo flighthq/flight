@@ -438,8 +438,6 @@ surface	destroyGlSurface	unscanned_crate
 surface	destroyWgpuSurface	unreachable_carrier
 textinput	dispatchSelectableRichTextKeyDown	skip:extension_policy_skip
 textinput	dispatchTextInputKeyDown	skip:extension_policy_skip
-textsegment	segmentSentences	unreachable_carrier
-textsegment	segmentWords	unreachable_carrier
 tilemap	Tilemap.data.material_data	node_data_field_accessor
 tilemap-formats	applyTilemapImportOptions	skip:ownership_policy_skip
 tween	applyTween	generic_function

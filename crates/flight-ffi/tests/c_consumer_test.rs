@@ -337,6 +337,21 @@ fn text_selection_geometry_and_grapheme_clusters_reach_c_under_sanitizers() {
     }
 }
 
+// Word and sentence boundaries from C at UTF-16 offsets: accented and apostrophe words stay whole,
+// an emoji is a two-unit non-word segment, a decimal point does not end a sentence, and an
+// unterminated tail is its own sentence.
+#[test]
+fn word_and_sentence_boundaries_reach_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("text_words_sentences.c", "text_words_sentences", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi text words sentences: ok"
+        );
+    }
+}
+
 #[test]
 fn particle_force_lists_accelerate_and_drag_under_sanitizers() {
     if let Some(output) =
