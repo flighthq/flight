@@ -18,12 +18,14 @@ typedef struct CallbackState {
   int calls;
   int releases;
   int32_t last_index;
+  double matrix_value_sum;
 } CallbackState;
 
 static void visit_instance(void *context, int32_t index, void *matrix) {
   CallbackState *state = (CallbackState *)context;
   state->calls += matrix != NULL;
   state->last_index = index;
+  state->matrix_value_sum += flight_get_matrix4_element(matrix, 2, 3);
 }
 
 static double sample_clock(void *context) {
@@ -60,9 +62,11 @@ int main(void) {
   FlightNode *mesh = flight_create_mesh(geometry, materials);
   FlightNode *billboard = flight_create_billboard(geometry, materials);
   FlightNode *instances = flight_create_instanced_mesh(geometry, materials, 3);
+  FlightNode *plain_node3d = flight_create_node3d("plain-node3d");
   ok &= check(mesh != NULL, "create mesh");
   ok &= check(billboard != NULL, "create billboard");
   ok &= check(instances != NULL, "create instanced mesh");
+  ok &= check(plain_node3d != NULL, "create plain Node3D");
 
   /* Each factory clones both defining handles, so the caller can release its owners first. */
   flight_free_mesh_geometry_ref(geometry);
@@ -74,13 +78,38 @@ int main(void) {
               "billboard retains its mesh payload");
   ok &= check(flight_get_instanced_mesh_capacity(instances) == 3,
               "instanced mesh retains its requested capacity");
+  ok &= check(flight_is_mesh(mesh), "mesh is recognized through FlightNode");
+  ok &= check(!flight_is_instanced_mesh(mesh),
+              "mesh is not an instanced mesh");
+  ok &= check(flight_is_mesh(instances) && flight_is_instanced_mesh(instances),
+              "instanced mesh satisfies both node predicates");
+  ok &= check(!flight_is_mesh(plain_node3d) &&
+                  !flight_is_instanced_mesh(plain_node3d),
+              "plain Node3D is refused by both mesh predicates");
 
-  flight_set_instanced_mesh_instance_count(instances, 1);
-  CallbackState visitor = {0, 0, -1};
+  CallbackState refused = {0, 0, -1, 0.0};
+  flight_iterate_instanced_mesh_instances(plain_node3d, visit_instance,
+                                          &refused, release_callback);
+  ok &= check(refused.calls == 0 && refused.releases == 0,
+              "wrong-kind iteration leaves callback context caller-owned");
+
+  void *first_matrix = flight_create_matrix4();
+  void *second_matrix = flight_create_matrix4();
+  flight_set_matrix4_element(first_matrix, 2, 3, 11.0);
+  flight_set_matrix4_element(second_matrix, 2, 3, 22.0);
+  ok &= check(flight_append_instanced_mesh_instance(instances, first_matrix) == 0,
+              "append first instance");
+  ok &= check(flight_append_instanced_mesh_instance(instances, second_matrix) == 1,
+              "append second instance");
+  flight_free_matrix4(first_matrix);
+  flight_free_matrix4(second_matrix);
+
+  CallbackState visitor = {0, 0, -1, 0.0};
   flight_iterate_instanced_mesh_instances(instances, visit_instance, &visitor,
                                           release_callback);
-  ok &= check(visitor.calls == 1 && visitor.last_index == 0,
-              "visitor sees the live instance and borrowed matrix");
+  ok &= check(visitor.calls == 2 && visitor.last_index == 1 &&
+                  visitor.matrix_value_sum == 33.0,
+              "visitor reads both live borrowed matrices in index order");
   ok &= check(visitor.releases == 1,
               "visitor releases its retained context after iteration");
 
@@ -93,7 +122,7 @@ int main(void) {
 
   void *guard = flight_create_scene3d_guard_state();
   void *log = flight_create_log_state();
-  CallbackState clock = {0, 0, -1};
+  CallbackState clock = {0, 0, -1, 0.0};
   flight_enable_scene3d_guards(guard, log, sample_clock, &clock, release_callback);
   ok &= check(flight_are_scene3d_guards_enabled(guard), "enable Scene3D guards");
   ok &= check(clock.releases == 0, "guard retains clock context while enabled");
@@ -105,6 +134,7 @@ int main(void) {
   flight_free_node(mesh);
   flight_free_node(billboard);
   flight_free_node(instances);
+  flight_free_node(plain_node3d);
   flight_free_node(NULL);
   if (!ok) {
     return 1;

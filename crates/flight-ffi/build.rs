@@ -14033,7 +14033,56 @@ fn generate_function_value_wrapper(
     return (wrapper, Some(qualified));
 }
 
+fn generate_scene3d_kind_predicate_wrapper(function: &str) -> String {
+    let ffi_name = format!("flight_{function}");
+    let kind = if function == "is_mesh" {
+        "Mesh"
+    } else {
+        "InstancedMesh"
+    };
+    return format!(
+        r#"#[doc = "flight-ffi contract|Returns true when source is a {kind} node. The FlightNode stays caller-owned; NULL and every other node kind return false."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn {ffi_name}(source: *const FlightNode) -> bool {{
+    let Some(source) = (unsafe {{ ffi_node_handle(source) }}) else {{ return false; }};
+    let source: flight_sdk::Unknown = Some(std::sync::Arc::new(source.node.clone()));
+    flight_sdk::{function}(&source)
+}}
+"#
+    );
+}
+
+fn generate_instanced_mesh_iterator_wrapper() -> &'static str {
+    return r#"#[doc = "flight-ffi contract|Visits each live InstancedMesh instance in index order. The callback receives a borrowed read-only Matrix4 valid only during that callback and must not retain or mutate it. A successful call retains callback_ctx until iteration ends, then calls visitor_release(callback_ctx) exactly once when supplied. NULL or wrong-kind source and NULL visitor_fn return without calling the visitor or release and leave callback_ctx caller-owned."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_iterate_instanced_mesh_instances(
+    source: *const FlightNode,
+    visitor_fn: Option<extern "C" fn(*mut std::ffi::c_void, i32, *const flight_sdk::Matrix4)>,
+    visitor_ctx: *mut std::ffi::c_void,
+    visitor_release: Option<extern "C" fn(*mut std::ffi::c_void)>,
+) {
+    let Some(source) = (unsafe { ffi_node_handle(source) }) else { return; };
+    let Some(source) = ffi_node_concrete::<flight_sdk::InstancedMesh>(source) else { return; };
+    let Some(visitor_fn) = visitor_fn else { return; };
+    let visitor_ctx = FfiSignalCallbackRelease { ctx: visitor_ctx as usize, release: visitor_release };
+    flight_sdk::iterate_instanced_mesh_instances(&source, std::sync::Arc::new(move |index, matrix| {
+        let matrix = matrix.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        visitor_fn(visitor_ctx.ctx(), index, std::ptr::from_ref(&*matrix));
+    }));
+}
+"#;
+}
+
 fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
+    if matches!(func.name.as_str(), "is_mesh" | "is_instanced_mesh") {
+        return Some((generate_scene3d_kind_predicate_wrapper(&func.name), None));
+    }
+    if func.name == "iterate_instanced_mesh_instances" {
+        return Some((
+            generate_instanced_mesh_iterator_wrapper().to_string(),
+            None,
+        ));
+    }
     if func.name == "select_flight_document_scene" {
         return Some((
             generate_scene_document_selection_support().to_string(),
