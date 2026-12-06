@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|859|unreachable|3730|blocking-carriers|1072
+summary|policy-exempt|859|unreachable|3727|blocking-carriers|1067
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -344,9 +344,6 @@ carrier|2|*const flight_sdk::RiveStateMachineState
 carrier|6|*const flight_sdk::RotationRateReading
 carrier|2|*const flight_sdk::Scene2DAudioResourceLoadProgress
 carrier|3|*const flight_sdk::Scene2DDocumentFetchProgress
-carrier|1|*const flight_sdk::Scene2DDocumentFetcher
-carrier|1|*const flight_sdk::Scene2DDocumentImporter
-carrier|1|*const flight_sdk::Scene2DDocumentImporterEntry
 carrier|2|*const flight_sdk::Scene2DFitContext
 carrier|2|*const flight_sdk::Scene2DImageResourceLoadProgress
 carrier|5|*const flight_sdk::Scene2DRenderExplanation
@@ -814,12 +811,10 @@ carrier|2|*mut flight_sdk::RiveStateMachineState
 carrier|6|*mut flight_sdk::RotationRateReading
 carrier|2|*mut flight_sdk::Scene2DAudioResourceLoadProgress
 carrier|3|*mut flight_sdk::Scene2DDocumentFetchProgress
-carrier|1|*mut flight_sdk::Scene2DDocumentImporterEntry
 carrier|1|*mut flight_sdk::Scene2DFitContext
 carrier|2|*mut flight_sdk::Scene2DImageResourceLoadProgress
 carrier|5|*mut flight_sdk::Scene2DRenderExplanation
 carrier|6|*mut flight_sdk::Scene2DResourceFailureNotice
-carrier|1|*mut flight_sdk::Scene2DResources
 carrier|1|*mut flight_sdk::Scene3DAnimationTarget
 carrier|3|*mut flight_sdk::Scene3DDocumentAnimation
 carrier|2|*mut flight_sdk::Scene3DDocumentAnimationChannel
@@ -4194,7 +4189,6 @@ unreachable|flight_load_audio_resource_from_blob|*const flight_sdk::HostAudioDec
 unreachable|flight_load_audio_resource_from_bytes|*const flight_sdk::HostAudioDecodeCapabilities
 unreachable|flight_load_audio_resource_from_url|*const flight_sdk::HostAudioDecodeCapabilities
 unreachable|flight_load_audio_resource_from_urls|*const flight_sdk::AudioResourceUrl
-unreachable|flight_load_scene2d_document_from_url|*const flight_sdk::Scene2DDocumentFetcher
 unreachable|flight_load_scene2d_image_resources|*const flight_sdk::HostImageDecodeCapabilities
 unreachable|flight_load_scene3d_resources|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
 unreachable|flight_lock_app_input_pointer|Box<flight_sdk::Ref<flight_sdk::AppPointerLockState>>
@@ -4226,7 +4220,6 @@ unreachable|flight_register_lottie_shape_item_handler|Box<flight_sdk::LottieShap
 unreachable|flight_register_markup_class_styles|Box<flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>>
 unreachable|flight_register_markup_tag|*const flight_sdk::text_markup::contract::MarkupTagHandler
 unreachable|flight_register_modifier|Box<flight_sdk::Ref<flight_sdk::ModifierDefinition>>
-unreachable|flight_register_scene2d_document_importer|*const flight_sdk::Scene2DDocumentImporter
 unreachable|flight_register_shape_bounds_command|Box<flight_sdk::ShapeBoundsCommand>
 unreachable|flight_register_skeleton_2d_animation_target_binder|Box<flight_sdk::Skeleton2DAnimationTargetBinder>
 unreachable|flight_register_skeleton_2d_constraint_solver|Box<flight_sdk::skeleton2d::contract::Skeleton2DConstraintSolver>
@@ -4248,7 +4241,6 @@ unreachable|flight_resolve_flight_document_scene_tokens|Box<flight_sdk::FlightDo
 unreachable|flight_resolve_image_resource_reference|*const flight_sdk::HostImageDecodeCapabilities
 unreachable|flight_resolve_layout_tree|*const flight_sdk::LayoutTree
 unreachable|flight_resolve_one_scene3d_resource_texture|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
-unreachable|flight_resolve_scene2d_resources|*mut flight_sdk::Scene2DResources
 unreachable|flight_resolve_scene3d_resources|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
 unreachable|flight_resolve_spine_draw_ordering|*const flight_sdk::SpineDrawOrderMove
 unreachable|flight_resolve_wgpu_mesh_material_renderer__material2_dfields|*const flight_sdk::Material2DFields

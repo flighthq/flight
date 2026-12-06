@@ -19205,6 +19205,37 @@ pub unsafe extern "C" fn flight_free_scene2d_document_fetch(completion: *mut std
     if completion.is_null() { return; }
     ffi_settle_scene2d_document_fetch(completion, None);
 }
+#[doc = "flight-ffi contract|Appends a shared slot reference to a Scene2D document. Both handles remain caller-owned; the document retains its own clone. NULL returns false without changing either handle."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_add_scene2d_document_slot(document: *const std::ffi::c_void, reference: *const std::ffi::c_void) -> bool {
+    if document.is_null() || reference.is_null() { return false; }
+    let document = unsafe { &*(document as *const flight_sdk::Ref<flight_sdk::Scene2DDocument>) };
+    let reference = unsafe { &*(reference as *const flight_sdk::Ref<flight_sdk::Scene2DSlotReference>) };
+    document.write().unwrap_or_else(std::sync::PoisonError::into_inner).slots.push(reference.clone());
+    true
+}
+#[doc = "flight-ffi contract|Creates caller-owned resolveScene2DResources options retaining resolve_fn and ctx. The callback receives a borrowed slot handle and returns a borrowed FlightNode handle; the resolver clones a Node2D result and the caller retains the node handle. release_fn (nullable) receives ctx exactly once when the last options clone is released. NULL resolve_fn returns NULL without retaining ctx."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_resolve_scene2_dresources_options|flight_sdk::ResolveScene2DResourcesOptions"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_scene2d_resources_resolver_options(resolve_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_void) -> *const FlightNode>, resolve_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::ResolveScene2DResourcesOptions {
+    let Some(resolve_fn) = resolve_fn else { return std::ptr::null_mut(); };
+    let context = std::sync::Arc::new(FfiSignalCallbackRelease { ctx: resolve_ctx.expose_provenance(), release: release_fn });
+    let resolver: flight_sdk::Scene2DSlotContentResolver = std::sync::Arc::new(move |reference| {
+        let content = resolve_fn(context.ctx(), std::ptr::from_ref(reference).cast());
+        let ffi_content = unsafe { ffi_node_handle(content) }?;
+        ffi_content.node2d.clone()
+    });
+    Box::into_raw(Box::new(flight_sdk::ResolveScene2DResourcesOptions {
+        resolve_slot_content: Some(resolver),
+        select: None,
+    }))
+}
+#[doc = "flight-ffi contract|Releases caller-owned resolveScene2DResources options. NULL is accepted. Any retained resolver context is released when the final options clone is dropped."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_resolve_scene2_dresources_options(options: *mut flight_sdk::ResolveScene2DResourcesOptions) {
+    if options.is_null() { return; }
+    drop(unsafe { Box::from_raw(options) });
+}
 #[doc = "flight-ffi contract|Creates a caller-owned Scene2DResources output with a canonical empty document and root. resolveScene2DResources replaces its document and root and clears both result lists before filling them."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_scene2_dresources|flight_sdk::Scene2DResources"]
 #[unsafe(no_mangle)]
@@ -19217,6 +19248,11 @@ pub extern "C" fn flight_create_scene2d_resources_output() -> *mut flight_sdk::S
         root,
         unresolved: Vec::new(),
     }))
+}
+#[doc = "flight-ffi contract|Returns the number of unresolved slot references in a Scene2DResources output. NULL returns zero."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_scene2d_resources_unresolved_length(resources: *const flight_sdk::Scene2DResources) -> usize {
+    unsafe { resources.as_ref() }.map_or(0, |resources| resources.unresolved.len())
 }
 "#
 }

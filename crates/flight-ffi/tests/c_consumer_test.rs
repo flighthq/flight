@@ -326,12 +326,16 @@ fn bitmap_enum_carriers_drive_live_pixel_operations_under_sanitizers() {
 }
 
 #[test]
-fn scene2d_resource_callbacks_complete_deferred_loads_under_sanitizers() {
-    if let Some(output) = z_compile_link_and_run(
+fn scene2d_resource_callbacks_load_and_resolve_a_local_fixture_under_sanitizers() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/c_consumer/scene2d_resource_fixture.scene");
+    if let Some(output) = z_compile_link_and_run_with_args(
+        Library::Default,
         "scene2d_resource_carriers.c",
         "scene2d_resource_carriers",
         true,
         false,
+        &[&fixture],
     ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
