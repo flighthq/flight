@@ -1027,7 +1027,12 @@ const OPAQUE_HANDLE_CANDIDATES: &[Candidate] = &[
             nullable: false,
         }
     ),
-    ownership_skip!("create_skeleton_2d", "Vec<Bone2D>", Vec),
+    generated!(
+        "create_skeleton_2d",
+        "Vec<Bone2D>",
+        Vec,
+        Contract::TakenParam("bones")
+    ),
     generated!(
         "report_requirement",
         "Option<&mut Vec<Requirement>>",
@@ -1365,7 +1370,7 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::Generated)
             .count(),
-        113
+        114
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
@@ -1379,7 +1384,7 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::OwnershipPolicySkip)
             .count(),
-        3
+        2
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES

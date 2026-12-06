@@ -473,6 +473,10 @@ const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
         "flight_create_animation_channel_list",
     ),
     (
+        "Vec<flight_sdk::skeleton2d::contract::Bone2D>",
+        "flight_create_bone_2d_list",
+    ),
+    (
         "Vec<flight_sdk::HostCapabilityBackend>",
         "flight_create_capability_slot_backend_list",
     ),
@@ -19539,6 +19543,12 @@ fn generate_owned_list_support() -> String {
             "flight_sdk::AnimationChannel",
             "flight_create_animation_clip",
             "a copy of channel, sharing its track and target",
+        ),
+        (
+            "bone_2d",
+            "flight_sdk::skeleton2d::contract::Bone2D",
+            "flight_create_skeleton_2d",
+            "a copy of the authored bone record",
         ),
         (
             "log_sink",

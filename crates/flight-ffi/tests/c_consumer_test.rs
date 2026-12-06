@@ -432,6 +432,22 @@ fn enum_refusals_return_the_declared_default_from_c_under_sanitizers() {
     }
 }
 
+// createSkeleton2D from C: authored bones copied into a caller-owned bone list the skeleton takes,
+// found by name, composed into world matrices through their parent links, copied in so a later
+// edit to the caller's bone does not reach the rig, cloned, disposed, freed, and validated when a
+// child precedes its parent.
+#[test]
+fn skeleton2d_authored_from_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("skeleton2d_authored.c", "skeleton2d_authored", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi skeleton2d authored: ok"
+        );
+    }
+}
+
 // measureDebugSpan from C over its one C instantiation, T = i32: the work runs once between the
 // clock's open and close samples and its result is written; an active debug session reports one
 // Debug entry stamped at the close, and the JSON console sink the session installed prints its
