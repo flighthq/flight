@@ -6548,6 +6548,15 @@ pub fn generate(config: GenerateConfig) {
     }
 
     let caller_producible = collect_caller_producible_value_types(crates_dir);
+    let (record_slice_lists, record_slice_refusals) =
+        collect_record_slice_list_elements(&all_output, &caller_producible);
+    for element in &record_slice_lists {
+        writeln!(stats_file, "FFI record slice list: {element}").unwrap();
+    }
+    for refusal in &record_slice_refusals {
+        writeln!(stats_file, "FFI record slice list not served: {refusal}").unwrap();
+    }
+    all_output.push_str(&generate_record_slice_list_support(&record_slice_lists));
     let reachability_aliases = collect_reachability_aliases();
     let reachability_callable_types =
         collect_reachability_callable_types(&plain_struct_fields, &reachability_aliases);
@@ -21765,6 +21774,121 @@ pub unsafe extern "C" fn flight_vec_{slug}_free(handle: *mut FfiVecHandle<{elem_
     if unsafe {{ ffi_vec_{slug}_values(handle) }}.is_none() {{ return; }}
     unsafe {{ drop(Box::from_raw(handle)); }}
 }}"#
+        )
+        .unwrap();
+    }
+    return output;
+}
+
+// The SDK records a consumer reads as a contiguous `&[T]`, which lowers to `(name_ptr: *const T,
+// name_len: usize)`. C cannot lay out an opaque record, so without a list it can pass at most the one
+// element a producer hands it. Each served record gets a caller-owned list that owns copies pushed
+// from producer handles and lends its contiguous data for that pointer and length, so every consumer
+// keeps its signature. Records C lays out itself, enums, records with no owned producer or no Clone,
+// the tagged Vec<T> handle elements, and records that already have a `flight_create_<noun>_list`
+// (EffectInput's built-in input list) are not served, so each record keeps one list representation.
+fn collect_record_slice_list_elements(
+    output: &str,
+    caller_producible: &BTreeSet<String>,
+) -> (BTreeSet<String>, Vec<String>) {
+    let marker = "_ptr: *const flight_sdk::";
+    let mut elements = BTreeSet::new();
+    for line in output.lines() {
+        let Some((_, signature)) = line.split_once("extern \"C\" fn ") else {
+            continue;
+        };
+        for (index, _) in signature.match_indices(marker) {
+            let prefix = &signature[..index];
+            let name = prefix.rsplit(['(', ' ']).next().unwrap_or(prefix);
+            let rest = &signature[index + marker.len()..];
+            let element: String = rest
+                .chars()
+                .take_while(|c| return c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if rest[element.len()..].starts_with(&format!(", {name}_len: usize")) {
+                elements.insert(element);
+            }
+        }
+    }
+    let mut served = BTreeSet::new();
+    let mut refused = Vec::new();
+    for element in elements {
+        let noun = to_snake_case(&element);
+        let reason = if is_known_enum(&element) {
+            Some("an enum")
+        } else if caller_producible.contains(&element) {
+            Some("a C-laid-out value")
+        } else if VEC_HANDLE_ELEMENTS.contains(&element.as_str()) {
+            Some("a tagged Vec<T> handle element")
+        } else if output.contains(&format!("fn flight_create_{noun}_list(")) {
+            Some("served by an existing list")
+        } else if !CLONE_TYPES
+            .get()
+            .is_some_and(|types| return types.contains(&element))
+        {
+            Some("not Clone")
+        } else if !has_emitted_owned_producer(output, &element) {
+            Some("without an owned producer")
+        } else {
+            None
+        };
+        match reason {
+            Some(reason) => refused.push(format!("{element} ({reason})")),
+            None => {
+                served.insert(element);
+            }
+        }
+    }
+    return (served, refused);
+}
+
+// Whether some emitted function hands C an owned `flight_sdk::{element}`, read from the ownership
+// docs of the whole surface, so the field-default constructors emitted after the scanned wrappers
+// count as producers too.
+fn has_emitted_owned_producer(output: &str, element: &str) -> bool {
+    let owned = format!("|flight_sdk::{element}\"]");
+    return output.lines().any(|line| {
+        return line.starts_with("#[doc = \"flight-ffi ownership|owned-return|")
+            && line.ends_with(&owned);
+    });
+}
+
+fn generate_record_slice_list_support(elements: &BTreeSet<String>) -> String {
+    let mut output = String::new();
+    for element in elements {
+        let noun = to_snake_case(element);
+        let qualified = format!("flight_sdk::{element}");
+        let owned = ownership_doc(
+            "owned-return",
+            &format!("flight_free_{noun}_list"),
+            &format!("Vec<{qualified}>"),
+        );
+        let borrowed = borrowed_ownership_doc(&format!(
+            "the {element} list remains alive and is not pushed to"
+        ));
+        writeln!(
+            output,
+            r#"#[doc = "flight-ffi contract|Creates an empty caller-owned {element} list. Append copies with flight_push_{noun}_list, pass flight_get_{noun}_list_data with flight_get_{noun}_list_length as a consumer's {element} array, and release it with flight_free_{noun}_list."]
+{owned}#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_{noun}_list() -> *mut Vec<{qualified}> {{
+    return Box::into_raw(Box::new(Vec::new()));
+}}
+#[doc = "flight-ffi contract|Appends a copy of element, which may be an element of this same list; the caller keeps and still frees its own handle. False when list or element is NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_push_{noun}_list(list: *mut Vec<{qualified}>, element: *const {qualified}) -> bool {{
+    // The copy is taken before the list is borrowed mutably, since element may point into it.
+    let Some(element) = (unsafe {{ element.as_ref() }}).cloned() else {{ return false; }};
+    let Some(list) = (unsafe {{ list.as_mut() }}) else {{ return false; }};
+    list.push(element);
+    return true;
+}}
+#[doc = "flight-ffi contract|The borrowed base of the list's contiguous elements, passed with flight_get_{noun}_list_length as a consumer's {element} array; NULL for a NULL or empty list. It stays valid until the list is pushed to or freed."]
+{borrowed}#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_{noun}_list_data(list: *const Vec<{qualified}>) -> *const {qualified} {{
+    return unsafe {{ list.as_ref() }}.filter(|list| return !list.is_empty()).map_or(std::ptr::null(), |list| return list.as_ptr());
+}}
+{length_and_free}"#,
+            length_and_free = owned_list_length_and_free(&noun, &qualified),
         )
         .unwrap();
     }

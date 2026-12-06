@@ -196,7 +196,25 @@ static int check_resource_sources(void *loader, void *shaper, const uint8_t *fon
   refused = (struct ResourceProbe){0, resource, false};
   flight_load_font_resource_from_urls(NULL, resource, source, 1, font_resource_loaded, &refused);
   CHECK(refused.calls == 1 && refused.value == NULL && refused.rejected);
+
+  /* Two independently built sources cross as one FontUrl list's data and length. */
+  void *fallback = flight_create_font_url();
+  CHECK(fallback != NULL);
+  CHECK(flight_set_font_url_url(fallback, "file:///synthetic.woff2"));
+  void *sources = flight_create_font_url_list();
+  CHECK(sources != NULL && flight_get_font_url_list_data(sources) == NULL);
+  CHECK(flight_push_font_url_list(sources, source) && flight_push_font_url_list(sources, fallback));
+  CHECK(!flight_push_font_url_list(sources, NULL) && !flight_push_font_url_list(NULL, source));
+  flight_free_font_url(fallback);
   flight_free_font_url(source);
+  CHECK(flight_get_font_url_list_length(sources) == 2);
+  rejected = (struct ResourceProbe){0, NULL, false};
+  flight_load_font_resource_from_urls(loader, resource, flight_get_font_url_list_data(sources),
+                                      flight_get_font_url_list_length(sources),
+                                      font_resource_loaded, &rejected);
+  CHECK(rejected.calls == 1 && rejected.value == resource && rejected.rejected);
+  CHECK(!flight_is_font_loaded(loader, "FromUrls", NULL));
+  flight_free_font_url_list(sources);
 
   char *family = flight_get_font_resource_family(resource);
   CHECK(family != NULL && strcmp(family, "FromUrls") == 0);

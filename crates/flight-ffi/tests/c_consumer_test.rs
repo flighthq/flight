@@ -256,6 +256,20 @@ fn particle_force_lists_accelerate_and_drag_under_sanitizers() {
     }
 }
 
+// Opaque records a consumer reads as one contiguous array cross through a caller-owned record list:
+// two Vector3 points built from C bound one AABB through the list's data and length.
+#[test]
+fn record_slice_lists_pass_several_opaque_records_to_one_consumer_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("record_slice_lists.c", "record_slice_lists", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi record slice lists: ok"
+        );
+    }
+}
+
 #[test]
 fn particle_object_pool_copies_simulates_and_releases_under_sanitizers() {
     if let Some(output) =
@@ -1425,8 +1439,8 @@ fn audio_resources_select_find_and_resolve_through_a_c_fetch_under_sanitizers() 
 
 // A font loaded from bytes through a text host from strict C, shaped through the SDK's own
 // flight_shape_text_run on the shaper that host lends, against the Rust API's shaping of the same
-// generated font; font resources loaded from bytes, a name, a URL and a URL list through the lent
-// loader, and font readiness.
+// generated font; font resources loaded from bytes, a name, a URL and a two-source FontUrl list
+// through the lent loader, and font readiness.
 #[cfg(feature = "host-text")]
 #[test]
 fn text_host_section_loads_and_shapes_through_the_lent_shaper_under_sanitizers() {
