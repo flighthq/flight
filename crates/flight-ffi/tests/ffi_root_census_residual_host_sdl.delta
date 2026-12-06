@@ -262,7 +262,7 @@ render-gl	renderIntoGlRenderTexture	unscanned_crate
 render-gl	resolveGlTexture	unscanned_crate
 render-gl	withGlRenderState	unscanned_crate
 -render-gl	withGlRenderTextures	unscanned_crate
-~scene2d-gl	getGlShapeRasterizer	unscanned_crate	skip:backend_behavior_policy_skip
+-scene2d-gl	getGlShapeRasterizer	unscanned_crate
 ~scene2d-gl	glBitmapTextRenderer	unscanned_crate	constant_value
 ~scene2d-gl	glMeshShapeRenderer	unscanned_crate	constant_value
 ~scene2d-gl	glMorphShapeRenderer	unscanned_crate	constant_value
@@ -280,7 +280,7 @@ render-gl	withGlRenderState	unscanned_crate
 ~scene2d-gl	glSpriteRenderer	unscanned_crate	constant_value
 ~scene2d-gl	glTextLabelRenderer	unscanned_crate	constant_value
 ~scene2d-gl	glTilemapRenderer	unscanned_crate	constant_value
-~scene2d-gl	registerGlShapeRasterizer	unscanned_crate	skip:backend_behavior_policy_skip
+-scene2d-gl	registerGlShapeRasterizer	unscanned_crate
 ~scene2d-gl	registerGlVelocityWriter	unscanned_crate	unreachable_carrier
 ~scene2d-gl	standardGlQuadMaterialRenderer	unscanned_crate	constant_value
 ~scene3d-gl	animatedNormalGlModifierSnippet	unscanned_crate	constant_value
