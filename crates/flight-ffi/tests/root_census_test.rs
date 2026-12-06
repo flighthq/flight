@@ -1381,6 +1381,7 @@ fn sdl_builtins_have_reachable_gl_wrappers() {
         ("surface", "createGlSurfaceFromNativeHandle"),
         ("surface", "createWgpuSurfaceFromNativeHandle"),
         ("surface", "destroyGlSurface"),
+        ("surface", "destroyWgpuSurface"),
     ] {
         let expected = format!("{package}\t{operation}\tgenerated");
         assert!(
