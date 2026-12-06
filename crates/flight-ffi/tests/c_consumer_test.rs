@@ -304,6 +304,21 @@ fn bitmap_font_formats_dispatch_and_missing_glyphs_reach_c_under_sanitizers() {
     }
 }
 
+// Markup tags and class styles registered from C change the SDK's parsed output: a custom tag,
+// replacement of a standard tag, refused registrations, and a class-style map authored from C that
+// the registry reads live, until a second map replaces it.
+#[test]
+fn markup_registrations_from_c_change_parsed_output_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("markup_registration.c", "markup_registration", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi markup registration: ok"
+        );
+    }
+}
+
 #[test]
 fn particle_force_lists_accelerate_and_drag_under_sanitizers() {
     if let Some(output) =

@@ -17754,6 +17754,30 @@ pub extern "C" fn flight_create_bold_markup_class_styles() -> *mut flight_sdk::R
     );
     Box::into_raw(Box::new(styles))
 }
+#[doc = "flight-ffi contract|Creates an empty caller-owned shared class-style map. Add classes with flight_set_markup_class_style before or after registering it with flight_register_markup_class_styles: the registry reads the map live at parse time. Release the caller's handle with flight_free_text_format_record_ref."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_text_format_record_ref|flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_create_markup_class_styles() -> *mut flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>> {
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(flight_sdk::Record::default()))))
+}
+#[doc = "flight-ffi contract|Maps class_name to a copy of format in the shared class-style map, replacing an earlier style of that class; a registry already holding the map sees the change at its next parse. Class names match exactly. The caller keeps and still frees format. Returns false for a NULL map, a NULL or invalid UTF-8 class name, or a NULL or unknown text format handle."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_markup_class_style(styles: *const flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>, class_name: *const std::ffi::c_char, format: *const std::ffi::c_void) -> bool {
+    let Some(styles) = (unsafe { styles.as_ref() }) else { return false; };
+    let Some(class_name) = (unsafe { ffi_c_str(class_name) }) else { return false; };
+    if format.is_null() { return false; }
+    let Some(format) = ffi_resolve_text_format(format) else { return false; };
+    let value = unsafe { &*format }.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+    flight_sdk::set_record_value(&mut styles.write().unwrap_or_else(std::sync::PoisonError::into_inner), class_name.to_string(), value);
+    true
+}
+#[doc = "flight-ffi contract|Removes class_name from the shared class-style map; a registry already holding the map resolves the class to no style at its next parse. Returns whether a style was removed, and false for a NULL map or a NULL or invalid UTF-8 class name."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_remove_markup_class_style(styles: *const flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>, class_name: *const std::ffi::c_char) -> bool {
+    let Some(styles) = (unsafe { styles.as_ref() }) else { return false; };
+    let Some(class_name) = (unsafe { ffi_c_str(class_name) }) else { return false; };
+    flight_sdk::delete_record_value(&mut styles.write().unwrap_or_else(std::sync::PoisonError::into_inner), class_name)
+}
 "#
 }
 

@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|878|unreachable|3716|blocking-carriers|1063
+summary|policy-exempt|878|unreachable|3714|blocking-carriers|1061
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -512,7 +512,6 @@ carrier|1|*const flight_sdk::skeleton2d::contract::MeshAttachment2D
 carrier|1|*const flight_sdk::skeleton2d::contract::PathAttachment2D
 carrier|1|*const flight_sdk::skeleton2d::contract::RegionAttachment2D
 carrier|2|*const flight_sdk::skeleton2d::contract::Slot2D
-carrier|1|*const flight_sdk::text_markup::contract::MarkupTagHandler
 carrier|3|*mut flight_sdk::AbcInstruction
 carrier|2|*mut flight_sdk::AbortError
 carrier|4|*mut flight_sdk::AmbientLightReading
@@ -1032,7 +1031,6 @@ carrier|1|Box<flight_sdk::Ref<flight_sdk::MidiInputPort>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::MidiOutputPort>>
 carrier|1|Box<flight_sdk::Ref<flight_sdk::ModifierDefinition>>
 carrier|4|Box<flight_sdk::Ref<flight_sdk::ParticleEmitter3D>>
-carrier|1|Box<flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>>
 carrier|4|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
 carrier|9|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 carrier|4|Box<flight_sdk::Ref<flight_sdk::SetNodePropertyCommand>>
@@ -4188,8 +4186,6 @@ unreachable|flight_register_gltf_draco_decoder|Box<flight_sdk::GltfDracoDecoder>
 unreachable|flight_register_lottie_layer_handler|Box<flight_sdk::LottieLayerHandler>
 unreachable|flight_register_lottie_mask_handler|Box<flight_sdk::LottieMaskHandler>
 unreachable|flight_register_lottie_shape_item_handler|Box<flight_sdk::LottieShapeItemHandler>
-unreachable|flight_register_markup_class_styles|Box<flight_sdk::Ref<flight_sdk::Record<flight_sdk::TextFormat>>>
-unreachable|flight_register_markup_tag|*const flight_sdk::text_markup::contract::MarkupTagHandler
 unreachable|flight_register_modifier|Box<flight_sdk::Ref<flight_sdk::ModifierDefinition>>
 unreachable|flight_register_shape_bounds_command|Box<flight_sdk::ShapeBoundsCommand>
 unreachable|flight_register_skeleton_2d_animation_target_binder|Box<flight_sdk::Skeleton2DAnimationTargetBinder>
