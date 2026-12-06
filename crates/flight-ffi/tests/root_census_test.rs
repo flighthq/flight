@@ -479,7 +479,17 @@ fn residual_growth_in_build(
                 let file_log_carrier = key.0 == "log"
                     && matches!(key.1.as_str(), "createFileLogSink" | "destroyFileLogSink")
                     && transition == ("no_rust_implementation", "unreachable_carrier");
+                // The node runtime-tier initializers compose package-private runtime state that only
+                // the node constructors build, so they join their siblings' reviewed policy skip
+                // (COMPOSITION_RUNTIME_POLICY_SKIP_FNS in build.rs) instead of awaiting a carrier.
+                let composition_runtime_initializer = key.0 == "node"
+                    && matches!(
+                        key.1.as_str(),
+                        "initAppearanceRuntimeTrait" | "initTransform3DRuntimeTrait"
+                    )
+                    && transition == ("unreachable_carrier", "skip:extension_policy_skip");
                 let forward = FORWARD_CAUSE_TRANSITIONS.contains(&transition)
+                    || composition_runtime_initializer
                     || rust_value_alias
                     || texture_native_owner
                     || bitmap_native_owner

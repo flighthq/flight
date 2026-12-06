@@ -1054,6 +1054,17 @@ const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
 // data handles do not turn those callbacks, provider operations or function pointers into plain
 // data, so a generic opaque fallback would erase the lifetime and teardown contract.
 const BEHAVIOR_POLICY_SKIP_FNS: &[&str] = &[];
+// Runtime-tier initializers that exist only to compose a node's package-private runtime (the
+// allocate-initialize model): `create_display_object_runtime` and `create_node3d_runtime` call them
+// while building every node, and their tiers are PACKAGE_PRIVATE_RUNTIME_STATE, so no C caller can
+// hold one. C reaches the behavior through the node constructors (flight_create_display_object,
+// flight_create_node3d) and observes it through the world readers (flight_get_node3d_world_alpha,
+// flight_get_node_world_matrix4), as node_trait_groups.c proves. Their siblings
+// init_bounds_rectangle_runtime_trait and init_transform2d_runtime_trait share the category.
+const COMPOSITION_RUNTIME_POLICY_SKIP_FNS: &[&str] = &[
+    "init_appearance_runtime_trait",
+    "init_transform3d_runtime_trait",
+];
 // Every opt-in diagnostic guard now has an explicit retained-callback or plain-data carrier.
 const GUARD_POLICY_SKIP_FNS: &[&str] = &[];
 // Marks a C pointer parameter that lowers a Rust `Option`; reachability reads it, the header does not.
@@ -1290,7 +1301,10 @@ fn explicit_skip_category(name: &str) -> Option<&'static str> {
     if SAFETY_POLICY_SKIP_FNS.contains(&name) || GUARD_POLICY_SKIP_FNS.contains(&name) {
         return Some("safety_policy_skip");
     }
-    if EXTENSION_POLICY_SKIP_FNS.contains(&name) || BEHAVIOR_POLICY_SKIP_FNS.contains(&name) {
+    if EXTENSION_POLICY_SKIP_FNS.contains(&name)
+        || BEHAVIOR_POLICY_SKIP_FNS.contains(&name)
+        || COMPOSITION_RUNTIME_POLICY_SKIP_FNS.contains(&name)
+    {
         return Some("extension_policy_skip");
     }
     if OWNERSHIP_POLICY_SKIP_FNS.contains(&name) {
@@ -4317,7 +4331,8 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
 // Plain caller-supplied descriptors with required fields need a producer just like options do.
 // Keep this list explicit: admitting a descriptor proves its exact field representation and owned
 // lifecycle rather than constructing every public record opportunistically.
-const REQUIRED_FIELD_STRUCT_CARRIERS: &[&str] = &["StorageNamespace"];
+const REQUIRED_FIELD_STRUCT_CARRIERS: &[&str] =
+    &["HasBlendMode", "HasTransform3D", "StorageNamespace"];
 
 fn is_canonical_ref_carrier(ty: &str) -> bool {
     return CANONICAL_REF_CARRIERS.contains(&ty.trim());
@@ -5395,6 +5410,7 @@ pub fn generate(config: GenerateConfig) {
 
     for (names, category) in [
         (BEHAVIOR_POLICY_SKIP_FNS, "extension_policy_skip"),
+        (COMPOSITION_RUNTIME_POLICY_SKIP_FNS, "extension_policy_skip"),
         (GUARD_POLICY_SKIP_FNS, "safety_policy_skip"),
     ] {
         let unique: BTreeSet<_> = names.iter().copied().collect();
@@ -5769,6 +5785,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_rive_core_object_handler_support());
     all_output.push_str(generate_storage_migration_support());
     all_output.push_str(generate_color_transform_support());
+    all_output.push_str(generate_node_trait_group_support());
     all_output.push_str(generate_frame_script_support());
     all_output.push_str(generate_effect_field_roles_support());
     all_output.push_str(&generate_tile_format_entry_support());
@@ -19019,6 +19036,202 @@ pub unsafe extern "C" fn flight_create_color_transform_function(transform_fn: Op
         transform_fn(guard.ctx(), out.as_mut_ptr(), r, g, b);
     });
     Box::into_raw(Box::new(transform))
+}
+"#
+}
+
+// Scoped field accessors for the two node trait groups C builds by hand to drive
+// flight_init_blend_mode_trait and flight_init_transform3d_trait. The generic record accessors
+// skip an optional String alias (BlendMode) and inline geometry records, so these copy each field
+// in and out explicitly: geometry values are copied through caller-owned Vector3 and Quaternion
+// handles, never borrowed from the record.
+fn generate_node_trait_group_support() -> &'static str {
+    r#"#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_has_has_blend_mode_blend_mode(ptr: *const flight_sdk::HasBlendMode) -> bool {
+    if ptr.is_null() { return false; }
+    unsafe { &*ptr }.blend_mode.is_some()
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clear_has_blend_mode_blend_mode(ptr: *mut flight_sdk::HasBlendMode) -> bool {
+    if ptr.is_null() { return false; }
+    unsafe { &mut *ptr }.blend_mode = None;
+    true
+}
+#[doc = "flight-ffi contract|Returns an owned copy of the present HasBlendMode.blend_mode key, or NULL when it is absent or the record is NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_has_blend_mode_blend_mode(ptr: *const flight_sdk::HasBlendMode) -> *mut std::ffi::c_char {
+    if ptr.is_null() { return std::ptr::null_mut(); }
+    match &unsafe { &*ptr }.blend_mode {
+        Some(present) => std::ffi::CString::new(present.as_str()).unwrap_or_default().into_raw(),
+        None => std::ptr::null_mut(),
+    }
+}
+#[doc = "flight-ffi contract|Copies the borrowed UTF-8 blend mode key into HasBlendMode.blend_mode, making it present, and returns true. NULL record, NULL text or invalid UTF-8 returns false and changes nothing; clear the field with flight_clear_has_blend_mode_blend_mode."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_has_blend_mode_blend_mode(ptr: *mut flight_sdk::HasBlendMode, present: *const std::ffi::c_char) -> bool {
+    let Some(present) = (unsafe { ffi_c_str(present) }) else { return false; };
+    if ptr.is_null() { return false; }
+    unsafe { &mut *ptr }.blend_mode = Some(present.to_string());
+    true
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_has_has_blend_mode_options_blend_mode(ptr: *const flight_sdk::HasBlendModeOptions) -> bool {
+    if ptr.is_null() { return false; }
+    unsafe { &*ptr }.blend_mode.is_some()
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clear_has_blend_mode_options_blend_mode(ptr: *mut flight_sdk::HasBlendModeOptions) -> bool {
+    if ptr.is_null() { return false; }
+    unsafe { &mut *ptr }.blend_mode = None;
+    true
+}
+#[doc = "flight-ffi contract|Returns an owned copy of the present HasBlendModeOptions.blend_mode key, or NULL when it is absent or the record is NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_has_blend_mode_options_blend_mode(ptr: *const flight_sdk::HasBlendModeOptions) -> *mut std::ffi::c_char {
+    if ptr.is_null() { return std::ptr::null_mut(); }
+    match &unsafe { &*ptr }.blend_mode {
+        Some(present) => std::ffi::CString::new(present.as_str()).unwrap_or_default().into_raw(),
+        None => std::ptr::null_mut(),
+    }
+}
+#[doc = "flight-ffi contract|Copies the borrowed UTF-8 blend mode key into HasBlendModeOptions.blend_mode, making it present, and returns true. NULL record, NULL text or invalid UTF-8 returns false and changes nothing; clear the field with flight_clear_has_blend_mode_options_blend_mode."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_has_blend_mode_options_blend_mode(ptr: *mut flight_sdk::HasBlendModeOptions, present: *const std::ffi::c_char) -> bool {
+    let Some(present) = (unsafe { ffi_c_str(present) }) else { return false; };
+    if ptr.is_null() { return false; }
+    unsafe { &mut *ptr }.blend_mode = Some(present.to_string());
+    true
+}
+#[doc = "flight-ffi contract|Copies HasTransform3D.position into the caller-owned Vector3 at out and returns true. A NULL record or out returns false and writes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_has_transform_3d_position(ptr: *const flight_sdk::HasTransform3D, out: *mut flight_sdk::Vector3) -> bool {
+    if ptr.is_null() || out.is_null() { return false; }
+    let value = unsafe { &*ptr }.position.clone();
+    unsafe { *out = value; }
+    true
+}
+#[doc = "flight-ffi contract|Copies the caller-owned Vector3 at value into HasTransform3D.position and returns true; the record keeps no reference to value. A NULL record or value returns false and changes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_has_transform_3d_position(ptr: *mut flight_sdk::HasTransform3D, value: *const flight_sdk::Vector3) -> bool {
+    if ptr.is_null() || value.is_null() { return false; }
+    let value = unsafe { &*value }.clone();
+    unsafe { &mut *ptr }.position = value;
+    true
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_has_has_transform_3d_options_position(ptr: *const flight_sdk::HasTransform3DOptions) -> bool {
+    if ptr.is_null() { return false; }
+    unsafe { &*ptr }.position.is_some()
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clear_has_transform_3d_options_position(ptr: *mut flight_sdk::HasTransform3DOptions) -> bool {
+    if ptr.is_null() { return false; }
+    unsafe { &mut *ptr }.position = None;
+    true
+}
+#[doc = "flight-ffi contract|Copies the present HasTransform3DOptions.position into the caller-owned Vector3 at out and returns true. An absent field, NULL options or NULL out returns false and writes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_has_transform_3d_options_position(ptr: *const flight_sdk::HasTransform3DOptions, out: *mut flight_sdk::Vector3) -> bool {
+    if ptr.is_null() || out.is_null() { return false; }
+    let Some(value) = unsafe { &*ptr }.position.clone() else { return false; };
+    unsafe { *out = value; }
+    true
+}
+#[doc = "flight-ffi contract|Copies the caller-owned Vector3 at value into HasTransform3DOptions.position, making it present, and returns true; the options keep no reference to value. NULL options or value returns false and changes nothing; clear the field with flight_clear_has_transform_3d_options_position."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_has_transform_3d_options_position(ptr: *mut flight_sdk::HasTransform3DOptions, value: *const flight_sdk::Vector3) -> bool {
+    if ptr.is_null() || value.is_null() { return false; }
+    let value = unsafe { &*value }.clone();
+    unsafe { &mut *ptr }.position = Some(value);
+    true
+}
+#[doc = "flight-ffi contract|Copies HasTransform3D.rotation into the caller-owned Quaternion at out and returns true. A NULL record or out returns false and writes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_has_transform_3d_rotation(ptr: *const flight_sdk::HasTransform3D, out: *mut flight_sdk::Quaternion) -> bool {
+    if ptr.is_null() || out.is_null() { return false; }
+    let value = unsafe { &*ptr }.rotation.clone();
+    unsafe { *out = value; }
+    true
+}
+#[doc = "flight-ffi contract|Copies the caller-owned Quaternion at value into HasTransform3D.rotation and returns true; the record keeps no reference to value. A NULL record or value returns false and changes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_has_transform_3d_rotation(ptr: *mut flight_sdk::HasTransform3D, value: *const flight_sdk::Quaternion) -> bool {
+    if ptr.is_null() || value.is_null() { return false; }
+    let value = unsafe { &*value }.clone();
+    unsafe { &mut *ptr }.rotation = value;
+    true
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_has_has_transform_3d_options_rotation(ptr: *const flight_sdk::HasTransform3DOptions) -> bool {
+    if ptr.is_null() { return false; }
+    unsafe { &*ptr }.rotation.is_some()
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clear_has_transform_3d_options_rotation(ptr: *mut flight_sdk::HasTransform3DOptions) -> bool {
+    if ptr.is_null() { return false; }
+    unsafe { &mut *ptr }.rotation = None;
+    true
+}
+#[doc = "flight-ffi contract|Copies the present HasTransform3DOptions.rotation into the caller-owned Quaternion at out and returns true. An absent field, NULL options or NULL out returns false and writes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_has_transform_3d_options_rotation(ptr: *const flight_sdk::HasTransform3DOptions, out: *mut flight_sdk::Quaternion) -> bool {
+    if ptr.is_null() || out.is_null() { return false; }
+    let Some(value) = unsafe { &*ptr }.rotation.clone() else { return false; };
+    unsafe { *out = value; }
+    true
+}
+#[doc = "flight-ffi contract|Copies the caller-owned Quaternion at value into HasTransform3DOptions.rotation, making it present, and returns true; the options keep no reference to value. NULL options or value returns false and changes nothing; clear the field with flight_clear_has_transform_3d_options_rotation."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_has_transform_3d_options_rotation(ptr: *mut flight_sdk::HasTransform3DOptions, value: *const flight_sdk::Quaternion) -> bool {
+    if ptr.is_null() || value.is_null() { return false; }
+    let value = unsafe { &*value }.clone();
+    unsafe { &mut *ptr }.rotation = Some(value);
+    true
+}
+#[doc = "flight-ffi contract|Copies HasTransform3D.scale into the caller-owned Vector3 at out and returns true. A NULL record or out returns false and writes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_has_transform_3d_scale(ptr: *const flight_sdk::HasTransform3D, out: *mut flight_sdk::Vector3) -> bool {
+    if ptr.is_null() || out.is_null() { return false; }
+    let value = unsafe { &*ptr }.scale.clone();
+    unsafe { *out = value; }
+    true
+}
+#[doc = "flight-ffi contract|Copies the caller-owned Vector3 at value into HasTransform3D.scale and returns true; the record keeps no reference to value. A NULL record or value returns false and changes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_has_transform_3d_scale(ptr: *mut flight_sdk::HasTransform3D, value: *const flight_sdk::Vector3) -> bool {
+    if ptr.is_null() || value.is_null() { return false; }
+    let value = unsafe { &*value }.clone();
+    unsafe { &mut *ptr }.scale = value;
+    true
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_has_has_transform_3d_options_scale(ptr: *const flight_sdk::HasTransform3DOptions) -> bool {
+    if ptr.is_null() { return false; }
+    unsafe { &*ptr }.scale.is_some()
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clear_has_transform_3d_options_scale(ptr: *mut flight_sdk::HasTransform3DOptions) -> bool {
+    if ptr.is_null() { return false; }
+    unsafe { &mut *ptr }.scale = None;
+    true
+}
+#[doc = "flight-ffi contract|Copies the present HasTransform3DOptions.scale into the caller-owned Vector3 at out and returns true. An absent field, NULL options or NULL out returns false and writes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_has_transform_3d_options_scale(ptr: *const flight_sdk::HasTransform3DOptions, out: *mut flight_sdk::Vector3) -> bool {
+    if ptr.is_null() || out.is_null() { return false; }
+    let Some(value) = unsafe { &*ptr }.scale.clone() else { return false; };
+    unsafe { *out = value; }
+    true
+}
+#[doc = "flight-ffi contract|Copies the caller-owned Vector3 at value into HasTransform3DOptions.scale, making it present, and returns true; the options keep no reference to value. NULL options or value returns false and changes nothing; clear the field with flight_clear_has_transform_3d_options_scale."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_has_transform_3d_options_scale(ptr: *mut flight_sdk::HasTransform3DOptions, value: *const flight_sdk::Vector3) -> bool {
+    if ptr.is_null() || value.is_null() { return false; }
+    let value = unsafe { &*value }.clone();
+    unsafe { &mut *ptr }.scale = Some(value);
+    true
 }
 "#
 }
