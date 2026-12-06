@@ -1302,7 +1302,6 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
     let wrappers = generated_wrappers();
     let ownership_gaps = [
         "create_canvas_surface_from_native_handle",
-        "create_skin_2d",
         "send_ipc_message",
     ];
     for name in ownership_gaps {

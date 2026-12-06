@@ -361,7 +361,6 @@ share	canShareFiles	unreachable_carrier
 share	shareContent	unreachable_carrier
 share	shareContentWithResult	unreachable_carrier
 share	shareFiles	unreachable_carrier
-skeleton2d	createSkin2D	skip:ownership_policy_skip
 skeleton2d-formats	dragonBonesFrames	generic_function
 skeleton2d-formats	numberOr	generic_function
 skeleton2d-formats	parseDragonBonesBoneTransform	generic_function

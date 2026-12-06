@@ -14377,6 +14377,12 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
     if func.name == "connect_signal_at_frame_rate" {
         return Some((generate_signal_at_frame_rate_wrapper(), None));
     }
+    if func.name == SKIN_2D_CONSTRUCTOR {
+        return Some((
+            SKIN_2D_CONSTRUCTOR_WRAPPER.to_string(),
+            boxed_value_type("Skin2D"),
+        ));
+    }
     if func.name == "connect_interaction_signal" {
         return Some((
             generate_interaction_signal_connect_wrapper(),
@@ -19923,8 +19929,45 @@ pub unsafe extern "C" fn flight_free_morph_shape_line_endpoint(endpoint: *mut fl
 "#
 }
 
+// create_skin_2d adopts two owned scalar streams. C passes each as a pointer and length that the
+// wrapper copies into an owned Vec, so the caller keeps its arrays; no other Vec<scalar> parameter
+// changes lowering. A NULL stream with a nonzero length, or a length whose bytes cannot form a slice
+// (more than isize::MAX), is refused before anything is read. The SDK does not cross-check the
+// counts against the influences, and neither does the wrapper.
+const SKIN_2D_CONSTRUCTOR: &str = "create_skin_2d";
+const SKIN_2D_CONSTRUCTOR_WRAPPER: &str = r#"#[doc = "flight-ffi contract|Creates a caller-owned Skin2D from copies of influence_counts (one count per vertex) and influences (bone index, x, y and weight per influence). The caller keeps its arrays. A NULL array with a nonzero length, or a length too large to address, returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skin2_d|flight_sdk::Skin2D"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_skin_2d(influence_counts_ptr: *const u16, influence_counts_len: usize, influences_ptr: *const f32, influences_len: usize) -> *mut flight_sdk::Skin2D {
+    fn is_addressable<T>(values: *const T, len: usize) -> bool {
+        (!values.is_null() || len == 0) && len <= isize::MAX as usize / std::mem::size_of::<T>()
+    }
+    if !is_addressable(influence_counts_ptr, influence_counts_len) || !is_addressable(influences_ptr, influences_len) {
+        return std::ptr::null_mut();
+    }
+    let influence_counts = unsafe { ffi_slice_from_raw_parts(influence_counts_ptr, influence_counts_len) }.to_vec();
+    let influences = unsafe { ffi_slice_from_raw_parts(influences_ptr, influences_len) }.to_vec();
+    Box::into_raw(Box::new(flight_sdk::create_skin_2d(influence_counts, influences)))
+}
+"#;
+
 fn generate_skeleton2d_carrier_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Creates a valid empty Skeleton2D through the canonical constructor. The caller owns the result; call flight_free_skeleton_2d when done."]
+    r#"#[doc = "ffi-param skin: ownership transferred; do not use or free after call"]
+#[doc = "flight-ffi contract|Consumes one non-NULL caller-owned Skin2D value and moves it into the shared Ref handle that attachment skinning reads. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_skin_2d_ref|flight_sdk::Ref<flight_sdk::Skin2D>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_skin_2d_into_ref(skin: *mut flight_sdk::Skin2D) -> *mut flight_sdk::Ref<flight_sdk::Skin2D> {
+    if skin.is_null() { return std::ptr::null_mut(); }
+    let skin = *unsafe { Box::from_raw(skin) };
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(skin))))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_skin_2d_ref(skin: *mut flight_sdk::Ref<flight_sdk::Skin2D>) {
+    if !skin.is_null() {
+        unsafe { drop(Box::from_raw(skin)); }
+    }
+}
+#[doc = "flight-ffi contract|Creates a valid empty Skeleton2D through the canonical constructor. The caller owns the result; call flight_free_skeleton_2d when done."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_skeleton_2d|flight_sdk::Skeleton2D"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_empty_skeleton_2d() -> *mut flight_sdk::Skeleton2D {
@@ -21801,6 +21844,10 @@ fn is_text_alias(ty: &str) -> bool {
 fn owned_consumed_types(func: &ParsedFn) -> BTreeSet<String> {
     // A function value is never called through C, so its parameters consume nothing.
     if get_function_value_producer_type(func).is_some() {
+        return BTreeSet::new();
+    }
+    // Its wrapper copies each scalar stream from a C pointer and length, so C hands over no Vec.
+    if func.name == SKIN_2D_CONSTRUCTOR {
         return BTreeSet::new();
     }
     func.params

@@ -448,6 +448,19 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
     }
 }
 
+// createSkin2D from C: counts and influences copied from caller arrays, moved into the shared
+// handle skinning reads, and skinned over an authored rig with a rigid and a blended vertex, deform
+// offsets and an ignored wrong-length deform. NULL or unaddressable streams make no skin.
+#[test]
+fn skin2d_deforms_authored_points_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("skin2d_deform.c", "skin2d_deform", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi skin2d deform: ok"
+        );
+    }
+}
+
 // measureDebugSpan from C over its one C instantiation, T = i32: the work runs once between the
 // clock's open and close samples and its result is written; an active debug session reports one
 // Debug entry stamped at the close, and the JSON console sink the session installed prints its
