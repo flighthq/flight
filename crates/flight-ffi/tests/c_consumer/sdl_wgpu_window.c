@@ -9,6 +9,10 @@
 #include "flight_ffi.h"
 
 #define TITLE "flight-ffi SDL WGPU window"
+#define SHAPE_SVG                                                                                \
+  "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"12\" height=\"10\">"                     \
+  "<rect x=\"0\" y=\"0\" width=\"12\" height=\"10\" fill=\"#ffffff\"/>"                    \
+  "</svg>"
 #define CHECK(condition)                                                                           \
   do {                                                                                             \
     if (!(condition)) {                                                                            \
@@ -31,6 +35,27 @@ struct surface_completion {
   char *error;
   unsigned calls;
 };
+
+#if defined(FLIGHT_HOST_IMAGE_WGPU)
+struct shape_rasterizer_probe {
+  size_t calls;
+  size_t command_count;
+  size_t releases;
+  uint32_t color;
+};
+
+static uint32_t output_wgpu_raster_shape(void *opaque, size_t command_count) {
+  struct shape_rasterizer_probe *probe = opaque;
+  probe->calls++;
+  probe->command_count = command_count;
+  return probe->color;
+}
+
+static void release_wgpu_raster_shape(void *opaque) {
+  struct shape_rasterizer_probe *probe = opaque;
+  probe->releases++;
+}
+#endif
 
 static void complete_surface(void *opaque, void *value, char *error) {
   struct surface_completion *completion = opaque;
@@ -69,6 +94,7 @@ static int refuse_foreign_thread(void *opaque) {
   return 0;
 }
 
+#if !defined(FLIGHT_TEST_SHAPE_ONLY)
 static bool presents_red_pixel(void) {
   FILE *pixels = popen(
       "window=$(xdotool search --onlyvisible --name '^" TITLE "$' | head -1) && "
@@ -81,6 +107,7 @@ static bool presents_red_pixel(void) {
   size_t count = fread(rgb, 1, sizeof rgb, pixels);
   return pclose(pixels) == 0 && count == sizeof rgb && rgb[0] > 240 && rgb[1] < 16 && rgb[2] < 16;
 }
+#endif
 
 int main(void) {
   void *options = flight_create_sdl_host_wgpu_options(TITLE, 64.0, 48.0, true);
@@ -147,7 +174,18 @@ int main(void) {
   CHECK(flight_get_app_loop_is_running(app));
   CHECK(flight_pump_sdl_host(host, NULL) == 0);
 
+#if defined(FLIGHT_HOST_IMAGE_WGPU)
+  FlightWgpuImageHost *image_host = flight_create_wgpu_image_host();
+  void *image_capability = flight_get_wgpu_image_host_capability(image_host);
+  void *state_options = flight_create_wgpu_render_state_options();
+  CHECK(image_host != NULL && image_capability != NULL && state_options != NULL);
+  CHECK(flight_set_wgpu_render_state_options_hosts(state_options, canvas_capability,
+                                                   image_capability));
+  void *state = flight_create_wgpu_render_state(device, state_options);
+  flight_free_wgpu_render_state_options(state_options);
+#else
   void *state = flight_create_wgpu_render_state(device, NULL);
+#endif
   void *target = flight_create_sdl_host_render_target(host);
   void *proxies = flight_create_wgpu_scene_2d_render_proxies();
   CHECK(state && target && proxies);
@@ -155,6 +193,13 @@ int main(void) {
   void *clear = flight_create_render_target_clear_color(1.0f, 0.0f, 0.0f, 1.0f);
   CHECK(clear != NULL);
   const struct timespec delay = {0, 20000000};
+#if defined(FLIGHT_TEST_SHAPE_ONLY)
+  FlightWgpuRenderPassHandle *initial_pass = flight_begin_wgpu_render_pass(state, target, clear);
+  CHECK(initial_pass != NULL);
+  CHECK(flight_end_wgpu_render_pass(initial_pass));
+  flight_free_wgpu_render_pass_handle(initial_pass);
+  bool presented = true;
+#else
   bool presented = false;
   for (unsigned attempt = 0; attempt < 20; ++attempt) {
     CHECK(flight_pump_sdl_host(host, NULL) == 0);
@@ -168,7 +213,76 @@ int main(void) {
       break;
     }
   }
+#endif
   CHECK(presented);
+#if defined(FLIGHT_HOST_IMAGE_WGPU)
+  FlightNode *shape_root = flight_create_display_object();
+  FlightNode *shape_scene = flight_create_scene2d_from_svg_document(SHAPE_SVG, NULL, NULL);
+  CHECK(shape_root != NULL && shape_scene != NULL && flight_get_node_child_count(shape_scene) == 1);
+  FlightNode *shape = flight_get_node_child_at(shape_scene, 0);
+  CHECK(shape != NULL);
+  flight_free_node(flight_add_node_child(shape_root, shape_scene));
+  char *root_kind = flight_get_node_kind(shape_root);
+  char *scene_kind = flight_get_node_kind(shape_scene);
+  char *shape_kind = flight_get_node_kind(shape);
+  CHECK(root_kind != NULL && scene_kind != NULL && shape_kind != NULL);
+  flight_register_wgpu_standard_material(state);
+  flight_register_wgpu_scene2d_render_preset(state);
+  const FlightBuiltinWgpuNodeRenderer *scene_renderer = flight_get_wgpu_scene2d_renderer();
+  const FlightBuiltinWgpuNodeRenderer *raster_renderer = flight_get_wgpu_raster_shape_renderer();
+  CHECK(scene_renderer != NULL && raster_renderer != NULL);
+  flight_register_wgpu_node_renderer(state, root_kind, scene_renderer);
+  flight_register_wgpu_node_renderer(state, scene_kind, scene_renderer);
+  flight_register_wgpu_node_renderer(state, shape_kind, raster_renderer);
+  flight_free_string(root_kind);
+  flight_free_string(scene_kind);
+  flight_free_string(shape_kind);
+
+  struct shape_rasterizer_probe raster_probe = {0, 0, 0, UINT32_C(0xd14f37ff)};
+  CHECK(flight_create_wgpu_shape_rasterizer(NULL, &raster_probe, release_wgpu_raster_shape) == NULL);
+  CHECK(raster_probe.releases == 0);
+  CHECK(flight_get_wgpu_shape_rasterizer(state) == NULL);
+  FlightWgpuShapeRasterizer *rasterizer =
+      flight_create_wgpu_shape_rasterizer(output_wgpu_raster_shape, &raster_probe,
+                                          release_wgpu_raster_shape);
+  CHECK(rasterizer != NULL);
+  flight_register_wgpu_shape_rasterizer(state, rasterizer);
+  FlightWgpuShapeRasterizer *registered = flight_get_wgpu_shape_rasterizer(state);
+  CHECK(registered != NULL);
+  flight_free_wgpu_shape_rasterizer(rasterizer);
+  flight_free_wgpu_shape_rasterizer(registered);
+  CHECK(raster_probe.releases == 0);
+  CHECK(flight_prepare_wgpu_scene_2d_render(state, proxies, shape_root));
+  FlightWgpuRenderPassHandle *shape_pass = flight_begin_wgpu_render_pass(state, target, NULL);
+  CHECK(shape_pass != NULL);
+  CHECK(flight_render_wgpu_scene2d(shape_pass, proxies, shape_root, NULL));
+  CHECK(flight_end_wgpu_render_pass(shape_pass));
+  flight_free_wgpu_render_pass_handle(shape_pass);
+  CHECK(raster_probe.calls == 1 && raster_probe.command_count > 0);
+  flight_register_wgpu_shape_rasterizer(state, NULL);
+  CHECK(flight_get_wgpu_shape_rasterizer(state) == NULL);
+  CHECK(raster_probe.releases == 1);
+  flight_free_node(shape);
+  flight_free_node(shape_scene);
+  flight_free_node(shape_root);
+#endif
+#if defined(FLIGHT_TEST_SHAPE_ONLY)
+  flight_stop_app_loop(app);
+  flight_detach_pointer_input(manager, source);
+  flight_free_signal_connection(connection);
+  flight_destroy_wgpu_render_state(state, proxies);
+  flight_free_wgpu_scene_2d_render_proxies(proxies);
+  flight_free_wgpu_render_state(state);
+  flight_free_render_target_clear(clear);
+  flight_destroy_wgpu_image_host(image_host);
+  CHECK(flight_is_wgpu_image_host_destroyed(image_host));
+  flight_destroy_sdl_host(host);
+  flight_free_input_manager_ref(manager);
+  flight_free_app_loop_ref(app);
+  flight_free_canvas_host_surfaces(canvas_routes);
+  puts("flight-ffi SDL WGPU shape rasterizer: ok");
+  return 0;
+#endif
   CHECK(system("xdotool search --onlyvisible --name '^" TITLE "$' mousemove --window %1 24 20") == 0);
   for (unsigned attempt = 0; attempt < 20 && !seen.moved; ++attempt) {
     CHECK(flight_pump_sdl_host(host, NULL) == 0);
@@ -204,6 +318,10 @@ int main(void) {
   flight_destroy_wgpu_render_state(state, proxies);
   flight_free_wgpu_scene_2d_render_proxies(proxies);
   flight_free_wgpu_render_state(state);
+#if defined(FLIGHT_HOST_IMAGE_WGPU)
+  flight_destroy_wgpu_image_host(image_host);
+  CHECK(flight_is_wgpu_image_host_destroyed(image_host));
+#endif
   flight_free_input_manager_ref(manager);
   flight_free_app_loop_ref(app);
   flight_free_canvas_host_surfaces(canvas_routes);

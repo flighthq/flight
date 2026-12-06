@@ -47,6 +47,27 @@ typedef struct Probe {
   uint32_t second_frame;
 } Probe;
 
+#if defined(FLIGHT_HOST_IMAGE_WGPU)
+typedef struct ShapeRasterizerProbe {
+  size_t calls;
+  size_t command_count;
+  size_t releases;
+  uint32_t color;
+} ShapeRasterizerProbe;
+
+static uint32_t output_gl_raster_shape(void *opaque, size_t command_count) {
+  ShapeRasterizerProbe *probe = opaque;
+  probe->calls++;
+  probe->command_count = command_count;
+  return probe->color;
+}
+
+static void release_gl_raster_shape(void *opaque) {
+  ShapeRasterizerProbe *probe = opaque;
+  probe->releases++;
+}
+#endif
+
 typedef struct GlStateBracketProbe {
   FlightSdlGlHost *host;
   int calls;
@@ -344,6 +365,13 @@ int main(void) {
   /* The infrastructure binds no node renderer, so every kind below draws only once bound. */
   void *state_options = flight_gl_render_infrastructure();
   CHECK(state_options != NULL);
+#if defined(FLIGHT_HOST_IMAGE_WGPU)
+  FlightWgpuImageHost *image_host = flight_create_wgpu_image_host();
+  void *image_capability = flight_get_wgpu_image_host_capability(image_host);
+  void *canvas_capability = flight_get_sdl_host_canvas_capability(host);
+  CHECK(image_host != NULL && image_capability != NULL && canvas_capability != NULL);
+  CHECK(flight_set_gl_render_state_options_hosts(state_options, canvas_capability, image_capability));
+#endif
   void *state = flight_create_gl_render_state(host, state_options);
   flight_free_gl_render_state_options(state_options);
   CHECK(state != NULL);
@@ -678,6 +706,30 @@ int main(void) {
   for (size_t index = 0; index < sizeof PROBES / sizeof PROBES[0]; ++index) {
     CHECK(pixel_matches(frame, PROBES[index].x, PROBES[index].y, PROBES[index].second_frame));
   }
+#if defined(FLIGHT_HOST_IMAGE_WGPU)
+  ShapeRasterizerProbe raster_probe = {0, 0, 0, UINT32_C(0x386fc8ff)};
+  CHECK(flight_create_gl_shape_rasterizer(NULL, &raster_probe, release_gl_raster_shape) == NULL);
+  CHECK(raster_probe.releases == 0);
+  CHECK(flight_get_gl_shape_rasterizer(state) == NULL);
+  FlightGlShapeRasterizer *rasterizer =
+      flight_create_gl_shape_rasterizer(output_gl_raster_shape, &raster_probe,
+                                        release_gl_raster_shape);
+  CHECK(rasterizer != NULL);
+  flight_register_gl_shape_rasterizer(state, rasterizer);
+  FlightGlShapeRasterizer *registered = flight_get_gl_shape_rasterizer(state);
+  CHECK(registered != NULL);
+  flight_free_gl_shape_rasterizer(rasterizer);
+  flight_free_gl_shape_rasterizer(registered);
+  CHECK(raster_probe.releases == 0);
+  const FlightBuiltinGlNodeRenderer *raster_renderer = flight_get_gl_raster_shape_renderer();
+  CHECK(raster_renderer != NULL);
+  flight_register_gl_node_renderer(state, CUSTOM_KIND, raster_renderer);
+  CHECK(draw_frame(host, state, target, root, frame));
+  CHECK(raster_probe.calls == 2 && raster_probe.command_count > 0);
+  flight_register_gl_shape_rasterizer(state, NULL);
+  CHECK(flight_get_gl_shape_rasterizer(state) == NULL);
+  CHECK(raster_probe.releases == 1);
+#endif
   CHECK(verify_gl_velocity_dispatch(state, root, frame) == 0);
   CHECK(verify_gl_forward_lights(state) == 0);
 
@@ -714,6 +766,10 @@ int main(void) {
   flight_free_node(green);
   flight_free_node(shapes);
   flight_free_node(root);
+#if defined(FLIGHT_HOST_IMAGE_WGPU)
+  flight_destroy_wgpu_image_host(image_host);
+  CHECK(flight_is_wgpu_image_host_destroyed(image_host));
+#endif
 
   /* Destroying the host makes every handle it lent stale, the host's own included. */
   flight_destroy_sdl_host(host);

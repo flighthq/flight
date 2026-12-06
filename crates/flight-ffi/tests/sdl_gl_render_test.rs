@@ -192,21 +192,23 @@ fn sdl_gl_render_consumer_compiles_as_strict_c() {
         .out_dir(env!("OUT_DIR"))
         .get_compiler();
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/c_consumer/sdl_gl_render.c");
+    let mut command = compiler.to_command();
+    command.args([
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-Werror",
+        "-DFLIGHT_HOST_SDL=1",
+        "-fsyntax-only",
+        "-I",
+        env!("OUT_DIR"),
+    ]);
+    #[cfg(feature = "native")]
+    command.arg("-DFLIGHT_HOST_IMAGE_WGPU=1");
+    command.arg(source);
     run(
-        compiler
-            .to_command()
-            .args([
-                "-std=c11",
-                "-Wall",
-                "-Wextra",
-                "-Wpedantic",
-                "-Werror",
-                "-DFLIGHT_HOST_SDL=1",
-                "-fsyntax-only",
-                "-I",
-                env!("OUT_DIR"),
-            ])
-            .arg(source),
+        &mut command,
         "compile the SDL GL C consumer against the generated header",
     );
 }
@@ -298,13 +300,22 @@ fn gl_window_renders_by_kind_and_presents_through_c() {
             return;
         }
     }
+    #[cfg(feature = "native")]
+    let library = Library::Native;
+    #[cfg(not(feature = "native"))]
+    let library = Library::HostSdl;
     let Some(consumer) = z_compile_and_link(
-        Library::HostSdl,
+        library,
         "sdl_gl_render.c",
         "sdl_gl_render",
         false,
         false,
-        |_| vec!["-DFLIGHT_HOST_SDL=1".to_string()],
+        |_| {
+            let mut args = vec!["-DFLIGHT_HOST_SDL=1".to_string()];
+            #[cfg(feature = "native")]
+            args.push("-DFLIGHT_HOST_IMAGE_WGPU=1".to_string());
+            args
+        },
     ) else {
         return;
     };
@@ -606,6 +617,67 @@ fn sdl_gl_reference_renders_and_activates_through_c() {
     std::fs::remove_dir_all(&display_dir).unwrap();
 }
 
+#[cfg(all(target_os = "linux", feature = "native"))]
+#[test]
+fn sdl_wgpu_shape_rasterizer_dispatches_through_strict_c() {
+    for tool in ["xvfb-run", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP SDL WGPU shape rasterizer C consumer: {tool} is unavailable");
+            return;
+        }
+    }
+    let Some(icd) = super::find_software_vulkan_icd() else {
+        eprintln!("SKIP SDL WGPU shape rasterizer C consumer: Mesa lavapipe is unavailable");
+        return;
+    };
+    let Some(consumer) = z_compile_and_link(
+        Library::Native,
+        "sdl_wgpu_window.c",
+        "sdl_wgpu_shape_rasterizer",
+        false,
+        false,
+        |_| {
+            vec![
+                "-DFLIGHT_HOST_SDL=1".to_string(),
+                "-DFLIGHT_HOST_IMAGE_WGPU=1".to_string(),
+                "-DFLIGHT_TEST_SHAPE_ONLY=1".to_string(),
+            ]
+        },
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    let output = Command::new("timeout")
+        .args([
+            "-k",
+            "5s",
+            "60s",
+            "xvfb-run",
+            "-a",
+            "-s",
+            "-screen 0 1280x720x24",
+        ])
+        .arg(executable)
+        .env("VK_DRIVER_FILES", icd)
+        .env("WGPU_BACKEND", "vulkan")
+        .env("SDL_VIDEO_DRIVER", "x11")
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .output()
+        .expect("run the strict-C SDL WGPU shape rasterizer consumer under Xvfb");
+    assert!(
+        output.status.success(),
+        "SDL WGPU C shape rasterizer failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi SDL WGPU shape rasterizer: ok")
+    );
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn sdl_wgpu_window_renders_and_receives_pointer_through_c() {
@@ -629,7 +701,12 @@ fn sdl_wgpu_window_renders_and_receives_pointer_through_c() {
         "sdl_wgpu_window",
         false,
         false,
-        |_| vec!["-DFLIGHT_HOST_SDL=1".to_string()],
+        |_| {
+            let mut args = vec!["-DFLIGHT_HOST_SDL=1".to_string()];
+            #[cfg(feature = "native")]
+            args.push("-DFLIGHT_HOST_IMAGE_WGPU=1".to_string());
+            args
+        },
     ) else {
         return;
     };

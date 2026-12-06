@@ -5274,6 +5274,44 @@ pub fn generate(config: GenerateConfig) {
     }
     writeln!(all_output).unwrap();
 
+    let include_shape_hosts = is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL")
+        && is_cargo_feature_enabled("CARGO_FEATURE_HOST_IMAGE_WGPU");
+    for symbol in ["flight_create_wgpu_shape_rasterizer"] {
+        assert!(
+            seen_names.insert(symbol.to_string()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+    }
+    if include_shape_hosts {
+        assert!(
+            seen_names.insert("flight_set_wgpu_render_state_options_hosts".to_string()),
+            "flight_set_wgpu_render_state_options_hosts collides with an existing FFI symbol"
+        );
+    }
+    if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
+        for symbol in ["flight_create_gl_shape_rasterizer"] {
+            assert!(
+                seen_names.insert(symbol.to_string()),
+                "{symbol} collides with an existing FFI symbol"
+            );
+        }
+        if include_shape_hosts {
+            assert!(
+                seen_names.insert("flight_set_gl_render_state_options_hosts".to_string()),
+                "flight_set_gl_render_state_options_hosts collides with an existing FFI symbol"
+            );
+        }
+    }
+    let shape_rasterizer_support = generate_shape_rasterizer_support(
+        is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL"),
+        include_shape_hosts,
+    );
+    assert!(
+        syn::parse_file(&shape_rasterizer_support).is_ok(),
+        "invalid shape support:\n{shape_rasterizer_support}"
+    );
+    all_output.push_str(&shape_rasterizer_support);
+
     all_output = apply_required_capability_picks(&all_output);
     all_output = apply_skeleton3d_joint_cloner(&all_output);
     // Each enabled host feature scans its crate exactly and lowers it into a guarded section that
@@ -16487,6 +16525,78 @@ pub unsafe extern "C" fn flight_create_text_measure_function(
     Box::into_raw(Box::new(measure))
 }
 "#
+}
+
+// The backend owns the raster surface, cache and eventual texture upload. C supplies only the
+// synchronous solid-shape behavior: its retained callback sees the real command-stream length and
+// chooses the packed RGBA output. The resulting closure is the backend's exact typed alias, so the
+// ordinary registrar/getter/free family preserves one Arc ownership graph all the way through.
+fn generate_shape_rasterizer_support(include_gl: bool, include_hosts: bool) -> String {
+    let backend = |backend: &str, state: &str| {
+        return format!(
+            r#"#[doc = "flight-ffi contract|Creates a caller-owned {backend_upper} shape rasterizer. Each real backend raster dispatch calls callback_fn(callback_ctx, command_count); its packed RGBA return fills the backend-owned raster surface, already clipped to the shape's local bounds. command_count is the exact non-empty ShapeCommandToken stream length. Calls run synchronously on the rendering thread and may overlap, so callback_fn and callback_ctx must be thread-safe. NULL callback_fn returns NULL without calling release_fn. Otherwise release_fn(callback_ctx) runs exactly once, on whichever thread drops the final caller- or state-owned clone, after no callback can run again."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_{backend}_shape_rasterizer|flight_sdk::{backend_title}ShapeRasterizer"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_{backend}_shape_rasterizer(
+    callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, usize) -> u32>,
+    callback_ctx: *mut std::ffi::c_void,
+    release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>,
+) -> *mut flight_sdk::{backend_title}ShapeRasterizer {{
+    let Some(callback_fn) = callback_fn else {{
+        return std::ptr::null_mut();
+    }};
+    let guard = FfiSignalCallbackRelease {{ ctx: callback_ctx as usize, release: release_fn }};
+    let rasterizer: flight_sdk::{backend_title}ShapeRasterizer = std::sync::Arc::new(
+        move |context: &flight_sdk::CanvasRenderingContext2D, commands: &[flight_sdk::ShapeCommandToken], _state: &mut flight_sdk::{state}| {{
+            let color = callback_fn(guard.ctx(), commands.len());
+            context.handle.set_fill_style(&flight_sdk::compute_rgba_css_string(color));
+            context.handle.fill_rect(-16_777_216.0, -16_777_216.0, 33_554_432.0, 33_554_432.0);
+        }},
+    );
+    return Box::into_raw(Box::new(rasterizer));
+}}
+"#,
+            backend_upper = backend.to_ascii_uppercase(),
+            backend_title = if backend == "gl" { "Gl" } else { "Wgpu" },
+        );
+    };
+    let hosts = |backend: &str| {
+        return format!(
+            r#"#[doc = "flight-ffi contract|Clones live SDL canvas and WGPU image host capabilities into {backend_upper} render-state options. The caller retains both capability loans and their owners; the options and any state created from them keep independent shared clones. Returns false without changing options for NULL, stale, forged or foreign capability loans."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_{backend}_render_state_options_hosts(
+    options: *mut flight_sdk::{backend_title}RenderStateOptions,
+    canvas_host: *const flight_sdk::HostCanvasCapability,
+    image_host: *const flight_sdk::HostImageCapability,
+) -> bool {{
+    if options.is_null() || canvas_host.is_null() || image_host.is_null() {{
+        return false;
+    }}
+    let Some(canvas_host) = ffi_resolve_sdl_window_carrier(canvas_host) else {{
+        return false;
+    }};
+    let Some(image_host) = ffi_resolve_wgpu_image_lent_capability(image_host) else {{
+        return false;
+    }};
+    let options = unsafe {{ &mut *options }};
+    options.canvas_host = Some(canvas_host);
+    options.image_host = Some(image_host);
+    return true;
+}}
+"#,
+            backend_upper = backend.to_ascii_uppercase(),
+            backend_title = if backend == "gl" { "Gl" } else { "Wgpu" },
+        );
+    };
+    let mut source = backend("wgpu", "WgpuRenderState");
+    if include_gl {
+        source.push_str(&backend("gl", "GlRenderState"));
+    }
+    if include_hosts {
+        source.push_str(&hosts("wgpu"));
+        source.push_str(&hosts("gl"));
+    }
+    return source;
 }
 
 // A disposer the SDK returned. `flight_call_disposer` runs it and returns false for NULL or when it

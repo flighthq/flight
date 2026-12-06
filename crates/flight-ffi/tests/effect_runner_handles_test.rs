@@ -161,11 +161,44 @@ fn gl_compressed_texture_upload_toggles_from_c_by_flag() {
 fn gl_shape_rasterizer_crosses_as_a_typed_shared_handle() {
     for line in [
         "typedef struct FlightGlShapeRasterizer FlightGlShapeRasterizer;",
+        "FlightGlShapeRasterizer * flight_create_gl_shape_rasterizer(",
         "FlightGlShapeRasterizer * flight_get_gl_shape_rasterizer(void * arg0);",
         "void flight_register_gl_shape_rasterizer(void * arg0, const FlightGlShapeRasterizer * arg1 /* cloned; caller retains its handle */);",
         "void flight_free_gl_shape_rasterizer(FlightGlShapeRasterizer * arg0);",
+        "FlightWgpuShapeRasterizer * flight_create_wgpu_shape_rasterizer(",
     ] {
         assert!(HEADER.contains(line), "header lacks `{line}`");
+    }
+    #[cfg(feature = "native")]
+    for line in [
+        "bool flight_set_gl_render_state_options_hosts(",
+        "bool flight_set_wgpu_render_state_options_hosts(",
+    ] {
+        assert!(HEADER.contains(line), "header lacks `{line}`");
+    }
+    for backend in ["gl", "wgpu"] {
+        let constructor = GENERATED
+            .split_once(&format!("fn flight_create_{backend}_shape_rasterizer("))
+            .unwrap()
+            .1
+            .split_once("\n}\n")
+            .unwrap()
+            .0;
+        assert!(constructor.contains("FfiSignalCallbackRelease"));
+        assert!(constructor.contains("commands.len()"));
+        assert!(constructor.contains("context.handle.fill_rect("));
+    }
+    #[cfg(feature = "native")]
+    {
+        let gl_hosts = GENERATED
+            .split_once("fn flight_set_gl_render_state_options_hosts(")
+            .unwrap()
+            .1
+            .split_once("\n}\n")
+            .unwrap()
+            .0;
+        assert!(gl_hosts.contains("ffi_resolve_sdl_window_carrier(canvas_host)"));
+        assert!(gl_hosts.contains("ffi_resolve_wgpu_image_lent_capability(image_host)"));
     }
     for export in ["getGlShapeRasterizer", "registerGlShapeRasterizer"] {
         assert!(ROOT_CENSUS.contains(&format!("scene2d-gl\t{export}\tgenerated\t")));
