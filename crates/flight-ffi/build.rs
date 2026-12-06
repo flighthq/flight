@@ -39,6 +39,7 @@ mod skeleton_json_seam;
 mod skeleton3d_joint_cloner;
 mod spritesheet_format_handles;
 mod textureatlas_format_handles;
+mod updater_carriers;
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fmt::Write as _;
@@ -5876,6 +5877,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(interaction_carriers::SOURCE);
     all_output.push_str(log_transport_carriers::SOURCE);
     all_output.push_str(text_font_carriers::SOURCE);
+    all_output.push_str(updater_carriers::SOURCE);
     all_output.push_str(bitmap_pixel_guards::SOURCE);
     bitmap_pixel_guards::guard(&mut all_output);
     validate_required_vec_handle_specs(&vec_handle_specs);
@@ -14447,6 +14449,12 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
                 "#[doc = \"flight-ffi contract|{ASYNC_OUT_COMPLETION_CONTRACT}\"]\n"
             ));
         }
+        if let Some(index) = async_lent_param(func) {
+            let name = &func.params[index].name;
+            notes.push_str(&format!(
+                "#[doc = \"flight-ffi contract|{name} is a record the caller owns; the call lends it to the operation and never frees it. A NULL complete_fn or a call refused before it starts leaves {name} untouched. Otherwise the operation may read and write {name} until complete_fn runs, so do not use or free {name} before then.\"]\n"
+            ));
+        }
     }
     if let Some(param) = func.params.iter().find(|param| {
         let ty = strip_crate_paths(&strip_lifetimes(param.ty.trim()));
@@ -15000,6 +15008,33 @@ fn canonical_async_output(output: &str) -> (String, Option<bool>) {
     return (format!("Ref<{inner}>"), Some(false));
 }
 
+// The one plain `&mut Record` argument a value-settling `async fn` holds across its awaits. The
+// wrapper lends the caller's record to the operation instead of capturing a copy. Shared, locked,
+// trait-object and scalar borrows are never lent, and neither is more than one argument, so a
+// lend can never alias another.
+fn async_lent_param(func: &ParsedFn) -> Option<usize> {
+    if !func.is_async || is_async_out_round_trip(func) {
+        return None;
+    }
+    let mut lent = None;
+    for (index, param) in func.params.iter().enumerate() {
+        let ty = strip_crate_paths(&resolve_type_alias(&strip_lifetimes(param.ty.trim())));
+        let Some(inner) = ty.strip_prefix("&mut ") else {
+            continue;
+        };
+        let inner = inner.trim();
+        if !inner.chars().all(|c| c.is_alphanumeric() || c == '_')
+            || is_scalar(inner)
+            || REF_LOCKED_PARAM_TYPES.contains(&inner)
+            || is_ref_only_borrow_type(inner)
+            || lent.replace(index).is_some()
+        {
+            return None;
+        }
+    }
+    return lent;
+}
+
 // The call of an `async fn` wrapper: every argument is captured as an owned value first and the
 // future re-borrows the captures, so it reads nothing the caller still owns once the call returns.
 // A canonical-carrier output settles as its one shared handle. None when an argument cannot be
@@ -15011,9 +15046,26 @@ fn async_fn_call(func: &ParsedFn, call_args: &[String]) -> Option<String> {
     // An out round-trip lends the caller's out record to the future once every argument has been
     // accepted; the completion hands the same pointer back, and nothing frees it.
     let out_round_trip = is_async_out_round_trip(func);
+    let lent = async_lent_param(func);
     let mut captures = Vec::new();
     let mut passes = Vec::new();
     for (index, (param, expr)) in func.params.iter().zip(call_args).enumerate() {
+        if lent == Some(index) {
+            let Some(pointer) = expr
+                .strip_prefix("unsafe { &mut *")
+                .and_then(|rest| rest.strip_suffix(" }"))
+            else {
+                return None;
+            };
+            captures.push(format!(
+                "let ffi_async_lent = crate::async_callback::FfiAsyncOut({pointer});"
+            ));
+            passes.push(
+                "unsafe { &mut *crate::async_callback::get_ffi_async_out(&ffi_async_lent) }"
+                    .to_string(),
+            );
+            continue;
+        }
         if out_round_trip && param.name == "out" {
             captures.push(format!(
                 "let ffi_async_out = crate::async_callback::FfiAsyncOut({});",
@@ -20016,7 +20068,10 @@ fn categorize_skip(func: &ParsedFn) -> String {
             .params
             .iter()
             .enumerate()
-            .filter(|(_, param)| param.name != "out" || !is_async_out_round_trip(func))
+            .filter(|(index, param)| {
+                (param.name != "out" || !is_async_out_round_trip(func))
+                    && async_lent_param(func) != Some(*index)
+            })
             .find(|(index, param)| async_fn_capture(&param.ty, "x", *index).is_none())
             .map(|(_, param)| param)
     {

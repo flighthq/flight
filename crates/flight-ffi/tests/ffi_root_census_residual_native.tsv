@@ -109,7 +109,6 @@ ipc	onIpcInvoke	unreachable_carrier
 ipc	onIpcMessage	unreachable_carrier
 ipc	onceIpcMessage	unreachable_carrier
 ipc	sendIpcMessage	skip:ownership_policy_skip
-keyboard	attachSoftKeyboard	skip:async_uncapturable_argument
 keyboard	setSoftKeyboardResizeMode	skip:ownership_policy_skip
 keyboard	setSoftKeyboardStyle	skip:ownership_policy_skip
 layout	registerLayoutResolver	skip:extension_policy_skip
@@ -283,5 +282,4 @@ tween	hasTweensOf	generic_function
 tween	pauseTweens	generic_function
 tween	resumeTweens	generic_function
 tween	stopTweens	generic_function
-updater	installDownloadedUpdate	skip:async_uncapturable_argument
 video	loadVideoResourceFromBlob	unreachable_carrier

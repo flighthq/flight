@@ -18,6 +18,8 @@ mod animation_clip_runtime_test;
 #[cfg(test)]
 mod animation_state_machine_runtime_test;
 #[cfg(test)]
+mod async_lent_record_runtime_test;
+#[cfg(test)]
 mod blob_loader_release_runtime_test;
 #[cfg(test)]
 mod blob_runtime_test;

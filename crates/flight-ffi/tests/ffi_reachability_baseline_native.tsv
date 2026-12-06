@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|411|unreachable|4044|blocking-carriers|1163
+summary|policy-exempt|413|unreachable|4044|blocking-carriers|1163
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|1|*const [u32;3]
@@ -1192,6 +1192,7 @@ exempt|flight_attach_protocol_handler|host_capability|*const flight_sdk::HostPro
 exempt|flight_attach_screen_permission_change|host_capability|*const flight_sdk::HostScreenPermissionChangeCapability
 exempt|flight_attach_screen_signals|host_capability|*const flight_sdk::HostScreenChangeCapability
 exempt|flight_attach_sensors|host_capability|*const flight_sdk::HostSensorsCapability
+exempt|flight_attach_soft_keyboard|host_capability|*const flight_sdk::HostSoftKeyboardChangeCapability,*const flight_sdk::HostSoftKeyboardInfoCapability
 exempt|flight_attach_status_bar|host_capability|*const flight_sdk::HostStatusBarChangeCapability,*const flight_sdk::HostStatusBarInfoCapability
 exempt|flight_attach_window_drop_file|host_capability|*const flight_sdk::HostInputDropFileCapability
 exempt|flight_attach_window_focus|host_capability|*const flight_sdk::HostInputFocusCapability
@@ -1205,6 +1206,7 @@ exempt|flight_cancel_app_dock_bounce|host_capability|*const flight_sdk::HostAppD
 exempt|flight_cancel_device_vibration|host_capability|*const flight_sdk::HostHapticsCapability
 exempt|flight_cancel_scheduled_notification|host_capability|transitive
 exempt|flight_check_for_app_update|host_capability|Box<flight_sdk::Ref<flight_sdk::HostUpdaterCommandCapability>>
+exempt|flight_install_downloaded_update|host_capability|Box<flight_sdk::Ref<flight_sdk::HostUpdaterCommandCapability>>
 exempt|flight_clear_accessibility_tree|host_capability|*const flight_sdk::HostAccessibilityCapability
 exempt|flight_clear_app_recent_documents|host_capability|*const flight_sdk::HostAppRecentDocumentsCapability
 exempt|flight_clear_geolocation_position_result_reason|host_capability|transitive
