@@ -6789,6 +6789,8 @@ pub fn generate(config: GenerateConfig) {
         .find(|(feature, _)| feature.feature == "host-ipc-unix")
     {
         for (source, wrapper) in [
+            ("invoke_ipc", "flight_invoke_unix_ipc"),
+            ("on_ipc_invoke", "flight_on_unix_ipc_invoke"),
             ("on_ipc_message", "flight_on_unix_ipc_message"),
             ("once_ipc_message", "flight_once_unix_ipc_message"),
             ("send_ipc_message", "flight_send_unix_ipc_message"),

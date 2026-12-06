@@ -295,6 +295,16 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_UNIX_IPC_SUBSCRIPTION_TOKEN_TAG",
         tag: 109,
     },
+    TokenFamily {
+        name: "Unix IPC invoke registration",
+        tag_const: "FFI_UNIX_IPC_INVOKE_REGISTRATION_TOKEN_TAG",
+        tag: 111,
+    },
+    TokenFamily {
+        name: "Unix IPC invoke completion",
+        tag_const: "FFI_UNIX_IPC_INVOKE_COMPLETION_TOKEN_TAG",
+        tag: 113,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

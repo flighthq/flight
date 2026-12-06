@@ -43,8 +43,6 @@ gui	setGuiPosition	generic_function
 gui	setGuiScale	generic_function
 gui	setGuiVisible	generic_function
 gui	setGuiVisualProperty	generic_function
-ipc	invokeIpc	skip:ownership_policy_skip
-ipc	onIpcInvoke	unreachable_carrier
 keyboard	setSoftKeyboardResizeMode	skip:ownership_policy_skip
 keyboard	setSoftKeyboardStyle	skip:ownership_policy_skip
 layout	registerLayoutResolver	skip:extension_policy_skip

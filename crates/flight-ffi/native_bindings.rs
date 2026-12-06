@@ -17,14 +17,26 @@ const CONTRACT_DOC_PREFIX: &str = "flight-ffi contract|";
 const BINDGEN_FIELD_DOC_PREFIX: &str = "flight-ffi bindgen-field|";
 const HASHLINK_FLOAT_PACK_THRESHOLD: usize = 6;
 
+const UNIX_IPC_SCOPED_C_HANDLES: &[(&str, &str)] = &[
+    (
+        "FfiUnixIpcMessageSubscription",
+        "FlightUnixIpcMessageSubscription",
+    ),
+    (
+        "FfiUnixIpcInvokeRegistration",
+        "FlightUnixIpcInvokeRegistration",
+    ),
+    (
+        "FfiUnixIpcInvokeCompletion",
+        "FlightUnixIpcInvokeCompletion",
+    ),
+];
+
 fn local_typed_c_handles() -> impl Iterator<Item = (&'static str, &'static str)> {
     [
         &[("FfiAssetByteAcquisition", "FlightAssetByteAcquisition")],
         &[("FfiUnixIpcTargetHandle", "FlightUnixIpcTarget")],
-        &[(
-            "FfiUnixIpcMessageSubscription",
-            "FlightUnixIpcMessageSubscription",
-        )],
+        UNIX_IPC_SCOPED_C_HANDLES,
         crate::entity_node_seam::C_HANDLES,
         crate::gui_controller_seam::C_HANDLES,
         crate::json_registry_seam::C_HANDLES,
@@ -1582,11 +1594,9 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
                     }
                 }
                 if guard == "FLIGHT_HOST_IPC_UNIX" {
-                    writeln!(
-                        header,
-                        "typedef struct FlightUnixIpcMessageSubscription FlightUnixIpcMessageSubscription;"
-                    )
-                    .unwrap();
+                    for (_, handle) in UNIX_IPC_SCOPED_C_HANDLES {
+                        writeln!(header, "typedef struct {handle} {handle};").unwrap();
+                    }
                 }
                 writeln!(shim, "#ifdef {guard}").unwrap();
             }

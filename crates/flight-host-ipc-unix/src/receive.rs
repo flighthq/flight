@@ -7,9 +7,7 @@ use std::sync::{Arc, Mutex};
 use flight_ipc::contract::{
     HostIpcMessageCapability, IpcArguments, IpcMessageListener, IpcUnsubscribe,
 };
-use serde_json::Value;
-
-const MAX_FRAME_BYTES: usize = 1024 * 1024;
+use crate::wire::{MAX_FRAME_BYTES, WireFrame, decode_frame};
 
 pub(crate) struct Connection {
     pub(crate) stream: UnixStream,
@@ -41,7 +39,10 @@ pub(crate) fn create_message_capability(
 }
 
 // Read only through the first complete frame. A single recv can bring bytes for the next poll.
-pub(crate) fn read_message(connection: &mut Connection) -> io::Result<Option<(String, Vec<Value>)>> {
+pub(crate) fn read_frame(
+    connection: &mut Connection,
+    invoke_enabled: bool,
+) -> io::Result<Option<WireFrame>> {
     let mut chunk = [0_u8; 8192];
     let mut scanned = 0;
     loop {
@@ -53,8 +54,7 @@ pub(crate) fn read_message(connection: &mut Connection) -> io::Result<Option<(St
             if end > MAX_FRAME_BYTES {
                 return Err(io::ErrorKind::InvalidData.into());
             }
-            let message = serde_json::from_slice(&connection.incoming[..end])
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+            let message = decode_frame(&connection.incoming[..end], invoke_enabled)?;
             drop(connection.incoming.drain(..=end));
             return Ok(Some(message));
         }

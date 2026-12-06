@@ -380,6 +380,16 @@ fn unix_ipc_producers_and_consumer_share_one_guarded_section() {
     let send = "void flight_send_unix_ipc_message(const FlightUnixIpcTarget * arg0, const char * arg1, void * arg2);";
     assert!(section.contains(send));
     assert_eq!(HEADER.matches(send).count(), 1);
+    for (handle, function) in [
+        ("FlightUnixIpcInvokeRegistration", "flight_on_unix_ipc_invoke"),
+        ("FlightUnixIpcInvokeCompletion", "flight_complete_unix_ipc_invoke"),
+    ] {
+        let declaration = format!("typedef struct {handle} {handle};");
+        let typedef = section.find(&declaration).expect(handle);
+        assert_eq!(HEADER.matches(&declaration).count(), 1);
+        let prototype = section.find(&format!(" {function}(")).expect(function);
+        assert!(typedef < prototype, "{function}");
+    }
 }
 
 #[cfg(feature = "host-headless")]

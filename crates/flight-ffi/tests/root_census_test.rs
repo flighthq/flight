@@ -117,6 +117,16 @@ const NATIVE_RESIDUAL_DELTA_PATH: &str =
     "crates/flight-ffi/tests/ffi_root_census_residual_native.delta";
 const UNIX_IPC_SURFACE: &[(&str, &str, &str)] = &[
     (
+        "invokeIpc",
+        "flight_invoke_unix_ipc",
+        "skip:ownership_policy_skip",
+    ),
+    (
+        "onIpcInvoke",
+        "flight_on_unix_ipc_invoke",
+        "unreachable_carrier",
+    ),
+    (
         "onIpcMessage",
         "flight_on_unix_ipc_message",
         "unreachable_carrier",

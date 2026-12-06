@@ -13,8 +13,10 @@ autotests = false
 doctest = false
 
 [target.'cfg(unix)'.dependencies]
+flight-entity = { workspace = true }
 flight-host = { workspace = true }
 flight-ipc = { workspace = true }
+futures-channel = "0.3"
 libc = "0.2"
 serde_json = "1"
 
