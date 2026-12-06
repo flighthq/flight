@@ -436,8 +436,11 @@ static void check_task_k_opaque_ownership(void) {
   expect(audio_failure != NULL, "the borrowed Unknown constructs an owned audio failure handle");
   void *image_failure = flight_create_image_resource_failure(null_cause);
   expect(image_failure != NULL, "the borrowed Unknown constructs an owned image failure handle");
-  expect(!flight_is_mesh(null_cause) && !flight_is_instanced_mesh(null_cause),
-         "the explicit null Unknown is neither scene mesh kind");
+  FlightNode *plain_node = flight_create_display_object();
+  expect(plain_node != NULL, "a plain display object crosses as an owned node handle");
+  expect(!flight_is_mesh(plain_node) && !flight_is_instanced_mesh(plain_node),
+         "the plain display object is neither scene mesh kind");
+  flight_free_node(plain_node);
   flight_free_unknown(null_cause);
   expect(flight_get_audio_resource_failure_kind(audio_failure) ==
              flight_get_audio_resource_failure_kind_error(),
