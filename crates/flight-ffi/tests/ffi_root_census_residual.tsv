@@ -324,8 +324,6 @@ scene2d-resources	loadScene2DImageResources	unreachable_carrier
 scene2d-wgpu	getWgpuShapeRasterizer	skip:backend_behavior_policy_skip
 scene2d-wgpu	registerWgpuShapeRasterizer	skip:backend_behavior_policy_skip
 scene3d	createNode3D	generic_function
-scene3d-formats	countAsciiStlFacets	skip:unmapped_return
-scene3d-formats	readBinaryStlTriangleCount	skip:unmapped_return
 scene3d-formats	tallyMd5Drop	skip:ownership_policy_skip
 scene3d-formats	tallyThreeDsDrop	skip:ownership_policy_skip
 scene3d-gl	animatedNormalGlModifierSnippet	unscanned_crate

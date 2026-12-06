@@ -26,6 +26,8 @@ int main(void) {
                       "endsolid pair\n";
   check(flight_count_ascii_stl_facets(ascii) == 2, "count two ASCII facets");
   check(flight_count_ascii_stl_facets("not an stl") == -1, "a non-STL text has no count");
+  check(flight_count_ascii_stl_facets("solid broken\nfacet normal 0 0 1\n") == -1,
+        "a truncated ASCII facet has no partial count");
   check(flight_count_ascii_stl_facets(NULL) == -1, "NULL text is refused");
 
   /* An 80-byte header, a little-endian u32 triangle count, then 50 bytes per triangle. */
@@ -37,6 +39,10 @@ int main(void) {
   check(flight_read_binary_stl_triangle_count(binary, sizeof binary - 1) == -1,
         "a truncated binary STL has no count");
   check(flight_read_binary_stl_triangle_count(binary, 10) == -1, "a short header has no count");
+  binary[80] = 0;
+  check(flight_read_binary_stl_triangle_count(binary, 84) == -1,
+        "a zero-triangle binary STL has no count");
+  check(flight_read_binary_stl_triangle_count(NULL, 0) == -1, "NULL bytes have no count");
 
   if (failures != 0) {
     return 1;

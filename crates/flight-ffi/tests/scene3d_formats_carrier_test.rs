@@ -191,6 +191,37 @@ fn gltf_json_sources_and_handler_slices_reach_real_importers() {
 }
 
 #[test]
+fn stl_optional_counts_preserve_none_and_reach_c() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    for function in [
+        "flight_count_ascii_stl_facets",
+        "flight_read_binary_stl_triangle_count",
+    ] {
+        assert!(
+            wrappers.contains(&format!("fn {function}(")),
+            "missing {function} wrapper"
+        );
+        assert!(
+            header.contains(&format!("int64_t {function}(")),
+            "missing {function} declaration"
+        );
+        let row = format!("function|{function}|surface|reachable|-");
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+    assert!(wrappers.contains("Some(v) => i64::try_from(v).unwrap_or(i64::MAX)"));
+    assert!(wrappers.contains("None => -1"));
+
+    for root in ["countAsciiStlFacets", "readBinaryStlTriangleCount"] {
+        let row = format!("scene3d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
+
+#[test]
 fn canonical_parser_handler_refs_unlock_section_parsers() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
