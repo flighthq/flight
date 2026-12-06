@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|863|unreachable|3715|blocking-carriers|1060
+summary|policy-exempt|864|unreachable|3710|blocking-carriers|1058
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -73,7 +73,6 @@ carrier|2|*const flight_sdk::Blob
 carrier|1|*const flight_sdk::CameraGuardState
 carrier|1|*const flight_sdk::CanvasHostSurfaces
 carrier|2|*const flight_sdk::CatalogRegistration
-carrier|3|*const flight_sdk::ClipboardWriteItem
 carrier|6|*const flight_sdk::CocosPlistFrame
 carrier|3|*const flight_sdk::CocosPlistMetadata
 carrier|1|*const flight_sdk::ColladaBuildContext
@@ -571,7 +570,6 @@ carrier|2|*mut flight_sdk::Blob
 carrier|1|*mut flight_sdk::CameraGuardState
 carrier|2|*mut flight_sdk::CanvasHostSurfaces
 carrier|2|*mut flight_sdk::CatalogRegistration
-carrier|2|*mut flight_sdk::ClipboardWriteItem
 carrier|6|*mut flight_sdk::CocosPlistFrame
 carrier|3|*mut flight_sdk::CocosPlistMetadata
 carrier|1|*mut flight_sdk::ColladaBuildContext
@@ -1707,6 +1705,7 @@ exempt|flight_vibrate_device_waveform|host_capability|*const flight_sdk::HostHap
 exempt|flight_watch_geolocation_position|host_capability|*const flight_sdk::HostGeolocationCapability
 exempt|flight_write_binary_file|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_write_binary_file_chunks|host_capability|*const flight_sdk::HostFileSystemCapability
+exempt|flight_write_clipboard|host_capability|*const flight_sdk::HostClipboardFormatsCapability
 exempt|flight_write_clipboard_bookmark|host_capability|*const flight_sdk::HostClipboardBookmarkCapability
 exempt|flight_write_clipboard_format|host_capability|*const flight_sdk::HostClipboardFormatsCapability
 exempt|flight_write_clipboard_html|host_capability|*const flight_sdk::HostClipboardFormatsCapability
@@ -2662,8 +2661,6 @@ unreachable|flight_get_catalog_registration_registrar|*const flight_sdk::Catalog
 unreachable|flight_get_cff_index_end_offset|Box<flight_sdk::CffIndex>
 unreachable|flight_get_clipboard_bookmark_title|Box<flight_sdk::ClipboardBookmark>
 unreachable|flight_get_clipboard_bookmark_url|Box<flight_sdk::ClipboardBookmark>
-unreachable|flight_get_clipboard_write_item_data|*const flight_sdk::ClipboardWriteItem
-unreachable|flight_get_clipboard_write_item_format|*const flight_sdk::ClipboardWriteItem
 unreachable|flight_get_cocos_plist_frame_frame|*const flight_sdk::CocosPlistFrame
 unreachable|flight_get_cocos_plist_frame_sprite_offset|*const flight_sdk::CocosPlistFrame
 unreachable|flight_get_cocos_plist_frame_sprite_size|*const flight_sdk::CocosPlistFrame
@@ -4420,8 +4417,6 @@ unreachable|flight_set_catalog_registration_registrar|*mut flight_sdk::CatalogRe
 unreachable|flight_set_cff_index_end_offset|Box<flight_sdk::CffIndex>
 unreachable|flight_set_clipboard_bookmark_title|Box<flight_sdk::ClipboardBookmark>
 unreachable|flight_set_clipboard_bookmark_url|Box<flight_sdk::ClipboardBookmark>
-unreachable|flight_set_clipboard_write_item_data|*mut flight_sdk::ClipboardWriteItem
-unreachable|flight_set_clipboard_write_item_format|*mut flight_sdk::ClipboardWriteItem
 unreachable|flight_set_cocos_plist_frame_frame|*mut flight_sdk::CocosPlistFrame
 unreachable|flight_set_cocos_plist_frame_sprite_offset|*mut flight_sdk::CocosPlistFrame
 unreachable|flight_set_cocos_plist_frame_sprite_size|*mut flight_sdk::CocosPlistFrame
@@ -5696,7 +5691,6 @@ unreachable|flight_validate_particle_emitter_config|Box<Vec<flight_sdk::Particle
 unreachable|flight_validate_spritesheet|Box<Vec<flight_sdk::SpritesheetValidationDiagnostic>>
 unreachable|flight_validate_spritesheet_data|Box<Vec<flight_sdk::SpritesheetValidationDiagnostic>>
 unreachable|flight_wait_for_scene3d_resource_resolver|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
-unreachable|flight_write_clipboard|*const flight_sdk::ClipboardWriteItem
 unreachable|flight_write_dialog_handle_binary_file|Box<flight_sdk::Ref<flight_sdk::FileDialogHandle>>
 unreachable|flight_write_dialog_handle_text_file|Box<flight_sdk::Ref<flight_sdk::FileDialogHandle>>
 unreachable|flight_write_physics3d_abi_set_collider_command|*const flight_sdk::Physics3DCollider

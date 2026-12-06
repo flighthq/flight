@@ -69,7 +69,7 @@ pub struct ClipboardBookmark {
 
 /// One format/data pair for an atomic multi-format write (TS `ClipboardWriteItem`). `format` is a
 /// MIME/flavor string and `data` is its string payload (a data URL for image formats).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ClipboardWriteItem {
     pub format: String,
     pub data: String,

@@ -883,6 +883,21 @@ fn guard_callbacks_isolate_states_and_threads_and_release_once_under_sanitizers(
 }
 
 #[test]
+fn clipboard_write_items_are_listed_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "clipboard_write_items.c",
+        "clipboard_write_items",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi clipboard write items: ok"
+        );
+    }
+}
+
+#[test]
 fn color_lut_bake_runs_c_transforms_in_order_and_releases_once_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("color_lut_bake.c", "color_lut_bake", true, false)
     {
