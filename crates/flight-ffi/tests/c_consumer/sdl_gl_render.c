@@ -237,6 +237,31 @@ static unsigned int gl_effect_red_range(const uint8_t pixels[8 * 8 * 4]) {
   return (unsigned int)maximum - minimum;
 }
 
+static unsigned int gl_effect_changed_red_pixels(const uint8_t before[8 * 8 * 4],
+                                                 const uint8_t after[8 * 8 * 4],
+                                                 unsigned int threshold) {
+  unsigned int changed = 0;
+  for (size_t index = 0; index < 8 * 8; ++index) {
+    if ((unsigned int)abs((int)before[index * 4] - (int)after[index * 4]) > threshold) {
+      changed += 1;
+    }
+  }
+  return changed;
+}
+
+static unsigned int gl_effect_chromatic_pixels(const uint8_t pixels[8 * 8 * 4],
+                                               unsigned int threshold) {
+  unsigned int chromatic = 0;
+  for (size_t index = 0; index < 8 * 8; ++index) {
+    const uint8_t *pixel = &pixels[index * 4];
+    if ((unsigned int)abs((int)pixel[0] - (int)pixel[1]) > threshold ||
+        (unsigned int)abs((int)pixel[1] - (int)pixel[2]) > threshold) {
+      chromatic += 1;
+    }
+  }
+  return chromatic;
+}
+
 static int verify_gl_effect_runner_dispatch(void *state) {
   void *source = flight_create_gl_velocity_target(state, 8.0, 8.0);
   void *destination = flight_create_gl_velocity_target(state, 8.0, 8.0);
@@ -403,6 +428,66 @@ static int verify_gl_effect_runner_dispatch(void *state) {
   CHECK(read_gl_effect_image(state, destination, grain_pixels));
   CHECK(gl_effect_red_range(grain_pixels) > 150);
 
+  void *chromatic_aberration = flight_create_chromatic_aberration_effect();
+  void *chromatic_aberration_effect =
+      flight_upcast_chromatic_aberration_effect(chromatic_aberration);
+  const FlightBuiltinGlEffectRunner *chromatic_aberration_runner =
+      flight_get_gl_chromatic_aberration_effect_runner();
+  CHECK(chromatic_aberration != NULL && chromatic_aberration_effect != NULL &&
+        chromatic_aberration_runner != NULL);
+  CHECK(flight_set_chromatic_aberration_effect_intensity(chromatic_aberration, 0.125f));
+  CHECK(flight_set_chromatic_aberration_effect_radial(chromatic_aberration, false));
+  flight_register_gl_effect(state, "flight.ffi.ChromaticAberration", chromatic_aberration_runner,
+                            NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.ChromaticAberration", destination,
+                                           scratch, chromatic_aberration_effect));
+  uint8_t chromatic_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, chromatic_pixels));
+  CHECK(gl_effect_chromatic_pixels(chromatic_pixels, 30) > 32);
+
+  void *lens_distortion = flight_create_lens_distortion_effect();
+  void *lens_distortion_effect = flight_upcast_lens_distortion_effect(lens_distortion);
+  const FlightBuiltinGlEffectRunner *lens_distortion_runner =
+      flight_get_gl_lens_distortion_effect_runner();
+  CHECK(lens_distortion != NULL && lens_distortion_effect != NULL &&
+        lens_distortion_runner != NULL);
+  CHECK(flight_set_lens_distortion_effect_amount(lens_distortion, 1.0f));
+  CHECK(flight_set_lens_distortion_effect_scale(lens_distortion, 1.0f));
+  flight_register_gl_effect(state, "flight.ffi.LensDistortion", lens_distortion_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.LensDistortion", destination,
+                                           scratch, lens_distortion_effect));
+  uint8_t distorted_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, distorted_pixels));
+  CHECK(gl_effect_changed_red_pixels(grain_pixels, distorted_pixels, 30) > 20);
+
+  void *median = flight_create_median_effect();
+  void *median_effect = flight_upcast_median_effect(median);
+  const FlightBuiltinGlEffectRunner *median_runner = flight_get_gl_median_effect_runner();
+  CHECK(median != NULL && median_effect != NULL && median_runner != NULL);
+  CHECK(flight_set_median_effect_radius(median, 1.0));
+  flight_register_gl_effect(state, "flight.ffi.Median", median_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Median", destination, scratch,
+                                           median_effect));
+  uint8_t median_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, median_pixels));
+  CHECK(gl_effect_changed_red_pixels(grain_pixels, median_pixels, 30) > 20);
+
+  void *sharpen = flight_create_sharpen_effect();
+  void *sharpen_effect = flight_upcast_sharpen_effect(sharpen);
+  const FlightBuiltinGlEffectRunner *sharpen_runner = flight_get_gl_sharpen_effect_runner();
+  CHECK(sharpen != NULL && sharpen_effect != NULL && sharpen_runner != NULL);
+  CHECK(flight_set_sharpen_effect_amount(sharpen, 2.0f));
+  flight_register_gl_effect(state, "flight.ffi.Sharpen", sharpen_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Sharpen", destination, scratch,
+                                           sharpen_effect));
+  uint8_t sharpened_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, sharpened_pixels));
+  CHECK(gl_effect_changed_red_pixels(grain_pixels, sharpened_pixels, 30) > 20);
+
   void *pixelate = flight_create_pixelate_effect();
   void *pixelate_effect = flight_upcast_pixelate_effect(pixelate);
   const FlightBuiltinGlEffectRunner *pixelate_runner = flight_get_gl_pixelate_effect_runner();
@@ -469,6 +554,14 @@ static int verify_gl_effect_runner_dispatch(void *state) {
   flight_free_pixelate_effect_ref(pixelate);
   flight_free_effect_ref(film_grain_effect);
   flight_free_film_grain_effect_ref(film_grain);
+  flight_free_effect_ref(sharpen_effect);
+  flight_free_sharpen_effect_ref(sharpen);
+  flight_free_effect_ref(median_effect);
+  flight_free_median_effect_ref(median);
+  flight_free_effect_ref(lens_distortion_effect);
+  flight_free_lens_distortion_effect_ref(lens_distortion);
+  flight_free_effect_ref(chromatic_aberration_effect);
+  flight_free_chromatic_aberration_effect_ref(chromatic_aberration);
   flight_free_effect_ref(scanlines_effect);
   flight_free_scanlines_effect_ref(scanlines);
   flight_free_effect_ref(dither_effect);
