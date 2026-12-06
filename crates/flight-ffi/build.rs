@@ -5747,6 +5747,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_log_data_record_support());
     all_output.push_str(generate_rive_core_object_handler_support());
     all_output.push_str(generate_storage_migration_support());
+    all_output.push_str(generate_color_transform_support());
     all_output.push_str(generate_frame_script_support());
     all_output.push_str(generate_effect_field_roles_support());
     all_output.push_str(&generate_tile_format_entry_support());
@@ -14132,6 +14133,12 @@ fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)>
             Some("flight_sdk::MeshGeometry".to_string()),
         ));
     }
+    if func.name == "bake_color_lut" {
+        return Some((
+            BAKE_COLOR_LUT_WRAPPER.to_string(),
+            Some("flight_sdk::ColorLut".to_string()),
+        ));
+    }
     if func.name == "ease_piecewise" {
         return Some((
             EASE_PIECEWISE_WRAPPER.to_string(),
@@ -18248,6 +18255,23 @@ pub unsafe extern "C" fn flight_set_mesh_geometry_from_attributes_options_indice
 }
 "#;
 
+// bakeColorLut reads a run of color transforms. C holds each transform as its own handle, so the
+// run arrives as an array of handles whose closures are shared into the bake for this call only.
+const BAKE_COLOR_LUT_WRAPPER: &str = r#"#[doc = "flight-ffi contract|Bakes the transforms, applied left to right at each cell, into a caller-owned ColorLut of size cells per axis (negative size uses flight_color_lut_default_size(); sizes below 2 bake 2). transforms is an array of transforms_len ColorTransformFunction handles, which the caller keeps and still frees; the bake does not retain them. An empty run bakes the identity LUT. NULL transforms with a nonzero length, or a NULL handle in the array, return NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_color_lut|flight_sdk::ColorLut"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_bake_color_lut(transforms: *const *const std::ffi::c_void, transforms_len: usize, size: i64) -> *mut flight_sdk::ColorLut {
+    if transforms.is_null() && transforms_len != 0 { return std::ptr::null_mut(); }
+    let handles = unsafe { ffi_slice_from_raw_parts(transforms, transforms_len) };
+    let mut run: Vec<flight_sdk::ColorTransformFunction> = Vec::with_capacity(handles.len());
+    for handle in handles {
+        let Some(transform) = (unsafe { (*handle as *const flight_sdk::ColorTransformFunction).as_ref() }) else { return std::ptr::null_mut(); };
+        run.push(transform.clone());
+    }
+    return Box::into_raw(Box::new(flight_sdk::bake_color_lut(&run, if size < 0 { None } else { Some(size as u32) })));
+}
+"#;
+
 // easePiecewise throws for an empty segment list or a total weight that is not positive. C gets
 // NULL for those, checked before the SDK is called, rather than a panic across the boundary.
 const EASE_PIECEWISE_WRAPPER: &str = r#"#[doc = "flight-ffi contract|Splices the segments across [0,1] by relative weight (an absent weight counts as 1) and returns the caller-owned easing function. segments may be the data of an EasingSegment list with its length. NULL segments, an empty list, or weights whose total is not positive return NULL."]
@@ -18741,6 +18765,21 @@ pub unsafe extern "C" fn flight_free_rive_core_object_handler(handler: *mut std:
 // A TypeScript frame script is a closure the caller hands to addTimelineFrameScript or
 // addMovieClipFrameScript. C builds the same value from a retained callback, so a C script and one
 // decoded by flight_read_swf_frame_actions cross the same owned FrameScript handle.
+fn generate_color_transform_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned ColorTransformFunction for flight_bake_color_lut. transform_fn(transform_ctx, out, r, g, b) receives the cell's unit rgb and writes the transformed rgb to the three floats at out, which start as the input. NULL transform_fn returns NULL without calling transform_release. Otherwise transform_release(transform_ctx) (nullable) runs exactly once, when the last share of the transform is released."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_color_transform_function|flight_sdk::ColorTransformFunction"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_color_transform_function(transform_fn: Option<extern "C" fn(*mut std::ffi::c_void, *mut f32, f32, f32, f32)>, transform_ctx: *mut std::ffi::c_void, transform_release: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::ColorTransformFunction {
+    let Some(transform_fn) = transform_fn else { return std::ptr::null_mut(); };
+    let guard = FfiSignalCallbackRelease { ctx: transform_ctx as usize, release: transform_release };
+    let transform: flight_sdk::ColorTransformFunction = std::sync::Arc::new(move |out: &mut [f32; 3], r: f32, g: f32, b: f32| {
+        transform_fn(guard.ctx(), out.as_mut_ptr(), r, g, b);
+    });
+    Box::into_raw(Box::new(transform))
+}
+"#
+}
+
 fn generate_frame_script_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates a caller-owned FrameScript for flight_add_timeline_frame_script or flight_add_movie_clip_frame_script, which keep their own share. Each time the timeline enters the script's frame it calls script_fn(script_ctx, target, frame) outside any timeline lock; target is the timeline's target node, borrowed for that call only. NULL script_fn returns NULL without calling script_release. Otherwise script_release(script_ctx) (nullable) runs exactly once, when the last share of the script is released."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_frame_script|flight_sdk::FrameScript"]

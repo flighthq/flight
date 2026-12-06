@@ -1,5 +1,4 @@
 # package	export	cause
-adjustments	bakeColorLut	unreachable_carrier
 app	attachWindow	unreachable_carrier
 app	attachWindowResize	unreachable_carrier
 app	exitAppInputPointerLock	unreachable_carrier

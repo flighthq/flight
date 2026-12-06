@@ -883,6 +883,17 @@ fn guard_callbacks_isolate_states_and_threads_and_release_once_under_sanitizers(
 }
 
 #[test]
+fn color_lut_bake_runs_c_transforms_in_order_and_releases_once_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("color_lut_bake.c", "color_lut_bake", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi color lut bake: ok"
+        );
+    }
+}
+
+#[test]
 fn frame_scripts_run_on_their_frame_and_release_once_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("frame_scripts.c", "frame_scripts", true, false) {
         assert_eq!(
