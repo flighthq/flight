@@ -4,7 +4,7 @@
  * C: mode, reporter install, replacement and release, and the explain diagnostics for each slot.
  * No C-reachable path reports a runtime write (Rust cannot intercept field writes, and
  * createGuardedEntity returns its entity unchanged), so creating and cloning under guards reports
- * nothing. */
+ * nothing. A slot discriminant that names no variant is refused with NULL. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -131,6 +131,11 @@ int main(void) {
         "a binding-slot write is explained");
   check(explanation_names(flight_get_entity_runtime_write_slot_runtime_slot(), "runtime slot"),
         "a runtime-slot write is explained");
+
+  /* A slot discriminant that names no variant is refused with NULL instead of aborting. */
+  check(flight_explain_entity_runtime_write(2) == NULL,
+        "the slot past the last variant is refused");
+  check(flight_explain_entity_runtime_write(UINT32_MAX) == NULL, "UINT32_MAX is refused");
 
   flight_free_animation_track(copy);
   if (failures != 0) {

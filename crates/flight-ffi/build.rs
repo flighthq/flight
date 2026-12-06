@@ -14511,6 +14511,12 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
     for binding in &mut guard_bindings {
         *binding = binding.replace(INVALID_NODE_RETURN, &invalid_return);
     }
+    let refuses_unknown_enum = REFUSED_ENUM_ARGUMENT_FUNCTIONS.contains(&func.name.as_str());
+    if refuses_unknown_enum {
+        for binding in &mut guard_bindings {
+            *binding = refuse_unknown_enum_argument(binding, &invalid_return);
+        }
+    }
     // A returned disposer maps only for an allowlisted, callback-free call; the type alone is not
     // consent.
     if matches!(call_wrap, FfiReturn::DisposerReturn) {
@@ -14673,6 +14679,9 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
         &guard_bindings,
         &invalid_return,
     ));
+    if refuses_unknown_enum {
+        notes.push_str(&get_unknown_enum_refusal_doc(&func.name, &invalid_return));
+    }
     for param in &func.params {
         if let Some(kind) = optional_node_ref_slice_kind(&param.ty) {
             let required_view = match kind {
@@ -15640,6 +15649,35 @@ fn get_declared_default_enum_return(
     let name = ty.rsplit("::").next().unwrap_or(&ty).to_string();
     let declared = DEFAULT_ENUM_VARIANTS.get()?.get(&name)?.clone();
     return Some((name, declared));
+}
+
+// Wrappers whose enum arguments are checked and refused with the wrapper's own invalid return,
+// instead of panicking across the C boundary. A diagnostics query answers every input with plain
+// data, so a discriminant that names no variant is refused like a NULL handle rather than treated
+// as a programmer error.
+const REFUSED_ENUM_ARGUMENT_FUNCTIONS: &[&str] = &["explain_entity_runtime_write"];
+
+// Rewrites a checked enum-argument binding's unknown-discriminant arm from a panic into
+// `invalid_return`. Every other binding is returned unchanged.
+fn refuse_unknown_enum_argument(binding: &str, invalid_return: &str) -> String {
+    let Some(start) = binding.find("None => panic!(") else {
+        return binding.to_string();
+    };
+    let Some(end) = binding.rfind(" };") else {
+        return binding.to_string();
+    };
+    return format!("{}None => {{ {invalid_return} }}{}", &binding[..start], &binding[end..]);
+}
+
+// The header contract for a wrapper in REFUSED_ENUM_ARGUMENT_FUNCTIONS. Only an owned-pointer
+// return has a refusal the contract can name.
+fn get_unknown_enum_refusal_doc(function: &str, invalid_return: &str) -> String {
+    assert_eq!(
+        invalid_return, "return std::ptr::null_mut();",
+        "{function} refuses an unknown enum argument only through a NULL owned return"
+    );
+    return "#[doc = \"flight-ffi contract|An enum argument that names no variant returns NULL.\"]\n"
+        .to_string();
 }
 
 // The header contract naming a refused call's result, for a wrapper that can refuse and refuses with

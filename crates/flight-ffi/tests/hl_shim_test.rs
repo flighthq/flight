@@ -2225,6 +2225,28 @@ fn enum_returns_refuse_with_the_enum_declared_default() {
     assert!(body.contains("return Default::default();"));
 }
 
+// The entity runtime-write explanation is a diagnostics query, so a slot discriminant that names no
+// variant is refused with NULL, as its header contract states, rather than panicking across the C
+// boundary. Every other checked enum argument keeps its programmer-error panic.
+#[test]
+fn explain_entity_runtime_write_refuses_an_unknown_slot() {
+    let wrappers = generated_wrappers();
+    let start = wrappers
+        .find("pub unsafe extern \"C\" fn flight_explain_entity_runtime_write(")
+        .unwrap();
+    let body = &wrappers[start..start + wrappers[start..].find("\n}\n").unwrap()];
+    assert!(body.contains("None => { return std::ptr::null_mut(); }"), "{body}");
+    assert!(!body.contains("panic!"), "{body}");
+    assert!(
+        wrappers.contains("None => panic!(\"kind must be a "),
+        "other enum arguments still panic"
+    );
+    let (header, _) = generated();
+    assert!(header.contains(
+        "/* An enum argument that names no variant returns NULL. */\n/* Caller owns the return value; call flight_free_entity_runtime_write_explanation when done. */\nvoid * flight_explain_entity_runtime_write(uint32_t arg0);"
+    ));
+}
+
 // A plain struct a wrapper takes by pointer and that derives Default gets an owned default
 // constructor; entities and runtime state never do, and a name a wrapper already owns is kept.
 #[test]
