@@ -150,11 +150,12 @@ const DERIVED_CAUSES: &[&str] = &[
     "unscanned_crate",
 ];
 
-// `residual` less every row `delta` lists. A delta line names a default row the host build removes;
-// a line `~package<TAB>export<TAB>old<TAB>new` names a default row whose cause the host build
-// replaces. A row may be named once. The result is a ceiling, so a delta row the residual no longer
-// has, or a replacement whose old cause the default residual has since moved past, is an
-// improvement already made and is ignored rather than rejected.
+// `residual` less every row `delta` lists. A `-package<TAB>export<TAB>cause` line names a default
+// row the host build removes; the legacy unprefixed form remains accepted. A line
+// `~package<TAB>export<TAB>old<TAB>new` names a default row whose cause the host build replaces. A
+// row may be named once. The result is a ceiling, so a delta row the residual no longer has, or a
+// replacement whose old cause the default residual has since moved past, is an improvement already
+// made and is ignored rather than rejected.
 fn apply_residual_delta(residual: &str, delta: &str) -> String {
     let mut removals: BTreeSet<&str> = BTreeSet::new();
     let mut replacements: BTreeMap<(&str, &str), (&str, &str)> = BTreeMap::new();
@@ -170,8 +171,9 @@ fn apply_residual_delta(residual: &str, delta: &str) -> String {
                 (package, export)
             }
             None => {
-                let mut fields = line.split('\t');
-                removals.insert(line);
+                let removal = line.strip_prefix('-').unwrap_or(line);
+                let mut fields = removal.split('\t');
+                removals.insert(removal);
                 (
                     fields.next().unwrap_or_default(),
                     fields.next().unwrap_or_default(),
@@ -638,6 +640,10 @@ mod census_residual {
     #[test]
     fn residual_delta_removes_listed_rows_and_ignores_a_row_already_burned_down() {
         let residual = "# h\na\tf\tasync_function\na\tg\tconstant_value\n";
+        assert_eq!(
+            apply_residual_delta(residual, "-a\tf\tasync_function\n"),
+            "# h\na\tg\tconstant_value\n"
+        );
         assert_eq!(
             apply_residual_delta(residual, "a\tf\tasync_function\n"),
             "# h\na\tg\tconstant_value\n"
