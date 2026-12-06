@@ -17,7 +17,6 @@ bitmap	captureBitmapFromImageResource	no_rust_implementation
 bitmap	createBitmapFromImageSource	unreachable_carrier
 bitmap	explainBitmapReadback	unreachable_carrier
 bitmap	getBitmapPixelChannel	unreachable_carrier
-collision	cloneCollisionColliderShape3D	unreachable_carrier
 debug	measureDebugSpan	generic_function
 effects-gl	applyBlurEffectToGlRenderTextures	unscanned_crate
 effects-gl	applyGaussianBlurToGlRenderTextures	unscanned_crate
@@ -437,4 +436,3 @@ tween	hasTweensOf	generic_function
 tween	pauseTweens	generic_function
 tween	resumeTweens	generic_function
 tween	stopTweens	generic_function
-video	loadVideoResourceFromBlob	unreachable_carrier

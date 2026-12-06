@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|592|unreachable|3949|blocking-carriers|1098
+summary|policy-exempt|592|unreachable|3948|blocking-carriers|1098
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1020,7 +1020,7 @@ carrier|10|Box<flight_sdk::Awd2Header>
 carrier|4|Box<flight_sdk::BitmapEncodeFailureExplanation>
 carrier|2|Box<flight_sdk::CffIndex>
 carrier|4|Box<flight_sdk::ClipboardBookmark>
-carrier|6|Box<flight_sdk::CollisionColliderShape3D>
+carrier|5|Box<flight_sdk::CollisionColliderShape3D>
 carrier|5|Box<flight_sdk::ColorLut>
 carrier|1|Box<flight_sdk::CommandBindingRef>
 carrier|4|Box<flight_sdk::FlightDocumentScene>
@@ -2045,7 +2045,6 @@ unreachable|flight_clear_wgpu_texture_entry_straight_alpha|Box<flight_sdk::Ref<f
 unreachable|flight_clear_wgpu_texture_entry_version|Box<flight_sdk::Ref<flight_sdk::WgpuTextureEntry>>
 unreachable|flight_clear_wgpu_texture_write_record_bytes_per_row|*mut flight_sdk::WgpuTextureWriteRecord
 unreachable|flight_clear_wgpu_texture_write_record_rows_per_image|*mut flight_sdk::WgpuTextureWriteRecord
-unreachable|flight_clone_collision_collider_shape3d|Box<flight_sdk::CollisionColliderShape3D>
 unreachable|flight_clone_material__material2_dfields|*const flight_sdk::Material2DFields
 unreachable|flight_clone_skeleton3d_joint_hierarchy|*const flight_sdk::Skeleton3DJointCloner
 unreachable|flight_close_gui_dialog|Box<flight_sdk::Ref<flight_sdk::GuiDialogCloseResult>>

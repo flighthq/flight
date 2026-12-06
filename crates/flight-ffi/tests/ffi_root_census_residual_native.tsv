@@ -2,7 +2,6 @@
 assets	acquireAsset	generic_function
 assets	getAsset	generic_function
 assets	registerAssetLoader	generic_function
-collision	cloneCollisionColliderShape3D	unreachable_carrier
 debug	measureDebugSpan	generic_function
 effects-gl	glBevelEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glBitmapDisplacementEffectRunner	skip:backend_behavior_policy_skip
@@ -172,4 +171,3 @@ tween	hasTweensOf	generic_function
 tween	pauseTweens	generic_function
 tween	resumeTweens	generic_function
 tween	stopTweens	generic_function
-video	loadVideoResourceFromBlob	unreachable_carrier

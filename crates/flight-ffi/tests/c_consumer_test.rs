@@ -397,6 +397,23 @@ fn image_resource_values_and_origins_reach_c_under_sanitizers() {
     }
 }
 
+// Collider shapes cloned from C: a box and a sphere authored field by field clone into shapes that
+// outlive their source and that ray casts hit exactly where the authored geometry puts them.
+#[test]
+fn collider_shape_clone_keeps_geometry_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "collider_shape_clone.c",
+        "collider_shape_clone",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi collider shape clone: ok"
+        );
+    }
+}
+
 // Particle and spritesheet format registries from C: registered kinds are listed in order, and a
 // vendor kind registered from C dispatches real Starling PEX and TexturePacker text until it is
 // unregistered.
