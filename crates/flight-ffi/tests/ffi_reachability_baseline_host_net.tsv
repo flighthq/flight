@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|850|unreachable|3716|blocking-carriers|1061
+summary|policy-exempt|850|unreachable|3715|blocking-carriers|1060
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -980,7 +980,6 @@ carrier|2|Box<flight_sdk::CffIndex>
 carrier|4|Box<flight_sdk::ClipboardBookmark>
 carrier|6|Box<flight_sdk::CollisionColliderShape3D>
 carrier|5|Box<flight_sdk::ColorLut>
-carrier|1|Box<flight_sdk::ColorTransformFunction>
 carrier|1|Box<flight_sdk::CommandBindingRef>
 carrier|4|Box<flight_sdk::FlightDocumentScene>
 carrier|2|Box<flight_sdk::FlightDocumentTokenResolution>
@@ -1976,7 +1975,6 @@ unreachable|flight_attach_text_input|*const flight_sdk::InputIngressSource
 unreachable|flight_attach_wheel_input|*const flight_sdk::InputIngressSource
 unreachable|flight_attach_window|*const flight_sdk::NativeWindowHandle
 unreachable|flight_attach_window_resize|Box<flight_sdk::Ref<flight_sdk::WindowResizeTargetHandle>>
-unreachable|flight_bake_color_lut|Box<flight_sdk::ColorTransformFunction>
 unreachable|flight_bake_color_lut_for_run|Box<flight_sdk::Ref<dyn flight_sdk::Adjustment>>
 unreachable|flight_build_rich_text_layout_params|Box<flight_sdk::TextMeasureFunction>
 unreachable|flight_build_spine_binary_segment_easings|*const flight_sdk::SpineBinaryValueTimeline
