@@ -249,6 +249,18 @@ static unsigned int gl_effect_changed_red_pixels(const uint8_t before[8 * 8 * 4]
   return changed;
 }
 
+static unsigned int gl_effect_brightened_red_pixels(const uint8_t before[8 * 8 * 4],
+                                                    const uint8_t after[8 * 8 * 4],
+                                                    unsigned int threshold) {
+  unsigned int brightened = 0;
+  for (size_t index = 0; index < 8 * 8; ++index) {
+    if ((unsigned int)after[index * 4] > (unsigned int)before[index * 4] + threshold) {
+      brightened += 1;
+    }
+  }
+  return brightened;
+}
+
 static unsigned int gl_effect_chromatic_pixels(const uint8_t pixels[8 * 8 * 4],
                                                unsigned int threshold) {
   unsigned int chromatic = 0;
@@ -547,6 +559,75 @@ static int verify_gl_effect_runner_dispatch(void *state) {
   CHECK(gl_effect_chromatic_pixels(glitch_pixels, 30) > 16 &&
         gl_effect_changed_red_pixels(grain_pixels, glitch_pixels, 30) > 32);
 
+  void *directional_blur = flight_create_directional_blur_effect();
+  void *directional_blur_effect = flight_upcast_directional_blur_effect(directional_blur);
+  const FlightBuiltinGlEffectRunner *directional_blur_runner =
+      flight_get_gl_directional_blur_effect_runner();
+  CHECK(directional_blur != NULL && directional_blur_effect != NULL &&
+        directional_blur_runner != NULL);
+  CHECK(flight_set_directional_blur_effect_angle(directional_blur, 0.0));
+  CHECK(flight_set_directional_blur_effect_length(directional_blur, 8.0));
+  CHECK(flight_set_directional_blur_effect_samples(directional_blur, 16.0f));
+  flight_register_gl_effect(state, "flight.ffi.DirectionalBlur", directional_blur_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.DirectionalBlur", destination,
+                                           scratch, directional_blur_effect));
+  uint8_t directional_blur_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, directional_blur_pixels));
+  CHECK(gl_effect_changed_red_pixels(grain_pixels, directional_blur_pixels, 30) > 24);
+
+  void *radial_blur = flight_create_radial_blur_effect();
+  void *radial_blur_effect = flight_upcast_radial_blur_effect(radial_blur);
+  const FlightBuiltinGlEffectRunner *radial_blur_runner =
+      flight_get_gl_radial_blur_effect_runner();
+  CHECK(radial_blur != NULL && radial_blur_effect != NULL && radial_blur_runner != NULL);
+  CHECK(flight_set_radial_blur_effect_center_x(radial_blur, 0.5f));
+  CHECK(flight_set_radial_blur_effect_center_y(radial_blur, 0.5f));
+  CHECK(flight_set_radial_blur_effect_strength(radial_blur, 1.0f));
+  CHECK(flight_set_radial_blur_effect_samples(radial_blur, 16.0f));
+  flight_register_gl_effect(state, "flight.ffi.RadialBlur", radial_blur_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.RadialBlur", destination, scratch,
+                                           radial_blur_effect));
+  uint8_t radial_blur_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, radial_blur_pixels));
+  CHECK(gl_effect_changed_red_pixels(grain_pixels, radial_blur_pixels, 30) > 24);
+
+  void *tilt_shift = flight_create_tilt_shift_effect();
+  void *tilt_shift_effect = flight_upcast_tilt_shift_effect(tilt_shift);
+  const FlightBuiltinGlEffectRunner *tilt_shift_runner =
+      flight_get_gl_tilt_shift_effect_runner();
+  CHECK(tilt_shift != NULL && tilt_shift_effect != NULL && tilt_shift_runner != NULL);
+  CHECK(flight_set_tilt_shift_effect_center(tilt_shift, 0.25f));
+  CHECK(flight_set_tilt_shift_effect_width(tilt_shift, 0.1f));
+  CHECK(flight_set_tilt_shift_effect_blur(tilt_shift, 4.0));
+  flight_register_gl_effect(state, "flight.ffi.TiltShift", tilt_shift_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.TiltShift", destination, scratch,
+                                           tilt_shift_effect));
+  uint8_t tilt_shift_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, tilt_shift_pixels));
+  CHECK(gl_effect_changed_red_pixels(grain_pixels, tilt_shift_pixels, 30) > 16);
+
+  void *god_rays = flight_create_god_rays_effect();
+  void *god_rays_effect = flight_upcast_god_rays_effect(god_rays);
+  const FlightBuiltinGlEffectRunner *god_rays_runner = flight_get_gl_god_rays_effect_runner();
+  CHECK(god_rays != NULL && god_rays_effect != NULL && god_rays_runner != NULL);
+  CHECK(flight_set_god_rays_effect_center_x(god_rays, 0.5f));
+  CHECK(flight_set_god_rays_effect_center_y(god_rays, 0.5f));
+  CHECK(flight_set_god_rays_effect_density(god_rays, 1.0f));
+  CHECK(flight_set_god_rays_effect_decay(god_rays, 0.9f));
+  CHECK(flight_set_god_rays_effect_weight(god_rays, 0.5f));
+  CHECK(flight_set_god_rays_effect_exposure(god_rays, 0.8f));
+  CHECK(flight_set_god_rays_effect_samples(god_rays, 16.0f));
+  flight_register_gl_effect(state, "flight.ffi.GodRays", god_rays_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.GodRays", destination, scratch,
+                                           god_rays_effect));
+  uint8_t god_rays_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, god_rays_pixels));
+  CHECK(gl_effect_brightened_red_pixels(grain_pixels, god_rays_pixels, 30) > 24);
+
   void *pixelate = flight_create_pixelate_effect();
   void *pixelate_effect = flight_upcast_pixelate_effect(pixelate);
   const FlightBuiltinGlEffectRunner *pixelate_runner = flight_get_gl_pixelate_effect_runner();
@@ -615,6 +696,14 @@ static int verify_gl_effect_runner_dispatch(void *state) {
   flight_free_film_grain_effect_ref(film_grain);
   flight_free_effect_ref(glitch_effect);
   flight_free_glitch_effect_ref(glitch);
+  flight_free_effect_ref(god_rays_effect);
+  flight_free_god_rays_effect_ref(god_rays);
+  flight_free_effect_ref(tilt_shift_effect);
+  flight_free_tilt_shift_effect_ref(tilt_shift);
+  flight_free_effect_ref(radial_blur_effect);
+  flight_free_radial_blur_effect_ref(radial_blur);
+  flight_free_effect_ref(directional_blur_effect);
+  flight_free_directional_blur_effect_ref(directional_blur);
   flight_free_effect_ref(sketch_effect);
   flight_free_sketch_effect_ref(sketch);
   flight_free_effect_ref(kuwahara_effect);
