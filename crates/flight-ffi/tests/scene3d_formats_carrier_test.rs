@@ -222,6 +222,44 @@ fn stl_optional_counts_preserve_none_and_reach_c() {
 }
 
 #[test]
+fn drop_tallies_use_typed_output_lists_and_owned_detail_maps() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+    let graph = generated("ffi_reachability_graph.tsv");
+    let census = generated("ffi_root_census.tsv");
+
+    for (function, slug, entry) in [
+        (
+            "flight_tally_md5_drop",
+            "md5_drop_tally_entry",
+            "Md5DropTallyEntry",
+        ),
+        (
+            "flight_tally_three_ds_drop",
+            "three_ds_drop_tally_entry",
+            "ThreeDsDropTallyEntry",
+        ),
+    ] {
+        assert!(wrappers.contains(&format!(
+            "fn {function}(tallies: *mut FfiVecHandle<flight_sdk::{entry}>"
+        )));
+        assert!(wrappers.contains(&format!("ffi_vec_{slug}_values(tallies)")));
+        for suffix in ["create", "free", "get", "len"] {
+            assert!(header.contains(&format!("flight_vec_{slug}_{suffix}")));
+        }
+        assert!(header.contains(&format!("flight_get_{slug}_value")));
+        let row = format!("function|{function}|surface|reachable|-");
+        assert!(graph.lines().any(|actual| actual == row), "missing {row}");
+    }
+    assert!(wrappers.contains("let ffi_owned_first_detail = if first_detail.is_null()"));
+
+    for root in ["tallyMd5Drop", "tallyThreeDsDrop"] {
+        let row = format!("scene3d-formats\t{root}\tgenerated\t");
+        assert!(census.lines().any(|actual| actual == row), "missing {row}");
+    }
+}
+
+#[test]
 fn canonical_parser_handler_refs_unlock_section_parsers() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");

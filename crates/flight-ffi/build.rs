@@ -5893,6 +5893,13 @@ pub fn generate(config: GenerateConfig) {
     bitmap_pixel_guards::guard(&mut all_output);
     validate_required_vec_handle_specs(&vec_handle_specs);
     all_output.push_str(&generate_vec_handle_support(&vec_handle_specs));
+    for symbol in DROP_TALLY_SUPPORT_SYMBOLS {
+        assert!(
+            seen_names.insert(symbol.to_string()),
+            "{symbol} collides with an existing FFI symbol"
+        );
+    }
+    all_output.push_str(generate_drop_tally_support());
     assert!(
         !vec_handle_specs.is_empty(),
         "the text list family shares FfiVecHandle<T>, which no other family emitted"
@@ -16791,6 +16798,27 @@ pub unsafe extern "C" fn flight_insert_import_diagnostic_detail_map_string(map: 
 "#
 }
 
+const DROP_TALLY_SUPPORT_SYMBOLS: &[&str] = &[
+    "flight_get_md5_drop_tally_entry_value",
+    "flight_get_three_ds_drop_tally_entry_value",
+];
+
+fn generate_drop_tally_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Returns the Md5DropTally value borrowed from entry. NULL returns NULL."]
+#[doc = "flight-ffi ownership|borrowed|the Md5DropTallyEntry list remains alive and unmodified"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_md5_drop_tally_entry_value(entry: *const flight_sdk::Md5DropTallyEntry) -> *const flight_sdk::Md5DropTally {
+    return unsafe { entry.as_ref() }.map_or(std::ptr::null(), |entry| std::ptr::from_ref(&entry.value));
+}
+#[doc = "flight-ffi contract|Returns the ThreeDsDropTally value borrowed from entry. NULL returns NULL."]
+#[doc = "flight-ffi ownership|borrowed|the ThreeDsDropTallyEntry list remains alive and unmodified"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_three_ds_drop_tally_entry_value(entry: *const flight_sdk::ThreeDsDropTallyEntry) -> *const flight_sdk::ThreeDsDropTally {
+    return unsafe { entry.as_ref() }.map_or(std::ptr::null(), |entry| std::ptr::from_ref(&entry.value));
+}
+"#
+}
+
 // Caller-owned collectors behind exact mutable generic parameters, as (parameter type, handle
 // struct, slug, value type). Each keeps the import diagnostic list's live-registry contract: the
 // registry filters provenance and type for live handles and is not lifetime synchronization. NULL
@@ -21509,7 +21537,8 @@ fn collect_vec_ref_handle_specs(func: &ParsedFn, specs: &mut BTreeSet<VecRefHand
 
 // One owned `Vec<T>` handle family: `FfiVecHandle<T>` with its create/push/len/get/free, tagged by
 // the element type so a handle of another family is refused before its values are read. Most
-// elements are plain values; ShapeCommandToken is deliberately opaque and read-only to C.
+// elements are plain values; a few SDK-produced output records are deliberately opaque and
+// read-only to C.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct VecHandleSpec {
     slug: String,
@@ -21555,6 +21584,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "GlyphExtents",
     "ImageResourceReference",
     "LogEntry",
+    "Md5DropTallyEntry",
     "PackableRectangle",
     "Physics3DJointExplanation",
     "ParticleCollider",
@@ -21581,6 +21611,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "TextSelectionRectangle",
     "TextSegment",
     "ThreeDsChunkCount",
+    "ThreeDsDropTallyEntry",
     "ThreeDsPivotEntry",
     "UnpackedRectangleExplanation",
     "VideoResourceUrl",
@@ -21657,9 +21688,12 @@ fn vec_handle_element(inner: &str) -> Result<VecHandleSpec, String> {
     let resolved = resolve_vec_element_alias(inner)?;
     let resolved = resolved.as_str();
     let bare = resolved.rsplit("::").next().unwrap_or(resolved);
-    let opaque_snapshot = bare == "ShapeCommandToken";
+    let read_only_output = matches!(
+        bare,
+        "ShapeCommandToken" | "Md5DropTallyEntry" | "ThreeDsDropTallyEntry"
+    );
     let plain = is_scalar(resolved) || is_known_enum(resolved);
-    if !plain && !opaque_snapshot {
+    if !plain && !read_only_output {
         if matches!(resolved, "String" | "str") {
             return Err(format!("{inner} elements own text C cannot hold by value"));
         }
@@ -21684,9 +21718,10 @@ fn vec_handle_element(inner: &str) -> Result<VecHandleSpec, String> {
     }
     let elem_ty = qualify_type(resolved);
     let slug = to_snake_case(bare);
-    // C cannot construct or lay out the mixed ShapeCommandToken union. Populated handles come only
-    // from SDK producers, and omitting push keeps every borrowed token read-only to the caller.
-    let clone = !opaque_snapshot
+    // C cannot construct or lay out the mixed ShapeCommandToken union or the tally entries that
+    // own text and detail maps. Populated handles come only from SDK consumers that append output,
+    // and omitting push keeps every borrowed value read-only to the caller.
+    let clone = !read_only_output
         && (plain
             || CLONE_TYPES
                 .get()

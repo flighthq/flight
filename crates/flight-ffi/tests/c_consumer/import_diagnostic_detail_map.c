@@ -1,7 +1,7 @@
-/* C builds a structured import diagnostic detail map one typed field at a time and reports it into a
- * caller-owned diagnostic list; the report consumes the map, and NULL reports a detail-free
- * diagnostic. A tally takes its detail as required: NULL is refused, never aborting. Inserts refuse a NULL map, a NULL key and NULL text, and a repeated key replaces its
- * value. An unconsumed map is released by its free; LeakSanitizer fails the run if one is kept. */
+/* C builds structured diagnostic detail maps and transfers them into reports and MD5/3DS drop
+ * tallies. Tally lists remain caller-owned, repeated categorical keys increment the first record,
+ * and every accepted or refused call consumes a non-NULL detail map. LeakSanitizer catches lost
+ * maps or lists. */
 
 #include <math.h>
 #include <stdbool.h>
@@ -57,16 +57,66 @@ int main(void) {
   check(flight_insert_import_diagnostic_detail_map_bool(dropped, "unused", false), "fill a dropped map");
   flight_report_import_diagnostic(NULL, 0, "font.woff.unused", "readWoffFont", dropped);
 
-  /* The tallies take their first detail by value: NULL is refused without aborting, and a map is
-   * consumed even when there is no tally list to record into. */
-  flight_tally_md5_drop(NULL, 0, "md5.drop", "joint", NULL);
-  flight_tally_three_ds_drop(NULL, 0, "3ds.drop", "chunk", NULL);
+  void *md5_tallies = flight_vec_md5_drop_tally_entry_create();
   void *md5_detail = flight_create_import_diagnostic_detail_map();
   check(flight_insert_import_diagnostic_detail_map_number(md5_detail, "joint", 4.0f), "fill an md5 detail");
-  flight_tally_md5_drop(NULL, 0, "md5.drop", "joint", md5_detail);
+  flight_tally_md5_drop(md5_tallies, 0, "md5.drop", "joint", md5_detail);
+  void *md5_repeat = flight_create_import_diagnostic_detail_map();
+  check(flight_insert_import_diagnostic_detail_map_number(md5_repeat, "joint", 9.0f), "fill a repeated md5 detail");
+  flight_tally_md5_drop(md5_tallies, 1, "md5.drop", "joint", md5_repeat);
+  check(flight_vec_md5_drop_tally_entry_len(md5_tallies) == 1, "md5 keys aggregate");
+  void *md5_entry = flight_vec_md5_drop_tally_entry_get(md5_tallies, 0);
+  void *md5_value = flight_get_md5_drop_tally_entry_value(md5_entry);
+  check(take_string_equals(flight_get_md5_drop_tally_entry_key(md5_entry), "md5.drop|joint"),
+        "the md5 categorical key crosses");
+  check(md5_value != NULL && flight_get_md5_drop_tally_count(md5_value) == 2,
+        "the md5 tally counts repeated keys");
+  check(take_string_equals(flight_get_md5_drop_tally_kind(md5_value), "md5.drop"),
+        "the md5 kind crosses");
+  check(flight_get_md5_drop_tally_severity(md5_value) == 0,
+        "the md5 tally retains its first severity");
+
+  void *three_ds_tallies = flight_vec_three_ds_drop_tally_entry_create();
   void *three_ds_detail = flight_create_import_diagnostic_detail_map();
   check(flight_insert_import_diagnostic_detail_map_string(three_ds_detail, "chunk", "0x4000"), "fill a 3ds detail");
-  flight_tally_three_ds_drop(NULL, 0, "3ds.drop", "chunk", three_ds_detail);
+  flight_tally_three_ds_drop(three_ds_tallies, 1, "3ds.drop", "chunk", three_ds_detail);
+  void *three_ds_repeat = flight_create_import_diagnostic_detail_map();
+  check(flight_insert_import_diagnostic_detail_map_string(three_ds_repeat, "chunk", "0x4001"),
+        "fill a repeated 3ds detail");
+  flight_tally_three_ds_drop(three_ds_tallies, 0, "3ds.drop", "chunk", three_ds_repeat);
+  check(flight_vec_three_ds_drop_tally_entry_len(three_ds_tallies) == 1, "3ds keys aggregate");
+  void *three_ds_entry = flight_vec_three_ds_drop_tally_entry_get(three_ds_tallies, 0);
+  void *three_ds_value = flight_get_three_ds_drop_tally_entry_value(three_ds_entry);
+  check(take_string_equals(flight_get_three_ds_drop_tally_entry_key(three_ds_entry),
+                           "3ds.drop|chunk"),
+        "the 3ds categorical key crosses");
+  check(three_ds_value != NULL && flight_get_three_ds_drop_tally_count(three_ds_value) == 2,
+        "the 3ds tally counts repeated keys");
+  check(take_string_equals(flight_get_three_ds_drop_tally_kind(three_ds_value), "3ds.drop"),
+        "the 3ds kind crosses");
+  check(flight_get_three_ds_drop_tally_severity(three_ds_value) == 1,
+        "the 3ds tally retains its first severity");
+
+  /* Required detail/text inputs and a wrong-family list are refused without mutating either tally.
+   * Each non-NULL map is nevertheless transferred into the call and dropped on the refusal path. */
+  flight_tally_md5_drop(md5_tallies, 0, "md5.drop", "joint", NULL);
+  void *bad_kind = flight_create_import_diagnostic_detail_map();
+  flight_tally_md5_drop(md5_tallies, 0, NULL, "joint", bad_kind);
+  void *bad_discriminator = flight_create_import_diagnostic_detail_map();
+  flight_tally_three_ds_drop(three_ds_tallies, 0, "3ds.drop", NULL, bad_discriminator);
+  void *wrong_family = flight_create_import_diagnostic_detail_map();
+  flight_tally_md5_drop(three_ds_tallies, 0, "md5.drop", "joint", wrong_family);
+  check(flight_vec_md5_drop_tally_entry_len(md5_tallies) == 1 &&
+            flight_vec_three_ds_drop_tally_entry_len(three_ds_tallies) == 1,
+        "refused tallies leave both typed lists unchanged");
+
+  /* With no collector, a valid call is the SDK's no-op but still takes and drops its detail map. */
+  void *unrecorded = flight_create_import_diagnostic_detail_map();
+  flight_tally_three_ds_drop(NULL, 0, "3ds.drop", "unrecorded", unrecorded);
+  flight_vec_md5_drop_tally_entry_free(md5_tallies);
+  flight_vec_three_ds_drop_tally_entry_free(three_ds_tallies);
+  flight_vec_md5_drop_tally_entry_free(NULL);
+  flight_vec_three_ds_drop_tally_entry_free(NULL);
   /* A refused report (NULL kind) still consumes the map it was given. */
   void *refused = flight_create_import_diagnostic_detail_map();
   check(flight_insert_import_diagnostic_detail_map_bool(refused, "refused", true), "fill a refused map");
