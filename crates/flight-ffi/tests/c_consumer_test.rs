@@ -352,6 +352,23 @@ fn word_and_sentence_boundaries_reach_c_under_sanitizers() {
     }
 }
 
+// Spatial indexing notices formatted by the SDK for each notice kind, and delivered to a guard built
+// from a C callback both when C reports one and when a real index operation does.
+#[test]
+fn spatial_indexing_notices_are_formatted_and_delivered_to_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "spatial_indexing_notices.c",
+        "spatial_indexing_notices",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi spatial indexing notices: ok"
+        );
+    }
+}
+
 #[test]
 fn particle_force_lists_accelerate_and_drag_under_sanitizers() {
     if let Some(output) =

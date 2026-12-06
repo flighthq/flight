@@ -5856,6 +5856,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(EASING_SEGMENT_SUPPORT);
     all_output.push_str(MESH_GEOMETRY_OPTIONS_INDEX_SUPPORT);
     all_output.push_str(BITMAP_FONT_PARSE_OPTIONS_SUPPORT);
+    all_output.push_str(SPATIAL_INDEXING_GUARD_SUPPORT);
     for name in [
         "flight_create_scene3d_appearance_state",
         "flight_free_scene3d_appearance_state",
@@ -18222,6 +18223,28 @@ pub unsafe extern "C" fn flight_create_mesh_geometry_from_attributes(options: *m
     if !indices_in_range { return std::ptr::null_mut(); }
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::create_mesh_geometry_from_attributes(options)))
         .map_or(std::ptr::null_mut(), |geometry| Box::into_raw(Box::new(geometry)))
+}
+"#;
+
+// The spatial indexing guard from a C callback. flight_set_spatial_indexing_guard installs a clone
+// of a guard handle, but nothing produced one, so C could install no guard and observe no notice.
+const SPATIAL_INDEXING_GUARD_SUPPORT: &str = r#"#[doc = "flight-ffi contract|Creates a caller-owned spatial indexing guard for flight_set_spatial_indexing_guard, which installs its own clone for every spatial index in the process. guard_fn receives guard_ctx and a borrowed notice valid only for that call; it may read or format the notice but must not keep or free it, and it runs on whichever thread performs the reporting operation. release_fn (nullable) receives guard_ctx exactly once when the last clone of the guard is released, including the installed one when it is replaced or cleared. Release the caller's handle with flight_free_spatial_indexing_guard. NULL guard_fn returns NULL without retaining guard_ctx."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_spatial_indexing_guard|flight_sdk::SpatialIndexingGuard"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_spatial_indexing_guard(guard_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const flight_sdk::SpatialIndexingNotice)>, guard_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::SpatialIndexingGuard {
+    let Some(guard_fn) = guard_fn else { return std::ptr::null_mut(); };
+    let context = std::sync::Arc::new(FfiSignalCallbackRelease { ctx: guard_ctx.expose_provenance(), release: release_fn });
+    let guard: flight_sdk::SpatialIndexingGuard = std::sync::Arc::new(move |notice| {
+        guard_fn(context.ctx(), std::ptr::from_ref(notice));
+    });
+    Box::into_raw(Box::new(guard))
+}
+#[doc = "flight-ffi contract|Releases a caller's spatial indexing guard handle. An installed clone stays installed and keeps its context. NULL is a no-op."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_spatial_indexing_guard(guard: *mut flight_sdk::SpatialIndexingGuard) {
+    if !guard.is_null() {
+        unsafe { drop(Box::from_raw(guard)); }
+    }
 }
 "#;
 

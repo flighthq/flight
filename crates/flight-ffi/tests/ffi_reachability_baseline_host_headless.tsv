@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|618|unreachable|3707|blocking-carriers|1056
+summary|policy-exempt|618|unreachable|3693|blocking-carriers|1054
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -389,7 +389,6 @@ carrier|1|*const flight_sdk::SocketGuardState
 carrier|1|*const flight_sdk::SocketMessage
 carrier|3|*const flight_sdk::SocketRuntime
 carrier|1|*const flight_sdk::SoftKeyboardChangeSubscription
-carrier|8|*const flight_sdk::SpatialIndexingNotice
 carrier|1|*const flight_sdk::SpineBinarySectionHandlerEntry
 carrier|1|*const flight_sdk::SpineBinaryTimelineHandlerEntry
 carrier|3|*const flight_sdk::SpineBinaryValueTimeline
@@ -846,7 +845,6 @@ carrier|1|*mut flight_sdk::SocketGuardState
 carrier|1|*mut flight_sdk::SocketMessage
 carrier|3|*mut flight_sdk::SocketRuntime
 carrier|1|*mut flight_sdk::SoftKeyboardChangeSubscription
-carrier|6|*mut flight_sdk::SpatialIndexingNotice
 carrier|1|*mut flight_sdk::SpineBinarySectionHandlerEntry
 carrier|1|*mut flight_sdk::SpineBinaryTimelineHandlerEntry
 carrier|2|*mut flight_sdk::SpineBinaryValueTimeline
@@ -1963,7 +1961,6 @@ unreachable|flight_clear_share_title_content_text|*mut flight_sdk::ShareTitleCon
 unreachable|flight_clear_share_title_content_url|*mut flight_sdk::ShareTitleContent
 unreachable|flight_clear_share_url_content_text|*mut flight_sdk::ShareUrlContent
 unreachable|flight_clear_share_url_content_title|*mut flight_sdk::ShareUrlContent
-unreachable|flight_clear_spatial_indexing_notice_reason|*mut flight_sdk::SpatialIndexingNotice
 unreachable|flight_clear_spritesheet_validation_diagnostic_animation_name|*mut flight_sdk::SpritesheetValidationDiagnostic
 unreachable|flight_clear_spritesheet_validation_diagnostic_frame_index|*mut flight_sdk::SpritesheetValidationDiagnostic
 unreachable|flight_clear_starling_sub_texture_frame_height|*mut flight_sdk::StarlingSubTexture
@@ -2189,7 +2186,6 @@ unreachable|flight_explain_physics_3d_joints|Box<Vec<flight_sdk::Physics3DJointE
 unreachable|flight_explain_scene3d_resource_coverage|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 unreachable|flight_explain_wgpu_effect_application|*const ()
 unreachable|flight_find_audio_resource_reference_by_name|Box<flight_sdk::AudioResourceReference>
-unreachable|flight_format_spatial_indexing_notice|*const flight_sdk::SpatialIndexingNotice
 unreachable|flight_free_material2_d_ref|Box<flight_sdk::Ref<dyn flight_sdk::Material2D>>
 unreachable|flight_free_material_data_ref|Box<flight_sdk::Ref<dyn flight_sdk::MaterialData>>
 unreachable|flight_get_abc_file_major_version|Box<flight_sdk::AbcFile>
@@ -3254,11 +3250,6 @@ unreachable|flight_get_socket_send_failure_explanation_ready_state|Box<flight_sd
 unreachable|flight_get_socket_send_failure_explanation_reason|Box<flight_sdk::SocketSendFailureExplanation>
 unreachable|flight_get_socket_send_failure_explanation_url|Box<flight_sdk::SocketSendFailureExplanation>
 unreachable|flight_get_soft_keyboard_change_subscription_result|*const flight_sdk::SoftKeyboardChangeSubscription
-unreachable|flight_get_spatial_indexing_notice_cell_size|*const flight_sdk::SpatialIndexingNotice
-unreachable|flight_get_spatial_indexing_notice_mode|*const flight_sdk::SpatialIndexingNotice
-unreachable|flight_get_spatial_indexing_notice_operation|*const flight_sdk::SpatialIndexingNotice
-unreachable|flight_get_spatial_indexing_notice_reason|*const flight_sdk::SpatialIndexingNotice
-unreachable|flight_get_spatial_indexing_notice_would_occupy_bucket_count|*const flight_sdk::SpatialIndexingNotice
 unreachable|flight_get_spine_binary_section_handler_entry_kind|*const flight_sdk::SpineBinarySectionHandlerEntry
 unreachable|flight_get_spine_binary_timeline_handler_entry_kind|*const flight_sdk::SpineBinaryTimelineHandlerEntry
 unreachable|flight_get_spine_binary_value_timeline_times|*const flight_sdk::SpineBinaryValueTimeline
@@ -3816,7 +3807,6 @@ unreachable|flight_has_share_title_content_text|*const flight_sdk::ShareTitleCon
 unreachable|flight_has_share_title_content_url|*const flight_sdk::ShareTitleContent
 unreachable|flight_has_share_url_content_text|*const flight_sdk::ShareUrlContent
 unreachable|flight_has_share_url_content_title|*const flight_sdk::ShareUrlContent
-unreachable|flight_has_spatial_indexing_notice_reason|*const flight_sdk::SpatialIndexingNotice
 unreachable|flight_has_spritesheet_validation_diagnostic_animation_name|*const flight_sdk::SpritesheetValidationDiagnostic
 unreachable|flight_has_spritesheet_validation_diagnostic_frame_index|*const flight_sdk::SpritesheetValidationDiagnostic
 unreachable|flight_has_starling_sub_texture_frame_height|*const flight_sdk::StarlingSubTexture
@@ -3933,7 +3923,6 @@ unreachable|flight_register_wgpu_velocity_writer|*const flight_sdk::WgpuVelocity
 unreachable|flight_remove_namespaced_storage_item|*const flight_sdk::StorageNamespace
 unreachable|flight_remove_physics_3d_collider|Box<flight_sdk::Physics3DColliderRef>
 unreachable|flight_replace_flow_state|Box<flight_sdk::Ref<flight_sdk::FlowState>>
-unreachable|flight_report_spatial_indexing|*const flight_sdk::SpatialIndexingNotice
 unreachable|flight_request_app_window_fullscreen|Box<flight_sdk::Ref<flight_sdk::FullscreenTargetHandle>>
 unreachable|flight_reset_failed_audio_resource_reference|Box<flight_sdk::AudioResourceReference>
 unreachable|flight_resolve_audio_resource_reference|*const flight_sdk::AudioResourceFetch
@@ -5026,11 +5015,6 @@ unreachable|flight_set_socket_send_failure_explanation_ready_state|Box<flight_sd
 unreachable|flight_set_socket_send_failure_explanation_reason|Box<flight_sdk::SocketSendFailureExplanation>
 unreachable|flight_set_socket_send_failure_explanation_url|Box<flight_sdk::SocketSendFailureExplanation>
 unreachable|flight_set_soft_keyboard_change_subscription_result|*mut flight_sdk::SoftKeyboardChangeSubscription
-unreachable|flight_set_spatial_indexing_notice_cell_size|*mut flight_sdk::SpatialIndexingNotice
-unreachable|flight_set_spatial_indexing_notice_mode|*mut flight_sdk::SpatialIndexingNotice
-unreachable|flight_set_spatial_indexing_notice_operation|*mut flight_sdk::SpatialIndexingNotice
-unreachable|flight_set_spatial_indexing_notice_reason|*mut flight_sdk::SpatialIndexingNotice
-unreachable|flight_set_spatial_indexing_notice_would_occupy_bucket_count|*mut flight_sdk::SpatialIndexingNotice
 unreachable|flight_set_spine_binary_section_handler_entry_kind|*mut flight_sdk::SpineBinarySectionHandlerEntry
 unreachable|flight_set_spine_binary_timeline_handler_entry_kind|*mut flight_sdk::SpineBinaryTimelineHandlerEntry
 unreachable|flight_set_spine_binary_value_timeline_times|*mut flight_sdk::SpineBinaryValueTimeline
