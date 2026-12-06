@@ -432,6 +432,22 @@ fn enum_refusals_return_the_declared_default_from_c_under_sanitizers() {
     }
 }
 
+// allocateEntity and cloneEntity from C through their AnimationTrack instantiations (create and
+// clone track), with clone independence both ways, and the entity runtime guards driven from C:
+// mode, reporter replacement and single release, and the explain diagnostics. No C-reachable path
+// reports a runtime write, so the guarded-entity outcome itself stays uncredited.
+#[test]
+fn entity_allocation_clone_and_guards_from_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("entity_allocation.c", "entity_allocation", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi entity allocation: ok"
+        );
+    }
+}
+
 // The entity binding group from C over its one C instantiation, a FlightNode entity carrying a
 // FlightEntityBinding: attach, has, get and detach across node kinds and handle aliases,
 // replacement, release when the last reference goes, and NULL refusals. A binding of another native
