@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|590|unreachable|4003|blocking-carriers|1127
+summary|policy-exempt|590|unreachable|3999|blocking-carriers|1124
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -153,7 +153,6 @@ carrier|27|*const flight_sdk::GlRenderStateRuntime
 carrier|6|*const flight_sdk::GlRenderStats
 carrier|5|*const flight_sdk::GlRenderTargetSnapshot
 carrier|1|*const flight_sdk::GlRenderTextureEntry
-carrier|1|*const flight_sdk::GlScene3DForwardLightList
 carrier|4|*const flight_sdk::GlScissorRect
 carrier|2|*const flight_sdk::GlShaderLocations
 carrier|4|*const flight_sdk::GlShapeMesh
@@ -165,7 +164,6 @@ carrier|2|*const flight_sdk::GlTextureCacheEntry
 carrier|16|*const flight_sdk::GlTextureDescriptor
 carrier|1|*const flight_sdk::GlTextureRealization
 carrier|1|*const flight_sdk::GlUniformColorScaleBiasShader
-carrier|1|*const flight_sdk::GlVelocityWriter
 carrier|1|*const flight_sdk::GlobalShortcutQueryOutcomeNotRegistered
 carrier|1|*const flight_sdk::GlobalShortcutQueryOutcomeQueryProviderFailed
 carrier|1|*const flight_sdk::GlobalShortcutQueryOutcomeRegistered
@@ -669,7 +667,6 @@ carrier|25|*mut flight_sdk::GlRenderStateRuntime
 carrier|6|*mut flight_sdk::GlRenderStats
 carrier|5|*mut flight_sdk::GlRenderTargetSnapshot
 carrier|1|*mut flight_sdk::GlRenderTextureEntry
-carrier|1|*mut flight_sdk::GlScene3DForwardLightList
 carrier|4|*mut flight_sdk::GlScissorRect
 carrier|2|*mut flight_sdk::GlShaderLocations
 carrier|4|*mut flight_sdk::GlShapeMesh
@@ -2635,7 +2632,6 @@ unreachable|flight_get_gl_render_target_snapshot_id|*const flight_sdk::GlRenderT
 unreachable|flight_get_gl_render_target_snapshot_sample_count|*const flight_sdk::GlRenderTargetSnapshot
 unreachable|flight_get_gl_render_target_snapshot_width|*const flight_sdk::GlRenderTargetSnapshot
 unreachable|flight_get_gl_render_texture_entry_status|*const flight_sdk::GlRenderTextureEntry
-unreachable|flight_get_gl_scene3_dforward_light_list_mesh_count|*const flight_sdk::GlScene3DForwardLightList
 unreachable|flight_get_gl_scissor_rect_height|*const flight_sdk::GlScissorRect
 unreachable|flight_get_gl_scissor_rect_width|*const flight_sdk::GlScissorRect
 unreachable|flight_get_gl_scissor_rect_x|*const flight_sdk::GlScissorRect
@@ -4103,7 +4099,6 @@ unreachable|flight_on_ipc_message|*const flight_sdk::IpcMessageListener
 unreachable|flight_once_ipc_message|*const flight_sdk::IpcMessageListener
 unreachable|flight_open_midi_port|*const flight_sdk::MidiPort
 unreachable|flight_order_modifier_stack|Box<flight_sdk::Ref<dyn flight_sdk::Modifier>>
-unreachable|flight_prepare_gl_scene3d_forward_lights|*const flight_sdk::Scene3DRenderList
 unreachable|flight_prepare_wgpu_scene3d_forward_lights|*const flight_sdk::Scene3DRenderList
 unreachable|flight_push_flow_state|Box<flight_sdk::Ref<flight_sdk::FlowState>>
 unreachable|flight_raycast_physics_3d_collider_shape|Box<flight_sdk::CollisionColliderShape3D>
@@ -4119,7 +4114,6 @@ unreachable|flight_register_bitmap_font_format|Box<std::sync::Arc<flight_sdk::Bi
 unreachable|flight_register_command_binding|Box<flight_sdk::CommandBindingRef>
 unreachable|flight_register_default_command_bindings|*const flight_sdk::CommandPropertyAccessRef
 unreachable|flight_register_gl_effect|Box<flight_sdk::GlEffectRunner>
-unreachable|flight_register_gl_velocity_writer|*const flight_sdk::GlVelocityWriter
 unreachable|flight_register_gltf_draco_decoder|Box<flight_sdk::GltfDracoDecoder>
 unreachable|flight_register_lottie_layer_handler|Box<flight_sdk::LottieLayerHandler>
 unreachable|flight_register_lottie_mask_handler|Box<flight_sdk::LottieMaskHandler>
@@ -4554,7 +4548,6 @@ unreachable|flight_set_gl_render_target_snapshot_id|*mut flight_sdk::GlRenderTar
 unreachable|flight_set_gl_render_target_snapshot_sample_count|*mut flight_sdk::GlRenderTargetSnapshot
 unreachable|flight_set_gl_render_target_snapshot_width|*mut flight_sdk::GlRenderTargetSnapshot
 unreachable|flight_set_gl_render_texture_entry_status|*mut flight_sdk::GlRenderTextureEntry
-unreachable|flight_set_gl_scene3_dforward_light_list_mesh_count|*mut flight_sdk::GlScene3DForwardLightList
 unreachable|flight_set_gl_scissor_rect_height|*mut flight_sdk::GlScissorRect
 unreachable|flight_set_gl_scissor_rect_width|*mut flight_sdk::GlScissorRect
 unreachable|flight_set_gl_scissor_rect_x|*mut flight_sdk::GlScissorRect

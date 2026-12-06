@@ -5849,11 +5849,16 @@ pub fn generate(config: GenerateConfig) {
     boxed_types.insert("flight_sdk::Scene3DAppearanceState".to_string());
     all_output.push_str(generate_scene3d_mutable_record_support());
     if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
-        let name = "flight_create_gl_scene_3d_forward_light_list";
-        assert!(
-            seen_names.insert(name.to_string()),
-            "{name} collides with an existing FFI symbol"
-        );
+        for name in [
+            "flight_append_scene3_dlights_point_light",
+            "flight_create_gl_scene_3d_forward_light_list",
+            "flight_get_gl_scene3_dforward_light_list_mesh_point_count",
+        ] {
+            assert!(
+                seen_names.insert(name.to_string()),
+                "{name} collides with an existing FFI symbol"
+            );
+        }
         boxed_types.insert("flight_sdk::GlScene3DForwardLightList".to_string());
         all_output.push_str(generate_gl_scene3d_forward_light_list_support());
     }
@@ -19763,11 +19768,25 @@ pub unsafe extern "C" fn flight_free_skin_influence(influence: *mut flight_sdk::
 }
 
 fn generate_gl_scene3d_forward_light_list_support() -> &'static str {
-    r#"#[doc = "flight-ffi contract|Creates a caller-owned default GlScene3DForwardLightList output for prepareGlScene3DForwardLights."]
+    r#"#[doc = "flight-ffi contract|Clones one caller-owned PointLight value into the Scene3DLights point-light collection. Both input handles remain caller-owned; NULL returns false without changing either handle."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_append_scene3_dlights_point_light(lights: *mut flight_sdk::Scene3DLights, light: *const flight_sdk::PointLight) -> bool {
+    let (Some(lights), Some(light)) = (unsafe { lights.as_mut() }, unsafe { light.as_ref() }) else { return false; };
+    lights.point.push(std::sync::Arc::new(std::sync::RwLock::new(light.clone())));
+    true
+}
+#[doc = "flight-ffi contract|Creates a caller-owned default GlScene3DForwardLightList output for prepareGlScene3DForwardLights."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_gl_scene3_dforward_light_list|flight_sdk::GlScene3DForwardLightList"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_gl_scene_3d_forward_light_list() -> *mut flight_sdk::GlScene3DForwardLightList {
     Box::into_raw(Box::new(Default::default()))
+}
+#[doc = "flight-ffi contract|Returns the selected point-light count for one prepared visible mesh. NULL or an out-of-range mesh index returns zero."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_gl_scene3_dforward_light_list_mesh_point_count(lights: *const flight_sdk::GlScene3DForwardLightList, mesh_index: usize) -> usize {
+    unsafe { lights.as_ref() }
+        .and_then(|lights| lights.mesh_light_blocks.get(mesh_index))
+        .map_or(0, |block| block.point_count)
 }
 "#
 }

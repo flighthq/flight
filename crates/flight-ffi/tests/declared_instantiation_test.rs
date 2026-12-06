@@ -493,7 +493,9 @@ fn transfers_wgpu_targets_into_their_shared_handles() {
 fn constructs_gl_scene3d_forward_light_outputs() {
     let header = generated("flight_ffi.h");
     for line in [
+        "bool flight_append_scene3_dlights_point_light(void * arg0, void * arg1);",
         "void * flight_create_gl_scene_3d_forward_light_list(void);",
+        "size_t flight_get_gl_scene3_dforward_light_list_mesh_point_count(void * arg0, size_t arg1);",
         "void flight_free_gl_scene3_dforward_light_list(void * arg0);",
     ] {
         assert_line(&header, line);
@@ -507,7 +509,9 @@ fn constructs_gl_scene3d_forward_light_outputs() {
     }
     let wrappers = generated("ffi_generated.rs");
     for line in [
+        "pub unsafe extern \"C\" fn flight_append_scene3_dlights_point_light(lights: *mut flight_sdk::Scene3DLights, light: *const flight_sdk::PointLight) -> bool {",
         "pub unsafe extern \"C\" fn flight_create_gl_scene_3d_forward_light_list() -> *mut flight_sdk::GlScene3DForwardLightList {",
+        "pub unsafe extern \"C\" fn flight_get_gl_scene3_dforward_light_list_mesh_point_count(lights: *const flight_sdk::GlScene3DForwardLightList, mesh_index: usize) -> usize {",
         "pub unsafe extern \"C\" fn flight_free_gl_scene3_dforward_light_list(ptr: *mut flight_sdk::GlScene3DForwardLightList) {",
     ] {
         assert_line(&wrappers, line);

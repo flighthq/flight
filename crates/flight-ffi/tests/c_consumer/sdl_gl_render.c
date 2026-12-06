@@ -213,6 +213,89 @@ static int verify_scene_coverage(void *state) {
   return 0;
 }
 
+static int verify_gl_velocity_dispatch(void *state, FlightNode *root, unsigned char *frame) {
+  void *field = flight_create_velocity_field();
+  void *target = flight_create_gl_velocity_target(state, SCENE_WIDTH, SCENE_HEIGHT);
+  FlightGlVelocityWriter *writer = flight_gl_node2d_velocity_writer();
+  char *kind = flight_get_node_kind(root);
+  CHECK(field != NULL && target != NULL && writer != NULL && kind != NULL);
+
+  flight_contribute_transform_velocity(field, root);
+  CHECK(flight_set_node2d_x(root, 2.0));
+  flight_invalidate_node_local_transform(root);
+  flight_begin_velocity_frame(field);
+  flight_contribute_transform_velocity(field, root);
+
+  flight_render_gl_velocity(state, root, field, target);
+  CHECK(flight_read_gl_render_target_pixels(state, target, 0, 0, SCENE_WIDTH, SCENE_HEIGHT, frame,
+                                            (size_t)SCENE_WIDTH * SCENE_HEIGHT * 4));
+  CHECK(pixel_matches(frame, 12, 9, UINT32_C(0x00000000)));
+
+  flight_register_gl_velocity_writer(state, kind, writer);
+  flight_free_gl_velocity_writer(writer);
+  flight_free_string(kind);
+  flight_render_gl_velocity(state, root, field, target);
+  CHECK(flight_read_gl_render_target_pixels(state, target, 0, 0, SCENE_WIDTH, SCENE_HEIGHT, frame,
+                                            (size_t)SCENE_WIDTH * SCENE_HEIGHT * 4));
+  CHECK(pixel_matches(frame, 12, 9, UINT32_C(0xff0000ff)));
+
+  flight_destroy_gl_texture_render_target(target);
+  flight_free_gl_texture_render_target(target);
+  flight_free_velocity_field(field);
+  return 0;
+}
+
+static int verify_gl_forward_lights(void *state) {
+  void *layout = flight_canonical_mesh_geometry_layout();
+  void *geometry_options = flight_create_mesh_geometry_options(NULL, 0, layout);
+  void *geometry_value = flight_create_mesh_geometry(geometry_options);
+  void *geometry = flight_create_mesh_geometry_ref(geometry_value);
+  void *materials = flight_create_mesh_materials();
+  FlightNode *mesh = flight_create_mesh(geometry, materials);
+  FlightNode *scene = flight_create_node3d("flight.ffi.GlForwardLightScene");
+  void *camera = flight_create_camera_3d();
+  void *eye = flight_create_vector3(0.0, 0.0, 10.0);
+  void *center = flight_create_vector3(0.0, 0.0, 0.0);
+  void *up = flight_create_vector3(0.0, 1.0, 0.0);
+  void *lights = flight_create_scene_3d_lights();
+  void *point = flight_create_point_light();
+  CHECK(layout != NULL && geometry_options != NULL && geometry != NULL && materials != NULL &&
+        mesh != NULL && scene != NULL && camera != NULL && eye != NULL && center != NULL &&
+        up != NULL && lights != NULL && point != NULL);
+
+  flight_free_vertex_attribute_layout_ref(layout);
+  flight_free_node(flight_add_node_child(scene, mesh));
+  flight_free_mesh_geometry_ref(geometry);
+  flight_free_mesh_materials(materials);
+  flight_set_camera3_d_near(camera, 0.1);
+  flight_set_camera3_d_far(camera, 100.0);
+  flight_set_camera_3d_aspect(camera, 1.0);
+  flight_set_camera_3d_view_matrix4_from_look_at(camera, eye, center, up);
+  flight_free_vector3(up);
+  flight_free_vector3(center);
+  flight_free_vector3(eye);
+  flight_set_point_light_range(point, -1.0);
+  CHECK(flight_append_scene3_dlights_point_light(lights, point));
+  flight_free_point_light(point);
+
+  void *render_list = flight_prepare_gl_scene_3d_render(state, scene, camera, lights, 1.0);
+  void *forward = flight_create_gl_scene_3d_forward_light_list();
+  CHECK(render_list != NULL && forward != NULL);
+  CHECK(flight_get_scene3_drender_list_mesh_count(render_list) == 1);
+  flight_prepare_gl_scene3d_forward_lights(forward, state, render_list, lights);
+  CHECK(flight_get_gl_scene3_dforward_light_list_mesh_count(forward) == 1);
+  CHECK(flight_get_gl_scene3_dforward_light_list_mesh_point_count(forward, 0) == 1);
+  CHECK(flight_get_gl_scene3_dforward_light_list_mesh_point_count(forward, 1) == 0);
+
+  flight_free_gl_scene3_dforward_light_list(forward);
+  flight_free_scene3_drender_list(render_list);
+  flight_free_scene3_dlights(lights);
+  flight_free_camera3_d(camera);
+  flight_free_node(scene);
+  flight_free_node(mesh);
+  return 0;
+}
+
 int main(void) {
   void *geometry = flight_create_quad_mesh_geometry(1.0, 1.0);
   CHECK(geometry != NULL);
@@ -553,6 +636,8 @@ int main(void) {
   for (size_t index = 0; index < sizeof PROBES / sizeof PROBES[0]; ++index) {
     CHECK(pixel_matches(frame, PROBES[index].x, PROBES[index].y, PROBES[index].second_frame));
   }
+  CHECK(verify_gl_velocity_dispatch(state, root, frame) == 0);
+  CHECK(verify_gl_forward_lights(state) == 0);
 
   void *cube_pass = flight_begin_gl_cube_render_face(state, cube, 2);
   CHECK(cube_pass != NULL);
