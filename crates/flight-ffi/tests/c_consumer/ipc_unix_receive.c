@@ -23,7 +23,8 @@ typedef struct {
   FlightUnixIpcMessageSubscription *stop_during_callback;
 } Receiver;
 
-static void receive(void *ctx, const void *arguments) {
+/* The generated C ABI carries borrowed JSON as an opaque void pointer. */
+static void receive(void *ctx, void *arguments) {
   Receiver *receiver = ctx;
   char *text = flight_get_json_value_text(arguments);
   const char *expected = receiver->received < 2 ? receiver->expected[receiver->received] : NULL;
