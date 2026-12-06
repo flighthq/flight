@@ -319,6 +319,24 @@ fn markup_registrations_from_c_change_parsed_output_under_sanitizers() {
     }
 }
 
+// Selection rectangles over a RichText laid out with a C measure follow its advances and lines,
+// through both the rich-text and text-input queries, and grapheme segmentation keeps combining,
+// ZWJ and flag clusters whole at UTF-16 offsets.
+#[test]
+fn text_selection_geometry_and_grapheme_clusters_reach_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "text_selection_graphemes.c",
+        "text_selection_graphemes",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi text selection graphemes: ok"
+        );
+    }
+}
+
 #[test]
 fn particle_force_lists_accelerate_and_drag_under_sanitizers() {
     if let Some(output) =
