@@ -289,6 +289,79 @@ fn sdl_canvas_host_lends_live_surface_routes_through_strict_c() {
     );
 }
 
+// Attaches app windows to the SDL host's own window on a private X11 server: only the host's
+// handle attaches, a host-owned attachment survives its app window's close, and closing a
+// Flight-owned attachment closes the native window.
+#[cfg(target_os = "linux")]
+#[test]
+fn sdl_window_attach_binds_only_the_host_window_through_strict_c() {
+    for tool in ["xvfb-run", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP SDL window attach C consumer: {tool} is unavailable");
+            return;
+        }
+    }
+    #[cfg(feature = "native")]
+    let library = Library::Native;
+    #[cfg(not(feature = "native"))]
+    let library = Library::HostSdl;
+    let Some(consumer) = z_compile_and_link(
+        library,
+        "sdl_window_attach.c",
+        "sdl_window_attach",
+        false,
+        false,
+        |_| vec!["-DFLIGHT_HOST_SDL=1".to_string()],
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let display_dir = executable.parent().unwrap().join(format!(
+        "window-attach-x11-{}-{timestamp}",
+        std::process::id()
+    ));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&display_dir)
+        .unwrap();
+    let output = Command::new("timeout")
+        .args([
+            "-k",
+            "5s",
+            "60s",
+            "xvfb-run",
+            "-a",
+            "-s",
+            "-screen 0 1280x720x24",
+        ])
+        .arg(&executable)
+        .current_dir(&display_dir)
+        .env("LIBGL_ALWAYS_SOFTWARE", "1")
+        .env("SDL_VIDEO_DRIVER", "x11")
+        .env("TMPDIR", &display_dir)
+        .env("XDG_RUNTIME_DIR", &display_dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .output()
+        .expect("run the strict-C SDL window attach consumer under Xvfb");
+    std::fs::remove_dir_all(&display_dir).unwrap();
+    assert!(
+        output.status.success(),
+        "SDL window attach C proof failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi SDL window attach: ok")
+    );
+}
+
 // Drives a real SDL window on a private X11 server: the C program resizes it, requests fullscreen
 // and leaves it, and locks and releases the pointer, each settled from SDL's own window state. It
 // runs once on a bare server, where nothing can carry out fullscreen, and once more under openbox

@@ -64,6 +64,7 @@ pub use contract::get_sdl_host_wgpu_capability;
 pub use contract::get_sdl_host_wgpu_device;
 pub use contract::get_sdl_host_wgpu_format;
 pub use contract::get_sdl_host_window_appearance_capability;
+pub use contract::get_sdl_host_window_attach_capability;
 pub use contract::get_sdl_host_window_capabilities;
 pub use contract::get_sdl_host_window_focus_capability;
 pub use contract::get_sdl_host_window_fullscreen_capability;

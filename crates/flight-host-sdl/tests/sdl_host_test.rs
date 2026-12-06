@@ -92,7 +92,6 @@ fn assert_common_capabilities(host: &SdlHost) {
     );
 
     let window = get_sdl_host_window_capabilities(host);
-    assert!(window.attach.is_none());
     assert!(window.attention.is_none());
     assert!(window.content_protection.is_none());
     assert!(window.hierarchy.is_none());
@@ -102,6 +101,11 @@ fn assert_common_capabilities(host: &SdlHost) {
     assert_leaf!(
         get_sdl_host_window_appearance_capability(host),
         window.appearance,
+        provider
+    );
+    assert_leaf!(
+        get_sdl_host_window_attach_capability(host),
+        window.attach,
         provider
     );
     assert_leaf!(
@@ -156,6 +160,64 @@ fn assert_common_capabilities(host: &SdlHost) {
     assert!(Arc::ptr_eq(
         &handle.handle,
         &get_sdl_host_native_window(host).handle
+    ));
+}
+
+// The host attaches an app window only to its own native window, one app window at a time, and
+// a host-owned attachment survives the app window's close.
+fn assert_window_attachment(host: &mut SdlHost) {
+    use flight_app::WindowAttachmentOwnership::{Flight, Host};
+    let attach = get_sdl_host_window_attach_capability(host)
+        .expect("attach capability")
+        .clone();
+    let lifecycle = get_sdl_host_window_lifecycle_capability(host)
+        .expect("window lifecycle capability")
+        .clone();
+    let own = get_sdl_host_native_window(host).clone();
+    let other_provider = flight_host::NativeWindowHandle {
+        provider: Arc::new(()),
+        handle: own.handle.clone(),
+    };
+    let other_handle = flight_host::NativeWindowHandle {
+        provider: own.provider.clone(),
+        handle: Arc::new(()),
+    };
+    let win = flight_app::create_app_window();
+    let rival = flight_app::create_app_window();
+    assert!(!(attach.attach)(&win, &other_provider, Host));
+    assert!(!(attach.attach)(&win, &other_handle, Host));
+    assert!((attach.attach)(&win, &own, Host));
+    assert!((attach.attach)(&win, &own, Host));
+    assert!(!(attach.attach)(&win, &own, Flight));
+    assert!(!(attach.attach)(&rival, &own, Host));
+    (lifecycle.close)(&win);
+    assert_eq!(pump_sdl_host(host).expect("pump"), SdlPumpStatus::Continue);
+    assert!((attach.attach)(&rival, &own, Flight));
+    drop(rival);
+    assert!((attach.attach)(&win, &own, Host));
+    (lifecycle.close)(&win);
+    assert_eq!(pump_sdl_host(host).expect("pump"), SdlPumpStatus::Continue);
+
+    // The host-minted targets name this window and are shared, not reminted, on every call.
+    assert!(Arc::ptr_eq(
+        get_sdl_host_fullscreen_target(host),
+        get_sdl_host_fullscreen_target(host)
+    ));
+    assert!(Arc::ptr_eq(
+        get_sdl_host_pointer_lock_target(host),
+        get_sdl_host_pointer_lock_target(host)
+    ));
+    assert!(Arc::ptr_eq(
+        get_sdl_host_window_resize_target(host),
+        get_sdl_host_window_resize_target(host)
+    ));
+    assert!(Arc::ptr_eq(
+        &get_sdl_host_element_fullscreen_capability(host).provider,
+        &own.provider
+    ));
+    assert!(Arc::ptr_eq(
+        &get_sdl_host_input_pointer_lock_capability(host).provider,
+        &own.provider
     ));
 }
 
@@ -334,6 +396,8 @@ fn main() {
     drop(synthetic_events);
     drop(synthetic_sdl);
 
+    assert_window_attachment(&mut host);
+
     let wgpu = get_sdl_host_wgpu_capability(&host).unwrap().clone();
     let canvas = get_sdl_host_canvas_capability(&host).unwrap().clone();
     let canvas_surface = (canvas.create_surface)(32.0, 24.0).expect("create canvas surface");
@@ -455,6 +519,16 @@ mod get_sdl_host_canvas_capability {
     fn is_exercised_on_the_main_thread() {}
 }
 
+mod get_sdl_host_element_fullscreen_capability {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_host_fullscreen_target {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
 mod get_sdl_host_gl_capabilities {
     #[test]
     fn is_exercised_on_the_main_thread() {}
@@ -470,6 +544,11 @@ mod get_sdl_host_input_ingress_capability {
     fn is_exercised_on_the_main_thread() {}
 }
 
+mod get_sdl_host_input_pointer_lock_capability {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
 mod get_sdl_host_input_source {
     #[test]
     fn is_exercised_on_the_main_thread() {}
@@ -481,6 +560,11 @@ mod get_sdl_host_lifecycle_capability {
 }
 
 mod get_sdl_host_native_window {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_host_pointer_lock_target {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
@@ -530,6 +614,11 @@ mod get_sdl_host_window_appearance_capability {
     fn is_exercised_on_the_main_thread() {}
 }
 
+mod get_sdl_host_window_attach_capability {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
 mod get_sdl_host_window_capabilities {
     #[test]
     fn is_exercised_on_the_main_thread() {}
@@ -551,6 +640,11 @@ mod get_sdl_host_window_geometry_capability {
 }
 
 mod get_sdl_host_window_lifecycle_capability {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_host_window_resize_target {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }

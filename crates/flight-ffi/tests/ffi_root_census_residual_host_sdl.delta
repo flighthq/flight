@@ -1,3 +1,4 @@
+app	attachWindow	unreachable_carrier
 app	attachWindowResize	unreachable_carrier
 app	requestAppWindowFullscreen	unreachable_carrier
 effects-gl	areGlEffectGuardsEnabled	unscanned_crate

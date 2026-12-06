@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|592|unreachable|3952|blocking-carriers|1101
+summary|policy-exempt|592|unreachable|3951|blocking-carriers|1100
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -282,7 +282,6 @@ carrier|10|*const flight_sdk::MorphShapeGradientPaintBinding
 carrier|1|*const flight_sdk::MorphShapePathBinding
 carrier|2|*const flight_sdk::MorphShapeTexturePaintBinding
 carrier|3|*const flight_sdk::NativeTextData
-carrier|1|*const flight_sdk::NativeWindowHandle
 carrier|1|*const flight_sdk::NetClock
 carrier|1|*const flight_sdk::NetGuardNotice
 carrier|3|*const flight_sdk::NetProgress
@@ -1748,7 +1747,6 @@ unreachable|flight_attach_global_shortcut|Box<flight_sdk::Ref<flight_sdk::Global
 unreachable|flight_attach_midi_access_state_subscription|Box<flight_sdk::Ref<flight_sdk::MidiAccess>>
 unreachable|flight_attach_midi_input_message_subscription|Box<flight_sdk::Ref<flight_sdk::MidiInputPort>>
 unreachable|flight_attach_midi_port_state_subscription|*const flight_sdk::MidiPort
-unreachable|flight_attach_window|*const flight_sdk::NativeWindowHandle
 unreachable|flight_bake_color_lut_for_run|Box<flight_sdk::Ref<dyn flight_sdk::Adjustment>>
 unreachable|flight_build_rich_text_layout_params|Box<flight_sdk::TextMeasureFunction>
 unreachable|flight_build_spine_binary_segment_easings|*const flight_sdk::SpineBinaryValueTimeline

@@ -16,13 +16,14 @@ use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use flight_app::{
-    AppFrameCallback, AppProviderFuture, AppUnsubscribe, FullscreenTargetHandle,
+    AppFrameCallback, AppProviderFuture, AppUnsubscribe, AppWindow, FullscreenTargetHandle,
     HostAppLoopCapability, HostElementFullscreenCapability, HostWindowAppearanceCapability,
-    HostWindowCapabilities, HostWindowFocusCapability, HostWindowFullscreenCapability,
-    HostWindowGeometryCapability, HostWindowLifecycleCapability,
+    HostWindowAttachCapability, HostWindowCapabilities, HostWindowFocusCapability,
+    HostWindowFullscreenCapability, HostWindowGeometryCapability, HostWindowLifecycleCapability,
     HostWindowSizeConstraintsCapability, HostWindowStateCapability, HostWindowVisibilityCapability,
-    HostWindowZOrderCapability, WindowBounds, WindowCloseRequestListener, WindowMoveListener,
-    WindowOptions, WindowResizeListener, WindowResizeTargetHandle,
+    HostWindowZOrderCapability, WindowAttachmentOwnership, WindowBounds,
+    WindowCloseRequestListener, WindowMoveListener, WindowOptions, WindowResizeListener,
+    WindowResizeTargetHandle,
 };
 use flight_entity::{Ref, allocate_entity};
 use flight_geometry::Vector2;
@@ -269,6 +270,8 @@ struct ProviderState {
     lifecycle_listeners: Mutex<Vec<Arc<Listener<dyn Fn() + Send + Sync>>>>,
     move_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32) + Send + Sync>>>>,
     resize_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32, f64) + Send + Sync>>>>,
+    // The one app window attached to the host's own native window, and who owns that window.
+    attachment: Mutex<Option<(Weak<RwLock<AppWindow>>, WindowAttachmentOwnership)>>,
     gl_subscriptions: Mutex<Vec<Arc<GlSubscription>>>,
     gpu: Option<SdlWgpuShared>,
     gl_options: Option<GlContextOptions>,
@@ -856,6 +859,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         lifecycle_listeners: Mutex::new(Vec::new()),
         move_listeners: Mutex::new(Vec::new()),
         resize_listeners: Mutex::new(Vec::new()),
+        attachment: Mutex::new(None),
         gl_subscriptions: Mutex::new(Vec::new()),
         gpu: gpu.as_ref().map(|gpu| gpu.shared.clone()),
         gl_options: options.gl_context_options.clone(),
@@ -1070,6 +1074,42 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
         }),
     };
 
+    let attach_state = state.clone();
+    let attach = HostWindowAttachCapability {
+        provider: provider.clone(),
+        // The host has exactly one native window, so it attaches only its own handle; a handle
+        // from another provider, or any other handle, is refused. Adopting a native window that
+        // something else created is not supported. One app window holds the attachment at a time:
+        // attaching it again with the same ownership is accepted, any other attempt is refused.
+        attach: Arc::new(
+            move |win: &Ref<AppWindow>,
+                  handle: &NativeWindowHandle,
+                  ownership: WindowAttachmentOwnership| {
+                let state = &attach_state;
+                if !state.alive.load(Ordering::Acquire)
+                    || !std::ptr::addr_eq(
+                        Arc::as_ptr(&handle.provider),
+                        Arc::as_ptr(&state.provider),
+                    )
+                    || !std::ptr::addr_eq(
+                        Arc::as_ptr(&handle.handle),
+                        Arc::as_ptr(&state.source_handle),
+                    )
+                {
+                    return false;
+                }
+                let mut attachment = state.attachment.lock().unwrap();
+                if let Some((attached, held)) = attachment.as_ref()
+                    && let Some(attached) = attached.upgrade()
+                {
+                    return Arc::ptr_eq(&attached, win) && *held == ownership;
+                }
+                *attachment = Some((Arc::downgrade(win), ownership));
+                return true;
+            },
+        ),
+    };
+
     let focus_state = state.clone();
     let focus = HostWindowFocusCapability {
         provider: provider.clone(),
@@ -1130,7 +1170,13 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     let open_state = state.clone();
     let lifecycle = HostWindowLifecycleCapability {
         provider: provider.clone(),
-        close: Arc::new(move |_window| close_state.enqueue(SdlWindowCommand::Close)),
+        // Closing the attached app window detaches it; a host-owned native window then stays open
+        // for its owner, while a Flight-owned one, or any unattached window, closes.
+        close: Arc::new(move |window| {
+            if close_state.detach_window(window) != Some(WindowAttachmentOwnership::Host) {
+                close_state.enqueue(SdlWindowCommand::Close);
+            }
+        }),
         open: Arc::new(move |window, _options: &WindowOptions| {
             let window = window.read().unwrap();
             open_state.enqueue(SdlWindowCommand::Configure {
@@ -1214,6 +1260,7 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
 
     return HostWindowCapabilities {
         appearance: Some(appearance),
+        attach: Some(attach),
         focus: Some(focus),
         fullscreen: Some(fullscreen),
         geometry: Some(geometry),
@@ -1512,6 +1559,14 @@ pub fn get_sdl_host_window_appearance_capability(
     host: &SdlHost,
 ) -> Option<&HostWindowAppearanceCapability> {
     return host.window_capabilities.appearance.as_ref();
+}
+
+/// Borrows the window attach capability. It binds an app window to this host's own native window
+/// from [`get_sdl_host_native_window`] and refuses any other handle.
+pub fn get_sdl_host_window_attach_capability(
+    host: &SdlHost,
+) -> Option<&HostWindowAttachCapability> {
+    return host.window_capabilities.attach.as_ref();
 }
 
 /// Borrows the filled window capability group.
@@ -1855,6 +1910,21 @@ impl SdlWgpuCanvasContext {
 }
 
 impl ProviderState {
+    // Releases the attachment when `window` holds it, returning the ownership it was held with.
+    fn detach_window(&self, window: &Ref<AppWindow>) -> Option<WindowAttachmentOwnership> {
+        let mut attachment = self.attachment.lock().unwrap();
+        let (attached, ownership) = attachment.as_ref()?;
+        if !attached
+            .upgrade()
+            .is_some_and(|attached| Arc::ptr_eq(&attached, window))
+        {
+            return None;
+        }
+        let ownership = *ownership;
+        *attachment = None;
+        return Some(ownership);
+    }
+
     fn enqueue(&self, command: SdlWindowCommand) {
         if self.alive.load(Ordering::Acquire) {
             self.commands.lock().unwrap().push(command);

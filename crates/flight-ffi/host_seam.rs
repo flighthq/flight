@@ -212,6 +212,14 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_host_input_source",
         ),
         (
+            "get_sdl_host_native_window",
+            "flight_get_sdl_host_native_window",
+        ),
+        (
+            "get_sdl_host_window_attach_capability",
+            "flight_get_sdl_host_window_attach_capability",
+        ),
+        (
             "get_sdl_host_lifecycle_capability",
             "flight_get_sdl_host_lifecycle_capability",
         ),
@@ -319,6 +327,14 @@ const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_sdl_window_carrier",
     ),
     (
+        "*const flight_sdk::HostWindowAttachCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::NativeWindowHandle",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
         "*const flight_sdk::HostLifecycleCapability",
         "ffi_resolve_sdl_window_carrier",
     ),
@@ -405,6 +421,8 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_get_sdl_host_input_pointer_lock_capability",
     "flight_get_sdl_host_pointer_lock_target",
     "flight_get_sdl_host_window_resize_target",
+    "flight_get_sdl_host_native_window",
+    "flight_get_sdl_host_window_attach_capability",
     "flight_get_sdl_host_input_source",
     "flight_get_sdl_host_lifecycle_capability",
     "flight_get_sdl_host_gl_capability",
@@ -477,10 +495,6 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
     (
         "get_sdl_host_canvas_capabilities",
         SDL_WITHDRAWN_CAPABILITY,
-    ),
-    (
-        "get_sdl_host_native_window",
-        "a native window handle has no portable C meaning",
     ),
     ("get_sdl_host_screen_capabilities", SDL_WITHDRAWN_CAPABILITY),
     (

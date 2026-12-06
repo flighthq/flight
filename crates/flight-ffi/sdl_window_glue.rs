@@ -45,11 +45,15 @@ fn ffi_collect_sdl_window(host: &flight_host_sdl::SdlHost) -> Option<FfiSdlWindo
     window.lend(sdl::get_sdl_host_input_ingress_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_input_source(host).clone())?;
     window.lend(sdl::get_sdl_host_lifecycle_capability(host).clone())?;
+    window.lend(sdl::get_sdl_host_native_window(host).clone())?;
     window.lend(sdl::create_sdl_host_surface(host))?;
     if let Some(capability) = sdl::get_sdl_host_gl_capability(host) {
         window.lend(capability.clone())?;
     }
     if let Some(capability) = sdl::get_sdl_host_window_appearance_capability(host) {
+        window.lend(capability.clone())?;
+    }
+    if let Some(capability) = sdl::get_sdl_host_window_attach_capability(host) {
         window.lend(capability.clone())?;
     }
     if let Some(capability) = sdl::get_sdl_host_window_focus_capability(host) {
@@ -308,6 +312,14 @@ pub unsafe extern "C" fn flight_get_sdl_host_window_resize_target(host: *const F
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the SDL window host's own NativeWindowHandle on its creator thread, as an opaque identity for flight_attach_window with the host's attach capability. It names the window; it is not a platform window pointer. Returns NULL for a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_native_window(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::NativeWindowHandle {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
 #[doc = "flight-ffi contract|Lends the InputIngressSource from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]
@@ -425,6 +437,14 @@ pub unsafe extern "C" fn flight_run_sdl_host(host: *mut FfiSdlGlHostHandle, fram
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_sdl_host_window_appearance_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostWindowAppearanceCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostWindowAttachCapability from the SDL window host on its creator thread. It attaches an app window only to this host's own window, the NativeWindowHandle from flight_get_sdl_host_native_window; any other handle returns false. One app window holds the attachment at a time. Closing it through the window lifecycle capability detaches it: a host-owned window stays open, a Flight-owned window closes. Adopting a native window created outside this host is not supported. Returns NULL for a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_window_attach_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostWindowAttachCapability {
     return ffi_get_sdl_window_carrier(host);
 }
 

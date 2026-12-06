@@ -211,6 +211,24 @@ desktop core GL 3.3 on Windows/Linux and core 4.1 forward-compatible GL on macOS
 remain open until disconnect. Shutdown marks the provider dead before clearing listeners and then
 releases renderer, input, event, window, subsystem, and SDL objects in dependency order.
 
+### Window targets, fullscreen, pointer lock and attachment
+
+The host mints one resize, fullscreen and pointer-lock target, each naming its own window.
+`HostElementFullscreenCapability` (SDL window fullscreen) and `HostInputPointerLockCapability`
+(SDL relative mouse mode) accept only those targets. A request queues like other window work
+and settles on the pump that applies it. Its outcome reflects SDL's window state, not just
+whether the request was accepted. On X11, fullscreen is carried out by a window manager: with
+none running, the window keeps its size and the request settles `false`.
+
+`HostWindowAttachCapability` binds an app window to the host's own `NativeWindowHandle`. Any
+other handle is refused, and one app window holds the attachment at a time. Closing it through
+the window lifecycle capability detaches it. A `Host`-owned window stays open, and a
+`Flight`-owned window closes and ends the loop.
+
+Open platform gap: adopting a native window created outside the host (an `HWND`, `NSWindow`,
+X11 window or Wayland surface from another toolkit) is not supported. The winit host provides
+none of these capabilities.
+
 ## C window host
 
 The C header's `FLIGHT_HOST_SDL` section uses one SDL window handle for both backends. Existing

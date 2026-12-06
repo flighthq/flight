@@ -1,5 +1,4 @@
 # package	export	cause
-app	attachWindow	unreachable_carrier
 assets	acquireAsset	generic_function
 assets	getAsset	generic_function
 assets	registerAssetLoader	generic_function
