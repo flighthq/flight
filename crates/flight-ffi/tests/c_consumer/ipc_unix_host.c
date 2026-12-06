@@ -46,7 +46,8 @@ int main(void) {
     close(second[0]);
     const bool first_ok =
         compare_stream(first[1], "[\"first\\nline\",[1,null,\"hello\",{\"ok\":true}]]\n");
-    const bool second_ok = compare_stream(second[1], "[\"second\",[]]\n");
+    const bool second_ok = compare_stream(
+        second[1], "[\"second\",[]]\n[\"bound\",[1,null,\"hello\",{\"ok\":true}]]\n[\"empty\",[]]\n");
     close(first[1]);
     close(second[1]);
     _exit(first_ok && second_ok ? 0 : 1);
@@ -75,11 +76,17 @@ int main(void) {
   CHECK(!flight_send_unix_ipc_message_to(host, second_target, "invalid", invalid));
   CHECK(flight_send_unix_ipc_message_to(host, first_target, "first\nline", args));
   CHECK(flight_send_unix_ipc_message_to(host, second_target, "second", NULL));
+  flight_send_unix_ipc_message(NULL, "invalid endpoint", args);
+  flight_send_unix_ipc_message(second_target, "invalid arguments", invalid);
+  flight_send_unix_ipc_message(second_target, "bound", args);
+  flight_send_unix_ipc_message(second_target, "empty", NULL);
   CHECK(flight_close_unix_ipc_target(first_target));
   CHECK(!flight_close_unix_ipc_target(first_target));
   CHECK(!flight_send_unix_ipc_message_to(host, first_target, "closed", args));
+  flight_send_unix_ipc_message(first_target, "closed", args);
   flight_free_unix_ipc_target(first_target);
   CHECK(!flight_send_unix_ipc_message_to(host, first_target, "stale", args));
+  flight_send_unix_ipc_message(first_target, "stale", args);
 
   /* Refusing a disconnected peer is safe even when C owns the calling process and its signals. */
   int disconnected[2];
@@ -94,6 +101,7 @@ int main(void) {
   CHECK(flight_destroy_unix_ipc_host(host));
   CHECK(!flight_destroy_unix_ipc_host(host));
   CHECK(!flight_send_unix_ipc_message_to(host, second_target, "destroyed", args));
+  flight_send_unix_ipc_message(second_target, "destroyed", args);
   CHECK(!flight_close_unix_ipc_target(second_target));
   CHECK(fcntl(second[0], F_GETFD) >= 0);
   CHECK(close(second[0]) == 0);

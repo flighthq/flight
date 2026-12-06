@@ -377,6 +377,9 @@ fn unix_ipc_producers_and_consumer_share_one_guarded_section() {
         assert_eq!(HEADER.matches(&declaration).count(), 1, "{name}");
     }
     assert!(section.contains("void flight_free_unix_ipc_message_subscription(FlightUnixIpcMessageSubscription * arg0);"));
+    let send = "void flight_send_unix_ipc_message(const FlightUnixIpcTarget * arg0, const char * arg1, void * arg2);";
+    assert!(section.contains(send));
+    assert_eq!(HEADER.matches(send).count(), 1);
 }
 
 #[cfg(feature = "host-headless")]

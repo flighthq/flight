@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex, OnceLock, TryLockError, Weak};
 
 use flight_host::ProviderRef;
 use flight_ipc::contract::{
-    HostIpcMessageCapability, HostIpcTargetedSendCapability, IpcArguments,
+    HostIpcMessageCapability, HostIpcSendCapability, HostIpcTargetedSendCapability, IpcArguments,
     create_host_ipc_targeted_send_capability, send_ipc_message_to,
 };
 use serde_json::Value;
@@ -45,6 +45,7 @@ pub struct UnixIpcHost {
 pub struct UnixIpcTarget {
     provider: ProviderRef,
     connection: Mutex<Option<Connection>>,
+    send: HostIpcSendCapability,
 }
 
 #[derive(Default)]
@@ -137,9 +138,19 @@ pub fn duplicate_unix_ipc_target(
     if targets.closed {
         return Err(io::ErrorKind::NotConnected.into());
     }
-    let target = Arc::new(UnixIpcTarget {
-        provider: host.provider.clone(),
-        connection: Mutex::new(Some(Connection::new(stream))),
+    let target = Arc::new_cyclic(|endpoint: &Weak<UnixIpcTarget>| {
+        let endpoint = endpoint.clone();
+        UnixIpcTarget {
+            provider: host.provider.clone(),
+            connection: Mutex::new(Some(Connection::new(stream))),
+            send: HostIpcSendCapability {
+                send: Arc::new(move |channel, arguments| {
+                    if let Some(endpoint) = endpoint.upgrade() {
+                        let _ = write_message(&endpoint.provider, &endpoint, channel, arguments);
+                    }
+                }),
+            },
+        }
     });
     targets.endpoints.retain(|endpoint| endpoint.strong_count() != 0);
     targets.endpoints.push(Arc::downgrade(&target));
@@ -150,6 +161,12 @@ pub fn duplicate_unix_ipc_target(
 /// A registration after host destruction has no effect.
 pub fn get_unix_ipc_message_capability(host: &UnixIpcHost) -> &HostIpcMessageCapability {
     &host.message
+}
+
+/// Borrows a fire-and-forget sender bound to this endpoint. Clones do not keep the connection
+/// alive. Like `send_ipc_message`, it reports no delivery status.
+pub fn get_unix_ipc_send_capability(target: &UnixIpcTarget) -> &HostIpcSendCapability {
+    &target.send
 }
 
 /// Reads one newline-delimited message from this target and dispatches it to the host's listeners

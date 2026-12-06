@@ -19,10 +19,16 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
         ("send_unix_ipc_message_to", "flight_send_unix_ipc_message_to"),
     ],
     lent_carriers: &[],
-    excluded: &[(
-        "get_unix_ipc_message_capability",
-        "the C subscription operations resolve the capability from the live Unix IPC host token",
-    )],
+    excluded: &[
+        (
+            "get_unix_ipc_message_capability",
+            "the C subscription operations resolve the capability from the live Unix IPC host token",
+        ),
+        (
+            "get_unix_ipc_send_capability",
+            "the C send operation resolves the capability from its bound Unix IPC endpoint token",
+        ),
+    ],
     token_names: &[
         "FFI_UNIX_IPC_HOST_TOKEN_TAG",
         "FFI_UNIX_IPC_TARGET_TOKEN_TAG",
@@ -59,6 +65,17 @@ static FFI_UNIX_IPC: std::sync::Mutex<FfiUnixIpcRegistry> =
 
 fn ffi_unix_ipc() -> std::sync::MutexGuard<'static, FfiUnixIpcRegistry> {
     FFI_UNIX_IPC.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+unsafe fn ffi_unix_ipc_arguments(arguments: *const serde_json::Value) -> Option<flight_sdk::IpcArguments> {
+    let values = match unsafe { arguments.as_ref() } {
+        None => &[][..],
+        Some(serde_json::Value::Array(values)) => values.as_slice(),
+        Some(_) => return None,
+    };
+    Some(values.iter().map(|value| {
+        (!value.is_null()).then(|| Box::new(value.clone()) as Box<dyn std::any::Any + Send + Sync>)
+    }).collect())
 }
 
 fn ffi_subscribe_unix_ipc_message(
@@ -221,6 +238,21 @@ pub unsafe extern "C" fn flight_free_unix_ipc_target(target: *mut FfiUnixIpcTarg
 }"#,
     },
     HostWrapper {
+        name: "flight_send_unix_ipc_message",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Sends one ordinary UTF-8 channel and JSON argument array through the sender bound to this endpoint when it was attached. NULL arguments sends an empty array. Invalid inputs and closed endpoints are ignored. The send follows the socket's configured blocking mode and has no completion or delivery status."]
+#[doc = "flight-ffi nullable|arguments"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_send_unix_ipc_message(sender: *const FfiUnixIpcTargetHandle, channel: *const std::ffi::c_char, arguments: *const serde_json::Value) {
+    let sender = ffi_unix_ipc().targets.get(&sender.addr()).cloned();
+    let Some(sender) = sender else { return; };
+    let Some(channel) = (unsafe { ffi_c_str(channel) }) else { return; };
+    let Some(arguments) = (unsafe { ffi_unix_ipc_arguments(arguments) }) else { return; };
+    let capability = flight_host_ipc_unix::get_unix_ipc_send_capability(&sender);
+    flight_sdk::send_ipc_message(capability, channel, arguments);
+}"#,
+    },
+    HostWrapper {
         name: "flight_send_unix_ipc_message_to",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Writes one newline-delimited JSON [channel, arguments] frame to the live target issued by this provider. The UTF-8 channel and JSON array are borrowed; NULL arguments means an empty array. Invalid arguments, foreign or closed targets, and write failures return false. A write failure retires the duplicate."]
@@ -233,14 +265,7 @@ pub unsafe extern "C" fn flight_send_unix_ipc_message_to(host: *const FfiUnixIpc
     };
     let (Some(host), Some(target)) = (host, target) else { return false; };
     let Some(channel) = (unsafe { ffi_c_str(channel) }) else { return false; };
-    let values = match unsafe { arguments.as_ref() } {
-        None => &[][..],
-        Some(serde_json::Value::Array(values)) => values.as_slice(),
-        Some(_) => return false,
-    };
-    let arguments: flight_sdk::IpcArguments = values.iter().map(|value| {
-        (!value.is_null()).then(|| Box::new(value.clone()) as Box<dyn std::any::Any + Send + Sync>)
-    }).collect();
+    let Some(arguments) = (unsafe { ffi_unix_ipc_arguments(arguments) }) else { return false; };
     flight_host_ipc_unix::send_unix_ipc_message_to(&host, &target, channel, arguments).is_ok()
 }"#,
     },

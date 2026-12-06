@@ -127,6 +127,11 @@ const UNIX_IPC_SURFACE: &[(&str, &str, &str)] = &[
         "unreachable_carrier",
     ),
     (
+        "sendIpcMessage",
+        "flight_send_unix_ipc_message",
+        "skip:ownership_policy_skip",
+    ),
+    (
         "sendIpcMessageTo",
         "flight_send_unix_ipc_message_to",
         "generic_function",

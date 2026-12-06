@@ -6783,7 +6783,7 @@ pub fn generate(config: GenerateConfig) {
                 .insert(source.to_string(), BTreeSet::from([wrapper.to_string()]));
         }
     }
-    // The Unix host supplies connected targets and a real message subscription capability.
+    // The Unix host supplies connected targets, endpoint-bound senders and message subscriptions.
     if let Some((_, ipc)) = host_sections
         .iter()
         .find(|(feature, _)| feature.feature == "host-ipc-unix")
@@ -6791,6 +6791,7 @@ pub fn generate(config: GenerateConfig) {
         for (source, wrapper) in [
             ("on_ipc_message", "flight_on_unix_ipc_message"),
             ("once_ipc_message", "flight_once_unix_ipc_message"),
+            ("send_ipc_message", "flight_send_unix_ipc_message"),
             ("send_ipc_message_to", "flight_send_unix_ipc_message_to"),
         ] {
             assert!(
