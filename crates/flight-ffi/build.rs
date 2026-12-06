@@ -18234,6 +18234,30 @@ pub unsafe extern "C" fn flight_free_scene3d_document_light(light: *mut flight_s
         unsafe { drop(Box::from_raw(light)); }
     }
 }
+#[doc = "flight-ffi contract|Creates a caller-owned resource schema for kind with copies of field_schemas, for flight_with_flight_document_resource_schema. field_schemas may be the data of a FlightDocumentFieldSchema list, or NULL with a zero length for a kind with no fields. A NULL or invalid UTF-8 kind, or NULL field_schemas with a nonzero length, returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_flight_document_resource_schema|flight_sdk::FlightDocumentResourceSchema"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_flight_document_resource_schema(kind: *const std::ffi::c_char, field_schemas: *const flight_sdk::FlightDocumentFieldSchema, field_schemas_len: usize) -> *mut flight_sdk::FlightDocumentResourceSchema {
+    let Some(kind) = (unsafe { ffi_c_str(kind) }) else { return std::ptr::null_mut(); };
+    if field_schemas.is_null() && field_schemas_len != 0 { return std::ptr::null_mut(); }
+    let fields = unsafe { ffi_slice_from_raw_parts(field_schemas, field_schemas_len) }.to_vec();
+    Box::into_raw(Box::new(flight_sdk::FlightDocumentResourceSchema { fields, kind: kind.to_string() }))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_flight_document_resource_schema(schema: *mut flight_sdk::FlightDocumentResourceSchema) {
+    if !schema.is_null() {
+        unsafe { drop(Box::from_raw(schema)); }
+    }
+}
+#[doc = "flight-ffi contract|Returns a new caller-owned schema registry: a copy of registry whose resource schemas also map schema's kind to a copy of schema, replacing an earlier schema of that kind in place. registry and schema stay caller-owned and unchanged, as a persistent registry is in the SDK. A NULL registry or schema returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_flight_document_schema_registry|flight_sdk::FlightDocumentSchemaRegistry"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_with_flight_document_resource_schema(registry: *const flight_sdk::FlightDocumentSchemaRegistry, schema: *const flight_sdk::FlightDocumentResourceSchema) -> *mut flight_sdk::FlightDocumentSchemaRegistry {
+    let (Some(registry), Some(schema)) = (unsafe { registry.as_ref() }, unsafe { schema.as_ref() }) else { return std::ptr::null_mut(); };
+    let mut extended = registry.clone();
+    extended.resource_schemas = flight_sdk::with_kind_map_entry(&registry.resource_schemas, schema.kind.clone(), schema.clone());
+    Box::into_raw(Box::new(extended))
+}
 "#
 }
 

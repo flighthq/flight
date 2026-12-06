@@ -296,8 +296,6 @@ render-gl	standardGlBlendRealizations	unscanned_crate
 render-gl	standardGlTextureResolvers	unscanned_crate
 render-gl	withGlRenderState	unscanned_crate
 render-gl	withGlRenderTextures	unscanned_crate
-scene-document	getFlightDocumentResourceDependencies	skip:unmapped_return
-scene-document	selectFlightDocumentScene	skip:unmapped_return
 scene2d	HtmlView.data.element	node_data_field_accessor
 scene2d	createNode2D	generic_function
 scene2d-gl	areGlColorAdjustmentGuardsEnabled	unscanned_crate

@@ -373,6 +373,9 @@ fn scene_document_field_schema_callbacks_validate_under_sanitizers() {
     }
 }
 
+// A text-authored document's resource dependencies, refused until a registry built from C names
+// every resource kind and then borrowed from the document itself, and its scenes selected by
+// default and by index with each refusal reason, including NULL and out-of-range inputs.
 #[test]
 fn scene_document_borrowed_returns_validate_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(

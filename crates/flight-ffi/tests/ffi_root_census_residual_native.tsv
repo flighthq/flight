@@ -159,8 +159,6 @@ registry	getOrdinalTableEntry	generic_function
 registry	withKindMapEntry	generic_function
 render-gl	registerGlCompressedTextureUpload	skip:backend_behavior_policy_skip
 render-wgpu	standardWgpuTextureResolvers	constant_value
-scene-document	getFlightDocumentResourceDependencies	skip:unmapped_return
-scene-document	selectFlightDocumentScene	skip:unmapped_return
 scene2d	HtmlView.data.element	node_data_field_accessor
 scene2d	createNode2D	generic_function
 scene2d-gl	getGlShapeRasterizer	skip:backend_behavior_policy_skip
