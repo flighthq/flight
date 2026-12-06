@@ -432,6 +432,21 @@ fn enum_refusals_return_the_declared_default_from_c_under_sanitizers() {
     }
 }
 
+// The GUI generic controller family from C over its one C instantiation, GuiControllerRuntime<()>
+// on 2D nodes: create and dispose, position, scale, visibility and visual properties read back
+// from the node, a hit area held until disposal, and pointer, keyboard, focus and click-signal
+// connections released once on disposal. Events come from the SDK's GUI emitters.
+#[test]
+fn gui_controller_operates_on_nodes_and_disposes_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("gui_controller.c", "gui_controller", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi gui controller: ok"
+        );
+    }
+}
+
 // allocateEntity and cloneEntity from C through their AnimationTrack instantiations (create and
 // clone track), with clone independence both ways, and the entity runtime guards driven from C:
 // mode, reporter replacement and single release, and the explain diagnostics. No C-reachable path

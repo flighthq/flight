@@ -26,15 +26,6 @@ font	_loadFontFaceFromBytes	skip:sdk_internal_contract_export
 font	_loadFontFaceFromUrl	skip:sdk_internal_contract_export
 font	_loadFontFaceFromUrls	skip:sdk_internal_contract_export
 font	_loadFontFacesFromName	skip:sdk_internal_contract_export
-gui	configureGuiHitArea	generic_function
-gui	connectGuiInteraction	generic_function
-gui	connectGuiSignal	generic_function
-gui	createGuiController	generic_function
-gui	disposeGuiController	generic_function
-gui	setGuiPosition	generic_function
-gui	setGuiScale	generic_function
-gui	setGuiVisible	generic_function
-gui	setGuiVisualProperty	generic_function
 keyboard	setSoftKeyboardResizeMode	skip:ownership_policy_skip
 keyboard	setSoftKeyboardStyle	skip:ownership_policy_skip
 layout	registerLayoutResolver	skip:extension_policy_skip
