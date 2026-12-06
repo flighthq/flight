@@ -53,11 +53,18 @@ fn gltf_draco_registry_unlocks_decoder_slot_consumers() {
     ));
     assert!(wrappers.contains("flight_read_array_buffer_view_bytes"));
     assert!(wrappers.contains("flight_get_gltf_draco_attribute_id("));
+    assert!(wrappers.contains("fn flight_set_gltf_import_options_draco_registry("));
+    assert!(wrappers.contains("fn flight_get_scene3_ddocument_mesh_vertex_position("));
     assert!(header.contains("flight_create_gltf_draco_registry"));
     assert!(header.contains("flight_free_gltf_draco_registry"));
     assert!(header.contains("flight_create_gltf_draco_mesh_ref"));
     assert!(header.contains("flight_set_gltf_draco_mesh_attribute"));
     assert!(header.contains("flight_set_gltf_draco_mesh_indices"));
+    assert!(header.contains("flight_set_gltf_import_options_draco_registry"));
+    assert!(header.contains("flight_get_scene3_ddocument_mesh_count"));
+    assert!(header.contains("flight_get_scene3_ddocument_mesh_vertex_count"));
+    assert!(header.contains("flight_get_scene3_ddocument_mesh_index_count"));
+    assert!(header.contains("flight_get_scene3_ddocument_mesh_vertex_position"));
 
     for row in [
         "function|flight_create_gltf_draco_registry|support|reachable|-",
@@ -69,6 +76,14 @@ fn gltf_draco_registry_unlocks_decoder_slot_consumers() {
         "function|flight_register_gltf_draco_decoder|surface|reachable|-",
         "function|flight_unregister_gltf_draco_decoder|surface|reachable|-",
         "function|flight_free_gltf_draco_registry|support|reachable|-",
+        "function|flight_set_gltf_import_options_draco_registry|support|reachable|-",
+        "consume|flight_set_gltf_import_options_draco_registry|Box<flight_sdk::GltfDracoRegistry>",
+        "consume|flight_set_gltf_import_options_draco_registry|Box<flight_sdk::GltfImportOptions>",
+        "function|flight_get_scene3_ddocument_mesh_count|support|reachable|-",
+        "consume|flight_get_scene3_ddocument_mesh_count|Box<flight_sdk::Ref<flight_sdk::Scene3DDocument>>",
+        "function|flight_get_scene3_ddocument_mesh_vertex_count|support|reachable|-",
+        "function|flight_get_scene3_ddocument_mesh_index_count|support|reachable|-",
+        "function|flight_get_scene3_ddocument_mesh_vertex_position|support|reachable|-",
     ] {
         assert!(graph.lines().any(|actual| actual == row), "missing {row}");
     }

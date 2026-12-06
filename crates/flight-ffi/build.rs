@@ -19464,6 +19464,63 @@ pub unsafe extern "C" fn flight_free_gltf_draco_registry(registry: *mut flight_s
         unsafe { drop(Box::from_raw(registry)); }
     }
 }
+#[doc = "flight-ffi contract|Snapshots the decoder retained by registry into import options so later glTF parses dispatch through it. NULL inputs return false without mutation. The options retain their own decoder clone, so the registry may be changed or released after this call."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gltf_import_options_draco_registry(options: *mut flight_sdk::GltfImportOptions, registry: *const flight_sdk::GltfDracoRegistry) -> bool {
+    if options.is_null() || registry.is_null() {
+        return false;
+    }
+    let registry = unsafe { &*registry };
+    unsafe { &mut *options }.draco_registry = Some(std::sync::Arc::new(std::sync::RwLock::new(flight_sdk::GltfDracoRegistry {
+        decoder: registry.decoder.clone(),
+    })));
+    return true;
+}
+#[doc = "flight-ffi contract|Returns the number of decoded meshes in a parsed Scene3D document. NULL returns zero."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_scene3_ddocument_mesh_count(document: *const flight_sdk::Ref<flight_sdk::Scene3DDocument>) -> usize {
+    if document.is_null() {
+        return 0;
+    }
+    return unsafe { &*document }.read().unwrap_or_else(std::sync::PoisonError::into_inner).meshes.len();
+}
+#[doc = "flight-ffi contract|Returns the vertex count of one decoded document mesh. NULL or an index past the end returns zero."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_scene3_ddocument_mesh_vertex_count(document: *const flight_sdk::Ref<flight_sdk::Scene3DDocument>, index: usize) -> u32 {
+    if document.is_null() {
+        return 0;
+    }
+    let document = unsafe { &*document }.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    return document.meshes.get(index).map_or(0, |mesh| {
+        let geometry = mesh.geometry.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        flight_sdk::get_mesh_geometry_vertex_count(&geometry)
+    });
+}
+#[doc = "flight-ffi contract|Returns the index count of one decoded document mesh. NULL or an index past the end returns zero."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_scene3_ddocument_mesh_index_count(document: *const flight_sdk::Ref<flight_sdk::Scene3DDocument>, index: usize) -> u32 {
+    if document.is_null() {
+        return 0;
+    }
+    let document = unsafe { &*document }.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    return document.meshes.get(index).map_or(0, |mesh| {
+        let geometry = mesh.geometry.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        flight_sdk::get_mesh_geometry_index_count(&geometry)
+    });
+}
+#[doc = "flight-ffi contract|Copies one decoded document mesh position into out. NULL, an out-of-range mesh index or an out-of-range vertex index returns false without writing out."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_scene3_ddocument_mesh_vertex_position(out: *mut flight_sdk::Vector3, document: *const flight_sdk::Ref<flight_sdk::Scene3DDocument>, mesh_index: usize, vertex_index: u32) -> bool {
+    if out.is_null() || document.is_null() {
+        return false;
+    }
+    let document = unsafe { &*document }.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(mesh) = document.meshes.get(mesh_index) else {
+        return false;
+    };
+    let geometry = mesh.geometry.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    return flight_sdk::get_mesh_geometry_vertex_position(unsafe { &mut *out }, &geometry, vertex_index);
+}
 #[doc = "flight-ffi contract|Creates an empty caller-owned shared glTF Draco mesh result. Populate its semantic attributes, optional indices and vertex count before returning a clone from a Draco decoder callback. Release it with flight_free_gltf_draco_mesh_ref."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_gltf_draco_mesh_ref|flight_sdk::Ref<flight_sdk::GltfDracoMesh>"]
 #[unsafe(no_mangle)]

@@ -183,7 +183,6 @@ scene3d-formats	parseGltf	skip:unmapped_param
 scene3d-formats	parseGltfRequirements	skip:unmapped_param
 scene3d-formats	parseGltfWithCoreFeatureHandlers	skip:unmapped_param
 scene3d-formats	readBinaryStlTriangleCount	skip:unmapped_return
-scene3d-formats	registerGltfDracoDecoder	unreachable_carrier
 scene3d-formats	tallyMd5Drop	skip:ownership_policy_skip
 scene3d-formats	tallyThreeDsDrop	skip:ownership_policy_skip
 scene3d-resources	enableScene3DResourceFailureGuards	skip:safety_policy_skip
