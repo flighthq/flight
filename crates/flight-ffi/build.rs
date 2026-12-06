@@ -463,6 +463,14 @@ const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
         "flight_sdk::Ref<flight_sdk::GltfDracoMesh>",
         "flight_create_gltf_draco_mesh_ref",
     ),
+    (
+        "flight_sdk::Ref<flight_sdk::CollisionHeightfield3D>",
+        "flight_create_collision_heightfield3d_ref",
+    ),
+    (
+        "flight_sdk::Ref<flight_sdk::CollisionTriangleMesh3D>",
+        "flight_create_collision_triangle_mesh3d_ref",
+    ),
 ];
 // Signal owners C only holds as a shared `Ref` handle; set once before the signal inventory report.
 static REF_OWNED_SIGNAL_OWNERS: OnceLock<BTreeSet<String>> = OnceLock::new();
@@ -5870,6 +5878,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(SPATIAL_INDEXING_GUARD_SUPPORT);
     all_output.push_str(SHAPE_COMMAND_GEOMETRY_SUPPORT);
     all_output.push_str(PARTICLE_CONFIG_PARSE_RESULT_SUPPORT);
+    all_output.push_str(COLLISION_SHARED_GEOMETRY_SUPPORT);
     for name in [
         "flight_create_scene3d_appearance_state",
         "flight_free_scene3d_appearance_state",
@@ -18285,6 +18294,81 @@ pub unsafe extern "C" fn flight_map_scale9_shape_commands(out: *mut FfiVecHandle
 
 // The parsed config of a particle parse result, which the field accessors do not lower because it
 // is held by value. C reads it through the existing particle emitter config getters.
+// The collider shape's triangle mesh and heightfield arms hold shared handles, while C authors
+// both entities as plain boxes. Each entity copies a box into a new shared handle, back out, and
+// over the value a handle already holds, so a collider shape can be built from authored geometry,
+// edited through every sharer at once, and its arm read as a box again.
+const COLLISION_SHARED_GEOMETRY_SUPPORT: &str = r#"#[doc = "flight-ffi contract|Copies the caller's heightfield into a new shared handle; the caller keeps and still frees its own heightfield. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_collision_heightfield3_d_ref|flight_sdk::Ref<flight_sdk::CollisionHeightfield3D>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_collision_heightfield3d_ref(heightfield: *const flight_sdk::CollisionHeightfield3D) -> *mut flight_sdk::Ref<flight_sdk::CollisionHeightfield3D> {
+    let Some(heightfield) = (unsafe { heightfield.as_ref() }) else {
+        return std::ptr::null_mut();
+    };
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(heightfield.clone()))))
+}
+#[doc = "flight-ffi contract|Copies the heightfield a shared handle holds into a new caller-owned heightfield; later changes to either do not reach the other. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_collision_heightfield3_d|flight_sdk::CollisionHeightfield3D"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clone_collision_heightfield3d_from_ref(heightfield: *const flight_sdk::Ref<flight_sdk::CollisionHeightfield3D>) -> *mut flight_sdk::CollisionHeightfield3D {
+    let Some(heightfield) = (unsafe { heightfield.as_ref() }) else {
+        return std::ptr::null_mut();
+    };
+    let value = heightfield.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+    Box::into_raw(Box::new(value))
+}
+#[doc = "flight-ffi contract|Replaces the heightfield a shared handle holds with a copy of the caller's heightfield, so every collider shape sharing the handle sees it; the caller keeps and still frees its own heightfield. NULL handle or value returns false without mutation."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_collision_heightfield3d_ref_value(heightfield: *const flight_sdk::Ref<flight_sdk::CollisionHeightfield3D>, value: *const flight_sdk::CollisionHeightfield3D) -> bool {
+    let (Some(heightfield), Some(value)) = (unsafe { heightfield.as_ref() }, unsafe { value.as_ref() }) else {
+        return false;
+    };
+    let value = value.clone();
+    *heightfield.write().unwrap_or_else(std::sync::PoisonError::into_inner) = value;
+    true
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_collision_heightfield3_d_ref(heightfield: *mut flight_sdk::Ref<flight_sdk::CollisionHeightfield3D>) {
+    if !heightfield.is_null() {
+        unsafe { drop(Box::from_raw(heightfield)); }
+    }
+}
+#[doc = "flight-ffi contract|Copies the caller's triangle mesh into a new shared handle; the caller keeps and still frees its own mesh. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_collision_triangle_mesh3_d_ref|flight_sdk::Ref<flight_sdk::CollisionTriangleMesh3D>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_collision_triangle_mesh3d_ref(mesh: *const flight_sdk::CollisionTriangleMesh3D) -> *mut flight_sdk::Ref<flight_sdk::CollisionTriangleMesh3D> {
+    let Some(mesh) = (unsafe { mesh.as_ref() }) else {
+        return std::ptr::null_mut();
+    };
+    Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(mesh.clone()))))
+}
+#[doc = "flight-ffi contract|Copies the triangle mesh a shared handle holds into a new caller-owned mesh; later changes to either do not reach the other. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_collision_triangle_mesh3_d|flight_sdk::CollisionTriangleMesh3D"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clone_collision_triangle_mesh3d_from_ref(mesh: *const flight_sdk::Ref<flight_sdk::CollisionTriangleMesh3D>) -> *mut flight_sdk::CollisionTriangleMesh3D {
+    let Some(mesh) = (unsafe { mesh.as_ref() }) else {
+        return std::ptr::null_mut();
+    };
+    let value = mesh.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+    Box::into_raw(Box::new(value))
+}
+#[doc = "flight-ffi contract|Replaces the triangle mesh a shared handle holds with a copy of the caller's triangle mesh, so every collider shape sharing the handle sees it; the caller keeps and still frees its own triangle mesh. NULL handle or value returns false without mutation."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_collision_triangle_mesh3d_ref_value(mesh: *const flight_sdk::Ref<flight_sdk::CollisionTriangleMesh3D>, value: *const flight_sdk::CollisionTriangleMesh3D) -> bool {
+    let (Some(mesh), Some(value)) = (unsafe { mesh.as_ref() }, unsafe { value.as_ref() }) else {
+        return false;
+    };
+    let value = value.clone();
+    *mesh.write().unwrap_or_else(std::sync::PoisonError::into_inner) = value;
+    true
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_collision_triangle_mesh3_d_ref(mesh: *mut flight_sdk::Ref<flight_sdk::CollisionTriangleMesh3D>) {
+    if !mesh.is_null() {
+        unsafe { drop(Box::from_raw(mesh)); }
+    }
+}
+"#;
 const PARTICLE_CONFIG_PARSE_RESULT_SUPPORT: &str = r#"#[doc = "flight-ffi contract|Returns the parse result's config, borrowed: a refused parse holds the default config. NULL result returns NULL."]
 #[doc = "flight-ffi ownership|borrowed|the particle config parse result remains alive and unchanged"]
 #[unsafe(no_mangle)]

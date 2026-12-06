@@ -2156,20 +2156,25 @@ fn enum_variant_constructors_lower_each_single_value_variant() {
     // A mixed value/handle union lowers its value arms, and a shared-handle arm takes a new
     // reference to a handle C can already hold. An arm whose handle C cannot hold stays unlowered.
     assert!(wrappers.contains("fn flight_create_collision_collider_shape_3d_from_built_in("));
-    assert!(!wrappers.contains("fn flight_create_collision_collider_shape_3d_from_triangle_mesh("));
-    assert!(!wrappers.contains("fn flight_create_collision_collider_shape_3d_from_heightfield("));
-    assert!(!wrappers.contains("fn flight_get_collision_collider_shape_3d_heightfield("));
+    assert_line(
+        &wrappers,
+        "    let out: flight_sdk::CollisionColliderShape3D = flight_sdk::CollisionColliderShape3D::TriangleMesh(unsafe { &*(value as *const flight_sdk::Ref<flight_sdk::CollisionTriangleMesh3D>) }.clone());",
+    );
+    assert_line(
+        &wrappers,
+        "    let out: flight_sdk::CollisionColliderShape3D = flight_sdk::CollisionColliderShape3D::Heightfield(unsafe { &*(value as *const flight_sdk::Ref<flight_sdk::CollisionHeightfield3D>) }.clone());",
+    );
+    assert!(wrappers.contains("fn flight_get_collision_collider_shape_3d_heightfield("));
     assert_line(
         &wrappers,
         "    let out: flight_sdk::ShapeCommandToken = flight_sdk::ShapeCommandToken::Texture(unsafe { &*(value as *const flight_sdk::Ref<flight_sdk::Texture>) }.clone());",
     );
     let stats = generated_stats();
     assert!(stats.contains(
-        "  not lowered: CollisionColliderShape3D::TriangleMesh(Ref<CollisionTriangleMesh3D>): C has no producer of the handle"
+        "  not lowered: WgpuRenderTarget::Screen(Ref<WgpuScreenRenderTarget>): C has no producer of the handle"
     ));
-    assert!(stats.contains(
-        "  not lowered: CollisionColliderShape3D::Heightfield(Ref<CollisionHeightfield3D>): C has no producer of the handle"
-    ));
+    assert!(!stats.contains("not lowered: CollisionColliderShape3D::"));
+    assert!(!wrappers.contains("fn flight_create_wgpu_render_target_from_screen("));
     assert!(!stats.contains("mixed value/handle union"));
     assert!(stats.contains("  variant constructor: flight_create_collision_shape_2d_from_circle"));
 }

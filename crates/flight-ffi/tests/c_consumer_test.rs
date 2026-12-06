@@ -398,7 +398,10 @@ fn image_resource_values_and_origins_reach_c_under_sanitizers() {
 }
 
 // Collider shapes cloned from C: a box and a sphere authored field by field clone into shapes that
-// outlive their source and that ray casts hit exactly where the authored geometry puts them.
+// outlive their source and that ray casts hit exactly where the authored geometry puts them. A
+// triangle mesh and a heightfield shared into collider shapes clone deeply: an edit through the
+// caller's handle moves the source shape but not the clone, which still answers after every source
+// is freed.
 #[test]
 fn collider_shape_clone_keeps_geometry_from_c_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
