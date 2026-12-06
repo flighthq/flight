@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|886|unreachable|3680|blocking-carriers|1046
+summary|policy-exempt|886|unreachable|3677|blocking-carriers|1045
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -208,7 +208,7 @@ carrier|1|*const flight_sdk::HostImageEncodeCapabilities
 carrier|2|*const flight_sdk::HtmlViewData
 carrier|1|*const flight_sdk::ImageBitmapComposition
 carrier|2|*const flight_sdk::ImageChannel
-carrier|3|*const flight_sdk::ImageUrlOriginContext
+carrier|2|*const flight_sdk::ImageUrlOriginContext
 carrier|3|*const flight_sdk::ImportDiagnostic
 carrier|1|*const flight_sdk::IndexBufferU16
 carrier|1|*const flight_sdk::IndexBufferU32
@@ -458,7 +458,7 @@ carrier|1|*const flight_sdk::UnityColorOverLifetime
 carrier|7|*const flight_sdk::UnityParticleDocument
 carrier|1|*const flight_sdk::UnityRotationOverLifetime
 carrier|3|*const flight_sdk::UnitySizeOverLifetime
-carrier|2|*const flight_sdk::Unknown
+carrier|1|*const flight_sdk::Unknown
 carrier|6|*const flight_sdk::VertexDisplaceModifierOptions
 carrier|2|*const flight_sdk::ViewportAlign
 carrier|4|*const flight_sdk::WgpuAdapterCapabilities
@@ -1054,7 +1054,6 @@ carrier|4|Box<flight_sdk::Woff2TableDirectory>
 carrier|6|Box<flight_sdk::Woff2Triplet>
 carrier|1|Box<flight_sdk::skeleton2d::contract::Skeleton2DConstraintSolver>
 carrier|1|Box<std::sync::Arc<flight_sdk::Blob>>
-carrier|1|Box<std::sync::Arc<flight_sdk::CompressedImageData>>
 carrier|3|Box<std::sync::Arc<flight_sdk::HostImageSource>>
 carrier|1|Box<std::sync::Arc<flight_sdk::SpritesheetFormatEntry>>
 exempt|flight_acquire_power_keep_awake|host_capability|*const flight_sdk::HostPowerKeepAwakeCapability
@@ -2321,7 +2320,6 @@ unreachable|flight_create_bitmap_from_wgpu_screen_render_target|Box<flight_sdk::
 unreachable|flight_create_built_in_scene3d_resource_resolver|*const flight_sdk::Scene3DResourceResolverContext
 unreachable|flight_create_canvas_host_surface|*mut flight_sdk::CanvasHostSurfaces
 unreachable|flight_create_composite_command|*const flight_sdk::CommandRef
-unreachable|flight_create_compressed_image_resource|Box<std::sync::Arc<flight_sdk::CompressedImageData>>
 unreachable|flight_create_create_global_shortcut_outcome_from_created|*const flight_sdk::CreateGlobalShortcutOutcomeCreated
 unreachable|flight_create_create_global_shortcut_outcome_from_unparseable|*const flight_sdk::CreateGlobalShortcutOutcomeUnparseable
 unreachable|flight_create_directory_open_dialog_result_from_selected|*const flight_sdk::FileDialogHandleSelection
@@ -2334,7 +2332,6 @@ unreachable|flight_create_global_shortcut_query_outcome_from_registered|*const f
 unreachable|flight_create_global_shortcut_query_outcome_from_unparseable|*const flight_sdk::GlobalShortcutQueryOutcomeUnparseable
 unreachable|flight_create_image_open_dialog_result_from_selected|*const flight_sdk::DialogImageSelection
 unreachable|flight_create_image_resource|Box<std::sync::Arc<flight_sdk::HostImageSource>>
-unreachable|flight_create_image_resource_failure|*const flight_sdk::Unknown
 unreachable|flight_create_image_resource_reference_from_embedded|*const flight_sdk::EmbeddedImageResourceReferenceValue
 unreachable|flight_create_image_resource_reference_from_external|*const flight_sdk::ExternalImageResourceReferenceValue
 unreachable|flight_create_index_buffer_from_u_16|*const flight_sdk::IndexBufferU16
@@ -4127,7 +4124,6 @@ unreachable|flight_init_blend_mode_trait|*mut flight_sdk::HasBlendMode
 unreachable|flight_init_transform3d_runtime_trait|*mut flight_sdk::HasTransform3DRuntime
 unreachable|flight_init_transform3d_trait|*mut flight_sdk::HasTransform3D
 unreachable|flight_invalidate_physics_3d_collider|Box<flight_sdk::Physics3DColliderRef>
-unreachable|flight_is_image_url_same_origin|*const flight_sdk::ImageUrlOriginContext
 unreachable|flight_is_modifier_stack_valid|Box<flight_sdk::Ref<dyn flight_sdk::Modifier>>
 unreachable|flight_is_particle_objects_complete|*const flight_sdk::ParticleObject
 unreachable|flight_is_physics2d_contact_valid|*const flight_sdk::Physics2DContact

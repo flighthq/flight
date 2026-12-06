@@ -17697,6 +17697,22 @@ pub extern "C" fn flight_create_null_unknown() -> *mut flight_sdk::Unknown {
     let value: flight_sdk::Unknown = None;
     Box::into_raw(Box::new(value))
 }
+#[doc = "flight-ffi contract|Creates a caller-owned Unknown holding a FlightError of kind (Error, NotReadableError, NotSupportedError, RangeError, SyntaxError, TypeError, in that order) with a copy of the UTF-8 message, the value an SDK rejection carries. It may be borrowed by APIs such as flight_create_image_resource_failure; release it with flight_free_unknown. An unknown kind, or a NULL or invalid UTF-8 message, returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_unknown|flight_sdk::Unknown"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_flight_error_unknown(kind: u32, message: *const std::ffi::c_char) -> *mut flight_sdk::Unknown {
+    let Some(kind) = ffi_enum_from_u32!(kind, [
+        flight_sdk::FlightErrorKind::Error,
+        flight_sdk::FlightErrorKind::NotReadableError,
+        flight_sdk::FlightErrorKind::NotSupportedError,
+        flight_sdk::FlightErrorKind::RangeError,
+        flight_sdk::FlightErrorKind::SyntaxError,
+        flight_sdk::FlightErrorKind::TypeError,
+    ]) else { return std::ptr::null_mut(); };
+    let Some(message) = (unsafe { ffi_c_str(message) }) else { return std::ptr::null_mut(); };
+    let value: flight_sdk::Unknown = Some(std::sync::Arc::new(flight_sdk::FlightError { kind, message: message.to_string() }));
+    Box::into_raw(Box::new(value))
+}
 "#
 }
 

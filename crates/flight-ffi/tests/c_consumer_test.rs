@@ -383,6 +383,20 @@ fn shape_commands_map_through_scale9_and_report_their_ends_under_sanitizers() {
     }
 }
 
+// Image resource values from C: failures built from error and null causes, a compressed resource
+// sized by its C container, and same-origin checks across scheme, host, port and relative URLs.
+#[test]
+fn image_resource_values_and_origins_reach_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("image_resource_values.c", "image_resource_values", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi image resource values: ok"
+        );
+    }
+}
+
 #[test]
 fn particle_force_lists_accelerate_and_drag_under_sanitizers() {
     if let Some(output) =

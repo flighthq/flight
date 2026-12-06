@@ -61,10 +61,6 @@ gui	setGuiPosition	generic_function
 gui	setGuiScale	generic_function
 gui	setGuiVisible	generic_function
 gui	setGuiVisualProperty	generic_function
-image	createCompressedImageResource	unreachable_carrier
-image	createImageResource	unreachable_carrier
-image	createImageResourceFailure	unreachable_carrier
-image	isImageUrlSameOrigin	unreachable_carrier
 ipc	invokeIpc	skip:ownership_policy_skip
 ipc	onIpcInvoke	unreachable_carrier
 ipc	onIpcMessage	unreachable_carrier
