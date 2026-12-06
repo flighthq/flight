@@ -1,6 +1,7 @@
 /* Format registries driven from C. A particle registry lists its built-in kinds in registration
  * order, appends a kind registered from C with a codec cloned from another registry, parses a
- * Starling PEX config through that vendor kind, and drops it again when unregistered. A spritesheet
+ * Starling PEX config through that vendor kind, and drops it again when unregistered. A particle
+ * registry also accepts a codec borrowed from itself, under a new kind or its own. A spritesheet
  * registry dispatches TexturePacker JSON to a cloned built-in entry registered under a vendor kind,
  * reports that kind among its formats, and stops once it is unregistered. */
 
@@ -102,6 +103,35 @@ static void check_particles(void) {
   flight_free_particle_config_parse_result(gone);
   flight_get_registered_particle_formats(NULL, registry);
   flight_get_registered_particle_formats(kinds, NULL);
+
+  /* A codec borrowed from a registry may be registered back into that same registry: it is copied
+   * out before the registry is borrowed for writing. A borrowed codec is valid only until the next
+   * registration, which may move the registry's storage, so it is fetched again each time. */
+  const void *own_codec = flight_get_particle_format_codec(built_ins, "StarlingPex");
+  flight_register_particle_format(built_ins, "SameRegistryPex", (void *)own_codec);
+  flight_get_registered_particle_formats(kinds, built_ins);
+  const char *const extended_kinds[] = {"Libgdx", "StarlingPex", "ParticleDesigner", "Unity",
+                                        "Pixi",   "Spine",       "SameRegistryPex"};
+  check(kinds_are(kinds, extended_kinds, 7),
+        "a codec from the same registry registers under a new kind at the end");
+  void *same = flight_parse_registered_particle_format(built_ins, PEX, "SameRegistryPex", NULL);
+  void *same_config = (void *)flight_get_particle_config_parse_result_config(same);
+  check(flight_get_particle_config_parse_result_diagnostics_len(same) == 0 &&
+            flight_get_particle_emitter_config_max_particles(same_config) == 250.0f,
+        "the same-registry kind parses through the copied codec");
+  flight_free_particle_config_parse_result(same);
+
+  own_codec = flight_get_particle_format_codec(built_ins, "StarlingPex");
+  flight_register_particle_format(built_ins, "StarlingPex", (void *)own_codec);
+  flight_get_registered_particle_formats(kinds, built_ins);
+  check(kinds_are(kinds, extended_kinds, 7),
+        "re-registering a kind with its own codec replaces it in place");
+  void *replaced = flight_parse_registered_particle_format(built_ins, PEX, "StarlingPex", NULL);
+  void *replaced_config = (void *)flight_get_particle_config_parse_result_config(replaced);
+  check(flight_get_particle_config_parse_result_diagnostics_len(replaced) == 0 &&
+            flight_get_particle_emitter_config_lifetime_min(replaced_config) == 1.5f,
+        "the kind still parses after replacing its codec with its own copy");
+  flight_free_particle_config_parse_result(replaced);
 
   flight_vec_string_free(kinds);
   flight_free_particle_format_registry(registry);

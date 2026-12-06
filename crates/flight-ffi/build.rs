@@ -23612,14 +23612,18 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
     {
         let inner = inner.trim();
         if is_caller_retained_clone_type(inner) {
+            // Cloned in a binding before the call borrows any other argument, as below.
             let qualified = qualify_opaque_type(inner)?;
-            return mapped_single(
+            let clean = get_binding_name(name);
+            let mut mapped = mapped_single(
                 name,
                 "*const std::ffi::c_void",
-                format!(
-                    "if {name}.is_null() {{ None }} else {{ Some(unsafe {{ (*({name} as *const {qualified})).clone() }}) }}"
-                ),
-            );
+                format!("{clean}_retained_clone"),
+            )?;
+            mapped.bindings.push(format!(
+                "    let {clean}_retained_clone = if {name}.is_null() {{ None }} else {{ Some(unsafe {{ (*({name} as *const {qualified})).clone() }}) }};"
+            ));
+            return Some(mapped);
         }
         if let Some(qualified) = opaque_clone_handle_type(inner) {
             return mapped_single(
@@ -25709,14 +25713,22 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     }
 
     // A small, evidence-backed set of Clone data values has only a borrowed public producer. Clone
-    // from a caller-retained typed pointer instead of inventing an owned box for it.
+    // from a caller-retained typed pointer instead of inventing an owned box for it. The clone is a
+    // binding, so it completes before the call borrows any other argument: a value borrowed from
+    // inside another argument, such as a codec read out of the registry it is registered into, is
+    // copied out before that argument is borrowed mutably.
     if is_caller_retained_clone_type(ty) {
         let qualified = qualify_type(ty);
-        return mapped_non_null(
+        let clean = get_binding_name(name);
+        let mut mapped = mapped_non_null(
             name,
             &format!("*const {qualified}"),
-            format!("unsafe {{ (*{name}).clone() }}"),
-        );
+            format!("{clean}_retained_clone"),
+        )?;
+        mapped.bindings.push(format!(
+            "    let {clean}_retained_clone = unsafe {{ (*{name}).clone() }};"
+        ));
+        return Some(mapped);
     }
 
     // Owned named T, by its proven ownership: a `Copy` value is copied from `*const T`, a
