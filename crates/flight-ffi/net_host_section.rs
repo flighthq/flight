@@ -12,6 +12,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
     lowerings: &[
         ("create_net_host", "flight_create_net_host"),
         ("create_net_host_options", "flight_create_net_host_options"),
+        (
+            "create_net_host_reachability_capability",
+            "flight_create_net_host_reachability_capability",
+        ),
         ("destroy_net_host", "flight_destroy_net_host"),
         (
             "explain_net_host_response",
@@ -44,6 +48,7 @@ const TOKEN_NAMES: &[&str] = &["FFI_NET_HOST_TOKEN_TAG", "FFI_NET_CAPABILITY_TOK
 // The C functions the glue emits beyond the lowerings: the owned records' accessors and releases.
 const ACCESSORS: &[&str] = &[
     "flight_free_net_host_options",
+    "flight_free_net_host_reachability_capability",
     "flight_free_net_host_response_explanation",
     "flight_get_net_host_options_max_idle_connections",
     "flight_get_net_host_options_redirect_limit",
@@ -57,15 +62,12 @@ const ACCESSORS: &[&str] = &[
 // the reachability surface.
 const OFF_SURFACE: &[&str] = &[
     "flight_free_net_host_options",
+    "flight_free_net_host_reachability_capability",
     "flight_free_net_host_response_explanation",
 ];
 
 fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
     return [
-        (
-            "create_net_host_reachability_capability",
-            "the native reachability provider is available to Rust while the C consumer is pending",
-        ),
         (
             "get_net_host_capabilities",
             "no C consumer takes the net capability group; its one slot is lent by flight_get_net_host_capability",

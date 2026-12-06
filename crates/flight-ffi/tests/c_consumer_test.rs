@@ -1487,8 +1487,10 @@ fn net_host_section_fetches_from_a_loopback_server_under_sanitizers() {
         assert_eq!(stdout.trim(), "flight-ffi net host: ok");
         assert_eq!(
             server.paths(),
-            ["/text", "/bytes", "/text", "/bytes", "/missing"],
-            "the destroyed and forged capabilities must not reach the server"
+            [
+                "/text", "/bytes", "/text", "/bytes", "/missing", "/text", "/missing"
+            ],
+            "the destroyed and forged capabilities, the refused reachability probe and the destroyed host's probe must not reach the server"
         );
     }
 }

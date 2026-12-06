@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|589|unreachable|4031|blocking-carriers|1149
+summary|policy-exempt|590|unreachable|4031|blocking-carriers|1149
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1204,6 +1204,7 @@ exempt|flight_check_for_app_update|host_capability|Box<flight_sdk::Ref<flight_sd
 exempt|flight_clear_wgpu_render_texture|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 exempt|flight_create_external_wgpu_texture|provisional_wgpu_host|transitive
 exempt|flight_create_wgpu_texture_render_target|provisional_wgpu_host|transitive
+exempt|flight_detect_connectivity_reachability|host_capability|*const flight_sdk::HostConnectivityReachabilityCapability
 exempt|flight_end_wgpu_effect_pass|provisional_wgpu_host|transitive
 exempt|flight_explain_wgpu_scene_3d_pipeline_coverage|provisional_wgpu_host|transitive
 exempt|flight_get_scene3_drender_list_lights|provisional_wgpu_host|transitive

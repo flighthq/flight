@@ -220,6 +220,7 @@ pub fn create_connectivity() -> Connectivity {
 
 /// Creates the failed/unmeasured sentinel used as the caller-owned output of a reachability probe.
 // flight-lint: allow(conform-extra) Rust and C callers need an authorable counterpart for the TS ConnectivityReachability object literal
+// flight-ffi: root-state-seam
 pub fn create_connectivity_reachability() -> ConnectivityReachability {
     return ConnectivityReachability {
         latency: -1.0,

@@ -107,9 +107,7 @@ fn an_out_record_written_by_a_unit_future_round_trips_through_the_completion() {
     ] {
         assert!(!stats.contains(&format!("public skip: {name}:")), "{name}");
     }
-    // A round-trip needs a C producer for its out record. No host lends a reachability capability
-    // yet, so ConnectivityReachability has no constructor and the probe stays unmapped.
-    assert!(stats.contains(
-        "public skip: detect_connectivity_reachability: unmapped_return(FfiAsyncFnOutput<FfiAsyncOut<ConnectivityReachability, Result<(), FlightError>>>)"
-    ));
+    // The reachability probe round-trips its out record now that C can create one; a net host
+    // lends the capability it probes through (net_host.c proves it against loopback).
+    assert!(!stats.contains("public skip: detect_connectivity_reachability:"));
 }

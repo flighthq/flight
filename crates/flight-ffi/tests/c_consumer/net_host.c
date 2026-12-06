@@ -2,7 +2,8 @@
  * capability it lends, real HTTP GETs through the SDK's own net consumers against a server the test
  * started on loopback (argv[1] is its base URL), the canonical failure texts, and destruction. Every
  * call on a destroyed, repeated, unknown or foreign handle must fail closed, and a destroyed host's
- * capability must be refused before any request leaves the process. */
+ * capability must be refused before any request leaves the process. The host's reachability
+ * capability probes the same server through flight_detect_connectivity_reachability. */
 
 #define _POSIX_C_SOURCE 200809L
 
@@ -314,12 +315,90 @@ static int check_loopback_fetch(const char *base) {
   return 0;
 }
 
+/* One reachability probe through flight_detect_connectivity_reachability: out is lent to the
+ * operation and handed back as the completion value. */
+static bool probe(void *out, void *capability, const char *url, float timeout, Completion *done) {
+  void *options = flight_create_connectivity_reachability_options(url, timeout);
+  if (options == NULL) {
+    return false;
+  }
+  init_completion(done);
+  flight_detect_connectivity_reachability(out, capability, options, settle, done);
+  flight_free_connectivity_reachability_options(options);
+  return wait_for(done);
+}
+
+/* The native reachability provider a net host lends: a HEAD through the host's own pool against the
+ * loopback server is reachable on 2xx with a measured latency, a 404 is a measured unreachable
+ * response, a refused connection and a destroyed host are unreachable with latency -1, and a NULL
+ * capability is refused before out is touched. */
+static int check_reachability(const char *base) {
+  FlightNetHost *host = flight_create_net_host(NULL);
+  CHECK(host != NULL);
+  void *capability = flight_create_net_host_reachability_capability(host);
+  CHECK(capability != NULL);
+  void *out = flight_create_connectivity_reachability();
+  CHECK(out != NULL);
+  CHECK(!flight_get_connectivity_reachability_reachable(out));
+  CHECK(flight_get_connectivity_reachability_latency(out) == -1.0f);
+
+  char *text_url = join_url(base, "/text");
+  char *missing_url = join_url(base, "/missing");
+  CHECK(text_url != NULL && missing_url != NULL);
+  Completion done;
+  CHECK(probe(out, capability, text_url, 5000.0f, &done));
+  CHECK(done.value == out);
+  CHECK(done.error == NULL);
+  CHECK(flight_get_connectivity_reachability_reachable(out));
+  CHECK(flight_get_connectivity_reachability_latency(out) >= 0.0f);
+  destroy_completion(&done);
+
+  CHECK(probe(out, capability, missing_url, 5000.0f, &done));
+  CHECK(done.value == out);
+  CHECK(done.error == NULL);
+  CHECK(!flight_get_connectivity_reachability_reachable(out));
+  CHECK(flight_get_connectivity_reachability_latency(out) >= 0.0f);
+  destroy_completion(&done);
+
+  CHECK(probe(out, capability, "http://127.0.0.1:1/", 5000.0f, &done));
+  CHECK(done.value == out);
+  CHECK(done.error == NULL);
+  CHECK(!flight_get_connectivity_reachability_reachable(out));
+  CHECK(flight_get_connectivity_reachability_latency(out) == -1.0f);
+  destroy_completion(&done);
+
+  CHECK(flight_set_connectivity_reachability_latency(out, 7.0f) == 7.0f);
+  CHECK(probe(out, NULL, text_url, 5000.0f, &done));
+  CHECK(done.value == NULL);
+  CHECK(done.error != NULL);
+  flight_free_string(done.error);
+  CHECK(flight_get_connectivity_reachability_latency(out) == 7.0f);
+  destroy_completion(&done);
+
+  flight_destroy_net_host(host);
+  CHECK(flight_create_net_host_reachability_capability(host) == NULL);
+  CHECK(probe(out, capability, text_url, 5000.0f, &done));
+  CHECK(done.value == out);
+  CHECK(done.error == NULL);
+  CHECK(!flight_get_connectivity_reachability_reachable(out));
+  CHECK(flight_get_connectivity_reachability_latency(out) == -1.0f);
+  destroy_completion(&done);
+
+  flight_free_net_host_reachability_capability(capability);
+  flight_free_net_host_reachability_capability(NULL);
+  flight_free_connectivity_reachability(out);
+  free(text_url);
+  free(missing_url);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (argc != 2) {
     fprintf(stderr, "usage: net_host <loopback base url>\n");
     return 2;
   }
-  if (check_options() != 0 || check_failure_texts() != 0 || check_loopback_fetch(argv[1]) != 0) {
+  if (check_options() != 0 || check_failure_texts() != 0 || check_loopback_fetch(argv[1]) != 0 ||
+      check_reachability(argv[1]) != 0) {
     return 1;
   }
   printf("flight-ffi net host: ok\n");
