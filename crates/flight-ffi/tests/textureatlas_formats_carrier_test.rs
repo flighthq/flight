@@ -8,6 +8,7 @@ const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs
 const GRAPH: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 const HL_SHIM: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_hl.c"));
+const REACHABILITY_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
 const ROOT_CENSUS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census.tsv"));
 const ROOT_RESIDUAL: &str =
     include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
@@ -64,6 +65,37 @@ fn typed_document_values_unlock_both_textureatlas_document_parsers() {
             "{root} remained residual"
         );
     }
+
+    for carrier in [
+        "*const flight_sdk::TextureAtlasAsepriteArrayDocumentValue",
+        "*const flight_sdk::TextureAtlasAsepriteHashDocumentValue",
+        "*const flight_sdk::TexturePackerAtlasArrayDocumentValue",
+        "*const flight_sdk::TexturePackerAtlasHashDocumentValue",
+        "Box<flight_sdk::TextureAtlasAsepriteDocument>",
+        "Box<flight_sdk::TexturePackerAtlasDocument>",
+    ] {
+        assert!(
+            !REACHABILITY_BASELINE
+                .lines()
+                .any(|line| line == format!("carrier|1|{carrier}")),
+            "stale blocking carrier {carrier}"
+        );
+    }
+    for function in [
+        "flight_create_texture_atlas_aseprite_document_from_array",
+        "flight_create_texture_atlas_aseprite_document_from_hash",
+        "flight_create_texture_packer_atlas_document_from_array",
+        "flight_create_texture_packer_atlas_document_from_hash",
+        "flight_parse_texture_atlas_aseprite_document",
+        "flight_parse_texture_packer_atlas_document",
+    ] {
+        assert!(
+            !REACHABILITY_BASELINE
+                .lines()
+                .any(|line| line.starts_with(&format!("unreachable|{function}|"))),
+            "stale unreachable ceiling for {function}"
+        );
+    }
 }
 
 #[test]
@@ -96,6 +128,13 @@ fn textureatlas_registry_entry_arc_has_one_typed_owned_carrier() {
             line == "textureatlas-formats\tregisterTextureAtlasFormat\tgenerated\t"
         })
     );
+    assert!(!ROOT_RESIDUAL.lines().any(|line| {
+        line.starts_with("textureatlas-formats\tregisterTextureAtlasFormat\t")
+    }));
+    assert!(!REACHABILITY_BASELINE.lines().any(|line| {
+        line == "carrier|1|Box<std::sync::Arc<flight_sdk::TextureAtlasFormatEntry>>"
+            || line.starts_with("unreachable|flight_register_texture_atlas_format|")
+    }));
 }
 
 #[test]

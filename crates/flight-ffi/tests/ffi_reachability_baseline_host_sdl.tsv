@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|589|unreachable|4038|blocking-carriers|1156
+summary|policy-exempt|589|unreachable|4031|blocking-carriers|1149
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -458,17 +458,13 @@ carrier|1|*const flight_sdk::SyntheticCidOptions
 carrier|3|*const flight_sdk::SyntheticGlyphPoint
 carrier|4|*const flight_sdk::TextItem
 carrier|3|*const flight_sdk::TextLabelData
-carrier|1|*const flight_sdk::TextureAtlasAsepriteArrayDocumentValue
 carrier|4|*const flight_sdk::TextureAtlasAsepriteArrayFrame
 carrier|6|*const flight_sdk::TextureAtlasAsepriteFrameTag
-carrier|1|*const flight_sdk::TextureAtlasAsepriteHashDocumentValue
 carrier|4|*const flight_sdk::TextureAtlasAsepriteMeta
 carrier|1|*const flight_sdk::TextureAtlasAsepriteNamedFrame
 carrier|2|*const flight_sdk::TextureAtlasScaleString
-carrier|1|*const flight_sdk::TexturePackerAtlasArrayDocumentValue
 carrier|3|*const flight_sdk::TexturePackerAtlasArrayFrame
 carrier|5|*const flight_sdk::TexturePackerAtlasFrameTag
-carrier|1|*const flight_sdk::TexturePackerAtlasHashDocumentValue
 carrier|2|*const flight_sdk::TexturePackerAtlasHashFrame
 carrier|4|*const flight_sdk::TexturePackerAtlasMeta
 carrier|1|*const flight_sdk::TexturePackerAtlasNamedFrame
@@ -1140,10 +1136,8 @@ carrier|1|Box<flight_sdk::SvgElementHandler>
 carrier|4|Box<flight_sdk::SvgPathDataExplanation>
 carrier|44|Box<flight_sdk::TextLayoutParams>
 carrier|1|Box<flight_sdk::TextMeasureFunction>
-carrier|1|Box<flight_sdk::TextureAtlasAsepriteDocument>
 carrier|2|Box<flight_sdk::TextureContainerLevels>
 carrier|6|Box<flight_sdk::TextureContainerParseExplanation>
-carrier|1|Box<flight_sdk::TexturePackerAtlasDocument>
 carrier|14|Box<flight_sdk::ThreeDsCamera>
 carrier|18|Box<flight_sdk::ThreeDsLight>
 carrier|2|Box<flight_sdk::ThreeDsMesh>
@@ -1160,7 +1154,6 @@ carrier|1|Box<std::sync::Arc<flight_sdk::Blob>>
 carrier|1|Box<std::sync::Arc<flight_sdk::CompressedImageData>>
 carrier|3|Box<std::sync::Arc<flight_sdk::HostImageSource>>
 carrier|1|Box<std::sync::Arc<flight_sdk::SpritesheetFormatEntry>>
-carrier|1|Box<std::sync::Arc<flight_sdk::TextureAtlasFormatEntry>>
 exempt|flight_acquire_power_keep_awake|host_capability|*const flight_sdk::HostPowerKeepAwakeCapability
 exempt|flight_add_app_recent_document|host_capability|*const flight_sdk::HostAppRecentDocumentsCapability
 exempt|flight_add_audio_bus_to_mixer|host_capability|*const flight_sdk::HostAudioMixerCapability
@@ -2189,11 +2182,7 @@ unreachable|flight_create_socket_message_data_from_binary|*const flight_sdk::Arr
 unreachable|flight_create_spritesheet_animation_from_frame_names|Box<flight_sdk::SpritesheetFramePattern>
 unreachable|flight_create_spritesheet_frame_pattern_from_name|*const flight_sdk::SpritesheetFramePatternName
 unreachable|flight_create_spritesheet_frame_pattern_from_pattern|*const flight_sdk::SpritesheetFramePatternRegExp
-unreachable|flight_create_texture_atlas_aseprite_document_from_array|*const flight_sdk::TextureAtlasAsepriteArrayDocumentValue
-unreachable|flight_create_texture_atlas_aseprite_document_from_hash|*const flight_sdk::TextureAtlasAsepriteHashDocumentValue
 unreachable|flight_create_texture_atlas_scale_from_string|*const flight_sdk::TextureAtlasScaleString
-unreachable|flight_create_texture_packer_atlas_document_from_array|*const flight_sdk::TexturePackerAtlasArrayDocumentValue
-unreachable|flight_create_texture_packer_atlas_document_from_hash|*const flight_sdk::TexturePackerAtlasHashDocumentValue
 unreachable|flight_create_tray_animation_start_result_from_image_update_failed|*const flight_sdk::TrayFailure
 unreachable|flight_create_tray_animation_start_result_from_invalid_icon|*const flight_sdk::TrayFailure
 unreachable|flight_create_tray_animation_start_result_from_started|*const flight_sdk::TrayEventRelease
@@ -4149,8 +4138,6 @@ unreachable|flight_on_ipc_message|*const flight_sdk::IpcMessageListener
 unreachable|flight_once_ipc_message|*const flight_sdk::IpcMessageListener
 unreachable|flight_open_midi_port|*const flight_sdk::MidiPort
 unreachable|flight_order_modifier_stack|Box<flight_sdk::Ref<dyn flight_sdk::Modifier>>
-unreachable|flight_parse_texture_atlas_aseprite_document|Box<flight_sdk::TextureAtlasAsepriteDocument>
-unreachable|flight_parse_texture_packer_atlas_document|Box<flight_sdk::TexturePackerAtlasDocument>
 unreachable|flight_prepare_gl_scene3d_forward_lights|*const flight_sdk::Scene3DRenderList
 unreachable|flight_prepare_wgpu_scene3d_forward_lights|*const flight_sdk::Scene3DRenderList
 unreachable|flight_push_flow_state|Box<flight_sdk::Ref<flight_sdk::FlowState>>
@@ -4183,7 +4170,6 @@ unreachable|flight_register_skeleton_2d_format|*const flight_sdk::Skeleton2DForm
 unreachable|flight_register_spritesheet_format|Box<std::sync::Arc<flight_sdk::SpritesheetFormatEntry>>
 unreachable|flight_register_svg_clip_handler|Box<flight_sdk::SvgClipHandler>
 unreachable|flight_register_svg_element_handler|Box<flight_sdk::SvgElementHandler>
-unreachable|flight_register_texture_atlas_format|Box<std::sync::Arc<flight_sdk::TextureAtlasFormatEntry>>
 unreachable|flight_register_wgpu_blend_effect_backdrop|Box<flight_sdk::Ref<flight_sdk::WgpuTextureRenderTarget>>
 unreachable|flight_register_wgpu_effect|Box<flight_sdk::WgpuEffectRunner>
 unreachable|flight_register_wgpu_velocity_writer|*const flight_sdk::WgpuVelocityWriter
