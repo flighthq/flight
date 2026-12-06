@@ -349,6 +349,30 @@ fn blur_and_scatter_gl_effect_runner_batch_has_independent_pixel_proofs() {
     }
 }
 
+#[test]
+fn convolution_antialiasing_and_bevel_gl_effect_runner_batch_has_independent_pixel_proofs() {
+    for (runner, c_name) in [
+        ("glBevelEffectRunner", "bevel"),
+        ("glConvolutionEffectRunner", "convolution"),
+        ("glFxaaEffectRunner", "fxaa"),
+        ("glSmaaEffectRunner", "smaa"),
+    ] {
+        assert!(ROOT_CENSUS.contains(&format!("effects-gl\t{runner}\tgenerated\t")));
+        assert!(SDL_GL_RENDER_SOURCE.contains(&format!("flight_get_gl_{c_name}_effect_runner()")));
+    }
+    for observation in [
+        "gl_effect_changed_red_pixels(grain_pixels, convolution_pixels, 30) > 24",
+        "gl_effect_changed_red_pixels(grain_pixels, fxaa_pixels, 10) > 8",
+        "gl_effect_changed_red_pixels(grain_pixels, smaa_pixels, 10) > 16",
+        "gl_effect_chromatic_pixels(bevel_pixels, 80) > 16",
+    ] {
+        assert!(
+            SDL_GL_RENDER_SOURCE.contains(observation),
+            "strict-C proof lacks `{observation}`"
+        );
+    }
+}
+
 // A GL state's shape rasterizer crosses as its own handle: the getter hands out an owned clone, the
 // registrar clones the caller's handle, and NULL removes the registered rasterizer.
 #[test]

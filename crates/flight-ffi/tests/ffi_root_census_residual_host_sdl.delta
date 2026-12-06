@@ -202,7 +202,7 @@ effects-gl	applyGaussianBlurToGlRenderTextures	unscanned_crate
 effects-gl	applyGlEffectsToRenderTexture	unscanned_crate
 effects-gl	beginGlEffectPass	unscanned_crate
 effects-gl	endGlEffectPass	unscanned_crate
-~effects-gl	glBevelEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glBevelEffectRunner	unscanned_crate
 ~effects-gl	glBitmapDisplacementEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glBlendEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 -effects-gl	glBloomEffectRunner	unscanned_crate
@@ -212,7 +212,7 @@ effects-gl	endGlEffectPass	unscanned_crate
 -effects-gl	glChromaticAberrationEffectRunner	unscanned_crate
 ~effects-gl	glCompositeEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glContactShadowsEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
-~effects-gl	glConvolutionEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glConvolutionEffectRunner	unscanned_crate
 -effects-gl	glCrtEffectRunner	unscanned_crate
 ~effects-gl	glCustomShaderEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 -effects-gl	glDirectionalBlurEffectRunner	unscanned_crate
@@ -220,7 +220,7 @@ effects-gl	endGlEffectPass	unscanned_crate
 -effects-gl	glDitherEffectRunner	unscanned_crate
 ~effects-gl	glDropShadowEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 -effects-gl	glFilmGrainEffectRunner	unscanned_crate
-~effects-gl	glFxaaEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glFxaaEffectRunner	unscanned_crate
 -effects-gl	glGlitchEffectRunner	unscanned_crate
 -effects-gl	glGodRaysEffectRunner	unscanned_crate
 ~effects-gl	glGradientBevelEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
@@ -243,7 +243,7 @@ effects-gl	endGlEffectPass	unscanned_crate
 ~effects-gl	glScreenSpaceFogEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 -effects-gl	glSharpenEffectRunner	unscanned_crate
 -effects-gl	glSketchEffectRunner	unscanned_crate
-~effects-gl	glSmaaEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glSmaaEffectRunner	unscanned_crate
 ~effects-gl	glSsaoEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 -effects-gl	glTiltShiftEffectRunner	unscanned_crate
 -effects-gl	glToneMapEffectRunner	unscanned_crate

@@ -628,6 +628,73 @@ static int verify_gl_effect_runner_dispatch(void *state) {
   CHECK(read_gl_effect_image(state, scratch, god_rays_pixels));
   CHECK(gl_effect_brightened_red_pixels(grain_pixels, god_rays_pixels, 30) > 24);
 
+  float convolution_matrix[] = {
+      -1.0f, -1.0f, -1.0f, -1.0f, 8.0f, -1.0f, -1.0f, -1.0f, -1.0f,
+  };
+  void *convolution = flight_create_convolution_effect();
+  void *convolution_effect = flight_upcast_convolution_effect(convolution);
+  const FlightBuiltinGlEffectRunner *convolution_runner =
+      flight_get_gl_convolution_effect_runner();
+  CHECK(convolution != NULL && convolution_effect != NULL && convolution_runner != NULL);
+  CHECK(flight_set_convolution_effect_matrix(convolution, convolution_matrix, 9));
+  CHECK(flight_set_convolution_effect_matrix_x(convolution, 3.0) == 3.0);
+  CHECK(flight_set_convolution_effect_matrix_y(convolution, 3.0) == 3.0);
+  CHECK(flight_set_convolution_effect_bias(convolution, 128.0f));
+  flight_register_gl_effect(state, "flight.ffi.Convolution", convolution_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Convolution", destination, scratch,
+                                           convolution_effect));
+  uint8_t convolution_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, convolution_pixels));
+  CHECK(gl_effect_changed_red_pixels(grain_pixels, convolution_pixels, 30) > 24);
+
+  void *fxaa = flight_create_fxaa_effect();
+  void *fxaa_effect = flight_upcast_fxaa_effect(fxaa);
+  const FlightBuiltinGlEffectRunner *fxaa_runner = flight_get_gl_fxaa_effect_runner();
+  CHECK(fxaa != NULL && fxaa_effect != NULL && fxaa_runner != NULL);
+  CHECK(flight_set_fxaa_effect_edge_threshold(fxaa, 0.0f));
+  flight_register_gl_effect(state, "flight.ffi.Fxaa", fxaa_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Fxaa", destination, scratch,
+                                           fxaa_effect));
+  uint8_t fxaa_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, fxaa_pixels));
+  CHECK(gl_effect_changed_red_pixels(grain_pixels, fxaa_pixels, 10) > 8);
+
+  void *smaa = flight_create_smaa_effect();
+  void *smaa_effect = flight_upcast_smaa_effect(smaa);
+  const FlightBuiltinGlEffectRunner *smaa_runner = flight_get_gl_smaa_effect_runner();
+  CHECK(smaa != NULL && smaa_effect != NULL && smaa_runner != NULL);
+  CHECK(flight_set_smaa_effect_threshold(smaa, 0.0f));
+  flight_register_gl_effect(state, "flight.ffi.Smaa", smaa_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Smaa", destination, scratch,
+                                           smaa_effect));
+  uint8_t smaa_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, smaa_pixels));
+  CHECK(gl_effect_changed_red_pixels(grain_pixels, smaa_pixels, 10) > 16);
+
+  void *bevel = flight_create_bevel_effect();
+  void *bevel_effect = flight_upcast_bevel_effect(bevel);
+  const FlightBuiltinGlEffectRunner *bevel_runner = flight_get_gl_bevel_effect_runner();
+  CHECK(bevel != NULL && bevel_effect != NULL && bevel_runner != NULL);
+  CHECK(flight_set_bevel_effect_angle(bevel, 0.0));
+  CHECK(flight_set_bevel_effect_bevel_type(bevel, 0));
+  CHECK(flight_set_bevel_effect_blur_x(bevel, 0.0));
+  CHECK(flight_set_bevel_effect_blur_y(bevel, 0.0));
+  CHECK(flight_set_bevel_effect_distance(bevel, 2.0));
+  CHECK(flight_set_bevel_effect_highlight_color(bevel, UINT32_C(0xff0000ff)));
+  CHECK(flight_set_bevel_effect_shadow_color(bevel, UINT32_C(0x0000ffff)));
+  CHECK(flight_set_bevel_effect_source_mode(bevel, 1));
+  CHECK(flight_set_bevel_effect_strength(bevel, 2.0f));
+  flight_register_gl_effect(state, "flight.ffi.Bevel", bevel_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Bevel", destination, scratch,
+                                           bevel_effect));
+  uint8_t bevel_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, bevel_pixels));
+  CHECK(gl_effect_chromatic_pixels(bevel_pixels, 80) > 16);
+
   void *pixelate = flight_create_pixelate_effect();
   void *pixelate_effect = flight_upcast_pixelate_effect(pixelate);
   const FlightBuiltinGlEffectRunner *pixelate_runner = flight_get_gl_pixelate_effect_runner();
@@ -686,6 +753,14 @@ static int verify_gl_effect_runner_dispatch(void *state) {
 
   flight_free_effect_ref(bloom_effect);
   flight_free_bloom_effect_ref(bloom);
+  flight_free_effect_ref(bevel_effect);
+  flight_free_bevel_effect_ref(bevel);
+  flight_free_effect_ref(smaa_effect);
+  flight_free_smaa_effect_ref(smaa);
+  flight_free_effect_ref(fxaa_effect);
+  flight_free_fxaa_effect_ref(fxaa);
+  flight_free_effect_ref(convolution_effect);
+  flight_free_convolution_effect_ref(convolution);
   flight_free_effect_ref(crt_effect);
   flight_free_crt_effect_ref(crt);
   flight_free_effect_ref(halftone_effect);
