@@ -165,7 +165,6 @@ scene2d-gl	registerGlShapeRasterizer	skip:backend_behavior_policy_skip
 scene2d-wgpu	getWgpuShapeRasterizer	skip:backend_behavior_policy_skip
 scene2d-wgpu	registerWgpuShapeRasterizer	skip:backend_behavior_policy_skip
 scene3d	createNode3D	generic_function
-scene3d-resources	enableScene3DResourceFailureGuards	skip:safety_policy_skip
 shape	mapScale9ShapeCommands	unreachable_carrier
 shape	writeShapeGeometryCommandEnd	unreachable_carrier
 share	canShareContent	unreachable_carrier

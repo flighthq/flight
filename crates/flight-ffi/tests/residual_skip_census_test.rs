@@ -451,9 +451,6 @@ const INTERACTION_SIGNAL_GENERATED_SOURCES: usize = 60;
 const INTERACTION_SIGNAL_OWNERSHIP_POLICY_SKIPS: &[&str] = &[];
 
 fn outcome(candidate: &Candidate) -> Outcome {
-    if candidate.function == "enable_scene3d_resource_failure_guards" {
-        return Outcome::SafetyPolicySkip;
-    }
     if candidate.group == Group::ImportContext {
         return Outcome::FunctionValue;
     }
@@ -714,7 +711,7 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
     assert_eq!(OWNERSHIP_POLICY_SKIPS.len(), 4);
     assert_eq!(SAFETY_POLICY_SKIPS.len(), 0);
     assert_eq!(baseline_policy_decisions().len(), 6);
-    assert_eq!(final_policy_decisions().len(), 7);
+    assert_eq!(final_policy_decisions().len(), 6);
 
     let mut names = BTreeSet::new();
     for candidate in RESIDUAL_SKIP_CANDIDATES {
@@ -749,7 +746,7 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| outcome(candidate) == Outcome::Generated)
             .count(),
-        16
+        17
     );
     assert_eq!(
         RESIDUAL_SKIP_CANDIDATES
@@ -770,7 +767,7 @@ fn residual_skip_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| outcome(candidate) == Outcome::SafetyPolicySkip)
             .count(),
-        1
+        0
     );
 }
 

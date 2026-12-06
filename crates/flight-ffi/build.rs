@@ -1065,9 +1065,8 @@ const EXTENSION_POLICY_SKIP_FNS: &[&str] = &[
 // data handles do not turn those callbacks, provider operations or function pointers into plain
 // data, so a generic opaque fallback would erase the lifetime and teardown contract.
 const BEHAVIOR_POLICY_SKIP_FNS: &[&str] = &[];
-// This opt-in diagnostic guard retains a caller-supplied live clock and returns guard teardown.
-// It is an extension boundary, unlike the immediate consumption callbacks Task M lowers below.
-const GUARD_POLICY_SKIP_FNS: &[&str] = &["enable_scene3d_resource_failure_guards"];
+// Every opt-in diagnostic guard now has an explicit retained-callback or plain-data carrier.
+const GUARD_POLICY_SKIP_FNS: &[&str] = &[];
 // Marks a C pointer parameter that lowers a Rust `Option`; reachability reads it, the header does not.
 const NULLABLE_PARAM_DOC_PREFIX: &str = "flight-ffi nullable|";
 // SDK types C only ever receives as a shared `Ref` handle (their factory returns one) but whose
@@ -1090,6 +1089,7 @@ const SPINE_BINARY_PARSER_CONTRACT: &str = "Installs parser_fn for every .skel w
 const LOG_SERIALIZER_CONTRACT: &str = "Installs func_fn for records whose __kind field is the string kind, replacing and releasing any earlier serializer for kind. func_fn runs synchronously while an entry is formatted, with no log state lock held; record is a borrowed record LogData valid for that call only, read with flight_get_log_data_record_length, flight_get_log_data_record_key and flight_get_log_data_record_value. Return a new record LogData, which the SDK takes ownership of, or NULL to keep record unchanged; a message LogData also keeps record unchanged and is freed. Calls from different threads may overlap, so func_fn and func_ctx must be thread-safe. NULL state, kind or func_fn returns without calling func_release. Otherwise func_release(func_ctx) (nullable) runs exactly once, after the state replaces or clears this serializer or its last handle is freed, and after any formatting call already using it finishes.";
 const FILTER_LOG_SINK_CONTRACT: &str = "Returns an owned sink that forwards an entry to target only when predicate_fn(predicate_ctx, entry) returns true. predicate_fn runs synchronously on each thread that logs to a state this sink is installed on, directly or inside another sink, with no log state lock held; entry is borrowed for that call only. Calls from different threads may overlap, so predicate_fn and predicate_ctx must be thread-safe. NULL target or predicate_fn returns NULL without calling predicate_release. Otherwise predicate_release(predicate_ctx) (nullable) runs exactly once, with no log state lock held, on whichever thread drops the last clone of the returned sink: the last flight_free_log_sink, a state replacing or clearing it, a state's last handle being freed, or an emit that finishes after the sink was replaced. No predicate call runs after it; freeing the returned handle only releases that handle's clone.";
 const SIGNAL_CONNECT_CONTRACT: &str = "Connects callback_fn(callback_ctx, payload) to signal and returns an owned connection; NULL signal or callback_fn returns NULL without connecting and without calling release_fn. Callbacks run synchronously on the thread that emits the signal; borrowed payload pointers and handles are valid only during the call. release_fn (nullable) receives callback_ctx exactly once, with no signal or scope lock held, when the slot is torn down: flight_free_signal_connection (which disconnects), flight_disconnect_signal_connection, a once connection firing, disconnecting scope, clearing the signal, or dropping the last handle to the signal. The callback never runs after release_fn; a call already running on another thread finishes first, and the connection reports disconnected as soon as it is torn down. release_fn may call back into the signal. Higher priority runs first and equal priorities keep connect order; once disconnects after the first call; scope may be NULL.";
+const SCENE3D_RESOURCE_FAILURE_GUARD_CONTRACT: &str = "Installs a resolver-scoped failure guard and returns its owned callable disposer. A real failed resource attempt synchronously samples clock_fn(clock_ctx) on the thread reporting the failure; calls may overlap, so the callback and context must be thread-safe. NULL resolver, log state or clock_fn returns NULL without retaining clock_ctx or calling clock_release. Otherwise the SDK takes the callback context: clock_release(clock_ctx) (nullable) runs exactly once after flight_call_disposer on the returned handle or flight_disable_scene3d_resource_failure_guards disconnects the guard and every callback already running has finished. Enabling an already-enabled resolver leaves its existing guard installed and releases the new callback before returning. flight_free_disposer only frees that handle and does not disable the guard; call the disposer or disable the guard before releasing the resolver.";
 // Item C: the decision for every `Signal<T>` payload on the public perimeter. `connect` emits one
 // `flight_connect_<payload>_signal` wrapper whose callback argument follows Task M's lowering
 // rules (unit, scalar, checked enum as u32, `&PlainStruct` and `&Ref<T>` as borrowed handles);
@@ -14563,6 +14563,11 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
     if func.name == "create_filter_log_sink" {
         notes.push_str(&format!(
             "#[doc = \"flight-ffi contract|{FILTER_LOG_SINK_CONTRACT}\"]\n"
+        ));
+    }
+    if func.name == "enable_scene3d_resource_failure_guards" {
+        notes.push_str(&format!(
+            "#[doc = \"flight-ffi contract|{SCENE3D_RESOURCE_FAILURE_GUARD_CONTRACT}\"]\n"
         ));
     }
     if func.name == "register_skeleton_2d_json_analyzer" {

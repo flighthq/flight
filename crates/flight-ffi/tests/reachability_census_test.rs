@@ -182,6 +182,8 @@ fn summary_counts(report: &str) -> [usize; 3] {
 // exemptions.
 const PROVEN_HOST_DEPENDENT_EXEMPTION: &str =
     "exempt|flight_create_scene3d_resource_resolver_context|host_capability|transitive";
+const PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION: &str =
+    "exempt|flight_enable_scene3d_resource_failure_guards|host_capability|transitive";
 
 const JSON_PREFERENCES_FUNCTIONS: &[&str] = &[
     "flight_get_storage_json",
@@ -238,6 +240,11 @@ fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &s
         return generated
             .lines()
             .any(|line| line == PROVEN_HOST_DEPENDENT_EXEMPTION);
+    }
+    if function == "flight_enable_scene3d_resource_failure_guards" {
+        return generated
+            .lines()
+            .any(|line| line == PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION);
     }
     if JSON_PREFERENCES_FUNCTIONS.contains(&function) {
         let row =
@@ -349,6 +356,7 @@ fn scene3d_resolver_context_follows_the_loader_service_provenance() {
     let image_state = &functions["flight_create_image_resolver_state"];
     let loader = &functions["flight_create_resource_loader_context"];
     let context = &functions["flight_create_scene3d_resource_resolver_context"];
+    let failure_guard = &functions["flight_enable_scene3d_resource_failure_guards"];
     assert_eq!(
         (image_state.classification, image_state.blocker),
         ("reachable", "-")
@@ -380,6 +388,34 @@ fn scene3d_resolver_context_follows_the_loader_service_provenance() {
             ("policy-exempt", "host_capability")
         );
         assert!(generated_baseline().contains(PROVEN_HOST_DEPENDENT_EXEMPTION));
+    }
+    assert_eq!(
+        edge_rows("consume", "flight_enable_scene3d_resource_failure_guards"),
+        [
+            "Box<flight_sdk::Ref<flight_sdk::LogState>>",
+            "Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>",
+        ]
+        .into_iter()
+        .collect()
+    );
+    let guard_hosted = cfg!(feature = "host-image-wgpu") && hosted;
+    if guard_hosted {
+        assert_eq!(
+            (failure_guard.classification, failure_guard.blocker),
+            ("reachable", "-")
+        );
+        assert!(
+            !generated_baseline()
+                .contains(PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION)
+        );
+    } else {
+        assert_eq!(
+            (failure_guard.classification, failure_guard.blocker),
+            ("policy-exempt", "host_capability")
+        );
+        assert!(
+            generated_baseline().contains(PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION)
+        );
     }
 }
 
@@ -585,32 +621,40 @@ fn gate_rejects_regressions_and_accepts_improvements() {
 }
 
 #[test]
-fn proof_backed_exemption_accepts_only_the_exact_constructor_row() {
+fn proof_backed_exemption_accepts_only_exact_scene3d_rows() {
     let ceiling = "summary|policy-exempt|0|unreachable|0|blocking-carriers|0\n";
-    let exact = format!(
-        "summary|policy-exempt|1|unreachable|0|blocking-carriers|0\n{PROVEN_HOST_DEPENDENT_EXEMPTION}\n"
-    );
-    assert!(baseline_regressions(ceiling, &exact).is_empty());
+    for (function, row) in [
+        (
+            "flight_create_scene3d_resource_resolver_context",
+            PROVEN_HOST_DEPENDENT_EXEMPTION,
+        ),
+        (
+            "flight_enable_scene3d_resource_failure_guards",
+            PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION,
+        ),
+    ] {
+        let exact = format!(
+            "summary|policy-exempt|1|unreachable|0|blocking-carriers|0\n{row}\n"
+        );
+        assert!(baseline_regressions(ceiling, &exact).is_empty());
 
-    let wrong_blocker = exact.replace("|transitive", "|*const RemovedCarrier");
-    assert_eq!(
-        baseline_regressions(ceiling, &wrong_blocker),
-        [
-            "new exempt: flight_create_scene3d_resource_resolver_context",
-            "unreachable or exempt count 0 -> 1",
-        ]
-    );
-    let unrelated = exact.replace(
-        "flight_create_scene3d_resource_resolver_context",
-        "flight_unrelated_fixture",
-    );
-    assert_eq!(
-        baseline_regressions(ceiling, &unrelated),
-        [
-            "new exempt: flight_unrelated_fixture",
-            "unreachable or exempt count 0 -> 1",
-        ]
-    );
+        let wrong_blocker = exact.replace("|transitive", "|*const RemovedCarrier");
+        assert_eq!(
+            baseline_regressions(ceiling, &wrong_blocker),
+            [
+                format!("new exempt: {function}"),
+                "unreachable or exempt count 0 -> 1".to_string(),
+            ]
+        );
+        let unrelated = exact.replace(function, "flight_unrelated_fixture");
+        assert_eq!(
+            baseline_regressions(ceiling, &unrelated),
+            [
+                "new exempt: flight_unrelated_fixture".to_string(),
+                "unreachable or exempt count 0 -> 1".to_string(),
+            ]
+        );
+    }
 
     for function in UNSUPPLIED_SDL_SERVICE_OUTCOME_FUNCTIONS {
         let exact = format!(

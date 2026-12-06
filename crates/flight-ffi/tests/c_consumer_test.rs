@@ -1609,10 +1609,10 @@ fn unix_ipc_host_preserves_target_identity_under_sanitizers() {
     );
 }
 
-// The WGPU image owner from strict C: a glTF document and its external PNG cross two independent
-// loopback HTTP owners, the Scene3D resolver emits its availability signal, every owning resolver
-// and host is torn down, and the completed immutable source is first uploaded only afterwards by a
-// headless WGPU render. The stale capability is also refused before another request can leave.
+// The WGPU image owner from strict C: one glTF texture resolves and one gets a real HTTP failure.
+// Resolver-scoped failure guards isolate their retained C clocks and logs, then release both
+// contexts exactly once. Every owner is torn down before the successful immutable source is first
+// uploaded by a headless WGPU render; a stale capability is refused before another request leaves.
 #[cfg(all(
     feature = "host-headless",
     feature = "host-image-codecs",
@@ -1662,8 +1662,13 @@ fn wgpu_image_host_loads_signals_survives_shutdown_and_renders_from_strict_c() {
     );
     assert_eq!(
         server.paths(),
-        ["/scene.gltf", "/pattern.png"],
-        "the image host must use its own HTTP owner and refuse the stale loan before another request"
+        [
+            "/scene.gltf",
+            "/missing/scene.gltf",
+            "/pattern.png",
+            "/missing/pattern.png"
+        ],
+        "the image host must isolate success and failure and refuse the stale loan before another request"
     );
 }
 
@@ -3470,7 +3475,9 @@ mod wgpu_image_scene3d_loopback {
             .to_string();
         paths.lock().unwrap().push(path.clone());
         let (status, content_type, body) = match path.as_str() {
-            "/scene.gltf" => ("200 OK", "model/gltf+json", gltf),
+            "/scene.gltf" | "/missing/scene.gltf" => {
+                ("200 OK", "model/gltf+json", gltf)
+            }
             "/pattern.png" => ("200 OK", "image/png", png),
             _ => ("404 Not Found", "text/plain", b"missing".as_slice()),
         };

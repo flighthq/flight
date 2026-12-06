@@ -23,14 +23,22 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 // The functions whose `Arc<dyn Fn() + Send + Sync>` return lowers to a callable disposer handle.
-// A matching type alone is not consent. Each listed function takes no caller callback: the
+// A matching type alone is not consent. Most listed functions take no caller callback: the
 // interaction connectors wire SDK input signals to an SDK manager, so the disposer only
-// disconnects Rust slots and there is no C context to release. Connections that retain a C
-// callback use the signal connection contract instead.
+// disconnects Rust slots. The Scene3D resource-failure guard is the one exact retained-callback
+// exception: its disposer is the SDK's authoritative teardown and drops the retained clock.
 pub const DISPOSER_FUNCTIONS: &[&str] = &[
     "connect_focus_navigation",
     "connect_input_to_interaction",
+    "enable_scene3d_resource_failure_guards",
     "reveal_scene3d_resources_on_resolve",
+];
+
+const RETAINED_CALLBACK_DISPOSER_FUNCTIONS: &[(&str, &str)] = &[
+    (
+        "enable_scene3d_resource_failure_guards",
+        "Arc<dyn Fn() -> f64 + Send + Sync>",
+    ),
 ];
 
 // Rust declares texture source kinds and operations with their concrete source or host owner.
@@ -216,12 +224,25 @@ pub fn get_export_key(name: &str) -> String {
         .collect()
 }
 
-// A returned disposer maps only for an allowlisted, callback-free function.
+// A returned disposer maps only for an allowlisted function. Callback-bearing functions need a
+// second exact name-and-callback-shape approval so a new retained callback never inherits consent.
 pub fn is_disposer_function(name: &str, param_types: &[&str]) -> bool {
-    DISPOSER_FUNCTIONS.contains(&name)
-        && !param_types
-            .iter()
-            .any(|ty| ty.contains("Fn(") || ty.contains("FnMut(") || ty.contains("FnOnce("))
+    if !DISPOSER_FUNCTIONS.contains(&name) {
+        return false;
+    }
+    let callbacks: Vec<&str> = param_types
+        .iter()
+        .copied()
+        .filter(|ty| ty.contains("Fn(") || ty.contains("FnMut(") || ty.contains("FnOnce("))
+        .collect();
+    let approved = RETAINED_CALLBACK_DISPOSER_FUNCTIONS
+        .iter()
+        .find(|(function, _)| *function == name)
+        .map(|(_, callback)| *callback);
+    return match approved {
+        Some(callback) => callbacks == [callback],
+        None => callbacks.is_empty(),
+    };
 }
 
 #[derive(Debug, PartialEq)]
