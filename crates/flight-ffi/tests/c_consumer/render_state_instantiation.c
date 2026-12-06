@@ -63,7 +63,7 @@ int main(void) {
 
   /* Effect out-records have owned default constructors instead of requiring C to fabricate Rust
    * layouts. The explanation changes from a missing resolver on the bare state to complete on the
-   * registered state, and the capture geometry remains a valid readable output on the false path. */
+   * registered state. A real shape then captures its bounds plus the registered blur padding. */
   void *explanation = flight_create_effect_padding_explanation();
   flight_explain_wgpu_effect_padding(explanation, bare, effects, 1);
   ok &= check(flight_get_effect_padding_explanation_status(explanation) == 1,
@@ -74,14 +74,31 @@ int main(void) {
   flight_free_effect_padding_explanation(explanation);
 
   void *capture = flight_create_effect_capture_geometry();
+  FlightNode *capture_shape = flight_create_shape();
+  void *shape_bounds = flight_get_shape_bounds_state(capture_shape);
+  ok &= check(shape_bounds != NULL, "effect capture shape bounds state");
+  flight_register_default_shape_bounds_commands(shape_bounds);
+  flight_free_shape_bounds_state_ref(shape_bounds);
+  flight_append_shape_begin_fill(capture_shape, 0xffffffffu, 1.0);
+  flight_append_shape_rectangle(capture_shape, 0.0, 0.0, 10.0, 20.0);
+  flight_append_shape_end_fill(capture_shape);
+  ok &= check(capture != NULL && capture_shape != NULL, "effect capture output and shape");
+  ok &= check(flight_compute_wgpu_effect_capture_geometry(capture, state, capture_shape, effects, 1),
+              "a bounded source has effect capture geometry");
+  ok &= check(flight_get_effect_capture_geometry_target_width(capture) == 58.0 &&
+                  flight_get_effect_capture_geometry_target_height(capture) == 68.0,
+              "effect capture includes the registered blur padding");
+
+  /* A false result preserves the caller-owned output instead of partially resetting it. */
   FlightNode *empty_sprite = flight_create_sprite();
-  ok &= check(capture != NULL && empty_sprite != NULL, "effect capture output and source");
+  ok &= check(empty_sprite != NULL, "empty effect capture source");
   ok &= check(!flight_compute_wgpu_effect_capture_geometry(capture, state, empty_sprite, effects, 1),
               "an empty source has no effect capture geometry");
-  ok &= check(flight_get_effect_capture_geometry_target_width(capture) == 0.0 &&
-                  flight_get_effect_capture_geometry_target_height(capture) == 0.0,
-              "failed effect capture keeps its default output");
+  ok &= check(flight_get_effect_capture_geometry_target_width(capture) == 58.0 &&
+                  flight_get_effect_capture_geometry_target_height(capture) == 68.0,
+              "failed effect capture preserves its output");
   flight_free_node(empty_sprite);
+  flight_free_node(capture_shape);
   flight_free_effect_capture_geometry(capture);
 
   void *defaults = flight_create_effect_defaults();
@@ -92,10 +109,13 @@ int main(void) {
                   flight_has_effect_default(defaults, "blurX") &&
                   flight_has_effect_default(defaults, "blurY"),
               "blur effect defaults");
+  flight_get_effect_defaults(defaults, "acme.UnknownEffect");
+  ok &= check(flight_get_effect_defaults_length(defaults) == 0,
+              "unknown effect clears the defaults output");
   flight_free_effect_defaults(defaults);
 
   /* validateEffectList borrows a contiguous EffectInput list built by the ABI. Bloom requires HDR:
-   * the empty list reports that input, while the HDR list satisfies the effect. */
+   * the invalid empty-input list reports that missing input, while the HDR list is valid. */
   void *bloom = flight_create_bloom_effect();
   void *bloom_effect = flight_upcast_bloom_effect(bloom);
   const void *bloom_effects[1] = {bloom_effect};

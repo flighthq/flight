@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|844|unreachable|3740|blocking-carriers|1078
+summary|policy-exempt|846|unreachable|3730|blocking-carriers|1072
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -114,9 +114,6 @@ carrier|6|*const flight_sdk::DragonBonesBoneTransform
 carrier|1|*const flight_sdk::DragonBonesSectionHandlerEntry
 carrier|1|*const flight_sdk::DragonBonesTimelineHandlerEntry
 carrier|3|*const flight_sdk::EasingSegment
-carrier|2|*const flight_sdk::EffectCaptureGeometry
-carrier|1|*const flight_sdk::EffectInput
-carrier|1|*const flight_sdk::EffectPaddingExplanation
 carrier|1|*const flight_sdk::EmbeddedAudioResourceReferenceValue
 carrier|1|*const flight_sdk::EmbeddedImageResourceReferenceValue
 carrier|2|*const flight_sdk::EntityRuntime
@@ -613,9 +610,6 @@ carrier|6|*mut flight_sdk::DragonBonesBoneTransform
 carrier|1|*mut flight_sdk::DragonBonesSectionHandlerEntry
 carrier|1|*mut flight_sdk::DragonBonesTimelineHandlerEntry
 carrier|2|*mut flight_sdk::EasingSegment
-carrier|3|*mut flight_sdk::EffectCaptureGeometry
-carrier|1|*mut flight_sdk::EffectDefaults
-carrier|2|*mut flight_sdk::EffectPaddingExplanation
 carrier|2|*mut flight_sdk::EntityRuntime
 carrier|1|*mut flight_sdk::FileDialogFilter
 carrier|4|*mut flight_sdk::FileDialogHandle
@@ -1707,6 +1701,7 @@ exempt|flight_cancel_scheduled_notification|host_capability|transitive
 exempt|flight_clear_texture_resolution_explanation_kind|provisional_wgpu_host|transitive
 exempt|flight_clear_wgpu_render_texture|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 exempt|flight_close_notification|host_capability|transitive
+exempt|flight_compute_wgpu_effect_capture_geometry|provisional_wgpu_host|transitive
 exempt|flight_compute_wgpu_effect_padding|provisional_wgpu_host|transitive
 exempt|flight_create_external_wgpu_texture|provisional_wgpu_host|transitive
 exempt|flight_create_wgpu_acquisition|provisional_wgpu_host|*const flight_sdk::SurfaceRef
@@ -1751,6 +1746,7 @@ exempt|flight_enable_wgpu_texture_resolver_guards|provisional_wgpu_host|transiti
 exempt|flight_end_wgpu_effect_pass|provisional_wgpu_host|transitive
 exempt|flight_end_wgpu_render_pass|provisional_wgpu_host|transitive
 exempt|flight_end_wgpu_screen_render_target_frame|provisional_wgpu_host|transitive
+exempt|flight_explain_wgpu_effect_padding|provisional_wgpu_host|transitive
 exempt|flight_explain_wgpu_render_registries_misses|provisional_wgpu_host|transitive
 exempt|flight_explain_wgpu_render_texture|provisional_wgpu_host|transitive
 exempt|flight_explain_wgpu_scene3d_coverage|provisional_wgpu_host|transitive
@@ -2287,7 +2283,6 @@ unreachable|flight_compute_skeleton_2d_bounding_box_attachment_vertices|*const f
 unreachable|flight_compute_skeleton_2d_clipping_attachment_vertices|*const flight_sdk::skeleton2d::contract::ClippingAttachment2D
 unreachable|flight_compute_skeleton_2d_region_attachment_vertices|*const flight_sdk::skeleton2d::contract::RegionAttachment2D
 unreachable|flight_compute_text_layout|Box<flight_sdk::TextLayoutParams>
-unreachable|flight_compute_wgpu_effect_capture_geometry|*mut flight_sdk::EffectCaptureGeometry
 unreachable|flight_connect_interaction_dispatch_layer|*const flight_sdk::InteractionDispatchLayer
 unreachable|flight_copy_bitmap_channel|*const flight_sdk::ImageChannel
 unreachable|flight_copy_material__material2_dfields__material2_dfields|*const flight_sdk::Material2DFields
@@ -2442,7 +2437,6 @@ unreachable|flight_explain_node_interactive_state_binding|*const flight_sdk::Fli
 unreachable|flight_explain_physics_3d_joints|Box<Vec<flight_sdk::Physics3DJointExplanation>>
 unreachable|flight_explain_scene3d_resource_coverage|Box<flight_sdk::Ref<flight_sdk::Scene3DResourceResolver>>
 unreachable|flight_explain_wgpu_effect_application|*const ()
-unreachable|flight_explain_wgpu_effect_padding|*mut flight_sdk::EffectPaddingExplanation
 unreachable|flight_find_audio_resource_reference_by_name|Box<flight_sdk::AudioResourceReference>
 unreachable|flight_format_spatial_indexing_notice|*const flight_sdk::SpatialIndexingNotice
 unreachable|flight_free_material2_d_ref|Box<flight_sdk::Ref<dyn flight_sdk::Material2D>>
@@ -2717,10 +2711,6 @@ unreachable|flight_get_dragon_bones_bone_transform_y|*const flight_sdk::DragonBo
 unreachable|flight_get_dragon_bones_section_handler_entry_kind|*const flight_sdk::DragonBonesSectionHandlerEntry
 unreachable|flight_get_dragon_bones_timeline_handler_entry_kind|*const flight_sdk::DragonBonesTimelineHandlerEntry
 unreachable|flight_get_easing_segment_weight|*const flight_sdk::EasingSegment
-unreachable|flight_get_effect_capture_geometry_target_height|*const flight_sdk::EffectCaptureGeometry
-unreachable|flight_get_effect_capture_geometry_target_width|*const flight_sdk::EffectCaptureGeometry
-unreachable|flight_get_effect_defaults|*mut flight_sdk::EffectDefaults
-unreachable|flight_get_effect_padding_explanation_status|*const flight_sdk::EffectPaddingExplanation
 unreachable|flight_get_entity_runtime_uid|*const flight_sdk::EntityRuntime
 unreachable|flight_get_file_dialog_filter_name|*const flight_sdk::FileDialogFilter
 unreachable|flight_get_file_dialog_handle_operations|Box<flight_sdk::Ref<flight_sdk::FileDialogHandle>>
@@ -4491,9 +4481,6 @@ unreachable|flight_set_dragon_bones_bone_transform_y|*mut flight_sdk::DragonBone
 unreachable|flight_set_dragon_bones_section_handler_entry_kind|*mut flight_sdk::DragonBonesSectionHandlerEntry
 unreachable|flight_set_dragon_bones_timeline_handler_entry_kind|*mut flight_sdk::DragonBonesTimelineHandlerEntry
 unreachable|flight_set_easing_segment_weight|*mut flight_sdk::EasingSegment
-unreachable|flight_set_effect_capture_geometry_target_height|*mut flight_sdk::EffectCaptureGeometry
-unreachable|flight_set_effect_capture_geometry_target_width|*mut flight_sdk::EffectCaptureGeometry
-unreachable|flight_set_effect_padding_explanation_status|*mut flight_sdk::EffectPaddingExplanation
 unreachable|flight_set_entity_runtime_uid|*mut flight_sdk::EntityRuntime
 unreachable|flight_set_file_dialog_filter_name|*mut flight_sdk::FileDialogFilter
 unreachable|flight_set_file_watch_event_path|*mut flight_sdk::FileWatchEvent
@@ -5682,7 +5669,6 @@ unreachable|flight_update_gizmo|Box<flight_sdk::GizmoState>
 unreachable|flight_update_particle_objects|*mut flight_sdk::ParticleObject
 unreachable|flight_update_physics_3d_collider_world_shape|*mut flight_sdk::Physics3DCollider
 unreachable|flight_update_scene3d_resource_streaming|Box<flight_sdk::Ref<flight_sdk::Scene3D>>
-unreachable|flight_validate_effect_list|*const flight_sdk::EffectInput
 unreachable|flight_validate_particle_emitter_config|Box<Vec<flight_sdk::ParticleConfigIssue>>
 unreachable|flight_validate_spritesheet|Box<Vec<flight_sdk::SpritesheetValidationDiagnostic>>
 unreachable|flight_validate_spritesheet_data|Box<Vec<flight_sdk::SpritesheetValidationDiagnostic>>
