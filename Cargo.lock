@@ -1096,6 +1096,7 @@ dependencies = [
  "flight-buffer",
  "flight-connectivity",
  "flight-entity",
+ "flight-font",
  "flight-host",
  "flight-net",
  "flight-signals",
