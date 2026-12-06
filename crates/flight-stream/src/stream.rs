@@ -18,7 +18,8 @@ pub type StreamResult<T> = Result<T, FlightError>;
 ///
 /// Waiting clones are woken only after the shared state's lock is released, and the operation is
 /// polled outside it, so an executor that polls a woken task on the waking thread can poll this
-/// future again from inside that wake.
+/// future again from inside that wake. A wake the operation gives itself while being polled
+/// reschedules its waiters instead of polling it again inline, so a yield inside it stays a yield.
 pub struct SharedFuture<T> {
     inner: Arc<SharedFutureInner<T>>,
     // This clone's slot in the waiter table, distinct per clone.
@@ -76,6 +77,7 @@ pub fn create_shared_future<T: Clone>(
             next_key: AtomicUsize::new(1),
             table: Mutex::new(SharedFutureWaiterTable {
                 notified: false,
+                polling: false,
                 wakers: HashMap::new(),
             }),
         }),
@@ -213,34 +215,44 @@ impl<T: Clone> Future for SharedFuture<T> {
         state.polling = true;
         drop(state);
         let notifier = Waker::from(Arc::clone(waiters));
-        loop {
-            waiters.lock().notified = false;
-            let poll = future.as_mut().poll(&mut Context::from_waker(&notifier));
-            let mut state = this.inner.lock_state();
-            match poll {
-                Poll::Ready(output) => {
-                    state.output = Some(output.clone());
-                    state.polling = false;
-                    drop(state);
+        {
+            let mut table = waiters.lock();
+            table.notified = false;
+            table.polling = true;
+        }
+        let poll = future.as_mut().poll(&mut Context::from_waker(&notifier));
+        let mut state = this.inner.lock_state();
+        match poll {
+            Poll::Ready(output) => {
+                state.output = Some(output.clone());
+                state.polling = false;
+                drop(state);
+                {
                     // This clone returns the output itself; only the others need waking.
-                    waiters.lock().wakers.remove(&this.key);
-                    waiters.wake_all();
-                    return Poll::Ready(output);
-                }
-                Poll::Pending => {
                     let mut table = waiters.lock();
-                    if table.notified {
-                        // The operation woke itself while being polled; poll it again now.
-                        drop(table);
-                        drop(state);
-                        continue;
-                    }
-                    table.wakers.insert(this.key, context.waker().clone());
-                    drop(table);
-                    state.future = Some(future);
-                    state.polling = false;
-                    return Poll::Pending;
+                    table.polling = false;
+                    table.wakers.remove(&this.key);
                 }
+                waiters.wake_all();
+                return Poll::Ready(output);
+            }
+            Poll::Pending => {
+                state.future = Some(future);
+                state.polling = false;
+                drop(state);
+                let notified = {
+                    let mut table = waiters.lock();
+                    table.polling = false;
+                    table.wakers.insert(this.key, context.waker().clone());
+                    std::mem::replace(&mut table.notified, false)
+                };
+                if notified {
+                    // The operation woke itself while being polled. Its waiters, this clone
+                    // included, are rescheduled rather than polled again here, so a yield in the
+                    // operation stays a yield to the executor.
+                    waiters.wake_all();
+                }
+                return Poll::Pending;
             }
         }
     }
@@ -289,13 +301,24 @@ impl Wake for SharedFutureWaiters {
     }
 
     fn wake_by_ref(self: &Arc<Self>) {
-        self.lock().notified = true;
+        {
+            let mut table = self.lock();
+            if table.polling {
+                // The polling clone delivers this wake once it has stored the operation back.
+                table.notified = true;
+                return;
+            }
+        }
         self.wake_all();
     }
 }
 
 struct SharedFutureWaiterTable {
-    // Set by a wake of the operation, so a clone polling it polls again instead of losing the wake.
+    // Set by a wake of the operation that arrives while a clone is polling it; that clone wakes the
+    // waiters after it releases the shared state, so the wake is neither lost nor delivered inside
+    // the poll.
     notified: bool,
+    // Whether a clone is polling the operation right now.
+    polling: bool,
     wakers: HashMap<usize, Waker>,
 }

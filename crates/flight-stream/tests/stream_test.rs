@@ -460,7 +460,7 @@ mod create_shared_future {
     }
 
     #[test]
-    fn polls_again_when_the_operation_wakes_itself_while_being_polled() {
+    fn reschedules_its_waiters_when_the_operation_wakes_itself_while_being_polled() {
         let polls = Arc::new(AtomicUsize::new(0));
         let shared = create_shared_future(Box::pin(CountdownFuture {
             polls: polls.clone(),
@@ -472,11 +472,17 @@ mod create_shared_future {
         });
         let waker = Waker::from(recorder.clone());
         let mut observer = Box::pin(shared.clone());
-        assert_eq!(
-            observer.as_mut().poll(&mut Context::from_waker(&waker)),
-            Poll::Ready(4)
-        );
-        assert_eq!(polls.load(Ordering::SeqCst), 3);
+        // Each self-wake yields to the executor: the observer is woken, not polled again inline.
+        let outcomes = [Poll::Pending, Poll::Pending, Poll::Ready(4)];
+        for (index, outcome) in outcomes.into_iter().enumerate() {
+            let expected_wake = outcome.is_pending();
+            assert_eq!(
+                observer.as_mut().poll(&mut Context::from_waker(&waker)),
+                outcome
+            );
+            assert_eq!(polls.load(Ordering::SeqCst), index + 1);
+            assert_eq!(recorder.woken.swap(false, Ordering::SeqCst), expected_wake);
+        }
     }
 }
 
