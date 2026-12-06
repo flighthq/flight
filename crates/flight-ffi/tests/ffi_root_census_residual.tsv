@@ -2,9 +2,6 @@
 app	attachWindow	unreachable_carrier
 app	attachWindowResize	unreachable_carrier
 app	requestAppWindowFullscreen	unreachable_carrier
-assets	acquireAsset	generic_function
-assets	getAsset	generic_function
-assets	registerAssetLoader	generic_function
 audio	getAudioDecodeSlot	unreachable_carrier
 audio	hasAudioDecodeSlot	unreachable_carrier
 audio	loadAudioResourceFromBase64	unreachable_carrier

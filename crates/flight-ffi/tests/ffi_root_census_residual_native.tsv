@@ -1,7 +1,4 @@
 # package	export	cause
-assets	acquireAsset	generic_function
-assets	getAsset	generic_function
-assets	registerAssetLoader	generic_function
 debug	measureDebugSpan	generic_function
 effects-gl	glBitmapDisplacementEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glBlendEffectRunner	skip:backend_behavior_policy_skip

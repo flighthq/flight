@@ -151,6 +151,36 @@ int main(int argc, char **argv) {
   CHECK(resident == NULL && state.loads == 2);
   flight_free_asset_byte_acquisition(missing);
 
+  /* A load the C loader fails polls as a load failure and leaves no resident bytes. */
+  descriptor = flight_create_asset_descriptor("broken", "broken.bin", "bytes");
+  flight_register_asset_descriptor(library, descriptor);
+  flight_free_asset_descriptor_ref(descriptor);
+  FlightAssetByteAcquisition *broken = flight_acquire_asset_bytes(library, "broken");
+  CHECK(broken != NULL && state.loads == 3 && state.pending != NULL);
+  CHECK(!flight_fail_asset_byte_load(NULL, "strict-c failure"));
+  CHECK(flight_fail_asset_byte_load(state.pending, "strict-c failure"));
+  state.pending = NULL;
+  int32_t polled = 0;
+  for (int pumps = 0; polled == 0 && pumps < 64; pumps++) {
+    CHECK(flight_pump_sdl_service_host(host));
+    polled = flight_poll_asset_byte_acquisition(broken, &resident);
+  }
+  CHECK(polled == -1 && resident == NULL);
+  CHECK(flight_get_asset_bytes(library, "broken") == NULL);
+  flight_free_asset_byte_acquisition(broken);
+
+  /* Retrieval, acquisition and registration refuse missing ids and NULL arguments; a refused
+   * registration never calls its release function, which the release counts below confirm. */
+  CHECK(flight_get_asset_bytes(library, "missing") == NULL);
+  CHECK(flight_get_asset_bytes(library, NULL) == NULL);
+  CHECK(flight_get_asset_bytes(NULL, "hero") == NULL);
+  CHECK(flight_acquire_asset_bytes(library, NULL) == NULL);
+  CHECK(flight_acquire_asset_bytes(NULL, "hero") == NULL);
+  CHECK(!flight_register_asset_byte_loader(NULL, "bytes", load_bytes, &state, release_state));
+  CHECK(!flight_register_asset_byte_loader(library, NULL, load_bytes, &state, release_state));
+  CHECK(!flight_register_asset_byte_loader(library, "\xff", load_bytes, &state, release_state));
+  CHECK(state.releases == 0 && state.loads == 3);
+
   flight_free_unit_resource_load_result_shared_future(group);
   flight_dispose_asset_library(library);
   flight_free_asset_library_ref(library);
