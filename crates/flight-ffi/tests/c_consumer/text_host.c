@@ -1,7 +1,7 @@
 /* Strict C coverage for the text host section of the header: options, the opaque host, the shaper
  * and font-loading capabilities it lends, loading a font from bytes through the host, production
- * shaping through the SDK's flight_shape_text_run on the lent shaper, the operation explanations,
- * and disposal. argv[1] is a generated font whose 'A' glyph has a fixed advance; argv[2] and
+ * shaping through the SDK's flight_shape_text_run on the lent shaper, font resources loaded from
+ * bytes, a name, a URL and a URL list, font readiness, the operation explanations, and disposal. argv[1] is a generated font whose 'A' glyph has a fixed advance; argv[2] and
  * argv[3] are the glyph count and advance width the Rust API shapes "AAA" to at 20 px. Every call
  * on a disposed, repeated, unknown or foreign handle must fail closed. */
 
@@ -133,6 +133,78 @@ static int check_options(void) {
   return 0;
 }
 
+/* Loads font resources from bytes, a URL and a URL list through the lent loader. The bytes load
+ * registers the face with the host, so the family shapes; a too-short byte view rejects with the
+ * resource handed back and nothing registered. The text host reads only byte sources, so a URL or
+ * URL-list source rejects the same way. Each refused call (a NULL loader or byte view) completes
+ * with a NULL value. */
+static int check_resource_sources(void *loader, void *shaper, const uint8_t *font, size_t font_length,
+                                  size_t expected_glyphs) {
+  void *view = flight_create_array_buffer_view_from_bytes((void *)font, font_length);
+  void *resource = flight_create_font_resource();
+  CHECK(view != NULL && resource != NULL);
+  CHECK(flight_set_font_resource_family(resource, "FromBytes"));
+  CHECK(!flight_is_font_loaded(loader, "FromBytes", NULL));
+  struct ResourceProbe loaded = {0, NULL, true};
+  flight_load_font_resource_from_bytes(loader, resource, view, font_resource_loaded, &loaded);
+  CHECK(loaded.calls == 1 && loaded.value == resource && !loaded.rejected);
+  CHECK(flight_is_font_loaded(loader, "FromBytes", NULL));
+  void *format = create_format("FromBytes");
+  CHECK(format != NULL);
+  void *run = flight_shape_text_run(shaper, "AAA", format, NULL);
+  CHECK(run != NULL && flight_get_shaped_run_glyph_count(run) == expected_glyphs);
+  flight_free_shaped_run_ref(run);
+  flight_free_text_format_ref(format);
+  struct ResourceProbe refused = {0, resource, false};
+  flight_load_font_resource_from_bytes(loader, resource, NULL, font_resource_loaded, &refused);
+  CHECK(refused.calls == 1 && refused.value == NULL && refused.rejected);
+  refused = (struct ResourceProbe){0, resource, false};
+  flight_load_font_resource_from_bytes(NULL, resource, view, font_resource_loaded, &refused);
+  CHECK(refused.calls == 1 && refused.value == NULL && refused.rejected);
+  flight_free_array_buffer_view(view);
+
+  void *short_view = flight_create_array_buffer_view_from_bytes((void *)font, 16);
+  CHECK(short_view != NULL);
+  CHECK(flight_set_font_resource_family(resource, "ShortBytes"));
+  struct ResourceProbe rejected = {0, NULL, false};
+  flight_load_font_resource_from_bytes(loader, resource, short_view, font_resource_loaded, &rejected);
+  CHECK(rejected.calls == 1 && rejected.value == resource && rejected.rejected);
+  CHECK(!flight_is_font_loaded(loader, "ShortBytes", NULL));
+  flight_free_array_buffer_view(short_view);
+
+  CHECK(flight_set_font_resource_family(resource, "FromUrl"));
+  rejected = (struct ResourceProbe){0, NULL, false};
+  flight_load_font_resource_from_url(loader, resource, "file:///synthetic.ttf", font_resource_loaded,
+                                     &rejected);
+  CHECK(rejected.calls == 1 && rejected.value == resource && rejected.rejected);
+  CHECK(!flight_is_font_loaded(loader, "FromUrl", NULL));
+  refused = (struct ResourceProbe){0, resource, false};
+  flight_load_font_resource_from_url(NULL, resource, "file:///synthetic.ttf", font_resource_loaded,
+                                     &refused);
+  CHECK(refused.calls == 1 && refused.value == NULL && refused.rejected);
+
+  /* A one-entry source list: the boxed FontUrl is the list's only element. */
+  void *source = flight_create_font_url();
+  CHECK(source != NULL);
+  CHECK(flight_set_font_url_url(source, "file:///synthetic.ttf"));
+  CHECK(flight_set_font_url_format(source, "truetype"));
+  CHECK(flight_set_font_resource_family(resource, "FromUrls"));
+  rejected = (struct ResourceProbe){0, NULL, false};
+  flight_load_font_resource_from_urls(loader, resource, source, 1, font_resource_loaded, &rejected);
+  CHECK(rejected.calls == 1 && rejected.value == resource && rejected.rejected);
+  CHECK(!flight_is_font_loaded(loader, "FromUrls", NULL));
+  refused = (struct ResourceProbe){0, resource, false};
+  flight_load_font_resource_from_urls(NULL, resource, source, 1, font_resource_loaded, &refused);
+  CHECK(refused.calls == 1 && refused.value == NULL && refused.rejected);
+  flight_free_font_url(source);
+
+  char *family = flight_get_font_resource_family(resource);
+  CHECK(family != NULL && strcmp(family, "FromUrls") == 0);
+  flight_free_string(family);
+  flight_free_font_resource(resource);
+  return 0;
+}
+
 static int check_shaping(const char *font_path, size_t expected_glyphs, float expected_advance) {
   size_t font_length = 0;
   uint8_t *font = read_file(font_path, &font_length);
@@ -171,6 +243,9 @@ static int check_shaping(const char *font_path, size_t expected_glyphs, float ex
   CHECK(family != NULL && strcmp(family, "Synthetic") == 0);
   flight_free_string(family);
   flight_free_font_resource(resource);
+  if (check_resource_sources(loader, shaper, font, font_length, expected_glyphs) != 0) {
+    return 1;
+  }
   CHECK(!flight_load_font_bytes_with_text_host(host, "Broken", font, 16, NULL));
   CHECK(take_reason(flight_explain_text_host_load(host, "Broken", font, 16, NULL)) != 0);
   CHECK(!flight_load_font_bytes_with_text_host(host, NULL, font, font_length, NULL));
