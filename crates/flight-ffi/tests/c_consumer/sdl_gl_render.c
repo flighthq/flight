@@ -211,6 +211,117 @@ static int verify_gl_compressed_texture_upload(void *state) {
   return 0;
 }
 
+static bool clear_gl_effect_target(void *target, float red, float green, float blue, float alpha) {
+  void *clear = flight_create_render_target_clear_color(red, green, blue, alpha);
+  bool cleared = clear != NULL && flight_clear_gl_render_target(target, clear);
+  flight_free_render_target_clear(clear);
+  return cleared;
+}
+
+static bool read_gl_effect_pixel(void *state, void *target, int x, int y, uint8_t pixel[4]) {
+  return flight_read_gl_render_target_pixels(state, target, x, y, 1, 1, pixel, 4);
+}
+
+static int verify_gl_effect_runner_dispatch(void *state) {
+  void *source = flight_create_gl_velocity_target(state, 8.0, 8.0);
+  void *destination = flight_create_gl_velocity_target(state, 8.0, 8.0);
+  void *scratch = flight_create_gl_velocity_target(state, 8.0, 8.0);
+  CHECK(source != NULL && destination != NULL && scratch != NULL);
+
+  void *posterize = flight_create_posterize_effect();
+  void *posterize_effect = flight_upcast_posterize_effect(posterize);
+  const FlightBuiltinGlEffectRunner *posterize_runner =
+      flight_get_gl_posterize_effect_runner();
+  CHECK(posterize != NULL && posterize_effect != NULL && posterize_runner != NULL);
+  CHECK(flight_set_posterize_effect_levels(posterize, 4.0f));
+  CHECK(clear_gl_effect_target(source, 0.6f, 0.4f, 0.2f, 1.0f));
+  CHECK(clear_gl_effect_target(destination, 0.0f, 0.0f, 1.0f, 1.0f));
+  CHECK(!flight_apply_registered_gl_effect(state, "flight.ffi.Posterize", source, destination,
+                                            posterize_effect));
+  flight_register_gl_effect(state, "flight.ffi.Posterize", posterize_runner, NULL);
+  CHECK(!flight_apply_registered_gl_effect(state, "flight.ffi.Posterize", source, source,
+                                            posterize_effect));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Posterize", source, destination,
+                                           posterize_effect));
+  uint8_t posterize_source[4] = {0};
+  uint8_t posterized[4] = {0};
+  CHECK(read_gl_effect_pixel(state, source, 4, 4, posterize_source));
+  CHECK(read_gl_effect_pixel(state, destination, 4, 4, posterized));
+  CHECK(posterized[0] > posterize_source[0] + 10 &&
+        posterized[1] + 10 < posterize_source[1] && posterized[2] < 10 &&
+        near_channel(posterized[3], 255));
+
+  void *vignette = flight_create_vignette_effect();
+  void *vignette_effect = flight_upcast_vignette_effect(vignette);
+  const FlightBuiltinGlEffectRunner *vignette_runner = flight_get_gl_vignette_effect_runner();
+  CHECK(vignette != NULL && vignette_effect != NULL && vignette_runner != NULL);
+  flight_register_gl_effect(state, "flight.ffi.Vignette", vignette_runner, NULL);
+  CHECK(clear_gl_effect_target(source, 1.0f, 1.0f, 1.0f, 1.0f));
+  CHECK(clear_gl_effect_target(destination, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Vignette", source, destination,
+                                           vignette_effect));
+  uint8_t vignette_center[4] = {0};
+  uint8_t vignette_corner[4] = {0};
+  CHECK(read_gl_effect_pixel(state, destination, 4, 4, vignette_center));
+  CHECK(read_gl_effect_pixel(state, destination, 0, 0, vignette_corner));
+  CHECK(vignette_center[0] > 220 && vignette_center[0] > vignette_corner[0] + 80);
+
+  void *blur = flight_create_blur_effect();
+  void *blur_effect = flight_upcast_blur_effect(blur);
+  const FlightBuiltinGlEffectRunner *blur_runner = flight_get_gl_blur_effect_runner();
+  CHECK(blur != NULL && blur_effect != NULL && blur_runner != NULL);
+  CHECK(flight_set_blur_effect_blur_x(blur, 1.0));
+  CHECK(flight_set_blur_effect_blur_y(blur, 1.0));
+  flight_register_gl_effect(state, "flight.ffi.Blur", blur_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Blur", destination, scratch,
+                                           blur_effect));
+  uint8_t blurred_center[4] = {0};
+  uint8_t blurred_corner[4] = {0};
+  CHECK(read_gl_effect_pixel(state, scratch, 4, 4, blurred_center));
+  CHECK(read_gl_effect_pixel(state, scratch, 0, 0, blurred_corner));
+  CHECK(blurred_center[0] + 5 < vignette_center[0]);
+  CHECK(blurred_corner[0] > vignette_corner[0] + 5);
+
+  void *bloom = flight_create_bloom_effect();
+  void *bloom_effect = flight_upcast_bloom_effect(bloom);
+  const FlightBuiltinGlEffectRunner *bloom_runner = flight_get_gl_bloom_effect_runner();
+  CHECK(bloom != NULL && bloom_effect != NULL && bloom_runner != NULL);
+  CHECK(flight_set_bloom_effect_threshold(bloom, 0.1f));
+  CHECK(flight_set_bloom_effect_intensity(bloom, 1.0f));
+  CHECK(flight_set_bloom_effect_radius(bloom, 1.0));
+  flight_register_gl_effect(state, "flight.ffi.Bloom", bloom_runner, NULL);
+  CHECK(clear_gl_effect_target(source, 0.25f, 0.25f, 0.25f, 1.0f));
+  CHECK(clear_gl_effect_target(destination, 0.0f, 0.0f, 0.0f, 1.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Bloom", source, destination,
+                                           bloom_effect));
+  uint8_t bloomed[4] = {0};
+  CHECK(read_gl_effect_pixel(state, destination, 4, 4, bloomed));
+  CHECK(bloomed[0] > 100 && bloomed[1] > 100 && bloomed[2] > 100);
+
+  CHECK(!flight_apply_registered_gl_effect(NULL, "flight.ffi.Bloom", source, destination,
+                                            bloom_effect));
+  CHECK(!flight_apply_registered_gl_effect(state, NULL, source, destination, bloom_effect));
+  CHECK(!flight_apply_registered_gl_effect(state, "flight.ffi.Bloom", source, destination,
+                                            NULL));
+
+  flight_free_effect_ref(bloom_effect);
+  flight_free_bloom_effect_ref(bloom);
+  flight_free_effect_ref(blur_effect);
+  flight_free_blur_effect_ref(blur);
+  flight_free_effect_ref(vignette_effect);
+  flight_free_vignette_effect_ref(vignette);
+  flight_free_effect_ref(posterize_effect);
+  flight_free_posterize_effect_ref(posterize);
+  flight_destroy_gl_texture_render_target(source);
+  flight_destroy_gl_texture_render_target(destination);
+  flight_destroy_gl_texture_render_target(scratch);
+  flight_free_gl_texture_render_target(source);
+  flight_free_gl_texture_render_target(destination);
+  flight_free_gl_texture_render_target(scratch);
+  return 0;
+}
+
 /* Prepares fresh proxies, draws root into target in one pass, and reads the frame back. Fresh
  * proxies per frame make every node newly seen, so each frame resolves its renderers by kind. */
 static bool draw_frame(FlightSdlGlHost *host, void *state, void *target, const FlightNode *root,
@@ -425,6 +536,7 @@ int main(void) {
   CHECK(state != NULL);
   CHECK(verify_scene_coverage(state) == 0);
   CHECK(verify_gl_compressed_texture_upload(state) == 0);
+  CHECK(verify_gl_effect_runner_dispatch(state) == 0);
 
   GlStateBracketProbe bracket_probe = {host, 0, true, true};
   CHECK(flight_with_gl_render_state(state, visit_raw_gl_scope, &bracket_probe));

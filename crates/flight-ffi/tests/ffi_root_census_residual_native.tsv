@@ -12,8 +12,6 @@ debug	measureDebugSpan	generic_function
 effects-gl	glBevelEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glBitmapDisplacementEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glBlendEffectRunner	skip:backend_behavior_policy_skip
-effects-gl	glBloomEffectRunner	skip:backend_behavior_policy_skip
-effects-gl	glBlurEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glBokehDepthOfFieldEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glCameraMotionBlurEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glChromaticAberrationEffectRunner	skip:backend_behavior_policy_skip
@@ -44,7 +42,6 @@ effects-gl	glMotionBlurEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glOuterGlowEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glOutlineEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glPixelateEffectRunner	skip:backend_behavior_policy_skip
-effects-gl	glPosterizeEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glRadialBlurEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glScanlinesEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glScreenSpaceFogEffectRunner	skip:backend_behavior_policy_skip
@@ -54,7 +51,6 @@ effects-gl	glSmaaEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glSsaoEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glTiltShiftEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glToneMapEffectRunner	skip:backend_behavior_policy_skip
-effects-gl	glVignetteEffectRunner	skip:backend_behavior_policy_skip
 effects-gl	glWhiteBalanceEffectRunner	skip:backend_behavior_policy_skip
 entity	allocateEntity	generic_function
 entity	attachEntityBinding	generic_function

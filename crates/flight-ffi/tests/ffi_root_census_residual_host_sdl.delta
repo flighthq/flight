@@ -202,8 +202,8 @@ effects-gl	endGlEffectPass	unscanned_crate
 ~effects-gl	glBevelEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glBitmapDisplacementEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glBlendEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
-~effects-gl	glBloomEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
-~effects-gl	glBlurEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glBloomEffectRunner	unscanned_crate
+-effects-gl	glBlurEffectRunner	unscanned_crate
 ~effects-gl	glBokehDepthOfFieldEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glCameraMotionBlurEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glChromaticAberrationEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
@@ -234,7 +234,7 @@ effects-gl	endGlEffectPass	unscanned_crate
 ~effects-gl	glOuterGlowEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glOutlineEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glPixelateEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
-~effects-gl	glPosterizeEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glPosterizeEffectRunner	unscanned_crate
 ~effects-gl	glRadialBlurEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glScanlinesEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glScreenSpaceFogEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
@@ -244,7 +244,7 @@ effects-gl	endGlEffectPass	unscanned_crate
 ~effects-gl	glSsaoEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glTiltShiftEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 ~effects-gl	glToneMapEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
-~effects-gl	glVignetteEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glVignetteEffectRunner	unscanned_crate
 ~effects-gl	glWhiteBalanceEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
 effects-gl	isGlBitmapDisplacementEffectResolvable	unscanned_crate
 effects-gl	isGlCustomShaderEffectResolvable	unscanned_crate

@@ -2683,6 +2683,79 @@ pub unsafe extern "C" fn flight_upload_gl_compressed_image(state: *mut flight_sd
 }"#,
     },
     HostWrapper {
+        name: "flight_apply_registered_gl_effect",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Looks up kind in state's GL effect registry and synchronously invokes that runner with the borrowed source, distinct destination and EffectRef. The backend owns a fresh intermediate-target pool for the call and destroys every pooled GL target before returning. Returns true only when both targets belong to state's live SDL GL host, no render pass is open, the runner completes, and GL reports no error. The call does not clear either caller target and retains no argument. NULL, invalid UTF-8, missing registration, aliased targets, refused or cross-host handles and a contained panic return false without dispatch. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current)."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_apply_registered_gl_effect(
+    state: *mut flight_sdk::GlRenderState,
+    kind: *const std::ffi::c_char,
+    source: *mut flight_sdk::GlTextureRenderTarget,
+    destination: *mut flight_sdk::GlTextureRenderTarget,
+    effect: *const std::ffi::c_void,
+) -> bool {
+    let (state_token, source_token, destination_token) =
+        (state.addr(), source.addr(), destination.addr());
+    let Some(kind) = (unsafe { ffi_c_str(kind) }) else {
+        return false;
+    };
+    let Some(effect) = (unsafe { (effect as *const flight_sdk::EffectRef).as_ref() }) else {
+        return false;
+    };
+    let (Some(state), Some(source), Some(destination)) = (
+        ffi_resolve_sdl_gl_render_state(state),
+        ffi_resolve_sdl_gl_texture_render_target(source),
+        ffi_resolve_sdl_gl_texture_render_target(destination),
+    ) else {
+        return false;
+    };
+    let (Some(state_host), Some(source_host), Some(destination_host)) = (
+        ffi_get_sdl_gl_object_host(state_token),
+        ffi_get_sdl_gl_object_host(source_token),
+        ffi_get_sdl_gl_object_host(destination_token),
+    ) else {
+        return false;
+    };
+    if source_token == destination_token
+        || state_host != source_host
+        || state_host != destination_host
+        || ffi_has_sdl_gl_open_pass(state_token)
+    {
+        return false;
+    }
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let state = unsafe { &mut *state };
+        let Some(runner) = flight_sdk::get_gl_effect_runner(state, kind) else {
+            return false;
+        };
+        for _ in 0..8 {
+            if unsafe { glow::HasContext::get_error(&*state.gl) } == glow::NO_ERROR {
+                break;
+            }
+        }
+        let effect = effect.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut pool = flight_sdk::create_gl_texture_render_target_pool();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            flight_sdk::with_gl_render_state(state, |state| {
+                let mut context = flight_sdk::GlEffectContext {
+                    state,
+                    source: unsafe { &*source },
+                    dest: unsafe { &*destination },
+                    pool: &mut pool,
+                    scene_depth_texture: None,
+                    scene_velocity_texture: None,
+                };
+                return runner(&mut context, &*effect);
+            })
+        }));
+        flight_sdk::destroy_gl_texture_render_target_pool(&mut pool);
+        let clean = unsafe { glow::HasContext::get_error(&*state.gl) } == glow::NO_ERROR;
+        return matches!(result, Ok(Ok(()))) && clean;
+    }))
+    .unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
         name: "flight_register_gl_quad_material_renderer",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Binds the built-in GL 2D quad material renderer renderer to the material kind kind on state, replacing any renderer the kind had. A refused state, a NULL or non-UTF-8 kind, or a renderer that is not a built-in GL quad material renderer leaves state unchanged. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]

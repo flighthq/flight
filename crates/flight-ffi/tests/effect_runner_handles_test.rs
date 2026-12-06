@@ -186,6 +186,45 @@ fn gl_compressed_texture_upload_dispatches_from_strict_c() {
     assert!(!STATS.contains("unit placeholder with no C meaning"));
 }
 
+// These effects share the same runner context contract: strict C supplies two live, distinct
+// rgba16f targets and an EffectRef, while the wrapper owns the native intermediate pool and restores
+// all GL state around the registered backend call. The live SDL consumer checks effect-specific
+// destination pixels for both single-pass and pooled multi-pass runners.
+#[test]
+fn compatible_gl_effect_runners_dispatch_with_observable_strict_c_output() {
+    assert!(HEADER.contains(
+        "bool flight_apply_registered_gl_effect(void * arg0, const char * arg1, void * arg2, void * arg3, void * arg4);"
+    ));
+    let dispatch = GENERATED
+        .split_once("fn flight_apply_registered_gl_effect(")
+        .unwrap()
+        .1
+        .split_once("\n}\n")
+        .unwrap()
+        .0;
+    for operation in [
+        "ffi_resolve_sdl_gl_render_state(state)",
+        "ffi_resolve_sdl_gl_texture_render_target(source)",
+        "ffi_resolve_sdl_gl_texture_render_target(destination)",
+        "get_gl_effect_runner(state, kind)",
+        "create_gl_texture_render_target_pool()",
+        "with_gl_render_state(state, |state|",
+        "GlEffectContext",
+        "runner(&mut context, &*effect)",
+        "destroy_gl_texture_render_target_pool(&mut pool)",
+    ] {
+        assert!(dispatch.contains(operation), "dispatch lacks `{operation}`");
+    }
+    for runner in [
+        "glBloomEffectRunner",
+        "glBlurEffectRunner",
+        "glPosterizeEffectRunner",
+        "glVignetteEffectRunner",
+    ] {
+        assert!(ROOT_CENSUS.contains(&format!("effects-gl\t{runner}\tgenerated\t")));
+    }
+}
+
 // A GL state's shape rasterizer crosses as its own handle: the getter hands out an owned clone, the
 // registrar clones the caller's handle, and NULL removes the registered rasterizer.
 #[test]
