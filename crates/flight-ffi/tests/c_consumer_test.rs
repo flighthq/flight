@@ -259,6 +259,36 @@ fn easing_piecewise_interpolates_distinct_segments_under_sanitizers() {
     }
 }
 
+// Diagnostics reported from C are delivered to the caller's list in order and read back through
+// the SDK formatter; every report takes its detail map, even when the sink is NULL or it is refused.
+#[test]
+fn import_diagnostics_reported_from_c_are_delivered_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "import_diagnostic_delivery.c",
+        "import_diagnostic_delivery",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi import diagnostic delivery: ok"
+        );
+    }
+}
+
+// A hit area set from C decides the SDK's hit tests: a local Rect follows the node's transform, a
+// replacement and the Bounds arm take effect, clearing or disabling stops hits, and the node takes
+// every area it is handed.
+#[test]
+fn node_hit_areas_set_from_c_decide_hit_tests_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("node_hit_area.c", "node_hit_area", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi node hit area: ok"
+        );
+    }
+}
+
 #[test]
 fn particle_force_lists_accelerate_and_drag_under_sanitizers() {
     if let Some(output) =

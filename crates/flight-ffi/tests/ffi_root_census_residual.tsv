@@ -175,7 +175,6 @@ image	resolveImageResourceReference	unreachable_carrier
 image-codec	decodeImage	unreachable_carrier
 image-codec	decodeImagePremultiplied	unreachable_carrier
 image-codec	encodeImage	unreachable_carrier
-importdiagnostics	reportImportDiagnostic	skip:ownership_policy_skip
 input	attachGamepadInput	unreachable_carrier
 input	attachKeyboardInput	unreachable_carrier
 input	attachPointerInput	unreachable_carrier
@@ -188,7 +187,6 @@ input	detachPointerInput	unreachable_carrier
 input	detachRelativePointerInput	unreachable_carrier
 input	detachTextInput	unreachable_carrier
 input	detachWheelInput	unreachable_carrier
-interaction	setNodeHitArea	skip:ownership_policy_skip
 ipc	invokeIpc	skip:ownership_policy_skip
 ipc	onIpcInvoke	unreachable_carrier
 ipc	onIpcMessage	unreachable_carrier
