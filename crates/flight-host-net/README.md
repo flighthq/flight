@@ -17,6 +17,12 @@ destroy_net_host(&mut host);
 
 `HostNetCapability` is the only capability struct `flight-net` defines, and this crate fills it.
 
+`create_net_host_reachability_capability(&host)` supplies the active probe for
+`flight_connectivity::detect_connectivity_reachability`. It shares the HTTP pool and shutdown with
+the net capability. A HEAD probe sends `cache-control: no-store` and defaults to a 5000 ms timeout.
+An HTTP response records elapsed milliseconds, with `reachable` true for 2xx responses. An abort,
+timeout or transport failure returns `reachable: false` and `latency: -1`.
+
 ## Fit check
 
 `HostNetCapability.send_net_request` takes a request and optional options and returns a `Send` future. That future resolves to a `NetResponse` for every expected failure.

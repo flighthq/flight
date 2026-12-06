@@ -63,6 +63,10 @@ const OFF_SURFACE: &[&str] = &[
 fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
     return [
         (
+            "create_net_host_reachability_capability",
+            "the native reachability provider is available to Rust while the C consumer is pending",
+        ),
+        (
             "get_net_host_capabilities",
             "no C consumer takes the net capability group; its one slot is lent by flight_get_net_host_capability",
         ),

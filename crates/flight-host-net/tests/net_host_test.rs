@@ -48,6 +48,136 @@ mod create_net_host_options {
     }
 }
 
+mod create_net_host_reachability_capability {
+    use super::*;
+    use std::time::Duration;
+
+    use flight_connectivity::{
+        ConnectivityReachability, ConnectivityReachabilityOptions,
+        HostConnectivityReachabilityCapability, create_connectivity_reachability,
+        create_connectivity_reachability_options, detect_connectivity_reachability,
+    };
+    use flight_stream::{abort_controller, create_abort_controller};
+
+    fn probe(
+        capability: &HostConnectivityReachabilityCapability,
+        options: &ConnectivityReachabilityOptions,
+        deadline: Duration,
+    ) -> ConnectivityReachability {
+        let mut out = ConnectivityReachability {
+            reachable: true,
+            latency: 99999.0,
+        };
+        block_on_within(
+            &options.url,
+            deadline,
+            detect_connectivity_reachability(&mut out, capability, options),
+        )
+        .unwrap();
+        return out;
+    }
+
+    #[test]
+    fn a_slow_head_response_finishes_at_the_probe_timeout() {
+        let server = start_loopback_server(Arc::new(|_| Reply::Stall {
+            head_and_part: vec![],
+            hold: Duration::from_secs(10),
+        }));
+        let host = create_net_host(None);
+        let capability = create_net_host_reachability_capability(&host);
+        let options = create_connectivity_reachability_options(&server.url("/stall"), Some(300.0));
+        let result = probe(&capability, &options, Duration::from_secs(2));
+        assert_eq!(result, create_connectivity_reachability());
+        assert_eq!(server.received()[0].method, "HEAD");
+    }
+
+    #[test]
+    fn a_transport_failure_reports_unreachable_without_latency() {
+        let server = start_loopback_server(Arc::new(|_| Reply::Raw(b"NOT HTTP\r\n\r\n".to_vec())));
+        let host = create_net_host(None);
+        let capability = create_net_host_reachability_capability(&host);
+        let options = create_connectivity_reachability_options(&server.url("/invalid"), None);
+        assert_eq!(
+            probe(&capability, &options, TEST_DEADLINE),
+            create_connectivity_reachability()
+        );
+    }
+
+    #[test]
+    fn aborting_an_in_flight_head_returns_the_failure_sentinel() {
+        let server = start_loopback_server(Arc::new(|_| Reply::Stall {
+            head_and_part: vec![],
+            hold: Duration::from_secs(10),
+        }));
+        let host = create_net_host(None);
+        let capability = create_net_host_reachability_capability(&host);
+        let controller = create_abort_controller();
+        let mut options = create_connectivity_reachability_options(&server.url("/abort"), None);
+        options.signal = Some(controller.signal.clone());
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                wait_until("the HEAD reaches the server", Duration::from_secs(2), || {
+                    return !server.received().is_empty();
+                });
+                abort_controller(&controller, None);
+            });
+            assert_eq!(
+                probe(&capability, &options, Duration::from_secs(3)),
+                create_connectivity_reachability()
+            );
+        });
+    }
+
+    #[test]
+    fn head_success_measures_latency_in_milliseconds() {
+        let server = start_loopback_server(Arc::new(|_| {
+            std::thread::sleep(Duration::from_millis(20));
+            return ok_reply(b"");
+        }));
+        let host = create_net_host(None);
+        let capability = create_net_host_reachability_capability(&host);
+        let options = create_connectivity_reachability_options(&server.url("/ready"), None);
+        let result = probe(&capability, &options, TEST_DEADLINE);
+        assert!(result.reachable);
+        assert!(result.latency.is_finite() && result.latency >= 15.0);
+        let requests = server.received();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].method, "HEAD");
+        assert_eq!(requests[0].header("cache-control"), Some("no-store"));
+        assert!(requests[0].body.is_empty());
+    }
+
+    #[test]
+    fn host_shutdown_invalidates_an_owned_capability() {
+        let server = start_loopback_server(Arc::new(|_| ok_reply(b"")));
+        let mut host = create_net_host(None);
+        let capability = create_net_host_reachability_capability(&host);
+        destroy_net_host(&mut host);
+        let options = create_connectivity_reachability_options(&server.url("/destroyed"), None);
+        assert_eq!(
+            probe(&capability, &options, TEST_DEADLINE),
+            create_connectivity_reachability()
+        );
+        assert_eq!(server.accepted(), 0);
+    }
+
+    #[test]
+    fn non_success_http_status_preserves_measured_latency() {
+        let server = start_loopback_server(Arc::new(|_| Reply::Full {
+            status: 503,
+            reason: "Service Unavailable",
+            headers: vec![],
+            body: vec![],
+        }));
+        let host = create_net_host(None);
+        let capability = create_net_host_reachability_capability(&host);
+        let options = create_connectivity_reachability_options(&server.url("/unavailable"), None);
+        let result = probe(&capability, &options, TEST_DEADLINE);
+        assert!(!result.reachable);
+        assert!(result.latency.is_finite() && result.latency >= 0.0);
+    }
+}
+
 mod destroy_net_host {
     use super::*;
 

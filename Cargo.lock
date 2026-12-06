@@ -1094,6 +1094,7 @@ version = "0.6.0"
 dependencies = [
  "flate2",
  "flight-buffer",
+ "flight-connectivity",
  "flight-entity",
  "flight-host",
  "flight-net",

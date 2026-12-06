@@ -1,8 +1,13 @@
 //! Net host lifetime and capability getters.
 
 use std::sync::{Arc, RwLock};
+use std::time::Instant;
 
-use flight_net::{HostNetCapabilities, HostNetCapability};
+use flight_connectivity::{
+    HostConnectivityReachabilityCapability, create_connectivity_reachability,
+};
+use flight_entity::{Record, set_record_value};
+use flight_net::{HostNetCapabilities, HostNetCapability, NetRequest, NetRequestOptions};
 
 use crate::net_host_request::send_net_host_request;
 use crate::net_transport::{close_net_transport, create_net_transport};
@@ -43,6 +48,56 @@ pub fn create_net_host_options() -> NetHostOptions {
         max_idle_connections: 10,
         redirect_limit: 20,
         max_response_bytes: usize::MAX,
+    };
+}
+
+/// Creates an owned reachability capability that shares the host's HTTP pool and shutdown.
+/// The probe issues a HEAD request with a default timeout of 5000 ms. A completed HTTP response
+/// reports its latency in milliseconds and is reachable on a 2xx status. An abort, transport
+/// failure, or expired or invalid timeout yields `reachable: false, latency: -1`.
+// flight-lint: allow(conform-extra, hidden-state) Native-only HTTP host adapter measures round-trip latency with the monotonic clock.
+pub fn create_net_host_reachability_capability(host: &NetHost) -> HostConnectivityReachabilityCapability {
+    let send_net_request = host.http.send_net_request.clone();
+    return HostConnectivityReachabilityCapability {
+        detect_reachability: Arc::new(move |options, _| {
+            let send_net_request = send_net_request.clone();
+            return Box::pin(async move {
+                let timeout = options.timeout.unwrap_or(5000.0);
+                let mut out = create_connectivity_reachability();
+                if !timeout.is_finite() || timeout <= 0.0 {
+                    return Ok(out);
+                }
+
+                let mut headers = Record::default();
+                set_record_value(
+                    &mut headers,
+                    "cache-control".to_string(),
+                    "no-store".to_string(),
+                );
+                let request = Arc::new(RwLock::new(NetRequest {
+                    method: "HEAD".to_string(),
+                    url: options.url,
+                    headers: Some(Arc::new(RwLock::new(headers))),
+                    timeout_ms: Some(timeout),
+                    ..NetRequest::default()
+                }));
+                let request_options = options.signal.map(|signal| {
+                    return Arc::new(RwLock::new(NetRequestOptions {
+                        signal: Some(signal),
+                        progress: None,
+                    }));
+                });
+                let started = Instant::now();
+                if let Ok(response) = send_net_request(request, request_options).await {
+                    let response = response.read().unwrap();
+                    if response.status != 0 {
+                        out.reachable = response.ok;
+                        out.latency = started.elapsed().as_secs_f32() * 1000.0;
+                    }
+                }
+                return Ok(out);
+            });
+        }),
     };
 }
 

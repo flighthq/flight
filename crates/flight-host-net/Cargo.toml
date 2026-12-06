@@ -23,6 +23,7 @@ https = ["ureq/rustls"]
 
 [dependencies]
 flight-buffer = { workspace = true }
+flight-connectivity = { workspace = true }
 flight-entity = { workspace = true }
 flight-host = { workspace = true }
 flight-net = { workspace = true }
