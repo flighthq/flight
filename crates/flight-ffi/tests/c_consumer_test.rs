@@ -785,6 +785,16 @@ fn guard_callbacks_isolate_states_and_threads_and_release_once_under_sanitizers(
 }
 
 #[test]
+fn frame_scripts_run_on_their_frame_and_release_once_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("frame_scripts.c", "frame_scripts", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi frame scripts: ok"
+        );
+    }
+}
+
+#[test]
 fn guard_clocks_are_retained_and_released_once_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("guard_clocks.c", "guard_clocks", true, false) {
         assert_eq!(

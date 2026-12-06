@@ -134,7 +134,7 @@ pub struct Physics2DContactPoint {
 
 /// A persistent contact between two colliders (TS `Physics2DContact`). Plain record held by shared
 /// handle: the event lists and hooks see the same contacts the world holds. `body_a < body_b`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 #[repr(C)]
 pub struct Physics2DContact {
     pub body_a: i32,

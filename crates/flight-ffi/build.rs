@@ -5733,6 +5733,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_log_data_record_support());
     all_output.push_str(generate_rive_core_object_handler_support());
     all_output.push_str(generate_storage_migration_support());
+    all_output.push_str(generate_frame_script_support());
     all_output.push_str(generate_effect_field_roles_support());
     all_output.push_str(&generate_tile_format_entry_support());
     all_output.push_str(generate_tiled_tileset_layout_support());
@@ -18418,6 +18419,25 @@ pub unsafe extern "C" fn flight_free_rive_core_object_handler(handler: *mut std:
     if !handler.is_null() {
         unsafe { drop(Box::from_raw(handler)); }
     }
+}
+"#
+}
+
+// A TypeScript frame script is a closure the caller hands to addTimelineFrameScript or
+// addMovieClipFrameScript. C builds the same value from a retained callback, so a C script and one
+// decoded by flight_read_swf_frame_actions cross the same owned FrameScript handle.
+fn generate_frame_script_support() -> &'static str {
+    r#"#[doc = "flight-ffi contract|Creates a caller-owned FrameScript for flight_add_timeline_frame_script or flight_add_movie_clip_frame_script, which keep their own share. Each time the timeline enters the script's frame it calls script_fn(script_ctx, target, frame) outside any timeline lock; target is the timeline's target node, borrowed for that call only. NULL script_fn returns NULL without calling script_release. Otherwise script_release(script_ctx) (nullable) runs exactly once, when the last share of the script is released."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_frame_script|flight_sdk::FrameScript"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_frame_script(script_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const FlightNode, i32)>, script_ctx: *mut std::ffi::c_void, script_release: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::FrameScript {
+    let Some(script_fn) = script_fn else { return std::ptr::null_mut(); };
+    let guard = FfiSignalCallbackRelease { ctx: script_ctx as usize, release: script_release };
+    let script: flight_sdk::FrameScript = std::sync::Arc::new(move |target: &flight_sdk::Ref<dyn flight_sdk::Node2D>, frame: i32| {
+        let target = ffi_node_from_node2d_ref(target.clone());
+        script_fn(guard.ctx(), &target as *const FlightNode, frame);
+    });
+    Box::into_raw(Box::new(script))
 }
 "#
 }

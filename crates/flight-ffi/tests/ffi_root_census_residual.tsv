@@ -203,7 +203,6 @@ loader	queueResourceLoad	generic_function
 meshgeometry	createMeshGeometry	skip:ownership_policy_skip
 meshgeometry	createMeshGeometryFromAttributes	skip:ownership_policy_skip
 movieclip	MovieClip.data.runtime	node_data_field_accessor
-movieclip	addMovieClipFrameScript	unreachable_carrier
 node	createNode	generic_function
 node	initAppearanceRuntimeTrait	unreachable_carrier
 node	initBlendModeTrait	unreachable_carrier
@@ -229,7 +228,6 @@ notification	disposeNotificationDismissSubscription	skip:async_uncapturable_argu
 notification	disposeNotificationReceivedSubscription	skip:async_uncapturable_argument
 notification	disposeNotificationReplySubscription	skip:async_uncapturable_argument
 particles-formats	getRegisteredParticleFormats	unreachable_carrier
-physics2d	isPhysics2DContactValid	unreachable_carrier
 preferences	getStorageJSON	generic_function
 preferences	getStorageJSONOr	generic_function
 preferences	setStorageJSON	generic_function
@@ -476,7 +474,6 @@ textsegment	segmentSentences	unreachable_carrier
 textsegment	segmentWords	unreachable_carrier
 tilemap	Tilemap.data.material_data	node_data_field_accessor
 tilemap-formats	applyTilemapImportOptions	skip:ownership_policy_skip
-timeline	addTimelineFrameScript	unreachable_carrier
 tween	applyTween	generic_function
 tween	createColorTween	generic_function
 tween	createTween	generic_function
