@@ -432,6 +432,24 @@ fn enum_refusals_return_the_declared_default_from_c_under_sanitizers() {
     }
 }
 
+// The JSON preference calls in a build with no preferences host: each refuses with 0, writes no out
+// pointer and leaves the borrowed JSON value with the caller. The round trip and fallbacks over the
+// real native preferences provider are proven in sdl_services.c.
+#[test]
+fn storage_json_refuses_without_preferences_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "storage_json_refusals.c",
+        "storage_json_refusals",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi storage json refusals: ok"
+        );
+    }
+}
+
 // Collider shapes cloned from C: a box and a sphere authored field by field clone into shapes that
 // outlive their source and that ray casts hit exactly where the authored geometry puts them. A
 // triangle mesh and a heightfield shared into collider shapes clone deeply: an edit through the

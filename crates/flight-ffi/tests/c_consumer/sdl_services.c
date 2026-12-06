@@ -106,6 +106,21 @@ int main(int argc, char **argv) {
   CHECK(encoded != NULL && strcmp(encoded, "null") == 0);
   flight_free_string(encoded);
   flight_free_json_value(read_json);
+  /* A missing key reads as an owned copy of the fallback with the success status. */
+  read_json = NULL;
+  CHECK(flight_get_storage_json_or(preferences, "strict-c-missing", fallback, &read_json, NULL) == 1);
+  CHECK(read_json != NULL && read_json != fallback);
+  encoded = flight_get_json_value_text(read_json);
+  CHECK(encoded != NULL && strcmp(encoded, "null") == 0);
+  flight_free_string(encoded);
+  flight_free_json_value(read_json);
+  /* A live provider still refuses a NULL key, fallback or value with 0 and writes no out pointer. */
+  read_json = (void *)&read_error;
+  CHECK(flight_get_storage_json(preferences, NULL, &read_json, NULL) == 0);
+  CHECK(flight_get_storage_json_or(preferences, "strict-c-json", NULL, &read_json, NULL) == 0);
+  CHECK(read_json == (void *)&read_error);
+  CHECK(flight_set_storage_json(preferences, NULL, fallback, NULL, NULL) == 0);
+  CHECK(flight_set_storage_json(preferences, "strict-c-json", NULL, NULL, NULL) == 0);
   flight_free_json_value(fallback);
 
   char namespace_prefix[] = "strict-c-profile";
