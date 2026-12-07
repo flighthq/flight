@@ -29,7 +29,7 @@ fn parse_options_unlock_swf_document_consumers() {
 
     for row in [
         "function|flight_create_swf_parse_options_with_all_handlers|support|reachable|-",
-        "produce|flight_create_swf_parse_options_with_all_handlers|Box<flight_sdk::swf::contract::SwfParseOptions>",
+        "produce|flight_create_swf_parse_options_with_all_handlers|Box<flight_sdk::SwfParseOptions>",
         "function|flight_create_scene2d_from_swf|surface|reachable|-",
         "function|flight_create_scene2d_import_from_swf|surface|reachable|-",
         "function|flight_create_scene2d_symbol_from_swf|surface|reachable|-",

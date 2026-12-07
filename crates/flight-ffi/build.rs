@@ -21370,10 +21370,10 @@ pub unsafe extern "C" fn flight_free_three_ds_chunk_handler_ref(handler: *mut fl
 
 fn generate_swf_parse_options_support() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates caller-owned SWF parse options with every canonical tag handler and no host decompression capabilities."]
-#[doc = "flight-ffi ownership|owned-return|flight_free_swf_parse_options|flight_sdk::swf::contract::SwfParseOptions"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_swf_parse_options|flight_sdk::SwfParseOptions"]
 #[unsafe(no_mangle)]
-pub extern "C" fn flight_create_swf_parse_options_with_all_handlers() -> *mut flight_sdk::swf::contract::SwfParseOptions {
-    Box::into_raw(Box::new(flight_sdk::swf::contract::SwfParseOptions {
+pub extern "C" fn flight_create_swf_parse_options_with_all_handlers() -> *mut flight_sdk::SwfParseOptions {
+    Box::into_raw(Box::new(flight_sdk::SwfParseOptions {
         deflate: None,
         lzma: None,
         tags: Some(flight_sdk::swf::contract::SWF_ALL_TAG_HANDLERS.clone()),
