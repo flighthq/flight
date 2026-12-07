@@ -31,6 +31,31 @@ describe('webHostFileSystem', () => {
     ]);
   });
 
+  it('reports a missing path as absent, never as epoch metadata', async () => {
+    const missing = (): never => {
+      throw new DOMException('missing', 'NotFoundError');
+    };
+    const file = {
+      async getFile() {
+        return { lastModified: 5, size: 3 };
+      },
+    };
+    const root = {
+      async getDirectoryHandle(name: string) {
+        if (name === 'a.txt') throw new DOMException('file', 'TypeMismatchError');
+        return missing();
+      },
+      async getFileHandle(name: string) {
+        return name === 'a.txt' ? file : missing();
+      },
+    };
+    vi.stubGlobal('navigator', { storage: { getDirectory: async () => root } });
+
+    for (const path of ['missing.txt', 'absent/child.txt', 'a.txt/child']) {
+      await expect(webHostFileSystem.statFile?.(path)).resolves.toBeNull();
+    }
+    await expect(webHostFileSystem.statFile?.('a.txt')).resolves.toMatchObject({ isDirectory: false, size: 3 });
+  });
   it('returns domain sentinels when OPFS is unavailable', async () => {
     await expect(webHostFileSystem.readTextFile?.('a')).resolves.toBe(null);
     await expect(webHostFileSystem.writeTextFile?.('a', 'b')).resolves.toBe(false);

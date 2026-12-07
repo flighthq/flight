@@ -1378,9 +1378,17 @@ fn set_preference(
 #[cfg(all(unix, feature = "filesystem"))]
 fn stat_sandboxed(state: &ServiceState, path: &str) -> Result<Option<FileStat>, FlightError> {
     let path = resolve_sandbox_path(state, path)?;
+    // A path under a regular file names nothing, the same absence the web and Capacitor hosts report.
     let metadata = match service_storage_metadata(&state.storage, &path) {
         Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) =>
+        {
+            return Ok(None);
+        }
         Err(error) => return Err(file_system_error(error)),
     };
     let modified_time = metadata

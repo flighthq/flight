@@ -344,6 +344,23 @@ fn test_file_system(host: &flight_host_sdl::SdlServiceHost, root: &Path) {
         None
     );
     assert!(!block_on((files.file_exists.as_ref().unwrap())("data/missing.txt")).unwrap());
+    let stat = files.stat_file.as_ref().unwrap();
+    for missing in [
+        "data/missing.txt",
+        "absent/child.txt",
+        "data/item.txt/child",
+    ] {
+        assert_eq!(
+            block_on(stat(missing)),
+            Ok(None),
+            "{missing} reports absence"
+        );
+    }
+    let item = block_on(stat("data/item.txt")).unwrap().unwrap();
+    assert_eq!(item.size, "alpha-beta".len());
+    assert!(!item.is_directory && item.modified_time > 0.0);
+    let data = block_on(stat("data")).unwrap().unwrap();
+    assert!(data.is_directory && data.modified_time > 0.0);
     assert!(
         block_on((files.write_file_atomic.as_ref().unwrap())(
             "data/atomic.txt",
