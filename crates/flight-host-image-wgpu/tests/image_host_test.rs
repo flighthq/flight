@@ -103,3 +103,46 @@ fn retained_callbacks_fail_after_destroy_but_completed_sources_survive() {
         .is_err()
     );
 }
+
+// A base64 PNG data URL of a 2x1 image, encoded by the native codecs.
+fn png_data_url() -> String {
+    use base64::Engine;
+    let codecs = flight_host_image_codecs::create_image_codecs_host(None);
+    let image = flight_image_codec::DecodedImage {
+        data: vec![255, 0, 0, 255, 0, 0, 255, 255].into_boxed_slice(),
+        height: 1,
+        width: 2,
+    };
+    let png = flight_host_image_codecs::encode_image_with_image_codecs_host(
+        &codecs,
+        &image,
+        "image/png",
+        None,
+    )
+    .unwrap();
+    let encoded = base64::engine::general_purpose::STANDARD.encode(png);
+    return format!("data:image/png;base64,{encoded}");
+}
+
+#[test]
+fn loads_data_url_images_through_the_shared_fetch_layer() {
+    let host = create_wgpu_image_host();
+    let capability = get_wgpu_image_host_capability(&host);
+    let image = pollster::block_on((capability.load_image_from_url)(png_data_url(), None, None));
+    let image = image.read().unwrap();
+    assert_eq!((image.width, image.height), (2, 1));
+    assert!(Arc::ptr_eq(
+        &image.source.provider,
+        get_wgpu_image_host_provider(&host)
+    ));
+}
+
+#[test]
+fn refuses_urls_the_shared_fetch_layer_does_not_accept() {
+    let host = create_wgpu_image_host();
+    let capability = get_wgpu_image_host_capability(&host);
+    for url in ["file:///image.png", "data:image/gif;base64,R0lG"] {
+        let load = (capability.load_image_from_url)(url.to_string(), None, None);
+        assert!(catch_unwind(AssertUnwindSafe(|| pollster::block_on(load))).is_err());
+    }
+}

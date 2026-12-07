@@ -57,6 +57,7 @@ default-members = [
     "crates/flight-host",
     "crates/flight-image",
     "crates/flight-image-codec",
+    "crates/flight-image-fetch",
     "crates/flight-importdiagnostics",
     "crates/flight-input",
     "crates/flight-interaction",

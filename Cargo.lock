@@ -1202,14 +1202,13 @@ version = "0.6.0"
 dependencies = [
  "base64",
  "flight-bitmap",
- "flight-buffer",
  "flight-entity",
  "flight-host",
  "flight-host-image-codecs",
  "flight-host-net",
  "flight-image",
  "flight-image-codec",
- "flight-net",
+ "flight-image-fetch",
  "flight-render-wgpu",
  "flight-stream",
  "flight-texture",
@@ -1425,6 +1424,20 @@ version = "0.6.0"
 dependencies = [
  "flight-entity",
  "flight-host",
+]
+
+[[package]]
+name = "flight-image-fetch"
+version = "0.6.0"
+dependencies = [
+ "base64",
+ "flight-buffer",
+ "flight-entity",
+ "flight-host-image-codecs",
+ "flight-host-net",
+ "flight-image-codec",
+ "flight-net",
+ "flight-stream",
 ]
 
 [[package]]

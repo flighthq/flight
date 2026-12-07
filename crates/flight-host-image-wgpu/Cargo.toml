@@ -17,22 +17,21 @@ name = "tests"
 path = "tests/main.rs"
 
 [dependencies]
-base64 = "0.23"
 flight-bitmap = { workspace = true }
-flight-buffer = { workspace = true }
 flight-entity = { workspace = true }
 flight-host = { workspace = true }
 flight-host-image-codecs = { path = "../flight-host-image-codecs", version = "0.6.0" }
 flight-host-net = { path = "../flight-host-net", version = "0.6.0" }
 flight-image = { workspace = true }
 flight-image-codec = { workspace = true }
-flight-net = { workspace = true }
+flight-image-fetch = { path = "../flight-image-fetch", version = "0.6.0" }
 flight-render-wgpu = { workspace = true }
 flight-stream = { workspace = true }
 flight-texture = { workspace = true }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl"] }
 
 [dev-dependencies]
+base64 = "0.23"
 pollster = "0.4"
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "noop"] }
 

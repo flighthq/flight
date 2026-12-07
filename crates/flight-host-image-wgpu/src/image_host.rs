@@ -1,12 +1,10 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex};
 
-use base64::Engine;
 use flight_bitmap::contract::{BitmapReadbackBackendReason, BitmapReadbackOutcome};
 use flight_bitmap::{Bitmap, BitmapReadbackMode, HostBitmapReadbackCapability, create_bitmap};
-use flight_buffer::get_array_buffer_storage;
-use flight_entity::{get_record_value, throw_type_error};
+use flight_entity::throw_type_error;
 use flight_host::HostImageSource;
 use flight_host_image_codecs::{
     create_image_codecs_host, destroy_image_codecs_host, get_image_codecs_host_decode_capabilities,
@@ -17,9 +15,9 @@ use flight_image::{
     HostImageCapability, HostImageDimensions, ImageCrossOrigin, ImageResolverState,
     create_image_resolver_state, create_image_resource,
 };
-use flight_image_codec::{DecodedImage, HostImageDecodeCapabilities};
-use flight_net::{
-    NetCredentials, NetRedirect, NetRequest, NetRequestOptions, NetResponseBody, NetResponseType,
+use flight_image_codec::DecodedImage;
+use flight_image_fetch::{
+    decode_fetched_image, fetch_image_url_bytes, validate_decoded_image_extent,
 };
 use flight_render_wgpu::{WgpuExternalImageSource, create_wgpu_external_host_image_source};
 use flight_texture::{AlphaType, PixelFormat};
@@ -69,9 +67,9 @@ pub fn create_wgpu_image_host() -> WgpuImageHost {
             let resolver = load_resolver.clone();
             let sources = load_sources.clone();
             return Box::pin(async move {
-                let (bytes, mime_type) = load_encoded_image(&alive, &net, &url, signal).await;
+                let (bytes, mime_type) = fetch_image_url_bytes(&net, &url, signal).await;
                 require_alive(&alive);
-                let decoded = decode_image(&decode, bytes, &mime_type).await;
+                let decoded = decode_fetched_image(&decode, bytes, &mime_type).await;
                 require_alive(&alive);
                 return create_resource(&provider, &resolver, &sources, decoded);
             });
@@ -177,7 +175,7 @@ fn create_resource(
     sources: &WgpuImageSources,
     decoded: DecodedImage,
 ) -> flight_entity::Ref<flight_image::ImageResource> {
-    let (width, height) = checked_dimensions(&decoded);
+    let (width, height) = validate_decoded_image_extent(&decoded);
     let pixels: Arc<[u8]> = decoded.data.into();
     let source: Arc<dyn WgpuExternalImageSource> = Arc::new(ImmutableRgbaImageSource {
         height,
@@ -277,26 +275,6 @@ fn read_wgpu_image_source(
     };
 }
 
-fn checked_dimensions(decoded: &DecodedImage) -> (u32, u32) {
-    let Ok(width) = u32::try_from(decoded.width) else {
-        throw_type_error("decoded image width exceeds the WGPU extent");
-    };
-    let Ok(height) = u32::try_from(decoded.height) else {
-        throw_type_error("decoded image height exceeds the WGPU extent");
-    };
-    let Some(length) = decoded
-        .width
-        .checked_mul(decoded.height)
-        .and_then(|pixels| pixels.checked_mul(4))
-    else {
-        throw_type_error("decoded image dimensions overflow");
-    };
-    if width == 0 || height == 0 || decoded.data.len() != length {
-        throw_type_error("image decoder returned an invalid RGBA image");
-    }
-    return (width, height);
-}
-
 fn decoded_from_bitmap(bitmap: &Bitmap) -> DecodedImage {
     let width = bitmap.width as usize;
     let height = bitmap.height as usize;
@@ -351,101 +329,6 @@ fn resolve_wgpu_source_dimensions(
     out.width = source.width();
     out.height = source.height();
     return true;
-}
-
-async fn load_encoded_image(
-    alive: &AtomicBool,
-    net: &flight_net::HostNetCapability,
-    url: &str,
-    signal: Option<flight_stream::AbortSignal>,
-) -> (Vec<u8>, String) {
-    if let Some(data) = url.strip_prefix("data:") {
-        return decode_data_url(data);
-    }
-    if !url.starts_with("http://") && !url.starts_with("https://") {
-        throw_type_error("native image host accepts only HTTP(S) and image data URLs");
-    }
-    let request = Arc::new(RwLock::new(NetRequest {
-        method: "GET".to_string(),
-        url: url.to_string(),
-        headers: None,
-        body: None,
-        response_type: Some(NetResponseType::ArrayBuffer),
-        timeout_ms: None,
-        credentials: Some(NetCredentials::Omit),
-        redirect: Some(NetRedirect::Follow),
-    }));
-    let options = Arc::new(RwLock::new(NetRequestOptions {
-        progress: None,
-        signal,
-    }));
-    let response = (net.send_net_request)(request, Some(options))
-        .await
-        .unwrap_or_else(|_| throw_type_error("native image request was rejected"));
-    require_alive(alive);
-    let response = response.read().unwrap();
-    if !response.ok {
-        throw_type_error("native image request failed");
-    }
-    let Some(NetResponseBody::Buffer(buffer)) = response.body.as_ref() else {
-        throw_type_error("native image request did not return bytes");
-    };
-    let bytes = get_array_buffer_storage(buffer).read().unwrap().to_vec();
-    let mime_type = get_record_value(&response.headers.read().unwrap(), "content-type")
-        .map(|value| {
-            value
-                .split(';')
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_ascii_lowercase()
-        })
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| sniff_mime_type(&bytes).to_string());
-    return (bytes, mime_type);
-}
-
-fn decode_data_url(data: &str) -> (Vec<u8>, String) {
-    let Some((metadata, encoded)) = data.split_once(',') else {
-        throw_type_error("image data URL is malformed");
-    };
-    let mut parts = metadata.split(';');
-    let mime_type = parts.next().unwrap_or("").to_ascii_lowercase();
-    if !matches!(mime_type.as_str(), "image/png" | "image/jpeg")
-        || !parts.any(|part| part.eq_ignore_ascii_case("base64"))
-    {
-        throw_type_error("native image host accepts base64 PNG and JPEG data URLs");
-    }
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(encoded)
-        .unwrap_or_else(|_| throw_type_error("image data URL has invalid base64"));
-    return (bytes, mime_type);
-}
-
-fn sniff_mime_type(bytes: &[u8]) -> &'static str {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return "image/png";
-    }
-    if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
-        return "image/jpeg";
-    }
-    throw_type_error("native image response is not PNG or JPEG");
-}
-
-async fn decode_image(
-    capabilities: &HostImageDecodeCapabilities,
-    bytes: Vec<u8>,
-    mime_type: &str,
-) -> DecodedImage {
-    let slot = match mime_type {
-        "image/jpeg" => capabilities.jpeg.as_ref(),
-        "image/png" => capabilities.png.as_ref(),
-        _ => None,
-    }
-    .unwrap_or_else(|| throw_type_error("native image response has an unsupported MIME type"));
-    let decoded = (slot.decode)(bytes, None).await;
-    checked_dimensions(&decoded);
-    return decoded;
 }
 
 impl Drop for WgpuImageHost {

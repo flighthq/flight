@@ -1,0 +1,31 @@
+[package]
+name = "flight-image-fetch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Fetches and decodes image URLs for native image hosts through host net and decode capabilities"
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[dependencies]
+base64 = "0.23"
+flight-buffer = { workspace = true }
+flight-entity = { workspace = true }
+flight-image-codec = { workspace = true }
+flight-net = { workspace = true }
+flight-stream = { workspace = true }
+
+[dev-dependencies]
+flight-host-image-codecs = { path = "../flight-host-image-codecs", version = "0.6.0" }
+flight-host-net = { path = "../flight-host-net", version = "0.6.0" }
+
+[lints]
+workspace = true
