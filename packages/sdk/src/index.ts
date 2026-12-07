@@ -695,6 +695,7 @@ export * from '@flighthq/motionpath';
 export type { MotionPathLoopMode } from '@flighthq/motionpath';
 export * from '@flighthq/movieclip';
 export * from '@flighthq/net';
+export * from '@flighthq/net-cookies';
 export * from '@flighthq/node';
 export { AppearanceFlags } from '@flighthq/node/contract';
 export type { HierarchyNode, HierarchyNodeAny } from '@flighthq/node/contract';
@@ -772,6 +773,7 @@ export * from '@flighthq/permissions';
 export * from '@flighthq/picking';
 export * from '@flighthq/platform';
 export * from '@flighthq/power';
+export * from '@flighthq/print';
 export * from '@flighthq/protocol';
 export type {
   HostProtocolDefaultCapability,

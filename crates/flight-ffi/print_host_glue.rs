@@ -16,8 +16,8 @@ pub unsafe extern "C" fn flight_create_host_print_capability(
     };
     let submit = std::sync::Arc::new(move |job: &flight_sdk::PrintJob| {
         match callback_fn(callback.ctx(), std::ptr::from_ref(job)) {
-            0 => flight_sdk::PrintJobStatus::Submitted,
-            1 => flight_sdk::PrintJobStatus::InvalidJob,
+            0 => flight_sdk::PrintJobStatus::InvalidJob,
+            1 => flight_sdk::PrintJobStatus::Submitted,
             2 => flight_sdk::PrintJobStatus::CapabilityUnavailable,
             _ => flight_sdk::PrintJobStatus::Failed,
         }

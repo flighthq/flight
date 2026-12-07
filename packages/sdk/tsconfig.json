@@ -238,6 +238,9 @@
       "path": "../net"
     },
     {
+      "path": "../net-cookies"
+    },
+    {
       "path": "../node/tsconfig.runtime.json"
     },
     {
@@ -272,6 +275,9 @@
     },
     {
       "path": "../power"
+    },
+    {
+      "path": "../print"
     },
     {
       "path": "../protocol/tsconfig.runtime.json"

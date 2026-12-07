@@ -20,8 +20,8 @@ export interface HostPrintCapability {
 
 /** Submitted indicates the host accepted the job for presentation to the user. */
 export const PrintJobStatus = {
-  Submitted: 0,
-  InvalidJob: 1,
+  InvalidJob: 0,
+  Submitted: 1,
   CapabilityUnavailable: 2,
   Failed: 3,
 } as const;

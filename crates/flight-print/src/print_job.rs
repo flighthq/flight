@@ -26,8 +26,8 @@ pub struct PrintJob {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum PrintJobStatus {
-    Submitted = 0,
-    InvalidJob = 1,
+    InvalidJob = 0,
+    Submitted = 1,
     CapabilityUnavailable = 2,
     Failed = 3,
 }

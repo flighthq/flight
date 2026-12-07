@@ -35,7 +35,7 @@ static uint32_t submit(void *context, const FlightPrintJob *job) {
         flight_free_array_buffer_view(view);
         flight_free_print_page(page);
     }
-    return 0;
+    return 1;
 }
 
 static void release(void *context) {
@@ -63,7 +63,8 @@ int main(void) {
     Receipt receipt = {0, 0};
     FlightHostPrintCapability *host = flight_create_host_print_capability(submit, &receipt, release);
     check(host != NULL, "install a caller-owned print capability");
-    check(flight_submit_print_job(host, job) == 0, "dispatch to the supplied host");
+    check(flight_submit_print_job(host, NULL) == 0, "a missing job cannot report submission");
+    check(flight_submit_print_job(host, job) == 1, "dispatch to the supplied host");
     check(receipt.submissions == 1 && receipt.releases == 0, "submit without releasing context");
     flight_free_host_print_capability(host);
     check(receipt.releases == 1, "release the context once");
