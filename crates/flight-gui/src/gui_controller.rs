@@ -11,9 +11,7 @@ use flight_node::{
     invalidate_node_local_transform,
 };
 use flight_scene2d::Node2DRef;
-use flight_signals::{
-    Signal, SignalSlot, connect_signal_tracked, disconnect_signal_connection,
-};
+use flight_signals::{Signal, SignalSlot, connect_signal_tracked, disconnect_signal_connection};
 use std::sync::{Arc, RwLock};
 
 pub type GuiTransitionProperty = flight_interaction::contract::NodeInteractiveStateProperty;

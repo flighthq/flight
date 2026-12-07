@@ -10,8 +10,7 @@ const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 const HL_SHIM: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_hl.c"));
 const REACHABILITY_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
 const ROOT_CENSUS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census.tsv"));
-const ROOT_RESIDUAL: &str =
-    include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
+const ROOT_RESIDUAL: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
 
 #[test]
 fn typed_document_values_unlock_both_textureatlas_document_parsers() {
@@ -29,7 +28,10 @@ fn typed_document_values_unlock_both_textureatlas_document_parsers() {
     ] {
         assert!(GENERATED.contains(symbol), "missing Rust wrapper {symbol}");
         assert!(HEADER.contains(symbol), "missing C declaration {symbol}");
-        assert!(HL_SHIM.contains(symbol), "missing HashLink primitive {symbol}");
+        assert!(
+            HL_SHIM.contains(symbol),
+            "missing HashLink primitive {symbol}"
+        );
     }
 
     for row in [
@@ -128,9 +130,11 @@ fn textureatlas_registry_entry_arc_has_one_typed_owned_carrier() {
             line == "textureatlas-formats\tregisterTextureAtlasFormat\tgenerated\t"
         })
     );
-    assert!(!ROOT_RESIDUAL.lines().any(|line| {
-        line.starts_with("textureatlas-formats\tregisterTextureAtlasFormat\t")
-    }));
+    assert!(
+        !ROOT_RESIDUAL
+            .lines()
+            .any(|line| { line.starts_with("textureatlas-formats\tregisterTextureAtlasFormat\t") })
+    );
     assert!(!REACHABILITY_BASELINE.lines().any(|line| {
         line == "carrier|1|Box<std::sync::Arc<flight_sdk::TextureAtlasFormatEntry>>"
             || line.starts_with("unreachable|flight_register_texture_atlas_format|")

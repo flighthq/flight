@@ -30,9 +30,9 @@ use crate::playback_session::{
     get_video_session_duration, get_video_session_height, get_video_session_looped,
     get_video_session_muted, get_video_session_playback_rate, get_video_session_volume,
     get_video_session_width, is_video_session_ready, is_video_session_released,
-    pause_video_session, play_video_session, release_video_session,
-    set_video_session_current_time, set_video_session_looped, set_video_session_muted,
-    set_video_session_playback_rate, set_video_session_volume,
+    pause_video_session, play_video_session, release_video_session, set_video_session_current_time,
+    set_video_session_looped, set_video_session_muted, set_video_session_playback_rate,
+    set_video_session_volume,
 };
 use crate::types::{
     NativeVideoFrameSource, NativeVideoHost, NativeVideoHostState, NativeVideoObjectUrls,
@@ -277,16 +277,15 @@ fn create_session_source(
             .ok_or_else(|| video_error("video decoder returned invalid frame storage"))?,
     );
     if get_video_session_width(&session) == 0 || get_video_session_height(&session) == 0 {
-        return Err(video_error("video dimensions exceed the native frame extent"));
+        return Err(video_error(
+            "video dimensions exceed the native frame extent",
+        ));
     }
     let frame_source = Arc::new(NativeVideoFrameSource {
         now: state.now.clone(),
         session: session.clone(),
     });
-    let source = Arc::new((state.source_factory)(
-        state.provider.clone(),
-        frame_source,
-    ));
+    let source = Arc::new((state.source_factory)(state.provider.clone(), frame_source));
     if !Arc::ptr_eq(&source.provider, &state.provider) {
         release_video_session(&session);
         return Err(video_error(
@@ -318,7 +317,8 @@ pub fn create_native_video_host(
         max_encoded_bytes: codec_options.max_encoded_bytes,
         now: Arc::new(Instant::now),
         object_url_backend,
-        object_url_namespace: NEXT_NATIVE_VIDEO_OBJECT_URL_NAMESPACE.fetch_add(1, Ordering::Relaxed),
+        object_url_namespace: NEXT_NATIVE_VIDEO_OBJECT_URL_NAMESPACE
+            .fetch_add(1, Ordering::Relaxed),
         object_urls: Mutex::new(NativeVideoObjectUrls {
             blobs: Default::default(),
             next_id: 1,
@@ -347,9 +347,7 @@ pub fn create_native_video_blob(
     mime_type: &str,
     bytes: &[u8],
 ) -> Option<Arc<Blob>> {
-    if !host.state.alive.load(Ordering::Acquire)
-        || bytes.len() > host.state.max_encoded_bytes
-    {
+    if !host.state.alive.load(Ordering::Acquire) || bytes.len() > host.state.max_encoded_bytes {
         return None;
     }
     let size = bytes.len();
@@ -361,12 +359,7 @@ pub fn create_native_video_blob(
         let buffer = buffer.clone();
         return Box::pin(ready(Ok(buffer)));
     });
-    return Some(create_blob(
-        mime_type.to_string(),
-        size,
-        None,
-        Some(reader),
-    ));
+    return Some(create_blob(mime_type.to_string(), size, None, Some(reader)));
 }
 
 fn decode_data_url(data: &str, max_encoded_bytes: usize) -> Result<Vec<u8>, FlightError> {
@@ -375,9 +368,7 @@ fn decode_data_url(data: &str, max_encoded_bytes: usize) -> Result<Vec<u8>, Flig
     };
     let mut parts = metadata.split(';');
     let mime_type = parts.next().unwrap_or("");
-    if !is_y4m_mime_type(mime_type)
-        || !parts.any(|part| part.eq_ignore_ascii_case("base64"))
-    {
+    if !is_y4m_mime_type(mime_type) || !parts.any(|part| part.eq_ignore_ascii_case("base64")) {
         return Err(video_error(
             "native video host accepts base64 video/x-yuv4mpeg data URLs",
         ));
@@ -411,8 +402,8 @@ async fn decode_video(
         bytes,
         signal.unwrap_or_else(|| create_abort_controller().signal),
     )
-        .await
-        .ok_or_else(|| video_error("native Y4M decode failed or was aborted"));
+    .await
+    .ok_or_else(|| video_error("native Y4M decode failed or was aborted"));
 }
 
 /// Invalidates retained callbacks, releases every live decoded session exactly once, and then
@@ -439,9 +430,7 @@ fn get_session(
     state: &NativeVideoHostState,
     source: &Arc<HostImageSource>,
 ) -> Option<Arc<NativeVideoSession>> {
-    if !state.alive.load(Ordering::Acquire)
-        || !Arc::ptr_eq(&state.provider, &source.provider)
-    {
+    if !state.alive.load(Ordering::Acquire) || !Arc::ptr_eq(&state.provider, &source.provider) {
         return None;
     }
     return state.sessions.lock().unwrap().iter().find_map(|entry| {
@@ -510,8 +499,7 @@ pub fn with_native_video_frame_source_rgba8_frame(
     source: &NativeVideoFrameSource,
     visitor: &mut dyn FnMut(u32, u32, &[u8]),
 ) -> bool {
-    let Some(frame_index) =
-        get_video_session_current_frame_index(&source.session, (source.now)())
+    let Some(frame_index) = get_video_session_current_frame_index(&source.session, (source.now)())
     else {
         return false;
     };
@@ -581,7 +569,9 @@ async fn load_encoded_video(
         .await
         .map_err(|_| video_error("native video request was rejected"))?;
     if !state.alive.load(Ordering::Acquire) {
-        return Err(video_error("native video host was destroyed during request"));
+        return Err(video_error(
+            "native video host was destroyed during request",
+        ));
     }
     let response = response.read().unwrap();
     if !response.ok {
@@ -617,7 +607,9 @@ async fn load_blob_video(
         .await
         .map_err(|_| video_error("native video Blob is not readable"))?;
     if !state.alive.load(Ordering::Acquire) {
-        return Err(video_error("native video host was destroyed during Blob read"));
+        return Err(video_error(
+            "native video host was destroyed during Blob read",
+        ));
     }
     if signal.as_ref().is_some_and(is_abort_signal_aborted) {
         return Err(video_error("native video load was aborted"));
@@ -625,7 +617,9 @@ async fn load_blob_video(
     let storage = get_array_buffer_storage(&buffer);
     let storage = storage.read().unwrap();
     if storage.len() != blob.size {
-        return Err(video_error("native video Blob size does not match its bytes"));
+        return Err(video_error(
+            "native video Blob size does not match its bytes",
+        ));
     }
     if storage.len() > state.max_encoded_bytes {
         return Err(video_error("native video input exceeds the host limit"));

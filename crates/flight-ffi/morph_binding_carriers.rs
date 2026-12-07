@@ -1,7 +1,10 @@
 //! Native MorphShape accessors preserving the live path identity and command layout.
 
 pub const C_HANDLES: &[(&str, &str)] = &[
-    ("FfiMorphShapePaintBindings", "FlightMorphShapePaintBindings"),
+    (
+        "FfiMorphShapePaintBindings",
+        "FlightMorphShapePaintBindings",
+    ),
     ("FfiMorphShapePathBindings", "FlightMorphShapePathBindings"),
 ];
 

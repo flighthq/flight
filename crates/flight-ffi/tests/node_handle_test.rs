@@ -194,8 +194,14 @@ fn scene2d_value_node_data_accessors_use_owned_copies_and_sdk_setters() {
         )),
         "the live DOM element needs an exact browser-runtime reason"
     );
-    for symbol in ["flight_get_html_view_element(", "flight_set_html_view_element("] {
-        assert!(!header.contains(symbol), "unexpected DOM element ABI: {symbol}");
+    for symbol in [
+        "flight_get_html_view_element(",
+        "flight_set_html_view_element(",
+    ] {
+        assert!(
+            !header.contains(symbol),
+            "unexpected DOM element ABI: {symbol}"
+        );
     }
     for symbol in ["flight_create_html_view(", "flight_set_html_view_size("] {
         assert!(header.contains(symbol), "missing HtmlView ABI: {symbol}");
@@ -423,7 +429,10 @@ fn shape_node_data_accessors_clone_refs_and_preserve_morph_binding_ownership() {
         "flight_free_morph_shape_paint_bindings(",
         "flight_free_morph_shape_path_bindings(",
     ] {
-        assert!(header.contains(accessor), "missing typed accessor: {accessor}");
+        assert!(
+            header.contains(accessor),
+            "missing typed accessor: {accessor}"
+        );
     }
 
     for contract in [

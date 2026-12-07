@@ -571,7 +571,10 @@ mod census_residual {
                 assert!(graph.lines().any(|line| line == node), "{wrapper}");
             } else {
                 let row = format!("ipc\t{export}\t{cause}");
-                assert!(generated_residual().lines().any(|line| line == row), "{export}");
+                assert!(
+                    generated_residual().lines().any(|line| line == row),
+                    "{export}"
+                );
             }
         }
     }
@@ -1327,7 +1330,7 @@ fn wrappers_wait_for_their_native_carriers() {
         let generated_by_host = (cfg!(feature = "host-image-wgpu")
             && public_perimeter::HOST_IMAGE_WGPU_SATISFIED_NATIVE_CARRIER_FNS.contains(&function))
             || (cfg!(feature = "host-sdl")
-            && public_perimeter::HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS.contains(&function))
+                && public_perimeter::HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS.contains(&function))
             || (cfg!(feature = "host-winit")
                 && public_perimeter::HOST_WINIT_SATISFIED_NATIVE_CARRIER_FNS.contains(&function));
         assert_eq!(

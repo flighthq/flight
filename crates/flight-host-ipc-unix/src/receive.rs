@@ -4,10 +4,10 @@ use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
 
+use crate::wire::{MAX_FRAME_BYTES, WireFrame, decode_frame};
 use flight_ipc::contract::{
     HostIpcMessageCapability, IpcArguments, IpcMessageListener, IpcUnsubscribe,
 };
-use crate::wire::{MAX_FRAME_BYTES, WireFrame, decode_frame};
 
 pub(crate) struct Connection {
     pub(crate) stream: UnixStream,
@@ -82,7 +82,9 @@ pub(crate) fn read_frame(
                 _ => Err(error),
             };
         }
-        connection.incoming.extend_from_slice(&chunk[..bytes as usize]);
+        connection
+            .incoming
+            .extend_from_slice(&chunk[..bytes as usize]);
     }
 }
 
@@ -161,7 +163,10 @@ impl Subscriptions {
             .and_then(|channels| channels.get(channel))
             .map(|listeners| listeners.iter().map(Arc::downgrade).collect())
             .unwrap_or_default();
-        for subscription in listeners.into_iter().filter_map(|listener| listener.upgrade()) {
+        for subscription in listeners
+            .into_iter()
+            .filter_map(|listener| listener.upgrade())
+        {
             (subscription.listener)(arguments);
         }
     }

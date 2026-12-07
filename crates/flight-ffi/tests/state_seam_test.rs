@@ -65,9 +65,10 @@ fn canvas_host_surface_table_preserves_host_provenance_and_unlocks_its_lifecycle
     assert!(wrappers.contains(
         "pub unsafe extern \"C\" fn flight_create_canvas_host_surfaces() -> *mut flight_sdk::CanvasHostSurfaces {\n    let Some(token) = ffi_mint_registry_token(FFI_CANVAS_HOST_SURFACES_TOKEN_TAG)"
     ));
-    assert!(wrappers.contains(
-        "if registry.get(&token).is_some_and(|surfaces| surfaces.hosts.is_empty())"
-    ));
+    assert!(
+        wrappers
+            .contains("if registry.get(&token).is_some_and(|surfaces| surfaces.hosts.is_empty())")
+    );
     assert!(header.contains(
         "Caller owns the return value; call flight_free_canvas_host_surfaces when done."
     ));
@@ -119,9 +120,10 @@ fn canvas_host_surface_table_preserves_host_provenance_and_unlocks_its_lifecycle
             "{package}.{operation} remains in the residual"
         );
     }
-    assert!(residual.contains(
-        "surface\tcreateCanvasSurfaceFromNativeHandle\tskip:ownership_policy_skip\n"
-    ));
+    assert!(
+        residual
+            .contains("surface\tcreateCanvasSurfaceFromNativeHandle\tskip:ownership_policy_skip\n")
+    );
 }
 
 #[test]
@@ -1494,9 +1496,11 @@ fn marked_scene3d_guard_state_seeds_its_shared_carrier() {
             "Scene3D guard root row was not removed from the residual: {export}"
         );
     }
-    assert!(census
-        .lines()
-        .any(|line| line == "scene3d\tenableScene3DGuards\tgenerated\t"));
+    assert!(
+        census
+            .lines()
+            .any(|line| line == "scene3d\tenableScene3DGuards\tgenerated\t")
+    );
 }
 
 #[test]

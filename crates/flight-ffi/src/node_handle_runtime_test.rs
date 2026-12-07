@@ -19,8 +19,8 @@ fn generic_node_constructors_keep_their_family_and_custom_kind() {
 
         let plain = ffi_node_handle(base).unwrap();
         assert!(plain.node2d.is_none() && plain.node3d.is_none());
-        let concrete = ffi_node_concrete::<flight_sdk::NodeFields>(plain)
-            .expect("published base node fields");
+        let concrete =
+            ffi_node_concrete::<flight_sdk::NodeFields>(plain).expect("published base node fields");
         let erased: flight_sdk::NodeRef = concrete;
         assert!(Arc::ptr_eq(&plain.node, &erased));
         assert!(flight_get_node_enabled(base));
@@ -28,14 +28,20 @@ fn generic_node_constructors_keep_their_family_and_custom_kind() {
         let two_d_handle = ffi_node_handle(two_d).unwrap();
         let two_d_family = flight_sdk::scene2d::contract::as_node2d_ref(&two_d_handle.node)
             .expect("published 2D node");
-        assert!(Arc::ptr_eq(two_d_handle.node2d.as_ref().unwrap(), &two_d_family));
+        assert!(Arc::ptr_eq(
+            two_d_handle.node2d.as_ref().unwrap(),
+            &two_d_family
+        ));
         assert!(flight_set_node2d_x(two_d, 5.0));
         assert_eq!(flight_get_node2d_x(two_d), 5.0);
 
         let three_d_handle = ffi_node_handle(three_d).unwrap();
         let three_d_family = flight_sdk::scene3d::contract::as_node3d_ref(&three_d_handle.node)
             .expect("published 3D node");
-        assert!(Arc::ptr_eq(three_d_handle.node3d.as_ref().unwrap(), &three_d_family));
+        assert!(Arc::ptr_eq(
+            three_d_handle.node3d.as_ref().unwrap(),
+            &three_d_family
+        ));
         assert_eq!(flight_get_node3d_alpha(three_d), 1.0);
 
         let invalid_utf8 = [0xff_u8, 0];
@@ -1539,8 +1545,9 @@ fn wrong_handle_and_null_ref_only_inputs_return_their_typed_sentinels() {
 #[test]
 fn material_data_color_scale_bias_readback_refuses_another_material_type() {
     unsafe {
-        let tint: flight_sdk::Ref<dyn flight_sdk::MaterialData> =
-            Arc::new(std::sync::RwLock::new(flight_sdk::TintMaterialData::default()));
+        let tint: flight_sdk::Ref<dyn flight_sdk::MaterialData> = Arc::new(std::sync::RwLock::new(
+            flight_sdk::TintMaterialData::default(),
+        ));
         assert!(flight_get_material_data_color_scale_bias(&tint).is_null());
 
         let authored = flight_create_color_scale_bias();

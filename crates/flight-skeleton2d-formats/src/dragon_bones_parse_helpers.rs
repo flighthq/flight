@@ -11,8 +11,8 @@ use flight_importdiagnostics::{
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::types::JsonRecord;
 pub(crate) use crate::spine_parse_helpers::number_or;
+use crate::types::JsonRecord;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 // flight-lint: allow(f64) skeleton document values are JSON/TS numbers held in f64

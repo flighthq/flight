@@ -50,9 +50,11 @@ fn field_schema_and_fields_carriers_unlock_field_validation() {
             .lines()
             .any(|actual| actual == "scene-document\tcheckFlightDocumentFields\tgenerated\t")
     );
-    assert!(!residual
-        .lines()
-        .any(|actual| actual.starts_with("scene-document\tcheckFlightDocumentFields\t")));
+    assert!(
+        !residual
+            .lines()
+            .any(|actual| actual.starts_with("scene-document\tcheckFlightDocumentFields\t"))
+    );
     for carrier in [
         "carrier|6|*const flight_sdk::FlightDocumentFieldSchema",
         "carrier|2|*mut flight_sdk::FlightDocumentFieldSchema",
@@ -145,9 +147,9 @@ fn borrowed_scene_document_returns_unlock_selection_and_dependencies() {
         let row = format!("scene-document\t{root}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
         assert!(
-            !residual.lines().any(|actual| actual.starts_with(&format!(
-                "scene-document\t{root}\t"
-            ))),
+            !residual
+                .lines()
+                .any(|actual| actual.starts_with(&format!("scene-document\t{root}\t"))),
             "{root} remained residual"
         );
     }

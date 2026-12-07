@@ -15,10 +15,7 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_create_wgpu_video_blob_from_bytes",
         ),
         ("create_wgpu_video_host", "flight_create_wgpu_video_host"),
-        (
-            "destroy_wgpu_video_host",
-            "flight_destroy_wgpu_video_host",
-        ),
+        ("destroy_wgpu_video_host", "flight_destroy_wgpu_video_host"),
         (
             "get_wgpu_video_host_capability",
             "flight_get_wgpu_video_host_capability",

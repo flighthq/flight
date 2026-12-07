@@ -33,16 +33,18 @@ use std::sync::{Arc, Mutex, OnceLock, TryLockError, Weak};
 use flight_entity::contract::{FlightError, FlightErrorKind};
 use flight_host::ProviderRef;
 use flight_ipc::contract::{
-    HostIpcHandleCapability, HostIpcInvokeCapability, HostIpcMessageCapability, HostIpcSendCapability,
-    HostIpcTargetedSendCapability, IpcArguments, IpcInvokeFuture, IpcInvokeResult,
-    create_host_ipc_targeted_send_capability, send_ipc_message_to,
+    HostIpcHandleCapability, HostIpcInvokeCapability, HostIpcMessageCapability,
+    HostIpcSendCapability, HostIpcTargetedSendCapability, IpcArguments, IpcInvokeFuture,
+    IpcInvokeResult, create_host_ipc_targeted_send_capability, send_ipc_message_to,
 };
 
 mod invoke;
 mod receive;
 mod wire;
 
-use invoke::{InvokeEndpoint, InvokeHandlers, create_handle_capability, disconnected, handler_panic};
+use invoke::{
+    InvokeEndpoint, InvokeHandlers, create_handle_capability, disconnected, handler_panic,
+};
 use receive::{Connection, Subscriptions, create_message_capability, read_frame};
 use wire::{WireFrame, encode_reply, from_json_arguments, into_json_arguments};
 
@@ -284,7 +286,8 @@ fn connected_unix_stream(descriptor: OwnedFd) -> io::Result<UnixStream> {
 fn dispatch_frame(host: &UnixIpcHost, target: &UnixIpcTarget, frame: WireFrame) -> io::Result<()> {
     match frame {
         WireFrame::Message(channel, arguments) => {
-            host.subscriptions.dispatch(&channel, &from_json_arguments(arguments));
+            host.subscriptions
+                .dispatch(&channel, &from_json_arguments(arguments));
         }
         WireFrame::Reply(id, result) => {
             let invoke = target.invoke.as_ref().ok_or(io::ErrorKind::InvalidData)?;
@@ -372,7 +375,9 @@ fn duplicate_target(
             invoke,
         }
     });
-    targets.endpoints.retain(|target| target.strong_count() != 0);
+    targets
+        .endpoints
+        .retain(|target| target.strong_count() != 0);
     targets.endpoints.push(Arc::downgrade(&target));
     Ok(target)
 }

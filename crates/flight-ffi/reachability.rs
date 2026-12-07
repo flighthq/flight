@@ -346,10 +346,7 @@ fn is_void(ty: &str) -> bool {
 }
 
 fn is_caller_producible(ty: &str, caller_producible: &BTreeSet<String>) -> bool {
-    if ty == "()"
-        || is_scalar_fingerprint(ty)
-        || is_void(ty)
-        || ty == "FfiShapeBoundsContextVTable"
+    if ty == "()" || is_scalar_fingerprint(ty) || is_void(ty) || ty == "FfiShapeBoundsContextVTable"
     {
         return true;
     }
@@ -1138,12 +1135,16 @@ mod tests {
             &BTreeSet::new(),
             &surface,
         );
-        assert!(reports.graph.contains(
-            "produce|flight_create_surface|Box<flight_sdk::Ref<flight_sdk::Surface>>"
-        ));
-        assert!(reports.graph.contains(
-            "function|flight_destroy_surface|surface|reachable|-"
-        ));
+        assert!(
+            reports.graph.contains(
+                "produce|flight_create_surface|Box<flight_sdk::Ref<flight_sdk::Surface>>"
+            )
+        );
+        assert!(
+            reports
+                .graph
+                .contains("function|flight_destroy_surface|surface|reachable|-")
+        );
         assert!(
             !reports
                 .baseline
@@ -1258,7 +1259,11 @@ mod tests {
         assert!(reports.graph.contains(
             "consume|flight_unit_cast_consumer|Box<flight_sdk::Ref<flight_sdk::Handler>>"
         ));
-        assert!(!reports.graph.contains("consume|flight_unit_cast_consumer|*const ()"));
+        assert!(
+            !reports
+                .graph
+                .contains("consume|flight_unit_cast_consumer|*const ()")
+        );
     }
 
     #[test]

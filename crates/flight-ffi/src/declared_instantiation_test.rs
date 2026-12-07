@@ -20,7 +20,11 @@ fn json_registry_specializations_preserve_slot_presence_and_key_order() {
         let present_null = flight_get_json_ordinal_table_entry(table, 1);
         assert!(!present_null.is_null());
         assert!((*present_null).is_null());
-        assert!(flight_set_json_ordinal_table_entry(table, 1, std::ptr::null()));
+        assert!(flight_set_json_ordinal_table_entry(
+            table,
+            1,
+            std::ptr::null()
+        ));
         assert!(flight_get_json_ordinal_table_entry(table, 1).is_null());
         flight_free_json_ordinal_table(table);
         flight_free_json_value(present_null);

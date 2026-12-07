@@ -10,13 +10,11 @@ mod function_values;
 mod gui_controller_seam;
 mod host_seam;
 mod interaction_carriers;
-mod log_transport_carriers;
-mod text_font_carriers;
 mod json_registry_seam;
+mod log_transport_carriers;
 mod morph_binding_carriers;
 mod native_bindings;
 mod node_carriers;
-mod record_carriers;
 mod node_construction_seam;
 mod node_material_data_list;
 mod node_tween_seam;
@@ -24,20 +22,22 @@ mod out_alias;
 mod preferences_json_seam;
 mod public_perimeter;
 mod reachability;
+mod record_carriers;
 mod registry_carrier;
 mod registry_tokens;
 mod render_pass_bracket;
 mod renderer_handles;
 mod resource_loader_seam;
 mod root_census;
+mod share_carriers;
 mod signal_identity;
 mod signal_lowering;
 mod signal_ref_connect;
 mod skeleton2d_carriers;
-mod share_carriers;
-mod skeleton_json_seam;
 mod skeleton3d_joint_cloner;
+mod skeleton_json_seam;
 mod spritesheet_format_handles;
+mod text_font_carriers;
 mod textureatlas_format_handles;
 mod updater_carriers;
 use std::collections::{BTreeMap, BTreeSet};
@@ -480,10 +480,7 @@ const SUPPORT_PRODUCED_TYPES: &[(&str, &str)] = &[
         "Vec<flight_sdk::HostCapabilityBackend>",
         "flight_create_capability_slot_backend_list",
     ),
-    (
-        "Vec<flight_sdk::LogSink>",
-        "flight_create_log_sink_list",
-    ),
+    ("Vec<flight_sdk::LogSink>", "flight_create_log_sink_list"),
     (
         "flight_sdk::ByteChunkStream",
         "flight_create_byte_chunk_stream",
@@ -898,7 +895,10 @@ const ASYNC_FUTURE_ALIASES: &[(&str, bool)] = &[
 // callbacks exactly like the generic ones above; none of them can reject.
 const FIXED_ASYNC_FUTURE_ALIASES: &[(&str, &str)] = &[
     ("InputPointerLockExitFuture", "InputPointerLockExitOutcome"),
-    ("InputPointerLockRequestFuture", "InputPointerLockRequestOutcome"),
+    (
+        "InputPointerLockRequestFuture",
+        "InputPointerLockRequestOutcome",
+    ),
 ];
 
 // Behavior-bearing values with established Arc or borrowed-slice carriers. The outer carrier owns
@@ -918,10 +918,8 @@ const UNWIND_CONTAINED_CALLBACK_FNS: &[&str] = &[
     "dispatch_text_input_key_down",
     "set_bitmap_text_missing_glyph_guard",
 ];
-const OPAQUE_FALLBACK_EXCLUDED_TYPES: &[&str] = &[
-    "BitmapTextMissingGlyphGuard",
-    "TextInputCopyCallback",
-];
+const OPAQUE_FALLBACK_EXCLUDED_TYPES: &[&str] =
+    &["BitmapTextMissingGlyphGuard", "TextInputCopyCallback"];
 // Plain Clone data handles whose visible producer is borrowed. These cross by cloning from a
 // caller-retained pointer, never by reconstructing ownership with Box::from_raw.
 const CALLER_RETAINED_CLONE_TYPES: &[&str] = &["ParticleFormatCodec"];
@@ -1389,7 +1387,7 @@ fn blocked_native_carrier(name: &str) -> Option<&'static str> {
     if (is_cargo_feature_enabled("CARGO_FEATURE_HOST_IMAGE_WGPU")
         && public_perimeter::HOST_IMAGE_WGPU_SATISFIED_NATIVE_CARRIER_FNS.contains(&name))
         || (is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL")
-        && public_perimeter::HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS.contains(&name))
+            && public_perimeter::HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS.contains(&name))
         || (is_cargo_feature_enabled("CARGO_FEATURE_HOST_WINIT")
             && public_perimeter::HOST_WINIT_SATISFIED_NATIVE_CARRIER_FNS.contains(&name))
     {
@@ -6626,8 +6624,7 @@ pub fn generate(config: GenerateConfig) {
         // The Canvas routing-table lifecycle is installed after the generic wrapper pass because
         // its destructor must replace the generated boxed free above. Reapply the host-loan guard
         // to its capability consumer so the late replacement cannot restore a raw token read.
-        let signature =
-            "pub unsafe extern \"C\" fn flight_create_canvas_host_surface(";
+        let signature = "pub unsafe extern \"C\" fn flight_create_canvas_host_surface(";
         let start = all_output
             .find(signature)
             .expect("the Canvas host surface creator was installed");
@@ -6652,8 +6649,7 @@ pub fn generate(config: GenerateConfig) {
             .into_iter()
             .collect::<Vec<_>>();
         assert_eq!(
-            names,
-            expected_names,
+            names, expected_names,
             "the late Canvas lifecycle replacement keeps its host-loan guard"
         );
         all_output.replace_range(start..end, guarded.trim_matches('\n'));
@@ -7843,7 +7839,9 @@ fn generate_declared_instantiations(
     let symbol = "flight_measure_debug_span";
     assert!(seen_names.insert(symbol.to_string()));
     output.push_str(DEBUG_SPAN_CALLBACK_SOURCE);
-    report.push(format!("{symbol} = flight-debug::measure_debug_span<T = i32>"));
+    report.push(format!(
+        "{symbol} = flight-debug::measure_debug_span<T = i32>"
+    ));
     generated.push((
         "flight-debug|measure_debug_span".to_string(),
         symbol.to_string(),
@@ -7851,7 +7849,9 @@ fn generate_declared_instantiations(
     let symbol = "flight_queue_i32_resource_load";
     assert!(seen_names.insert(symbol.to_string()));
     output.push_str(resource_loader_seam::SOURCE);
-    report.push(format!("{symbol} = flight-loader::queue_resource_load<T = i32>"));
+    report.push(format!(
+        "{symbol} = flight-loader::queue_resource_load<T = i32>"
+    ));
     generated.push((
         "flight-loader|queue_resource_load".to_string(),
         symbol.to_string(),
@@ -7882,7 +7882,9 @@ fn generate_declared_instantiations(
         output.push_str(&gui_controller_seam::generate_interaction_connection(
             &symbol, kind, payload, names,
         ));
-        report.push(format!("{symbol} = flight-gui::connect_gui_interaction<F = ()>"));
+        report.push(format!(
+            "{symbol} = flight-gui::connect_gui_interaction<F = ()>"
+        ));
         generated.push(("flight-gui|connect_gui_interaction".to_string(), symbol));
     }
     output.push_str(node_tween_seam::SOURCE);
@@ -7906,7 +7908,9 @@ fn generate_declared_instantiations(
             seen_names.insert((*symbol).to_string()),
             "{symbol} collides with an existing FFI symbol"
         );
-        report.push(format!("{symbol} = flight-skeleton2d-formats::{function}<T = Value>"));
+        report.push(format!(
+            "{symbol} = flight-skeleton2d-formats::{function}<T = Value>"
+        ));
         generated.push((
             format!("flight-skeleton2d-formats|{function}"),
             (*symbol).to_string(),
@@ -7934,7 +7938,9 @@ fn generate_declared_instantiations(
             seen_names.insert(symbol.clone()),
             "{symbol} collides with an existing FFI symbol"
         );
-        report.push(format!("{symbol} = flight-preferences::{function}<T = Value>"));
+        report.push(format!(
+            "{symbol} = flight-preferences::{function}<T = Value>"
+        ));
         generated.push((format!("flight-preferences|{function}"), symbol));
     }
     for dispatch in collect_node_trait_dispatches(crates_dir) {
@@ -11033,7 +11039,8 @@ fn get_param_ownership_note(ty: &str) -> Option<&'static str> {
         }
         return None;
     }
-    if is_opaque_transferred_generic(&ty) || OWNED_DYN_PARAMS.iter().any(|(owned, _)| *owned == ty) {
+    if is_opaque_transferred_generic(&ty) || OWNED_DYN_PARAMS.iter().any(|(owned, _)| *owned == ty)
+    {
         return Some(TRANSFERRED);
     }
     if ty.contains('<') || is_scalar(&ty) || is_known_enum(&ty) {
@@ -14266,10 +14273,7 @@ fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)>
         return Some((generate_scene3d_kind_predicate_wrapper(&func.name), None));
     }
     if func.name == "iterate_instanced_mesh_instances" {
-        return Some((
-            generate_instanced_mesh_iterator_wrapper().to_string(),
-            None,
-        ));
+        return Some((generate_instanced_mesh_iterator_wrapper().to_string(), None));
     }
     if func.name == "map_scale9_shape_commands" {
         return Some((MAP_SCALE9_SHAPE_COMMANDS_WRAPPER.to_string(), None));
@@ -14609,21 +14613,15 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
     };
 
     let wgpu_pool_inputs = match func.name.as_str() {
-        "acquire_wgpu_render_texture" => {
-            Some((
-                "state.is_null() || pool.is_null() || descriptor.is_null()",
-                false,
-            ))
-        }
-        "release_wgpu_render_texture" => {
-            Some((
-                "state.is_null() || pool.is_null() || render_texture.is_null()",
-                false,
-            ))
-        }
-        "destroy_wgpu_render_texture_pool" => {
-            Some(("state.is_null() || pool.is_null()", true))
-        }
+        "acquire_wgpu_render_texture" => Some((
+            "state.is_null() || pool.is_null() || descriptor.is_null()",
+            false,
+        )),
+        "release_wgpu_render_texture" => Some((
+            "state.is_null() || pool.is_null() || render_texture.is_null()",
+            false,
+        )),
+        "destroy_wgpu_render_texture_pool" => Some(("state.is_null() || pool.is_null()", true)),
         _ => None,
     };
     let body = if let Some((null_input, scoped_forbidden)) = wgpu_pool_inputs {
@@ -15679,7 +15677,11 @@ fn refuse_unknown_enum_argument(binding: &str, invalid_return: &str) -> String {
     let Some(end) = binding.rfind(" };") else {
         return binding.to_string();
     };
-    return format!("{}None => {{ {invalid_return} }}{}", &binding[..start], &binding[end..]);
+    return format!(
+        "{}None => {{ {invalid_return} }}{}",
+        &binding[..start],
+        &binding[end..]
+    );
 }
 
 // The header contract for a wrapper in REFUSED_ENUM_ARGUMENT_FUNCTIONS. Only an owned-pointer
@@ -19767,10 +19769,38 @@ pub unsafe extern "C" fn flight_create_file_dialog_handle_operations() -> *mut f
     );
     let setter_contract = "Supplies one operation, replacing and releasing any earlier one. Each call of the operation calls op_fn synchronously on the calling thread with op_ctx, its borrowed inputs (valid for that call only; signal is NULL when the caller passes none) and an owned completion; op_fn settles the completion exactly once, during the call or later on any thread, and must not block waiting on it. NULL operations or op_fn returns false without calling op_release. Otherwise op_release(op_ctx) (nullable) runs exactly once, when the operations record and every handle sharing the operation are dropped.";
     for (field, alias, completion, params, args, closure_params) in [
-        ("read_binary", "FileDialogReadBinary", "FfiFileDialogBytesCompletion", "", "", "signal: Option<&flight_sdk::AbortSignal>"),
-        ("read_text", "FileDialogReadText", "FfiFileDialogTextCompletion", "", "", "signal: Option<&flight_sdk::AbortSignal>"),
-        ("write_binary", "FileDialogWriteBinary", "FfiFileDialogWriteCompletion", "*const u8, usize, ", "bytes.as_ptr(), bytes.len(), ", "bytes: &[u8], signal: Option<&flight_sdk::AbortSignal>"),
-        ("write_text", "FileDialogWriteText", "FfiFileDialogWriteCompletion", "*const u8, usize, ", "text.as_ptr(), text.len(), ", "text: &str, signal: Option<&flight_sdk::AbortSignal>"),
+        (
+            "read_binary",
+            "FileDialogReadBinary",
+            "FfiFileDialogBytesCompletion",
+            "",
+            "",
+            "signal: Option<&flight_sdk::AbortSignal>",
+        ),
+        (
+            "read_text",
+            "FileDialogReadText",
+            "FfiFileDialogTextCompletion",
+            "",
+            "",
+            "signal: Option<&flight_sdk::AbortSignal>",
+        ),
+        (
+            "write_binary",
+            "FileDialogWriteBinary",
+            "FfiFileDialogWriteCompletion",
+            "*const u8, usize, ",
+            "bytes.as_ptr(), bytes.len(), ",
+            "bytes: &[u8], signal: Option<&flight_sdk::AbortSignal>",
+        ),
+        (
+            "write_text",
+            "FileDialogWriteText",
+            "FfiFileDialogWriteCompletion",
+            "*const u8, usize, ",
+            "text.as_ptr(), text.len(), ",
+            "text: &str, signal: Option<&flight_sdk::AbortSignal>",
+        ),
     ] {
         output.push_str(&format!(
             r#"#[doc = "flight-ffi contract|{setter_contract}"]
@@ -19792,9 +19822,27 @@ pub unsafe extern "C" fn flight_set_file_dialog_handle_operations_{field}(operat
         ));
     }
     for (noun, completion, value_params, value_doc, value_expr) in [
-        ("read_binary", "FfiFileDialogBytesCompletion", "present: bool, bytes: *const u8, len: usize", "the bytes, a copy of len bytes, when present is true, or no bytes (the source's null) when present is false", "if !present { None } else { if bytes.is_null() && len != 0 { return false; } Some(unsafe { ffi_slice_from_raw_parts(bytes, len) }.into()) }"),
-        ("read_text", "FfiFileDialogTextCompletion", "text: *const std::ffi::c_char", "a copy of the UTF-8 text, or no text (the source's null) when text is NULL", "if text.is_null() { None } else { let Some(text) = (unsafe { ffi_c_str(text) }) else { return false; }; Some(text.to_string()) }"),
-        ("write", "FfiFileDialogWriteCompletion", "succeeded: bool", "whether the write succeeded", "succeeded"),
+        (
+            "read_binary",
+            "FfiFileDialogBytesCompletion",
+            "present: bool, bytes: *const u8, len: usize",
+            "the bytes, a copy of len bytes, when present is true, or no bytes (the source's null) when present is false",
+            "if !present { None } else { if bytes.is_null() && len != 0 { return false; } Some(unsafe { ffi_slice_from_raw_parts(bytes, len) }.into()) }",
+        ),
+        (
+            "read_text",
+            "FfiFileDialogTextCompletion",
+            "text: *const std::ffi::c_char",
+            "a copy of the UTF-8 text, or no text (the source's null) when text is NULL",
+            "if text.is_null() { None } else { let Some(text) = (unsafe { ffi_c_str(text) }) else { return false; }; Some(text.to_string()) }",
+        ),
+        (
+            "write",
+            "FfiFileDialogWriteCompletion",
+            "succeeded: bool",
+            "whether the write succeeded",
+            "succeeded",
+        ),
     ] {
         output.push_str(&format!(
             r#"#[doc = "flight-ffi contract|Settles a file dialog {noun} completion with {value_doc}, and consumes it. A NULL completion or invalid input returns false and consumes nothing."]
@@ -21750,9 +21798,7 @@ fn owned_producer_types(func: &ParsedFn) -> BTreeSet<String> {
     // pointer after creator-thread routing succeeds. The generic source-signature mapper cannot
     // see that handwritten lowering, so seed the exact carrier it emits for the fixed point.
     if func.name == "create_canvas_host_surface" {
-        return BTreeSet::from([
-            "flight_sdk::Ref<flight_sdk::CanvasSurface>".to_string(),
-        ]);
+        return BTreeSet::from(["flight_sdk::Ref<flight_sdk::CanvasSurface>".to_string()]);
     }
     let Some(ret) = &func.ret else {
         return BTreeSet::new();
@@ -21796,10 +21842,8 @@ fn callback_owned_option_type(ret: &str) -> Option<String> {
         .strip_prefix("Option<")
         .and_then(|rest| rest.strip_suffix('>'))
         .map(str::trim)?;
-    let plain_opaque = !inner.contains('<')
-        && !inner.contains("::")
-        && !is_scalar(inner)
-        && !is_known_enum(inner);
+    let plain_opaque =
+        !inner.contains('<') && !inner.contains("::") && !is_scalar(inner) && !is_known_enum(inner);
     let shared_ref = inner.starts_with("Ref<") && inner.ends_with('>');
     if !plain_opaque && !shared_ref {
         return None;
@@ -24818,7 +24862,10 @@ fn map_effect_field_roles_param(name: &str, ty: &str) -> Option<MappedParam> {
     let len_name = format!("{name}_len");
     return Some(MappedParam {
         ffi_params: vec![
-            (ptr_name.clone(), format!("*const {QUALIFIER}::EffectKindFieldRoles")),
+            (
+                ptr_name.clone(),
+                format!("*const {QUALIFIER}::EffectKindFieldRoles"),
+            ),
             (len_name.clone(), "usize".to_string()),
         ],
         bindings: Vec::new(),
@@ -25657,7 +25704,10 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     // &[[T; N]] of scalars -> one flat scalar pointer plus the fixed-array count. Copy each group
     // into an owned Rust array for the call: C can author scalar storage, but it cannot construct
     // an opaque Rust fixed-array carrier for reachability.
-    if let Some(inner) = ty.strip_prefix("&[").and_then(|inner| inner.strip_suffix(']')) {
+    if let Some(inner) = ty
+        .strip_prefix("&[")
+        .and_then(|inner| inner.strip_suffix(']'))
+    {
         if let Some((element, length)) = inner
             .trim()
             .strip_prefix('[')

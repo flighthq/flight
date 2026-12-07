@@ -2,8 +2,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use flight_bitmap::{
-    BitmapReadbackBlockReason, BitmapReadbackMode, create_bitmap,
-    create_bitmap_from_image_source, explain_bitmap_readback, get_bitmap_pixel, set_bitmap_pixel,
+    BitmapReadbackBlockReason, BitmapReadbackMode, create_bitmap, create_bitmap_from_image_source,
+    explain_bitmap_readback, get_bitmap_pixel, set_bitmap_pixel,
 };
 use flight_host_image_wgpu::*;
 use flight_image::is_image_resource_empty;

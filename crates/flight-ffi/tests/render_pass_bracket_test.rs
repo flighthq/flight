@@ -293,10 +293,7 @@ mod generated_bracket {
             !section
                 .replace("&'static str", "")
                 .replace("MutexGuard<'static, FfiWgpuRenderPassRegistry>", "")
-                .replace(
-                    "MutexGuard<'static, std::collections::BTreeSet<usize>>",
-                    ""
-                )
+                .replace("MutexGuard<'static, std::collections::BTreeSet<usize>>", "")
                 .contains("'static"),
             "bracket support names a 'static borrow"
         );
@@ -622,9 +619,7 @@ mod guard_bracket_state_wrappers {
             let claim_at = if scoped_forbidden {
                 assert_eq!(
                     lines[at + 1],
-                    format!(
-                        "    if ffi_is_wgpu_scoped_state({state}.addr()) {{ return; }}"
-                    )
+                    format!("    if ffi_is_wgpu_scoped_state({state}.addr()) {{ return; }}")
                 );
                 at + 2
             } else {

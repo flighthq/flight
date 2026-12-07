@@ -179,9 +179,13 @@ mod create_net_host_reachability_capability {
         options.signal = Some(controller.signal.clone());
         std::thread::scope(|scope| {
             scope.spawn(|| {
-                wait_until("the HEAD reaches the server", Duration::from_secs(2), || {
-                    return !server.received().is_empty();
-                });
+                wait_until(
+                    "the HEAD reaches the server",
+                    Duration::from_secs(2),
+                    || {
+                        return !server.received().is_empty();
+                    },
+                );
                 abort_controller(&controller, None);
             });
             assert_eq!(

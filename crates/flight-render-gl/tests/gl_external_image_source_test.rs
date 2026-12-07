@@ -36,8 +36,7 @@ mod create_gl_external_host_image_source {
     #[test]
     fn preserves_provider_identity_and_the_dynamic_source_payload() {
         let provider: flight_host::ProviderRef = Arc::new(());
-        let external: Arc<dyn GlExternalImageSource> =
-            Arc::new(TestExternalImageSource::new(None));
+        let external: Arc<dyn GlExternalImageSource> = Arc::new(TestExternalImageSource::new(None));
         let source = create_gl_external_host_image_source(provider.clone(), external.clone());
 
         assert!(Arc::ptr_eq(&source.provider, &provider));
@@ -56,11 +55,8 @@ mod try_upload_gl_external_image_source {
     #[test]
     fn consumes_valid_pixels_inside_the_visit_and_applies_requested_premultiplication() {
         let gl = make_gl();
-        let source = TestExternalImageSource::new(Some((
-            2,
-            1,
-            vec![200, 100, 50, 128, 10, 20, 30, 255],
-        )));
+        let source =
+            TestExternalImageSource::new(Some((2, 1, vec![200, 100, 50, 128, 10, 20, 30, 255])));
 
         assert!(try_upload_gl_external_image_source(
             &gl,

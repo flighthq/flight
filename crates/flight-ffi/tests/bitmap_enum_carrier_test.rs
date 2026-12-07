@@ -23,12 +23,8 @@ fn bitmap_function_enums_use_validated_discriminants_and_reach_live_consumers() 
     ] {
         assert!(wrappers.contains(signature), "missing {signature}");
     }
-    assert!(wrappers.contains(
-        "ffi_enum_from_u32!(mode, [flight_sdk::BitmapCompositeMode::Normal"
-    ));
-    assert!(wrappers.contains(
-        "ffi_enum_from_u32!(channel, [flight_sdk::ImageChannel::Red"
-    ));
+    assert!(wrappers.contains("ffi_enum_from_u32!(mode, [flight_sdk::BitmapCompositeMode::Normal"));
+    assert!(wrappers.contains("ffi_enum_from_u32!(channel, [flight_sdk::ImageChannel::Red"));
     let component_field_getter = wrappers
         .split_once("fn flight_get_bitmap_displacement_effect_component_x(")
         .unwrap()
@@ -45,7 +41,10 @@ fn bitmap_function_enums_use_validated_discriminants_and_reach_live_consumers() 
         "void flight_copy_bitmap_channel(void * arg0, uint32_t arg1, void * arg2, uint32_t arg3);",
         "uint8_t flight_get_bitmap_pixel_channel(void * arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3);",
     ] {
-        assert!(header.lines().any(|actual| actual == declaration), "missing {declaration}");
+        assert!(
+            header.lines().any(|actual| actual == declaration),
+            "missing {declaration}"
+        );
     }
     for registration in [
         "DEFINE_PRIM(_VOID, flight_composite_bitmap_pixels, _BYTES _BYTES _I32 _I32);",
@@ -53,7 +52,10 @@ fn bitmap_function_enums_use_validated_discriminants_and_reach_live_consumers() 
         "DEFINE_PRIM(_VOID, flight_copy_bitmap_channel, _BYTES _I32 _BYTES _I32);",
         "DEFINE_PRIM(_I32, flight_get_bitmap_pixel_channel, _BYTES _I32 _I32 _I32);",
     ] {
-        assert!(shim.lines().any(|actual| actual == registration), "missing {registration}");
+        assert!(
+            shim.lines().any(|actual| actual == registration),
+            "missing {registration}"
+        );
     }
 
     for function in [

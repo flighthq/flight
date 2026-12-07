@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, Weak};
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, Weak};
 
 use flight_bitmap::HostBitmapReadbackCapability;
 use flight_host::{HostImageSource, ProviderRef};

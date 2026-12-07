@@ -495,10 +495,7 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
     ("disconnect_sdl_gamepad_id", SDL_INPUT_TRANSLATION),
     ("get_sdl_gamepad_id", SDL_INPUT_TRANSLATION),
     ("get_sdl_host_gl_capabilities", SDL_WITHDRAWN_CAPABILITY),
-    (
-        "get_sdl_host_canvas_capabilities",
-        SDL_WITHDRAWN_CAPABILITY,
-    ),
+    ("get_sdl_host_canvas_capabilities", SDL_WITHDRAWN_CAPABILITY),
     ("get_sdl_host_screen_capabilities", SDL_WITHDRAWN_CAPABILITY),
     (
         "get_sdl_host_screen_query_capability",
@@ -1626,9 +1623,8 @@ pub fn guard_sdl_gl_token_carriers(generated: &str) -> (String, Vec<String>) {
         for (param, carrier, resolver) in &carriers {
             let local = format!("ffi_gl_{}", param.trim_start_matches('_'));
             let nullable = body.contains(&format!("{param}.is_null()"));
-            let resolved_by_pair = paired_render_call.is_some_and(|((state, _, _), (pass, _, _))| {
-                param == state || param == pass
-            });
+            let resolved_by_pair = paired_render_call
+                .is_some_and(|((state, _, _), (pass, _, _))| param == state || param == pass);
             if resolved_by_pair {
                 // The paired resolver admits an exact callback-scoped pass while ordinary state
                 // and pass resolution stays refused for every other wrapper during the callback.

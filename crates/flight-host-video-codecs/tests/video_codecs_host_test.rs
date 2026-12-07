@@ -16,7 +16,11 @@ mod create_video_codecs_host {
     fn creates_a_ready_bounded_host() {
         let host = create_video_codecs_host(None).unwrap();
         assert!(!is_video_codecs_host_disposed(&host));
-        assert!(get_video_codecs_host_decode_capabilities(&host).y4m.is_some());
+        assert!(
+            get_video_codecs_host_decode_capabilities(&host)
+                .y4m
+                .is_some()
+        );
     }
 }
 
@@ -40,20 +44,10 @@ mod decode_video_with_video_codecs_host {
     #[test]
     fn decodes_c420_and_c444_with_real_dimensions_frame_rate_and_colors() {
         let host = create_video_codecs_host(None).unwrap();
-        let c444 = encode_y4m_444(
-            2,
-            1,
-            30,
-            1,
-            &[(&[81, 145], &[90, 54], &[240, 34])],
-        );
-        let decoded = decode_video_with_video_codecs_host(
-            &host,
-            &c444,
-            "video/x-yuv4mpeg; codecs=y4m",
-            None,
-        )
-        .unwrap();
+        let c444 = encode_y4m_444(2, 1, 30, 1, &[(&[81, 145], &[90, 54], &[240, 34])]);
+        let decoded =
+            decode_video_with_video_codecs_host(&host, &c444, "video/x-yuv4mpeg; codecs=y4m", None)
+                .unwrap();
         assert_eq!((decoded.width, decoded.height), (2, 1));
         assert_eq!((decoded.frame_rate_num, decoded.frame_rate_den), (30, 1));
         assert_eq!(
@@ -62,13 +56,8 @@ mod decode_video_with_video_codecs_host {
         );
 
         let c420 = encode_y4m_420(2, 2, &[41; 4], &[240], &[110]);
-        let decoded = decode_video_with_video_codecs_host(
-            &host,
-            &c420,
-            "video/x-yuv4mpeg",
-            None,
-        )
-        .unwrap();
+        let decoded =
+            decode_video_with_video_codecs_host(&host, &c420, "video/x-yuv4mpeg", None).unwrap();
         assert_eq!((decoded.width, decoded.height), (2, 2));
         for pixel in decoded.frames[0].data.chunks_exact(4) {
             assert_eq!(pixel, [0, 0, 255, 255]);
@@ -195,13 +184,7 @@ mod explain_video_codecs_host_decode {
                 VideoCodecsHostDecodeExplanationReason::ResourceLimitExceeded
             };
             assert_eq!(
-                explain_video_codecs_host_decode(
-                    &host,
-                    &bytes,
-                    "video/x-yuv4mpeg",
-                    None,
-                )
-                .reason,
+                explain_video_codecs_host_decode(&host, &bytes, "video/x-yuv4mpeg", None,).reason,
                 expected
             );
         }
@@ -270,7 +253,11 @@ mod get_video_codecs_host_decode_capabilities {
     #[test]
     fn exposes_only_the_y4m_video_slot() {
         let host = create_video_codecs_host(None).unwrap();
-        assert!(get_video_codecs_host_decode_capabilities(&host).y4m.is_some());
+        assert!(
+            get_video_codecs_host_decode_capabilities(&host)
+                .y4m
+                .is_some()
+        );
     }
 }
 
@@ -284,7 +271,10 @@ mod get_video_codecs_host_provider {
             .y4m
             .as_ref()
             .unwrap();
-        assert!(Arc::ptr_eq(get_video_codecs_host_provider(&host), &slot.provider));
+        assert!(Arc::ptr_eq(
+            get_video_codecs_host_provider(&host),
+            &slot.provider
+        ));
     }
 }
 

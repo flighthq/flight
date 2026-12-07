@@ -1539,9 +1539,10 @@ fn node_entity_bindings_share_one_typed_c_and_hashlink_handle() {
     assert!(header.contains(
         "bool flight_attach_entity_binding(const FlightNode * arg0, const FlightEntityBinding * arg1);"
     ));
-    assert!(header.contains(
-        "FlightEntityBinding * flight_get_entity_binding(const FlightNode * arg0);"
-    ));
+    assert!(
+        header
+            .contains("FlightEntityBinding * flight_get_entity_binding(const FlightNode * arg0);")
+    );
     assert!(shim.contains("_ABSTRACT(FlightEntityBinding)"));
 }
 
@@ -2233,7 +2234,10 @@ fn explain_entity_runtime_write_refuses_an_unknown_slot() {
         .find("pub unsafe extern \"C\" fn flight_explain_entity_runtime_write(")
         .unwrap();
     let body = &wrappers[start..start + wrappers[start..].find("\n}\n").unwrap()];
-    assert!(body.contains("None => { return std::ptr::null_mut(); }"), "{body}");
+    assert!(
+        body.contains("None => { return std::ptr::null_mut(); }"),
+        "{body}"
+    );
     assert!(!body.contains("panic!"), "{body}");
     assert!(
         wrappers.contains("None => panic!(\"kind must be a "),

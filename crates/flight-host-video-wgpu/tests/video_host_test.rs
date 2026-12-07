@@ -48,10 +48,16 @@ mod create_wgpu_video_host {
         (capability.set_muted.as_ref().unwrap())(&source, false);
         (capability.set_playback_rate.as_ref().unwrap())(&source, 2.0);
         (capability.set_volume.as_ref().unwrap())(&source, 0.25);
-        assert_eq!((capability.get_current_time.as_ref().unwrap())(&source), 0.75);
+        assert_eq!(
+            (capability.get_current_time.as_ref().unwrap())(&source),
+            0.75
+        );
         assert!((capability.get_loop.as_ref().unwrap())(&source));
         assert!(!(capability.get_muted.as_ref().unwrap())(&source));
-        assert_eq!((capability.get_playback_rate.as_ref().unwrap())(&source), 2.0);
+        assert_eq!(
+            (capability.get_playback_rate.as_ref().unwrap())(&source),
+            2.0
+        );
         assert_eq!((capability.get_volume.as_ref().unwrap())(&source), 0.25);
         block_on((capability.play.as_ref().unwrap())(&source)).unwrap();
         (capability.pause.as_ref().unwrap())(&source);
@@ -69,7 +75,10 @@ mod create_wgpu_video_host {
             None,
         ))
         .unwrap();
-        assert_eq!((second_capability.get_width.as_ref().unwrap())(&source), 0.0);
+        assert_eq!(
+            (second_capability.get_width.as_ref().unwrap())(&source),
+            0.0
+        );
         assert!(!(second_capability.is_ready.as_ref().unwrap())(&source));
         assert!(block_on((second_capability.play.as_ref().unwrap())(&source)).is_err());
         (second_capability.release_element.as_ref().unwrap())(&source);
@@ -140,7 +149,12 @@ mod create_wgpu_video_host {
         let url = (first_capability.create_object_url.as_ref().unwrap())(&blob);
         drop(blob);
         assert!(retained.upgrade().is_some());
-        assert!(block_on((second_capability.load_url.as_ref().unwrap())(&url, None, None)).is_err());
+        assert!(
+            block_on((second_capability.load_url.as_ref().unwrap())(
+                &url, None, None
+            ))
+            .is_err()
+        );
 
         destroy_wgpu_video_host(&mut first);
         assert!(retained.upgrade().is_none());
@@ -169,15 +183,7 @@ mod create_wgpu_video_host {
                 return Box::pin(std::future::ready(Err(None)));
             })),
         );
-        assert!(
-            block_on(load_video_resource_from_blob(
-                capability,
-                &blob,
-                None,
-                None
-            ))
-            .is_err()
-        );
+        assert!(block_on(load_video_resource_from_blob(capability, &blob, None, None)).is_err());
         assert_eq!(reader_calls.load(std::sync::atomic::Ordering::Relaxed), 0);
     }
 }
@@ -201,12 +207,14 @@ mod destroy_wgpu_video_host {
         assert!(!external.is_ready(2, 1));
         assert_eq!((external.width(), external.height()), (0, 0));
         assert!(!(capability.can_play_type)("video/x-yuv4mpeg"));
-        assert!(block_on((capability.load_url.as_ref().unwrap())(
-            &y4m_data_url(),
-            None,
-            None,
-        ))
-        .is_err());
+        assert!(
+            block_on((capability.load_url.as_ref().unwrap())(
+                &y4m_data_url(),
+                None,
+                None,
+            ))
+            .is_err()
+        );
     }
 
     #[test]

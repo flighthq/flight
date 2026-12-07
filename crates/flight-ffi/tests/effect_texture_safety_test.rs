@@ -18,11 +18,11 @@ fn wrapper(symbol: &str) -> &'static str {
 #[test]
 fn wgpu_effect_textures_claim_state_and_refuse_mutable_aliases() {
     let body = wrapper("flight_apply_wgpu_effects_to_render_texture");
-    let claim = body.find("ffi_claim_wgpu_render_state(state, true)").unwrap();
+    let claim = body
+        .find("ffi_claim_wgpu_render_state(state, true)")
+        .unwrap();
     let group = body
-        .find(
-            "ffi_lock_ref_group(&[arc_source, arc_dest, arc_scratch], &[false, true, true])",
-        )
+        .find("ffi_lock_ref_group(&[arc_source, arc_dest, arc_scratch], &[false, true, true])")
         .unwrap();
     let call = body
         .find("flight_sdk::apply_wgpu_effects_to_render_texture(")
@@ -56,18 +56,19 @@ fn wgpu_effect_resolvability_borrows_the_existing_effect_ref_carrier() {
         "flight_is_wgpu_effect_resolvable",
     ] {
         let body = wrapper(symbol);
-        let claim = body.find("ffi_claim_wgpu_render_state(state, true)").unwrap();
-        let null = body.find("if effect.is_null()").unwrap();
-        let borrow = body
-            .find("effect as *const flight_sdk::EffectRef")
+        let claim = body
+            .find("ffi_claim_wgpu_render_state(state, true)")
             .unwrap();
+        let null = body.find("if effect.is_null()").unwrap();
+        let borrow = body.find("effect as *const flight_sdk::EffectRef").unwrap();
         let call = body.find("flight_sdk::is_wgpu_").unwrap();
         assert!(claim < null && null < borrow && borrow < call, "{symbol}");
         assert!(HEADER.contains(&format!("bool {symbol}(void * arg0, void * arg1);")));
     }
-    assert!(HEADER.contains(
-        "bool flight_set_bitmap_displacement_effect_map(void * arg0, void * arg1);"
-    ));
+    assert!(
+        HEADER
+            .contains("bool flight_set_bitmap_displacement_effect_map(void * arg0, void * arg1);")
+    );
     assert!(GRAPH.contains(
         "function|flight_set_bitmap_displacement_effect_map|support|reachable|-\nconsume|flight_set_bitmap_displacement_effect_map|Box<flight_sdk::Ref<flight_sdk::BitmapDisplacementEffect>>\nconsume|flight_set_bitmap_displacement_effect_map|Box<flight_sdk::Ref<flight_sdk::Texture2D>>"
     ));
@@ -146,9 +147,7 @@ fn gl_effect_resolvability_resolves_the_host_state_before_borrowing_effect() {
         let body = wrapper(symbol);
         let state = body.find("ffi_resolve_sdl_gl_render_state(state)").unwrap();
         let null = body.find("if effect.is_null()").unwrap();
-        let borrow = body
-            .find("effect as *const flight_sdk::EffectRef")
-            .unwrap();
+        let borrow = body.find("effect as *const flight_sdk::EffectRef").unwrap();
         let call = body.find("flight_sdk::is_gl_").unwrap();
         assert!(state < null && null < borrow && borrow < call, "{symbol}");
         assert!(HEADER.contains(&format!("bool {symbol}(void * arg0, void * arg1);")));

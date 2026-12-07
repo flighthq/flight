@@ -249,11 +249,7 @@ fn spine_json_readers_parse_after_the_caller_frees_its_handles() {
         let bone = flight_get_spine_json_bone_timeline_reader();
         assert!(!bones.is_null() && !animations.is_null() && !bone.is_null());
         flight_register_spine_json_section_handler(registry, c"bones".as_ptr(), bones);
-        flight_register_spine_json_section_handler(
-            registry,
-            c"animations".as_ptr(),
-            animations,
-        );
+        flight_register_spine_json_section_handler(registry, c"animations".as_ptr(), animations);
         flight_register_spine_json_timeline_handler(registry, c"bone".as_ptr(), bone);
         flight_free_spine_json_section_handler(bones);
         flight_free_spine_json_section_handler(animations);

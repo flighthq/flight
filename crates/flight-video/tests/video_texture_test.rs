@@ -303,11 +303,8 @@ mod create_video_texture {
                 video_width: 320.0,
             }),
         });
-        let texture = create_video_texture(
-            &host,
-            &video_resource_of(Some(foreign), None, None),
-            None,
-        );
+        let texture =
+            create_video_texture(&host, &video_resource_of(Some(foreign), None, None), None);
         assert!(source_of(&texture).is_none());
         assert_eq!(get_video_texture_width(&host, &texture), -1.0);
         assert!(!is_video_texture_frame_ready(&host, &texture));

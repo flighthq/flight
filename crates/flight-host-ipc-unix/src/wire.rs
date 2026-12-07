@@ -28,8 +28,12 @@ pub(crate) fn decode_frame(bytes: &[u8], invoke_enabled: bool) -> io::Result<Wir
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         return Ok(WireFrame::Message(channel, args));
     }
-    let [Value::String(tag), Value::String(id), discriminator, payload]: [Value; 4] =
-        values.try_into().map_err(|_| invalid())?
+    let [
+        Value::String(tag),
+        Value::String(id),
+        discriminator,
+        payload,
+    ]: [Value; 4] = values.try_into().map_err(|_| invalid())?
     else {
         return Err(invalid());
     };
@@ -49,15 +53,18 @@ pub(crate) fn decode_frame(bytes: &[u8], invoke_enabled: bool) -> io::Result<Wir
                 return Err(invalid());
             };
             let kind = parse_flight_error_kind(&kind).ok_or_else(invalid)?;
-            Ok(WireFrame::Reply(numeric_id, Err(FlightError { kind, message })))
+            Ok(WireFrame::Reply(
+                numeric_id,
+                Err(FlightError { kind, message }),
+            ))
         }
         _ => Err(invalid()),
     }
 }
 
 pub(crate) fn encode_invoke(id: u64, channel: &str, args: Vec<Value>) -> io::Result<Vec<u8>> {
-    let frame = serde_json::to_vec(&("invoke", id.to_string(), channel, args))
-        .map_err(io::Error::other)?;
+    let frame =
+        serde_json::to_vec(&("invoke", id.to_string(), channel, args)).map_err(io::Error::other)?;
     finish_frame(frame)
 }
 

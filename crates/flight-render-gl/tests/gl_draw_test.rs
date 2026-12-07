@@ -161,10 +161,7 @@ mod bind_gl_video_texture {
     }
 
     impl GlExternalImageSource for DynamicSource {
-        fn with_current_rgba8_frame(
-            &self,
-            visitor: &mut dyn FnMut(u32, u32, &[u8]),
-        ) -> bool {
+        fn with_current_rgba8_frame(&self, visitor: &mut dyn FnMut(u32, u32, &[u8])) -> bool {
             let frame = self.frame.lock().unwrap();
             visitor(1, 1, &frame);
             return true;
@@ -191,10 +188,7 @@ mod bind_gl_video_texture {
             frame: Mutex::new(vec![255, 0, 0, 255]),
         });
         let external: Arc<dyn GlExternalImageSource> = dynamic.clone();
-        let source = Arc::new(create_gl_external_host_image_source(
-            Arc::new(()),
-            external,
-        ));
+        let source = Arc::new(create_gl_external_host_image_source(Arc::new(()), external));
         let image = flight_image::create_image_resource(
             source,
             &flight_image::create_image_resolver_state(),

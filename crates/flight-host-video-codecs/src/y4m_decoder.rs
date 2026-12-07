@@ -119,7 +119,9 @@ pub(crate) fn decode_y4m(
             ));
         }
         cursor = next;
-        let end = cursor.checked_add(encoded_frame_length).ok_or_else(resource_limit)?;
+        let end = cursor
+            .checked_add(encoded_frame_length)
+            .ok_or_else(resource_limit)?;
         if end > bytes.len() {
             return Err(create_decode_failure(
                 VideoCodecsHostDecodeExplanationReason::TruncatedInput,
@@ -139,7 +141,8 @@ pub(crate) fn decode_y4m(
                     Y4mChroma::C444 => y_index,
                     Y4mChroma::C420Jpeg => row / 2 * (width / 2) + column / 2,
                 };
-                let [red, green, blue] = convert_yuv_to_rgb(y[y_index], u[chroma_index], v[chroma_index]);
+                let [red, green, blue] =
+                    convert_yuv_to_rgb(y[y_index], u[chroma_index], v[chroma_index]);
                 rgba.extend_from_slice(&[red, green, blue, 255]);
             }
         }
@@ -178,10 +181,7 @@ fn parse_ratio(value: &str) -> Option<(u32, u32)> {
 }
 
 fn parse_usize(value: &str) -> Option<usize> {
-    return value
-        .parse::<usize>()
-        .ok()
-        .filter(|value| *value > 0);
+    return value.parse::<usize>().ok().filter(|value| *value > 0);
 }
 
 fn read_line(

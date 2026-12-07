@@ -112,16 +112,16 @@ mod flight_wgpu_screen_render_target_into_ref {
 
     #[test]
     fn moves_a_real_owned_target_into_the_async_capture_handle() {
-        let Some(host) = create_test_host("moves_a_real_owned_target_into_the_async_capture_handle")
+        let Some(host) =
+            create_test_host("moves_a_real_owned_target_into_the_async_capture_handle")
         else {
             return;
         };
         let capability = unsafe { flight_get_headless_host_wgpu_capability(host) };
         let device = unsafe { flight_get_headless_host_wgpu_device(host) };
         let surface = unsafe { flight_create_headless_host_surface(host, 4, 4) };
-        let owned = unsafe {
-            flight_create_wgpu_screen_render_target(capability, device, surface, null())
-        };
+        let owned =
+            unsafe { flight_create_wgpu_screen_render_target(capability, device, surface, null()) };
         assert!(!owned.is_null());
         assert!(unsafe { flight_wgpu_screen_render_target_into_ref(null_mut()) }.is_null());
         let shared = unsafe { flight_wgpu_screen_render_target_into_ref(owned) };

@@ -1,5 +1,5 @@
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use base64::Engine;
@@ -49,12 +49,7 @@ pub fn create_wgpu_image_host() -> WgpuImageHost {
     let create_image_from_bitmap = Arc::new(move |bitmap: &Bitmap| {
         require_alive(&bitmap_alive);
         let decoded = decoded_from_bitmap(bitmap);
-        return create_resource(
-            &bitmap_provider,
-            &bitmap_resolver,
-            &bitmap_sources,
-            decoded,
-        );
+        return create_resource(&bitmap_provider, &bitmap_resolver, &bitmap_sources, decoded);
     });
 
     let load_alive = alive.clone();
@@ -249,10 +244,11 @@ fn read_wgpu_image_source(
             reason: BitmapReadbackBackendReason::Ok,
         };
     }
-    let Some(pixel_count) = usize::try_from(width)
-        .ok()
-        .and_then(|width| usize::try_from(height).ok().and_then(|height| width.checked_mul(height)))
-    else {
+    let Some(pixel_count) = usize::try_from(width).ok().and_then(|width| {
+        usize::try_from(height)
+            .ok()
+            .and_then(|height| width.checked_mul(height))
+    }) else {
         return BitmapReadbackOutcome {
             bitmap: None,
             reason: BitmapReadbackBackendReason::NoCanvas,

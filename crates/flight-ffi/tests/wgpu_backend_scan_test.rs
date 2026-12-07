@@ -4,8 +4,7 @@ const BUILD: &str = include_str!("../build.rs");
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
 const STATS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_stats.txt"));
-const ROOT_RESIDUAL: &str =
-    include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
+const ROOT_RESIDUAL: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
 
 fn constant_block(name: &str) -> &'static str {
     let start = BUILD.find(name).unwrap_or_else(|| panic!("missing {name}"));
@@ -165,7 +164,6 @@ fn backend_policy_partition_is_named_reasoned_and_closed() {
             .count(),
         2
     );
-
 }
 
 #[test]

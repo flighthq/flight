@@ -156,7 +156,8 @@ impl InvokeEndpoint {
             if self.0.lock().unwrap().is_none() {
                 break;
             }
-            let result = match catch_unwind(AssertUnwindSafe(|| future.as_mut().poll(&mut context))) {
+            let result = match catch_unwind(AssertUnwindSafe(|| future.as_mut().poll(&mut context)))
+            {
                 Ok(Poll::Pending) => {
                     pending.push((id, future));
                     continue;
@@ -201,7 +202,10 @@ impl InvokeEndpoint {
         state.next_id = id;
         let (sender, receiver) = oneshot::channel();
         state.outgoing.insert(id, sender);
-        let pending = PendingRequest { endpoint: Arc::downgrade(self), id };
+        let pending = PendingRequest {
+            endpoint: Arc::downgrade(self),
+            id,
+        };
         let request = Box::pin(async move {
             let _pending = pending;
             receiver.await.unwrap_or_else(|_| Err(disconnected()))

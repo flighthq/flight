@@ -31,9 +31,11 @@ fn empty_skeleton_unlocks_owned_skeleton_consumers() {
             .count(),
         1
     );
-    assert!(!header
-        .lines()
-        .any(|line| line.starts_with("void flight_free_skeleton2_d(")));
+    assert!(
+        !header
+            .lines()
+            .any(|line| line.starts_with("void flight_free_skeleton2_d("))
+    );
 
     for row in [
         "function|flight_create_empty_skeleton_2d|support|reachable|-",
@@ -75,9 +77,7 @@ fn animation_target_registry_unlocks_binder_consumers() {
     let census = generated("ffi_root_census.tsv");
 
     assert!(wrappers.contains("fn flight_create_skeleton_2d_animation_target_registry("));
-    assert!(
-        wrappers.contains("create_skeleton_2d_animation_target_registry()")
-    );
+    assert!(wrappers.contains("create_skeleton_2d_animation_target_registry()"));
     assert!(header.contains("flight_create_skeleton_2d_animation_target_registry"));
     assert!(header.contains("flight_free_skeleton_2d_animation_target_registry"));
 

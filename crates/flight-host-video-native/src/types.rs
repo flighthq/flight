@@ -11,9 +11,8 @@ use flight_video::HostVideoCapability;
 use flight_video_codec::DecodedVideo;
 
 /// Creates the backend payload carried by one native video `HostImageSource`.
-pub type NativeVideoSourceFactory = Arc<
-    dyn Fn(ProviderRef, Arc<NativeVideoFrameSource>) -> HostImageSource + Send + Sync,
->;
+pub type NativeVideoSourceFactory =
+    Arc<dyn Fn(ProviderRef, Arc<NativeVideoFrameSource>) -> HostImageSource + Send + Sync>;
 
 /// A native Y4M playback owner. The capability is borrowed; retained callbacks share the owner's
 /// liveness and refuse work after destruction.

@@ -54,8 +54,10 @@ fn meshgeometry_carriers_reach_all_four_public_roots() {
             ROOT_CENSUS.lines().any(|candidate| candidate == row),
             "{row}"
         );
-        assert!(!RESIDUAL.lines().any(|candidate| {
-            candidate.starts_with(&format!("meshgeometry\t{export}\t"))
-        }));
+        assert!(
+            !RESIDUAL
+                .lines()
+                .any(|candidate| { candidate.starts_with(&format!("meshgeometry\t{export}\t")) })
+        );
     }
 }

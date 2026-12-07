@@ -1,6 +1,10 @@
 //! The generic preferences JSON operations over the owned FFI JSON value.
 
-pub const OPERATIONS: &[&str] = &["get_storage_json", "get_storage_json_or", "set_storage_json"];
+pub const OPERATIONS: &[&str] = &[
+    "get_storage_json",
+    "get_storage_json_or",
+    "set_storage_json",
+];
 
 pub const SOURCE: &str = r#"
 #[doc = "flight-ffi contract|Returns 1 for a successful read, 2 for a storage-read failure, or 0 for invalid arguments. On success the optional value out pointer receives owned JSON, or NULL for an absent key. A stored JSON null is an owned value. A failure writes its StorageReadFailureReason to the optional reason out pointer."]

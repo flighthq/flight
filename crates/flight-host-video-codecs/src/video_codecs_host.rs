@@ -8,9 +8,7 @@ use flight_video_codec::{
     DecodedVideo, HostVideoDecodeCapabilities, HostVideoDecodeFormatCapability,
 };
 
-use crate::decoded_video::{
-    DecodeFailure, DecodeWatch, check_decode_watch, create_decode_failure,
-};
+use crate::decoded_video::{DecodeFailure, DecodeWatch, check_decode_watch, create_decode_failure};
 use crate::types::*;
 
 fn create_decode_capabilities(

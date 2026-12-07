@@ -59,12 +59,8 @@ fn importer_callbacks_receive_a_slice_and_release_their_contexts() {
     }
     let source = b"scene";
     let guard = flight_sdk::create_scene2d_resource_failure_guard_state();
-    let document = flight_sdk::create_scene2d_document_from_bytes(
-        source,
-        unsafe { &*registry },
-        None,
-        &guard,
-    );
+    let document =
+        flight_sdk::create_scene2d_document_from_bytes(source, unsafe { &*registry }, None, &guard);
     assert!(document.is_some());
     assert_eq!(matcher.calls, 1);
     assert_eq!(matcher.source, source);
@@ -99,11 +95,7 @@ extern "C" fn z_fetch_document(
     if record.immediate {
         let bytes = b"immediate";
         assert!(unsafe {
-            crate::flight_complete_scene2d_document_fetch(
-                completion,
-                bytes.as_ptr(),
-                bytes.len(),
-            )
+            crate::flight_complete_scene2d_document_fetch(completion, bytes.as_ptr(), bytes.len())
         });
         record.completion = std::ptr::null_mut();
     }
@@ -121,7 +113,10 @@ impl Wake for WakeFlag {
     }
 }
 
-fn z_poll<T>(future: &mut std::pin::Pin<Box<dyn Future<Output = T> + Send>>, flag: &Arc<WakeFlag>) -> Poll<T> {
+fn z_poll<T>(
+    future: &mut std::pin::Pin<Box<dyn Future<Output = T> + Send>>,
+    flag: &Arc<WakeFlag>,
+) -> Poll<T> {
     let waker = Waker::from(flag.clone());
     let mut context = Context::from_waker(&waker);
     return future.as_mut().poll(&mut context);

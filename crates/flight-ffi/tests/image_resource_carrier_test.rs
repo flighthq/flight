@@ -34,9 +34,7 @@ fn image_resource_construction_carriers_are_reachable_and_owned() {
         "let payload = unsafe { &*(payload as *const flight_sdk::Ref<Box<[u8]>>) }.clone();"
     ));
     assert!(wrappers.contains("container: unsafe { &*container }.clone(),"));
-    assert!(wrappers.contains(
-        "let source: flight_sdk::TextureSourceRef = resource.clone();"
-    ));
+    assert!(wrappers.contains("let source: flight_sdk::TextureSourceRef = resource.clone();"));
     assert!(wrappers.contains("href: href.to_owned(),"));
     assert!(wrappers.contains("origin: origin.to_owned(),"));
 
@@ -79,9 +77,7 @@ fn image_resource_construction_carriers_are_reachable_and_owned() {
         "image\tcreateImageResource\tactionable\tunreachable_carrier"
     };
     assert!(
-        census
-            .lines()
-            .any(|actual| actual == image_resource_census),
+        census.lines().any(|actual| actual == image_resource_census),
         "missing {image_resource_census}"
     );
 

@@ -34,12 +34,10 @@ pub const DISPOSER_FUNCTIONS: &[&str] = &[
     "reveal_scene3d_resources_on_resolve",
 ];
 
-const RETAINED_CALLBACK_DISPOSER_FUNCTIONS: &[(&str, &str)] = &[
-    (
-        "enable_scene3d_resource_failure_guards",
-        "Arc<dyn Fn() -> f64 + Send + Sync>",
-    ),
-];
+const RETAINED_CALLBACK_DISPOSER_FUNCTIONS: &[(&str, &str)] = &[(
+    "enable_scene3d_resource_failure_guards",
+    "Arc<dyn Fn() -> f64 + Send + Sync>",
+)];
 
 // Rust declares texture source kinds and operations with their concrete source or host owner.
 // Both the generator perimeter and the root census use these explicit ownership moves.

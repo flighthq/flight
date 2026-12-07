@@ -2194,8 +2194,7 @@ pub fn parse_simple_enums(content: &str, out: &mut BTreeSet<String>) {
             while k >= 0 {
                 let kline = lines[k as usize].trim();
                 if kline == "#[repr(u32)]"
-                    || (kline == "#[repr(u8)]"
-                        && DIRECT_U8_FUNCTION_ENUMS.contains(&name.as_str()))
+                    || (kline == "#[repr(u8)]" && DIRECT_U8_FUNCTION_ENUMS.contains(&name.as_str()))
                 {
                     found = true;
                     break;
@@ -2272,8 +2271,7 @@ pub fn parse_enums_with_variants(content: &str, out: &mut Vec<ParsedEnum>) {
             while k >= 0 {
                 let kline = lines[k as usize].trim();
                 if kline == "#[repr(u32)]"
-                    || (kline == "#[repr(u8)]"
-                        && DIRECT_U8_FUNCTION_ENUMS.contains(&name.as_str()))
+                    || (kline == "#[repr(u8)]" && DIRECT_U8_FUNCTION_ENUMS.contains(&name.as_str()))
                 {
                     found = true;
                     break;
@@ -3092,10 +3090,7 @@ mod native_abi_tests {
                       }\n";
         let mut names = BTreeSet::new();
         parse_simple_enums(source, &mut names);
-        assert_eq!(
-            names,
-            BTreeSet::from(["BitmapCompositeMode".to_string()])
-        );
+        assert_eq!(names, BTreeSet::from(["BitmapCompositeMode".to_string()]));
 
         let mut enums = Vec::new();
         parse_enums_with_variants(source, &mut enums);

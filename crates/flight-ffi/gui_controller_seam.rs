@@ -28,7 +28,11 @@ pub const SUPPORT: &[&str] = &[
 pub const INTERACTION_CONNECTIONS: &[(&str, &str, &[&str])] = &[
     ("focus", "Focus", &["OnFocusIn", "OnFocusOut"]),
     ("keyboard", "Keyboard", &["OnKeyDown", "OnKeyUp"]),
-    ("pointer", "Pointer", crate::INTERACTION_POINTER_SIGNAL_NAMES),
+    (
+        "pointer",
+        "Pointer",
+        crate::INTERACTION_POINTER_SIGNAL_NAMES,
+    ),
 ];
 
 pub fn generate_interaction_connection(

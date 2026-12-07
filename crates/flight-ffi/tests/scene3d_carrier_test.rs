@@ -18,12 +18,8 @@ fn scene3d_node_callbacks_and_appearance_state_join_the_real_fixed_point() {
     assert!(wrappers.contains(
         "fn flight_enable_scene3d_guards(guard_state: *const flight_sdk::Scene3DGuardStateRef, log_state: *const std::ffi::c_void, clock_fn: Option<extern \"C\" fn(*mut std::ffi::c_void) -> f64>, clock_ctx: *mut std::ffi::c_void, clock_release: Option<extern \"C\" fn(*mut std::ffi::c_void)>)"
     ));
-    assert!(wrappers.contains(
-        "fn flight_is_instanced_mesh(source: *const FlightNode) -> bool"
-    ));
-    assert!(wrappers.contains(
-        "fn flight_is_mesh(source: *const FlightNode) -> bool"
-    ));
+    assert!(wrappers.contains("fn flight_is_instanced_mesh(source: *const FlightNode) -> bool"));
+    assert!(wrappers.contains("fn flight_is_mesh(source: *const FlightNode) -> bool"));
     assert!(wrappers.contains(
         "fn flight_iterate_instanced_mesh_instances(\n    source: *const FlightNode,\n    visitor_fn: Option<extern \"C\" fn(*mut std::ffi::c_void, i32, *const flight_sdk::Matrix4)>"
     ));

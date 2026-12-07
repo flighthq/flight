@@ -20,7 +20,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_duplicate_unix_ipc_target",
         ),
         ("poll_unix_ipc_message", "flight_poll_unix_ipc_message"),
-        ("send_unix_ipc_message_to", "flight_send_unix_ipc_message_to"),
+        (
+            "send_unix_ipc_message_to",
+            "flight_send_unix_ipc_message_to",
+        ),
     ],
     lent_carriers: &[],
     excluded: &[

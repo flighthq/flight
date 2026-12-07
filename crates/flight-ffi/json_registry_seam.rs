@@ -7,7 +7,10 @@ pub const C_HANDLES: &[(&str, &str)] = &[
 
 pub const OPERATIONS: &[(&str, &str)] = &[
     ("create_ordinal_table", "flight_create_json_ordinal_table"),
-    ("get_ordinal_table_entry", "flight_get_json_ordinal_table_entry"),
+    (
+        "get_ordinal_table_entry",
+        "flight_get_json_ordinal_table_entry",
+    ),
     ("with_kind_map_entry", "flight_with_json_kind_map_entry"),
 ];
 

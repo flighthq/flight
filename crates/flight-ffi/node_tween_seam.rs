@@ -11,7 +11,10 @@ pub const OPERATIONS: &[(&str, &str)] = &[
     ("apply_tween", "flight_apply_node_2d_tween"),
     ("create_color_tween", "flight_create_color_tween"),
     ("create_tween", "flight_create_node_2d_tween"),
-    ("create_tween_stagger", "flight_create_node_2d_tween_stagger"),
+    (
+        "create_tween_stagger",
+        "flight_create_node_2d_tween_stagger",
+    ),
     ("get_tweens_of", "flight_get_node_2d_tweens_of"),
     ("has_tweens_of", "flight_has_node_2d_tweens_of"),
     ("pause_tweens", "flight_pause_node_2d_tweens"),

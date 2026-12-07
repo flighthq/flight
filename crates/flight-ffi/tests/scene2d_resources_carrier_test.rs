@@ -23,13 +23,9 @@ fn scene2d_resource_callbacks_and_output_join_the_real_fixed_point() {
     ));
     assert!(wrappers.contains("fn flight_create_scene2d_document_fetcher("));
     assert!(wrappers.contains("fn flight_add_scene2d_document_slot("));
-    assert!(wrappers.contains(
-        "fn flight_create_scene2d_resources_resolver_options("
-    ));
+    assert!(wrappers.contains("fn flight_create_scene2d_resources_resolver_options("));
     assert!(wrappers.contains("fn flight_create_scene2d_resources_output()"));
-    assert!(wrappers.contains(
-        "fn flight_get_scene2d_resources_unresolved_length("
-    ));
+    assert!(wrappers.contains("fn flight_get_scene2d_resources_unresolved_length("));
 
     assert!(header.contains(
         "void flight_register_scene2d_document_importer(void * arg0, const char * arg1, bool (*arg2)(void *, void *, size_t, void *), void * arg3, void (*arg4)(void *), void * (*arg5)(void *, void *, size_t, void *), void * arg6, void (*arg7)(void *));"
@@ -42,7 +38,10 @@ fn scene2d_resource_callbacks_and_output_join_the_real_fixed_point() {
         "void * flight_create_scene2d_resources_output(void);",
         "size_t flight_get_scene2d_resources_unresolved_length(void * arg0);",
     ] {
-        assert!(header.lines().any(|actual| actual == line), "missing {line}");
+        assert!(
+            header.lines().any(|actual| actual == line),
+            "missing {line}"
+        );
     }
     assert!(header.contains("flight_create_scene2d_resources_resolver_options("));
     for line in [

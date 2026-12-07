@@ -5,8 +5,7 @@ mod upload_gl_texture_video_frame {
 
     use crate::gl_test_helper::{calls_named, last_call, make_gl, make_image_resource};
     use flight_render_gl::{
-        GlExternalImageSource, create_gl_external_host_image_source,
-        upload_gl_texture_video_frame,
+        GlExternalImageSource, create_gl_external_host_image_source, upload_gl_texture_video_frame,
     };
 
     struct DynamicSource {
@@ -14,10 +13,7 @@ mod upload_gl_texture_video_frame {
     }
 
     impl GlExternalImageSource for DynamicSource {
-        fn with_current_rgba8_frame(
-            &self,
-            visitor: &mut dyn FnMut(u32, u32, &[u8]),
-        ) -> bool {
+        fn with_current_rgba8_frame(&self, visitor: &mut dyn FnMut(u32, u32, &[u8])) -> bool {
             let frame = self.frame.lock().unwrap();
             let Some(frame) = frame.as_ref() else {
                 return false;
@@ -124,10 +120,7 @@ mod upload_gl_texture_video_frame {
             frame: Mutex::new(Some(vec![1, 2, 3])),
         });
         let external: Arc<dyn GlExternalImageSource> = dynamic.clone();
-        let source = Arc::new(create_gl_external_host_image_source(
-            Arc::new(()),
-            external,
-        ));
+        let source = Arc::new(create_gl_external_host_image_source(Arc::new(()), external));
         let image = flight_image::create_image_resource(
             source,
             &flight_image::create_image_resolver_state(),

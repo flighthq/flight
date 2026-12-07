@@ -107,7 +107,9 @@ pub fn create_net_host_options() -> NetHostOptions {
 /// reports its latency in milliseconds and is reachable on a 2xx status. An abort, transport
 /// failure, or expired or invalid timeout yields `reachable: false, latency: -1`.
 // flight-lint: allow(conform-extra, hidden-state) Native-only HTTP host adapter measures round-trip latency with the monotonic clock.
-pub fn create_net_host_reachability_capability(host: &NetHost) -> HostConnectivityReachabilityCapability {
+pub fn create_net_host_reachability_capability(
+    host: &NetHost,
+) -> HostConnectivityReachabilityCapability {
     let send_net_request = host.http.send_net_request.clone();
     return HostConnectivityReachabilityCapability {
         detect_reachability: Arc::new(move |options, _| {

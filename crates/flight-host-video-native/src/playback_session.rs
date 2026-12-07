@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use flight_video_codec::DecodedVideo;
 
-use crate::types::{VideoPlaybackState, NativeVideoSession};
+use crate::types::{NativeVideoSession, VideoPlaybackState};
 
 #[cfg(test)]
 mod tests {

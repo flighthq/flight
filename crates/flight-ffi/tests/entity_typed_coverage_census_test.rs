@@ -94,7 +94,9 @@ fn produces_plain_node_fields(wrappers: &str, graph: &str) -> bool {
         && graph
             .lines()
             .any(|row| row == "produce|flight_create_node|Box<FlightNode>")
-        && body.contains("let value = flight_sdk::node::contract::create_node::<flight_sdk::NodeFields>(kind);")
+        && body.contains(
+            "let value = flight_sdk::node::contract::create_node::<flight_sdk::NodeFields>(kind);",
+        )
         && body.contains("let node = flight_sdk::publish_node(value);")
         && body.contains("Box::into_raw(Box::new(ffi_node_from_concrete(node)))")
 }

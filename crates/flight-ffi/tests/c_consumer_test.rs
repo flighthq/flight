@@ -294,9 +294,12 @@ fn node_hit_areas_set_from_c_decide_hit_tests_under_sanitizers() {
 // a missing-glyph guard installed from C during layout.
 #[test]
 fn bitmap_font_formats_dispatch_and_missing_glyphs_reach_c_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("bitmap_font_dispatch.c", "bitmap_font_dispatch", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "bitmap_font_dispatch.c",
+        "bitmap_font_dispatch",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi bitmap font dispatch: ok"
@@ -342,9 +345,12 @@ fn text_selection_geometry_and_grapheme_clusters_reach_c_under_sanitizers() {
 // unterminated tail is its own sentence.
 #[test]
 fn word_and_sentence_boundaries_reach_c_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("text_words_sentences.c", "text_words_sentences", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "text_words_sentences.c",
+        "text_words_sentences",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi text words sentences: ok"
@@ -373,9 +379,12 @@ fn spatial_indexing_notices_are_formatted_and_delivered_to_c_under_sanitizers() 
 // another list and in place, and each geometry command's end position read back.
 #[test]
 fn shape_commands_map_through_scale9_and_report_their_ends_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("shape_scale9_commands.c", "shape_scale9_commands", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "shape_scale9_commands.c",
+        "shape_scale9_commands",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi shape scale9 commands: ok"
@@ -387,9 +396,12 @@ fn shape_commands_map_through_scale9_and_report_their_ends_under_sanitizers() {
 // sized by its C container, and same-origin checks across scheme, host, port and relative URLs.
 #[test]
 fn image_resource_values_and_origins_reach_c_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("image_resource_values.c", "image_resource_values", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "image_resource_values.c",
+        "image_resource_values",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi image resource values: ok"
@@ -490,9 +502,12 @@ fn spine_json_slot_and_skin_readers_shape_the_import_from_c_under_sanitizers() {
 // unregistered and no channel, and the bone timeline reader a clip sampling the rotate frames.
 #[test]
 fn dragon_bones_handler_registrations_shape_the_import_from_c_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("dragon_bones_handlers.c", "dragon_bones_handlers", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "dragon_bones_handlers.c",
+        "dragon_bones_handlers",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi dragon bones handlers: ok"
@@ -536,9 +551,12 @@ fn spine_import_lends_a_rig_with_authored_inheritance_from_c_under_sanitizers() 
 // the mode crosses by copy both ways.
 #[test]
 fn transform_inherit_2d_modes_shape_an_authored_rig_from_c_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("transform_inherit_2d.c", "transform_inherit_2d", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "transform_inherit_2d.c",
+        "transform_inherit_2d",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi transform inherit 2d: ok"
@@ -552,9 +570,12 @@ fn transform_inherit_2d_modes_shape_an_authored_rig_from_c_under_sanitizers() {
 // every copy context is released once per dispatch.
 #[test]
 fn text_input_key_dispatch_edits_and_selects_from_c_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("text_input_key_dispatch.c", "text_input_key_dispatch", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "text_input_key_dispatch.c",
+        "text_input_key_dispatch",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi text input key dispatch: ok"
@@ -569,9 +590,12 @@ fn text_input_key_dispatch_edits_and_selects_from_c_under_sanitizers() {
 // from. Other node kinds are refused, NULL clears a field, and options are always taken.
 #[test]
 fn tilemap_import_options_and_material_data_round_trip_from_c_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("tilemap_material_data.c", "tilemap_material_data", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "tilemap_material_data.c",
+        "tilemap_material_data",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi tilemap material data: ok"
@@ -609,7 +633,10 @@ fn debug_span_times_and_reports_from_c_under_sanitizers() {
         assert_eq!(reports.len(), 1, "{stdout}");
         assert!(reports[0].contains("\"elapsedMs\":7.25"), "{stdout}");
         assert!(reports[0].contains("\"label\":\"compute\""), "{stdout}");
-        assert_eq!(stdout.trim().lines().last(), Some("flight-ffi debug span: ok"));
+        assert_eq!(
+            stdout.trim().lines().last(),
+            Some("flight-ffi debug span: ok")
+        );
     }
 }
 
@@ -651,8 +678,7 @@ fn entity_allocation_clone_and_guards_from_c_under_sanitizers() {
 // Rust-proven.
 #[test]
 fn entity_binding_lifecycle_from_c_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("entity_binding.c", "entity_binding", true, false)
+    if let Some(output) = z_compile_link_and_run("entity_binding.c", "entity_binding", true, false)
     {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
@@ -693,7 +719,10 @@ fn entity_binding_refuses_wrong_kind_handles_in_strict_c() {
         .args(strict)
         .arg(format!("-I{}", env!("OUT_DIR")))
         .arg(&source);
-    run(&mut compile, "compile the entity binding probe with the right handles");
+    run(
+        &mut compile,
+        "compile the entity binding probe with the right handles",
+    );
     for case in 1..=3 {
         let mut wrong = compiler.to_command();
         wrong
@@ -1544,12 +1573,9 @@ fn skeleton2d_binary_helpers_read_string_tables_and_sample_segment_easings_under
 
 #[test]
 fn skeleton2d_formats_take_c_callbacks_and_draw_order_shares_lists_under_sanitizers() {
-    if let Some(output) = z_compile_link_and_run(
-        "skeleton2d_formats.c",
-        "skeleton2d_formats",
-        true,
-        false,
-    ) {
+    if let Some(output) =
+        z_compile_link_and_run("skeleton2d_formats.c", "skeleton2d_formats", true, false)
+    {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi skeleton2d formats: ok"
@@ -1574,12 +1600,9 @@ fn skeleton2d_rig_records_find_bones_and_slots_under_sanitizers() {
 
 #[test]
 fn skeleton2d_solvers_take_c_callbacks_and_published_constraints_under_sanitizers() {
-    if let Some(output) = z_compile_link_and_run(
-        "skeleton2d_solvers.c",
-        "skeleton2d_solvers",
-        true,
-        false,
-    ) {
+    if let Some(output) =
+        z_compile_link_and_run("skeleton2d_solvers.c", "skeleton2d_solvers", true, false)
+    {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi skeleton2d solvers: ok"
@@ -3155,10 +3178,7 @@ fn build_static_library(library: Library) -> PathBuf {
             "flight-ffi-host-video-wgpu",
         )),
         #[cfg(all(feature = "host-sdl", feature = "host-video-gl"))]
-        Library::HostVideoGl => Some((
-            "host-sdl,host-video-gl",
-            "flight-ffi-host-video-gl",
-        )),
+        Library::HostVideoGl => Some(("host-sdl,host-video-gl", "flight-ffi-host-video-gl")),
         #[cfg(feature = "host-net")]
         Library::HostNet => Some(("host-net", "flight-ffi-host-net")),
         #[cfg(all(feature = "host-net", feature = "host-text"))]
@@ -4136,9 +4156,7 @@ mod wgpu_image_scene3d_loopback {
             .to_string();
         paths.lock().unwrap().push(path.clone());
         let (status, content_type, body) = match path.as_str() {
-            "/scene.gltf" | "/missing/scene.gltf" => {
-                ("200 OK", "model/gltf+json", gltf)
-            }
+            "/scene.gltf" | "/missing/scene.gltf" => ("200 OK", "model/gltf+json", gltf),
             "/pattern.png" => ("200 OK", "image/png", png),
             _ => ("404 Not Found", "text/plain", b"missing".as_slice()),
         };

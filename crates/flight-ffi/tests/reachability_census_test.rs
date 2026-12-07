@@ -247,8 +247,9 @@ fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &s
             .any(|line| line == PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION);
     }
     if JSON_PREFERENCES_FUNCTIONS.contains(&function) {
-        let row =
-            format!("exempt|{function}|host_capability|*const flight_sdk::HostPreferencesCapability");
+        let row = format!(
+            "exempt|{function}|host_capability|*const flight_sdk::HostPreferencesCapability"
+        );
         return generated.lines().any(|line| line == row);
     }
     if VIDEO_TEXTURE_FUNCTIONS.contains(&function) {
@@ -257,7 +258,9 @@ fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &s
         return generated.lines().any(|line| line == row);
     }
     if function == "flight_queue_i32_resource_load"
-        || BYTE_ASSET_OPERATIONS.iter().any(|(_, symbol)| *symbol == function)
+        || BYTE_ASSET_OPERATIONS
+            .iter()
+            .any(|(_, symbol)| *symbol == function)
     {
         let row = format!("exempt|{function}|host_capability|transitive");
         return generated.lines().any(|line| line == row);
@@ -362,10 +365,7 @@ fn scene3d_resolver_context_follows_the_loader_service_provenance() {
         ("reachable", "-")
     );
     assert_eq!(
-        edge_rows(
-            "consume",
-            "flight_create_scene3d_resource_resolver_context"
-        ),
+        edge_rows("consume", "flight_create_scene3d_resource_resolver_context"),
         [
             "Box<flight_sdk::ImageResolverState>",
             "Box<flight_sdk::ResourceLoaderContext>",
@@ -376,7 +376,10 @@ fn scene3d_resolver_context_follows_the_loader_service_provenance() {
     let hosted = cfg!(feature = "host-sdl-services");
     if hosted {
         assert_eq!((loader.classification, loader.blocker), ("reachable", "-"));
-        assert_eq!((context.classification, context.blocker), ("reachable", "-"));
+        assert_eq!(
+            (context.classification, context.blocker),
+            ("reachable", "-")
+        );
         assert!(!generated_baseline().contains(PROVEN_HOST_DEPENDENT_EXEMPTION));
     } else {
         assert_eq!(
@@ -404,18 +407,13 @@ fn scene3d_resolver_context_follows_the_loader_service_provenance() {
             (failure_guard.classification, failure_guard.blocker),
             ("reachable", "-")
         );
-        assert!(
-            !generated_baseline()
-                .contains(PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION)
-        );
+        assert!(!generated_baseline().contains(PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION));
     } else {
         assert_eq!(
             (failure_guard.classification, failure_guard.blocker),
             ("policy-exempt", "host_capability")
         );
-        assert!(
-            generated_baseline().contains(PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION)
-        );
+        assert!(generated_baseline().contains(PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION));
     }
 }
 
@@ -448,7 +446,11 @@ fn video_texture_operations_reach_a_native_video_host_capability() {
     for name in VIDEO_TEXTURE_FUNCTIONS {
         let row = &functions[*name];
         if hosted {
-            assert_eq!((row.classification, row.blocker), ("reachable", "-"), "{name}");
+            assert_eq!(
+                (row.classification, row.blocker),
+                ("reachable", "-"),
+                "{name}"
+            );
         } else {
             assert_eq!(
                 (row.classification, row.blocker),
@@ -457,7 +459,11 @@ fn video_texture_operations_reach_a_native_video_host_capability() {
             );
             let baseline_row =
                 format!("exempt|{name}|host_capability|*const flight_sdk::HostVideoCapability");
-            assert!(generated_baseline().lines().any(|line| line == baseline_row));
+            assert!(
+                generated_baseline()
+                    .lines()
+                    .any(|line| line == baseline_row)
+            );
         }
     }
 }
@@ -633,9 +639,7 @@ fn proof_backed_exemption_accepts_only_exact_scene3d_rows() {
             PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION,
         ),
     ] {
-        let exact = format!(
-            "summary|policy-exempt|1|unreachable|0|blocking-carriers|0\n{row}\n"
-        );
+        let exact = format!("summary|policy-exempt|1|unreachable|0|blocking-carriers|0\n{row}\n");
         assert!(baseline_regressions(ceiling, &exact).is_empty());
 
         let wrong_blocker = exact.replace("|transitive", "|*const RemovedCarrier");
@@ -660,7 +664,10 @@ fn proof_backed_exemption_accepts_only_exact_scene3d_rows() {
         let exact = format!(
             "summary|policy-exempt|1|unreachable|0|blocking-carriers|0\nexempt|{function}|host_capability|transitive\n"
         );
-        assert!(baseline_regressions(ceiling, &exact).is_empty(), "{function}");
+        assert!(
+            baseline_regressions(ceiling, &exact).is_empty(),
+            "{function}"
+        );
         let wrong_blocker = exact.replace("|transitive", "|*const RemovedCarrier");
         assert_eq!(
             baseline_regressions(ceiling, &wrong_blocker),
@@ -728,17 +735,13 @@ fn assert_wgpu_carrier_reaches_host_boundary(
             );
         }
         ("policy-exempt", "provisional_wgpu_host") => {
-            let expected = format!(
-                "exempt|{function}|provisional_wgpu_host|transitive"
-            );
+            let expected = format!("exempt|{function}|provisional_wgpu_host|transitive");
             assert!(
                 generated_baseline().lines().any(|line| line == expected),
                 "{function} did not stop at the documented WGPU host boundary"
             );
         }
-        actual => panic!(
-            "WGPU carrier producer left {function} in unexpected state {actual:?}"
-        ),
+        actual => panic!("WGPU carrier producer left {function} in unexpected state {actual:?}"),
     }
 }
 
@@ -1411,9 +1414,7 @@ fn effect_output_and_input_carriers_reach_render_consumers() {
     }
     assert_eq!(
         edge_rows("consume", "flight_get_effect_input_list_data"),
-        ["Box<Vec<flight_sdk::EffectInput>>"]
-            .into_iter()
-            .collect()
+        ["Box<Vec<flight_sdk::EffectInput>>"].into_iter().collect()
     );
     assert_eq!(
         edge_rows("produce", "flight_get_effect_input_list_data"),
@@ -1425,7 +1426,10 @@ fn effect_output_and_input_carriers_reach_render_consumers() {
         "flight_explain_gl_effect_padding",
     ] {
         assert_eq!(
-            (functions[function].classification, functions[function].blocker),
+            (
+                functions[function].classification,
+                functions[function].blocker
+            ),
             ("reachable", "-"),
             "effect carrier producer did not unlock {function}"
         );
@@ -1440,10 +1444,7 @@ fn effect_output_and_input_carriers_reach_render_consumers() {
     ] {
         assert_wgpu_carrier_reaches_host_boundary(&functions, function);
     }
-    for function in [
-        "flight_get_effect_defaults",
-        "flight_validate_effect_list",
-    ] {
+    for function in ["flight_get_effect_defaults", "flight_validate_effect_list"] {
         assert_eq!(
             functions[function].classification, "reachable",
             "effect carrier producer did not unlock {function}"
@@ -1484,9 +1485,7 @@ fn wgpu_effect_carriers_join_the_real_fixed_point() {
         edge_rows("consume", "flight_explain_wgpu_effect_application")
             .contains("Box<flight_sdk::Ref<flight_sdk::Texture2D>>")
     );
-    assert!(
-        !edge_rows("consume", "flight_explain_wgpu_effect_application").contains("*const ()")
-    );
+    assert!(!edge_rows("consume", "flight_explain_wgpu_effect_application").contains("*const ()"));
     for function in [
         "flight_explain_wgpu_effect_application",
         "flight_register_wgpu_blend_effect_backdrop",

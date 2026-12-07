@@ -24,9 +24,9 @@ mod blob_loader_release_runtime_test;
 #[cfg(test)]
 mod blob_runtime_test;
 #[cfg(test)]
-mod byte_chunk_stream_runtime_test;
-#[cfg(test)]
 mod by_value_ownership_test;
+#[cfg(test)]
+mod byte_chunk_stream_runtime_test;
 #[cfg(test)]
 mod clip_guards_runtime_test;
 #[cfg(test)]

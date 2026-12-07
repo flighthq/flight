@@ -287,12 +287,7 @@ mod flight_with_wgpu_render_textures {
         assert!(!first.is_null() && !second.is_null());
         let device = &scene_state(scene).device;
         context.cleared = unsafe {
-            flight_clear_wgpu_render_texture(
-                device,
-                scene.state,
-                context.pool,
-                first.cast(),
-            )
+            flight_clear_wgpu_render_texture(device, scene.state, context.pool, first.cast())
         };
         context.nested_refused = !unsafe {
             flight_with_wgpu_render_textures(
@@ -335,8 +330,7 @@ mod flight_with_wgpu_render_textures {
         assert_eq!(unsafe { &*context.pool }.leased.len(), 1);
 
         context.state_scope_survived = ffi_is_wgpu_scoped_state(scene.state.addr());
-        context.pool_scope_survived =
-            ffi_is_wgpu_scoped_render_texture_pool(context.pool.addr());
+        context.pool_scope_survived = ffi_is_wgpu_scoped_render_texture_pool(context.pool.addr());
         unsafe { flight_destroy_wgpu_render_texture_pool(scene.state, context.pool) };
         context.teardown_refused = !unsafe { &*context.pool }.destroyed;
         unsafe {
@@ -982,12 +976,7 @@ mod flight_with_wgpu_frame_borrow {
         .unwrap();
 
         context.nested_refused = !unsafe {
-            flight_with_wgpu_frame_borrow(
-                borrower,
-                context.owner,
-                Some(no_op_callback),
-                null_mut(),
-            )
+            flight_with_wgpu_frame_borrow(borrower, context.owner, Some(no_op_callback), null_mut())
         };
 
         let serial = unsafe { get_wgpu_render_state_runtime(&*borrower) }.command_encoder_serial;
@@ -999,7 +988,10 @@ mod flight_with_wgpu_frame_borrow {
 
         unsafe { flight_free_wgpu_render_state(borrower) };
         let pass = unsafe { flight_begin_wgpu_render_pass(borrower, context.target, null()) };
-        assert!(!pass.is_null(), "the scoped borrower remained alive and callable");
+        assert!(
+            !pass.is_null(),
+            "the scoped borrower remained alive and callable"
+        );
         if context.leak_pass {
             context.leaked_pass = pass.addr();
         } else {
@@ -1073,9 +1065,11 @@ mod flight_with_wgpu_frame_borrow {
         assert!(!leaked.is_null());
         assert_eq!(inspect_wgpu_render_pass(leaked), None);
         assert_eq!(get_wgpu_render_state_open_pass(borrower), None);
-        assert!(unsafe { get_wgpu_render_state_runtime(&*borrower) }
-            .pass_stack
-            .is_empty());
+        assert!(
+            unsafe { get_wgpu_render_state_runtime(&*borrower) }
+                .pass_stack
+                .is_empty()
+        );
         assert!(!is_wgpu_render_state_claimed(scene.state));
         assert!(!is_wgpu_render_state_claimed(borrower));
         unsafe { flight_free_wgpu_render_state(borrower) };

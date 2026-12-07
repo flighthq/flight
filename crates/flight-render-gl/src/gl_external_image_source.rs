@@ -77,14 +77,7 @@ pub fn try_upload_gl_external_image_source(
                 rgba[1] = ((u16::from(rgba[1]) * alpha + 127) / 255) as u8;
                 rgba[2] = ((u16::from(rgba[2]) * alpha + 127) / 255) as u8;
             }
-            upload_gl_texture_data(
-                gl,
-                target,
-                width,
-                height,
-                &premultiplied,
-                internal_format,
-            );
+            upload_gl_texture_data(gl, target, width, height, &premultiplied, internal_format);
         } else {
             upload_gl_texture_data(gl, target, width, height, pixels, internal_format);
         }

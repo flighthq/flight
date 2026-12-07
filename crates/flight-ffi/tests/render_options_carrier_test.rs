@@ -22,7 +22,10 @@ fn concrete_render_options_fragments_unlock_both_merge_instantiations() {
         "pub extern \"C\" fn flight_create_gl_render_options_fragment() -> *mut flight_sdk::RenderStateOptions<flight_sdk::GlRenderState> {",
         "pub extern \"C\" fn flight_create_wgpu_render_options_fragment() -> *mut flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState> {",
     ] {
-        assert!(wrappers.lines().any(|actual| actual == line), "missing {line}");
+        assert!(
+            wrappers.lines().any(|actual| actual == line),
+            "missing {line}"
+        );
     }
     for line in [
         "void * flight_create_gl_render_options_fragment(void);",
@@ -31,7 +34,10 @@ fn concrete_render_options_fragments_unlock_both_merge_instantiations() {
         "void flight_free_wgpu_render_options_fragment(void * arg0);",
         "void * flight_merge_wgpu_render_options(const void * const * arg0, size_t arg1);",
     ] {
-        assert!(header.lines().any(|actual| actual == line), "missing {line}");
+        assert!(
+            header.lines().any(|actual| actual == line),
+            "missing {line}"
+        );
     }
     for line in [
         "DEFINE_PRIM(_BYTES, flight_create_gl_render_options_fragment, _NO_ARG);",
@@ -99,9 +105,11 @@ fn concrete_render_options_fragments_unlock_both_merge_instantiations() {
             .any(|actual| actual == "render\tmergeRenderOptions\tgenerated\t"),
         "mergeRenderOptions did not leave the residual"
     );
-    assert!(!residual
-        .lines()
-        .any(|actual| actual.starts_with("render\tmergeRenderOptions\t")));
+    assert!(
+        !residual
+            .lines()
+            .any(|actual| actual.starts_with("render\tmergeRenderOptions\t"))
+    );
     assert!(!REACHABILITY_BASELINE.lines().any(|line| {
         line == "carrier|1|Box<flight_sdk::RenderStateOptions<flight_sdk::WgpuRenderState>>"
             || line.starts_with("unreachable|flight_merge_wgpu_render_options|")

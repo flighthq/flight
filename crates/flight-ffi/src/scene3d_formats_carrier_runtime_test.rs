@@ -45,11 +45,8 @@ extern "C" fn decode_draco(
         flight_free_string(second);
     }
     let ids_match = unsafe {
-        flight_get_gltf_draco_attribute_id(
-            attribute_ids,
-            position.as_ptr(),
-            &mut position_id,
-        ) && flight_get_gltf_draco_attribute_id(attribute_ids, normal.as_ptr(), &mut normal_id)
+        flight_get_gltf_draco_attribute_id(attribute_ids, position.as_ptr(), &mut position_id)
+            && flight_get_gltf_draco_attribute_id(attribute_ids, normal.as_ptr(), &mut normal_id)
     };
     probe.saw_attribute_ids.store(
         count == 2 && keys_match && ids_match && position_id == 0.0 && normal_id == 1.0,
@@ -150,7 +147,13 @@ fn retained_c_draco_decoder_receives_payload_and_returns_a_real_mesh() {
         let returned_mesh = returned.read().unwrap();
         assert_eq!(returned_mesh.vertex_count, 3);
         assert_eq!(
-            returned_mesh.indices.as_ref().unwrap().read().unwrap().as_ref(),
+            returned_mesh
+                .indices
+                .as_ref()
+                .unwrap()
+                .read()
+                .unwrap()
+                .as_ref(),
             indices
         );
         let attributes = returned_mesh.attributes.read().unwrap();

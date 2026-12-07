@@ -377,13 +377,21 @@ fn unix_ipc_producers_and_consumer_share_one_guarded_section() {
         assert!(typedef < prototype, "{name}");
         assert_eq!(HEADER.matches(&declaration).count(), 1, "{name}");
     }
-    assert!(section.contains("void flight_free_unix_ipc_message_subscription(FlightUnixIpcMessageSubscription * arg0);"));
+    assert!(section.contains(
+        "void flight_free_unix_ipc_message_subscription(FlightUnixIpcMessageSubscription * arg0);"
+    ));
     let send = "void flight_send_unix_ipc_message(const FlightUnixIpcTarget * arg0, const char * arg1, void * arg2);";
     assert!(section.contains(send));
     assert_eq!(HEADER.matches(send).count(), 1);
     for (handle, function) in [
-        ("FlightUnixIpcInvokeRegistration", "flight_on_unix_ipc_invoke"),
-        ("FlightUnixIpcInvokeCompletion", "flight_complete_unix_ipc_invoke"),
+        (
+            "FlightUnixIpcInvokeRegistration",
+            "flight_on_unix_ipc_invoke",
+        ),
+        (
+            "FlightUnixIpcInvokeCompletion",
+            "flight_complete_unix_ipc_invoke",
+        ),
     ] {
         let declaration = format!("typedef struct {handle} {handle};");
         let typedef = section.find(&declaration).expect(handle);
@@ -777,9 +785,11 @@ mod video_wgpu_build_section {
         let body = &GENERATED[start..start + GENERATED[start..].find("\n}\n").unwrap()];
         assert!(body.contains("ffi_resolve_wgpu_video_lent_capability(host_video)"));
         assert!(body.contains("blob as *const std::sync::Arc<flight_sdk::Blob>"));
-        assert!(!ROOT_RESIDUAL
-            .lines()
-            .any(|row| row == "video\tloadVideoResourceFromBlob\tunreachable_carrier"));
+        assert!(
+            !ROOT_RESIDUAL
+                .lines()
+                .any(|row| row == "video\tloadVideoResourceFromBlob\tunreachable_carrier")
+        );
 
         let section = HEADER
             .split_once(
