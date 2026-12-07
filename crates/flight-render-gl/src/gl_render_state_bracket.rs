@@ -17,6 +17,7 @@ const GL_RENDER_STATE_TEXTURE_UNIT_COUNT: usize = 14;
 /// An exclusive custom draw in the innermost Flight pass on this GL context.
 #[must_use = "keep the custom draw alive until its GL commands are complete"]
 pub struct GlCustomDraw<'a> {
+    read_framebuffer: Option<glow::NativeFramebuffer>,
     state: &'a mut GlRenderState,
 }
 
@@ -39,8 +40,14 @@ pub fn begin_gl_custom_draw(state: &mut GlRenderState) -> Option<GlCustomDraw<'_
         return None;
     }
     push_gl_render_state(state);
+    // SAFETY: this is the current context, after the queued Flight draws have flushed.
+    let read_framebuffer =
+        unsafe { state.gl.get_parameter_framebuffer(glow::READ_FRAMEBUFFER_BINDING) };
     state.context_state.runtime_state.borrow_mut().custom_draw_active = true;
-    Some(GlCustomDraw { state })
+    Some(GlCustomDraw {
+        read_framebuffer,
+        state,
+    })
 }
 
 /// Restores the frame bindings and invalidates cached program, texture and blend selections.
@@ -286,6 +293,12 @@ impl Drop for GlCustomDraw<'_> {
     fn drop(&mut self) {
         self.state.context_state.runtime_state.borrow_mut().custom_draw_active = false;
         pop_gl_render_state(self.state);
+        // SAFETY: pop restored Flight's draw framebuffer. Restore its independent read binding.
+        unsafe {
+            self.state
+                .gl
+                .bind_framebuffer(glow::READ_FRAMEBUFFER, self.read_framebuffer);
+        }
         invalidate_gl_pass_binding_cache(self.state);
     }
 }

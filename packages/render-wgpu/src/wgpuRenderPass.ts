@@ -16,7 +16,6 @@ import type {
 import { beginWgpuFrame, submitWgpuFrame } from './wgpuFrame.ts';
 import { getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
 import { getWgpuRenderTargetSupersampleScale } from './wgpuRenderTarget.ts';
-import { applyWgpuScissorRect } from './wgpuScissor.ts';
 import { bindWgpuScreenRenderTarget, isWgpuScreenRenderTarget } from './wgpuScreenRenderTarget.ts';
 
 export type WgpuCustomDraw = { readonly state: WgpuRenderState };
@@ -39,15 +38,12 @@ export function endWgpuCustomDraw(draw: WgpuCustomDraw): void {
   _customDraws.delete(state);
   const runtime = getWgpuRenderStateRuntime(state);
   const pass = runtime.renderPass!;
-  const { width, height } = runtime.passStack.at(-1)!.target;
+  const record = runtime.passStack.at(-1)!;
+  const { width, height } = record.target;
   pass.setViewport(0, 0, width, height, 0, 1);
   pass.setStencilReference(runtime.currentMaskDepth);
   pass.setBlendConstant?.([0, 0, 0, 0]);
-  if (runtime.currentScissorRect === null) {
-    pass.setScissorRect(0, 0, width, height);
-  } else {
-    applyWgpuScissorRect(state, pass);
-  }
+  pass.setScissorRect(...record.physicalScissor);
 }
 
 export function getWgpuCustomDrawPass(draw: WgpuCustomDraw): Omit<WgpuRenderPassEncoder, 'end'> | null {
@@ -158,6 +154,7 @@ export function beginWgpuRenderPass(
   runtime.scissorStack = [];
 
   pass.encoder = recordWgpuRenderPassEncoder(state, target, colorView, clear);
+  pass.physicalScissor = [0, 0, target.width, target.height];
   runtime.renderPass = pass.encoder;
   return pass;
 }
@@ -224,6 +221,7 @@ export function resumeWgpuRenderPass(pass: WgpuRenderPass): void {
   const runtime = getWgpuRenderStateRuntime(pass.state);
   pass.colorView = bindWgpuRenderPassTarget(pass.state, pass.target);
   pass.encoder = recordWgpuRenderPassEncoder(pass.state, pass.target, pass.colorView, undefined);
+  pass.physicalScissor = [0, 0, pass.target.width, pass.target.height];
   runtime.renderPass = pass.encoder;
 }
 

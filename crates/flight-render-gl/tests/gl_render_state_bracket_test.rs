@@ -29,6 +29,10 @@ mod begin_gl_custom_draw {
         let target = create_gl_screen_render_target(state.gl.clone(), 16, 12);
         assert!(begin_gl_custom_draw(&mut state).is_none());
         let pass = begin_gl_render_pass(&state, &target, None, None).unwrap();
+        // SAFETY: the mock GL context is current for this test.
+        let read_framebuffer = unsafe { state.gl.create_framebuffer().unwrap() };
+        // SAFETY: this framebuffer was allocated on the active mock context.
+        unsafe { state.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(read_framebuffer)) };
         fn flush(state: &mut GlRenderState) {
             // SAFETY: this test owns the live mock GL context on this thread.
             unsafe { state.gl.viewport(1, 2, 7, 8) };
@@ -41,11 +45,19 @@ mod begin_gl_custom_draw {
         unsafe {
             gl.get_parameter_i32_slice(glow::VIEWPORT, &mut viewport);
             gl.viewport(0, 0, 1, 1);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
         }
         assert_eq!(viewport, [1, 2, 7, 8]);
         end_gl_custom_draw(draw);
         // SAFETY: the context is still current on this thread.
-        unsafe { state.gl.get_parameter_i32_slice(glow::VIEWPORT, &mut viewport) };
+        unsafe {
+            state.gl.get_parameter_i32_slice(glow::VIEWPORT, &mut viewport);
+            assert_eq!(
+                state.gl.get_parameter_framebuffer(glow::READ_FRAMEBUFFER_BINDING),
+                Some(read_framebuffer)
+            );
+            state.gl.delete_framebuffer(read_framebuffer);
+        }
         assert_eq!(viewport, [1, 2, 7, 8]);
         assert!(get_gl_current_render_pass(&state).is_some());
         assert!(state.gl_runtime.borrow().current_target.is_some());

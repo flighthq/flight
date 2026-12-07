@@ -51,7 +51,11 @@ export function setWgpuRenderPassScissorRect(
   width: number,
   height: number,
 ): void {
-  const target = getWgpuRenderStateRuntime(state).currentRenderTarget;
+  const runtime = getWgpuRenderStateRuntime(state);
+  const target = runtime.currentRenderTarget;
   const scale = target === null ? 1 : getWgpuRenderTargetSupersampleScale(target);
-  pass.setScissorRect(x * scale, y * scale, width * scale, height * scale);
+  const physicalScissor: [number, number, number, number] = [x * scale, y * scale, width * scale, height * scale];
+  pass.setScissorRect(...physicalScissor);
+  const active = runtime.passStack.at(-1);
+  if (active?.encoder === pass) active.physicalScissor = physicalScissor;
 }

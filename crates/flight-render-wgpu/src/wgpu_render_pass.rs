@@ -22,7 +22,6 @@ use crate::wgpu_render_target::{
     get_wgpu_render_target_format, get_wgpu_render_target_supersample_scale,
 };
 use crate::wgpu_screen_render_target::bind_wgpu_screen_render_target;
-use crate::wgpu_scissor::apply_wgpu_scissor_rect;
 
 /// Exclusively borrows the existing encoder for a custom draw in its active pass.
 #[must_use = "keep the custom draw alive until the commands are recorded"]
@@ -129,6 +128,7 @@ pub fn begin_wgpu_render_pass<'a>(
     };
     let record = WgpuRenderPassRecord {
         runtime: EntityRuntimeSlot::default(),
+        physical_scissor: [0, 0, width, height],
         color_view: color_view.clone(),
         has_encoder: false,
         owns_frame,
@@ -365,6 +365,8 @@ fn resume_wgpu_render_pass_at(state: &mut WgpuRenderState, index: usize) {
     state.runtime.pass_stack[index].color_view = color_view.clone();
     let encoder = record_wgpu_render_pass_encoder(state, &target, &color_view, None);
     state.runtime.pass_stack[index].has_encoder = true;
+    let (width, height) = get_wgpu_render_target_extent(&target);
+    state.runtime.pass_stack[index].physical_scissor = [0, 0, width, height];
     state.runtime.render_pass = Some(encoder);
 }
 
@@ -382,13 +384,12 @@ pub fn suspend_wgpu_render_pass(pass: &mut WgpuRenderPass<'_>) {
 impl Drop for WgpuCustomDraw<'_> {
     fn drop(&mut self) {
         let runtime = &mut self.state.runtime;
-        let target = &runtime
+        let record = runtime
             .pass_stack
             .last()
-            .expect("a custom draw has an active pass")
-            .target;
-        let (width, height) = get_wgpu_render_target_extent(target);
-        let scissored = runtime.current_scissor_rect.is_some();
+            .expect("a custom draw has an active pass");
+        let (width, height) = get_wgpu_render_target_extent(&record.target);
+        let [x, y, scissor_width, scissor_height] = record.physical_scissor;
         let mask_depth = runtime.current_mask_depth;
         let pass = runtime
             .render_pass
@@ -397,10 +398,6 @@ impl Drop for WgpuCustomDraw<'_> {
         pass.set_viewport(0.0, 0.0, width as f32, height as f32, 0.0, 1.0);
         pass.set_stencil_reference(mask_depth);
         pass.set_blend_constant(wgpu::Color::TRANSPARENT);
-        if scissored {
-            apply_wgpu_scissor_rect(self.state);
-        } else {
-            pass.set_scissor_rect(0, 0, width, height);
-        }
+        pass.set_scissor_rect(x, y, scissor_width, scissor_height);
     }
 }

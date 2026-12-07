@@ -808,6 +808,7 @@ pub struct WgpuSavedPassState {
 #[derive(Clone)]
 pub struct WgpuRenderPassRecord {
     pub(crate) runtime: EntityRuntimeSlot,
+    pub(crate) physical_scissor: [u32; 4],
     pub color_view: wgpu::TextureView,
     pub has_encoder: bool,
     pub owns_frame: bool,

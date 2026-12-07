@@ -14,6 +14,7 @@ import {
   suspendWgpuRenderPass,
 } from './wgpuRenderPass.ts';
 import { getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
+import { setWgpuRenderPassScissorRect } from './wgpuScissor.ts';
 import {
   beginWgpuScreenRenderPassForTest,
   createWgpuRenderStateForTest,
@@ -27,6 +28,24 @@ beforeAll(() => {
 });
 
 describe('custom draws', () => {
+  it('restores the physical scissor previously programmed on a supersampled encoder', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const target = createWgpuTextureRenderTarget(state, 32, 16, state.format, 'srgb', 4);
+    const pass = beginWgpuRenderPass(state, target);
+    const encoder = pass.encoder!;
+    const scissor = vi.spyOn(encoder, 'setScissorRect');
+    setWgpuRenderPassScissorRect(state, encoder, 2, 3, 10, 4);
+    const saved = scissor.mock.calls.at(-1);
+
+    const draw = beginWgpuCustomDraw(state)!;
+    getWgpuCustomDrawPass(draw)!.setScissorRect(0, 0, 1, 1);
+    endWgpuCustomDraw(draw);
+
+    expect(saved).toEqual([4, 6, 20, 8]);
+    expect(scissor.mock.calls.at(-1)).toEqual(saved);
+    endWgpuRenderPass(pass);
+  });
+
   it('flushes, lends the live encoder, and revokes the loan while preserving the pass', async () => {
     const state = await createWgpuRenderStateForTest();
     expect(beginWgpuCustomDraw(state)).toBeNull();

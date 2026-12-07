@@ -27,6 +27,8 @@ export interface WgpuRenderPass extends EntityRaw {
   // False when the caller opened the frame with beginWgpuFrame and will submit it itself, which is how
   // a multi-pass recipe (a shadow depth pass before the screen pass) still costs one submit.
   ownsFrame: boolean;
+  // Last scissor programmed by Flight on this encoder, in physical pixels.
+  physicalScissor: [number, number, number, number];
   saved: WgpuSavedPassState;
   state: WgpuRenderState;
   target: WgpuRenderTarget;

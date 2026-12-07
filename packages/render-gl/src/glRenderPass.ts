@@ -55,7 +55,8 @@ export function beginGlCustomDraw(state: GlRenderState): GlCustomDraw | null {
   if (_customDraws.has(gl) || _passStack.get(gl)?.at(-1)?.owner !== state) return null;
   pushGlRenderState(state);
   const draw = { gl };
-  _customDraws.set(gl, { draw, state });
+  const readFramebuffer = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+  _customDraws.set(gl, { draw, readFramebuffer, state });
   return draw;
 }
 
@@ -227,6 +228,7 @@ export function endGlCustomDraw(draw: GlCustomDraw): void {
   if (active?.draw !== draw) return;
   _customDraws.delete(draw.gl);
   popGlRenderState(active.state);
+  draw.gl.bindFramebuffer(draw.gl.READ_FRAMEBUFFER, active.readFramebuffer);
   invalidateGlPassBindingCache(getGlRenderStateRuntime(active.state));
 }
 
@@ -415,7 +417,10 @@ export function releaseGlRenderPassHandle(gl: GlContext, handle: GlRenderPass): 
 // A WebGL context has exactly one framebuffer binding and one live stencil gate. Keying the pass
 // bracket by that physical owner keeps cache GlRenderStates sharing a context in the same LIFO scope.
 const _passStack = new WeakMap<GlContext, GlPassStackEntry[]>();
-const _customDraws = new WeakMap<GlContext, { draw: GlCustomDraw; state: GlRenderState }>();
+const _customDraws = new WeakMap<
+  GlContext,
+  { draw: GlCustomDraw; readFramebuffer: WebGLFramebuffer | null; state: GlRenderState }
+>();
 const _passHandlePool = new WeakMap<GlContext, GlRenderPass[]>();
 const _clearDepth = new Float32Array(1);
 const _clearRgba = new Float32Array(4);

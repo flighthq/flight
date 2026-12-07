@@ -57,16 +57,20 @@ pub fn set_wgpu_render_pass_scissor_rect(
     if state.runtime.render_pass.is_none() {
         return;
     }
+    let [x, y, width, height] = [x, y, width, height].map(|value| value * scale);
     let native = get_wgpu_render_state_native_device(state);
     record_wgpu_command(&native, || {
         return WgpuCommandRecord::SetScissorRect(WgpuScissorRectRecord {
-            height: height * scale,
-            width: width * scale,
-            x: x * scale,
-            y: y * scale,
+            height,
+            width,
+            x,
+            y,
         });
     });
     if let Some(pass) = &mut state.runtime.render_pass {
-        pass.set_scissor_rect(x * scale, y * scale, width * scale, height * scale);
+        pass.set_scissor_rect(x, y, width, height);
+    }
+    if let Some(record) = state.runtime.pass_stack.last_mut() {
+        record.physical_scissor = [x, y, width, height];
     }
 }
