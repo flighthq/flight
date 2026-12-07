@@ -448,12 +448,13 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
     }
 }
 
-// Tilemap.data.material_data and applyTilemapImportOptions from C, limited to what C can produce:
-// the material list is a snapshot in both directions with empty slots only, NULL clears it, other
-// node kinds are refused, and import options are taken by the call whether or not it is refused.
-// Neither row is credited: C has no producer of a material-data entry or of non-empty options.
+// applyTilemapImportOptions and Tilemap and QuadBatch material_data from C: options carrying copies
+// of the built-in TMJ and TSJ descriptors make a registry without them import a real TMJ map, and an
+// authored ColorScaleBias moved into a shared material-data handle round-trips through both nodes'
+// snapshot lists by checked typed readback, outliving the caller's handle and the node it came
+// from. Other node kinds are refused, NULL clears a field, and options are always taken.
 #[test]
-fn tilemap_material_data_and_import_options_ownership_from_c_under_sanitizers() {
+fn tilemap_import_options_and_material_data_round_trip_from_c_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("tilemap_material_data.c", "tilemap_material_data", true, false)
     {

@@ -32,6 +32,26 @@ pub unsafe extern "C" fn flight_get_node_material_data_list_len(list: *const Ffi
     (unsafe { list.as_ref() }).map_or(0, Vec::len)
 }
 
+#[doc = "ffi-param value: ownership transferred; do not use or free after call"]
+#[doc = "flight-ffi contract|Consumes one caller-owned ColorScaleBias and moves it into a shared material-data handle for per-instance material lists. NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_material_data_ref|flight_sdk::Ref<dyn flight_sdk::MaterialData>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_color_scale_bias_into_material_data_ref(value: *mut flight_sdk::ColorScaleBias) -> *mut flight_sdk::Ref<dyn flight_sdk::MaterialData> {
+    if value.is_null() { return std::ptr::null_mut(); }
+    let value = *unsafe { Box::from_raw(value) };
+    let handle: flight_sdk::Ref<dyn flight_sdk::MaterialData> = std::sync::Arc::new(std::sync::RwLock::new(value));
+    Box::into_raw(Box::new(handle))
+}
+
+#[doc = "flight-ffi contract|Returns an owned copy of the ColorScaleBias a material-data handle holds. NULL, or a handle holding another material-data type, returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_color_scale_bias|flight_sdk::ColorScaleBias"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_material_data_color_scale_bias(value: *const flight_sdk::Ref<dyn flight_sdk::MaterialData>) -> *mut flight_sdk::ColorScaleBias {
+    let Some(value) = (unsafe { value.as_ref() }) else { return std::ptr::null_mut(); };
+    let value = value.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    value.as_any().downcast_ref::<flight_sdk::ColorScaleBias>().map_or(std::ptr::null_mut(), |value| Box::into_raw(Box::new(value.clone())))
+}
+
 #[doc = "flight-ffi contract|Returns a shared material-data handle that the caller owns. NULL, an empty slot, or an out-of-range index returns NULL."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_material_data_ref|flight_sdk::Ref<dyn flight_sdk::MaterialData>"]
 #[unsafe(no_mangle)]

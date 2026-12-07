@@ -19478,13 +19478,34 @@ pub unsafe extern "C" fn flight_get_effect_field_roles(out_len: *mut usize) -> *
 }
 
 // Tilemap and tileset format entries are SDK-authored detect/parse callback pairs. C reads them from
-// a built-in descriptor or a registry and registers an owned copy, under the same kind or another.
+// a built-in descriptor or a registry and registers an owned copy, under the same kind or another,
+// or appends a copy of a descriptor to import options for flight_apply_tilemap_import_options.
 fn generate_tile_format_entry_support() -> String {
     let mut output = String::new();
-    for (noun, entry, descriptor) in [
-        ("tilemap", "TilemapFormatEntry", "TilemapFormatDescriptor"),
-        ("tileset", "TilesetFormatEntry", "TilesetFormatDescriptor"),
+    for (noun, entry, descriptor, field) in [
+        (
+            "tilemap",
+            "TilemapFormatEntry",
+            "TilemapFormatDescriptor",
+            "map_formats",
+        ),
+        (
+            "tileset",
+            "TilesetFormatEntry",
+            "TilesetFormatDescriptor",
+            "tileset_formats",
+        ),
     ] {
+        output.push_str(&format!(
+            r#"#[doc = "flight-ffi contract|Appends a copy of a {noun} format descriptor, sharing its kind, detect and parse callbacks, to the import options' {field}, for flight_apply_tilemap_import_options to register. The caller keeps and still frees its descriptor. False when options or descriptor is NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_push_tilemap_import_options_{noun}_format(options: *mut flight_sdk::TilemapImportOptions, descriptor: *const flight_sdk::{descriptor}) -> bool {{
+    let (Some(options), Some(descriptor)) = (unsafe {{ options.as_mut() }}, unsafe {{ descriptor.as_ref() }}) else {{ return false; }};
+    options.{field}.get_or_insert_with(Vec::new).push(flight_sdk::{descriptor} {{ kind: descriptor.kind.clone(), entry: descriptor.entry.clone() }});
+    true
+}}
+"#
+        ));
         output.push_str(&format!(
             r#"#[doc = "flight-ffi contract|Returns an owned copy of a {noun} format entry sharing its detect and parse callbacks, for flight_register_{noun}_format, which takes ownership; otherwise release it with flight_free_{noun}_format_entry. NULL entry returns NULL."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_{noun}_format_entry|flight_sdk::{entry}"]

@@ -1535,3 +1535,21 @@ fn wrong_handle_and_null_ref_only_inputs_return_their_typed_sentinels() {
         flight_free_node(sprite);
     }
 }
+
+#[test]
+fn material_data_color_scale_bias_readback_refuses_another_material_type() {
+    unsafe {
+        let tint: flight_sdk::Ref<dyn flight_sdk::MaterialData> =
+            Arc::new(std::sync::RwLock::new(flight_sdk::TintMaterialData::default()));
+        assert!(flight_get_material_data_color_scale_bias(&tint).is_null());
+
+        let authored = flight_create_color_scale_bias();
+        (*authored).red_scale = 0.5;
+        let handle = flight_color_scale_bias_into_material_data_ref(authored);
+        let read = flight_get_material_data_color_scale_bias(handle);
+        assert!(!read.is_null());
+        assert_eq!((*read).red_scale, 0.5);
+        flight_free_color_scale_bias(read);
+        flight_free_material_data_ref(handle);
+    }
+}
