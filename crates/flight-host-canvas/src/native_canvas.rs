@@ -6,14 +6,19 @@
 
 // flight-lint: allow-file(f64) D1: canvas coordinates and extents are the DOM's JS-number doubles, taken as f64 at the Canvas2DContext boundary and narrowed once into the rasterizer's f32 lanes
 
+use std::any::Any;
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use flight_font::{GlyphRasterizeOptions, GlyphRasterizedBitmap, HostGlyphRasterizerCapability};
-use flight_host::{Canvas2DContext, CanvasTextMetrics, CanvasTransform, HostImageSource};
+use flight_host::{
+    Canvas2DContext, CanvasGradient, CanvasPattern, CanvasTextMetrics, CanvasTransform,
+    HostImageSource, ProviderRef,
+};
 use tiny_skia::{
-    BlendMode, Color, ColorU8, FillRule, FilterQuality, LineCap, LineJoin, Mask, Paint, Path,
-    PathBuilder, Pattern, Pixmap, PixmapPaint, PremultipliedColorU8, Rect, SpreadMode, Stroke,
-    Transform,
+    BlendMode, Color, ColorU8, FillRule, FilterQuality, LineCap, LineJoin, Mask, MaskType, Paint,
+    Path, PathBuilder, Pattern, Pixmap, PixmapPaint, PremultipliedColorU8, Rect, SpreadMode,
+    Stroke, Transform,
 };
 
 use crate::canvas_color::parse_canvas_color;
@@ -23,12 +28,20 @@ use crate::canvas_path::{
     append_canvas_path_point, append_canvas_path_quadratic, append_canvas_path_rect,
     append_canvas_path_round_rect, move_canvas_path_to,
 };
+use crate::native_canvas_style::{
+    NativeCanvasGradient, NativeCanvasPattern, NativeCanvasStyle,
+    create_native_canvas_linear_gradient, create_native_canvas_pattern,
+    create_native_canvas_radial_gradient, get_native_canvas_pattern_bounds,
+    get_native_canvas_style_shader,
+};
 
 /// One native canvas: its pixels and its drawing state. Every member takes `&self`, as a host
 /// context is a shared object, so the state lives behind one lock.
 pub(crate) struct NativeCanvas {
     glyphs: Option<HostGlyphRasterizerCapability>,
     inner: Mutex<NativeCanvasInner>,
+    // The host that made the canvas, stamped on the gradients and patterns it makes.
+    provider: ProviderRef,
 }
 
 struct NativeCanvasInner {
@@ -44,7 +57,7 @@ struct NativeCanvasInner {
 struct NativeCanvasState {
     clip: Option<Mask>,
     composite: BlendMode,
-    fill: Color,
+    fill: NativeCanvasStyle,
     font: GlyphRasterizeOptions,
     global_alpha: f32,
     image_smoothing_enabled: bool,
@@ -53,7 +66,7 @@ struct NativeCanvasState {
     line_join: LineJoin,
     line_width: f32,
     miter_limit: f32,
-    stroke: Color,
+    stroke: NativeCanvasStyle,
     text_align: NativeCanvasTextAlign,
     text_baseline: NativeCanvasTextBaseline,
     transform: Transform,
@@ -80,12 +93,14 @@ enum NativeCanvasTextBaseline {
 /// A transparent canvas of `width`x`height` device pixels, or `None` when the rasterizer cannot
 /// allocate that extent.
 pub(crate) fn create_native_canvas(
+    provider: &ProviderRef,
     width: u32,
     height: u32,
     glyphs: Option<HostGlyphRasterizerCapability>,
 ) -> Option<NativeCanvas> {
     let pixmap = Pixmap::new(width, height)?;
     return Some(NativeCanvas {
+        provider: provider.clone(),
         glyphs,
         inner: Mutex::new(NativeCanvasInner {
             pixmap: Some(pixmap),
@@ -96,31 +111,41 @@ pub(crate) fn create_native_canvas(
     });
 }
 
-// One glyph's coverage tinted with the fill color, premultiplied; an empty glyph has no pixmap.
-fn create_native_canvas_glyph_pixmap(
-    glyph: &GlyphRasterizedBitmap,
-    color: Color,
-) -> Option<Pixmap> {
+// One glyph's coverage as the alpha of a premultiplied pixmap; an empty glyph has no pixmap.
+fn create_native_canvas_glyph_pixmap(glyph: &GlyphRasterizedBitmap) -> Option<Pixmap> {
     let mut pixmap = Pixmap::new(glyph.width, glyph.height)?;
     for (out, source) in pixmap
         .pixels_mut()
         .iter_mut()
         .zip(glyph.pixels.chunks_exact(4))
     {
-        let mut tinted = color;
-        tinted.apply_opacity(f32::from(source[3]) / 255.0);
-        *out = tinted.premultiply().to_color_u8();
+        *out = ColorU8::from_rgba(0, 0, 0, source[3]).premultiply();
     }
     return Some(pixmap);
 }
 
-fn create_native_canvas_paint(inner: &NativeCanvasInner, color: Color) -> Paint<'static> {
-    let mut paint = Paint::default();
-    let mut color = color;
-    color.apply_opacity(inner.state.global_alpha);
-    paint.set_color(color);
-    paint.anti_alias = true;
-    return paint;
+fn create_native_canvas_gradient_handle(
+    canvas: &NativeCanvas,
+    gradient: NativeCanvasGradient,
+) -> CanvasGradient {
+    return CanvasGradient {
+        provider: canvas.provider.clone(),
+        handle: Arc::new(gradient),
+    };
+}
+
+// `createPattern(image, repetition)` over a copy of the image's pixels as they are now.
+fn create_native_canvas_pattern_handle(
+    canvas: &NativeCanvas,
+    image: &HostImageSource,
+    repetition: &str,
+) -> Option<CanvasPattern> {
+    let pixmap = get_native_canvas_image_pixmap(image)?;
+    let pattern = create_native_canvas_pattern(pixmap, repetition)?;
+    return Some(CanvasPattern {
+        provider: canvas.provider.clone(),
+        handle: Arc::new(pattern),
+    });
 }
 
 // A finite axis-aligned rectangle path in user space; degenerate or non-finite rectangles draw
@@ -136,11 +161,20 @@ fn create_native_canvas_rect_path(x: f64, y: f64, width: f64, height: f64) -> Op
     return Some(PathBuilder::from_rect(rect));
 }
 
+// The coverage of `rect` in user space, mapped to device pixels by the current transform.
+fn create_native_canvas_region_mask(inner: &NativeCanvasInner, rect: Rect) -> Option<Mask> {
+    let pixmap = inner.pixmap.as_ref()?;
+    let mut mask = Mask::new(pixmap.width(), pixmap.height())?;
+    let path = PathBuilder::from_rect(rect);
+    mask.fill_path(&path, FillRule::Winding, true, inner.state.transform);
+    return Some(mask);
+}
+
 fn create_native_canvas_state() -> NativeCanvasState {
     return NativeCanvasState {
         clip: None,
         composite: BlendMode::SourceOver,
-        fill: Color::BLACK,
+        fill: NativeCanvasStyle::Color(Color::BLACK),
         font: create_default_canvas_font(),
         global_alpha: 1.0,
         image_smoothing_enabled: true,
@@ -149,7 +183,7 @@ fn create_native_canvas_state() -> NativeCanvasState {
         line_join: LineJoin::Miter,
         line_width: 1.0,
         miter_limit: 10.0,
-        stroke: Color::BLACK,
+        stroke: NativeCanvasStyle::Color(Color::BLACK),
         text_align: NativeCanvasTextAlign::Start,
         text_baseline: NativeCanvasTextBaseline::Alphabetic,
         transform: Transform::identity(),
@@ -333,9 +367,9 @@ fn draw_native_canvas_image_region(
         inner.state.global_alpha,
         image_transform,
     );
-    paint_native_canvas(&mut inner, |pixmap, blend_mode, clip| {
+    paint_native_canvas(&mut inner, None, |pixmap, blend_mode, mask| {
         paint.blend_mode = blend_mode;
-        pixmap.fill_path(&path, &paint, FillRule::Winding, transform, clip);
+        pixmap.fill_path(&path, &paint, FillRule::Winding, transform, mask);
     });
 }
 
@@ -351,10 +385,10 @@ fn fill_native_canvas(canvas: &NativeCanvas, fill_rule: &str) {
     let Some(path) = inner.path.clone().finish() else {
         return;
     };
-    let mut paint = create_native_canvas_paint(&inner, inner.state.fill);
-    paint_native_canvas(&mut inner, |pixmap, blend_mode, clip| {
-        paint.blend_mode = blend_mode;
-        pixmap.fill_path(&path, &paint, rule, Transform::identity(), clip);
+    let style = inner.state.fill.clone();
+    let transform = inner.state.transform;
+    paint_native_canvas_style(&mut inner, &style, transform, |pixmap, paint, mask| {
+        pixmap.fill_path(&path, paint, rule, Transform::identity(), mask);
     });
 }
 
@@ -363,12 +397,16 @@ fn fill_native_canvas_rect(canvas: &NativeCanvas, x: f64, y: f64, width: f64, he
         return;
     };
     let mut inner = lock_native_canvas(canvas);
-    let mut paint = create_native_canvas_paint(&inner, inner.state.fill);
+    let style = inner.state.fill.clone();
     let transform = inner.state.transform;
-    paint_native_canvas(&mut inner, |pixmap, blend_mode, clip| {
-        paint.blend_mode = blend_mode;
-        pixmap.fill_path(&path, &paint, FillRule::Winding, transform, clip);
-    });
+    paint_native_canvas_style(
+        &mut inner,
+        &style,
+        Transform::identity(),
+        |pixmap, paint, mask| {
+            pixmap.fill_path(&path, paint, FillRule::Winding, transform, mask);
+        },
+    );
 }
 
 fn fill_native_canvas_text(canvas: &NativeCanvas, text: &str, x: f64, y: f64) {
@@ -389,27 +427,53 @@ fn fill_native_canvas_text(canvas: &NativeCanvas, text: &str, x: f64, y: f64) {
         };
     let baseline_y = y as f32 + resolve_native_canvas_baseline_offset(canvas, &state);
     let mut inner = lock_native_canvas(canvas);
-    paint_native_canvas(&mut inner, |pixmap, blend_mode, clip| {
-        for glyph in &glyphs {
-            if let Some(tinted) = create_native_canvas_glyph_pixmap(glyph, state.fill) {
-                let transform = state.transform.pre_translate(
-                    pen_x + glyph.bearing_x as f32,
-                    baseline_y - glyph.bearing_y as f32,
-                );
-                let paint = PixmapPaint {
-                    opacity: state.global_alpha,
-                    blend_mode,
-                    quality: if is_native_canvas_pixel_aligned(transform) {
-                        FilterQuality::Nearest
-                    } else {
-                        FilterQuality::Bilinear
-                    },
-                };
-                pixmap.draw_pixmap(0, 0, tinted.as_ref(), &paint, transform, clip);
-            }
-            pen_x += glyph.advance;
+    let Some(mut coverage) = inner
+        .pixmap
+        .as_ref()
+        .and_then(|pixmap| Pixmap::new(pixmap.width(), pixmap.height()))
+    else {
+        return;
+    };
+    for glyph in &glyphs {
+        if let Some(glyph_pixmap) = create_native_canvas_glyph_pixmap(glyph) {
+            let transform = state.transform.pre_translate(
+                pen_x + glyph.bearing_x as f32,
+                baseline_y - glyph.bearing_y as f32,
+            );
+            let paint = PixmapPaint {
+                opacity: 1.0,
+                blend_mode: BlendMode::SourceOver,
+                quality: if is_native_canvas_pixel_aligned(transform) {
+                    FilterQuality::Nearest
+                } else {
+                    FilterQuality::Bilinear
+                },
+            };
+            coverage.draw_pixmap(0, 0, glyph_pixmap.as_ref(), &paint, transform, None);
         }
-    });
+        pen_x += glyph.advance;
+    }
+    let coverage = Mask::from_pixmap(coverage.as_ref(), MaskType::Alpha);
+    paint_native_canvas_style(
+        &mut inner,
+        &state.fill,
+        state.transform,
+        |pixmap, paint, mask| {
+            let mask = intersect_native_canvas_masks(mask, Some(&coverage));
+            let Some(bounds) =
+                Rect::from_xywh(0.0, 0.0, pixmap.width() as f32, pixmap.height() as f32)
+            else {
+                return;
+            };
+            pixmap.fill_rect(bounds, paint, Transform::identity(), mask.as_deref());
+        },
+    );
+}
+
+// The native gradient behind a gradient handle, when a native canvas made it.
+fn get_native_canvas_gradient(gradient: &CanvasGradient) -> Option<Arc<NativeCanvasGradient>> {
+    let handle: Arc<dyn Any + Send + Sync> = gradient.handle.clone();
+    return handle.downcast::<NativeCanvasGradient>().ok();
 }
 
 /// The native canvas behind an image source, when the source is one.
@@ -477,6 +541,15 @@ fn get_native_canvas_image_size(image: &HostImageSource) -> Option<(u32, u32)> {
     return Some((pixmap.width(), pixmap.height()));
 }
 
+// The native pattern behind a pattern handle, when a native canvas made it.
+fn get_native_canvas_pattern(pattern: &CanvasPattern) -> Option<Arc<NativeCanvasPattern>> {
+    return pattern
+        .handle
+        .clone()
+        .downcast::<NativeCanvasPattern>()
+        .ok();
+}
+
 fn get_native_canvas_transform(canvas: &NativeCanvas) -> CanvasTransform {
     let transform = lock_native_canvas(canvas).state.transform;
     return CanvasTransform {
@@ -486,6 +559,24 @@ fn get_native_canvas_transform(canvas: &NativeCanvas) -> CanvasTransform {
         d: f64::from(transform.sy),
         e: f64::from(transform.tx),
         f: f64::from(transform.ty),
+    };
+}
+
+// The product of two coverage masks; borrowed when only one is present.
+fn intersect_native_canvas_masks<'a>(
+    first: Option<&'a Mask>,
+    second: Option<&'a Mask>,
+) -> Option<Cow<'a, Mask>> {
+    return match (first, second) {
+        (None, None) => None,
+        (Some(mask), None) | (None, Some(mask)) => Some(Cow::Borrowed(mask)),
+        (Some(first), Some(second)) => {
+            let mut product = first.clone();
+            for (out, other) in product.data_mut().iter_mut().zip(second.data()) {
+                *out = ((u16::from(*out) * u16::from(*other) + 127) / 255) as u8;
+            }
+            Some(Cow::Owned(product))
+        }
     };
 }
 
@@ -553,11 +644,12 @@ fn normalize_native_canvas_rect(rect: [f64; 4]) -> [f64; 4] {
     ];
 }
 
-// Draws one operation under the current compositing. Bounded operators draw straight into the
-// canvas; the unbounded ones draw into a transparent layer that then composites over the whole
-// canvas, inside the clip.
+// Draws one operation under the current compositing, limited to `region` when there is one.
+// Bounded operators draw straight into the canvas; the unbounded ones draw into a transparent layer
+// that then composites over the whole canvas, inside the clip.
 fn paint_native_canvas(
     inner: &mut NativeCanvasInner,
+    region: Option<&Mask>,
     draw: impl FnOnce(&mut Pixmap, BlendMode, Option<&Mask>),
 ) {
     let NativeCanvasInner { pixmap, state, .. } = inner;
@@ -565,13 +657,14 @@ fn paint_native_canvas(
         return;
     };
     if !is_native_canvas_composite_unbounded(state.composite) {
-        draw(pixmap, state.composite, state.clip.as_ref());
+        let mask = intersect_native_canvas_masks(state.clip.as_ref(), region);
+        draw(pixmap, state.composite, mask.as_deref());
         return;
     }
     let Some(mut layer) = Pixmap::new(pixmap.width(), pixmap.height()) else {
         return;
     };
-    draw(&mut layer, BlendMode::SourceOver, None);
+    draw(&mut layer, BlendMode::SourceOver, region);
     let paint = PixmapPaint {
         opacity: 1.0,
         blend_mode: state.composite,
@@ -582,6 +675,36 @@ fn paint_native_canvas(
     if let (Some(before), Some(clip)) = (before, state.clip.as_ref()) {
         restore_native_canvas_outside_clip(pixmap, &before, clip);
     }
+}
+
+// Paints with a fill or stroke style: `draw` gets the paint, whose shader maps user space by
+// `shader_transform` (the part of the current transform the draw call does not apply itself),
+// and the mask to draw through. A pattern that does not repeat both ways paints only over its
+// image's extent along those axes, and a style that paints nothing draws nothing.
+fn paint_native_canvas_style(
+    inner: &mut NativeCanvasInner,
+    style: &NativeCanvasStyle,
+    shader_transform: Transform,
+    draw: impl FnOnce(&mut Pixmap, &Paint, Option<&Mask>),
+) {
+    let quality = resolve_native_canvas_image_quality(&inner.state, inner.state.transform);
+    let opacity = inner.state.global_alpha;
+    let Some(shader) = get_native_canvas_style_shader(style, opacity, quality, shader_transform)
+    else {
+        return;
+    };
+    let region = match style {
+        NativeCanvasStyle::Pattern(pattern) => get_native_canvas_pattern_bounds(pattern)
+            .and_then(|bounds| create_native_canvas_region_mask(inner, bounds)),
+        _ => None,
+    };
+    let mut paint = Paint::default();
+    paint.shader = shader;
+    paint.anti_alias = true;
+    paint_native_canvas(inner, region.as_ref(), |pixmap, blend_mode, mask| {
+        paint.blend_mode = blend_mode;
+        draw(pixmap, &paint, mask);
+    });
 }
 
 // The DOM `globalCompositeOperation` keywords; `lighter` adds and `copy` replaces.
@@ -767,7 +890,19 @@ fn set_native_canvas_composite(canvas: &NativeCanvas, operation: &str) {
 
 fn set_native_canvas_fill_style(canvas: &NativeCanvas, style: &str) {
     if let Some(color) = parse_canvas_color(style) {
-        lock_native_canvas(canvas).state.fill = color;
+        lock_native_canvas(canvas).state.fill = NativeCanvasStyle::Color(color);
+    }
+}
+
+fn set_native_canvas_fill_style_gradient(canvas: &NativeCanvas, gradient: &CanvasGradient) {
+    if let Some(gradient) = get_native_canvas_gradient(gradient) {
+        lock_native_canvas(canvas).state.fill = NativeCanvasStyle::Gradient(gradient);
+    }
+}
+
+fn set_native_canvas_fill_style_pattern(canvas: &NativeCanvas, pattern: &CanvasPattern) {
+    if let Some(pattern) = get_native_canvas_pattern(pattern) {
+        lock_native_canvas(canvas).state.fill = NativeCanvasStyle::Pattern(pattern);
     }
 }
 
@@ -831,7 +966,19 @@ fn set_native_canvas_miter_limit(canvas: &NativeCanvas, limit: f64) {
 
 fn set_native_canvas_stroke_style(canvas: &NativeCanvas, style: &str) {
     if let Some(color) = parse_canvas_color(style) {
-        lock_native_canvas(canvas).state.stroke = color;
+        lock_native_canvas(canvas).state.stroke = NativeCanvasStyle::Color(color);
+    }
+}
+
+fn set_native_canvas_stroke_style_gradient(canvas: &NativeCanvas, gradient: &CanvasGradient) {
+    if let Some(gradient) = get_native_canvas_gradient(gradient) {
+        lock_native_canvas(canvas).state.stroke = NativeCanvasStyle::Gradient(gradient);
+    }
+}
+
+fn set_native_canvas_stroke_style_pattern(canvas: &NativeCanvas, pattern: &CanvasPattern) {
+    if let Some(pattern) = get_native_canvas_pattern(pattern) {
+        lock_native_canvas(canvas).state.stroke = NativeCanvasStyle::Pattern(pattern);
     }
 }
 
@@ -885,7 +1032,7 @@ fn stroke_native_canvas_path(inner: &mut NativeCanvasInner, path: &Path) {
     if !(inner.state.line_width.is_finite() && inner.state.line_width > 0.0) {
         return;
     }
-    let mut paint = create_native_canvas_paint(inner, inner.state.stroke);
+    let style = inner.state.stroke.clone();
     let stroke = Stroke {
         width: inner.state.line_width,
         miter_limit: inner.state.miter_limit,
@@ -894,10 +1041,14 @@ fn stroke_native_canvas_path(inner: &mut NativeCanvasInner, path: &Path) {
         dash: None,
     };
     let transform = inner.state.transform;
-    paint_native_canvas(inner, |pixmap, blend_mode, clip| {
-        paint.blend_mode = blend_mode;
-        pixmap.stroke_path(path, &paint, &stroke, transform, clip);
-    });
+    paint_native_canvas_style(
+        inner,
+        &style,
+        Transform::identity(),
+        |pixmap, paint, mask| {
+            pixmap.stroke_path(path, paint, &stroke, transform, mask);
+        },
+    );
 }
 
 fn stroke_native_canvas_rect(canvas: &NativeCanvas, x: f64, y: f64, width: f64, height: f64) {
@@ -922,6 +1073,28 @@ fn to_native_canvas_index(value: i64, extent: u32) -> Option<usize> {
 }
 
 impl Canvas2DContext for NativeCanvas {
+    fn create_linear_gradient(&self, x0: f64, y0: f64, x1: f64, y1: f64) -> CanvasGradient {
+        let gradient = create_native_canvas_linear_gradient([x0, y0, x1, y1]);
+        return create_native_canvas_gradient_handle(self, gradient);
+    }
+
+    fn create_pattern(&self, image: &HostImageSource, repetition: &str) -> Option<CanvasPattern> {
+        return create_native_canvas_pattern_handle(self, image, repetition);
+    }
+
+    fn create_radial_gradient(
+        &self,
+        x0: f64,
+        y0: f64,
+        r0: f64,
+        x1: f64,
+        y1: f64,
+        r1: f64,
+    ) -> CanvasGradient {
+        let gradient = create_native_canvas_radial_gradient([x0, y0, r0], [x1, y1, r1]);
+        return create_native_canvas_gradient_handle(self, gradient);
+    }
+
     fn arc(
         &self,
         x: f64,
@@ -1061,6 +1234,14 @@ impl Canvas2DContext for NativeCanvas {
         set_native_canvas_fill_style(self, style);
     }
 
+    fn set_fill_style_gradient(&self, gradient: &CanvasGradient) {
+        set_native_canvas_fill_style_gradient(self, gradient);
+    }
+
+    fn set_fill_style_pattern(&self, pattern: &CanvasPattern) {
+        set_native_canvas_fill_style_pattern(self, pattern);
+    }
+
     fn set_font(&self, font: &str) {
         set_native_canvas_font(self, font);
     }
@@ -1099,6 +1280,14 @@ impl Canvas2DContext for NativeCanvas {
 
     fn set_stroke_style(&self, style: &str) {
         set_native_canvas_stroke_style(self, style);
+    }
+
+    fn set_stroke_style_gradient(&self, gradient: &CanvasGradient) {
+        set_native_canvas_stroke_style_gradient(self, gradient);
+    }
+
+    fn set_stroke_style_pattern(&self, pattern: &CanvasPattern) {
+        set_native_canvas_stroke_style_pattern(self, pattern);
     }
 
     fn set_text_align(&self, align: &str) {

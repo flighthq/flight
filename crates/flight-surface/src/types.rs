@@ -309,6 +309,9 @@ pub struct HostWgpuCapabilities {
 // the acquired host context.
 struct UnacquiredCanvas2DContext;
 
+// The gradient an unacquired context makes: it holds no stops.
+struct UnacquiredCanvas2DGradient;
+
 // The construction placeholder `create_canvas_surface_from_native_handle` overwrites with the
 // acquired context; the host context itself has no default.
 impl Default for CanvasSurface {
@@ -323,9 +326,47 @@ impl Default for CanvasSurface {
     }
 }
 
+// flight-lint: allow(f64) the stop offset is a TS Number carried as f64 (foreman-536d86b7); this unacquired gradient ignores it
+impl flight_host::Canvas2DGradient for UnacquiredCanvas2DGradient {
+    fn add_color_stop(&self, _offset: f64, _color: &str) {}
+}
+
 // The placeholder's drawing API before a context is acquired: it draws nothing and measures zero.
 // flight-lint: allow(f64) Canvas 2D spatial arguments are TS Numbers carried as f64 (foreman-536d86b7); this unacquired context ignores them
 impl Canvas2DContext for UnacquiredCanvas2DContext {
+    fn create_linear_gradient(
+        &self,
+        _x0: f64,
+        _y0: f64,
+        _x1: f64,
+        _y1: f64,
+    ) -> flight_host::CanvasGradient {
+        return flight_host::CanvasGradient {
+            provider: Arc::new(()),
+            handle: Arc::new(UnacquiredCanvas2DGradient),
+        };
+    }
+    fn create_pattern(
+        &self,
+        _image: &flight_host::HostImageSource,
+        _repetition: &str,
+    ) -> Option<flight_host::CanvasPattern> {
+        return None;
+    }
+    fn create_radial_gradient(
+        &self,
+        _x0: f64,
+        _y0: f64,
+        _r0: f64,
+        _x1: f64,
+        _y1: f64,
+        _r1: f64,
+    ) -> flight_host::CanvasGradient {
+        return flight_host::CanvasGradient {
+            provider: Arc::new(()),
+            handle: Arc::new(UnacquiredCanvas2DGradient),
+        };
+    }
     fn arc(
         &self,
         _x: f64,
@@ -395,6 +436,8 @@ impl Canvas2DContext for UnacquiredCanvas2DContext {
     fn round_rect(&self, _x: f64, _y: f64, _width: f64, _height: f64, _radius: f64) {}
     fn save(&self) {}
     fn set_fill_style(&self, _style: &str) {}
+    fn set_fill_style_gradient(&self, _gradient: &flight_host::CanvasGradient) {}
+    fn set_fill_style_pattern(&self, _pattern: &flight_host::CanvasPattern) {}
     fn set_font(&self, _font: &str) {}
     fn set_global_alpha(&self, _alpha: f32) {}
     fn set_global_composite_operation(&self, _operation: &str) {}
@@ -405,6 +448,8 @@ impl Canvas2DContext for UnacquiredCanvas2DContext {
     fn set_line_width(&self, _width: f64) {}
     fn set_miter_limit(&self, _limit: f64) {}
     fn set_stroke_style(&self, _style: &str) {}
+    fn set_stroke_style_gradient(&self, _gradient: &flight_host::CanvasGradient) {}
+    fn set_stroke_style_pattern(&self, _pattern: &flight_host::CanvasPattern) {}
     fn set_text_align(&self, _align: &str) {}
     fn set_text_baseline(&self, _baseline: &str) {}
     fn set_transform(&self, _a: f64, _b: f64, _c: f64, _d: f64, _e: f64, _f: f64) {}
@@ -498,5 +543,7 @@ impl Surface for CanvasSurface {
 }
 
 flight_entity::impl_entity!(SurfaceBase);
+
 flight_entity::impl_entity!(CanvasSurface);
+
 flight_entity::impl_entity!(WgpuHostAcquisition);

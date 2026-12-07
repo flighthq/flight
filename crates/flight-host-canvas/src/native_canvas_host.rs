@@ -80,7 +80,12 @@ pub fn create_native_canvas_image_source(
     if length != Some(pixels.len()) {
         return None;
     }
-    let canvas = Arc::new(create_native_canvas(width, height, None)?);
+    let canvas = Arc::new(create_native_canvas(
+        &host.context.provider,
+        width,
+        height,
+        None,
+    )?);
     canvas.put_image_data(pixels, width, height, 0, 0);
     return Some(Arc::new(HostImageSource {
         provider: host.context.provider.clone(),
@@ -105,6 +110,7 @@ fn create_native_canvas_surface(
         return None;
     }
     let canvas = Arc::new(create_native_canvas(
+        provider,
         width as u32,
         height as u32,
         glyphs.clone(),

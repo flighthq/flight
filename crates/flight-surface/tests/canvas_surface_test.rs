@@ -14,6 +14,12 @@ use flight_surface::contract::*;
 struct ContextMarker;
 
 // The marker context is identified by its Arc, never drawn through.
+struct GradientMarker;
+
+impl flight_host::Canvas2DGradient for GradientMarker {
+    fn add_color_stop(&self, _offset: f64, _color: &str) {}
+}
+
 impl Canvas2DContext for ContextMarker {
     fn arc(
         &self,
@@ -30,6 +36,39 @@ impl Canvas2DContext for ContextMarker {
     fn clear_rect(&self, _x: f64, _y: f64, _width: f64, _height: f64) {}
     fn clip(&self) {}
     fn close_path(&self) {}
+    fn create_linear_gradient(
+        &self,
+        _x0: f64,
+        _y0: f64,
+        _x1: f64,
+        _y1: f64,
+    ) -> flight_host::CanvasGradient {
+        return flight_host::CanvasGradient {
+            provider: Arc::new(()),
+            handle: Arc::new(GradientMarker),
+        };
+    }
+    fn create_pattern(
+        &self,
+        _image: &flight_host::HostImageSource,
+        _repetition: &str,
+    ) -> Option<flight_host::CanvasPattern> {
+        return None;
+    }
+    fn create_radial_gradient(
+        &self,
+        _x0: f64,
+        _y0: f64,
+        _r0: f64,
+        _x1: f64,
+        _y1: f64,
+        _r1: f64,
+    ) -> flight_host::CanvasGradient {
+        return flight_host::CanvasGradient {
+            provider: Arc::new(()),
+            handle: Arc::new(GradientMarker),
+        };
+    }
     fn draw_image(&self, _image: &flight_host::HostImageSource, _dx: f64, _dy: f64) {}
     fn draw_image_region(
         &self,
@@ -84,6 +123,8 @@ impl Canvas2DContext for ContextMarker {
     fn round_rect(&self, _x: f64, _y: f64, _width: f64, _height: f64, _radius: f64) {}
     fn save(&self) {}
     fn set_fill_style(&self, _style: &str) {}
+    fn set_fill_style_gradient(&self, _gradient: &flight_host::CanvasGradient) {}
+    fn set_fill_style_pattern(&self, _pattern: &flight_host::CanvasPattern) {}
     fn set_font(&self, _font: &str) {}
     fn set_global_alpha(&self, _alpha: f32) {}
     fn set_global_composite_operation(&self, _operation: &str) {}
@@ -94,6 +135,8 @@ impl Canvas2DContext for ContextMarker {
     fn set_line_width(&self, _width: f64) {}
     fn set_miter_limit(&self, _limit: f64) {}
     fn set_stroke_style(&self, _style: &str) {}
+    fn set_stroke_style_gradient(&self, _gradient: &flight_host::CanvasGradient) {}
+    fn set_stroke_style_pattern(&self, _pattern: &flight_host::CanvasPattern) {}
     fn set_text_align(&self, _align: &str) {}
     fn set_text_baseline(&self, _baseline: &str) {}
     fn set_transform(&self, _a: f64, _b: f64, _c: f64, _d: f64, _e: f64, _f: f64) {}

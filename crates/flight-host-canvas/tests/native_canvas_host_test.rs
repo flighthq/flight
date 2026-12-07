@@ -549,4 +549,158 @@ mod read_native_canvas_surface_pixels {
         assert_eq!(pixel(&host, &surface, 3, 1), [0, 0, 0, 255]);
         assert_eq!(pixel(&host, &surface, 4, 1), [255, 255, 255, 255]);
     }
+
+    #[test]
+    fn fills_linear_gradients_in_user_space_with_live_stops() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 10.0, 1.0);
+        let ctx = context(&surface);
+        let gradient = ctx.create_linear_gradient(0.0, 0.0, 10.0, 0.0);
+        ctx.set_fill_style_gradient(&gradient);
+        // Stops added after the style is set still paint; bad offsets and colors add nothing.
+        gradient.handle.add_color_stop(0.0, "#ff0000");
+        gradient.handle.add_color_stop(1.0, "#0000ff");
+        gradient.handle.add_color_stop(1.5, "#00ff00");
+        gradient.handle.add_color_stop(0.5, "nope");
+        ctx.fill_rect(0.0, 0.0, 10.0, 1.0);
+        let left = pixel(&host, &surface, 0, 0);
+        let right = pixel(&host, &surface, 9, 0);
+        assert!(left[0] > 200 && left[2] < 40, "{left:?}");
+        assert!(right[2] > 200 && right[0] < 40, "{right:?}");
+        assert_eq!(left[1], 0);
+    }
+
+    #[test]
+    fn maps_gradients_through_the_transform_at_paint_time() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 10.0, 1.0);
+        let ctx = context(&surface);
+        let gradient = ctx.create_linear_gradient(0.0, 0.0, 5.0, 0.0);
+        gradient.handle.add_color_stop(0.0, "#ff0000");
+        gradient.handle.add_color_stop(0.5, "#ff0000");
+        gradient.handle.add_color_stop(0.5, "#0000ff");
+        ctx.set_fill_style_gradient(&gradient);
+        ctx.begin_path();
+        ctx.rect(0.0, 0.0, 10.0, 1.0);
+        // The path was built at identity; the fill paints the gradient doubled in width.
+        ctx.set_transform(2.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+        ctx.fill("nonzero");
+        assert_eq!(pixel(&host, &surface, 4, 0), [255, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 5, 0), [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn paints_degenerate_and_empty_gradients_as_nothing_and_one_stop_as_its_color() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 3.0, 1.0);
+        let ctx = context(&surface);
+        let empty = ctx.create_linear_gradient(0.0, 0.0, 3.0, 0.0);
+        ctx.set_fill_style_gradient(&empty);
+        ctx.fill_rect(0.0, 0.0, 1.0, 1.0);
+        let point = ctx.create_linear_gradient(1.0, 0.0, 1.0, 0.0);
+        point.handle.add_color_stop(0.0, "#ff0000");
+        ctx.set_fill_style_gradient(&point);
+        ctx.fill_rect(1.0, 0.0, 1.0, 1.0);
+        let single = ctx.create_radial_gradient(f64::NAN, 0.0, 0.0, 0.0, 0.0, 1.0);
+        single.handle.add_color_stop(0.3, "#00ff00");
+        let solid = ctx.create_linear_gradient(0.0, 0.0, 1.0, 0.0);
+        solid.handle.add_color_stop(0.3, "#00ff00");
+        ctx.set_fill_style_gradient(&single);
+        ctx.fill_rect(0.0, 0.0, 3.0, 1.0);
+        assert_eq!(pixel(&host, &surface, 0, 0), [0, 0, 0, 0]);
+        assert_eq!(pixel(&host, &surface, 1, 0), [0, 0, 0, 0]);
+        ctx.set_fill_style_gradient(&solid);
+        ctx.fill_rect(2.0, 0.0, 1.0, 1.0);
+        assert_eq!(pixel(&host, &surface, 2, 0), [0, 255, 0, 255]);
+    }
+
+    #[test]
+    fn fills_radial_gradients_from_a_focal_point_and_between_concentric_circles() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 21.0, 2.0);
+        let ctx = context(&surface);
+        let focal = ctx.create_radial_gradient(10.5, 0.5, 0.0, 10.5, 0.5, 10.0);
+        focal.handle.add_color_stop(0.0, "#ffffff");
+        focal.handle.add_color_stop(1.0, "#000000");
+        ctx.set_fill_style_gradient(&focal);
+        ctx.fill_rect(0.0, 0.0, 21.0, 1.0);
+        assert!(pixel(&host, &surface, 10, 0)[0] > 240);
+        assert!(pixel(&host, &surface, 5, 0)[0] > 100 && pixel(&host, &surface, 5, 0)[0] < 155);
+        assert!(pixel(&host, &surface, 0, 0)[0] < 15);
+        // Between radii 5 and 10, the inside of the inner circle pads with the first stop.
+        let ring = ctx.create_radial_gradient(10.5, 1.5, 5.0, 10.5, 1.5, 10.0);
+        ring.handle.add_color_stop(0.0, "#ffffff");
+        ring.handle.add_color_stop(1.0, "#000000");
+        ctx.set_fill_style_gradient(&ring);
+        ctx.fill_rect(0.0, 1.0, 21.0, 1.0);
+        assert_eq!(pixel(&host, &surface, 8, 1), [255, 255, 255, 255]);
+        let middle = pixel(&host, &surface, 3, 1)[0];
+        assert!(middle > 100 && middle < 155, "{middle}");
+    }
+
+    #[test]
+    fn strokes_with_gradients_and_fills_text_with_patterns() {
+        let text_host = create_square_text_host();
+        let glyphs = get_text_host_glyph_capabilities(&text_host);
+        let host = create_native_canvas_host(Some(&glyphs));
+        let tile = create_native_canvas_image_source(&host, 1, 1, &[0, 255, 0, 255]).unwrap();
+        let surface = create_surface(&host, 20.0, 20.0);
+        let ctx = context(&surface);
+        let pattern = ctx.create_pattern(&tile, "repeat").unwrap();
+        ctx.set_fill_style_pattern(&pattern);
+        ctx.set_font("20px square");
+        ctx.fill_text("A", 0.0, 20.0);
+        assert_eq!(pixel(&host, &surface, 5, 15), [0, 255, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 5, 2), [0, 0, 0, 0]);
+        let gradient = ctx.create_linear_gradient(0.0, 0.0, 0.0, 1.0);
+        gradient.handle.add_color_stop(0.0, "#0000ff");
+        ctx.set_stroke_style_gradient(&gradient);
+        ctx.set_line_width(2.0);
+        ctx.begin_path();
+        ctx.move_to(0.0, 1.0);
+        ctx.line_to(20.0, 1.0);
+        ctx.stroke();
+        assert_eq!(pixel(&host, &surface, 10, 1), [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn repeats_patterns_along_the_axes_its_repetition_names() {
+        let host = create_native_canvas_host(None);
+        let pixels = [255, 0, 0, 255, 0, 0, 255, 255];
+        let tile = create_native_canvas_image_source(&host, 2, 1, &pixels).unwrap();
+        let surface = create_surface(&host, 6.0, 3.0);
+        let ctx = context(&surface);
+        assert!(ctx.create_pattern(&tile, "sideways").is_none());
+        let repeat_x = ctx.create_pattern(&tile, "repeat-x").unwrap();
+        ctx.set_fill_style_pattern(&repeat_x);
+        ctx.fill_rect(0.0, 0.0, 6.0, 3.0);
+        assert_eq!(pixel(&host, &surface, 4, 0), [255, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 5, 0), [0, 0, 255, 255]);
+        assert_eq!(pixel(&host, &surface, 4, 1), [0, 0, 0, 0]);
+        ctx.clear_rect(0.0, 0.0, 6.0, 3.0);
+        let once = ctx.create_pattern(&tile, "no-repeat").unwrap();
+        ctx.set_stroke_style_pattern(&once);
+        ctx.set_fill_style_pattern(&once);
+        ctx.set_transform(1.0, 0.0, 0.0, 1.0, 2.0, 1.0);
+        ctx.fill_rect(-2.0, -1.0, 6.0, 3.0);
+        assert_eq!(pixel(&host, &surface, 2, 1), [255, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 3, 1), [0, 0, 255, 255]);
+        assert_eq!(pixel(&host, &surface, 4, 1), [0, 0, 0, 0]);
+        assert_eq!(pixel(&host, &surface, 2, 2), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn ignores_gradients_and_patterns_another_provider_made() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 1.0, 1.0);
+        let ctx = context(&surface);
+        let foreign = flight_host::CanvasPattern {
+            provider: std::sync::Arc::new(()),
+            handle: std::sync::Arc::new(1_u8),
+        };
+        ctx.set_fill_style("#00ff00");
+        ctx.set_fill_style_pattern(&foreign);
+        ctx.fill_rect(0.0, 0.0, 1.0, 1.0);
+        assert_eq!(pixel(&host, &surface, 0, 0), [0, 255, 0, 255]);
+    }
 }

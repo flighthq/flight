@@ -15,6 +15,16 @@ strokes take CSS colors (`rgba()`, `rgb()`, `#rrggbb`, `#rrggbbaa`, `transparent
 unparseable style leaves the previous one in place. `readNativeCanvasSurfacePixels` reads a
 surface's pixels back as straight-alpha RGBA rows.
 
+Fill and stroke styles are CSS colors, gradients or patterns. `createLinearGradient` and
+`createRadialGradient` paint in user space at the time they paint; stops added after a gradient is
+set as a style still paint, sort stably by offset (so stops sharing one make a hard edge), and an
+offset outside `[0, 1]` or an unparseable color adds nothing. A gradient with no stops, ends that
+meet or circles that coincide paints nothing, and one stop paints its color everywhere. Two
+concentric circles take the inner radius exactly; circles that are not concentric take it as zero
+(a focal gradient). `createPattern` copies the image's pixels as they are at creation, repeats them
+along the axes its `repetition` names and paints nothing beyond the image along the others; it is
+filtered as images are. Text fills through its glyph coverage, so gradient and pattern text paints.
+
 `globalCompositeOperation` takes every DOM operator. The operators that also clear the
 destination outside what they draw (`source-in`, `source-out`, `destination-in`,
 `destination-atop`, `copy`) composite the drawing's whole-canvas image, inside the clip, as the

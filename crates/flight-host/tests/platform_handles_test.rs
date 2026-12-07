@@ -22,6 +22,12 @@ impl RecordingCanvas2D {
     }
 }
 
+struct RecordingCanvas2DGradient;
+
+impl flight_host::Canvas2DGradient for RecordingCanvas2DGradient {
+    fn add_color_stop(&self, _offset: f64, _color: &str) {}
+}
+
 impl Canvas2DContext for RecordingCanvas2D {
     fn arc(
         &self,
@@ -52,6 +58,44 @@ impl Canvas2DContext for RecordingCanvas2D {
     }
     fn close_path(&self) {
         self.log("closePath()".to_string());
+    }
+    fn create_linear_gradient(
+        &self,
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+    ) -> flight_host::CanvasGradient {
+        self.log(format!("createLinearGradient({x0},{y0},{x1},{y1})"));
+        return flight_host::CanvasGradient {
+            provider: Arc::new(()),
+            handle: Arc::new(RecordingCanvas2DGradient),
+        };
+    }
+    fn create_pattern(
+        &self,
+        _image: &flight_host::HostImageSource,
+        repetition: &str,
+    ) -> Option<flight_host::CanvasPattern> {
+        self.log(format!("createPattern({repetition})"));
+        return None;
+    }
+    fn create_radial_gradient(
+        &self,
+        x0: f64,
+        y0: f64,
+        r0: f64,
+        x1: f64,
+        y1: f64,
+        r1: f64,
+    ) -> flight_host::CanvasGradient {
+        self.log(format!(
+            "createRadialGradient({x0},{y0},{r0},{x1},{y1},{r1})"
+        ));
+        return flight_host::CanvasGradient {
+            provider: Arc::new(()),
+            handle: Arc::new(RecordingCanvas2DGradient),
+        };
     }
     fn draw_image(&self, _image: &flight_host::HostImageSource, dx: f64, dy: f64) {
         self.log(format!("drawImage({dx},{dy})"));
@@ -141,6 +185,12 @@ impl Canvas2DContext for RecordingCanvas2D {
     fn set_fill_style(&self, style: &str) {
         self.log(format!("fillStyle={style}"));
     }
+    fn set_fill_style_gradient(&self, _gradient: &flight_host::CanvasGradient) {
+        self.log("fillStyle=<gradient>".to_string());
+    }
+    fn set_fill_style_pattern(&self, _pattern: &flight_host::CanvasPattern) {
+        self.log("fillStyle=<pattern>".to_string());
+    }
     fn set_font(&self, font: &str) {
         self.log(format!("font={font}"));
     }
@@ -170,6 +220,12 @@ impl Canvas2DContext for RecordingCanvas2D {
     }
     fn set_stroke_style(&self, style: &str) {
         self.log(format!("strokeStyle={style}"));
+    }
+    fn set_stroke_style_gradient(&self, _gradient: &flight_host::CanvasGradient) {
+        self.log("strokeStyle=<gradient>".to_string());
+    }
+    fn set_stroke_style_pattern(&self, _pattern: &flight_host::CanvasPattern) {
+        self.log("strokeStyle=<pattern>".to_string());
     }
     fn set_text_align(&self, align: &str) {
         self.log(format!("textAlign={align}"));

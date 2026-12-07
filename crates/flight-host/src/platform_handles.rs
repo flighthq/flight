@@ -32,6 +32,22 @@ pub trait Canvas2DContext: Send + Sync {
     fn clear_rect(&self, x: f64, y: f64, width: f64, height: f64);
     fn clip(&self);
     fn close_path(&self);
+    /// `createLinearGradient(x0, y0, x1, y1)`: a gradient along the line in user space at the time
+    /// it paints.
+    fn create_linear_gradient(&self, x0: f64, y0: f64, x1: f64, y1: f64) -> CanvasGradient;
+    /// `createPattern(image, repetition)`: `None` for an image with no pixels, an image this
+    /// context cannot read, or an unknown repetition keyword.
+    fn create_pattern(&self, image: &HostImageSource, repetition: &str) -> Option<CanvasPattern>;
+    /// `createRadialGradient(x0, y0, r0, x1, y1, r1)`: a gradient between the two circles.
+    fn create_radial_gradient(
+        &self,
+        x0: f64,
+        y0: f64,
+        r0: f64,
+        x1: f64,
+        y1: f64,
+        r1: f64,
+    ) -> CanvasGradient;
     /// `drawImage(image, dx, dy)`: the whole image at its own size.
     fn draw_image(&self, image: &HostImageSource, dx: f64, dy: f64);
     /// `drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh)`: the source rectangle scaled into the
@@ -79,6 +95,10 @@ pub trait Canvas2DContext: Send + Sync {
     fn round_rect(&self, x: f64, y: f64, width: f64, height: f64, radius: f64);
     fn save(&self);
     fn set_fill_style(&self, style: &str);
+    /// `fillStyle = gradient`. A gradient another provider made leaves the style unchanged.
+    fn set_fill_style_gradient(&self, gradient: &CanvasGradient);
+    /// `fillStyle = pattern`. A pattern another provider made leaves the style unchanged.
+    fn set_fill_style_pattern(&self, pattern: &CanvasPattern);
     fn set_font(&self, font: &str);
     fn set_global_alpha(&self, alpha: f32);
     fn set_global_composite_operation(&self, operation: &str);
@@ -89,12 +109,43 @@ pub trait Canvas2DContext: Send + Sync {
     fn set_line_width(&self, width: f64);
     fn set_miter_limit(&self, limit: f64);
     fn set_stroke_style(&self, style: &str);
+    /// `strokeStyle = gradient`. A gradient another provider made leaves the style unchanged.
+    fn set_stroke_style_gradient(&self, gradient: &CanvasGradient);
+    /// `strokeStyle = pattern`. A pattern another provider made leaves the style unchanged.
+    fn set_stroke_style_pattern(&self, pattern: &CanvasPattern);
     fn set_text_align(&self, align: &str);
     fn set_text_baseline(&self, baseline: &str);
     fn set_transform(&self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64);
     fn stroke(&self);
     fn stroke_rect(&self, x: f64, y: f64, width: f64, height: f64);
     fn transform(&self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64);
+}
+
+/// The platform Canvas 2D gradient object (the DOM `CanvasGradient`), host vocabulary as
+/// `Canvas2DContext` is. Stops are added in place, and a style already set to the gradient paints
+/// the stops it has at the time it paints. `Any` lets the provider that made it recover its type.
+pub trait Canvas2DGradient: Any + Send + Sync {
+    /// `addColorStop(offset, color)`: an offset outside `[0, 1]` or an unparseable CSS color adds
+    /// nothing.
+    fn add_color_stop(&self, offset: f64, color: &str);
+}
+
+/// A Canvas 2D gradient (TS `CanvasGradient`), made by a context's `create_linear_gradient` or
+/// `create_radial_gradient` and painted by setting it as a fill or stroke style.
+// flight-lint: allow(contract-vocabulary) D26 host vocabulary: the handle is the platform gradient object (a trait object the host implements)
+#[derive(Clone)]
+pub struct CanvasGradient {
+    pub provider: ProviderRef,
+    pub handle: Arc<dyn Canvas2DGradient>,
+}
+
+/// A Canvas 2D pattern (TS `CanvasPattern`), made by a context's `create_pattern` and painted by
+/// setting it as a fill or stroke style. Only its provider reads the handle.
+// flight-lint: allow(contract-vocabulary) D26 opaque host-vocabulary handle: the Arc<dyn Any> identity is the platform object
+#[derive(Clone)]
+pub struct CanvasPattern {
+    pub provider: ProviderRef,
+    pub handle: Arc<dyn Any + Send + Sync>,
 }
 
 /// A host Canvas 2D context (TS `CanvasRenderingContext2D`), returned by `HostCanvasCapability`.
