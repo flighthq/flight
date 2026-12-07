@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/flighthq/flight/actions/workflows/tests.yml/badge.svg?branch=develop)](https://github.com/flighthq/flight/actions/workflows/tests.yml?query=branch%3Adevelop) [![npm](https://img.shields.io/npm/v/@flighthq/sdk?logo=npm)](https://www.npmjs.com/package/@flighthq/sdk)
 
-Flight is a modular TypeScript SDK for building interactive applications — designed to be read and written by AI coding agents as well as people. Its more than 150 tree-shakable packages span 2D and 3D graphics, physics, animation, media, input, asset formats, application lifecycle, and desktop/mobile platform APIs.
+Flight is a modular SDK for building interactive graphics and apps in TypeScript and Rust. Its more than 150 packages span 2D and 3D graphics, physics, animation, media, input, asset formats, application lifecycle, and desktop/mobile platform APIs.
 
 The API is cellular: explicit passes over plain data, self-identifying names, clear ownership, and no work at import time. A function can be understood in isolation; an application can import one capability without inheriting an engine. Those same properties keep the codebase grepable for agents, portable to compiled targets, and small in production builds.
 
@@ -10,7 +10,7 @@ Build a scene once and choose a renderer — Canvas 2D, DOM, WebGL 2, or WebGPU 
 
 ## Try It
 
-See Flight render its own [live introduction](https://flighthq.ai), browse the [examples gallery](https://flighthq.ai/examples/), compare [ports from established frameworks](https://ports.flighthq.ai), or run the gallery locally:
+See Flight render its own [live introduction](https://flighthq.dev), browse the [examples gallery](https://flighthq.dev/examples/), compare [ports from established frameworks](https://ports.flighthq.ai), or run the gallery locally:
 
 ```sh
 npm install
@@ -19,171 +19,215 @@ npm run examples
 
 ## Getting Started
 
+### TypeScript
+
 ```sh
-npm install @flighthq/sdk
+npm install @flighthq/sdk @flighthq/host-web
 ```
 
-Create a display-object scene, register the renderer kinds you use, update the render graph, then draw:
+Draw a circle on a canvas:
 
 ```ts
-import { webCanvasRenderSurfaceCreator } from '@flighthq/host-web';
+import { webHostCanvas } from '@flighthq/host-web';
 import {
   addNodeChild,
+  appendShapeBeginFill,
+  appendShapeCircle,
+  appendShapeEndFill,
   beginCanvasRenderPass,
+  canvasScene2DRenderPreset,
+  canvasShapeCommands,
+  canvasShapeRenderer,
   createCanvasElement,
   createCanvasRenderState,
-  createCanvasRenderSurface,
   createCanvasScreenRenderTarget,
-  createCanvasTextureResolvers,
   createDisplayObject,
-  createSprite,
-  createTexture,
-  canvasSpriteRenderer,
+  createShape,
   endCanvasRenderPass,
-  getCanvasRenderStateTextureResolvers,
-  loadImageResourceFromUrl,
   prepareScene2DRender,
-  registerCanvasImageTextureResolver,
+  registerCanvasShapeCommands,
   registerNodeRenderer,
   renderCanvasScene2D,
-  scene2DCanvasPipeline,
-  SpriteKind,
+  ShapeKind,
 } from '@flighthq/sdk';
 
 const pixelRatio = window.devicePixelRatio || 1;
-const canvas = createCanvasElement(webCanvasRenderSurfaceCreator, 550, 400, pixelRatio);
+const surface = createCanvasElement(webHostCanvas, 550, 400, pixelRatio);
+const canvas = surface.context.canvas as HTMLCanvasElement;
 document.body.appendChild(canvas);
 
-// Where the frame lands is a render target; how it is drawn is the render state. They are separate
-// values, joined for the duration of a pass.
-const screen = createCanvasScreenRenderTarget(
-  createCanvasRenderSurface(webCanvasRenderSurfaceCreator, canvas, {
-    height: canvas.height / pixelRatio,
-    pixelRatio,
-    width: canvas.width / pixelRatio,
-  }),
-);
-const state = createCanvasRenderState(
-  scene2DCanvasPipeline,
-  createCanvasTextureResolvers(webCanvasRenderSurfaceCreator),
-  { sceneGraphSyncPolicy: 'requiresInvalidation' },
-);
-// The background is what the pass clears to — a per-pass colour in linear float RGBA, not a field the
-// render state carries around.
-const screenClear = { color: [0xee / 0xff, 0xdd / 0xff, 0xcc / 0xff, 1] } as const;
-
-registerCanvasImageTextureResolver(getCanvasRenderStateTextureResolvers(state));
-registerNodeRenderer(state, SpriteKind, canvasSpriteRenderer);
+const screen = createCanvasScreenRenderTarget(surface);
+const state = createCanvasRenderState({ ...canvasScene2DRenderPreset, canvasHost: webHostCanvas });
+registerNodeRenderer(state, ShapeKind, canvasShapeRenderer);
+registerCanvasShapeCommands(state, canvasShapeCommands);
 
 const root = createDisplayObject();
 root.scaleX = pixelRatio;
 root.scaleY = pixelRatio;
 
-const sprite = createSprite();
-const image = await loadImageResourceFromUrl('assets/wabbit_alpha.png');
-sprite.data.texture = createTexture({ dimension: '2d', source: image });
-addNodeChild(root, sprite);
+const ball = createShape();
+appendShapeBeginFill(ball, 0x3d7fffff);
+appendShapeCircle(ball, 0, 0, 40);
+appendShapeEndFill(ball);
+ball.x = 100;
+ball.y = 200;
+addNodeChild(root, ball);
 
-function enterFrame(): void {
-  if (prepareScene2DRender(state, root)) {
-    const pass = beginCanvasRenderPass(state, screen, screenClear);
-    renderCanvasScene2D(pass, root);
-    endCanvasRenderPass(pass);
-  }
-
-  requestAnimationFrame(enterFrame);
+function render(): void {
+  if (!prepareScene2DRender(state, root)) return;
+  const pass = beginCanvasRenderPass(state, screen, { color: [0.05, 0.06, 0.08, 1] });
+  renderCanvasScene2D(pass, root);
+  endCanvasRenderPass(pass);
 }
 
-enterFrame();
+render();
 ```
 
-The same scene renders through DOM, WebGL2, or WebGPU by creating the matching render state and registering that backend's renderers — no change to the scene graph itself. The display objects stay plain data; backend work remains explicit.
+The same scene renders through DOM, WebGL 2, or WebGPU by creating that backend's render state and registering its renderers. The scene itself does not change.
+
+### Rust
+
+```sh
+cargo add flight-sdk flight-host-winit pollster
+```
+
+Draw the same circle in a native window:
+
+```rust
+use std::sync::{Arc, RwLock};
+
+use flight_host_winit::*;
+use flight_sdk::*;
+
+fn main() {
+    let mut host = create_winit_host(&WinitHostOptions {
+        title: "Hello, Flight".to_string(),
+        width: 550.0,
+        height: 400.0,
+        visible: true,
+    })
+    .expect("open a window");
+
+    // Connect wgpu to the window.
+    let wgpu = get_winit_host_wgpu_capability(&host).clone();
+    let drawable = (wgpu.create)(&create_app_window(), 550.0, 400.0).expect("create a drawable");
+    let surface: SurfaceRef = allocate_surface::<SurfaceBase>(Some(drawable));
+    let gpu = pollster::block_on(create_wgpu_acquisition(&wgpu, &surface, None))
+        .expect("find a graphics device");
+    let mut state = create_wgpu_render_state(&gpu.device, None);
+    register_wgpu_scene2d_render_preset(&mut state);
+    let screen = create_wgpu_screen_render_target(&wgpu, &gpu.device, &surface, None);
+    let target = WgpuRenderTarget::Screen(Arc::new(RwLock::new(screen)));
+
+    let root: NodeRef = create_display_object();
+
+    let ball = create_shape();
+    append_shape_begin_fill(&ball, 0x3d7fffff, None);
+    append_shape_circle(&ball, 275.0, 200.0, 40.0);
+    append_shape_end_fill(&ball);
+    let ball: NodeRef = ball;
+    add_node_child(&root, &ball);
+
+    let clear = RenderTargetClear {
+        color: Some([0.05, 0.06, 0.08, 1.0]),
+        colors: None,
+        depth: Some(1.0),
+        stencil: None,
+    };
+    let mut proxies = RenderProxies2D::default();
+    while let Ok(WinitPumpStatus::Continue) = pump_winit_host(&mut host) {
+        prepare_scene_2d_render(&mut state, &mut proxies, &root);
+        let mut pass = begin_wgpu_render_pass(&mut state, &target, Some(&clear));
+        render_wgpu_scene2d(&mut pass, &mut proxies, &root, None);
+        end_wgpu_render_pass(pass);
+    }
+}
+```
+
+Functions and types keep the same names in both languages, following each language's conventions: `createShape` in TypeScript is `create_shape` in Rust.
+
+The next sections continue the TypeScript example.
 
 ### Animation
 
-The application package provides a request-animation-frame loop with typed update and render signals. Host implementations are explicit; in a browser, pass the web host when starting the application:
-
-```sh
-npm install @flighthq/host-web
-```
+Start a loop, and move the circle with a tween:
 
 ```ts
-import { webHost } from '@flighthq/host-web';
+import { webHostLoop, webHostLifecycle } from '@flighthq/host-web';
 import {
   connectSignal,
   createAppLoop,
   createTween,
   createTweenManager,
   easeOutElastic,
-  invalidateNodeRender,
+  invalidateNodeLocalTransform,
   startAppLoop,
   updateTweens,
 } from '@flighthq/sdk';
 
-const manager = createTweenManager();
+const tweens = createTweenManager();
+const tween = createTween(tweens, ball, 1000, { x: 450 }, { ease: easeOutElastic });
+connectSignal(tween.onUpdate, () => invalidateNodeLocalTransform(ball));
 
-const tween = createTween(manager, sprite, 1000, { x: 400, alpha: 0 }, { ease: easeOutElastic });
-connectSignal(tween.onUpdate, () => invalidateNodeRender(sprite));
-
-const app = createAppLoop();
-connectSignal(app.onUpdate, (delta) => updateTweens(manager, delta));
-connectSignal(app.onRender, () => {
-  if (prepareScene2DRender(state, root)) {
-    const pass = beginCanvasRenderPass(state, screen, screenClear);
-    renderCanvasScene2D(pass, root);
-    endCanvasRenderPass(pass);
-  }
-});
-
-startAppLoop(webHost, app);
+const loop = createAppLoop();
+connectSignal(loop.onUpdate, (delta) => updateTweens(tweens, delta));
+connectSignal(loop.onRender, render);
+startAppLoop(webHostLoop, webHostLifecycle, loop);
 ```
 
 ### Interaction
 
-Wire up pointer events on any scene node. Register a hit-test strategy once, then create an interaction manager and connect it to the input system:
+Respond when someone presses the circle:
 
 ```ts
+import { createWebInputIngressSource, webHostInputIngress } from '@flighthq/host-web';
 import {
   attachPointerInput,
   connectInputToInteraction,
   connectInteractionSignal,
   createInputManager,
   createInteractionManager,
-  invalidateNodeRender,
+  invalidateNodeAppearance,
   registerDefaultHitTests,
   setNodeHitTestEnabled,
 } from '@flighthq/sdk';
 
 registerDefaultHitTests();
-setNodeHitTestEnabled(sprite, true);
+setNodeHitTestEnabled(ball, true);
+
+const input = createInputManager();
+attachPointerInput(webHostInputIngress, input, createWebInputIngressSource(canvas));
 
 const interaction = createInteractionManager(root);
-const input = createInputManager();
-attachPointerInput(input, canvas);
 connectInputToInteraction(input, interaction, pixelRatio);
 
-connectInteractionSignal(interaction, sprite, 'onPointerDown', () => {
-  sprite.alpha = 0.5;
-  invalidateNodeRender(sprite);
+connectInteractionSignal(interaction, ball, 'onPointerDown', () => {
+  ball.alpha = 0.5;
+  invalidateNodeAppearance(ball);
 });
-connectInteractionSignal(interaction, sprite, 'onPointerUp', () => {
-  sprite.alpha = 1;
-  invalidateNodeRender(sprite);
+connectInteractionSignal(interaction, ball, 'onPointerUp', () => {
+  ball.alpha = 1;
+  invalidateNodeAppearance(ball);
 });
 ```
 
 ### Sound
 
-Load an audio resource with fallback formats, then play it:
+Play a sound on each press:
 
 ```ts
-import { loadAudioResourceFromUrls, playAudioResource } from '@flighthq/sdk';
+import { webHostAudioDecode, webHostAudioDevice, webHostNet } from '@flighthq/host-web';
+import type { AudioDeviceHandle } from '@flighthq/sdk';
+import { loadAudioResourceFromUrl, playAudioResource } from '@flighthq/sdk';
 
-const audioContext = new AudioContext();
-const sound = await loadAudioResourceFromUrls(audioContext, [{ url: 'assets/click.ogg' }, { url: 'assets/click.mp3' }]);
+const sound = await loadAudioResourceFromUrl(webHostNet, webHostAudioDecode, 'click.mp3');
 
-connectInteractionSignal(interaction, sprite, 'onPointerDown', () => {
-  playAudioResource(audioContext, sound);
+let device: AudioDeviceHandle | null = null;
+
+// Browsers only allow sound after a click or tap, so open the audio device on the first one.
+connectInteractionSignal(interaction, ball, 'onPointerDown', () => {
+  device ??= webHostAudioDevice.createDevice(44100);
+  playAudioResource(webHostAudioDevice, device, sound);
 });
 ```
 

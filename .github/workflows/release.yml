@@ -2,7 +2,7 @@ name: Release
 
 # On a version tag: publishes the whole @flighthq/* package graph to npm, then builds the examples
 # site at that tag (source == published at the release commit, so it faithfully demonstrates the
-# published SDK) and attaches it as a GitHub release asset the site repo serves at flighthq.ai/examples.
+# published SDK) and attaches it as a GitHub release asset the site repo serves at flighthq.dev/examples.
 # On `develop`, run `npm run version:packages <version>`, commit, and push; wait for green CI.
 # Tag that tested commit and push only the tag. `main` remains machine-managed by Promote · next.
 on:
