@@ -440,6 +440,32 @@ fn json_preferences_reach_the_sdl_service_capability() {
 }
 
 #[test]
+fn native_window_hosts_lend_the_app_locale_capability() {
+    let functions = function_rows();
+    let hosted = cfg!(any(feature = "host-sdl", feature = "host-winit"));
+    for name in [
+        "flight_get_app_locale",
+        "flight_get_app_preferred_system_languages",
+        "flight_get_app_system_locale",
+    ] {
+        let row = &functions[name];
+        if hosted {
+            assert_eq!((row.classification, row.blocker), ("reachable", "-"), "{name}");
+            assert!(
+                !generated_baseline().contains(&format!("exempt|{name}|host_capability|")),
+                "{name} remained in the host-capability residual"
+            );
+        } else {
+            assert_eq!(
+                (row.classification, row.blocker),
+                ("policy-exempt", "host_capability"),
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
 fn video_texture_operations_reach_a_native_video_host_capability() {
     let functions = function_rows();
     let hosted = cfg!(any(feature = "host-video-gl", feature = "host-video-wgpu"));

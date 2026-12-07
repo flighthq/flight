@@ -7,6 +7,7 @@ pub struct FfiWinitHostHandle {
 
 #[derive(Clone)]
 enum FfiWinitCarrier {
+    AppLocale(flight_sdk::HostAppLocaleCapability),
     AppLoop(flight_sdk::HostAppLoopCapability),
     Device(flight_sdk::WgpuDevice),
     Input(flight_sdk::HostInputIngressCapability),
@@ -72,6 +73,17 @@ fn ffi_resolve_winit_lent_app_loop(
 ) -> Option<flight_sdk::HostAppLoopCapability> {
     let FfiWinitCarrier::AppLoop(value) =
         ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_APP_LOOP_TOKEN_TAG)?
+    else {
+        return None;
+    };
+    return Some(value);
+}
+
+fn ffi_resolve_winit_lent_app_locale(
+    handle: *const flight_sdk::HostAppLocaleCapability,
+) -> Option<flight_sdk::HostAppLocaleCapability> {
+    let FfiWinitCarrier::AppLocale(value) =
+        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_APP_LOCALE_TOKEN_TAG)?
     else {
         return None;
     };
@@ -160,6 +172,7 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
 
     let token = ffi_mint_registry_token(FFI_WINIT_HOST_TOKEN_TAG)?;
     let tags = [
+        FFI_WINIT_APP_LOCALE_TOKEN_TAG,
         FFI_WINIT_APP_LOOP_TOKEN_TAG,
         FFI_WINIT_DEVICE_TOKEN_TAG,
         FFI_WINIT_INPUT_TOKEN_TAG,
@@ -169,6 +182,7 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
         FFI_WINIT_WGPU_TOKEN_TAG,
     ];
     let [
+        Some(locale),
         Some(app),
         Some(device),
         Some(input),
@@ -184,6 +198,12 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
         winit::create_winit_host_options(title, f64::from(width), f64::from(height), visible);
     let host = winit::create_winit_host(&options).ok()?;
     let carriers = [
+        (
+            locale,
+            FfiWinitCarrier::AppLocale(
+                winit::get_winit_host_app_locale_capability(&host).clone(),
+            ),
+        ),
         (
             app,
             FfiWinitCarrier::AppLoop(winit::get_winit_host_app_loop_capability(&host).clone()),
@@ -361,6 +381,17 @@ pub unsafe extern "C" fn flight_get_winit_host_app_loop_capability(
     host: *mut FfiWinitHostHandle,
 ) -> *const flight_sdk::HostAppLoopCapability {
     return ffi_get_winit_carrier(host, FFI_WINIT_APP_LOOP_TOKEN_TAG)
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostAppLocaleCapability snapshot captured when the native host was created. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_app_locale_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostAppLocaleCapability {
+    return ffi_get_winit_carrier(host, FFI_WINIT_APP_LOCALE_TOKEN_TAG)
         .map_or(std::ptr::null(), std::ptr::without_provenance);
 }
 

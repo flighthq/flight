@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <threads.h>
 #include <time.h>
 
@@ -122,12 +123,34 @@ static bool presents_red_pixel(void) {
   return status == 0 && size == sizeof rgb && rgb[0] == 255u && rgb[1] == 0u && rgb[2] == 0u;
 }
 
+static int verify_locale(FlightWinitHost *host) {
+  void *locale_cap = flight_get_winit_host_app_locale_capability(host);
+  CHECK(locale_cap);
+  char *locale = flight_get_app_locale(locale_cap);
+  char *system_locale = flight_get_app_system_locale(locale_cap);
+  CHECK(locale && system_locale);
+  CHECK(strcmp(locale, "fr-CA") == 0);
+  CHECK(strcmp(system_locale, "en-US") == 0);
+  void *preferred = flight_vec_string_create();
+  CHECK(preferred);
+  flight_get_app_preferred_system_languages(preferred, locale_cap);
+  CHECK(flight_vec_string_len(preferred) == 3);
+  char *preferred_first = flight_vec_string_get(preferred, 0);
+  CHECK(preferred_first && strcmp(preferred_first, "fr-CA") == 0);
+  flight_free_string(preferred_first);
+  flight_vec_string_free(preferred);
+  flight_free_string(locale);
+  flight_free_string(system_locale);
+  return 0;
+}
+
 int main(void) {
   const struct timespec delay = {0, 20000000};
   CHECK(getenv("FLIGHT_FFI_PRIVATE_X11") != NULL);
   CHECK(flight_create_winit_host(TITLE, 0u, 48u, true) == NULL);
   FlightWinitHost *host = flight_create_winit_host(TITLE, 64u, 48u, true);
   CHECK(host != NULL);
+  CHECK(verify_locale(host) == 0);
   if (getenv("FLIGHT_FFI_WINIT_BLOCKING") != NULL) {
     return verify_blocking_run(host);
   }
@@ -233,6 +256,7 @@ int main(void) {
   CHECK(flight_create_winit_host_surface(host) == NULL);
   CHECK(flight_create_winit_host_render_target(host) == NULL);
   CHECK(flight_get_winit_host_app_loop_capability(host) == NULL);
+  CHECK(flight_get_winit_host_app_locale_capability(host) == NULL);
   CHECK(flight_get_winit_host_lifecycle_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_ingress_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_source(host) == NULL);

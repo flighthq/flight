@@ -9,6 +9,10 @@ Both owners expose borrowed capability records. Callers create an owner, borrow 
 pump it on the creating thread, and destroy it on that same thread. Capability records may be
 cloned by consumers, but every operation fails closed after its owner is destroyed.
 
+`SdlHost` snapshots SDL's ordered native preferred locales at creation and exposes them through
+`get_sdl_host_app_locale_capability`. SDL language/country pairs are returned as BCP-47 tags for
+direct use with `flight-app` and as explicit locale inputs to `flight-intl`.
+
 SDL 3 is pinned, built from source, and statically linked. The crate is not a default workspace
 member. A default workspace build, the default `flight-ffi`, and npm
 builds therefore do not acquire SDL, CMake, or a C compiler.

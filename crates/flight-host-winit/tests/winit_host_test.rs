@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use flight_host_winit::*;
 
 fn assert_borrowed_lifetimes<'host>(host: &'host WinitHost) {
+    let _: &'host flight_app::HostAppLocaleCapability = get_winit_host_app_locale_capability(host);
     let _: &'host flight_host::WgpuDevice = get_winit_host_wgpu_device(host);
     let _: Option<&'host flight_screen::HostScreenQueryCapability> =
         get_winit_host_screen_query_capability(host);
@@ -105,6 +106,7 @@ fn main() {
     get_winit_host_window_capabilities::verify(&host, &provider);
     create_winit_host_surface::verify(&host, &provider);
     get_winit_host_wgpu_capability::verify(&host);
+    get_winit_host_app_locale_capability::verify(&host, &provider);
     get_winit_host_app_loop_capability::verify(&mut host);
     get_winit_host_lifecycle_capability::verify(&host);
     get_winit_host_input_ingress_capability::verify(&host);
@@ -178,6 +180,24 @@ mod create_winit_host_surface {
             &handle.handle,
             &get_winit_host_native_window(host).handle
         ));
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_app_locale_capability {
+    use super::*;
+
+    pub fn verify(host: &WinitHost, provider: &flight_host::ProviderRef) {
+        let locale = get_winit_host_app_locale_capability(host);
+        assert!(Arc::ptr_eq(provider, &locale.provider));
+        let mut preferred = Vec::new();
+        flight_app::get_app_preferred_system_languages(&mut preferred, locale);
+        assert_eq!(preferred, (locale.get_preferred_system_languages)());
+        if let Some(first) = preferred.first() {
+            assert_eq!(flight_app::get_app_locale(locale), *first);
+        }
     }
 
     #[test]

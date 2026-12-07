@@ -16,6 +16,9 @@ fn winit_lent_carriers_make_the_window_sequence_reachable() {
         "flight_create_winit_host",
         "flight_pump_winit_host",
         "flight_start_app_loop",
+        "flight_get_app_locale",
+        "flight_get_app_preferred_system_languages",
+        "flight_get_app_system_locale",
         "flight_attach_pointer_input",
         "flight_create_wgpu_surface_from_native_handle",
         "flight_destroy_wgpu_surface",
@@ -256,6 +259,8 @@ fn run_winit_window_consumer(blocking: bool) {
         .arg(&executable)
         .current_dir(&display_dir)
         .env("FLIGHT_FFI_PRIVATE_X11", "1")
+        .env("LANGUAGE", "fr_CA:fr")
+        .env("LC_ALL", "en_US.UTF-8")
         .env("TMPDIR", &display_dir)
         .env("VK_DRIVER_FILES", &icd)
         .env("VK_ICD_FILENAMES", &icd)

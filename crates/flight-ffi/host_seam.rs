@@ -183,6 +183,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_host_app_loop_capability",
         ),
         (
+            "get_sdl_host_app_locale_capability",
+            "flight_get_sdl_host_app_locale_capability",
+        ),
+        (
             "get_sdl_host_canvas_capability",
             "flight_get_sdl_host_canvas_capability",
         ),
@@ -310,6 +314,10 @@ const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_sdl_window_carrier",
     ),
     (
+        "*const flight_sdk::HostAppLocaleCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
         "*const flight_sdk::HostCanvasCapability",
         "ffi_resolve_sdl_window_carrier",
     ),
@@ -417,6 +425,7 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_get_sdl_host_window_z_order_capability",
     "flight_get_sdl_host_window_capabilities",
     "flight_get_sdl_host_app_loop_capability",
+    "flight_get_sdl_host_app_locale_capability",
     "flight_get_sdl_host_canvas_capability",
     "flight_get_sdl_host_input_ingress_capability",
     "flight_get_sdl_host_element_fullscreen_capability",

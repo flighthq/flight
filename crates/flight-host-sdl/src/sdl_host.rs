@@ -17,8 +17,9 @@ use std::time::{Duration, Instant};
 
 use flight_app::{
     AppFrameCallback, AppProviderFuture, AppUnsubscribe, AppWindow, FullscreenTargetHandle,
-    HostAppLoopCapability, HostElementFullscreenCapability, HostWindowAppearanceCapability,
-    HostWindowAttachCapability, HostWindowCapabilities, HostWindowFocusCapability,
+    HostAppLocaleCapability, HostAppLoopCapability, HostElementFullscreenCapability,
+    HostWindowAppearanceCapability, HostWindowAttachCapability, HostWindowCapabilities,
+    HostWindowFocusCapability,
     HostWindowFullscreenCapability, HostWindowGeometryCapability, HostWindowLifecycleCapability,
     HostWindowSizeConstraintsCapability, HostWindowStateCapability, HostWindowVisibilityCapability,
     HostWindowZOrderCapability, WindowAttachmentOwnership, WindowBounds,
@@ -77,6 +78,7 @@ use crate::{
     create_sdl_gamepad_id_map, disconnect_sdl_gamepad_id, get_sdl_gamepad_id,
     translate_sdl_mouse_button,
 };
+use crate::native_locale::create_sdl_app_locale_capability;
 
 /// Selects the one renderer initialized for an SDL host.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -300,6 +302,7 @@ pub struct SdlHost {
     state: Arc<ProviderState>,
     canvas_capabilities: HostCanvasCapabilities,
     window_capabilities: HostWindowCapabilities,
+    app_locale_capability: HostAppLocaleCapability,
     app_loop_capability: HostAppLoopCapability,
     lifecycle_capability: HostLifecycleCapability,
     screen_capabilities: HostScreenCapabilities,
@@ -870,6 +873,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
     });
     let window_capabilities = create_window_capabilities(&state);
     let canvas_capabilities = create_canvas_capabilities(&state);
+    let app_locale_capability = create_sdl_app_locale_capability(&provider);
     let app_loop_capability = create_app_loop_capability(&state);
     let lifecycle_capability = create_lifecycle_capability(&state);
     let screen_capabilities = create_screen_capabilities(&state);
@@ -914,6 +918,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         state,
         canvas_capabilities,
         window_capabilities,
+        app_locale_capability,
         app_loop_capability,
         lifecycle_capability,
         screen_capabilities,
@@ -1439,6 +1444,11 @@ fn failure(kind: SdlHostFailureKind, message: impl ToString) -> SdlHostFailure {
 /// Borrows the frame scheduling capability.
 pub fn get_sdl_host_app_loop_capability(host: &SdlHost) -> &HostAppLoopCapability {
     return &host.app_loop_capability;
+}
+
+/// Borrows the native preferred-locale capability discovered by SDL.
+pub fn get_sdl_host_app_locale_capability(host: &SdlHost) -> &HostAppLocaleCapability {
+    return &host.app_locale_capability;
 }
 
 /// Borrows the aggregate Canvas 2D capability group.

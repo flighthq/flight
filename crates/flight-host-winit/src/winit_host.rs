@@ -13,9 +13,9 @@ use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use flight_app::{
-    AppFrameCallback, AppUnsubscribe, HostAppLoopCapability, HostWindowAppearanceCapability,
-    HostWindowCapabilities, HostWindowFocusCapability, HostWindowFullscreenCapability,
-    HostWindowGeometryCapability, HostWindowLifecycleCapability,
+    AppFrameCallback, AppUnsubscribe, HostAppLocaleCapability, HostAppLoopCapability,
+    HostWindowAppearanceCapability, HostWindowCapabilities, HostWindowFocusCapability,
+    HostWindowFullscreenCapability, HostWindowGeometryCapability, HostWindowLifecycleCapability,
     HostWindowSizeConstraintsCapability, HostWindowStateCapability, HostWindowVisibilityCapability,
     HostWindowZOrderCapability, WindowBounds, WindowCloseRequestListener, WindowMoveListener,
     WindowOptions, WindowResizeListener,
@@ -61,6 +61,7 @@ use crate::{
     get_winit_key_event_modifiers, is_winit_committed_key_text, is_winit_press,
     translate_winit_mouse_button, update_winit_pointer_buttons,
 };
+use crate::native_locale::create_winit_app_locale_capability;
 
 /// Options applied when the host creates its one native window.
 #[derive(Clone, Debug, PartialEq)]
@@ -175,6 +176,7 @@ pub struct WinitHost {
     event_loop: Option<EventLoop<()>>,
     application: WinitApplication,
     window_capabilities: HostWindowCapabilities,
+    app_locale_capability: HostAppLocaleCapability,
     app_loop_capability: HostAppLoopCapability,
     lifecycle_capability: HostLifecycleCapability,
     screen_capabilities: HostScreenCapabilities,
@@ -794,6 +796,7 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
     });
 
     let window_capabilities = create_window_capabilities(&state);
+    let app_locale_capability = create_winit_app_locale_capability(&provider);
     let app_loop_capability = create_app_loop_capability(&state);
     let lifecycle_capability = create_lifecycle_capability(&state);
     let screen_capabilities = create_screen_capabilities(&state);
@@ -821,6 +824,7 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
             frame_fired: false,
         },
         window_capabilities,
+        app_locale_capability,
         app_loop_capability,
         lifecycle_capability,
         screen_capabilities,
@@ -939,6 +943,11 @@ fn failure(kind: WinitHostFailureKind, message: impl ToString) -> WinitHostFailu
 /// Borrows the frame scheduling capability.
 pub fn get_winit_host_app_loop_capability(host: &WinitHost) -> &HostAppLoopCapability {
     return &host.app_loop_capability;
+}
+
+/// Borrows the preferred-locale capability captured from the native process environment.
+pub fn get_winit_host_app_locale_capability(host: &WinitHost) -> &HostAppLocaleCapability {
+    return &host.app_locale_capability;
 }
 
 /// Borrows keyboard, pointer, wheel and text ingress. Its gamepad attachment is inert.

@@ -43,6 +43,7 @@ surface.
 | `z_order` | yes | `get_winit_host_window_z_order_capability` | normal/always-on-top |
 | `attach`, `attention`, `content_protection`, `hierarchy`, `progress`, `shadow`, `shell` | no | — | no coherent portable one-window implementation in this host |
 | cursor mutation | no slot | — | the current `HostWindowCapabilities` contract has no cursor facet |
+| `HostAppLocaleCapability` | yes | `get_winit_host_app_locale_capability` | creation-time BCP-47 snapshot from `LANGUAGE`, then `LC_ALL`/`LC_MESSAGES`/`LANG`; empty when the process exposes none |
 | `HostAppLoopCapability` | yes | `get_winit_host_app_loop_capability` | monotonic `now`; request/cancel callbacks run at pump and run frame points |
 | `HostLifecycleCapability` | yes | `get_winit_host_lifecycle_capability` | active/inactive/background plus resumed/suspended/focus notifications |
 | `HostScreenCapabilities.query` | yes | `get_winit_host_screen_query_capability` | monitor enumeration, current monitor, scale factor, tracked cursor position; on Wayland no monitor is marked primary because winit reports no current monitor there |

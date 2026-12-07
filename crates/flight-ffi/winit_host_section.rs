@@ -21,6 +21,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_winit_host_app_loop_capability",
         ),
         (
+            "get_winit_host_app_locale_capability",
+            "flight_get_winit_host_app_locale_capability",
+        ),
+        (
             "get_winit_host_input_ingress_capability",
             "flight_get_winit_host_input_ingress_capability",
         ),
@@ -59,6 +63,10 @@ const LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_winit_lent_app_loop",
     ),
     (
+        "*const flight_sdk::HostAppLocaleCapability",
+        "ffi_resolve_winit_lent_app_locale",
+    ),
+    (
         "*const flight_sdk::HostInputIngressCapability",
         "ffi_resolve_winit_lent_input",
     ),
@@ -89,6 +97,7 @@ const LENT_CARRIERS: &[(&str, &str)] = &[
 ];
 
 const TOKEN_NAMES: &[&str] = &[
+    "FFI_WINIT_APP_LOCALE_TOKEN_TAG",
     "FFI_WINIT_APP_LOOP_TOKEN_TAG",
     "FFI_WINIT_DEVICE_TOKEN_TAG",
     "FFI_WINIT_HOST_TOKEN_TAG",

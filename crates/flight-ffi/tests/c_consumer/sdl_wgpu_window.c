@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <threads.h>
 #include <time.h>
 
@@ -127,10 +128,26 @@ int main(void) {
   void *source = flight_get_sdl_host_input_source(host);
   void *lifecycle = flight_get_sdl_host_lifecycle_capability(host);
   void *app_cap = flight_get_sdl_host_app_loop_capability(host);
+  void *locale_cap = flight_get_sdl_host_app_locale_capability(host);
   void *canvas_capability = flight_get_sdl_host_canvas_capability(host);
   void *canvas_routes = flight_create_canvas_host_surfaces();
-  CHECK(device && capability && surface && ingress && source && lifecycle && app_cap &&
+  CHECK(device && capability && surface && ingress && source && lifecycle && app_cap && locale_cap &&
         canvas_capability && canvas_routes);
+  char *locale = flight_get_app_locale(locale_cap);
+  char *system_locale = flight_get_app_system_locale(locale_cap);
+  CHECK(locale && system_locale);
+  CHECK(strcmp(locale, "fr-CA") == 0);
+  CHECK(strcmp(system_locale, "fr-CA") == 0);
+  void *preferred = flight_vec_string_create();
+  CHECK(preferred);
+  flight_get_app_preferred_system_languages(preferred, locale_cap);
+  CHECK(flight_vec_string_len(preferred) == 2);
+  char *preferred_first = flight_vec_string_get(preferred, 0);
+  CHECK(preferred_first && strcmp(preferred_first, "fr-CA") == 0);
+  flight_free_string(preferred_first);
+  flight_vec_string_free(preferred);
+  flight_free_string(locale);
+  flight_free_string(system_locale);
   struct surface_completion wrapped_surface = {NULL, NULL, 0};
   flight_create_wgpu_surface_from_native_handle(capability, surface, NULL, complete_surface,
                                                 &wrapped_surface);
@@ -306,6 +323,7 @@ int main(void) {
   flight_destroy_sdl_host(host);
   CHECK(flight_get_sdl_host_wgpu_device(host) == NULL);
   CHECK(flight_get_sdl_host_canvas_capability(host) == NULL);
+  CHECK(flight_get_sdl_host_app_locale_capability(host) == NULL);
   CHECK(flight_create_canvas_host_surface(canvas_routes, canvas_capability, 1.0, 1.0) == NULL);
   CHECK(flight_create_sdl_host_surface(host) == NULL);
   struct surface_completion stale_surface = {NULL, NULL, 0};

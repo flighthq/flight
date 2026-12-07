@@ -34,6 +34,7 @@ fn ffi_collect_sdl_window(host: &flight_host_sdl::SdlHost) -> Option<FfiSdlWindo
         carriers: std::cell::RefCell::new(std::collections::BTreeMap::new()),
     };
     window.lend(sdl::get_sdl_host_app_loop_capability(host).clone())?;
+    window.lend(sdl::get_sdl_host_app_locale_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_element_fullscreen_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_fullscreen_target(host).clone())?;
     window.lend(sdl::get_sdl_host_input_pointer_lock_capability(host).clone())?;
@@ -252,6 +253,14 @@ pub unsafe extern "C" fn flight_create_sdl_host_render_target(host: *const FfiSd
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_sdl_host_app_loop_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostAppLoopCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostAppLocaleCapability snapshot from the SDL window host on its creator thread. Returns NULL for a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_app_locale_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostAppLocaleCapability {
     return ffi_get_sdl_window_carrier(host);
 }
 

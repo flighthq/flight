@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use flight_host_sdl::*;
 
 fn assert_borrowed_lifetimes<'host>(host: &'host SdlHost) {
+    let _: &'host flight_app::HostAppLocaleCapability = get_sdl_host_app_locale_capability(host);
     let _: Option<&'host flight_host::WgpuDevice> = get_sdl_host_wgpu_device(host);
     let _: Option<&'host flight_surface::HostCanvasCapability> =
         get_sdl_host_canvas_capability(host);
@@ -64,6 +65,15 @@ fn assert_common_capabilities(host: &SdlHost) {
         provider,
         &get_sdl_host_input_ingress_capability(host).provider
     ));
+    let locale = get_sdl_host_app_locale_capability(host);
+    assert!(Arc::ptr_eq(provider, &locale.provider));
+    let mut preferred = Vec::new();
+    flight_app::get_app_preferred_system_languages(&mut preferred, locale);
+    assert_eq!(preferred, (locale.get_preferred_system_languages)());
+    if let Some(first) = preferred.first() {
+        assert_eq!(flight_app::get_app_locale(locale), *first);
+        assert_eq!(flight_app::get_app_system_locale(locale), *first);
+    }
     assert_eq!(
         (get_sdl_host_lifecycle_capability(host).get_state)(),
         flight_lifecycle::AppLifecycleState::Active
