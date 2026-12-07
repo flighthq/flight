@@ -14,16 +14,18 @@ Runs beside [FFI usability pass 9](ffi-usability/pass-9.md), which stands. The n
 
 ## Build
 
-### 1. `flight-host-canvas` — the canvas capability on native
+### 1. Canvas on native, and the canvas renderers from Rust
 
-`flight-surface` declares `CanvasSurface` and `HostCanvasCapability`, and `flight-host` declares the canvas context. On the web the browser supplies them. No native host does, though Flight's own GL and wgpu rich-text renderers ask for a canvas to draw glyphs, selection and decorations, and the shape renderers need one for paths with gradient or bitmap paint.
+Amended 2026-12-07 by the owner. This replaces the earlier minimal slice and withdraws "no software scene renderer".
 
-- A host crate that supplies the existing capability, on the same terms as `flight-host-text` and `flight-host-image-codecs`. The contract is the canvas-shaped one already declared; widen it only where the TypeScript `scene2d-canvas` and `textshaper-canvas` packages use something the Rust declaration lacks, so the types stay portable in both directions.
-- The rasterising library behind it is an implementation detail and stays out of every public name. Choose one, note it in status.
-- Text drawing uses the registered `flight-host-text` fonts and outlines.
-- Upload to GL and wgpu textures through the existing live-image and external-image seams.
-- An FFI feature `host-canvas`, added to `native`. A strict-C program renders a rich-text node and a gradient-filled shape on both backends and reads back known pixels.
-- Not in scope: a software scene renderer. Scenes still draw through GL or wgpu.
+`flight-surface` declares `CanvasSurface` and `HostCanvasCapability`, and `flight-host` declares the canvas context. The canvas context is an API contract for rendering. A name that exists in both languages holds the same contents in both; a partial crate under a shared name is a broken promise.
+
+- **Complete the contract.** `Canvas2DContext` grows to everything the TypeScript `scene2d-canvas`, `effects-canvas` and `textshaper-canvas` packages use: image drawing, composite operations, linear and radial gradients, patterns, pixel read and write, image smoothing, and whatever else those packages call.
+- **`flight-host-canvas` implements all of it** on native, on the same terms as `flight-host-text` and `flight-host-image-codecs`. The rasterising library behind it is an implementation detail and stays out of every public name. Text drawing uses the registered `flight-host-text` fonts and outlines. Upload to GL and wgpu textures goes through the existing live-image and external-image seams.
+- **`flight-scene2d-canvas` is the canvas scene renderer in full,** and becomes the source for the TypeScript package. The shape path is its first landing, not its contents. No crate, module or public name is created for a rasteriser on its own.
+- **`flight-effects-canvas` and `flight-textshaper-canvas` follow,** each a full port under the same name as its TypeScript package.
+- **Emit quality is checked once, early.** After the first landing, integration compares the emitted TypeScript for the shape path with the hand-written file it replaces and records the result in status. Emitted code that reads worse is a compiler defect to fix; the port continues.
+- An FFI feature `host-canvas`, added to `native`. A strict-C program renders a rich-text node and a gradient-filled shape on GL and wgpu, and a scene through the canvas renderer, and reads back known pixels.
 
 ### 2. Custom drawing inside a Flight frame
 
@@ -99,11 +101,12 @@ Another framework's HTML and CSS text dialect, its stage mouse and event model, 
 
 ## Order
 
-Items 1 and 2 first, on different builders: they are what native rendering parity waits on. Item 10 in parallel as small landings. Then 3, 5, 9, then 4, 6, 7, 8. The design record whenever a builder is free.
+Items 1 and 2 first, on different builders: they are what native rendering parity waits on. Item 2 has landed. Within item 1: contract and host, then `flight-scene2d-canvas`, then the other two canvas crates. Item 10 in parallel as small landings. Then 3, 5, 9, then 4, 6, 7, 8. The design record whenever a builder is free.
 
 ## Acceptance
 
 - A native program gets a canvas from a Flight host and renders rich text and gradient-filled shapes with no adapter code.
+- The canvas contract is the same in Rust and TypeScript, the native host implements all of it, and the TypeScript canvas packages are emitted from Rust crates of the same names.
 - A caller draws its own GPU content inside a Flight frame from Rust, TypeScript and C through the bracket.
 - Each new capability is callable from Rust, TypeScript and C, with the census still at or below where it started.
 - Each behaviour fix has a test in both languages.
