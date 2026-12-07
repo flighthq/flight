@@ -435,6 +435,7 @@ impl Canvas2DContext for UnacquiredCanvas2DContext {
     fn restore(&self) {}
     fn round_rect(&self, _x: f64, _y: f64, _width: f64, _height: f64, _radius: f64) {}
     fn save(&self) {}
+    fn set_direction(&self, _value: &str) {}
     fn set_fill_style(&self, _style: &str) {}
     fn set_fill_style_gradient(&self, _gradient: &flight_host::CanvasGradient) {}
     fn set_fill_style_pattern(&self, _pattern: &flight_host::CanvasPattern) {}
@@ -444,6 +445,7 @@ impl Canvas2DContext for UnacquiredCanvas2DContext {
     fn set_global_composite_operation(&self, _operation: &str) {}
     fn set_image_smoothing_enabled(&self, _enabled: bool) {}
     fn set_image_smoothing_quality(&self, _quality: &str) {}
+    fn set_letter_spacing(&self, _value: &str) {}
     fn set_line_cap(&self, _cap: &str) {}
     fn set_line_join(&self, _join: &str) {}
     fn set_line_width(&self, _width: f64) {}
@@ -454,6 +456,7 @@ impl Canvas2DContext for UnacquiredCanvas2DContext {
     fn set_text_align(&self, _align: &str) {}
     fn set_text_baseline(&self, _baseline: &str) {}
     fn set_transform(&self, _a: f64, _b: f64, _c: f64, _d: f64, _e: f64, _f: f64) {}
+    fn set_word_spacing(&self, _value: &str) {}
     fn stroke(&self) {}
     fn stroke_rect(&self, _x: f64, _y: f64, _width: f64, _height: f64) {}
     fn transform(&self, _a: f64, _b: f64, _c: f64, _d: f64, _e: f64, _f: f64) {}

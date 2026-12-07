@@ -158,6 +158,10 @@ impl Canvas2DContext for RecordingCanvas2D {
     }
     fn measure_text(&self, text: &str) -> CanvasTextMetrics {
         return CanvasTextMetrics {
+            actual_bounding_box_ascent: 0.0,
+            actual_bounding_box_descent: 0.0,
+            font_bounding_box_ascent: 0.0,
+            font_bounding_box_descent: 0.0,
             width: text.chars().count() as f32 * 5.0,
         };
     }
@@ -181,6 +185,9 @@ impl Canvas2DContext for RecordingCanvas2D {
     }
     fn save(&self) {
         self.log("save()".to_string());
+    }
+    fn set_direction(&self, value: &str) {
+        self.log(format!("direction={value}"));
     }
     fn set_fill_style(&self, style: &str) {
         self.log(format!("fillStyle={style}"));
@@ -208,6 +215,9 @@ impl Canvas2DContext for RecordingCanvas2D {
     }
     fn set_image_smoothing_quality(&self, quality: &str) {
         self.log(format!("imageSmoothingQuality={quality}"));
+    }
+    fn set_letter_spacing(&self, value: &str) {
+        self.log(format!("letterSpacing={value}"));
     }
     fn set_line_cap(&self, cap: &str) {
         self.log(format!("lineCap={cap}"));
@@ -238,6 +248,9 @@ impl Canvas2DContext for RecordingCanvas2D {
     }
     fn set_transform(&self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) {
         self.log(format!("setTransform({a},{b},{c},{d},{e},{f})"));
+    }
+    fn set_word_spacing(&self, value: &str) {
+        self.log(format!("wordSpacing={value}"));
     }
     fn stroke(&self) {
         self.log("stroke()".to_string());

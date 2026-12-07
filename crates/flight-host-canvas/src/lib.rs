@@ -4,6 +4,7 @@ mod canvas_color;
 mod canvas_filter;
 mod canvas_font;
 mod canvas_path;
+mod canvas_text;
 mod native_canvas;
 mod native_canvas_host;
 mod native_canvas_style;

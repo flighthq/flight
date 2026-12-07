@@ -94,6 +94,8 @@ pub trait Canvas2DContext: Send + Sync {
     fn restore(&self);
     fn round_rect(&self, x: f64, y: f64, width: f64, height: f64, radius: f64);
     fn save(&self);
+    /// `direction = value`: `ltr`, `rtl` or `inherit`; another value leaves it unchanged.
+    fn set_direction(&self, direction: &str);
     fn set_fill_style(&self, style: &str);
     /// `fillStyle = gradient`. A gradient another provider made leaves the style unchanged.
     fn set_fill_style_gradient(&self, gradient: &CanvasGradient);
@@ -107,6 +109,8 @@ pub trait Canvas2DContext: Send + Sync {
     fn set_global_composite_operation(&self, operation: &str);
     fn set_image_smoothing_enabled(&self, enabled: bool);
     fn set_image_smoothing_quality(&self, quality: &str);
+    /// `letterSpacing = value`: a CSS length; an unparseable value leaves it unchanged.
+    fn set_letter_spacing(&self, spacing: &str);
     fn set_line_cap(&self, cap: &str);
     fn set_line_join(&self, join: &str);
     fn set_line_width(&self, width: f64);
@@ -119,6 +123,8 @@ pub trait Canvas2DContext: Send + Sync {
     fn set_text_align(&self, align: &str);
     fn set_text_baseline(&self, baseline: &str);
     fn set_transform(&self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64);
+    /// `wordSpacing = value`: a CSS length; an unparseable value leaves it unchanged.
+    fn set_word_spacing(&self, spacing: &str);
     fn stroke(&self);
     fn stroke_rect(&self, x: f64, y: f64, width: f64, height: f64);
     fn transform(&self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64);
@@ -176,9 +182,15 @@ pub struct CanvasTransform {
 }
 
 /// The measured extent of a text run (the subset of the DOM `TextMetrics` the SDK reads), returned
-/// by `Canvas2DContext::measure_text`.
+/// by `Canvas2DContext::measure_text`. `width` is the advance. The bounding-box distances are
+/// measured from the line the context's `textBaseline` names, positive upward for an ascent and
+/// downward for a descent: `actual_*` bound the run's ink, `font_*` the font's ascent and descent.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CanvasTextMetrics {
+    pub actual_bounding_box_ascent: f32,
+    pub actual_bounding_box_descent: f32,
+    pub font_bounding_box_ascent: f32,
+    pub font_bounding_box_descent: f32,
     pub width: f32,
 }
 

@@ -10,7 +10,9 @@ use std::any::Any;
 use std::borrow::Cow;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use flight_font::{GlyphRasterizeOptions, GlyphRasterizedBitmap, HostGlyphRasterizerCapability};
+use flight_font::{
+    GlyphMetrics, GlyphRasterizeOptions, GlyphRasterizedBitmap, HostGlyphRasterizerCapability,
+};
 use flight_host::{
     Canvas2DContext, CanvasGradient, CanvasPattern, CanvasTextMetrics, CanvasTransform,
     HostImageSource, ProviderRef,
@@ -28,6 +30,10 @@ use crate::canvas_path::{
     CanvasPathEllipse, append_canvas_path_bezier, append_canvas_path_ellipse,
     append_canvas_path_point, append_canvas_path_quadratic, append_canvas_path_rect,
     append_canvas_path_round_rect, move_canvas_path_to,
+};
+use crate::canvas_text::{
+    CanvasTextSpacing, layout_canvas_text_run, parse_canvas_text_spacing,
+    resolve_canvas_text_spacing,
 };
 use crate::native_canvas_style::{
     NativeCanvasGradient, NativeCanvasPattern, NativeCanvasStyle,
@@ -58,6 +64,7 @@ struct NativeCanvasInner {
 struct NativeCanvasState {
     clip: Option<Mask>,
     composite: BlendMode,
+    direction: NativeCanvasDirection,
     fill: NativeCanvasStyle,
     // The `filter` functions, applied in order to each drawing before it composites.
     filter: Vec<CanvasFilterFunction>,
@@ -65,6 +72,7 @@ struct NativeCanvasState {
     global_alpha: f32,
     image_smoothing_enabled: bool,
     image_smoothing_quality: FilterQuality,
+    letter_spacing: CanvasTextSpacing,
     line_cap: LineCap,
     line_join: LineJoin,
     line_width: f32,
@@ -73,13 +81,24 @@ struct NativeCanvasState {
     text_align: NativeCanvasTextAlign,
     text_baseline: NativeCanvasTextBaseline,
     transform: Transform,
+    word_spacing: CanvasTextSpacing,
 }
 
-// The DOM `textAlign` keywords for a left-to-right canvas, where `start` is `left`.
+// The DOM `direction`: which side `start` and `end` align to. `inherit` is `ltr`, as a canvas
+// outside a document has no element to inherit from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NativeCanvasDirection {
+    Ltr,
+    Rtl,
+}
+
+// The DOM `textAlign` keywords; `start` and `end` resolve through the direction.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum NativeCanvasTextAlign {
     Center,
     End,
+    Left,
+    Right,
     Start,
 }
 
@@ -177,12 +196,14 @@ fn create_native_canvas_state() -> NativeCanvasState {
     return NativeCanvasState {
         clip: None,
         composite: BlendMode::SourceOver,
+        direction: NativeCanvasDirection::Ltr,
         fill: NativeCanvasStyle::Color(Color::BLACK),
         filter: Vec::new(),
         font: create_default_canvas_font(),
         global_alpha: 1.0,
         image_smoothing_enabled: true,
         image_smoothing_quality: FilterQuality::Bilinear,
+        letter_spacing: CanvasTextSpacing::Pixels(0.0),
         line_cap: LineCap::Butt,
         line_join: LineJoin::Miter,
         line_width: 1.0,
@@ -191,6 +212,7 @@ fn create_native_canvas_state() -> NativeCanvasState {
         text_align: NativeCanvasTextAlign::Start,
         text_baseline: NativeCanvasTextBaseline::Alphabetic,
         transform: Transform::identity(),
+        word_spacing: CanvasTextSpacing::Pixels(0.0),
     };
 }
 
@@ -422,13 +444,9 @@ fn fill_native_canvas_text(canvas: &NativeCanvas, text: &str, x: f64, y: f64) {
     if glyphs.is_empty() {
         return;
     }
-    let width: f32 = glyphs.iter().map(|glyph| glyph.advance).sum();
-    let mut pen_x = x as f32
-        + match state.text_align {
-            NativeCanvasTextAlign::Center => -width / 2.0,
-            NativeCanvasTextAlign::End => -width,
-            NativeCanvasTextAlign::Start => 0.0,
-        };
+    let mut pens = Vec::new();
+    let width = layout_native_canvas_text(&mut pens, &state, &glyphs);
+    let start_x = x as f32 + resolve_native_canvas_text_align_offset(&state, width);
     let baseline_y = y as f32 + resolve_native_canvas_baseline_offset(canvas, &state);
     let mut inner = lock_native_canvas(canvas);
     let Some(mut coverage) = inner
@@ -438,10 +456,10 @@ fn fill_native_canvas_text(canvas: &NativeCanvas, text: &str, x: f64, y: f64) {
     else {
         return;
     };
-    for glyph in &glyphs {
+    for ((_, glyph), pen) in glyphs.iter().zip(&pens) {
         if let Some(glyph_pixmap) = create_native_canvas_glyph_pixmap(glyph) {
             let transform = state.transform.pre_translate(
-                pen_x + glyph.bearing_x as f32,
+                start_x + pen + glyph.bearing_x as f32,
                 baseline_y - glyph.bearing_y as f32,
             );
             let paint = PixmapPaint {
@@ -455,7 +473,6 @@ fn fill_native_canvas_text(canvas: &NativeCanvas, text: &str, x: f64, y: f64) {
             };
             coverage.draw_pixmap(0, 0, glyph_pixmap.as_ref(), &paint, transform, None);
         }
-        pen_x += glyph.advance;
     }
     let coverage = Mask::from_pixmap(coverage.as_ref(), MaskType::Alpha);
     paint_native_canvas_style(
@@ -472,6 +489,31 @@ fn fill_native_canvas_text(canvas: &NativeCanvas, text: &str, x: f64, y: f64) {
             pixmap.fill_rect(bounds, paint, Transform::identity(), mask.as_deref());
         },
     );
+}
+
+// The canvas font's ascent and descent from the glyph capability, when it measures them.
+fn get_native_canvas_font_metrics(
+    canvas: &NativeCanvas,
+    state: &NativeCanvasState,
+) -> Option<GlyphMetrics> {
+    let measure_metrics = canvas.glyphs.as_ref()?.measure_metrics.as_ref()?;
+    return measure_metrics(&state.font);
+}
+
+// How far a glyph's ink reaches above and below the baseline: the rows with any coverage, not the
+// bitmap's padded extent. An inkless glyph has none.
+fn get_native_canvas_glyph_ink_rows(glyph: &GlyphRasterizedBitmap) -> Option<(f32, f32)> {
+    let stride = glyph.width as usize * 4;
+    if stride == 0 {
+        return None;
+    }
+    let inked = |row: &[u8]| row.chunks_exact(4).any(|pixel| pixel[3] != 0);
+    let rows: Vec<&[u8]> = glyph.pixels.chunks_exact(stride).collect();
+    let first = rows.iter().position(|row| inked(row))?;
+    let last = rows.iter().rposition(|row| inked(row))?;
+    let top = glyph.bearing_y as f32 - first as f32;
+    let bottom = (last + 1) as f32 - glyph.bearing_y as f32;
+    return Some((top, bottom));
 }
 
 // The native gradient behind a gradient handle, when a native canvas made it.
@@ -602,6 +644,22 @@ fn is_native_canvas_pixel_aligned(transform: Transform) -> bool {
     return transform.is_translate() && transform.tx.fract() == 0.0 && transform.ty.fract() == 0.0;
 }
 
+// Lays the glyphs out under the current spacing; see `layout_canvas_text_run`.
+fn layout_native_canvas_text(
+    out: &mut Vec<f32>,
+    state: &NativeCanvasState,
+    glyphs: &[(char, GlyphRasterizedBitmap)],
+) -> f32 {
+    let size = state.font.font_size;
+    let letter = resolve_canvas_text_spacing(state.letter_spacing, size);
+    let word = resolve_canvas_text_spacing(state.word_spacing, size);
+    let run: Vec<(char, f32)> = glyphs
+        .iter()
+        .map(|(character, glyph)| (*character, glyph.advance))
+        .collect();
+    return layout_canvas_text_run(out, &run, letter, word);
+}
+
 fn line_native_canvas_to(canvas: &NativeCanvas, x: f64, y: f64) {
     let mut inner = lock_native_canvas(canvas);
     let transform = inner.state.transform;
@@ -612,11 +670,34 @@ fn lock_native_canvas(canvas: &NativeCanvas) -> MutexGuard<'_, NativeCanvasInner
     return canvas.inner.lock().unwrap_or_else(PoisonError::into_inner);
 }
 
+// `measureText`: the advance with spacing, and the ink and font extents measured from the line the
+// current `textBaseline` names. A run with no ink has zero ink extents, and a face without
+// metrics zero font extents.
 fn measure_native_canvas_text(canvas: &NativeCanvas, text: &str) -> CanvasTextMetrics {
-    let font = lock_native_canvas(canvas).state.font.clone();
-    let glyphs = rasterize_native_canvas_text(canvas, &font, text);
+    let state = lock_native_canvas(canvas).state.clone();
+    let glyphs = rasterize_native_canvas_text(canvas, &state.font, text);
+    let mut pens = Vec::new();
+    let width = layout_native_canvas_text(&mut pens, &state, &glyphs);
+    let offset = resolve_native_canvas_baseline_offset(canvas, &state);
+    let inked = glyphs
+        .iter()
+        .filter_map(|(_, glyph)| get_native_canvas_glyph_ink_rows(glyph));
+    let (ink_ascent, ink_descent) = inked.fold((None, None), |(ascent, descent), (top, bottom)| {
+        return (
+            Some(ascent.map_or(top, |ascent: f32| ascent.max(top))),
+            Some(descent.map_or(bottom, |descent: f32| descent.max(bottom))),
+        );
+    });
+    let (font_ascent, font_descent) = match get_native_canvas_font_metrics(canvas, &state) {
+        Some(metrics) => (metrics.ascent - offset, metrics.descent + offset),
+        None => (0.0, 0.0),
+    };
     return CanvasTextMetrics {
-        width: glyphs.iter().map(|glyph| glyph.advance).sum(),
+        actual_bounding_box_ascent: ink_ascent.map_or(0.0, |ascent| ascent - offset),
+        actual_bounding_box_descent: ink_descent.map_or(0.0, |descent| descent + offset),
+        font_bounding_box_ascent: font_ascent,
+        font_bounding_box_descent: font_descent,
+        width,
     };
 }
 
@@ -791,20 +872,23 @@ fn put_native_canvas_image_data(
     }
 }
 
-// The glyphs of `text` in the canvas font, one per Unicode scalar the face maps. The host
-// capability is called without the canvas lock held.
+// The glyphs of `text` in the canvas font with the scalar each draws, one per Unicode scalar the
+// face maps. The host capability is called without the canvas lock held.
 fn rasterize_native_canvas_text(
     canvas: &NativeCanvas,
     font: &GlyphRasterizeOptions,
     text: &str,
-) -> Vec<GlyphRasterizedBitmap> {
+) -> Vec<(char, GlyphRasterizedBitmap)> {
     let Some(glyphs) = canvas.glyphs.as_ref() else {
         return Vec::new();
     };
     return text
         .chars()
-        .filter_map(|character| (glyphs.rasterize)(u32::from(character), font))
-        .filter(|glyph| glyph.advance.is_finite())
+        .filter_map(|character| {
+            let glyph = (glyphs.rasterize)(u32::from(character), font)?;
+            return Some((character, glyph));
+        })
+        .filter(|(_, glyph)| glyph.advance.is_finite())
         .collect();
 }
 
@@ -830,12 +914,7 @@ fn resolve_native_canvas_baseline_offset(canvas: &NativeCanvas, state: &NativeCa
     if state.text_baseline == NativeCanvasTextBaseline::Alphabetic {
         return 0.0;
     }
-    let metrics = canvas
-        .glyphs
-        .as_ref()
-        .and_then(|glyphs| glyphs.measure_metrics.as_ref())
-        .and_then(|measure_metrics| measure_metrics(&state.font));
-    let Some(metrics) = metrics else {
+    let Some(metrics) = get_native_canvas_font_metrics(canvas, state) else {
         return 0.0;
     };
     return match state.text_baseline {
@@ -856,6 +935,18 @@ fn resolve_native_canvas_image_quality(
         return FilterQuality::Nearest;
     }
     return state.image_smoothing_quality;
+}
+
+// Where a run of `width` starts relative to the x a `fillText` names.
+fn resolve_native_canvas_text_align_offset(state: &NativeCanvasState, width: f32) -> f32 {
+    let rtl = state.direction == NativeCanvasDirection::Rtl;
+    return match state.text_align {
+        NativeCanvasTextAlign::Center => -width / 2.0,
+        NativeCanvasTextAlign::End if rtl => 0.0,
+        NativeCanvasTextAlign::Start if rtl => -width,
+        NativeCanvasTextAlign::End | NativeCanvasTextAlign::Right => -width,
+        NativeCanvasTextAlign::Left | NativeCanvasTextAlign::Start => 0.0,
+    };
 }
 
 fn restore_native_canvas(canvas: &NativeCanvas) {
@@ -899,6 +990,15 @@ fn set_native_canvas_composite(canvas: &NativeCanvas, operation: &str) {
     if let Some(blend_mode) = parse_native_canvas_composite(operation) {
         lock_native_canvas(canvas).state.composite = blend_mode;
     }
+}
+
+fn set_native_canvas_direction(canvas: &NativeCanvas, direction: &str) {
+    let direction = match direction {
+        "inherit" | "ltr" => NativeCanvasDirection::Ltr,
+        "rtl" => NativeCanvasDirection::Rtl,
+        _ => return,
+    };
+    lock_native_canvas(canvas).state.direction = direction;
 }
 
 fn set_native_canvas_fill_style(canvas: &NativeCanvas, style: &str) {
@@ -950,6 +1050,12 @@ fn set_native_canvas_image_smoothing_quality(canvas: &NativeCanvas, quality: &st
         _ => return,
     };
     lock_native_canvas(canvas).state.image_smoothing_quality = quality;
+}
+
+fn set_native_canvas_letter_spacing(canvas: &NativeCanvas, spacing: &str) {
+    if let Some(spacing) = parse_canvas_text_spacing(spacing) {
+        lock_native_canvas(canvas).state.letter_spacing = spacing;
+    }
 }
 
 fn set_native_canvas_line_cap(canvas: &NativeCanvas, cap: &str) {
@@ -1005,8 +1111,10 @@ fn set_native_canvas_stroke_style_pattern(canvas: &NativeCanvas, pattern: &Canva
 fn set_native_canvas_text_align(canvas: &NativeCanvas, align: &str) {
     let align = match align {
         "center" => NativeCanvasTextAlign::Center,
-        "end" | "right" => NativeCanvasTextAlign::End,
-        "start" | "left" => NativeCanvasTextAlign::Start,
+        "end" => NativeCanvasTextAlign::End,
+        "left" => NativeCanvasTextAlign::Left,
+        "right" => NativeCanvasTextAlign::Right,
+        "start" => NativeCanvasTextAlign::Start,
         _ => return,
     };
     lock_native_canvas(canvas).state.text_align = align;
@@ -1027,6 +1135,12 @@ fn set_native_canvas_transform(canvas: &NativeCanvas, matrix: [f64; 6]) {
     if matrix.iter().all(|value| value.is_finite()) {
         let [a, b, c, d, e, f] = matrix.map(|value| value as f32);
         lock_native_canvas(canvas).state.transform = Transform::from_row(a, b, c, d, e, f);
+    }
+}
+
+fn set_native_canvas_word_spacing(canvas: &NativeCanvas, spacing: &str) {
+    if let Some(spacing) = parse_canvas_text_spacing(spacing) {
+        lock_native_canvas(canvas).state.word_spacing = spacing;
     }
 }
 
@@ -1250,6 +1364,10 @@ impl Canvas2DContext for NativeCanvas {
         save_native_canvas(self);
     }
 
+    fn set_direction(&self, direction: &str) {
+        set_native_canvas_direction(self, direction);
+    }
+
     fn set_fill_style(&self, style: &str) {
         set_native_canvas_fill_style(self, style);
     }
@@ -1284,6 +1402,10 @@ impl Canvas2DContext for NativeCanvas {
 
     fn set_image_smoothing_quality(&self, quality: &str) {
         set_native_canvas_image_smoothing_quality(self, quality);
+    }
+
+    fn set_letter_spacing(&self, spacing: &str) {
+        set_native_canvas_letter_spacing(self, spacing);
     }
 
     fn set_line_cap(&self, cap: &str) {
@@ -1324,6 +1446,10 @@ impl Canvas2DContext for NativeCanvas {
 
     fn set_transform(&self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) {
         set_native_canvas_transform(self, [a, b, c, d, e, f]);
+    }
+
+    fn set_word_spacing(&self, spacing: &str) {
+        set_native_canvas_word_spacing(self, spacing);
     }
 
     fn stroke(&self) {

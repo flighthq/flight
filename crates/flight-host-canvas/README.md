@@ -53,4 +53,12 @@ so `fillText` and `measureText` use the faces that host registered. `font` takes
 outlines. Text is not shaped (no kerning or ligatures), and a scalar the face cannot map draws
 nothing. Without glyph capabilities, text draws and measures nothing.
 
+`letterSpacing` and `wordSpacing` take CSS lengths (absolute units, `em` of the font size, or a
+bare zero): each drawn glyph advances by its own advance plus the letter spacing, and a space or
+no-break space also by the word spacing, so `measureText().width` includes the spacing after the
+last glyph. `direction` (`ltr`, `rtl`, `inherit` as `ltr`) decides which side `start` and `end`
+align to; runs are not reordered. `measureText` also reports the ink extents
+(`actualBoundingBoxAscent`/`Descent`, from the rows the glyphs actually cover) and the font
+extents (`fontBoundingBoxAscent`/`Descent`), each measured from the line `textBaseline` names.
+
 The rasterizer is tiny-skia, held behind private types: no tiny-skia type appears in the API.

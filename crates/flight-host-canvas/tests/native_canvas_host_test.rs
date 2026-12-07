@@ -10,13 +10,18 @@ use flight_host_text::{
 use flight_surface::{CanvasSurface, SurfaceRef, allocate_surface};
 
 // A text host with family `square` registered: `A` is a 700-unit square on the baseline with a
-// 600-unit advance in a 1000-unit em, so at 20px it covers 14x14 pixels and advances 12.
+// 600-unit advance in a 1000-unit em, so at 20px it covers 14x14 pixels and advances 12. A space is
+// inkless with a 250-unit advance (5 pixels at 20px).
 fn create_square_text_host() -> TextHost {
     let host = create_text_host(None);
     let font = create_synthetic_font(Some(&SyntheticFontOptions {
-        advances: Some(vec![500.0, 600.0]),
-        codepoints: Some(vec![(65.0, 1.0)]),
-        glyphs: Some(vec![empty_synthetic_glyph(), square_synthetic_glyph(700.0)]),
+        advances: Some(vec![500.0, 600.0, 250.0]),
+        codepoints: Some(vec![(32.0, 2.0), (65.0, 1.0)]),
+        glyphs: Some(vec![
+            empty_synthetic_glyph(),
+            square_synthetic_glyph(700.0),
+            empty_synthetic_glyph(),
+        ]),
         units_per_em: Some(1_000.0),
         charstrings: None,
         cid: None,
@@ -803,5 +808,93 @@ mod read_native_canvas_surface_pixels {
         assert_eq!(pixel(&host, &surface, 2, 0), [0, 255, 0, 255]);
         assert_eq!(pixel(&host, &surface, 3, 0), [0, 0, 0, 0]);
         assert_eq!(pixel(&host, &surface, 5, 0), [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn measures_advances_with_letter_and_word_spacing() {
+        let text_host = create_square_text_host();
+        let glyphs = get_text_host_glyph_capabilities(&text_host);
+        let host = create_native_canvas_host(Some(&glyphs));
+        let surface = create_surface(&host, 4.0, 4.0);
+        let ctx = context(&surface);
+        ctx.set_font("20px square");
+        assert_eq!(ctx.measure_text("A A").width, 29.0);
+        ctx.set_letter_spacing("2px");
+        assert_eq!(ctx.measure_text("A A").width, 35.0);
+        ctx.set_letter_spacing("0.5em");
+        ctx.set_letter_spacing("2");
+        ctx.set_word_spacing("3pt");
+        assert_eq!(ctx.measure_text("A A").width, 63.0);
+        ctx.set_letter_spacing("0");
+        ctx.set_word_spacing("-1px");
+        assert_eq!(ctx.measure_text("A A").width, 28.0);
+    }
+
+    #[test]
+    fn spaces_drawn_glyphs_as_it_measures_them() {
+        let text_host = create_square_text_host();
+        let glyphs = get_text_host_glyph_capabilities(&text_host);
+        let host = create_native_canvas_host(Some(&glyphs));
+        let surface = create_surface(&host, 40.0, 20.0);
+        let ctx = context(&surface);
+        ctx.set_font("20px square");
+        ctx.set_letter_spacing("6px");
+        ctx.fill_text("AA", 0.0, 20.0);
+        // The first glyph inks columns 0 to 13; the second starts one advance plus the spacing in,
+        // at 18.
+        assert!(!covered_rows(&host, &surface, 13).is_empty());
+        assert!(covered_rows(&host, &surface, 16).is_empty());
+        assert!(!covered_rows(&host, &surface, 18).is_empty());
+    }
+
+    #[test]
+    fn aligns_start_and_end_by_direction() {
+        let text_host = create_square_text_host();
+        let glyphs = get_text_host_glyph_capabilities(&text_host);
+        let host = create_native_canvas_host(Some(&glyphs));
+        let surface = create_surface(&host, 40.0, 20.0);
+        let ctx = context(&surface);
+        ctx.set_font("20px square");
+        ctx.set_direction("rtl");
+        ctx.set_direction("sideways");
+        ctx.fill_text("A", 20.0, 20.0);
+        assert!(!covered_rows(&host, &surface, 9).is_empty());
+        assert!(covered_rows(&host, &surface, 22).is_empty());
+        ctx.clear_rect(0.0, 0.0, 40.0, 20.0);
+        ctx.set_text_align("end");
+        ctx.fill_text("A", 20.0, 20.0);
+        assert!(!covered_rows(&host, &surface, 21).is_empty());
+        assert!(covered_rows(&host, &surface, 9).is_empty());
+        ctx.clear_rect(0.0, 0.0, 40.0, 20.0);
+        ctx.set_direction("inherit");
+        ctx.set_text_align("right");
+        ctx.fill_text("A", 20.0, 20.0);
+        assert!(!covered_rows(&host, &surface, 9).is_empty());
+    }
+
+    #[test]
+    fn measures_ink_and_font_extents_from_the_text_baseline() {
+        let text_host = create_square_text_host();
+        let glyphs = get_text_host_glyph_capabilities(&text_host);
+        let host = create_native_canvas_host(Some(&glyphs));
+        let surface = create_surface(&host, 4.0, 4.0);
+        let ctx = context(&surface);
+        ctx.set_font("20px square");
+        let alphabetic = ctx.measure_text("A");
+        assert_eq!(alphabetic.actual_bounding_box_ascent, 14.0);
+        assert_eq!(alphabetic.actual_bounding_box_descent, 0.0);
+        assert!(alphabetic.font_bounding_box_ascent > 0.0);
+        ctx.set_text_baseline("top");
+        let top = ctx.measure_text("A");
+        assert_eq!(top.font_bounding_box_ascent, 0.0);
+        let ascent = alphabetic.font_bounding_box_ascent;
+        assert_eq!(top.actual_bounding_box_ascent, 14.0 - ascent);
+        assert_eq!(
+            top.font_bounding_box_descent,
+            alphabetic.font_bounding_box_descent + ascent
+        );
+        let space = ctx.measure_text(" ");
+        assert_eq!(space.actual_bounding_box_ascent, 0.0);
+        assert_eq!(space.width, 5.0);
     }
 }
