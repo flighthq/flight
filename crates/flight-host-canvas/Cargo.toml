@@ -19,9 +19,14 @@ path = "tests/main.rs"
 [dependencies]
 flight-app = { workspace = true }
 flight-entity = { workspace = true }
+flight-font = { workspace = true }
 flight-host = { workspace = true }
 flight-surface = { workspace = true }
 tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
+
+[dev-dependencies]
+flight-font-formats = { workspace = true }
+flight-host-text = { path = "../flight-host-text", version = "0.6.0" }
 
 [lints]
 workspace = true

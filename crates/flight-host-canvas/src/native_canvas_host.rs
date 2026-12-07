@@ -3,6 +3,7 @@
 use std::any::Any;
 use std::sync::Arc;
 
+use flight_font::{HostGlyphCapabilities, HostGlyphRasterizerCapability};
 use flight_host::{CanvasRenderingContext2D, NativeSurfaceHandle, ProviderRef};
 use flight_surface::{
     CanvasSurface, HostCanvasCapabilities, HostCanvasCapability, SurfaceRef, allocate_surface,
@@ -27,9 +28,12 @@ fn create_native_canvas_context(
     };
 }
 
-/// Creates a native canvas host. It holds no OS resource, so creation cannot fail.
-pub fn create_native_canvas_host() -> NativeCanvasHost {
+/// Creates a native canvas host. Its surfaces draw text with `glyphs`' rasterizer (the faces a text
+/// host registered); without one, text draws and measures nothing. It holds no OS resource, so
+/// creation cannot fail.
+pub fn create_native_canvas_host(glyphs: Option<&HostGlyphCapabilities>) -> NativeCanvasHost {
     let provider: ProviderRef = Arc::new(NativeCanvasHostProvider);
+    let rasterizer = glyphs.and_then(|glyphs| glyphs.rasterizer.clone());
     let acquire_provider = provider.clone();
     let surface_provider = provider.clone();
     let destroy_provider = provider.clone();
@@ -41,7 +45,7 @@ pub fn create_native_canvas_host() -> NativeCanvasHost {
         }),
         create: Arc::new(|_window, _width, _height, _options| None),
         create_surface: Arc::new(move |width, height| {
-            return create_native_canvas_surface(&surface_provider, width, height);
+            return create_native_canvas_surface(&surface_provider, &rasterizer, width, height);
         }),
         destroy_surface: Arc::new(move |surface| {
             let erased: SurfaceRef = surface.clone();
@@ -65,6 +69,7 @@ pub fn create_native_canvas_host() -> NativeCanvasHost {
 // rasterizer cannot allocate, creates nothing.
 fn create_native_canvas_surface(
     provider: &ProviderRef,
+    glyphs: &Option<HostGlyphRasterizerCapability>,
     width: f64,
     height: f64,
 ) -> Option<flight_entity::Ref<CanvasSurface>> {
@@ -74,7 +79,11 @@ fn create_native_canvas_surface(
     if width > u32::MAX as f64 || height > u32::MAX as f64 {
         return None;
     }
-    let canvas = Arc::new(create_native_canvas(width as u32, height as u32)?);
+    let canvas = Arc::new(create_native_canvas(
+        width as u32,
+        height as u32,
+        glyphs.clone(),
+    )?);
     let handle: Arc<dyn Any + Send + Sync> = canvas.clone();
     let surface: flight_entity::Ref<CanvasSurface> = allocate_surface(Some(NativeSurfaceHandle {
         provider: provider.clone(),

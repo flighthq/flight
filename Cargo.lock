@@ -1148,7 +1148,10 @@ version = "0.6.0"
 dependencies = [
  "flight-app",
  "flight-entity",
+ "flight-font",
+ "flight-font-formats",
  "flight-host",
+ "flight-host-text",
  "flight-surface",
  "tiny-skia",
 ]

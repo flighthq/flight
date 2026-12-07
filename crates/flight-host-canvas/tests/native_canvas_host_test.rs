@@ -1,7 +1,40 @@
 use flight_entity::Ref;
+use flight_font_formats::{
+    SyntheticFontOptions, create_synthetic_font, empty_synthetic_glyph, square_synthetic_glyph,
+};
 use flight_host::Canvas2DContext;
 use flight_host_canvas::*;
+use flight_host_text::{
+    TextHost, create_text_host, get_text_host_glyph_capabilities, load_font_bytes_with_text_host,
+};
 use flight_surface::{CanvasSurface, SurfaceRef, allocate_surface};
+
+// A text host with family `square` registered: `A` is a 700-unit square on the baseline with a
+// 600-unit advance in a 1000-unit em, so at 20px it covers 14x14 pixels and advances 12.
+fn create_square_text_host() -> TextHost {
+    let host = create_text_host(None);
+    let font = create_synthetic_font(Some(&SyntheticFontOptions {
+        advances: Some(vec![500.0, 600.0]),
+        codepoints: Some(vec![(65.0, 1.0)]),
+        glyphs: Some(vec![empty_synthetic_glyph(), square_synthetic_glyph(700.0)]),
+        units_per_em: Some(1_000.0),
+        charstrings: None,
+        cid: None,
+        flavor: None,
+        omit_table: None,
+    }));
+    assert!(load_font_bytes_with_text_host(&host, "square", &font, None).is_some());
+    return host;
+}
+
+fn covered_rows(host: &NativeCanvasHost, surface: &Ref<CanvasSurface>, x: u32) -> Vec<u32> {
+    let erased: SurfaceRef = surface.clone();
+    let mut pixels = Vec::new();
+    let (width, height) = read_native_canvas_surface_pixels(&mut pixels, host, &erased).unwrap();
+    return (0..height)
+        .filter(|y| pixels[((y * width + x) * 4 + 3) as usize] != 0)
+        .collect();
+}
 
 fn create_surface(host: &NativeCanvasHost, width: f64, height: f64) -> Ref<CanvasSurface> {
     let capability = get_native_canvas_host_capability(host);
@@ -24,8 +57,19 @@ mod create_native_canvas_host {
     use super::*;
 
     #[test]
+    fn draws_and_measures_no_text_without_glyphs() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 8.0, 8.0);
+        let ctx = context(&surface);
+        ctx.set_font("8px sans-serif");
+        ctx.fill_text("A", 0.0, 8.0);
+        assert_eq!(ctx.measure_text("A").width, 0.0);
+        assert!(covered_rows(&host, &surface, 2).is_empty());
+    }
+
+    #[test]
     fn has_no_windowed_drawables() {
-        let host = create_native_canvas_host();
+        let host = create_native_canvas_host(None);
         let capability = get_native_canvas_host_capability(&host);
         let window = flight_app::create_app_window();
         assert!((capability.create)(&window, 4.0, 4.0, None).is_none());
@@ -33,7 +77,7 @@ mod create_native_canvas_host {
 
     #[test]
     fn creates_transparent_surfaces_truncated_to_whole_pixels() {
-        let host = create_native_canvas_host();
+        let host = create_native_canvas_host(None);
         let surface = create_surface(&host, 3.9, 2.2);
         let erased: SurfaceRef = surface.clone();
         let mut pixels = Vec::new();
@@ -46,7 +90,7 @@ mod create_native_canvas_host {
 
     #[test]
     fn refuses_extents_under_one_pixel_or_not_finite() {
-        let host = create_native_canvas_host();
+        let host = create_native_canvas_host(None);
         let capability = get_native_canvas_host_capability(&host);
         for (width, height) in [
             (0.0, 4.0),
@@ -61,7 +105,7 @@ mod create_native_canvas_host {
 
     #[test]
     fn destroyed_surfaces_read_and_draw_nothing() {
-        let host = create_native_canvas_host();
+        let host = create_native_canvas_host(None);
         let capability = get_native_canvas_host_capability(&host);
         let surface = create_surface(&host, 2.0, 2.0);
         let ctx = context(&surface);
@@ -81,7 +125,7 @@ mod get_native_canvas_host_capabilities {
 
     #[test]
     fn fills_the_context_slot_with_the_lent_capability() {
-        let host = create_native_canvas_host();
+        let host = create_native_canvas_host(None);
         let capabilities = get_native_canvas_host_capabilities(&host);
         let context = capabilities.context.as_ref().unwrap();
         assert!(std::sync::Arc::ptr_eq(
@@ -96,13 +140,13 @@ mod get_native_canvas_host_capability {
 
     #[test]
     fn acquires_contexts_only_for_its_own_surfaces() {
-        let host = create_native_canvas_host();
+        let host = create_native_canvas_host(None);
         let capability = get_native_canvas_host_capability(&host);
         let surface: SurfaceRef = create_surface(&host, 2.0, 2.0);
         assert!((capability.acquire)(&surface, None).is_some());
         let foreign: SurfaceRef = allocate_surface::<CanvasSurface>(None);
         assert!((capability.acquire)(&foreign, None).is_none());
-        let other = create_native_canvas_host();
+        let other = create_native_canvas_host(None);
         let theirs: SurfaceRef = create_surface(&other, 2.0, 2.0);
         assert!((capability.acquire)(&theirs, None).is_none());
     }
@@ -113,7 +157,7 @@ mod read_native_canvas_surface_pixels {
 
     #[test]
     fn fills_rectangles_with_css_colors_and_global_alpha() {
-        let host = create_native_canvas_host();
+        let host = create_native_canvas_host(None);
         let surface = create_surface(&host, 8.0, 4.0);
         let ctx = context(&surface);
         ctx.set_fill_style("rgba(255,0,0,1)");
@@ -127,7 +171,7 @@ mod read_native_canvas_surface_pixels {
 
     #[test]
     fn keeps_the_previous_style_for_an_unparseable_color() {
-        let host = create_native_canvas_host();
+        let host = create_native_canvas_host(None);
         let surface = create_surface(&host, 2.0, 2.0);
         let ctx = context(&surface);
         ctx.set_fill_style("#00ff00");
@@ -139,7 +183,7 @@ mod read_native_canvas_surface_pixels {
 
     #[test]
     fn transforms_restores_and_clears() {
-        let host = create_native_canvas_host();
+        let host = create_native_canvas_host(None);
         let surface = create_surface(&host, 8.0, 8.0);
         let ctx = context(&surface);
         ctx.set_fill_style("#ffffff");
@@ -158,7 +202,7 @@ mod read_native_canvas_surface_pixels {
 
     #[test]
     fn clips_to_the_current_path_until_restore() {
-        let host = create_native_canvas_host();
+        let host = create_native_canvas_host(None);
         let surface = create_surface(&host, 8.0, 8.0);
         let ctx = context(&surface);
         ctx.save();
@@ -177,7 +221,7 @@ mod read_native_canvas_surface_pixels {
 
     #[test]
     fn strokes_paths_and_rectangles_with_the_line_width() {
-        let host = create_native_canvas_host();
+        let host = create_native_canvas_host(None);
         let surface = create_surface(&host, 10.0, 10.0);
         let ctx = context(&surface);
         ctx.set_stroke_style("rgb(255,0,0)");
@@ -191,5 +235,70 @@ mod read_native_canvas_surface_pixels {
         ctx.set_stroke_style("#0000ff");
         ctx.stroke_rect(1.0, 1.0, 8.0, 2.0);
         assert_eq!(pixel(&host, &surface, 0, 2), [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn fills_text_from_registered_faces_on_the_alphabetic_baseline() {
+        let text = create_square_text_host();
+        let host = create_native_canvas_host(Some(get_text_host_glyph_capabilities(&text)));
+        let surface = create_surface(&host, 40.0, 24.0);
+        let ctx = context(&surface);
+        ctx.set_font("italic bold 20px square, serif");
+        ctx.set_fill_style("#ff0000");
+        ctx.fill_text("AA", 2.0, 20.0);
+        assert_eq!(pixel(&host, &surface, 5, 10), [255, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 26, 10), [255, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 30, 10), [0, 0, 0, 0]);
+        assert_eq!(
+            covered_rows(&host, &surface, 5),
+            (6..20).collect::<Vec<_>>()
+        );
+        assert_eq!(ctx.measure_text("AA").width, 24.0);
+        assert_eq!(ctx.measure_text("A?A").width, 24.0);
+    }
+
+    #[test]
+    fn aligns_and_raises_text_and_keeps_the_previous_font_for_an_unparseable_one() {
+        let text = create_square_text_host();
+        let host = create_native_canvas_host(Some(get_text_host_glyph_capabilities(&text)));
+        let surface = create_surface(&host, 40.0, 40.0);
+        let ctx = context(&surface);
+        ctx.set_font("20px 'square'");
+        ctx.set_font("square");
+        ctx.set_font("20 square");
+        ctx.set_text_align("end");
+        ctx.fill_text("A", 30.0, 20.0);
+        assert_eq!(pixel(&host, &surface, 19, 10), [0, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 17, 10), [0, 0, 0, 0]);
+        ctx.clear_rect(0.0, 0.0, 40.0, 40.0);
+        ctx.set_text_align("left");
+        ctx.set_text_baseline("top");
+        ctx.fill_text("A", 2.0, 0.0);
+        let rows = covered_rows(&host, &surface, 5);
+        assert!(!rows.is_empty() && rows[0] > 0);
+        ctx.clear_rect(0.0, 0.0, 40.0, 40.0);
+        ctx.set_text_baseline("alphabetic");
+        ctx.fill_text("A", 2.0, 0.0);
+        assert!(covered_rows(&host, &surface, 5).is_empty());
+    }
+
+    #[test]
+    fn fills_text_through_the_transform_global_alpha_and_clip() {
+        let text = create_square_text_host();
+        let host = create_native_canvas_host(Some(get_text_host_glyph_capabilities(&text)));
+        let surface = create_surface(&host, 40.0, 40.0);
+        let ctx = context(&surface);
+        ctx.set_font("10px square");
+        ctx.set_fill_style("#0000ff");
+        ctx.set_global_alpha(0.5);
+        ctx.set_transform(2.0, 0.0, 0.0, 2.0, 0.0, 0.0);
+        ctx.save();
+        ctx.begin_path();
+        ctx.rect(0.0, 0.0, 4.0, 20.0);
+        ctx.clip();
+        ctx.fill_text("A", 1.0, 10.0);
+        ctx.restore();
+        assert_eq!(pixel(&host, &surface, 5, 14), [0, 0, 255, 128]);
+        assert_eq!(pixel(&host, &surface, 12, 14), [0, 0, 0, 0]);
     }
 }

@@ -15,4 +15,11 @@ strokes take CSS colors (`rgba()`, `rgb()`, `#rrggbb`, `#rrggbbaa`, `transparent
 unparseable style leaves the previous one in place. `readNativeCanvasSurfacePixels` reads a
 surface's pixels back as straight-alpha RGBA rows.
 
+Text comes from the glyph capabilities passed to `createNativeCanvasHost`, normally a text host's,
+so `fillText` and `measureText` use the faces that host registered. `font` takes the CSS shorthand
+(`[style] [weight] <size>px <family>`; the first family of a list is used), `textAlign` and
+`textBaseline` take the DOM keywords, and each Unicode scalar draws its own glyph from the face's
+outlines. Text is not shaped (no kerning or ligatures), and a scalar the face cannot map draws
+nothing. Without glyph capabilities, text draws and measures nothing.
+
 The rasterizer is tiny-skia, held behind private types: no tiny-skia type appears in the API.

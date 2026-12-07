@@ -1,21 +1,27 @@
 //! The private CPU canvas behind a native canvas surface: a tiny-skia pixmap and the DOM 2D state
-//! (save/restore stack, current path, styles, transform and clip). No tiny-skia type leaves this
-//! module.
+//! (save/restore stack, current path, styles, font, transform and clip). No tiny-skia type leaves
+//! this module. Text draws glyphs from the host glyph capability the canvas was created with: each
+//! Unicode scalar rasterizes from the registered face's outlines, without shaping (no kerning or
+//! ligatures), and a scalar the face cannot map draws and advances nothing.
 
 // flight-lint: allow-file(f64) D1: canvas coordinates and extents are the DOM's JS-number doubles, taken as f64 at the Canvas2DContext boundary and narrowed once into the rasterizer's f32 lanes
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use flight_font::{GlyphRasterizeOptions, GlyphRasterizedBitmap, HostGlyphRasterizerCapability};
 use flight_host::{Canvas2DContext, CanvasTextMetrics};
 use tiny_skia::{
-    BlendMode, Color, FillRule, Mask, Paint, Path, PathBuilder, Pixmap, Rect, Stroke, Transform,
+    BlendMode, Color, FillRule, FilterQuality, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint,
+    Rect, Stroke, Transform,
 };
 
 use crate::canvas_color::parse_canvas_color;
+use crate::canvas_font::{create_default_canvas_font, parse_canvas_font};
 
 /// One native canvas: its pixels and its drawing state. Every member takes `&self`, as a host
 /// context is a shared object, so the state lives behind one lock.
 pub(crate) struct NativeCanvas {
+    glyphs: Option<HostGlyphRasterizerCapability>,
     inner: Mutex<NativeCanvasInner>,
 }
 
@@ -31,17 +37,43 @@ struct NativeCanvasInner {
 struct NativeCanvasState {
     clip: Option<Mask>,
     fill: Color,
+    font: GlyphRasterizeOptions,
     global_alpha: f32,
     line_width: f32,
     stroke: Color,
+    text_align: NativeCanvasTextAlign,
+    text_baseline: NativeCanvasTextBaseline,
     transform: Transform,
+}
+
+// The DOM `textAlign` keywords for a left-to-right canvas, where `start` is `left`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NativeCanvasTextAlign {
+    Center,
+    End,
+    Start,
+}
+
+// The DOM `textBaseline` keywords. `hanging` sits on the ascent, as `top` does, since a face's
+// hanging baseline is not among the glyph metrics a host lends.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NativeCanvasTextBaseline {
+    Alphabetic,
+    Bottom,
+    Middle,
+    Top,
 }
 
 /// A transparent canvas of `width`x`height` device pixels, or `None` when the rasterizer cannot
 /// allocate that extent.
-pub(crate) fn create_native_canvas(width: u32, height: u32) -> Option<NativeCanvas> {
+pub(crate) fn create_native_canvas(
+    width: u32,
+    height: u32,
+    glyphs: Option<HostGlyphRasterizerCapability>,
+) -> Option<NativeCanvas> {
     let pixmap = Pixmap::new(width, height)?;
     return Some(NativeCanvas {
+        glyphs,
         inner: Mutex::new(NativeCanvasInner {
             pixmap: Some(pixmap),
             path: PathBuilder::new(),
@@ -49,6 +81,24 @@ pub(crate) fn create_native_canvas(width: u32, height: u32) -> Option<NativeCanv
             saved: Vec::new(),
         }),
     });
+}
+
+// One glyph's coverage tinted with the fill color, premultiplied; an empty glyph has no pixmap.
+fn create_native_canvas_glyph_pixmap(
+    glyph: &GlyphRasterizedBitmap,
+    color: Color,
+) -> Option<Pixmap> {
+    let mut pixmap = Pixmap::new(glyph.width, glyph.height)?;
+    for (out, source) in pixmap
+        .pixels_mut()
+        .iter_mut()
+        .zip(glyph.pixels.chunks_exact(4))
+    {
+        let mut tinted = color;
+        tinted.apply_opacity(f32::from(source[3]) / 255.0);
+        *out = tinted.premultiply().to_color_u8();
+    }
+    return Some(pixmap);
 }
 
 fn create_native_canvas_paint(inner: &NativeCanvasInner, color: Color) -> Paint<'static> {
@@ -77,9 +127,12 @@ fn create_native_canvas_state() -> NativeCanvasState {
     return NativeCanvasState {
         clip: None,
         fill: Color::BLACK,
+        font: create_default_canvas_font(),
         global_alpha: 1.0,
         line_width: 1.0,
         stroke: Color::BLACK,
+        text_align: NativeCanvasTextAlign::Start,
+        text_baseline: NativeCanvasTextBaseline::Alphabetic,
         transform: Transform::identity(),
     };
 }
@@ -153,7 +206,59 @@ fn fill_native_canvas_rect(canvas: &NativeCanvas, x: f64, y: f64, width: f64, he
     fill_native_canvas_path(&mut inner, &path, &paint);
 }
 
-fn fill_native_canvas_text(_canvas: &NativeCanvas, _text: &str, _x: f64, _y: f64) {}
+fn fill_native_canvas_text(canvas: &NativeCanvas, text: &str, x: f64, y: f64) {
+    if !(x.is_finite() && y.is_finite()) {
+        return;
+    }
+    let state = lock_native_canvas(canvas).state.clone();
+    let glyphs = rasterize_native_canvas_text(canvas, &state.font, text);
+    if glyphs.is_empty() {
+        return;
+    }
+    let width: f32 = glyphs.iter().map(|glyph| glyph.advance).sum();
+    let mut pen_x = x as f32
+        + match state.text_align {
+            NativeCanvasTextAlign::Center => -width / 2.0,
+            NativeCanvasTextAlign::End => -width,
+            NativeCanvasTextAlign::Start => 0.0,
+        };
+    let baseline_y = y as f32 + resolve_native_canvas_baseline_offset(canvas, &state);
+    let mut inner = lock_native_canvas(canvas);
+    let Some(pixmap) = inner.pixmap.as_mut() else {
+        return;
+    };
+    for glyph in &glyphs {
+        if let Some(tinted) = create_native_canvas_glyph_pixmap(glyph, state.fill) {
+            let transform = state.transform.pre_translate(
+                pen_x + glyph.bearing_x as f32,
+                baseline_y - glyph.bearing_y as f32,
+            );
+            let paint = PixmapPaint {
+                opacity: state.global_alpha,
+                blend_mode: BlendMode::SourceOver,
+                quality: if is_native_canvas_pixel_aligned(transform) {
+                    FilterQuality::Nearest
+                } else {
+                    FilterQuality::Bilinear
+                },
+            };
+            pixmap.draw_pixmap(
+                0,
+                0,
+                tinted.as_ref(),
+                &paint,
+                transform,
+                state.clip.as_ref(),
+            );
+        }
+        pen_x += glyph.advance;
+    }
+}
+
+// Whether a transform only moves by whole device pixels, so a glyph bitmap copies unfiltered.
+fn is_native_canvas_pixel_aligned(transform: Transform) -> bool {
+    return transform.is_translate() && transform.tx.fract() == 0.0 && transform.ty.fract() == 0.0;
+}
 
 fn line_native_canvas_to(canvas: &NativeCanvas, x: f64, y: f64) {
     let mut inner = lock_native_canvas(canvas);
@@ -168,12 +273,33 @@ fn lock_native_canvas(canvas: &NativeCanvas) -> MutexGuard<'_, NativeCanvasInner
     return canvas.inner.lock().unwrap_or_else(PoisonError::into_inner);
 }
 
-fn measure_native_canvas_text(_canvas: &NativeCanvas, _text: &str) -> CanvasTextMetrics {
-    return CanvasTextMetrics::default();
+fn measure_native_canvas_text(canvas: &NativeCanvas, text: &str) -> CanvasTextMetrics {
+    let font = lock_native_canvas(canvas).state.font.clone();
+    let glyphs = rasterize_native_canvas_text(canvas, &font, text);
+    return CanvasTextMetrics {
+        width: glyphs.iter().map(|glyph| glyph.advance).sum(),
+    };
 }
 
 fn move_native_canvas_to(canvas: &NativeCanvas, x: f64, y: f64) {
     lock_native_canvas(canvas).path.move_to(x as f32, y as f32);
+}
+
+// The glyphs of `text` in the canvas font, one per Unicode scalar the face maps. The host
+// capability is called without the canvas lock held.
+fn rasterize_native_canvas_text(
+    canvas: &NativeCanvas,
+    font: &GlyphRasterizeOptions,
+    text: &str,
+) -> Vec<GlyphRasterizedBitmap> {
+    let Some(glyphs) = canvas.glyphs.as_ref() else {
+        return Vec::new();
+    };
+    return text
+        .chars()
+        .filter_map(|character| (glyphs.rasterize)(u32::from(character), font))
+        .filter(|glyph| glyph.advance.is_finite())
+        .collect();
 }
 
 /// Copies the pixels as straight-alpha RGBA rows into `out` and returns the extent, or `None`
@@ -191,6 +317,27 @@ pub(crate) fn read_native_canvas_pixels(
         out.extend_from_slice(&[color.red(), color.green(), color.blue(), color.alpha()]);
     }
     return Some((pixmap.width(), pixmap.height()));
+}
+
+// How far the alphabetic baseline sits below the y a `fillText` names, from the face's metrics.
+fn resolve_native_canvas_baseline_offset(canvas: &NativeCanvas, state: &NativeCanvasState) -> f32 {
+    if state.text_baseline == NativeCanvasTextBaseline::Alphabetic {
+        return 0.0;
+    }
+    let metrics = canvas
+        .glyphs
+        .as_ref()
+        .and_then(|glyphs| glyphs.measure_metrics.as_ref())
+        .and_then(|measure_metrics| measure_metrics(&state.font));
+    let Some(metrics) = metrics else {
+        return 0.0;
+    };
+    return match state.text_baseline {
+        NativeCanvasTextBaseline::Alphabetic => 0.0,
+        NativeCanvasTextBaseline::Bottom => -metrics.descent,
+        NativeCanvasTextBaseline::Middle => (metrics.ascent - metrics.descent) / 2.0,
+        NativeCanvasTextBaseline::Top => metrics.ascent,
+    };
 }
 
 fn restore_native_canvas(canvas: &NativeCanvas) {
@@ -212,7 +359,11 @@ fn set_native_canvas_fill_style(canvas: &NativeCanvas, style: &str) {
     }
 }
 
-fn set_native_canvas_font(_canvas: &NativeCanvas, _font: &str) {}
+fn set_native_canvas_font(canvas: &NativeCanvas, font: &str) {
+    if let Some(font) = parse_canvas_font(font) {
+        lock_native_canvas(canvas).state.font = font;
+    }
+}
 
 fn set_native_canvas_global_alpha(canvas: &NativeCanvas, alpha: f32) {
     if alpha.is_finite() && (0.0..=1.0).contains(&alpha) {
@@ -232,9 +383,26 @@ fn set_native_canvas_stroke_style(canvas: &NativeCanvas, style: &str) {
     }
 }
 
-fn set_native_canvas_text_align(_canvas: &NativeCanvas, _align: &str) {}
+fn set_native_canvas_text_align(canvas: &NativeCanvas, align: &str) {
+    let align = match align {
+        "center" => NativeCanvasTextAlign::Center,
+        "end" | "right" => NativeCanvasTextAlign::End,
+        "start" | "left" => NativeCanvasTextAlign::Start,
+        _ => return,
+    };
+    lock_native_canvas(canvas).state.text_align = align;
+}
 
-fn set_native_canvas_text_baseline(_canvas: &NativeCanvas, _baseline: &str) {}
+fn set_native_canvas_text_baseline(canvas: &NativeCanvas, baseline: &str) {
+    let baseline = match baseline {
+        "alphabetic" => NativeCanvasTextBaseline::Alphabetic,
+        "bottom" | "ideographic" => NativeCanvasTextBaseline::Bottom,
+        "middle" => NativeCanvasTextBaseline::Middle,
+        "top" | "hanging" => NativeCanvasTextBaseline::Top,
+        _ => return,
+    };
+    lock_native_canvas(canvas).state.text_baseline = baseline;
+}
 
 fn set_native_canvas_transform(canvas: &NativeCanvas, matrix: [f64; 6]) {
     if matrix.iter().all(|value| value.is_finite()) {
