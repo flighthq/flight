@@ -103,6 +103,8 @@
       "@flighthq/clipboard/*": ["./packages/clipboard/src/*"],
       "@flighthq/net": ["./packages/net/src/index.ts"],
       "@flighthq/net/*": ["./packages/net/src/*"],
+      "@flighthq/net-cookies": ["./packages/net-cookies/src/index.ts"],
+      "@flighthq/net-cookies/*": ["./packages/net-cookies/src/*"],
       "@flighthq/connectivity": ["./packages/connectivity/src/index.ts"],
       "@flighthq/connectivity/*": ["./packages/connectivity/src/*"],
       "@ft/render": ["./tools/harness/render.ts"],

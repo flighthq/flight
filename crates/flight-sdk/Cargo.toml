@@ -90,6 +90,7 @@ flight-midi = { workspace = true }
 flight-motionpath = { workspace = true }
 flight-movieclip = { workspace = true }
 flight-net = { workspace = true }
+flight-net-cookies = { workspace = true }
 flight-node = { workspace = true }
 flight-notification = { workspace = true }
 flight-particleemitter = { workspace = true }

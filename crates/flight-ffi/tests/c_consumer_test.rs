@@ -2202,6 +2202,16 @@ fn image_codecs_host_section_decodes_and_encodes_through_lent_capabilities_under
     }
 }
 
+#[test]
+fn net_cookies_match_and_round_trip_headers_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("net_cookies.c", "net_cookies", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi net cookies: ok"
+        );
+    }
+}
+
 // Real HTTP GETs from strict C through the SDK's own net consumers, on the capability a net host
 // lends, against a server this test starts on loopback. No external network is used.
 #[cfg(feature = "host-net")]

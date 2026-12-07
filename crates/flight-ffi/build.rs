@@ -687,6 +687,7 @@ const SCAN_CRATES: &[&str] = &[
     "flight-motionpath",
     "flight-movieclip",
     "flight-net",
+    "flight-net-cookies",
     "flight-node",
     "flight-notification",
     "flight-particleemitter",

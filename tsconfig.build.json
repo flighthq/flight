@@ -71,6 +71,7 @@
     { "path": "./packages/motionpath" },
     { "path": "./packages/movieclip" },
     { "path": "./packages/net" },
+    { "path": "./packages/net-cookies" },
     { "path": "./packages/connectivity" },
     { "path": "./packages/node" },
     { "path": "./packages/notification" },

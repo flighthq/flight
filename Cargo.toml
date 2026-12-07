@@ -79,6 +79,7 @@ default-members = [
     "crates/flight-motionpath",
     "crates/flight-movieclip",
     "crates/flight-net",
+    "crates/flight-net-cookies",
     "crates/flight-node",
     "crates/flight-notification",
     "crates/flight-particleemitter",
@@ -215,6 +216,7 @@ flight-math = { path = "crates/flight-math", version = "0.6.0" }
 flight-media = { path = "crates/flight-media", version = "0.6.0" }
 flight-mediasession = { path = "crates/flight-mediasession", version = "0.6.0" }
 flight-net = { path = "crates/flight-net", version = "0.6.0" }
+flight-net-cookies = { path = "crates/flight-net-cookies", version = "0.6.0" }
 flight-meshgeometry = { path = "crates/flight-meshgeometry", version = "0.6.0" }
 flight-midi = { path = "crates/flight-midi", version = "0.6.0" }
 flight-path = { path = "crates/flight-path", version = "0.6.0" }

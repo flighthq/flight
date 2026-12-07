@@ -88,6 +88,7 @@ pub use flight_midi::*;
 pub use flight_motionpath::*;
 pub use flight_movieclip::*;
 pub use flight_net::*;
+pub use flight_net_cookies::*;
 pub use flight_node::*;
 pub use flight_notification::*;
 pub use flight_particleemitter::*;
@@ -452,6 +453,10 @@ pub mod movieclip {
 
 pub mod net {
     pub use flight_net::*;
+}
+
+pub mod net_cookies {
+    pub use flight_net_cookies::*;
 }
 
 pub mod node {

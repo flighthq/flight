@@ -1,0 +1,20 @@
+[package]
+name = "flight-net-cookies"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Explicit HTTP cookie parsing and storage with caller-supplied public suffix rules"
+autotests = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[dependencies]
+url = "2.5"
+
+[lints]
+workspace = true

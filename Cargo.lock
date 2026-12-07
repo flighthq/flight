@@ -1677,6 +1677,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-net-cookies"
+version = "0.6.0"
+dependencies = [
+ "url",
+]
+
+[[package]]
 name = "flight-node"
 version = "0.6.0"
 dependencies = [
@@ -2446,6 +2453,7 @@ dependencies = [
  "flight-motionpath",
  "flight-movieclip",
  "flight-net",
+ "flight-net-cookies",
  "flight-node",
  "flight-notification",
  "flight-particleemitter",
