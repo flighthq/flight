@@ -7,6 +7,7 @@ use syn::{Expr, FnArg, Item, ReturnType, Type};
 
 const OWNERSHIP_DOC_PREFIX: &str = "flight-ffi ownership|";
 const NULLABLE_PARAM_DOC_PREFIX: &str = "flight-ffi nullable|";
+const CALLBACK_LEND_DOC_PREFIX: &str = "flight-ffi callback-lend|";
 const HOST_CAPABILITY_POLICY: &str = "host_capability";
 const HOST_CAPABILITY_REASON: &str =
     "feature-gated native host crates supply borrowed Host*Capability carriers";
@@ -53,8 +54,7 @@ pub struct Reports {
     pub baseline: String,
 }
 
-// The C parameters the generator marked nullable (`#[doc = "flight-ffi nullable|<param>"]`).
-fn function_nullable_params(function: &syn::ItemFn) -> BTreeSet<String> {
+fn function_doc_values(function: &syn::ItemFn, prefix: &str) -> BTreeSet<String> {
     return function
         .attrs
         .iter()
@@ -73,10 +73,32 @@ fn function_nullable_params(function: &syn::ItemFn) -> BTreeSet<String> {
             };
             return value
                 .value()
-                .strip_prefix(NULLABLE_PARAM_DOC_PREFIX)
+                .strip_prefix(prefix)
                 .map(str::to_string);
         })
         .collect();
+}
+
+fn callback_type(ty: &Type) -> Option<&syn::TypeBareFn> {
+    match ty {
+        Type::BareFn(callback) => Some(callback),
+        Type::Path(path) => {
+            let segment = path.path.segments.last()?;
+            if segment.ident != "Option" {
+                return None;
+            }
+            let syn::PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+                return None;
+            };
+            if let Some(syn::GenericArgument::Type(Type::BareFn(callback))) =
+                arguments.args.first()
+            {
+                return Some(callback);
+            }
+            None
+        }
+        _ => None,
+    }
 }
 
 fn function_ownership(
@@ -481,7 +503,7 @@ fn collect_function_carriers(
         .to_string()
         .contains("None => std :: ptr :: null");
 
-    let nullable = function_nullable_params(function);
+    let nullable = function_doc_values(function, NULLABLE_PARAM_DOC_PREFIX);
     let mut carriers = FunctionCarriers::default();
     for argument in &function.sig.inputs {
         let FnArg::Typed(parameter) = argument else {
@@ -541,6 +563,28 @@ fn collect_function_carriers(
         {
             required.insert(carrier);
         }
+    }
+
+    // A synchronous callback can lend a live argument without returning or allocating it. An
+    // explicit annotation must name a pointer the generated signature actually passes to C.
+    for lent in function_doc_values(function, CALLBACK_LEND_DOC_PREFIX) {
+        let expected = canonical_type_with_aliases(&lent, aliases);
+        let carrier = function
+            .sig
+            .inputs
+            .iter()
+            .filter_map(|argument| match argument {
+                FnArg::Typed(parameter) => callback_type(&parameter.ty),
+                _ => None,
+            })
+            .flat_map(|callback| &callback.inputs)
+            .find(|parameter| type_fingerprint_with_aliases(&parameter.ty, aliases) == expected)
+            .and_then(|parameter| pointer(&parameter.ty))
+            .and_then(|pointer| carrier_for_pointer(pointer, owned_types, caller_producible, aliases))
+            .unwrap_or_else(|| {
+                panic!("{} does not lend callback carrier {lent}", function.sig.ident)
+            });
+        carriers.produces.insert(carrier);
     }
 
     match ownership.as_ref().map(|ownership| ownership.kind) {

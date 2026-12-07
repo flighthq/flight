@@ -184,7 +184,6 @@ pub fn generate_bracket_support(
         bracket.begin, bracket.end
     );
     out.push_str(SUPPORT_TEMPLATE);
-    out.push_str(CUSTOM_DRAW_SUPPORT);
     out.push_str(
         &BEGIN_TEMPLATE
             .replace("{notes}", &get_nullable_notes(&nullable))
@@ -964,9 +963,16 @@ pub const CUSTOM_DRAW_SYMBOLS: &[&str] = &[
     "flight_register_wgpu_custom_node_renderer",
 ];
 
+pub fn get_custom_draw_support(has_wgpu_host: bool) -> &'static str {
+    if has_wgpu_host {
+        return CUSTOM_DRAW_SUPPORT;
+    }
+    return "\nfn ffi_wgpu_custom_callback_active() -> bool { false }\n";
+}
+
 const CUSTOM_DRAW_SUPPORT: &str = r#"
 /// A callback-thread token for the command recorder of one WGPU custom draw.
-pub struct FfiWgpuCustomDrawHandle {
+pub struct WgpuCustomDrawToken {
     _token_only: [u8; 0],
 }
 
@@ -1003,7 +1009,7 @@ impl Drop for FfiWgpuCustomCallbackScope {
 }
 
 struct FfiWgpuCustomRenderer {
-    callback: extern "C" fn(*mut std::ffi::c_void, *mut FfiWgpuCustomDrawHandle),
+    callback: extern "C" fn(*mut std::ffi::c_void, *mut WgpuCustomDrawToken),
     ctx: usize,
     release: Option<extern "C" fn(*mut std::ffi::c_void)>,
 }
@@ -1051,8 +1057,9 @@ impl Drop for FfiWgpuCustomRenderer {
 
 #[doc = "flight-ffi contract|Registers a callback under a copied node kind for the active WGPU scene draw order. At the node's draw position Flight flushes its pending geometry and passes callback_fn(callback_ctx, draw) a recorder token valid only on the callback thread until it returns. The recorded draws are encoded in order in the same pass. Draw and release callbacks must return normally and must leave the enclosing call's borrowed arguments alive and untouched. WGPU state and render pass entry is refused during either callback. Each accepted registration owns one separately releasable hold on callback_ctx until its last registration snapshot or in-flight draw drops it, then calls release_fn once if provided. Sharing a context among registrations requires one hold per registration. Release runs on the thread that drops the last holder. Invalid inputs leave ownership with the caller. If Rust panics after accepting the context, release_fn can still run even though the call reports failure."]
 #[doc = "flight-ffi nullable|callback_ctx"]
+#[doc = "flight-ffi callback-lend|*mut WgpuCustomDrawToken"]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_register_wgpu_custom_node_renderer(state: *mut flight_sdk::WgpuRenderState, kind: *const std::ffi::c_char, callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, *mut FfiWgpuCustomDrawHandle)>, callback_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> bool {
+pub unsafe extern "C" fn flight_register_wgpu_custom_node_renderer(state: *mut flight_sdk::WgpuRenderState, kind: *const std::ffi::c_char, callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, *mut WgpuCustomDrawToken)>, callback_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> bool {
     if ffi_is_wgpu_scoped_state(state.addr()) {
         return false;
     }
@@ -1074,7 +1081,7 @@ pub unsafe extern "C" fn flight_register_wgpu_custom_node_renderer(state: *mut f
 
 #[doc = "flight-ffi contract|Appends a triangle-list draw to the active WGPU callback recorder. Copies and validates the UTF-8 WGSL and builds a pipeline compatible with this pass and its active stencil clip. WGSL supplies vs_main and fs_main, computes vertices from vertex_index, and uses no external bindings or vertex buffers. vertex_count is a positive multiple of three. Returns false for invalid WGSL, a mismatched pipeline, or a forged, expired, wrong-thread or NULL token. The compiled draw is encoded after the callback returns."]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_draw_wgpu_custom_triangles(draw: *mut FfiWgpuCustomDrawHandle, wgsl: *const std::ffi::c_char, vertex_count: u32) -> bool {
+pub unsafe extern "C" fn flight_draw_wgpu_custom_triangles(draw: *mut WgpuCustomDrawToken, wgsl: *const std::ffi::c_char, vertex_count: u32) -> bool {
     if !ffi_is_registry_token(draw.addr(), FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG)
         || vertex_count == 0 || vertex_count % 3 != 0
     {

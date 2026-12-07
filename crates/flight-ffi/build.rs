@@ -5233,18 +5233,28 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(&registry_tokens::family_tag_const(
         "FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG",
     ));
-    all_output.push_str(&registry_tokens::family_tag_const(
-        "FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG",
-    ));
     let brackets = generate_borrow_erased_brackets(crates_dir, &mut seen_names);
-    for name in render_pass_bracket::CUSTOM_DRAW_SYMBOLS {
-        assert!(
-            seen_names.insert((*name).to_string()),
-            "{name} collides with an existing FFI symbol"
-        );
-    }
     writeln!(all_output, "// borrow-erased brackets").unwrap();
     all_output.push_str(&brackets.output);
+    let has_wgpu_host = [
+        "CARGO_FEATURE_HOST_HEADLESS",
+        "CARGO_FEATURE_HOST_SDL",
+        "CARGO_FEATURE_HOST_WINIT",
+    ]
+    .into_iter()
+    .any(is_cargo_feature_enabled);
+    if has_wgpu_host {
+        for name in render_pass_bracket::CUSTOM_DRAW_SYMBOLS {
+            assert!(
+                seen_names.insert((*name).to_string()),
+                "{name} collides with an existing FFI symbol"
+            );
+        }
+        all_output.push_str(&registry_tokens::family_tag_const(
+            "FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG",
+        ));
+    }
+    all_output.push_str(render_pass_bracket::get_custom_draw_support(has_wgpu_host));
     writeln!(all_output).unwrap();
 
     // A constant reads as `flight_get_<name>`, or `flight_get_<name>_constant` where a wrapper

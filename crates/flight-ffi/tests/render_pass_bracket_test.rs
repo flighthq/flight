@@ -269,11 +269,13 @@ mod generated_bracket {
 
     #[test]
     fn custom_renderer_registration_claims_the_state_once_and_refuses_scoped_reentry() {
-        let registrar = z_between(
-            GENERATED,
-            "pub unsafe extern \"C\" fn flight_register_wgpu_custom_node_renderer(",
-            "\n}\n",
-        );
+        let host = cfg!(any(feature = "host-headless", feature = "host-sdl", feature = "host-winit"));
+        let signature = "pub unsafe extern \"C\" fn flight_register_wgpu_custom_node_renderer(";
+        assert_eq!(GENERATED.contains(signature), host);
+        if !host {
+            return;
+        }
+        let registrar = z_between(GENERATED, signature, "\n}\n");
         assert!(registrar.contains("ffi_is_wgpu_scoped_state(state.addr())"));
         assert_eq!(registrar.matches("ffi_claim_wgpu_render_state(").count(), 1);
     }
@@ -873,6 +875,17 @@ mod native_bindings {
 
 mod reachability {
     use super::*;
+
+    #[test]
+    fn wgpu_host_registration_lends_the_draw_token_to_its_consumer() {
+        let host = cfg!(any(feature = "host-headless", feature = "host-sdl", feature = "host-winit"));
+        for row in [
+            "produce|flight_register_wgpu_custom_node_renderer|*mut WgpuCustomDrawToken",
+            "consume|flight_draw_wgpu_custom_triangles|*mut WgpuCustomDrawToken",
+        ] {
+            assert_eq!(GRAPH.lines().any(|line| line == row), host, "{row}");
+        }
+    }
 
     #[test]
     fn records_begin_as_the_handle_producer_and_the_rest_as_its_consumers() {
