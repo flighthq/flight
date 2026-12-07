@@ -448,6 +448,22 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
     }
 }
 
+// dispatchTextInputKeyDown and dispatchSelectableRichTextKeyDown from C through the SDK managers:
+// a focused editable rich text deletes, moves its caret, pastes, selects all and copies to the
+// caller; a focused selectable rich text selects all and copies; blurred managers ignore keys, and
+// every copy context is released once per dispatch.
+#[test]
+fn text_input_key_dispatch_edits_and_selects_from_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("text_input_key_dispatch.c", "text_input_key_dispatch", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi text input key dispatch: ok"
+        );
+    }
+}
+
 // applyTilemapImportOptions and Tilemap and QuadBatch material_data from C: options carrying copies
 // of the built-in TMJ and TSJ descriptors make a registry without them import a real TMJ map, and an
 // authored ColorScaleBias moved into a shared material-data handle round-trips through both nodes'

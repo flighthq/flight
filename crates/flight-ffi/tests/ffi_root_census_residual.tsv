@@ -394,7 +394,5 @@ surface	createWgpuSurfaceFromNativeHandle	unreachable_carrier
 surface	destroyCanvasSurface	unreachable_carrier
 surface	destroyGlSurface	unscanned_crate
 surface	destroyWgpuSurface	unreachable_carrier
-textinput	dispatchSelectableRichTextKeyDown	skip:extension_policy_skip
-textinput	dispatchTextInputKeyDown	skip:extension_policy_skip
 tween	createColorTween	generic_function
 tween	createTweenStagger	generic_function
