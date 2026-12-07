@@ -52,6 +52,9 @@ use flight_render_wgpu::{
 use flight_screen::{
     HostScreenCapabilities, HostScreenQueryCapability, ScreenInfo, create_screen_info,
 };
+use flight_shell::{
+    HostShellExternalCapability, ShellExternalFuture, ShellExternalOutcome, ShellExternalReason,
+};
 use flight_surface::{
     CanvasSurface, GlContextOptions, GpuCanvasAlphaMode, HostCanvasCapabilities,
     HostCanvasCapability, HostGlCapabilities, HostGlCapability, HostSurfaceCapabilities,
@@ -319,6 +322,7 @@ pub struct SdlHost {
     app_loop_capability: HostAppLoopCapability,
     lifecycle_capability: HostLifecycleCapability,
     screen_capabilities: HostScreenCapabilities,
+    shell_external_capability: HostShellExternalCapability,
     cursor_backend: Arc<dyn CursorBackend>,
     input_ingress_capability: HostInputIngressCapability,
     surface_capabilities: HostSurfaceCapabilities,
@@ -750,6 +754,24 @@ fn create_screen_capabilities(state: &Arc<ProviderState>) -> HostScreenCapabilit
     };
 }
 
+fn create_shell_external_capability(state: &Arc<ProviderState>) -> HostShellExternalCapability {
+    let state = state.clone();
+    return HostShellExternalCapability {
+        open: Arc::new(move |url| {
+            let reason = if state.is_alive_on_creator_thread()
+                && sdl3::url::open_url(&url).is_ok()
+            {
+                ShellExternalReason::Ok
+            } else {
+                ShellExternalReason::OperationFailed
+            };
+            let future: ShellExternalFuture =
+                Box::pin(async move { ShellExternalOutcome { reason } });
+            return future;
+        }),
+    };
+}
+
 /// Creates one SDL context, window, event pump, and selected renderer backend.
 pub fn create_sdl_host(options: &SdlHostOptions) -> Result<SdlHost, SdlHostFailure> {
     if SDL_HOST_LIVE
@@ -909,6 +931,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
     let app_loop_capability = create_app_loop_capability(&state);
     let lifecycle_capability = create_lifecycle_capability(&state);
     let screen_capabilities = create_screen_capabilities(&state);
+    let shell_external_capability = create_shell_external_capability(&state);
     let cursor_backend: Arc<dyn CursorBackend> = Arc::new(SdlCursorBackend {
         state: state.clone(),
     });
@@ -958,6 +981,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         app_loop_capability,
         lifecycle_capability,
         screen_capabilities,
+        shell_external_capability,
         cursor_backend,
         input_ingress_capability,
         surface_capabilities,
@@ -1580,6 +1604,11 @@ pub fn get_sdl_host_screen_capabilities(host: &SdlHost) -> &HostScreenCapabiliti
 /// Borrows the filled monitor and cursor query capability.
 pub fn get_sdl_host_screen_query_capability(host: &SdlHost) -> Option<&HostScreenQueryCapability> {
     return host.screen_capabilities.query.as_ref();
+}
+
+/// Borrows the native external-URL capability.
+pub fn get_sdl_host_shell_external_capability(host: &SdlHost) -> &HostShellExternalCapability {
+    return &host.shell_external_capability;
 }
 
 /// Borrows logical/backing surface resize capabilities.

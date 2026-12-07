@@ -41,6 +41,9 @@ use flight_render_wgpu::{
 use flight_screen::{
     HostScreenCapabilities, HostScreenQueryCapability, ScreenInfo, create_screen_info,
 };
+use flight_shell::{
+    HostShellExternalCapability, ShellExternalFuture, ShellExternalOutcome, ShellExternalReason,
+};
 use flight_surface::{
     GpuCanvasAlphaMode, HostSurfaceCapabilities, HostSurfaceDisplayCapability,
     HostSurfaceResizeCapability, HostWgpuCapability, SurfaceBase, SurfaceRef, WgpuHostAcquisition,
@@ -196,6 +199,7 @@ pub struct WinitHost {
     app_loop_capability: HostAppLoopCapability,
     lifecycle_capability: HostLifecycleCapability,
     screen_capabilities: HostScreenCapabilities,
+    shell_external_capability: HostShellExternalCapability,
     cursor_backend: Arc<dyn CursorBackend>,
     element_fullscreen_capability: HostElementFullscreenCapability,
     fullscreen_target: Ref<FullscreenTargetHandle>,
@@ -442,6 +446,25 @@ fn create_screen_capabilities(state: &Arc<ProviderState>) -> HostScreenCapabilit
     return HostScreenCapabilities {
         query: Some(query),
         ..HostScreenCapabilities::default()
+    };
+}
+
+fn create_shell_external_capability(state: &Arc<ProviderState>) -> HostShellExternalCapability {
+    let state = state.clone();
+    return HostShellExternalCapability {
+        open: Arc::new(move |url| {
+            let reason = if state.created_thread == std::thread::current().id()
+                && state.is_live()
+                && sdl3::url::open_url(&url).is_ok()
+            {
+                ShellExternalReason::Ok
+            } else {
+                ShellExternalReason::OperationFailed
+            };
+            let future: ShellExternalFuture =
+                Box::pin(async move { ShellExternalOutcome { reason } });
+            return future;
+        }),
     };
 }
 
@@ -868,6 +891,7 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
     let app_loop_capability = create_app_loop_capability(&state);
     let lifecycle_capability = create_lifecycle_capability(&state);
     let screen_capabilities = create_screen_capabilities(&state);
+    let shell_external_capability = create_shell_external_capability(&state);
     let cursor_backend: Arc<dyn CursorBackend> = Arc::new(WinitCursorBackend {
         state: Arc::downgrade(&state),
     });
@@ -904,6 +928,7 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
         app_loop_capability,
         lifecycle_capability,
         screen_capabilities,
+        shell_external_capability,
         cursor_backend,
         element_fullscreen_capability,
         fullscreen_target,
@@ -1092,6 +1117,13 @@ pub fn get_winit_host_screen_query_capability(
     host: &WinitHost,
 ) -> Option<&HostScreenQueryCapability> {
     return host.screen_capabilities.query.as_ref();
+}
+
+/// Borrows the native external-URL capability.
+pub fn get_winit_host_shell_external_capability(
+    host: &WinitHost,
+) -> &HostShellExternalCapability {
+    return &host.shell_external_capability;
 }
 
 /// Borrows logical/backing surface resize capabilities.

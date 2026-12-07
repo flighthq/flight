@@ -49,6 +49,7 @@ surface.
 | `HostLifecycleCapability` | yes | `get_winit_host_lifecycle_capability` | active/inactive/background plus resumed/suspended/focus notifications |
 | `HostScreenCapabilities.query` | yes | `get_winit_host_screen_query_capability` | monitor enumeration, current monitor, scale factor, tracked cursor position; on Wayland no monitor is marked primary because winit reports no current monitor there |
 | screen change/details/permission | no | — | winit exposes no portable permission or monitor-change subscription |
+| `HostShellExternalCapability` | yes | `get_winit_host_shell_external_capability` | opens a policy-approved URL with the system handler through SDL; launch refusal reports `operation-failed` |
 | `HostInputIngressCapability` | yes | `get_winit_host_input_ingress_capability` | keyboard, pointer/touch, relative pointer, wheel, committed/composing text (IME is allowed while a text attachment is active), and native gamepads |
 | `HostSurfaceCapabilities.display` | yes | `get_winit_host_surface_display_capability` | logical display-size requests |
 | `HostSurfaceCapabilities.resize` | yes | `get_winit_host_surface_resize_capability` | backing-size reconfiguration |

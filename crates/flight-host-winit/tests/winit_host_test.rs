@@ -16,6 +16,8 @@ fn assert_borrowed_lifetimes<'host>(host: &'host WinitHost) {
     let _: &'host flight_host::WgpuDevice = get_winit_host_wgpu_device(host);
     let _: Option<&'host flight_screen::HostScreenQueryCapability> =
         get_winit_host_screen_query_capability(host);
+    let _: &'host flight_shell::HostShellExternalCapability =
+        get_winit_host_shell_external_capability(host);
     let _: Option<&'host flight_surface::HostSurfaceDisplayCapability> =
         get_winit_host_surface_display_capability(host);
     let _: Option<&'host flight_surface::HostSurfaceResizeCapability> =
@@ -108,6 +110,7 @@ fn main() {
     get_winit_host_input_source::verify(&host, &provider);
     get_winit_host_screen_capabilities::verify(&host, &provider);
     get_winit_host_screen_query_capability::verify(&host);
+    get_winit_host_shell_external_capability::verify(&host);
     get_winit_host_surface_capabilities::verify(&host, &provider);
     get_winit_host_window_capabilities::verify(&host, &provider);
     create_winit_host_surface::verify(&host, &provider);
@@ -231,6 +234,7 @@ mod destroy_winit_host {
         let app_loop = get_winit_host_app_loop_capability(&host).clone();
         let ingress = get_winit_host_input_ingress_capability(&host).clone();
         let input_source = get_winit_host_input_source(&host).clone();
+        let shell_external = get_winit_host_shell_external_capability(&host).clone();
         let wgpu = get_winit_host_wgpu_capability(&host).clone();
         let surface = create_winit_host_surface(&host);
         let device = get_winit_host_wgpu_device(&host).clone();
@@ -256,6 +260,11 @@ mod destroy_winit_host {
         assert_eq!(handle.0, 0);
         assert!(!(wgpu.is_supported)());
         assert!((wgpu.create)(&window, 10.0, 10.0).is_none());
+        assert_eq!(
+            futures::executor::block_on((shell_external.open)("https://stale\0".to_string()))
+                .reason,
+            flight_shell::ShellExternalReason::OperationFailed
+        );
         let options = flight_surface::WgpuHostAcquisitionOptions {
             format: None,
             power_preference: None,
@@ -565,6 +574,31 @@ mod get_winit_host_screen_query_capability {
             screens
                 .iter()
                 .all(|screen| screen.width > 0.0 && screen.scale_factor > 0.0)
+        );
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_shell_external_capability {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) {
+        let capability = get_winit_host_shell_external_capability(host);
+        assert_eq!(
+            futures::executor::block_on((capability.open)("https://invalid\0".to_string())).reason,
+            flight_shell::ShellExternalReason::OperationFailed
+        );
+        let capability = capability.clone();
+        assert_eq!(
+            std::thread::spawn(move || {
+                futures::executor::block_on((capability.open)("https://worker.test".to_string()))
+                    .reason
+            })
+            .join()
+            .unwrap(),
+            flight_shell::ShellExternalReason::OperationFailed
         );
     }
 

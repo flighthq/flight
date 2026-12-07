@@ -35,6 +35,7 @@ flight-preferences = { workspace = true, optional = true }
 flight-render-gl = { workspace = true }
 flight-render-wgpu = { workspace = true }
 flight-screen = { workspace = true }
+flight-shell = { workspace = true }
 flight-stream = { workspace = true, optional = true }
 flight-surface = { workspace = true }
 futures = "0.3"

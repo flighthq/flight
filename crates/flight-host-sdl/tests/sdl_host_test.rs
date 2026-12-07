@@ -15,6 +15,8 @@ fn assert_borrowed_lifetimes<'host>(host: &'host SdlHost) {
         get_sdl_host_canvas_capability(host);
     let _: Option<&'host flight_screen::HostScreenQueryCapability> =
         get_sdl_host_screen_query_capability(host);
+    let _: &'host flight_shell::HostShellExternalCapability =
+        get_sdl_host_shell_external_capability(host);
     let _: Option<&'host flight_surface::HostSurfaceDisplayCapability> =
         get_sdl_host_surface_display_capability(host);
     let _: Option<&'host flight_surface::HostSurfaceResizeCapability> =
@@ -453,6 +455,22 @@ fn main() {
 
     assert_window_attachment(&mut host);
 
+    let shell_external = get_sdl_host_shell_external_capability(&host).clone();
+    assert_eq!(
+        futures::executor::block_on((shell_external.open)("https://invalid\0".to_string())).reason,
+        flight_shell::ShellExternalReason::OperationFailed
+    );
+    let worker_shell = shell_external.clone();
+    assert_eq!(
+        std::thread::spawn(move || {
+            futures::executor::block_on((worker_shell.open)("https://worker.test".to_string()))
+                .reason
+        })
+        .join()
+        .unwrap(),
+        flight_shell::ShellExternalReason::OperationFailed
+    );
+
     let wgpu = get_sdl_host_wgpu_capability(&host).unwrap().clone();
     let canvas = get_sdl_host_canvas_capability(&host).unwrap().clone();
     let canvas_surface = (canvas.create_surface)(32.0, 24.0).expect("create canvas surface");
@@ -468,6 +486,10 @@ fn main() {
     destroy_sdl_host(host).expect("destroy wgpu host");
     assert!((canvas.create_surface)(1.0, 1.0).is_none());
     assert!(!(wgpu.is_supported)());
+    assert_eq!(
+        futures::executor::block_on((shell_external.open)("https://stale\0".to_string())).reason,
+        flight_shell::ShellExternalReason::OperationFailed
+    );
     assert!(
         futures::executor::block_on((wgpu.acquire)(
             &surface,
@@ -635,6 +657,11 @@ mod get_sdl_host_screen_capabilities {
 }
 
 mod get_sdl_host_screen_query_capability {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_host_shell_external_capability {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }

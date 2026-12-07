@@ -18,6 +18,7 @@ flight-interaction = { workspace = true }
 flight-lifecycle = { workspace = true }
 flight-render-wgpu = { workspace = true }
 flight-screen = { workspace = true }
+flight-shell = { workspace = true }
 flight-surface = { workspace = true }
 futures = "0.3"
 sdl3 = { version = "=0.22.1", default-features = false, features = ["build-from-source-static"] }

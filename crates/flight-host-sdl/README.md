@@ -214,6 +214,10 @@ getters always exist; only the selected context leaf and device exist. SDL video
 GPU objects stay in the non-`Send` native owner. Capability closures queue window work and retain
 only snapshots and shared provider state.
 
+`get_sdl_host_shell_external_capability` opens a URL already approved by `flight-shell`'s explicit
+per-call scheme policy with SDL's system-handler operation. SDL launch refusal, a stale host, or a
+foreign-thread call reports `operation-failed`; unsupported shell operations remain absent.
+
 The wgpu surface is dropped before the SDL window whose raw handles it uses. GL hosts request
 desktop core GL 3.3 on Windows/Linux and core 4.1 forward-compatible GL on macOS. Gamepad handles
 remain open until disconnect. Shutdown marks the provider dead before clearing listeners and then
