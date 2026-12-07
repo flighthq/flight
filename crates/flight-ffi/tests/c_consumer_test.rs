@@ -448,11 +448,11 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
     }
 }
 
-// TransformInherit2D's C representation today: five named TRANSFORM_MODE_2D presets lending
-// distinct, stable, process-lived values. No C path applies one to a bone yet, so the
-// TransformInherit2D row stays open pending an ABI decision.
+// TransformInherit2D from C: the TRANSFORM_MODE_2D presets and a mode C authors flag by flag,
+// copied into a child bone, give the child distinct world matrices under a turned, scaled parent;
+// the mode crosses by copy both ways.
 #[test]
-fn transform_inherit_2d_presets_from_c_under_sanitizers() {
+fn transform_inherit_2d_modes_shape_an_authored_rig_from_c_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("transform_inherit_2d.c", "transform_inherit_2d", true, false)
     {

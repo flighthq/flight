@@ -26,7 +26,11 @@ const ATTACHMENT_RECORDS: &[(&str, &str)] = &[
 const SHARED: &str = "flight_sdk::skeleton2d::contract::Attachment2DRef";
 
 /// Contract-lane rig records as (record, constructor stem); each starts at its `Default` fields.
-const RIG_RECORDS: &[(&str, &str)] = &[("Bone2D", "bone_2d"), ("Slot2D", "slot_2d")];
+const RIG_RECORDS: &[(&str, &str)] = &[
+    ("Bone2D", "bone_2d"),
+    ("Slot2D", "slot_2d"),
+    ("TransformInherit2D", "transform_inherit_2d"),
+];
 
 /// The `&[T]` record parameters that cross as an array of record handles, each cloned for the
 /// call, because the record holds owned strings and shared handles C cannot lay out by value.
@@ -150,8 +154,28 @@ pub unsafe extern "C" fn flight_free_{stem}(record: *mut {ty}) {{
         )
         .unwrap();
     }
+    out.push_str(BONE_TRANSFORM_MODE_SOURCE);
     return out;
 }
+
+// A bone's transform_mode is a TransformInherit2D value, which the field scan does not project for a
+// nested record. It crosses by copy both ways: the setter copies a borrowed mode, a TRANSFORM_MODE_2D
+// preset or one C built, and the getter returns an owned copy, so no handle aliases the bone.
+const BONE_TRANSFORM_MODE_SOURCE: &str = r#"#[doc = "flight-ffi contract|Returns an owned copy of the bone's transform_mode; NULL returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_transform_inherit_2d|flight_sdk::skeleton2d::contract::TransformInherit2D"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_bone2_d_transform_mode(bone: *const flight_sdk::skeleton2d::contract::Bone2D) -> *mut flight_sdk::skeleton2d::contract::TransformInherit2D {
+    let Some(bone) = (unsafe { bone.as_ref() }) else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(bone.transform_mode))
+}
+#[doc = "flight-ffi contract|Copies the borrowed mode, a TRANSFORM_MODE_2D preset or one C built, into the bone's transform_mode and returns true; the bone keeps no reference to it. A NULL bone or mode returns false and changes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_bone2_d_transform_mode(bone: *mut flight_sdk::skeleton2d::contract::Bone2D, mode: *const flight_sdk::skeleton2d::contract::TransformInherit2D) -> bool {
+    let (Some(bone), Some(mode)) = (unsafe { bone.as_mut() }, unsafe { mode.as_ref() }) else { return false; };
+    bone.transform_mode = *mode;
+    true
+}
+"#;
 
 /// The shared attachment handle's own surface: its kind and name, identity, the slot field that
 /// shows it, and its free.
