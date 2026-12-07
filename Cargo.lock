@@ -2041,6 +2041,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-scene2d-canvas"
+version = "0.6.0"
+dependencies = [
+ "flight-entity",
+ "flight-geometry",
+ "flight-host",
+ "flight-host-canvas",
+ "flight-path",
+ "flight-registry",
+ "flight-render",
+ "flight-shape",
+ "flight-signals",
+ "flight-surface",
+]
+
+[[package]]
 name = "flight-scene2d-formats"
 version = "0.6.0"
 dependencies = [

@@ -1,0 +1,33 @@
+[package]
+name = "flight-scene2d-canvas"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Canvas 2D scene renderer: replays scene graph content into a host Canvas 2D context"
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[dependencies]
+flight-entity = { workspace = true }
+flight-geometry = { workspace = true }
+flight-host = { workspace = true }
+flight-registry = { workspace = true }
+flight-render = { workspace = true }
+flight-shape = { workspace = true }
+flight-surface = { workspace = true }
+
+[dev-dependencies]
+flight-host-canvas = { path = "../flight-host-canvas", version = "0.6.0" }
+flight-path = { workspace = true }
+flight-signals = { workspace = true }
+
+[lints]
+workspace = true

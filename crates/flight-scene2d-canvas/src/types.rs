@@ -1,0 +1,72 @@
+// flight-lint: allow-file(contract-vocabulary) D17 canvas renderers are backend-typed dispatch over the host Canvas 2D API trait object and the generic render state they draw for
+// flight-lint: allow-file(f64) D1: shape command coordinates, widths and pen positions are the TS Number lane the command stream carries
+
+use std::sync::Mutex;
+
+use flight_entity::Ref;
+use flight_geometry::Matrix;
+use flight_host::{Canvas2DContext, CanvasGradient, CanvasPattern};
+use flight_shape::{LineScaleMode, ShapeCommandToken};
+use flight_surface::{CanvasSurface, HostCanvasCapability};
+
+/// Replays one shape command into a Canvas 2D context (TS `CanvasShapeHandler`): `commands` is the
+/// whole stream, `index` the first argument of the command being drawn, and the resolver set lends
+/// what its fill needs.
+pub type CanvasShapeHandler = fn(
+    &dyn Canvas2DContext,
+    &mut CanvasShapeDrawState,
+    &[ShapeCommandToken],
+    usize,
+    &CanvasTextureResolvers,
+);
+
+/// A shape command a canvas replays, registered on a render state by its key (TS
+/// `CanvasShapeCommand`). Its bounds contribution is registered separately, on the caller's shape
+/// bounds state.
+#[derive(Clone)]
+pub struct CanvasShapeCommand {
+    pub draw: CanvasShapeHandler,
+    pub key: String,
+}
+
+/// The pen, styles and pending path one command-stream replay carries between commands (TS
+/// `CanvasShapeDrawState`). The path itself lives in the context; this holds what the stream has
+/// said about it.
+pub struct CanvasShapeDrawState {
+    pub allow_smoothing: bool,
+    pub current_x: f64,
+    pub current_y: f64,
+    // The fill's own matrix and its inverse, applied around the fill so a fill style paints in the
+    // fill's space; both are `None` for a fill without one or with a singular one.
+    pub fill_matrix: Option<Matrix>,
+    pub fill_matrix_inverse: Option<Matrix>,
+    pub fill_style: CanvasShapeStyle,
+    pub has_current_point: bool,
+    pub has_fill: bool,
+    pub has_pending_path: bool,
+    pub has_stroke: bool,
+    pub line_scale_mode: LineScaleMode,
+    pub stroke_style: CanvasShapeStyle,
+    pub stroke_width: f64,
+    pub subpath_start_x: f64,
+    pub subpath_start_y: f64,
+    // The canvas `fill()` rule: `nonzero` or `evenodd`.
+    pub winding_rule: String,
+}
+
+/// What a shape fills or strokes with: a CSS color, a gradient or a pattern (TS
+/// `string | CanvasGradient | CanvasPattern`).
+#[derive(Clone)]
+pub enum CanvasShapeStyle {
+    Color(String),
+    Gradient(CanvasGradient),
+    Pattern(CanvasPattern),
+}
+
+/// The canvas resources shape fills resolve through, independent of any render state (TS
+/// `CanvasTextureResolvers`): the canvas host that lends offscreen surfaces, and the surfaces it
+/// has lent, which `destroy_canvas_texture_resolvers` frees.
+pub struct CanvasTextureResolvers {
+    pub canvas_host: HostCanvasCapability,
+    pub(crate) owned_surfaces: Mutex<Vec<Ref<CanvasSurface>>>,
+}

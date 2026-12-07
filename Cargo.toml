@@ -110,6 +110,7 @@ default-members = [
     "crates/flight-resource",
     "crates/flight-scene-document",
     "crates/flight-scene2d",
+    "crates/flight-scene2d-canvas",
     "crates/flight-scene2d-formats",
     "crates/flight-scene2d-gl",
     "crates/flight-scene2d-resources",

@@ -1,0 +1,22 @@
+//! Canvas 2D rendering for Flight scenes: replays scene graph content into a host Canvas 2D
+//! context. Shapes come first: their command streams replay through a per-render-state command
+//! set, and `create_canvas_shape_rasterizer` lends that replay to the GL and WGPU backends for the
+//! fills they cannot tessellate.
+
+mod canvas_fill_pattern;
+mod canvas_shape;
+mod canvas_shape_command_table;
+mod canvas_shape_commands;
+mod canvas_shape_rasterizer;
+mod canvas_shape_registry;
+mod canvas_texture_resolver;
+mod types;
+
+pub use crate::canvas_fill_pattern::*;
+pub use crate::canvas_shape::*;
+pub use crate::canvas_shape_command_table::*;
+pub use crate::canvas_shape_commands::*;
+pub use crate::canvas_shape_rasterizer::*;
+pub use crate::canvas_shape_registry::*;
+pub use crate::canvas_texture_resolver::*;
+pub use crate::types::*;

@@ -1,0 +1,117 @@
+use flight_geometry::create_matrix;
+use flight_scene2d_canvas::*;
+use flight_shape::contract::SpreadMethod;
+use flight_shape::{GradientType, append_shape_begin_gradient_fill, append_shape_rectangle};
+
+use crate::support::*;
+
+// Maps Flash's ±819.2 gradient box onto x 0..20 (and y the same scale), centered at (10, 10).
+fn box_matrix() -> flight_geometry::Matrix {
+    let scale = 20.0 / 1638.4;
+    return create_matrix(scale, 0.0, 0.0, scale, 10.0, 10.0);
+}
+
+fn render_gradient(gradient_type: GradientType, spread: SpreadMethod, width: f64) -> TestCanvas {
+    let canvas = create_test_canvas(width, 20.0);
+    let mut state = create_test_render_state();
+    let shape = create_test_shape();
+    let matrix = box_matrix();
+    append_shape_begin_gradient_fill(
+        &shape,
+        gradient_type,
+        &[0xff0000ff, 0x0000ffff],
+        &[1.0, 1.0],
+        &[0.0, 255.0],
+        Some(&matrix),
+        Some(spread),
+        None,
+        None,
+    );
+    append_shape_rectangle(&shape, 0.0, 0.0, width, 20.0);
+    render_test_shape(&canvas, &mut state, &shape);
+    return canvas;
+}
+
+mod create_canvas_gradient_pattern {
+    use super::*;
+
+    #[test]
+    fn returns_a_gradient_style_for_pad_and_a_pattern_for_repeat() {
+        let canvas = create_test_canvas(20.0, 20.0);
+        let context = get_test_context(&canvas);
+        let stops = CanvasGradientStops {
+            alphas: &[1.0, 1.0],
+            colors: &[4278190335.0, 65535.0],
+            ratios: &[0.0, 255.0],
+        };
+        let matrix = box_matrix();
+        let pad = create_canvas_gradient_pattern(
+            &*context,
+            &canvas.resolvers,
+            "linear",
+            stops,
+            Some(&matrix),
+            "pad",
+            0.0,
+        );
+        assert!(matches!(pad, Some(CanvasShapeStyle::Gradient(_))));
+        let repeat = create_canvas_gradient_pattern(
+            &*context,
+            &canvas.resolvers,
+            "linear",
+            stops,
+            None,
+            "repeat",
+            0.0,
+        );
+        assert!(matches!(repeat, Some(CanvasShapeStyle::Pattern(_))));
+    }
+
+    #[test]
+    fn fills_pad_linear_gradients_across_the_box_and_beyond() {
+        let canvas = render_gradient(GradientType::Linear, SpreadMethod::Pad, 30.0);
+        let left = get_test_pixel(&canvas, 0, 5);
+        let middle = get_test_pixel(&canvas, 10, 5);
+        let beyond = get_test_pixel(&canvas, 28, 5);
+        assert!(left[0] > 240 && left[2] < 15, "{left:?}");
+        assert!(middle[0] > 100 && middle[2] > 100, "{middle:?}");
+        assert_eq!(beyond, [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn fills_radial_gradients_from_the_box_center() {
+        let canvas = render_gradient(GradientType::Radial, SpreadMethod::Pad, 20.0);
+        let center = get_test_pixel(&canvas, 10, 10);
+        let corner = get_test_pixel(&canvas, 0, 0);
+        assert!(center[0] > 230, "{center:?}");
+        assert_eq!(corner, [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn tiles_repeated_and_reflected_linear_gradients_beyond_the_box() {
+        let repeat = render_gradient(GradientType::Linear, SpreadMethod::Repeat, 40.0);
+        // The box spans 0..20, so 22 sits just past a seam, back at the first color.
+        let start = get_test_pixel(&repeat, 22, 5);
+        assert!(start[0] > 200 && start[2] < 60, "{start:?}");
+        let reflect = render_gradient(GradientType::Linear, SpreadMethod::Reflect, 40.0);
+        // Reflected, the next box runs backward, so 22 is still near the last color.
+        let mirrored = get_test_pixel(&reflect, 22, 5);
+        assert!(mirrored[2] > 200 && mirrored[0] < 60, "{mirrored:?}");
+    }
+}
+
+mod get_canvas_shape_rgba_string {
+    use super::*;
+
+    #[test]
+    fn multiplies_the_packed_alpha_by_the_fill_alpha() {
+        assert_eq!(
+            get_canvas_shape_rgba_string(0xff8000ff, 0.5),
+            "rgba(255,128,0,0.5)"
+        );
+        assert_eq!(
+            get_canvas_shape_rgba_string(0x00000000, 1.0),
+            "rgba(0,0,0,0)"
+        );
+    }
+}
