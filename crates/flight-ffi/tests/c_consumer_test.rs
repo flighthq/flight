@@ -448,6 +448,24 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
     }
 }
 
+// The Spine JSON deform, event, ik, path and transform timeline readers from C: each is a stub
+// whose only importer output is a "<kind>-timeline-unsupported" diagnostic counting its group, so
+// registering one alone turns only its kind from unregistered to unsupported with its own count.
+#[test]
+fn spine_json_stub_timeline_readers_report_their_groups_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "spine_json_stub_timeline_readers.c",
+        "spine_json_stub_timeline_readers",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi spine json stub timeline readers: ok"
+        );
+    }
+}
+
 // The Spine JSON slots and skins section readers and the slot timeline reader from C through the
 // actual importer: the slot timeline yields a color channel only once the slots reader resolves its
 // slot, and the skins reader imports the authored skins by name.
