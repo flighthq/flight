@@ -1737,9 +1737,16 @@ pub unsafe extern "C" fn flight_get_scene3_drender_list_view_projection(list: *c
 }];
 
 // Records C may read but never write: every field accessor path emits only readers for them.
-// FileDialogHandle is issued by a host: its kind, name and path describe the file the host's own
-// operations act on, so C reads them but never retargets them.
-const READ_ONLY_RECORDS: &[&str] = &["FileDialogHandle", "Scene3DRenderList"];
+// Host-issued records describe the resource or event the host supplied. A signal subscription
+// may borrow a socket event for its callback, which grants no mutable access to that event.
+const READ_ONLY_RECORDS: &[&str] = &[
+    "FileDialogHandle",
+    "Scene3DRenderList",
+    "TcpSocketAccepted",
+    "TcpSocketListener",
+    "UdpDatagram",
+    "UdpSocket",
+];
 
 // Whether `name` would write a field of a READ_ONLY_RECORDS record: anything but a `get`, `has` or
 // `is` reader, and any reader that lends a mutable borrow.
@@ -14292,6 +14299,41 @@ pub unsafe extern "C" fn flight_iterate_instanced_mesh_instances(
 "#;
 }
 
+fn generate_socket_endpoint_factory(func: &ParsedFn) -> Option<(String, Option<String>)> {
+    let (capability, options, endpoint) = match func.name.as_str() {
+        "bind_udp_socket" => ("HostSocketDatagramCapability", "UdpSocketOptions", "UdpSocket"),
+        "listen_tcp_socket" => (
+            "HostSocketListenerCapability",
+            "TcpSocketOptions",
+            "TcpSocketListener",
+        ),
+        _ => return None,
+    };
+    let name = &func.name;
+    let qualified = format!("flight_sdk::{endpoint}");
+    let release = format!("flight_free_{}", boxed_free_suffix(&qualified));
+    let wrapper = format!(
+        r#"#[doc = "flight-ffi contract|Opens an owned {endpoint} through the supplied capability. The capability and options are borrowed for this call. NULL inputs or a failed open return NULL. Release a successful result with {release}."]
+#[doc = "flight-ffi ownership|owned-return|{release}|{qualified}"]
+#[doc = "flight-ffi host-factory|capability"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_{name}(capability: *const flight_sdk::{capability}, options: *const flight_sdk::{options}) -> *mut {qualified} {{
+    let Some(capability) = (unsafe {{ capability.as_ref() }}) else {{
+        return std::ptr::null_mut();
+    }};
+    let Some(options) = (unsafe {{ options.as_ref() }}) else {{
+        return std::ptr::null_mut();
+    }};
+    match flight_sdk::{name}(Some(capability), options) {{
+        Some(v) => Box::into_raw(Box::new(v)),
+        None => std::ptr::null_mut(),
+    }}
+}}
+"#
+    );
+    return Some((wrapper, Some(qualified)));
+}
+
 fn generate_sdk_ffi_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> {
     if matches!(func.name.as_str(), "is_mesh" | "is_instanced_mesh") {
         return Some((generate_scene3d_kind_predicate_wrapper(&func.name), None));
@@ -14348,6 +14390,9 @@ pub unsafe extern "C" fn flight_get_gltf_draco_decoder(registry: *const flight_s
     if explicit_skip_category(&func.name).is_some() || blocked_native_carrier(&func.name).is_some()
     {
         return None;
+    }
+    if let Some(factory) = generate_socket_endpoint_factory(func) {
+        return Some(factory);
     }
     // Keep the successful nullable GL-surface result typed in generated Rust. The C header still
     // projects it as void *, while reachability can prove that the owned Ref carrier returned here

@@ -203,6 +203,32 @@ const VIDEO_TEXTURE_FUNCTIONS: &[&str] = &[
     "flight_set_video_texture_source__texture2_d",
 ];
 
+// The strict-C net host test supplies both capabilities, opens real loopback endpoints, and
+// exercises these operations. The default build can accept a capability from a native host but
+// has no provider of its own. Admit only the factories and that exact transitive surface.
+const SOCKET_ENDPOINT_FACTORIES: &[(&str, &str, &str)] = &[
+    (
+        "flight_bind_udp_socket",
+        "HostSocketDatagramCapability",
+        "UdpSocket",
+    ),
+    (
+        "flight_listen_tcp_socket",
+        "HostSocketListenerCapability",
+        "TcpSocketListener",
+    ),
+];
+
+const SOCKET_ENDPOINT_OPERATIONS: &[(&str, &str)] = &[
+    ("flight_close_tcp_socket_listener", "TcpSocketListener"),
+    ("flight_close_udp_socket", "UdpSocket"),
+    ("flight_get_tcp_socket_listener_local_host", "TcpSocketListener"),
+    ("flight_get_tcp_socket_listener_local_port", "TcpSocketListener"),
+    ("flight_get_udp_socket_local_host", "UdpSocket"),
+    ("flight_get_udp_socket_local_port", "UdpSocket"),
+    ("flight_send_udp_datagram", "UdpSocket"),
+];
+
 const BYTE_ASSET_OPERATIONS: &[(&str, &str)] = &[
     ("acquireAsset", "flight_acquire_asset_bytes"),
     ("getAsset", "flight_get_asset_bytes"),
@@ -255,6 +281,17 @@ fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &s
     if VIDEO_TEXTURE_FUNCTIONS.contains(&function) {
         let row =
             format!("exempt|{function}|host_capability|*const flight_sdk::HostVideoCapability");
+        return generated.lines().any(|line| line == row);
+    }
+    if let Some((_, capability, _)) = SOCKET_ENDPOINT_FACTORIES
+        .iter()
+        .find(|(name, _, _)| *name == function)
+    {
+        let row = format!("exempt|{function}|host_capability|*const flight_sdk::{capability}");
+        return generated.lines().any(|line| line == row);
+    }
+    if SOCKET_ENDPOINT_OPERATIONS.iter().any(|(name, _)| *name == function) {
+        let row = format!("exempt|{function}|host_capability|transitive");
         return generated.lines().any(|line| line == row);
     }
     if function == "flight_queue_i32_resource_load"
@@ -490,6 +527,62 @@ fn video_texture_operations_reach_a_native_video_host_capability() {
                     .lines()
                     .any(|line| line == baseline_row)
             );
+        }
+    }
+}
+
+#[test]
+fn socket_endpoints_follow_the_supplied_host_capabilities() {
+    let functions = function_rows();
+    let hosted = cfg!(feature = "host-net");
+    let expected = if hosted {
+        ("reachable", "-")
+    } else {
+        ("policy-exempt", "host_capability")
+    };
+    for &(name, capability, endpoint) in SOCKET_ENDPOINT_FACTORIES {
+        let row = &functions[name];
+        assert_eq!((row.classification, row.blocker), expected, "{name}");
+        let input = if hosted {
+            format!("Box<flight_sdk::{capability}>")
+        } else {
+            format!("*const flight_sdk::{capability}")
+        };
+        assert!(edge_rows("consume", name).contains(input.as_str()), "{name}");
+        let output = format!("Box<flight_sdk::{endpoint}>");
+        assert!(edge_rows("produce", name).contains(output.as_str()), "{name}");
+    }
+    for &(name, endpoint) in SOCKET_ENDPOINT_OPERATIONS {
+        let row = &functions[name];
+        assert_eq!((row.classification, row.blocker), expected, "{name}");
+        let carrier = format!("Box<flight_sdk::{endpoint}>");
+        assert!(edge_rows("consume", name).contains(carrier.as_str()), "{name}");
+    }
+}
+
+#[test]
+fn socket_signals_lend_read_only_payloads() {
+    let functions = function_rows();
+    for (stem, payload, reader, writers) in [
+        (
+            "tcp_socket_accepted",
+            "TcpSocketAccepted",
+            "flight_get_tcp_socket_accepted_host",
+            ["flight_set_tcp_socket_accepted_host", "flight_set_tcp_socket_accepted_port"],
+        ),
+        (
+            "udp_datagram",
+            "UdpDatagram",
+            "flight_get_udp_datagram_host",
+            ["flight_set_udp_datagram_host", "flight_set_udp_datagram_port"],
+        ),
+    ] {
+        let connect = format!("flight_connect_{stem}_signal");
+        let borrow = format!("*const flight_sdk::{payload}");
+        assert!(edge_rows("produce", &connect).contains(borrow.as_str()));
+        assert!(edge_rows("consume", reader).contains(borrow.as_str()));
+        for writer in writers {
+            assert!(!functions.contains_key(writer), "{writer}");
         }
     }
 }

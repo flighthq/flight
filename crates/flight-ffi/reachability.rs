@@ -8,6 +8,7 @@ use syn::{Expr, FnArg, Item, ReturnType, Type};
 const OWNERSHIP_DOC_PREFIX: &str = "flight-ffi ownership|";
 const NULLABLE_PARAM_DOC_PREFIX: &str = "flight-ffi nullable|";
 const CALLBACK_LEND_DOC_PREFIX: &str = "flight-ffi callback-lend|";
+const HOST_FACTORY_DOC_PREFIX: &str = "flight-ffi host-factory|";
 const HOST_CAPABILITY_POLICY: &str = "host_capability";
 const HOST_CAPABILITY_REASON: &str =
     "feature-gated native host crates supply borrowed Host*Capability carriers";
@@ -594,6 +595,46 @@ fn collect_function_carriers(
         }
     }
 
+    let factory_parameters = function_doc_values(function, HOST_FACTORY_DOC_PREFIX);
+    assert!(
+        factory_parameters.len() <= 1,
+        "a host factory takes one capability"
+    );
+    let host_factory = factory_parameters.iter().next().is_some_and(|name| {
+        let capability = function
+            .sig
+            .inputs
+            .iter()
+            .find(|argument| parameter_name(argument).as_ref() == Some(name))
+            .and_then(|argument| match argument {
+                FnArg::Typed(parameter) => pointer(&parameter.ty),
+                _ => None,
+            })
+            .and_then(|pointer| carrier_for_pointer(pointer, owned_types, caller_producible, aliases))
+            .unwrap_or_else(|| {
+                panic!("{} has no host factory parameter {name}", function.sig.ident)
+            });
+        assert!(
+            !nullable.contains(name)
+                && carriers.consumes.contains(&capability)
+                && is_host_capability_carrier(&capability),
+            "{} requires a host capability to produce its result",
+            function.sig.ident,
+        );
+        assert!(
+            nullable_owned_return
+                && ownership.as_ref().is_some_and(|ownership| {
+                    ownership.kind == OwnershipKind::OwnedReturn
+                        && ownership.owned_type.as_ref().is_some_and(|ty| {
+                            returns_fresh_typed_box(function, ty, aliases)
+                        })
+                }),
+            "{} declares a host factory without a fresh typed result",
+            function.sig.ident,
+        );
+        true
+    });
+
     match ownership.as_ref().map(|ownership| ownership.kind) {
         Some(OwnershipKind::OwnedCallback | OwnershipKind::OwnedOutput) => {
             let owned_type = ownership
@@ -613,12 +654,12 @@ fn collect_function_carriers(
             // non-null result is owned: a typed `*mut T` of the owned type built from a fresh box,
             // released by the generated function its doc names (checked once every function is
             // known). Opaque, borrowed and placeholder nullable returns never seed the fixed point,
-            // nor does a callable-bearing record: a registry lookup returns only what an earlier
-            // registration supplied, so it cannot be the carrier's first producer.
+            // nor does a callable-bearing lookup. A declared host factory can create a fresh
+            // callback-bearing endpoint because success requires an already supplied capability.
             if let Some(carrier) = owned_carrier(owned_type) {
                 if !nullable_owned_return {
                     carriers.produces.insert(carrier);
-                } else if !callable_types.contains(owned_type)
+                } else if (host_factory || !callable_types.contains(owned_type))
                     && returns_fresh_typed_box(function, owned_type, aliases)
                     && let Some(release) = ownership
                         .as_ref()
@@ -1145,6 +1186,55 @@ mod tests {
             "{reachable:?}"
         );
         assert!(reachable.contains("flight_read_explained"), "{reachable:?}");
+    }
+
+    #[test]
+    fn a_callback_bearing_host_result_requires_a_real_capability_and_a_release() {
+        let factory = r#"
+            #[doc = "flight-ffi ownership|owned-return|flight_free_endpoint|flight_sdk::Endpoint"]
+            #[doc = "flight-ffi host-factory|host"]
+            pub unsafe extern "C" fn flight_open_endpoint(
+                host: *const flight_sdk::HostEndpointCapability,
+            ) -> *mut flight_sdk::Endpoint {
+                let Some(host) = (unsafe { host.as_ref() }) else {
+                    return std::ptr::null_mut();
+                };
+                match flight_sdk::open_endpoint(host) {
+                    Some(v) => Box::into_raw(Box::new(v)),
+                    None => std::ptr::null_mut(),
+                }
+            }
+            pub unsafe extern "C" fn flight_free_endpoint(endpoint: *mut flight_sdk::Endpoint) {
+                unsafe { drop(Box::from_raw(endpoint)); }
+            }
+            pub unsafe extern "C" fn flight_close_endpoint(endpoint: *const flight_sdk::Endpoint) {
+                unreachable!()
+            }
+        "#;
+        let native = r#"
+            #[doc = "flight-ffi ownership|owned-return|flight_free_capability|flight_sdk::HostEndpointCapability"]
+            pub unsafe extern "C" fn flight_get_capability() -> *mut flight_sdk::HostEndpointCapability {
+                return Box::into_raw(Box::new(flight_sdk::create_capability()));
+            }
+            pub unsafe extern "C" fn flight_free_capability(host: *mut flight_sdk::HostEndpointCapability) {
+                unsafe { drop(Box::from_raw(host)); }
+            }
+        "#;
+        let callable = BTreeSet::from(["flight_sdk::Endpoint".to_string()]);
+        let reachable = |source: &str| {
+            get_reachable_functions(source, &BTreeSet::new(), &BTreeMap::new(), &callable)
+        };
+        assert!(!reachable(factory).contains("flight_close_endpoint"));
+        assert!(reachable(&format!("{factory}{native}")).contains("flight_close_endpoint"));
+
+        let missing_release = factory.replace("fn flight_free_endpoint(", "fn flight_other_free(");
+        assert!(!reachable(&format!("{missing_release}{native}")).contains("flight_close_endpoint"));
+
+        let nullable = factory.replace(
+            "#[doc = \"flight-ffi host-factory|host\"]",
+            "#[doc = \"flight-ffi host-factory|host\"]\n#[doc = \"flight-ffi nullable|host\"]",
+        );
+        assert!(std::panic::catch_unwind(|| reachable(&nullable)).is_err());
     }
 
     #[test]
