@@ -301,4 +301,101 @@ mod read_native_canvas_surface_pixels {
         assert_eq!(pixel(&host, &surface, 5, 14), [0, 0, 255, 128]);
         assert_eq!(pixel(&host, &surface, 12, 14), [0, 0, 0, 0]);
     }
+
+    #[test]
+    fn fills_a_counterclockwise_zero_to_full_turn_arc_as_a_whole_circle() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 20.0, 20.0);
+        let ctx = context(&surface);
+        ctx.begin_path();
+        ctx.arc(10.0, 10.0, 8.0, 0.0, std::f64::consts::TAU, true);
+        ctx.fill("nonzero");
+        assert_eq!(pixel(&host, &surface, 10, 10), [0, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 10, 3), [0, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 3, 3), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn fills_ellipses_curves_and_round_rects() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 40.0, 20.0);
+        let ctx = context(&surface);
+        ctx.begin_path();
+        ctx.ellipse(10.0, 10.0, 8.0, 3.0, 0.0, 0.0, std::f64::consts::TAU, false);
+        ctx.fill("nonzero");
+        assert_eq!(pixel(&host, &surface, 16, 10), [0, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 10, 15), [0, 0, 0, 0]);
+        ctx.begin_path();
+        ctx.round_rect(20.0, 0.0, 20.0, 20.0, 8.0);
+        ctx.fill("nonzero");
+        assert_eq!(pixel(&host, &surface, 30, 10), [0, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 20, 0), [0, 0, 0, 0]);
+        ctx.clear_rect(0.0, 0.0, 40.0, 20.0);
+        ctx.begin_path();
+        ctx.move_to(0.0, 20.0);
+        ctx.quadratic_curve_to(10.0, 0.0, 20.0, 20.0);
+        ctx.bezier_curve_to(25.0, 0.0, 35.0, 0.0, 40.0, 20.0);
+        ctx.close_path();
+        ctx.fill("nonzero");
+        assert_eq!(pixel(&host, &surface, 10, 15), [0, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 10, 5), [0, 0, 0, 0]);
+        assert_eq!(pixel(&host, &surface, 30, 15), [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn fills_under_the_fill_rule_and_rejects_unknown_rules() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 20.0, 20.0);
+        let ctx = context(&surface);
+        ctx.begin_path();
+        ctx.rect(0.0, 0.0, 20.0, 20.0);
+        ctx.rect(5.0, 5.0, 10.0, 10.0);
+        ctx.fill("sideways");
+        assert_eq!(pixel(&host, &surface, 2, 2), [0, 0, 0, 0]);
+        ctx.fill("evenodd");
+        assert_eq!(pixel(&host, &surface, 2, 2), [0, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 10, 10), [0, 0, 0, 0]);
+        ctx.fill("nonzero");
+        assert_eq!(pixel(&host, &surface, 10, 10), [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn keeps_a_built_path_in_place_when_the_transform_changes_before_the_fill() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 20.0, 20.0);
+        let ctx = context(&surface);
+        ctx.set_transform(1.0, 0.0, 0.0, 1.0, 10.0, 0.0);
+        ctx.transform(2.0, 0.0, 0.0, 2.0, 0.0, 0.0);
+        let current = ctx.get_transform();
+        assert_eq!((current.a, current.d, current.e, current.f), (2.0, 2.0, 10.0, 0.0));
+        ctx.begin_path();
+        ctx.rect(0.0, 0.0, 2.0, 2.0);
+        ctx.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+        ctx.fill("nonzero");
+        assert_eq!(pixel(&host, &surface, 12, 2), [0, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 1, 1), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn strokes_with_caps_joins_and_the_transform_at_stroke_time() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 20.0, 20.0);
+        let ctx = context(&surface);
+        ctx.begin_path();
+        ctx.move_to(5.0, 5.0);
+        ctx.line_to(15.0, 5.0);
+        ctx.set_line_width(2.0);
+        ctx.set_line_cap("square");
+        ctx.set_line_join("round");
+        ctx.set_miter_limit(4.0);
+        ctx.stroke();
+        assert_eq!(pixel(&host, &surface, 4, 5), [0, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 3, 5), [0, 0, 0, 0]);
+        ctx.clear_rect(0.0, 0.0, 20.0, 20.0);
+        ctx.set_line_cap("butt");
+        ctx.set_transform(1.0, 0.0, 0.0, 4.0, 0.0, 0.0);
+        ctx.stroke();
+        assert_eq!(pixel(&host, &surface, 10, 8), [0, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 4, 5), [0, 0, 0, 0]);
+    }
 }

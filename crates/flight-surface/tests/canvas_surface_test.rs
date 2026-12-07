@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 use flight_app::contract::{AppWindow, create_app_window};
 use flight_entity::Ref;
 use flight_host::{
-    Canvas2DContext, CanvasRenderingContext2D, CanvasTextMetrics, NativeSurfaceHandle,
+    Canvas2DContext, CanvasRenderingContext2D, CanvasTextMetrics, CanvasTransform,
+    NativeSurfaceHandle,
 };
 use flight_surface::contract::*;
 
@@ -14,29 +15,70 @@ struct ContextMarker;
 
 // The marker context is identified by its Arc, never drawn through.
 impl Canvas2DContext for ContextMarker {
+    fn arc(
+        &self,
+        _x: f64,
+        _y: f64,
+        _radius: f64,
+        _start_angle: f64,
+        _end_angle: f64,
+        _counterclockwise: bool,
+    ) {
+    }
     fn begin_path(&self) {}
+    fn bezier_curve_to(&self, _cp1x: f64, _cp1y: f64, _cp2x: f64, _cp2y: f64, _x: f64, _y: f64) {}
     fn clear_rect(&self, _x: f64, _y: f64, _width: f64, _height: f64) {}
     fn clip(&self) {}
+    fn close_path(&self) {}
+    fn ellipse(
+        &self,
+        _x: f64,
+        _y: f64,
+        _radius_x: f64,
+        _radius_y: f64,
+        _rotation: f64,
+        _start_angle: f64,
+        _end_angle: f64,
+        _counterclockwise: bool,
+    ) {
+    }
+    fn fill(&self, _fill_rule: &str) {}
     fn fill_rect(&self, _x: f64, _y: f64, _width: f64, _height: f64) {}
     fn fill_text(&self, _text: &str, _x: f64, _y: f64) {}
+    fn get_transform(&self) -> CanvasTransform {
+        return CanvasTransform {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            e: 0.0,
+            f: 0.0,
+        };
+    }
     fn line_to(&self, _x: f64, _y: f64) {}
     fn measure_text(&self, _text: &str) -> CanvasTextMetrics {
         return CanvasTextMetrics { width: 0.0 };
     }
     fn move_to(&self, _x: f64, _y: f64) {}
+    fn quadratic_curve_to(&self, _cpx: f64, _cpy: f64, _x: f64, _y: f64) {}
     fn rect(&self, _x: f64, _y: f64, _width: f64, _height: f64) {}
     fn restore(&self) {}
+    fn round_rect(&self, _x: f64, _y: f64, _width: f64, _height: f64, _radius: f64) {}
     fn save(&self) {}
     fn set_fill_style(&self, _style: &str) {}
     fn set_font(&self, _font: &str) {}
     fn set_global_alpha(&self, _alpha: f32) {}
+    fn set_line_cap(&self, _cap: &str) {}
+    fn set_line_join(&self, _join: &str) {}
     fn set_line_width(&self, _width: f64) {}
+    fn set_miter_limit(&self, _limit: f64) {}
     fn set_stroke_style(&self, _style: &str) {}
     fn set_text_align(&self, _align: &str) {}
     fn set_text_baseline(&self, _baseline: &str) {}
     fn set_transform(&self, _a: f64, _b: f64, _c: f64, _d: f64, _e: f64, _f: f64) {}
     fn stroke(&self) {}
     fn stroke_rect(&self, _x: f64, _y: f64, _width: f64, _height: f64) {}
+    fn transform(&self, _a: f64, _b: f64, _c: f64, _d: f64, _e: f64, _f: f64) {}
 }
 
 fn context() -> CanvasRenderingContext2D {

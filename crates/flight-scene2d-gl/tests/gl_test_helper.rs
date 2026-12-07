@@ -466,8 +466,26 @@ impl RecordingCanvas2D {
 }
 
 impl flight_host::Canvas2DContext for RecordingCanvas2D {
+    fn arc(
+        &self,
+        x: f64,
+        y: f64,
+        radius: f64,
+        start_angle: f64,
+        end_angle: f64,
+        counterclockwise: bool,
+    ) {
+        self.push(format!(
+            "arc({x},{y},{radius},{start_angle},{end_angle},{counterclockwise})"
+        ));
+    }
     fn begin_path(&self) {
         self.push("beginPath()".to_string());
+    }
+    fn bezier_curve_to(&self, cp1x: f64, cp1y: f64, cp2x: f64, cp2y: f64, x: f64, y: f64) {
+        self.push(format!(
+            "bezierCurveTo({cp1x},{cp1y},{cp2x},{cp2y},{x},{y})"
+        ));
     }
     fn clear_rect(&self, x: f64, y: f64, width: f64, height: f64) {
         self.push(format!("clearRect({x},{y},{width},{height})"));
@@ -475,11 +493,41 @@ impl flight_host::Canvas2DContext for RecordingCanvas2D {
     fn clip(&self) {
         self.push("clip()".to_string());
     }
+    fn close_path(&self) {
+        self.push("closePath()".to_string());
+    }
+    fn ellipse(
+        &self,
+        x: f64,
+        y: f64,
+        radius_x: f64,
+        radius_y: f64,
+        rotation: f64,
+        start_angle: f64,
+        end_angle: f64,
+        counterclockwise: bool,
+    ) {
+        self.push(format!("ellipse({x},{y},{radius_x},{radius_y},{rotation},{start_angle},{end_angle},{counterclockwise})"));
+    }
+    fn fill(&self, fill_rule: &str) {
+        self.push(format!("fill({fill_rule})"));
+    }
     fn fill_rect(&self, x: f64, y: f64, width: f64, height: f64) {
         self.push(format!("fillRect({x},{y},{width},{height})"));
     }
     fn fill_text(&self, text: &str, x: f64, y: f64) {
         self.push(format!("fillText({text},{x},{y})"));
+    }
+    fn get_transform(&self) -> flight_host::CanvasTransform {
+        self.push("getTransform()".to_string());
+        return flight_host::CanvasTransform {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            e: 0.0,
+            f: 0.0,
+        };
     }
     fn line_to(&self, x: f64, y: f64) {
         self.push(format!("lineTo({x},{y})"));
@@ -492,11 +540,17 @@ impl flight_host::Canvas2DContext for RecordingCanvas2D {
     fn move_to(&self, x: f64, y: f64) {
         self.push(format!("moveTo({x},{y})"));
     }
+    fn quadratic_curve_to(&self, cpx: f64, cpy: f64, x: f64, y: f64) {
+        self.push(format!("quadraticCurveTo({cpx},{cpy},{x},{y})"));
+    }
     fn rect(&self, x: f64, y: f64, width: f64, height: f64) {
         self.push(format!("rect({x},{y},{width},{height})"));
     }
     fn restore(&self) {
         self.push("restore()".to_string());
+    }
+    fn round_rect(&self, x: f64, y: f64, width: f64, height: f64, radius: f64) {
+        self.push(format!("roundRect({x},{y},{width},{height},{radius})"));
     }
     fn save(&self) {
         self.push("save()".to_string());
@@ -510,8 +564,17 @@ impl flight_host::Canvas2DContext for RecordingCanvas2D {
     fn set_global_alpha(&self, alpha: f32) {
         self.push(format!("globalAlpha={alpha}"));
     }
+    fn set_line_cap(&self, cap: &str) {
+        self.push(format!("lineCap={cap}"));
+    }
+    fn set_line_join(&self, join: &str) {
+        self.push(format!("lineJoin={join}"));
+    }
     fn set_line_width(&self, width: f64) {
         self.push(format!("lineWidth={width}"));
+    }
+    fn set_miter_limit(&self, limit: f64) {
+        self.push(format!("miterLimit={limit}"));
     }
     fn set_stroke_style(&self, style: &str) {
         self.push(format!("strokeStyle={style}"));
@@ -530,6 +593,9 @@ impl flight_host::Canvas2DContext for RecordingCanvas2D {
     }
     fn stroke_rect(&self, x: f64, y: f64, width: f64, height: f64) {
         self.push(format!("strokeRect({x},{y},{width},{height})"));
+    }
+    fn transform(&self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) {
+        self.push(format!("transform({a},{b},{c},{d},{e},{f})"));
     }
 }
 

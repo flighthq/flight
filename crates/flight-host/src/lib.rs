@@ -40,6 +40,7 @@ pub use contract::BackendOperationExplanationLayer;
 pub use contract::Canvas2DContext;
 pub use contract::CanvasRenderingContext2D;
 pub use contract::CanvasTextMetrics;
+pub use contract::CanvasTransform;
 pub use contract::FontFaceHandle;
 pub use contract::FrameRequestHandle;
 pub use contract::GlContext;

@@ -2,6 +2,7 @@
 
 mod canvas_color;
 mod canvas_font;
+mod canvas_path;
 mod native_canvas;
 mod native_canvas_host;
 mod types;

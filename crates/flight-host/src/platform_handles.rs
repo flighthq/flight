@@ -18,27 +18,57 @@ use crate::provider_ref::ProviderRef;
 /// object itself; native 2D providers (tiny-skia / Cairo hosts, D19) implement it, and tests use a
 /// recording fake. Every member takes `&self`: a context is a shared host object.
 pub trait Canvas2DContext: Send + Sync {
+    fn arc(
+        &self,
+        x: f64,
+        y: f64,
+        radius: f64,
+        start_angle: f64,
+        end_angle: f64,
+        counterclockwise: bool,
+    );
     fn begin_path(&self);
+    fn bezier_curve_to(&self, cp1x: f64, cp1y: f64, cp2x: f64, cp2y: f64, x: f64, y: f64);
     fn clear_rect(&self, x: f64, y: f64, width: f64, height: f64);
     fn clip(&self);
+    fn close_path(&self);
+    fn ellipse(
+        &self,
+        x: f64,
+        y: f64,
+        radius_x: f64,
+        radius_y: f64,
+        rotation: f64,
+        start_angle: f64,
+        end_angle: f64,
+        counterclockwise: bool,
+    );
+    fn fill(&self, fill_rule: &str);
     fn fill_rect(&self, x: f64, y: f64, width: f64, height: f64);
     fn fill_text(&self, text: &str, x: f64, y: f64);
+    fn get_transform(&self) -> CanvasTransform;
     fn line_to(&self, x: f64, y: f64);
     fn measure_text(&self, text: &str) -> CanvasTextMetrics;
     fn move_to(&self, x: f64, y: f64);
+    fn quadratic_curve_to(&self, cpx: f64, cpy: f64, x: f64, y: f64);
     fn rect(&self, x: f64, y: f64, width: f64, height: f64);
     fn restore(&self);
+    fn round_rect(&self, x: f64, y: f64, width: f64, height: f64, radius: f64);
     fn save(&self);
     fn set_fill_style(&self, style: &str);
     fn set_font(&self, font: &str);
     fn set_global_alpha(&self, alpha: f32);
+    fn set_line_cap(&self, cap: &str);
+    fn set_line_join(&self, join: &str);
     fn set_line_width(&self, width: f64);
+    fn set_miter_limit(&self, limit: f64);
     fn set_stroke_style(&self, style: &str);
     fn set_text_align(&self, align: &str);
     fn set_text_baseline(&self, baseline: &str);
     fn set_transform(&self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64);
     fn stroke(&self);
     fn stroke_rect(&self, x: f64, y: f64, width: f64, height: f64);
+    fn transform(&self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64);
 }
 
 /// A host Canvas 2D context (TS `CanvasRenderingContext2D`), returned by `HostCanvasCapability`.
@@ -48,6 +78,20 @@ pub trait Canvas2DContext: Send + Sync {
 pub struct CanvasRenderingContext2D {
     pub provider: ProviderRef,
     pub handle: Arc<dyn Canvas2DContext>,
+}
+
+/// A Canvas 2D current transformation matrix (the six components of the DOM `DOMMatrix` a 2D context
+/// reads and writes), returned by `Canvas2DContext::get_transform`. It maps user space to device
+/// pixels as `x' = a*x + c*y + e`, `y' = b*x + d*y + f`. The default is all zeros, a record to
+/// fill field by field, not the identity.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CanvasTransform {
+    pub a: f64,
+    pub b: f64,
+    pub c: f64,
+    pub d: f64,
+    pub e: f64,
+    pub f: f64,
 }
 
 /// The measured extent of a text run (the subset of the DOM `TextMetrics` the SDK reads), returned
