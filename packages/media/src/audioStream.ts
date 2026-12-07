@@ -51,10 +51,11 @@ export function pauseAudioStream(stream: AudioStream): void {
   if (runtime !== undefined) runtime.backend.stopSource(runtime.sourceHandle);
 }
 
-// Starts a stream on `device`: creates its host stream source and applies the stream's gain, mute and
-// pan before starting it. Returns false, changing nothing, when the stream already owns a source, its
-// channel count is not a positive integer or its sample rate is not positive, or the host refuses the
-// device or format. A destroyed stream may be played again.
+// Starts a stream on `device`: creates its host stream source, applies the stream's gain, mute and pan,
+// starts the source and resumes the device, as starting a clip channel does. Returns false, changing
+// nothing, when the stream already owns a source, its channel count is not a positive integer or its
+// sample rate is not positive, or the host refuses the device or format. A destroyed stream may be
+// played again.
 export function playAudioStream(
   hostAudioDevice: Readonly<HostAudioDeviceCapability>,
   hostAudioStream: Readonly<HostAudioStreamCapability>,
@@ -68,8 +69,9 @@ export function playAudioStream(
   hostAudioDevice.setSourceGain(sourceHandle, stream.muted ? 0 : stream.gain);
   hostAudioDevice.setSourcePan(sourceHandle, stream.pan);
   stream.state = 'playing';
-  streamRuntime.set(stream, { backend: hostAudioDevice, sourceHandle, streamBackend: hostAudioStream });
+  streamRuntime.set(stream, { backend: hostAudioDevice, device, sourceHandle, streamBackend: hostAudioStream });
   hostAudioDevice.startSource(sourceHandle, 0, 0);
+  hostAudioDevice.resumeDevice(device);
   return true;
 }
 
@@ -82,13 +84,14 @@ export function queueAudioStreamSamples(stream: Readonly<AudioStream>, samples: 
   return runtime.streamBackend.queueStreamSamples(runtime.sourceHandle, samples);
 }
 
-// Restarts rendering of a paused stream from its next queued frame.
+// Restarts rendering of a paused stream from its next queued frame and resumes its device.
 export function resumeAudioStream(stream: AudioStream): void {
   if (stream.state !== 'paused') return;
   const runtime = streamRuntime.get(stream);
   if (runtime === undefined) return;
   stream.state = 'playing';
   runtime.backend.startSource(runtime.sourceHandle, 0, 0);
+  runtime.backend.resumeDevice(runtime.device);
 }
 
 // Sets the stream's gain through the same per-source path as a clip. A muted stream keeps the value and
@@ -120,6 +123,7 @@ export function setAudioStreamPan(stream: AudioStream, value: number): number {
 
 interface AudioStreamRuntime {
   backend: Readonly<HostAudioDeviceCapability>;
+  device: AudioDeviceHandle;
   sourceHandle: AudioSourceHandle;
   streamBackend: Readonly<HostAudioStreamCapability>;
 }

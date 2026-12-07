@@ -202,6 +202,7 @@ pub struct AudioStream {
 
 pub(crate) struct AudioStreamRuntime {
     pub backend: HostAudioDeviceCapability,
+    pub device: AudioDeviceHandle,
     pub source_handle: AudioSourceHandle,
     pub stream_backend: HostAudioStreamCapability,
 }

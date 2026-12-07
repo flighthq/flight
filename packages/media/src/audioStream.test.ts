@@ -43,7 +43,7 @@ function streamMock(): StreamMock {
     destroySource: (source: AudioSourceHandle) => log(`destroy-source:${source}`),
     getDeviceTime: () => 0,
     onSourceEnded: () => {},
-    resumeDevice: () => {},
+    resumeDevice: (device: AudioDeviceHandle) => log(`resume:${device}`),
     setSourceGain: (source: AudioSourceHandle, gain: number) => log(`gain:${source}:${gain}`),
     setSourcePan: (source: AudioSourceHandle, pan: number) => log(`pan:${source}:${pan}`),
     setSourcePlaybackRate: () => {},
@@ -167,7 +167,13 @@ describe('playAudioStream', () => {
     setAudioStreamPan(stream, -0.25);
     expect(takeEvents(mock)).toEqual([]);
     expect(playAudioStream(mock.device, mock.stream, 7 as AudioDeviceHandle, stream)).toBe(true);
-    expect(takeEvents(mock)).toEqual(['create-stream:7:1:22050:20', 'gain:20:0.5', 'pan:20:-0.25', 'start:20:0:0']);
+    expect(takeEvents(mock)).toEqual([
+      'create-stream:7:1:22050:20',
+      'gain:20:0.5',
+      'pan:20:-0.25',
+      'start:20:0:0',
+      'resume:7',
+    ]);
     expect(stream.state).toBe('playing');
   });
 
@@ -233,7 +239,7 @@ describe('resumeAudioStream', () => {
     resumeAudioStream(stream);
     pauseAudioStream(stream);
     resumeAudioStream(stream);
-    expect(takeEvents(mock)).toEqual(['stop:20', 'start:20:0:0']);
+    expect(takeEvents(mock)).toEqual(['stop:20', 'start:20:0:0', 'resume:1']);
     destroyAudioStream(stream);
     takeEvents(mock);
     resumeAudioStream(stream);

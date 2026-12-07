@@ -15,7 +15,12 @@ export * from './webAppLoopExit.ts';
 export { webHostAudio } from './webAudio.ts';
 export * from './webAudioBuffer.ts';
 export * from './webAudioDecodeHost.ts';
-export { getAudioDeviceContext, hasAudioDeviceWebNodeAccess, webHostAudioDevice } from './webAudioDevice.ts';
+export {
+  getAudioDeviceContext,
+  hasAudioDeviceWebNodeAccess,
+  webHostAudioDevice,
+  webHostAudioStream,
+} from './webAudioDevice.ts';
 export * from './webAudioHost.ts';
 export * from './webAudioMixer.ts';
 export * from './webBitmapDraw.ts';

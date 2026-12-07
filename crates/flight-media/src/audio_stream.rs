@@ -105,8 +105,8 @@ pub fn pause_audio_stream(stream: &Ref<AudioStream>) {
     }
 }
 
-/// Starts a stream on `device`: creates its host stream source and applies the stream's gain, mute
-/// and pan before starting it. Returns false, changing nothing, when the stream is already playing
+/// Starts a stream on `device`: creates its host stream source, applies the stream's gain, mute
+/// and pan, starts the source and resumes the device, as starting a clip channel does. Returns false, changing nothing, when the stream is already playing
 /// or paused on a source, its format has a zero channel count or a sample rate that is not
 /// positive, or the host refuses the device or format. A destroyed stream may be played again.
 pub fn play_audio_stream(
@@ -141,11 +141,13 @@ pub fn play_audio_stream(
         stream.state = AudioChannelState::Playing;
         stream.stream_runtime = Some(AudioStreamRuntime {
             backend: host_audio_device.clone(),
+            device,
             source_handle: source,
             stream_backend: host_audio_stream.clone(),
         });
     }
     (host_audio_device.start_source)(source, 0.0, 0.0);
+    (host_audio_device.resume_device)(device);
     return true;
 }
 
@@ -162,7 +164,7 @@ pub fn queue_audio_stream_samples(stream: &Ref<AudioStream>, samples: &[f32]) ->
     return (backend.queue_stream_samples)(source, samples);
 }
 
-/// Restarts rendering of a paused stream from its next queued frame.
+/// Restarts rendering of a paused stream from its next queued frame and resumes its device.
 pub fn resume_audio_stream(stream: &Ref<AudioStream>) {
     let live = {
         let mut stream = stream.write().unwrap();
@@ -172,11 +174,16 @@ pub fn resume_audio_stream(stream: &Ref<AudioStream>) {
         let Some(runtime) = stream.stream_runtime.as_ref() else {
             return;
         };
-        let live = (runtime.backend.clone(), runtime.source_handle);
+        let live = (
+            runtime.backend.clone(),
+            runtime.source_handle,
+            runtime.device,
+        );
         stream.state = AudioChannelState::Playing;
         live
     };
     (live.0.start_source)(live.1, 0.0, 0.0);
+    (live.0.resume_device)(live.2);
 }
 
 /// Sets the stream's gain through the same per-source path as a clip. A muted stream keeps the

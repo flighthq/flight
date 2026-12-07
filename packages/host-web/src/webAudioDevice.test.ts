@@ -8,6 +8,7 @@ import {
   getAudioSourceGainNode,
   hasAudioDeviceWebNodeAccess,
   webHostAudioDevice,
+  webHostAudioStream,
 } from './webAudioDevice.ts';
 
 describe('getAudioDeviceContext', () => {
@@ -194,6 +195,147 @@ function stubBackend(): HostAudioDeviceCapability {
   out.startSource = vi.fn();
   out.stopSource = vi.fn();
   return out;
+}
+
+describe('webHostAudioStream', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('queues frames before the worklet loads and delivers them, then plays on start', async () => {
+    const fake = installFakeWorkletContext();
+    const device = webHostAudioDevice.createDevice(48000);
+    const source = webHostAudioStream.createStreamSource(device, 2, 24000);
+    expect(source).not.toBe(0);
+    const samples = new Float32Array([0.1, 0.2, 0.3, 0.4]);
+    expect(webHostAudioStream.queueStreamSamples(source, samples)).toBe(true);
+    expect(webHostAudioStream.queueStreamSamples(source, [0.5])).toBe(false);
+    webHostAudioDevice.startSource(source, 0, 0);
+    expect(webHostAudioStream.getStreamPendingLength(source)).toBe(2);
+    expect(Array.from(samples)).toEqual([0.1, 0.2, 0.3, 0.4].map(Math.fround));
+
+    await fake.loaded;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const node = fake.nodes[0];
+    expect(node.options.processorOptions).toEqual({ channels: 2, sampleRate: 24000 });
+    expect(node.connectedTo).toBe(fake.panner);
+    expect(node.port.posted.map((message) => (message as { type: string }).type)).toEqual(['queue', 'play']);
+
+    node.port.onmessage!({ data: { type: 'played', frames: 1 } } as MessageEvent);
+    expect(webHostAudioStream.getStreamPosition(source)).toBe(1);
+    expect(webHostAudioStream.getStreamPendingLength(source)).toBe(1);
+    webHostAudioDevice.stopSource(source);
+    expect(node.port.posted.at(-1)).toEqual({ type: 'pause' });
+    expect(webHostAudioStream.queueStreamSamples(source, [0.6, 0.7])).toBe(true);
+    expect(node.port.posted.at(-1)).toMatchObject({ type: 'queue' });
+    expect(webHostAudioStream.getStreamPendingLength(source)).toBe(2);
+  });
+
+  it('shares the source gain and panner with the device operations', async () => {
+    const fake = installFakeWorkletContext();
+    const device = webHostAudioDevice.createDevice(48000);
+    const source = webHostAudioStream.createStreamSource(device, 1, 48000);
+    webHostAudioDevice.setSourceGain(source, 0.25);
+    webHostAudioDevice.setSourcePan(source, -1);
+    expect(fake.gain.gain.value).toBe(0.25);
+    expect(fake.panner.pan.value).toBe(-1);
+    expect(getAudioSourceGainNode(webHostAudioDevice, source)).toBe(fake.gain);
+  });
+
+  it('closes the worklet node on destroy and forgets the stream', async () => {
+    const fake = installFakeWorkletContext();
+    const device = webHostAudioDevice.createDevice(48000);
+    const source = webHostAudioStream.createStreamSource(device, 1, 48000);
+    await fake.loaded;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const node = fake.nodes[0];
+    webHostAudioDevice.destroySource(source);
+    expect(node.port.posted.at(-1)).toEqual({ type: 'close' });
+    expect(node.port.closed).toBe(true);
+    expect(node.disconnected).toBe(true);
+    expect(webHostAudioStream.queueStreamSamples(source, [0.1])).toBe(false);
+    expect(webHostAudioStream.getStreamPosition(source)).toBe(0);
+  });
+
+  it('refuses a stream source without worklet support or with an empty format', () => {
+    installFakeAudioContext();
+    const plain = webHostAudioDevice.createDevice(48000);
+    expect(webHostAudioStream.createStreamSource(plain, 2, 48000)).toBe(0);
+    installFakeWorkletContext();
+    const device = webHostAudioDevice.createDevice(48000);
+    expect(webHostAudioStream.createStreamSource(device, 0, 48000)).toBe(0);
+    expect(webHostAudioStream.createStreamSource(device, 2, 0)).toBe(0);
+    expect(webHostAudioStream.createStreamSource(999 as unknown as AudioDeviceHandle, 2, 48000)).toBe(0);
+    expect(webHostAudioStream.queueStreamSamples(999 as unknown as AudioSourceHandle, [0.1])).toBe(false);
+    expect(webHostAudioStream.getStreamPendingLength(999 as unknown as AudioSourceHandle)).toBe(0);
+  });
+});
+
+interface FakeWorkletNode {
+  connectedTo: unknown;
+  disconnected: boolean;
+  options: { processorOptions: unknown };
+  port: {
+    closed: boolean;
+    onmessage: ((event: MessageEvent) => void) | null;
+    posted: unknown[];
+  };
+}
+
+function installFakeWorkletContext(): {
+  gain: { gain: { value: number } };
+  loaded: Promise<void>;
+  nodes: FakeWorkletNode[];
+  panner: { pan: { value: number } };
+} {
+  const { gain, panner } = installFakeAudioContext();
+  const nodes: FakeWorkletNode[] = [];
+  let resolveLoaded!: () => void;
+  const loaded = new Promise<void>((resolve) => {
+    resolveLoaded = resolve;
+  });
+  const Base = globalThis.AudioContext as unknown as new () => object;
+  class FakeWorkletContext extends Base {
+    audioWorklet = {
+      addModule: (): Promise<void> => {
+        resolveLoaded();
+        return loaded;
+      },
+    };
+  }
+  globalThis.AudioContext = FakeWorkletContext as unknown as typeof AudioContext;
+  vi.stubGlobal(
+    'AudioWorkletNode',
+    class {
+      connectedTo: unknown = null;
+      disconnected = false;
+      options: { processorOptions: unknown };
+      port = {
+        closed: false,
+        onmessage: null,
+        posted: [] as unknown[],
+        close(): void {
+          this.closed = true;
+        },
+        postMessage(message: unknown): void {
+          this.posted.push(message);
+        },
+      };
+      constructor(_context: unknown, _name: string, options: { processorOptions: unknown }) {
+        this.options = options;
+        nodes.push(this as unknown as FakeWorkletNode);
+      }
+      connect(target: unknown): void {
+        this.connectedTo = target;
+      }
+      disconnect(): void {
+        this.disconnected = true;
+      }
+    },
+  );
+  vi.stubGlobal(
+    'URL',
+    Object.assign(Object.create(URL), { createObjectURL: () => 'blob:stream', revokeObjectURL: () => {} }),
+  );
+  return { gain: gain as unknown as { gain: { value: number } }, loaded, nodes, panner };
 }
 
 function installFakeAudioContext(): {

@@ -157,7 +157,8 @@ mod play_audio_stream {
                 "create-stream:7:1:22050:20",
                 "gain:20:0.5",
                 "pan:20:-0.25",
-                "start:20:0:0"
+                "start:20:0:0",
+                "resume:7"
             ]
         );
         assert_eq!(stream.read().unwrap().state, AudioChannelState::Playing);
@@ -274,7 +275,7 @@ mod resume_audio_stream {
         resume_audio_stream(&stream);
         pause_audio_stream(&stream);
         resume_audio_stream(&stream);
-        assert_eq!(take_events(&state), ["stop:20", "start:20:0:0"]);
+        assert_eq!(take_events(&state), ["stop:20", "start:20:0:0", "resume:1"]);
         destroy_audio_stream(&stream);
         take_events(&state);
         resume_audio_stream(&stream);

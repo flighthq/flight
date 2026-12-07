@@ -1,5 +1,7 @@
 import type { AudioBufferHandle, AudioDeviceHandle, AudioSourceHandle } from '@flighthq/host/contract';
-import type { HostAudioDeviceCapability } from '@flighthq/media/contract';
+import type { HostAudioDeviceCapability, HostAudioStreamCapability } from '@flighthq/media/contract';
+
+import { createPcmStreamProcessorSource, PCM_STREAM_PROCESSOR_NAME } from './webAudioStreamProcessor.ts';
 
 /**
  * The Web Audio implementation of the audio device seam.
@@ -10,7 +12,7 @@ import type { HostAudioDeviceCapability } from '@flighthq/media/contract';
  * seam only through the resolvers below, which exist for callers that are already web-bound and need
  * to wire these sources into a graph of their own.
  */
-function createWebAudioDeviceBackend(): HostAudioDeviceCapability {
+function createWebAudioDeviceBackend(): WebAudioBackendPair {
   let nextHandle = 1;
   const devices = new Map<number, AudioContext>();
   const buffers = new Map<number, AudioBuffer>();
@@ -22,7 +24,9 @@ function createWebAudioDeviceBackend(): HostAudioDeviceCapability {
 
   const out = {} as HostAudioDeviceCapability & AudioDeviceBackendWebExtension;
   initializeWebAudioDeviceBackend(out, devices, buffers, sources, handle);
-  return out;
+  const stream = {} as HostAudioStreamCapability;
+  initializeWebAudioStreamBackend(stream, devices, sources, handle);
+  return { device: out, stream };
 }
 
 /**
@@ -113,6 +117,7 @@ function initializeWebAudioDeviceBackend(
       onEnded: null,
       sourceNode: null,
       state: 'stopped',
+      stream: null,
     });
     return h;
   };
@@ -132,6 +137,7 @@ function initializeWebAudioDeviceBackend(
     const s = sources.get(source as number);
     if (s === undefined) return;
     s.onEnded = null;
+    if (s.stream !== null) closeStream(s.stream);
     if (s.sourceNode !== null) {
       s.sourceNode.onended = null;
       if (s.state === 'playing') {
@@ -213,6 +219,11 @@ function initializeWebAudioDeviceBackend(
   out.startSource = (source: AudioSourceHandle, offset: number, duration: number): void => {
     const s = sources.get(source as number);
     if (s === undefined) return;
+    if (s.stream !== null) {
+      setStreamPlaying(s.stream, true);
+      return;
+    }
+    if (s.buffer === null) return;
     if (s.sourceNode !== null) {
       s.sourceNode.onended = null;
       try {
@@ -238,6 +249,10 @@ function initializeWebAudioDeviceBackend(
 
   out.stopSource = (source: AudioSourceHandle): void => {
     const s = sources.get(source as number);
+    if (s !== undefined && s.stream !== null) {
+      setStreamPlaying(s.stream, false);
+      return;
+    }
     if (s === undefined || s.sourceNode === null) return;
     s.sourceNode.onended = null;
     try {
@@ -248,6 +263,122 @@ function initializeWebAudioDeviceBackend(
     s.sourceNode.disconnect();
     s.sourceNode = null;
     s.state = 'stopped';
+  };
+}
+
+function closeStream(stream: AudioStreamEntry): void {
+  stream.closed = true;
+  stream.waiting = [];
+  if (stream.node === null) return;
+  stream.node.port.onmessage = null;
+  stream.node.port.postMessage({ type: 'close' });
+  stream.node.port.close();
+  stream.node.disconnect();
+  stream.node = null;
+}
+
+function connectStreamNode(
+  stream: AudioStreamEntry,
+  context: AudioContext,
+  pannerNode: StereoPannerNode,
+  sampleRate: number,
+): void {
+  if (stream.closed) return;
+  const node = new AudioWorkletNode(context, PCM_STREAM_PROCESSOR_NAME, {
+    numberOfInputs: 0,
+    numberOfOutputs: 1,
+    outputChannelCount: [2],
+    processorOptions: { channels: stream.channels, sampleRate },
+  });
+  node.port.onmessage = (event: MessageEvent<{ type: string; frames: number }>): void => {
+    if (event.data.type === 'played') stream.played += event.data.frames;
+  };
+  node.connect(pannerNode);
+  stream.node = node;
+  for (const samples of stream.waiting) node.port.postMessage({ type: 'queue', samples }, [samples.buffer]);
+  stream.waiting = [];
+  if (stream.playing) node.port.postMessage({ type: 'play' });
+}
+
+// The stream half of the web backend. It shares the device backend's maps, so a stream source is an
+// ordinary source to every device and mixer operation: its gain and panner nodes are the ones a clip
+// source has. Its samples render in an audio worklet loaded once per context from a generated module.
+function initializeWebAudioStreamBackend(
+  out: HostAudioStreamCapability,
+  devices: Map<number, AudioContext>,
+  sources: Map<number, AudioSourceEntry>,
+  handle: () => number,
+): void {
+  const modules = new WeakMap<AudioContext, Promise<void>>();
+
+  function loadModule(context: AudioContext): Promise<void> {
+    let loaded = modules.get(context);
+    if (loaded === undefined) {
+      const url = URL.createObjectURL(new Blob([createPcmStreamProcessorSource()], { type: 'text/javascript' }));
+      loaded = context.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
+      modules.set(context, loaded);
+    }
+    return loaded;
+  }
+
+  out.createStreamSource = (device: AudioDeviceHandle, channels: number, sampleRate: number): AudioSourceHandle => {
+    const context = devices.get(device as number);
+    if (context === undefined || context.audioWorklet === undefined) return 0 as AudioSourceHandle;
+    if (!Number.isInteger(channels) || channels <= 0 || !(sampleRate > 0) || !Number.isFinite(sampleRate)) {
+      return 0 as AudioSourceHandle;
+    }
+    const gainNode = context.createGain();
+    gainNode.connect(context.destination);
+    const pannerNode = context.createStereoPanner();
+    pannerNode.connect(gainNode);
+    const stream: AudioStreamEntry = {
+      channels,
+      closed: false,
+      node: null,
+      playing: false,
+      played: 0,
+      queued: 0,
+      waiting: [],
+    };
+    const h = handle() as unknown as AudioSourceHandle;
+    sources.set(h as number, {
+      buffer: null,
+      context,
+      gainNode,
+      onEnded: null,
+      pannerNode,
+      sourceNode: null,
+      state: 'stopped',
+      stream,
+    });
+    loadModule(context).then(
+      () => connectStreamNode(stream, context, pannerNode, sampleRate),
+      () => closeStream(stream),
+    );
+    return h;
+  };
+
+  out.getStreamPendingLength = (source: AudioSourceHandle): number => {
+    const stream = sources.get(source as number)?.stream;
+    return stream === undefined || stream === null ? 0 : Math.max(0, stream.queued - stream.played);
+  };
+
+  out.getStreamPosition = (source: AudioSourceHandle): number => {
+    return sources.get(source as number)?.stream?.played ?? 0;
+  };
+
+  out.queueStreamSamples = (source: AudioSourceHandle, samples: ArrayLike<number>): boolean => {
+    const stream = sources.get(source as number)?.stream;
+    if (stream === undefined || stream === null || stream.closed || samples.length % stream.channels !== 0) {
+      return false;
+    }
+    if (samples.length === 0) return true;
+    // Copied, so the caller keeps its array and the copy can be transferred to the worklet.
+    const copy = Float32Array.from(samples);
+    stream.queued += copy.length / stream.channels;
+    if (stream.node === null) stream.waiting.push(copy);
+    else stream.node.port.postMessage({ type: 'queue', samples: copy }, [copy.buffer]);
+    return true;
   };
 }
 
@@ -269,13 +400,32 @@ interface AudioDeviceSourceNodeExtension extends HostAudioDeviceCapability {
 interface AudioDeviceBackendWebExtension extends AudioDeviceContextExtension, AudioDeviceSourceNodeExtension {}
 
 interface AudioSourceEntry {
-  buffer: AudioBuffer;
+  // The decoded clip a buffer source plays; null for a stream source.
+  buffer: AudioBuffer | null;
   context: AudioContext;
   gainNode: GainNode;
   onEnded: (() => void) | null;
   pannerNode: StereoPannerNode;
   sourceNode: AudioBufferSourceNode | null;
   state: 'playing' | 'stopped';
+  stream: AudioStreamEntry | null;
+}
+
+// Main-thread state of one stream source. Samples queued before the worklet node exists wait in
+// `waiting`; `queued` and `played` count frames, `played` as last reported by the worklet.
+interface AudioStreamEntry {
+  channels: number;
+  closed: boolean;
+  node: AudioWorkletNode | null;
+  playing: boolean;
+  played: number;
+  queued: number;
+  waiting: Float32Array[];
+}
+
+interface WebAudioBackendPair {
+  device: HostAudioDeviceCapability;
+  stream: HostAudioStreamCapability;
 }
 
 // typeof rather than `in`: a property that exists but is not callable passes an `in` check and then
@@ -284,6 +434,11 @@ function isContextExtendedBackend(
   backend: Readonly<HostAudioDeviceCapability>,
 ): backend is AudioDeviceContextExtension {
   return typeof (backend as Partial<AudioDeviceContextExtension>).getDeviceAudioContext === 'function';
+}
+
+function setStreamPlaying(stream: AudioStreamEntry, playing: boolean): void {
+  stream.playing = playing;
+  if (stream.node !== null) stream.node.port.postMessage({ type: playing ? 'play' : 'pause' });
 }
 
 function isSourceNodeExtendedBackend(
@@ -300,4 +455,10 @@ function assertSyncVoid<T>(value: T & (IsAny<T> extends true ? never : T extends
 
 // Published on the Host rather than installed into the media package, so a caller selects this device
 // backend by passing the host that carries it.
-export const webHostAudioDevice: HostAudioDeviceCapability = createWebAudioDeviceBackend();
+const webAudioBackends: WebAudioBackendPair = createWebAudioDeviceBackend();
+
+export const webHostAudioDevice: HostAudioDeviceCapability = webAudioBackends.device;
+
+// The streamed-PCM capability of the same backend: its sources live beside webHostAudioDevice's, so the
+// device and mixer operations act on them. Absent worklet support refuses each stream source.
+export const webHostAudioStream: HostAudioStreamCapability = webAudioBackends.stream;

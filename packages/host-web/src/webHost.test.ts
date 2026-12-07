@@ -77,6 +77,7 @@ const LEAVES = [
   ['audio', 'codec', 'webHostAudio'],
   ['audio', 'device', 'webHostAudioDevice'],
   ['audio', 'mixer', 'webHostAudioMixer'],
+  ['audio', 'stream', 'webHostAudioStream'],
   ['bitmap', 'encode', 'webHostBitmapEncode'],
   ['bitmap', 'readback', 'webHostBitmapReadback'],
   ['canvas', 'context', 'webHostCanvas'],
