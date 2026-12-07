@@ -12,7 +12,9 @@ describe('webHostSocketGroup', () => {
     expect(webHostSocketGroup.connection).toBe(webHostSocket);
     expect(Object.keys(webHostSocketGroup)).toEqual(['connection']);
     expect(group.datagram).toBeUndefined();
+    expect(group.listener).toBeUndefined();
     expect(group.resolution).toBeUndefined();
+    expect(group.tcp).toBeUndefined();
   });
 
   it('exports only the direct group value', async () => {

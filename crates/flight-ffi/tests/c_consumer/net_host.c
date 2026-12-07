@@ -508,6 +508,78 @@ static int check_udp_loopback(void) {
   return 0;
 }
 
+static void receive_tcp_connection(void *context, const void *accepted) {
+  bool loopback = take_string_equal(flight_get_tcp_socket_accepted_host(accepted), "127.0.0.1");
+  void *connection = flight_take_tcp_socket_connection(accepted);
+  void *extra = flight_take_tcp_socket_connection(accepted);
+  if (!loopback || extra != NULL) {
+    flight_free_tcp_socket_connection(connection);
+    flight_free_tcp_socket_connection(extra);
+    connection = NULL;
+  }
+  settle(context, connection, NULL);
+}
+
+static int check_tcp_loopback(void) {
+  FlightNetHost *host = flight_create_net_host(NULL);
+  CHECK(host != NULL);
+  void *listen_capability = flight_create_net_host_socket_listener_capability(host);
+  void *client_capability = flight_create_net_host_socket_tcp_capability(host);
+  void *local = flight_create_tcp_socket_options("127.0.0.1", 0);
+  CHECK(listen_capability != NULL && client_capability != NULL && local != NULL);
+  CHECK(flight_listen_tcp_socket(NULL, local) == NULL);
+  void *listener = flight_listen_tcp_socket(listen_capability, local);
+  CHECK(listener != NULL);
+  CHECK(take_string_equal(flight_get_tcp_socket_listener_local_host(listener), "127.0.0.1"));
+  uint16_t port = flight_get_tcp_socket_listener_local_port(listener);
+  CHECK(port != 0);
+
+  void *accept_signal = flight_retain_tcp_socket_listener_on_tcp_socket_accepted(listener);
+  CHECK(accept_signal != NULL);
+  Completion accepted;
+  init_completion(&accepted);
+  void *accept_connection = flight_connect_tcp_socket_accepted_signal(
+      accept_signal, receive_tcp_connection, &accepted, NULL, 0, true, NULL);
+  CHECK(accept_connection != NULL);
+  Completion connected;
+  init_completion(&connected);
+  void *destination = flight_create_tcp_socket_options("127.0.0.1", port);
+  CHECK(destination != NULL);
+  flight_connect_tcp_socket(client_capability, destination, settle, &connected);
+  flight_free_tcp_socket_options(destination);
+  CHECK(wait_for(&connected) && connected.error == NULL && connected.value != NULL);
+  CHECK(wait_for(&accepted) && accepted.value != NULL);
+
+  /* Closing the listener keeps already accepted streams open. */
+  flight_close_tcp_socket_listener(listener);
+  const uint8_t sent[] = {5, 0, 8, 255};
+  uint8_t received[sizeof sent];
+  CHECK(flight_write_tcp_socket(connected.value, sent, sizeof sent) == sizeof sent);
+  size_t offset = 0;
+  while (offset < sizeof received) {
+    size_t count = flight_read_tcp_socket(accepted.value, received + offset, sizeof received - offset);
+    CHECK(count > 0 && count <= sizeof received - offset);
+    offset += count;
+  }
+  CHECK(memcmp(received, sent, sizeof sent) == 0);
+  flight_close_tcp_socket_connection(connected.value);
+  CHECK(flight_read_tcp_socket(accepted.value, received, sizeof received) == 0);
+  flight_close_tcp_socket_connection(accepted.value);
+  flight_free_tcp_socket_connection(connected.value);
+  flight_free_tcp_socket_connection(accepted.value);
+
+  flight_free_signal_connection(accept_connection);
+  flight_free_tcp_socket_accepted_signal(accept_signal);
+  flight_free_tcp_socket_listener(listener);
+  flight_free_tcp_socket_options(local);
+  flight_free_net_host_socket_tcp_capability(client_capability);
+  flight_free_net_host_socket_listener_capability(listen_capability);
+  flight_destroy_net_host(host);
+  destroy_completion(&connected);
+  destroy_completion(&accepted);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (argc != 2) {
     fprintf(stderr, "usage: net_host <loopback base url>\n");
@@ -515,7 +587,7 @@ int main(int argc, char **argv) {
   }
   if (check_options() != 0 || check_failure_texts() != 0 || check_loopback_fetch(argv[1]) != 0 ||
       check_reachability(argv[1]) != 0 || check_socket_hostname_resolution() != 0 ||
-      check_udp_loopback() != 0) {
+      check_udp_loopback() != 0 || check_tcp_loopback() != 0) {
     return 1;
   }
   printf("flight-ffi net host: ok\n");

@@ -132,7 +132,6 @@ pub fn close_socket_connection(
 
 /// Closes a raw TCP connection through its stored provider callback (TS
 /// `TcpSocketConnection.closeTcpSocketConnection`).
-// flight-lint: allow(conform-extra) D18: the source declares this operation as a `TcpSocketConnection` method, not a free function
 pub fn close_tcp_socket_connection(connection: &TcpSocketConnection) {
     return (connection.close_tcp_socket_connection)();
 }

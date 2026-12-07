@@ -273,6 +273,7 @@ mod close_tcp_socket_connection {
         let connection = TcpSocketConnection {
             readable: create_readable_stream(Box::new(futures::io::empty())),
             writable: create_writable_stream(Box::new(futures::io::sink())),
+            on_tcp_socket_connection_close: None,
             close_tcp_socket_connection: Arc::new(move || {
                 *counter.lock().unwrap() += 1;
             }),
@@ -717,6 +718,7 @@ mod open_tcp_socket {
         return TcpSocketConnection {
             readable: create_readable_stream(Box::new(futures::io::empty())),
             writable: create_writable_stream(Box::new(futures::io::sink())),
+            on_tcp_socket_connection_close: None,
             close_tcp_socket_connection: close,
         };
     }

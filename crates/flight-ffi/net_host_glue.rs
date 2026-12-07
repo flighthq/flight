@@ -170,6 +170,32 @@ pub unsafe extern "C" fn flight_create_net_host_socket_resolution_capability(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Creates an owned TCP listener capability sharing this net host's shutdown. Returns NULL for an unknown or closed host. Release it with flight_free_net_host_socket_listener_capability."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_net_host_socket_listener_capability|flight_sdk::HostSocketListenerCapability"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_net_host_socket_listener_capability(
+    host: *mut FfiNetHostHandle,
+) -> *mut flight_sdk::HostSocketListenerCapability {
+    return ffi_with_net_host(host, |entry| {
+        flight_host_net::create_net_host_socket_listener_capability(&entry.host)
+    })
+    .map_or(std::ptr::null_mut(), |capability| Box::into_raw(Box::new(capability)));
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Creates an owned TCP client capability sharing this net host's shutdown. Returns NULL for an unknown or closed host. Release it with flight_free_net_host_socket_tcp_capability."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_net_host_socket_tcp_capability|flight_sdk::HostSocketTcpCapability"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_net_host_socket_tcp_capability(
+    host: *mut FfiNetHostHandle,
+) -> *mut flight_sdk::HostSocketTcpCapability {
+    return ffi_with_net_host(host, |entry| {
+        flight_host_net::create_net_host_socket_tcp_capability(&entry.host)
+    })
+    .map_or(std::ptr::null_mut(), |capability| Box::into_raw(Box::new(capability)));
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
 #[doc = "flight-ffi contract|Returns owned default net host options: 10 idle keep-alive connections and 20 redirects, the Fetch standard's limit. Set fields with the flight_set_net_host_options_* accessors."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_net_host_options|flight_host_net::NetHostOptions"]
 #[unsafe(no_mangle)]
@@ -272,6 +298,28 @@ pub unsafe extern "C" fn flight_free_net_host_socket_datagram_capability(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_free_net_host_socket_resolution_capability(
     capability: *mut flight_sdk::HostSocketResolutionCapability,
+) {
+    if !capability.is_null() {
+        unsafe { drop(Box::from_raw(capability)) };
+    }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Releases an owned TCP listener capability. Existing connections retain their host shutdown state independently. NULL is a no-op."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_net_host_socket_listener_capability(
+    capability: *mut flight_sdk::HostSocketListenerCapability,
+) {
+    if !capability.is_null() {
+        unsafe { drop(Box::from_raw(capability)) };
+    }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Releases an owned TCP client capability. Existing connections retain their host shutdown state independently. NULL is a no-op."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_net_host_socket_tcp_capability(
+    capability: *mut flight_sdk::HostSocketTcpCapability,
 ) {
     if !capability.is_null() {
         unsafe { drop(Box::from_raw(capability)) };
@@ -392,4 +440,52 @@ pub unsafe extern "C" fn flight_set_net_host_options_redirect_limit(
     };
     options.redirect_limit = value;
     return value;
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Performs a blocking read from a caller-owned TCP or TLS connection into capacity bytes at out. Returns bytes read, zero at end of stream and SIZE_MAX on error or invalid inputs. The connection and buffer must remain live and exclusive for the call. Serialize calls on the same connection. A zero-length read returns zero."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_read_tcp_socket(
+    connection: *mut flight_sdk::TcpSocketConnection,
+    out: *mut u8,
+    capacity: usize,
+) -> usize {
+    if connection.is_null() || (out.is_null() && capacity != 0) || capacity > isize::MAX as usize {
+        return usize::MAX;
+    }
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let out = if capacity == 0 {
+            &mut []
+        } else {
+            unsafe { std::slice::from_raw_parts_mut(out, capacity) }
+        };
+        let connection = unsafe { &mut *connection };
+        let readable = &mut connection.readable;
+        futures::executor::block_on(flight_sdk::read_readable_stream(out, readable))
+            .unwrap_or(usize::MAX)
+    })).unwrap_or(usize::MAX);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Performs a blocking write from length bytes at data into a caller-owned TCP or TLS connection. Returns bytes written, which may be fewer than requested, or SIZE_MAX on error or invalid inputs. The connection and buffer must remain live for the call. Serialize calls on the same connection."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_write_tcp_socket(
+    connection: *mut flight_sdk::TcpSocketConnection,
+    data: *const u8,
+    length: usize,
+) -> usize {
+    if connection.is_null() || (data.is_null() && length != 0) || length > isize::MAX as usize {
+        return usize::MAX;
+    }
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let data = if length == 0 {
+            &[]
+        } else {
+            unsafe { std::slice::from_raw_parts(data, length) }
+        };
+        let connection = unsafe { &mut *connection };
+        let writable = &mut connection.writable;
+        futures::executor::block_on(flight_sdk::write_writable_stream(writable, data))
+            .unwrap_or(usize::MAX)
+    })).unwrap_or(usize::MAX);
 }

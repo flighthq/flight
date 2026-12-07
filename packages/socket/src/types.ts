@@ -82,7 +82,30 @@ export interface TcpSocketOptions {
 export interface TcpSocketConnection {
   readonly readable: ReadableStream<Uint8Array>;
   readonly writable: WritableStream<Uint8Array>;
+  readonly onTcpSocketConnectionClose?: Signal<void>;
   closeTcpSocketConnection(): void;
+}
+
+export interface TcpSocketAccepted {
+  host: string;
+  port: number;
+  connection: TcpSocketConnection | null;
+}
+
+export interface TcpSocketListener {
+  readonly localHost: string;
+  readonly localPort: number;
+  readonly onTcpSocketAccepted: Signal<TcpSocketAccepted>;
+  readonly onTcpSocketListenerClose: Signal<void>;
+  close(): void;
+}
+
+export interface HostSocketTcpCapability {
+  connect(options: Readonly<TcpSocketOptions>): Promise<TcpSocketConnection>;
+}
+
+export interface HostSocketListenerCapability {
+  listen(options: Readonly<TcpSocketOptions>): TcpSocketListener | null;
 }
 
 // The swappable transport seam realized by the web default (host-web's webHostSocket) and by native
@@ -126,7 +149,9 @@ export interface HostSocketDatagramCapability {
 export interface HostSocketCapabilities {
   readonly connection?: HostSocketCapability;
   readonly datagram?: HostSocketDatagramCapability;
+  readonly listener?: HostSocketListenerCapability;
   readonly resolution?: HostSocketResolutionCapability;
+  readonly tcp?: HostSocketTcpCapability;
 }
 
 // Opaque per-socket runtime: the live connection, the opt-in signal group, the current readyState,

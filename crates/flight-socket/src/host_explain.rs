@@ -18,36 +18,27 @@ pub fn explain_host_socket_capabilities(
     out: &mut HostExplanation,
     socket: &HostSocketCapabilities,
 ) {
-    let mut slots = Vec::new();
-    if socket.connection.is_some() {
-        slots.push("connection".to_string());
-    }
-    if socket.datagram.is_some() {
-        slots.push("datagram".to_string());
-    }
-    if socket.resolution.is_some() {
-        slots.push("resolution".to_string());
-    }
+    let slots = [
+        ("connection", "HostSocketCapability", socket.connection.is_some()),
+        ("datagram", "HostSocketDatagramCapability", socket.datagram.is_some()),
+        ("listener", "HostSocketListenerCapability", socket.listener.is_some()),
+        ("resolution", "HostSocketResolutionCapability", socket.resolution.is_some()),
+        ("tcp", "HostSocketTcpCapability", socket.tcp.is_some()),
+    ];
     out.groups.push(HostCapabilityGroupExplanation {
         group: "socket".to_string(),
-        slots,
+        slots: slots
+            .iter()
+            .filter(|(_, _, present)| *present)
+            .map(|(slot, _, _)| slot.to_string())
+            .collect(),
     });
-    out.capabilities.push(HostCapabilityCoverage {
-        capability: "HostSocketCapability".to_string(),
-        group: "socket".to_string(),
-        is_present: socket.connection.is_some(),
-        slot: "connection".to_string(),
-    });
-    out.capabilities.push(HostCapabilityCoverage {
-        capability: "HostSocketDatagramCapability".to_string(),
-        group: "socket".to_string(),
-        is_present: socket.datagram.is_some(),
-        slot: "datagram".to_string(),
-    });
-    out.capabilities.push(HostCapabilityCoverage {
-        capability: "HostSocketResolutionCapability".to_string(),
-        group: "socket".to_string(),
-        is_present: socket.resolution.is_some(),
-        slot: "resolution".to_string(),
-    });
+    out.capabilities.extend(slots.map(|(slot, capability, is_present)| {
+        HostCapabilityCoverage {
+            capability: capability.to_string(),
+            group: "socket".to_string(),
+            is_present,
+            slot: slot.to_string(),
+        }
+    }));
 }

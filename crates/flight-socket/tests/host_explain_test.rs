@@ -20,7 +20,9 @@ fn empty_socket() -> HostSocketCapabilities {
     return HostSocketCapabilities {
         connection: None,
         datagram: None,
+        listener: None,
         resolution: None,
+        tcp: None,
     };
 }
 
@@ -32,6 +34,23 @@ fn fixture_host_socket_capability() -> HostSocketCapability {
         open_socket: Arc::new(|_, _| unreachable!("fixture")),
         open_tcp_socket: None,
     };
+}
+
+fn expected_coverage(connection: bool) -> Vec<HostCapabilityCoverage> {
+    [
+        ("connection", "HostSocketCapability", connection),
+        ("datagram", "HostSocketDatagramCapability", false),
+        ("listener", "HostSocketListenerCapability", false),
+        ("resolution", "HostSocketResolutionCapability", false),
+        ("tcp", "HostSocketTcpCapability", false),
+    ]
+    .map(|(slot, capability, is_present)| HostCapabilityCoverage {
+        capability: capability.to_string(),
+        group: "socket".to_string(),
+        is_present,
+        slot: slot.to_string(),
+    })
+    .into()
 }
 
 mod explain_host_socket_capabilities {
@@ -51,29 +70,7 @@ mod explain_host_socket_capabilities {
                 },
             ]
         );
-        assert_eq!(
-            out.capabilities,
-            vec![
-                HostCapabilityCoverage {
-                    capability: "HostSocketCapability".to_string(),
-                    group: "socket".to_string(),
-                    is_present: false,
-                    slot: "connection".to_string(),
-                },
-                HostCapabilityCoverage {
-                    capability: "HostSocketDatagramCapability".to_string(),
-                    group: "socket".to_string(),
-                    is_present: false,
-                    slot: "datagram".to_string(),
-                },
-                HostCapabilityCoverage {
-                    capability: "HostSocketResolutionCapability".to_string(),
-                    group: "socket".to_string(),
-                    is_present: false,
-                    slot: "resolution".to_string(),
-                },
-            ]
-        );
+        assert_eq!(out.capabilities, expected_coverage(false));
     }
 
     #[test]
@@ -83,28 +80,6 @@ mod explain_host_socket_capabilities {
         let mut out = composed_so_far();
         explain_host_socket_capabilities(&mut out, &socket);
         assert_eq!(out.groups[1].slots, vec!["connection".to_string()]);
-        assert_eq!(
-            out.capabilities,
-            vec![
-                HostCapabilityCoverage {
-                    capability: "HostSocketCapability".to_string(),
-                    group: "socket".to_string(),
-                    is_present: true,
-                    slot: "connection".to_string(),
-                },
-                HostCapabilityCoverage {
-                    capability: "HostSocketDatagramCapability".to_string(),
-                    group: "socket".to_string(),
-                    is_present: false,
-                    slot: "datagram".to_string(),
-                },
-                HostCapabilityCoverage {
-                    capability: "HostSocketResolutionCapability".to_string(),
-                    group: "socket".to_string(),
-                    is_present: false,
-                    slot: "resolution".to_string(),
-                },
-            ]
-        );
+        assert_eq!(out.capabilities, expected_coverage(true));
     }
 }

@@ -100,6 +100,7 @@ pub struct TcpSocketOptions {
 pub struct TcpSocketConnection {
     pub readable: ReadableStream,
     pub writable: WritableStream,
+    pub on_tcp_socket_connection_close: Option<Signal<()>>,
     pub close_tcp_socket_connection: Arc<dyn Fn() + Send + Sync>,
 }
 
@@ -132,7 +133,9 @@ pub struct HostSocketResolutionCapability {
 pub struct HostSocketCapabilities {
     pub connection: Option<HostSocketCapability>,
     pub datagram: Option<crate::HostSocketDatagramCapability>,
+    pub listener: Option<crate::HostSocketListenerCapability>,
     pub resolution: Option<HostSocketResolutionCapability>,
+    pub tcp: Option<crate::HostSocketTcpCapability>,
 }
 
 /// Opaque per-socket runtime (TS `SocketRuntime`): the live connection, the opt-in signal group,

@@ -218,6 +218,7 @@ mod socket_transport_contract {
         let connection = TcpSocketConnection {
             readable: create_readable_stream(Box::new(futures::io::empty())),
             writable: create_writable_stream(Box::new(futures::io::sink())),
+            on_tcp_socket_connection_close: None,
             close_tcp_socket_connection: Arc::new(move || {
                 *closed_for_connection.lock().unwrap() += 1;
             }),
@@ -240,7 +241,7 @@ mod socket_transport_contract {
 
     #[test]
     fn host_group_keeps_the_connection_slot_optional() {
-        let empty = HostSocketCapabilities { connection: None, datagram: None, resolution: None };
+        let empty = HostSocketCapabilities { connection: None, datagram: None, listener: None, resolution: None, tcp: None };
         assert!(empty.connection.is_none());
         let populated = HostSocketCapabilities {
             connection: Some(HostSocketCapability {
@@ -249,7 +250,9 @@ mod socket_transport_contract {
                 open_tcp_socket: None,
             }),
             datagram: None,
+            listener: None,
             resolution: None,
+            tcp: None,
         };
         assert!(populated.connection.is_some());
     }
