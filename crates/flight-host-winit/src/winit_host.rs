@@ -356,6 +356,9 @@ fn create_native_gpu(window: Arc<Window>) -> Result<NativeGpu, WinitHostFailure>
                 "the selected adapter has no presentation configuration",
             )
         })?;
+    // wgpu's default is the adapter's first mode, often Immediate or Mailbox. A resize reapplies this
+    // configuration, so it has to keep the display sync the SDK's own attachment asks for.
+    configuration.present_mode = wgpu::PresentMode::Fifo;
     if configuration.format.is_srgb() {
         let capabilities = surface.get_capabilities(&adapter);
         if let Some(format) = capabilities

@@ -529,6 +529,9 @@ fn create_gpu_resources(
                 "the selected adapter has no presentation configuration",
             )
         })?;
+    // wgpu's default is the adapter's first mode, often Immediate or Mailbox. A resize reapplies this
+    // configuration, so it has to keep the display sync the SDK's own attachment asks for.
+    configuration.present_mode = wgpu::PresentMode::Fifo;
     if configuration.format.is_srgb()
         && let Some(format) = surface
             .get_capabilities(&adapter)
