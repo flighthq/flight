@@ -98,9 +98,34 @@ export interface HostSocketResolutionCapability {
   resolveHostname(hostname: string): Promise<string[]>;
 }
 
+export interface UdpSocketOptions {
+  host: string;
+  port: number;
+}
+
+export interface UdpDatagram {
+  data: Uint8Array;
+  host: string;
+  port: number;
+}
+
+export interface UdpSocket {
+  readonly localHost: string;
+  readonly localPort: number;
+  readonly onUdpDatagram: Signal<UdpDatagram>;
+  readonly onUdpSocketClose: Signal<void>;
+  send(host: string, port: number, data: Uint8Array): boolean;
+  close(): void;
+}
+
+export interface HostSocketDatagramCapability {
+  bind(options: Readonly<UdpSocketOptions>): UdpSocket | null;
+}
+
 /** The complete socket capability group. An omitted slot is capability absence. */
 export interface HostSocketCapabilities {
   readonly connection?: HostSocketCapability;
+  readonly datagram?: HostSocketDatagramCapability;
   readonly resolution?: HostSocketResolutionCapability;
 }
 

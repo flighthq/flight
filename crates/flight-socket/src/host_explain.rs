@@ -22,6 +22,9 @@ pub fn explain_host_socket_capabilities(
     if socket.connection.is_some() {
         slots.push("connection".to_string());
     }
+    if socket.datagram.is_some() {
+        slots.push("datagram".to_string());
+    }
     if socket.resolution.is_some() {
         slots.push("resolution".to_string());
     }
@@ -34,6 +37,12 @@ pub fn explain_host_socket_capabilities(
         group: "socket".to_string(),
         is_present: socket.connection.is_some(),
         slot: "connection".to_string(),
+    });
+    out.capabilities.push(HostCapabilityCoverage {
+        capability: "HostSocketDatagramCapability".to_string(),
+        group: "socket".to_string(),
+        is_present: socket.datagram.is_some(),
+        slot: "datagram".to_string(),
     });
     out.capabilities.push(HostCapabilityCoverage {
         capability: "HostSocketResolutionCapability".to_string(),

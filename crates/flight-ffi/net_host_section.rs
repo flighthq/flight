@@ -21,6 +21,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_create_net_host_reachability_capability",
         ),
         (
+            "create_net_host_socket_datagram_capability",
+            "flight_create_net_host_socket_datagram_capability",
+        ),
+        (
             "create_net_host_socket_resolution_capability",
             "flight_create_net_host_socket_resolution_capability",
         ),
@@ -59,6 +63,7 @@ const ACCESSORS: &[&str] = &[
     "flight_free_net_host_options",
     "flight_free_net_host_reachability_capability",
     "flight_free_net_host_response_explanation",
+    "flight_free_net_host_socket_datagram_capability",
     "flight_free_net_host_socket_resolution_capability",
     "flight_get_net_host_options_max_idle_connections",
     "flight_get_net_host_options_redirect_limit",
@@ -75,6 +80,7 @@ const OFF_SURFACE: &[&str] = &[
     "flight_free_net_host_options",
     "flight_free_net_host_reachability_capability",
     "flight_free_net_host_response_explanation",
+    "flight_free_net_host_socket_datagram_capability",
     "flight_free_net_host_socket_resolution_capability",
 ];
 

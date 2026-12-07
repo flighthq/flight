@@ -569,7 +569,7 @@ fn collect_function_carriers(
     // explicit annotation must name a pointer the generated signature actually passes to C.
     for lent in function_doc_values(function, CALLBACK_LEND_DOC_PREFIX) {
         let expected = canonical_type_with_aliases(&lent, aliases);
-        let carrier = function
+        let lent_pointer = function
             .sig
             .inputs
             .iter()
@@ -580,11 +580,12 @@ fn collect_function_carriers(
             .flat_map(|callback| &callback.inputs)
             .find(|parameter| type_fingerprint_with_aliases(&parameter.ty, aliases) == expected)
             .and_then(|parameter| pointer(&parameter.ty))
-            .and_then(|pointer| carrier_for_pointer(pointer, owned_types, caller_producible, aliases))
             .unwrap_or_else(|| {
                 panic!("{} does not lend callback carrier {lent}", function.sig.ident)
             });
-        carriers.produces.insert(carrier);
+        if let Some(carrier) = carrier_for_pointer(lent_pointer, owned_types, caller_producible, aliases) {
+            carriers.produces.insert(carrier);
+        }
     }
 
     match ownership.as_ref().map(|ownership| ownership.kind) {

@@ -11,6 +11,7 @@ describe('webHostSocketGroup', () => {
     expect(webHostSocketGroup).not.toBe(webHostSocket);
     expect(webHostSocketGroup.connection).toBe(webHostSocket);
     expect(Object.keys(webHostSocketGroup)).toEqual(['connection']);
+    expect(group.datagram).toBeUndefined();
     expect(group.resolution).toBeUndefined();
   });
 

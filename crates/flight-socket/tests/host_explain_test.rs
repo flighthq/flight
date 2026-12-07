@@ -19,6 +19,7 @@ fn composed_so_far() -> HostExplanation {
 fn empty_socket() -> HostSocketCapabilities {
     return HostSocketCapabilities {
         connection: None,
+        datagram: None,
         resolution: None,
     };
 }
@@ -60,6 +61,12 @@ mod explain_host_socket_capabilities {
                     slot: "connection".to_string(),
                 },
                 HostCapabilityCoverage {
+                    capability: "HostSocketDatagramCapability".to_string(),
+                    group: "socket".to_string(),
+                    is_present: false,
+                    slot: "datagram".to_string(),
+                },
+                HostCapabilityCoverage {
                     capability: "HostSocketResolutionCapability".to_string(),
                     group: "socket".to_string(),
                     is_present: false,
@@ -84,6 +91,12 @@ mod explain_host_socket_capabilities {
                     group: "socket".to_string(),
                     is_present: true,
                     slot: "connection".to_string(),
+                },
+                HostCapabilityCoverage {
+                    capability: "HostSocketDatagramCapability".to_string(),
+                    group: "socket".to_string(),
+                    is_present: false,
+                    slot: "datagram".to_string(),
                 },
                 HostCapabilityCoverage {
                     capability: "HostSocketResolutionCapability".to_string(),

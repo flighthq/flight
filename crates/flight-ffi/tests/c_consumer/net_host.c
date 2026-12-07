@@ -430,13 +430,92 @@ static int check_socket_hostname_resolution(void) {
   return 0;
 }
 
+typedef struct UdpReceipt {
+  Completion done;
+  bool loopback;
+  uint16_t port;
+} UdpReceipt;
+
+static void receive_datagram(void *context, const void *datagram) {
+  UdpReceipt *receipt = context;
+  receipt->loopback = take_string_equal(flight_get_udp_datagram_host(datagram), "127.0.0.1");
+  receipt->port = flight_get_udp_datagram_port(datagram);
+  settle(&receipt->done, flight_get_udp_datagram_data(datagram), NULL);
+}
+
+static void receive_udp_close(void *context) {
+  settle(context, NULL, NULL);
+}
+
+static int check_udp_loopback(void) {
+  FlightNetHost *host = flight_create_net_host(NULL);
+  CHECK(host != NULL);
+  void *capability = flight_create_net_host_socket_datagram_capability(host);
+  void *options = flight_create_udp_socket_options("127.0.0.1", 0);
+  CHECK(capability != NULL && options != NULL);
+  CHECK(flight_bind_udp_socket(NULL, options) == NULL);
+  void *first = flight_bind_udp_socket(capability, options);
+  void *second = flight_bind_udp_socket(capability, options);
+  CHECK(first != NULL && second != NULL);
+  CHECK(take_string_equal(flight_get_udp_socket_local_host(second), "127.0.0.1"));
+  uint16_t second_port = flight_get_udp_socket_local_port(second);
+  CHECK(second_port != 0);
+
+  void *datagrams = flight_retain_udp_socket_on_udp_datagram(second);
+  void *close = flight_retain_udp_socket_on_udp_socket_close(second);
+  CHECK(datagrams != NULL && close != NULL);
+  UdpReceipt receipt;
+  init_completion(&receipt.done);
+  Completion closed;
+  init_completion(&closed);
+  void *packet_connection = flight_connect_udp_datagram_signal(
+      datagrams, receive_datagram, &receipt, NULL, 0, false, NULL);
+  void *close_connection = flight_connect_unit_signal(
+      close, receive_udp_close, &closed, NULL, 0, false, NULL);
+  CHECK(packet_connection != NULL && close_connection != NULL);
+
+  uint8_t sent[] = {0, 4, 255, 8};
+  void *payload = flight_create_array_buffer_view_from_bytes(sent, sizeof sent);
+  CHECK(payload != NULL);
+  CHECK(flight_send_udp_datagram(first, "127.0.0.1", second_port, payload));
+  CHECK(wait_for(&receipt.done));
+  CHECK(receipt.loopback && receipt.port == flight_get_udp_socket_local_port(first));
+  uint8_t received[sizeof sent];
+  CHECK(flight_read_array_buffer_view_bytes(receipt.done.value, 0, received, sizeof received) ==
+        sizeof received);
+  CHECK(memcmp(sent, received, sizeof sent) == 0);
+  flight_free_array_buffer_view(receipt.done.value);
+
+  flight_close_udp_socket(first);
+  CHECK(!flight_send_udp_datagram(first, "127.0.0.1", second_port, payload));
+  flight_destroy_net_host(host);
+  CHECK(wait_for(&closed));
+  CHECK(flight_bind_udp_socket(capability, options) == NULL);
+  flight_close_udp_socket(second);
+  CHECK(closed.calls == 1);
+
+  flight_free_signal_connection(packet_connection);
+  flight_free_signal_connection(close_connection);
+  flight_free_udp_datagram_signal(datagrams);
+  flight_free_unit_signal(close);
+  flight_free_array_buffer_view(payload);
+  flight_free_udp_socket(first);
+  flight_free_udp_socket(second);
+  flight_free_udp_socket_options(options);
+  flight_free_net_host_socket_datagram_capability(capability);
+  destroy_completion(&receipt.done);
+  destroy_completion(&closed);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (argc != 2) {
     fprintf(stderr, "usage: net_host <loopback base url>\n");
     return 2;
   }
   if (check_options() != 0 || check_failure_texts() != 0 || check_loopback_fetch(argv[1]) != 0 ||
-      check_reachability(argv[1]) != 0 || check_socket_hostname_resolution() != 0) {
+      check_reachability(argv[1]) != 0 || check_socket_hostname_resolution() != 0 ||
+      check_udp_loopback() != 0) {
     return 1;
   }
   printf("flight-ffi net host: ok\n");

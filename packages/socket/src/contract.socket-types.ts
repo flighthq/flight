@@ -3,6 +3,7 @@
 export type {
   HostSocketCapabilities,
   HostSocketCapability,
+  HostSocketDatagramCapability,
   HostSocketResolutionCapability,
   Socket,
   SocketCloseInfo,
@@ -18,4 +19,7 @@ export type {
   SocketSignals,
   TcpSocketConnection,
   TcpSocketOptions,
+  UdpDatagram,
+  UdpSocket,
+  UdpSocketOptions,
 } from './types.ts';

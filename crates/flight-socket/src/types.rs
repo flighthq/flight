@@ -131,6 +131,7 @@ pub struct HostSocketResolutionCapability {
 #[derive(Clone, Default)]
 pub struct HostSocketCapabilities {
     pub connection: Option<HostSocketCapability>,
+    pub datagram: Option<crate::HostSocketDatagramCapability>,
     pub resolution: Option<HostSocketResolutionCapability>,
 }
 

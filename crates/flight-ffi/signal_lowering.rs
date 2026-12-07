@@ -725,6 +725,12 @@ pub fn generate_signal_field_retainers(
 fn generate_connect_wrapper(out: &mut String, spec: &SignalPayloadSpec<'_>) {
     let stem = spec.stem;
     let rust_type = spec.rust_type;
+    let lent_payload = match spec.class {
+        SignalPayloadClass::BorrowedStruct => format!(
+            "#[doc = \"flight-ffi callback-lend|*const {rust_type}\"]\n"
+        ),
+        _ => String::new(),
+    };
     let (callback_args, payload_name, invoke) = match &spec.class {
         SignalPayloadClass::Unit => (String::new(), "_payload", "callback(ctx);".to_string()),
         SignalPayloadClass::Scalar { c_type } => (
@@ -761,6 +767,7 @@ fn generate_connect_wrapper(out: &mut String, spec: &SignalPayloadSpec<'_>) {
         "#[doc = \"flight-ffi contract|Connects a callback to Signal<{payload}>. The returned connection retains callback_ctx until synchronous teardown. Borrowed and erased payload pointers are valid only during the callback.\"]\n\
          #[doc = \"flight-ffi ownership|owned-return|flight_free_signal_connection|flight_sdk::SignalConnection\"]\n\
          #[doc = \"flight-ffi nullable|scope\"]\n\
+         {lent_payload}\
          #[unsafe(no_mangle)]\n\
          pub unsafe extern \"C\" fn flight_connect_{stem}_signal(signal: *const flight_sdk::Signal<{rust_type}>, callback_fn: Option<extern \"C\" fn(*mut std::ffi::c_void{callback_args})>, callback_ctx: *mut std::ffi::c_void, release_fn: Option<extern \"C\" fn(*mut std::ffi::c_void)>, priority: i32, once: bool, scope: *const flight_sdk::SignalScope) -> *mut flight_sdk::SignalConnection {{\n    \
              let Some(callback) = callback_fn else {{ return std::ptr::null_mut(); }};\n    \

@@ -5,6 +5,7 @@ mod net_host;
 mod net_host_request;
 mod net_socket_resolution;
 mod net_transport;
+mod net_udp_socket;
 mod types;
 
 pub mod contract;

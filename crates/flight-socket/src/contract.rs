@@ -7,3 +7,4 @@ pub use crate::socket::*;
 pub use crate::socket_resolution::*;
 pub use crate::socket_sugar::*;
 pub use crate::types::*;
+pub use crate::udp_socket::*;

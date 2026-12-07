@@ -11,6 +11,7 @@ mod socket;
 mod socket_resolution;
 mod socket_sugar;
 mod types;
+mod udp_socket;
 
 pub mod contract;
 
@@ -18,9 +19,12 @@ pub mod contract;
 // signatures use. `initialize_socket` and `set_socket_guard` stay contract-only.
 pub use contract::are_socket_guards_enabled;
 pub use contract::attach_socket;
+pub use contract::bind_udp_socket;
 pub use contract::close_socket;
+pub use contract::close_udp_socket;
 pub use contract::create_socket;
 pub use contract::create_socket_guard_state;
+pub use contract::create_udp_socket_options;
 pub use contract::detach_socket;
 pub use contract::disable_socket_guards;
 pub use contract::dispose_socket;
@@ -28,12 +32,19 @@ pub use contract::enable_socket_guards;
 pub use contract::enable_socket_signals;
 pub use contract::explain_socket_send_failure;
 pub use contract::get_socket_ready_state;
+pub use contract::get_udp_datagram_data;
+pub use contract::get_udp_datagram_host;
+pub use contract::get_udp_datagram_port;
+pub use contract::get_udp_socket_local_host;
+pub use contract::get_udp_socket_local_port;
 pub use contract::open_tcp_socket;
 pub use contract::resolve_socket_hostname;
 pub use contract::send_socket_message;
+pub use contract::send_udp_datagram;
 
 pub use contract::HostSocketCapabilities;
 pub use contract::HostSocketCapability;
+pub use contract::HostSocketDatagramCapability;
 pub use contract::HostSocketResolutionCapability;
 pub use contract::Socket;
 pub use contract::SocketBinaryType;
@@ -59,3 +70,6 @@ pub use contract::SocketSendFailureReason;
 pub use contract::SocketSignals;
 pub use contract::TcpSocketConnection;
 pub use contract::TcpSocketOptions;
+pub use contract::UdpDatagram;
+pub use contract::UdpSocket;
+pub use contract::UdpSocketOptions;

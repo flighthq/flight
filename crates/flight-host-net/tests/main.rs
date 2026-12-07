@@ -8,3 +8,5 @@ mod flight_host_net_loopback_fetch_test;
 mod flight_host_net_net_host_test;
 #[path = "net_socket_resolution_test.rs"]
 mod flight_host_net_net_socket_resolution_test;
+#[path = "net_udp_socket_test.rs"]
+mod flight_host_net_net_udp_socket_test;
