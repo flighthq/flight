@@ -832,6 +832,15 @@ static bool draw_frame(FlightSdlGlHost *host, void *state, void *target, const F
     flight_free_gl_scene_2d_render_proxies(proxies);
     return false;
   }
+  GlStateBracketProbe custom_draw = {host, 0, true, true};
+  if (!flight_with_gl_custom_draw(state, visit_raw_gl_scope, &custom_draw) ||
+      custom_draw.calls != 1 || custom_draw.registry_reentry_result) {
+    fprintf(stderr, "draw_frame: inline GL scope failed\n");
+    flight_end_gl_render_pass(state, pass);
+    flight_free_gl_render_pass(pass);
+    flight_free_gl_scene_2d_render_proxies(proxies);
+    return false;
+  }
   flight_render_gl_scene2d(state, proxies, pass, root, NULL);
   bool ended = flight_end_gl_render_pass(state, pass);
   flight_free_gl_render_pass(pass);
@@ -1033,6 +1042,8 @@ int main(void) {
   CHECK(verify_gl_effect_runner_dispatch(state) == 0);
 
   GlStateBracketProbe bracket_probe = {host, 0, true, true};
+  CHECK(!flight_with_gl_custom_draw(state, visit_raw_gl_scope, &bracket_probe));
+  CHECK(bracket_probe.calls == 0);
   CHECK(flight_with_gl_render_state(state, visit_raw_gl_scope, &bracket_probe));
   CHECK(bracket_probe.calls == 1);
   CHECK(!bracket_probe.registry_reentry_result);

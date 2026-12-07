@@ -8,8 +8,11 @@ import type { GlRenderPass, GlRenderTarget, GlTextureRenderTarget } from './cont
 import { clearGlRenderTarget, clearGlRenderTargetAttachments, fillGlRect } from './glFullscreenPass.ts';
 import {
   acquireGlRenderPassHandle,
+  beginGlCustomDraw,
   beginGlRenderPass,
+  endGlCustomDraw,
   endGlRenderPass,
+  getGlCustomDrawContext,
   getGlCurrentRenderPass,
   releaseGlRenderPassHandle,
 } from './glRenderPass.ts';
@@ -49,6 +52,33 @@ function makeTarget(overrides?: Partial<GlTextureRenderTarget>): GlTextureRender
   Object.assign(out, overrides);
   return out;
 }
+
+describe('custom draws', () => {
+  it('flushes only inside the active pass and clears binding facts without losing the pass', () => {
+    const { state, gl } = createGlState();
+    const runtime = getGlRenderStateRuntime(state);
+    const flushed = vi.fn();
+    runtime.flushPendingDraws = flushed;
+    expect(beginGlCustomDraw(state)).toBeNull();
+    const target = makeTarget();
+    const pass = beginGlRenderPass(state, target);
+    runtime.context.currentBlendSignature = { dst: gl.ZERO, equation: gl.FUNC_ADD, src: gl.ONE };
+
+    const draw = beginGlCustomDraw(state)!;
+    expect(flushed).toHaveBeenCalledTimes(1);
+    expect(flushed).toHaveBeenCalledWith(state);
+    expect(getGlCustomDrawContext(draw)).toBe(gl);
+    expect(beginGlCustomDraw(state)).toBeNull();
+    expect(() => endGlRenderPass(pass)).toThrow(/custom draw owns this context/);
+
+    endGlCustomDraw(draw);
+    expect(getGlCustomDrawContext(draw)).toBeNull();
+    expect(getGlCurrentRenderPass(state)).toBe(pass);
+    expect(runtime.currentRenderTarget).toBe(target);
+    expect(runtime.context.currentBlendSignature).toBeNull();
+    endGlRenderPass(pass);
+  });
+});
 
 describe('acquireGlRenderPassHandle', () => {
   it('returns a pass with the given gl, state, and target', () => {

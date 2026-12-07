@@ -5,8 +5,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use flight_render_gl::{
     GlBlendSignature, GlBoundShader, GlRenderState, GlRenderTargetSnapshot, GlScissorRect,
-    GlTextureRealization, GlViewportRect, pop_gl_render_state, push_gl_render_state,
-    with_gl_render_state,
+    GlTextureRealization, GlViewportRect, begin_gl_custom_draw, begin_gl_render_pass,
+    create_gl_screen_render_target, end_gl_custom_draw, end_gl_render_pass,
+    get_gl_custom_draw_context, get_gl_current_render_pass, pop_gl_render_state,
+    push_gl_render_state, with_gl_render_state,
 };
 use glow::HasContext;
 
@@ -16,6 +18,39 @@ static FLUSH_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 fn record_flush(_state: &mut GlRenderState) {
     FLUSH_COUNT.fetch_add(1, Ordering::SeqCst);
+}
+
+mod begin_gl_custom_draw {
+    use super::*;
+
+    #[test]
+    fn requires_an_open_frame_and_flushes_before_lending_its_context() {
+        let mut state = make_state();
+        let target = create_gl_screen_render_target(state.gl.clone(), 16, 12);
+        assert!(begin_gl_custom_draw(&mut state).is_none());
+        let pass = begin_gl_render_pass(&state, &target, None, None).unwrap();
+        fn flush(state: &mut GlRenderState) {
+            // SAFETY: this test owns the live mock GL context on this thread.
+            unsafe { state.gl.viewport(1, 2, 7, 8) };
+        }
+        state.gl_runtime.borrow_mut().flush_pending_draws = Some(flush);
+        let draw = begin_gl_custom_draw(&mut state).unwrap();
+        let gl = get_gl_custom_draw_context(&draw);
+        let mut viewport = [0; 4];
+        // SAFETY: these calls use the mock context lent by the active frame.
+        unsafe {
+            gl.get_parameter_i32_slice(glow::VIEWPORT, &mut viewport);
+            gl.viewport(0, 0, 1, 1);
+        }
+        assert_eq!(viewport, [1, 2, 7, 8]);
+        end_gl_custom_draw(draw);
+        // SAFETY: the context is still current on this thread.
+        unsafe { state.gl.get_parameter_i32_slice(glow::VIEWPORT, &mut viewport) };
+        assert_eq!(viewport, [1, 2, 7, 8]);
+        assert!(get_gl_current_render_pass(&state).is_some());
+        assert!(state.gl_runtime.borrow().current_target.is_some());
+        end_gl_render_pass(&state, &pass).unwrap();
+    }
 }
 
 mod pop_gl_render_state {

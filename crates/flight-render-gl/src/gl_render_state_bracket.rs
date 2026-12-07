@@ -4,11 +4,47 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
+use flight_entity::get_entity_id;
 use glow::HasContext;
 
+use crate::gl_render_pass::invalidate_gl_pass_binding_cache;
 use crate::{GlRenderState, SavedGlRenderState};
 
 const GL_RENDER_STATE_TEXTURE_UNIT_COUNT: usize = 14;
+
+/// An exclusive custom draw in the innermost Flight pass on this GL context.
+#[must_use = "keep the custom draw alive until its GL commands are complete"]
+pub struct GlCustomDraw<'a> {
+    state: &'a mut GlRenderState,
+}
+
+/// Flushes queued draws and saves Flight's tracked GL state. Refuses outside the active pass or
+/// while the same context is already lent. The guest keeps Flight-owned GL resources intact and
+/// restores any additional state it changes outside this bracket's tracked bindings.
+pub fn begin_gl_custom_draw(state: &mut GlRenderState) -> Option<GlCustomDraw<'_>> {
+    let owner = get_entity_id(state);
+    let can_draw = {
+        let context = state.context_state.runtime_state.borrow();
+        !context.custom_draw_active
+            && context.pass_stack.last().is_some_and(|pass| pass.owner_id == owner)
+    };
+    if !can_draw {
+        return None;
+    }
+    push_gl_render_state(state);
+    state.context_state.runtime_state.borrow_mut().custom_draw_active = true;
+    Some(GlCustomDraw { state })
+}
+
+/// Restores the frame bindings and invalidates cached program, texture and blend selections.
+pub fn end_gl_custom_draw(draw: GlCustomDraw<'_>) {
+    drop(draw);
+}
+
+/// Lends the current context for commands into the open frame.
+pub fn get_gl_custom_draw_context<'scope>(draw: &'scope GlCustomDraw<'_>) -> &'scope glow::Context {
+    &draw.state.gl
+}
 
 pub fn pop_gl_render_state(state: &GlRenderState) {
     let Some(saved) = state.gl_runtime.borrow_mut().render_state_stack.pop() else {
@@ -218,4 +254,12 @@ where
         Ok(value) => value,
         Err(payload) => resume_unwind(payload),
     };
+}
+
+impl Drop for GlCustomDraw<'_> {
+    fn drop(&mut self) {
+        self.state.context_state.runtime_state.borrow_mut().custom_draw_active = false;
+        pop_gl_render_state(self.state);
+        invalidate_gl_pass_binding_cache(self.state);
+    }
 }

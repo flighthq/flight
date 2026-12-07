@@ -2956,6 +2956,29 @@ pub unsafe extern "C" fn flight_create_gl_render_state(host: *mut FfiSdlGlHostHa
 }"#,
     },
     HostWrapper {
+        name: "flight_with_gl_custom_draw",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Flushes the innermost active Flight pass on this SDL GL state and calls callback_fn(callback_ctx) on its current context. Flight restores tracked GL state and invalidates the binding cache on return. The callback may draw using its own GL resources. It must preserve Flight-owned resource objects and restore any GL state outside Flight's tracked bracket. SDL GL registry operations are refused during the loan. The callback is synchronous and cannot unwind or jump across the call. Outside the state's active pass, with an invalid state or callback, or on a contained Rust panic, returns false. Otherwise returns the callback result."]
+#[doc = "flight-ffi nullable|callback_ctx"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_with_gl_custom_draw(state: *mut flight_sdk::GlRenderState, callback_fn: Option<extern "C" fn(*mut std::ffi::c_void) -> bool>, callback_ctx: *mut std::ffi::c_void) -> bool {
+    let (Some(state), Some(callback_fn)) = (ffi_resolve_sdl_gl_render_state(state), callback_fn) else {
+        return false;
+    };
+    let Some(_callback_scope) = FfiSdlGlCallbackScope::enter() else {
+        return false;
+    };
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(draw) = flight_sdk::begin_gl_custom_draw(unsafe { &mut *state }) else {
+            return false;
+        };
+        let result = callback_fn(callback_ctx);
+        flight_sdk::end_gl_custom_draw(draw);
+        result
+    })).unwrap_or(false)
+}"#,
+    },
+    HostWrapper {
         name: "flight_with_gl_render_state",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Saves state's tracked GL bindings and capabilities, calls callback_fn(callback_ctx) synchronously exactly once, then restores the saved state even when callback_fn returns false. callback_fn may issue raw GL commands on the current context, but while it runs Flight refuses every SDL GL registry operation, including GL-host, state, target and pass operations; SDL window operations outside that registry are not part of this bracket. callback_fn must not call a non-local jump or let a foreign exception cross the callback boundary. callback_ctx remains caller-owned and may be NULL. Returns callback_fn's value after restoration, or false for a NULL callback, refused state, nested callback, or contained Rust panic. The callback runs only on the SDL GL host's creator thread with its context current."]

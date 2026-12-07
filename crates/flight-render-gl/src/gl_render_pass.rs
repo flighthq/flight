@@ -59,6 +59,9 @@ pub fn begin_gl_render_pass(
     clear: Option<&RenderTargetClear>,
     viewport: Option<&Viewport>,
 ) -> Result<GlRenderPass, String> {
+    if state.context_state.runtime_state.borrow().custom_draw_active {
+        return Err("beginGlRenderPass: a custom draw owns this context".to_string());
+    }
     flush_gl_delete_queue(&state.context_state);
     let owner_id = get_entity_id(state);
     let target_snapshot = snapshot_gl_render_target(target);
@@ -249,6 +252,9 @@ pub fn end_gl_render_pass(state: &GlRenderState, pass: &GlRenderPass) -> Result<
     }
     let saved = {
         let mut context = state.context_state.runtime_state.borrow_mut();
+        if context.custom_draw_active {
+            return Err("endGlRenderPass: a custom draw owns this context".to_string());
+        }
         if context
             .pass_stack
             .last()
@@ -311,7 +317,7 @@ pub fn intersect_gl_rects(a: GlScissorRect, b: GlViewportRect) -> GlScissorRect 
     };
 }
 
-fn invalidate_gl_pass_binding_cache(state: &GlRenderState) {
+pub(crate) fn invalidate_gl_pass_binding_cache(state: &GlRenderState) {
     let mut context = state.context_state.runtime_state.borrow_mut();
     context.binding = None;
     context.current_blend_signature = None;

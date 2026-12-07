@@ -625,6 +625,7 @@ pub struct GlContextRuntime {
     pub scene3d_context_runtime: Option<Box<dyn std::any::Any>>,
     pub(crate) pass_handle_pool: Vec<GlRenderPass>,
     pub(crate) pass_stack: Vec<GlPassStackEntry>,
+    pub(crate) custom_draw_active: bool,
     pub state_runtimes: HashMap<u64, Weak<RefCell<GlRenderStateRuntime>>>,
     /// Per-context caches owned by effects-gl (TS module WeakMaps keyed by the GL context: compiled
     /// effect programs and uniform locations). Opaque here; only effects-gl reads it (D15 slot).

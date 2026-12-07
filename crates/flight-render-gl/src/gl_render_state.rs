@@ -109,6 +109,7 @@ pub fn initialize_gl_context_state(gl: Rc<glow::Context>) -> Result<GlContextSta
         runtime: EntityRuntimeSlot::default(),
         gl,
         runtime_state: std::cell::RefCell::new(GlContextRuntime {
+            custom_draw_active: false,
             binding: None,
             current_blend_signature: None,
             current_texture_realization: None,
