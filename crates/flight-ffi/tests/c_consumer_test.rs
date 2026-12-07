@@ -448,6 +448,22 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
     }
 }
 
+// Tilemap.data.material_data and applyTilemapImportOptions from C, limited to what C can produce:
+// the material list is a snapshot in both directions with empty slots only, NULL clears it, other
+// node kinds are refused, and import options are taken by the call whether or not it is refused.
+// Neither row is credited: C has no producer of a material-data entry or of non-empty options.
+#[test]
+fn tilemap_material_data_and_import_options_ownership_from_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("tilemap_material_data.c", "tilemap_material_data", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi tilemap material data: ok"
+        );
+    }
+}
+
 // createSkin2D from C: counts and influences copied from caller arrays, moved into the shared
 // handle skinning reads, and skinned over an authored rig with a rigid and a blended vertex, deform
 // offsets and an ignored wrong-length deform. NULL, unaddressable or inconsistently packed streams
