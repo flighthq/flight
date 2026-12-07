@@ -60,6 +60,17 @@ describe('mapScale9ShapeCommands', () => {
     expect(out).toEqual(['cubicCurveTo', 6, 2, 4, 4, 6, 6, 8]);
   });
 
+  it('keeps separate coordinate data for each drawPath command', () => {
+    const mapper = { mapX: (x: number) => x * 10, mapY: (y: number) => y * 100 };
+    const source: ShapeCommandToken[] = ['drawPath', 2, [1], [1, 2], 'drawPath', 2, [1], [3, 4]];
+
+    mapScale9ShapeCommands(out, source, mapper);
+
+    expect(out[3]).toEqual([10, 200]);
+    expect(out[7]).toEqual([30, 400]);
+    expect(out[3]).not.toBe(out[7]);
+  });
+
   it('returns a buffer with the same element count as the input', () => {
     const shape = createScale9Shape(grid);
     appendShapeBeginFill(shape, 0xff0000ff);

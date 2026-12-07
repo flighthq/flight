@@ -10,6 +10,33 @@ mod map_scale9_shape_commands {
     use super::*;
 
     #[test]
+    fn keeps_separate_coordinate_data_for_each_path_command() {
+        let source = vec![
+            string("drawPath"),
+            number(2.0),
+            numbers(&[1.0]),
+            numbers(&[1.0, 2.0]),
+            string("drawPath"),
+            number(2.0),
+            numbers(&[1.0]),
+            numbers(&[3.0, 4.0]),
+        ];
+        let mapper = ShapeScale9Mapper {
+            map_x: Arc::new(|value: f64| value * 10.0),
+            map_y: Arc::new(|value: f64| value * 100.0),
+        };
+        let mut out = Vec::new();
+
+        map_scale9_shape_commands(&mut out, &source, &mapper);
+
+        let first = out[3].as_numbers().unwrap();
+        let second = out[7].as_numbers().unwrap();
+        assert_eq!(first, &vec![10.0, 200.0]);
+        assert_eq!(second, &vec![30.0, 400.0]);
+        assert_ne!(first.as_ptr(), second.as_ptr());
+    }
+
+    #[test]
     fn maps_path_coordinates_without_an_f32_round_trip() {
         // 0.1 and 0.2 are not f32 values; an identity mapper must hand them back unchanged.
         let source = vec![

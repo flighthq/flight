@@ -86,10 +86,12 @@ export function mapScale9ShapeCommands(
         out[i + 2] = mapper.mapX(out[i + 2] as number);
         out[i + 3] = mapper.mapY(out[i + 3] as number);
         break;
-      case 'drawPath':
-        remapPathData(_remappedPathData, out[i + 3] as readonly number[], out[i + 2] as readonly number[], mapper);
-        out[i + 3] = _remappedPathData;
+      case 'drawPath': {
+        const remappedPathData: number[] = [];
+        remapPathData(remappedPathData, out[i + 3] as readonly number[], out[i + 2] as readonly number[], mapper);
+        out[i + 3] = remappedPathData;
         break;
+      }
     }
 
     i += argCount + 2;
@@ -137,5 +139,3 @@ function remapPathData(out: number[], source: readonly number[], cmds: readonly 
     }
   }
 }
-
-const _remappedPathData: number[] = [];
