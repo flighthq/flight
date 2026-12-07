@@ -70,7 +70,7 @@ export function storeCookieJarSetCookie(
   if (cookie.domain !== undefined) {
     const canonical = canonicalCookieDomain(cookie.domain.replace(leadingDotPattern, ''));
     if (canonical === null || !matchesCookieDomain(host, canonical, ip)) return false;
-    if (!ip && isPublicSuffix(state, canonical)) {
+    if (!ip && canonical.split('.').length <= publicSuffixLabelCount(state, host)) {
       if (canonical !== host) return false;
       hostOnly = true;
     }
@@ -131,11 +131,18 @@ function isIpHost(host: string): boolean {
   return host.startsWith('[') || ipv4Pattern.test(host);
 }
 
-function isPublicSuffix(rules: CookieJarState, domain: string): boolean {
-  if (rules.exceptions.has(domain)) return false;
-  if (rules.exact.has(domain)) return true;
-  const dot = domain.indexOf('.');
-  return dot < 0 || rules.wildcards.has(domain.slice(dot + 1));
+function publicSuffixLabelCount(rules: CookieJarState, host: string): number {
+  const hostLabels = host.split('.').length;
+  if (rules.exact.size === 0 && rules.wildcards.size === 0 && rules.exceptions.size === 0) return hostLabels;
+  let matched = 1;
+  let tail = host;
+  for (let labels = hostLabels; labels > 0; labels -= 1) {
+    if (rules.exceptions.has(tail) && labels > 1) return labels - 1;
+    if (rules.exact.has(tail)) matched = Math.max(matched, labels);
+    if (labels < hostLabels && rules.wildcards.has(tail)) matched = Math.max(matched, labels + 1);
+    tail = tail.slice(tail.indexOf('.') + 1);
+  }
+  return matched;
 }
 
 function matchesCookieDomain(host: string, domain: string, exact: boolean): boolean {

@@ -103,7 +103,7 @@ pub fn store_cookie_jar_set_cookie(
             if !matches_cookie_domain(&host, &domain, ip) {
                 return false;
             }
-            if !ip && is_public_suffix(&jar.rules, &domain) {
+            if !ip && cookie_label_count(&domain) <= public_suffix_label_count(&jar.rules, &host) {
                 if domain != host {
                     return false;
                 }
@@ -187,14 +187,30 @@ fn default_cookie_path(path: &str) -> &str {
     };
 }
 
-fn is_public_suffix(rules: &PublicSuffixRules, domain: &str) -> bool {
-    if rules.exceptions.contains(domain) {
-        return false;
+fn cookie_label_count(domain: &str) -> usize {
+    return domain.split('.').count();
+}
+
+fn public_suffix_label_count(rules: &PublicSuffixRules, host: &str) -> usize {
+    let host_labels = cookie_label_count(host);
+    if rules.exact.is_empty() && rules.wildcards.is_empty() && rules.exceptions.is_empty() {
+        return host_labels;
     }
-    if rules.exact.contains(domain) {
-        return true;
+    let mut matched = 1;
+    let mut tail = host;
+    for labels in (1..=host_labels).rev() {
+        if rules.exceptions.contains(tail) && labels > 1 {
+            return labels - 1;
+        }
+        if rules.exact.contains(tail) {
+            matched = matched.max(labels);
+        }
+        if labels < host_labels && rules.wildcards.contains(tail) {
+            matched = matched.max(labels + 1);
+        }
+        tail = tail.split_once('.').map_or("", |(_, tail)| tail);
     }
-    return domain.split_once('.').is_none_or(|(_, tail)| rules.wildcards.contains(tail));
+    return matched;
 }
 
 fn matches_cookie_domain(host: &str, domain: &str, exact: bool) -> bool {

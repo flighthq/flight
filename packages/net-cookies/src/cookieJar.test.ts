@@ -33,6 +33,18 @@ describe('storeCookieJarSetCookie', () => {
     expect(storeCookieJarSetCookie(jar, 'https://shop.xn--bcher-kva.test', 'bad=1; Domain=bücher.test', 20)).toBe(false);
   });
 
+  it('matches the response host suffix and defaults to host-only with empty suffix data', () => {
+    const jar = createCookieJar('test\n*.branch.test\n!public.branch.test');
+    const url = 'https://shop.public.branch.test';
+    expect(storeCookieJarSetCookie(jar, url, 'bad=1; Domain=branch.test', 0)).toBe(false);
+    expect(storeCookieJarSetCookie(jar, url, 'ok=1; Domain=public.branch.test', 0)).toBe(true);
+    const missingData = createCookieJar('');
+    expect(storeCookieJarSetCookie(missingData, url, 'bad=1; Domain=public.branch.test', 0)).toBe(false);
+    expect(storeCookieJarSetCookie(missingData, url, 'local=1', 0)).toBe(true);
+    expect(formatCookieJarHeader(missingData, url, 0)).toBe('local=1');
+    expect(formatCookieJarHeader(missingData, 'https://elsewhere.public.branch.test', 0)).toBe('');
+  });
+
   it('preserves creation order on replacement and refuses an insecure overwrite', () => {
     const jar = createCookieJar('test');
     const url = 'https://site.test/';

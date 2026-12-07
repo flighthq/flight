@@ -17,7 +17,8 @@ sha256sum public_suffix_list.dat
 
 Keep the digest with your deployed snapshot and verify it before loading a historical copy. Pass
 the file contents to `createCookieJar` in TypeScript or `create_cookie_jar` in Rust. Exact,
-wildcard and exception rules apply to both the public and private sections of the list.
+wildcard and exception rules apply to both the public and private sections of the list. A jar
+with empty rule data accepts only host-scoped cookies.
 
 On a transport that exposes the HTTP header fields, apply each Set-Cookie field independently
 using the response's URL, then format a Cookie field for the next request URL. The latter also

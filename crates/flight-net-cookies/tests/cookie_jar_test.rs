@@ -31,3 +31,16 @@ fn cookie_jar_replacement_preserves_order_and_refuses_insecure_overwrites() {
     assert!(store_cookie_jar_set_cookie(&jar, url, "__Host-session=; Secure; Path=/; Max-Age=0", 42));
     assert_eq!(format_cookie_jar_header(&jar, url, 42), "second=b");
 }
+
+#[test]
+fn cookie_jar_uses_the_response_hosts_public_suffix_and_defaults_to_host_only() {
+    let jar = create_cookie_jar("test\n*.branch.test\n!public.branch.test");
+    let url = "https://shop.public.branch.test";
+    assert!(!store_cookie_jar_set_cookie(&jar, url, "bad=1; Domain=branch.test", 0));
+    assert!(store_cookie_jar_set_cookie(&jar, url, "ok=1; Domain=public.branch.test", 0));
+    let missing_data = create_cookie_jar("");
+    assert!(!store_cookie_jar_set_cookie(&missing_data, url, "bad=1; Domain=public.branch.test", 0));
+    assert!(store_cookie_jar_set_cookie(&missing_data, url, "local=1", 0));
+    assert_eq!(format_cookie_jar_header(&missing_data, url, 0), "local=1");
+    assert_eq!(format_cookie_jar_header(&missing_data, "https://elsewhere.public.branch.test", 0), "");
+}
