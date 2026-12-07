@@ -436,7 +436,7 @@ typedef struct UdpReceipt {
   uint16_t port;
 } UdpReceipt;
 
-static void receive_datagram(void *context, const void *datagram) {
+static void receive_datagram(void *context, void *datagram) {
   UdpReceipt *receipt = context;
   receipt->loopback = take_string_equal(flight_get_udp_datagram_host(datagram), "127.0.0.1");
   receipt->port = flight_get_udp_datagram_port(datagram);
@@ -508,7 +508,7 @@ static int check_udp_loopback(void) {
   return 0;
 }
 
-static void receive_tcp_connection(void *context, const void *accepted) {
+static void receive_tcp_connection(void *context, void *accepted) {
   bool loopback = take_string_equal(flight_get_tcp_socket_accepted_host(accepted), "127.0.0.1");
   void *connection = flight_take_tcp_socket_connection(accepted);
   void *extra = flight_take_tcp_socket_connection(accepted);
@@ -552,7 +552,7 @@ static int check_tcp_loopback(void) {
 
   /* Closing the listener keeps already accepted streams open. */
   flight_close_tcp_socket_listener(listener);
-  const uint8_t sent[] = {5, 0, 8, 255};
+  uint8_t sent[] = {5, 0, 8, 255};
   uint8_t received[sizeof sent];
   CHECK(flight_write_tcp_socket(connected.value, sent, sizeof sent) == sizeof sent);
   size_t offset = 0;
@@ -614,7 +614,7 @@ static int check_tls_loopback(const char *port_text, const char *certificate_pat
   flight_connect_tls_socket(tls, options, settle, &connected);
   flight_free_tls_socket_options(options);
   CHECK(wait_for(&connected) && connected.error == NULL && connected.value != NULL);
-  const uint8_t sent[] = {0, 71, 255, 32, 7, 33};
+  uint8_t sent[] = {0, 71, 255, 32, 7, 33};
   CHECK(flight_write_tcp_socket(connected.value, sent, sizeof sent) == sizeof sent);
   uint8_t received[sizeof sent];
   size_t offset = 0;
@@ -634,7 +634,7 @@ static int check_tls_loopback(const char *port_text, const char *certificate_pat
 
 static int check_cookie_loopback(const char *base) {
   FlightNetHost *host = flight_create_net_host(NULL);
-  FlightCookieJar *jar = flight_create_cookie_jar("test");
+  void *jar = flight_create_cookie_jar("test");
   void *capability = flight_create_net_host_cookie_capability(host, jar);
   CHECK(host != NULL && jar != NULL && capability != NULL);
   flight_free_cookie_jar(jar);

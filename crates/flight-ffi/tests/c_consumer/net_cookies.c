@@ -17,7 +17,7 @@ static void check_text(char *actual, const char *expected) {
 }
 
 int main(void) {
-    FlightCookieJar *jar = flight_create_cookie_jar("test\n*.branch.test\n!public.branch.test");
+    void *jar = flight_create_cookie_jar("test\n*.branch.test\n!public.branch.test");
     check(jar != NULL, "create a jar with caller-supplied suffix rules");
     const char *url = "https://site.test/store/add";
     check(!flight_store_cookie_jar_set_cookie(jar, url, "wrong=1; Domain=test", 100),
@@ -30,7 +30,7 @@ int main(void) {
     check_text(flight_format_cookie_jar_header(jar, url, 102), "scope=wide");
     flight_free_cookie_jar(jar);
 
-    FlightSetCookie *set_cookie =
+    void *set_cookie =
         flight_parse_set_cookie_header("test=a; Expires=Thu, 01-Jan-70 00:00:01 GMT; HttpOnly");
     check(set_cookie != NULL, "parse Set-Cookie with an Expires comma");
     check_text(flight_format_set_cookie_header(set_cookie),
