@@ -10,7 +10,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use flight_entity::{Ref, get_entity_id};
 use flight_geometry::{Matrix, create_matrix, create_rectangle, multiply_matrix};
-use flight_node::{NodeRef, compute_node_bounds_rectangle};
+use flight_node::{NodeRef, compute_node_root_local_bounds_rectangle};
 use flight_render::{
     NodeRenderer, RenderCache, RenderCacheRefreshOptions, RenderProxies2D, RenderProxy2D,
     RenderTargetPadding, RenderTargetSize, compute_render_cache_transform,
@@ -246,7 +246,7 @@ pub fn refresh_wgpu_render_cache(
         .unwrap_or(1.0);
 
     let mut bounds = create_rectangle(0.0, 0.0, 0.0, 0.0);
-    compute_node_bounds_rectangle(&mut bounds, source, Some(source));
+    compute_node_root_local_bounds_rectangle(&mut bounds, source);
     let mut target_size = RenderTargetSize::default();
     let (width, height) = {
         let size = compute_render_target_size(

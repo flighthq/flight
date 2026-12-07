@@ -7,7 +7,8 @@ use std::sync::{Arc, RwLock};
 use flight_entity::{Ref, get_entity_id};
 use flight_node::NodeRef;
 use flight_render::{
-    RENDER_CACHE_KIND, RenderCache, Scene3DGraphSyncPolicy, create_render_cache, use_render_cache,
+    RENDER_CACHE_KIND, RenderCache, RenderTargetDepth, Scene3DGraphSyncPolicy, create_render_cache,
+    use_render_cache,
 };
 use flight_render_gl::{
     GlRenderState, GlRenderStateOptions, begin_gl_render_pass, create_gl_screen_render_target,
@@ -103,11 +104,12 @@ mod ensure_gl_render_cache_target {
     use super::*;
 
     #[test]
-    fn creates_a_target_sized_to_the_request() {
+    fn creates_a_stencil_backed_target_sized_to_the_request() {
         let state = fake_screen();
         let target = ensure_gl_render_cache_target(&state, &create_render_cache(), 64.0, 32.0);
         assert_eq!(target.borrow().axes.width, 64);
         assert_eq!(target.borrow().axes.height, 32);
+        assert_eq!(target.borrow().axes.depth, RenderTargetDepth::DepthStencil);
     }
 
     #[test]
@@ -243,7 +245,10 @@ mod refresh_gl_render_cache {
         assert!(
             calls_with("clear")
                 .iter()
-                .any(|call| call.integers == vec![i64::from(glow::COLOR_BUFFER_BIT)])
+                .any(|call| call.integers
+                    == vec![i64::from(
+                        glow::COLOR_BUFFER_BIT | glow::STENCIL_BUFFER_BIT
+                    )])
         );
         let target = get_gl_render_cache_target(&screen, &cache.read().unwrap()).unwrap();
         assert_eq!(target.borrow().axes.width, 10);

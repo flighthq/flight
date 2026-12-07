@@ -57,7 +57,7 @@ export function ensureGlRenderCacheTarget(
   const targets = ensureTargets(ownerState);
   let target = targets.get(cache);
   if (target === undefined) {
-    target = createGlTextureRenderTarget(ownerState, { width, height });
+    target = createGlTextureRenderTarget(ownerState, { width, height, depth: 'depth-stencil' });
     targets.set(cache, target);
   } else {
     resizeGlTextureRenderTarget(ownerState, target, width, height);
@@ -105,7 +105,7 @@ export function refreshGlRenderCache(
     dirty = prepareScene2DRender(cacheState, source);
     if (dirty || resized) {
       cacheState.gl.clearColor(0, 0, 0, 0);
-      cacheState.gl.clear(cacheState.gl.COLOR_BUFFER_BIT);
+      cacheState.gl.clear(cacheState.gl.COLOR_BUFFER_BIT | cacheState.gl.STENCIL_BUFFER_BIT);
       renderGlScene2D(pass, source, _renderTransform);
     }
   } finally {

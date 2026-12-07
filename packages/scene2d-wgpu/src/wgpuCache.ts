@@ -1,6 +1,6 @@
 import { createMatrix, createRectangle, multiplyMatrix } from '@flighthq/geometry/contract';
 import type { Matrix } from '@flighthq/geometry/contract';
-import { computeNodeBoundsRectangle } from '@flighthq/node/contract';
+import { computeNodeRootLocalBoundsRectangle } from '@flighthq/node/contract';
 import {
   beginWgpuRenderPass,
   createWgpuOffscreenRenderState,
@@ -108,7 +108,7 @@ export function refreshWgpuRenderCache(
     const minWidth = options?.minWidth ?? 1;
     const minHeight = options?.minHeight ?? 1;
 
-    computeNodeBoundsRectangle(_bounds, source, source);
+    computeNodeRootLocalBoundsRectangle(_bounds, source);
     const { width, height } = computeRenderTargetSize(_targetSize, _bounds, padding, minWidth, minHeight);
 
     const existing = getWgpuRenderCacheTarget(ownerState, cache);

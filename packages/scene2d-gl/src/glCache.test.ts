@@ -31,8 +31,9 @@ beforeEach(() => {
   })) as never);
   vi.spyOn(renderGl, 'createGlTextureRenderTarget').mockImplementation(((
     _state: unknown,
-    descriptor: { width: number; height: number },
+    descriptor: { width: number; height: number; depth?: 'none' | 'depth-stencil' },
   ): GlTextureRenderTarget => {
+    const depth = descriptor.depth ?? 'none';
     const texture = {} as WebGLTexture;
     const out = allocateEntity<any>() as any;
     out.requestedAxes = {
@@ -42,7 +43,7 @@ beforeEach(() => {
       colorAttachments: 1,
       colorFormats: ['rgba8'],
       sampleCount: 1,
-      depth: 'none',
+      depth,
       colorSpace: 'srgb',
     };
     out.framebuffer = {} as WebGLFramebuffer;
@@ -55,7 +56,7 @@ beforeEach(() => {
     out.format = 'rgba8';
     out.colorAttachments = 1;
     out.colorFormats = ['rgba8'];
-    out.depth = 'none';
+    out.depth = depth;
     out.colorSpace = 'srgb';
     out.sampleCount = 1;
     out.width = descriptor.width;
@@ -125,11 +126,12 @@ describe('enableGlRenderCache', () => {
 });
 
 describe('ensureGlRenderCacheTarget', () => {
-  it('creates a target sized to the request', () => {
+  it('creates a stencil-backed target sized to the request', () => {
     const state = fakeScreen();
     const target = ensureGlRenderCacheTarget(state, createRenderCache(), 64, 32);
     expect(target.width).toBe(64);
     expect(target.height).toBe(32);
+    expect(target.depth).toBe('depth-stencil');
   });
 
   it('reuses and resizes the same target on subsequent calls', () => {
@@ -209,6 +211,7 @@ describe('refreshGlRenderCache', () => {
     const rebaked = refreshGlRenderCache(screen, cacheState, cache, obj, { padding: 5 });
     expect(rebaked).toBe(true);
     expect(glNode2D.renderGlScene2D).toHaveBeenCalled();
+    expect(screen.gl.clear).toHaveBeenCalledWith(screen.gl.COLOR_BUFFER_BIT | screen.gl.STENCIL_BUFFER_BIT);
     const target = getGlRenderCacheTarget(screen, cache);
     expect(target).not.toBeNull();
     expect(target!.width).toBe(10);

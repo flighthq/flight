@@ -10,9 +10,10 @@ use flight_geometry::{create_matrix, create_rectangle};
 use flight_node::{NodeRef, compute_node_root_local_bounds_rectangle};
 use flight_render::{
     NodeRenderer, RenderCache, RenderCacheRefreshOptions, RenderProxies2D, RenderProxy2D,
-    RenderTargetDescriptor, RenderTargetPadding, RenderTargetSize, compute_render_cache_transform,
-    compute_render_target_size, compute_scene_2d_render_target_transform, get_render_proxy_cache,
-    noop_renderer_data, prepare_scene_2d_render, register_render_cache_node_renderer,
+    RenderTargetDepth, RenderTargetDescriptor, RenderTargetPadding, RenderTargetSize,
+    compute_render_cache_transform, compute_render_target_size,
+    compute_scene_2d_render_target_transform, get_render_proxy_cache, noop_renderer_data,
+    prepare_scene_2d_render, register_render_cache_node_renderer,
 };
 use flight_render_gl::{
     GlRenderState, GlRenderStateOptions, GlTextureRenderTarget, begin_gl_render_pass,
@@ -116,7 +117,7 @@ pub fn ensure_gl_render_cache_target(
             color_attachments: None,
             color_formats: None,
             sample_count: None,
-            depth: None,
+            depth: Some(RenderTargetDepth::DepthStencil),
             color_space: None,
         },
         None,
@@ -224,7 +225,9 @@ pub fn refresh_gl_render_cache(
         // SAFETY: the clear targets the cache pass framebuffer on the owning GL thread.
         unsafe {
             cache_state.gl.clear_color(0.0, 0.0, 0.0, 0.0);
-            cache_state.gl.clear(glow::COLOR_BUFFER_BIT);
+            cache_state
+                .gl
+                .clear(glow::COLOR_BUFFER_BIT | glow::STENCIL_BUFFER_BIT);
         }
         render_gl_scene2d(
             cache_state,

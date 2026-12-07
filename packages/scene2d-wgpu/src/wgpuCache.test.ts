@@ -1,5 +1,6 @@
 import { EntityRuntimeKey } from '@flighthq/entity/contract';
 import { createMatrix } from '@flighthq/geometry/contract';
+import { addNodeChild } from '@flighthq/node/contract';
 import { createWgpuDeviceState, createWgpuRenderStateRuntime } from '@flighthq/render-wgpu/contract';
 import * as renderWgpu from '@flighthq/render-wgpu/contract';
 import type {
@@ -26,6 +27,7 @@ import {
 } from '@flighthq/render/contract';
 import type { RenderRootGuard } from '@flighthq/render/contract';
 import { createDisplayObject } from '@flighthq/scene2d/contract';
+import { appendShapeRectangle, createShape, registerDefaultShapeBoundsCommands } from '@flighthq/shape/contract';
 import { describe, expect, it } from 'vitest';
 
 import type {
@@ -410,6 +412,25 @@ describe('refreshWgpuRenderCache', () => {
     const target = getWgpuRenderCacheTarget(screen, cache);
     expect(target).not.toBeNull();
     expect(target!.width).toBe(10);
+  });
+
+  it('sizes a rotated cached subtree in the cached root coordinate system', () => {
+    registerDefaultShapeBoundsCommands();
+    const screen = fakeScreen();
+    const cacheState = createCacheState(screen);
+    const cache = createRenderCache();
+    const root = createDisplayObject();
+    const child = createShape();
+    appendShapeRectangle(child, 0, 0, 40, 10);
+    root.rotation = 45;
+    child.x = 20;
+    addNodeChild(root, child);
+
+    refreshWgpuRenderCache(screen, cacheState, cache, root);
+
+    const target = getWgpuRenderCacheTarget(screen, cache)!;
+    expect(target.width).toBe(40);
+    expect(target.height).toBe(10);
   });
 
   it('skips the bake under requiresInvalidation when nothing changed', () => {

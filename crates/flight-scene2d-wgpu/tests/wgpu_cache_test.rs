@@ -4,13 +4,14 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, RwLock};
 
 use flight_entity::Ref;
-use flight_node::NodeRef;
+use flight_node::{NodeRef, add_node_child};
 use flight_render::{
     RENDER_CACHE_KIND, RenderCache, RenderProxies2D, RenderState, Scene3DGraphSyncPolicy,
     copy_all_renderers_from_render_state, copy_render_state_registrations, create_render_cache,
     use_render_cache,
 };
 use flight_render_wgpu::*;
+use flight_scene2d::Node2D;
 use flight_scene2d_wgpu::contract::*;
 
 use crate::support::*;
@@ -418,6 +419,33 @@ mod refresh_wgpu_render_cache {
         assert!(rebaked);
         let target = get_wgpu_render_cache_target(&screen, &cache.read().unwrap()).unwrap();
         assert_eq!(target.read().unwrap().width, 10);
+    }
+
+    #[test]
+    fn sizes_a_rotated_cached_subtree_in_the_cached_root_coordinate_system() {
+        let mut screen = create_wgpu_render_state_for_test(None);
+        let cache_state = create_cache_state(&mut screen, None);
+        let cache = cache();
+        let root = flight_scene2d::create_display_object();
+        root.write().unwrap().node2d_fields_mut().rotation = 45.0;
+        let root: NodeRef = root;
+        let child = create_test_shape();
+        flight_shape::append_shape_rectangle(&child, 0.0, 0.0, 40.0, 10.0);
+        child.write().unwrap().node2d_fields_mut().x = 20.0;
+        let child: NodeRef = child;
+        add_node_child(&root, &child);
+
+        refresh_wgpu_render_cache(
+            &mut screen,
+            &mut cache_state.write().unwrap(),
+            &mut proxies(),
+            &cache,
+            &root,
+            None,
+        );
+
+        let target = get_wgpu_render_cache_target(&screen, &cache.read().unwrap()).unwrap();
+        assert_eq!((target.read().unwrap().width, target.read().unwrap().height), (40, 10));
     }
 
     #[test]
