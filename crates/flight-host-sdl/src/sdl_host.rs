@@ -269,6 +269,7 @@ struct ProviderState {
     modifiers: Mutex<Mod>,
     pointer_position: Mutex<(f32, f32)>,
     pointer_buttons: AtomicU32,
+    fullscreen: AtomicBool,
     touch_ids: Mutex<BTreeMap<u64, i32>>,
     primary_touch: Mutex<Option<u64>>,
     gamepads: Mutex<BTreeMap<i32, InputGamepadConnectData>>,
@@ -276,6 +277,7 @@ struct ProviderState {
     commands: Mutex<Vec<SdlWindowCommand>>,
     screens: Mutex<Vec<ScreenInfo>>,
     close_listeners: Mutex<Vec<Arc<CloseSubscription>>>,
+    fullscreen_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
     lifecycle_listeners: Mutex<Vec<Arc<Listener<dyn Fn() + Send + Sync>>>>,
     move_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32) + Send + Sync>>>>,
     resize_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32, f64) + Send + Sync>>>>,
@@ -412,6 +414,7 @@ fn create_element_fullscreen_capability(
     let request_state = state.clone();
     let exit_state = state.clone();
     let window_target = targets.fullscreen.clone();
+    let subscribe_state = state.clone();
     return HostElementFullscreenCapability {
         provider: state.provider.clone(),
         exit: Arc::new(move || {
@@ -429,7 +432,18 @@ fn create_element_fullscreen_capability(
                 SdlWindowCommand::ElementFullscreen(true, sender)
             });
         }),
-        subscribe: None,
+        subscribe: Some(Arc::new(move |callback| {
+            if !subscribe_state.alive.load(Ordering::Acquire) {
+                return Arc::new(|| {}) as AppUnsubscribe;
+            }
+            let (listener, release) = active_listener(callback);
+            subscribe_state
+                .fullscreen_listeners
+                .lock()
+                .unwrap()
+                .push(listener);
+            return release;
+        })),
     };
 }
 
@@ -864,6 +878,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         modifiers: Mutex::new(Mod::NOMOD),
         pointer_position: Mutex::new((0.0, 0.0)),
         pointer_buttons: AtomicU32::new(0),
+        fullscreen: AtomicBool::new(false),
         touch_ids: Mutex::new(BTreeMap::new()),
         primary_touch: Mutex::new(None),
         gamepads: Mutex::new(BTreeMap::new()),
@@ -871,6 +886,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         commands: Mutex::new(Vec::new()),
         screens: Mutex::new(screens_from_video(&video)),
         close_listeners: Mutex::new(Vec::new()),
+        fullscreen_listeners: Mutex::new(Vec::new()),
         lifecycle_listeners: Mutex::new(Vec::new()),
         move_listeners: Mutex::new(Vec::new()),
         resize_listeners: Mutex::new(Vec::new()),
@@ -2049,6 +2065,17 @@ impl ProviderState {
         }
     }
 
+    fn set_fullscreen(&self, fullscreen: bool) {
+        if self.fullscreen.swap(fullscreen, Ordering::AcqRel) == fullscreen {
+            return;
+        }
+        for listener in self.fullscreen_listeners.lock().unwrap().clone() {
+            if listener.active.load(Ordering::Acquire) {
+                (listener.callback)(fullscreen);
+            }
+        }
+    }
+
     fn set_physical_size(&self, width: u32, height: u32) {
         self.physical_width.store(width, Ordering::Release);
         self.physical_height.store(height, Ordering::Release);
@@ -2217,6 +2244,7 @@ impl SdlHost {
                     unsafe { sdl3::sys::video::SDL_SyncWindow(window.raw()) };
                 }
                 let fullscreen = window.fullscreen_state() != sdl3::video::FullscreenType::Off;
+                self.state.set_fullscreen(fullscreen);
                 let _ = applied.send(requested && fullscreen == enabled);
             }
             SdlWindowCommand::Focus => {
@@ -2760,9 +2788,15 @@ impl SdlHost {
             | WindowEvent::Hidden
             | WindowEvent::Minimized
             | WindowEvent::Maximized
-            | WindowEvent::Restored
-            | WindowEvent::EnterFullscreen
-            | WindowEvent::LeaveFullscreen => self.refresh_window_snapshot(),
+            | WindowEvent::Restored => self.refresh_window_snapshot(),
+            WindowEvent::EnterFullscreen => {
+                self.state.set_fullscreen(true);
+                self.refresh_window_snapshot();
+            }
+            WindowEvent::LeaveFullscreen => {
+                self.state.set_fullscreen(false);
+                self.refresh_window_snapshot();
+            }
             _ => {}
         }
     }

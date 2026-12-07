@@ -26,6 +26,8 @@ pub use contract::explain_winit_pump_status;
 pub use contract::get_winit_host_app_loop_capability;
 pub use contract::get_winit_host_app_locale_capability;
 pub use contract::get_winit_host_cursor_backend;
+pub use contract::get_winit_host_element_fullscreen_capability;
+pub use contract::get_winit_host_fullscreen_target;
 pub use contract::get_winit_host_input_ingress_capability;
 pub use contract::get_winit_host_input_source;
 pub use contract::get_winit_host_lifecycle_capability;

@@ -227,6 +227,7 @@ The host mints one resize, fullscreen and pointer-lock target, each naming its o
 and settles on the pump that applies it. Its outcome reflects SDL's window state, not just
 whether the request was accepted. On X11, fullscreen is carried out by a window manager: with
 none running, the window keeps its size and the request settles `false`.
+Fullscreen subscriptions report deduplicated SDL enter/leave transitions and applied requests.
 
 `HostWindowAttachCapability` binds an app window to the host's own `NativeWindowHandle`. Any
 other handle is refused, and one app window holds the attachment at a time. Closing it through

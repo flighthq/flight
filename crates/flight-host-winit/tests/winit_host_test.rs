@@ -9,6 +9,10 @@ fn assert_borrowed_lifetimes<'host>(host: &'host WinitHost) {
     let _: &'host flight_app::HostAppLocaleCapability = get_winit_host_app_locale_capability(host);
     let _: &'host Arc<dyn flight_interaction::CursorBackend> =
         get_winit_host_cursor_backend(host);
+    let _: &'host flight_app::HostElementFullscreenCapability =
+        get_winit_host_element_fullscreen_capability(host);
+    let _: &'host flight_entity::Ref<flight_app::FullscreenTargetHandle> =
+        get_winit_host_fullscreen_target(host);
     let _: &'host flight_host::WgpuDevice = get_winit_host_wgpu_device(host);
     let _: Option<&'host flight_screen::HostScreenQueryCapability> =
         get_winit_host_screen_query_capability(host);
@@ -111,6 +115,8 @@ fn main() {
     get_winit_host_app_locale_capability::verify(&host, &provider);
     get_winit_host_app_loop_capability::verify(&mut host);
     get_winit_host_cursor_backend::verify(&host);
+    get_winit_host_element_fullscreen_capability::verify(&mut host);
+    get_winit_host_fullscreen_target::verify(&host);
     get_winit_host_lifecycle_capability::verify(&host);
     get_winit_host_input_ingress_capability::verify(&host);
     get_winit_host_surface_display_capability::verify(&mut host);
@@ -217,6 +223,8 @@ mod destroy_winit_host {
             .unwrap()
             .clone();
         let cursor = get_winit_host_cursor_backend(&host).clone();
+        let fullscreen = get_winit_host_element_fullscreen_capability(&host).clone();
+        let fullscreen_target = get_winit_host_fullscreen_target(&host).clone();
         let geometry = get_winit_host_window_geometry_capability(&host)
             .unwrap()
             .clone();
@@ -259,6 +267,11 @@ mod destroy_winit_host {
             format: "bgra8unorm".to_string(),
         };
         assert!((wgpu.attach_surface)(&surface, &attachment).is_none());
+        assert!(!futures::executor::block_on((fullscreen.exit)()).expect("settle fullscreen exit"));
+        assert!(
+            !futures::executor::block_on((fullscreen.request)(&fullscreen_target))
+                .expect("settle fullscreen request")
+        );
         let enabled_checks = Arc::new(AtomicU32::new(0));
         let checks = enabled_checks.clone();
         let mut sink = super::get_winit_host_input_ingress_capability::inert_sink();
@@ -363,6 +376,57 @@ mod get_winit_host_cursor_backend {
         cursor.set_cursor(Some("pointer"));
         cursor.set_cursor(Some("none"));
         cursor.set_cursor(None);
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_element_fullscreen_capability {
+    use super::*;
+
+    pub fn verify(host: &mut WinitHost) {
+        let capability = get_winit_host_element_fullscreen_capability(host).clone();
+        let target = get_winit_host_fullscreen_target(host).clone();
+        assert!(Arc::ptr_eq(
+            &capability.provider,
+            &get_winit_host_native_window(host).provider
+        ));
+        let foreign: flight_entity::Ref<flight_app::FullscreenTargetHandle> =
+            Arc::new(std::sync::RwLock::new(flight_entity::allocate_entity()));
+        assert!(
+            !futures::executor::block_on((capability.request)(&foreign))
+                .expect("reject foreign target")
+        );
+
+        let reports = Arc::new(Mutex::new(Vec::new()));
+        let received = reports.clone();
+        let release = (capability.subscribe.as_ref().expect("fullscreen reports"))(Arc::new(
+            move |fullscreen| received.lock().unwrap().push(fullscreen),
+        ));
+        assert!(
+            futures::executor::block_on((capability.request)(&target))
+                .expect("enter fullscreen")
+        );
+        pump_for(host, Duration::from_millis(60));
+        assert!(futures::executor::block_on((capability.exit)()).expect("leave fullscreen"));
+        pump_for(host, Duration::from_millis(60));
+        assert_eq!(*reports.lock().unwrap(), [true, false]);
+        release();
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_fullscreen_target {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) {
+        assert!(Arc::ptr_eq(
+            get_winit_host_fullscreen_target(host),
+            get_winit_host_fullscreen_target(host)
+        ));
     }
 
     #[test]

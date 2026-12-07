@@ -6,6 +6,10 @@ use flight_host_sdl::*;
 fn assert_borrowed_lifetimes<'host>(host: &'host SdlHost) {
     let _: &'host flight_app::HostAppLocaleCapability = get_sdl_host_app_locale_capability(host);
     let _: &'host Arc<dyn flight_interaction::CursorBackend> = get_sdl_host_cursor_backend(host);
+    let _: &'host flight_app::HostElementFullscreenCapability =
+        get_sdl_host_element_fullscreen_capability(host);
+    let _: &'host flight_entity::Ref<flight_app::FullscreenTargetHandle> =
+        get_sdl_host_fullscreen_target(host);
     let _: Option<&'host flight_host::WgpuDevice> = get_sdl_host_wgpu_device(host);
     let _: Option<&'host flight_surface::HostCanvasCapability> =
         get_sdl_host_canvas_capability(host);
@@ -230,6 +234,11 @@ fn assert_window_attachment(host: &mut SdlHost) {
         &get_sdl_host_element_fullscreen_capability(host).provider,
         &own.provider
     ));
+    assert!(
+        get_sdl_host_element_fullscreen_capability(host)
+            .subscribe
+            .is_some()
+    );
     assert!(Arc::ptr_eq(
         &get_sdl_host_input_pointer_lock_capability(host).provider,
         &own.provider
@@ -274,6 +283,36 @@ fn pointer_mask_sink(masks: &Arc<Mutex<Vec<u32>>>) -> flight_input::InputIngress
         text_input: Arc::new(|_| {}),
         wheel: Arc::new(|_| {}),
     };
+}
+
+fn assert_fullscreen_reports(host: &mut SdlHost, events: &sdl3::EventSubsystem) {
+    let reports = Arc::new(Mutex::new(Vec::new()));
+    let received = reports.clone();
+    let release = (get_sdl_host_element_fullscreen_capability(host)
+        .subscribe
+        .as_ref()
+        .expect("fullscreen reports"))(Arc::new(move |fullscreen| {
+        received.lock().unwrap().push(fullscreen);
+    }));
+    let window_id = only_sdl_window_id();
+    for (timestamp, win_event) in [
+        (5, sdl3::event::WindowEvent::EnterFullscreen),
+        (6, sdl3::event::WindowEvent::LeaveFullscreen),
+    ] {
+        events
+            .push_event(sdl3::event::Event::Window {
+                timestamp,
+                window_id,
+                win_event,
+            })
+            .expect("push fullscreen transition event");
+    }
+    assert_eq!(
+        pump_sdl_host(host).expect("pump fullscreen transitions"),
+        SdlPumpStatus::Continue
+    );
+    assert_eq!(*reports.lock().unwrap(), [true, false]);
+    release();
 }
 
 fn main() {
@@ -408,6 +447,7 @@ fn main() {
     assert_eq!(cancelled_count.load(Ordering::Acquire), 0);
     assert_eq!(*pointer_masks.lock().unwrap(), [1, 3, 2, 0]);
     pointer_release();
+    assert_fullscreen_reports(&mut host, &synthetic_events);
     drop(synthetic_events);
     drop(synthetic_sdl);
 

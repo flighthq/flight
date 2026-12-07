@@ -49,11 +49,25 @@ struct surface_completion {
   unsigned calls;
 };
 
+struct fullscreen_completion {
+  bool value;
+  bool has_error;
+  unsigned calls;
+};
+
 static void complete_surface(void *opaque, void *value, char *error) {
   struct surface_completion *completion = opaque;
   completion->value = value;
   completion->error = error;
   completion->calls++;
+}
+
+static void complete_fullscreen(void *opaque, bool value, char *error) {
+  struct fullscreen_completion *completion = opaque;
+  completion->value = value;
+  completion->has_error = error != NULL;
+  completion->calls++;
+  flight_free_string(error);
 }
 
 static bool run_frame(void *opaque, double time_ms) {
@@ -97,6 +111,8 @@ static void render_tick(void *opaque) {
 static int verify_foreign_thread(void *opaque) {
   const struct window_carriers *window = opaque;
   CHECK(flight_get_winit_host_wgpu_device(window->host) == NULL);
+  CHECK(flight_get_winit_host_element_fullscreen_capability(window->host) == NULL);
+  CHECK(flight_get_winit_host_fullscreen_target(window->host) == NULL);
   CHECK(flight_create_winit_host_surface(window->host) == NULL);
   CHECK(flight_create_winit_host_render_target(window->host) == NULL);
   CHECK(flight_create_wgpu_render_state(window->device, NULL) == NULL);
@@ -164,7 +180,18 @@ int main(void) {
   void *lifecycle = flight_get_winit_host_lifecycle_capability(host);
   void *ingress = flight_get_winit_host_input_ingress_capability(host);
   void *source = flight_get_winit_host_input_source(host);
-  CHECK(device && wgpu && surface && app_cap && lifecycle && ingress && source);
+  void *fullscreen = flight_get_winit_host_element_fullscreen_capability(host);
+  void *fullscreen_target = flight_get_winit_host_fullscreen_target(host);
+  CHECK(device && wgpu && surface && app_cap && lifecycle && ingress && source && fullscreen &&
+        fullscreen_target);
+  struct fullscreen_completion entered = {false, false, 0};
+  flight_request_app_window_fullscreen(fullscreen, fullscreen_target, complete_fullscreen,
+                                       &entered);
+  CHECK(entered.calls == 1 && entered.value && !entered.has_error);
+  struct fullscreen_completion left = {false, false, 0};
+  flight_exit_app_window_fullscreen(fullscreen, complete_fullscreen, &left);
+  CHECK(left.calls == 1 && left.value && !left.has_error);
+  flight_free_fullscreen_target_handle_ref(fullscreen_target);
   struct surface_completion wrapped_surface = {NULL, NULL, 0};
   flight_create_wgpu_surface_from_native_handle(wgpu, surface, NULL, complete_surface,
                                                 &wrapped_surface);
@@ -262,6 +289,8 @@ int main(void) {
   CHECK(flight_get_winit_host_app_loop_capability(host) == NULL);
   CHECK(flight_get_winit_host_app_locale_capability(host) == NULL);
   CHECK(!flight_set_winit_host_cursor(host, "pointer"));
+  CHECK(flight_get_winit_host_element_fullscreen_capability(host) == NULL);
+  CHECK(flight_get_winit_host_fullscreen_target(host) == NULL);
   CHECK(flight_get_winit_host_lifecycle_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_ingress_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_source(host) == NULL);

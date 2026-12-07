@@ -16,6 +16,8 @@ fn winit_lent_carriers_make_the_window_sequence_reachable() {
         "flight_create_winit_host",
         "flight_pump_winit_host",
         "flight_set_winit_host_cursor",
+        "flight_request_app_window_fullscreen",
+        "flight_exit_app_window_fullscreen",
         "flight_start_app_loop",
         "flight_get_app_locale",
         "flight_get_app_preferred_system_languages",

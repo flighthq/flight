@@ -29,6 +29,14 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_set_winit_host_cursor",
         ),
         (
+            "get_winit_host_element_fullscreen_capability",
+            "flight_get_winit_host_element_fullscreen_capability",
+        ),
+        (
+            "get_winit_host_fullscreen_target",
+            "flight_get_winit_host_fullscreen_target",
+        ),
+        (
             "get_winit_host_input_ingress_capability",
             "flight_get_winit_host_input_ingress_capability",
         ),
@@ -71,6 +79,10 @@ const LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_winit_lent_app_locale",
     ),
     (
+        "*const flight_sdk::HostElementFullscreenCapability",
+        "ffi_resolve_winit_lent_element_fullscreen",
+    ),
+    (
         "*const flight_sdk::HostInputIngressCapability",
         "ffi_resolve_winit_lent_input",
     ),
@@ -104,6 +116,7 @@ const TOKEN_NAMES: &[&str] = &[
     "FFI_WINIT_APP_LOCALE_TOKEN_TAG",
     "FFI_WINIT_APP_LOOP_TOKEN_TAG",
     "FFI_WINIT_DEVICE_TOKEN_TAG",
+    "FFI_WINIT_ELEMENT_FULLSCREEN_TOKEN_TAG",
     "FFI_WINIT_HOST_TOKEN_TAG",
     "FFI_WINIT_INPUT_SOURCE_TOKEN_TAG",
     "FFI_WINIT_INPUT_TOKEN_TAG",

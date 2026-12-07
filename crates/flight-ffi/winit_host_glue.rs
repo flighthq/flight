@@ -10,6 +10,7 @@ enum FfiWinitCarrier {
     AppLocale(flight_sdk::HostAppLocaleCapability),
     AppLoop(flight_sdk::HostAppLoopCapability),
     Device(flight_sdk::WgpuDevice),
+    ElementFullscreen(flight_sdk::HostElementFullscreenCapability),
     Input(flight_sdk::HostInputIngressCapability),
     InputSource(flight_sdk::InputIngressSource),
     Lifecycle(flight_sdk::HostLifecycleCapability),
@@ -112,6 +113,17 @@ fn ffi_resolve_winit_lent_device(
     return Some(value);
 }
 
+fn ffi_resolve_winit_lent_element_fullscreen(
+    handle: *const flight_sdk::HostElementFullscreenCapability,
+) -> Option<flight_sdk::HostElementFullscreenCapability> {
+    let FfiWinitCarrier::ElementFullscreen(value) =
+        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_ELEMENT_FULLSCREEN_TOKEN_TAG)?
+    else {
+        return None;
+    };
+    return Some(value);
+}
+
 fn ffi_resolve_winit_lent_input(
     handle: *const flight_sdk::HostInputIngressCapability,
 ) -> Option<flight_sdk::HostInputIngressCapability> {
@@ -175,6 +187,7 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
         FFI_WINIT_APP_LOCALE_TOKEN_TAG,
         FFI_WINIT_APP_LOOP_TOKEN_TAG,
         FFI_WINIT_DEVICE_TOKEN_TAG,
+        FFI_WINIT_ELEMENT_FULLSCREEN_TOKEN_TAG,
         FFI_WINIT_INPUT_TOKEN_TAG,
         FFI_WINIT_INPUT_SOURCE_TOKEN_TAG,
         FFI_WINIT_LIFECYCLE_TOKEN_TAG,
@@ -185,6 +198,7 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
         Some(locale),
         Some(app),
         Some(device),
+        Some(element_fullscreen),
         Some(input),
         Some(source),
         Some(lifecycle),
@@ -211,6 +225,12 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
         (
             device,
             FfiWinitCarrier::Device(winit::get_winit_host_wgpu_device(&host).clone()),
+        ),
+        (
+            element_fullscreen,
+            FfiWinitCarrier::ElementFullscreen(
+                winit::get_winit_host_element_fullscreen_capability(&host).clone(),
+            ),
         ),
         (
             input,
@@ -415,6 +435,37 @@ pub unsafe extern "C" fn flight_set_winit_host_cursor(
         return Some(());
     })
     .is_some();
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostElementFullscreenCapability for the winit host window on its creator thread. It accepts only the target from flight_get_winit_host_fullscreen_target and reports deduplicated native fullscreen transitions. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_element_fullscreen_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostElementFullscreenCapability {
+    return ffi_get_winit_carrier(host, FFI_WINIT_ELEMENT_FULLSCREEN_TOKEN_TAG)
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Returns a fresh owned share of the FullscreenTargetHandle naming the winit host window, the one target its element fullscreen capability accepts. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_fullscreen_target_handle_ref|flight_sdk::Ref<flight_sdk::FullscreenTargetHandle>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_fullscreen_target(
+    host: *mut FfiWinitHostHandle,
+) -> *mut std::ffi::c_void {
+    return ffi_winit_operation(|| {
+        let entry = ffi_find_winit_host(host.addr())?;
+        let host = entry.host.as_ref()?.try_borrow().ok()?;
+        return Some(
+            Box::into_raw(Box::new(
+                flight_host_winit::get_winit_host_fullscreen_target(&host).clone(),
+            ))
+            .cast::<std::ffi::c_void>(),
+        );
+    })
+    .unwrap_or(std::ptr::null_mut());
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]

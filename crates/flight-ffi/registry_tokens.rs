@@ -325,6 +325,11 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_WINIT_APP_LOCALE_TOKEN_TAG",
         tag: 121,
     },
+    TokenFamily {
+        name: "winit host lent element fullscreen capability",
+        tag_const: "FFI_WINIT_ELEMENT_FULLSCREEN_TOKEN_TAG",
+        tag: 123,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.
