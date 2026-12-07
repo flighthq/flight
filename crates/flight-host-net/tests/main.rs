@@ -17,3 +17,6 @@ mod flight_host_net_net_tcp_socket_test;
 mod flight_host_net_net_tls_socket_test;
 #[path = "net_udp_socket_test.rs"]
 mod flight_host_net_net_udp_socket_test;
+
+#[cfg(feature = "cookies")]
+mod net_transport_cookies_test;

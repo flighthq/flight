@@ -12,6 +12,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
     lowerings: &[
         ("create_net_host", "flight_create_net_host"),
         (
+            "create_net_host_cookie_capability",
+            "flight_create_net_host_cookie_capability",
+        ),
+        (
             "create_net_host_font_url_fetch_capability",
             "flight_create_net_host_font_url_fetch_capability",
         ),
@@ -71,6 +75,7 @@ const TOKEN_NAMES: &[&str] = &["FFI_NET_HOST_TOKEN_TAG", "FFI_NET_CAPABILITY_TOK
 
 // The C functions the glue emits beyond the lowerings: the owned records' accessors and releases.
 const ACCESSORS: &[&str] = &[
+    "flight_free_net_host_cookie_capability",
     "flight_free_net_host_font_url_fetch_capability",
     "flight_free_net_host_options",
     "flight_free_net_host_reachability_capability",
@@ -93,6 +98,7 @@ const ACCESSORS: &[&str] = &[
 // The releases and setters are not producers or consumers of any SDK carrier, so they stay out of
 // the reachability surface.
 const OFF_SURFACE: &[&str] = &[
+    "flight_free_net_host_cookie_capability",
     "flight_free_net_host_font_url_fetch_capability",
     "flight_free_net_host_options",
     "flight_free_net_host_reachability_capability",

@@ -20,12 +20,14 @@ struct FfiNetHostEntry {
 struct FfiNetHostRegistry {
     hosts: std::collections::BTreeMap<usize, FfiNetHostEntry>,
     lent: std::collections::BTreeMap<usize, flight_sdk::HostNetCapability>,
+    owned_cookies: std::collections::BTreeSet<usize>,
 }
 
 static FFI_NET_HOSTS: std::sync::Mutex<FfiNetHostRegistry> =
     std::sync::Mutex::new(FfiNetHostRegistry {
         hosts: std::collections::BTreeMap::new(),
         lent: std::collections::BTreeMap::new(),
+        owned_cookies: std::collections::BTreeSet::new(),
     });
 
 // A critical section only inserts, removes or reads plain values and clones, so a lock poisoned by a
@@ -141,6 +143,44 @@ pub unsafe extern "C" fn flight_create_net_host_reachability_capability(
         flight_host_net::create_net_host_reachability_capability(&entry.host)
     })
     .map_or(std::ptr::null_mut(), |capability| Box::into_raw(Box::new(capability)));
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Creates an owned HTTP capability that uses jar on every request and redirect. The capability retains the jar and shares the host connection pool. NULL arguments or an unknown host yield NULL. Release the capability with flight_free_net_host_cookie_capability."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_net_host_cookie_capability|flight_sdk::HostNetCapability"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_net_host_cookie_capability(
+    host: *mut FfiNetHostHandle,
+    jar: *const flight_sdk::CookieJar,
+) -> *mut flight_sdk::HostNetCapability {
+    let Some(jar) = (unsafe { jar.as_ref() }) else {
+        return std::ptr::null_mut();
+    };
+    let Some(capability) = ffi_with_net_host(host, |entry| {
+        flight_host_net::create_net_host_cookie_capability(&entry.host, jar)
+    }) else {
+        return std::ptr::null_mut();
+    };
+    let Some(token) = ffi_mint_registry_token(FFI_NET_CAPABILITY_TOKEN_TAG) else {
+        return std::ptr::null_mut();
+    };
+    let mut registry = ffi_net_hosts();
+    registry.lent.insert(token, capability);
+    registry.owned_cookies.insert(token);
+    return std::ptr::without_provenance_mut(token);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Releases a cookie HTTP capability. Requests already started retain their own access to the jar and to the live host. NULL, unknown, and host-lent capabilities are ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_net_host_cookie_capability(
+    capability: *mut flight_sdk::HostNetCapability,
+) {
+    let token = capability.addr();
+    let mut registry = ffi_net_hosts();
+    if registry.owned_cookies.remove(&token) {
+        registry.lent.remove(&token);
+    }
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_NET"]

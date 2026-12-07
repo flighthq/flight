@@ -23,3 +23,10 @@ On a transport that exposes the HTTP header fields, apply each Set-Cookie field 
 using the response's URL, then format a Cookie field for the next request URL. The latter also
 applies to individual redirect hops. Browser Fetch manages its own cookie store and restricts
 direct script access to these fields.
+
+For native HTTP, enable the `cookies` feature of `flight-host-net` and use
+`create_net_host_cookie_capability(&host, &jar)` for the capability passed to `send_net_request`.
+A capability retains its selected jar and shares the original host's connection pool. Each hop
+uses the jar to compute its Cookie header and process every Set-Cookie field. An explicit
+credentials mode of `Omit` skips jar processing for the whole request. Cookie-aware requests
+derive the Cookie and Host headers from their jar and URL.

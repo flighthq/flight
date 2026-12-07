@@ -69,7 +69,7 @@ native = [
 ]
 # Links and scans flight-host-net: an opaque native HTTP host and the HTTP capability it lends to
 # every net consumer, in the header's FLIGHT_HOST_NET section.
-host-net = ["dep:flight-host-net"]
+host-net = ["dep:flight-host-net", "flight-host-net/cookies"]
 # Links and scans flight-host-platform-native: an opaque native platform identity host and the
 # platform capability it lends to every platform reader, in the header's FLIGHT_HOST_PLATFORM_NATIVE
 # section.

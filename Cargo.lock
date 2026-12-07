@@ -1249,6 +1249,7 @@ dependencies = [
  "flight-font",
  "flight-host",
  "flight-net",
+ "flight-net-cookies",
  "flight-signals",
  "flight-socket",
  "flight-stream",
@@ -1257,6 +1258,7 @@ dependencies = [
  "rustls",
  "serde_json",
  "ureq",
+ "url",
  "webpki-roots",
 ]
 

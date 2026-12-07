@@ -2240,6 +2240,24 @@ fn net_host_section_fetches_from_a_loopback_server_under_sanitizers() {
 }
 
 #[cfg(feature = "host-net")]
+#[test]
+fn net_host_section_keeps_separate_set_cookie_fields_across_redirects() {
+    let server = net_loopback::start();
+    let url = format!("http://{}", server.address);
+    if let Some(output) = z_compile_link_and_run_with_args(
+        Library::HostNet,
+        "net_host.c",
+        "net_host_cookie_transport",
+        true,
+        false,
+        &[Path::new("--cookies"), Path::new(&url)],
+    ) {
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "flight-ffi net cookie transport: ok");
+        assert_eq!(server.paths(), ["/cookie-start", "/area/cookie-echo"]);
+    }
+}
+
+#[cfg(feature = "host-net")]
 #[path = "../../flight-host-net/tests/support_tls.rs"]
 mod socket_tls_loopback;
 
@@ -4312,12 +4330,19 @@ mod net_loopback {
         if reader.read_line(&mut request_line).is_err() {
             return;
         }
+        let mut cookie = String::new();
         loop {
             let mut line = String::new();
             match reader.read_line(&mut line) {
                 Ok(0) | Err(_) => break,
                 Ok(_) if line == "\r\n" => break,
-                Ok(_) => {}
+                Ok(_) => {
+                    if let Some((name, value)) = line.split_once(':') {
+                        if name.eq_ignore_ascii_case("cookie") {
+                            cookie = value.trim().to_string();
+                        }
+                    }
+                }
             }
         }
         let path = request_line
@@ -4326,7 +4351,15 @@ mod net_loopback {
             .unwrap_or_default()
             .to_string();
         paths.lock().unwrap().push(path.clone());
+        if path == "/cookie-start" {
+            let mut stream = reader.into_inner();
+            let _ = stream.write_all(
+                b"HTTP/1.1 302 Found\r\nlocation: /area/cookie-echo\r\nset-cookie: root=a; Expires=Tue, 02 Jan 2040 00:00:00 GMT; Path=/\r\nset-cookie: area=b; Path=/area\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            );
+            return;
+        }
         let (status, content_type, body) = match path.as_str() {
+            "/area/cookie-echo" => ("200 OK", "text/plain; charset=utf-8", cookie.into_bytes()),
             "/text" => (
                 "200 OK",
                 "text/plain; charset=utf-8",

@@ -632,7 +632,35 @@ static int check_tls_loopback(const char *port_text, const char *certificate_pat
   return 0;
 }
 
+static int check_cookie_loopback(const char *base) {
+  FlightNetHost *host = flight_create_net_host(NULL);
+  FlightCookieJar *jar = flight_create_cookie_jar("test");
+  void *capability = flight_create_net_host_cookie_capability(host, jar);
+  CHECK(host != NULL && jar != NULL && capability != NULL);
+  flight_free_cookie_jar(jar);
+
+  void *state = flight_create_net_state();
+  char *url = join_url(base, "/cookie-start");
+  CHECK(state != NULL && url != NULL);
+  void *response = send_get(capability, state, url, 0);
+  CHECK(response != NULL && flight_get_net_response_status(response) == 200);
+  CHECK(take_string_equal(flight_get_net_response_body_text(response), "area=b; root=a"));
+  flight_free_net_response_ref(response);
+  flight_free_net_host_cookie_capability(capability);
+  CHECK(send_get(capability, state, url, 0) == NULL);
+
+  free(url);
+  flight_free_net_state(state);
+  flight_destroy_net_host(host);
+  return 0;
+}
+
 int main(int argc, char **argv) {
+  if (argc == 3 && strcmp(argv[1], "--cookies") == 0) {
+    CHECK(check_cookie_loopback(argv[2]) == 0);
+    puts("flight-ffi net cookie transport: ok");
+    return 0;
+  }
   if (argc == 4 && strcmp(argv[1], "--tls") == 0) {
     CHECK(check_tls_loopback(argv[2], argv[3]) == 0);
     printf("flight-ffi TLS socket: ok\n");

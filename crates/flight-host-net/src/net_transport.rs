@@ -22,7 +22,7 @@ pub(crate) struct NetTransport {
     agent: Agent,
     closed: Arc<AtomicBool>,
     max_response_bytes: usize,
-    redirect_limit: u32,
+    pub(crate) redirect_limit: u32,
 }
 
 /// How a transport request treats a redirect response.
@@ -144,7 +144,7 @@ fn is_net_transport_gzip(headers: &[(String, String)]) -> bool {
     });
 }
 
-fn is_net_transport_redirect_status(status: http::StatusCode) -> bool {
+pub(crate) fn is_net_transport_redirect_status(status: http::StatusCode) -> bool {
     return matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308);
 }
 
@@ -156,11 +156,22 @@ pub(crate) fn run_net_transport_request(
     request: NetTransportRequest,
     on_head: &mut dyn FnMut(&NetTransportHead),
     on_chunk: &mut dyn FnMut(&[u8]) -> bool,
+    #[cfg(feature = "cookies")] cookies: Option<(&flight_net_cookies::CookieJar, &AtomicBool)>,
 ) -> Result<(NetTransportHead, Vec<u8>), NetHostResponseExplanationReason> {
     if transport.closed.load(Ordering::SeqCst) {
         return Err(NetHostResponseExplanationReason::HostDestroyed);
     }
-    let result = send_net_transport_request(transport, request, on_head, on_chunk);
+    let result = (|| {
+        #[cfg(feature = "cookies")]
+        if let Some((jar, cancelled)) = cookies {
+            let response = crate::net_transport_cookies::request_net_transport_with_cookies(
+                transport, request, jar, cancelled,
+            )?;
+            return read_net_transport_response(transport, response, on_head, on_chunk);
+        }
+        let response = request_net_transport_response(transport, request)?;
+        return read_net_transport_response(transport, response, on_head, on_chunk);
+    })();
     // A failure caused by closing the pool reports the close, whatever the socket said.
     return result.map_err(|reason| {
         if transport.closed.load(Ordering::SeqCst)
@@ -172,25 +183,25 @@ pub(crate) fn run_net_transport_request(
     });
 }
 
-fn send_net_transport_request(
-    transport: &NetTransport,
-    request: NetTransportRequest,
-    on_head: &mut dyn FnMut(&NetTransportHead),
-    on_chunk: &mut dyn FnMut(&[u8]) -> bool,
-) -> Result<(NetTransportHead, Vec<u8>), NetHostResponseExplanationReason> {
-    let method = http::Method::from_bytes(request.method.as_bytes())
+pub(crate) fn build_net_transport_request(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: Vec<u8>,
+) -> Result<http::Request<Vec<u8>>, NetHostResponseExplanationReason> {
+    let method = http::Method::from_bytes(method.as_bytes())
         .map_err(|_| NetHostResponseExplanationReason::InvalidRequest)?;
-    let mut builder = http::Request::builder().method(method).uri(&request.url);
+    let mut builder = http::Request::builder().method(method).uri(url);
     // Like a browser, the transport owns content negotiation: it asks for gzip, the encoding it
     // decodes, in place of any caller value.
-    for (name, value) in &request.headers {
+    for (name, value) in headers {
         if !name.eq_ignore_ascii_case("accept-encoding") {
             builder = builder.header(name, value);
         }
     }
     builder = builder.header("accept-encoding", "gzip");
     let http_request = builder
-        .body(request.body.unwrap_or_default())
+        .body(body)
         .map_err(|_| NetHostResponseExplanationReason::InvalidRequest)?;
     match http_request.uri().scheme_str() {
         Some("http") => {}
@@ -198,6 +209,36 @@ fn send_net_transport_request(
         Some(_) => return Err(NetHostResponseExplanationReason::UnsupportedScheme),
         None => return Err(NetHostResponseExplanationReason::InvalidRequest),
     }
+    return Ok(http_request);
+}
+
+pub(crate) fn perform_net_transport_request(
+    transport: &NetTransport,
+    request: http::Request<Vec<u8>>,
+    redirect_limit: u32,
+    follow: bool,
+    timeout: Option<Duration>,
+) -> Result<http::Response<ureq::Body>, NetHostResponseExplanationReason> {
+    let configured = transport
+        .agent
+        .configure_request(request)
+        .max_redirects(redirect_limit)
+        .max_redirects_will_error(follow)
+        .timeout_global(timeout)
+        .build();
+    return transport.agent.run(configured).map_err(get_net_transport_failure);
+}
+
+fn request_net_transport_response(
+    transport: &NetTransport,
+    request: NetTransportRequest,
+) -> Result<http::Response<ureq::Body>, NetHostResponseExplanationReason> {
+    let http_request = build_net_transport_request(
+        &request.method,
+        &request.url,
+        &request.headers,
+        request.body.unwrap_or_default(),
+    )?;
     let redirect_limit = match request.redirect {
         NetTransportRedirect::Follow => transport.redirect_limit,
         NetTransportRedirect::Reject | NetTransportRedirect::Return => 0,
@@ -205,17 +246,13 @@ fn send_net_transport_request(
     // A limit of 0 makes the backing client return the redirect rather than fail, so a follow
     // request with no redirects allowed is checked here.
     let follow_none = request.redirect == NetTransportRedirect::Follow && redirect_limit == 0;
-    let configured = transport
-        .agent
-        .configure_request(http_request)
-        .max_redirects(redirect_limit)
-        .max_redirects_will_error(request.redirect == NetTransportRedirect::Follow)
-        .timeout_global(request.timeout)
-        .build();
-    let response = transport
-        .agent
-        .run(configured)
-        .map_err(get_net_transport_failure)?;
+    let response = perform_net_transport_request(
+        transport,
+        http_request,
+        redirect_limit,
+        request.redirect == NetTransportRedirect::Follow,
+        request.timeout,
+    )?;
     let status = response.status();
     let has_location = response.headers().contains_key(http::header::LOCATION);
     if request.redirect == NetTransportRedirect::Reject && is_net_transport_redirect_status(status)
@@ -225,6 +262,16 @@ fn send_net_transport_request(
     if follow_none && is_net_transport_redirect_status(status) && has_location {
         return Err(NetHostResponseExplanationReason::TooManyRedirects);
     }
+    return Ok(response);
+}
+
+fn read_net_transport_response(
+    transport: &NetTransport,
+    response: http::Response<ureq::Body>,
+    on_head: &mut dyn FnMut(&NetTransportHead),
+    on_chunk: &mut dyn FnMut(&[u8]) -> bool,
+) -> Result<(NetTransportHead, Vec<u8>), NetHostResponseExplanationReason> {
+    let status = response.status();
     let headers = response
         .headers()
         .iter()

@@ -1,5 +1,7 @@
 pub use crate::explain_net_host_response::*;
 pub use crate::net_host::*;
+#[cfg(feature = "cookies")]
+pub use crate::net_transport_cookies::create_net_host_cookie_capability;
 pub use crate::net_socket_resolution::*;
 pub use crate::net_tcp_socket::*;
 pub use crate::net_tls_socket::*;

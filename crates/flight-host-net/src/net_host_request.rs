@@ -263,6 +263,7 @@ fn run_net_host_request_worker(
     response_type: NetResponseType,
     shared: &Mutex<NetHostRequestShared>,
     cancelled: &AtomicBool,
+    #[cfg(feature = "cookies")] jar: Option<&flight_net_cookies::CookieJar>,
 ) -> Result<NetResponse, NetHostResponseExplanationReason> {
     let total = Cell::new(0);
     let mut loaded = 0;
@@ -285,6 +286,8 @@ fn run_net_host_request_worker(
             );
             return true;
         },
+        #[cfg(feature = "cookies")]
+        jar.map(|jar| (jar, cancelled)),
     );
     return result.map(|(head, bytes)| {
         let mut headers = Record::default();
@@ -318,6 +321,21 @@ pub(crate) fn send_net_host_request(
     request: Ref<NetRequest>,
     options: Option<Ref<NetRequestOptions>>,
 ) -> NetResponseFuture {
+    return send_net_host_request_inner(
+        transport,
+        request,
+        options,
+        #[cfg(feature = "cookies")]
+        None,
+    );
+}
+
+pub(crate) fn send_net_host_request_inner(
+    transport: &Arc<RwLock<Option<NetTransport>>>,
+    request: Ref<NetRequest>,
+    options: Option<Ref<NetRequestOptions>>,
+    #[cfg(feature = "cookies")] jar: Option<flight_net_cookies::CookieJar>,
+) -> NetResponseFuture {
     let (progress, signal) = match &options {
         Some(options) => {
             let options = options.read().unwrap();
@@ -325,7 +343,11 @@ pub(crate) fn send_net_host_request(
         }
         None => (None, None),
     };
-    let snapshot = snapshot_net_host_request(&request.read().unwrap());
+    let request = request.read().unwrap();
+    #[cfg(feature = "cookies")]
+    let jar = jar.filter(|_| request.credentials != Some(flight_net::NetCredentials::Omit));
+    let snapshot = snapshot_net_host_request(&request);
+    drop(request);
     let url = snapshot.url.clone();
     let shared = Arc::new(Mutex::new(NetHostRequestShared::default()));
     let cancelled = Arc::new(AtomicBool::new(false));
@@ -359,6 +381,8 @@ pub(crate) fn send_net_host_request(
                             response_type,
                             &progress_shared,
                             &cancelled,
+                            #[cfg(feature = "cookies")]
+                            jar.as_ref(),
                         );
                     });
                 });
