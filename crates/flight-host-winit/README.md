@@ -48,8 +48,7 @@ surface.
 | `HostLifecycleCapability` | yes | `get_winit_host_lifecycle_capability` | active/inactive/background plus resumed/suspended/focus notifications |
 | `HostScreenCapabilities.query` | yes | `get_winit_host_screen_query_capability` | monitor enumeration, current monitor, scale factor, tracked cursor position; on Wayland no monitor is marked primary because winit reports no current monitor there |
 | screen change/details/permission | no | — | winit exposes no portable permission or monitor-change subscription |
-| `HostInputIngressCapability` | yes | `get_winit_host_input_ingress_capability` | keyboard, pointer/touch, relative pointer, wheel, committed/composing text (IME is allowed while a text attachment is active) |
-| gamepad ingress | inert | — | the SDK field is required, but winit has no gamepad API; attach returns an inert release |
+| `HostInputIngressCapability` | yes | `get_winit_host_input_ingress_capability` | keyboard, pointer/touch, relative pointer, wheel, committed/composing text (IME is allowed while a text attachment is active), and native gamepads |
 | `HostSurfaceCapabilities.display` | yes | `get_winit_host_surface_display_capability` | logical display-size requests |
 | `HostSurfaceCapabilities.resize` | yes | `get_winit_host_surface_resize_capability` | backing-size reconfiguration |
 | `HostWgpuCapability` | yes | `get_winit_host_wgpu_capability` | immediate acquisition, surface attachment and live extent |
@@ -84,6 +83,12 @@ typed with Ctrl (without Alt, so AltGr text still commits) or Meta held, is not 
 
 Wheel records carry the pointer position and DOM signs: `delta_y` is positive for wheel-down and
 `delta_x` positive for scrolling right, in lines or pixels as winit reports them.
+
+winit has no gamepad API, so the host privately uses SDL3's gamepad subsystem without asking SDL to
+own the window or application loop. SDL's standard mapping is delivered through the existing Flight
+gamepad connect, disconnect, stick-axis, button, and analog-trigger callbacks. Connected devices are
+replayed to a newly attached enabled sink. Both pump and blocking-run paths poll gamepads at the host
+frame point.
 
 ## Pump and run
 

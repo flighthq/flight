@@ -217,6 +217,8 @@ mod destroy_winit_host {
             .unwrap()
             .clone();
         let app_loop = get_winit_host_app_loop_capability(&host).clone();
+        let ingress = get_winit_host_input_ingress_capability(&host).clone();
+        let input_source = get_winit_host_input_source(&host).clone();
         let wgpu = get_winit_host_wgpu_capability(&host).clone();
         let surface = create_winit_host_surface(&host);
         let device = get_winit_host_wgpu_device(&host).clone();
@@ -252,6 +254,15 @@ mod destroy_winit_host {
             format: "bgra8unorm".to_string(),
         };
         assert!((wgpu.attach_surface)(&surface, &attachment).is_none());
+        let enabled_checks = Arc::new(AtomicU32::new(0));
+        let checks = enabled_checks.clone();
+        let mut sink = super::get_winit_host_input_ingress_capability::inert_sink();
+        sink.is_enabled = Arc::new(move || {
+            checks.fetch_add(1, Ordering::AcqRel);
+            true
+        });
+        (ingress.attach_gamepad)(&input_source, sink, None)();
+        assert_eq!(enabled_checks.load(Ordering::Acquire), 0);
         assert_eq!(fired.load(Ordering::Acquire), 0);
         if let Some(visible) = visible_x11_windows() {
             assert_eq!(visible, 0, "the native window is destroyed");
@@ -342,7 +353,8 @@ mod get_winit_host_app_loop_capability {
 mod get_winit_host_input_ingress_capability {
     use super::*;
 
-    // Text attachments toggle IME idempotently; a foreign source and the gamepad slot stay inert.
+    // Text attachments toggle IME idempotently; foreign sources stay inert and gamepad attach is
+    // safe whether or not this machine has a connected controller.
     pub fn verify(host: &WinitHost) {
         let ingress = get_winit_host_input_ingress_capability(host).clone();
         let source = get_winit_host_input_source(host).clone();
@@ -359,13 +371,13 @@ mod get_winit_host_input_ingress_capability {
         (ingress.attach_gamepad)(&source, inert_sink(), None)();
     }
 
-    fn inert_sink() -> flight_input::InputIngressSink {
+    pub(super) fn inert_sink() -> flight_input::InputIngressSink {
         return flight_input::InputIngressSink {
-            gamepad_axis_move: Arc::new(|_| panic!("winit has no gamepads")),
-            gamepad_button_down: Arc::new(|_| panic!("winit has no gamepads")),
-            gamepad_button_up: Arc::new(|_| panic!("winit has no gamepads")),
-            gamepad_connect: Arc::new(|_| panic!("winit has no gamepads")),
-            gamepad_disconnect: Arc::new(|_| panic!("winit has no gamepads")),
+            gamepad_axis_move: Arc::new(|_| {}),
+            gamepad_button_down: Arc::new(|_| {}),
+            gamepad_button_up: Arc::new(|_| {}),
+            gamepad_connect: Arc::new(|_| {}),
+            gamepad_disconnect: Arc::new(|_| {}),
             is_enabled: Arc::new(|| true),
             key_down: Arc::new(|_| {}),
             key_up: Arc::new(|_| {}),

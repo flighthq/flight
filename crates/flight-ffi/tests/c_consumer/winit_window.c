@@ -196,6 +196,7 @@ int main(void) {
   void *pointer_connection = flight_connect_input_manager_on_pointer_move(
       input_manager, pointer_moved, &input, NULL, 0, false, NULL);
   CHECK(tick_connection && pointer_connection);
+  flight_attach_gamepad_input(ingress, input_manager, source, NULL);
   flight_attach_pointer_input(ingress, input_manager, source, NULL);
   flight_start_app_loop(app_cap, lifecycle, app, NULL);
 

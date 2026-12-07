@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod input_translation;
+mod native_gamepad;
 mod native_locale;
 
 pub use input_translation::*;
