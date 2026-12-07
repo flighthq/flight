@@ -20075,7 +20075,7 @@ pub unsafe extern "C" fn flight_skin_skeleton_2d_attachment_points(out_ptr: *mut
         let names_a_bone = |index: f32| index >= 0.0 && index.fract() == 0.0 && (index as usize) < bones;
         if !ffi_skin_2d_layout_is_valid(&skin.influence_counts, &skin.influences)
             || !skin.influences.chunks_exact(4).all(|influence| names_a_bone(influence[0]))
-            || skin.influence_counts.len().checked_mul(2).is_none_or(|needed| out_len < needed)
+            || out_len / 2 < skin.influence_counts.len()
         {
             return;
         }
