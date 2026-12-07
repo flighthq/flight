@@ -128,6 +128,7 @@ export { webHostShellExternal } from './webShell.ts';
 export * from './webShellHost.ts';
 export * from './webShortcutHost.ts';
 export * from './webSocket.ts';
+export { explainWebHostSocketCapabilities } from './webSocketExplanation.ts';
 export * from './webSocketHost.ts';
 export * from './webSoftKeyboardHost.ts';
 export * from './webStatusBarHost.ts';

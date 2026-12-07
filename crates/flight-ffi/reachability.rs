@@ -583,6 +583,12 @@ fn collect_function_carriers(
             .unwrap_or_else(|| {
                 panic!("{} does not lend callback carrier {lent}", function.sig.ident)
             });
+        assert!(
+            !matches!(&*lent_pointer.elem, Type::BareFn(_)),
+            "{} declares a callback address as a lent value {lent}",
+            function.sig.ident,
+        );
+        // Values C can already produce have no edge to add.
         if let Some(carrier) = carrier_for_pointer(lent_pointer, owned_types, caller_producible, aliases) {
             carriers.produces.insert(carrier);
         }
