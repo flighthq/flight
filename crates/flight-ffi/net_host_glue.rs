@@ -196,6 +196,20 @@ pub unsafe extern "C" fn flight_create_net_host_socket_tcp_capability(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Creates an owned TLS client capability sharing this net host's shutdown. Connections verify the given server name and trust roots. Returns NULL for a closed, unknown or TLS-disabled host. Release it with flight_free_net_host_socket_tls_capability."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_net_host_socket_tls_capability|flight_sdk::HostSocketTlsCapability"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_net_host_socket_tls_capability(
+    host: *mut FfiNetHostHandle,
+) -> *mut flight_sdk::HostSocketTlsCapability {
+    return ffi_with_net_host(host, |entry| {
+        flight_host_net::create_net_host_socket_tls_capability(&entry.host)
+    })
+    .flatten()
+    .map_or(std::ptr::null_mut(), |capability| Box::into_raw(Box::new(capability)));
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
 #[doc = "flight-ffi contract|Returns owned default net host options: 10 idle keep-alive connections and 20 redirects, the Fetch standard's limit. Set fields with the flight_set_net_host_options_* accessors."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_net_host_options|flight_host_net::NetHostOptions"]
 #[unsafe(no_mangle)]
@@ -320,6 +334,17 @@ pub unsafe extern "C" fn flight_free_net_host_socket_listener_capability(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_free_net_host_socket_tcp_capability(
     capability: *mut flight_sdk::HostSocketTcpCapability,
+) {
+    if !capability.is_null() {
+        unsafe { drop(Box::from_raw(capability)) };
+    }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Releases an owned TLS client capability. A started connection retains its host shutdown state independently. NULL is a no-op."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_net_host_socket_tls_capability(
+    capability: *mut flight_sdk::HostSocketTlsCapability,
 ) {
     if !capability.is_null() {
         unsafe { drop(Box::from_raw(capability)) };

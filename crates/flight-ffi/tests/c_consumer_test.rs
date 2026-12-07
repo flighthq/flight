@@ -2229,6 +2229,31 @@ fn net_host_section_fetches_from_a_loopback_server_under_sanitizers() {
     }
 }
 
+#[cfg(feature = "host-net")]
+#[path = "../../flight-host-net/tests/support_tls.rs"]
+mod socket_tls_loopback;
+
+#[cfg(feature = "host-net")]
+#[test]
+fn net_host_section_authenticates_tls_and_transfers_bytes_under_sanitizers() {
+    let Some(consumer) = z_compile_and_link(
+        Library::HostNet, "net_host.c", "net_host_tls", true, false,
+        |_| Vec::new(),
+    ) else {
+        return;
+    };
+    let directory = consumer.executable.parent().unwrap();
+    let root = directory.join("test-root.der");
+    fs::write(&root, socket_tls_loopback::TLS_ROOT).unwrap();
+    let server = socket_tls_loopback::start_tls_echo(2);
+    let output = run(
+        consumer.command().arg("--tls").arg(server.port.to_string()).arg(&root),
+        "run the strict C TLS loopback fixture",
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "flight-ffi TLS socket: ok");
+    assert_eq!(server.worker.join().unwrap(), 1);
+}
+
 // The native platform host from strict C: its lent capability feeds the SDK's platform readers with
 // the compile-time target and, on Linux, the running kernel release, and the platform it names
 // drives accelerator resolution. A destroyed, NULL or forged host or capability reads as Unknown.

@@ -23,6 +23,7 @@ fn empty_socket() -> HostSocketCapabilities {
         listener: None,
         resolution: None,
         tcp: None,
+        tls: None,
     };
 }
 
@@ -43,6 +44,7 @@ fn expected_coverage(connection: bool) -> Vec<HostCapabilityCoverage> {
         ("listener", "HostSocketListenerCapability", false),
         ("resolution", "HostSocketResolutionCapability", false),
         ("tcp", "HostSocketTcpCapability", false),
+        ("tls", "HostSocketTlsCapability", false),
     ]
     .map(|(slot, capability, is_present)| HostCapabilityCoverage {
         capability: capability.to_string(),

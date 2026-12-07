@@ -15,6 +15,7 @@ describe('webHostSocketGroup', () => {
     expect(group.listener).toBeUndefined();
     expect(group.resolution).toBeUndefined();
     expect(group.tcp).toBeUndefined();
+    expect(group.tls).toBeUndefined();
   });
 
   it('exports only the direct group value', async () => {

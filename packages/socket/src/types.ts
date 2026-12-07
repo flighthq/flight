@@ -108,6 +108,17 @@ export interface HostSocketListenerCapability {
   listen(options: Readonly<TcpSocketOptions>): TcpSocketListener | null;
 }
 
+export interface TlsSocketOptions {
+  host: string;
+  port: number;
+  serverName: string;
+  rootCertificate?: Uint8Array;
+}
+
+export interface HostSocketTlsCapability {
+  connect(options: Readonly<TlsSocketOptions>): Promise<TcpSocketConnection>;
+}
+
 // The swappable transport seam realized by the web default (host-web's webHostSocket) and by native
 // hosts. openSocket opens a framed connection for the given options and returns a live handle,
 // wiring the transport's open/message/close/error into `events`. A native backend may additionally
@@ -152,6 +163,7 @@ export interface HostSocketCapabilities {
   readonly listener?: HostSocketListenerCapability;
   readonly resolution?: HostSocketResolutionCapability;
   readonly tcp?: HostSocketTcpCapability;
+  readonly tls?: HostSocketTlsCapability;
 }
 
 // Opaque per-socket runtime: the live connection, the opt-in signal group, the current readyState,

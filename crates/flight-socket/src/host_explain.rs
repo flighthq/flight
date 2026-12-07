@@ -24,6 +24,7 @@ pub fn explain_host_socket_capabilities(
         ("listener", "HostSocketListenerCapability", socket.listener.is_some()),
         ("resolution", "HostSocketResolutionCapability", socket.resolution.is_some()),
         ("tcp", "HostSocketTcpCapability", socket.tcp.is_some()),
+        ("tls", "HostSocketTlsCapability", socket.tls.is_some()),
     ];
     out.groups.push(HostCapabilityGroupExplanation {
         group: "socket".to_string(),

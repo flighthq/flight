@@ -36,6 +36,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "create_net_host_socket_tcp_capability",
             "flight_create_net_host_socket_tcp_capability",
         ),
+        (
+            "create_net_host_socket_tls_capability",
+            "flight_create_net_host_socket_tls_capability",
+        ),
         ("destroy_net_host", "flight_destroy_net_host"),
         (
             "explain_net_host_response",
@@ -75,6 +79,7 @@ const ACCESSORS: &[&str] = &[
     "flight_free_net_host_socket_listener_capability",
     "flight_free_net_host_socket_resolution_capability",
     "flight_free_net_host_socket_tcp_capability",
+    "flight_free_net_host_socket_tls_capability",
     "flight_get_net_host_options_max_idle_connections",
     "flight_get_net_host_options_redirect_limit",
     "flight_get_net_host_response_explanation_reason",
@@ -96,6 +101,7 @@ const OFF_SURFACE: &[&str] = &[
     "flight_free_net_host_socket_listener_capability",
     "flight_free_net_host_socket_resolution_capability",
     "flight_free_net_host_socket_tcp_capability",
+    "flight_free_net_host_socket_tls_capability",
 ];
 
 fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {

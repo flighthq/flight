@@ -136,6 +136,7 @@ pub struct HostSocketCapabilities {
     pub listener: Option<crate::HostSocketListenerCapability>,
     pub resolution: Option<HostSocketResolutionCapability>,
     pub tcp: Option<crate::HostSocketTcpCapability>,
+    pub tls: Option<crate::HostSocketTlsCapability>,
 }
 
 /// Opaque per-socket runtime (TS `SocketRuntime`): the live connection, the opt-in signal group,

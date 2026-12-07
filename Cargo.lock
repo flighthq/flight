@@ -990,6 +990,7 @@ dependencies = [
  "futures",
  "glow 0.18.0",
  "quote",
+ "rustls",
  "serde_json",
  "syn 2.0.119",
  "wgpu",
@@ -1253,8 +1254,10 @@ dependencies = [
  "flight-stream",
  "futures",
  "futures-channel",
+ "rustls",
  "serde_json",
  "ureq",
+ "webpki-roots",
 ]
 
 [[package]]

@@ -580,7 +580,64 @@ static int check_tcp_loopback(void) {
   return 0;
 }
 
+static int check_tls_loopback(const char *port_text, const char *certificate_path) {
+  char *end;
+  long port = strtol(port_text, &end, 10);
+  CHECK(*end == '\0' && port > 0 && port <= 65535);
+  FILE *file = fopen(certificate_path, "rb");
+  CHECK(file != NULL);
+  uint8_t bytes[8192];
+  size_t length = fread(bytes, 1, sizeof bytes, file);
+  CHECK(length > 0 && feof(file));
+  fclose(file);
+  void *root = flight_create_array_buffer_view_from_bytes(bytes, length);
+  FlightNetHost *host = flight_create_net_host(NULL);
+  CHECK(root != NULL && host != NULL);
+  void *tls = flight_create_net_host_socket_tls_capability(host);
+  CHECK(tls != NULL);
+  void *wrong_options = flight_create_tls_socket_options("127.0.0.1", (int32_t)port,
+                                                         "elsewhere.invalid", root);
+  void *options = flight_create_tls_socket_options("127.0.0.1", (int32_t)port, "localhost", root);
+  CHECK(wrong_options != NULL && options != NULL);
+  flight_free_array_buffer_view(root);
+
+  Completion wrong;
+  init_completion(&wrong);
+  flight_connect_tls_socket(tls, wrong_options, settle, &wrong);
+  flight_free_tls_socket_options(wrong_options);
+  CHECK(wait_for(&wrong) && wrong.value == NULL && wrong.error != NULL);
+  flight_free_string(wrong.error);
+  destroy_completion(&wrong);
+
+  Completion connected;
+  init_completion(&connected);
+  flight_connect_tls_socket(tls, options, settle, &connected);
+  flight_free_tls_socket_options(options);
+  CHECK(wait_for(&connected) && connected.error == NULL && connected.value != NULL);
+  const uint8_t sent[] = {0, 71, 255, 32, 7, 33};
+  CHECK(flight_write_tcp_socket(connected.value, sent, sizeof sent) == sizeof sent);
+  uint8_t received[sizeof sent];
+  size_t offset = 0;
+  while (offset < sizeof received) {
+    size_t count = flight_read_tcp_socket(connected.value, received + offset, sizeof received - offset);
+    CHECK(count > 0 && count <= sizeof received - offset);
+    offset += count;
+  }
+  CHECK(memcmp(received, sent, sizeof sent) == 0);
+  flight_close_tcp_socket_connection(connected.value);
+  flight_free_tcp_socket_connection(connected.value);
+  destroy_completion(&connected);
+  flight_free_net_host_socket_tls_capability(tls);
+  flight_destroy_net_host(host);
+  return 0;
+}
+
 int main(int argc, char **argv) {
+  if (argc == 4 && strcmp(argv[1], "--tls") == 0) {
+    CHECK(check_tls_loopback(argv[2], argv[3]) == 0);
+    printf("flight-ffi TLS socket: ok\n");
+    return 0;
+  }
   if (argc != 2) {
     fprintf(stderr, "usage: net_host <loopback base url>\n");
     return 2;
