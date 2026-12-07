@@ -93,7 +93,6 @@ static int verify_wgpu_custom_renderer(void *state, void *target) {
   CHECK(root != NULL);
   FlightNode *custom = flight_get_node_child_at(root, 1);
   CHECK(custom != NULL && flight_set_node_kind(custom, CUSTOM_DRAW_KIND));
-  flight_free_node(custom);
   WgpuCustomRendererProbe probe = {.state = state};
   CHECK(!flight_register_wgpu_custom_node_renderer(state, CUSTOM_DRAW_KIND, NULL, &probe,
                                                    release_custom_wgpu));
@@ -101,27 +100,39 @@ static int verify_wgpu_custom_renderer(void *state, void *target) {
   CHECK(flight_register_wgpu_custom_node_renderer(state, CUSTOM_DRAW_KIND, draw_custom_wgpu, &probe,
                                                   release_custom_wgpu));
   void *proxies = flight_create_wgpu_scene_2d_render_proxies();
-  CHECK(proxies != NULL && flight_prepare_wgpu_scene_2d_render(state, proxies, root));
-  FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(state, target, NULL);
-  CHECK(pass != NULL);
-  probe.flight_pass = pass;
-  CHECK(flight_render_wgpu_scene2d(pass, proxies, root, NULL));
-  CHECK(probe.calls == 1 && probe.drew && probe.refused_invalid && probe.refused_pass_end);
-  CHECK(!flight_draw_wgpu_custom_triangles(probe.expired, CUSTOM_WGSL, 6));
-  CHECK(flight_end_wgpu_render_pass(pass));
-  flight_free_wgpu_render_pass_handle(pass);
-  flight_submit_wgpu_frame(state);
+  CHECK(proxies != NULL);
+  flight_enable_wgpu_clip_support(state);
+  for (unsigned frame = 0; frame < 2; ++frame) {
+    if (frame == 1) {
+      void *circle = flight_create_clip_region_from_circle(18.0, 9.0, 5.0, 0.1);
+      CHECK(circle != NULL && flight_set_node2d_clip(custom, circle));
+      flight_free_clip_region_ref(circle);
+    }
+    CHECK(flight_prepare_wgpu_scene_2d_render(state, proxies, root));
+    FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(state, target, NULL);
+    CHECK(pass != NULL);
+    probe.flight_pass = pass;
+    CHECK(flight_render_wgpu_scene2d(pass, proxies, root, NULL));
+    CHECK(probe.calls == frame + 1 && probe.drew && probe.refused_invalid && probe.refused_pass_end);
+    CHECK(!flight_draw_wgpu_custom_triangles(probe.expired, CUSTOM_WGSL, 6));
+    CHECK(flight_end_wgpu_render_pass(pass));
+    flight_free_wgpu_render_pass_handle(pass);
+    flight_submit_wgpu_frame(state);
 
-  void *bitmap = flight_create_bitmap_from_headless_screen_render_target(target, 10000);
-  CHECK(bitmap != NULL);
-  CHECK(flight_get_bitmap_pixel(bitmap, 12, 9) == UINT32_C(0x0000ffff));
-  CHECK(flight_get_bitmap_pixel(bitmap, 32, 18) == UINT32_C(0x00ff00ff));
-  CHECK(flight_get_bitmap_pixel(bitmap, 38, 23) == UINT32_C(0x00ff00ff));
-  CHECK(flight_get_bitmap_pixel(bitmap, 1, 1) == UINT32_C(0xffffffff));
-  flight_free_bitmap_ref(bitmap);
+    void *bitmap = flight_create_bitmap_from_headless_screen_render_target(target, 10000);
+    CHECK(bitmap != NULL);
+    CHECK(flight_get_bitmap_pixel(bitmap, 18, 9) == UINT32_C(0x0000ffff));
+    CHECK(flight_get_bitmap_pixel(bitmap, 12, 9) ==
+          (frame == 0 ? UINT32_C(0x0000ffff) : UINT32_C(0xffffffff)));
+    CHECK(flight_get_bitmap_pixel(bitmap, 32, 18) == UINT32_C(0x00ff00ff));
+    CHECK(flight_get_bitmap_pixel(bitmap, 38, 23) == UINT32_C(0x00ff00ff));
+    CHECK(flight_get_bitmap_pixel(bitmap, 1, 1) == UINT32_C(0xffffffff));
+    flight_free_bitmap_ref(bitmap);
+  }
   flight_register_wgpu_node_renderer(state, CUSTOM_DRAW_KIND, flight_get_wgpu_shape_renderer());
   CHECK(probe.releases == 1 && probe.release_refused_reentry);
   flight_free_wgpu_scene_2d_render_proxies(proxies);
+  flight_free_node(custom);
   flight_free_node(root);
   return 0;
 }
