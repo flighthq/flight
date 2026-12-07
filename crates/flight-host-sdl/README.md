@@ -219,6 +219,11 @@ desktop core GL 3.3 on Windows/Linux and core 4.1 forward-compatible GL on macOS
 remain open until disconnect. Shutdown marks the provider dead before clearing listeners and then
 releases renderer, input, event, window, subsystem, and SDL objects in dependency order.
 
+The wgpu host negotiates an attached surface's opaque or premultiplied alpha request to the nearest
+mode supported by the native surface and applies it immediately. It retains that resolved mode in
+the complete canvas configuration. Native backing-size changes update only its extent, so they do
+not silently restore SDL's initial alpha mode.
+
 ### Window targets, fullscreen, pointer lock and attachment
 
 The host mints one resize, fullscreen and pointer-lock target, each naming its own window.

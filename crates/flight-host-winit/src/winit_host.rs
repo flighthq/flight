@@ -35,19 +35,18 @@ use flight_lifecycle::{
 };
 use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrame, WgpuCanvasFrameError,
-    WgpuNativeDevice, configure_wgpu_native_surface, create_wgpu_native_device,
-    create_wgpu_surface_context, get_wgpu_texture_format, get_wgpu_texture_format_name,
-    present_wgpu_native_surface_frame,
+    WgpuNativeDevice, create_wgpu_native_device, create_wgpu_surface_context,
+    get_wgpu_texture_format, get_wgpu_texture_format_name, present_wgpu_native_surface_frame,
 };
 use flight_screen::{
     HostScreenCapabilities, HostScreenQueryCapability, ScreenInfo, create_screen_info,
 };
 use flight_surface::{
-    HostSurfaceCapabilities, HostSurfaceDisplayCapability, HostSurfaceResizeCapability,
-    HostWgpuCapability, SurfaceBase, SurfaceRef, WgpuHostAcquisition, WgpuHostAcquisitionOptions,
-    WgpuHostAcquisitionOwnership, WgpuPresentationSurface, WgpuProviderFuture,
-    WgpuSurfaceAttachResult, WgpuSurfaceAttachment, allocate_surface, create_wgpu_host_acquisition,
-    get_surface_handle,
+    GpuCanvasAlphaMode, HostSurfaceCapabilities, HostSurfaceDisplayCapability,
+    HostSurfaceResizeCapability, HostWgpuCapability, SurfaceBase, SurfaceRef, WgpuHostAcquisition,
+    WgpuHostAcquisitionOptions, WgpuHostAcquisitionOwnership, WgpuPresentationSurface,
+    WgpuProviderFuture, WgpuSurfaceAttachResult, WgpuSurfaceAttachment, allocate_surface,
+    create_wgpu_host_acquisition, get_surface_handle,
 };
 use futures::executor::block_on;
 use winit::application::ApplicationHandler;
@@ -123,6 +122,7 @@ struct WinitCanvasContext {
 struct GpuResources {
     _instance: wgpu::Instance,
     _adapter: wgpu::Adapter,
+    alpha_modes: Vec<wgpu::CompositeAlphaMode>,
     configuration: Mutex<wgpu::SurfaceConfiguration>,
     native: WgpuNativeDevice,
     device: WgpuDevice,
@@ -137,6 +137,7 @@ struct WindowIdentity;
 struct NativeGpu {
     instance: wgpu::Instance,
     adapter: wgpu::Adapter,
+    alpha_modes: Vec<wgpu::CompositeAlphaMode>,
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -293,6 +294,7 @@ fn create_gpu_resources(
         GpuResources {
             _instance: native.instance,
             _adapter: native.adapter,
+            alpha_modes: native.alpha_modes,
             configuration: Mutex::new(native.configuration),
             native: native_device,
             device,
@@ -383,18 +385,22 @@ fn create_native_gpu(window: Arc<Window>) -> Result<NativeGpu, WinitHostFailure>
     if configuration.format.is_srgb() {
         let capabilities = surface.get_capabilities(&adapter);
         if let Some(format) = capabilities
+    let capabilities = surface.get_capabilities(&adapter);
+    if configuration.format.is_srgb()
+        && let Some(format) = capabilities
             .formats
-            .into_iter()
+            .iter()
+            .copied()
             .find(|format| !format.is_srgb())
-        {
-            configuration.format = format;
-        }
+    {
+        configuration.format = format;
     }
     surface.configure(&device, &configuration);
     let format = configuration.format;
     return Ok(NativeGpu {
         instance,
         adapter,
+        alpha_modes: capabilities.alpha_modes,
         surface,
         device,
         queue,
@@ -509,10 +515,16 @@ fn create_wgpu_capability(state: &Arc<ProviderState>) -> HostWgpuCapability {
         }),
         attach_surface: Arc::new(move |surface, attachment: &WgpuSurfaceAttachment| {
             if !attach_state.is_live()
+                || attach_state.created_thread != std::thread::current().id()
                 || !attach_state.is_our_surface(surface)
                 || !Arc::ptr_eq(&attachment.device.provider, &attach_state.provider)
                 || !Arc::ptr_eq(&attachment.device.handle, &attach_state.gpu.device.handle)
                 || get_wgpu_texture_format(&attachment.format) != Some(attach_state.gpu.format)
+            {
+                return None;
+            }
+            if !attach_state
+                .configure_surface_alpha_mode(attachment.alpha_mode)
             {
                 return None;
             }
@@ -974,6 +986,13 @@ fn attach_input(state: Arc<ProviderState>, kind: InputAttachmentKind) -> InputIn
     });
 }
 
+fn composite_alpha_mode(alpha_mode: GpuCanvasAlphaMode) -> wgpu::CompositeAlphaMode {
+    return match alpha_mode {
+        GpuCanvasAlphaMode::Opaque => wgpu::CompositeAlphaMode::Opaque,
+        GpuCanvasAlphaMode::Premultiplied => wgpu::CompositeAlphaMode::PreMultiplied,
+    };
+}
+
 /// Ends the host's lifetime on its creator thread and pumps pending native window destruction.
 /// Capability clones fail closed immediately. An acquired frame keeps its surface and native
 /// window alive until the frame is retired.
@@ -1277,6 +1296,24 @@ fn screens(state: &ProviderState) -> Vec<ScreenInfo> {
         .collect();
 }
 
+fn supported_composite_alpha_mode(
+    requested: wgpu::CompositeAlphaMode,
+    supported: &[wgpu::CompositeAlphaMode],
+) -> Option<wgpu::CompositeAlphaMode> {
+    if supported.contains(&requested) {
+        return Some(requested);
+    }
+    if requested == wgpu::CompositeAlphaMode::PreMultiplied
+        && supported.contains(&wgpu::CompositeAlphaMode::Inherit)
+    {
+        return Some(wgpu::CompositeAlphaMode::Inherit);
+    }
+    if supported.contains(&wgpu::CompositeAlphaMode::Auto) {
+        return Some(wgpu::CompositeAlphaMode::Auto);
+    }
+    return supported.first().copied();
+}
+
 impl Default for WinitHostOptions {
     fn default() -> Self {
         return Self {
@@ -1329,11 +1366,8 @@ impl InputAttachments {
 
 impl WgpuCanvasContext for WinitCanvasContext {
     fn configure(&self, configuration: &WgpuCanvasConfiguration) {
-        if let Some(surface) = self
-            .creator_thread_state()
-            .and_then(|state| state.surface())
-        {
-            configure_wgpu_native_surface(&surface, configuration);
+        if let Some(state) = self.creator_thread_state() {
+            state.configure_surface(configuration);
         }
     }
 
@@ -1391,6 +1425,46 @@ impl WinitCanvasContext {
 }
 
 impl ProviderState {
+    fn configure_surface(&self, canvas: &WgpuCanvasConfiguration) -> bool {
+        let Some(surface) = self.surface() else {
+            return false;
+        };
+        let mut configuration = self.gpu.configuration.lock().unwrap();
+        configuration.usage = canvas.usage;
+        configuration.format = canvas.format;
+        configuration.width = canvas.width.max(1);
+        configuration.height = canvas.height.max(1);
+        let Some(alpha_mode) = supported_composite_alpha_mode(
+            canvas.alpha_mode,
+            &self.gpu.alpha_modes,
+        ) else {
+            return false;
+        };
+        configuration.alpha_mode = alpha_mode;
+        configuration.present_mode = wgpu::PresentMode::Fifo;
+        configuration.desired_maximum_frame_latency = 2;
+        configuration.view_formats.clear();
+        configuration.color_space = wgpu::SurfaceColorSpace::Auto;
+        surface.configure(&canvas.device.device, &configuration);
+        return true;
+    }
+
+    fn configure_surface_alpha_mode(&self, alpha_mode: GpuCanvasAlphaMode) -> bool {
+        let Some(surface) = self.surface() else {
+            return false;
+        };
+        let Some(alpha_mode) = supported_composite_alpha_mode(
+            composite_alpha_mode(alpha_mode),
+            &self.gpu.alpha_modes,
+        ) else {
+            return false;
+        };
+        let mut configuration = self.gpu.configuration.lock().unwrap();
+        configuration.alpha_mode = alpha_mode;
+        surface.configure(&self.gpu.native.device, &configuration);
+        return true;
+    }
+
     fn fire_scheduled_frames(&self) {
         let callbacks = {
             let mut callbacks = self.frame_callbacks.lock().unwrap();

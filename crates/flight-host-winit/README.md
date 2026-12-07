@@ -52,7 +52,7 @@ surface.
 | `HostInputIngressCapability` | yes | `get_winit_host_input_ingress_capability` | keyboard, pointer/touch, relative pointer, wheel, committed/composing text (IME is allowed while a text attachment is active), and native gamepads |
 | `HostSurfaceCapabilities.display` | yes | `get_winit_host_surface_display_capability` | logical display-size requests |
 | `HostSurfaceCapabilities.resize` | yes | `get_winit_host_surface_resize_capability` | backing-size reconfiguration |
-| `HostWgpuCapability` | yes | `get_winit_host_wgpu_capability` | immediate acquisition, surface attachment and live extent |
+| `HostWgpuCapability` | yes | `get_winit_host_wgpu_capability` | immediate acquisition, surface attachment and live extent; the nearest supported attached alpha mode survives canvas configuration and native resize |
 
 The host owns exactly one window, so the window capabilities act on it whatever `AppWindow` record
 the caller passes.

@@ -46,20 +46,20 @@ use flight_lifecycle::{
 use flight_render_gl::GlContextToken;
 use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrame, WgpuCanvasFrameError,
-    WgpuNativeDevice, configure_wgpu_native_surface, create_wgpu_native_device,
-    create_wgpu_surface_context, get_wgpu_texture_format, get_wgpu_texture_format_name,
-    present_wgpu_native_surface_frame,
+    WgpuNativeDevice, create_wgpu_native_device, create_wgpu_surface_context,
+    get_wgpu_texture_format, get_wgpu_texture_format_name, present_wgpu_native_surface_frame,
 };
 use flight_screen::{
     HostScreenCapabilities, HostScreenQueryCapability, ScreenInfo, create_screen_info,
 };
 use flight_surface::{
-    CanvasSurface, GlContextOptions, HostCanvasCapabilities, HostCanvasCapability,
-    HostGlCapabilities, HostGlCapability, HostSurfaceCapabilities, HostSurfaceDisplayCapability,
-    HostSurfaceResizeCapability, HostWgpuCapabilities, HostWgpuCapability, SurfaceBase, SurfaceRef,
-    WgpuHostAcquisition, WgpuHostAcquisitionOptions, WgpuHostAcquisitionOwnership,
-    WgpuPresentationSurface, WgpuProviderFuture, WgpuSurfaceAttachResult, WgpuSurfaceAttachment,
-    allocate_surface, create_wgpu_host_acquisition, get_surface_handle,
+    CanvasSurface, GlContextOptions, GpuCanvasAlphaMode, HostCanvasCapabilities,
+    HostCanvasCapability, HostGlCapabilities, HostGlCapability, HostSurfaceCapabilities,
+    HostSurfaceDisplayCapability, HostSurfaceResizeCapability, HostWgpuCapabilities,
+    HostWgpuCapability, SurfaceBase, SurfaceRef, WgpuHostAcquisition,
+    WgpuHostAcquisitionOptions, WgpuHostAcquisitionOwnership, WgpuPresentationSurface,
+    WgpuProviderFuture, WgpuSurfaceAttachResult, WgpuSurfaceAttachment, allocate_surface,
+    create_wgpu_host_acquisition, get_surface_handle,
 };
 use futures::channel::oneshot;
 use futures::executor::block_on;
@@ -226,6 +226,7 @@ struct SdlWgpuSurfaceOwner {
 #[derive(Clone)]
 struct SdlWgpuShared {
     owner: Weak<SdlWgpuSurfaceOwner>,
+    alpha_modes: Vec<wgpu::CompositeAlphaMode>,
     configuration: Arc<Mutex<wgpu::SurfaceConfiguration>>,
     native: WgpuNativeDevice,
     device: WgpuDevice,
@@ -242,6 +243,8 @@ struct SdlWgpuNativeResources {
 
 struct SdlWgpuCanvasContext {
     owner: Weak<SdlWgpuSurfaceOwner>,
+    alpha_modes: Vec<wgpu::CompositeAlphaMode>,
+    configuration: Arc<Mutex<wgpu::SurfaceConfiguration>>,
     alive: Arc<AtomicBool>,
     creator_thread: ThreadId,
 }
@@ -558,11 +561,12 @@ fn create_gpu_resources(
     // wgpu's default is the adapter's first mode, often Immediate or Mailbox. A resize reapplies this
     // configuration, so it has to keep the display sync the SDK's own attachment asks for.
     configuration.present_mode = wgpu::PresentMode::Fifo;
+    let capabilities = surface.get_capabilities(&adapter);
     if configuration.format.is_srgb()
-        && let Some(format) = surface
-            .get_capabilities(&adapter)
+        && let Some(format) = capabilities
             .formats
-            .into_iter()
+            .iter()
+            .copied()
             .find(|format| !format.is_srgb())
     {
         configuration.format = format;
@@ -581,12 +585,15 @@ fn create_gpu_resources(
     };
     let canvas: Arc<dyn WgpuCanvasContext> = Arc::new(SdlWgpuCanvasContext {
         owner: Arc::downgrade(&owner),
+        alpha_modes: capabilities.alpha_modes.clone(),
+        configuration: configuration.clone(),
         alive: alive.clone(),
         creator_thread: std::thread::current().id(),
     });
     let context = create_wgpu_surface_context(provider, canvas);
     let shared = SdlWgpuShared {
         owner: Arc::downgrade(&owner),
+        alpha_modes: capabilities.alpha_modes,
         configuration,
         native,
         device,
@@ -1073,12 +1080,17 @@ fn create_wgpu_capabilities(state: &Arc<ProviderState>) -> HostWgpuCapabilities 
             }),
             attach_surface: Arc::new(move |surface, attachment: &WgpuSurfaceAttachment| {
                 let gpu = attach_state.gpu.as_ref()?;
-                if !attach_state.alive.load(Ordering::Acquire)
+                if !attach_state.is_alive_on_creator_thread()
                     || gpu.owner.upgrade().is_none()
                     || !attach_state.is_our_surface(surface)
                     || !Arc::ptr_eq(&attachment.device.provider, &attach_state.provider)
                     || !Arc::ptr_eq(&attachment.device.handle, &gpu.device.handle)
                     || get_wgpu_texture_format(&attachment.format) != Some(gpu.format)
+                {
+                    return None;
+                }
+                if !attach_state
+                    .configure_wgpu_alpha_mode(attachment.alpha_mode)
                 {
                     return None;
                 }
@@ -1360,6 +1372,13 @@ fn attach_input(state: Arc<ProviderState>, kind: InputAttachmentKind) -> InputIn
             }
         });
     });
+}
+
+fn composite_alpha_mode(alpha_mode: GpuCanvasAlphaMode) -> wgpu::CompositeAlphaMode {
+    return match alpha_mode {
+        GpuCanvasAlphaMode::Opaque => wgpu::CompositeAlphaMode::Opaque,
+        GpuCanvasAlphaMode::Premultiplied => wgpu::CompositeAlphaMode::PreMultiplied,
+    };
 }
 
 fn configure_gl_attributes(
@@ -1871,6 +1890,24 @@ fn sdl_gl_get_proc_address(name: &str) -> *const c_void {
     });
 }
 
+fn supported_composite_alpha_mode(
+    requested: wgpu::CompositeAlphaMode,
+    supported: &[wgpu::CompositeAlphaMode],
+) -> Option<wgpu::CompositeAlphaMode> {
+    if supported.contains(&requested) {
+        return Some(requested);
+    }
+    if requested == wgpu::CompositeAlphaMode::PreMultiplied
+        && supported.contains(&wgpu::CompositeAlphaMode::Inherit)
+    {
+        return Some(wgpu::CompositeAlphaMode::Inherit);
+    }
+    if supported.contains(&wgpu::CompositeAlphaMode::Auto) {
+        return Some(wgpu::CompositeAlphaMode::Auto);
+    }
+    return supported.first().copied();
+}
+
 impl Default for SdlHostOptions {
     fn default() -> Self {
         return Self {
@@ -1931,10 +1968,26 @@ impl InputAttachments {
 }
 
 impl WgpuCanvasContext for SdlWgpuCanvasContext {
-    fn configure(&self, configuration: &WgpuCanvasConfiguration) {
-        if let Some(owner) = self.owner_on_creator_thread() {
-            configure_wgpu_native_surface(&owner.surface, configuration);
-        }
+    fn configure(&self, canvas: &WgpuCanvasConfiguration) {
+        let Some(owner) = self.owner_on_creator_thread() else {
+            return;
+        };
+        let mut configuration = self.configuration.lock().unwrap();
+        configuration.usage = canvas.usage;
+        configuration.format = canvas.format;
+        configuration.width = canvas.width.max(1);
+        configuration.height = canvas.height.max(1);
+        let Some(alpha_mode) =
+            supported_composite_alpha_mode(canvas.alpha_mode, &self.alpha_modes)
+        else {
+            return;
+        };
+        configuration.alpha_mode = alpha_mode;
+        configuration.present_mode = wgpu::PresentMode::Fifo;
+        configuration.desired_maximum_frame_latency = 2;
+        configuration.view_formats.clear();
+        configuration.color_space = wgpu::SurfaceColorSpace::Auto;
+        owner.surface.configure(&canvas.device.device, &configuration);
     }
 
     fn get_current_texture(&self) -> Result<WgpuCanvasFrame, WgpuCanvasFrameError> {
@@ -1965,6 +2018,28 @@ impl SdlWgpuCanvasContext {
 }
 
 impl ProviderState {
+    fn configure_wgpu_alpha_mode(&self, alpha_mode: GpuCanvasAlphaMode) -> bool {
+        if !self.is_alive_on_creator_thread() {
+            return false;
+        }
+        let Some(gpu) = &self.gpu else {
+            return false;
+        };
+        let Some(owner) = gpu.owner.upgrade() else {
+            return false;
+        };
+        let Some(alpha_mode) = supported_composite_alpha_mode(
+            composite_alpha_mode(alpha_mode),
+            &gpu.alpha_modes,
+        ) else {
+            return false;
+        };
+        let mut configuration = gpu.configuration.lock().unwrap();
+        configuration.alpha_mode = alpha_mode;
+        owner.surface.configure(&gpu.native.device, &configuration);
+        return true;
+    }
+
     // Releases the attachment when `window` holds it, returning the ownership it was held with.
     fn detach_window(&self, window: &Ref<AppWindow>) -> Option<WindowAttachmentOwnership> {
         let mut attachment = self.attachment.lock().unwrap();
