@@ -13,13 +13,15 @@ use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use flight_app::{
-    AppFrameCallback, AppUnsubscribe, HostAppLocaleCapability, HostAppLoopCapability,
+    AppFrameCallback, AppProviderFuture, AppUnsubscribe, FullscreenTargetHandle,
+    HostAppLocaleCapability, HostAppLoopCapability, HostElementFullscreenCapability,
     HostWindowAppearanceCapability, HostWindowCapabilities, HostWindowFocusCapability,
     HostWindowFullscreenCapability, HostWindowGeometryCapability, HostWindowLifecycleCapability,
     HostWindowSizeConstraintsCapability, HostWindowStateCapability, HostWindowVisibilityCapability,
     HostWindowZOrderCapability, WindowBounds, WindowCloseRequestListener, WindowMoveListener,
     WindowOptions, WindowResizeListener,
 };
+use flight_entity::{Ref, allocate_entity};
 use flight_geometry::Vector2;
 use flight_host::{
     FrameRequestHandle, HostSpawnCapability, InputIngressSource, NativeSurfaceHandle,
@@ -168,7 +170,9 @@ struct ProviderState {
     modifiers: Mutex<ModifiersState>,
     pointer_position: Mutex<(f64, f64)>,
     pointer_buttons: AtomicU32,
+    fullscreen: AtomicBool,
     close_listeners: Mutex<Vec<Arc<CloseSubscription>>>,
+    fullscreen_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
     lifecycle_listeners: Mutex<Vec<Arc<Listener<dyn Fn() + Send + Sync>>>>,
     move_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32) + Send + Sync>>>>,
     resize_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32, f64) + Send + Sync>>>>,
@@ -192,6 +196,8 @@ pub struct WinitHost {
     lifecycle_capability: HostLifecycleCapability,
     screen_capabilities: HostScreenCapabilities,
     cursor_backend: Arc<dyn CursorBackend>,
+    element_fullscreen_capability: HostElementFullscreenCapability,
+    fullscreen_target: Ref<FullscreenTargetHandle>,
     input_ingress_capability: HostInputIngressCapability,
     surface_capabilities: HostSurfaceCapabilities,
     wgpu_capability: HostWgpuCapability,
@@ -549,15 +555,11 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
         focus: Arc::new(move |_win| focus_window(&|window| window.focus_window())),
     };
 
-    let fullscreen_window = with_window(state);
+    let fullscreen_state = state.clone();
     let fullscreen = HostWindowFullscreenCapability {
         provider: provider.clone(),
         set_fullscreen: Arc::new(move |_win, enabled| {
-            fullscreen_window(&|window| {
-                window.set_fullscreen(
-                    enabled.then(|| Fullscreen::Borderless(window.current_monitor())),
-                );
-            });
+            fullscreen_state.request_fullscreen(enabled);
         }),
     };
 
@@ -650,6 +652,7 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
                 win.fullscreen
                     .then(|| Fullscreen::Borderless(window.current_monitor())),
             );
+            open_state.refresh_fullscreen();
             open_state.request_inner_size(LogicalSize::new(
                 f64::from(win.width.max(1.0)),
                 f64::from(win.height.max(1.0)),
@@ -752,6 +755,40 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     };
 }
 
+fn create_element_fullscreen_capability(
+    state: &Arc<ProviderState>,
+    target: &Ref<FullscreenTargetHandle>,
+) -> HostElementFullscreenCapability {
+    let exit_state = state.clone();
+    let request_state = state.clone();
+    let window_target = target.clone();
+    let subscribe_state = state.clone();
+    return HostElementFullscreenCapability {
+        provider: state.provider.clone(),
+        exit: Arc::new(move || {
+            let applied = exit_state.request_fullscreen(false);
+            return Box::pin(async move { Ok(applied) }) as AppProviderFuture<bool>;
+        }),
+        request: Arc::new(move |target| {
+            let applied = Arc::ptr_eq(target, &window_target)
+                && request_state.request_fullscreen(true);
+            return Box::pin(async move { Ok(applied) }) as AppProviderFuture<bool>;
+        }),
+        subscribe: Some(Arc::new(move |callback| {
+            if !subscribe_state.is_live() {
+                return Arc::new(|| {}) as AppUnsubscribe;
+            }
+            let (listener, release) = active_listener(callback);
+            subscribe_state
+                .fullscreen_listeners
+                .lock()
+                .unwrap()
+                .push(listener);
+            return release;
+        })),
+    };
+}
+
 /// Creates one native window, event loop and wgpu surface/device pair.
 pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitHostFailure> {
     let event_loop =
@@ -805,7 +842,9 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
             modifiers: Mutex::new(ModifiersState::empty()),
             pointer_position: Mutex::new((0.0, 0.0)),
             pointer_buttons: AtomicU32::new(0),
+            fullscreen: AtomicBool::new(false),
             close_listeners: Mutex::new(Vec::new()),
+            fullscreen_listeners: Mutex::new(Vec::new()),
             lifecycle_listeners: Mutex::new(Vec::new()),
             move_listeners: Mutex::new(Vec::new()),
             resize_listeners: Mutex::new(Vec::new()),
@@ -820,6 +859,9 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
     let cursor_backend: Arc<dyn CursorBackend> = Arc::new(WinitCursorBackend {
         state: Arc::downgrade(&state),
     });
+    let fullscreen_target: Ref<FullscreenTargetHandle> = Arc::new(RwLock::new(allocate_entity()));
+    let element_fullscreen_capability =
+        create_element_fullscreen_capability(&state, &fullscreen_target);
     let input_ingress_capability = create_input_ingress_capability(&state);
     let surface_capabilities = create_surface_capabilities(&state);
     let wgpu_capability = create_wgpu_capability(&state);
@@ -851,6 +893,8 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
         lifecycle_capability,
         screen_capabilities,
         cursor_backend,
+        element_fullscreen_capability,
+        fullscreen_target,
         input_ingress_capability,
         surface_capabilities,
         wgpu_capability,
@@ -985,6 +1029,18 @@ pub fn get_winit_host_app_locale_capability(host: &WinitHost) -> &HostAppLocaleC
 /// Borrows the system-cursor backend used by an interaction manager for this window.
 pub fn get_winit_host_cursor_backend(host: &WinitHost) -> &Arc<dyn CursorBackend> {
     return &host.cursor_backend;
+}
+
+/// Borrows the element-fullscreen capability for the canonical host window target.
+pub fn get_winit_host_element_fullscreen_capability(
+    host: &WinitHost,
+) -> &HostElementFullscreenCapability {
+    return &host.element_fullscreen_capability;
+}
+
+/// Borrows the canonical fullscreen target representing this host window.
+pub fn get_winit_host_fullscreen_target(host: &WinitHost) -> &Ref<FullscreenTargetHandle> {
+    return &host.fullscreen_target;
 }
 
 /// Borrows keyboard, pointer, wheel, text and native gamepad ingress.
@@ -1403,6 +1459,34 @@ impl ProviderState {
         return self.start.elapsed().as_secs_f64() * 1_000.0;
     }
 
+    fn refresh_fullscreen(&self) {
+        let fullscreen = self
+            .window()
+            .is_some_and(|window| window.fullscreen().is_some());
+        self.set_fullscreen(fullscreen);
+    }
+
+    fn request_fullscreen(&self, enabled: bool) -> bool {
+        let Some(window) = self.window() else {
+            return false;
+        };
+        window.set_fullscreen(enabled.then(|| Fullscreen::Borderless(window.current_monitor())));
+        self.refresh_fullscreen();
+        return true;
+    }
+
+    fn set_fullscreen(&self, fullscreen: bool) {
+        if self.fullscreen.swap(fullscreen, Ordering::AcqRel) == fullscreen {
+            return;
+        }
+        let listeners = self.fullscreen_listeners.lock().unwrap().clone();
+        for listener in listeners {
+            if listener.active.load(Ordering::Acquire) {
+                (listener.callback)(fullscreen);
+            }
+        }
+    }
+
     fn reconfigure_surface(&self, width: u32, height: u32) {
         self.physical_width.store(width, Ordering::Release);
         self.physical_height.store(height, Ordering::Release);
@@ -1777,6 +1861,7 @@ impl ApplicationHandler for WinitApplication {
 impl WinitApplication {
     fn dispatch_resize(&self, size: PhysicalSize<u32>) {
         self.state.resize_to(size);
+        self.state.refresh_fullscreen();
     }
 
     fn scale_factor(&self) -> f64 {
