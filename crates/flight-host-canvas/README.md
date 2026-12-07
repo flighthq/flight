@@ -70,4 +70,12 @@ gap, size-relative underline metrics and the font size as units per em. It shape
 Advances are cached per font, letter spacing and text (512 strings, oldest evicted first);
 `clearNativeCanvasTextShaperCache` empties the cache after a face loads.
 
+`createNativeCanvasImageHost` lends a `HostImageCapability` whose images this host's contexts
+draw: bitmaps are copied into native canvas images (BGRA and premultiplied bitmaps converted to
+straight RGBA), surfaces this host made are lent live, and URL images are fetched and decoded
+through the net and decode capabilities it is given, by the same fetch layer the WGPU image host
+uses (base64 PNG and JPEG data URLs, HTTP(S) PNG and JPEG). It also lends the resolver state that
+measures its images and a bitmap readback capability that reads them back. Destroying it fails
+later calls; images it issued stay drawable.
+
 The rasterizer is tiny-skia, held behind private types: no tiny-skia type appears in the API.

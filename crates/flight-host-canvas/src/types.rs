@@ -1,7 +1,11 @@
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
+use flight_bitmap::HostBitmapReadbackCapability;
 use flight_font::HostGlyphRasterizerCapability;
+use flight_host::ProviderRef;
+use flight_image::{HostImageCapability, ImageResolverState};
 use flight_surface::{HostCanvasCapabilities, HostCanvasCapability};
 use flight_textshaper::{HostTextShaperCapabilities, HostTextShaperCapability};
 
@@ -27,4 +31,20 @@ pub struct NativeCanvasTextShaper {
 pub(crate) struct NativeCanvasTextShaperCache {
     pub(crate) advances: HashMap<String, f32>,
     pub(crate) order: VecDeque<String>,
+}
+
+/// A native canvas image host: the owner of the image and bitmap readback capabilities it lends,
+/// whose images are native canvas images.
+pub struct NativeCanvasImageHost {
+    pub(crate) alive: Arc<AtomicBool>,
+    pub(crate) capability: HostImageCapability,
+    pub(crate) readback: HostBitmapReadbackCapability,
+    pub(crate) resolver: ImageResolverState,
+}
+
+// What the image host's callbacks share: the canvas provider its images carry and the resolver
+// state that measures them.
+pub(crate) struct NativeCanvasImageHostImages {
+    pub(crate) provider: ProviderRef,
+    pub(crate) resolver: ImageResolverState,
 }

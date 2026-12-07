@@ -492,7 +492,7 @@ fn fill_native_canvas_text(canvas: &NativeCanvas, text: &str, x: f64, y: f64) {
 }
 
 // The backing store's extent in device pixels, zero once destroyed.
-fn get_native_canvas_extent(canvas: &NativeCanvas) -> (u32, u32) {
+pub(crate) fn get_native_canvas_extent(canvas: &NativeCanvas) -> (u32, u32) {
     let inner = lock_native_canvas(canvas);
     return inner
         .pixmap

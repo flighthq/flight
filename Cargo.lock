@@ -1146,15 +1146,24 @@ dependencies = [
 name = "flight-host-canvas"
 version = "0.6.0"
 dependencies = [
+ "base64",
  "flight-app",
+ "flight-bitmap",
  "flight-entity",
  "flight-font",
  "flight-font-formats",
  "flight-host",
+ "flight-host-image-codecs",
+ "flight-host-net",
  "flight-host-text",
+ "flight-image",
+ "flight-image-codec",
+ "flight-image-fetch",
+ "flight-net",
  "flight-surface",
  "flight-textformat",
  "flight-textshaper",
+ "flight-texture",
  "tiny-skia",
 ]
 

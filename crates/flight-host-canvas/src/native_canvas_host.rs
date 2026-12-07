@@ -75,21 +75,32 @@ pub fn create_native_canvas_image_source(
     height: u32,
     pixels: &[u8],
 ) -> Option<Arc<HostImageSource>> {
+    return create_native_canvas_provider_image_source(
+        &host.context.provider,
+        width,
+        height,
+        pixels,
+    );
+}
+
+// The private canvas behind a surface this provider created; any other surface has none.
+// A native canvas image stamped with `provider`, holding a copy of straight RGBA `pixels`.
+pub(crate) fn create_native_canvas_provider_image_source(
+    provider: &ProviderRef,
+    width: u32,
+    height: u32,
+    pixels: &[u8],
+) -> Option<Arc<HostImageSource>> {
     let length = (width as usize)
         .checked_mul(height as usize)
         .and_then(|count| count.checked_mul(4));
     if length != Some(pixels.len()) {
         return None;
     }
-    let canvas = Arc::new(create_native_canvas(
-        &host.context.provider,
-        width,
-        height,
-        None,
-    )?);
+    let canvas = Arc::new(create_native_canvas(provider, width, height, None)?);
     canvas.put_image_data(pixels, width, height, 0, 0);
     return Some(Arc::new(HostImageSource {
-        provider: host.context.provider.clone(),
+        provider: provider.clone(),
         handle: canvas,
     }));
 }
@@ -125,8 +136,10 @@ fn create_native_canvas_surface(
     return Some(surface);
 }
 
-// The private canvas behind a surface this provider created; any other surface has none.
-fn get_native_canvas(provider: &ProviderRef, surface: &SurfaceRef) -> Option<Arc<NativeCanvas>> {
+pub(crate) fn get_native_canvas(
+    provider: &ProviderRef,
+    surface: &SurfaceRef,
+) -> Option<Arc<NativeCanvas>> {
     let handle = get_surface_handle(&*surface.read().unwrap())?;
     if !Arc::ptr_eq(&handle.provider, provider) {
         return None;

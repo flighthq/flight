@@ -18,16 +18,25 @@ path = "tests/main.rs"
 
 [dependencies]
 flight-app = { workspace = true }
+flight-bitmap = { workspace = true }
 flight-entity = { workspace = true }
 flight-font = { workspace = true }
 flight-host = { workspace = true }
+flight-image = { workspace = true }
+flight-image-codec = { workspace = true }
+flight-image-fetch = { path = "../flight-image-fetch", version = "0.6.0" }
+flight-net = { workspace = true }
 flight-surface = { workspace = true }
 flight-textformat = { workspace = true }
+flight-texture = { workspace = true }
 flight-textshaper = { workspace = true }
 tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
 
 [dev-dependencies]
+base64 = "0.23"
 flight-font-formats = { workspace = true }
+flight-host-image-codecs = { path = "../flight-host-image-codecs", version = "0.6.0" }
+flight-host-net = { path = "../flight-host-net", version = "0.6.0" }
 flight-host-text = { path = "../flight-host-text", version = "0.6.0" }
 flight-textformat = { workspace = true }
 
