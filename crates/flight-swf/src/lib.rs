@@ -105,3 +105,10 @@ pub use crate::swf_text::*;
 pub use crate::swf_text_tag_family::*;
 pub use crate::swf_video_handler::*;
 pub use crate::swf_video_tag_family::*;
+pub use crate::types::{
+    SwfContentCapabilities, SwfDocumentImport, SwfFilterListGuard, SwfHeader, SwfJpegAlphaPayload,
+    SwfMorphShapePaths, SwfNodeAppearance, SwfParseOptions, SwfTagHandler, SwfTagHandlerDispatch,
+    SwfTagHandlerInstantiation, SwfTagHandlerRef, SwfTagHandlerResources, SwfTagMatrix,
+    SwfTagParseResult, SwfTagParseState, SwfTagPlacement, SwfTagRectangle, SwfTagTimelineState,
+    SwfTimeline,
+};
