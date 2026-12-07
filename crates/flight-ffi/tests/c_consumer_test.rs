@@ -460,6 +460,21 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
     }
 }
 
+// parseSpineColor, parseSpineDrawOrderTimeline and parseDragonBonesBoneTransform from C over their
+// one T = serde_json::Value instantiation each: packed colors and their white fallback, draw order
+// rows with an unknown-slot key dropped and reported, and both DragonBones transform forms.
+#[test]
+fn skeleton_parser_helpers_parse_json_from_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("skeleton_parser_helpers.c", "skeleton_parser_helpers", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi skeleton parser helpers: ok"
+        );
+    }
+}
+
 // The Spine JSON draw order timeline reader from C: an imported animation lends its draw order
 // timeline, which samples to the authored draw positions at several times and copies past the
 // import; animations without draw order, NULL animations and unregistered readers lend NULL.

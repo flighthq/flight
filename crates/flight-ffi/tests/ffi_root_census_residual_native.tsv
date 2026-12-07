@@ -85,9 +85,6 @@ share	shareContentWithResult	unreachable_carrier
 share	shareFiles	unreachable_carrier
 skeleton2d-formats	dragonBonesFrames	generic_function
 skeleton2d-formats	numberOr	generic_function
-skeleton2d-formats	parseDragonBonesBoneTransform	generic_function
-skeleton2d-formats	parseSpineColor	generic_function
-skeleton2d-formats	parseSpineDrawOrderTimeline	generic_function
 skeleton2d-formats	skipCrumbDragonBonesGroup	generic_function
 skeleton2d-formats	skipCrumbSpineTimelineGroup	generic_function
 skeleton2d-formats	spineJsonEventsSectionReader	constant_value
