@@ -1,0 +1,26 @@
+[package]
+name = "flight-host-cpal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "cpal native audio playback capability provider for Flight"
+autotests = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[lib]
+doctest = false
+
+[dependencies]
+cpal = "0.18.2"
+flight-host = { workspace = true }
+flight-host-audio-mixer = { path = "../flight-host-audio-mixer", version = "0.6.0" }
+flight-media = { workspace = true }
+
+[lints]
+workspace = true
