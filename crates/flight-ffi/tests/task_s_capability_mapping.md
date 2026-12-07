@@ -6,14 +6,14 @@ construction is withdrawn from the alpha ABI. The machine-readable companion is
 
 ## Census
 
-- 247 structs whose exact name starts with `Host` and contains `Capabilit`
-- 247 public SDK-lane structs
-- 809 fields in declaration order
-- 445 callable fields: 367 required and 78 optional
-- 310 canonical signature families
-- 189 public callback-bearing structs
-- 302 synchronous and 139 future-returning callbacks
-- Borrow shapes: 232 owned/scalar-only, 194 shared-borrow, and 15 shared-plus-mutable-borrow
+- 252 structs whose exact name starts with `Host` and contains `Capabilit`
+- 252 public SDK-lane structs
+- 823 fields in declaration order
+- 450 callable fields: 372 required and 78 optional
+- 315 canonical signature families
+- 195 public callback-bearing structs
+- 309 synchronous and 141 future-returning callbacks
+- Borrow shapes: 237 owned/scalar-only, 198 shared-borrow, and 15 shared-plus-mutable-borrow
 
 The callable census includes both closure carriers and three structural bare function pointers. The
 bare pointers are `HostCompressDeflateCapability.compress`, `HostCompressLzmaCapability.compress`,
@@ -43,13 +43,13 @@ The independent source inventory groups callbacks into these first-pass carrier/
 
 | Bucket | Fields | Meaning |
 | --- | ---: | --- |
-| `mapped:scalar` | 97 | No borrow or nested behavior is visible; primitive, checked-enum, handle, or owned-result lowering still must be named by the generator. |
-| `mapped:pointer` | 95 | Shared/nullable borrowed handle or optional-result pointer semantics are required. |
+| `mapped:scalar` | 100 | No borrow or nested behavior is visible; primitive, checked-enum, handle, or owned-result lowering still must be named by the generator. |
+| `mapped:pointer` | 99 | Shared/nullable borrowed handle or optional-result pointer semantics are required. |
 | `mapped:string` | 38 | Borrowed input strings or owned UTF-8 returns require explicit lifetime/ownership handling. |
 | `mapped:out-pointer` | 15 | Mutable borrows must become borrowed out handles and preserve argument identity. |
 | `needs:nested-callback` | 50 | A callback/listener/sink crosses inside another callback and needs a retained typed handle plus a bounded call helper. |
 | `needs:callback-return` | 7 | The callback returns a disposer/unsubscribe/release behavior and needs an owned callable lease. |
-| `unsupported:future` | 139 | A future result needs an explicit one-shot completion context, error carrier, and exactly-once rule before it is eligible. |
+| `unsupported:future` | 141 | A future result needs an explicit one-shot completion context, error carrier, and exactly-once rule before it is eligible. |
 
 These buckets are an audit aid, not permission to infer support from spelling. The generated report
 emits an adjacent unsupported decision for every field. Fields on the former 29 priorities use the
@@ -63,7 +63,9 @@ The default Rust, strict-C, and HashLink outputs contain no `flight_create_host_
 registry, or S-only disposer-construction path. This removes the reachable use-after-free in which
 a disposer lease could drop a callback box without cancelling the host callback, as well as the
 async completion double-free/use-after-free risk. Capability construction requires a redesigned
-ownership and cancellation protocol before it can return to a later ABI.
+ownership and cancellation protocol before it can return to a later ABI. The dedicated print
+callback constructed by `flight_create_print_capability_with_callback` uses a synchronous job
+borrow and the existing retained callback release contract.
 
 ## Executable and structural coverage
 
@@ -74,6 +76,6 @@ ownership and cancellation protocol before it can return to a later ABI.
 - The same oracle rejects the withdrawn host callback, future, provider, completion, disposer, and
   owned-string runtime tokens. Mutation cases inject `flight_create_string(` and
   `struct FfiHostFuture` and require both reintroductions to be detected.
-- The source oracle reparses every workspace crate with `syn`, compares a frozen 1,359-line
-  inventory, and independently cross-checks the generated 247-struct/809-field/445-callback report
+- The source oracle reparses every workspace crate with `syn`, compares a frozen 1,393-line
+  inventory, and independently cross-checks the generated 252-struct/823-field/450-callback report
   and the exact 29 withdrawn priorities.

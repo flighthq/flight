@@ -61,7 +61,7 @@ int main(void) {
 
     check(flight_submit_print_job(NULL, job) == 2, "native provider absence is explicit");
     Receipt receipt = {0, 0};
-    void *host = flight_create_host_print_capability(submit, &receipt, release);
+    void *host = flight_create_print_capability_with_callback(submit, &receipt, release);
     check(host != NULL, "install a caller-owned print capability");
     check(flight_submit_print_job(host, NULL) == 0, "a missing job cannot report submission");
     check(flight_submit_print_job(host, job) == 1, "dispatch to the supplied host");

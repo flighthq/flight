@@ -2,7 +2,7 @@
 #[doc = "flight-ffi contract|Creates an owned print capability. The callback borrows a read-only PrintJob for the call and returns a FlightPrintJobStatus value. It may read the job through the flight_get_print_job_* accessors. Calls are synchronous and may overlap. A NULL callback returns NULL without retaining ctx; otherwise release_fn runs once when the last SDK clone drops. Release the returned handle with flight_free_host_print_capability."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_host_print_capability|flight_sdk::HostPrintCapability"]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_create_host_print_capability(
+pub unsafe extern "C" fn flight_create_print_capability_with_callback(
     callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const flight_sdk::PrintJob) -> u32>,
     ctx: *mut std::ffi::c_void,
     release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>,
@@ -28,7 +28,7 @@ pub unsafe extern "C" fn flight_create_host_print_capability(
     }));
 }
 
-#[doc = "flight-ffi contract|Releases an owned print capability returned by flight_create_host_print_capability. NULL is a no-op."]
+#[doc = "flight-ffi contract|Releases an owned print capability returned by flight_create_print_capability_with_callback. NULL is a no-op."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_free_host_print_capability(ptr: *mut flight_sdk::HostPrintCapability) {
     if !ptr.is_null() {
