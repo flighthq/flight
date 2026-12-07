@@ -155,12 +155,36 @@ pub unsafe extern "C" fn flight_free_{stem}(record: *mut {ty}) {{
         .unwrap();
     }
     out.push_str(BONE_TRANSFORM_MODE_SOURCE);
+    out.push_str(IMPORT_SKELETON_SOURCE);
     return out;
 }
 
 // A bone's transform_mode is a TransformInherit2D value, which the field scan does not project for a
 // nested record. It crosses by copy both ways: the setter copies a borrowed mode, a TRANSFORM_MODE_2D
 // preset or one C built, and the getter returns an owned copy, so no handle aliases the bone.
+// An imported rig's skeleton is lent from the import the way a record's list elements are: read-only
+// or for writing, valid while the import is alive and no call takes it mutably. A caller that wants
+// the rig to outlive the import clones it with flight_clone_skeleton_2d.
+const IMPORT_SKELETON_SOURCE: &str = r#"#[doc = "flight-ffi contract|Lends the import's skeleton, for reading with its own accessors or cloning with flight_clone_skeleton_2d. NULL returns NULL."]
+#[doc = "flight-ffi ownership|borrowed|the record remains alive and no call takes it mutably"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_skeleton2_dimport_skeleton(ptr: *const flight_sdk::Skeleton2DImport) -> *const flight_sdk::Skeleton2D {
+    match unsafe { ptr.as_ref() } {
+        Some(import) => &import.skeleton,
+        None => std::ptr::null(),
+    }
+}
+#[doc = "flight-ffi contract|Lends the import's skeleton for writing, such as computing its world transforms. NULL returns NULL."]
+#[doc = "flight-ffi ownership|borrowed|the record remains alive and no call takes it mutably"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_skeleton2_dimport_skeleton_mut(ptr: *mut flight_sdk::Skeleton2DImport) -> *mut flight_sdk::Skeleton2D {
+    match unsafe { ptr.as_mut() } {
+        Some(import) => &mut import.skeleton,
+        None => std::ptr::null_mut(),
+    }
+}
+"#;
+
 const BONE_TRANSFORM_MODE_SOURCE: &str = r#"#[doc = "flight-ffi contract|Returns an owned copy of the bone's transform_mode; NULL returns NULL."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_transform_inherit_2d|flight_sdk::skeleton2d::contract::TransformInherit2D"]
 #[unsafe(no_mangle)]

@@ -448,6 +448,21 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
     }
 }
 
+// A Spine JSON import from C lends its skeleton: world transforms computed through the writable
+// lend show the onlyTranslation bone placed but not turned or scaled by its parent while its
+// Normal sibling inherits everything, and a clone of the lent rig outlives the import.
+#[test]
+fn spine_import_lends_a_rig_with_authored_inheritance_from_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("spine_import_rig.c", "spine_import_rig", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi spine import rig: ok"
+        );
+    }
+}
+
 // TransformInherit2D from C: the TRANSFORM_MODE_2D presets and a mode C authors flag by flag,
 // copied into a child bone, give the child distinct world matrices under a turned, scaled parent;
 // the mode crosses by copy both ways.
