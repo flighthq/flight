@@ -931,21 +931,6 @@ const SAFETY_POLICY_SKIP_FNS: &[&str] = &[];
 // its tokens is named here as such, so it cannot also be emitted as an ordinary scanned wrapper.
 const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
     (
-        "begin_gl_custom_draw",
-        "host_seam_policy_skip",
-        "flight_with_gl_custom_draw bounds the context loan by a synchronous C callback",
-    ),
-    (
-        "end_gl_custom_draw",
-        "host_seam_policy_skip",
-        "flight_with_gl_custom_draw restores the context when its callback returns",
-    ),
-    (
-        "get_gl_custom_draw_context",
-        "host_seam_policy_skip",
-        "a C custom draw uses the current GL context without receiving a Rust glow value",
-    ),
-    (
         "begin_gl_render_pass",
         "bracket_policy_skip",
         "emitted by the SDL GL host section's pass bracket",
@@ -1069,21 +1054,6 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
 // WGPU backend sources outside the declared render sequence. Each decision is literal so a new
 // backend export fails the public-skip census instead of inheriting a pattern-based exemption.
 const WGPU_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
-    (
-        "begin_wgpu_custom_draw",
-        "scoped_callback_policy_skip",
-        "the native pass loan cannot be returned as an ordinary C pointer",
-    ),
-    (
-        "end_wgpu_custom_draw",
-        "scoped_callback_policy_skip",
-        "the native pass loan restores state within the loan's caller",
-    ),
-    (
-        "get_wgpu_custom_draw_pass",
-        "native_layout_policy_skip",
-        "the borrowed native wgpu RenderPass has no C layout",
-    ),
     (
         "begin_wgpu_effect_pass",
         "nested_bracket_policy_skip",
