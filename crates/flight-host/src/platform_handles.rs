@@ -78,6 +78,10 @@ pub trait Canvas2DContext: Send + Sync {
     fn fill(&self, fill_rule: &str);
     fn fill_rect(&self, x: f64, y: f64, width: f64, height: f64);
     fn fill_text(&self, text: &str, x: f64, y: f64);
+    /// `canvas.height`: the drawable's height in device pixels (0 once it has no backing store).
+    fn get_canvas_height(&self) -> u32;
+    /// `canvas.width`: the drawable's width in device pixels (0 once it has no backing store).
+    fn get_canvas_width(&self) -> u32;
     /// `getImageData(sx, sy, sw, sh).data`: writes the rectangle's straight-alpha RGBA rows into
     /// `out`, transparent where it leaves the canvas. An empty rectangle or a context with no
     /// backing store reads nothing and returns `false`.

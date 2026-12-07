@@ -109,6 +109,17 @@ mod create_native_canvas_host {
     }
 
     #[test]
+    fn reports_the_drawable_extent_until_destroyed() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 7.9, 3.0);
+        let ctx = context(&surface);
+        assert_eq!((ctx.get_canvas_width(), ctx.get_canvas_height()), (7, 3));
+        let capability = get_native_canvas_host_capability(&host);
+        (capability.destroy_surface)(&surface);
+        assert_eq!((ctx.get_canvas_width(), ctx.get_canvas_height()), (0, 0));
+    }
+
+    #[test]
     fn destroyed_surfaces_read_and_draw_nothing() {
         let host = create_native_canvas_host(None);
         let capability = get_native_canvas_host_capability(&host);

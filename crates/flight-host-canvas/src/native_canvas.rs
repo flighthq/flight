@@ -491,6 +491,15 @@ fn fill_native_canvas_text(canvas: &NativeCanvas, text: &str, x: f64, y: f64) {
     );
 }
 
+// The backing store's extent in device pixels, zero once destroyed.
+fn get_native_canvas_extent(canvas: &NativeCanvas) -> (u32, u32) {
+    let inner = lock_native_canvas(canvas);
+    return inner
+        .pixmap
+        .as_ref()
+        .map_or((0, 0), |pixmap| (pixmap.width(), pixmap.height()));
+}
+
 // The canvas font's ascent and descent from the glyph capability, when it measures them.
 fn get_native_canvas_font_metrics(
     canvas: &NativeCanvas,
@@ -1318,6 +1327,14 @@ impl Canvas2DContext for NativeCanvas {
 
     fn fill_text(&self, text: &str, x: f64, y: f64) {
         fill_native_canvas_text(self, text, x, y);
+    }
+
+    fn get_canvas_height(&self) -> u32 {
+        return get_native_canvas_extent(self).1;
+    }
+
+    fn get_canvas_width(&self) -> u32 {
+        return get_native_canvas_extent(self).0;
     }
 
     fn get_image_data(&self, out: &mut Vec<u8>, sx: i32, sy: i32, sw: u32, sh: u32) -> bool {

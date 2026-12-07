@@ -411,6 +411,12 @@ impl Canvas2DContext for UnacquiredCanvas2DContext {
     fn fill(&self, _fill_rule: &str) {}
     fn fill_rect(&self, _x: f64, _y: f64, _width: f64, _height: f64) {}
     fn fill_text(&self, _text: &str, _x: f64, _y: f64) {}
+    fn get_canvas_height(&self) -> u32 {
+        return 0;
+    }
+    fn get_canvas_width(&self) -> u32 {
+        return 0;
+    }
     fn get_image_data(&self, _out: &mut Vec<u8>, _x: i32, _y: i32, _w: u32, _h: u32) -> bool {
         return false;
     }

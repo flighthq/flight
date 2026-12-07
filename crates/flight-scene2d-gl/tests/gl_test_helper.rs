@@ -581,6 +581,14 @@ impl flight_host::Canvas2DContext for RecordingCanvas2D {
     fn fill_text(&self, text: &str, x: f64, y: f64) {
         self.push(format!("fillText({text},{x},{y})"));
     }
+    fn get_canvas_height(&self) -> u32 {
+        self.push("canvas.height".to_string());
+        return 0;
+    }
+    fn get_canvas_width(&self) -> u32 {
+        self.push("canvas.width".to_string());
+        return 0;
+    }
     fn get_image_data(&self, _out: &mut Vec<u8>, sx: i32, sy: i32, sw: u32, sh: u32) -> bool {
         self.push(format!("getImageData({sx},{sy},{sw},{sh})"));
         return false;
