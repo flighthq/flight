@@ -1,0 +1,27 @@
+[package]
+name = "flight-host-canvas"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Native Canvas 2D host: lends HostCanvasCapability surfaces backed by a CPU rasterizer"
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[dependencies]
+flight-app = { workspace = true }
+flight-entity = { workspace = true }
+flight-host = { workspace = true }
+flight-surface = { workspace = true }
+tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
+
+[lints]
+workspace = true
