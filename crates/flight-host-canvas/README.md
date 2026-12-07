@@ -15,6 +15,19 @@ strokes take CSS colors (`rgba()`, `rgb()`, `#rrggbb`, `#rrggbbaa`, `transparent
 unparseable style leaves the previous one in place. `readNativeCanvasSurfacePixels` reads a
 surface's pixels back as straight-alpha RGBA rows.
 
+`globalCompositeOperation` takes every DOM operator. The operators that also clear the
+destination outside what they draw (`source-in`, `source-out`, `destination-in`,
+`destination-atop`, `copy`) composite the drawing's whole-canvas image, inside the clip, as the
+DOM does. `getImageData` and `putImageData` read and replace device pixels as straight-alpha RGBA
+rows; `putImageData` ignores the transform, alpha, compositing and clip.
+
+`drawImage` draws image sources this host made: `getNativeCanvasSurfaceImageSource` lends a surface
+(read live, so a surface can draw itself), and `createNativeCanvasImageSource` copies RGBA pixels.
+The source rectangle clips to the image and the destination shrinks with it. A scaled image is
+filtered as `imageSmoothingEnabled` and `imageSmoothingQuality` say (`low` and `medium`
+bilinear, `high` bicubic), and an image that lands on whole pixels at its own size copies
+unfiltered. Any other host image draws nothing.
+
 Text comes from the glyph capabilities passed to `createNativeCanvasHost`, normally a text host's,
 so `fillText` and `measureText` use the faces that host registered. `font` takes the CSS shorthand
 (`[style] [weight] <size>px <family>`; the first family of a list is used), `textAlign` and

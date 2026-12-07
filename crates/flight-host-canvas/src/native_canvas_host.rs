@@ -4,7 +4,9 @@ use std::any::Any;
 use std::sync::Arc;
 
 use flight_font::{HostGlyphCapabilities, HostGlyphRasterizerCapability};
-use flight_host::{CanvasRenderingContext2D, NativeSurfaceHandle, ProviderRef};
+use flight_host::{
+    Canvas2DContext, CanvasRenderingContext2D, HostImageSource, NativeSurfaceHandle, ProviderRef,
+};
 use flight_surface::{
     CanvasSurface, HostCanvasCapabilities, HostCanvasCapability, SurfaceRef, allocate_surface,
     get_surface_handle,
@@ -63,6 +65,29 @@ pub fn create_native_canvas_host(glyphs: Option<&HostGlyphCapabilities>) -> Nati
     };
 }
 
+/// An image source holding a copy of `pixels`, straight-alpha RGBA rows of `width`x`height`, that
+/// this host's contexts draw with `drawImage` and fill patterns with. Pixels whose length is not
+/// `width * height * 4`, or an extent the rasterizer cannot allocate, create nothing.
+pub fn create_native_canvas_image_source(
+    host: &NativeCanvasHost,
+    width: u32,
+    height: u32,
+    pixels: &[u8],
+) -> Option<Arc<HostImageSource>> {
+    let length = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|count| count.checked_mul(4));
+    if length != Some(pixels.len()) {
+        return None;
+    }
+    let canvas = Arc::new(create_native_canvas(width, height, None)?);
+    canvas.put_image_data(pixels, width, height, 0, 0);
+    return Some(Arc::new(HostImageSource {
+        provider: host.context.provider.clone(),
+        handle: canvas,
+    }));
+}
+
 // flight-lint: allow(f64) D1: the canvas extent is the TS Number device-pixel width and height HostCanvasCapability carries; it truncates once to whole pixels here
 // A drawable of `width`x`height` device pixels with its 2D context acquired. As a canvas element's
 // `width` does, the extent truncates to whole pixels; an extent under one pixel, or one the
@@ -110,6 +135,21 @@ pub fn get_native_canvas_host_capabilities(host: &NativeCanvasHost) -> &HostCanv
 /// Borrows the Canvas 2D capability.
 pub fn get_native_canvas_host_capability(host: &NativeCanvasHost) -> &HostCanvasCapability {
     return &host.context;
+}
+
+/// A native canvas surface as an image source (as a DOM canvas element is one), for this host's
+/// contexts to draw with `drawImage`. It reads the surface live: drawing on the surface later shows
+/// in later draws, and a destroyed surface draws nothing. A surface this host did not create has
+/// none.
+pub fn get_native_canvas_surface_image_source(
+    host: &NativeCanvasHost,
+    surface: &SurfaceRef,
+) -> Option<Arc<HostImageSource>> {
+    let canvas = get_native_canvas(&host.context.provider, surface)?;
+    return Some(Arc::new(HostImageSource {
+        provider: host.context.provider.clone(),
+        handle: canvas,
+    }));
 }
 
 /// Copies a native canvas surface's pixels into `out` as straight-alpha RGBA rows, top row first,

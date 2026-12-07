@@ -341,6 +341,20 @@ impl Canvas2DContext for UnacquiredCanvas2DContext {
     fn clear_rect(&self, _x: f64, _y: f64, _width: f64, _height: f64) {}
     fn clip(&self) {}
     fn close_path(&self) {}
+    fn draw_image(&self, _image: &flight_host::HostImageSource, _dx: f64, _dy: f64) {}
+    fn draw_image_region(
+        &self,
+        _image: &flight_host::HostImageSource,
+        _sx: f64,
+        _sy: f64,
+        _sw: f64,
+        _sh: f64,
+        _dx: f64,
+        _dy: f64,
+        _dw: f64,
+        _dh: f64,
+    ) {
+    }
     fn ellipse(
         &self,
         _x: f64,
@@ -356,6 +370,9 @@ impl Canvas2DContext for UnacquiredCanvas2DContext {
     fn fill(&self, _fill_rule: &str) {}
     fn fill_rect(&self, _x: f64, _y: f64, _width: f64, _height: f64) {}
     fn fill_text(&self, _text: &str, _x: f64, _y: f64) {}
+    fn get_image_data(&self, _out: &mut Vec<u8>, _x: i32, _y: i32, _w: u32, _h: u32) -> bool {
+        return false;
+    }
     fn get_transform(&self) -> CanvasTransform {
         return CanvasTransform {
             a: 1.0,
@@ -371,6 +388,7 @@ impl Canvas2DContext for UnacquiredCanvas2DContext {
         return CanvasTextMetrics::default();
     }
     fn move_to(&self, _x: f64, _y: f64) {}
+    fn put_image_data(&self, _data: &[u8], _width: u32, _height: u32, _dx: i32, _dy: i32) {}
     fn quadratic_curve_to(&self, _cpx: f64, _cpy: f64, _x: f64, _y: f64) {}
     fn rect(&self, _x: f64, _y: f64, _width: f64, _height: f64) {}
     fn restore(&self) {}
@@ -379,6 +397,9 @@ impl Canvas2DContext for UnacquiredCanvas2DContext {
     fn set_fill_style(&self, _style: &str) {}
     fn set_font(&self, _font: &str) {}
     fn set_global_alpha(&self, _alpha: f32) {}
+    fn set_global_composite_operation(&self, _operation: &str) {}
+    fn set_image_smoothing_enabled(&self, _enabled: bool) {}
+    fn set_image_smoothing_quality(&self, _quality: &str) {}
     fn set_line_cap(&self, _cap: &str) {}
     fn set_line_join(&self, _join: &str) {}
     fn set_line_width(&self, _width: f64) {}

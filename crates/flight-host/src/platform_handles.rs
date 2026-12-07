@@ -32,6 +32,22 @@ pub trait Canvas2DContext: Send + Sync {
     fn clear_rect(&self, x: f64, y: f64, width: f64, height: f64);
     fn clip(&self);
     fn close_path(&self);
+    /// `drawImage(image, dx, dy)`: the whole image at its own size.
+    fn draw_image(&self, image: &HostImageSource, dx: f64, dy: f64);
+    /// `drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh)`: the source rectangle scaled into the
+    /// destination rectangle.
+    fn draw_image_region(
+        &self,
+        image: &HostImageSource,
+        sx: f64,
+        sy: f64,
+        sw: f64,
+        sh: f64,
+        dx: f64,
+        dy: f64,
+        dw: f64,
+        dh: f64,
+    );
     fn ellipse(
         &self,
         x: f64,
@@ -46,10 +62,17 @@ pub trait Canvas2DContext: Send + Sync {
     fn fill(&self, fill_rule: &str);
     fn fill_rect(&self, x: f64, y: f64, width: f64, height: f64);
     fn fill_text(&self, text: &str, x: f64, y: f64);
+    /// `getImageData(sx, sy, sw, sh).data`: writes the rectangle's straight-alpha RGBA rows into
+    /// `out`, transparent where it leaves the canvas. An empty rectangle or a context with no
+    /// backing store reads nothing and returns `false`.
+    fn get_image_data(&self, out: &mut Vec<u8>, sx: i32, sy: i32, sw: u32, sh: u32) -> bool;
     fn get_transform(&self) -> CanvasTransform;
     fn line_to(&self, x: f64, y: f64);
     fn measure_text(&self, text: &str) -> CanvasTextMetrics;
     fn move_to(&self, x: f64, y: f64);
+    /// `putImageData(new ImageData(data, width, height), dx, dy)`: replaces device pixels with the
+    /// straight-alpha RGBA rows, ignoring the transform, alpha, compositing and clip.
+    fn put_image_data(&self, data: &[u8], width: u32, height: u32, dx: i32, dy: i32);
     fn quadratic_curve_to(&self, cpx: f64, cpy: f64, x: f64, y: f64);
     fn rect(&self, x: f64, y: f64, width: f64, height: f64);
     fn restore(&self);
@@ -58,6 +81,9 @@ pub trait Canvas2DContext: Send + Sync {
     fn set_fill_style(&self, style: &str);
     fn set_font(&self, font: &str);
     fn set_global_alpha(&self, alpha: f32);
+    fn set_global_composite_operation(&self, operation: &str);
+    fn set_image_smoothing_enabled(&self, enabled: bool);
+    fn set_image_smoothing_quality(&self, quality: &str);
     fn set_line_cap(&self, cap: &str);
     fn set_line_join(&self, join: &str);
     fn set_line_width(&self, width: f64);
@@ -84,6 +110,7 @@ pub struct CanvasRenderingContext2D {
 /// reads and writes), returned by `Canvas2DContext::get_transform`. It maps user space to device
 /// pixels as `x' = a*x + c*y + e`, `y' = b*x + d*y + f`. The default is all zeros, a record to
 /// fill field by field, not the identity.
+// flight-lint: allow(f64) D1: the components are the DOMMatrix JS-number doubles the 2D context reads and writes
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CanvasTransform {
     pub a: f64,

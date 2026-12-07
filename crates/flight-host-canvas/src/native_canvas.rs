@@ -6,13 +6,14 @@
 
 // flight-lint: allow-file(f64) D1: canvas coordinates and extents are the DOM's JS-number doubles, taken as f64 at the Canvas2DContext boundary and narrowed once into the rasterizer's f32 lanes
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use flight_font::{GlyphRasterizeOptions, GlyphRasterizedBitmap, HostGlyphRasterizerCapability};
-use flight_host::{Canvas2DContext, CanvasTextMetrics, CanvasTransform};
+use flight_host::{Canvas2DContext, CanvasTextMetrics, CanvasTransform, HostImageSource};
 use tiny_skia::{
-    BlendMode, Color, FillRule, FilterQuality, LineCap, LineJoin, Mask, Paint, Path, PathBuilder,
-    Pixmap, PixmapPaint, Rect, Stroke, Transform,
+    BlendMode, Color, ColorU8, FillRule, FilterQuality, LineCap, LineJoin, Mask, Paint, Path,
+    PathBuilder, Pattern, Pixmap, PixmapPaint, PremultipliedColorU8, Rect, SpreadMode, Stroke,
+    Transform,
 };
 
 use crate::canvas_color::parse_canvas_color;
@@ -42,9 +43,12 @@ struct NativeCanvasInner {
 #[derive(Clone)]
 struct NativeCanvasState {
     clip: Option<Mask>,
+    composite: BlendMode,
     fill: Color,
     font: GlyphRasterizeOptions,
     global_alpha: f32,
+    image_smoothing_enabled: bool,
+    image_smoothing_quality: FilterQuality,
     line_cap: LineCap,
     line_join: LineJoin,
     line_width: f32,
@@ -135,9 +139,12 @@ fn create_native_canvas_rect_path(x: f64, y: f64, width: f64, height: f64) -> Op
 fn create_native_canvas_state() -> NativeCanvasState {
     return NativeCanvasState {
         clip: None,
+        composite: BlendMode::SourceOver,
         fill: Color::BLACK,
         font: create_default_canvas_font(),
         global_alpha: 1.0,
+        image_smoothing_enabled: true,
+        image_smoothing_quality: FilterQuality::Bilinear,
         line_cap: LineCap::Butt,
         line_join: LineJoin::Miter,
         line_width: 1.0,
@@ -149,10 +156,51 @@ fn create_native_canvas_state() -> NativeCanvasState {
     };
 }
 
+fn add_native_canvas_arc(canvas: &NativeCanvas, arc: [f64; 5], counterclockwise: bool) {
+    let [x, y, radius, start_angle, end_angle] = arc;
+    let ellipse = CanvasPathEllipse {
+        x,
+        y,
+        radius_x: radius,
+        radius_y: radius,
+        rotation: 0.0,
+        start_angle,
+        end_angle,
+        counterclockwise,
+    };
+    let mut inner = lock_native_canvas(canvas);
+    let transform = inner.state.transform;
+    append_canvas_path_ellipse(&mut inner.path, transform, &ellipse);
+}
+
+fn add_native_canvas_bezier_curve(canvas: &NativeCanvas, points: [f64; 6]) {
+    let mut inner = lock_native_canvas(canvas);
+    let transform = inner.state.transform;
+    append_canvas_path_bezier(&mut inner.path, transform, points);
+}
+
+fn add_native_canvas_ellipse(canvas: &NativeCanvas, ellipse: &CanvasPathEllipse) {
+    let mut inner = lock_native_canvas(canvas);
+    let transform = inner.state.transform;
+    append_canvas_path_ellipse(&mut inner.path, transform, ellipse);
+}
+
+fn add_native_canvas_quadratic_curve(canvas: &NativeCanvas, points: [f64; 4]) {
+    let mut inner = lock_native_canvas(canvas);
+    let transform = inner.state.transform;
+    append_canvas_path_quadratic(&mut inner.path, transform, points);
+}
+
 fn add_native_canvas_rect(canvas: &NativeCanvas, x: f64, y: f64, width: f64, height: f64) {
     let mut inner = lock_native_canvas(canvas);
     let transform = inner.state.transform;
     append_canvas_path_rect(&mut inner.path, transform, [x, y, width, height]);
+}
+
+fn add_native_canvas_round_rect(canvas: &NativeCanvas, rect: [f64; 4], radius: f64) {
+    let mut inner = lock_native_canvas(canvas);
+    let transform = inner.state.transform;
+    append_canvas_path_round_rect(&mut inner.path, transform, rect, radius);
 }
 
 fn begin_native_canvas_path(canvas: &NativeCanvas) {
@@ -167,7 +215,17 @@ fn clear_native_canvas_rect(canvas: &NativeCanvas, x: f64, y: f64, width: f64, h
     let mut paint = Paint::default();
     paint.blend_mode = BlendMode::Clear;
     paint.anti_alias = true;
-    fill_native_canvas_path(&mut inner, &path, &paint);
+    let transform = inner.state.transform;
+    let NativeCanvasInner { pixmap, state, .. } = &mut *inner;
+    if let Some(pixmap) = pixmap.as_mut() {
+        pixmap.fill_path(
+            &path,
+            &paint,
+            FillRule::Winding,
+            transform,
+            state.clip.as_ref(),
+        );
+    }
 }
 
 fn clip_native_canvas(canvas: &NativeCanvas) {
@@ -191,17 +249,113 @@ fn clip_native_canvas(canvas: &NativeCanvas) {
     inner.state.clip = Some(mask);
 }
 
+fn close_native_canvas_path(canvas: &NativeCanvas) {
+    lock_native_canvas(canvas).path.close();
+}
+
 /// Frees the backing store; the canvas then draws and reads nothing.
 pub(crate) fn destroy_native_canvas(canvas: &NativeCanvas) {
     lock_native_canvas(canvas).pixmap = None;
 }
 
-fn fill_native_canvas_path(inner: &mut NativeCanvasInner, path: &Path, paint: &Paint) {
-    let transform = inner.state.transform;
-    let clip = inner.state.clip.clone();
-    if let Some(pixmap) = inner.pixmap.as_mut() {
-        pixmap.fill_path(path, paint, FillRule::Winding, transform, clip.as_ref());
+// `drawImage(image, dx, dy)`: the whole image at its own size.
+fn draw_native_canvas_image(canvas: &NativeCanvas, image: &HostImageSource, dx: f64, dy: f64) {
+    let Some(size) = get_native_canvas_image_size(image) else {
+        return;
+    };
+    let (width, height) = (f64::from(size.0), f64::from(size.1));
+    draw_native_canvas_image_region(
+        canvas,
+        image,
+        [0.0, 0.0, width, height],
+        [dx, dy, width, height],
+    );
+}
+
+// `drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh)`. Negative extents flip to their positive
+// rectangle; the source rectangle clips to the image and the destination shrinks with it, as the
+// DOM does. Only a native canvas image source draws: any other host image draws nothing.
+fn draw_native_canvas_image_region(
+    canvas: &NativeCanvas,
+    image: &HostImageSource,
+    source: [f64; 4],
+    destination: [f64; 4],
+) {
+    if !source
+        .iter()
+        .chain(destination.iter())
+        .all(|value| value.is_finite())
+    {
+        return;
     }
+    let Some(image) = get_native_canvas_image_pixmap(image) else {
+        return;
+    };
+    let [sx, sy, sw, sh] = normalize_native_canvas_rect(source);
+    let [dx, dy, dw, dh] = normalize_native_canvas_rect(destination);
+    if sw == 0.0 || sh == 0.0 || dw == 0.0 || dh == 0.0 {
+        return;
+    }
+    let (scale_x, scale_y) = (dw / sw, dh / sh);
+    let left = sx.max(0.0);
+    let top = sy.max(0.0);
+    let right = (sx + sw).min(f64::from(image.width()));
+    let bottom = (sy + sh).min(f64::from(image.height()));
+    if right <= left || bottom <= top {
+        return;
+    }
+    let Some(path) = create_native_canvas_rect_path(
+        dx + (left - sx) * scale_x,
+        dy + (top - sy) * scale_y,
+        (right - left) * scale_x,
+        (bottom - top) * scale_y,
+    ) else {
+        return;
+    };
+    let image_transform = Transform::from_row(
+        scale_x as f32,
+        0.0,
+        0.0,
+        scale_y as f32,
+        (dx - sx * scale_x) as f32,
+        (dy - sy * scale_y) as f32,
+    );
+    let mut inner = lock_native_canvas(canvas);
+    let transform = inner.state.transform;
+    let quality =
+        resolve_native_canvas_image_quality(&inner.state, transform.pre_concat(image_transform));
+    let mut paint = Paint::default();
+    paint.anti_alias = true;
+    paint.shader = Pattern::new(
+        image.as_ref(),
+        SpreadMode::Pad,
+        quality,
+        inner.state.global_alpha,
+        image_transform,
+    );
+    paint_native_canvas(&mut inner, |pixmap, blend_mode, clip| {
+        paint.blend_mode = blend_mode;
+        pixmap.fill_path(&path, &paint, FillRule::Winding, transform, clip);
+    });
+}
+
+// Fills the current path, already in device pixels, under the fill rule; an unknown rule fills
+// nothing, as the DOM rejects it.
+fn fill_native_canvas(canvas: &NativeCanvas, fill_rule: &str) {
+    let rule = match fill_rule {
+        "nonzero" => FillRule::Winding,
+        "evenodd" => FillRule::EvenOdd,
+        _ => return,
+    };
+    let mut inner = lock_native_canvas(canvas);
+    let Some(path) = inner.path.clone().finish() else {
+        return;
+    };
+    let mut paint = create_native_canvas_paint(&inner, inner.state.fill);
+    paint_native_canvas(&mut inner, |pixmap, blend_mode, clip| {
+        paint.blend_mode = blend_mode;
+        pixmap.fill_path(&path, &paint, rule, Transform::identity(), clip);
+    });
 }
 
 fn fill_native_canvas_rect(canvas: &NativeCanvas, x: f64, y: f64, width: f64, height: f64) {
@@ -209,8 +363,12 @@ fn fill_native_canvas_rect(canvas: &NativeCanvas, x: f64, y: f64, width: f64, he
         return;
     };
     let mut inner = lock_native_canvas(canvas);
-    let paint = create_native_canvas_paint(&inner, inner.state.fill);
-    fill_native_canvas_path(&mut inner, &path, &paint);
+    let mut paint = create_native_canvas_paint(&inner, inner.state.fill);
+    let transform = inner.state.transform;
+    paint_native_canvas(&mut inner, |pixmap, blend_mode, clip| {
+        paint.blend_mode = blend_mode;
+        pixmap.fill_path(&path, &paint, FillRule::Winding, transform, clip);
+    });
 }
 
 fn fill_native_canvas_text(canvas: &NativeCanvas, text: &str, x: f64, y: f64) {
@@ -231,35 +389,117 @@ fn fill_native_canvas_text(canvas: &NativeCanvas, text: &str, x: f64, y: f64) {
         };
     let baseline_y = y as f32 + resolve_native_canvas_baseline_offset(canvas, &state);
     let mut inner = lock_native_canvas(canvas);
-    let Some(pixmap) = inner.pixmap.as_mut() else {
-        return;
-    };
-    for glyph in &glyphs {
-        if let Some(tinted) = create_native_canvas_glyph_pixmap(glyph, state.fill) {
-            let transform = state.transform.pre_translate(
-                pen_x + glyph.bearing_x as f32,
-                baseline_y - glyph.bearing_y as f32,
-            );
-            let paint = PixmapPaint {
-                opacity: state.global_alpha,
-                blend_mode: BlendMode::SourceOver,
-                quality: if is_native_canvas_pixel_aligned(transform) {
-                    FilterQuality::Nearest
-                } else {
-                    FilterQuality::Bilinear
-                },
-            };
-            pixmap.draw_pixmap(
-                0,
-                0,
-                tinted.as_ref(),
-                &paint,
-                transform,
-                state.clip.as_ref(),
-            );
+    paint_native_canvas(&mut inner, |pixmap, blend_mode, clip| {
+        for glyph in &glyphs {
+            if let Some(tinted) = create_native_canvas_glyph_pixmap(glyph, state.fill) {
+                let transform = state.transform.pre_translate(
+                    pen_x + glyph.bearing_x as f32,
+                    baseline_y - glyph.bearing_y as f32,
+                );
+                let paint = PixmapPaint {
+                    opacity: state.global_alpha,
+                    blend_mode,
+                    quality: if is_native_canvas_pixel_aligned(transform) {
+                        FilterQuality::Nearest
+                    } else {
+                        FilterQuality::Bilinear
+                    },
+                };
+                pixmap.draw_pixmap(0, 0, tinted.as_ref(), &paint, transform, clip);
+            }
+            pen_x += glyph.advance;
         }
-        pen_x += glyph.advance;
+    });
+}
+
+/// The native canvas behind an image source, when the source is one.
+pub(crate) fn get_native_canvas_image_canvas(image: &HostImageSource) -> Option<Arc<NativeCanvas>> {
+    return image.handle.clone().downcast::<NativeCanvas>().ok();
+}
+
+// `getImageData`: straight-alpha RGBA rows of the rectangle, transparent off the canvas.
+fn get_native_canvas_image_data(
+    out: &mut Vec<u8>,
+    canvas: &NativeCanvas,
+    origin: (i32, i32),
+    width: u32,
+    height: u32,
+) -> bool {
+    let Some(length) = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|count| count.checked_mul(4))
+    else {
+        return false;
+    };
+    if length == 0 {
+        return false;
     }
+    let inner = lock_native_canvas(canvas);
+    let Some(pixmap) = inner.pixmap.as_ref() else {
+        return false;
+    };
+    out.clear();
+    out.resize(length, 0);
+    for row in 0..height {
+        let Some(y) = to_native_canvas_index(i64::from(origin.1) + i64::from(row), pixmap.height())
+        else {
+            continue;
+        };
+        for column in 0..width {
+            let x = i64::from(origin.0) + i64::from(column);
+            let Some(x) = to_native_canvas_index(x, pixmap.width()) else {
+                continue;
+            };
+            let color = pixmap.pixels()[y * pixmap.width() as usize + x].demultiply();
+            let at = (row as usize * width as usize + column as usize) * 4;
+            out[at..at + 4].copy_from_slice(&[
+                color.red(),
+                color.green(),
+                color.blue(),
+                color.alpha(),
+            ]);
+        }
+    }
+    return true;
+}
+
+// A copy of an image source's pixels, taken under the source's own lock and released before the
+// destination locks, so a canvas can draw itself.
+fn get_native_canvas_image_pixmap(image: &HostImageSource) -> Option<Pixmap> {
+    let canvas = get_native_canvas_image_canvas(image)?;
+    return lock_native_canvas(&canvas).pixmap.clone();
+}
+
+fn get_native_canvas_image_size(image: &HostImageSource) -> Option<(u32, u32)> {
+    let canvas = get_native_canvas_image_canvas(image)?;
+    let inner = lock_native_canvas(&canvas);
+    let pixmap = inner.pixmap.as_ref()?;
+    return Some((pixmap.width(), pixmap.height()));
+}
+
+fn get_native_canvas_transform(canvas: &NativeCanvas) -> CanvasTransform {
+    let transform = lock_native_canvas(canvas).state.transform;
+    return CanvasTransform {
+        a: f64::from(transform.sx),
+        b: f64::from(transform.ky),
+        c: f64::from(transform.kx),
+        d: f64::from(transform.sy),
+        e: f64::from(transform.tx),
+        f: f64::from(transform.ty),
+    };
+}
+
+// The operators that also clear the canvas outside what they draw, as the DOM composites a
+// drawing's whole-canvas image: with nothing drawn, these still change the destination.
+fn is_native_canvas_composite_unbounded(blend_mode: BlendMode) -> bool {
+    return matches!(
+        blend_mode,
+        BlendMode::Source
+            | BlendMode::SourceIn
+            | BlendMode::SourceOut
+            | BlendMode::DestinationIn
+            | BlendMode::DestinationAtop
+    );
 }
 
 // Whether a transform only moves by whole device pixels, so a glyph bitmap copies unfiltered.
@@ -289,6 +529,130 @@ fn move_native_canvas_to(canvas: &NativeCanvas, x: f64, y: f64) {
     let mut inner = lock_native_canvas(canvas);
     let transform = inner.state.transform;
     move_canvas_path_to(&mut inner.path, transform, x, y);
+}
+
+fn multiply_native_canvas_transform(canvas: &NativeCanvas, matrix: [f64; 6]) {
+    if matrix.iter().all(|value| value.is_finite()) {
+        let [a, b, c, d, e, f] = matrix.map(|value| value as f32);
+        let mut inner = lock_native_canvas(canvas);
+        inner.state.transform = inner
+            .state
+            .transform
+            .pre_concat(Transform::from_row(a, b, c, d, e, f));
+    }
+}
+
+// `[x, y, width, height]` with negative extents flipped to the same rectangle's positive form.
+fn normalize_native_canvas_rect(rect: [f64; 4]) -> [f64; 4] {
+    let [x, y, width, height] = rect;
+    return [
+        x.min(x + width),
+        y.min(y + height),
+        width.abs(),
+        height.abs(),
+    ];
+}
+
+// Draws one operation under the current compositing. Bounded operators draw straight into the
+// canvas; the unbounded ones draw into a transparent layer that then composites over the whole
+// canvas, inside the clip.
+fn paint_native_canvas(
+    inner: &mut NativeCanvasInner,
+    draw: impl FnOnce(&mut Pixmap, BlendMode, Option<&Mask>),
+) {
+    let NativeCanvasInner { pixmap, state, .. } = inner;
+    let Some(pixmap) = pixmap.as_mut() else {
+        return;
+    };
+    if !is_native_canvas_composite_unbounded(state.composite) {
+        draw(pixmap, state.composite, state.clip.as_ref());
+        return;
+    }
+    let Some(mut layer) = Pixmap::new(pixmap.width(), pixmap.height()) else {
+        return;
+    };
+    draw(&mut layer, BlendMode::SourceOver, None);
+    let paint = PixmapPaint {
+        opacity: 1.0,
+        blend_mode: state.composite,
+        quality: FilterQuality::Nearest,
+    };
+    let before = state.clip.as_ref().map(|_| pixmap.clone());
+    pixmap.draw_pixmap(0, 0, layer.as_ref(), &paint, Transform::identity(), None);
+    if let (Some(before), Some(clip)) = (before, state.clip.as_ref()) {
+        restore_native_canvas_outside_clip(pixmap, &before, clip);
+    }
+}
+
+// The DOM `globalCompositeOperation` keywords; `lighter` adds and `copy` replaces.
+fn parse_native_canvas_composite(operation: &str) -> Option<BlendMode> {
+    return Some(match operation {
+        "color" => BlendMode::Color,
+        "color-burn" => BlendMode::ColorBurn,
+        "color-dodge" => BlendMode::ColorDodge,
+        "copy" => BlendMode::Source,
+        "darken" => BlendMode::Darken,
+        "destination-atop" => BlendMode::DestinationAtop,
+        "destination-in" => BlendMode::DestinationIn,
+        "destination-out" => BlendMode::DestinationOut,
+        "destination-over" => BlendMode::DestinationOver,
+        "difference" => BlendMode::Difference,
+        "exclusion" => BlendMode::Exclusion,
+        "hard-light" => BlendMode::HardLight,
+        "hue" => BlendMode::Hue,
+        "lighten" => BlendMode::Lighten,
+        "lighter" => BlendMode::Plus,
+        "luminosity" => BlendMode::Luminosity,
+        "multiply" => BlendMode::Multiply,
+        "overlay" => BlendMode::Overlay,
+        "saturation" => BlendMode::Saturation,
+        "screen" => BlendMode::Screen,
+        "soft-light" => BlendMode::SoftLight,
+        "source-atop" => BlendMode::SourceAtop,
+        "source-in" => BlendMode::SourceIn,
+        "source-out" => BlendMode::SourceOut,
+        "source-over" => BlendMode::SourceOver,
+        "xor" => BlendMode::Xor,
+        _ => return None,
+    });
+}
+
+// `putImageData`: replaces device pixels with straight-alpha RGBA rows, ignoring transform, alpha,
+// compositing and clip. Data whose length is not `width * height * 4` writes nothing.
+fn put_native_canvas_image_data(
+    canvas: &NativeCanvas,
+    data: &[u8],
+    extent: (u32, u32),
+    origin: (i32, i32),
+) {
+    let (width, height) = extent;
+    let length = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|count| count.checked_mul(4));
+    if length != Some(data.len()) {
+        return;
+    }
+    let mut inner = lock_native_canvas(canvas);
+    let Some(pixmap) = inner.pixmap.as_mut() else {
+        return;
+    };
+    let (canvas_width, canvas_height) = (pixmap.width(), pixmap.height());
+    let pixels = pixmap.pixels_mut();
+    for row in 0..height {
+        let y = i64::from(origin.1) + i64::from(row);
+        let Some(y) = to_native_canvas_index(y, canvas_height) else {
+            continue;
+        };
+        for column in 0..width {
+            let x = i64::from(origin.0) + i64::from(column);
+            let Some(x) = to_native_canvas_index(x, canvas_width) else {
+                continue;
+            };
+            let at = (row as usize * width as usize + column as usize) * 4;
+            let color = ColorU8::from_rgba(data[at], data[at + 1], data[at + 2], data[at + 3]);
+            pixels[y * canvas_width as usize + x] = color.premultiply();
+        }
+    }
 }
 
 // The glyphs of `text` in the canvas font, one per Unicode scalar the face maps. The host
@@ -346,6 +710,18 @@ fn resolve_native_canvas_baseline_offset(canvas: &NativeCanvas, state: &NativeCa
     };
 }
 
+// The sampling an image draw uses: unfiltered when smoothing is off or the image lands on whole
+// device pixels at its own size, otherwise the `imageSmoothingQuality` filter.
+fn resolve_native_canvas_image_quality(
+    state: &NativeCanvasState,
+    transform: Transform,
+) -> FilterQuality {
+    if !state.image_smoothing_enabled || is_native_canvas_pixel_aligned(transform) {
+        return FilterQuality::Nearest;
+    }
+    return state.image_smoothing_quality;
+}
+
 fn restore_native_canvas(canvas: &NativeCanvas) {
     let mut inner = lock_native_canvas(canvas);
     if let Some(state) = inner.saved.pop() {
@@ -353,10 +729,40 @@ fn restore_native_canvas(canvas: &NativeCanvas) {
     }
 }
 
+// Blends each pixel back toward its value before a draw by the clip's coverage. A mask passed to
+// the rasterizer scales the source instead, which for an unbounded operator would still clear
+// the destination outside the clip.
+fn restore_native_canvas_outside_clip(pixmap: &mut Pixmap, before: &Pixmap, clip: &Mask) {
+    let pixels = pixmap.pixels_mut().iter_mut();
+    for ((pixel, previous), coverage) in pixels.zip(before.pixels()).zip(clip.data()) {
+        let coverage = u32::from(*coverage);
+        if coverage == 255 {
+            continue;
+        }
+        let blend = |drawn: u8, kept: u8| -> u8 {
+            let (drawn, kept) = (u32::from(drawn), u32::from(kept));
+            return ((drawn * coverage + kept * (255 - coverage) + 127) / 255) as u8;
+        };
+        let blended = PremultipliedColorU8::from_rgba(
+            blend(pixel.red(), previous.red()),
+            blend(pixel.green(), previous.green()),
+            blend(pixel.blue(), previous.blue()),
+            blend(pixel.alpha(), previous.alpha()),
+        );
+        *pixel = blended.unwrap_or(*previous);
+    }
+}
+
 fn save_native_canvas(canvas: &NativeCanvas) {
     let mut inner = lock_native_canvas(canvas);
     let state = inner.state.clone();
     inner.saved.push(state);
+}
+
+fn set_native_canvas_composite(canvas: &NativeCanvas, operation: &str) {
+    if let Some(blend_mode) = parse_native_canvas_composite(operation) {
+        lock_native_canvas(canvas).state.composite = blend_mode;
+    }
 }
 
 fn set_native_canvas_fill_style(canvas: &NativeCanvas, style: &str) {
@@ -377,9 +783,49 @@ fn set_native_canvas_global_alpha(canvas: &NativeCanvas, alpha: f32) {
     }
 }
 
+fn set_native_canvas_image_smoothing_enabled(canvas: &NativeCanvas, enabled: bool) {
+    lock_native_canvas(canvas).state.image_smoothing_enabled = enabled;
+}
+
+// `low` and `medium` filter bilinearly and `high` bicubically.
+fn set_native_canvas_image_smoothing_quality(canvas: &NativeCanvas, quality: &str) {
+    let quality = match quality {
+        "high" => FilterQuality::Bicubic,
+        "low" | "medium" => FilterQuality::Bilinear,
+        _ => return,
+    };
+    lock_native_canvas(canvas).state.image_smoothing_quality = quality;
+}
+
+fn set_native_canvas_line_cap(canvas: &NativeCanvas, cap: &str) {
+    let cap = match cap {
+        "butt" => LineCap::Butt,
+        "round" => LineCap::Round,
+        "square" => LineCap::Square,
+        _ => return,
+    };
+    lock_native_canvas(canvas).state.line_cap = cap;
+}
+
+fn set_native_canvas_line_join(canvas: &NativeCanvas, join: &str) {
+    let join = match join {
+        "bevel" => LineJoin::Bevel,
+        "miter" => LineJoin::Miter,
+        "round" => LineJoin::Round,
+        _ => return,
+    };
+    lock_native_canvas(canvas).state.line_join = join;
+}
+
 fn set_native_canvas_line_width(canvas: &NativeCanvas, width: f64) {
     if width.is_finite() && width > 0.0 {
         lock_native_canvas(canvas).state.line_width = width as f32;
+    }
+}
+
+fn set_native_canvas_miter_limit(canvas: &NativeCanvas, limit: f64) {
+    if limit.is_finite() && limit > 0.0 {
+        lock_native_canvas(canvas).state.miter_limit = limit as f32;
     }
 }
 
@@ -439,7 +885,7 @@ fn stroke_native_canvas_path(inner: &mut NativeCanvasInner, path: &Path) {
     if !(inner.state.line_width.is_finite() && inner.state.line_width > 0.0) {
         return;
     }
-    let paint = create_native_canvas_paint(inner, inner.state.stroke);
+    let mut paint = create_native_canvas_paint(inner, inner.state.stroke);
     let stroke = Stroke {
         width: inner.state.line_width,
         miter_limit: inner.state.miter_limit,
@@ -448,10 +894,10 @@ fn stroke_native_canvas_path(inner: &mut NativeCanvasInner, path: &Path) {
         dash: None,
     };
     let transform = inner.state.transform;
-    let clip = inner.state.clip.clone();
-    if let Some(pixmap) = inner.pixmap.as_mut() {
-        pixmap.stroke_path(path, &paint, &stroke, transform, clip.as_ref());
-    }
+    paint_native_canvas(inner, |pixmap, blend_mode, clip| {
+        paint.blend_mode = blend_mode;
+        pixmap.stroke_path(path, &paint, &stroke, transform, clip);
+    });
 }
 
 fn stroke_native_canvas_rect(canvas: &NativeCanvas, x: f64, y: f64, width: f64, height: f64) {
@@ -467,117 +913,12 @@ fn stroke_native_canvas_rect(canvas: &NativeCanvas, x: f64, y: f64, width: f64, 
     }
 }
 
-fn add_native_canvas_arc(canvas: &NativeCanvas, arc: [f64; 5], counterclockwise: bool) {
-    let [x, y, radius, start_angle, end_angle] = arc;
-    let ellipse = CanvasPathEllipse {
-        x,
-        y,
-        radius_x: radius,
-        radius_y: radius,
-        rotation: 0.0,
-        start_angle,
-        end_angle,
-        counterclockwise,
-    };
-    let mut inner = lock_native_canvas(canvas);
-    let transform = inner.state.transform;
-    append_canvas_path_ellipse(&mut inner.path, transform, &ellipse);
-}
-
-fn add_native_canvas_bezier_curve(canvas: &NativeCanvas, points: [f64; 6]) {
-    let mut inner = lock_native_canvas(canvas);
-    let transform = inner.state.transform;
-    append_canvas_path_bezier(&mut inner.path, transform, points);
-}
-
-fn add_native_canvas_ellipse(canvas: &NativeCanvas, ellipse: &CanvasPathEllipse) {
-    let mut inner = lock_native_canvas(canvas);
-    let transform = inner.state.transform;
-    append_canvas_path_ellipse(&mut inner.path, transform, ellipse);
-}
-
-fn add_native_canvas_quadratic_curve(canvas: &NativeCanvas, points: [f64; 4]) {
-    let mut inner = lock_native_canvas(canvas);
-    let transform = inner.state.transform;
-    append_canvas_path_quadratic(&mut inner.path, transform, points);
-}
-
-fn add_native_canvas_round_rect(canvas: &NativeCanvas, rect: [f64; 4], radius: f64) {
-    let mut inner = lock_native_canvas(canvas);
-    let transform = inner.state.transform;
-    append_canvas_path_round_rect(&mut inner.path, transform, rect, radius);
-}
-
-fn close_native_canvas_path(canvas: &NativeCanvas) {
-    lock_native_canvas(canvas).path.close();
-}
-
-// Fills the current path, already in device pixels, under the fill rule; an unknown rule fills
-// nothing, as the DOM rejects it.
-fn fill_native_canvas(canvas: &NativeCanvas, fill_rule: &str) {
-    let rule = match fill_rule {
-        "nonzero" => FillRule::Winding,
-        "evenodd" => FillRule::EvenOdd,
-        _ => return,
-    };
-    let mut inner = lock_native_canvas(canvas);
-    let Some(path) = inner.path.clone().finish() else {
-        return;
-    };
-    let paint = create_native_canvas_paint(&inner, inner.state.fill);
-    let clip = inner.state.clip.clone();
-    if let Some(pixmap) = inner.pixmap.as_mut() {
-        pixmap.fill_path(&path, &paint, rule, Transform::identity(), clip.as_ref());
+// A coordinate as an index into an extent, or `None` off its edge.
+fn to_native_canvas_index(value: i64, extent: u32) -> Option<usize> {
+    if value < 0 || value >= i64::from(extent) {
+        return None;
     }
-}
-
-fn get_native_canvas_transform(canvas: &NativeCanvas) -> CanvasTransform {
-    let transform = lock_native_canvas(canvas).state.transform;
-    return CanvasTransform {
-        a: f64::from(transform.sx),
-        b: f64::from(transform.ky),
-        c: f64::from(transform.kx),
-        d: f64::from(transform.sy),
-        e: f64::from(transform.tx),
-        f: f64::from(transform.ty),
-    };
-}
-
-fn multiply_native_canvas_transform(canvas: &NativeCanvas, matrix: [f64; 6]) {
-    if matrix.iter().all(|value| value.is_finite()) {
-        let [a, b, c, d, e, f] = matrix.map(|value| value as f32);
-        let mut inner = lock_native_canvas(canvas);
-        inner.state.transform = inner
-            .state
-            .transform
-            .pre_concat(Transform::from_row(a, b, c, d, e, f));
-    }
-}
-
-fn set_native_canvas_line_cap(canvas: &NativeCanvas, cap: &str) {
-    let cap = match cap {
-        "butt" => LineCap::Butt,
-        "round" => LineCap::Round,
-        "square" => LineCap::Square,
-        _ => return,
-    };
-    lock_native_canvas(canvas).state.line_cap = cap;
-}
-
-fn set_native_canvas_line_join(canvas: &NativeCanvas, join: &str) {
-    let join = match join {
-        "bevel" => LineJoin::Bevel,
-        "miter" => LineJoin::Miter,
-        "round" => LineJoin::Round,
-        _ => return,
-    };
-    lock_native_canvas(canvas).state.line_join = join;
-}
-
-fn set_native_canvas_miter_limit(canvas: &NativeCanvas, limit: f64) {
-    if limit.is_finite() && limit > 0.0 {
-        lock_native_canvas(canvas).state.miter_limit = limit as f32;
-    }
+    return Some(value as usize);
 }
 
 impl Canvas2DContext for NativeCanvas {
@@ -617,6 +958,25 @@ impl Canvas2DContext for NativeCanvas {
         close_native_canvas_path(self);
     }
 
+    fn draw_image(&self, image: &HostImageSource, dx: f64, dy: f64) {
+        draw_native_canvas_image(self, image, dx, dy);
+    }
+
+    fn draw_image_region(
+        &self,
+        image: &HostImageSource,
+        sx: f64,
+        sy: f64,
+        sw: f64,
+        sh: f64,
+        dx: f64,
+        dy: f64,
+        dw: f64,
+        dh: f64,
+    ) {
+        draw_native_canvas_image_region(self, image, [sx, sy, sw, sh], [dx, dy, dw, dh]);
+    }
+
     fn ellipse(
         &self,
         x: f64,
@@ -653,6 +1013,10 @@ impl Canvas2DContext for NativeCanvas {
         fill_native_canvas_text(self, text, x, y);
     }
 
+    fn get_image_data(&self, out: &mut Vec<u8>, sx: i32, sy: i32, sw: u32, sh: u32) -> bool {
+        return get_native_canvas_image_data(out, self, (sx, sy), sw, sh);
+    }
+
     fn get_transform(&self) -> CanvasTransform {
         return get_native_canvas_transform(self);
     }
@@ -667,6 +1031,10 @@ impl Canvas2DContext for NativeCanvas {
 
     fn move_to(&self, x: f64, y: f64) {
         move_native_canvas_to(self, x, y);
+    }
+
+    fn put_image_data(&self, data: &[u8], width: u32, height: u32, dx: i32, dy: i32) {
+        put_native_canvas_image_data(self, data, (width, height), (dx, dy));
     }
 
     fn quadratic_curve_to(&self, cpx: f64, cpy: f64, x: f64, y: f64) {
@@ -699,6 +1067,18 @@ impl Canvas2DContext for NativeCanvas {
 
     fn set_global_alpha(&self, alpha: f32) {
         set_native_canvas_global_alpha(self, alpha);
+    }
+
+    fn set_global_composite_operation(&self, operation: &str) {
+        set_native_canvas_composite(self, operation);
+    }
+
+    fn set_image_smoothing_enabled(&self, enabled: bool) {
+        set_native_canvas_image_smoothing_enabled(self, enabled);
+    }
+
+    fn set_image_smoothing_quality(&self, quality: &str) {
+        set_native_canvas_image_smoothing_quality(self, quality);
     }
 
     fn set_line_cap(&self, cap: &str) {

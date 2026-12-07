@@ -120,6 +120,31 @@ mod create_native_canvas_host {
     }
 }
 
+mod create_native_canvas_image_source {
+    use super::*;
+
+    #[test]
+    fn copies_straight_alpha_rows_that_contexts_draw() {
+        let host = create_native_canvas_host(None);
+        let pixels = [255, 0, 0, 255, 0, 0, 255, 128];
+        let image = create_native_canvas_image_source(&host, 2, 1, &pixels).unwrap();
+        let surface = create_surface(&host, 4.0, 2.0);
+        let ctx = context(&surface);
+        ctx.draw_image(&image, 1.0, 1.0);
+        assert_eq!(pixel(&host, &surface, 1, 1), [255, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 2, 1), [0, 0, 255, 128]);
+        assert_eq!(pixel(&host, &surface, 0, 0), [0, 0, 0, 0]);
+        assert_eq!(pixel(&host, &surface, 3, 1), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn refuses_pixels_that_do_not_match_the_extent() {
+        let host = create_native_canvas_host(None);
+        assert!(create_native_canvas_image_source(&host, 2, 2, &[0; 12]).is_none());
+        assert!(create_native_canvas_image_source(&host, 0, 0, &[]).is_none());
+    }
+}
+
 mod get_native_canvas_host_capabilities {
     use super::*;
 
@@ -149,6 +174,52 @@ mod get_native_canvas_host_capability {
         let other = create_native_canvas_host(None);
         let theirs: SurfaceRef = create_surface(&other, 2.0, 2.0);
         assert!((capability.acquire)(&theirs, None).is_none());
+    }
+}
+
+mod get_native_canvas_surface_image_source {
+    use super::*;
+
+    #[test]
+    fn draws_a_surface_live_scaled_and_cropped() {
+        let host = create_native_canvas_host(None);
+        let source = create_surface(&host, 4.0, 4.0);
+        let erased: SurfaceRef = source.clone();
+        let image = get_native_canvas_surface_image_source(&host, &erased).unwrap();
+        let target = create_surface(&host, 8.0, 8.0);
+        context(&source).set_fill_style("#00ff00");
+        context(&source).fill_rect(2.0, 2.0, 2.0, 2.0);
+        let ctx = context(&target);
+        ctx.set_image_smoothing_enabled(false);
+        ctx.draw_image_region(&image, 2.0, 2.0, 4.0, 4.0, 0.0, 0.0, 8.0, 8.0);
+        // The source rectangle clips to the 4x4 image, so only its 2x2 green corner lands, at
+        // twice its size.
+        assert_eq!(pixel(&host, &target, 0, 0), [0, 255, 0, 255]);
+        assert_eq!(pixel(&host, &target, 3, 3), [0, 255, 0, 255]);
+        assert_eq!(pixel(&host, &target, 4, 4), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn draws_a_surface_onto_itself() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 4.0, 2.0);
+        let erased: SurfaceRef = surface.clone();
+        let image = get_native_canvas_surface_image_source(&host, &erased).unwrap();
+        let ctx = context(&surface);
+        ctx.set_fill_style("#ff0000");
+        ctx.fill_rect(0.0, 0.0, 2.0, 2.0);
+        ctx.draw_image(&image, 2.0, 0.0);
+        assert_eq!(pixel(&host, &surface, 3, 1), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn has_none_for_foreign_surfaces() {
+        let host = create_native_canvas_host(None);
+        let other = create_native_canvas_host(None);
+        let foreign: SurfaceRef = create_surface(&other, 2.0, 2.0);
+        assert!(get_native_canvas_surface_image_source(&host, &foreign).is_none());
+        let bare: SurfaceRef = allocate_surface::<CanvasSurface>(None);
+        assert!(get_native_canvas_surface_image_source(&host, &bare).is_none());
     }
 }
 
@@ -367,7 +438,10 @@ mod read_native_canvas_surface_pixels {
         ctx.set_transform(1.0, 0.0, 0.0, 1.0, 10.0, 0.0);
         ctx.transform(2.0, 0.0, 0.0, 2.0, 0.0, 0.0);
         let current = ctx.get_transform();
-        assert_eq!((current.a, current.d, current.e, current.f), (2.0, 2.0, 10.0, 0.0));
+        assert_eq!(
+            (current.a, current.d, current.e, current.f),
+            (2.0, 2.0, 10.0, 0.0)
+        );
         ctx.begin_path();
         ctx.rect(0.0, 0.0, 2.0, 2.0);
         ctx.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
@@ -397,5 +471,82 @@ mod read_native_canvas_surface_pixels {
         ctx.stroke();
         assert_eq!(pixel(&host, &surface, 10, 8), [0, 0, 0, 255]);
         assert_eq!(pixel(&host, &surface, 4, 5), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn composites_bounded_operators_inside_the_drawing() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 4.0, 1.0);
+        let ctx = context(&surface);
+        ctx.set_fill_style("#ff0000");
+        ctx.fill_rect(0.0, 0.0, 4.0, 1.0);
+        ctx.set_global_composite_operation("destination-out");
+        ctx.fill_rect(0.0, 0.0, 1.0, 1.0);
+        ctx.set_global_composite_operation("lighter");
+        ctx.set_fill_style("#0000ff");
+        ctx.fill_rect(1.0, 0.0, 1.0, 1.0);
+        // An unknown operator keeps `lighter`, so green adds to the red.
+        ctx.set_global_composite_operation("bogus");
+        ctx.set_fill_style("#00ff00");
+        ctx.fill_rect(2.0, 0.0, 1.0, 1.0);
+        assert_eq!(pixel(&host, &surface, 0, 0), [0, 0, 0, 0]);
+        assert_eq!(pixel(&host, &surface, 1, 0), [255, 0, 255, 255]);
+        assert_eq!(pixel(&host, &surface, 2, 0), [255, 255, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 3, 0), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn clears_outside_the_drawing_for_unbounded_operators_inside_the_clip() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 4.0, 1.0);
+        let ctx = context(&surface);
+        ctx.set_fill_style("#ff0000");
+        ctx.fill_rect(0.0, 0.0, 4.0, 1.0);
+        ctx.begin_path();
+        ctx.rect(0.0, 0.0, 3.0, 1.0);
+        ctx.clip();
+        ctx.set_global_composite_operation("source-in");
+        ctx.set_fill_style("#0000ff");
+        ctx.fill_rect(0.0, 0.0, 1.0, 1.0);
+        assert_eq!(pixel(&host, &surface, 0, 0), [0, 0, 255, 255]);
+        assert_eq!(pixel(&host, &surface, 1, 0), [0, 0, 0, 0]);
+        assert_eq!(pixel(&host, &surface, 3, 0), [255, 0, 0, 255]);
+        ctx.set_global_composite_operation("copy");
+        ctx.set_fill_style("rgba(0, 255, 0, 0.5)");
+        ctx.fill_rect(1.0, 0.0, 1.0, 1.0);
+        assert_eq!(pixel(&host, &surface, 0, 0), [0, 0, 0, 0]);
+        assert_eq!(pixel(&host, &surface, 1, 0)[3], 128);
+    }
+
+    #[test]
+    fn gets_and_puts_image_data_ignoring_state() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 3.0, 2.0);
+        let ctx = context(&surface);
+        ctx.set_global_alpha(0.5);
+        ctx.set_transform(1.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+        ctx.put_image_data(&[10, 20, 30, 255, 40, 50, 60, 255], 2, 1, -1, 1);
+        ctx.put_image_data(&[1, 2, 3], 1, 1, 0, 0);
+        let mut out = Vec::new();
+        assert!(ctx.get_image_data(&mut out, -1, 1, 3, 1));
+        assert_eq!(out, [0, 0, 0, 0, 40, 50, 60, 255, 0, 0, 0, 0]);
+        assert_eq!(pixel(&host, &surface, 0, 0), [0, 0, 0, 0]);
+        assert!(!ctx.get_image_data(&mut out, 0, 0, 0, 1));
+    }
+
+    #[test]
+    fn smooths_scaled_images_unless_disabled() {
+        let host = create_native_canvas_host(None);
+        let pixels = [0, 0, 0, 255, 255, 255, 255, 255];
+        let image = create_native_canvas_image_source(&host, 2, 1, &pixels).unwrap();
+        let surface = create_surface(&host, 8.0, 2.0);
+        let ctx = context(&surface);
+        ctx.draw_image_region(&image, 0.0, 0.0, 2.0, 1.0, 0.0, 0.0, 8.0, 1.0);
+        ctx.set_image_smoothing_enabled(false);
+        ctx.draw_image_region(&image, 0.0, 0.0, 2.0, 1.0, 0.0, 1.0, 8.0, 1.0);
+        let smoothed = pixel(&host, &surface, 3, 0)[0];
+        assert!(smoothed > 0 && smoothed < 255, "{smoothed}");
+        assert_eq!(pixel(&host, &surface, 3, 1), [0, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 4, 1), [255, 255, 255, 255]);
     }
 }

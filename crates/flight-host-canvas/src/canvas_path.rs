@@ -70,6 +70,40 @@ pub(crate) fn append_canvas_path_ellipse(
     append_canvas_path_ellipse_segments(path, transform, ellipse, ellipse.start_angle, end_angle);
 }
 
+// The arc from `start_angle` to `end_angle` as cubics of at most a quarter turn; the current point
+// is already the arc's start.
+fn append_canvas_path_ellipse_segments(
+    path: &mut PathBuilder,
+    transform: Transform,
+    ellipse: &CanvasPathEllipse,
+    start_angle: f64,
+    end_angle: f64,
+) {
+    let sweep = end_angle - start_angle;
+    if sweep == 0.0 {
+        return;
+    }
+    let segments = (sweep.abs() / FRAC_PI_2).ceil().max(1.0) as usize;
+    let step = sweep / segments as f64;
+    let handle = 4.0 / 3.0 * (step / 4.0).tan();
+    for index in 0..segments {
+        let from = start_angle + step * index as f64;
+        let to = from + step;
+        let (from_x, from_y) = get_canvas_path_ellipse_point(ellipse, from);
+        let (from_dx, from_dy) = get_canvas_path_ellipse_tangent(ellipse, from);
+        let (to_x, to_y) = get_canvas_path_ellipse_point(ellipse, to);
+        let (to_dx, to_dy) = get_canvas_path_ellipse_tangent(ellipse, to);
+        let c1 = map_canvas_path_point(
+            transform,
+            from_x + handle * from_dx,
+            from_y + handle * from_dy,
+        );
+        let c2 = map_canvas_path_point(transform, to_x - handle * to_dx, to_y - handle * to_dy);
+        let end = map_canvas_path_point(transform, to_x, to_y);
+        path.cubic_to(c1.x, c1.y, c2.x, c2.y, end.x, end.y);
+    }
+}
+
 /// Appends a line to a point, or starts a subpath there when there is none.
 pub(crate) fn append_canvas_path_point(
     path: &mut PathBuilder,
@@ -170,49 +204,6 @@ pub(crate) fn append_canvas_path_round_rect(
     move_canvas_path_to(path, transform, x, y);
 }
 
-/// Starts a new subpath at a point.
-pub(crate) fn move_canvas_path_to(path: &mut PathBuilder, transform: Transform, x: f64, y: f64) {
-    if !(x.is_finite() && y.is_finite()) {
-        return;
-    }
-    let point = map_canvas_path_point(transform, x, y);
-    path.move_to(point.x, point.y);
-}
-
-// The arc from `start_angle` to `end_angle` as cubics of at most a quarter turn; the current point
-// is already the arc's start.
-fn append_canvas_path_ellipse_segments(
-    path: &mut PathBuilder,
-    transform: Transform,
-    ellipse: &CanvasPathEllipse,
-    start_angle: f64,
-    end_angle: f64,
-) {
-    let sweep = end_angle - start_angle;
-    if sweep == 0.0 {
-        return;
-    }
-    let segments = (sweep.abs() / FRAC_PI_2).ceil().max(1.0) as usize;
-    let step = sweep / segments as f64;
-    let handle = 4.0 / 3.0 * (step / 4.0).tan();
-    for index in 0..segments {
-        let from = start_angle + step * index as f64;
-        let to = from + step;
-        let (from_x, from_y) = get_canvas_path_ellipse_point(ellipse, from);
-        let (from_dx, from_dy) = get_canvas_path_ellipse_tangent(ellipse, from);
-        let (to_x, to_y) = get_canvas_path_ellipse_point(ellipse, to);
-        let (to_dx, to_dy) = get_canvas_path_ellipse_tangent(ellipse, to);
-        let c1 = map_canvas_path_point(
-            transform,
-            from_x + handle * from_dx,
-            from_y + handle * from_dy,
-        );
-        let c2 = map_canvas_path_point(transform, to_x - handle * to_dx, to_y - handle * to_dy);
-        let end = map_canvas_path_point(transform, to_x, to_y);
-        path.cubic_to(c1.x, c1.y, c2.x, c2.y, end.x, end.y);
-    }
-}
-
 // A curve with no current point starts its subpath at its first control point, as the DOM does.
 fn ensure_canvas_path_subpath(path: &mut PathBuilder, transform: Transform, x: f64, y: f64) {
     if path.is_empty() {
@@ -244,6 +235,15 @@ fn map_canvas_path_point(transform: Transform, x: f64, y: f64) -> Point {
     let mut point = Point::from_xy(x as f32, y as f32);
     transform.map_point(&mut point);
     return point;
+}
+
+/// Starts a new subpath at a point.
+pub(crate) fn move_canvas_path_to(path: &mut PathBuilder, transform: Transform, x: f64, y: f64) {
+    if !(x.is_finite() && y.is_finite()) {
+        return;
+    }
+    let point = map_canvas_path_point(transform, x, y);
+    path.move_to(point.x, point.y);
 }
 
 // The DOM end angle: a sweep of a full turn or more is exactly one turn, and otherwise the arc runs

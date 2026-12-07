@@ -53,6 +53,25 @@ impl Canvas2DContext for RecordingCanvas2D {
     fn close_path(&self) {
         self.log("closePath()".to_string());
     }
+    fn draw_image(&self, _image: &flight_host::HostImageSource, dx: f64, dy: f64) {
+        self.log(format!("drawImage({dx},{dy})"));
+    }
+    fn draw_image_region(
+        &self,
+        _image: &flight_host::HostImageSource,
+        sx: f64,
+        sy: f64,
+        sw: f64,
+        sh: f64,
+        dx: f64,
+        dy: f64,
+        dw: f64,
+        dh: f64,
+    ) {
+        self.log(format!(
+            "drawImage({sx},{sy},{sw},{sh},{dx},{dy},{dw},{dh})"
+        ));
+    }
     fn ellipse(
         &self,
         x: f64,
@@ -75,6 +94,10 @@ impl Canvas2DContext for RecordingCanvas2D {
     fn fill_text(&self, text: &str, x: f64, y: f64) {
         self.log(format!("fillText({text},{x},{y})"));
     }
+    fn get_image_data(&self, _out: &mut Vec<u8>, sx: i32, sy: i32, sw: u32, sh: u32) -> bool {
+        self.log(format!("getImageData({sx},{sy},{sw},{sh})"));
+        return false;
+    }
     fn get_transform(&self) -> CanvasTransform {
         self.log("getTransform()".to_string());
         return CanvasTransform {
@@ -96,6 +119,9 @@ impl Canvas2DContext for RecordingCanvas2D {
     }
     fn move_to(&self, x: f64, y: f64) {
         self.log(format!("moveTo({x},{y})"));
+    }
+    fn put_image_data(&self, _data: &[u8], width: u32, height: u32, dx: i32, dy: i32) {
+        self.log(format!("putImageData({width},{height},{dx},{dy})"));
     }
     fn quadratic_curve_to(&self, cpx: f64, cpy: f64, x: f64, y: f64) {
         self.log(format!("quadraticCurveTo({cpx},{cpy},{x},{y})"));
@@ -120,6 +146,15 @@ impl Canvas2DContext for RecordingCanvas2D {
     }
     fn set_global_alpha(&self, alpha: f32) {
         self.log(format!("globalAlpha={alpha}"));
+    }
+    fn set_global_composite_operation(&self, operation: &str) {
+        self.log(format!("globalCompositeOperation={operation}"));
+    }
+    fn set_image_smoothing_enabled(&self, enabled: bool) {
+        self.log(format!("imageSmoothingEnabled={enabled}"));
+    }
+    fn set_image_smoothing_quality(&self, quality: &str) {
+        self.log(format!("imageSmoothingQuality={quality}"));
     }
     fn set_line_cap(&self, cap: &str) {
         self.log(format!("lineCap={cap}"));
