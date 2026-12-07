@@ -13,6 +13,10 @@ cloned by consumers, but every operation fails closed after its owner is destroy
 `get_sdl_host_app_locale_capability`. SDL language/country pairs are returned as BCP-47 tags for
 direct use with `flight-app` and as explicit locale inputs to `flight-intl`.
 
+`get_sdl_host_cursor_backend` supplies `InteractionManager` with SDL system cursors. SDL's smaller
+system-cursor set uses the nearest native resize, drag, progress, text, or prohibition shape for
+each CSS-compatible cursor name; unknown custom names clear to the platform default.
+
 SDL 3 is pinned, built from source, and statically linked. The crate is not a default workspace
 member. A default workspace build, the default `flight-ffi`, and npm
 builds therefore do not acquire SDL, CMake, or a C compiler.

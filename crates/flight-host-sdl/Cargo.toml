@@ -28,6 +28,7 @@ flight-geometry = { workspace = true }
 flight-host = { workspace = true }
 flight-host-audio-mixer = { path = "../flight-host-audio-mixer", version = "0.6.0", optional = true }
 flight-input = { workspace = true }
+flight-interaction = { workspace = true }
 flight-lifecycle = { workspace = true }
 flight-media = { workspace = true, optional = true }
 flight-preferences = { workspace = true, optional = true }
@@ -56,7 +57,6 @@ flight-geometry = { workspace = true }
 flight-glyphatlas = { workspace = true }
 flight-host-headless = { path = "../flight-host-headless" }
 flight-input = { workspace = true }
-flight-interaction = { workspace = true }
 flight-node = { workspace = true }
 flight-render = { workspace = true }
 flight-scene2d = { workspace = true }

@@ -25,6 +25,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_winit_host_app_locale_capability",
         ),
         (
+            "get_winit_host_cursor_backend",
+            "flight_set_winit_host_cursor",
+        ),
+        (
             "get_winit_host_input_ingress_capability",
             "flight_get_winit_host_input_ingress_capability",
         ),

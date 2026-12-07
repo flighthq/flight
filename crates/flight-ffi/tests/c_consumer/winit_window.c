@@ -151,6 +151,9 @@ int main(void) {
   FlightWinitHost *host = flight_create_winit_host(TITLE, 64u, 48u, true);
   CHECK(host != NULL);
   CHECK(verify_locale(host) == 0);
+  CHECK(flight_set_winit_host_cursor(host, "pointer"));
+  CHECK(flight_set_winit_host_cursor(host, "none"));
+  CHECK(flight_set_winit_host_cursor(host, NULL));
   if (getenv("FLIGHT_FFI_WINIT_BLOCKING") != NULL) {
     return verify_blocking_run(host);
   }
@@ -258,6 +261,7 @@ int main(void) {
   CHECK(flight_create_winit_host_render_target(host) == NULL);
   CHECK(flight_get_winit_host_app_loop_capability(host) == NULL);
   CHECK(flight_get_winit_host_app_locale_capability(host) == NULL);
+  CHECK(!flight_set_winit_host_cursor(host, "pointer"));
   CHECK(flight_get_winit_host_lifecycle_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_ingress_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_source(host) == NULL);

@@ -133,6 +133,9 @@ int main(void) {
   void *canvas_routes = flight_create_canvas_host_surfaces();
   CHECK(device && capability && surface && ingress && source && lifecycle && app_cap && locale_cap &&
         canvas_capability && canvas_routes);
+  CHECK(flight_set_sdl_host_cursor(host, "pointer"));
+  CHECK(flight_set_sdl_host_cursor(host, "none"));
+  CHECK(flight_set_sdl_host_cursor(host, NULL));
   char *locale = flight_get_app_locale(locale_cap);
   char *system_locale = flight_get_app_system_locale(locale_cap);
   CHECK(locale && system_locale);
@@ -324,6 +327,7 @@ int main(void) {
   CHECK(flight_get_sdl_host_wgpu_device(host) == NULL);
   CHECK(flight_get_sdl_host_canvas_capability(host) == NULL);
   CHECK(flight_get_sdl_host_app_locale_capability(host) == NULL);
+  CHECK(!flight_set_sdl_host_cursor(host, "pointer"));
   CHECK(flight_create_canvas_host_surface(canvas_routes, canvas_capability, 1.0, 1.0) == NULL);
   CHECK(flight_create_sdl_host_surface(host) == NULL);
   struct surface_completion stale_surface = {NULL, NULL, 0};

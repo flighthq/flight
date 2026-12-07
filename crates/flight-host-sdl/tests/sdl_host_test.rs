@@ -5,6 +5,7 @@ use flight_host_sdl::*;
 
 fn assert_borrowed_lifetimes<'host>(host: &'host SdlHost) {
     let _: &'host flight_app::HostAppLocaleCapability = get_sdl_host_app_locale_capability(host);
+    let _: &'host Arc<dyn flight_interaction::CursorBackend> = get_sdl_host_cursor_backend(host);
     let _: Option<&'host flight_host::WgpuDevice> = get_sdl_host_wgpu_device(host);
     let _: Option<&'host flight_surface::HostCanvasCapability> =
         get_sdl_host_canvas_capability(host);
@@ -65,6 +66,10 @@ fn assert_common_capabilities(host: &SdlHost) {
         provider,
         &get_sdl_host_input_ingress_capability(host).provider
     ));
+    let cursor = get_sdl_host_cursor_backend(host);
+    cursor.set_cursor(Some("pointer"));
+    cursor.set_cursor(Some("none"));
+    cursor.set_cursor(None);
     let locale = get_sdl_host_app_locale_capability(host);
     assert!(Arc::ptr_eq(provider, &locale.provider));
     let mut preferred = Vec::new();
@@ -525,6 +530,11 @@ mod get_sdl_host_canvas_capabilities {
 }
 
 mod get_sdl_host_canvas_capability {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_host_cursor_backend {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }

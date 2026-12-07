@@ -38,6 +38,7 @@ use flight_input::{
     InputPointerLockExitOutcome, InputPointerLockExitReason, InputPointerLockRequestFuture,
     InputPointerLockRequestOutcome, InputPointerLockRequestReason, InputTargetHandle,
 };
+use flight_interaction::CursorBackend;
 use flight_lifecycle::{
     AppLaunchKind, AppLifecycleState, HostLifecycleCapability, LifecycleListener,
     LifecycleUnsubscribe,
@@ -67,7 +68,7 @@ use sdl3::event::{Event, WindowEvent};
 use sdl3::gamepad::Gamepad;
 use sdl3::joystick::JoystickId;
 use sdl3::keyboard::Mod;
-use sdl3::mouse::{MouseButton, MouseState};
+use sdl3::mouse::{Cursor, MouseButton, MouseState};
 use sdl3::video::{Display, GLContext, GLProfile, SwapInterval, Window, WindowPos};
 use sdl3::{EventPump, GamepadSubsystem, Sdl, VideoSubsystem};
 
@@ -78,6 +79,7 @@ use crate::{
     create_sdl_gamepad_id_map, disconnect_sdl_gamepad_id, get_sdl_gamepad_id,
     translate_sdl_mouse_button,
 };
+use crate::native_cursor::translate_sdl_cursor;
 use crate::native_locale::create_sdl_app_locale_capability;
 
 /// Selects the one renderer initialized for an SDL host.
@@ -160,6 +162,10 @@ struct Listener<T: ?Sized> {
     callback: Arc<T>,
 }
 
+struct SdlCursorBackend {
+    state: Arc<ProviderState>,
+}
+
 struct GlSubscription {
     active: AtomicBool,
     lost: Arc<dyn Fn() + Send + Sync>,
@@ -190,6 +196,7 @@ enum SdlWindowCommand {
         maximized: bool,
         visible: bool,
     },
+    Cursor(Option<String>),
     // Element fullscreen and pointer lock report whether SDL applied the change on the next pump;
     // a command dropped unapplied (host shut down) drops its sender, which reads as not applied.
     ElementFullscreen(bool, oneshot::Sender<bool>),
@@ -288,6 +295,7 @@ struct SdlNativeState {
     event_pump: Option<EventPump>,
     gamepads: BTreeMap<JoystickId, Gamepad>,
     gamepad_ids: SdlGamepadIdMap,
+    cursor: Option<Cursor>,
     gpu: Option<SdlWgpuNativeResources>,
     gl_context: Option<GLContext>,
     window: Option<Window>,
@@ -306,6 +314,7 @@ pub struct SdlHost {
     app_loop_capability: HostAppLoopCapability,
     lifecycle_capability: HostLifecycleCapability,
     screen_capabilities: HostScreenCapabilities,
+    cursor_backend: Arc<dyn CursorBackend>,
     input_ingress_capability: HostInputIngressCapability,
     surface_capabilities: HostSurfaceCapabilities,
     wgpu_capabilities: HostWgpuCapabilities,
@@ -877,6 +886,9 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
     let app_loop_capability = create_app_loop_capability(&state);
     let lifecycle_capability = create_lifecycle_capability(&state);
     let screen_capabilities = create_screen_capabilities(&state);
+    let cursor_backend: Arc<dyn CursorBackend> = Arc::new(SdlCursorBackend {
+        state: state.clone(),
+    });
     let input_ingress_capability = create_input_ingress_capability(&state);
     let surface_capabilities = create_surface_capabilities(&state);
     let wgpu_capabilities = create_wgpu_capabilities(&state);
@@ -908,6 +920,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         event_pump: Some(event_pump),
         gamepads: BTreeMap::new(),
         gamepad_ids: create_sdl_gamepad_id_map(),
+        cursor: None,
         gpu,
         gl_context,
         window: Some(window),
@@ -922,6 +935,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         app_loop_capability,
         lifecycle_capability,
         screen_capabilities,
+        cursor_backend,
         input_ingress_capability,
         surface_capabilities,
         wgpu_capabilities,
@@ -1461,6 +1475,11 @@ pub fn get_sdl_host_canvas_capability(host: &SdlHost) -> Option<&HostCanvasCapab
     return host.canvas_capabilities.context.as_ref();
 }
 
+/// Borrows the system-cursor backend used by an interaction manager for this window.
+pub fn get_sdl_host_cursor_backend(host: &SdlHost) -> &Arc<dyn CursorBackend> {
+    return &host.cursor_backend;
+}
+
 /// Borrows the element fullscreen capability. It accepts only the host window's own target from
 /// [`get_sdl_host_fullscreen_target`] and settles once a pump has applied the change.
 pub fn get_sdl_host_element_fullscreen_capability(
@@ -1857,6 +1876,13 @@ impl fmt::Display for SdlHostFailure {
 
 impl std::error::Error for SdlHostFailure {}
 
+impl CursorBackend for SdlCursorBackend {
+    fn set_cursor(&self, cursor: Option<&str>) {
+        self.state
+            .enqueue(SdlWindowCommand::Cursor(cursor.map(str::to_string)));
+    }
+}
+
 impl InputAttachments {
     fn has_active(&self, kind: InputAttachmentKind) -> bool {
         return self
@@ -2071,6 +2097,7 @@ impl SdlNativeState {
             self.gl_context.take();
         }
         self.gamepads.clear();
+        self.cursor.take();
         self.event_pump.take();
         if let (Some(video), Some(window)) = (&self.video, &self.window) {
             let text_input = video.text_input();
@@ -2122,6 +2149,20 @@ impl SdlHost {
                     } else if !enabled && text_input.is_active(window) {
                         text_input.stop(window);
                     }
+                }
+                return;
+            }
+            SdlWindowCommand::Cursor(cursor) => {
+                let Some(sdl) = &self.native.sdl else {
+                    return;
+                };
+                let translated = translate_sdl_cursor(cursor.as_deref());
+                sdl.mouse().show_cursor(translated.is_some());
+                if let Some(system_cursor) = translated
+                    && let Ok(cursor) = Cursor::from_system(system_cursor)
+                {
+                    cursor.set();
+                    self.native.cursor = Some(cursor);
                 }
                 return;
             }
@@ -2226,6 +2267,7 @@ impl SdlHost {
                 window.show();
             }
             SdlWindowCommand::Close
+            | SdlWindowCommand::Cursor(_)
             | SdlWindowCommand::ReconfigureWgpu(_, _)
             | SdlWindowCommand::TextInput(_) => {}
         }

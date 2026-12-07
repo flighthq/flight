@@ -26,6 +26,7 @@ use flight_host::{
     NativeWindowHandle, ProviderRef, WgpuDevice,
 };
 use flight_input::{HostInputIngressCapability, InputIngressAttach, InputIngressSink};
+use flight_interaction::CursorBackend;
 use flight_lifecycle::{
     AppLaunchKind, AppLifecycleState, HostLifecycleCapability, LifecycleListener,
     LifecycleUnsubscribe,
@@ -61,6 +62,7 @@ use crate::{
     get_winit_key_event_modifiers, is_winit_committed_key_text, is_winit_press,
     translate_winit_mouse_button, update_winit_pointer_buttons,
 };
+use crate::native_cursor::translate_winit_cursor;
 use crate::native_gamepad::{NativeGamepadBackend, NativeGamepadEvent};
 use crate::native_locale::create_winit_app_locale_capability;
 
@@ -104,6 +106,10 @@ struct CloseSubscription {
 struct Listener<T: ?Sized> {
     active: AtomicBool,
     callback: Arc<T>,
+}
+
+struct WinitCursorBackend {
+    state: Weak<ProviderState>,
 }
 
 // The presentation context reaches the surface and window only through the provider's liveness
@@ -185,6 +191,7 @@ pub struct WinitHost {
     app_loop_capability: HostAppLoopCapability,
     lifecycle_capability: HostLifecycleCapability,
     screen_capabilities: HostScreenCapabilities,
+    cursor_backend: Arc<dyn CursorBackend>,
     input_ingress_capability: HostInputIngressCapability,
     surface_capabilities: HostSurfaceCapabilities,
     wgpu_capability: HostWgpuCapability,
@@ -810,6 +817,9 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
     let app_loop_capability = create_app_loop_capability(&state);
     let lifecycle_capability = create_lifecycle_capability(&state);
     let screen_capabilities = create_screen_capabilities(&state);
+    let cursor_backend: Arc<dyn CursorBackend> = Arc::new(WinitCursorBackend {
+        state: Arc::downgrade(&state),
+    });
     let input_ingress_capability = create_input_ingress_capability(&state);
     let surface_capabilities = create_surface_capabilities(&state);
     let wgpu_capability = create_wgpu_capability(&state);
@@ -840,6 +850,7 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
         app_loop_capability,
         lifecycle_capability,
         screen_capabilities,
+        cursor_backend,
         input_ingress_capability,
         surface_capabilities,
         wgpu_capability,
@@ -969,6 +980,11 @@ pub fn get_winit_host_app_loop_capability(host: &WinitHost) -> &HostAppLoopCapab
 /// Borrows the preferred-locale capability captured from the native process environment.
 pub fn get_winit_host_app_locale_capability(host: &WinitHost) -> &HostAppLocaleCapability {
     return &host.app_locale_capability;
+}
+
+/// Borrows the system-cursor backend used by an interaction manager for this window.
+pub fn get_winit_host_cursor_backend(host: &WinitHost) -> &Arc<dyn CursorBackend> {
+    return &host.cursor_backend;
 }
 
 /// Borrows keyboard, pointer, wheel, text and native gamepad ingress.
@@ -1291,6 +1307,22 @@ impl WgpuCanvasContext for WinitCanvasContext {
     }
 
     fn unconfigure(&self) {}
+}
+
+impl CursorBackend for WinitCursorBackend {
+    fn set_cursor(&self, cursor: Option<&str>) {
+        let Some(state) = self.state.upgrade() else {
+            return;
+        };
+        let Some(window) = state.window() else {
+            return;
+        };
+        let translated = translate_winit_cursor(cursor);
+        window.set_cursor_visible(translated.is_some());
+        if let Some(icon) = translated {
+            window.set_cursor(icon);
+        }
+    }
 }
 
 impl WinitCanvasContext {

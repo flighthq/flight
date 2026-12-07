@@ -187,6 +187,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_host_app_locale_capability",
         ),
         (
+            "get_sdl_host_cursor_backend",
+            "flight_set_sdl_host_cursor",
+        ),
+        (
             "get_sdl_host_canvas_capability",
             "flight_get_sdl_host_canvas_capability",
         ),
@@ -426,6 +430,7 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_get_sdl_host_window_capabilities",
     "flight_get_sdl_host_app_loop_capability",
     "flight_get_sdl_host_app_locale_capability",
+    "flight_set_sdl_host_cursor",
     "flight_get_sdl_host_canvas_capability",
     "flight_get_sdl_host_input_ingress_capability",
     "flight_get_sdl_host_element_fullscreen_capability",

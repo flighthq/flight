@@ -42,7 +42,7 @@ surface.
 | `visibility` | yes | `get_winit_host_window_visibility_capability` | show/hide; winit has no portable visibility-change notification |
 | `z_order` | yes | `get_winit_host_window_z_order_capability` | normal/always-on-top |
 | `attach`, `attention`, `content_protection`, `hierarchy`, `progress`, `shadow`, `shell` | no | — | no coherent portable one-window implementation in this host |
-| cursor mutation | no slot | — | the current `HostWindowCapabilities` contract has no cursor facet |
+| `CursorBackend` | yes | `get_winit_host_cursor_backend` | CSS-compatible system cursors for `InteractionManager`; unknown custom names fall back to the platform default |
 | `HostAppLocaleCapability` | yes | `get_winit_host_app_locale_capability` | creation-time BCP-47 snapshot from `LANGUAGE`, then `LC_ALL`/`LC_MESSAGES`/`LANG`; empty when the process exposes none |
 | `HostAppLoopCapability` | yes | `get_winit_host_app_loop_capability` | monotonic `now`; request/cancel callbacks run at pump and run frame points |
 | `HostLifecycleCapability` | yes | `get_winit_host_lifecycle_capability` | active/inactive/background plus resumed/suspended/focus notifications |

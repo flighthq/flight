@@ -396,6 +396,28 @@ pub unsafe extern "C" fn flight_get_winit_host_app_locale_capability(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Sets the native window cursor from a borrowed UTF-8 CSS cursor name. NULL restores the platform default, `none` hides the cursor and an unknown name uses the default. Returns false for invalid UTF-8 or an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi nullable|cursor"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_winit_host_cursor(
+    host: *mut FfiWinitHostHandle,
+    cursor: *const std::ffi::c_char,
+) -> bool {
+    return ffi_winit_operation(|| {
+        let cursor = if cursor.is_null() {
+            None
+        } else {
+            Some(unsafe { std::ffi::CStr::from_ptr(cursor) }.to_str().ok()?)
+        };
+        let entry = ffi_find_winit_host(host.addr())?;
+        let host = entry.host.as_ref()?.try_borrow().ok()?;
+        flight_host_winit::get_winit_host_cursor_backend(&host).set_cursor(cursor);
+        return Some(());
+    })
+    .is_some();
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
 #[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_winit_host_input_ingress_capability(

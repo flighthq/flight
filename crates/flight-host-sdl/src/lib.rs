@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod input_translation;
+mod native_cursor;
 mod native_locale;
 #[cfg(any(
     feature = "audio",
@@ -46,6 +47,7 @@ pub use contract::get_sdl_host_app_loop_capability;
 pub use contract::get_sdl_host_app_locale_capability;
 pub use contract::get_sdl_host_canvas_capabilities;
 pub use contract::get_sdl_host_canvas_capability;
+pub use contract::get_sdl_host_cursor_backend;
 pub use contract::get_sdl_host_element_fullscreen_capability;
 pub use contract::get_sdl_host_fullscreen_target;
 pub use contract::get_sdl_host_gl_capabilities;

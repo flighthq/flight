@@ -7,6 +7,8 @@ use flight_host_winit::*;
 
 fn assert_borrowed_lifetimes<'host>(host: &'host WinitHost) {
     let _: &'host flight_app::HostAppLocaleCapability = get_winit_host_app_locale_capability(host);
+    let _: &'host Arc<dyn flight_interaction::CursorBackend> =
+        get_winit_host_cursor_backend(host);
     let _: &'host flight_host::WgpuDevice = get_winit_host_wgpu_device(host);
     let _: Option<&'host flight_screen::HostScreenQueryCapability> =
         get_winit_host_screen_query_capability(host);
@@ -108,6 +110,7 @@ fn main() {
     get_winit_host_wgpu_capability::verify(&host);
     get_winit_host_app_locale_capability::verify(&host, &provider);
     get_winit_host_app_loop_capability::verify(&mut host);
+    get_winit_host_cursor_backend::verify(&host);
     get_winit_host_lifecycle_capability::verify(&host);
     get_winit_host_input_ingress_capability::verify(&host);
     get_winit_host_surface_display_capability::verify(&mut host);
@@ -213,6 +216,7 @@ mod destroy_winit_host {
         let appearance = get_winit_host_window_appearance_capability(&host)
             .unwrap()
             .clone();
+        let cursor = get_winit_host_cursor_backend(&host).clone();
         let geometry = get_winit_host_window_geometry_capability(&host)
             .unwrap()
             .clone();
@@ -224,6 +228,7 @@ mod destroy_winit_host {
         let device = get_winit_host_wgpu_device(&host).clone();
         destroy_winit_host(host).expect("destroy on the creator thread");
 
+        cursor.set_cursor(Some("pointer"));
         let window = flight_app::create_app_window();
         (appearance.set_title)(&window, "after destroy");
         let mut bounds = flight_app::WindowBounds {
@@ -344,6 +349,20 @@ mod get_winit_host_app_loop_capability {
         let before = (app_loop.now)();
         std::thread::sleep(Duration::from_millis(10));
         assert!((app_loop.now)() - before >= 9.0);
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_cursor_backend {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) {
+        let cursor = get_winit_host_cursor_backend(host);
+        cursor.set_cursor(Some("pointer"));
+        cursor.set_cursor(Some("none"));
+        cursor.set_cursor(None);
     }
 
     #[test]

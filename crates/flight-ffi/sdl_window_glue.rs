@@ -265,6 +265,38 @@ pub unsafe extern "C" fn flight_get_sdl_host_app_locale_capability(host: *const 
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Queues the native window cursor from a borrowed UTF-8 CSS cursor name. NULL restores the platform default, `none` hides the cursor and an unknown name uses the default. The creator thread applies the cursor during flight_pump_sdl_host. Returns false for invalid UTF-8 or a stale, forged or foreign-thread host."]
+#[doc = "flight-ffi nullable|cursor"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_sdl_host_cursor(host: *const FfiSdlGlHostHandle, cursor: *const std::ffi::c_char) -> bool {
+    let cursor = if cursor.is_null() {
+        None
+    } else {
+        let Ok(cursor) = unsafe { std::ffi::CStr::from_ptr(cursor) }.to_str() else {
+            return false;
+        };
+        Some(cursor)
+    };
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let entry = ffi_find_sdl_window(host.addr())?;
+        if let Some(wgpu_host) = &entry.wgpu_host {
+            let wgpu_host = wgpu_host.try_borrow().ok()?;
+            flight_host_sdl::get_sdl_host_cursor_backend(&wgpu_host).set_cursor(cursor);
+            return Some(());
+        }
+        return ffi_with_sdl_gl_registry(|registry| {
+            let gl_host = registry.hosts.get(&host.addr())?;
+            flight_host_sdl::get_sdl_host_cursor_backend(&gl_host.host).set_cursor(cursor);
+            return Some(());
+        })
+        .flatten();
+    }))
+    .ok()
+    .flatten()
+    .is_some();
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
 #[doc = "flight-ffi contract|Lends the HostCanvasCapability from the SDL window host on its creator thread. Returns NULL for a stale, forged or foreign-thread host."]
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]
