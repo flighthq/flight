@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-// Packages with no crate that a Haxe JavaScript program uses, and `render`, whose Rust surface is generic
-// over the backend and gives no JavaScript module.
+// Packages with no crate that a Haxe JavaScript program uses, and the packages in
+// `CRATES_WITHOUT_JAVASCRIPT`.
 const GENERATED: &[&str] = &[
     "@flighthq/effects-canvas",
     "@flighthq/host-capacitor",
@@ -19,6 +19,11 @@ const GENERATED: &[&str] = &[
     "@flighthq/scene2d-canvas",
     "@flighthq/scene2d-dom",
 ];
+
+// Packages whose crate the Rust scan writes no JavaScript module for, so the typed externs are their
+// only JavaScript surface: `render` is generic over the backend, and `scene2d-canvas` is a
+// target-native renderer over the host Canvas 2D trait object.
+const CRATES_WITHOUT_JAVASCRIPT: &[&str] = &["@flighthq/render", "@flighthq/scene2d-canvas"];
 
 // Packages with no crate that run beside an app at build or test time, never inside one.
 const EXCLUDED: &[&str] = &[
@@ -203,7 +208,10 @@ mod package_inventory {
         let without_crate = packages_without_a_crate();
         let classified: BTreeSet<String> = generated.union(&excluded).cloned().collect();
         let mut expected = without_crate.clone();
-        expected.insert("@flighthq/render".to_string());
+        for package in CRATES_WITHOUT_JAVASCRIPT {
+            assert!(!without_crate.contains(*package), "{package} has a crate");
+            expected.insert(package.to_string());
+        }
         assert_eq!(classified, expected);
         for entry in api["excluded"].as_array().unwrap() {
             assert!(entry["reason"].as_str().unwrap().len() > 20, "{entry}");
