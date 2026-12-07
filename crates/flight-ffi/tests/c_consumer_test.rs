@@ -460,6 +460,24 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
     }
 }
 
+// The Spine JSON draw order timeline reader from C: an imported animation lends its draw order
+// timeline, which samples to the authored draw positions at several times and copies past the
+// import; animations without draw order, NULL animations and unregistered readers lend NULL.
+#[test]
+fn spine_draw_order_timeline_lends_authored_orders_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "spine_draw_order_timeline.c",
+        "spine_draw_order_timeline",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi spine draw order timeline: ok"
+        );
+    }
+}
+
 // The Spine JSON deform, event, ik, path and transform timeline readers from C: each is a stub
 // whose only importer output is a "<kind>-timeline-unsupported" diagnostic counting its group, so
 // registering one alone turns only its kind from unregistered to unsupported with its own count.

@@ -166,7 +166,7 @@ pub unsafe extern "C" fn flight_free_{stem}(record: *mut {ty}) {{
 // read-only or for writing, valid while the import is alive and no call takes it mutably. A caller
 // that wants the rig to outlive the import clones it with flight_clone_skeleton_2d. An imported
 // animation's clip is a value the shared-clip functions cannot read in place, so C takes a shared
-// copy of it.
+// copy of it. Its draw order timeline, when it authored one, is lent the same way as the skeleton.
 const IMPORT_SKELETON_SOURCE: &str = r#"#[doc = "flight-ffi contract|Lends the import's skeleton, for reading with its own accessors or cloning with flight_clone_skeleton_2d. NULL returns NULL."]
 #[doc = "flight-ffi ownership|borrowed|the record remains alive and no call takes it mutably"]
 #[unsafe(no_mangle)]
@@ -183,6 +183,15 @@ pub unsafe extern "C" fn flight_clone_skeleton2_dimport_animation_clip(animation
     let Some(animation) = (unsafe { animation.as_ref() }) else { return std::ptr::null_mut(); };
     let clip: flight_sdk::Ref<flight_sdk::AnimationClip> = std::sync::Arc::new(std::sync::RwLock::new(flight_sdk::clone_animation_clip(&animation.clip)));
     Box::into_raw(Box::new(clip)) as *mut std::ffi::c_void
+}
+#[doc = "flight-ffi contract|Lends an imported animation's draw order timeline, for reading with its own accessors. NULL, or an animation that authored no draw order, returns NULL."]
+#[doc = "flight-ffi ownership|borrowed|the record remains alive and no call takes it mutably"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_skeleton2_dimport_animation_draw_order(animation: *const flight_sdk::Skeleton2DImportAnimation) -> *const flight_sdk::Skeleton2DDrawOrderTimeline {
+    match unsafe { animation.as_ref() }.and_then(|animation| animation.draw_order.as_ref()) {
+        Some(timeline) => timeline,
+        None => std::ptr::null(),
+    }
 }
 #[doc = "flight-ffi contract|Lends the import's skeleton for writing, such as computing its world transforms. NULL returns NULL."]
 #[doc = "flight-ffi ownership|borrowed|the record remains alive and no call takes it mutably"]
