@@ -121,6 +121,9 @@ working in that area, but do not build on it as settled. New architecture record
 Material for a direction-setting or planning role. A builder scoped to one package does not need these,
 which is why they are not in the map.
 
+- [components an adapter had to carry](adapter-carried-components.md) — approved scope (2026-12-07) for the
+  native canvas host crate, custom drawing inside a frame, sockets, cookies, streaming audio, AMF, ATF,
+  printing, small host gaps and behaviour fixes; the portable GPU package is a design record only
 - [three approved shapes](three-shapes-scope.md) — the approved scope for interaction dispatch
   layers, the effect capture geometry helper, and the immediate-mode GPU draw seam.
 - [openfl-flight upstream batch](openfl-flight-upstream-batch.md) — the approved batch of ten
