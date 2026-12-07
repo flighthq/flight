@@ -94,6 +94,11 @@ jobs:
           VERSION: ${{ steps.final.outputs.version }}
         run: bash scripts/version-crates.sh "$VERSION"
 
+      # flight-host-cpal links ALSA on Linux.
+      - name: Install ALSA headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libasound2-dev
       - name: Verify workspace builds
         # The unpublished SDL host needs CMake and platform SDKs; release validation stays portable.
         run: cargo check --workspace --exclude flight-host-sdl

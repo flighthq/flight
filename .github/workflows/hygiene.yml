@@ -46,6 +46,11 @@ jobs:
         continue-on-error: true
         run: cargo fmt --all -- --check
       - uses: Swatinem/rust-cache@v2
+      # flight-host-cpal links ALSA on Linux.
+      - name: Install ALSA headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libasound2-dev
       - id: clippy
         continue-on-error: true
         # SDL is a source-built, native opt-in checked by its dedicated developer gate.
