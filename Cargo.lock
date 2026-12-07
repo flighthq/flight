@@ -1239,7 +1239,9 @@ dependencies = [
  "flight-host",
  "flight-net",
  "flight-signals",
+ "flight-socket",
  "flight-stream",
+ "futures-channel",
  "serde_json",
  "ureq",
 ]

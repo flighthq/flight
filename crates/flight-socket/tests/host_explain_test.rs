@@ -17,7 +17,10 @@ fn composed_so_far() -> HostExplanation {
 }
 
 fn empty_socket() -> HostSocketCapabilities {
-    return HostSocketCapabilities { connection: None };
+    return HostSocketCapabilities {
+        connection: None,
+        resolution: None,
+    };
 }
 
 // Capability stand-ins: every callback is unreachable, as these tests read only whether a slot is
@@ -49,12 +52,20 @@ mod explain_host_socket_capabilities {
         );
         assert_eq!(
             out.capabilities,
-            vec![HostCapabilityCoverage {
-                capability: "HostSocketCapability".to_string(),
-                group: "socket".to_string(),
-                is_present: false,
-                slot: "connection".to_string(),
-            },]
+            vec![
+                HostCapabilityCoverage {
+                    capability: "HostSocketCapability".to_string(),
+                    group: "socket".to_string(),
+                    is_present: false,
+                    slot: "connection".to_string(),
+                },
+                HostCapabilityCoverage {
+                    capability: "HostSocketResolutionCapability".to_string(),
+                    group: "socket".to_string(),
+                    is_present: false,
+                    slot: "resolution".to_string(),
+                },
+            ]
         );
     }
 
@@ -67,12 +78,20 @@ mod explain_host_socket_capabilities {
         assert_eq!(out.groups[1].slots, vec!["connection".to_string()]);
         assert_eq!(
             out.capabilities,
-            vec![HostCapabilityCoverage {
-                capability: "HostSocketCapability".to_string(),
-                group: "socket".to_string(),
-                is_present: true,
-                slot: "connection".to_string(),
-            },]
+            vec![
+                HostCapabilityCoverage {
+                    capability: "HostSocketCapability".to_string(),
+                    group: "socket".to_string(),
+                    is_present: true,
+                    slot: "connection".to_string(),
+                },
+                HostCapabilityCoverage {
+                    capability: "HostSocketResolutionCapability".to_string(),
+                    group: "socket".to_string(),
+                    is_present: false,
+                    slot: "resolution".to_string(),
+                },
+            ]
         );
     }
 }

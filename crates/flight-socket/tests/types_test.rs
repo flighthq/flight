@@ -240,7 +240,7 @@ mod socket_transport_contract {
 
     #[test]
     fn host_group_keeps_the_connection_slot_optional() {
-        let empty = HostSocketCapabilities { connection: None };
+        let empty = HostSocketCapabilities { connection: None, resolution: None };
         assert!(empty.connection.is_none());
         let populated = HostSocketCapabilities {
             connection: Some(HostSocketCapability {
@@ -248,6 +248,7 @@ mod socket_transport_contract {
                 open_socket: Arc::new(|_options, _events| None),
                 open_tcp_socket: None,
             }),
+            resolution: None,
         };
         assert!(populated.connection.is_some());
     }

@@ -6,3 +6,5 @@ mod flight_host_net_explain_net_host_response_test;
 mod flight_host_net_loopback_fetch_test;
 #[path = "net_host_test.rs"]
 mod flight_host_net_net_host_test;
+#[path = "net_socket_resolution_test.rs"]
+mod flight_host_net_net_socket_resolution_test;

@@ -392,13 +392,51 @@ static int check_reachability(const char *base) {
   return 0;
 }
 
+static int check_socket_hostname_resolution(void) {
+  FlightNetHost *host = flight_create_net_host(NULL);
+  CHECK(host != NULL);
+  void *resolver = flight_create_net_host_socket_resolution_capability(host);
+  CHECK(resolver != NULL);
+
+  Completion resolved;
+  init_completion(&resolved);
+  flight_resolve_socket_hostname(resolver, "127.0.0.1", settle, &resolved);
+  CHECK(wait_for(&resolved));
+  CHECK(resolved.error == NULL && flight_vec_string_len(resolved.value) == 1);
+  CHECK(take_string_equal(flight_vec_string_get(resolved.value, 0), "127.0.0.1"));
+  flight_vec_string_free(resolved.value);
+  destroy_completion(&resolved);
+
+  Completion absent;
+  init_completion(&absent);
+  flight_resolve_socket_hostname(NULL, "localhost", settle, &absent);
+  CHECK(wait_for(&absent));
+  CHECK(absent.value == NULL && absent.error != NULL);
+  CHECK(strstr(absent.error, "host.socket.resolution is absent") != NULL);
+  flight_free_string(absent.error);
+  destroy_completion(&absent);
+
+  flight_destroy_net_host(host);
+  CHECK(flight_create_net_host_socket_resolution_capability(host) == NULL);
+  Completion closed;
+  init_completion(&closed);
+  flight_resolve_socket_hostname(resolver, "127.0.0.1", settle, &closed);
+  flight_free_net_host_socket_resolution_capability(resolver);
+  CHECK(wait_for(&closed));
+  CHECK(closed.value == NULL && closed.error != NULL);
+  CHECK(strstr(closed.error, "net host is closed") != NULL);
+  flight_free_string(closed.error);
+  destroy_completion(&closed);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (argc != 2) {
     fprintf(stderr, "usage: net_host <loopback base url>\n");
     return 2;
   }
   if (check_options() != 0 || check_failure_texts() != 0 || check_loopback_fetch(argv[1]) != 0 ||
-      check_reachability(argv[1]) != 0) {
+      check_reachability(argv[1]) != 0 || check_socket_hostname_resolution() != 0) {
     return 1;
   }
   printf("flight-ffi net host: ok\n");

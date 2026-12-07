@@ -11,6 +11,7 @@ describe('webHostSocketGroup', () => {
     expect(webHostSocketGroup).not.toBe(webHostSocket);
     expect(webHostSocketGroup.connection).toBe(webHostSocket);
     expect(Object.keys(webHostSocketGroup)).toEqual(['connection']);
+    expect(group.resolution).toBeUndefined();
   });
 
   it('exports only the direct group value', async () => {

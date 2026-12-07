@@ -3,6 +3,7 @@
 export type {
   HostSocketCapabilities,
   HostSocketCapability,
+  HostSocketResolutionCapability,
   Socket,
   SocketCloseInfo,
   SocketConnection,

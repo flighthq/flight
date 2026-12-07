@@ -8,6 +8,7 @@ mod enable_socket_guards;
 mod explain_socket_send_failure;
 mod host_explain;
 mod socket;
+mod socket_resolution;
 mod socket_sugar;
 mod types;
 
@@ -28,10 +29,12 @@ pub use contract::enable_socket_signals;
 pub use contract::explain_socket_send_failure;
 pub use contract::get_socket_ready_state;
 pub use contract::open_tcp_socket;
+pub use contract::resolve_socket_hostname;
 pub use contract::send_socket_message;
 
 pub use contract::HostSocketCapabilities;
 pub use contract::HostSocketCapability;
+pub use contract::HostSocketResolutionCapability;
 pub use contract::Socket;
 pub use contract::SocketBinaryType;
 pub use contract::SocketCloseInfo;
@@ -44,6 +47,7 @@ pub use contract::SocketGuardReason;
 pub use contract::SocketGuardState;
 pub use contract::SocketGuardStateMethods;
 pub use contract::SocketGuardStateRef;
+pub use contract::SocketHostnameResolutionFuture;
 pub use contract::SocketMessage;
 pub use contract::SocketMessageData;
 pub use contract::SocketMethods;

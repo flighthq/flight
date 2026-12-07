@@ -3,10 +3,12 @@
 //! The socket contract types: framed connection lifecycle, opt-in signal group, raw TCP byte
 //! streams and the swappable host transport seam (TS `types/src/Socket.ts`).
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use flight_buffer::ArrayBuffer;
-use flight_entity::{Entity, EntityRuntimeSlot, Ref, get_entity_binding_as};
+use flight_entity::{Entity, EntityRuntimeSlot, FlightError, Ref, get_entity_binding_as};
 use flight_host::ProviderRef;
 use flight_signals::Signal;
 use flight_stream::{ReadableStream, WritableStream};
@@ -113,11 +115,23 @@ pub struct HostSocketCapability {
         Option<Arc<dyn Fn(&TcpSocketOptions) -> Option<TcpSocketConnection> + Send + Sync>>,
 }
 
+/// Numeric IPv4 and IPv6 addresses, in the order supplied by the resolver.
+pub type SocketHostnameResolutionFuture =
+    Pin<Box<dyn Future<Output = Result<Vec<String>, FlightError>> + Send>>;
+
+/// An independently supplied hostname resolver. WebSocket support requires no resolver of its own.
+#[derive(Clone)]
+pub struct HostSocketResolutionCapability {
+    pub provider: ProviderRef,
+    pub resolve_hostname: Arc<dyn Fn(String) -> SocketHostnameResolutionFuture + Send + Sync>,
+}
+
 /// The socket capability group (TS `HostSocketCapabilities`). An omitted slot is capability
 /// absence, never a process-global fallback.
 #[derive(Clone, Default)]
 pub struct HostSocketCapabilities {
     pub connection: Option<HostSocketCapability>,
+    pub resolution: Option<HostSocketResolutionCapability>,
 }
 
 /// Opaque per-socket runtime (TS `SocketRuntime`): the live connection, the opt-in signal group,

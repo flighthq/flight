@@ -11,11 +11,13 @@ export {
   explainSocketSendFailure,
   getSocketReadyState,
   openTcpSocket,
+  resolveSocketHostname,
   sendSocketMessage,
 } from './contract.ts';
 export type {
   HostSocketCapabilities,
   HostSocketCapability,
+  HostSocketResolutionCapability,
   Socket,
   SocketCloseInfo,
   SocketConnection,

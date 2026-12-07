@@ -144,6 +144,19 @@ pub unsafe extern "C" fn flight_create_net_host_reachability_capability(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Creates an owned socket hostname resolution capability for flight_resolve_socket_hostname. Release it with flight_free_net_host_socket_resolution_capability. Returns NULL for a destroyed, unknown or foreign host. A lookup whose host closes before it finishes returns an error."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_net_host_socket_resolution_capability|flight_sdk::HostSocketResolutionCapability"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_net_host_socket_resolution_capability(
+    host: *mut FfiNetHostHandle,
+) -> *mut flight_sdk::HostSocketResolutionCapability {
+    return ffi_with_net_host(host, |entry| {
+        flight_host_net::create_net_host_socket_resolution_capability(&entry.host)
+    })
+    .map_or(std::ptr::null_mut(), |capability| Box::into_raw(Box::new(capability)));
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
 #[doc = "flight-ffi contract|Returns owned default net host options: 10 idle keep-alive connections and 20 redirects, the Fetch standard's limit. Set fields with the flight_set_net_host_options_* accessors."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_net_host_options|flight_host_net::NetHostOptions"]
 #[unsafe(no_mangle)]
@@ -227,6 +240,17 @@ pub unsafe extern "C" fn flight_free_net_host_reachability_capability(
 ) {
     if !ptr.is_null() {
         unsafe { drop(Box::from_raw(ptr)) };
+    }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_NET"]
+#[doc = "flight-ffi contract|Releases an owned hostname resolution capability. A lookup already started retains a copy until completion. NULL is a no-op."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_net_host_socket_resolution_capability(
+    capability: *mut flight_sdk::HostSocketResolutionCapability,
+) {
+    if !capability.is_null() {
+        unsafe { drop(Box::from_raw(capability)) };
     }
 }
 

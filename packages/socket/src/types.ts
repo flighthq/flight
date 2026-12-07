@@ -94,9 +94,14 @@ export interface HostSocketCapability {
   openTcpSocket?(options: Readonly<TcpSocketOptions>): TcpSocketConnection | null;
 }
 
+export interface HostSocketResolutionCapability {
+  resolveHostname(hostname: string): Promise<string[]>;
+}
+
 /** The complete socket capability group. An omitted slot is capability absence. */
 export interface HostSocketCapabilities {
   readonly connection?: HostSocketCapability;
+  readonly resolution?: HostSocketResolutionCapability;
 }
 
 // Opaque per-socket runtime: the live connection, the opt-in signal group, the current readyState,
