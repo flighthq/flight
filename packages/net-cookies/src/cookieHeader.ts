@@ -34,7 +34,13 @@ export function formatSetCookieHeader(cookie: Readonly<SetCookie>): string | nul
   }
   if (cookie.expires !== undefined) {
     const date = new Date(cookie.expires * 1000);
-    if (!Number.isFinite(date.getTime()) || !Number.isInteger(cookie.expires) || date.getUTCFullYear() < 1601 || date.getUTCFullYear() > 9999) return null;
+    if (
+      !Number.isFinite(date.getTime()) ||
+      !Number.isInteger(cookie.expires) ||
+      date.getUTCFullYear() < 1601 ||
+      date.getUTCFullYear() > 9999
+    )
+      return null;
     fields.push(`Expires=${date.toUTCString()}`);
   }
   if (cookie.httpOnly) fields.push('HttpOnly');
@@ -136,9 +142,10 @@ function isAttributeValue(value: string): boolean {
 }
 
 function isCookiePair(pair: Readonly<CookiePair>): boolean {
-  const value = pair.value.length >= 2 && pair.value.startsWith('"') && pair.value.endsWith('"')
-    ? pair.value.slice(1, -1)
-    : pair.value;
+  const value =
+    pair.value.length >= 2 && pair.value.startsWith('"') && pair.value.endsWith('"')
+      ? pair.value.slice(1, -1)
+      : pair.value;
   return pair.name.length !== 0 && !invalidCookieNamePattern.test(pair.name) && !invalidCookieValuePattern.test(value);
 }
 
@@ -157,8 +164,13 @@ function parseHttpDate(value: string): number | undefined {
   const tokens: string[] = [];
   for (const character of value) {
     const code = character.charCodeAt(0);
-    if (code === 9 || (code >= 32 && code <= 47) || (code >= 59 && code <= 64)
-      || (code >= 91 && code <= 96) || (code >= 123 && code <= 126)) {
+    if (
+      code === 9 ||
+      (code >= 32 && code <= 47) ||
+      (code >= 59 && code <= 64) ||
+      (code >= 91 && code <= 96) ||
+      (code >= 123 && code <= 126)
+    ) {
       if (token !== '') tokens.push(token);
       token = '';
     } else {

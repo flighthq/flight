@@ -1,4 +1,10 @@
-import { PrintJobStatus, addPrintJobPage, createPrintJob, createPrintPage, submitPrintJob } from '@flighthq/print/contract';
+import {
+  PrintJobStatus,
+  addPrintJobPage,
+  createPrintJob,
+  createPrintPage,
+  submitPrintJob,
+} from '@flighthq/print/contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createWebPrintCapability } from './webPrintHost.ts';
@@ -48,7 +54,10 @@ describe('createWebPrintCapability', () => {
     addPrintJobPage(job, createPrintPage(backing.subarray(5), 1, 1)!);
     expect(submitPrintJob(capability, job)).toBe(PrintJobStatus.Submitted);
     expect(print).toHaveBeenCalledTimes(1);
-    expect(rendered).toEqual([[255, 0, 0, 255], [0, 255, 0, 255]]);
+    expect(rendered).toEqual([
+      [255, 0, 0, 255],
+      [0, 255, 0, 255],
+    ]);
     const frame = document.querySelector('iframe');
     expect(frame?.contentDocument?.title).toBe('Selected pages');
     expect(frame?.contentDocument?.body.querySelectorAll('section canvas')).toHaveLength(2);

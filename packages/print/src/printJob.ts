@@ -82,8 +82,11 @@ export function submitPrintJob(
   host: Readonly<HostPrintCapability> | null | undefined,
   job: Readonly<PrintJob>,
 ): PrintJobStatus {
-  if (job.pages.length === 0 || !isPaperSizeValid(job.paperWidthMm, job.paperHeightMm)
-    || !job.pages.every(isPrintPageValid)) {
+  if (
+    job.pages.length === 0 ||
+    !isPaperSizeValid(job.paperWidthMm, job.paperHeightMm) ||
+    !job.pages.every(isPrintPageValid)
+  ) {
     return PrintJobStatus.InvalidJob;
   }
   return host?.submitPrintJob(job) ?? PrintJobStatus.CapabilityUnavailable;
@@ -95,7 +98,14 @@ function isPaperSizeValid(width: number, height: number): boolean {
 
 function isPrintPageValid(page: Readonly<PrintPage>): boolean {
   const { height, pixels, width } = page;
-  return Number.isInteger(width) && width > 0 && width <= 0xffff_ffff
-    && Number.isInteger(height) && height > 0 && height <= 0xffff_ffff
-    && Number.isSafeInteger(width * height * 4) && pixels.byteLength === width * height * 4;
+  return (
+    Number.isInteger(width) &&
+    width > 0 &&
+    width <= 0xffff_ffff &&
+    Number.isInteger(height) &&
+    height > 0 &&
+    height <= 0xffff_ffff &&
+    Number.isSafeInteger(width * height * 4) &&
+    pixels.byteLength === width * height * 4
+  );
 }

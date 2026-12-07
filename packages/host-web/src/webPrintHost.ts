@@ -22,8 +22,12 @@ export function createWebPrintCapability(document: Document): HostPrintCapabilit
       try {
         const frameDocument = frame.contentDocument;
         const view = frame.contentWindow;
-        if (frameDocument === null || frameDocument.body === null || view === null
-          || typeof view.print !== 'function') {
+        if (
+          frameDocument === null ||
+          frameDocument.body === null ||
+          view === null ||
+          typeof view.print !== 'function'
+        ) {
           release();
           return PrintJobStatus.CapabilityUnavailable;
         }

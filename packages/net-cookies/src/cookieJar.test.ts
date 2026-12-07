@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { createCookieJar, formatCookieJarHeader, storeCookieJarSetCookie } from './cookieJar.ts';
 
 describe('createCookieJar', () => {
@@ -15,7 +16,9 @@ describe('formatCookieJarHeader', () => {
     const jar = createCookieJar('test');
     const url = 'https://api.example.test/cart/add';
     expect(storeCookieJarSetCookie(jar, url, 'id=all; Domain=.example.test; Path=/', 20)).toBe(true);
-    expect(storeCookieJarSetCookie(jar, url, 'id=cart; Secure; Max-Age=2; Expires=Thu, 01 Jan 1970 00:00:00 GMT', 20)).toBe(true);
+    expect(
+      storeCookieJarSetCookie(jar, url, 'id=cart; Secure; Max-Age=2; Expires=Thu, 01 Jan 1970 00:00:00 GMT', 20),
+    ).toBe(true);
     expect(formatCookieJarHeader(jar, url, 21)).toBe('id=cart; id=all');
     expect(formatCookieJarHeader(jar, url, 22)).toBe('id=all');
     expect(formatCookieJarHeader(jar, 'http://api.example.test/cart/add', 21)).toBe('id=all');
@@ -29,8 +32,12 @@ describe('storeCookieJarSetCookie', () => {
   it('enforces caller-supplied wildcard and exception rules and normalizes IDNs', () => {
     const jar = createCookieJar('test\n*.branch.test\n!public.branch.test\nbücher.test');
     expect(storeCookieJarSetCookie(jar, 'https://a.b.branch.test', 'bad=1; Domain=b.branch.test', 20)).toBe(false);
-    expect(storeCookieJarSetCookie(jar, 'https://a.public.branch.test', 'ok=1; Domain=public.branch.test', 20)).toBe(true);
-    expect(storeCookieJarSetCookie(jar, 'https://shop.xn--bcher-kva.test', 'bad=1; Domain=bücher.test', 20)).toBe(false);
+    expect(storeCookieJarSetCookie(jar, 'https://a.public.branch.test', 'ok=1; Domain=public.branch.test', 20)).toBe(
+      true,
+    );
+    expect(storeCookieJarSetCookie(jar, 'https://shop.xn--bcher-kva.test', 'bad=1; Domain=bücher.test', 20)).toBe(
+      false,
+    );
   });
 
   it('matches the response host suffix and defaults to host-only with empty suffix data', () => {

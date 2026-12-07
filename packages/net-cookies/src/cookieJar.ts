@@ -42,10 +42,12 @@ export function formatCookieJarHeader(jar: Readonly<CookieJar>, url: string, now
   const origin = parseCookieUrl(url);
   if (origin === null || !Number.isSafeInteger(nowSeconds)) return '';
   const cookies = jar[cookieJarState].entries.filter((cookie) => {
-    return (cookie.expires === undefined || cookie.expires > nowSeconds)
-      && (!cookie.secure || origin.protocol === 'https:')
-      && matchesCookieDomain(origin.hostname, cookie.domain, cookie.hostOnly || isIpHost(origin.hostname))
-      && matchesCookiePath(origin.pathname, cookie.path);
+    return (
+      (cookie.expires === undefined || cookie.expires > nowSeconds) &&
+      (!cookie.secure || origin.protocol === 'https:') &&
+      matchesCookieDomain(origin.hostname, cookie.domain, cookie.hostOnly || isIpHost(origin.hostname)) &&
+      matchesCookiePath(origin.pathname, cookie.path)
+    );
   });
   // ECMAScript stable sort preserves creation order at each path length.
   cookies.sort((left, right) => right.path.length - left.path.length);
@@ -78,25 +80,34 @@ export function storeCookieJarSetCookie(
   }
   const https = origin.protocol === 'https:';
   const name = cookie.name.toLowerCase();
-  if ((cookie.secure && !https)
-    || (name.startsWith('__secure-') && !cookie.secure)
-    || (name.startsWith('__host-') && (!cookie.secure || cookie.domain !== undefined || cookie.path !== '/'))) {
+  if (
+    (cookie.secure && !https) ||
+    (name.startsWith('__secure-') && !cookie.secure) ||
+    (name.startsWith('__host-') && (!cookie.secure || cookie.domain !== undefined || cookie.path !== '/'))
+  ) {
     return false;
   }
   const path = cookie.path?.startsWith('/') === true ? cookie.path : defaultCookiePath(origin.pathname);
-  const expires = cookie.maxAge === undefined
-    ? cookie.expires
-    : Math.min(Number.MAX_SAFE_INTEGER, nowSeconds + Math.max(cookie.maxAge, 0));
+  const expires =
+    cookie.maxAge === undefined
+      ? cookie.expires
+      : Math.min(Number.MAX_SAFE_INTEGER, nowSeconds + Math.max(cookie.maxAge, 0));
   const entries = state.entries;
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const expiry = entries[index]?.expires;
     if (expiry !== undefined && expiry <= nowSeconds) entries.splice(index, 1);
   }
-  if (!https && entries.some((entry) => {
-    return entry.secure && entry.pair.name === cookie.name
-      && (matchesCookieDomain(domain, entry.domain, ip) || matchesCookieDomain(entry.domain, domain, ip))
-      && matchesCookiePath(path, entry.path);
-  })) {
+  if (
+    !https &&
+    entries.some((entry) => {
+      return (
+        entry.secure &&
+        entry.pair.name === cookie.name &&
+        (matchesCookieDomain(domain, entry.domain, ip) || matchesCookieDomain(entry.domain, domain, ip)) &&
+        matchesCookiePath(path, entry.path)
+      );
+    })
+  ) {
     return false;
   }
   const index = entries.findIndex((entry) => {
@@ -106,7 +117,14 @@ export function storeCookieJarSetCookie(
     if (index >= 0) entries.splice(index, 1);
     return true;
   }
-  const entry: StoredCookie = { domain, expires, hostOnly, pair: { name: cookie.name, value: cookie.value }, path, secure: cookie.secure };
+  const entry: StoredCookie = {
+    domain,
+    expires,
+    hostOnly,
+    pair: { name: cookie.name, value: cookie.value },
+    path,
+    secure: cookie.secure,
+  };
   if (index >= 0) entries[index] = entry;
   else entries.push(entry);
   return true;
@@ -115,8 +133,7 @@ export function storeCookieJarSetCookie(
 function canonicalCookieDomain(domain: string): string | null {
   if (invalidDomainPattern.test(domain) || domain.endsWith('.')) return null;
   const normalized = parseCookieUrl(`http://${domain}/`);
-  if (normalized === null || normalized.port !== ''
-    || (domain.includes(':') && !domain.endsWith(']'))) return null;
+  if (normalized === null || normalized.port !== '' || (domain.includes(':') && !domain.endsWith(']'))) return null;
   const host = normalized.hostname;
   if (isIpHost(host)) return host;
   return host.split('.').every((label) => label.length <= 63 && dnsLabelPattern.test(label)) ? host : null;
@@ -150,8 +167,10 @@ function matchesCookieDomain(host: string, domain: string, exact: boolean): bool
 }
 
 function matchesCookiePath(requestPath: string, cookiePath: string): boolean {
-  return requestPath === cookiePath
-    || (requestPath.startsWith(cookiePath) && (cookiePath.endsWith('/') || requestPath[cookiePath.length] === '/'));
+  return (
+    requestPath === cookiePath ||
+    (requestPath.startsWith(cookiePath) && (cookiePath.endsWith('/') || requestPath[cookiePath.length] === '/'))
+  );
 }
 
 function parseCookieUrl(value: string): URL | null {

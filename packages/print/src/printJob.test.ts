@@ -14,12 +14,6 @@ import {
   submitPrintJob,
 } from './printJob.ts';
 
-describe('PrintJobStatus', () => {
-  it('distinguishes host absence and an invalid job', () => {
-    expect(PrintJobStatus.CapabilityUnavailable).not.toBe(PrintJobStatus.InvalidJob);
-  });
-});
-
 describe('addPrintJobPage', () => {
   it('appends the rendered pages in order', () => {
     const job = createPrintJob('Pages', 210, 297)!;
@@ -35,7 +29,10 @@ describe('addPrintJobPage', () => {
 describe('createPrintJob', () => {
   it('stores the requested paper sizes and refuses invalid dimensions', () => {
     expect(createPrintJob('Pages', 210, 297)).toEqual({
-      pages: [], paperHeightMm: 297, paperWidthMm: 210, title: 'Pages',
+      pages: [],
+      paperHeightMm: 297,
+      paperWidthMm: 210,
+      title: 'Pages',
     });
     expect(createPrintJob('Invalid', 0, 297)).toBeNull();
   });
@@ -99,6 +96,12 @@ describe('getPrintPageWidth', () => {
   });
 });
 
+describe('PrintJobStatus', () => {
+  it('distinguishes host absence and an invalid job', () => {
+    expect(PrintJobStatus.CapabilityUnavailable).not.toBe(PrintJobStatus.InvalidJob);
+  });
+});
+
 describe('submitPrintJob', () => {
   it('validates the pages and propagates the selected host status', () => {
     const job = createPrintJob('Pages', 210, 297)!;
@@ -106,12 +109,17 @@ describe('submitPrintJob', () => {
     addPrintJobPage(job, createPrintPage(new Uint8Array(4), 1, 1)!);
     expect(submitPrintJob(null, job)).toBe(PrintJobStatus.CapabilityUnavailable);
     let submission: unknown;
-    expect(submitPrintJob({
-      submitPrintJob(value) {
-        submission = value;
-        return PrintJobStatus.Submitted;
-      },
-    }, job)).toBe(PrintJobStatus.Submitted);
+    expect(
+      submitPrintJob(
+        {
+          submitPrintJob(value) {
+            submission = value;
+            return PrintJobStatus.Submitted;
+          },
+        },
+        job,
+      ),
+    ).toBe(PrintJobStatus.Submitted);
     expect(submission).toBe(job);
   });
 });
