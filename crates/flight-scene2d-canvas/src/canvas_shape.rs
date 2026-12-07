@@ -16,6 +16,9 @@ use crate::types::{CanvasShapeDrawState, CanvasShapeStyle, CanvasTextureResolver
 fn create_canvas_shape_draw_state(allow_smoothing: bool) -> CanvasShapeDrawState {
     return CanvasShapeDrawState {
         allow_smoothing,
+        bitmap_h: 0.0,
+        bitmap_src: None,
+        bitmap_w: 0.0,
         current_x: 0.0,
         current_y: 0.0,
         fill_matrix: None,

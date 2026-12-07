@@ -1,3 +1,6 @@
+use std::sync::{Arc, Mutex};
+
+use flight_render::RenderRegistryTable;
 use flight_scene2d_canvas::*;
 
 use crate::support::*;
@@ -45,5 +48,60 @@ mod destroy_canvas_texture_resolvers {
         destroy_canvas_texture_resolvers(&canvas.resolvers);
         assert_eq!(context.get_canvas_width(), 0);
         assert!(acquire_canvas_texture_resolver_surface(&canvas.resolvers, 2.0, 2.0).is_some());
+    }
+}
+
+mod register_canvas_texture_resolver {
+    use super::*;
+
+    #[test]
+    fn registers_replaces_and_removes_a_kind() {
+        let canvas = create_test_canvas(1.0, 1.0);
+        let texture = create_test_image_texture(&canvas, 1, 1, &[0, 0, 0, 255]);
+        let resolver: CanvasTextureResolver = Arc::new(|_, _| None);
+        register_canvas_texture_resolver(&canvas.resolvers, "image".to_string(), Some(resolver));
+        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_none());
+        register_canvas_image_texture_resolver(&canvas.resolvers);
+        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_some());
+        register_canvas_texture_resolver(&canvas.resolvers, "image".to_string(), None);
+        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_none());
+    }
+}
+
+mod resolve_canvas_texture {
+    use super::*;
+
+    #[test]
+    fn resolves_nothing_once_destroyed() {
+        let canvas = create_test_canvas(1.0, 1.0);
+        register_canvas_image_texture_resolver(&canvas.resolvers);
+        let texture = create_test_image_texture(&canvas, 1, 1, &[0, 0, 0, 255]);
+        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_some());
+        destroy_canvas_texture_resolvers(&canvas.resolvers);
+        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_none());
+    }
+}
+
+mod set_canvas_texture_resolver_miss {
+    use super::*;
+
+    #[test]
+    fn reports_kinds_with_no_resolver() {
+        let canvas = create_test_canvas(1.0, 1.0);
+        let misses = Arc::new(Mutex::new(Vec::new()));
+        let seen = misses.clone();
+        let miss: CanvasTextureResolverMiss = Arc::new(move |table, kind| {
+            seen.lock().unwrap().push((table, kind));
+        });
+        set_canvas_texture_resolver_miss(&canvas.resolvers, Some(miss));
+        let texture = create_test_image_texture(&canvas, 1, 1, &[0, 0, 0, 255]);
+        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_none());
+        set_canvas_texture_resolver_miss(&canvas.resolvers, None);
+        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_none());
+        let misses = misses.lock().unwrap();
+        assert_eq!(
+            *misses,
+            vec![(RenderRegistryTable::TextureResolver, "image".to_string())]
+        );
     }
 }

@@ -59,3 +59,69 @@ pub fn render_test_shape(canvas: &TestCanvas, state: &mut BaseRenderState, shape
 pub fn create_test_shape() -> Ref<Shape> {
     return create_shape();
 }
+
+/// A 2D texture over an image resource holding `pixels` (straight RGBA rows of `width`x`height`)
+/// as a native canvas image the test canvas can draw.
+pub fn create_test_image_texture(
+    canvas: &TestCanvas,
+    width: u32,
+    height: u32,
+    pixels: &[u8],
+) -> Ref<flight_texture::Texture> {
+    let source =
+        flight_host_canvas::create_native_canvas_image_source(&canvas.host, width, height, pixels)
+            .unwrap();
+    let image = create_test_image_resource(source, width, height);
+    let mut texture = flight_texture::create_texture_2d();
+    let image: flight_texture::TextureSourceRef = image;
+    texture.source = Some(image);
+    return Arc::new(std::sync::RwLock::new(flight_texture::Texture::Texture2D(
+        texture,
+    )));
+}
+
+/// An image capability that makes native canvas images from bitmaps, counting how many it makes.
+pub fn create_test_bitmap_image_capability(
+    canvas: &TestCanvas,
+    made: Arc<std::sync::atomic::AtomicUsize>,
+) -> flight_image::HostImageCapability {
+    let host = flight_host_canvas::get_native_canvas_host_capability(&canvas.host).clone();
+    let provider = host.provider.clone();
+    let native = flight_host_canvas::create_native_canvas_host(None);
+    return flight_image::HostImageCapability {
+        create_image_from_bitmap: Some(Arc::new(move |bitmap: &flight_bitmap::Bitmap| {
+            made.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let source = flight_host_canvas::create_native_canvas_image_source(
+                &native,
+                bitmap.width,
+                bitmap.height,
+                &bitmap.data,
+            )
+            .unwrap();
+            return create_test_image_resource(source, bitmap.width, bitmap.height);
+        })),
+        create_image_from_surface: None,
+        load_image_from_url: Arc::new(|_url, _cross_origin, _signal| {
+            return Box::pin(async { panic!("the test capability loads no URLs") });
+        }),
+        provider,
+    };
+}
+
+// An image resource over `source`, measured as `width`x`height`.
+fn create_test_image_resource(
+    source: Arc<flight_host::HostImageSource>,
+    width: u32,
+    height: u32,
+) -> Ref<flight_image::ImageResource> {
+    let mut state = flight_image::create_image_resolver_state();
+    flight_image::contract::register_host_image_dimension_resolver(
+        &mut state,
+        Arc::new(move |_source, out| {
+            out.width = width;
+            out.height = height;
+            return true;
+        }),
+    );
+    return flight_image::create_image_resource(source, &state);
+}

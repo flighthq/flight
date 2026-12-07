@@ -7,7 +7,8 @@
 
 use std::f64::consts::PI;
 
-use flight_geometry::Matrix;
+use flight_entity::Ref;
+use flight_geometry::{Matrix, create_vector2, inverse_matrix};
 use flight_host::Canvas2DContext;
 use flight_shape::{
     LineScaleMode, ShapeCommandToken, normalize_shape_stroke_miter_limit,
@@ -15,9 +16,11 @@ use flight_shape::{
 };
 
 use crate::canvas_fill_pattern::{
-    CanvasGradientStops, create_canvas_gradient_pattern, get_canvas_shape_rgba_string,
+    CanvasGradientStops, create_canvas_bitmap_pattern, create_canvas_gradient_pattern,
+    get_canvas_shape_rgba_string,
 };
 use crate::canvas_shape::flush_canvas_shape_path;
+use crate::canvas_texture_window_source::resolve_canvas_texture_window_source;
 use crate::types::{
     CanvasShapeCommand, CanvasShapeDrawState, CanvasShapeStyle, CanvasTextureResolvers,
 };
@@ -75,6 +78,24 @@ fn create_canvas_shape_gradient_style(
     );
 }
 
+/// The texture-backed shape styles, an assembly apart from the vector commands so ordinary vector
+/// shapes do not retain texture resolution (TS `canvasTextureShapeCommands`): `beginTextureFill`
+/// and `lineTextureStyle`. Register them beside the vector commands when shapes carry bitmap fills
+/// or strokes.
+pub fn create_canvas_texture_shape_commands() -> Vec<CanvasShapeCommand> {
+    let commands: [(&str, crate::types::CanvasShapeHandler); 2] = [
+        ("beginTextureFill", draw_canvas_begin_texture_fill),
+        ("lineTextureStyle", draw_canvas_line_texture_style),
+    ];
+    return commands
+        .into_iter()
+        .map(|(key, draw)| CanvasShapeCommand {
+            draw,
+            key: key.to_string(),
+        })
+        .collect();
+}
+
 fn advance_canvas_shape_pen(state: &mut CanvasShapeDrawState, x: f64, y: f64) {
     state.current_x = x;
     state.current_y = y;
@@ -99,6 +120,7 @@ fn draw_canvas_begin_fill(
     };
     state.fill_matrix = None;
     state.fill_matrix_inverse = None;
+    state.bitmap_src = None;
 }
 
 // `beginGradientFill(type, colors, alphas, ratios, matrix, spread, interpolation, focal)`.
@@ -115,6 +137,42 @@ fn draw_canvas_begin_gradient_fill(
     state.fill_style = style.unwrap_or(CanvasShapeStyle::Color(String::new()));
     state.fill_matrix = None;
     state.fill_matrix_inverse = None;
+    state.bitmap_src = None;
+}
+
+// `beginTextureFill(texture, matrix)`: fills with a pattern over the texture's window, in the
+// space of the fill matrix. A singular matrix fills untransformed, as no matrix does: its inverse
+// would map every fill coordinate through a defined but wrong matrix.
+fn draw_canvas_begin_texture_fill(
+    context: &dyn Canvas2DContext,
+    state: &mut CanvasShapeDrawState,
+    buf: &[ShapeCommandToken],
+    i: usize,
+    resolvers: &CanvasTextureResolvers,
+) {
+    let texture = read_canvas_shape_texture(buf, i);
+    let matrix = read_canvas_shape_matrix(buf, i + 1).cloned();
+    flush_canvas_shape_pending_path(context, state);
+    let pattern = texture.and_then(|texture| {
+        return create_canvas_bitmap_pattern(context, texture, resolvers, state.allow_smoothing);
+    });
+    state.has_fill = pattern.is_some();
+    state.fill_style = match pattern {
+        Some(pattern) => CanvasShapeStyle::Pattern(pattern),
+        None => CanvasShapeStyle::Color(String::new()),
+    };
+    state.fill_matrix_inverse = matrix.as_ref().and_then(|matrix| {
+        let mut inverse = matrix.clone();
+        return inverse_matrix(&mut inverse, matrix).then_some(inverse);
+    });
+    state.fill_matrix = matrix;
+    state.bitmap_src = texture.and_then(|t| resolve_canvas_texture_window_source(resolvers, t));
+    let mut view = create_vector2(0.0, 0.0);
+    if let Some(texture) = texture {
+        flight_texture::get_texture_view_size(&mut view, &*texture.read().unwrap());
+    }
+    state.bitmap_w = view.x;
+    state.bitmap_h = view.y;
 }
 
 fn draw_canvas_circle(
@@ -184,6 +242,7 @@ fn draw_canvas_end_fill(
     state.has_fill = false;
     state.fill_matrix = None;
     state.fill_matrix_inverse = None;
+    state.bitmap_src = None;
 }
 
 // `lineGradientStyle(...)`: strokes with the gradient when it can be made; otherwise the stroke
@@ -232,6 +291,26 @@ fn draw_canvas_line_style(
         context.set_line_cap(if caps == "none" { "butt" } else { caps });
         context.set_line_join(joints);
         context.set_miter_limit(miter_limit);
+    }
+}
+
+// `lineTextureStyle(texture, matrix)`: strokes with a pattern over the texture's window when it
+// resolves; otherwise the stroke keeps its style.
+fn draw_canvas_line_texture_style(
+    context: &dyn Canvas2DContext,
+    state: &mut CanvasShapeDrawState,
+    buf: &[ShapeCommandToken],
+    i: usize,
+    resolvers: &CanvasTextureResolvers,
+) {
+    let Some(texture) = read_canvas_shape_texture(buf, i) else {
+        return;
+    };
+    if let Some(pattern) =
+        create_canvas_bitmap_pattern(context, texture, resolvers, state.allow_smoothing)
+    {
+        state.stroke_style = CanvasShapeStyle::Pattern(pattern);
+        state.has_stroke = true;
     }
 }
 
@@ -342,6 +421,8 @@ fn draw_canvas_quadratic_curve_to(
     advance_canvas_shape_pen(state, x, y);
 }
 
+// Under a texture fill whose matrix only scales and moves, a rectangle that maps inside the
+// texture's view copies the texture with one `drawImage` instead of filling a path.
 fn draw_canvas_rectangle(
     context: &dyn Canvas2DContext,
     state: &mut CanvasShapeDrawState,
@@ -350,6 +431,31 @@ fn draw_canvas_rectangle(
     _resolvers: &CanvasTextureResolvers,
 ) {
     let [x, y, width, height] = std::array::from_fn(|k| read_canvas_shape_number(buf, i + k));
+    if let Some(source) = state.bitmap_src.clone() {
+        let mut window = Some([x, y, x + width, y + height]);
+        if let (Some(m), Some(inv)) = (&state.fill_matrix, &state.fill_matrix_inverse) {
+            window = match m.b == 0.0 && m.c == 0.0 {
+                true => Some([
+                    inv.a * x + inv.c * y + inv.tx,
+                    inv.b * x + inv.d * y + inv.ty,
+                    inv.a * (x + width) + inv.c * (y + height) + inv.tx,
+                    inv.b * (x + width) + inv.d * (y + height) + inv.ty,
+                ]),
+                false => None,
+            };
+        }
+        if let Some([left, top, right, bottom]) = window
+            && left >= 0.0
+            && top >= 0.0
+            && right <= state.bitmap_w
+            && bottom <= state.bitmap_h
+        {
+            flush_canvas_shape_pending_path(context, state);
+            let (sw, sh) = (right - left, bottom - top);
+            context.draw_image_region(&source, left, top, sw, sh, x, y, width, height);
+            return;
+        }
+    }
     context.rect(x, y, width, height);
     start_canvas_shape_subpath(state, x, y);
 }
@@ -420,6 +526,16 @@ fn read_canvas_shape_string(buf: &[ShapeCommandToken], index: usize) -> &str {
     return match buf.get(index) {
         Some(ShapeCommandToken::String(value)) => value,
         _ => "",
+    };
+}
+
+fn read_canvas_shape_texture(
+    buf: &[ShapeCommandToken],
+    index: usize,
+) -> Option<&Ref<flight_texture::Texture>> {
+    return match buf.get(index) {
+        Some(ShapeCommandToken::Texture(texture)) => Some(texture),
+        _ => None,
     };
 }
 

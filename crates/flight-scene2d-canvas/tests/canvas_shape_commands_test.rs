@@ -15,3 +15,16 @@ mod create_canvas_shape_commands {
         assert!(!keys.contains(&"beginTextureFill".to_string()));
     }
 }
+
+mod create_canvas_texture_shape_commands {
+    use super::*;
+
+    #[test]
+    fn lists_the_texture_styles() {
+        let keys: Vec<String> = create_canvas_texture_shape_commands()
+            .into_iter()
+            .map(|c| c.key)
+            .collect();
+        assert_eq!(keys, ["beginTextureFill", "lineTextureStyle"]);
+    }
+}

@@ -3,11 +3,12 @@ use std::sync::{Arc, Mutex};
 use flight_path::PathWinding;
 use flight_render::{RenderRegistryTable, create_render_state, enable_render_registry_signals};
 use flight_shape::{
-    LineScaleMode, append_shape_begin_fill, append_shape_circle, append_shape_end_fill,
-    append_shape_line_style, append_shape_line_to, append_shape_move_to, append_shape_path,
-    append_shape_rectangle,
+    LineScaleMode, append_shape_begin_fill, append_shape_begin_texture_fill, append_shape_circle,
+    append_shape_end_fill, append_shape_line_style, append_shape_line_texture_style,
+    append_shape_line_to, append_shape_move_to, append_shape_path, append_shape_rectangle,
 };
 use flight_signals::connect_signal;
+use flight_texture::{TextureFilter, TextureUvTransform, TextureWrap};
 
 use flight_scene2d_canvas::*;
 
@@ -22,6 +23,9 @@ mod flush_canvas_shape_path {
         let context = get_test_context(&canvas);
         let mut state = CanvasShapeDrawState {
             allow_smoothing: true,
+            bitmap_h: 0.0,
+            bitmap_src: None,
+            bitmap_w: 0.0,
             current_x: 4.0,
             current_y: 4.0,
             fill_matrix: None,
@@ -176,5 +180,59 @@ mod render_canvas_shape_commands {
                 "beginFill".to_string()
             )
         );
+    }
+
+    #[test]
+    fn fills_textures_in_the_fill_matrix_space_and_copies_rectangles_inside_them() {
+        let canvas = create_test_canvas(8.0, 4.0);
+        let mut state = create_test_render_state();
+        register_canvas_shape_commands(&mut state, &create_canvas_texture_shape_commands());
+        register_canvas_image_texture_resolver(&canvas.resolvers);
+        let texture = create_test_image_texture(&canvas, 2, 1, &[255, 0, 0, 255, 0, 0, 255, 255]);
+        // Nearest magnification turns smoothing off, so the doubled copy keeps whole texels.
+        texture
+            .write()
+            .unwrap()
+            .texture_fields_mut()
+            .sampler
+            .mag_filter = TextureFilter::Nearest;
+        let shape = create_test_shape();
+        let doubled = flight_geometry::create_matrix(2.0, 0.0, 0.0, 2.0, 0.0, 0.0);
+        append_shape_begin_texture_fill(&shape, &texture, Some(&doubled));
+        // Maps inside the 2x1 texture through the inverse matrix, so it copies with drawImage.
+        append_shape_rectangle(&shape, 0.0, 0.0, 4.0, 2.0);
+        append_shape_end_fill(&shape);
+        render_test_shape(&canvas, &mut state, &shape);
+        assert_eq!(get_test_pixel(&canvas, 1, 1), [255, 0, 0, 255]);
+        assert_eq!(get_test_pixel(&canvas, 3, 1), [0, 0, 255, 255]);
+        assert_eq!(get_test_pixel(&canvas, 5, 1), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn strokes_with_texture_line_styles() {
+        let canvas = create_test_canvas(8.0, 8.0);
+        let mut state = create_test_render_state();
+        register_canvas_shape_commands(&mut state, &create_canvas_texture_shape_commands());
+        register_canvas_image_texture_resolver(&canvas.resolvers);
+        let texture = create_test_image_texture(&canvas, 1, 1, &[0, 255, 0, 255]);
+        texture.write().unwrap().texture_fields_mut().sampler.wrap_u = TextureWrap::Repeat;
+        texture.write().unwrap().texture_fields_mut().sampler.wrap_v = TextureWrap::Repeat;
+        let shape = create_test_shape();
+        append_shape_line_style(
+            &shape,
+            Some(2.0),
+            0xff0000ff,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        );
+        append_shape_line_texture_style(&shape, &texture, None);
+        append_shape_move_to(&shape, 0.0, 4.0);
+        append_shape_line_to(&shape, 8.0, 4.0);
+        render_test_shape(&canvas, &mut state, &shape);
+        assert_eq!(get_test_pixel(&canvas, 4, 4), [0, 255, 0, 255]);
     }
 }

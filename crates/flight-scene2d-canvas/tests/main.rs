@@ -1,7 +1,11 @@
 mod support;
 
+#[path = "canvas_bitmap_texture_resolver_test.rs"]
+mod flight_scene2d_canvas_canvas_bitmap_texture_resolver_test;
 #[path = "canvas_fill_pattern_test.rs"]
 mod flight_scene2d_canvas_canvas_fill_pattern_test;
+#[path = "canvas_image_texture_resolver_test.rs"]
+mod flight_scene2d_canvas_canvas_image_texture_resolver_test;
 #[path = "canvas_shape_command_table_test.rs"]
 mod flight_scene2d_canvas_canvas_shape_command_table_test;
 #[path = "canvas_shape_commands_test.rs"]
@@ -14,3 +18,7 @@ mod flight_scene2d_canvas_canvas_shape_registry_test;
 mod flight_scene2d_canvas_canvas_shape_test;
 #[path = "canvas_texture_resolver_test.rs"]
 mod flight_scene2d_canvas_canvas_texture_resolver_test;
+#[path = "canvas_texture_view_test.rs"]
+mod flight_scene2d_canvas_canvas_texture_view_test;
+#[path = "canvas_texture_window_source_test.rs"]
+mod flight_scene2d_canvas_canvas_texture_window_source_test;

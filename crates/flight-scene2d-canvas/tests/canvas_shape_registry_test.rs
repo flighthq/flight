@@ -40,7 +40,10 @@ mod register_canvas_shape_command {
         let mut state = create_test_render_state();
         register_canvas_shape_command(&mut state, command("moveTo"));
         let replaced = get_canvas_shape_command(&state, "moveTo").unwrap();
-        assert_eq!(replaced.draw as usize, draw_nothing as usize);
+        assert!(std::ptr::fn_addr_eq(
+            replaced.draw,
+            draw_nothing as CanvasShapeHandler
+        ));
     }
 }
 

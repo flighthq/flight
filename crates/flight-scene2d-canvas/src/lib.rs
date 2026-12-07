@@ -5,20 +5,28 @@
 //! set, and `create_canvas_shape_rasterizer` lends that replay to the GL and WGPU backends for the
 //! fills they cannot tessellate.
 
+mod canvas_bitmap_texture_resolver;
 mod canvas_fill_pattern;
+mod canvas_image_texture_resolver;
 mod canvas_shape;
 mod canvas_shape_command_table;
 mod canvas_shape_commands;
 mod canvas_shape_rasterizer;
 mod canvas_shape_registry;
 mod canvas_texture_resolver;
+mod canvas_texture_view;
+mod canvas_texture_window_source;
 mod types;
 
+pub use crate::canvas_bitmap_texture_resolver::*;
 pub use crate::canvas_fill_pattern::*;
+pub use crate::canvas_image_texture_resolver::*;
 pub use crate::canvas_shape::*;
 pub use crate::canvas_shape_command_table::*;
 pub use crate::canvas_shape_commands::*;
 pub use crate::canvas_shape_rasterizer::*;
 pub use crate::canvas_shape_registry::*;
 pub use crate::canvas_texture_resolver::*;
+pub use crate::canvas_texture_view::*;
+pub use crate::canvas_texture_window_source::*;
 pub use crate::types::*;

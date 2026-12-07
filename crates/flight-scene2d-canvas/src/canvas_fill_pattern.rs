@@ -7,11 +7,17 @@
 
 // flight-lint: allow-file(f64) D1: gradient geometry, ratios and alphas are the TS Number lane the shape command stream carries
 
+use flight_entity::Ref;
 use flight_geometry::Matrix;
-use flight_host::{Canvas2DContext, Canvas2DGradient, CanvasGradient, HostImageSource};
+use flight_host::{
+    Canvas2DContext, Canvas2DGradient, CanvasGradient, CanvasPattern, HostImageSource,
+};
 use flight_surface::get_surface_handle;
+use flight_texture::{Texture, TextureUvTransform, TextureWrap};
 
 use crate::canvas_texture_resolver::acquire_canvas_texture_resolver_surface;
+use crate::canvas_texture_view::is_canvas_texture_filter_nearest;
+use crate::canvas_texture_window_source::resolve_canvas_texture_window_source;
 use crate::types::{CanvasShapeStyle, CanvasTextureResolvers};
 
 /// A gradient's packed `0xRRGGBBAA` colors, their alphas and their 0-255 ratios, index for index.
@@ -20,6 +26,31 @@ pub struct CanvasGradientStops<'a> {
     pub alphas: &'a [f64],
     pub colors: &'a [f64],
     pub ratios: &'a [f64],
+}
+
+/// A pattern over a texture's window (TS `createBitmapPattern`), repeating along the axes whose
+/// sampler wrap is not `clamp-to-edge`. The context smooths it unless `allow_smoothing` is off or
+/// the texture magnifies nearest. `None` when the texture's window does not resolve.
+pub fn create_canvas_bitmap_pattern(
+    context: &dyn Canvas2DContext,
+    texture: &Ref<Texture>,
+    resolvers: &CanvasTextureResolvers,
+    allow_smoothing: bool,
+) -> Option<CanvasPattern> {
+    let source = resolve_canvas_texture_window_source(resolvers, texture)?;
+    let guard = texture.read().unwrap();
+    let sampler = &guard.texture_fields().sampler;
+    let smooth = allow_smoothing && !is_canvas_texture_filter_nearest(sampler.mag_filter);
+    context.set_image_smoothing_enabled(smooth);
+    let repeat_x = sampler.wrap_u != TextureWrap::ClampToEdge;
+    let repeat_y = sampler.wrap_v != TextureWrap::ClampToEdge;
+    let repetition = match (repeat_x, repeat_y) {
+        (true, true) => "repeat",
+        (true, false) => "repeat-x",
+        (false, true) => "repeat-y",
+        (false, false) => "no-repeat",
+    };
+    return context.create_pattern(&source, repetition);
 }
 
 /// The style a shape gradient fill paints with (TS `createGradientPattern`): a radial gradient from

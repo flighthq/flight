@@ -32,6 +32,35 @@ fn render_gradient(gradient_type: GradientType, spread: SpreadMethod, width: f64
     return canvas;
 }
 
+mod create_canvas_bitmap_pattern {
+    use super::*;
+    use flight_texture::{TextureUvTransform, TextureWrap};
+
+    #[test]
+    fn repeats_along_the_axes_the_sampler_wraps() {
+        let canvas = create_test_canvas(4.0, 2.0);
+        register_canvas_image_texture_resolver(&canvas.resolvers);
+        let texture = create_test_image_texture(&canvas, 2, 1, &[255, 0, 0, 255, 0, 0, 255, 255]);
+        texture.write().unwrap().texture_fields_mut().sampler.wrap_u = TextureWrap::Repeat;
+        let context = get_test_context(&canvas);
+        let pattern = create_canvas_bitmap_pattern(&*context, &texture, &canvas.resolvers, true);
+        context.set_fill_style_pattern(&pattern.unwrap());
+        context.fill_rect(0.0, 0.0, 4.0, 2.0);
+        assert_eq!(get_test_pixel(&canvas, 2, 0), [255, 0, 0, 255]);
+        assert_eq!(get_test_pixel(&canvas, 3, 0), [0, 0, 255, 255]);
+        assert_eq!(get_test_pixel(&canvas, 0, 1), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn has_no_pattern_for_an_unresolved_texture() {
+        let canvas = create_test_canvas(1.0, 1.0);
+        let texture = create_test_image_texture(&canvas, 1, 1, &[0, 0, 0, 255]);
+        let context = get_test_context(&canvas);
+        let pattern = create_canvas_bitmap_pattern(&*context, &texture, &canvas.resolvers, true);
+        assert!(pattern.is_none());
+    }
+}
+
 mod create_canvas_gradient_pattern {
     use super::*;
 
