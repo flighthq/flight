@@ -22,11 +22,14 @@ flight-entity = { workspace = true }
 flight-font = { workspace = true }
 flight-host = { workspace = true }
 flight-surface = { workspace = true }
+flight-textformat = { workspace = true }
+flight-textshaper = { workspace = true }
 tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
 
 [dev-dependencies]
 flight-font-formats = { workspace = true }
 flight-host-text = { path = "../flight-host-text", version = "0.6.0" }
+flight-textformat = { workspace = true }
 
 [lints]
 workspace = true

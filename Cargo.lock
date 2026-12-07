@@ -1153,6 +1153,8 @@ dependencies = [
  "flight-host",
  "flight-host-text",
  "flight-surface",
+ "flight-textformat",
+ "flight-textshaper",
  "tiny-skia",
 ]
 

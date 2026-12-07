@@ -62,6 +62,7 @@ pub fn create_native_canvas_host(glyphs: Option<&HostGlyphCapabilities>) -> Nati
             context: Some(context.clone()),
         },
         context,
+        glyphs: glyphs.and_then(|glyphs| glyphs.rasterizer.clone()),
     };
 }
 

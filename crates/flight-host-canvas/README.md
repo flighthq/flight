@@ -61,4 +61,13 @@ align to; runs are not reordered. `measureText` also reports the ink extents
 (`actualBoundingBoxAscent`/`Descent`, from the rows the glyphs actually cover) and the font
 extents (`fontBoundingBoxAscent`/`Descent`), each measured from the line `textBaseline` names.
 
+`createNativeCanvasTextShaper` makes a `HostTextShaperCapability` that measures with a private
+canvas drawing the host's glyphs, the native counterpart of the web host's canvas text shaper: a
+layout measured with it fills exactly the width the canvas then draws. `measureText` is the
+canvas advance for the format's font and letter spacing; `getFontMetrics` takes the ascent and
+descent from the font box and the cap height and x-height from the ink of `H` and `x`, with no line
+gap, size-relative underline metrics and the font size as units per em. It shapes no runs.
+Advances are cached per font, letter spacing and text (512 strings, oldest evicted first);
+`clearNativeCanvasTextShaperCache` empties the cache after a face loads.
+
 The rasterizer is tiny-skia, held behind private types: no tiny-skia type appears in the API.
