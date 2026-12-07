@@ -1,11 +1,22 @@
-﻿import { addNodeChild } from '@flighthq/node/contract';
-import { createGlRenderState } from '@flighthq/render-gl/contract';
+﻿import { createBitmap } from '@flighthq/bitmap/contract';
+import { addNodeChild } from '@flighthq/node/contract';
+import {
+  beginGlRenderPass,
+  createGlRenderState,
+  createGlScreenRenderTarget,
+  endGlRenderPass,
+  registerGlBitmapTextureResolver,
+  registerGlCustomNodeRenderer,
+} from '@flighthq/render-gl/contract';
 import type { GlRenderPass, GlRenderState, GlRenderTarget } from '@flighthq/render-gl/contract';
 import { getOrCreateRenderProxy2D, prepareScene2DRender, registerNodeRenderer } from '@flighthq/render/contract';
-import { createDisplayObject } from '@flighthq/scene2d/contract';
-import { DisplayObjectKind } from '@flighthq/scene2d/contract';
+import { createDisplayObject, createSprite, DisplayObjectKind, SpriteKind } from '@flighthq/scene2d/contract';
+import { createTexture } from '@flighthq/texture/contract';
 
 import { glScene2DRenderer, drawGlScene2D, renderGlScene2D } from './glNode2D.ts';
+import { glSpriteRenderer } from './glSprite.ts';
+import { registerGlStandardMaterial } from './glStandardMaterial.ts';
+import { createGlState } from './glTestHelper.ts';
 
 function makeState(): GlRenderState {
   const canvas = document.createElement('canvas');
@@ -40,6 +51,39 @@ describe('glScene2DRenderer', () => {
 });
 
 describe('renderGlScene2D', () => {
+  it('draws a custom kind between two ordinary sprite batches in the same pass', () => {
+    const { state, gl } = createGlState();
+    registerGlBitmapTextureResolver(state);
+    registerGlStandardMaterial(state);
+    registerNodeRenderer(state, SpriteKind, glSpriteRenderer);
+    const root = createDisplayObject();
+    const custom = createDisplayObject();
+    custom.kind = 'flight.test.CustomGlDraw';
+    const texture = createTexture({ dimension: '2d', source: createBitmap(8, 8, 0xffffffff) });
+    const first = createSprite();
+    const last = createSprite();
+    Object.assign(first.data, { texture });
+    Object.assign(last.data, { texture });
+    addNodeChild(root, first);
+    addNodeChild(root, custom);
+    addNodeChild(root, last);
+
+    const drawSprite = vi.spyOn(gl, 'drawElementsInstanced');
+    const drawCustom = vi.fn((context: typeof gl) => {
+      expect(drawSprite).toHaveBeenCalledTimes(1);
+      context.clear(context.COLOR_BUFFER_BIT);
+      context.useProgram(null);
+    });
+    registerGlCustomNodeRenderer(state, custom.kind, drawCustom);
+    prepareScene2DRender(state, root);
+    const pass = beginGlRenderPass(state, createGlScreenRenderTarget(gl));
+    renderGlScene2D(pass, root);
+    endGlRenderPass(pass);
+
+    expect(drawCustom).toHaveBeenCalledTimes(1);
+    expect(drawSprite).toHaveBeenCalledTimes(2);
+  });
+
   it('establishes its own cull, depth, and blend state rather than inheriting it from a previous 3D pass', () => {
     const state = makeState();
     const gl = state.gl;

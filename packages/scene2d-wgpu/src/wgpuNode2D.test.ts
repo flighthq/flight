@@ -1,17 +1,26 @@
 import { EntityRuntimeKey } from '@flighthq/entity/contract';
+import { addNodeChild } from '@flighthq/node/contract';
 import type { WgpuDevice, WgpuRenderState } from '@flighthq/render-wgpu/contract';
 import {
   beginWgpuScreenRenderPassForTest,
   submitWgpuFrame,
   createWgpuDeviceState,
   createWgpuRenderStateRuntime,
+  endWgpuRenderPass,
+  getWgpuRenderStateRuntime,
+  registerWgpuCustomNodeRenderer,
+  registerWgpuRenderTextureResolver,
+  renderIntoWgpuRenderTexture,
 } from '@flighthq/render-wgpu/contract';
 import { createWgpuRenderStateForTest, installWgpuMock } from '@flighthq/render-wgpu/contract';
-import { getRenderStateRuntime, registerNodeRenderer } from '@flighthq/render/contract';
-import { createDisplayObject, DisplayObjectKind } from '@flighthq/scene2d/contract';
+import { getRenderStateRuntime, prepareScene2DRender, registerNodeRenderer } from '@flighthq/render/contract';
+import { createDisplayObject, createSprite, DisplayObjectKind, SpriteKind } from '@flighthq/scene2d/contract';
+import { createRenderTexture } from '@flighthq/texture/contract';
 import { describe, expect, it } from 'vitest';
 
 import { wgpuScene2DRenderer, drawWgpuScene2D, renderWgpuScene2D } from './wgpuNode2D.ts';
+import { wgpuSpriteRenderer } from './wgpuSprite.ts';
+import { registerWgpuStandardMaterial } from './wgpuStandardMaterial.ts';
 
 beforeAll(() => {
   installWgpuMock();
@@ -28,6 +37,38 @@ describe('drawWgpuScene2D', () => {
 });
 
 describe('renderWgpuScene2D', () => {
+  it('draws a custom kind between two ordinary sprite batches in the same encoder', async () => {
+    const state = await createWgpuRenderStateForTest();
+    registerWgpuRenderTextureResolver(state);
+    registerWgpuStandardMaterial(state);
+    registerNodeRenderer(state, SpriteKind, wgpuSpriteRenderer);
+    const root = createDisplayObject();
+    const custom = createDisplayObject();
+    custom.kind = 'flight.test.CustomWgpuDraw';
+    const texture = createRenderTexture({ height: 8, width: 8 });
+    renderIntoWgpuRenderTexture(state, texture, () => {}, { color: [1, 1, 1, 1] });
+    const first = createSprite();
+    const last = createSprite();
+    Object.assign(first.data, { texture });
+    Object.assign(last.data, { texture });
+    addNodeChild(root, first);
+    addNodeChild(root, custom);
+    addNodeChild(root, last);
+
+    registerWgpuCustomNodeRenderer(state, custom.kind, (encoder) => encoder.draw(3, 1, 0, 0));
+    prepareScene2DRender(state, root);
+    const pass = beginWgpuScreenRenderPassForTest(state);
+    const draw = vi.spyOn(getWgpuRenderStateRuntime(state).renderPass!, 'draw');
+    renderWgpuScene2D(pass, root);
+    endWgpuRenderPass(pass);
+
+    expect(draw.mock.calls).toEqual([
+      [6, 1, 0, 0],
+      [3, 1, 0, 0],
+      [6, 1, 0, 0],
+    ]);
+  });
+
   it('traverses a display object without error', async () => {
     const state = await createWgpuRenderStateForTest();
     const pass = beginWgpuScreenRenderPassForTest(state);

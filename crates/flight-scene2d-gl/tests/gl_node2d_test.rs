@@ -1,6 +1,8 @@
 //! flight-compiler: target-native
 
 use std::cell::RefCell;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use flight_node::{NodeRef, RendererDataRef, add_node_child};
 use flight_render::{
@@ -8,12 +10,17 @@ use flight_render::{
     prepare_scene_2d_render, register_node_renderer,
 };
 use flight_render_gl::{
-    GlRenderPass, GlRenderState, acquire_gl_render_pass_handle, create_gl_screen_render_target,
+    GlRenderPass, GlRenderState, acquire_gl_render_pass_handle, begin_gl_render_pass,
+    create_gl_screen_render_target, end_gl_render_pass, register_gl_bitmap_texture_resolver,
+    register_gl_custom_node_renderer,
 };
-use flight_scene2d::DISPLAY_OBJECT_KIND;
+use flight_scene2d::{DISPLAY_OBJECT_KIND, SPRITE_KIND, create_sprite};
 use flight_scene2d_gl::contract::*;
+use glow::HasContext;
 
-use crate::gl_test_helper::{create_gl_state, display_node, make_proxies, snapshot};
+use crate::gl_test_helper::{
+    count_calls, create_gl_state, display_node, make_bitmap_texture, make_proxies, snapshot,
+};
 
 thread_local! {
     static SUBMITTED: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
@@ -77,6 +84,53 @@ mod draw_gl_scene2d {
 
 mod render_gl_scene2d {
     use super::*;
+
+    #[test]
+    fn custom_draw_splits_two_builtin_sprite_batches_in_one_pass() {
+        let mut state = create_gl_state();
+        register_gl_bitmap_texture_resolver(&mut state);
+        register_gl_standard_material(&mut state);
+        register_node_renderer(&mut state, SPRITE_KIND.to_string(), &GL_SPRITE_RENDERER);
+        let root = display_node();
+        let custom = display_node();
+        let kind = "flight.test.CustomGlDraw";
+        custom.write().unwrap().node_fields_mut().kind = kind.into();
+        let texture = make_bitmap_texture(8, 8);
+        let first = create_sprite();
+        let last = create_sprite();
+        first.write().unwrap().data.texture = Some(texture.clone());
+        last.write().unwrap().data.texture = Some(texture);
+        let first: NodeRef = first;
+        let last: NodeRef = last;
+        add_node_child(&root, &first);
+        add_node_child(&root, &custom);
+        add_node_child(&root, &last);
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let custom_calls = calls.clone();
+        register_gl_custom_node_renderer(
+            &mut state,
+            kind.into(),
+            Arc::new(move |gl, _| {
+                assert_eq!(count_calls("draw_elements_instanced"), 1);
+                custom_calls.fetch_add(1, Ordering::Relaxed);
+                // SAFETY: this is the mock GL context lent by the active pass.
+                unsafe {
+                    gl.clear(glow::COLOR_BUFFER_BIT);
+                    gl.use_program(None);
+                }
+            }),
+        );
+        let mut proxies = make_proxies();
+        prepare_scene_2d_render(&mut state, &mut proxies, &root);
+        let target = create_gl_screen_render_target(state.gl.clone(), 200, 100);
+        let pass = begin_gl_render_pass(&state, &target, None, None).unwrap();
+        render_gl_scene2d(&mut state, &mut proxies, &pass, &root, None);
+        end_gl_render_pass(&state, &pass);
+
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        assert_eq!(count_calls("draw_elements_instanced"), 2);
+    }
 
     #[test]
     fn establishes_its_own_cull_depth_and_blend_state_rather_than_inheriting_it_from_a_previous_3d_pass()
