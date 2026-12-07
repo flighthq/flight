@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex, RwLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::task::{Context, Poll, Waker};
 
 use flight_audio::{AudioBuffer, AudioResource, create_audio_resource};
@@ -330,9 +330,16 @@ pub(crate) struct VideoMockState {
     pub play_rejects: bool,
 }
 
+fn video_provider() -> ProviderRef {
+    static PROVIDER: OnceLock<ProviderRef> = OnceLock::new();
+    return PROVIDER
+        .get_or_init(|| Arc::new("video-provider".to_string()))
+        .clone();
+}
+
 pub(crate) fn video_element() -> Arc<HostImageSource> {
     return Arc::new(HostImageSource {
-        provider: Arc::new("video-provider".to_string()),
+        provider: video_provider(),
         handle: Arc::new(7_i32),
     });
 }
@@ -360,7 +367,7 @@ pub(crate) fn video_host() -> (Arc<Mutex<VideoMockState>>, HostVideoCapability) 
     let rate_state = state.clone();
     let volume_state = state.clone();
     let host = HostVideoCapability {
-        provider: Arc::new("video-provider".to_string()),
+        provider: video_provider(),
         add_ended_listener: Some(Arc::new(move |element, listener| {
             let mut state = add_state.lock().unwrap();
             state.events.push("add-ended".to_string());
