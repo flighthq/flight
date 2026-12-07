@@ -448,6 +448,22 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
     }
 }
 
+// registerSpineJsonSectionHandler and registerSpineJsonTimelineHandler from C with the SDK's typed
+// readers and the actual Spine importer: from an empty registry, the bones section reader brings in
+// the bones, the animations reader the animation with its bone timeline reported unregistered, and
+// the bone timeline reader a clip that lasts 1 second and samples the authored rotation keys.
+#[test]
+fn spine_json_handler_registrations_shape_the_import_from_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("spine_json_handlers.c", "spine_json_handlers", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi spine json handlers: ok"
+        );
+    }
+}
+
 // A Spine JSON import from C lends its skeleton: world transforms computed through the writable
 // lend show the onlyTranslation bone placed but not turned or scaled by its parent while its
 // Normal sibling inherits everything, and a clone of the lent rig outlives the import.
