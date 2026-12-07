@@ -75,6 +75,7 @@ export * from './webPlatformHost.ts';
 export * from './webPower.ts';
 export * from './webPowerHost.ts';
 export * from './webPreferencesHost.ts';
+export { createWebPrintCapability } from './webPrintHost.ts';
 export * from './webProtocol.ts';
 export * from './webProtocolHost.ts';
 export * from './webScreen.ts';

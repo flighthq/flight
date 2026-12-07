@@ -162,3 +162,5 @@ export {
 export * from './webWindowHost.ts';
 export type { WebHost } from './types.ts';
 export type { WebHostGroups } from './webHostGroups.ts';
+
+export { createWebPrintCapability } from './webPrintHost.ts';

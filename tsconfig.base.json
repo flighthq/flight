@@ -25,6 +25,8 @@
       "@flighthq/animation/*": ["./packages/animation/src/*"],
       "@flighthq/app": ["./packages/app/src/index.ts"],
       "@flighthq/app/*": ["./packages/app/src/*"],
+      "@flighthq/print": ["./packages/print/src/index.ts"],
+      "@flighthq/print/*": ["./packages/print/src/*"],
       "@flighthq/protocol": ["./packages/protocol/src/index.ts"],
       "@flighthq/protocol/*": ["./packages/protocol/src/*"],
       "@flighthq/updater": ["./packages/updater/src/index.ts"],

@@ -106,6 +106,7 @@ pub use flight_picking::*;
 pub use flight_platform::*;
 pub use flight_power::*;
 pub use flight_preferences::*;
+pub use flight_print::*;
 pub use flight_protocol::*;
 pub use flight_quadbatch::*;
 pub use flight_regexp::*;
@@ -525,6 +526,10 @@ pub mod power {
 
 pub mod preferences {
     pub use flight_preferences::*;
+}
+
+pub mod print {
+    pub use flight_print::*;
 }
 
 pub mod protocol {

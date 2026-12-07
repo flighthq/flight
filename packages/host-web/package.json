@@ -70,6 +70,7 @@
     "@flighthq/platform": "*",
     "@flighthq/power": "*",
     "@flighthq/preferences": "*",
+    "@flighthq/print": "*",
     "@flighthq/protocol": "*",
     "@flighthq/render": "*",
     "@flighthq/render-gl": "*",

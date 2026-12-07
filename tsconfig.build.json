@@ -85,6 +85,7 @@
     { "path": "./packages/permissions" },
     { "path": "./packages/platform" },
     { "path": "./packages/power" },
+    { "path": "./packages/print" },
     { "path": "./packages/protocol" },
     { "path": "./packages/registry" },
     { "path": "./packages/render" },

@@ -1891,6 +1891,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-print"
+version = "0.6.0"
+dependencies = [
+ "flight-buffer",
+ "flight-host",
+]
+
+[[package]]
 name = "flight-protocol"
 version = "0.6.0"
 dependencies = [
@@ -2473,6 +2481,7 @@ dependencies = [
  "flight-platform",
  "flight-power",
  "flight-preferences",
+ "flight-print",
  "flight-protocol",
  "flight-quadbatch",
  "flight-regexp",

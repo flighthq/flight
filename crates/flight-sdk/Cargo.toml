@@ -108,6 +108,7 @@ flight-picking = { workspace = true }
 flight-platform = { workspace = true }
 flight-power = { workspace = true }
 flight-preferences = { workspace = true }
+flight-print = { workspace = true }
 flight-protocol = { workspace = true }
 flight-quadbatch = { workspace = true }
 flight-regexp = { workspace = true }

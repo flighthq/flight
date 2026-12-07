@@ -124,6 +124,9 @@
       "path": "../preferences/tsconfig.runtime.json"
     },
     {
+      "path": "../print"
+    },
+    {
       "path": "../protocol/tsconfig.runtime.json"
     },
     {

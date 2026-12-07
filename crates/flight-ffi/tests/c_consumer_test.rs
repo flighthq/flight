@@ -2203,6 +2203,13 @@ fn image_codecs_host_section_decodes_and_encodes_through_lent_capabilities_under
 }
 
 #[test]
+fn print_jobs_dispatch_to_explicit_c_hosts_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("print_job.c", "print_job", true, false) {
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "flight-ffi print job: ok");
+    }
+}
+
+#[test]
 fn net_cookies_match_and_round_trip_headers_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("net_cookies.c", "net_cookies", true, false) {
         assert_eq!(

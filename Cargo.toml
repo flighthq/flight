@@ -99,6 +99,7 @@ default-members = [
     "crates/flight-platform",
     "crates/flight-power",
     "crates/flight-preferences",
+    "crates/flight-print",
     "crates/flight-protocol",
     "crates/flight-quadbatch",
     "crates/flight-regexp",
@@ -297,6 +298,7 @@ flight-notification = { path = "crates/flight-notification", version = "0.6.0" }
 flight-power = { path = "crates/flight-power", version = "0.6.0" }
 flight-permissions = { path = "crates/flight-permissions", version = "0.6.0" }
 flight-preferences = { path = "crates/flight-preferences", version = "0.6.0" }
+flight-print = { path = "crates/flight-print", version = "0.6.0" }
 flight-protocol = { path = "crates/flight-protocol", version = "0.6.0" }
 flight-quadbatch = { path = "crates/flight-quadbatch", version = "0.6.0" }
 flight-shortcut = { path = "crates/flight-shortcut", version = "0.6.0" }
