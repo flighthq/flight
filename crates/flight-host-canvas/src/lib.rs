@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod canvas_color;
+mod canvas_filter;
 mod canvas_font;
 mod canvas_path;
 mod native_canvas;

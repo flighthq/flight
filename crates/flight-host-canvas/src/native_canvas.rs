@@ -22,6 +22,7 @@ use tiny_skia::{
 };
 
 use crate::canvas_color::parse_canvas_color;
+use crate::canvas_filter::{CanvasFilterFunction, apply_canvas_filter, parse_canvas_filter};
 use crate::canvas_font::{create_default_canvas_font, parse_canvas_font};
 use crate::canvas_path::{
     CanvasPathEllipse, append_canvas_path_bezier, append_canvas_path_ellipse,
@@ -58,6 +59,8 @@ struct NativeCanvasState {
     clip: Option<Mask>,
     composite: BlendMode,
     fill: NativeCanvasStyle,
+    // The `filter` functions, applied in order to each drawing before it composites.
+    filter: Vec<CanvasFilterFunction>,
     font: GlyphRasterizeOptions,
     global_alpha: f32,
     image_smoothing_enabled: bool,
@@ -175,6 +178,7 @@ fn create_native_canvas_state() -> NativeCanvasState {
         clip: None,
         composite: BlendMode::SourceOver,
         fill: NativeCanvasStyle::Color(Color::BLACK),
+        filter: Vec::new(),
         font: create_default_canvas_font(),
         global_alpha: 1.0,
         image_smoothing_enabled: true,
@@ -644,9 +648,10 @@ fn normalize_native_canvas_rect(rect: [f64; 4]) -> [f64; 4] {
     ];
 }
 
-// Draws one operation under the current compositing, limited to `region` when there is one.
-// Bounded operators draw straight into the canvas; the unbounded ones draw into a transparent layer
-// that then composites over the whole canvas, inside the clip.
+// Draws one operation under the current filter and compositing, limited to `region` when there is
+// one. An unfiltered drawing under a bounded operator draws straight into the canvas. Otherwise it
+// draws into a transparent layer, which is filtered and then composites over the canvas inside the
+// clip; an unbounded operator composites the layer over the whole canvas.
 fn paint_native_canvas(
     inner: &mut NativeCanvasInner,
     region: Option<&Mask>,
@@ -656,7 +661,8 @@ fn paint_native_canvas(
     let Some(pixmap) = pixmap.as_mut() else {
         return;
     };
-    if !is_native_canvas_composite_unbounded(state.composite) {
+    let unbounded = is_native_canvas_composite_unbounded(state.composite);
+    if !unbounded && state.filter.is_empty() {
         let mask = intersect_native_canvas_masks(state.clip.as_ref(), region);
         draw(pixmap, state.composite, mask.as_deref());
         return;
@@ -665,11 +671,18 @@ fn paint_native_canvas(
         return;
     };
     draw(&mut layer, BlendMode::SourceOver, region);
+    let (width, height) = (layer.width(), layer.height());
+    apply_canvas_filter(layer.pixels_mut(), width, height, &state.filter);
     let paint = PixmapPaint {
         opacity: 1.0,
         blend_mode: state.composite,
         quality: FilterQuality::Nearest,
     };
+    if !unbounded {
+        let clip = state.clip.as_ref();
+        pixmap.draw_pixmap(0, 0, layer.as_ref(), &paint, Transform::identity(), clip);
+        return;
+    }
     let before = state.clip.as_ref().map(|_| pixmap.clone());
     pixmap.draw_pixmap(0, 0, layer.as_ref(), &paint, Transform::identity(), None);
     if let (Some(before), Some(clip)) = (before, state.clip.as_ref()) {
@@ -903,6 +916,13 @@ fn set_native_canvas_fill_style_gradient(canvas: &NativeCanvas, gradient: &Canva
 fn set_native_canvas_fill_style_pattern(canvas: &NativeCanvas, pattern: &CanvasPattern) {
     if let Some(pattern) = get_native_canvas_pattern(pattern) {
         lock_native_canvas(canvas).state.fill = NativeCanvasStyle::Pattern(pattern);
+    }
+}
+
+// `filter = value`: an unparseable value keeps the previous filter.
+fn set_native_canvas_filter(canvas: &NativeCanvas, filter: &str) {
+    if let Some(functions) = parse_canvas_filter(filter) {
+        lock_native_canvas(canvas).state.filter = functions;
     }
 }
 
@@ -1240,6 +1260,10 @@ impl Canvas2DContext for NativeCanvas {
 
     fn set_fill_style_pattern(&self, pattern: &CanvasPattern) {
         set_native_canvas_fill_style_pattern(self, pattern);
+    }
+
+    fn set_filter(&self, filter: &str) {
+        set_native_canvas_filter(self, filter);
     }
 
     fn set_font(&self, font: &str) {

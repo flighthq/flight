@@ -99,6 +99,9 @@ pub trait Canvas2DContext: Send + Sync {
     fn set_fill_style_gradient(&self, gradient: &CanvasGradient);
     /// `fillStyle = pattern`. A pattern another provider made leaves the style unchanged.
     fn set_fill_style_pattern(&self, pattern: &CanvasPattern);
+    /// `filter = value`: a CSS filter value (`none` or a list of filter functions); an unparseable
+    /// value leaves the filter unchanged.
+    fn set_filter(&self, filter: &str);
     fn set_font(&self, font: &str);
     fn set_global_alpha(&self, alpha: f32);
     fn set_global_composite_operation(&self, operation: &str);

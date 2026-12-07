@@ -31,6 +31,14 @@ destination outside what they draw (`source-in`, `source-out`, `destination-in`,
 DOM does. `getImageData` and `putImageData` read and replace device pixels as straight-alpha RGBA
 rows; `putImageData` ignores the transform, alpha, compositing and clip.
 
+`filter` takes a CSS filter value: `none`, or a list of `blur`, `brightness`, `contrast`,
+`drop-shadow`, `grayscale`, `hue-rotate`, `invert`, `opacity`, `saturate` and `sepia`, applied in
+order to each drawing before it is clipped and composited. Lengths are device pixels, unaffected by
+the transform; `blur` is the three-box approximation of a Gaussian with that standard deviation;
+the color functions work on straight sRGB values; a `drop-shadow` without a color is black.
+`url()` references name no document, so a value holding one, or any value that does not parse,
+leaves the previous filter in place.
+
 `drawImage` draws image sources this host made: `getNativeCanvasSurfaceImageSource` lends a surface
 (read live, so a surface can draw itself), and `createNativeCanvasImageSource` copies RGBA pixels.
 The source rectangle clips to the image and the destination shrinks with it. A scaled image is

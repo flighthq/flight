@@ -989,6 +989,9 @@ impl Canvas2DContext for TestCanvas2DContext {
         self.log("fillStyle=<pattern>".to_string());
     }
 
+    fn set_filter(&self, filter: &str) {
+        self.log(format!("filter={filter}"));
+    }
     fn set_font(&self, font: &str) {
         *self.font.lock().unwrap() = font.to_string();
         self.log(format!("font={font}"));

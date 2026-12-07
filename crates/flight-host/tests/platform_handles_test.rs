@@ -191,6 +191,9 @@ impl Canvas2DContext for RecordingCanvas2D {
     fn set_fill_style_pattern(&self, _pattern: &flight_host::CanvasPattern) {
         self.log("fillStyle=<pattern>".to_string());
     }
+    fn set_filter(&self, filter: &str) {
+        self.log(format!("filter={filter}"));
+    }
     fn set_font(&self, font: &str) {
         self.log(format!("font={font}"));
     }

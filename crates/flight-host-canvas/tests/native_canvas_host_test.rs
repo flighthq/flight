@@ -703,4 +703,105 @@ mod read_native_canvas_surface_pixels {
         ctx.fill_rect(0.0, 0.0, 1.0, 1.0);
         assert_eq!(pixel(&host, &surface, 0, 0), [0, 255, 0, 255]);
     }
+
+    #[test]
+    fn blurs_drawings_through_the_filter_in_device_pixels() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 21.0, 21.0);
+        let ctx = context(&surface);
+        ctx.set_filter("blur(2px)");
+        ctx.set_transform(4.0, 0.0, 0.0, 4.0, 0.0, 0.0);
+        ctx.set_fill_style("#ff0000");
+        ctx.fill_rect(2.0, 2.0, 1.25, 1.25);
+        let center = pixel(&host, &surface, 10, 10);
+        assert!(center[3] > 128 && center[3] < 255, "{center:?}");
+        assert!(center[0] >= 250 && center[1] == 0, "{center:?}");
+        assert!(pixel(&host, &surface, 5, 10)[3] > 0);
+        assert_eq!(pixel(&host, &surface, 0, 0), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn maps_colors_through_the_filter_functions() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 8.0, 1.0);
+        let ctx = context(&surface);
+        let cases = [
+            ("grayscale(100%)", "#ff0000"),
+            ("invert(1)", "#ff0000"),
+            ("brightness(50%)", "#ff0000"),
+            ("contrast(0)", "#ff0000"),
+            ("opacity(0.5)", "#ff0000"),
+            ("sepia(1)", "#ffffff"),
+            ("saturate(0) brightness(2)", "#808080"),
+            ("hue-rotate(0deg)", "#ff0000"),
+        ];
+        for (index, (filter, color)) in cases.iter().enumerate() {
+            ctx.set_filter(filter);
+            ctx.set_fill_style(color);
+            ctx.fill_rect(index as f64, 0.0, 1.0, 1.0);
+        }
+        assert_eq!(pixel(&host, &surface, 0, 0), [54, 54, 54, 255]);
+        assert_eq!(pixel(&host, &surface, 1, 0), [0, 255, 255, 255]);
+        assert_eq!(pixel(&host, &surface, 2, 0), [128, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 3, 0), [128, 128, 128, 255]);
+        assert_eq!(pixel(&host, &surface, 4, 0)[3], 128);
+        assert_eq!(pixel(&host, &surface, 5, 0), [255, 255, 239, 255]);
+        assert_eq!(pixel(&host, &surface, 6, 0), [255, 255, 255, 255]);
+        assert_eq!(pixel(&host, &surface, 7, 0), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn draws_drop_shadows_with_the_color_first_or_last() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 6.0, 2.0);
+        let ctx = context(&surface);
+        ctx.set_fill_style("#ff0000");
+        ctx.set_filter("drop-shadow(3px 0px rgba(0, 0, 255, 1))");
+        ctx.fill_rect(0.0, 0.0, 2.0, 1.0);
+        ctx.set_filter("drop-shadow(#00ff00 3px 0px 0px)");
+        ctx.fill_rect(0.0, 1.0, 2.0, 1.0);
+        assert_eq!(pixel(&host, &surface, 0, 0), [255, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 3, 0), [0, 0, 255, 255]);
+        assert_eq!(pixel(&host, &surface, 2, 0), [0, 0, 0, 0]);
+        assert_eq!(pixel(&host, &surface, 4, 1), [0, 255, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 5, 1), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn keeps_the_previous_filter_for_an_unparseable_one_and_clears_it_with_none() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 3.0, 1.0);
+        let ctx = context(&surface);
+        ctx.set_fill_style("#ff0000");
+        ctx.set_filter("invert(1)");
+        for bad in ["url(#glow)", "blur(-1px)", "blur(2)", "glow(1)", "invert(1"] {
+            ctx.set_filter(bad);
+        }
+        ctx.fill_rect(0.0, 0.0, 1.0, 1.0);
+        ctx.set_filter("none");
+        ctx.fill_rect(1.0, 0.0, 1.0, 1.0);
+        assert_eq!(pixel(&host, &surface, 0, 0), [0, 255, 255, 255]);
+        assert_eq!(pixel(&host, &surface, 1, 0), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn filters_before_the_clip_and_the_operator() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 6.0, 1.0);
+        let ctx = context(&surface);
+        ctx.set_fill_style("#0000ff");
+        ctx.fill_rect(0.0, 0.0, 6.0, 1.0);
+        ctx.begin_path();
+        ctx.rect(0.0, 0.0, 4.0, 1.0);
+        ctx.clip();
+        ctx.set_filter("drop-shadow(2px 0px #00ff00)");
+        ctx.set_global_composite_operation("source-in");
+        ctx.set_fill_style("#ff0000");
+        ctx.fill_rect(0.0, 0.0, 1.0, 1.0);
+        assert_eq!(pixel(&host, &surface, 0, 0), [255, 0, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 1, 0), [0, 0, 0, 0]);
+        assert_eq!(pixel(&host, &surface, 2, 0), [0, 255, 0, 255]);
+        assert_eq!(pixel(&host, &surface, 3, 0), [0, 0, 0, 0]);
+        assert_eq!(pixel(&host, &surface, 5, 0), [0, 0, 255, 255]);
+    }
 }

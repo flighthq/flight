@@ -125,6 +125,7 @@ impl Canvas2DContext for ContextMarker {
     fn set_fill_style(&self, _style: &str) {}
     fn set_fill_style_gradient(&self, _gradient: &flight_host::CanvasGradient) {}
     fn set_fill_style_pattern(&self, _pattern: &flight_host::CanvasPattern) {}
+    fn set_filter(&self, _filter: &str) {}
     fn set_font(&self, _font: &str) {}
     fn set_global_alpha(&self, _alpha: f32) {}
     fn set_global_composite_operation(&self, _operation: &str) {}
