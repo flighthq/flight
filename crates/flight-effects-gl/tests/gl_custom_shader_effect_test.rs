@@ -57,6 +57,31 @@ mod apply_custom_shader_effect_to_gl {
         assert_eq!(last_uniform("u_amount"), vec![0.5]);
         assert_eq!(last_uniform("u_center"), vec![0.25, 0.75]);
     }
+
+    #[test]
+    fn binds_each_named_bitmap_input_to_its_shader_sampler() {
+        let mut state = make_state();
+        let source = make_texture_target(&state, 8.0, 8.0);
+        let dest = make_texture_target(&state, 8.0, 8.0);
+        register_gl_custom_shader_source(&mut state, "ripple", FRAGMENT_SRC);
+        let effect = custom_shader_effect("ripple");
+        let bitmap = flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(
+            1,
+            1,
+            Some(0xff0000ff),
+        ));
+        effect.write().unwrap().bitmap_inputs = Some(vec![("u_mask".to_string(), bitmap)]);
+        clear_calls();
+
+        apply_custom_shader_effect_to_gl(&mut state, &source, &dest, &effect.read().unwrap())
+            .unwrap();
+
+        let recorded = draws();
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded[0].textures[0], source.texture.0.get() as i32);
+        assert_ne!(recorded[0].textures[1], 0);
+        assert_eq!(last_uniform("u_mask"), vec![1.0]);
+    }
 }
 
 mod get_gl_custom_shader_source {

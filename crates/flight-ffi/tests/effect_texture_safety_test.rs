@@ -82,6 +82,28 @@ fn wgpu_effect_resolvability_borrows_the_existing_effect_ref_carrier() {
 }
 
 #[test]
+fn custom_shader_bitmap_inputs_have_a_named_c_setter() {
+    let body = wrapper("flight_set_custom_shader_effect_bitmap_input");
+    let effect_null = body.find("if out.is_null()").unwrap();
+    let name = body.find("ffi_c_str(name)").unwrap();
+    let bitmap_null = body.find("if bitmap.is_null()").unwrap();
+    let call = body
+        .find("flight_sdk::set_custom_shader_effect_bitmap_input(")
+        .unwrap();
+    assert!(effect_null < name && name < bitmap_null && bitmap_null < call);
+    assert!(HEADER.contains(
+        "void flight_set_custom_shader_effect_bitmap_input(void * arg0, const char * arg1, void * arg2);"
+    ));
+    assert!(GRAPH.contains(
+        "function|flight_set_custom_shader_effect_bitmap_input|surface|reachable|-\nconsume|flight_set_custom_shader_effect_bitmap_input|Box<flight_sdk::Ref<flight_sdk::Bitmap>>\nconsume|flight_set_custom_shader_effect_bitmap_input|Box<flight_sdk::Ref<flight_sdk::CustomShaderEffect>>"
+    ));
+    assert!(
+        CENSUS.contains("effects\tsetCustomShaderEffectBitmapInput\tgenerated\t\n")
+    );
+    assert!(!RESIDUAL.contains("setCustomShaderEffectBitmapInput"));
+}
+
+#[test]
 fn wgpu_clear_support_uses_one_live_pool_lease_and_a_real_render_pass() {
     let body = wrapper("flight_clear_wgpu_render_texture");
     assert!(body.contains("ffi_claim_wgpu_render_state(state, true)"));

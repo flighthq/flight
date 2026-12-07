@@ -1,4 +1,10 @@
-import { createCustomShaderEffect, initializeCustomShaderEffect } from './customShaderEffect.ts';
+import { createBitmap } from '@flighthq/bitmap/contract';
+
+import {
+  createCustomShaderEffect,
+  initializeCustomShaderEffect,
+  setCustomShaderEffectBitmapInput,
+} from './customShaderEffect.ts';
 
 describe('createCustomShaderEffect', () => {
   it('carries options', () => {
@@ -11,9 +17,32 @@ describe('createCustomShaderEffect', () => {
   it('tags the intent type', () => {
     expect(createCustomShaderEffect({ shaderKey: 'test' }).kind).toBe('CustomShaderEffect');
   });
+
+  it('carries named bitmap inputs', () => {
+    const bitmap = createBitmap(1, 1, 0xff0000ff);
+
+    expect(createCustomShaderEffect({ bitmapInputs: { u_mask: bitmap }, shaderKey: 'myEffect' }).bitmapInputs).toEqual({
+      u_mask: bitmap,
+    });
+  });
 });
 describe('initializeCustomShaderEffect', () => {
   it('is the construction initializer of createCustomShaderEffect', () => {
     expect(typeof initializeCustomShaderEffect).toBe('function');
+  });
+});
+
+describe('setCustomShaderEffectBitmapInput', () => {
+  it('adds and replaces named inputs without dropping the other names', () => {
+    const effect = createCustomShaderEffect({ shaderKey: 'myEffect' });
+    const first = createBitmap(1, 1, 0xff0000ff);
+    const replacement = createBitmap(1, 1, 0x00ff00ff);
+    const other = createBitmap(1, 1, 0x0000ffff);
+
+    setCustomShaderEffectBitmapInput(effect, 'u_mask', first);
+    setCustomShaderEffectBitmapInput(effect, 'u_other', other);
+    setCustomShaderEffectBitmapInput(effect, 'u_mask', replacement);
+
+    expect(effect.bitmapInputs).toEqual({ u_mask: replacement, u_other: other });
   });
 });

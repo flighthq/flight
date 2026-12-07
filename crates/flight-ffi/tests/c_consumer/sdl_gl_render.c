@@ -1255,6 +1255,13 @@ int main(void) {
   void *custom_shader = flight_create_custom_shader_effect();
   void *custom_shader_effect = flight_upcast_custom_shader_effect(custom_shader);
   CHECK(custom_shader != NULL && custom_shader_effect != NULL);
+  void *custom_shader_bitmap_value = flight_create_bitmap(1u, 1u, 0xffffffff);
+  void *custom_shader_bitmap = flight_share_bitmap(custom_shader_bitmap_value);
+  flight_free_bitmap_ref(custom_shader_bitmap_value);
+  CHECK(custom_shader_bitmap != NULL);
+  flight_set_custom_shader_effect_bitmap_input(custom_shader, "u_mask",
+                                               custom_shader_bitmap);
+  flight_free_bitmap_ref(custom_shader_bitmap);
   CHECK(flight_set_custom_shader_effect_shader_key(custom_shader, "flight.ffi.resolvable"));
   flight_register_gl_custom_shader_effect(state);
   CHECK(!flight_is_gl_custom_shader_effect_resolvable(state, custom_shader_effect));

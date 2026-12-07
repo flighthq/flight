@@ -4,7 +4,7 @@
 use std::any::Any;
 use std::collections::HashMap;
 
-use flight_bitmap::ImageChannel;
+use flight_bitmap::{Bitmap, ImageChannel};
 use flight_entity::{EntityRuntimeSlot, Kind, Ref};
 use flight_texture::Texture2D;
 
@@ -19,6 +19,7 @@ pub enum CustomShaderUniformValue {
 #[derive(Clone, Debug)]
 // flight-lint: allow(f64) public pixel-valued descriptor parameters are f64 CPU/API values (foreman-66f8c2c6); shader and normalized parameters stay f32
 pub enum EffectValue {
+    BitmapInputs(Vec<(String, Ref<Bitmap>)>),
     Boolean(bool),
     Color(u32),
     ColorList(Vec<u32>),
@@ -68,6 +69,14 @@ flight_entity::impl_entity!(EffectFields);
 impl PartialEq for EffectValue {
     fn eq(&self, other: &Self) -> bool {
         return match (self, other) {
+            (Self::BitmapInputs(a), Self::BitmapInputs(b)) => {
+                a.len() == b.len()
+                    && a.iter().zip(b).all(
+                        |((a_name, a_bitmap), (b_name, b_bitmap))| {
+                            a_name == b_name && std::sync::Arc::ptr_eq(a_bitmap, b_bitmap)
+                        },
+                    )
+            }
             (Self::Boolean(a), Self::Boolean(b)) => a == b,
             (Self::Color(a), Self::Color(b)) => a == b,
             (Self::ColorList(a), Self::ColorList(b)) => a == b,
@@ -297,6 +306,26 @@ impl EffectProperty for Option<HashMap<String, CustomShaderUniformValue>> {
 
     fn set_effect_property(&mut self, value: EffectValue) -> bool {
         let EffectValue::Uniforms(value) = value else {
+            return false;
+        };
+        *self = Some(value);
+        return true;
+    }
+}
+
+impl EffectProperty for Option<Vec<(String, Ref<Bitmap>)>> {
+    fn clear_effect_property(&mut self) -> bool {
+        *self = None;
+        true
+    }
+    fn get_effect_property(&self) -> Option<EffectValue> {
+        return self
+            .as_ref()
+            .map(|value| EffectValue::BitmapInputs(value.clone()));
+    }
+
+    fn set_effect_property(&mut self, value: EffectValue) -> bool {
+        let EffectValue::BitmapInputs(value) = value else {
             return false;
         };
         *self = Some(value);

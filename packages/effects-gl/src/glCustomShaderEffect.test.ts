@@ -1,11 +1,13 @@
+import { createBitmap } from '@flighthq/bitmap/contract';
 import { createCustomShaderEffect } from '@flighthq/effects/contract';
 import { EntityRuntimeKey } from '@flighthq/entity/contract';
+import * as renderGlContract from '@flighthq/render-gl/contract';
 import {
   createGlContextState,
   createGlRenderStateRuntime,
   getGlRenderStateRuntime,
 } from '@flighthq/render-gl/contract';
-import type { GlRenderState, GlRenderStateOptions } from '@flighthq/render-gl/contract';
+import type { GlRenderState, GlRenderStateOptions, GlTextureRenderTarget } from '@flighthq/render-gl/contract';
 
 import {
   applyCustomShaderEffectToGl,
@@ -16,6 +18,7 @@ import {
   registerGlCustomShaderEffect,
   setGlCustomShaderSourceGuard,
 } from './glCustomShaderEffect.ts';
+import * as glEffectProgramCache from './glEffectProgramCache.ts';
 
 function makeState(options: Readonly<GlRenderStateOptions> = {}): GlRenderState {
   const gl = document.createElement('canvas').getContext('webgl2')!;
@@ -37,6 +40,42 @@ void main() { o_color = texture(u_texture0, v_texCoord); }`;
 describe('applyCustomShaderEffectToGl', () => {
   it('is a function', () => {
     expect(typeof applyCustomShaderEffectToGl).toBe('function');
+  });
+
+  it('binds each named bitmap input to its shader sampler', () => {
+    const state = makeState();
+    const bitmap = createBitmap(1, 1, 0xff0000ff);
+    const sourceTexture = {} as WebGLTexture;
+    const inputTexture = {} as WebGLTexture;
+    const source = { texture: sourceTexture } as GlTextureRenderTarget;
+    const dest = { texture: {} as WebGLTexture } as GlTextureRenderTarget;
+    const uniform1i = vi.fn();
+    registerGlCustomShaderSource(state, 'ripple', FRAGMENT_SRC);
+    vi.spyOn(renderGlContract, 'bindGlBitmapTexture').mockReturnValue(inputTexture);
+    vi.spyOn(renderGlContract, 'drawGlFullscreenPass').mockImplementation(
+      (_state, program, _inputs, _dest, setUniforms) => setUniforms({ uniform1i } as never, program),
+    );
+    vi.spyOn(glEffectProgramCache, 'getGlEffectProgram').mockReturnValue({ program: {} } as never);
+    vi.spyOn(glEffectProgramCache, 'getGlEffectUniformLocation').mockImplementation(
+      ((_state: unknown, _program: unknown, name: string) => name) as never,
+    );
+
+    applyCustomShaderEffectToGl(
+      state,
+      source,
+      dest,
+      createCustomShaderEffect({ bitmapInputs: { u_mask: bitmap }, shaderKey: 'ripple' }),
+    );
+
+    expect(renderGlContract.bindGlBitmapTexture).toHaveBeenCalledWith(state, bitmap);
+    expect(renderGlContract.drawGlFullscreenPass).toHaveBeenCalledWith(
+      state,
+      expect.anything(),
+      [sourceTexture, inputTexture],
+      dest,
+      expect.any(Function),
+    );
+    expect(uniform1i).toHaveBeenCalledWith('u_mask', 1);
   });
 });
 

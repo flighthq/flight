@@ -11,7 +11,10 @@ use std::sync::Arc;
 
 use flight_effects::{CustomShaderEffect, CustomShaderUniformValue, Effect};
 use flight_registry::with_kind_map_entry;
-use flight_render_gl::{GlRenderState, GlTextureRenderTarget, draw_gl_fullscreen_pass};
+use flight_render_gl::{
+    GlRenderState, GlTextureRenderTarget, bind_gl_bitmap_texture, draw_gl_fullscreen_pass,
+};
+use flight_texture::TextureColorSpace;
 
 use crate::contract::{
     GlCustomShaderSourceGuard, GlEffectContext, get_gl_effect_program,
@@ -55,6 +58,26 @@ pub fn apply_custom_shader_effect_to_gl(
         &format!("custom.{}", effect.shader_key),
         &fragment_source,
     )?;
+    let mut inputs = vec![source.texture];
+    let mut bitmap_uploads = Vec::new();
+    if let Some(bitmap_inputs) = &effect.bitmap_inputs {
+        for (name, bitmap) in bitmap_inputs {
+            let Some(location) = get_gl_effect_uniform_location(state, &program, name) else {
+                continue;
+            };
+            let texture = bind_gl_bitmap_texture(
+                state,
+                &bitmap.read().unwrap(),
+                None,
+                None,
+                false,
+                TextureColorSpace::Linear,
+            )?;
+            let unit = inputs.len() as i32;
+            inputs.push(texture);
+            bitmap_uploads.push((location, unit));
+        }
+    }
     // Uniform locations resolve through the per-program cache before the draw borrows the state.
     // The bag is a HashMap; each name is written once, so upload order is unobservable.
     let mut uploads = Vec::new();
@@ -71,7 +94,7 @@ pub fn apply_custom_shader_effect_to_gl(
             uploads.push((location, uniforms[name].clone()));
         }
     }
-    return draw_gl_fullscreen_pass(state, &program, &[source.texture], Some(dest), |gl, _p| {
+    return draw_gl_fullscreen_pass(state, &program, &inputs, Some(dest), |gl, _p| {
         for (location, value) in &uploads {
             match value {
                 CustomShaderUniformValue::Number(value) => {
@@ -87,6 +110,9 @@ pub fn apply_custom_shader_effect_to_gl(
                     _ => set_uniform_1fv(gl, Some(location), values),
                 },
             }
+        }
+        for (location, unit) in &bitmap_uploads {
+            crate::gl_effect_support::set_uniform_1i(gl, Some(location), *unit);
         }
     });
 }

@@ -1,6 +1,6 @@
 import type { CustomShaderEffect, Effect } from '@flighthq/effects/contract';
 import { withKindMapEntry } from '@flighthq/registry/contract';
-import { drawGlFullscreenPass, getGlRenderStateRuntime } from '@flighthq/render-gl/contract';
+import { bindGlBitmapTexture, drawGlFullscreenPass, getGlRenderStateRuntime } from '@flighthq/render-gl/contract';
 import type { GlRenderState, GlTextureRenderTarget } from '@flighthq/render-gl/contract';
 
 import { getGlEffectProgram, getGlEffectUniformLocation } from './glEffectProgramCache.ts';
@@ -9,10 +9,11 @@ import type { GlCustomShaderSourceGuard, GlEffectRunner } from './types.ts';
 
 // Runs a user-authored fragment shader as a fullscreen post-process pass. The descriptor carries a
 // `shaderKey` — a reference into the per-state custom-shader registry populated by
-// registerGlCustomShaderSource — plus a flat `uniforms` bag. The referenced fragment source reads the
-// input as `u_texture0` and writes `o_color`, matching the built-in effect shaders. If the key is
-// unregistered the pass copies the input through unchanged, so a missing shader degrades to identity
-// rather than a blank or a GL error.
+// registerGlCustomShaderSource — plus a flat `uniforms` bag and named `bitmapInputs`. The referenced
+// fragment source reads the primary input as `u_texture0`, reads each bitmap through its declared
+// sampler name, and writes `o_color`, matching the built-in effect shaders. If the key is unregistered
+// the pass copies the input through unchanged, so a missing shader degrades to identity rather than a
+// blank or a GL error.
 export function applyCustomShaderEffectToGl(
   state: GlRenderState,
   source: Readonly<GlTextureRenderTarget>,
@@ -27,38 +28,52 @@ export function applyCustomShaderEffectToGl(
   }
 
   const program = getGlEffectProgram(state, 'custom.' + effect.shaderKey, fragmentSource);
-  const uniforms = effect.uniforms;
-  drawGlFullscreenPass(state, program, [source.texture], dest, (gl, p) => {
-    if (uniforms === undefined) return;
-    for (const name of Object.keys(uniforms)) {
-      const location = getGlEffectUniformLocation(state, p, name);
+  const inputs: WebGLTexture[] = [source.texture];
+  const bitmapUniforms: { location: WebGLUniformLocation; unit: number }[] = [];
+  const bitmapInputs = effect.bitmapInputs;
+  if (bitmapInputs !== undefined) {
+    for (const name of Object.keys(bitmapInputs)) {
+      const location = getGlEffectUniformLocation(state, program, name);
       if (location === null) continue;
-      const value = uniforms[name];
-      if (typeof value === 'number') {
-        gl.uniform1f(location, value);
-        continue;
-      }
-      // Vector uniforms by component count; any other length uploads as a float array (float[]).
-      // Matrix uniforms are intentionally out of scope for this dynamic path — a mat3/mat4 needs a
-      // uniformMatrix upload, so author a dedicated effect for those rather than passing 9/16 floats.
-      switch (value.length) {
-        case 1:
-          gl.uniform1f(location, value[0]);
-          break;
-        case 2:
-          gl.uniform2fv(location, value);
-          break;
-        case 3:
-          gl.uniform3fv(location, value);
-          break;
-        case 4:
-          gl.uniform4fv(location, value);
-          break;
-        default:
-          gl.uniform1fv(location, value);
-          break;
+      const unit = inputs.length;
+      inputs.push(bindGlBitmapTexture(state, bitmapInputs[name]));
+      bitmapUniforms.push({ location, unit });
+    }
+  }
+  const uniforms = effect.uniforms;
+  drawGlFullscreenPass(state, program, inputs, dest, (gl, p) => {
+    if (uniforms !== undefined) {
+      for (const name of Object.keys(uniforms)) {
+        const location = getGlEffectUniformLocation(state, p, name);
+        if (location === null) continue;
+        const value = uniforms[name];
+        if (typeof value === 'number') {
+          gl.uniform1f(location, value);
+          continue;
+        }
+        // Vector uniforms by component count; any other length uploads as a float array (float[]).
+        // Matrix uniforms are intentionally out of scope for this dynamic path — a mat3/mat4 needs a
+        // uniformMatrix upload, so author a dedicated effect for those rather than passing 9/16 floats.
+        switch (value.length) {
+          case 1:
+            gl.uniform1f(location, value[0]);
+            break;
+          case 2:
+            gl.uniform2fv(location, value);
+            break;
+          case 3:
+            gl.uniform3fv(location, value);
+            break;
+          case 4:
+            gl.uniform4fv(location, value);
+            break;
+          default:
+            gl.uniform1fv(location, value);
+            break;
+        }
       }
     }
+    for (const { location, unit } of bitmapUniforms) gl.uniform1i(location, unit);
   });
 }
 

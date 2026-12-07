@@ -48,3 +48,39 @@ mod initialize_custom_shader_effect {
         assert_eq!(effect.effect_fields().kind, "CustomShaderEffect");
     }
 }
+
+mod set_custom_shader_effect_bitmap_input {
+    use super::*;
+
+    #[test]
+    fn carries_named_bitmap_inputs() {
+        let effect = create_custom_shader_effect();
+        let first = flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(
+            1,
+            1,
+            Some(0xff0000ff),
+        ));
+        let replacement = flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(
+            1,
+            1,
+            Some(0x00ff00ff),
+        ));
+        let other = flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(
+            1,
+            1,
+            Some(0x0000ffff),
+        ));
+
+        set_custom_shader_effect_bitmap_input(&effect, "u_mask", &first);
+        set_custom_shader_effect_bitmap_input(&effect, "u_other", &other);
+        set_custom_shader_effect_bitmap_input(&effect, "u_mask", &replacement);
+
+        let guard = effect.read().unwrap();
+        let inputs = guard.bitmap_inputs.as_ref().unwrap();
+        assert_eq!(inputs.len(), 2);
+        assert_eq!(inputs[0].0, "u_mask");
+        assert!(std::sync::Arc::ptr_eq(&inputs[0].1, &replacement));
+        assert_eq!(inputs[1].0, "u_other");
+        assert!(std::sync::Arc::ptr_eq(&inputs[1].1, &other));
+    }
+}
