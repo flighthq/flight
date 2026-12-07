@@ -170,6 +170,9 @@ const BLEND_MODES: Record<BlendMode, WgpuBlendState | null> = {
   [BlendMode.Multiply]: createWgpuBlendState('dst', 'one-minus-src-alpha'),
   [BlendMode.Normal]: NORMAL_BLEND,
   [BlendMode.Screen]: createWgpuBlendState('one', 'one-minus-src'),
+  // BlendMode is open even though Subtract is not in the blessed vocabulary. Preserve the raw intent's
+  // GL semantics: reverse subtraction computes destination minus source.
+  Subtract: createWgpuBlendState('one', 'one', 'reverse-subtract'),
 };
 
 export function createWgpuBindGroupLayouts(device: WgpuDevice): WgpuBindGroupLayouts {
@@ -425,7 +428,7 @@ export function writeWgpuQuadUniforms(
 
 // One GPUBlendComponent shared by both channels. WebGPU applies the alpha part of a color factor
 // (e.g. 'dst' → Ad) in the alpha slot, so a single factor pair reproduces GL's non-separate
-// blendFunc. For min/max/reverse-subtract the factors are ignored but must still be valid.
+// blendFunc. Min/max ignore the factors; reverse-subtract applies them as destination*dst-source*src.
 function createWgpuBlendState(
   srcFactor: WgpuBlendFactor,
   dstFactor: WgpuBlendFactor,

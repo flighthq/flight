@@ -75,6 +75,12 @@ describe('getWgpuBlendState', () => {
     expect(color(BlendMode.Darken).operation).toBe('min');
     expect(color(BlendMode.Lighten).operation).toBe('max');
   });
+
+  it('subtracts source from destination, matching the GL reverse-subtract equation', () => {
+    const subtract = getWgpuBlendState('Subtract');
+    expect(subtract.color).toEqual({ srcFactor: 'one', dstFactor: 'one', operation: 'reverse-subtract' });
+    expect(subtract.alpha).toEqual(subtract.color);
+  });
 });
 
 describe('getWgpuPipeline', () => {
@@ -109,6 +115,7 @@ describe('getWgpuPipeline', () => {
     expect(blendOf(BlendMode.Screen)).toEqual({ srcFactor: 'one', dstFactor: 'one-minus-src', operation: 'add' });
     expect(blendOf(BlendMode.Darken).operation).toBe('min');
     expect(blendOf(BlendMode.Lighten).operation).toBe('max');
+    expect(blendOf('Subtract')).toEqual({ srcFactor: 'one', dstFactor: 'one', operation: 'reverse-subtract' });
   });
 
   it('falls back to normal blend for shader-composited modes', async () => {

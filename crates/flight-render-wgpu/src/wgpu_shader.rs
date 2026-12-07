@@ -163,7 +163,7 @@ pub fn create_wgpu_bind_group_layouts(device: &WgpuNativeDevice) -> WgpuBindGrou
 
 // One blend component shared by both channels. WebGPU applies the alpha part of a color factor
 // (e.g. 'dst' → Ad) in the alpha slot, so a single factor pair reproduces GL's non-separate
-// blendFunc. For min/max/reverse-subtract the factors are ignored but must still be valid.
+// blendFunc. Min/max ignore the factors; reverse-subtract applies them as destination*dst-source*src.
 fn create_wgpu_blend_state(
     src_factor: wgpu::BlendFactor,
     dst_factor: wgpu::BlendFactor,
@@ -333,6 +333,13 @@ pub fn get_wgpu_blend_state(blend_mode: Option<&BlendMode>) -> wgpu::BlendState 
             wgpu::BlendFactor::One,
             wgpu::BlendFactor::OneMinusSrc,
             wgpu::BlendOperation::Add,
+        ),
+        // BlendMode is open even though Subtract is not in the blessed vocabulary. Preserve the raw
+        // intent's GL semantics: reverse subtraction computes destination minus source.
+        "Subtract" => create_wgpu_blend_state(
+            wgpu::BlendFactor::One,
+            wgpu::BlendFactor::One,
+            wgpu::BlendOperation::ReverseSubtract,
         ),
         _ => normal,
     };

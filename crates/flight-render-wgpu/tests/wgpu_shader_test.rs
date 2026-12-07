@@ -163,6 +163,19 @@ mod get_wgpu_blend_state {
         assert_eq!(color(Some("Darken")).operation, wgpu::BlendOperation::Min);
         assert_eq!(color(Some("Lighten")).operation, wgpu::BlendOperation::Max);
     }
+
+    #[test]
+    fn subtracts_source_from_destination_matching_the_gl_reverse_subtract_equation() {
+        let mode = blend_mode("Subtract");
+        let blend = get_wgpu_blend_state(Some(&mode));
+        let expected = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::One,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::ReverseSubtract,
+        };
+        assert_eq!(blend.color, expected);
+        assert_eq!(blend.alpha, expected);
+    }
 }
 
 mod get_wgpu_pipeline {
@@ -242,6 +255,14 @@ mod get_wgpu_pipeline {
         );
         assert_eq!(blend_of("Darken").operation, wgpu::BlendOperation::Min);
         assert_eq!(blend_of("Lighten").operation, wgpu::BlendOperation::Max);
+        assert_eq!(
+            blend_of("Subtract"),
+            wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::ReverseSubtract,
+            }
+        );
     }
 
     // Shader-composited modes build real pipelines whose recorded baked blend is Normal's.
