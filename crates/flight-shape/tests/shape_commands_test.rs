@@ -530,10 +530,15 @@ mod append_shape_line_to {
     #[test]
     fn pushes_a_line_to_command_with_position() {
         let shape = shape();
-        append_shape_line_to(&shape, 100.0, 200.0);
+        append_shape_line_to(&shape, 100.25, -200.75);
         expect_commands(
             &shape,
-            &[string("lineTo"), number(2.0), number(100.0), number(200.0)],
+            &[
+                string("lineTo"),
+                number(2.0),
+                number(100.25),
+                number(-200.75),
+            ],
         );
     }
 }
@@ -544,10 +549,15 @@ mod append_shape_move_to {
     #[test]
     fn pushes_a_move_to_command_with_position() {
         let shape = shape();
-        append_shape_move_to(&shape, 10.0, 20.0);
+        append_shape_move_to(&shape, -10.125, 20.625);
         expect_commands(
             &shape,
-            &[string("moveTo"), number(2.0), number(10.0), number(20.0)],
+            &[
+                string("moveTo"),
+                number(2.0),
+                number(-10.125),
+                number(20.625),
+            ],
         );
     }
 }

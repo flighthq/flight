@@ -337,16 +337,16 @@ describe('appendShapeLineTextureStyle', () => {
 describe('appendShapeLineTo', () => {
   it('pushes a lineTo command with position', () => {
     const shape = createShape();
-    appendShapeLineTo(shape, 100, 200);
-    expect(shape.data.commands).toEqual(['lineTo', 2, 100, 200]);
+    appendShapeLineTo(shape, 100.25, -200.75);
+    expect(shape.data.commands).toEqual(['lineTo', 2, 100.25, -200.75]);
   });
 });
 
 describe('appendShapeMoveTo', () => {
   it('pushes a moveTo command with position', () => {
     const shape = createShape();
-    appendShapeMoveTo(shape, 10, 20);
-    expect(shape.data.commands).toEqual(['moveTo', 2, 10, 20]);
+    appendShapeMoveTo(shape, -10.125, 20.625);
+    expect(shape.data.commands).toEqual(['moveTo', 2, -10.125, 20.625]);
   });
 });
 
