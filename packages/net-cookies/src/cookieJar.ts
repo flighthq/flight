@@ -165,7 +165,7 @@ function parseCookieUrl(value: string): URL | null {
 
 const cookieJarState = Symbol();
 const dnsLabelPattern = /^[0-9a-z-]+$/u;
-const invalidDomainPattern = /[*\/@?#\\%\s]/u;
+const invalidDomainPattern = /[*/@?#\\%\s]/u;
 const ipv4Pattern = /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/u;
 const leadingDotPattern = /^\./u;
 const whitespacePattern = /\s/u;
