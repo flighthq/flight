@@ -771,6 +771,10 @@
     },
     {
       "packageName": "render-gl",
+      "registrar": "registerGlCustomNodeRenderer"
+    },
+    {
+      "packageName": "render-gl",
       "registrar": "registerGlImageTextureResolver"
     },
     {
@@ -820,6 +824,10 @@
     {
       "packageName": "render-wgpu",
       "registrar": "registerWgpuCompressedTextureUpload"
+    },
+    {
+      "packageName": "render-wgpu",
+      "registrar": "registerWgpuCustomNodeRenderer"
     },
     {
       "packageName": "render-wgpu",

@@ -14,6 +14,7 @@ import {
   endGlRenderPass,
   getGlCustomDrawContext,
   getGlCurrentRenderPass,
+  registerGlCustomNodeRenderer,
   releaseGlRenderPassHandle,
 } from './glRenderPass.ts';
 import { createGlRenderState, getGlRenderStateRuntime } from './glRenderState.ts';
@@ -53,7 +54,31 @@ function makeTarget(overrides?: Partial<GlTextureRenderTarget>): GlTextureRender
   return out;
 }
 
-describe('custom draws', () => {
+describe('acquireGlRenderPassHandle', () => {
+  it('returns a pass with the given gl, state, and target', () => {
+    const { state, gl } = createGlState();
+    const target = makeTarget();
+
+    const handle = acquireGlRenderPassHandle(gl, state, target);
+
+    expect(handle.gl).toBe(gl);
+    expect(handle.state).toBe(state);
+    expect(handle.target).toBe(target);
+  });
+
+  it('reuses a previously released handle from the same context', () => {
+    const { state, gl } = createGlState();
+    const target = makeTarget();
+
+    const first = acquireGlRenderPassHandle(gl, state, target);
+    releaseGlRenderPassHandle(gl, first);
+    const second = acquireGlRenderPassHandle(gl, state, target);
+
+    expect(second).toBe(first);
+  });
+});
+
+describe('beginGlCustomDraw', () => {
   it('flushes only inside the active pass and clears binding facts without losing the pass', () => {
     const { state, gl } = createGlState();
     const runtime = getGlRenderStateRuntime(state);
@@ -77,30 +102,6 @@ describe('custom draws', () => {
     expect(runtime.currentRenderTarget).toBe(target);
     expect(runtime.context.currentBlendSignature).toBeNull();
     endGlRenderPass(pass);
-  });
-});
-
-describe('acquireGlRenderPassHandle', () => {
-  it('returns a pass with the given gl, state, and target', () => {
-    const { state, gl } = createGlState();
-    const target = makeTarget();
-
-    const handle = acquireGlRenderPassHandle(gl, state, target);
-
-    expect(handle.gl).toBe(gl);
-    expect(handle.state).toBe(state);
-    expect(handle.target).toBe(target);
-  });
-
-  it('reuses a previously released handle from the same context', () => {
-    const { state, gl } = createGlState();
-    const target = makeTarget();
-
-    const first = acquireGlRenderPassHandle(gl, state, target);
-    releaseGlRenderPassHandle(gl, first);
-    const second = acquireGlRenderPassHandle(gl, state, target);
-
-    expect(second).toBe(first);
   });
 });
 
@@ -291,6 +292,24 @@ describe('beginGlRenderPass', () => {
   });
 });
 
+describe('endGlCustomDraw', () => {
+  it('restores the read framebuffer on the open pass', () => {
+    const { state, gl } = createGlState();
+    const pass = beginGlRenderPass(state, makeTarget());
+    const readFramebuffer = {} as WebGLFramebuffer;
+    const getParameter = vi.mocked(gl.getParameter);
+    const getOriginalParameter = getParameter.getMockImplementation();
+    getParameter.mockImplementation((name) =>
+      name === gl.READ_FRAMEBUFFER_BINDING ? readFramebuffer : getOriginalParameter?.(name),
+    );
+
+    endGlCustomDraw(beginGlCustomDraw(state)!);
+
+    expect(gl.bindFramebuffer).toHaveBeenLastCalledWith(gl.READ_FRAMEBUFFER, readFramebuffer);
+    endGlRenderPass(pass);
+  });
+});
+
 describe('endGlRenderPass', () => {
   it('restores the framebuffer binding that preceded the pass', () => {
     const { state, gl } = createGlState();
@@ -436,6 +455,18 @@ describe('getGlCurrentRenderPass', () => {
   });
 });
 
+describe('getGlCustomDrawContext', () => {
+  it('only lends the context while the matching draw is open', () => {
+    const { state, gl } = createGlState();
+    const pass = beginGlRenderPass(state, makeTarget());
+    const draw = beginGlCustomDraw(state)!;
+    expect(getGlCustomDrawContext(draw)).toBe(gl);
+    endGlCustomDraw(draw);
+    expect(getGlCustomDrawContext(draw)).toBeNull();
+    endGlRenderPass(pass);
+  });
+});
+
 describe('offscreen 2D projection basis', () => {
   // Pins the property a downstream report claimed was broken: that an offscreen state's 2D pass projects
   // into the BOUND TARGET's dimensions rather than the shared context's drawing buffer. Reading the
@@ -465,6 +496,26 @@ describe('offscreen 2D projection basis', () => {
     endGlRenderPass(pass);
 
     expect(runtime.renderTargetViewport).toBe(null);
+  });
+});
+
+describe('registerGlCustomNodeRenderer', () => {
+  it('only invokes the renderer inside Flight’s pass', () => {
+    const { state, gl } = createGlState();
+    const node = createDisplayObject();
+    node.kind = 'flight.test.CustomGlDraw';
+    const renderer = vi.fn();
+    registerGlCustomNodeRenderer(state, node.kind, renderer);
+    const proxy = getOrCreateRenderProxy2D(state, node);
+
+    proxy.renderer!.submit(state, proxy);
+    expect(renderer).not.toHaveBeenCalled();
+
+    const pass = beginGlRenderPass(state, makeTarget());
+    proxy.renderer!.submit(state, proxy);
+    expect(renderer).toHaveBeenCalledTimes(1);
+    expect(renderer).toHaveBeenCalledWith(gl, proxy);
+    endGlRenderPass(pass);
   });
 });
 

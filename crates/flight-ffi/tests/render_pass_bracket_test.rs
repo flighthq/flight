@@ -268,6 +268,17 @@ mod generated_bracket {
     use super::*;
 
     #[test]
+    fn custom_renderer_registration_claims_the_state_once_and_refuses_scoped_reentry() {
+        let registrar = z_between(
+            GENERATED,
+            "pub unsafe extern \"C\" fn flight_register_wgpu_custom_node_renderer(",
+            "\n}\n",
+        );
+        assert!(registrar.contains("ffi_is_wgpu_scoped_state(state.addr())"));
+        assert_eq!(registrar.matches("ffi_claim_wgpu_render_state(").count(), 1);
+    }
+
+    #[test]
     fn keeps_identities_in_a_token_registry_never_a_borrow_or_a_native_pass() {
         let section = z_bracket_section();
         for banned in [

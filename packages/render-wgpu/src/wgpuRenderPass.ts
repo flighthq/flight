@@ -1,5 +1,7 @@
-import { allocateEntity, type Kind } from '@flighthq/entity/contract';
-import { registerNodeRenderer, type RenderProxy, type RenderTargetClear } from '@flighthq/render/contract';
+import { allocateEntity } from '@flighthq/entity/contract';
+import type { Kind } from '@flighthq/entity/contract';
+import { registerNodeRenderer } from '@flighthq/render/contract';
+import type { RenderProxy, RenderTargetClear } from '@flighthq/render/contract';
 
 import type {
   WgpuColor,
@@ -32,60 +34,7 @@ export function beginWgpuCustomDraw(state: WgpuRenderState): WgpuCustomDraw | nu
   return draw;
 }
 
-export function endWgpuCustomDraw(draw: WgpuCustomDraw): void {
-  const { state } = draw;
-  if (_customDraws.get(state) !== draw) return;
-  _customDraws.delete(state);
-  const runtime = getWgpuRenderStateRuntime(state);
-  const pass = runtime.renderPass!;
-  const record = runtime.passStack.at(-1)!;
-  const { width, height } = record.target;
-  pass.setViewport(0, 0, width, height, 0, 1);
-  pass.setStencilReference(runtime.currentMaskDepth);
-  pass.setBlendConstant?.([0, 0, 0, 0]);
-  pass.setScissorRect(...record.physicalScissor);
-}
-
-export function getWgpuCustomDrawPass(draw: WgpuCustomDraw): Omit<WgpuRenderPassEncoder, 'end'> | null {
-  if (_customDraws.get(draw.state) !== draw) return null;
-  function pass(): WgpuRenderPassEncoder {
-    if (_customDraws.get(draw.state) !== draw) throw new Error('The custom draw has ended');
-    return getWgpuRenderStateRuntime(draw.state).renderPass!;
-  }
-  return {
-    draw: (...args) => pass().draw(...args),
-    drawIndexed: (...args) => pass().drawIndexed(...args),
-    setBindGroup: (...args) => pass().setBindGroup(...args),
-    setBlendConstant: (color) => pass().setBlendConstant?.(color),
-    setIndexBuffer: (...args) => pass().setIndexBuffer(...args),
-    setPipeline: (pipeline) => pass().setPipeline(pipeline),
-    setScissorRect: (...args) => pass().setScissorRect(...args),
-    setStencilReference: (reference) => pass().setStencilReference(reference),
-    setVertexBuffer: (...args) => pass().setVertexBuffer(...args),
-    setViewport: (...args) => pass().setViewport(...args),
-  };
-}
-
 export type WgpuCustomNodeRenderer = (pass: Omit<WgpuRenderPassEncoder, 'end'>, proxy: RenderProxy) => void;
-
-export function registerWgpuCustomNodeRenderer(
-  state: WgpuRenderState,
-  kind: Kind,
-  renderer: WgpuCustomNodeRenderer,
-): void {
-  registerNodeRenderer(state, kind, {
-    createData: () => null,
-    submit(active, proxy) {
-      const draw = beginWgpuCustomDraw(active as WgpuRenderState);
-      if (draw === null) return;
-      try {
-        renderer(getWgpuCustomDrawPass(draw)!, proxy);
-      } finally {
-        endWgpuCustomDraw(draw);
-      }
-    },
-  });
-}
 
 // Opens a render pass into `target` and returns the handle to draw through. Aspects named in `clear` are
 // overwritten with the given values; omitted aspects are preserved (loadOp 'load'). Color values are
@@ -159,6 +108,20 @@ export function beginWgpuRenderPass(
   return pass;
 }
 
+export function endWgpuCustomDraw(draw: WgpuCustomDraw): void {
+  const { state } = draw;
+  if (_customDraws.get(state) !== draw) return;
+  _customDraws.delete(state);
+  const runtime = getWgpuRenderStateRuntime(state);
+  const pass = runtime.renderPass!;
+  const record = runtime.passStack.at(-1)!;
+  const { width, height } = record.target;
+  pass.setViewport(0, 0, width, height, 0, 1);
+  pass.setStencilReference(runtime.currentMaskDepth);
+  pass.setBlendConstant?.([0, 0, 0, 0]);
+  pass.setScissorRect(...record.physicalScissor);
+}
+
 // Ends the pass: closes its encoder, restores the enclosing pass state, and resumes the enclosing pass
 // (re-recorded with loadOp 'load') if there is one. When this pass opened the frame, its end also submits
 // it — a caller that opened the frame itself with beginWgpuFrame submits it itself, which is how a
@@ -204,6 +167,26 @@ export function getWgpuActiveRenderPass(state: WgpuRenderState): WgpuRenderPass 
   return getWgpuRenderStateRuntime(state).passStack.at(-1) ?? null;
 }
 
+export function getWgpuCustomDrawPass(draw: WgpuCustomDraw): Omit<WgpuRenderPassEncoder, 'end'> | null {
+  if (_customDraws.get(draw.state) !== draw) return null;
+  function pass(): WgpuRenderPassEncoder {
+    if (_customDraws.get(draw.state) !== draw) throw new Error('The custom draw has ended');
+    return getWgpuRenderStateRuntime(draw.state).renderPass!;
+  }
+  return {
+    draw: (...args) => pass().draw(...args),
+    drawIndexed: (...args) => pass().drawIndexed(...args),
+    setBindGroup: (...args) => pass().setBindGroup(...args),
+    setBlendConstant: (color) => pass().setBlendConstant?.(color),
+    setIndexBuffer: (...args) => pass().setIndexBuffer(...args),
+    setPipeline: (pipeline) => pass().setPipeline(pipeline),
+    setScissorRect: (...args) => pass().setScissorRect(...args),
+    setStencilReference: (reference) => pass().setStencilReference(reference),
+    setVertexBuffer: (...args) => pass().setVertexBuffer(...args),
+    setViewport: (...args) => pass().setViewport(...args),
+  };
+}
+
 // The logical extent of the innermost open pass — the space 2D transforms, projections, and scissor
 // rectangles are expressed in, whether the pass is supersampled or not. Throws outside a pass: a draw
 // with no target bound is API misuse, and inventing a canvas-sized default hides it until the picture
@@ -212,6 +195,25 @@ export function getWgpuRenderPassViewport(state: WgpuRenderState): Readonly<Wgpu
   const viewport = getWgpuRenderStateRuntime(state).renderTargetViewport;
   if (viewport === null) throw new Error('No Wgpu render pass is open — call beginWgpuRenderPass first');
   return viewport;
+}
+
+export function registerWgpuCustomNodeRenderer(
+  state: WgpuRenderState,
+  kind: Kind,
+  renderer: WgpuCustomNodeRenderer,
+): void {
+  registerNodeRenderer(state, kind, {
+    createData: () => null,
+    submit(active, proxy) {
+      const draw = beginWgpuCustomDraw(active as WgpuRenderState);
+      if (draw === null) return;
+      try {
+        renderer(getWgpuCustomDrawPass(draw)!, proxy);
+      } finally {
+        endWgpuCustomDraw(draw);
+      }
+    },
+  });
 }
 
 // Re-records the pass's GPU encoder over the same attachments with loadOp 'load', after a suspend or an

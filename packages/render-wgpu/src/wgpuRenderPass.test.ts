@@ -1,4 +1,6 @@
 import { createMatrix } from '@flighthq/geometry/contract';
+import { getOrCreateRenderProxy2D } from '@flighthq/render/contract';
+import { createDisplayObject } from '@flighthq/scene2d/contract';
 
 import type { WgpuColorDict } from './contract.render-wgpu-types.ts';
 import { beginWgpuFrame, submitWgpuFrame } from './wgpuFrame.ts';
@@ -10,6 +12,7 @@ import {
   getWgpuActiveRenderPass,
   getWgpuCustomDrawPass,
   getWgpuRenderPassViewport,
+  registerWgpuCustomNodeRenderer,
   resumeWgpuRenderPass,
   suspendWgpuRenderPass,
 } from './wgpuRenderPass.ts';
@@ -27,25 +30,7 @@ beforeAll(() => {
   installWgpuMock();
 });
 
-describe('custom draws', () => {
-  it('restores the physical scissor previously programmed on a supersampled encoder', async () => {
-    const state = await createWgpuRenderStateForTest();
-    const target = createWgpuTextureRenderTarget(state, 32, 16, state.format, 'srgb', 4);
-    const pass = beginWgpuRenderPass(state, target);
-    const encoder = pass.encoder!;
-    const scissor = vi.spyOn(encoder, 'setScissorRect');
-    setWgpuRenderPassScissorRect(state, encoder, 2, 3, 10, 4);
-    const saved = scissor.mock.calls.at(-1);
-
-    const draw = beginWgpuCustomDraw(state)!;
-    getWgpuCustomDrawPass(draw)!.setScissorRect(0, 0, 1, 1);
-    endWgpuCustomDraw(draw);
-
-    expect(saved).toEqual([4, 6, 20, 8]);
-    expect(scissor.mock.calls.at(-1)).toEqual(saved);
-    endWgpuRenderPass(pass);
-  });
-
+describe('beginWgpuCustomDraw', () => {
   it('flushes, lends the live encoder, and revokes the loan while preserving the pass', async () => {
     const state = await createWgpuRenderStateForTest();
     expect(beginWgpuCustomDraw(state)).toBeNull();
@@ -152,6 +137,26 @@ describe('beginWgpuRenderPass', () => {
   });
 });
 
+describe('endWgpuCustomDraw', () => {
+  it('restores the physical scissor previously programmed on a supersampled encoder', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const target = createWgpuTextureRenderTarget(state, 32, 16, state.format, 'srgb', 4);
+    const pass = beginWgpuRenderPass(state, target);
+    const encoder = pass.encoder!;
+    const scissor = vi.spyOn(encoder, 'setScissorRect');
+    setWgpuRenderPassScissorRect(state, encoder, 2, 3, 10, 4);
+    const saved = scissor.mock.calls.at(-1);
+
+    const draw = beginWgpuCustomDraw(state)!;
+    getWgpuCustomDrawPass(draw)!.setScissorRect(0, 0, 1, 1);
+    endWgpuCustomDraw(draw);
+
+    expect(saved).toEqual([4, 6, 20, 8]);
+    expect(scissor.mock.calls.at(-1)).toEqual(saved);
+    endWgpuRenderPass(pass);
+  });
+});
+
 describe('endWgpuRenderPass', () => {
   it('restores the enclosing target, viewport, and clip state', async () => {
     const state = await createWgpuRenderStateForTest();
@@ -235,6 +240,20 @@ describe('getWgpuActiveRenderPass', () => {
   });
 });
 
+describe('getWgpuCustomDrawPass', () => {
+  it('revokes the borrowed commands when the custom draw ends', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const pass = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 16));
+    const draw = beginWgpuCustomDraw(state)!;
+    const encoder = getWgpuCustomDrawPass(draw)!;
+    expect(encoder).not.toHaveProperty('end');
+    endWgpuCustomDraw(draw);
+    expect(getWgpuCustomDrawPass(draw)).toBeNull();
+    expect(() => encoder.draw(3)).toThrow(/custom draw has ended/);
+    endWgpuRenderPass(pass);
+  });
+});
+
 describe('getWgpuRenderPassViewport', () => {
   it('throws outside a pass rather than inventing a canvas-sized default', async () => {
     // A draw with no target bound is API misuse; a default extent would hide it until the picture came
@@ -253,6 +272,28 @@ describe('getWgpuRenderPassViewport', () => {
 
     endWgpuRenderPass(inner);
     endWgpuRenderPass(outer);
+  });
+});
+
+describe('registerWgpuCustomNodeRenderer', () => {
+  it('invokes the renderer with the active encoder and the prepared node', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const node = createDisplayObject();
+    node.kind = 'flight.test.CustomWgpuDraw';
+    const renderer = vi.fn();
+    registerWgpuCustomNodeRenderer(state, node.kind, renderer);
+    const proxy = getOrCreateRenderProxy2D(state, node);
+
+    proxy.renderer!.submit(state, proxy);
+    expect(renderer).not.toHaveBeenCalled();
+
+    const pass = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 16));
+    proxy.renderer!.submit(state, proxy);
+
+    expect(renderer).toHaveBeenCalledTimes(1);
+    expect(renderer.mock.calls[0]?.[1]).toBe(proxy);
+    expect(() => renderer.mock.calls[0]?.[0].draw(3)).toThrow(/custom draw has ended/);
+    endWgpuRenderPass(pass);
   });
 });
 

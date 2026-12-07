@@ -1056,6 +1056,7 @@ pub unsafe extern "C" fn flight_register_wgpu_custom_node_renderer(state: *mut f
     if ffi_is_wgpu_scoped_state(state.addr()) {
         return false;
     }
+    // Bracket support is appended after the generic state-wrapper guard rewrite.
     let Some(_claim) = ffi_claim_wgpu_render_state(state, true) else {
         return false;
     };

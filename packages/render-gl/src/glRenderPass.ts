@@ -1,6 +1,8 @@
-import { allocateEntity, type Kind } from '@flighthq/entity/contract';
+import { allocateEntity } from '@flighthq/entity/contract';
+import type { Kind } from '@flighthq/entity/contract';
 import type { Viewport } from '@flighthq/node/contract';
-import { registerNodeRenderer, type RenderProxy, type RenderTargetClear } from '@flighthq/render/contract';
+import { registerNodeRenderer } from '@flighthq/render/contract';
+import type { RenderProxy, RenderTargetClear } from '@flighthq/render/contract';
 
 import type {
   GlRenderState,
@@ -48,18 +50,6 @@ export type GlCustomDraw = {
   readonly gl: GlContext;
 };
 
-// The scope borrows the innermost open pass, flushes its queued draws, and preserves its logical
-// target and clip stack. The guest restores additional GL state outside the tracked bindings.
-export function beginGlCustomDraw(state: GlRenderState): GlCustomDraw | null {
-  const gl = state.gl;
-  if (_customDraws.has(gl) || _passStack.get(gl)?.at(-1)?.owner !== state) return null;
-  pushGlRenderState(state);
-  const draw = { gl };
-  const readFramebuffer = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
-  _customDraws.set(gl, { draw, readFramebuffer, state });
-  return draw;
-}
-
 export function acquireGlRenderPassHandle(gl: GlContext, state: GlRenderState, target: GlRenderTarget): GlRenderPass {
   let pool = _passHandlePool.get(gl);
   if (pool !== undefined && pool.length > 0) {
@@ -74,6 +64,18 @@ export function acquireGlRenderPassHandle(gl: GlContext, state: GlRenderState, t
   (handle as { state: GlRenderState }).state = state;
   (handle as { target: GlRenderTarget }).target = target;
   return handle;
+}
+
+// The scope borrows the innermost open pass, flushes its queued draws, and preserves its logical
+// target and clip stack. The guest restores additional GL state outside the tracked bindings.
+export function beginGlCustomDraw(state: GlRenderState): GlCustomDraw | null {
+  const gl = state.gl;
+  if (_customDraws.has(gl) || _passStack.get(gl)?.at(-1)?.owner !== state) return null;
+  pushGlRenderState(state);
+  const draw = { gl };
+  const readFramebuffer = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+  _customDraws.set(gl, { draw, readFramebuffer, state });
+  return draw;
 }
 
 // Begins a render pass into `target`: binds it (saving the previous binding for restore, so passes
@@ -169,6 +171,15 @@ export function beginGlRenderPass(
   return pass;
 }
 
+export function endGlCustomDraw(draw: GlCustomDraw): void {
+  const active = _customDraws.get(draw.gl);
+  if (active?.draw !== draw) return;
+  _customDraws.delete(draw.gl);
+  popGlRenderState(active.state);
+  draw.gl.bindFramebuffer(draw.gl.READ_FRAMEBUFFER, active.readFramebuffer);
+  invalidateGlPassBindingCache(getGlRenderStateRuntime(active.state));
+}
+
 // Ends the pass opened by beginGlRenderPass: restores the framebuffer binding, exact viewport/scissor,
 // clip stack, and 2D render transform saved at begin, then resolves MSAA on the target that was active
 // (a store-side property of the pass). Afterward that target's textures hold the finished,
@@ -221,15 +232,6 @@ export function endGlRenderPass(pass: GlRenderPass): void {
 
 export function getGlCurrentRenderPass(state: GlRenderState): GlRenderPass | null {
   return getGlRenderStateRuntime(state).currentPass;
-}
-
-export function endGlCustomDraw(draw: GlCustomDraw): void {
-  const active = _customDraws.get(draw.gl);
-  if (active?.draw !== draw) return;
-  _customDraws.delete(draw.gl);
-  popGlRenderState(active.state);
-  draw.gl.bindFramebuffer(draw.gl.READ_FRAMEBUFFER, active.readFramebuffer);
-  invalidateGlPassBindingCache(getGlRenderStateRuntime(active.state));
 }
 
 export function getGlCustomDrawContext(draw: GlCustomDraw): GlContext | null {
