@@ -1,5 +1,5 @@
 # task-s capability inventory v1
-# structs=245 root_public=245 contract_only=0 fields=800 callbacks=440 required=362 optional=78 families=306
+# structs=246 root_public=246 contract_only=0 fields=803 callbacks=441 required=363 optional=78 families=307
 kind	crate	source	struct	root_lane	field_index	field	requirement	type_or_signature	arguments	return	async	borrow	carrier
 struct	flight-accessibility	crates/flight-accessibility/src/types.rs	HostAccessibilityCapabilities	public				1 fields
 field	flight-accessibility	crates/flight-accessibility/src/types.rs	HostAccessibilityCapabilities	public	0	tree	non-callback	Option < HostAccessibilityCapability >
@@ -858,12 +858,16 @@ field	flight-shortcut	crates/flight-shortcut/src/types.rs	HostShortcutTriggerCap
 callback	flight-shortcut	crates/flight-shortcut/src/types.rs	HostShortcutTriggerCapability	public	1	destroy	required	fn() -> ShortcutTriggerDestroyFuture		ShortcutTriggerDestroyFuture	yes	none	unsupported:future
 callback	flight-shortcut	crates/flight-shortcut/src/types.rs	HostShortcutTriggerCapability	public	2	subscribe	required	fn(& str, ShortcutTriggerListener) -> ShortcutTriggerSubscribeFuture	& str, ShortcutTriggerListener	ShortcutTriggerSubscribeFuture	yes	shared	unsupported:future
 callback	flight-shortcut	crates/flight-shortcut/src/types.rs	HostShortcutTriggerCapability	public	3	unsubscribe	required	fn(& Ref < ShortcutTriggerSubscription >) -> ShortcutTriggerUnsubscribeFuture	& Ref < ShortcutTriggerSubscription >	ShortcutTriggerUnsubscribeFuture	yes	shared	unsupported:future
-struct	flight-socket	crates/flight-socket/src/types.rs	HostSocketCapabilities	public				1 fields
+struct	flight-socket	crates/flight-socket/src/types.rs	HostSocketCapabilities	public				2 fields
 field	flight-socket	crates/flight-socket/src/types.rs	HostSocketCapabilities	public	0	connection	non-callback	Option < HostSocketCapability >
+field	flight-socket	crates/flight-socket/src/types.rs	HostSocketCapabilities	public	1	resolution	non-callback	Option < HostSocketResolutionCapability >
 struct	flight-socket	crates/flight-socket/src/types.rs	HostSocketCapability	public				3 fields
 field	flight-socket	crates/flight-socket/src/types.rs	HostSocketCapability	public	0	provider	non-callback	ProviderRef
 callback	flight-socket	crates/flight-socket/src/types.rs	HostSocketCapability	public	1	open_socket	required	fn(& SocketOptions, & SocketEventSink) -> Option < SocketConnection >	& SocketOptions, & SocketEventSink	Option < SocketConnection >	no	shared	mapped:pointer
 callback	flight-socket	crates/flight-socket/src/types.rs	HostSocketCapability	public	2	open_tcp_socket	optional	fn(& TcpSocketOptions) -> Option < TcpSocketConnection >	& TcpSocketOptions	Option < TcpSocketConnection >	no	shared	mapped:pointer
+struct	flight-socket	crates/flight-socket/src/types.rs	HostSocketResolutionCapability	public				2 fields
+field	flight-socket	crates/flight-socket/src/types.rs	HostSocketResolutionCapability	public	0	provider	non-callback	ProviderRef
+callback	flight-socket	crates/flight-socket/src/types.rs	HostSocketResolutionCapability	public	1	resolve_hostname	required	fn(String) -> SocketHostnameResolutionFuture	String	SocketHostnameResolutionFuture	yes	none	unsupported:future
 struct	flight-statusbar	crates/flight-statusbar/src/types.rs	HostStatusBarCapabilities	public				6 fields
 field	flight-statusbar	crates/flight-statusbar/src/types.rs	HostStatusBarCapabilities	public	0	change	non-callback	Option < HostStatusBarChangeCapability >
 field	flight-statusbar	crates/flight-statusbar/src/types.rs	HostStatusBarCapabilities	public	1	color	non-callback	Option < HostStatusBarColorCapability >
@@ -1322,33 +1326,34 @@ family			F273				1 uses	fn(String) -> ShellPathOpenFuture
 family			F274				1 uses	fn(String) -> ShellPathRevealFuture
 family			F275				1 uses	fn(String) -> ShellShortcutLinkReadFuture
 family			F276				1 uses	fn(String) -> ShellTrashFuture
-family			F277				1 uses	fn(String, IpcArguments) -> IpcInvokeFuture
-family			F278				1 uses	fn(String, IpcInvokeHandler) -> IpcUnsubscribe
-family			F279				1 uses	fn(String, IpcMessageListener) -> IpcUnsubscribe
-family			F280				1 uses	fn(String, Option < ImageCrossOrigin >, Option < AbortSignal >) -> HostImageResourceFuture
-family			F281				1 uses	fn(String, ShellShortcutLink, ShellShortcutWriteOperation) -> ShellShortcutLinkWriteFuture
-family			F282				2 uses	fn(String, String) -> ClipboardBoolFuture
-family			F283				1 uses	fn(Vec < ClipboardWriteItem >) -> ClipboardBoolFuture
-family			F284				1 uses	fn(Vec < Ref < MenuItemTemplate > >, f32, f32) -> MenuPopupFuture
-family			F285				1 uses	fn(Vec < String >) -> ClipboardItemsFuture
-family			F286				1 uses	fn(Vec < u8 >, AbortSignal) -> VideoDecodeFuture
-family			F287				1 uses	fn(Vec < u8 >, Option < ImageDecodeOptions >) -> ImageDecodeFuture
-family			F288				1 uses	fn(WindowCloseRequestListener, Arc < dyn Fn () + Send + Sync >) -> AppUnsubscribe
-family			F289				1 uses	fn(WindowMoveListener) -> AppUnsubscribe
-family			F290				1 uses	fn(WindowVisibilityListener) -> AppUnsubscribe
-family			F291				1 uses	fn(bool) -> ()
-family			F292				2 uses	fn(bool) -> SoftKeyboardSetterFuture
-family			F293				1 uses	fn(bool) -> i32
-family			F294				1 uses	fn(bool, Option < StatusBarAnimation >) -> ()
-family			F295				1 uses	fn(f32) -> AudioDeviceHandle
-family			F296				1 uses	fn(f32) -> PowerIdleState
-family			F297				1 uses	fn(f32) -> bool
-family			F298				2 uses	fn(f64, Arc < dyn Fn () + Send + Sync >) -> TimerHandle
-family			F299				1 uses	fn(f64, f64) -> Option < Ref < CanvasSurface > >
-family			F300				3 uses	fn(i32) -> ()
-family			F301				1 uses	fn(i32) -> AppProviderFuture < bool >
-family			F302				1 uses	fn(i32) -> Option < GlyphExtents >
-family			F303				1 uses	fn(i32) -> String
-family			F304				2 uses	fn(i32) -> i32
-family			F305				1 uses	fn(u32, & GlyphRasterizeOptions) -> Option < GlyphRasterizedBitmap >
-family			F306				1 uses	fn(u32, Option < bool >) -> ()
+family			F277				1 uses	fn(String) -> SocketHostnameResolutionFuture
+family			F278				1 uses	fn(String, IpcArguments) -> IpcInvokeFuture
+family			F279				1 uses	fn(String, IpcInvokeHandler) -> IpcUnsubscribe
+family			F280				1 uses	fn(String, IpcMessageListener) -> IpcUnsubscribe
+family			F281				1 uses	fn(String, Option < ImageCrossOrigin >, Option < AbortSignal >) -> HostImageResourceFuture
+family			F282				1 uses	fn(String, ShellShortcutLink, ShellShortcutWriteOperation) -> ShellShortcutLinkWriteFuture
+family			F283				2 uses	fn(String, String) -> ClipboardBoolFuture
+family			F284				1 uses	fn(Vec < ClipboardWriteItem >) -> ClipboardBoolFuture
+family			F285				1 uses	fn(Vec < Ref < MenuItemTemplate > >, f32, f32) -> MenuPopupFuture
+family			F286				1 uses	fn(Vec < String >) -> ClipboardItemsFuture
+family			F287				1 uses	fn(Vec < u8 >, AbortSignal) -> VideoDecodeFuture
+family			F288				1 uses	fn(Vec < u8 >, Option < ImageDecodeOptions >) -> ImageDecodeFuture
+family			F289				1 uses	fn(WindowCloseRequestListener, Arc < dyn Fn () + Send + Sync >) -> AppUnsubscribe
+family			F290				1 uses	fn(WindowMoveListener) -> AppUnsubscribe
+family			F291				1 uses	fn(WindowVisibilityListener) -> AppUnsubscribe
+family			F292				1 uses	fn(bool) -> ()
+family			F293				2 uses	fn(bool) -> SoftKeyboardSetterFuture
+family			F294				1 uses	fn(bool) -> i32
+family			F295				1 uses	fn(bool, Option < StatusBarAnimation >) -> ()
+family			F296				1 uses	fn(f32) -> AudioDeviceHandle
+family			F297				1 uses	fn(f32) -> PowerIdleState
+family			F298				1 uses	fn(f32) -> bool
+family			F299				2 uses	fn(f64, Arc < dyn Fn () + Send + Sync >) -> TimerHandle
+family			F300				1 uses	fn(f64, f64) -> Option < Ref < CanvasSurface > >
+family			F301				3 uses	fn(i32) -> ()
+family			F302				1 uses	fn(i32) -> AppProviderFuture < bool >
+family			F303				1 uses	fn(i32) -> Option < GlyphExtents >
+family			F304				1 uses	fn(i32) -> String
+family			F305				2 uses	fn(i32) -> i32
+family			F306				1 uses	fn(u32, & GlyphRasterizeOptions) -> Option < GlyphRasterizedBitmap >
+family			F307				1 uses	fn(u32, Option < bool >) -> ()

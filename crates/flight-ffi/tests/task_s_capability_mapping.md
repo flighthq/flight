@@ -6,14 +6,14 @@ construction is withdrawn from the alpha ABI. The machine-readable companion is
 
 ## Census
 
-- 245 structs whose exact name starts with `Host` and contains `Capabilit`
-- 239 public SDK-lane structs and 5 net/share contract-lane structs
-- 800 fields in declaration order
-- 440 callable fields: 362 required and 78 optional
-- 306 canonical signature families
-- 187 callback-bearing structs, of which 184 are public and 3 are contract-only
-- 302 synchronous and 137 future-returning callbacks
-- Borrow shapes: 231 owned/scalar-only, 193 shared-borrow, and 15 shared-plus-mutable-borrow
+- 246 structs whose exact name starts with `Host` and contains `Capabilit`
+- 246 public SDK-lane structs
+- 803 fields in declaration order
+- 441 callable fields: 363 required and 78 optional
+- 307 canonical signature families
+- 189 public callback-bearing structs
+- 302 synchronous and 139 future-returning callbacks
+- Borrow shapes: 232 owned/scalar-only, 194 shared-borrow, and 15 shared-plus-mutable-borrow
 
 The callable census includes both closure carriers and three structural bare function pointers. The
 bare pointers are `HostCompressDeflateCapability.compress`, `HostCompressLzmaCapability.compress`,
@@ -49,7 +49,7 @@ The independent source inventory groups callbacks into these first-pass carrier/
 | `mapped:out-pointer` | 15 | Mutable borrows must become borrowed out handles and preserve argument identity. |
 | `needs:nested-callback` | 50 | A callback/listener/sink crosses inside another callback and needs a retained typed handle plus a bounded call helper. |
 | `needs:callback-return` | 7 | The callback returns a disposer/unsubscribe/release behavior and needs an owned callable lease. |
-| `unsupported:future` | 137 | A future result needs an explicit one-shot completion context, error carrier, and exactly-once rule before it is eligible. |
+| `unsupported:future` | 139 | A future result needs an explicit one-shot completion context, error carrier, and exactly-once rule before it is eligible. |
 
 These buckets are an audit aid, not permission to infer support from spelling. The generated report
 emits an adjacent unsupported decision for every field. Fields on the former 29 priorities use the
@@ -74,6 +74,6 @@ ownership and cancellation protocol before it can return to a later ABI.
 - The same oracle rejects the withdrawn host callback, future, provider, completion, disposer, and
   owned-string runtime tokens. Mutation cases inject `flight_create_string(` and
   `struct FfiHostFuture` and require both reintroductions to be detected.
-- The source oracle reparses every workspace crate with `syn`, compares a frozen 1,350-line
-  inventory, and independently cross-checks the generated 245-struct/800-field/440-callback report
+- The source oracle reparses every workspace crate with `syn`, compares a frozen 1,359-line
+  inventory, and independently cross-checks the generated 246-struct/803-field/441-callback report
   and the exact 29 withdrawn priorities.
