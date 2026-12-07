@@ -654,6 +654,7 @@ mod portable_module_tests {
                 "connect_interaction_signal",
                 "create_animation_clip",
                 "create_requirement_set",
+                "create_skin_2d",
                 "create_statechart",
                 "create_statechart_region",
                 "create_statechart_state",
@@ -907,6 +908,10 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     (
         "create_requirement_set",
         "flight-ffi lowers covers to a canonical string array plus length and requirements to one live `FfiRequirementList`, not two generic pointer-plus-length slices",
+    ),
+    (
+        "create_skin_2d",
+        "flight-ffi hand-writes the copied-stream constructor over `void *` pointer-plus-length pairs and validates the stream layout first, so the generic typed-slice extern does not match its header",
     ),
     ("create_statechart", STATECHART_RECORD_LIST_SKIP_REASON),
     (
