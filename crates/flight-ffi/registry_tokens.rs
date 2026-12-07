@@ -330,6 +330,11 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_WINIT_ELEMENT_FULLSCREEN_TOKEN_TAG",
         tag: 123,
     },
+    TokenFamily {
+        name: "winit host lent shell external capability",
+        tag_const: "FFI_WINIT_SHELL_EXTERNAL_TOKEN_TAG",
+        tag: 125,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

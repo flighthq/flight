@@ -1,6 +1,7 @@
 use std::cell::OnceCell;
 use std::ptr::{null, without_provenance, without_provenance_mut};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::*;
 
@@ -20,6 +21,15 @@ fn headless_and_winit_carriers_resolve_together() {
         let headless_target = flight_create_headless_host_render_target(headless, 4, 4);
 
         let winit_host = ffi_mint_registry_token(FFI_WINIT_HOST_TOKEN_TAG).unwrap();
+        let shell_external = flight_sdk::HostShellExternalCapability {
+            open: Arc::new(|_| {
+                Box::pin(async {
+                    flight_sdk::ShellExternalOutcome {
+                        reason: flight_sdk::ShellExternalReason::Ok,
+                    }
+                })
+            }),
+        };
         let lent = [
             (
                 FFI_WINIT_WGPU_TOKEN_TAG,
@@ -28,6 +38,10 @@ fn headless_and_winit_carriers_resolve_together() {
             (
                 FFI_WINIT_DEVICE_TOKEN_TAG,
                 FfiWinitCarrier::Device(ffi_resolve_headless_lent_device(headless_device).unwrap()),
+            ),
+            (
+                FFI_WINIT_SHELL_EXTERNAL_TOKEN_TAG,
+                FfiWinitCarrier::ShellExternal(shell_external),
             ),
             (
                 FFI_WINIT_SURFACE_TOKEN_TAG,
@@ -52,6 +66,7 @@ fn headless_and_winit_carriers_resolve_together() {
         let winit = without_provenance_mut(winit_host);
         let winit_cap = flight_get_winit_host_wgpu_capability(winit);
         let winit_device = flight_get_winit_host_wgpu_device(winit);
+        let winit_shell_external = flight_get_winit_host_shell_external_capability(winit);
         let winit_surface = flight_create_winit_host_surface(winit);
         let winit_target = flight_create_winit_host_render_target(winit);
         assert_eq!(winit_target, without_provenance(target_token));
@@ -59,6 +74,7 @@ fn headless_and_winit_carriers_resolve_together() {
         assert!(flight_get_headless_host_wgpu_device(winit.cast()).is_null());
         assert!(ffi_resolve_headless_lent_device(winit_device).is_none());
         assert!(ffi_resolve_winit_lent_device(headless_device).is_none());
+        assert!(ffi_resolve_winit_lent_shell_external(winit_shell_external).is_some());
 
         let proxies = flight_create_wgpu_scene_2d_render_proxies();
         for (cap, device, surface, target) in [
@@ -88,6 +104,7 @@ fn headless_and_winit_carriers_resolve_together() {
         }
 
         drop(ffi_take_winit_host(winit_host).unwrap());
+        assert!(ffi_resolve_winit_lent_shell_external(winit_shell_external).is_none());
         for (cap, device, surface) in [
             (winit_cap, headless_device, headless_surface),
             (headless_cap, winit_device, headless_surface),

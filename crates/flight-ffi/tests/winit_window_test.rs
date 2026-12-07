@@ -22,6 +22,7 @@ fn winit_lent_carriers_make_the_window_sequence_reachable() {
         "flight_get_app_locale",
         "flight_get_app_preferred_system_languages",
         "flight_get_app_system_locale",
+        "flight_open_shell_external_url",
         "flight_attach_gamepad_input",
         "flight_attach_pointer_input",
         "flight_create_wgpu_surface_from_native_handle",

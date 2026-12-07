@@ -235,6 +235,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_host_lifecycle_capability",
         ),
         (
+            "get_sdl_host_shell_external_capability",
+            "flight_get_sdl_host_shell_external_capability",
+        ),
+        (
             "get_sdl_host_gl_capability",
             "flight_get_sdl_host_gl_capability",
         ),
@@ -354,6 +358,10 @@ const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_sdl_window_carrier",
     ),
     (
+        "*const flight_sdk::HostShellExternalCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
         "*const flight_sdk::HostGlCapability",
         "ffi_resolve_sdl_window_carrier",
     ),
@@ -442,6 +450,7 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_get_sdl_host_window_attach_capability",
     "flight_get_sdl_host_input_source",
     "flight_get_sdl_host_lifecycle_capability",
+    "flight_get_sdl_host_shell_external_capability",
     "flight_get_sdl_host_gl_capability",
     "flight_get_sdl_host_wgpu_capability",
     "flight_get_sdl_host_wgpu_device",

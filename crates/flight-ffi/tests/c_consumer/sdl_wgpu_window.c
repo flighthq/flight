@@ -87,6 +87,7 @@ static int refuse_foreign_thread(void *opaque) {
   CHECK(flight_get_sdl_host_input_source(seen->host) == NULL);
   CHECK(flight_get_sdl_host_canvas_capability(seen->host) == NULL);
   CHECK(flight_get_sdl_host_wgpu_device(seen->host) == NULL);
+  CHECK(flight_get_sdl_host_shell_external_capability(seen->host) == NULL);
   CHECK(flight_create_canvas_host_surface(seen->canvas_routes, seen->canvas_capability, 2.0, 3.0) ==
         NULL);
   CHECK(flight_get_canvas_host_surface(seen->canvas_routes, seen->canvas_surface) == NULL);
@@ -129,10 +130,11 @@ int main(void) {
   void *lifecycle = flight_get_sdl_host_lifecycle_capability(host);
   void *app_cap = flight_get_sdl_host_app_loop_capability(host);
   void *locale_cap = flight_get_sdl_host_app_locale_capability(host);
+  void *shell_external = flight_get_sdl_host_shell_external_capability(host);
   void *canvas_capability = flight_get_sdl_host_canvas_capability(host);
   void *canvas_routes = flight_create_canvas_host_surfaces();
   CHECK(device && capability && surface && ingress && source && lifecycle && app_cap && locale_cap &&
-        canvas_capability && canvas_routes);
+        shell_external && canvas_capability && canvas_routes);
   CHECK(flight_set_sdl_host_cursor(host, "pointer"));
   CHECK(flight_set_sdl_host_cursor(host, "none"));
   CHECK(flight_set_sdl_host_cursor(host, NULL));
@@ -327,6 +329,7 @@ int main(void) {
   CHECK(flight_get_sdl_host_wgpu_device(host) == NULL);
   CHECK(flight_get_sdl_host_canvas_capability(host) == NULL);
   CHECK(flight_get_sdl_host_app_locale_capability(host) == NULL);
+  CHECK(flight_get_sdl_host_shell_external_capability(host) == NULL);
   CHECK(!flight_set_sdl_host_cursor(host, "pointer"));
   CHECK(flight_create_canvas_host_surface(canvas_routes, canvas_capability, 1.0, 1.0) == NULL);
   CHECK(flight_create_sdl_host_surface(host) == NULL);

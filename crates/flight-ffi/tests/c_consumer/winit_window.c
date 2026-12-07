@@ -113,6 +113,7 @@ static int verify_foreign_thread(void *opaque) {
   CHECK(flight_get_winit_host_wgpu_device(window->host) == NULL);
   CHECK(flight_get_winit_host_element_fullscreen_capability(window->host) == NULL);
   CHECK(flight_get_winit_host_fullscreen_target(window->host) == NULL);
+  CHECK(flight_get_winit_host_shell_external_capability(window->host) == NULL);
   CHECK(flight_create_winit_host_surface(window->host) == NULL);
   CHECK(flight_create_winit_host_render_target(window->host) == NULL);
   CHECK(flight_create_wgpu_render_state(window->device, NULL) == NULL);
@@ -182,8 +183,9 @@ int main(void) {
   void *source = flight_get_winit_host_input_source(host);
   void *fullscreen = flight_get_winit_host_element_fullscreen_capability(host);
   void *fullscreen_target = flight_get_winit_host_fullscreen_target(host);
+  void *shell_external = flight_get_winit_host_shell_external_capability(host);
   CHECK(device && wgpu && surface && app_cap && lifecycle && ingress && source && fullscreen &&
-        fullscreen_target);
+        fullscreen_target && shell_external);
   struct fullscreen_completion entered = {false, false, 0};
   flight_request_app_window_fullscreen(fullscreen, fullscreen_target, complete_fullscreen,
                                        &entered);
@@ -291,6 +293,7 @@ int main(void) {
   CHECK(!flight_set_winit_host_cursor(host, "pointer"));
   CHECK(flight_get_winit_host_element_fullscreen_capability(host) == NULL);
   CHECK(flight_get_winit_host_fullscreen_target(host) == NULL);
+  CHECK(flight_get_winit_host_shell_external_capability(host) == NULL);
   CHECK(flight_get_winit_host_lifecycle_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_ingress_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_source(host) == NULL);

@@ -99,6 +99,7 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         "flight_create_wgpu_surface_from_native_handle",
         "flight_destroy_gl_surface",
         "flight_destroy_wgpu_surface",
+        "flight_open_shell_external_url",
         "flight_gl_render_infrastructure",
         "flight_create_gl_render_state",
         "flight_with_gl_render_state",

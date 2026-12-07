@@ -15,6 +15,7 @@ enum FfiWinitCarrier {
     InputSource(flight_sdk::InputIngressSource),
     Lifecycle(flight_sdk::HostLifecycleCapability),
     RenderTarget(flight_sdk::WgpuRenderTarget),
+    ShellExternal(flight_sdk::HostShellExternalCapability),
     Surface(flight_sdk::SurfaceRef),
     Wgpu(flight_sdk::HostWgpuCapability),
 }
@@ -157,6 +158,17 @@ fn ffi_resolve_winit_lent_lifecycle(
     return Some(value);
 }
 
+fn ffi_resolve_winit_lent_shell_external(
+    handle: *const flight_sdk::HostShellExternalCapability,
+) -> Option<flight_sdk::HostShellExternalCapability> {
+    let FfiWinitCarrier::ShellExternal(value) =
+        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_SHELL_EXTERNAL_TOKEN_TAG)?
+    else {
+        return None;
+    };
+    return Some(value);
+}
+
 fn ffi_resolve_winit_lent_render_target(
     handle: *const flight_sdk::WgpuRenderTarget,
 ) -> Option<flight_sdk::WgpuRenderTarget> {
@@ -191,6 +203,7 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
         FFI_WINIT_INPUT_TOKEN_TAG,
         FFI_WINIT_INPUT_SOURCE_TOKEN_TAG,
         FFI_WINIT_LIFECYCLE_TOKEN_TAG,
+        FFI_WINIT_SHELL_EXTERNAL_TOKEN_TAG,
         FFI_WINIT_SURFACE_TOKEN_TAG,
         FFI_WINIT_WGPU_TOKEN_TAG,
     ];
@@ -202,6 +215,7 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
         Some(input),
         Some(source),
         Some(lifecycle),
+        Some(shell_external),
         Some(surface),
         Some(wgpu),
     ] = tags.map(ffi_mint_registry_token)
@@ -243,6 +257,12 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
         (
             lifecycle,
             FfiWinitCarrier::Lifecycle(winit::get_winit_host_lifecycle_capability(&host).clone()),
+        ),
+        (
+            shell_external,
+            FfiWinitCarrier::ShellExternal(
+                winit::get_winit_host_shell_external_capability(&host).clone(),
+            ),
         ),
         (
             surface,
@@ -495,6 +515,17 @@ pub unsafe extern "C" fn flight_get_winit_host_lifecycle_capability(
     host: *mut FfiWinitHostHandle,
 ) -> *const flight_sdk::HostLifecycleCapability {
     return ffi_get_winit_carrier(host, FFI_WINIT_LIFECYCLE_TOKEN_TAG)
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostShellExternalCapability backed by the native system URL handler. Pass it to flight_open_shell_external_url with an explicit scheme policy. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_shell_external_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostShellExternalCapability {
+    return ffi_get_winit_carrier(host, FFI_WINIT_SHELL_EXTERNAL_TOKEN_TAG)
         .map_or(std::ptr::null(), std::ptr::without_provenance);
 }
 

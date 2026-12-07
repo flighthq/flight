@@ -49,6 +49,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_winit_host_lifecycle_capability",
         ),
         (
+            "get_winit_host_shell_external_capability",
+            "flight_get_winit_host_shell_external_capability",
+        ),
+        (
             "get_winit_host_wgpu_capability",
             "flight_get_winit_host_wgpu_capability",
         ),
@@ -91,6 +95,10 @@ const LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_winit_lent_lifecycle",
     ),
     (
+        "*const flight_sdk::HostShellExternalCapability",
+        "ffi_resolve_winit_lent_shell_external",
+    ),
+    (
         "*const flight_sdk::HostWgpuCapability",
         "ffi_resolve_winit_lent_capability",
     ),
@@ -122,6 +130,7 @@ const TOKEN_NAMES: &[&str] = &[
     "FFI_WINIT_INPUT_TOKEN_TAG",
     "FFI_WINIT_LIFECYCLE_TOKEN_TAG",
     "FFI_WINIT_RENDER_TARGET_TOKEN_TAG",
+    "FFI_WINIT_SHELL_EXTERNAL_TOKEN_TAG",
     "FFI_WINIT_SURFACE_TOKEN_TAG",
     "FFI_WINIT_WGPU_TOKEN_TAG",
 ];
