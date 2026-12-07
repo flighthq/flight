@@ -146,3 +146,17 @@ mod timeline_tween_domain {
         let _: fn(Option<&TweenManagerOptions>) -> TweenManager = create_tween_manager;
     }
 }
+
+mod materials_domain {
+    use super::*;
+
+    #[test]
+    fn exports_create_standard_pbr_material() {
+        let _: fn() -> StandardPbrMaterial = create_standard_pbr_material;
+    }
+
+    #[test]
+    fn exports_create_vertex_color_material() {
+        let _: fn() -> VertexColorMaterial = create_vertex_color_material;
+    }
+}
