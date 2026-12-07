@@ -2,8 +2,10 @@
  * moved into the shared handle attachment skinning reads, and used to skin points over an authored
  * rig. One vertex follows the root alone; another blends the root and the arm half and half. Deform
  * offsets move each influence's local point, and a deform stream of the wrong length is ignored,
- * as the deform-length explanation reports. A NULL array with a nonzero length or a length too
- * large to address makes no skin. */
+ * as the deform-length explanation reports. A NULL array with a nonzero length, a length too large
+ * to address, or counts that do not address exactly the influences make no skin; a skin the field
+ * setters left inconsistent does not move into the skinning handle; and skinning refuses influences
+ * naming no bone and output too short for its points. */
 
 #include <math.h>
 #include <stdbool.h>
@@ -115,6 +117,72 @@ int main(void) {
   check(flight_get_skin2_d_influence_counts(empty, NULL, 0, &empty_len) && empty_len == 0,
         "an empty skin has no vertices");
   flight_free_skin2_d(empty);
+
+  /* Layouts the skinning loop cannot read are refused: the counts must address exactly the
+   * influences given, four floats each. A vertex with no influences is a valid layout. */
+  check(flight_create_skin_2d(counts, 2, influences, 8) == NULL,
+        "counts addressing more influences than given");
+  check(flight_create_skin_2d(counts, 1, influences, 12) == NULL,
+        "influences left over past the counts");
+  check(flight_create_skin_2d(counts, 2, influences, 11) == NULL,
+        "influences that are not whole groups of four");
+  uint16_t huge[] = {UINT16_MAX, UINT16_MAX};
+  check(flight_create_skin_2d(huge, 2, influences, 12) == NULL, "counts far past the influences");
+  uint16_t none[] = {0, 1};
+  void *sparse = flight_create_skin_2d(none, 2, influences, 4);
+  check(sparse != NULL, "a vertex with no influences is a valid layout");
+  flight_free_skin2_d(sparse);
+
+  /* The influence field setters can break a valid skin; the move into the shared handle refuses
+   * it and leaves it with the caller, and a repaired skin moves. */
+  void *edited = flight_create_skin_2d(counts, 2, influences, 12);
+  uint16_t too_many[] = {3, 2};
+  check(flight_set_skin2_d_influence_counts(edited, too_many, 2),
+        "the counts setter takes a value");
+  check(flight_skin_2d_into_ref(edited) == NULL, "an inconsistent skin does not move");
+  check(flight_set_skin2_d_influence_counts(edited, counts, 2), "the counts are repaired");
+  float short_influences[] = {0.0f, 1.0f, 0.0f, 1.0f};
+  check(flight_set_skin2_d_influences(edited, short_influences, 4),
+        "the influences setter takes a value");
+  check(flight_skin_2d_into_ref(edited) == NULL, "too few influences do not move");
+  check(flight_set_skin2_d_influences(edited, influences, 12), "the influences are repaired");
+  void *repaired = flight_skin_2d_into_ref(edited);
+  check(repaired != NULL, "a repaired skin moves");
+
+  /* Skinning refuses, leaving out untouched, influences that name no bone of the skeleton and
+   * output too short for the vertices. */
+  float sentinel[4] = {-7.0f, -7.0f, -7.0f, -7.0f};
+  float bad_bones[][12] = {
+      {2.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 2.0f, 0.5f, 1.0f, 0.0f, 0.0f, 0.5f},
+      {0.5f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 2.0f, 0.5f, 1.0f, 0.0f, 0.0f, 0.5f},
+      {-1.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 2.0f, 0.5f, 1.0f, 0.0f, 0.0f, 0.5f},
+  };
+  for (size_t i = 0; i < 3; i += 1) {
+    void *stray = flight_skin_2d_into_ref(flight_create_skin_2d(counts, 2, bad_bones[i], 12));
+    check(stray != NULL, "a skin with any bone index has a valid layout");
+    flight_skin_skeleton_2d_attachment_points(sentinel, 4, stray, NULL, 0, skeleton, 0, NULL, 0,
+                                              "mesh", guards);
+    check(sentinel[0] == -7.0f && sentinel[3] == -7.0f,
+          "an influence naming no bone of the skeleton is refused");
+    flight_free_skin_2d_ref(stray);
+  }
+  flight_skin_skeleton_2d_attachment_points(sentinel, 3, repaired, NULL, 0, skeleton, 0, NULL, 0,
+                                            "mesh", guards);
+  check(sentinel[0] == -7.0f, "output shorter than two floats per vertex is refused");
+  flight_skin_skeleton_2d_attachment_points(NULL, 4, repaired, NULL, 0, skeleton, 0, NULL, 0,
+                                            "mesh", guards);
+  float rigid[3] = {1.0f, 2.0f, 3.0f};
+  flight_skin_skeleton_2d_attachment_points(sentinel, 4, NULL, rigid, 3, skeleton, 0, NULL, 0,
+                                            "region", guards);
+  check(sentinel[0] == -7.0f, "rigid vertices of odd length are refused");
+  flight_skin_skeleton_2d_attachment_points(sentinel, 1, NULL, rigid, 2, skeleton, 0, NULL, 0,
+                                            "region", guards);
+  check(sentinel[0] == -7.0f, "rigid output shorter than the vertices is refused");
+  flight_skin_skeleton_2d_attachment_points(sentinel, 2, NULL, rigid, 2, skeleton, 0, NULL, 0,
+                                            "region", guards);
+  check(near(sentinel[0], 8.0) && near(sentinel[1], 21.0),
+        "valid rigid vertices still follow their bone");
+  flight_free_skin_2d_ref(repaired);
 
   flight_free_skeleton2_dguard_state(guards);
   flight_free_skin_2d_ref(shared);

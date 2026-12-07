@@ -450,7 +450,9 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
 
 // createSkin2D from C: counts and influences copied from caller arrays, moved into the shared
 // handle skinning reads, and skinned over an authored rig with a rigid and a blended vertex, deform
-// offsets and an ignored wrong-length deform. NULL or unaddressable streams make no skin.
+// offsets and an ignored wrong-length deform. NULL, unaddressable or inconsistently packed streams
+// make no skin, a skin the field setters broke does not move into the skinning handle, and skinning
+// refuses influences naming no bone and output too short for its points.
 #[test]
 fn skin2d_deforms_authored_points_from_c_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("skin2d_deform.c", "skin2d_deform", true, false) {

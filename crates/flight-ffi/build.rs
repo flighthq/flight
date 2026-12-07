@@ -14383,6 +14383,9 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
             boxed_value_type("Skin2D"),
         ));
     }
+    if func.name == SKIN_2D_POINTS {
+        return Some((SKIN_2D_POINTS_WRAPPER.to_string(), None));
+    }
     if func.name == "connect_interaction_signal" {
         return Some((
             generate_interaction_signal_connect_wrapper(),
@@ -19931,33 +19934,80 @@ pub unsafe extern "C" fn flight_free_morph_shape_line_endpoint(endpoint: *mut fl
 
 // create_skin_2d adopts two owned scalar streams. C passes each as a pointer and length that the
 // wrapper copies into an owned Vec, so the caller keeps its arrays; no other Vec<scalar> parameter
-// changes lowering. A NULL stream with a nonzero length, or a length whose bytes cannot form a slice
-// (more than isize::MAX), is refused before anything is read. The SDK does not cross-check the
-// counts against the influences, and neither does the wrapper.
+// changes lowering. The SDK skinning loop reads four floats (bone index, x, y, weight) per influence
+// and as many influences per vertex as its count says, unchecked, so every C path into it checks the
+// packed layout with checked arithmetic first: the constructor and the move into the shared handle
+// refuse an inconsistent skin, and the skinning wrapper also refuses influences naming no bone of
+// its skeleton and output too short for the points it writes.
 const SKIN_2D_CONSTRUCTOR: &str = "create_skin_2d";
-const SKIN_2D_CONSTRUCTOR_WRAPPER: &str = r#"#[doc = "flight-ffi contract|Creates a caller-owned Skin2D from copies of influence_counts (one count per vertex) and influences (bone index, x, y and weight per influence). The caller keeps its arrays. A NULL array with a nonzero length, or a length too large to address, returns NULL."]
+const SKIN_2D_POINTS: &str = "skin_skeleton_2d_attachment_points";
+const SKIN_2D_CONSTRUCTOR_WRAPPER: &str = r#"// A C array that can form a slice: non-NULL unless empty, and no more than isize::MAX bytes.
+fn ffi_skin_2d_is_addressable<T>(values: *const T, len: usize) -> bool {
+    (!values.is_null() || len == 0) && len <= isize::MAX as usize / std::mem::size_of::<T>()
+}
+// The SDK skinning layout: four floats per influence, and the counts together address exactly the
+// influences there are. The total is summed with checked arithmetic, so no count list can wrap.
+fn ffi_skin_2d_layout_is_valid(influence_counts: &[u16], influences: &[f32]) -> bool {
+    let total = influence_counts.iter().try_fold(0usize, |total, count| total.checked_add(usize::from(*count)));
+    total.and_then(|total| total.checked_mul(4)) == Some(influences.len())
+}
+#[doc = "flight-ffi contract|Creates a caller-owned Skin2D from copies of influence_counts (one count per vertex) and influences (bone index, x, y and weight per influence). The caller keeps its arrays. A NULL array with a nonzero length, a length too large to address, or counts that do not address exactly the influences given (four floats each) return NULL."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_skin2_d|flight_sdk::Skin2D"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_skin_2d(influence_counts_ptr: *const u16, influence_counts_len: usize, influences_ptr: *const f32, influences_len: usize) -> *mut flight_sdk::Skin2D {
-    fn is_addressable<T>(values: *const T, len: usize) -> bool {
-        (!values.is_null() || len == 0) && len <= isize::MAX as usize / std::mem::size_of::<T>()
-    }
-    if !is_addressable(influence_counts_ptr, influence_counts_len) || !is_addressable(influences_ptr, influences_len) {
+    if !ffi_skin_2d_is_addressable(influence_counts_ptr, influence_counts_len) || !ffi_skin_2d_is_addressable(influences_ptr, influences_len) {
         return std::ptr::null_mut();
     }
-    let influence_counts = unsafe { ffi_slice_from_raw_parts(influence_counts_ptr, influence_counts_len) }.to_vec();
-    let influences = unsafe { ffi_slice_from_raw_parts(influences_ptr, influences_len) }.to_vec();
-    Box::into_raw(Box::new(flight_sdk::create_skin_2d(influence_counts, influences)))
+    let influence_counts = unsafe { ffi_slice_from_raw_parts(influence_counts_ptr, influence_counts_len) };
+    let influences = unsafe { ffi_slice_from_raw_parts(influences_ptr, influences_len) };
+    if !ffi_skin_2d_layout_is_valid(influence_counts, influences) {
+        return std::ptr::null_mut();
+    }
+    Box::into_raw(Box::new(flight_sdk::create_skin_2d(influence_counts.to_vec(), influences.to_vec())))
+}
+"#;
+const SKIN_2D_POINTS_WRAPPER: &str = r#"#[doc = "flight-ffi contract|Skins an attachment's points into out, two floats per point, through the SDK. With a skin it is refused, leaving out untouched, when the skin's counts do not address exactly its influences, an influence's bone index is not a whole number naming a bone of skeleton, or out holds fewer than two floats per vertex. Without a skin it is refused when vertices has an odd length or out is shorter than vertices. A NULL array with a nonzero length, a length too large to address, or a NULL skeleton, subject or guards also does nothing. A deform stream of the wrong length is ignored and reported, as in the SDK."]
+#[doc = "flight-ffi nullable|skin"]
+#[doc = "flight-ffi nullable|vertices_ptr"]
+#[doc = "flight-ffi nullable|deform_ptr"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_skin_skeleton_2d_attachment_points(out_ptr: *mut f32, out_len: usize, skin: *const std::ffi::c_void, vertices_ptr: *const f32, vertices_len: usize, skeleton: *const flight_sdk::Skeleton2D, bone_index: i32, deform_ptr: *const f32, deform_len: usize, subject: *const std::ffi::c_char, guards: *const flight_sdk::skeleton2d::contract::Skeleton2DGuardState) {
+    if skeleton.is_null() || guards.is_null() { return; }
+    let Some(subject) = (unsafe { ffi_c_str(subject) }) else { return; };
+    if !ffi_skin_2d_is_addressable(out_ptr.cast_const(), out_len) || !ffi_skin_2d_is_addressable(vertices_ptr, vertices_len) || !ffi_skin_2d_is_addressable(deform_ptr, deform_len) {
+        return;
+    }
+    let skeleton = unsafe { &*skeleton };
+    let skin = (!skin.is_null()).then(|| unsafe { &*(skin as *const flight_sdk::Ref<flight_sdk::Skin2D>) });
+    let vertices = (!vertices_ptr.is_null()).then(|| unsafe { ffi_slice_from_raw_parts(vertices_ptr, vertices_len) });
+    let deform = (!deform_ptr.is_null()).then(|| unsafe { ffi_slice_from_raw_parts(deform_ptr, deform_len) });
+    if let Some(skin) = skin {
+        let skin = skin.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let bones = skeleton.world_matrices.len() / flight_sdk::skeleton_2d_matrix_stride() as usize;
+        let names_a_bone = |index: f32| index >= 0.0 && index.fract() == 0.0 && (index as usize) < bones;
+        if !ffi_skin_2d_layout_is_valid(&skin.influence_counts, &skin.influences)
+            || !skin.influences.chunks_exact(4).all(|influence| names_a_bone(influence[0]))
+            || skin.influence_counts.len().checked_mul(2).is_none_or(|needed| out_len < needed)
+        {
+            return;
+        }
+    } else if let Some(vertices) = vertices {
+        if vertices.len() % 2 != 0 || out_len < vertices.len() {
+            return;
+        }
+    }
+    flight_sdk::skin_skeleton_2d_attachment_points(unsafe { ffi_slice_from_raw_parts_mut(out_ptr, out_len) }, skin, vertices, skeleton, bone_index, deform, subject, unsafe { &*guards });
 }
 "#;
 
 fn generate_skeleton2d_carrier_support() -> &'static str {
     r#"#[doc = "ffi-param skin: ownership transferred; do not use or free after call"]
-#[doc = "flight-ffi contract|Consumes one non-NULL caller-owned Skin2D value and moves it into the shared Ref handle that attachment skinning reads. NULL returns NULL."]
+#[doc = "flight-ffi contract|Consumes one caller-owned Skin2D value and moves it into the shared Ref handle that attachment skinning reads. NULL returns NULL. A skin whose counts do not address exactly its influences, as the influence field setters can leave one, returns NULL and stays the caller's to free."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_skin_2d_ref|flight_sdk::Ref<flight_sdk::Skin2D>"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_skin_2d_into_ref(skin: *mut flight_sdk::Skin2D) -> *mut flight_sdk::Ref<flight_sdk::Skin2D> {
-    if skin.is_null() { return std::ptr::null_mut(); }
+    let Some(owned) = (unsafe { skin.as_ref() }) else { return std::ptr::null_mut(); };
+    if !ffi_skin_2d_layout_is_valid(&owned.influence_counts, &owned.influences) { return std::ptr::null_mut(); }
     let skin = *unsafe { Box::from_raw(skin) };
     Box::into_raw(Box::new(std::sync::Arc::new(std::sync::RwLock::new(skin))))
 }
