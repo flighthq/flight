@@ -384,6 +384,7 @@ fn copy_renderer_policy_snapshot(target: &mut WgpuRenderState, source: &WgpuRend
     to.color_adjustment_unsupported_guard = from.color_adjustment_unsupported_guard;
     to.effect_padding_resolvers = from.effect_padding_resolvers.clone();
     to.node_renderers = from.node_renderers.clone();
+    to.retained_node_submits = from.retained_node_submits.clone();
     to.render_root_guard = from.render_root_guard;
     to.skinned_mesh_bounds_guard = from.skinned_mesh_bounds_guard;
     to.stroke_tessellator = from.stroke_tessellator;

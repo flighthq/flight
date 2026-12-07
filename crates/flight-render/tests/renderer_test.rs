@@ -347,3 +347,36 @@ mod register_node_renderers {
         assert_eq!(state.runtime.renderer_map_id, 0);
     }
 }
+
+mod register_retained_node_renderer {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    #[test]
+    fn snapshot_keeps_the_callback_alive_until_its_own_replacement() {
+        let mut source = create_render_state();
+        let mut snapshot = create_render_state();
+        let node = display_node();
+        let kind = node.read().unwrap().node_fields().kind.clone();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let callback_calls = Arc::clone(&calls);
+        register_retained_node_renderer(
+            &mut source,
+            kind.clone(),
+            Arc::new(move |_, _| {
+                callback_calls.fetch_add(1, Ordering::Relaxed);
+            }),
+        );
+
+        copy_renderers_from_render_state(&mut snapshot, &source);
+        register_node_renderer(&mut source, kind.clone(), &NOOP_RENDERER);
+        let proxy = create_render_proxy_2d(&mut snapshot, &node);
+        (proxy.proxy.renderer.unwrap().submit)(&mut snapshot, &proxy);
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        assert_eq!(Arc::strong_count(&calls), 2);
+
+        register_node_renderer(&mut snapshot, kind, &NOOP_RENDERER);
+        assert_eq!(Arc::strong_count(&calls), 1);
+    }
+}

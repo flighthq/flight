@@ -79,6 +79,7 @@ pub fn destroy_render_state<S: RenderState>(state: &mut S, proxies: &mut RenderP
     runtime.scene_render_guard_log = None;
     runtime.prepared_scene3d = None;
     state.render_registries_mut().effect_padding_resolvers = None;
+    state.render_registries_mut().retained_node_submits = std::sync::Arc::default();
 }
 
 pub fn get_color_adjustment_unsupported_guard<S: RenderState>(

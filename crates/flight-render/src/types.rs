@@ -113,6 +113,9 @@ pub struct NodeRenderer<S: RenderState> {
     pub submit: fn(&mut S, &RenderProxy2D<S>),
 }
 
+/// A state-owned renderer callback with user data, invoked through the ordinary node renderer.
+pub type RetainedNodeSubmit<S> = Arc<dyn Fn(&mut S, &RenderProxy2D<S>) + Send + Sync>;
+
 /// Backend clip callbacks copied with renderer policy but kept out of common public state fields.
 pub struct Scene2DClipHooks<S: RenderState> {
     pub finalize: fn(&mut S),
@@ -129,6 +132,7 @@ pub struct RenderRegistries<S: RenderState> {
     pub color_adjustment_unsupported_guard: Option<ColorAdjustmentUnsupportedGuard<S>>,
     pub effect_padding_resolvers: Option<Arc<KindMap<EffectPaddingResolver>>>,
     pub node_renderers: Arc<KindMap<&'static NodeRenderer<S>>>,
+    pub retained_node_submits: Arc<HashMap<Kind, RetainedNodeSubmit<S>>>,
     pub render_root_guard: Option<RenderRootGuard<S>>,
     pub skinned_mesh_bounds_guard: Option<fn(&mut S, &flight_scene3d::Mesh)>,
     pub stroke_tessellator: Option<StrokeTessellator>,
@@ -824,6 +828,7 @@ impl<S: RenderState> Default for RenderRegistries<S> {
                 entries: HashMap::new(),
                 key_order: Vec::new(),
             }),
+            retained_node_submits: Arc::default(),
             render_root_guard: None,
             skinned_mesh_bounds_guard: None,
             stroke_tessellator: None,

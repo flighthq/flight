@@ -1,6 +1,6 @@
-import { allocateEntity } from '@flighthq/entity/contract';
+import { allocateEntity, type Kind } from '@flighthq/entity/contract';
 import type { Viewport } from '@flighthq/node/contract';
-import type { RenderTargetClear } from '@flighthq/render/contract';
+import { registerNodeRenderer, type RenderProxy, type RenderTargetClear } from '@flighthq/render/contract';
 
 import type {
   GlRenderState,
@@ -232,6 +232,23 @@ export function endGlCustomDraw(draw: GlCustomDraw): void {
 
 export function getGlCustomDrawContext(draw: GlCustomDraw): GlContext | null {
   return _customDraws.get(draw.gl)?.draw === draw ? draw.gl : null;
+}
+
+export type GlCustomNodeRenderer = (gl: GlContext, proxy: RenderProxy) => void;
+
+export function registerGlCustomNodeRenderer(state: GlRenderState, kind: Kind, renderer: GlCustomNodeRenderer): void {
+  registerNodeRenderer(state, kind, {
+    createData: () => null,
+    submit(active, proxy) {
+      const draw = beginGlCustomDraw(active as GlRenderState);
+      if (draw === null) return;
+      try {
+        renderer(draw.gl, proxy);
+      } finally {
+        endGlCustomDraw(draw);
+      }
+    },
+  });
 }
 
 function clearGlRenderPass(

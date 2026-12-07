@@ -1,5 +1,5 @@
-import { allocateEntity } from '@flighthq/entity/contract';
-import type { RenderTargetClear } from '@flighthq/render/contract';
+import { allocateEntity, type Kind } from '@flighthq/entity/contract';
+import { registerNodeRenderer, type RenderProxy, type RenderTargetClear } from '@flighthq/render/contract';
 
 import type {
   WgpuColor,
@@ -68,6 +68,27 @@ export function getWgpuCustomDrawPass(draw: WgpuCustomDraw): Omit<WgpuRenderPass
     setVertexBuffer: (...args) => pass().setVertexBuffer(...args),
     setViewport: (...args) => pass().setViewport(...args),
   };
+}
+
+export type WgpuCustomNodeRenderer = (pass: Omit<WgpuRenderPassEncoder, 'end'>, proxy: RenderProxy) => void;
+
+export function registerWgpuCustomNodeRenderer(
+  state: WgpuRenderState,
+  kind: Kind,
+  renderer: WgpuCustomNodeRenderer,
+): void {
+  registerNodeRenderer(state, kind, {
+    createData: () => null,
+    submit(active, proxy) {
+      const draw = beginWgpuCustomDraw(active as WgpuRenderState);
+      if (draw === null) return;
+      try {
+        renderer(getWgpuCustomDrawPass(draw)!, proxy);
+      } finally {
+        endWgpuCustomDraw(draw);
+      }
+    },
+  });
 }
 
 // Opens a render pass into `target` and returns the handle to draw through. Aspects named in `clear` are

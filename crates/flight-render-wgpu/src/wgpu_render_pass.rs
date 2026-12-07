@@ -6,7 +6,9 @@
 //! data lives on the state's pass stack.
 
 use flight_entity::EntityRuntimeSlot;
-use flight_render::RenderTargetClear;
+use flight_entity::Kind;
+use flight_render::{RenderProxy2D, RenderTargetClear, register_retained_node_renderer};
+use std::sync::Arc;
 
 use crate::types::*;
 use crate::wgpu_command_observer::{
@@ -27,6 +29,11 @@ use crate::wgpu_scissor::apply_wgpu_scissor_rect;
 pub struct WgpuCustomDraw<'a> {
     state: &'a mut WgpuRenderState,
 }
+
+/// A retained inline renderer receives a scoped encoder loan and its prepared node.
+pub type WgpuCustomNodeRenderer = Arc<
+    dyn Fn(&mut WgpuCustomDraw<'_>, &RenderProxy2D<WgpuRenderState>) + Send + Sync,
+>;
 
 /// Flushes the state owner's queued draws before lending the current pass encoder. A suspended
 /// pass or a state without a pass cannot be lent.
@@ -277,6 +284,25 @@ fn record_wgpu_render_pass_encoder(
         .forget_lifetime();
     pass.set_viewport(0.0, 0.0, width as f32, height as f32, 0.0, 1.0);
     return pass;
+}
+
+/// Registers a caller-defined kind in the ordinary scene draw order. Its callback records into
+/// the encoder already owned by the enclosing Flight pass.
+pub fn register_wgpu_custom_node_renderer(
+    state: &mut WgpuRenderState,
+    kind: Kind,
+    renderer: WgpuCustomNodeRenderer,
+) {
+    register_retained_node_renderer(
+        state,
+        kind,
+        Arc::new(move |state, proxy| {
+            if let Some(mut draw) = begin_wgpu_custom_draw(state) {
+                renderer(&mut draw, proxy);
+                end_wgpu_custom_draw(draw);
+            }
+        }),
+    );
 }
 
 // One color broadcasts to every attachment; `colors` selects per attachment. Only attachment 0 is

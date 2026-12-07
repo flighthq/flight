@@ -167,6 +167,7 @@ fn build_render_registries(options: &GlRenderStateOptions) -> RenderRegistries<G
             },
             |value| Arc::new(value.clone()),
         ),
+        retained_node_submits: Arc::default(),
         render_root_guard: source.render_root_guard.flatten(),
         skinned_mesh_bounds_guard: None,
         stroke_tessellator: source.stroke_tessellator.flatten(),

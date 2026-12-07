@@ -3,8 +3,10 @@
 // flight-lint: allow-file(contract-vocabulary) D17 scoped native state brackets use FnOnce to enforce exactly-once restoration
 
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::sync::Arc;
 
-use flight_entity::get_entity_id;
+use flight_entity::{Kind, get_entity_id};
+use flight_render::{RenderProxy2D, register_retained_node_renderer};
 use glow::HasContext;
 
 use crate::gl_render_pass::invalidate_gl_pass_binding_cache;
@@ -17,6 +19,11 @@ const GL_RENDER_STATE_TEXTURE_UNIT_COUNT: usize = 14;
 pub struct GlCustomDraw<'a> {
     state: &'a mut GlRenderState,
 }
+
+/// A retained inline renderer receives the current context and the prepared node for this draw.
+pub type GlCustomNodeRenderer = Arc<
+    dyn Fn(&glow::Context, &RenderProxy2D<GlRenderState>) + Send + Sync,
+>;
 
 /// Flushes queued draws and saves Flight's tracked GL state. Refuses outside the active pass or
 /// while the same context is already lent. The guest keeps Flight-owned GL resources intact and
@@ -230,6 +237,25 @@ pub fn push_gl_render_state(state: &mut GlRenderState) {
         saved.unpack_premultiply_alpha = context.unpack_premultiply_alpha;
     }
     state.gl_runtime.borrow_mut().render_state_stack.push(saved);
+}
+
+/// Registers a caller-defined kind in the ordinary scene draw order. The callback's context is
+/// lent only after Flight flushes the previous batch and saves its current GL bindings.
+pub fn register_gl_custom_node_renderer(
+    state: &mut GlRenderState,
+    kind: Kind,
+    renderer: GlCustomNodeRenderer,
+) {
+    register_retained_node_renderer(
+        state,
+        kind,
+        Arc::new(move |state, proxy| {
+            if let Some(draw) = begin_gl_custom_draw(state) {
+                renderer(get_gl_custom_draw_context(&draw), proxy);
+                end_gl_custom_draw(draw);
+            }
+        }),
+    );
 }
 
 fn restore_gl_capability(gl: &glow::Context, capability: u32, enabled: bool) {
