@@ -91,6 +91,27 @@ function doLayout(params: TextLayoutParams): TextLayoutResult {
   return out;
 }
 
+// Joins each line's groups by source index and asserts the invariants every wrap must keep: groups
+// advance through the source in order, never start or end inside a surrogate pair, and no line's
+// glyphs (trailing space aside) extend past the wrap edge.
+function lineTexts(text: string, width: number, layout: Readonly<TextLayoutResult>): string[] {
+  const lines: string[] = [];
+  let previousEnd = 0;
+  for (const group of layout.groups) {
+    expect(group.startIndex).toBeGreaterThanOrEqual(previousEnd);
+    for (const index of [group.startIndex, group.endIndex]) {
+      expect(index === text.length || (text.charCodeAt(index) & 0xfc00) !== 0xdc00).toBe(true);
+    }
+    previousEnd = group.endIndex;
+    const slice = text.slice(group.startIndex, group.endIndex);
+    const trailing = slice.endsWith(' ') ? group.positions[group.positions.length - 1] : 0;
+    expect(group.offsetX + group.width - trailing).toBeLessThanOrEqual(width - TEXT_LAYOUT_GUTTER);
+    while (lines.length <= group.lineIndex) lines.push('');
+    lines[group.lineIndex] += slice;
+  }
+  return lines.map((line) => line.trimEnd());
+}
+
 function paramsWithFormat(text: string, width: number, format: TextFormat): TextLayoutParams {
   let params = singleRangeParams(text, width);
   params.formatRanges = [
@@ -110,6 +131,13 @@ function placedAsciiText(text: string, layout: Readonly<TextLayoutResult>): stri
   return placed;
 }
 
+function wrappedLineTexts(text: string, width: number): string[] {
+  const params = singleRangeParams(text, width);
+  params.multiline = true;
+  params.wordWrap = true;
+  return lineTexts(text, width, doLayout(params));
+}
+
 describe('computeTextLayout', () => {
   it('appends ellipsis when word wrapped text overflows max lines', () => {
     const text = 'word one word two word three word four';
@@ -121,6 +149,25 @@ describe('computeTextLayout', () => {
     const result = doLayout(params);
     expect(result.numLines <= 2).toBe(true);
     expect(result.groups.some((group) => group.lineIndex === result.numLines - 1)).toBe(true);
+  });
+  it('breaks an overlong word before a line break at glyph boundaries', () => {
+    expect(wrappedLineTexts('cdefghijkl\nmn', 60.0)).toEqual(['cdefg', 'hijkl', 'mn']);
+  });
+  it('breaks an overlong word followed by a space at glyph boundaries', () => {
+    expect(wrappedLineTexts('ab cdefghijkl mn', 60.0)).toEqual(['ab', 'cdefg', 'hijkl', 'mn']);
+  });
+  it('breaks an overlong word measured across its format ranges', () => {
+    const text = 'abcdefgh';
+    const spaced = baseFormat();
+    spaced.letterSpacing = 10.0;
+    const params = singleRangeParams(text, 60.0);
+    params.formatRanges = [range(baseFormat(), 0, 4), range(spaced, 4, 8)];
+    params.multiline = true;
+    params.wordWrap = true;
+    expect(lineTexts(text, 60.0, doLayout(params))).toEqual(['abcd', 'ef', 'gh']);
+  });
+  it('breaks an overlong word without splitting surrogate pairs', () => {
+    expect(wrappedLineTexts('a\u{1F600}\u{1F600}\u{1F600}b c', 60.0)).toEqual(['a\u{1F600}\u{1F600}', '\u{1F600}b c']);
   });
   it('breaks a single long word that exceeds the wrap width', () => {
     let params = singleRangeParams('abcdefghij', 50.0);
@@ -528,6 +575,12 @@ describe('computeTextLayout', () => {
     expect(result.numLines <= 2).toBe(true);
     expect(result.groups.some((group) => group.lineIndex === result.numLines - 1)).toBe(true);
     expect(isTextLayoutTruncated(result, params)).toBe(true);
+  });
+  it('wraps a last word that fits the next line whole', () => {
+    expect(wrappedLineTexts('aaa bb', 60.0)).toEqual(['aaa', 'bb']);
+  });
+  it('wraps a word before a line break that fits the next line whole', () => {
+    expect(wrappedLineTexts('aaa bb\ncc', 60.0)).toEqual(['aaa', 'bb', 'cc']);
   });
   it('wraps at word boundary when line exceeds width', () => {
     let params = singleRangeParams('hello world', 50.0);

@@ -1794,6 +1794,16 @@ fn text_measure_callback_drives_layout_and_releases_once_under_sanitizers() {
 }
 
 #[test]
+fn text_wrap_breaks_an_overlong_word_at_glyph_boundaries_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("text_wrap.c", "text_wrap", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi text wrap: ok"
+        );
+    }
+}
+
+#[test]
 fn gltf_draco_decoder_and_mesh_carriers_run_under_sanitizers() {
     if let Some(output) =
         z_compile_link_and_run("gltf_draco_decoder.c", "gltf_draco_decoder", true, false)

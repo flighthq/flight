@@ -528,46 +528,39 @@ impl<'a> LayoutBuilder<'a> {
             };
     }
 
-    fn break_long_word(&mut self, end: usize) {
+    /// Places the word `[text_index, word_end)` across as many lines as it needs, breaking at
+    /// code-point boundaries, then places the run `[word_end, segment_end)` (a trailing space or
+    /// nothing) after its last piece. Widths are measured across format ranges, so each piece is
+    /// the longest prefix that fits in the space left on its line, and always at least one glyph.
+    fn break_long_word(&mut self, word_end: usize, segment_end: usize) {
         let mut remaining = self.text_index;
-        while remaining < end {
+        while remaining < word_end {
             if self.truncated {
                 return;
             }
-            let mut advances = Vec::new();
-            char_advances(
-                &mut advances,
-                self.text,
-                &self.current_format,
-                remaining,
-                end,
-                self.measure,
-                self.offset_x + self.base_x(),
-            );
-            let total_width = sum_advances(&advances);
+            let (advances, total_width) = self.measure_span(remaining, word_end);
             if self.offset_x + total_width <= self.wrap_width() {
-                self.place_span(remaining, end);
-                return;
+                break;
             }
 
             let mut count = 0;
             let mut character_count = 0;
             let mut width = 0.0;
             let mut index = remaining;
-            while index < end && count < advances.len() {
-                let code_point_length = utf16_code_point_len(self.text, index).min(end - index);
-                if self.offset_x + width + advances.get(count).copied().unwrap_or(0.0)
-                    > self.wrap_width()
-                {
+            while index < word_end && count < advances.len() {
+                let code_point_length =
+                    utf16_code_point_len(self.text, index).min(word_end - index);
+                if self.offset_x + width + advances[count] > self.wrap_width() {
                     break;
                 }
-                width += advances.get(count).copied().unwrap_or(0.0);
+                width += advances[count];
                 count += 1;
                 character_count += code_point_length;
                 index += code_point_length;
             }
             if character_count == 0 {
-                character_count = utf16_code_point_len(self.text, remaining).min(end - remaining);
+                character_count =
+                    utf16_code_point_len(self.text, remaining).min(word_end - remaining);
             }
 
             self.place_span(remaining, remaining + character_count);
@@ -576,6 +569,9 @@ impl<'a> LayoutBuilder<'a> {
                 return;
             }
             remaining += character_count;
+        }
+        if remaining < segment_end {
+            self.place_span(remaining, segment_end);
         }
     }
 
@@ -596,8 +592,11 @@ impl<'a> LayoutBuilder<'a> {
             if break_before_space {
                 let break_index = self.break_index.unwrap();
                 if self.text_index <= break_index {
-                    self.place_span(self.text_index, break_index);
+                    self.place_word(break_index, break_index);
                     self.active_group = None;
+                }
+                if self.truncated {
+                    break;
                 }
                 self.commit_line();
                 self.paragraph_last_lines.insert(self.line_index - 1);
@@ -618,44 +617,7 @@ impl<'a> LayoutBuilder<'a> {
                 self.update_line_metrics();
             } else if let Some(space_index) = self.space_index {
                 let word_end = space_index + 1;
-                let segment_end = self
-                    .break_index
-                    .filter(|break_index| *break_index < word_end)
-                    .unwrap_or(word_end);
-                let (segment_positions, segment_width) =
-                    self.measure_span(self.text_index, segment_end);
-                let mut should_wrap = self.word_wrap
-                    && self.container_width >= TEXT_LAYOUT_GUTTER * 2.0
-                    && self.offset_x + segment_width > self.wrap_width();
-                if should_wrap && segment_end == word_end && !segment_positions.is_empty() {
-                    let trailing_space = *segment_positions.last().unwrap();
-                    if self.offset_x + segment_width - trailing_space <= self.wrap_width() {
-                        should_wrap = false;
-                    }
-                }
-
-                if should_wrap {
-                    let trim_target = self
-                        .active_group
-                        .or_else(|| (!self.groups.is_empty()).then(|| self.groups.len() - 1));
-                    if let Some(group_index) = trim_target {
-                        let group = &mut self.groups[group_index];
-                        if !group.positions.is_empty() && group.line_index == self.line_index {
-                            let trailing_width = *group.positions.last().unwrap();
-                            group.width -= trailing_width;
-                            group.end_index = group.end_index.saturating_sub(1);
-                        }
-                    }
-                    self.commit_line();
-                    if self.check_truncation() {
-                        break;
-                    }
-                    if self.text.get(self.text_index) == Some(&0x0020) {
-                        self.text_index += 1;
-                    }
-                }
-
-                self.place_span(self.text_index, segment_end);
+                self.place_word(space_index, word_end);
                 self.space_index = self.text[word_end..]
                     .iter()
                     .position(|unit| *unit == 0x0020)
@@ -664,11 +626,7 @@ impl<'a> LayoutBuilder<'a> {
                 if self.text_index >= self.text.len() {
                     break;
                 }
-                if self.word_wrap && self.container_width >= TEXT_LAYOUT_GUTTER * 2.0 {
-                    self.break_long_word(self.text.len());
-                } else {
-                    self.place_span(self.text_index, self.text.len());
-                }
+                self.place_word(self.text.len(), self.text.len());
                 break;
             }
         }
@@ -893,6 +851,48 @@ impl<'a> LayoutBuilder<'a> {
         {
             self.advance_format_range();
             self.update_line_metrics();
+        }
+    }
+
+    /// Places the word `[text_index, word_end)` and the run `[word_end, segment_end)` after it.
+    /// Under word wrap, a word that overruns a line with content moves to the next line, and a
+    /// word wider than a whole line is broken at glyph boundaries.
+    fn place_word(&mut self, word_end: usize, segment_end: usize) {
+        if !self.word_wrap || self.container_width < TEXT_LAYOUT_GUTTER * 2.0 {
+            self.place_span(self.text_index, segment_end);
+            return;
+        }
+        let (_, mut word_width) = self.measure_span(self.text_index, word_end);
+        if self.offset_x > 0.0 && self.offset_x + word_width > self.wrap_width() {
+            self.trim_trailing_space();
+            self.commit_line();
+            if self.check_truncation() {
+                return;
+            }
+            word_width = self.measure_span(self.text_index, word_end).1;
+        }
+        if self.offset_x + word_width > self.wrap_width() {
+            self.break_long_word(word_end, segment_end);
+        } else {
+            self.place_span(self.text_index, segment_end);
+        }
+    }
+
+    fn trim_trailing_space(&mut self) {
+        let trim_target = self
+            .active_group
+            .or_else(|| (!self.groups.is_empty()).then(|| self.groups.len() - 1));
+        if let Some(group_index) = trim_target {
+            let group = &mut self.groups[group_index];
+            if !group.positions.is_empty()
+                && group.line_index == self.line_index
+                && group.end_index > group.start_index
+                && self.text[group.end_index - 1] == 0x0020
+            {
+                let trailing_width = group.positions.pop().unwrap();
+                group.width -= trailing_width;
+                group.end_index -= 1;
+            }
         }
     }
 

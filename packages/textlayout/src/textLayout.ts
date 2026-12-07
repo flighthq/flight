@@ -93,6 +93,11 @@ export function computeTextLayout(out: TextLayoutResult, params: TextLayoutParam
 // Internal helpers
 // ---------------------------------------------------------------------------
 
+// UTF-16 units in the code point at index: 2 for a surrogate pair, else 1.
+function codePointLength(text: string, index: number): number {
+  return (text.codePointAt(index) ?? 0) > 0xffff ? 2 : 1;
+}
+
 function charAdvances(
   out: number[],
   text: string,
@@ -446,45 +451,70 @@ function buildGroups(
     return { positions: allPositions, width: sumAdvances(allPositions) };
   }
 
-  // Break a run [textIndex, end) across lines when word-wrap is active and the
-  // run is a single long word that exceeds the wrap width.
-  function breakLongWord(end: number): void {
+  // Place the word [textIndex, wordEnd) across as many lines as it needs, breaking at code-point
+  // boundaries, then place the run [wordEnd, segmentEnd) (a trailing space or nothing) after its
+  // last piece. Widths are measured across format ranges, so each piece is the longest prefix that
+  // fits in the space left on its line, and always at least one glyph.
+  function breakLongWord(wordEnd: number, segmentEnd: number): void {
     let remaining = textIndex;
 
-    while (remaining < end) {
+    while (remaining < wordEnd) {
       if (truncated) return;
-      charAdvances(_charAdvances, text, currentFormat, remaining, end, measure, offsetX + baseX());
-      const totalW = sumAdvances(_charAdvances);
+      const { positions: advances, width: totalW } = measureSpan(remaining, wordEnd);
+      if (offsetX + totalW <= wrapWidth()) break;
 
-      if (offsetX + totalW <= wrapWidth()) {
-        placeSpan(remaining, end);
-        return;
-      }
-
-      // Find the largest prefix that fits, stepping by codepoint.
       let count = 0;
       let charCount = 0;
       let w = 0;
       let i = remaining;
-      while (i < end && count < _charAdvances.length) {
-        const cp = text.codePointAt(i) ?? 0;
-        const cpLen = cp > 0xffff ? 2 : 1;
-        if (offsetX + w + (_charAdvances[count] ?? 0) > wrapWidth()) break;
-        w += _charAdvances[count] ?? 0;
+      while (i < wordEnd && count < advances.length) {
+        const cpLen = Math.min(codePointLength(text, i), wordEnd - i);
+        if (offsetX + w + advances[count] > wrapWidth()) break;
+        w += advances[count];
         count++;
         charCount += cpLen;
         i += cpLen;
       }
-      if (charCount === 0) {
-        // Always place at least one codepoint.
-        const cp = text.codePointAt(remaining) ?? 0;
-        charCount = cp > 0xffff ? 2 : 1;
-      }
+      if (charCount === 0) charCount = Math.min(codePointLength(text, remaining), wordEnd - remaining);
 
       placeSpan(remaining, remaining + charCount);
       commitLine();
       if (checkTruncation()) return;
       remaining += charCount;
+    }
+    if (remaining < segmentEnd) placeSpan(remaining, segmentEnd);
+  }
+
+  // Place the word [textIndex, wordEnd) and the run [wordEnd, segmentEnd) after it. Under word
+  // wrap, a word that overruns a line with content moves to the next line, and a word wider than
+  // a whole line is broken at glyph boundaries.
+  function placeWord(wordEnd: number, segmentEnd: number): void {
+    if (!wordWrap || containerWidth < TEXT_LAYOUT_GUTTER * 2) {
+      placeSpan(textIndex, segmentEnd);
+      return;
+    }
+    let wordWidth = measureSpan(textIndex, wordEnd).width;
+    if (offsetX > 0 && offsetX + wordWidth > wrapWidth()) {
+      trimTrailingSpace();
+      commitLine();
+      if (checkTruncation()) return;
+      wordWidth = measureSpan(textIndex, wordEnd).width;
+    }
+    if (offsetX + wordWidth > wrapWidth()) breakLongWord(wordEnd, segmentEnd);
+    else placeSpan(textIndex, segmentEnd);
+  }
+
+  function trimTrailingSpace(): void {
+    const target = activeGroup ?? (groups.length > 0 ? groups[groups.length - 1] : null);
+    if (
+      target !== null &&
+      target.positions.length > 0 &&
+      target.lineIndex === lineIndex &&
+      target.endIndex > target.startIndex &&
+      text.charCodeAt(target.endIndex - 1) === 0x20
+    ) {
+      target.width -= target.positions.pop() ?? 0;
+      target.endIndex--;
     }
   }
 
@@ -507,9 +537,10 @@ function buildGroups(
     if (breakBeforeSpace) {
       // Place text up to the line break character.
       if (textIndex <= breakIndex) {
-        placeSpan(textIndex, breakIndex);
+        placeWord(breakIndex, breakIndex);
         activeGroup = null;
       }
+      if (truncated) break;
 
       commitLine();
       // The just-committed line (lineIndex - 1) ends a paragraph — do not justify it.
@@ -526,52 +557,15 @@ function buildGroups(
       updateParagraphMetrics();
       updateLineMetrics();
     } else if (spaceIndex !== -1) {
-      // Determine the segment to try placing: from textIndex to end of the
-      // word that follows this space (i.e. including the space itself).
+      // Place the word before this space together with the space itself.
       const wordEnd = spaceIndex + 1;
-      const segEnd = hasBreak && breakIndex < wordEnd ? breakIndex : wordEnd;
-
-      const { positions: segPos, width: segWidth } = measureSpan(textIndex, segEnd);
-
-      let shouldWrap = wordWrap && containerWidth >= TEXT_LAYOUT_GUTTER * 2 && offsetX + segWidth > wrapWidth();
-
-      // If the overrun is only due to the trailing space, don't wrap.
-      if (shouldWrap && segEnd === wordEnd && segPos.length > 0) {
-        const trailingSpace = segPos[segPos.length - 1];
-        if (offsetX + segWidth - trailingSpace <= wrapWidth()) shouldWrap = false;
-      }
-
-      if (shouldWrap) {
-        // Trim trailing space from the last group on the current line.
-        const trimTarget = activeGroup ?? (groups.length > 0 ? groups[groups.length - 1] : null);
-        if (trimTarget && trimTarget.positions.length > 0 && trimTarget.lineIndex === lineIndex) {
-          const trailingW = trimTarget.positions[trimTarget.positions.length - 1];
-          trimTarget.width -= trailingW;
-          trimTarget.endIndex--;
-        }
-
-        commitLine();
-        if (checkTruncation()) break;
-
-        // Skip a leading space carried onto the newly wrapped line. Only an
-        // actual space at textIndex is dropped: the space separating words is
-        // placed as the trailing space of the previous word, so after a normal
-        // wrap textIndex already points at the next word's first character and
-        // must be kept — advancing unconditionally would consume that character.
-        if (text.charCodeAt(textIndex) === 0x20) textIndex++;
-      }
-
-      placeSpan(textIndex, segEnd);
+      placeWord(spaceIndex, wordEnd);
       spaceIndex = text.indexOf(' ', wordEnd);
     } else {
       // No more spaces or breaks — place the remainder of the text.
       if (textIndex >= text.length) break;
 
-      if (wordWrap && containerWidth >= TEXT_LAYOUT_GUTTER * 2) {
-        breakLongWord(text.length);
-      } else {
-        placeSpan(textIndex, text.length);
-      }
+      placeWord(text.length, text.length);
       break;
     }
   }

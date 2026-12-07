@@ -36,6 +36,54 @@ fn placed_ascii_text(text: &str, layout: &TextLayoutResult) -> String {
     return placed;
 }
 
+fn wrapped_line_texts(text: &str, width: f32) -> Vec<String> {
+    let mut params = single_range_params(text, width);
+    params.multiline = Some(true);
+    params.word_wrap = Some(true);
+    return line_texts(text, width, &do_layout(params));
+}
+
+/// Joins each line's groups by source index and asserts the invariants every wrap must keep:
+/// groups advance through the source in order, never start or end inside a surrogate pair, and
+/// no line's glyphs (trailing space aside) extend past the wrap edge.
+fn line_texts(text: &str, width: f32, layout: &TextLayoutResult) -> Vec<String> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let mut lines: Vec<String> = Vec::new();
+    let mut previous_end = 0;
+    for group in &layout.groups {
+        assert!(
+            group.start_index >= previous_end,
+            "groups go back in the source"
+        );
+        for index in [group.start_index, group.end_index] {
+            assert!(
+                index == units.len() || units[index] & 0xfc00 != 0xdc00,
+                "group boundary {index} splits a surrogate pair"
+            );
+        }
+        previous_end = group.end_index;
+        let slice = String::from_utf16(&units[group.start_index..group.end_index]).unwrap();
+        let trailing = if slice.ends_with(' ') {
+            *group.positions.last().unwrap()
+        } else {
+            0.0
+        };
+        assert!(
+            group.offset_x + group.width - trailing <= width - 2.0,
+            "{slice:?} on line {} overflows the wrap edge",
+            group.line_index
+        );
+        while lines.len() <= group.line_index {
+            lines.push(String::new());
+        }
+        lines[group.line_index] += &slice;
+    }
+    return lines
+        .iter()
+        .map(|line| line.trim_end().to_string())
+        .collect();
+}
+
 mod compute_text_layout {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
@@ -56,6 +104,37 @@ mod compute_text_layout {
                 .iter()
                 .any(|group| group.line_index == result.num_lines - 1)
         );
+    }
+
+    #[test]
+    fn breaks_an_overlong_word_before_a_line_break_at_glyph_boundaries() {
+        let lines = wrapped_line_texts("cdefghijkl\nmn", 60.0);
+        assert_eq!(lines, ["cdefg", "hijkl", "mn"]);
+    }
+
+    #[test]
+    fn breaks_an_overlong_word_followed_by_a_space_at_glyph_boundaries() {
+        let lines = wrapped_line_texts("ab cdefghijkl mn", 60.0);
+        assert_eq!(lines, ["ab", "cdefg", "hijkl", "mn"]);
+    }
+
+    #[test]
+    fn breaks_an_overlong_word_measured_across_its_format_ranges() {
+        let text = "abcdefgh";
+        let mut spaced = base_format();
+        spaced.letter_spacing = Some(10.0);
+        let mut params = single_range_params(text, 60.0);
+        params.format_ranges = vec![range(base_format(), 0, 4), range(spaced, 4, 8)];
+        params.multiline = Some(true);
+        params.word_wrap = Some(true);
+        let lines = line_texts(text, 60.0, &do_layout(params));
+        assert_eq!(lines, ["abcd", "ef", "gh"]);
+    }
+
+    #[test]
+    fn breaks_an_overlong_word_without_splitting_surrogate_pairs() {
+        let lines = wrapped_line_texts("a\u{1F600}\u{1F600}\u{1F600}b c", 60.0);
+        assert_eq!(lines, ["a\u{1F600}\u{1F600}", "\u{1F600}b c"]);
     }
 
     #[test]
@@ -605,6 +684,16 @@ mod compute_text_layout {
                 .any(|group| group.line_index == result.num_lines - 1)
         );
         assert!(is_text_layout_truncated(&result, &params));
+    }
+
+    #[test]
+    fn wraps_a_last_word_that_fits_the_next_line_whole() {
+        assert_eq!(wrapped_line_texts("aaa bb", 60.0), ["aaa", "bb"]);
+    }
+
+    #[test]
+    fn wraps_a_word_before_a_line_break_that_fits_the_next_line_whole() {
+        assert_eq!(wrapped_line_texts("aaa bb\ncc", 60.0), ["aaa", "bb", "cc"]);
     }
 
     #[test]
