@@ -5233,7 +5233,16 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(&registry_tokens::family_tag_const(
         "FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG",
     ));
+    all_output.push_str(&registry_tokens::family_tag_const(
+        "FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG",
+    ));
     let brackets = generate_borrow_erased_brackets(crates_dir, &mut seen_names);
+    for name in render_pass_bracket::CUSTOM_DRAW_SYMBOLS {
+        assert!(
+            seen_names.insert((*name).to_string()),
+            "{name} collides with an existing FFI symbol"
+        );
+    }
     writeln!(all_output, "// borrow-erased brackets").unwrap();
     all_output.push_str(&brackets.output);
     writeln!(all_output).unwrap();

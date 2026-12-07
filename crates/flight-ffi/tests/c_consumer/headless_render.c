@@ -18,6 +18,7 @@
 #define SCENE_HEIGHT 32u
 #define SCENE_OFFSET_X 4.0
 #define SCENE_OFFSET_Y 2.0
+#define CUSTOM_DRAW_KIND "flight.ffi.WgpuCustomDraw"
 
 #define CHECK(condition)                                                                          \
   do {                                                                                            \
@@ -40,6 +41,89 @@ static char *read_text(const char *path) {
     return NULL;
   }
   return text;
+}
+
+static const char CUSTOM_WGSL[] =
+    "@vertex fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {"
+    "  let p = array<vec2f, 6>(vec2f(-0.75, 0.75), vec2f(0.5, 0.75), vec2f(-0.75, -0.4),"
+    "                          vec2f(-0.75, -0.4), vec2f(0.5, 0.75), vec2f(0.5, -0.4));"
+    "  return vec4f(p[i], 0.0, 1.0);"
+    "}"
+    "@fragment fn fs_main() -> @location(0) vec4f { return vec4f(0.0, 0.0, 1.0, 1.0); }";
+
+typedef struct WgpuCustomRendererProbe {
+  void *state;
+  FlightWgpuCustomDrawHandle *expired;
+  FlightWgpuRenderPassHandle *flight_pass;
+  unsigned calls;
+  unsigned releases;
+  bool drew;
+  bool refused_invalid;
+  bool refused_pass_end;
+  bool release_refused_reentry;
+} WgpuCustomRendererProbe;
+
+static void draw_custom_wgpu(void *opaque, FlightWgpuCustomDrawHandle *draw) {
+  WgpuCustomRendererProbe *probe = opaque;
+  probe->calls++;
+  probe->expired = draw;
+  probe->refused_invalid = !flight_draw_wgpu_custom_triangles(draw, "this is invalid WGSL", 3);
+  probe->refused_pass_end = !flight_end_wgpu_render_pass(probe->flight_pass);
+  probe->drew = flight_draw_wgpu_custom_triangles(draw, CUSTOM_WGSL, 6);
+}
+
+static void release_custom_wgpu(void *opaque) {
+  WgpuCustomRendererProbe *probe = opaque;
+  probe->releases++;
+  void *texture = flight_create_wgpu_texture_handle(probe->state, 1, 1, -1);
+  probe->release_refused_reentry = texture == NULL;
+  if (texture != NULL) {
+    flight_free_wgpu_texture_handle(texture);
+  }
+}
+
+static int verify_wgpu_custom_renderer(void *state, void *target) {
+  static const char scene[] =
+      "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"32\">"
+      "<rect width=\"48\" height=\"32\" fill=\"#ffffff\"/>"
+      "<rect x=\"6\" y=\"4\" width=\"30\" height=\"18\" fill=\"#ff0000\"/>"
+      "<rect x=\"24\" y=\"10\" width=\"16\" height=\"14\" fill=\"#00ff00\"/>"
+      "</svg>";
+  FlightNode *root = flight_create_scene2d_from_svg_document(scene, NULL, NULL);
+  CHECK(root != NULL);
+  FlightNode *custom = flight_get_node_child_at(root, 1);
+  CHECK(custom != NULL && flight_set_node_kind(custom, CUSTOM_DRAW_KIND));
+  flight_free_node(custom);
+  WgpuCustomRendererProbe probe = {.state = state};
+  CHECK(!flight_register_wgpu_custom_node_renderer(state, CUSTOM_DRAW_KIND, NULL, &probe,
+                                                   release_custom_wgpu));
+  CHECK(probe.releases == 0);
+  CHECK(flight_register_wgpu_custom_node_renderer(state, CUSTOM_DRAW_KIND, draw_custom_wgpu, &probe,
+                                                  release_custom_wgpu));
+  void *proxies = flight_create_wgpu_scene_2d_render_proxies();
+  CHECK(proxies != NULL && flight_prepare_wgpu_scene_2d_render(state, proxies, root));
+  FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(state, target, NULL);
+  CHECK(pass != NULL);
+  probe.flight_pass = pass;
+  CHECK(flight_render_wgpu_scene2d(pass, proxies, root, NULL));
+  CHECK(probe.calls == 1 && probe.drew && probe.refused_invalid && probe.refused_pass_end);
+  CHECK(!flight_draw_wgpu_custom_triangles(probe.expired, CUSTOM_WGSL, 6));
+  CHECK(flight_end_wgpu_render_pass(pass));
+  flight_free_wgpu_render_pass_handle(pass);
+  flight_submit_wgpu_frame(state);
+
+  void *bitmap = flight_create_bitmap_from_headless_screen_render_target(target, 10000);
+  CHECK(bitmap != NULL);
+  CHECK(flight_get_bitmap_pixel(bitmap, 12, 9) == UINT32_C(0x0000ffff));
+  CHECK(flight_get_bitmap_pixel(bitmap, 32, 18) == UINT32_C(0x00ff00ff));
+  CHECK(flight_get_bitmap_pixel(bitmap, 38, 23) == UINT32_C(0x00ff00ff));
+  CHECK(flight_get_bitmap_pixel(bitmap, 1, 1) == UINT32_C(0xffffffff));
+  flight_free_bitmap_ref(bitmap);
+  flight_register_wgpu_node_renderer(state, CUSTOM_DRAW_KIND, flight_get_wgpu_shape_renderer());
+  CHECK(probe.releases == 1 && probe.release_refused_reentry);
+  flight_free_wgpu_scene_2d_render_proxies(proxies);
+  flight_free_node(root);
+  return 0;
 }
 
 typedef struct WgpuFrameBorrowProbe {
@@ -405,6 +489,7 @@ int main(int argc, char **argv) {
   }
   CHECK(fclose(out) == 0);
   flight_free_bitmap_ref(bitmap);
+  CHECK(verify_wgpu_custom_renderer(state, target) == 0);
 
   /* Destroy the host while the render state still holds its device: the lent target is freed
    * with the host and refused afterwards, and the state stays a valid value to release. */

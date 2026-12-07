@@ -184,6 +184,7 @@ pub fn generate_bracket_support(
         bracket.begin, bracket.end
     );
     out.push_str(SUPPORT_TEMPLATE);
+    out.push_str(CUSTOM_DRAW_SUPPORT);
     out.push_str(
         &BEGIN_TEMPLATE
             .replace("{notes}", &get_nullable_notes(&nullable))
@@ -497,7 +498,7 @@ impl Drop for FfiWgpuRenderStateClaim {
 // Claims a state no other call holds. With `require_closed`, a state an open pass borrows is
 // refused too: outside the bracket nothing may touch a state while its pass is open.
 fn ffi_claim_wgpu_render_state(state: *const {qualifier}::{state}, require_closed: bool) -> Option<FfiWgpuRenderStateClaim> {
-    if state.is_null() {
+    if state.is_null() || ffi_wgpu_custom_callback_active() {
         return None;
     }
     let address = state.addr();
@@ -658,7 +659,7 @@ fn ffi_start_wgpu_render_pass_release(pass: *mut {handle}) -> Option<FfiWgpuRend
 // The phase check, the claim and the Busy transition of a call start, under the registry lock the
 // caller holds, so no other call can change the handle between the check and the transition.
 fn ffi_start_locked_wgpu_render_pass_call(registry: &mut FfiWgpuRenderPassRegistry, token: usize) -> Option<FfiWgpuRenderPassCall> {
-    if !ffi_is_registry_token(token, FFI_RENDER_PASS_TOKEN_TAG) {
+    if ffi_wgpu_custom_callback_active() || !ffi_is_registry_token(token, FFI_RENDER_PASS_TOKEN_TAG) {
         return None;
     }
     let entry = *registry.entries.get(&token)?;
@@ -955,6 +956,202 @@ pub unsafe extern "C" fn {ffi_free}(pass: *mut {handle}) {
     let token = call.token;
     drop(call);
     ffi_wgpu_render_passes().entries.remove(&token);
+}
+"#;
+
+pub const CUSTOM_DRAW_SYMBOLS: &[&str] = &[
+    "flight_draw_wgpu_custom_triangles",
+    "flight_register_wgpu_custom_node_renderer",
+];
+
+const CUSTOM_DRAW_SUPPORT: &str = r#"
+/// A callback-thread token for the command recorder of one WGPU custom draw.
+pub struct FfiWgpuCustomDrawHandle {
+    _token_only: [u8; 0],
+}
+
+struct FfiWgpuCustomDrawRecorder {
+    token: usize,
+    device: wgpu::Device,
+    format: wgpu::TextureFormat,
+    stencil_depth: u32,
+    draws: Vec<(wgpu::RenderPipeline, u32)>,
+}
+
+thread_local! {
+    static FFI_WGPU_CUSTOM_CALLBACK_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FFI_WGPU_CUSTOM_DRAW: std::cell::RefCell<Option<FfiWgpuCustomDrawRecorder>> = const { std::cell::RefCell::new(None) };
+}
+
+fn ffi_wgpu_custom_callback_active() -> bool {
+    return FFI_WGPU_CUSTOM_CALLBACK_ACTIVE.try_with(std::cell::Cell::get).unwrap_or(true);
+}
+
+struct FfiWgpuCustomCallbackScope;
+impl FfiWgpuCustomCallbackScope {
+    fn enter() -> Option<Self> {
+        let entered = FFI_WGPU_CUSTOM_CALLBACK_ACTIVE.try_with(|active| !active.replace(true)).ok()?;
+        return entered.then_some(Self);
+    }
+}
+
+impl Drop for FfiWgpuCustomCallbackScope {
+    fn drop(&mut self) {
+        let _ = FFI_WGPU_CUSTOM_DRAW.try_with(|record| drop(record.borrow_mut().take()));
+        let _ = FFI_WGPU_CUSTOM_CALLBACK_ACTIVE.try_with(|active| active.set(false));
+    }
+}
+
+struct FfiWgpuCustomRenderer {
+    callback: extern "C" fn(*mut std::ffi::c_void, *mut FfiWgpuCustomDrawHandle),
+    ctx: usize,
+    release: Option<extern "C" fn(*mut std::ffi::c_void)>,
+}
+
+impl FfiWgpuCustomRenderer {
+    fn draw(&self, draw: &mut flight_sdk::WgpuCustomDraw<'_>) {
+        let Some(_scope) = FfiWgpuCustomCallbackScope::enter() else {
+            return;
+        };
+        let Some(token) = ffi_mint_registry_token(FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG) else {
+            return;
+        };
+        let (device, format, stencil_depth) = flight_sdk::get_wgpu_custom_draw_pipeline_target(draw);
+        let recorder = FfiWgpuCustomDrawRecorder {
+            token, device, format, stencil_depth, draws: Vec::new(),
+        };
+        if FFI_WGPU_CUSTOM_DRAW.try_with(|record| *record.borrow_mut() = Some(recorder)).is_err() {
+            return;
+        }
+        (self.callback)(self.ctx as *mut std::ffi::c_void, std::ptr::without_provenance_mut(token));
+        let Some(recorder) = FFI_WGPU_CUSTOM_DRAW.try_with(|record| record.borrow_mut().take()).ok().flatten() else {
+            return;
+        };
+        if recorder.draws.is_empty() {
+            return;
+        }
+        // SAFETY: all operations record into this pass and leave its encoder in the owning slot.
+        let pass = unsafe { flight_sdk::get_wgpu_custom_draw_pass(draw) };
+        pass.set_stencil_reference(recorder.stencil_depth);
+        for (pipeline, vertex_count) in &recorder.draws {
+            pass.set_pipeline(pipeline);
+            pass.draw(0..*vertex_count, 0..1);
+        }
+    }
+}
+
+impl Drop for FfiWgpuCustomRenderer {
+    fn drop(&mut self) {
+        if let Some(release) = self.release {
+            let _scope = FfiWgpuCustomCallbackScope::enter();
+            release(self.ctx as *mut std::ffi::c_void);
+        }
+    }
+}
+
+#[doc = "flight-ffi contract|Registers a callback under a copied node kind for the active WGPU scene draw order. At the node's draw position Flight flushes its pending geometry and passes callback_fn(callback_ctx, draw) a recorder token valid only on the callback thread until it returns. The recorded draws are encoded in order in the same pass. Draw and release callbacks must return normally. WGPU state and render pass entry is refused during either callback. Successful registration retains the context until the last registration or in-flight draw releases it and calls release_fn exactly once if supplied. Release runs on the thread that drops the last holder. Invalid inputs leave the context caller-owned."]
+#[doc = "flight-ffi nullable|callback_ctx"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_register_wgpu_custom_node_renderer(state: *mut flight_sdk::WgpuRenderState, kind: *const std::ffi::c_char, callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, *mut FfiWgpuCustomDrawHandle)>, callback_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> bool {
+    if ffi_is_wgpu_scoped_state(state.addr()) {
+        return false;
+    }
+    let Some(_claim) = ffi_claim_wgpu_render_state(state, true) else {
+        return false;
+    };
+    let (Some(kind), Some(callback)) = (unsafe { ffi_c_str(kind) }, callback_fn) else {
+        return false;
+    };
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let renderer = FfiWgpuCustomRenderer { callback, ctx: callback_ctx as usize, release: release_fn };
+        flight_sdk::register_wgpu_custom_node_renderer(
+            unsafe { &mut *state }, kind.to_owned(),
+            std::sync::Arc::new(move |draw, _| renderer.draw(draw)),
+        );
+    })).is_ok()
+}
+
+#[doc = "flight-ffi contract|Appends a triangle-list draw to the active WGPU callback recorder. Copies and validates the UTF-8 WGSL and builds a pipeline compatible with this pass and its active stencil clip. WGSL supplies vs_main and fs_main, computes vertices from vertex_index, and uses no external bindings or vertex buffers. vertex_count is a positive multiple of three. Returns false for invalid WGSL, a mismatched pipeline, or a forged, expired, wrong-thread or NULL token. The compiled draw is encoded after the callback returns."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_draw_wgpu_custom_triangles(draw: *mut FfiWgpuCustomDrawHandle, wgsl: *const std::ffi::c_char, vertex_count: u32) -> bool {
+    if !ffi_is_registry_token(draw.addr(), FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG)
+        || vertex_count == 0 || vertex_count % 3 != 0
+    {
+        return false;
+    }
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        FFI_WGPU_CUSTOM_DRAW.try_with(|record| {
+            let Ok(mut record) = record.try_borrow_mut() else {
+                return false;
+            };
+            let Some(record) = record.as_mut().filter(|record| record.token == draw.addr()) else {
+                return false;
+            };
+            let Some(wgsl) = (unsafe { ffi_c_str(wgsl) }) else {
+                return false;
+            };
+            let Some(pipeline) = ffi_create_wgpu_custom_pipeline(record, wgsl) else {
+                return false;
+            };
+            record.draws.push((pipeline, vertex_count));
+            return true;
+        }).unwrap_or(false)
+    })).unwrap_or(false);
+}
+
+fn ffi_create_wgpu_custom_pipeline(record: &FfiWgpuCustomDrawRecorder, wgsl: &str) -> Option<wgpu::RenderPipeline> {
+    let device = &record.device;
+    let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: None,
+        source: wgpu::ShaderSource::Wgsl(wgsl.into()),
+    });
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: None,
+        bind_group_layouts: &[],
+        immediate_size: 0,
+    });
+    let stencil = wgpu::StencilFaceState {
+        compare: if record.stencil_depth == 0 { wgpu::CompareFunction::Always } else { wgpu::CompareFunction::Equal },
+        ..wgpu::StencilFaceState::IGNORE
+    };
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: None,
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: Some("vs_main"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: Some("fs_main"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: record.format,
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth24PlusStencil8,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::Always),
+            stencil: wgpu::StencilState {
+                front: stencil,
+                back: stencil,
+                read_mask: 0xff,
+                write_mask: 0,
+            },
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+    return futures::executor::block_on(validation.pop()).is_none().then_some(pipeline);
 }
 "#;
 

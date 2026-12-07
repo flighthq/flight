@@ -36,6 +36,7 @@ fn local_typed_c_handles() -> impl Iterator<Item = (&'static str, &'static str)>
     [
         &[("FfiAssetByteAcquisition", "FlightAssetByteAcquisition")],
         &[("FfiUnixIpcTargetHandle", "FlightUnixIpcTarget")],
+        &[("FfiWgpuCustomDrawHandle", "FlightWgpuCustomDrawHandle")],
         UNIX_IPC_SCOPED_C_HANDLES,
         crate::entity_node_seam::C_HANDLES,
         crate::gui_controller_seam::C_HANDLES,
@@ -1538,6 +1539,9 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
         if source.contains(&format!("pub type {rust} =")) {
             builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));
         }
+    }
+    if source.contains("pub struct FfiWgpuCustomDrawHandle {") {
+        builtin_typedefs.push_str("typedef struct FlightWgpuCustomDrawHandle FlightWgpuCustomDrawHandle;\n");
     }
     for (entry, c) in crate::function_values::TYPED_C_REGISTRIES {
         if source.contains(&format!("flight_sdk::KindMap<flight_sdk::{entry}>")) {

@@ -315,6 +315,11 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_NATIVE_PLATFORM_CAPABILITY_TOKEN_TAG",
         tag: 117,
     },
+    TokenFamily {
+        name: "WGPU custom draw recorder",
+        tag_const: "FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG",
+        tag: 119,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

@@ -70,6 +70,25 @@ pub unsafe fn get_wgpu_custom_draw_pass<'scope>(
         .expect("an active custom draw has a pass encoder")
 }
 
+/// Gets the device, attachment format and current stencil depth for a custom pipeline.
+// flight-lint: allow(conform-extra) the native C recorder validates pipelines for the active pass
+pub fn get_wgpu_custom_draw_pipeline_target(
+    draw: &WgpuCustomDraw<'_>,
+) -> (wgpu::Device, wgpu::TextureFormat, u32) {
+    let state = &*draw.state;
+    let target = &state
+        .runtime
+        .pass_stack
+        .last()
+        .expect("an active custom draw has a target")
+        .target;
+    (
+        get_wgpu_render_state_native_device(state).device,
+        get_wgpu_render_target_format(target),
+        state.runtime.current_mask_depth,
+    )
+}
+
 /// Opens a render pass into `target` and returns the handle to draw through (TS
 /// `beginWgpuRenderPass`). Aspects named in `clear` are overwritten; omitted aspects load. Passes
 /// nest across targets: an offscreen pass opened inside a screen pass suspends it, and ending the
