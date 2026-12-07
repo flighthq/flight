@@ -1,0 +1,799 @@
+//! flight-compiler: target-native
+
+// flight-lint: allow-file(contract-vocabulary, f64, hidden-state, sugar-delegates) A software mixer owns capability closure state shared with a native audio thread; playback positions and the device clock are f64
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::{Arc, Mutex};
+
+use flight_host::{
+    AudioBufferHandle, AudioBusNodeHandle, AudioDeviceHandle, AudioMixerGraphHandle,
+    AudioSourceHandle, ProviderRef,
+};
+use flight_media::{HostAudioCapabilities, HostAudioDeviceCapability, HostAudioMixerCapability};
+
+/// Device work only the host's owning thread can do, in request order.
+pub enum SoftwareAudioCommand {
+    Destroy(AudioDeviceHandle),
+    Open(AudioDeviceHandle, f32),
+    Resume(AudioDeviceHandle),
+}
+
+struct AudioBufferState {
+    channels: Vec<Vec<f32>>,
+    device: AudioDeviceHandle,
+    length: usize,
+    sample_rate: f32,
+}
+
+struct AudioBusState {
+    fade: Option<AudioFade>,
+    gain: f32,
+    pan: f32,
+}
+
+#[derive(Clone, Copy)]
+struct AudioFade {
+    end_frame: u64,
+    from: f32,
+    start_frame: u64,
+    to: f32,
+}
+
+struct AudioDeviceState {
+    rendered_frames: u64,
+    sample_rate: f32,
+    status: SoftwareAudioDeviceStatus,
+}
+
+#[derive(Default)]
+struct AudioGraphState {
+    buffers: BTreeMap<i32, AudioBufferState>,
+    buses: BTreeMap<i32, (AudioMixerGraphHandle, AudioBusState)>,
+    commands: Vec<SoftwareAudioCommand>,
+    devices: BTreeMap<i32, AudioDeviceState>,
+    graphs: BTreeMap<i32, (AudioDeviceHandle, f32)>,
+    pending_callbacks: Vec<(i32, Arc<dyn Fn() + Send + Sync>)>,
+    sources: BTreeMap<i32, AudioSourceState>,
+}
+
+#[derive(Clone, Copy)]
+enum AudioRoute {
+    Bus(AudioMixerGraphHandle, AudioBusNodeHandle),
+    Default(AudioMixerGraphHandle),
+}
+
+struct AudioSourceState {
+    buffer: AudioBufferHandle,
+    device: AudioDeviceHandle,
+    duration_frames: Option<f64>,
+    ended: Option<Arc<dyn Fn() + Send + Sync>>,
+    gain: f32,
+    pan: f32,
+    playback_rate: f32,
+    playing: bool,
+    position: f64,
+    route: Option<AudioRoute>,
+}
+
+/// Readiness of one logical Flight audio device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SoftwareAudioDeviceStatus {
+    Failed(String),
+    Invalid,
+    Pending,
+    Ready,
+}
+
+/// Buffers, sources, buses and device clocks, mixed in software. It opens no device itself: a host
+/// takes its commands, opens native streams, and feeds them from [`mix_software_audio_frames`].
+pub struct SoftwareAudioMixer {
+    alive: AtomicBool,
+    graph: Mutex<AudioGraphState>,
+    next_handle: AtomicI32,
+    provider: ProviderRef,
+}
+
+fn create_audio_buffer(
+    state: &SoftwareAudioMixer,
+    device: AudioDeviceHandle,
+    channel_count: usize,
+    length: usize,
+    sample_rate: f32,
+    channels: &[flight_entity::Ref<Box<[f32]>>],
+) -> AudioBufferHandle {
+    if channel_count == 0
+        || channel_count > 2
+        || channel_count != channels.len()
+        || length == 0
+        || !sample_rate.is_finite()
+        || sample_rate <= 0.0
+    {
+        return AudioBufferHandle(0);
+    }
+    let handle = AudioBufferHandle(allocate_audio_handle(state));
+    if handle.0 == 0 {
+        return handle;
+    }
+    let data: Vec<Vec<f32>> = channels
+        .iter()
+        .map(|channel| {
+            channel
+                .read()
+                .unwrap()
+                .iter()
+                .copied()
+                .take(length)
+                .collect()
+        })
+        .collect();
+    if data.iter().any(|channel| channel.len() < length) {
+        return AudioBufferHandle(0);
+    }
+    let mut audio = state.graph.lock().unwrap();
+    if !audio.devices.contains_key(&device.0) {
+        return AudioBufferHandle(0);
+    }
+    audio.buffers.insert(
+        handle.0,
+        AudioBufferState {
+            channels: data,
+            device,
+            length,
+            sample_rate,
+        },
+    );
+    return handle;
+}
+
+fn create_audio_bus(
+    state: &SoftwareAudioMixer,
+    graph: AudioMixerGraphHandle,
+    gain: f32,
+    pan: f32,
+) -> AudioBusNodeHandle {
+    let handle = AudioBusNodeHandle(allocate_audio_handle(state));
+    let mut audio = state.graph.lock().unwrap();
+    if handle.0 == 0 || !audio.graphs.contains_key(&graph.0) {
+        return AudioBusNodeHandle(0);
+    }
+    audio.buses.insert(
+        handle.0,
+        (
+            graph,
+            AudioBusState {
+                fade: None,
+                gain: gain.max(0.0),
+                pan: pan.clamp(-1.0, 1.0),
+            },
+        ),
+    );
+    return handle;
+}
+
+fn create_audio_device(state: &SoftwareAudioMixer, sample_rate: f32) -> AudioDeviceHandle {
+    if !sample_rate.is_finite() || sample_rate <= 0.0 {
+        return AudioDeviceHandle(0);
+    }
+    let handle = AudioDeviceHandle(allocate_audio_handle(state));
+    if handle.0 == 0 {
+        return handle;
+    }
+    let mut audio = state.graph.lock().unwrap();
+    if !state.alive.load(Ordering::Acquire) {
+        return AudioDeviceHandle(0);
+    }
+    audio.devices.insert(
+        handle.0,
+        AudioDeviceState {
+            rendered_frames: 0,
+            sample_rate,
+            status: SoftwareAudioDeviceStatus::Pending,
+        },
+    );
+    audio
+        .commands
+        .push(SoftwareAudioCommand::Open(handle, sample_rate));
+    return handle;
+}
+
+fn create_audio_graph(
+    state: &SoftwareAudioMixer,
+    device: AudioDeviceHandle,
+    gain: f32,
+) -> AudioMixerGraphHandle {
+    let handle = AudioMixerGraphHandle(allocate_audio_handle(state));
+    let mut audio = state.graph.lock().unwrap();
+    if handle.0 == 0 || !audio.devices.contains_key(&device.0) {
+        return AudioMixerGraphHandle(0);
+    }
+    audio.graphs.insert(handle.0, (device, gain.max(0.0)));
+    return handle;
+}
+
+fn create_audio_source(
+    state: &SoftwareAudioMixer,
+    device: AudioDeviceHandle,
+    buffer: AudioBufferHandle,
+) -> AudioSourceHandle {
+    let handle = AudioSourceHandle(allocate_audio_handle(state));
+    let mut audio = state.graph.lock().unwrap();
+    let valid = audio.devices.contains_key(&device.0)
+        && audio
+            .buffers
+            .get(&buffer.0)
+            .is_some_and(|buffer| buffer.device == device);
+    if handle.0 == 0 || !valid {
+        return AudioSourceHandle(0);
+    }
+    audio.sources.insert(
+        handle.0,
+        AudioSourceState {
+            buffer,
+            device,
+            duration_frames: None,
+            ended: None,
+            gain: 1.0,
+            pan: 0.0,
+            playback_rate: 1.0,
+            playing: false,
+            position: 0.0,
+            route: None,
+        },
+    );
+    return handle;
+}
+
+/// Creates a live mixer whose capabilities carry the host's provider identity.
+pub fn create_software_audio_mixer(provider: &ProviderRef) -> Arc<SoftwareAudioMixer> {
+    return Arc::new(SoftwareAudioMixer {
+        alive: AtomicBool::new(true),
+        graph: Mutex::new(AudioGraphState::default()),
+        next_handle: AtomicI32::new(1),
+        provider: provider.clone(),
+    });
+}
+
+/// Builds the device and mixer capabilities backed by `state`. They fail closed once it is disposed.
+pub fn create_software_audio_mixer_capabilities(
+    state: &Arc<SoftwareAudioMixer>,
+) -> HostAudioCapabilities {
+    let create_buffer_state = state.clone();
+    let create_device_state = state.clone();
+    let create_source_state = state.clone();
+    let destroy_buffer_state = state.clone();
+    let destroy_device_state = state.clone();
+    let destroy_source_state = state.clone();
+    let time_state = state.clone();
+    let ended_state = state.clone();
+    let resume_state = state.clone();
+    let gain_state = state.clone();
+    let pan_state = state.clone();
+    let rate_state = state.clone();
+    let start_state = state.clone();
+    let stop_state = state.clone();
+    let create_graph_state = state.clone();
+    let destroy_graph_state = state.clone();
+    let create_bus_state = state.clone();
+    let destroy_bus_state = state.clone();
+    let bus_gain_state = state.clone();
+    let bus_pan_state = state.clone();
+    let fade_bus_state = state.clone();
+    let master_state = state.clone();
+    let route_bus_state = state.clone();
+    let unroute_state = state.clone();
+    let route_default_state = state.clone();
+    return HostAudioCapabilities {
+        codec: None,
+        device: Some(HostAudioDeviceCapability {
+            provider: state.provider.clone(),
+            create_buffer: Arc::new(
+                move |device, channel_count, length, sample_rate, channels| {
+                    create_audio_buffer(
+                        &create_buffer_state,
+                        device,
+                        channel_count,
+                        length,
+                        sample_rate,
+                        channels,
+                    )
+                },
+            ),
+            create_device: Arc::new(move |sample_rate| {
+                create_audio_device(&create_device_state, sample_rate)
+            }),
+            create_source: Arc::new(move |device, buffer| {
+                create_audio_source(&create_source_state, device, buffer)
+            }),
+            destroy_buffer: Arc::new(move |buffer| {
+                destroy_buffer_state
+                    .graph
+                    .lock()
+                    .unwrap()
+                    .buffers
+                    .remove(&buffer.0);
+            }),
+            destroy_device: Arc::new(move |device| {
+                destroy_audio_device(&destroy_device_state, device);
+            }),
+            destroy_source: Arc::new(move |source| {
+                let mut audio = destroy_source_state.graph.lock().unwrap();
+                audio.sources.remove(&source.0);
+                audio.pending_callbacks.retain(|(id, _)| *id != source.0);
+            }),
+            fade_source_gain: None,
+            get_device_time: Arc::new(move |device| audio_device_time(&time_state, device)),
+            on_source_ended: Arc::new(move |source, listener| {
+                if let Some(source) = ended_state.graph.lock().unwrap().sources.get_mut(&source.0) {
+                    source.ended = listener;
+                }
+            }),
+            resume_device: Arc::new(move |device| {
+                let mut audio = resume_state.graph.lock().unwrap();
+                if resume_state.alive.load(Ordering::Acquire)
+                    && audio.devices.contains_key(&device.0)
+                {
+                    audio.commands.push(SoftwareAudioCommand::Resume(device));
+                }
+            }),
+            set_source_gain: Arc::new(move |source, gain| {
+                if let Some(source) = gain_state.graph.lock().unwrap().sources.get_mut(&source.0) {
+                    source.gain = gain.max(0.0);
+                }
+            }),
+            set_source_pan: Arc::new(move |source, pan| {
+                if let Some(source) = pan_state.graph.lock().unwrap().sources.get_mut(&source.0) {
+                    source.pan = pan.clamp(-1.0, 1.0);
+                }
+            }),
+            set_source_playback_rate: Arc::new(move |source, rate| {
+                if let Some(source) = rate_state.graph.lock().unwrap().sources.get_mut(&source.0) {
+                    source.playback_rate = rate.max(0.0);
+                }
+            }),
+            start_source: Arc::new(move |source, offset, duration| {
+                start_audio_source(&start_state, source, offset, duration);
+            }),
+            stop_source: Arc::new(move |source| {
+                if let Some(source) = stop_state.graph.lock().unwrap().sources.get_mut(&source.0) {
+                    source.playing = false;
+                }
+            }),
+        }),
+        mixer: Some(HostAudioMixerCapability {
+            provider: state.provider.clone(),
+            create_mixer_graph: Arc::new(move |device, gain| {
+                create_audio_graph(&create_graph_state, device, gain)
+            }),
+            destroy_mixer_graph: Arc::new(move |graph| {
+                destroy_audio_graph(&destroy_graph_state, graph);
+            }),
+            create_bus_node: Arc::new(move |graph, gain, pan| {
+                create_audio_bus(&create_bus_state, graph, gain, pan)
+            }),
+            destroy_bus_node: Arc::new(move |graph, bus| {
+                destroy_audio_bus(&destroy_bus_state, graph, bus);
+            }),
+            set_bus_node_gain: Arc::new(move |graph, bus, gain| {
+                set_audio_bus_gain(&bus_gain_state, graph, bus, gain);
+            }),
+            set_bus_node_pan: Arc::new(move |graph, bus, pan| {
+                set_audio_bus_pan(&bus_pan_state, graph, bus, pan);
+            }),
+            fade_bus_node_gain: Arc::new(move |graph, bus, gain, duration| {
+                fade_audio_bus_gain(&fade_bus_state, graph, bus, gain, duration);
+            }),
+            set_master_gain: Arc::new(move |graph, gain| {
+                if let Some((_, master)) =
+                    master_state.graph.lock().unwrap().graphs.get_mut(&graph.0)
+                {
+                    *master = gain.max(0.0);
+                }
+            }),
+            route_source_to_bus: Arc::new(move |graph, source, bus| {
+                set_audio_route(&route_bus_state, graph, source, Some(bus));
+            }),
+            unroute_source: Arc::new(move |graph, source| {
+                let mut audio = unroute_state.graph.lock().unwrap();
+                if let Some(source) = audio.sources.get_mut(&source.0)
+                    && matches!(source.route, Some(AudioRoute::Bus(route, _) | AudioRoute::Default(route)) if route == graph)
+                {
+                    source.route = None;
+                }
+            }),
+            route_source_to_default: Arc::new(move |graph, source| {
+                set_audio_route(&route_default_state, graph, source, None);
+            }),
+        }),
+    };
+}
+
+fn allocate_audio_handle(state: &SoftwareAudioMixer) -> i32 {
+    if !state.alive.load(Ordering::Acquire) {
+        return 0;
+    }
+    return state
+        .next_handle
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+            Some(if current == i32::MAX { 1 } else { current + 1 })
+        })
+        .unwrap_or(0)
+        .max(1);
+}
+
+fn audio_device_time(state: &SoftwareAudioMixer, device: AudioDeviceHandle) -> f64 {
+    let audio = state.graph.lock().unwrap();
+    let Some(device) = audio.devices.get(&device.0) else {
+        return 0.0;
+    };
+    return device.rendered_frames as f64 / f64::from(device.sample_rate.max(1.0));
+}
+
+fn audio_fade_gain(fade: AudioFade, frame: u64) -> f32 {
+    if frame >= fade.end_frame || fade.end_frame <= fade.start_frame {
+        return fade.to;
+    }
+    let elapsed = frame.saturating_sub(fade.start_frame) as f32;
+    let duration = fade.end_frame.saturating_sub(fade.start_frame) as f32;
+    return fade.from + (fade.to - fade.from) * (elapsed / duration);
+}
+
+fn destroy_audio_bus(
+    state: &SoftwareAudioMixer,
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+) {
+    let mut audio = state.graph.lock().unwrap();
+    if audio
+        .buses
+        .get(&bus.0)
+        .is_some_and(|(owner, _)| *owner == graph)
+    {
+        audio.buses.remove(&bus.0);
+        for source in audio.sources.values_mut() {
+            if matches!(source.route, Some(AudioRoute::Bus(owner, node)) if owner == graph && node == bus)
+            {
+                source.route = None;
+            }
+        }
+    }
+}
+
+fn destroy_audio_device(state: &SoftwareAudioMixer, device: AudioDeviceHandle) {
+    let mut audio = state.graph.lock().unwrap();
+    if audio.devices.remove(&device.0).is_none() {
+        return;
+    }
+    audio.buffers.retain(|_, buffer| buffer.device != device);
+    audio.sources.retain(|_, source| source.device != device);
+    let graphs: Vec<i32> = audio
+        .graphs
+        .iter()
+        .filter_map(|(handle, (owner, _))| (*owner == device).then_some(*handle))
+        .collect();
+    for graph in graphs {
+        audio.graphs.remove(&graph);
+        audio.buses.retain(|_, (owner, _)| owner.0 != graph);
+    }
+    let mut pending = std::mem::take(&mut audio.pending_callbacks);
+    pending.retain(|(source, _)| audio.sources.contains_key(source));
+    audio.pending_callbacks = pending;
+    audio.commands.push(SoftwareAudioCommand::Destroy(device));
+}
+
+fn destroy_audio_graph(state: &SoftwareAudioMixer, graph: AudioMixerGraphHandle) {
+    let mut audio = state.graph.lock().unwrap();
+    if audio.graphs.remove(&graph.0).is_none() {
+        return;
+    }
+    audio.buses.retain(|_, (owner, _)| *owner != graph);
+    for source in audio.sources.values_mut() {
+        if matches!(source.route, Some(AudioRoute::Bus(owner, _) | AudioRoute::Default(owner)) if owner == graph)
+        {
+            source.route = None;
+        }
+    }
+}
+
+/// Runs the completion listeners of sources that ended since the last call. Hosts call this from their
+/// pump, so listeners never run on the audio thread.
+pub fn dispatch_software_audio_mixer_callbacks(state: &SoftwareAudioMixer) {
+    let callbacks = std::mem::take(&mut state.graph.lock().unwrap().pending_callbacks);
+    for (source, callback) in callbacks {
+        // An earlier listener may have destroyed this source.
+        let live = state.graph.lock().unwrap().sources.contains_key(&source);
+        if live {
+            callback();
+        }
+    }
+}
+
+/// Releases everything the mixer holds. Retained capabilities and native callbacks then fail closed.
+pub fn dispose_software_audio_mixer(state: &SoftwareAudioMixer) {
+    state.alive.store(false, Ordering::Release);
+    *state.graph.lock().unwrap() = AudioGraphState::default();
+}
+
+fn fade_audio_bus_gain(
+    state: &SoftwareAudioMixer,
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+    gain: f32,
+    duration_ms: f32,
+) {
+    let mut audio = state.graph.lock().unwrap();
+    let Some((device, _)) = audio.graphs.get(&graph.0).copied() else {
+        return;
+    };
+    let Some(device) = audio.devices.get(&device.0) else {
+        return;
+    };
+    let start_frame = device.rendered_frames;
+    let duration_frames = if duration_ms.is_finite() && duration_ms > 0.0 {
+        (duration_ms / 1_000.0 * device.sample_rate).ceil() as u64
+    } else {
+        0
+    };
+    let Some((owner, bus)) = audio.buses.get_mut(&bus.0) else {
+        return;
+    };
+    if *owner != graph {
+        return;
+    }
+    let target = gain.max(0.0);
+    if duration_frames == 0 {
+        bus.gain = target;
+        bus.fade = None;
+        return;
+    }
+    let from = bus
+        .fade
+        .map_or(bus.gain, |fade| audio_fade_gain(fade, start_frame));
+    bus.fade = Some(AudioFade {
+        end_frame: start_frame.saturating_add(duration_frames),
+        from,
+        start_frame,
+        to: target,
+    });
+}
+
+/// Returns a device's readiness, or `Invalid` for a handle that names no live device.
+pub fn get_software_audio_device_status(
+    state: &SoftwareAudioMixer,
+    device: AudioDeviceHandle,
+) -> SoftwareAudioDeviceStatus {
+    return state
+        .graph
+        .lock()
+        .unwrap()
+        .devices
+        .get(&device.0)
+        .map_or(SoftwareAudioDeviceStatus::Invalid, |device| {
+            device.status.clone()
+        });
+}
+
+/// Renders the next frames of `device` into `out`, interleaved stereo, and advances its clock. `out` is
+/// silent when the device or the mixer is gone. A native audio callback calls this on its own thread.
+pub fn mix_software_audio_frames(
+    out: &mut [f32],
+    state: &SoftwareAudioMixer,
+    device: AudioDeviceHandle,
+) {
+    out.fill(0.0);
+    let frame_count = out.len() / 2;
+    if !state.alive.load(Ordering::Acquire) {
+        return;
+    }
+    let mut ended = Vec::new();
+    {
+        let mut audio = state.graph.lock().unwrap();
+        let Some(device_state) = audio.devices.get(&device.0) else {
+            return;
+        };
+        let output_rate = device_state.sample_rate.max(1.0);
+        let rendered_start = device_state.rendered_frames;
+        let source_ids: Vec<i32> = audio
+            .sources
+            .iter()
+            .filter_map(|(id, source)| (source.device == device && source.playing).then_some(*id))
+            .collect();
+        for source_id in source_ids {
+            let Some(mut source) = audio.sources.remove(&source_id) else {
+                continue;
+            };
+            let Some(buffer) = audio.buffers.get(&source.buffer.0) else {
+                source.playing = false;
+                audio.sources.insert(source_id, source);
+                continue;
+            };
+            let (route_master, route_bus, route_pan) = match source.route {
+                None => (1.0, None, 0.0),
+                Some(AudioRoute::Default(graph)) => audio
+                    .graphs
+                    .get(&graph.0)
+                    .filter(|(owner, _)| *owner == device)
+                    .map(|(_, gain)| (*gain, None, 0.0))
+                    .unwrap_or((0.0, None, 0.0)),
+                Some(AudioRoute::Bus(graph, bus)) => {
+                    match (audio.graphs.get(&graph.0), audio.buses.get(&bus.0)) {
+                        (Some((owner, master)), Some((bus_owner, bus)))
+                            if *owner == device && *bus_owner == graph =>
+                        {
+                            (*master, Some((bus.gain, bus.fade)), bus.pan)
+                        }
+                        _ => (0.0, None, 0.0),
+                    }
+                }
+            };
+            let pan = (source.pan + route_pan).clamp(-1.0, 1.0);
+            let step = f64::from(buffer.sample_rate / output_rate * source.playback_rate);
+            let end = source
+                .duration_frames
+                .unwrap_or(buffer.length as f64)
+                .min(buffer.length as f64);
+            for frame in 0..frame_count {
+                let index = source.position.floor() as usize;
+                if source.position >= end || index >= buffer.length {
+                    source.playing = false;
+                    break;
+                }
+                let left = buffer.channels[0][index];
+                let right = buffer
+                    .channels
+                    .get(1)
+                    .map_or(left, |channel| channel[index]);
+                let bus_gain = route_bus.map_or(1.0, |(gain, fade)| {
+                    fade.map_or(gain, |fade| {
+                        audio_fade_gain(fade, rendered_start.saturating_add(frame as u64))
+                    })
+                });
+                let route_gain = route_master * bus_gain;
+                let left_gain = source.gain * route_gain * if pan > 0.0 { 1.0 - pan } else { 1.0 };
+                let right_gain = source.gain * route_gain * if pan < 0.0 { 1.0 + pan } else { 1.0 };
+                out[frame * 2] += left * left_gain;
+                out[frame * 2 + 1] += right * right_gain;
+                source.position += step;
+            }
+            if source.position >= end {
+                source.playing = false;
+            }
+            if !source.playing
+                && let Some(listener) = source.ended.take()
+            {
+                ended.push((source_id, listener));
+            }
+            audio.sources.insert(source_id, source);
+        }
+        for sample in out.iter_mut() {
+            *sample = sample.clamp(-1.0, 1.0);
+        }
+        if let Some(device) = audio.devices.get_mut(&device.0) {
+            device.rendered_frames = device.rendered_frames.saturating_add(frame_count as u64);
+        }
+        let rendered_end = rendered_start.saturating_add(frame_count as u64);
+        let device_graphs: Vec<_> = audio
+            .graphs
+            .iter()
+            .filter_map(|(handle, (owner, _))| (*owner == device).then_some(*handle))
+            .collect();
+        for (graph, bus) in audio.buses.values_mut() {
+            if device_graphs.contains(&graph.0)
+                && let Some(fade) = bus.fade
+                && rendered_end >= fade.end_frame
+            {
+                bus.gain = fade.to;
+                bus.fade = None;
+            }
+        }
+        audio.pending_callbacks.extend(ended);
+    }
+}
+
+fn set_audio_bus_gain(
+    state: &SoftwareAudioMixer,
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+    gain: f32,
+) {
+    if let Some((owner, bus)) = state.graph.lock().unwrap().buses.get_mut(&bus.0)
+        && *owner == graph
+    {
+        bus.fade = None;
+        bus.gain = gain.max(0.0);
+    }
+}
+
+fn set_audio_bus_pan(
+    state: &SoftwareAudioMixer,
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+    pan: f32,
+) {
+    if let Some((owner, bus)) = state.graph.lock().unwrap().buses.get_mut(&bus.0)
+        && *owner == graph
+    {
+        bus.pan = pan.clamp(-1.0, 1.0);
+    }
+}
+
+fn set_audio_route(
+    state: &SoftwareAudioMixer,
+    graph: AudioMixerGraphHandle,
+    source: AudioSourceHandle,
+    bus: Option<AudioBusNodeHandle>,
+) {
+    let mut audio = state.graph.lock().unwrap();
+    let Some((device, _)) = audio.graphs.get(&graph.0).copied() else {
+        return;
+    };
+    if bus.is_some_and(|bus| {
+        !audio
+            .buses
+            .get(&bus.0)
+            .is_some_and(|(owner, _)| *owner == graph)
+    }) {
+        return;
+    }
+    if let Some(source) = audio.sources.get_mut(&source.0)
+        && source.device == device
+    {
+        source.route = Some(match bus {
+            Some(bus) => AudioRoute::Bus(graph, bus),
+            None => AudioRoute::Default(graph),
+        });
+    }
+}
+
+/// Adopts the rate a native stream actually opened at, when it is not the requested one. Call it before
+/// the stream starts: the device clock and any fade count frames at this rate.
+pub fn set_software_audio_device_sample_rate(
+    state: &SoftwareAudioMixer,
+    device: AudioDeviceHandle,
+    sample_rate: f32,
+) {
+    if let Some(device) = state.graph.lock().unwrap().devices.get_mut(&device.0) {
+        device.sample_rate = sample_rate;
+    }
+}
+
+/// Records the outcome of opening or running a device's native stream.
+pub fn set_software_audio_device_status(
+    state: &SoftwareAudioMixer,
+    device: AudioDeviceHandle,
+    status: SoftwareAudioDeviceStatus,
+) {
+    if let Some(device) = state.graph.lock().unwrap().devices.get_mut(&device.0) {
+        device.status = status;
+    }
+}
+
+fn start_audio_source(
+    state: &SoftwareAudioMixer,
+    source: AudioSourceHandle,
+    offset_seconds: f64,
+    duration_seconds: f64,
+) {
+    let mut audio = state.graph.lock().unwrap();
+    let Some(buffer_handle) = audio.sources.get(&source.0).map(|source| source.buffer) else {
+        return;
+    };
+    let Some(sample_rate) = audio
+        .buffers
+        .get(&buffer_handle.0)
+        .map(|buffer| buffer.sample_rate)
+    else {
+        return;
+    };
+    if let Some(source) = audio.sources.get_mut(&source.0) {
+        source.position = offset_seconds.max(0.0) * f64::from(sample_rate);
+        source.duration_frames = (duration_seconds > 0.0)
+            .then_some(source.position + duration_seconds * f64::from(sample_rate));
+        source.playing = true;
+    }
+}
+
+/// Takes the pending device work, oldest first.
+pub fn take_software_audio_mixer_commands(state: &SoftwareAudioMixer) -> Vec<SoftwareAudioCommand> {
+    return std::mem::take(&mut state.graph.lock().unwrap().commands);
+}

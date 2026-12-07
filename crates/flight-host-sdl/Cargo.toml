@@ -10,7 +10,7 @@ description = "SDL3 native window, input, GL and wgpu capability provider for Fl
 
 [features]
 default = []
-audio = ["dep:flight-media"]
+audio = ["dep:flight-host-audio-mixer", "dep:flight-media"]
 clipboard = ["dep:flight-clipboard"]
 dialogs = ["dep:flight-dialog", "dep:flight-stream", "dep:rustix"]
 filesystem = ["dep:flight-filesystem", "dep:flight-stream", "dep:rustix"]
@@ -26,6 +26,7 @@ flight-entity = { workspace = true }
 flight-filesystem = { workspace = true, optional = true }
 flight-geometry = { workspace = true }
 flight-host = { workspace = true }
+flight-host-audio-mixer = { path = "../flight-host-audio-mixer", version = "0.6.0", optional = true }
 flight-input = { workspace = true }
 flight-lifecycle = { workspace = true }
 flight-media = { workspace = true, optional = true }
