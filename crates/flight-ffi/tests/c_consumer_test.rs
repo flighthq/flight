@@ -448,6 +448,22 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
     }
 }
 
+// registerDragonBonesSectionHandler and registerDragonBonesTimelineHandler from C with the SDK's
+// typed readers and the actual DragonBones importer: from an empty registry, the bones section
+// reader brings in the bones, the animations reader the animation with its bone timeline reported
+// unregistered and no channel, and the bone timeline reader a clip sampling the rotate frames.
+#[test]
+fn dragon_bones_handler_registrations_shape_the_import_from_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("dragon_bones_handlers.c", "dragon_bones_handlers", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi dragon bones handlers: ok"
+        );
+    }
+}
+
 // registerSpineJsonSectionHandler and registerSpineJsonTimelineHandler from C with the SDK's typed
 // readers and the actual Spine importer: from an empty registry, the bones section reader brings in
 // the bones, the animations reader the animation with its bone timeline reported unregistered, and
