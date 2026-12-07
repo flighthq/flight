@@ -1,3 +1,5 @@
+//! flight-compiler: target-native
+
 //! The per-render-state set of canvas shape commands. A GPU or DOM backend registers onto its own
 //! state, and its shape rasterizer resolves commands through that same state.
 

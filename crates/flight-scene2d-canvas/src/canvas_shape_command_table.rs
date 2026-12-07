@@ -1,3 +1,5 @@
+//! flight-compiler: target-native
+
 //! The vector shape commands as a kind table, for render state options that take one.
 
 use std::sync::Arc;

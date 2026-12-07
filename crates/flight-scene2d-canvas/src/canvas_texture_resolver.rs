@@ -1,3 +1,5 @@
+//! flight-compiler: target-native
+
 //! The canvas resources shape fills resolve through: offscreen surfaces from the canvas host, owned
 //! by the resolver set until it is destroyed.
 

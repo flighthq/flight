@@ -1,3 +1,5 @@
+//! flight-compiler: target-native
+
 //! The canvas handlers for the vector shape commands: fills, gradient fills, line styles and path
 //! building. Texture-backed fills and strokes are a separate assembly.
 

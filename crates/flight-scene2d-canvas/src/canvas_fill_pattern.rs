@@ -1,3 +1,5 @@
+//! flight-compiler: target-native
+
 //! Shape gradient fills as Canvas 2D styles. A shape gradient is authored in Flash's gradient box,
 //! normalized to ±819.2 units and placed by the gradient matrix.
 

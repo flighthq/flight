@@ -1,3 +1,5 @@
+//! flight-compiler: target-native
+
 //! Canvas 2D rendering for Flight scenes: replays scene graph content into a host Canvas 2D
 //! context. Shapes come first: their command streams replay through a per-render-state command
 //! set, and `create_canvas_shape_rasterizer` lends that replay to the GL and WGPU backends for the

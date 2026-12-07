@@ -1,3 +1,5 @@
+//! flight-compiler: target-native
+
 //! Replaying a shape's command stream into a Canvas 2D context.
 
 // flight-lint: allow-file(contract-vocabulary) D17 canvas renderers are backend-typed dispatch over the host Canvas 2D API trait object and the generic render state they draw for

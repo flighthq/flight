@@ -1,3 +1,5 @@
+//! flight-compiler: target-native
+
 //! The shape rasterizer a GPU or DOM backend registers to draw the fills it has no tessellated
 //! form for.
 

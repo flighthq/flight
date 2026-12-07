@@ -1,3 +1,5 @@
+//! flight-compiler: target-native
+
 // flight-lint: allow-file(contract-vocabulary) D17 canvas renderers are backend-typed dispatch over the host Canvas 2D API trait object and the generic render state they draw for
 // flight-lint: allow-file(f64) D1: shape command coordinates, widths and pen positions are the TS Number lane the command stream carries
 
