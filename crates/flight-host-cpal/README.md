@@ -33,4 +33,4 @@ loop {
 - Completion listeners run from the pump, never on the audio thread.
 - Dropping the host stops its streams. Retained capabilities then do nothing.
 
-Decoding is separate: see `flight-host-audio-codecs` for Ogg Vorbis and WAV. Recording is not provided.
+Decoding is separate: see `flight-host-audio-codecs` for MP3, Ogg Vorbis and WAV. Recording is not provided.

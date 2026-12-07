@@ -4,7 +4,7 @@ use std::sync::atomic::AtomicBool;
 use flight_audio::{HostAudioCodecCapability, HostAudioDecodeCapabilities};
 use flight_host::ProviderRef;
 
-/// A Rust-native WAV/Ogg Vorbis decode service and the capability records callers borrow from it.
+/// A Rust-native MP3, Ogg Vorbis and WAV decode service and the capability records callers borrow from it.
 /// Plain host data, not an Entity, with no process-global state. Disposing or dropping it makes
 /// every retained capability callback fail closed.
 pub struct AudioCodecsHost {

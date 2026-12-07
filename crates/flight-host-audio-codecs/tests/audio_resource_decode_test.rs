@@ -108,7 +108,9 @@ mod decode_audio_resource_bytes_scenario {
             &sources,
             None,
         );
-        let expected = if cfg!(feature = "ogg") {
+        let expected = if cfg!(feature = "mp3") {
+            Some("sound.mp3")
+        } else if cfg!(feature = "ogg") {
             Some("sound.ogg")
         } else if cfg!(feature = "wav") {
             Some("sound.wav")

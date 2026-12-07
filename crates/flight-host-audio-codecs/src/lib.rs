@@ -5,6 +5,8 @@ mod decoded_audio;
 #[cfg(test)]
 #[path = "../tests/generated_media.rs"]
 mod generated_media;
+#[cfg(feature = "mp3")]
+mod mp3_decoder;
 #[cfg(feature = "ogg")]
 mod ogg_vorbis_decoder;
 mod types;

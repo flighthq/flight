@@ -1,6 +1,6 @@
 # flight-host-audio-codecs
 
-`flight-host-audio-codecs` is Flight's opt-in, Rust-only WAV and Ogg Vorbis decode service. It is a
+`flight-host-audio-codecs` is Flight's opt-in, Rust-only MP3, Ogg Vorbis and WAV decode service. It is a
 workspace member outside `default-members`, so a root default build does not resolve or compile its
 codec backings. It is outside `flight-sdk` and has no FFI or aggregate-native feature.
 
@@ -11,7 +11,7 @@ codec backings. It is outside `flight-sdk` and has no FFI or aggregate-native fe
 | Record | Shape | Fit |
 | --- | --- | --- |
 | `HostAudioDecodeFormatCapability` | `decode(bytes, signal)` returns a future of `Option<AudioBuffer>`; `None` is the expected miss | Direct. Each backing decodes owned encoded bytes to planar `f32` channels, which become a new `AudioBuffer`. Every failure resolves to `None`. |
-| `HostAudioDecodeCapabilities` | Seven closed container slots | `wav` and `ogg` are filled under their features; the other five stay empty. |
+| `HostAudioDecodeCapabilities` | Seven closed container slots | `mp3`, `ogg` and `wav` are filled under their features; the other four stay empty. |
 | `HostAudioCodecCapability` | `can_play_type(mime)` | Filled. A type is playable exactly when this host decodes it: a native host plays decoded PCM through the mixer. |
 
 Every capability carries the host's one provider identity (`get_audio_codecs_host_provider`).
@@ -26,16 +26,16 @@ the host. `create_audio_codecs_host` returns `None` for out-of-range options, an
 | --- | --- | --- |
 | `wav` | `wav` feature | `hound` 3.5. RIFF/WAVE with integer PCM (8, 16, 24 or 32 bits, plain or extensible header) or 32-bit IEEE float. Integer samples scale by 2^(bits − 1), so the full negative code is exactly −1.0. Float samples pass through unclamped. A-law, µ-law, ADPCM, 64-bit float and non-byte-aligned depths are unsupported encodings. |
 | `ogg` | `ogg` feature | `lewton` 0.10 over the `ogg` 0.8 container reader. Vorbis I only. Only the first logical stream is decoded; other streams are skipped. The final packet is trimmed to the last page's granule position. Ogg streams carrying another codec are unsupported encodings. |
-| `aac`, `flac`, `mp3`, `mp4`, `webm` | no | no backing in this crate |
+| `mp3` | `mp3` feature | `nanomp3` 0.2. MPEG Layer III, mono or stereo. ID3 and APE tags are skipped, and the encoder delay and padding recorded in a LAME tag are trimmed, so loops stay seamless. A stream that changes its sample rate or channel count is an unsupported encoding. |
+| `aac`, `flac`, `mp4`, `webm` | no | no backing in this crate |
 
 `can_play_type` answers `true` for a MIME type that routes to an enabled slot. The routing uses
 the same essence aliases as `flight-audio`'s `get_audio_decode_slot`. A `codecs` parameter, when
-present, may name only `1` (PCM) or `3` (float) for WAV, and only `vorbis` for Ogg.
+present, may name only `1` (PCM) or `3` (float) for WAV, only `vorbis` for Ogg, and only `mp3` for MP3.
 
 Each replaceable library is named only in its format module and `Cargo.toml`: `hound` in
-`wav_decoder.rs`, and `lewton` with `ogg` in `ogg_vorbis_decoder.rs`. Both formats are default
-features. The `--no-default-features`, `wav`-only and `ogg`-only builds are each valid on their
-own.
+`wav_decoder.rs`, `lewton` with `ogg` in `ogg_vorbis_decoder.rs`, and `nanomp3` in `mp3_decoder.rs`.
+All three formats are default features, and each builds on its own.
 
 ## Ownership, limits and threads
 
@@ -48,7 +48,7 @@ that the caller owns.
 Disposal works as follows:
 - Later direct calls and every retained callback fail closed.
 - A future created before disposal resolves to `None` when polled.
-- A decode in progress stops at its next Vorbis packet or 65,536-sample WAV block.
+- A decode in progress stops at its next MP3 frame, Vorbis packet or 65,536-sample WAV block.
 - `can_play_type` answers `false`.
 - Disposing twice is a no-op, and dropping the host disposes it.
 
@@ -74,6 +74,7 @@ Untrusted header sizes are settled before any backing parser sees the input:
   whole number of frames is malformed.
 - **Vorbis.** Codebook tables are bounded at 2^22 entries plus lookup values per stream. This is
   checked before the setup header reaches `lewton`.
+- **MP3.** No declared length is used. Storage grows one decoded frame at a time, each checked first.
 
 A panic inside a backing library is caught, and the decode fails as malformed input.
 

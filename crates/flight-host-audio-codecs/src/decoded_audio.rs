@@ -1,14 +1,14 @@
 use std::sync::atomic::Ordering;
-#[cfg(any(feature = "ogg", feature = "wav"))]
+#[cfg(any(feature = "mp3", feature = "ogg", feature = "wav"))]
 use std::sync::{Arc, RwLock};
 
-#[cfg(any(feature = "ogg", feature = "wav"))]
+#[cfg(any(feature = "mp3", feature = "ogg", feature = "wav"))]
 use flight_audio::AudioBuffer;
-#[cfg(any(feature = "ogg", feature = "wav"))]
+#[cfg(any(feature = "mp3", feature = "ogg", feature = "wav"))]
 use flight_entity::Ref;
 use flight_stream::{AbortSignal, is_abort_signal_aborted};
 
-#[cfg(any(feature = "ogg", feature = "wav"))]
+#[cfg(any(feature = "mp3", feature = "ogg", feature = "wav"))]
 use crate::types::AudioCodecsHostOptions;
 use crate::types::{AudioCodecsHostDecodeExplanationReason, AudioCodecsHostState};
 
@@ -33,7 +33,7 @@ pub(crate) fn create_decode_failure(
 /// Moves decoded planar channels into a new AudioBuffer without a zero-filled intermediate copy.
 /// Callers have already validated the channel count, sample rate and a nonzero equal length
 /// against the AudioBuffer constructor's ranges.
-#[cfg(any(feature = "ogg", feature = "wav"))]
+#[cfg(any(feature = "mp3", feature = "ogg", feature = "wav"))]
 pub(crate) fn create_decoded_audio_buffer(
     sample_rate: u32,
     channels: Vec<Vec<f32>>,
@@ -66,7 +66,7 @@ pub(crate) fn check_decode_watch(watch: &DecodeWatch<'_>) -> Result<(), DecodeFa
     return Ok(());
 }
 
-#[cfg(any(feature = "ogg", feature = "wav"))]
+#[cfg(any(feature = "mp3", feature = "ogg", feature = "wav"))]
 pub(crate) fn no_audio_frames() -> DecodeFailure {
     return create_decode_failure(
         AudioCodecsHostDecodeExplanationReason::NoAudioFrames,
@@ -76,7 +76,7 @@ pub(crate) fn no_audio_frames() -> DecodeFailure {
 
 /// Rejects a channel count or sample rate an AudioBuffer cannot hold, or one beyond the host's
 /// channel limit, before any sample storage is allocated.
-#[cfg(any(feature = "ogg", feature = "wav"))]
+#[cfg(any(feature = "mp3", feature = "ogg", feature = "wav"))]
 pub(crate) fn validate_decoded_layout(
     options: &AudioCodecsHostOptions,
     channels: usize,
@@ -104,7 +104,7 @@ pub(crate) fn validate_decoded_layout(
 }
 
 /// Rejects a frame count whose samples across every channel would exceed the host limit.
-#[cfg(any(feature = "ogg", feature = "wav"))]
+#[cfg(any(feature = "mp3", feature = "ogg", feature = "wav"))]
 pub(crate) fn validate_decoded_sample_count(
     options: &AudioCodecsHostOptions,
     channels: usize,
@@ -122,9 +122,9 @@ pub(crate) fn validate_decoded_sample_count(
     return Ok(());
 }
 
-#[cfg(any(feature = "ogg", feature = "wav"))]
+#[cfg(any(feature = "mp3", feature = "ogg", feature = "wav"))]
 const MAX_AUDIO_BUFFER_CHANNELS: usize = 32;
-#[cfg(any(feature = "ogg", feature = "wav"))]
+#[cfg(any(feature = "mp3", feature = "ogg", feature = "wav"))]
 const MAX_AUDIO_BUFFER_SAMPLE_RATE: u32 = 768_000;
-#[cfg(any(feature = "ogg", feature = "wav"))]
+#[cfg(any(feature = "mp3", feature = "ogg", feature = "wav"))]
 const MIN_AUDIO_BUFFER_SAMPLE_RATE: u32 = 3_000;

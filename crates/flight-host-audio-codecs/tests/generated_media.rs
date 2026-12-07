@@ -1,4 +1,4 @@
-//! Byte generators for the WAV and Ogg Vorbis inputs the tests decode. Plain std code with no
+//! Byte generators for the MP3, WAV and Ogg Vorbis inputs the tests decode. Plain std code with no
 //! crate dependencies, so the library's own unit tests can include it too.
 #![allow(dead_code)]
 
@@ -471,3 +471,45 @@ const OGG_FIRST_PAGE: u8 = 0x02;
 const OGG_LAST_PAGE: u8 = 0x04;
 /// Entry codewords for lengths 2, 1, 2 in entry order: each takes the lowest free codeword.
 const VALUE_BOOK_CODEWORDS: [&str; 3] = ["00", "1", "01"];
+
+/// One MPEG-1 Layer III frame at 44.1 kHz and 128 kbit/s: 417 bytes decoding to 1,152 samples a
+/// channel. A loud channel sets its four lowest spectral lines to one in both granules.
+pub(crate) fn encode_mp3_frame(loud_channels: &[bool]) -> Vec<u8> {
+    let channel_mode = if loud_channels.len() == 1 { 0xc0 } else { 0x00 };
+    let mut bits = Vec::new();
+    push_mp3_bits(&mut bits, 0, 9); // main_data_begin
+    push_mp3_bits(&mut bits, 0, if loud_channels.len() == 1 { 5 } else { 3 }); // private bits
+    push_mp3_bits(&mut bits, 0, 4 * loud_channels.len()); // scale factor selection
+    for loud in [loud_channels, loud_channels].concat() {
+        push_mp3_bits(&mut bits, if loud { 8 } else { 0 }, 12); // part2_3_length
+        push_mp3_bits(&mut bits, 0, 9); // big_values
+        push_mp3_bits(&mut bits, 200, 8); // global_gain
+        push_mp3_bits(&mut bits, 0, 4 + 1 + 15 + 7 + 2); // scale factors, window, tables, regions, flags
+        push_mp3_bits(&mut bits, 1, 1); // count1 table B: fixed four-bit codes
+    }
+    for _ in [loud_channels, loud_channels]
+        .concat()
+        .iter()
+        .filter(|loud| return **loud)
+    {
+        push_mp3_bits(&mut bits, 0, 8); // code 0000 is (1, 1, 1, 1), then four positive signs
+    }
+    let mut bytes = vec![0xff, 0xfb, 0x90, channel_mode];
+    for byte in bits.chunks(8) {
+        bytes.push(
+            byte.iter()
+                .fold(0, |value, bit| return (value << 1) | u8::from(*bit))
+                << (8 - byte.len()),
+        );
+    }
+    bytes.resize(417, 0);
+    return bytes;
+}
+
+fn push_mp3_bits(bits: &mut Vec<bool>, value: u32, count: usize) {
+    bits.extend(
+        (0..count)
+            .rev()
+            .map(|shift| return shift < 32 && (value >> shift) & 1 == 1),
+    );
+}

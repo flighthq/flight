@@ -2,7 +2,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-#[cfg(any(feature = "ogg", feature = "wav"))]
+#[cfg(any(feature = "mp3", feature = "ogg", feature = "wav"))]
 use flight_audio::HostAudioDecodeFormatCapability;
 use flight_audio::{
     AudioBuffer, HostAudioCodecCapability, HostAudioDecodeCapabilities,
@@ -71,7 +71,21 @@ fn create_decode_capabilities(
     return HostAudioDecodeCapabilities {
         aac: None,
         flac: None,
-        mp3: None,
+        mp3: {
+            #[cfg(feature = "mp3")]
+            {
+                Some(create_decode_slot(
+                    _state,
+                    _options,
+                    _provider,
+                    AudioCodecsHostFormat::Mp3,
+                ))
+            }
+            #[cfg(not(feature = "mp3"))]
+            {
+                None
+            }
+        },
         mp4: None,
         ogg: {
             #[cfg(feature = "ogg")]
@@ -107,7 +121,7 @@ fn create_decode_capabilities(
     };
 }
 
-#[cfg(any(feature = "ogg", feature = "wav"))]
+#[cfg(any(feature = "mp3", feature = "ogg", feature = "wav"))]
 fn create_decode_slot(
     state: &Arc<AudioCodecsHostState>,
     options: &AudioCodecsHostOptions,
@@ -147,6 +161,7 @@ fn can_play_with_parts(state: &AudioCodecsHostState, mime_type: &str) -> bool {
     return codecs.split(',').all(|codec| {
         let codec = codec.trim().to_lowercase();
         return match format {
+            AudioCodecsHostFormat::Mp3 => codec == "mp3",
             AudioCodecsHostFormat::Ogg => codec == "vorbis",
             // WAVE format tags: 1 is integer PCM, 3 is IEEE float.
             AudioCodecsHostFormat::Wav => codec == "1" || codec == "3",
@@ -154,7 +169,7 @@ fn can_play_with_parts(state: &AudioCodecsHostState, mime_type: &str) -> bool {
     });
 }
 
-/// Decodes WAV or Ogg Vorbis bytes through this host, routing by the MIME essence the
+/// Decodes MP3, Ogg Vorbis or WAV bytes through this host, routing by the MIME essence the
 /// `flight-audio` decode slots use. Returns `None` for an unknown or unavailable format,
 /// malformed, truncated or unsupported input, an exceeded limit, an aborted signal or a disposed
 /// host; `explain_audio_codecs_host_decode` distinguishes the reason.
@@ -176,6 +191,12 @@ fn decode_format(
     watch: &DecodeWatch<'_>,
 ) -> Result<Ref<AudioBuffer>, DecodeFailure> {
     match format {
+        AudioCodecsHostFormat::Mp3 => {
+            #[cfg(feature = "mp3")]
+            return crate::mp3_decoder::decode_mp3(options, bytes, watch);
+            #[cfg(not(feature = "mp3"))]
+            unreachable!("disabled formats are rejected before decoding");
+        }
         AudioCodecsHostFormat::Ogg => {
             #[cfg(feature = "ogg")]
             return crate::ogg_vorbis_decoder::decode_ogg_vorbis(options, bytes, watch);
@@ -282,14 +303,14 @@ pub fn explain_audio_codecs_host_options(
     };
 }
 
-/// Borrowed playability query. `can_play_type` is true for a WAV or Ogg MIME type whose feature
-/// is enabled and whose `codecs` parameter, when present, names only integer PCM (`1`), IEEE
-/// float (`3`) or `vorbis`. A retained callback answers `false` after the host is disposed.
+/// Borrowed playability query. `can_play_type` is true for an MP3, Ogg or WAV MIME type whose
+/// feature is enabled and whose `codecs` parameter, when present, names only `mp3`, `vorbis`, or
+/// integer PCM (`1`) and IEEE float (`3`) respectively. A retained callback answers `false` after the host is disposed.
 pub fn get_audio_codecs_host_codec_capability(host: &AudioCodecsHost) -> &HostAudioCodecCapability {
     return &host.codec;
 }
 
-/// Borrowed decode capabilities. The `wav` and `ogg` slots are filled only when their same-named
+/// Borrowed decode capabilities. The `mp3`, `ogg` and `wav` slots are filled only when their same-named
 /// crate features are enabled; every other slot is empty. Retained callbacks fail closed after
 /// the host is disposed or dropped.
 pub fn get_audio_codecs_host_decode_capabilities(
@@ -310,15 +331,19 @@ pub fn is_audio_codecs_host_disposed(host: &AudioCodecsHost) -> bool {
 
 fn is_audio_codecs_host_format_enabled(format: AudioCodecsHostFormat) -> bool {
     return match format {
+        AudioCodecsHostFormat::Mp3 => cfg!(feature = "mp3"),
         AudioCodecsHostFormat::Ogg => cfg!(feature = "ogg"),
         AudioCodecsHostFormat::Wav => cfg!(feature = "wav"),
     };
 }
 
 /// Maps a MIME type to this host's container by the same essence aliases `flight-audio` uses to
-/// pick the `ogg` and `wav` decode slots.
+/// pick the `mp3`, `ogg` and `wav` decode slots.
 fn resolve_audio_codecs_host_format(mime_type: &str) -> Option<AudioCodecsHostFormat> {
     return match get_audio_mime_type_essence(mime_type).as_str() {
+        "audio/mpeg" | "audio/mp3" | "audio/mpeg3" | "audio/x-mpeg" => {
+            Some(AudioCodecsHostFormat::Mp3)
+        }
         "audio/ogg" | "audio/vorbis" | "application/ogg" => Some(AudioCodecsHostFormat::Ogg),
         "audio/wav" | "audio/wave" | "audio/x-wav" | "audio/vnd.wave" => {
             Some(AudioCodecsHostFormat::Wav)
@@ -359,6 +384,7 @@ impl Drop for AudioCodecsHost {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AudioCodecsHostFormat {
+    Mp3,
     Ogg,
     Wav,
 }

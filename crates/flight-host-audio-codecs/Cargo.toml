@@ -6,11 +6,12 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
-description = "Rust-native WAV and Ogg Vorbis decode provider for Flight audio"
+description = "Rust-native MP3, Ogg Vorbis and WAV decode provider for Flight audio"
 autotests = false
 
 [features]
-default = ["ogg", "wav"]
+default = ["mp3", "ogg", "wav"]
+mp3 = ["dep:nanomp3"]
 ogg = ["dep:lewton", "dep:ogg"]
 wav = ["dep:hound"]
 
@@ -28,6 +29,7 @@ flight-host = { workspace = true }
 flight-stream = { workspace = true }
 hound = { version = "=3.5.1", optional = true }
 lewton = { version = "=0.10.2", default-features = false, features = ["ogg"], optional = true }
+nanomp3 = { version = "=0.2.0", default-features = false, features = ["alloc"], optional = true }
 ogg = { version = "=0.8.0", optional = true }
 
 [lints]
