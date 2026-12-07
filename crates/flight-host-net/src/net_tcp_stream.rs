@@ -34,7 +34,7 @@ impl NetTcpWire for TcpStream {
 
 enum TcpCommand {
     Read(usize, oneshot::Sender<io::Result<Vec<u8>>>),
-    Write(Arc<[u8]>, TcpWriteOperation, oneshot::Sender<io::Result<usize>>),
+    Write(Box<[u8]>, TcpWriteOperation, oneshot::Sender<io::Result<()>>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -65,8 +65,7 @@ struct NetTcpWriter {
 
 struct TcpPendingWrite {
     operation: TcpWriteOperation,
-    bytes: Arc<[u8]>,
-    reply: oneshot::Receiver<io::Result<usize>>,
+    reply: oneshot::Receiver<io::Result<()>>,
 }
 
 pub(crate) fn create_net_tcp_connection(
@@ -148,9 +147,9 @@ fn drive_tcp_wire(
             }
             Some(TcpCommand::Write(bytes, operation, reply)) => {
                 let result = match operation {
-                    TcpWriteOperation::Data => wire.write(&bytes),
-                    TcpWriteOperation::Flush => wire.flush().map(|()| 0),
-                    TcpWriteOperation::Close => wire.close_write().map(|()| 0),
+                    TcpWriteOperation::Data => wire.write_all(&bytes),
+                    TcpWriteOperation::Flush => wire.flush(),
+                    TcpWriteOperation::Close => wire.close_write(),
                 };
                 let _ = reply.send(result);
             }
@@ -208,65 +207,120 @@ impl AsyncRead for NetTcpReader {
 }
 
 impl NetTcpWriter {
-    fn poll_operation(
+    fn queue(
+        &mut self,
+        operation: TcpWriteOperation,
+        bytes: Box<[u8]>,
+    ) -> io::Result<()> {
+        let (reply, receive) = oneshot::channel();
+        self.control.commands.send(TcpCommand::Write(bytes, operation, reply))
+            .map_err(|_| closed_error())?;
+        self.pending = Some(TcpPendingWrite { operation, reply: receive });
+        return Ok(());
+    }
+
+    fn poll_pending(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<Option<TcpWriteOperation>>> {
+        let Some(pending) = self.pending.as_mut() else {
+            return Poll::Ready(Ok(None));
+        };
+        let result = ready!(Pin::new(&mut pending.reply).poll(cx));
+        let operation = pending.operation;
+        self.pending = None;
+        result.map_err(|_| closed_error())??;
+        self.closed |= operation == TcpWriteOperation::Close;
+        return Poll::Ready(Ok(Some(operation)));
+    }
+
+    fn poll_control(
         &mut self,
         cx: &mut Context<'_>,
         operation: TcpWriteOperation,
-        data: &[u8],
-    ) -> Poll<io::Result<usize>> {
+    ) -> Poll<io::Result<()>> {
         if self.control.closed.load(Ordering::Acquire) {
             return Poll::Ready(Err(closed_error()));
         }
-        let chunk = &data[..data.len().min(MAX_TCP_CHUNK_BYTES)];
-        if let Some(pending) = &mut self.pending {
-            let completed = pending.operation;
-            let same = completed == operation && pending.bytes.as_ref() == chunk;
-            let result = ready!(Pin::new(&mut pending.reply).poll(cx));
-            self.pending = None;
-            let count = result.map_err(|_| closed_error())??;
-            self.closed |= completed == TcpWriteOperation::Close;
-            if same {
-                return Poll::Ready(Ok(count));
-            }
+        let completed = ready!(self.poll_pending(cx))?;
+        if self.closed || completed == Some(operation) {
+            return Poll::Ready(Ok(()));
         }
-
-        if self.closed {
-            return Poll::Ready(if operation == TcpWriteOperation::Data { Err(closed_error()) } else { Ok(0) });
-        }
-        if operation == TcpWriteOperation::Data && data.is_empty() {
-            return Poll::Ready(Ok(0));
-        }
-        let (reply, mut receive) = oneshot::channel();
-        let bytes: Arc<[u8]> = chunk.into();
-        self.control.commands.send(TcpCommand::Write(
-            bytes.clone(),
-            operation,
-            reply,
-        )).map_err(|_| closed_error())?;
-        match Pin::new(&mut receive).poll(cx) {
-            Poll::Pending => {
-                self.pending = Some(TcpPendingWrite { operation, bytes, reply: receive });
-                Poll::Pending
-            }
-            Poll::Ready(result) => {
-                let count = result.map_err(|_| closed_error())??;
-                self.closed |= operation == TcpWriteOperation::Close;
-                Poll::Ready(Ok(count))
-            }
-        }
+        self.queue(operation, Box::default())?;
+        return self.poll_pending(cx).map_ok(|_| ());
     }
 }
 
 impl AsyncWrite for NetTcpWriter {
     fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, data: &[u8]) -> Poll<io::Result<usize>> {
-        return self.poll_operation(cx, TcpWriteOperation::Data, data);
+        if self.control.closed.load(Ordering::Acquire) {
+            return Poll::Ready(Err(closed_error()));
+        }
+        ready!(self.poll_pending(cx))?;
+        if self.closed {
+            return Poll::Ready(Err(closed_error()));
+        }
+        if data.is_empty() {
+            return Poll::Ready(Ok(0));
+        }
+        // A pending poll only waits for the previous write. The current bytes enter the queue
+        // exactly when this call reports acceptance, so abandoning a pending poll sends nothing.
+        let chunk = &data[..data.len().min(MAX_TCP_CHUNK_BYTES)];
+        self.queue(TcpWriteOperation::Data, chunk.into())?;
+        return Poll::Ready(Ok(chunk.len()));
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        return self.poll_operation(cx, TcpWriteOperation::Flush, &[]).map_ok(|_| ());
+        return self.poll_control(cx, TcpWriteOperation::Flush);
     }
 
     fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        return self.poll_operation(cx, TcpWriteOperation::Close, &[]).map_ok(|_| ());
+        return self.poll_control(cx, TcpWriteOperation::Close);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+    use std::task::Waker;
+
+    #[test]
+    fn a_pending_write_sends_no_bytes_even_when_the_next_write_reuses_the_first_bytes() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let socket = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (commands, incoming) = mpsc::channel();
+        let mut writer = NetTcpWriter {
+            control: Arc::new(NetTcpControl {
+                commands,
+                socket,
+                closed: AtomicBool::new(false),
+                on_close: create_signal(),
+            }),
+            pending: None,
+            closed: false,
+        };
+        let mut cx = Context::from_waker(Waker::noop());
+        let mut writer = Pin::new(&mut writer);
+        assert!(matches!(writer.as_mut().poll_write(&mut cx, b"abc"), Poll::Ready(Ok(3))));
+        let TcpCommand::Write(bytes, TcpWriteOperation::Data, first) = incoming.try_recv().unwrap() else {
+            panic!("the first write enqueues exactly one data command");
+        };
+        assert_eq!(bytes.as_ref(), b"abc");
+
+        assert!(writer.as_mut().poll_write(&mut cx, b"discarded").is_pending());
+        assert!(matches!(incoming.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        first.send(Ok(())).unwrap();
+
+        assert!(matches!(writer.as_mut().poll_write(&mut cx, b"abc"), Poll::Ready(Ok(3))));
+        let TcpCommand::Write(bytes, TcpWriteOperation::Data, second) = incoming.try_recv().unwrap() else {
+            panic!("the later write enqueues its bytes independently");
+        };
+        assert_eq!(bytes.as_ref(), b"abc");
+        assert!(writer.as_mut().poll_flush(&mut cx).is_pending());
+        second.send(Ok(())).unwrap();
+        assert!(writer.as_mut().poll_flush(&mut cx).is_pending());
+        let TcpCommand::Write(_, TcpWriteOperation::Flush, flushed) = incoming.try_recv().unwrap() else {
+            panic!("flush waits for the transport");
+        };
+        flushed.send(Ok(())).unwrap();
+        assert!(matches!(writer.poll_flush(&mut cx), Poll::Ready(Ok(()))));
     }
 }

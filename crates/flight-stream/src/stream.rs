@@ -129,6 +129,12 @@ pub async fn close_writable_stream(stream: &mut WritableStream) -> StreamResult<
     };
 }
 
+/// Waits for pending bytes in a native sink to reach its underlying transport.
+// flight-lint: allow(conform-extra) Native AsyncWrite sinks expose flush separately from accepting bytes.
+pub async fn flush_writable_stream(stream: &mut WritableStream) -> StreamResult<()> {
+    return stream.inner.flush().await.map_err(to_flight_error);
+}
+
 /// Reads into the caller's buffer (D9b out-first; BYOB). `Ok(0)` is end of stream; a partial
 /// count means the provider has more to pull.
 pub async fn read_readable_stream(

@@ -105,3 +105,10 @@ HTTP error statuses such as 404 and 500 are ordinary responses, not failures. Th
 - `send_net_request` reads the request when it is called, so later edits to the request do not affect a request already sent. Each request then runs on its own worker thread, named `flight-net-request`.
 - The returned future needs no async runtime: it is woken by the worker and works under any executor or a simple `block_on`.
 - Progress is emitted, and the response is built, on the thread that polls the future, never on the worker. An abort listener only records the abort and wakes the future.
+
+Each hostname lookup runs on a worker until the operating system resolves it. Each bound UDP endpoint and listening
+TCP endpoint has its own receive worker. Each connected TCP or TLS stream has a worker shared
+by its read and write ends. Use the close operation or destroy the host to request close delivery
+to subscribers. Dropping the last owner releases its resources. A TCP or TLS writer accepts at
+most one pending chunk. Flush or close the writable end to drain accepted bytes before closing
+the whole connection.

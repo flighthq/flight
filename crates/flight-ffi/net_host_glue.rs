@@ -550,7 +550,13 @@ pub unsafe extern "C" fn flight_write_tcp_socket(
         };
         let connection = unsafe { &mut *connection };
         let writable = &mut connection.writable;
-        futures::executor::block_on(flight_sdk::write_writable_stream(writable, data))
-            .unwrap_or(usize::MAX)
+        futures::executor::block_on(async {
+            let count = flight_sdk::write_writable_stream(writable, data).await?;
+            if count != 0 {
+                flight_sdk::flush_writable_stream(writable).await?;
+            }
+            Ok::<usize, flight_sdk::FlightError>(count)
+        })
+        .unwrap_or(usize::MAX)
     })).unwrap_or(usize::MAX);
 }

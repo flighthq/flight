@@ -22,6 +22,7 @@ pub use contract::create_readable_stream;
 pub use contract::create_shared_future;
 pub use contract::create_writable_stream;
 pub use contract::create_writable_stream_with_abort;
+pub use contract::flush_writable_stream;
 pub use contract::get_abort_signal_reason;
 pub use contract::is_abort_signal_aborted;
 pub use contract::read_readable_stream;
