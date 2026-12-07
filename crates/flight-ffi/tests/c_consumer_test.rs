@@ -448,6 +448,21 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
     }
 }
 
+// TransformInherit2D's C representation today: five named TRANSFORM_MODE_2D presets lending
+// distinct, stable, process-lived values. No C path applies one to a bone yet, so the
+// TransformInherit2D row stays open pending an ABI decision.
+#[test]
+fn transform_inherit_2d_presets_from_c_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("transform_inherit_2d.c", "transform_inherit_2d", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi transform inherit 2d: ok"
+        );
+    }
+}
+
 // dispatchTextInputKeyDown and dispatchSelectableRichTextKeyDown from C through the SDK managers:
 // a focused editable rich text deletes, moves its caret, pastes, selects all and copies to the
 // caller; a focused selectable rich text selects all and copies; blurred managers ignore keys, and
