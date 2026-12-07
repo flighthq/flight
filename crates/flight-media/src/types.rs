@@ -24,6 +24,7 @@ pub struct HostAudioCapabilities {
     pub codec: Option<flight_audio::HostAudioCodecCapability>,
     pub device: Option<HostAudioDeviceCapability>,
     pub mixer: Option<HostAudioMixerCapability>,
+    pub stream: Option<HostAudioStreamCapability>,
 }
 
 /// Platform audio-device operations. The provider token preserves the identity shared by every
@@ -77,6 +78,28 @@ pub struct HostAudioMixerCapability {
     pub unroute_source: Arc<dyn Fn(AudioMixerGraphHandle, AudioSourceHandle) + Send + Sync>,
     pub route_source_to_default:
         Arc<dyn Fn(AudioMixerGraphHandle, AudioSourceHandle) + Send + Sync>,
+}
+
+/// Streamed-PCM operations a host supplies beside its clip operations (TS
+/// `HostAudioStreamCapability`). A stream source is an ordinary source on its device: the device
+/// capability starts, stops, gains, pans and destroys it, and a mixer routes it, exactly as it does
+/// a clip's source. While started, the source renders queued frames in order and renders silence
+/// when the queue runs dry; it never ends on its own. Stopping it keeps its queue and position.
+#[derive(Clone)]
+pub struct HostAudioStreamCapability {
+    pub provider: ProviderRef,
+    /// A stopped stream source on `device` for interleaved PCM with the given channel count and
+    /// sample rate, or the zero handle for an unknown device or a refused format.
+    pub create_stream_source:
+        Arc<dyn Fn(AudioDeviceHandle, usize, f32) -> AudioSourceHandle + Send + Sync>,
+    /// Frames queued and not yet rendered. An unknown source reads 0.
+    pub get_stream_pending_length: Arc<dyn Fn(AudioSourceHandle) -> usize + Send + Sync>,
+    /// Queued frames the source has played since it was created; it does not advance while the
+    /// source is stopped or its queue is empty. An unknown source reads 0.
+    pub get_stream_position: Arc<dyn Fn(AudioSourceHandle) -> usize + Send + Sync>,
+    /// Appends interleaved samples after the frames already queued. Returns false, queueing
+    /// nothing, for an unknown or non-stream source or a slice that is not whole frames.
+    pub queue_stream_samples: Arc<dyn Fn(AudioSourceHandle, &[f32]) -> bool + Send + Sync>,
 }
 
 /// Which audio-device operation a caller is checking (TS `AudioDeviceOperation`).
@@ -161,6 +184,26 @@ pub(crate) struct AudioChannelRuntime {
     pub source_handle: AudioSourceHandle,
     pub source_route: Option<AudioSourceRoute>,
     pub started_at: f64,
+}
+
+/// One stream of caller-generated interleaved PCM playing on a device (TS `AudioStream`). The
+/// stream's source mixes with clip sources on the same device through the same per-source gain
+/// and pan. `state` is `Stopped` until the stream is played, then `Playing` or `Paused`; a stream
+/// never completes.
+pub struct AudioStream {
+    pub channels: usize,
+    pub gain: f32,
+    pub muted: bool,
+    pub pan: f32,
+    pub sample_rate: f32,
+    pub state: AudioChannelState,
+    pub(crate) stream_runtime: Option<AudioStreamRuntime>,
+}
+
+pub(crate) struct AudioStreamRuntime {
+    pub backend: HostAudioDeviceCapability,
+    pub source_handle: AudioSourceHandle,
+    pub stream_backend: HostAudioStreamCapability,
 }
 
 /// One video playback channel. The retained element lets channel teardown remove its listener even

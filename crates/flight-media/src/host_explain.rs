@@ -38,6 +38,9 @@ pub fn explain_host_audio_capabilities(out: &mut HostExplanation, audio: &HostAu
     if audio.mixer.is_some() {
         slots.push("mixer".to_string());
     }
+    if audio.stream.is_some() {
+        slots.push("stream".to_string());
+    }
     out.groups.push(HostCapabilityGroupExplanation {
         group: "audio".to_string(),
         slots,
@@ -53,6 +56,12 @@ pub fn explain_host_audio_capabilities(out: &mut HostExplanation, audio: &HostAu
         group: "audio".to_string(),
         is_present: audio.mixer.is_some(),
         slot: "mixer".to_string(),
+    });
+    out.capabilities.push(HostCapabilityCoverage {
+        capability: "HostAudioStreamCapability".to_string(),
+        group: "audio".to_string(),
+        is_present: audio.stream.is_some(),
+        slot: "stream".to_string(),
     });
 }
 
@@ -91,5 +100,31 @@ pub fn explain_host_audio_mixer(audio: &HostAudioCapabilities) -> HostCapability
             package_name: "@flighthq/host-web".to_string(),
             platform: "Web".to_string(),
         }],
+    );
+}
+
+/// Whether `host.audio.stream` is filled and, when it is absent, which package supplies the
+/// capability.
+// flight-lint: allow(conform-extra) D26: the per-capability explainer of the former aggregate, owned by the feature that owns the slot
+pub fn explain_host_audio_stream(audio: &HostAudioCapabilities) -> HostCapabilityExplanation {
+    return explain_host_capability_slot(
+        "HostAudioStreamCapability",
+        "audio",
+        "stream",
+        audio.stream.is_some(),
+        "generated samples cannot be streamed",
+        "build the host from webHost in @flighthq/host-web, or from create_sdl_service_host in flight-host-sdl",
+        vec![
+            HostCapabilityBackend {
+                entry_point: "webHost".to_string(),
+                package_name: "@flighthq/host-web".to_string(),
+                platform: "Web".to_string(),
+            },
+            HostCapabilityBackend {
+                entry_point: "create_sdl_service_host".to_string(),
+                package_name: "flight-host-sdl".to_string(),
+                platform: "Native".to_string(),
+            },
+        ],
     );
 }

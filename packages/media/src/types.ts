@@ -78,6 +78,26 @@ export interface HostAudioCapabilities {
   readonly codec?: HostAudioCodecCapability;
   readonly device?: HostAudioDeviceCapability;
   readonly mixer?: HostAudioMixerCapability;
+  readonly stream?: HostAudioStreamCapability;
+}
+
+// Streamed-PCM operations a host supplies beside its clip operations. A stream source is an ordinary
+// source on its device: the device capability starts, stops, gains, pans and destroys it, and a mixer
+// routes it, exactly as it does a clip's source. While started, the source renders queued frames in
+// order and renders silence when the queue runs dry; it never ends on its own. Stopping it keeps its
+// queue and position.
+export interface HostAudioStreamCapability {
+  // A stopped stream source on `device` for interleaved PCM with the given channel count and sample
+  // rate, or the zero handle for an unknown device or a refused format.
+  createStreamSource(device: AudioDeviceHandle, channels: number, sampleRate: number): AudioSourceHandle;
+  // Frames queued and not yet rendered. An unknown source reads 0.
+  getStreamPendingLength(source: AudioSourceHandle): number;
+  // Queued frames the source has played since it was created; it does not advance while the source is
+  // stopped or its queue is empty. An unknown source reads 0.
+  getStreamPosition(source: AudioSourceHandle): number;
+  // Appends interleaved samples after the frames already queued. Returns false, queueing nothing, for
+  // an unknown or non-stream source or a slice that is not whole frames.
+  queueStreamSamples(source: AudioSourceHandle, samples: ArrayLike<number>): boolean;
 }
 
 export interface AudioChannel {
@@ -99,6 +119,18 @@ export interface AudioChannel {
   source: AudioResource;
   state: AudioChannelState;
   onComplete: Signal<void>;
+}
+
+// One stream of caller-generated interleaved PCM playing on a device. The stream's source mixes with
+// clip sources on the same device through the same per-source gain and pan. `state` is 'stopped' until
+// the stream is played, then 'playing' or 'paused'; a stream never completes.
+export interface AudioStream {
+  readonly channels: number;
+  gain: number;
+  muted: boolean;
+  pan: number;
+  readonly sampleRate: number;
+  state: AudioChannelState;
 }
 
 export interface AudioBus extends MediaEntity {

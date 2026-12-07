@@ -28,6 +28,7 @@ fn empty_audio() -> HostAudioCapabilities {
         codec: None,
         device: None,
         mixer: None,
+        stream: None,
     };
 }
 
@@ -109,6 +110,16 @@ fn slot_of(entry: &LogEntry) -> String {
         text(field(entry, "group")),
         text(field(entry, "slot"))
     );
+}
+
+fn fixture_host_audio_stream_capability() -> HostAudioStreamCapability {
+    return HostAudioStreamCapability {
+        provider: Arc::new(()),
+        create_stream_source: Arc::new(|_, _, _| unreachable!("fixture")),
+        get_stream_pending_length: Arc::new(|_| unreachable!("fixture")),
+        get_stream_position: Arc::new(|_| unreachable!("fixture")),
+        queue_stream_samples: Arc::new(|_, _| unreachable!("fixture")),
+    };
 }
 
 mod enable_host_audio_guards {
@@ -206,7 +217,31 @@ mod explain_host_audio_capabilities {
                     is_present: false,
                     slot: "mixer".to_string(),
                 },
+                HostCapabilityCoverage {
+                    capability: "HostAudioStreamCapability".to_string(),
+                    group: "audio".to_string(),
+                    is_present: false,
+                    slot: "stream".to_string(),
+                },
             ]
+        );
+    }
+
+    #[test]
+    fn reports_the_stream_slot_filled_and_its_capability_present_once_it_is_filled() {
+        let mut audio = empty_audio();
+        audio.stream = Some(fixture_host_audio_stream_capability());
+        let mut out = composed_so_far();
+        explain_host_audio_capabilities(&mut out, &audio);
+        assert_eq!(out.groups[1].slots, vec!["stream".to_string()]);
+        assert_eq!(
+            out.capabilities[2],
+            HostCapabilityCoverage {
+                capability: "HostAudioStreamCapability".to_string(),
+                group: "audio".to_string(),
+                is_present: true,
+                slot: "stream".to_string(),
+            }
         );
     }
 
@@ -231,6 +266,12 @@ mod explain_host_audio_capabilities {
                     group: "audio".to_string(),
                     is_present: false,
                     slot: "mixer".to_string(),
+                },
+                HostCapabilityCoverage {
+                    capability: "HostAudioStreamCapability".to_string(),
+                    group: "audio".to_string(),
+                    is_present: false,
+                    slot: "stream".to_string(),
                 },
             ]
         );
@@ -257,6 +298,12 @@ mod explain_host_audio_capabilities {
                     group: "audio".to_string(),
                     is_present: true,
                     slot: "mixer".to_string(),
+                },
+                HostCapabilityCoverage {
+                    capability: "HostAudioStreamCapability".to_string(),
+                    group: "audio".to_string(),
+                    is_present: false,
+                    slot: "stream".to_string(),
                 },
             ]
         );
@@ -359,6 +406,41 @@ mod explain_host_audio_mixer {
         assert_eq!(
             explanation.message,
             "getHostAudioMixer: host.audio.mixer is present"
+        );
+    }
+}
+
+mod explain_host_audio_stream {
+    use super::*;
+
+    #[test]
+    fn names_the_slot_and_both_hosts_that_supply_it_when_it_is_absent() {
+        let explanation = explain_host_audio_stream(&empty_audio());
+        assert!(!explanation.is_present);
+        assert_eq!(explanation.capability, "HostAudioStreamCapability");
+        assert_eq!(explanation.group, "audio");
+        assert_eq!(explanation.slot, "stream");
+        assert!(
+            explanation
+                .message
+                .contains("host.audio.stream is absent, so generated samples cannot be streamed")
+        );
+        assert_eq!(explanation.backends.len(), 2);
+        for backend in &explanation.backends {
+            assert!(explanation.message.contains(&backend.entry_point));
+            assert!(explanation.message.contains(&backend.package_name));
+        }
+    }
+
+    #[test]
+    fn reports_presence_without_a_remedy_when_the_slot_is_filled() {
+        let mut audio = empty_audio();
+        audio.stream = Some(fixture_host_audio_stream_capability());
+        let explanation = explain_host_audio_stream(&audio);
+        assert!(explanation.is_present);
+        assert_eq!(
+            explanation.message,
+            "getHostAudioStream: host.audio.stream is present"
         );
     }
 }

@@ -1,0 +1,218 @@
+//! flight-compiler: target-native
+
+use std::sync::{Arc, RwLock};
+
+use flight_audio::AudioChannelState;
+use flight_entity::Ref;
+use flight_host::{AudioDeviceHandle, AudioSourceHandle};
+
+use crate::media_clamp::clamp_media_value;
+use crate::types::*;
+
+const INVALID_SOURCE: AudioSourceHandle = AudioSourceHandle(0);
+
+/// Allocates a stopped stream for interleaved PCM with the given channel count and sample rate, at
+/// unit gain and centre pan. It owns no host source until `play_audio_stream`.
+pub fn create_audio_stream(channels: usize, sample_rate: f32) -> Ref<AudioStream> {
+    return Arc::new(RwLock::new(AudioStream {
+        channels,
+        gain: 1.0,
+        muted: false,
+        pan: 0.0,
+        sample_rate,
+        state: AudioChannelState::Stopped,
+        stream_runtime: None,
+    }));
+}
+
+/// Releases the stream's host source and its queued frames and leaves the stream stopped. Later
+/// reads return 0 and later writes change only the stream's fields until it is played again.
+/// Repeated teardown is inert.
+pub fn destroy_audio_stream(stream: &Ref<AudioStream>) {
+    let runtime = {
+        let mut stream = stream.write().unwrap();
+        stream.state = AudioChannelState::Stopped;
+        stream.stream_runtime.take()
+    };
+    if let Some(runtime) = runtime {
+        (runtime.backend.destroy_source)(runtime.source_handle);
+    }
+}
+
+/// Frames queued on the stream and not yet rendered; 0 once the stream is destroyed.
+pub fn get_audio_stream_pending_length(stream: &Ref<AudioStream>) -> usize {
+    let Some((backend, source)) = live_stream_source(stream) else {
+        return 0;
+    };
+    return (backend.get_stream_pending_length)(source);
+}
+
+/// Queued frames the stream has played; 0 once the stream is destroyed. The position does not
+/// advance while the stream is paused or while its queue is empty, so it measures delivered audio.
+pub fn get_audio_stream_position(stream: &Ref<AudioStream>) -> usize {
+    let Some((backend, source)) = live_stream_source(stream) else {
+        return 0;
+    };
+    return (backend.get_stream_position)(source);
+}
+
+/// The stream's host source handle, or the zero handle once the stream is destroyed.
+pub fn get_audio_stream_source_handle(stream: &Ref<AudioStream>) -> AudioSourceHandle {
+    return stream
+        .read()
+        .unwrap()
+        .stream_runtime
+        .as_ref()
+        .map_or(INVALID_SOURCE, |runtime| runtime.source_handle);
+}
+
+pub fn is_audio_stream_playing(stream: &Ref<AudioStream>) -> bool {
+    return stream.read().unwrap().state == AudioChannelState::Playing;
+}
+
+fn live_device_source(
+    stream: &Ref<AudioStream>,
+) -> Option<(HostAudioDeviceCapability, AudioSourceHandle)> {
+    let stream = stream.read().unwrap();
+    let runtime = stream.stream_runtime.as_ref()?;
+    return Some((runtime.backend.clone(), runtime.source_handle));
+}
+
+fn live_stream_source(
+    stream: &Ref<AudioStream>,
+) -> Option<(HostAudioStreamCapability, AudioSourceHandle)> {
+    let stream = stream.read().unwrap();
+    let runtime = stream.stream_runtime.as_ref()?;
+    return Some((runtime.stream_backend.clone(), runtime.source_handle));
+}
+
+/// Stops rendering while keeping the queued frames and the position, so `resume_audio_stream`
+/// continues from the next queued frame.
+pub fn pause_audio_stream(stream: &Ref<AudioStream>) {
+    let live = {
+        let mut stream = stream.write().unwrap();
+        if stream.state != AudioChannelState::Playing {
+            return;
+        }
+        stream.state = AudioChannelState::Paused;
+        stream
+            .stream_runtime
+            .as_ref()
+            .map(|runtime| (runtime.backend.clone(), runtime.source_handle))
+    };
+    if let Some((backend, source)) = live {
+        (backend.stop_source)(source);
+    }
+}
+
+/// Starts a stream on `device`: creates its host stream source and applies the stream's gain, mute
+/// and pan before starting it. Returns false, changing nothing, when the stream is already playing
+/// or paused on a source, its format has a zero channel count or a sample rate that is not
+/// positive, or the host refuses the device or format. A destroyed stream may be played again.
+pub fn play_audio_stream(
+    host_audio_device: &HostAudioDeviceCapability,
+    host_audio_stream: &HostAudioStreamCapability,
+    device: AudioDeviceHandle,
+    stream: &Ref<AudioStream>,
+) -> bool {
+    let (channels, sample_rate, gain, pan) = {
+        let stream = stream.read().unwrap();
+        if stream.stream_runtime.is_some() {
+            return false;
+        }
+        (
+            stream.channels,
+            stream.sample_rate,
+            if stream.muted { 0.0 } else { stream.gain },
+            stream.pan,
+        )
+    };
+    if channels == 0 || !(sample_rate > 0.0) {
+        return false;
+    }
+    let source = (host_audio_stream.create_stream_source)(device, channels, sample_rate);
+    if source == INVALID_SOURCE {
+        return false;
+    }
+    (host_audio_device.set_source_gain)(source, gain);
+    (host_audio_device.set_source_pan)(source, pan);
+    {
+        let mut stream = stream.write().unwrap();
+        stream.state = AudioChannelState::Playing;
+        stream.stream_runtime = Some(AudioStreamRuntime {
+            backend: host_audio_device.clone(),
+            source_handle: source,
+            stream_backend: host_audio_stream.clone(),
+        });
+    }
+    (host_audio_device.start_source)(source, 0.0, 0.0);
+    return true;
+}
+
+/// Appends interleaved samples after the frames already queued. Returns false, queueing nothing,
+/// once the stream is destroyed or when `samples` is not a whole number of frames.
+pub fn queue_audio_stream_samples(stream: &Ref<AudioStream>, samples: &[f32]) -> bool {
+    let channels = stream.read().unwrap().channels;
+    if channels == 0 || samples.len() % channels != 0 {
+        return false;
+    }
+    let Some((backend, source)) = live_stream_source(stream) else {
+        return false;
+    };
+    return (backend.queue_stream_samples)(source, samples);
+}
+
+/// Restarts rendering of a paused stream from its next queued frame.
+pub fn resume_audio_stream(stream: &Ref<AudioStream>) {
+    let live = {
+        let mut stream = stream.write().unwrap();
+        if stream.state != AudioChannelState::Paused {
+            return;
+        }
+        let Some(runtime) = stream.stream_runtime.as_ref() else {
+            return;
+        };
+        let live = (runtime.backend.clone(), runtime.source_handle);
+        stream.state = AudioChannelState::Playing;
+        live
+    };
+    (live.0.start_source)(live.1, 0.0, 0.0);
+}
+
+/// Sets the stream's gain through the same per-source path as a clip. A muted stream keeps the
+/// value and applies it on unmute.
+pub fn set_audio_stream_gain(stream: &Ref<AudioStream>, value: f32) -> f32 {
+    let muted = {
+        let mut stream = stream.write().unwrap();
+        stream.gain = value;
+        stream.muted
+    };
+    if !muted && let Some((backend, source)) = live_device_source(stream) {
+        (backend.set_source_gain)(source, value);
+    }
+    return value;
+}
+
+/// Silences the stream without changing `gain`. A muted stream keeps rendering and advancing.
+pub fn set_audio_stream_muted(stream: &Ref<AudioStream>, value: bool) -> bool {
+    let gain = {
+        let mut stream = stream.write().unwrap();
+        stream.muted = value;
+        if value { 0.0 } else { stream.gain }
+    };
+    if let Some((backend, source)) = live_device_source(stream) {
+        (backend.set_source_gain)(source, gain);
+    }
+    return value;
+}
+
+/// Places the stream from -1 (hard left) to 1 (hard right) through the same per-source path as a
+/// clip. The value is clamped to that range.
+pub fn set_audio_stream_pan(stream: &Ref<AudioStream>, value: f32) -> f32 {
+    let value = clamp_media_value(value, -1.0, 1.0);
+    stream.write().unwrap().pan = value;
+    if let Some((backend, source)) = live_device_source(stream) {
+        (backend.set_source_pan)(source, value);
+    }
+    return value;
+}

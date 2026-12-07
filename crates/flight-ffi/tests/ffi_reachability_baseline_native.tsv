@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|401|unreachable|3933|blocking-carriers|1090
+summary|policy-exempt|402|unreachable|3933|blocking-carriers|1090
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1386,6 +1386,7 @@ exempt|flight_on_tray_interaction|host_capability|*const flight_sdk::HostTrayInt
 exempt|flight_on_tray_menu_selection|host_capability|*const flight_sdk::HostTrayMenuSelectionEventsCapability
 exempt|flight_open_shell_external_url|host_capability|*const flight_sdk::HostShellExternalCapability
 exempt|flight_open_shell_path|host_capability|*const flight_sdk::HostShellPathOpenCapability
+exempt|flight_play_audio_stream|host_capability|*const flight_sdk::HostAudioDeviceCapability,*const flight_sdk::HostAudioStreamCapability
 exempt|flight_pause_video_channel|host_capability|*const flight_sdk::HostVideoCapability
 exempt|flight_play_video_resource|host_capability|*const flight_sdk::HostSpawnCapability,*const flight_sdk::HostVideoCapability
 exempt|flight_pop_status_bar_style_entry|host_capability|*const flight_sdk::HostStatusBarInfoCapability

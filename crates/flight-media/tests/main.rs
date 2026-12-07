@@ -8,6 +8,8 @@ use test_support::*;
 mod flight_media_audio_channel_test;
 #[path = "audio_mixer_test.rs"]
 mod flight_media_audio_mixer_test;
+#[path = "audio_stream_test.rs"]
+mod flight_media_audio_stream_test;
 #[path = "enable_audio_mixer_guards_test.rs"]
 mod flight_media_enable_audio_mixer_guards_test;
 #[path = "host_explain_test.rs"]

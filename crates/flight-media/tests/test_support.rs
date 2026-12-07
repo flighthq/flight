@@ -17,6 +17,9 @@ pub(crate) struct AudioMockState {
     pub listener: Option<AudioSourceEndedListener>,
     pub listener_source: AudioSourceHandle,
     pub next_source: i32,
+    pub refuse_stream: bool,
+    pub stream_pending: usize,
+    pub stream_position: usize,
     pub time: f64,
 }
 
@@ -158,6 +161,48 @@ pub(crate) fn audio_resource() -> Ref<AudioResource> {
         channels,
     }));
     return create_audio_resource(Some(buffer));
+}
+
+/// A stream capability recording into the device mock's event log, so tests read one ordered list.
+pub(crate) fn audio_stream_host(state: &Arc<Mutex<AudioMockState>>) -> HostAudioStreamCapability {
+    let create_state = state.clone();
+    let pending_state = state.clone();
+    let position_state = state.clone();
+    let queue_state = state.clone();
+    return HostAudioStreamCapability {
+        provider: Arc::new("audio-provider".to_string()),
+        create_stream_source: Arc::new(move |device, channels, sample_rate| {
+            let mut state = create_state.lock().unwrap();
+            if state.refuse_stream {
+                return AudioSourceHandle(0);
+            }
+            let source = AudioSourceHandle(state.next_source);
+            state.next_source += 1;
+            state.events.push(format!(
+                "create-stream:{}:{channels}:{sample_rate}:{}",
+                device.0, source.0
+            ));
+            source
+        }),
+        get_stream_pending_length: Arc::new(move |source| {
+            let mut state = pending_state.lock().unwrap();
+            state.events.push(format!("pending:{}", source.0));
+            state.stream_pending
+        }),
+        get_stream_position: Arc::new(move |source| {
+            let mut state = position_state.lock().unwrap();
+            state.events.push(format!("position:{}", source.0));
+            state.stream_position
+        }),
+        queue_stream_samples: Arc::new(move |source, samples| {
+            queue_state.lock().unwrap().events.push(format!(
+                "queue:{}:{}",
+                source.0,
+                samples.len()
+            ));
+            true
+        }),
+    };
 }
 
 pub(crate) fn trigger_audio_end(state: &Arc<Mutex<AudioMockState>>) {

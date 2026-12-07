@@ -1794,6 +1794,16 @@ fn text_measure_callback_drives_layout_and_releases_once_under_sanitizers() {
 }
 
 #[test]
+fn audio_streams_are_authored_and_refused_without_a_host_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("audio_stream.c", "audio_stream", true, false) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi audio stream: ok"
+        );
+    }
+}
+
+#[test]
 fn text_wrap_breaks_an_overlong_word_at_glyph_boundaries_from_c_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("text_wrap.c", "text_wrap", true, false) {
         assert_eq!(

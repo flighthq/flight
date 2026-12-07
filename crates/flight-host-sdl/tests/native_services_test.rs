@@ -209,6 +209,87 @@ fn test_audio(host: &mut flight_host_sdl::SdlServiceHost) {
     flight_media::destroy_audio_channel(&channel);
     flight_media::destroy_audio_mixer(&mixer, &public_mix);
 
+    // A 24 kHz mono stream on the 48 kHz device mixes with a clip source through the same
+    // per-source gain and pan: each queued frame spans two output frames, and a dry queue renders
+    // silence without advancing the position.
+    let stream_host = capabilities
+        .stream
+        .as_ref()
+        .expect("audio stream slot")
+        .clone();
+    let stream = flight_media::create_audio_stream(1, 24_000.0);
+    assert!(flight_media::play_audio_stream(
+        &device,
+        &stream_host,
+        device_handle,
+        &stream
+    ));
+    assert!(flight_media::queue_audio_stream_samples(
+        &stream,
+        &[0.5, 0.25]
+    ));
+    assert_eq!(flight_media::get_audio_stream_pending_length(&stream), 2);
+    assert_eq!(flight_media::get_audio_stream_position(&stream), 0);
+    flight_media::set_audio_stream_gain(&stream, 0.5);
+    flight_media::set_audio_stream_pan(&stream, 1.0);
+    let clip = (device.create_source)(device_handle, buffer);
+    (device.start_source)(clip, 0.0, 0.0);
+    let mixed = capture_sdl_service_audio(host, device_handle, 6).unwrap();
+    let expected = [
+        0.1, 0.75, 0.2, 0.85, 0.3, 0.825, 0.4, 0.925, 0.0, 0.0, 0.0, 0.0,
+    ];
+    assert!(
+        mixed
+            .iter()
+            .zip(expected)
+            .all(|(actual, expected)| (actual - expected).abs() < 0.000_001),
+        "{mixed:?}"
+    );
+    assert_eq!(flight_media::get_audio_stream_pending_length(&stream), 0);
+    assert_eq!(flight_media::get_audio_stream_position(&stream), 2);
+
+    assert!(flight_media::queue_audio_stream_samples(&stream, &[1.0]));
+    flight_media::pause_audio_stream(&stream);
+    assert_eq!(
+        capture_sdl_service_audio(host, device_handle, 2).unwrap(),
+        vec![0.0; 4]
+    );
+    assert_eq!(flight_media::get_audio_stream_pending_length(&stream), 1);
+    flight_media::resume_audio_stream(&stream);
+    assert_eq!(
+        capture_sdl_service_audio(host, device_handle, 2).unwrap(),
+        vec![0.0, 0.5, 0.0, 0.5]
+    );
+    assert_eq!(flight_media::get_audio_stream_position(&stream), 3);
+
+    let stereo = flight_media::create_audio_stream(2, 48_000.0);
+    assert!(flight_media::play_audio_stream(
+        &device,
+        &stream_host,
+        device_handle,
+        &stereo
+    ));
+    assert!(!(stream_host.queue_stream_samples)(
+        flight_media::get_audio_stream_source_handle(&stereo),
+        &[0.1, 0.2, 0.3],
+    ));
+    assert!(!(stream_host.queue_stream_samples)(clip, &[0.1]));
+    assert_eq!(
+        (stream_host.create_stream_source)(device_handle, 0, 48_000.0).0,
+        0
+    );
+    assert_eq!(
+        (stream_host.create_stream_source)(flight_host::AudioDeviceHandle(-7), 1, 48_000.0).0,
+        0
+    );
+    flight_media::destroy_audio_stream(&stereo);
+    flight_media::destroy_audio_stream(&stream);
+    assert_eq!(
+        (stream_host.get_stream_position)(flight_media::get_audio_stream_source_handle(&stream)),
+        0
+    );
+    (device.destroy_source)(clip);
+
     let removed = (device.create_source)(device_handle, buffer);
     (device.on_source_ended)(
         removed,

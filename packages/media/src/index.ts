@@ -37,6 +37,21 @@ export {
   stopAllAudioMixerChannels,
   unrouteAudioChannelFromMixerBus,
 } from './audioMixer.ts';
+export {
+  createAudioStream,
+  destroyAudioStream,
+  getAudioStreamPendingLength,
+  getAudioStreamPosition,
+  getAudioStreamSourceHandle,
+  isAudioStreamPlaying,
+  pauseAudioStream,
+  playAudioStream,
+  queueAudioStreamSamples,
+  resumeAudioStream,
+  setAudioStreamGain,
+  setAudioStreamMuted,
+  setAudioStreamPan,
+} from './audioStream.ts';
 export * from './enableAudioMixerGuards.ts';
 export * from './mediaChannelSignals.ts';
 export * from './videoChannel.ts';
@@ -48,6 +63,7 @@ export type {
   AudioChannel,
   AudioMixer,
   AudioMixerOptions,
+  AudioStream,
   MediaChannelSignals,
   MediaReadyState,
 } from './types.ts';
