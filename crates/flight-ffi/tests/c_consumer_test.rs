@@ -448,6 +448,24 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
     }
 }
 
+// The Spine JSON slots and skins section readers and the slot timeline reader from C through the
+// actual importer: the slot timeline yields a color channel only once the slots reader resolves its
+// slot, and the skins reader imports the authored skins by name.
+#[test]
+fn spine_json_slot_and_skin_readers_shape_the_import_from_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "spine_json_slot_skin_readers.c",
+        "spine_json_slot_skin_readers",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi spine json slot skin readers: ok"
+        );
+    }
+}
+
 // registerDragonBonesSectionHandler and registerDragonBonesTimelineHandler from C with the SDK's
 // typed readers and the actual DragonBones importer: from an empty registry, the bones section
 // reader brings in the bones, the animations reader the animation with its bone timeline reported
