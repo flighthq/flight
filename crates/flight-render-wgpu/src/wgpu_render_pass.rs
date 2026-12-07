@@ -20,6 +20,48 @@ use crate::wgpu_render_target::{
     get_wgpu_render_target_format, get_wgpu_render_target_supersample_scale,
 };
 use crate::wgpu_screen_render_target::bind_wgpu_screen_render_target;
+use crate::wgpu_scissor::apply_wgpu_scissor_rect;
+
+/// Exclusively borrows the existing encoder for a custom draw in its active pass.
+#[must_use = "keep the custom draw alive until the commands are recorded"]
+pub struct WgpuCustomDraw<'a> {
+    state: &'a mut WgpuRenderState,
+}
+
+/// Flushes the state owner's queued draws before lending the current pass encoder. A suspended
+/// pass or a state without a pass cannot be lent.
+pub fn begin_wgpu_custom_draw(state: &mut WgpuRenderState) -> Option<WgpuCustomDraw<'_>> {
+    if state.runtime.render_pass.is_none() || state.runtime.pass_stack.is_empty() {
+        return None;
+    }
+    if let Some(flush) = state.runtime.flush_pending_draws {
+        flush(state);
+    }
+    if state.runtime.render_pass.is_none() || state.runtime.pass_stack.is_empty() {
+        return None;
+    }
+    Some(WgpuCustomDraw { state })
+}
+
+/// Restores Flight's dynamic draw state in the same pass and frame.
+pub fn end_wgpu_custom_draw(draw: WgpuCustomDraw<'_>) {
+    drop(draw);
+}
+
+/// Lends the live native pass encoder with its borrow bounded by the custom draw.
+///
+/// # Safety
+/// The caller may record commands into this encoder and must leave the encoder in this slot.
+/// Moving, replacing, or ending the encoder would break the owning render pass's scope.
+pub unsafe fn get_wgpu_custom_draw_pass<'scope>(
+    draw: &'scope mut WgpuCustomDraw<'_>,
+) -> &'scope mut wgpu::RenderPass<'static> {
+    draw.state
+        .runtime
+        .render_pass
+        .as_mut()
+        .expect("an active custom draw has a pass encoder")
+}
 
 /// Opens a render pass into `target` and returns the handle to draw through (TS
 /// `beginWgpuRenderPass`). Aspects named in `clear` are overwritten; omitted aspects load. Passes
@@ -290,4 +332,30 @@ pub fn suspend_wgpu_render_pass(pass: &mut WgpuRenderPass<'_>) {
     }
     record.has_encoder = false;
     pass.state.runtime.render_pass = None;
+}
+
+impl Drop for WgpuCustomDraw<'_> {
+    fn drop(&mut self) {
+        let runtime = &mut self.state.runtime;
+        let target = &runtime
+            .pass_stack
+            .last()
+            .expect("a custom draw has an active pass")
+            .target;
+        let (width, height) = get_wgpu_render_target_extent(target);
+        let scissored = runtime.current_scissor_rect.is_some();
+        let mask_depth = runtime.current_mask_depth;
+        let pass = runtime
+            .render_pass
+            .as_mut()
+            .expect("an active custom draw has a pass encoder");
+        pass.set_viewport(0.0, 0.0, width as f32, height as f32, 0.0, 1.0);
+        pass.set_stencil_reference(mask_depth);
+        pass.set_blend_constant(wgpu::Color::TRANSPARENT);
+        if scissored {
+            apply_wgpu_scissor_rect(self.state);
+        } else {
+            pass.set_scissor_rect(0, 0, width, height);
+        }
+    }
 }

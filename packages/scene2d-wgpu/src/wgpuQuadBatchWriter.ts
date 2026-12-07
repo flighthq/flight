@@ -329,6 +329,7 @@ export function prepareWgpuQuadBatchWrite(
   smoothing: boolean | null = null,
 ): number {
   const runtime = getWgpuRenderStateRuntime(state);
+  runtime.flushPendingDraws = flushWgpuQuadBatchWriter;
   if (
     texture !== runtime.quadBatchWriterTexture ||
     sampler !== runtime.quadBatchWriterSampler ||

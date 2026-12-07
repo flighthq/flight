@@ -119,6 +119,7 @@ export interface WgpuRenderStateRuntime extends RenderStateRuntime {
   // Active blend mode tracked to avoid redundant pipeline rebinds. Internal — formerly public on the
   // WgpuRenderState entity.
   currentBlendMode: BlendMode | null;
+  flushPendingDraws?: ((state: WgpuRenderState) => void) | null;
   teardowns: ((state: WgpuRenderState) => void)[];
   // Present only for the bounded duration of withWgpuFrameBorrow. Device-only render-target code uses
   // this extent when it restores the borrowed presentation pass without gaining a surface capability.

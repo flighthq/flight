@@ -209,6 +209,7 @@ fn create_wgpu_render_state_runtime_internal(
         modifier_snippet_revision: 0,
         apply_blend_mode_parent: Arc::new(RwLock::new(None)),
         current_blend_mode: None,
+        flush_pending_draws: None,
         teardowns: Vec::new(),
         borrowed_surface_extent: None,
         uniform_buffer,

@@ -52,6 +52,30 @@ fn active_target(state: &WgpuRenderState) -> WgpuRenderTarget {
         .clone();
 }
 
+mod begin_wgpu_custom_draw {
+    use super::*;
+
+    #[test]
+    fn lends_the_open_encoder_after_flush_and_keeps_the_frame_open() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        assert!(begin_wgpu_custom_draw(&mut state).is_none());
+        let target = texture_target_for_test(&state, 32.0, 16.0, None, None);
+        let pass = begin_wgpu_render_pass(&mut state, &target, None);
+        fn flush(state: &mut WgpuRenderState) {
+            get_wgpu_render_state_runtime_mut(state).flush_pending_draws = None;
+        }
+        get_wgpu_render_state_runtime_mut(pass.state).flush_pending_draws = Some(flush);
+        let mut draw = begin_wgpu_custom_draw(pass.state).unwrap();
+        // SAFETY: only records a command on the lent encoder. The scope retains ownership.
+        unsafe { get_wgpu_custom_draw_pass(&mut draw) }.set_scissor_rect(0, 0, 1, 1);
+        end_wgpu_custom_draw(draw);
+        assert!(get_wgpu_render_state_runtime(pass.state).flush_pending_draws.is_none());
+        assert!(same_target(&target, &active_target(pass.state)));
+        assert!(get_wgpu_render_state_runtime(pass.state).render_pass.is_some());
+        end_wgpu_render_pass(pass);
+    }
+}
+
 mod begin_wgpu_render_pass {
     use super::*;
 

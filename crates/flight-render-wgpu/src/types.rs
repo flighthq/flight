@@ -935,6 +935,7 @@ pub struct WgpuRenderStateRuntime {
     pub modifier_snippet_revision: u32,
     pub apply_blend_mode_parent: WgpuApplyBlendModeParentSlot,
     pub current_blend_mode: Option<BlendMode>,
+    pub flush_pending_draws: Option<fn(&mut WgpuRenderState)>,
     pub teardowns: Vec<WgpuRenderStateTeardown>,
     pub borrowed_surface_extent: Option<WgpuRenderPassViewport>,
     pub uniform_buffer: wgpu::Buffer,

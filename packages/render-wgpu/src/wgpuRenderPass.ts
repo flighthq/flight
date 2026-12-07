@@ -16,7 +16,59 @@ import type {
 import { beginWgpuFrame, submitWgpuFrame } from './wgpuFrame.ts';
 import { getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
 import { getWgpuRenderTargetSupersampleScale } from './wgpuRenderTarget.ts';
+import { applyWgpuScissorRect } from './wgpuScissor.ts';
 import { bindWgpuScreenRenderTarget, isWgpuScreenRenderTarget } from './wgpuScreenRenderTarget.ts';
+
+export type WgpuCustomDraw = { readonly state: WgpuRenderState };
+
+// Flushes queued draws before borrowing the active encoder. The pass stays open throughout the
+// custom draw. Encoder commands are available through getWgpuCustomDrawPass until end.
+export function beginWgpuCustomDraw(state: WgpuRenderState): WgpuCustomDraw | null {
+  const runtime = getWgpuRenderStateRuntime(state);
+  if (runtime.renderPass === null || runtime.passStack.length === 0 || _customDraws.has(state)) return null;
+  runtime.flushPendingDraws?.(state);
+  if (runtime.renderPass === null || runtime.passStack.length === 0) return null;
+  const draw = { state };
+  _customDraws.set(state, draw);
+  return draw;
+}
+
+export function endWgpuCustomDraw(draw: WgpuCustomDraw): void {
+  const { state } = draw;
+  if (_customDraws.get(state) !== draw) return;
+  _customDraws.delete(state);
+  const runtime = getWgpuRenderStateRuntime(state);
+  const pass = runtime.renderPass!;
+  const { width, height } = runtime.passStack.at(-1)!.target;
+  pass.setViewport(0, 0, width, height, 0, 1);
+  pass.setStencilReference(runtime.currentMaskDepth);
+  pass.setBlendConstant?.([0, 0, 0, 0]);
+  if (runtime.currentScissorRect === null) {
+    pass.setScissorRect(0, 0, width, height);
+  } else {
+    applyWgpuScissorRect(state, pass);
+  }
+}
+
+export function getWgpuCustomDrawPass(draw: WgpuCustomDraw): Omit<WgpuRenderPassEncoder, 'end'> | null {
+  if (_customDraws.get(draw.state) !== draw) return null;
+  function pass(): WgpuRenderPassEncoder {
+    if (_customDraws.get(draw.state) !== draw) throw new Error('The custom draw has ended');
+    return getWgpuRenderStateRuntime(draw.state).renderPass!;
+  }
+  return {
+    draw: (...args) => pass().draw(...args),
+    drawIndexed: (...args) => pass().drawIndexed(...args),
+    setBindGroup: (...args) => pass().setBindGroup(...args),
+    setBlendConstant: (color) => pass().setBlendConstant?.(color),
+    setIndexBuffer: (...args) => pass().setIndexBuffer(...args),
+    setPipeline: (pipeline) => pass().setPipeline(pipeline),
+    setScissorRect: (...args) => pass().setScissorRect(...args),
+    setStencilReference: (reference) => pass().setStencilReference(reference),
+    setVertexBuffer: (...args) => pass().setVertexBuffer(...args),
+    setViewport: (...args) => pass().setViewport(...args),
+  };
+}
 
 // Opens a render pass into `target` and returns the handle to draw through. Aspects named in `clear` are
 // overwritten with the given values; omitted aspects are preserved (loadOp 'load'). Color values are
@@ -40,6 +92,7 @@ export function beginWgpuRenderPass(
   target: WgpuRenderTarget,
   clear?: Readonly<RenderTargetClear>,
 ): WgpuRenderPass {
+  if (_customDraws.has(state)) throw new Error('beginWgpuRenderPass: a custom draw owns this pass');
   const runtime = getWgpuRenderStateRuntime(state);
 
   // A WebGPU pass encoder cannot be suspended, only ended; the enclosing pass is re-recorded from its
@@ -95,6 +148,7 @@ export function beginWgpuRenderPass(
 // bracket is a programmer error, and accepting it silently hides a leaked pass.
 export function endWgpuRenderPass(pass: WgpuRenderPass): void {
   const state = pass.state;
+  if (_customDraws.has(state)) throw new Error('endWgpuRenderPass: a custom draw owns this pass');
   const runtime = getWgpuRenderStateRuntime(state);
   if (runtime.passStack.at(-1) !== pass) {
     throw new Error('endWgpuRenderPass: this pass is not the innermost open pass');
@@ -145,6 +199,7 @@ export function getWgpuRenderPassViewport(state: WgpuRenderState): Readonly<Wgpu
 // Re-records the pass's GPU encoder over the same attachments with loadOp 'load', after a suspend or an
 // inner pass. Pixels already drawn are preserved; a suspended pass is resumed exactly once.
 export function resumeWgpuRenderPass(pass: WgpuRenderPass): void {
+  if (_customDraws.has(pass.state)) throw new Error('resumeWgpuRenderPass: a custom draw owns this pass');
   const runtime = getWgpuRenderStateRuntime(pass.state);
   pass.colorView = bindWgpuRenderPassTarget(pass.state, pass.target);
   pass.encoder = recordWgpuRenderPassEncoder(pass.state, pass.target, pass.colorView, undefined);
@@ -154,11 +209,14 @@ export function resumeWgpuRenderPass(pass: WgpuRenderPass): void {
 // Ends the pass's GPU encoder while leaving the pass open, so a caller can record its own render passes
 // into the same frame (the effect pipeline's fullscreen passes). Pair with resumeWgpuRenderPass.
 export function suspendWgpuRenderPass(pass: WgpuRenderPass): void {
+  if (_customDraws.has(pass.state)) throw new Error('suspendWgpuRenderPass: a custom draw owns this pass');
   if (pass.encoder === null) return;
   pass.encoder.end();
   pass.encoder = null;
   getWgpuRenderStateRuntime(pass.state).renderPass = null;
 }
+
+const _customDraws = new WeakMap<WgpuRenderState, WgpuCustomDraw>();
 
 function acquireWgpuRenderPassHandle(
   state: WgpuRenderState,

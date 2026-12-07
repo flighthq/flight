@@ -3,9 +3,12 @@ import { createMatrix } from '@flighthq/geometry/contract';
 import type { WgpuColorDict } from './contract.render-wgpu-types.ts';
 import { beginWgpuFrame, submitWgpuFrame } from './wgpuFrame.ts';
 import {
+  beginWgpuCustomDraw,
   beginWgpuRenderPass,
+  endWgpuCustomDraw,
   endWgpuRenderPass,
   getWgpuActiveRenderPass,
+  getWgpuCustomDrawPass,
   getWgpuRenderPassViewport,
   resumeWgpuRenderPass,
   suspendWgpuRenderPass,
@@ -21,6 +24,36 @@ import { createWgpuTextureRenderTarget } from './wgpuTextureRenderTarget.ts';
 
 beforeAll(() => {
   installWgpuMock();
+});
+
+describe('custom draws', () => {
+  it('flushes, lends the live encoder, and revokes the loan while preserving the pass', async () => {
+    const state = await createWgpuRenderStateForTest();
+    expect(beginWgpuCustomDraw(state)).toBeNull();
+    const pass = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 16));
+    const flush = vi.fn();
+    getWgpuRenderStateRuntime(state).flushPendingDraws = flush;
+    const encoder = pass.encoder!;
+    const scissor = vi.spyOn(encoder, 'setScissorRect');
+    const close = vi.spyOn(encoder, 'end');
+
+    const draw = beginWgpuCustomDraw(state)!;
+    expect(flush).toHaveBeenCalledTimes(1);
+    expect(flush).toHaveBeenCalledWith(state);
+    expect(beginWgpuCustomDraw(state)).toBeNull();
+    expect(() => endWgpuRenderPass(pass)).toThrow(/custom draw owns this pass/);
+    const borrowed = getWgpuCustomDrawPass(draw)!;
+    borrowed.setScissorRect(0, 0, 1, 1);
+    expect(scissor).toHaveBeenLastCalledWith(0, 0, 1, 1);
+
+    endWgpuCustomDraw(draw);
+    expect(close).not.toHaveBeenCalled();
+    expect(scissor).toHaveBeenLastCalledWith(0, 0, 32, 16);
+    expect(getWgpuActiveRenderPass(state)).toBe(pass);
+    expect(getWgpuCustomDrawPass(draw)).toBeNull();
+    expect(() => borrowed.draw(3)).toThrow(/custom draw has ended/);
+    endWgpuRenderPass(pass);
+  });
 });
 
 describe('beginWgpuRenderPass', () => {

@@ -54,6 +54,7 @@ export interface WgpuRenderPassEncoder {
   ): void;
   end(): void;
   setBindGroup(index: number, bindGroup: WgpuBindGroup | null, dynamicOffsets?: readonly number[] | Uint32Array): void;
+  setBlendConstant?(color: WgpuColor): void;
   setIndexBuffer(buffer: WgpuBuffer, indexFormat: WgpuIndexFormat, offset?: number, size?: number): void;
   setPipeline(pipeline: WgpuRenderPipeline): void;
   setScissorRect(x: number, y: number, width: number, height: number): void;
