@@ -1824,9 +1824,8 @@ thread_local! {
     static FFI_SDL_GL_SCOPED_PASS: std::cell::RefCell<Option<FfiSdlGlScopedPassEntry>> = const { std::cell::RefCell::new(None) };
 }
 
-// A foreign callback inside with_gl_render_state may issue raw GL commands, but cannot re-enter
-// Flight's SDL GL registry while the SDK holds the state's unique bracket borrow. The scope is
-// thread-local because every SDL GL handle is already confined to its host's creator thread.
+// Foreign GL draw and release callbacks cannot re-enter the SDL GL registry while the SDK
+// holds the state's unique borrow. SDL GL handles are confined to their host's creator thread.
 struct FfiSdlGlCallbackScope;
 impl FfiSdlGlCallbackScope {
     fn enter() -> Option<Self> {
@@ -1836,10 +1835,37 @@ impl FfiSdlGlCallbackScope {
         {
             return None;
         }
+        return Self::enter_during_draw();
+    }
+
+    fn enter_during_draw() -> Option<Self> {
         let entered = FFI_SDL_GL_CALLBACK_ACTIVE
             .try_with(|active| return !active.replace(true))
             .ok()?;
         return entered.then_some(Self);
+    }
+}
+
+struct FfiSdlGlCustomRenderer {
+    callback: extern "C" fn(*mut std::ffi::c_void),
+    ctx: usize,
+    release: Option<extern "C" fn(*mut std::ffi::c_void)>,
+}
+
+impl FfiSdlGlCustomRenderer {
+    fn draw(&self) {
+        if let Some(_scope) = FfiSdlGlCallbackScope::enter_during_draw() {
+            (self.callback)(self.ctx as *mut std::ffi::c_void);
+        }
+    }
+}
+
+impl Drop for FfiSdlGlCustomRenderer {
+    fn drop(&mut self) {
+        if let Some(release) = self.release {
+            let _scope = FfiSdlGlCallbackScope::enter_during_draw();
+            release(self.ctx as *mut std::ffi::c_void);
+        }
     }
 }
 
@@ -2976,6 +3002,31 @@ pub unsafe extern "C" fn flight_with_gl_custom_draw(state: *mut flight_sdk::GlRe
         flight_sdk::end_gl_custom_draw(draw);
         result
     })).unwrap_or(false)
+}"#,
+    },
+    HostWrapper {
+        name: "flight_register_gl_custom_node_renderer",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Binds a draw callback to a copied node kind in this SDL GL render state. The scene calls callback_fn(callback_ctx) at the node's draw position in the active pass, after flushing queued geometry. The callback may issue GL commands on the current context using its own resources. It must preserve Flight-owned objects and restore state outside Flight's tracked GL bindings. A successful registration retains callback_ctx until the last renderer registration or in-flight call releases it, then calls release_fn once if provided. Release may be caused by replacement or state teardown. Refused inputs leave ownership with the caller and do not call release_fn. Draw and release callbacks run on the SDL GL host's creator thread, with SDL GL registry reentry refused. Callbacks must return normally. Registration fails for a NULL callback, invalid kind or state, an open pass, or a contained Rust panic."]
+#[doc = "flight-ffi nullable|callback_ctx"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_register_gl_custom_node_renderer(state: *mut flight_sdk::GlRenderState, kind: *const std::ffi::c_char, callback_fn: Option<extern "C" fn(*mut std::ffi::c_void)>, callback_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> bool {
+    if ffi_has_sdl_gl_open_pass(state.addr()) {
+        return false;
+    }
+    let (Some(state), Some(kind), Some(callback)) =
+        (ffi_resolve_sdl_gl_render_state(state), unsafe { ffi_c_str(kind) }, callback_fn)
+    else {
+        return false;
+    };
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let renderer = FfiSdlGlCustomRenderer { callback, ctx: callback_ctx as usize, release: release_fn };
+        flight_sdk::register_gl_custom_node_renderer(
+            unsafe { &mut *state },
+            kind.to_owned(),
+            std::sync::Arc::new(move |_, _| renderer.draw()),
+        );
+    })).is_ok()
 }"#,
     },
     HostWrapper {

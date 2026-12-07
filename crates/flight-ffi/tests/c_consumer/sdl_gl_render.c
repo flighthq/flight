@@ -22,6 +22,7 @@
 #define SCENE_OFFSET_X 4.0
 #define SCENE_OFFSET_Y 2.0
 #define CUSTOM_KIND "flight.ffi.SdlGlRectangle"
+#define FOREIGN_DRAW_KIND "flight.ffi.SdlGlCustomDraw"
 #define TOLERANCE 8
 
 #define CHECK(condition)                                                                          \
@@ -75,6 +76,22 @@ typedef struct GlStateBracketProbe {
   bool registry_reentry_result;
 } GlStateBracketProbe;
 
+/* SDL's native loader returns a function pointer while its GL context is current. */
+extern void (*SDL_GL_GetProcAddress(const char *name))(void);
+
+typedef struct GlCustomRendererProbe {
+  FlightSdlGlHost *host;
+  int calls;
+  int releases;
+  bool draw_reentered;
+  bool release_reentered;
+  void (*enable)(unsigned int);
+  void (*scissor)(int, int, int, int);
+  void (*clear_color)(float, float, float, float);
+  void (*clear)(unsigned int);
+  void (*use_program)(unsigned int);
+} GlCustomRendererProbe;
+
 typedef struct GlRenderTextureCallbackProbe {
   void *state;
   void *proxies;
@@ -104,6 +121,23 @@ static bool visit_raw_gl_scope(void *opaque) {
   probe->calls += 1;
   probe->registry_reentry_result = flight_make_sdl_host_gl_context_current(probe->host);
   return probe->callback_result;
+}
+
+static void draw_custom_blue_rectangle(void *opaque) {
+  GlCustomRendererProbe *probe = opaque;
+  probe->calls++;
+  probe->draw_reentered = flight_make_sdl_host_gl_context_current(probe->host);
+  probe->enable(0x0c11u); /* GL_SCISSOR_TEST */
+  probe->scissor(6, 10, 31, 18);
+  probe->clear_color(0.0f, 0.0f, 1.0f, 1.0f);
+  probe->clear(0x00004000u); /* GL_COLOR_BUFFER_BIT */
+  probe->use_program(0);
+}
+
+static void release_custom_gl_renderer(void *opaque) {
+  GlCustomRendererProbe *probe = opaque;
+  probe->releases++;
+  probe->release_reentered = flight_make_sdl_host_gl_context_current(probe->host);
 }
 
 static void draw_into_gl_render_texture(void *opaque, void *pass) {
@@ -1372,6 +1406,31 @@ int main(void) {
   for (size_t index = 0; index < sizeof PROBES / sizeof PROBES[0]; ++index) {
     CHECK(pixel_matches(frame, PROBES[index].x, PROBES[index].y, PROBES[index].second_frame));
   }
+  GlCustomRendererProbe custom_renderer = {
+      .host = host,
+      .enable = (void (*)(unsigned int))SDL_GL_GetProcAddress("glEnable"),
+      .scissor = (void (*)(int, int, int, int))SDL_GL_GetProcAddress("glScissor"),
+      .clear_color = (void (*)(float, float, float, float))SDL_GL_GetProcAddress("glClearColor"),
+      .clear = (void (*)(unsigned int))SDL_GL_GetProcAddress("glClear"),
+      .use_program = (void (*)(unsigned int))SDL_GL_GetProcAddress("glUseProgram"),
+  };
+  CHECK(custom_renderer.enable && custom_renderer.scissor && custom_renderer.clear_color &&
+        custom_renderer.clear && custom_renderer.use_program);
+  CHECK(!flight_register_gl_custom_node_renderer(state, FOREIGN_DRAW_KIND, NULL, &custom_renderer,
+                                                 release_custom_gl_renderer));
+  CHECK(custom_renderer.calls == 0 && custom_renderer.releases == 0);
+  CHECK(flight_register_gl_custom_node_renderer(state, FOREIGN_DRAW_KIND, draw_custom_blue_rectangle,
+                                                &custom_renderer, release_custom_gl_renderer));
+  CHECK(flight_set_node_kind(red, FOREIGN_DRAW_KIND));
+  CHECK(draw_frame(host, state, target, root, frame));
+  CHECK(custom_renderer.calls == 1 && !custom_renderer.draw_reentered);
+  CHECK(pixel_matches(frame, 12, 9, UINT32_C(0x0000ffff)));
+  CHECK(pixel_matches(frame, 32, 18, UINT32_C(0x00ff00ff)));
+  CHECK(pixel_matches(frame, 39, 23, UINT32_C(0x00ff00ff)));
+  CHECK(pixel_matches(frame, 1, 1, UINT32_C(0xffffffff)));
+  flight_register_gl_node_renderer(state, FOREIGN_DRAW_KIND, shape_renderer);
+  CHECK(custom_renderer.releases == 1 && !custom_renderer.release_reentered);
+  CHECK(flight_set_node_kind(red, CUSTOM_KIND));
 #if defined(FLIGHT_HOST_IMAGE_WGPU)
   ShapeRasterizerProbe raster_probe = {0, 0, 0, UINT32_C(0x386fc8ff)};
   CHECK(flight_create_gl_shape_rasterizer(NULL, &raster_probe, release_gl_raster_shape) == NULL);
