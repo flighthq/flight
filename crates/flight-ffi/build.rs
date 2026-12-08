@@ -6163,7 +6163,25 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_texture_container_support());
     all_output.push_str(generate_bitmap_texture_source_support());
     all_output.push_str(generate_accessibility_node_support());
-    all_output.push_str(generate_audio_device_handle_support());
+    // A host-lent audio device token creates and destroys devices like a caller-built capability.
+    let mut audio_device_handle_support = generate_audio_device_handle_support().to_string();
+    if !host_sections.is_empty() {
+        let features: Vec<_> = host_sections.iter().map(|(feature, _)| *feature).collect();
+        let (guarded, names) = host_seam::guard_lent_carrier_consumers(
+            &format!("\n{audio_device_handle_support}\n"),
+            &features,
+        );
+        audio_device_handle_support = guarded
+            .strip_prefix('\n')
+            .and_then(|source| source.strip_suffix('\n'))
+            .expect("the audio device handle support keeps its surrounding lines")
+            .to_string();
+        for name in &names {
+            writeln!(stats_file, "  host lent carrier consumer: {name}").unwrap();
+        }
+        lent_carrier_consumers.extend(names);
+    }
+    all_output.push_str(&audio_device_handle_support);
     all_output.push_str(&generate_typed_array_ref_support());
     all_output.push_str(&generate_registered_handle_support());
     all_output.push_str(generate_disposer_support());
@@ -14301,7 +14319,11 @@ pub unsafe extern "C" fn flight_iterate_instanced_mesh_instances(
 
 fn generate_socket_endpoint_factory(func: &ParsedFn) -> Option<(String, Option<String>)> {
     let (capability, options, endpoint) = match func.name.as_str() {
-        "bind_udp_socket" => ("HostSocketDatagramCapability", "UdpSocketOptions", "UdpSocket"),
+        "bind_udp_socket" => (
+            "HostSocketDatagramCapability",
+            "UdpSocketOptions",
+            "UdpSocket",
+        ),
         "listen_tcp_socket" => (
             "HostSocketListenerCapability",
             "TcpSocketOptions",

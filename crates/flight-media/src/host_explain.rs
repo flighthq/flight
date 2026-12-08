@@ -113,11 +113,23 @@ pub fn explain_host_audio_stream(audio: &HostAudioCapabilities) -> HostCapabilit
         "stream",
         audio.stream.is_some(),
         "generated samples cannot be streamed",
-        "build the host from webHost in @flighthq/host-web",
-        vec![HostCapabilityBackend {
-            entry_point: "webHost".to_string(),
-            package_name: "@flighthq/host-web".to_string(),
-            platform: "Web".to_string(),
-        }],
+        "build the host from webHost in @flighthq/host-web, from create_sdl_service_host in flight-host-sdl, or from create_cpal_host in flight-host-cpal",
+        vec![
+            HostCapabilityBackend {
+                entry_point: "webHost".to_string(),
+                package_name: "@flighthq/host-web".to_string(),
+                platform: "Web".to_string(),
+            },
+            HostCapabilityBackend {
+                entry_point: "create_sdl_service_host".to_string(),
+                package_name: "flight-host-sdl".to_string(),
+                platform: "Native".to_string(),
+            },
+            HostCapabilityBackend {
+                entry_point: "create_cpal_host".to_string(),
+                package_name: "flight-host-cpal".to_string(),
+                platform: "Native".to_string(),
+            },
+        ],
     );
 }

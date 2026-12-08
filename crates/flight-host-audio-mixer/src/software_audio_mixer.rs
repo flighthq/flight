@@ -2,7 +2,7 @@
 
 // flight-lint: allow-file(contract-vocabulary, f64, hidden-state, sugar-delegates) A software mixer owns capability closure state shared with a native audio thread; playback positions and the device clock are f64
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -10,7 +10,10 @@ use flight_host::{
     AudioBufferHandle, AudioBusNodeHandle, AudioDeviceHandle, AudioMixerGraphHandle,
     AudioSourceHandle, ProviderRef,
 };
-use flight_media::{HostAudioCapabilities, HostAudioDeviceCapability, HostAudioMixerCapability};
+use flight_media::{
+    HostAudioCapabilities, HostAudioDeviceCapability, HostAudioMixerCapability,
+    HostAudioStreamCapability,
+};
 
 /// Device work only the host's owning thread can do, in request order.
 pub enum SoftwareAudioCommand {
@@ -74,6 +77,17 @@ struct AudioSourceState {
     playing: bool,
     position: f64,
     route: Option<AudioRoute>,
+    stream: Option<AudioStreamQueue>,
+}
+
+/// Queued interleaved PCM behind a stream source. `cursor` is the fractional frame within the queue
+/// the next output frame reads; frames behind it are drained after each mix and counted in `played`.
+struct AudioStreamQueue {
+    channels: usize,
+    cursor: f64,
+    played: usize,
+    sample_rate: f32,
+    samples: VecDeque<f32>,
 }
 
 /// Readiness of one logical Flight audio device.
@@ -239,6 +253,46 @@ fn create_audio_source(
             playing: false,
             position: 0.0,
             route: None,
+            stream: None,
+        },
+    );
+    return handle;
+}
+
+fn create_audio_stream_source(
+    state: &SoftwareAudioMixer,
+    device: AudioDeviceHandle,
+    channels: usize,
+    sample_rate: f32,
+) -> AudioSourceHandle {
+    if channels == 0 || !sample_rate.is_finite() || sample_rate <= 0.0 {
+        return AudioSourceHandle(0);
+    }
+    let handle = AudioSourceHandle(allocate_audio_handle(state));
+    let mut audio = state.graph.lock().unwrap();
+    if handle.0 == 0 || !audio.devices.contains_key(&device.0) {
+        return AudioSourceHandle(0);
+    }
+    audio.sources.insert(
+        handle.0,
+        AudioSourceState {
+            buffer: AudioBufferHandle(0),
+            device,
+            duration_frames: None,
+            ended: None,
+            gain: 1.0,
+            pan: 0.0,
+            playback_rate: 1.0,
+            playing: false,
+            position: 0.0,
+            route: None,
+            stream: Some(AudioStreamQueue {
+                channels,
+                cursor: 0.0,
+                played: 0,
+                sample_rate,
+                samples: VecDeque::new(),
+            }),
         },
     );
     return handle;
@@ -254,7 +308,8 @@ pub fn create_software_audio_mixer(provider: &ProviderRef) -> Arc<SoftwareAudioM
     });
 }
 
-/// Builds the device and mixer capabilities backed by `state`. They fail closed once it is disposed.
+/// Builds the device, mixer and stream capabilities backed by `state`. They fail closed once it is
+/// disposed.
 pub fn create_software_audio_mixer_capabilities(
     state: &Arc<SoftwareAudioMixer>,
 ) -> HostAudioCapabilities {
@@ -283,6 +338,10 @@ pub fn create_software_audio_mixer_capabilities(
     let route_bus_state = state.clone();
     let unroute_state = state.clone();
     let route_default_state = state.clone();
+    let create_stream_state = state.clone();
+    let pending_state = state.clone();
+    let position_state = state.clone();
+    let queue_state = state.clone();
     return HostAudioCapabilities {
         codec: None,
         device: Some(HostAudioDeviceCapability {
@@ -405,7 +464,34 @@ pub fn create_software_audio_mixer_capabilities(
                 set_audio_route(&route_default_state, graph, source, None);
             }),
         }),
-        stream: None,
+        stream: Some(HostAudioStreamCapability {
+            provider: state.provider.clone(),
+            create_stream_source: Arc::new(move |device, channels, sample_rate| {
+                create_audio_stream_source(&create_stream_state, device, channels, sample_rate)
+            }),
+            get_stream_pending_length: Arc::new(move |source| {
+                let audio = pending_state.graph.lock().unwrap();
+                return audio
+                    .sources
+                    .get(&source.0)
+                    .and_then(|source| source.stream.as_ref())
+                    .map_or(0, |stream| {
+                        (stream.samples.len() / stream.channels)
+                            .saturating_sub(stream.cursor.floor() as usize)
+                    });
+            }),
+            get_stream_position: Arc::new(move |source| {
+                let audio = position_state.graph.lock().unwrap();
+                return audio
+                    .sources
+                    .get(&source.0)
+                    .and_then(|source| source.stream.as_ref())
+                    .map_or(0, |stream| stream.played);
+            }),
+            queue_stream_samples: Arc::new(move |source, samples| {
+                return queue_audio_stream_samples(&queue_state, source, samples);
+            }),
+        }),
     };
 }
 
@@ -603,7 +689,11 @@ pub fn mix_software_audio_frames(
             let Some(mut source) = audio.sources.remove(&source_id) else {
                 continue;
             };
-            let Some(buffer) = audio.buffers.get(&source.buffer.0) else {
+            let buffer = if source.stream.is_some() {
+                None
+            } else if let Some(buffer) = audio.buffers.get(&source.buffer.0) {
+                Some(buffer)
+            } else {
                 source.playing = false;
                 audio.sources.insert(source_id, source);
                 continue;
@@ -628,22 +718,50 @@ pub fn mix_software_audio_frames(
                 }
             };
             let pan = (source.pan + route_pan).clamp(-1.0, 1.0);
-            let step = f64::from(buffer.sample_rate / output_rate * source.playback_rate);
-            let end = source
-                .duration_frames
-                .unwrap_or(buffer.length as f64)
-                .min(buffer.length as f64);
+            let source_rate = match (&source.stream, buffer) {
+                (Some(stream), _) => stream.sample_rate,
+                (None, Some(buffer)) => buffer.sample_rate,
+                (None, None) => output_rate,
+            };
+            let step = f64::from(source_rate / output_rate * source.playback_rate);
+            let end = buffer.map_or(f64::INFINITY, |buffer| {
+                source
+                    .duration_frames
+                    .unwrap_or(buffer.length as f64)
+                    .min(buffer.length as f64)
+            });
             for frame in 0..frame_count {
-                let index = source.position.floor() as usize;
-                if source.position >= end || index >= buffer.length {
-                    source.playing = false;
-                    break;
-                }
-                let left = buffer.channels[0][index];
-                let right = buffer
-                    .channels
-                    .get(1)
-                    .map_or(left, |channel| channel[index]);
+                let (left, right) = if let Some(stream) = source.stream.as_ref() {
+                    // A dry queue renders silence for the rest of this mix; the cursor waits for the
+                    // next queued frame instead of skipping past it.
+                    let index = stream.cursor.floor() as usize;
+                    if index >= stream.samples.len() / stream.channels {
+                        break;
+                    }
+                    let base = index * stream.channels;
+                    let left = stream.samples[base];
+                    let right = if stream.channels > 1 {
+                        stream.samples[base + 1]
+                    } else {
+                        left
+                    };
+                    (left, right)
+                } else {
+                    let Some(buffer) = buffer else {
+                        break;
+                    };
+                    let index = source.position.floor() as usize;
+                    if source.position >= end || index >= buffer.length {
+                        source.playing = false;
+                        break;
+                    }
+                    let left = buffer.channels[0][index];
+                    let right = buffer
+                        .channels
+                        .get(1)
+                        .map_or(left, |channel| channel[index]);
+                    (left, right)
+                };
                 let bus_gain = route_bus.map_or(1.0, |(gain, fade)| {
                     fade.map_or(gain, |fade| {
                         audio_fade_gain(fade, rendered_start.saturating_add(frame as u64))
@@ -654,9 +772,18 @@ pub fn mix_software_audio_frames(
                 let right_gain = source.gain * route_gain * if pan < 0.0 { 1.0 + pan } else { 1.0 };
                 out[frame * 2] += left * left_gain;
                 out[frame * 2 + 1] += right * right_gain;
-                source.position += step;
+                match source.stream.as_mut() {
+                    Some(stream) => stream.cursor += step,
+                    None => source.position += step,
+                }
             }
-            if source.position >= end {
+            if let Some(stream) = source.stream.as_mut() {
+                let queued = stream.samples.len() / stream.channels;
+                let played = (stream.cursor.floor() as usize).min(queued);
+                stream.samples.drain(..played * stream.channels);
+                stream.cursor -= played as f64;
+                stream.played = stream.played.saturating_add(played);
+            } else if source.position >= end {
                 source.playing = false;
             }
             if !source.playing
@@ -689,6 +816,27 @@ pub fn mix_software_audio_frames(
         }
         audio.pending_callbacks.extend(ended);
     }
+}
+
+fn queue_audio_stream_samples(
+    state: &SoftwareAudioMixer,
+    source: AudioSourceHandle,
+    samples: &[f32],
+) -> bool {
+    let mut audio = state.graph.lock().unwrap();
+    let Some(stream) = audio
+        .sources
+        .get_mut(&source.0)
+        .and_then(|source| source.stream.as_mut())
+    else {
+        return false;
+    };
+    // Only whole interleaved frames are accepted, so the queue never holds a split frame.
+    if samples.len() % stream.channels != 0 {
+        return false;
+    }
+    stream.samples.extend(samples.iter().copied());
+    return true;
 }
 
 fn set_audio_bus_gain(
@@ -776,6 +924,13 @@ fn start_audio_source(
     duration_seconds: f64,
 ) {
     let mut audio = state.graph.lock().unwrap();
+    if let Some(stream_source) = audio.sources.get_mut(&source.0)
+        && stream_source.stream.is_some()
+    {
+        // A stream plays from its queue head; offset and duration name no position in it.
+        stream_source.playing = true;
+        return;
+    }
     let Some(buffer_handle) = audio.sources.get(&source.0).map(|source| source.buffer) else {
         return;
     };

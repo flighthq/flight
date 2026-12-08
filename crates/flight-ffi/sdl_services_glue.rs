@@ -7,6 +7,7 @@ pub struct FfiSdlServiceHostHandle {
 enum FfiSdlServiceCarrier {
     AudioDevice(flight_sdk::HostAudioDeviceCapability),
     AudioMixer(flight_sdk::HostAudioMixerCapability),
+    AudioStream(flight_sdk::HostAudioStreamCapability),
     ClipboardChange(flight_sdk::HostClipboardChangeCapability),
     ClipboardText(flight_sdk::HostClipboardTextCapability),
     DirectoryOpenDialog(flight_sdk::HostDirectoryOpenDialogCapability),
@@ -77,6 +78,16 @@ fn ffi_resolve_sdl_service_audio_mixer(
     handle: *const flight_sdk::HostAudioMixerCapability,
 ) -> Option<flight_sdk::HostAudioMixerCapability> {
     let FfiSdlServiceCarrier::AudioMixer(carrier) = ffi_find_sdl_service_carrier(handle.addr())?
+    else {
+        return None;
+    };
+    Some(carrier)
+}
+
+fn ffi_resolve_sdl_service_audio_stream(
+    handle: *const flight_sdk::HostAudioStreamCapability,
+) -> Option<flight_sdk::HostAudioStreamCapability> {
+    let FfiSdlServiceCarrier::AudioStream(carrier) = ffi_find_sdl_service_carrier(handle.addr())?
     else {
         return None;
     };
@@ -230,6 +241,9 @@ pub unsafe extern "C" fn flight_create_sdl_service_host(
         if let Some(value) = &flight_host_sdl::get_sdl_service_audio_capabilities(&host).mixer {
             lend(FfiSdlServiceCarrier::AudioMixer(value.clone()))?;
         }
+        if let Some(value) = &flight_host_sdl::get_sdl_service_audio_capabilities(&host).stream {
+            lend(FfiSdlServiceCarrier::AudioStream(value.clone()))?;
+        }
         if let Some(value) = &flight_host_sdl::get_sdl_service_clipboard_capabilities(&host).change
         {
             lend(FfiSdlServiceCarrier::ClipboardChange(value.clone()))?;
@@ -366,6 +380,26 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_audio_mixer(
         .iter()
         .find_map(|(token, carrier)| {
             matches!(carrier, FfiSdlServiceCarrier::AudioMixer(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable audio stream capability token. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_audio_stream(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostAudioStreamCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::AudioStream(_))
                 .then(|| std::ptr::without_provenance(*token))
         })
         .unwrap_or(std::ptr::null())

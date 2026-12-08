@@ -414,7 +414,7 @@ mod explain_host_audio_stream {
     use super::*;
 
     #[test]
-    fn names_the_slot_and_the_web_host_that_supplies_it_when_it_is_absent() {
+    fn names_the_slot_and_every_host_that_supplies_it_when_it_is_absent() {
         let explanation = explain_host_audio_stream(&empty_audio());
         assert!(!explanation.is_present);
         assert_eq!(explanation.capability, "HostAudioStreamCapability");
@@ -425,7 +425,7 @@ mod explain_host_audio_stream {
                 .message
                 .contains("host.audio.stream is absent, so generated samples cannot be streamed")
         );
-        assert_eq!(explanation.backends.len(), 1);
+        assert_eq!(explanation.backends.len(), 3);
         for backend in &explanation.backends {
             assert!(explanation.message.contains(&backend.entry_point));
             assert!(explanation.message.contains(&backend.package_name));

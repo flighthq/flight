@@ -74,6 +74,32 @@ int main(int argc, char **argv) {
   CHECK(audio != NULL);
   CHECK(flight_get_sdl_service_host_audio_mixer(host) != NULL);
 
+  /* A stream plays through the lent device and stream tokens and queues whole frames only; the
+   * shared software mixer drains it on SDL's audio thread. */
+  void *audio_stream_host = flight_get_sdl_service_host_audio_stream(host);
+  CHECK(audio_stream_host != NULL);
+  CHECK(flight_get_sdl_service_host_audio_stream(host) == audio_stream_host);
+  void *audio_handle = flight_create_audio_device_handle(audio, 48000.0f);
+  CHECK(audio_handle != NULL);
+  void *audio_stream = flight_create_audio_stream(2, 24000.0f);
+  CHECK(audio_stream != NULL);
+  CHECK(flight_play_audio_stream(audio, audio_stream_host, audio_handle, audio_stream));
+  CHECK(flight_is_audio_stream_playing(audio_stream));
+  CHECK(!flight_play_audio_stream(audio, audio_stream_host, audio_handle, audio_stream));
+  float stream_samples[] = {0.25f, -0.25f, 0.5f, -0.5f};
+  CHECK(flight_queue_audio_stream_samples(audio_stream, stream_samples, 4));
+  CHECK(!flight_queue_audio_stream_samples(audio_stream, stream_samples, 3));
+  /* SDL's audio thread may drain frames at any moment, so position is read before pending. */
+  size_t stream_position = flight_get_audio_stream_position(audio_stream);
+  size_t stream_pending = flight_get_audio_stream_pending_length(audio_stream);
+  CHECK(stream_position <= 2 && stream_position + stream_pending <= 2);
+  CHECK(flight_pump_sdl_service_host(host));
+  flight_destroy_audio_stream(audio_stream);
+  CHECK(!flight_is_audio_stream_playing(audio_stream));
+  flight_free_audio_stream_ref(audio_stream);
+  flight_destroy_audio_device(audio, audio_handle);
+  flight_free_audio_device_handle(audio_handle);
+
   /* StorageNamespace is a caller-owned descriptor. Its constructor copies the borrowed prefix,
    * and every namespaced operation accepts it until its one matching free. */
   void *preferences = flight_get_sdl_service_host_preferences(host);

@@ -105,7 +105,7 @@ pub fn destroy_cpal_host(host: CpalHost) {
     drop(host);
 }
 
-/// Borrows the audio device and mixer capabilities.
+/// Borrows the audio device, mixer and stream capabilities.
 pub fn get_cpal_host_audio_capabilities(host: &CpalHost) -> &HostAudioCapabilities {
     return &host.capabilities;
 }

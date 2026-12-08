@@ -30,11 +30,13 @@ mod create_cpal_host {
     use super::*;
 
     #[test]
-    fn provides_device_and_mixer_capabilities_without_opening_a_device() {
+    fn provides_device_mixer_and_stream_capabilities_without_opening_a_device() {
         let host = create_cpal_host();
         let capabilities = get_cpal_host_audio_capabilities(&host);
         assert!(capabilities.device.is_some());
         assert!(capabilities.mixer.is_some());
+        assert!(capabilities.stream.is_some());
+        assert!(flight_media::contract::explain_host_audio_stream(capabilities).is_present);
     }
 }
 
@@ -54,12 +56,17 @@ mod get_cpal_host_audio_capabilities {
     use super::*;
 
     #[test]
-    fn lends_both_capabilities_with_one_provider() {
+    fn lends_every_capability_with_one_provider() {
         let host = create_cpal_host();
         let capabilities = get_cpal_host_audio_capabilities(&host);
+        let provider = &capabilities.device.as_ref().unwrap().provider;
         assert!(Arc::ptr_eq(
-            &capabilities.device.as_ref().unwrap().provider,
+            provider,
             &capabilities.mixer.as_ref().unwrap().provider
+        ));
+        assert!(Arc::ptr_eq(
+            provider,
+            &capabilities.stream.as_ref().unwrap().provider
         ));
     }
 }
@@ -84,6 +91,47 @@ mod get_cpal_host_audio_device_status {
 
 mod pump_cpal_host {
     use super::*;
+
+    #[test]
+    fn drains_a_queued_stream_on_the_default_device() {
+        let mut host = create_cpal_host();
+        let device = device_capability(&host);
+        let stream_host = get_cpal_host_audio_capabilities(&host)
+            .stream
+            .clone()
+            .unwrap();
+        let handle = (device.create_device)(48_000.0);
+        pump_cpal_host(&mut host);
+        match get_cpal_host_audio_device_status(&host, handle) {
+            SoftwareAudioDeviceStatus::Ready => {}
+            SoftwareAudioDeviceStatus::Failed(message) => {
+                eprintln!("SKIPPED drains_a_queued_stream_on_the_default_device: {message}");
+                return;
+            }
+            status => panic!("a pumped device is ready or failed, not {status:?}"),
+        }
+
+        // Playing a stream resumes the device, so the native callback drains the queue unprompted.
+        let stream = flight_media::create_audio_stream(1, 24_000.0);
+        assert!(flight_media::play_audio_stream(
+            &device,
+            &stream_host,
+            handle,
+            &stream
+        ));
+        assert!(flight_media::queue_audio_stream_samples(
+            &stream,
+            &[0.0; 2_400]
+        ));
+        assert!(
+            pump_until(&mut host, || {
+                flight_media::get_audio_stream_pending_length(&stream) == 0
+            }),
+            "the native stream never drained the queue"
+        );
+        assert_eq!(flight_media::get_audio_stream_position(&stream), 2_400);
+        flight_media::destroy_audio_stream(&stream);
+    }
 
     #[test]
     fn plays_a_silent_source_to_completion_on_the_default_device() {

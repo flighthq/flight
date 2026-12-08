@@ -24,6 +24,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_service_host_audio_mixer",
         ),
         (
+            "get_sdl_service_audio_capabilities",
+            "flight_get_sdl_service_host_audio_stream",
+        ),
+        (
             "get_sdl_service_clipboard_capabilities",
             "flight_get_sdl_service_host_clipboard_change",
         ),
@@ -77,6 +81,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
         (
             "*const flight_sdk::HostAudioMixerCapability",
             "ffi_resolve_sdl_service_audio_mixer",
+        ),
+        (
+            "*const flight_sdk::HostAudioStreamCapability",
+            "ffi_resolve_sdl_service_audio_stream",
         ),
         (
             "*const flight_sdk::HostClipboardChangeCapability",

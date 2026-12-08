@@ -1,7 +1,8 @@
 /* Strict C authoring of an AudioStream before any host plays it. C creates the stream, reads its
  * format, sets gain, pan and mute, and sees that a stream without a host source queues nothing and
  * reads zero. Playing without the device and stream capabilities is refused and leaves the stream
- * stopped; capability-backed playback is proven through the SDL services host in Rust. */
+ * stopped; capability-backed playback is proven through the SDL services host in Rust and in
+ * sdl_services.c. */
 
 #include <stdbool.h>
 #include <stddef.h>

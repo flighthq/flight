@@ -3,7 +3,9 @@ use std::sync::{Arc, RwLock};
 
 use flight_host::{AudioBufferHandle, AudioDeviceHandle, AudioSourceHandle, ProviderRef};
 use flight_host_audio_mixer::*;
-use flight_media::{HostAudioDeviceCapability, HostAudioMixerCapability};
+use flight_media::{
+    HostAudioDeviceCapability, HostAudioMixerCapability, HostAudioStreamCapability,
+};
 
 const RATE: f32 = 48_000.0;
 
@@ -13,6 +15,7 @@ struct Rig {
     handle: AudioDeviceHandle,
     mixer: HostAudioMixerCapability,
     state: Arc<SoftwareAudioMixer>,
+    stream: HostAudioStreamCapability,
 }
 
 // One device and a four-frame stereo buffer: left 0.1..0.4, right 0.5..0.8.
@@ -31,6 +34,7 @@ fn rig() -> Rig {
         handle,
         mixer: capabilities.mixer.unwrap(),
         state,
+        stream: capabilities.stream.unwrap(),
     };
 }
 
@@ -110,6 +114,73 @@ mod create_software_audio_mixer_capabilities {
         assert_samples(&mix(&rig, 3), &[0.0, 0.0, 0.05, 0.15, 0.15, 0.35]);
         (rig.mixer.route_source_to_default)(graph, source);
         assert_samples(&mix(&rig, 1), &[0.2, 0.4]);
+    }
+
+    #[test]
+    fn refuses_invalid_streams_and_partial_frames() {
+        let rig = rig();
+        assert_eq!((rig.stream.create_stream_source)(rig.handle, 0, RATE).0, 0);
+        assert_eq!((rig.stream.create_stream_source)(rig.handle, 1, 0.0).0, 0);
+        assert_eq!(
+            (rig.stream.create_stream_source)(rig.handle, 1, f32::NAN).0,
+            0
+        );
+        assert_eq!(
+            (rig.stream.create_stream_source)(AudioDeviceHandle(999), 1, RATE).0,
+            0
+        );
+        let stereo = (rig.stream.create_stream_source)(rig.handle, 2, RATE);
+        assert!(!(rig.stream.queue_stream_samples)(stereo, &[0.1, 0.2, 0.3]));
+        assert_eq!((rig.stream.get_stream_pending_length)(stereo), 0);
+        let clip = (rig.device.create_source)(rig.handle, rig.buffer);
+        assert!(!(rig.stream.queue_stream_samples)(clip, &[0.1, 0.2]));
+        assert_eq!((rig.stream.get_stream_position)(clip), 0);
+        (rig.device.destroy_source)(stereo);
+        assert!(!(rig.stream.queue_stream_samples)(stereo, &[0.1, 0.2]));
+    }
+
+    #[test]
+    fn routes_a_stream_through_a_bus_with_source_gain_and_pan() {
+        let rig = rig();
+        let graph = (rig.mixer.create_mixer_graph)(rig.handle, 0.5);
+        let bus = (rig.mixer.create_bus_node)(graph, 0.5, 0.0);
+        let stream = (rig.stream.create_stream_source)(rig.handle, 2, RATE);
+        assert!((rig.stream.queue_stream_samples)(
+            stream,
+            &[0.4, 0.8, 0.8, 0.4]
+        ));
+        (rig.device.set_source_gain)(stream, 2.0);
+        (rig.device.set_source_pan)(stream, -0.5);
+        (rig.mixer.route_source_to_bus)(graph, stream, bus);
+        (rig.device.start_source)(stream, 0.0, 0.0);
+        assert_samples(&mix(&rig, 2), &[0.2, 0.2, 0.4, 0.1]);
+    }
+
+    #[test]
+    fn streams_queued_frames_resampled_beside_a_clip_and_waits_when_dry() {
+        let rig = rig();
+        let stream = (rig.stream.create_stream_source)(rig.handle, 1, RATE / 2.0);
+        assert!((rig.stream.queue_stream_samples)(stream, &[0.5, 0.25]));
+        assert_eq!((rig.stream.get_stream_pending_length)(stream), 2);
+        (rig.device.set_source_pan)(stream, 1.0);
+        (rig.device.start_source)(stream, 0.0, 0.0);
+        start(&rig);
+        // Each 24 kHz frame spans two 48 kHz output frames; the clip ends after four frames.
+        assert_samples(
+            &mix(&rig, 6),
+            &[0.1, 1.0, 0.2, 1.0, 0.3, 0.95, 0.4, 1.0, 0.0, 0.0, 0.0, 0.0],
+        );
+        assert_eq!((rig.stream.get_stream_pending_length)(stream), 0);
+        assert_eq!((rig.stream.get_stream_position)(stream), 2);
+
+        assert!((rig.stream.queue_stream_samples)(stream, &[1.0]));
+        (rig.device.stop_source)(stream);
+        assert_samples(&mix(&rig, 2), &[0.0; 4]);
+        assert_eq!((rig.stream.get_stream_pending_length)(stream), 1);
+        assert_eq!((rig.stream.get_stream_position)(stream), 2);
+        (rig.device.start_source)(stream, 0.0, 0.0);
+        assert_samples(&mix(&rig, 2), &[0.0, 1.0, 0.0, 1.0]);
+        assert_eq!((rig.stream.get_stream_position)(stream), 3);
     }
 }
 

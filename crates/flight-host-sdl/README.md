@@ -92,6 +92,7 @@ pending stream, a ready stream, an SDL open/resume failure, and an unknown handl
 | `device` | yes when SDL audio initializes | numeric Flight handles own copied planar buffers, sources, and one SDL F32 stereo playback stream per device |
 | `device.fade_source_gain` | no | callers use the required immediate gain setter |
 | `mixer` | yes when SDL audio initializes | Flight-owned master/bus gain, pan, sample-linear bus fades, and source routing feed the SDL callback |
+| `stream` | yes when SDL audio initializes | stream sources queue interleaved PCM in the shared software mixer and mix beside clips through the same gain, pan and routing |
 
 `create_device` allocates a pending logical device and queues SDL stream creation. Pumping changes
 its status to `Ready` or `Failed`. `resume_device` is also queued. `destroy_device` invalidates its
