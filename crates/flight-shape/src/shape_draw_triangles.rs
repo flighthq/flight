@@ -24,6 +24,7 @@
 //! strokes every triangle, so shared edges are stroked twice. A dense or per-frame mesh draws faster,
 //! and seamlessly, as a quad batch, a 2D mesh, or through the renderer's custom-draw bracket.
 
+// flight-lint: allow-file(contract-vocabulary) D16 open shape family: the bounds contribution draws into the ShapeBoundsContext trait object, as every shape bounds handler does
 // flight-lint: allow-file(f64) D1: vertices, indices and UVs are JS numbers in the f64 command lane
 
 use std::sync::Arc;
@@ -261,11 +262,36 @@ pub fn register_shape_draw_triangles(state: &ShapeBoundsStateRef) {
     );
 }
 
+/// The triangle read path's bounds contribution in both modes (TS `shapeBoundsDrawTriangles`): each
+/// surviving triangle traced as its own closed path.
+pub fn shape_bounds_draw_triangles(
+    context: &mut dyn ShapeBoundsContext,
+    command: &dyn ShapeCommandArgumentCursor,
+) {
+    let mut args = vec![string("drawTriangles"), number(4.0)];
+    for index in 0..4 {
+        args.push(
+            command
+                .get_argument(index)
+                .cloned()
+                .unwrap_or(ShapeCommandToken::Null),
+        );
+    }
+    for_each_shape_draw_triangle(&args, 2, None, &mut |corners, _| {
+        let [x0, y0, x1, y1, x2, y2] = corners;
+        context.move_to(x0, y0);
+        context.line_to(x1, y1);
+        context.line_to(x2, y2);
+        context.close_path();
+        context.flush_path();
+    });
+}
+
 /// The bounds contribution of the triangle read path: the surviving triangles' outlines (TS
 /// `shapeDrawTrianglesBoundsCommand`).
 // flight-lint: allow(conform-extra) TS exports a frozen const record; the native handlers are shared Arcs, so the record is built on demand
 pub fn shape_draw_triangles_bounds_command() -> ShapeBoundsCommand {
-    let handler: ShapeBoundsCommandHandler = Arc::new(trace_shape_draw_triangles);
+    let handler: ShapeBoundsCommandHandler = Arc::new(shape_bounds_draw_triangles);
     return ShapeBoundsCommand {
         fill_bounds: Some(handler.clone()),
         key: "drawTriangles".to_string(),
@@ -311,28 +337,4 @@ fn solve_triangle_texture_matrix(
         qx - (a * px + c * py) + 0.0,
         qy - (b * px + d * py) + 0.0,
     ));
-}
-
-// Traces each surviving triangle as its own closed path, in fill and stroke modes alike.
-fn trace_shape_draw_triangles(
-    context: &mut dyn ShapeBoundsContext,
-    command: &dyn ShapeCommandArgumentCursor,
-) {
-    let mut args = vec![string("drawTriangles"), number(4.0)];
-    for index in 0..4 {
-        args.push(
-            command
-                .get_argument(index)
-                .cloned()
-                .unwrap_or(ShapeCommandToken::Null),
-        );
-    }
-    for_each_shape_draw_triangle(&args, 2, None, &mut |corners, _| {
-        let [x0, y0, x1, y1, x2, y2] = corners;
-        context.move_to(x0, y0);
-        context.line_to(x1, y1);
-        context.line_to(x2, y2);
-        context.close_path();
-        context.flush_path();
-    });
 }

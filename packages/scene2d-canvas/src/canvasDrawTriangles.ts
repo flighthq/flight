@@ -1,4 +1,4 @@
-import { expandShapeDrawTriangles, shapeDrawTrianglesBoundsCommand } from '@flighthq/shape/contract';
+import { expandShapeDrawTriangles, shapeBoundsDrawTriangles } from '@flighthq/shape/contract';
 import type { ShapeCommandToken } from '@flighthq/shape/contract';
 
 import {
@@ -16,7 +16,9 @@ import type { CanvasShapeCommand } from './types/CanvasShape.ts';
 // a separate fill in draw order (see `expandShapeDrawTriangles` for the antialiasing cracks and doubled
 // strokes that follow from that); the expansion replays through the standard fill and path handlers.
 export const canvasDrawTriangles: CanvasShapeCommand<'drawTriangles'> = {
-  ...shapeDrawTrianglesBoundsCommand,
+  fillBounds: shapeBoundsDrawTriangles,
+  key: 'drawTriangles',
+  strokeBounds: shapeBoundsDrawTriangles,
   draw(context, state, buf, i) {
     const expanded = _expanded;
     expanded.length = 0;

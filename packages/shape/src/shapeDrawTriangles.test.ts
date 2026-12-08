@@ -15,6 +15,7 @@ import {
   expandShapeDrawTrianglesCommands,
   mapScale9ShapeDrawTriangles,
   registerShapeDrawTriangles,
+  shapeBoundsDrawTriangles,
   shapeDrawTrianglesBoundsCommand,
 } from './shapeDrawTriangles.ts';
 import { getShapeFillRegions } from './shapeFill.ts';
@@ -255,6 +256,21 @@ describe('registerShapeDrawTriangles', () => {
     const out = triangles([1, 1, 2, 1, 1, 2]);
     mapScale9ShapeCommands(out, out, { mapX: (x) => x * 2, mapY: (y) => y * 2 });
     expect(out[2]).toEqual([2, 2, 4, 2, 2, 4]);
+  });
+});
+
+describe('shapeBoundsDrawTriangles', () => {
+  it('traces each surviving triangle as its own closed path', () => {
+    const calls: string[] = [];
+    const context = {
+      closePath: () => calls.push('close'),
+      flushPath: () => calls.push('flush'),
+      lineTo: (x: number, y: number) => calls.push(`line ${x},${y}`),
+      moveTo: (x: number, y: number) => calls.push(`move ${x},${y}`),
+    } as never;
+    const args = [[...CLOCKWISE, ...COUNTER_CLOCKWISE], null, null, 'positive'];
+    shapeBoundsDrawTriangles(context, { getArgument: (k: number) => args[k] as ShapeCommandToken, length: 4 });
+    expect(calls).toEqual(['move 0,0', 'line 10,0', 'line 0,10', 'close', 'flush']);
   });
 });
 

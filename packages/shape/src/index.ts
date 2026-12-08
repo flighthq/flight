@@ -44,7 +44,13 @@ export {
 export * from './shapeBoundsRegistry.ts';
 export * from './shapeCommandGeometry.ts';
 export * from './shapeCommands.ts';
-export * from './shapeDrawTriangles.ts';
+export {
+  expandShapeDrawTriangles,
+  expandShapeDrawTrianglesCommands,
+  mapScale9ShapeDrawTriangles,
+  registerShapeDrawTriangles,
+  shapeDrawTrianglesBoundsCommand,
+} from './shapeDrawTriangles.ts';
 export * from './shapeFill.ts';
 export * from './shapeStroke.ts';
 export * from './shapeStrokeOutline.ts';

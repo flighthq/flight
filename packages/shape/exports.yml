@@ -1,3 +1,4 @@
 protected:
   - registerScale9ShapeCommand
+  - shapeBoundsDrawTriangles
   - unregisterScale9ShapeCommand

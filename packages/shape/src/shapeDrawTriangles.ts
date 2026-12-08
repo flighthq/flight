@@ -211,8 +211,9 @@ function solveTriangleTextureMatrix(
   return createMatrix(a + 0, b + 0, c + 0, d + 0, qx - (a * px + c * py) + 0, qy - (b * px + d * py) + 0);
 }
 
-// Traces each surviving triangle as its own closed path, in fill and stroke modes alike.
-const traceShapeDrawTriangles: ShapeBoundsCommandHandler = (context, command) => {
+// The triangle read path's bounds contribution in both modes: each surviving triangle traced as its own
+// closed path.
+export const shapeBoundsDrawTriangles: ShapeBoundsCommandHandler = (context, command) => {
   const args: ShapeCommandToken[] = ['drawTriangles', 4];
   for (let k = 0; k < 4; k++) args.push(command.getArgument(k) ?? null);
   forEachShapeDrawTriangle(args, 2, null, (x0, y0, x1, y1, x2, y2) => {
@@ -226,9 +227,9 @@ const traceShapeDrawTriangles: ShapeBoundsCommandHandler = (context, command) =>
 
 // The bounds contribution of the triangle read path: the surviving triangles' outlines.
 export const shapeDrawTrianglesBoundsCommand: ShapeBoundsCommand<'drawTriangles'> = {
-  fillBounds: traceShapeDrawTriangles,
+  fillBounds: shapeBoundsDrawTriangles,
   key: 'drawTriangles',
-  strokeBounds: traceShapeDrawTriangles,
+  strokeBounds: shapeBoundsDrawTriangles,
 };
 
 const _viewSize = { x: 0, y: 0 };

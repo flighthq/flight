@@ -363,6 +363,35 @@ mod register_shape_draw_triangles {
     }
 }
 
+mod shape_bounds_draw_triangles {
+    use super::*;
+
+    #[test]
+    fn traces_each_surviving_triangle_as_a_closed_path() {
+        let shape = shape();
+        let state = shape.read().unwrap().data.bounds_state.clone();
+        register_default_shape_bounds_commands(&state);
+        register_shape_bounds_command(
+            &state,
+            ShapeBoundsCommand {
+                fill_bounds: Some(Arc::new(|context, command| {
+                    shape_bounds_draw_triangles(context, command)
+                })),
+                key: "drawTriangles".to_string(),
+                stroke_bounds: None,
+            },
+        );
+        append_shape_draw_triangles(&shape, &[0.0, 0.0, 10.0, 0.0, 0.0, 20.0], None, None, None);
+        let mut bounds = create_rectangle(0.0, 0.0, 0.0, 0.0);
+        assert!(compute_shape_bounds_rectangle(
+            &mut bounds,
+            &*shape.read().unwrap(),
+            Some(ShapeBoundsMode::Fill)
+        ));
+        assert_eq!((bounds.width, bounds.height), (10.0, 20.0));
+    }
+}
+
 mod shape_draw_triangles_bounds_command {
     use super::*;
 

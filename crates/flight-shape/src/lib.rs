@@ -112,6 +112,7 @@ pub use contract::register_default_shape_bounds_commands;
 pub use contract::register_scale9_shape_command;
 pub use contract::register_shape_draw_triangles;
 pub use contract::set_morph_shape_progress;
+pub use contract::shape_bounds_draw_triangles;
 pub use contract::shape_draw_triangles_bounds_command;
 pub use contract::unregister_scale9_shape_command;
 pub use contract::write_shape_geometry_command_end;

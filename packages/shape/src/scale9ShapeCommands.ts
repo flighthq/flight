@@ -92,12 +92,9 @@ export function mapScale9ShapeCommands(
         out[i + 3] = remappedPathData;
         break;
       }
-      default: {
+      default:
         // A command outside the built-in vocabulary is remapped by whatever its caller registered.
-        const remap = _scale9ShapeCommands.get(key);
-        if (remap !== undefined) remap(out, i + 2, mapper);
-        break;
-      }
+        _scale9ShapeCommands.get(key)?.(out, i + 2, mapper);
     }
 
     i += argCount + 2;
