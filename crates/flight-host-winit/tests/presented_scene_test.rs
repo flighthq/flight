@@ -83,7 +83,10 @@ fn verify_bc1_dds_upload(state: &WgpuRenderState) {
         dds[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
     }
     dds[129] = 0xf8;
-    assert_eq!(detect_texture_container(&dds), Some(TextureContainerKind::Dds));
+    assert_eq!(
+        detect_texture_container(&dds),
+        Some(TextureContainerKind::Dds)
+    );
     let container = parse_dds(&dds).expect("4×4 BC1 DDS container");
     assert_eq!(container.format, TextureContainerFormat::Bc1);
     assert_eq!(container.levels.len(), 1);
@@ -91,7 +94,9 @@ fn verify_bc1_dds_upload(state: &WgpuRenderState) {
     assert_eq!(container.levels[0].byte_length, 8);
 
     let native = get_wgpu_render_state_native_device(state);
-    let scope = native.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let scope = native
+        .device
+        .push_error_scope(wgpu::ErrorFilter::Validation);
     let texture = upload_wgpu_compressed_texture_container(state, &container, &dds, None, None);
     let validation_error = futures::executor::block_on(scope.pop());
     assert!(validation_error.is_none(), "{validation_error:?}");
