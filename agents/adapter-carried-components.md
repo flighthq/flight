@@ -107,19 +107,20 @@ Flight's answer for GPU-drawn 2D content is by primitive: `QuadBatch` for many t
 - **One underlying primitive:** drawing a textured 2D triangle list on GL and wgpu. `TriangleBatch`, the opt-in GPU handler for the stored shape `drawTriangles` command, and any skeleton renderer are three users of it. Build the primitive once.
 - **Open for the design:** a fixed 2D vertex layout or reuse of the `meshgeometry` formats. The principal leans to the fixed layout.
 
-## Custom shader material for the 2D batch nodes — direction agreed, not started
+## Custom shaders on the 2D batch nodes
 
-Agreed with the owner 2026-12-08. The owner schedules it.
+Agreed with the owner 2026-12-08 and sent to the fleet the same day, with the builder's design feedback asked for before it is built.
 
-Flight separates materials from geometry and rendering on purpose, and this uses that separation. A caller-supplied shader belongs on the nodes that are quads and triangles on the GPU, `QuadBatch` and `TriangleBatch`, as a material. It does not start on `shape` fills, which must also work on canvas and DOM and have no place to run a caller's shader.
+Flight separates materials from geometry and rendering on purpose, and this uses that separation. A caller-supplied shader belongs on the nodes that are quads and triangles on the GPU, `QuadBatch` and `TriangleBatch`. It does not start on `shape` fills, which must also work on canvas and DOM and have no place to run a caller's shader.
 
-What exists, lowest level up: the custom-draw bracket; quad material renderers registered by material kind on GL and wgpu; `CustomShaderEffect` (a plain descriptor with a shader key, named uniforms and named bitmap inputs, its source registered per backend); and `CustomShaderMaterial` in `materials`, which is a 3D material with a shader key, named textures and named uniforms, consumed by the 3D renderers only.
+What exists, lowest level up: the custom-draw bracket; quad material renderers registered by material kind on GL and wgpu; `CustomShaderEffect` (a plain descriptor with a shader key, named uniforms and named bitmap inputs, its source registered per backend); and `CustomShaderMaterial` in `materials`, with a shader key, named textures and named uniforms, on the 3D branch and consumed by the 3D renderers only.
 
-What to add:
+The material contract already says a material is the same data everywhere and is drawn by whatever renderer the backend and pipeline register for its kind. So:
 
-- **A 2D custom shader material,** plain data in the same shape as the 3D one: a shader key, named uniforms, named texture inputs, and named attribute streams. A stream is a float array with a component count, one entry per quad on `QuadBatch` and per vertex on `TriangleBatch`.
-- **Source registered per backend by key,** GLSL for GL and WGSL for wgpu, as the custom shader effect does. A backend with no source for the key says so through `explain*`; canvas always does. Flight does not cross-compile, so this does not wait on the shader-language question in the portable GPU record.
-- **A fixed contract with the stock shader:** Flight owns position, texture coordinate and transform, and exposes named hooks the caller's source fills in.
+- **One `CustomShaderMaterial`, for 2D and 3D.** No second type and no new name. Its own fields are not dimensional. It becomes attachable to 2D nodes as well; how the inherited 3D trailer (alpha mode, alpha cutoff, blend mode, double-sided) is carried is the builder's call, with one name as the fixed requirement.
+- **Named attribute streams live on the geometry,** not the material: optional data on `QuadBatch` (one entry per quad) and `TriangleBatch` (one per vertex), each a float array with a component count.
+- **Source registered per backend and per pipeline, by key,** GLSL for GL and WGSL for wgpu. The same key may hold source for the mesh pipeline and for the batch pipeline. A pipeline with no source for the key falls back as any unsupported material does and says so through `explain*`; canvas always does. Flight does not cross-compile, so this does not wait on the shader-language question in the portable GPU record.
+- **A fixed contract with the stock batch shader:** Flight owns position, texture coordinate and transform, and exposes named hooks the caller's source fills in.
 - **Opt-in and separately importable.** Callers who do not use it pay nothing.
 
 Kept separate: offering GLSL-to-WGSL translation as another opt-in item. A GPU-only shader fill on `shape` may follow later.
