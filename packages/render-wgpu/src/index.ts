@@ -14,7 +14,14 @@ export { createExternalWgpuTexture, disposeExternalWgpuTexture } from './wgpuExt
 export { beginWgpuFrame, submitWgpuFrame, withWgpuFrameBorrow } from './wgpuFrame.ts';
 export { registerWgpuMipmapGeneration } from './wgpuMipmap.ts';
 export * from './wgpuQuadMaterialRegistry.ts';
-export { beginWgpuRenderPass, endWgpuRenderPass } from './wgpuRenderPass.ts';
+export {
+  beginWgpuCustomDraw,
+  beginWgpuRenderPass,
+  endWgpuCustomDraw,
+  endWgpuRenderPass,
+  getWgpuCustomDrawPass,
+  registerWgpuCustomNodeRenderer,
+} from './wgpuRenderPass.ts';
 export {
   buildWgpuRenderRegistries,
   createWgpuAcquisition,

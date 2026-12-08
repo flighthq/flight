@@ -20,7 +20,6 @@ protected:
   - drawGlFullscreenPass
   - drawGlQuad
   - fillGlRect
-  - setGlRenderTransform2D
   - uploadGlCompressedTextureContainer
   - LINEAR_TO_SRGB_FRAGMENT_SRC
   - acquireGlRenderPassHandle
@@ -56,7 +55,6 @@ protected:
   - getGlColorAdjustmentMaterialFeatureGuard
   - getGlCompressedTextureFormat
   - getGlContextRuntime
-  - getGlMaterialRenderer
   - getGlMaterialShader
   - getGlRenderStateRuntime
   - getGlRenderTextureColorSpace
@@ -82,13 +80,11 @@ protected:
   - registerGlBitmapShader
   - registerGlBlendMode
   - registerGlContextTeardown
-  - registerGlMaterialRenderer
   - registerGlMaterialShader
   - registerGlRenderStateTeardown
   - releaseGlRenderPassHandle
   - releaseGlTextureRenderTarget
   - resizeGlTextureRenderTarget
-  - resolveGlMaterialRenderer
   - resolveGlRenderTargetAxes
   - resolveGlShader
   - resolveGlTextureRenderTarget

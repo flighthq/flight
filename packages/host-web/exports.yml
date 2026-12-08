@@ -7,3 +7,6 @@ protected:
   - createWebSurfaceFromElement # internal surface factory
   - getAudioSourceBufferSourceNode # low-level Web Audio node access
   - getAudioSourceGainNode # low-level Web Audio node access
+  - PCM_STREAM_PROCESSOR_NAME # audio-worklet plumbing behind the stream capability
+  - createPcmStreamProcessorSource # audio-worklet plumbing behind the stream capability
+  - renderPcmStreamBlock # audio-worklet plumbing behind the stream capability

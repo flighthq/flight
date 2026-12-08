@@ -6,7 +6,6 @@ exclude:
 
 protected:
   - bindCanvasRenderTexture
-  - setCanvasRenderTransform2D
   - CANVAS_SCALE9_SPRITE_SLICE_STRIDE
   - acquireCanvasTextureResolverSurface
   - applyCanvasMaterial
@@ -40,9 +39,7 @@ protected:
   - getCanvasRenderStateRuntime
   - getCanvasRenderTextureTarget
   - getCanvasShapeCommand
-  - getCanvasSurfaceCreator
   - getCanvasSurfaceHost
-  - initializeCanvasRenderSurface
   - initializeCanvasRenderTexturePool
   - initializeCanvasScreenRenderTarget
   - initializeCanvasTextLabelData

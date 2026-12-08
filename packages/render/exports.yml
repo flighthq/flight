@@ -47,8 +47,6 @@ protected:
   - noopRendererData
   - packRenderSortKey
   - pushRenderQueueEntry
-  - registerRenderCacheRenderer
-  - registerRenderers
   - resolveRenderTargetDescriptor
   - setRenderProxyAdapter
   - setSkinnedMeshBoundsGuard

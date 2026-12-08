@@ -1,0 +1,4 @@
+# socket: exports where the shared classifier gets it wrong.
+
+protected:
+  - createTcpSocketAccepted # hosts build the accepted-socket value they emit to listener subscribers

@@ -46,7 +46,6 @@ protected:
   - getWgpuColorAdjustmentMaterialFeatureGuard
   - getWgpuCompressedTextureFormat
   - getWgpuDeviceRuntime
-  - getWgpuMaterialRenderer
   - getWgpuMipLevelCount
   - getWgpuPipeline
   - getWgpuRenderPassViewport
@@ -81,10 +80,8 @@ protected:
   - pushWgpuScissorRect
   - registerWgpuBitmapShader
   - registerWgpuDeviceTeardown
-  - registerWgpuMaterialRenderer
   - registerWgpuRenderStateTeardown
   - releaseWgpuTextureRenderTarget
-  - resolveWgpuMaterialRenderer
   - resolveWgpuShader
   - resumeWgpuRenderPass
   - retireWgpuBuffer

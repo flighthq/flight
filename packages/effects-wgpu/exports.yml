@@ -82,5 +82,4 @@ protected:
   - getWgpuRenderTargetTexelScale
   - initializeWgpuDualSourceEffectPipeline
   - initializeWgpuEffectPipeline
-  - initializeWgpuEffectState
   - unregisterWgpuBlendEffectBackdrop

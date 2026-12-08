@@ -48,7 +48,6 @@ protected:
   - drawCanvasImageDataPass
   - drawCanvasInvertedTintedAlphaMask
   - drawCanvasTintedAlphaMask
-  - initializeCanvasEffectState
   - initializeCanvasRenderTargetPool
   - passthroughCanvasEffectPass
   - releaseCanvasRenderTarget
