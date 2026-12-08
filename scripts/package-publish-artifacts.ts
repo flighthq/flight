@@ -2,6 +2,7 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 type PackageExport = string | null | { [condition: string]: PackageExport } | PackageExport[];
+type PackedPackage = { files: { path: string }[] };
 
 export interface PublishArtifactManifest {
   name: string;
@@ -61,7 +62,8 @@ This package is part of the locked-version Flight SDK graph. Applications may in
 
 /** Checks the archive file list emitted by npm pack --dry-run --json. */
 export function getMissingPackedPackageFiles(manifest: Readonly<PublishArtifactManifest>, output: string): string[] {
-  const [packed] = JSON.parse(output) as { files: { path: string }[] }[];
+  const report = JSON.parse(output) as PackedPackage[] | Record<string, PackedPackage>;
+  const packed = Array.isArray(report) ? report[0] : report[manifest.name];
   const files = new Set(packed?.files.map(({ path }) => path));
   const requested = ['README.md', 'LICENSE.md', manifest.main, manifest.types, ...exportTargets(manifest.exports)];
   const targets = new Set(requested.flatMap((path) => (path === undefined ? [] : [path.replace(/^\.\//u, '')])));

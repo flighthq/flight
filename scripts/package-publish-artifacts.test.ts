@@ -44,6 +44,15 @@ describe('package publish artifacts', () => {
     expect(artifacts.get('/tmp/sdk/LICENSE.md')).toBe('license text\n');
   });
 
+  it('reads npm pack reports in both array and package-keyed formats', () => {
+    const packManifest = { ...manifest, main: './index.js', types: 'index.d.ts' };
+    const packed = { files: ['LICENSE.md', 'README.md', 'index.js'].map((path) => ({ path })) };
+    const otherPackage = { files: [...packed.files, { path: 'index.d.ts' }] };
+    for (const report of [[packed], { '@flighthq/other': otherPackage, [manifest.name]: packed }]) {
+      expect(getMissingPackedPackageFiles(packManifest, JSON.stringify(report))).toEqual(['index.d.ts']);
+    }
+  });
+
   it('restores an existing README and removes publish-only files after failure', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'flight-publish-artifacts-'));
     const readmePath = join(directory, 'README.md');
@@ -103,8 +112,10 @@ describe('package publish artifacts', () => {
               cwd: directory,
               encoding: 'utf8',
             });
-            const packed = JSON.parse(output) as Array<{ files: Array<{ path: string }> }>;
-            expect(packed[0]?.files.map((file) => file.path).sort()).toEqual([
+            type PackedPackage = { files: { path: string }[] };
+            const report = JSON.parse(output) as PackedPackage[] | Record<string, PackedPackage>;
+            const packed = Array.isArray(report) ? report[0] : report[packManifest.name];
+            expect(packed?.files.map((file) => file.path).sort()).toEqual([
               'LICENSE.md',
               'README.md',
               'index.js',
