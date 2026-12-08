@@ -72,7 +72,11 @@ mod push_gl_clip_contours {
         assert_ne!(binds[1].integers, vec![0]);
         // SAFETY: the mock context is current on this test thread.
         assert_eq!(
-            unsafe { state.gl.get_parameter_vertex_array(glow::VERTEX_ARRAY_BINDING) },
+            unsafe {
+                state
+                    .gl
+                    .get_parameter_vertex_array(glow::VERTEX_ARRAY_BINDING)
+            },
             Some(previous)
         );
     }

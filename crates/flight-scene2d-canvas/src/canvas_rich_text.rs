@@ -10,8 +10,8 @@ use flight_host::Canvas2DContext;
 use flight_node::get_node_local_content_revision;
 use flight_render::{NodeRenderer, RenderProxy2D, noop_renderer_data};
 use flight_text::contract::{
-    RichText, build_rich_text_layout_params, compute_text_format_font_string, get_rich_text_runtime,
-    get_rich_text_scroll_y_offset, get_text_layout_result,
+    RichText, build_rich_text_layout_params, compute_text_format_font_string,
+    get_rich_text_runtime, get_rich_text_scroll_y_offset, get_text_layout_result,
 };
 use flight_textlayout::{
     TextBoundsSpec, TextLayoutResult, compute_text_bounds_height, compute_text_bounds_width,
@@ -91,7 +91,11 @@ pub fn draw_canvas_rich_text(
     paint_canvas_rich_text(&*context, field, &params.text, &layout, alpha);
     context.restore();
 
-    let runtime = get_rich_text_runtime(field).read().unwrap().text_label.clone();
+    let runtime = get_rich_text_runtime(field)
+        .read()
+        .unwrap()
+        .text_label
+        .clone();
     let mut runtime = runtime.write().unwrap();
     *get_text_layout_result(&mut runtime).write().unwrap() = layout;
     runtime.text_layout_using_content_id = get_node_local_content_revision(field) as i32;
@@ -183,7 +187,12 @@ fn paint_canvas_rich_text_runs(
                 stroke_canvas_text_decoration(context, x, end_x, y + f64::from(group.descent));
             }
             if strike {
-                stroke_canvas_text_decoration(context, x, end_x, y - f64::from(group.ascent) * 0.35);
+                stroke_canvas_text_decoration(
+                    context,
+                    x,
+                    end_x,
+                    y - f64::from(group.ascent) * 0.35,
+                );
             }
         }
     }

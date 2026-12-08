@@ -12003,8 +12003,16 @@ pub unsafe extern "C" fn {setter}(node: *mut FlightNode, values: *const {element
         ));
     }
     if matches!(field, "vertex_count" | "index_count") {
-        let other = if field == "vertex_count" { "index_count" } else { "vertex_count" };
-        let (vertex, index) = if field == "vertex_count" { ("value", "target.data.index_count") } else { ("target.data.vertex_count", "value") };
+        let other = if field == "vertex_count" {
+            "index_count"
+        } else {
+            "vertex_count"
+        };
+        let (vertex, index) = if field == "vertex_count" {
+            ("value", "target.data.index_count")
+        } else {
+            ("target.data.vertex_count", "value")
+        };
         accessors.retain(|(name, _)| name.starts_with("flight_get_"));
         let setter = format!("flight_set_triangle_batch_{field}");
         accessors.push((
@@ -22375,9 +22383,7 @@ fn map_generic_carrier_return(ty: &str) -> Option<Option<(String, FfiReturn)>> {
         let inner = inner.trim();
         let preserves_shared_identity = is_extension_point_type(inner)
             || (!inner.contains('<')
-                && !CLONE_TYPES
-                    .get()
-                    .is_some_and(|types| types.contains(inner))
+                && !CLONE_TYPES.get().is_some_and(|types| types.contains(inner))
                 && qualify_opaque_type(inner).is_some());
         if preserves_shared_identity {
             return Some(Some((
@@ -22394,9 +22400,7 @@ fn map_generic_carrier_return(ty: &str) -> Option<Option<(String, FfiReturn)>> {
         let inner = inner.trim();
         let preserves_shared_identity = is_extension_point_type(inner)
             || (!inner.contains('<')
-                && !CLONE_TYPES
-                    .get()
-                    .is_some_and(|types| types.contains(inner))
+                && !CLONE_TYPES.get().is_some_and(|types| types.contains(inner))
                 && qualify_opaque_type(inner).is_some());
         if preserves_shared_identity {
             return Some(Some((

@@ -370,7 +370,9 @@ pub fn update_render_proxy_renderer<S: RenderState>(state: &mut S, node: &mut Re
         (None, None) => false,
         _ => true,
     };
-    if renderer_changed || node.renderer_data_source_id != source_id || node.source_kind != source_kind
+    if renderer_changed
+        || node.renderer_data_source_id != source_id
+        || node.source_kind != source_kind
     {
         if let Some(data) = node.renderer_data.take()
             && let Some(destroy) = node.renderer.and_then(|value| value.destroy_data)

@@ -410,7 +410,10 @@ mod get_or_create_render_proxy_2d {
         let proxy = get_render_proxy_2d(&proxies, &source).unwrap();
         assert_eq!(proxy.kind, "TestShape");
         assert!(std::ptr::eq(proxy.renderer.unwrap(), &DIRTY_RENDERER));
-        assert!(!Arc::ptr_eq(proxy.renderer_data.as_ref().unwrap(), &original));
+        assert!(!Arc::ptr_eq(
+            proxy.renderer_data.as_ref().unwrap(),
+            &original
+        ));
     }
 }
 

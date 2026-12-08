@@ -5,7 +5,9 @@
 use flight_entity::throw_error;
 use flight_geometry::Matrix;
 use flight_path::PathWinding;
-use flight_render_gl::{GlBoundShader, GlRenderState, create_gl_program, register_gl_context_teardown};
+use flight_render_gl::{
+    GlBoundShader, GlRenderState, create_gl_program, register_gl_context_teardown,
+};
 use glow::HasContext;
 
 use crate::gl_quad_batch_writer::{flush_gl_quad_batch_writer, get_gl_viewport_size, gl_f32_bytes};

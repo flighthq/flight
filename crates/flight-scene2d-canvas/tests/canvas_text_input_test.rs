@@ -2,7 +2,9 @@ use flight_node::NodeRef;
 use flight_scene2d_canvas::{
     draw_canvas_text_input_overlay, enable_canvas_text_input, end_canvas_render_pass,
 };
-use flight_text::{TextInputOptions, create_rich_text, get_rich_text_default_text_format, set_rich_text_string};
+use flight_text::{
+    TextInputOptions, create_rich_text, get_rich_text_default_text_format, set_rich_text_string,
+};
 use flight_textinput::{enable_text_input, set_text_input_selection};
 
 use crate::support::{
@@ -42,7 +44,10 @@ mod draw_canvas_text_input_overlay {
         assert_eq!(get_test_pixel(&canvas, 4, 4), [0, 0, 0, 0]);
 
         let (proxies, pass) = begin_test_proxy_pass(&canvas, &mut state, &root);
-        draw_canvas_text_input_overlay(&mut state, proxies.entries.iter().flatten().next().unwrap());
+        draw_canvas_text_input_overlay(
+            &mut state,
+            proxies.entries.iter().flatten().next().unwrap(),
+        );
         end_canvas_render_pass(&mut state, pass);
         assert_eq!(get_test_pixel(&canvas, 4, 4), [0, 255, 0, 255]);
     }

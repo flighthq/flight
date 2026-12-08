@@ -82,8 +82,14 @@ fn sdk_promoted_font_loaders_emit_owned_completion_carriers() {
         "flight__load_font_face_from_urls",
         "flight__load_font_faces_from_name",
     ] {
-        assert!(wrappers.contains(&format!("fn {symbol}(")), "missing {symbol}");
-        assert!(header.contains(&format!("void {symbol}(")), "missing {symbol}");
+        assert!(
+            wrappers.contains(&format!("fn {symbol}(")),
+            "missing {symbol}"
+        );
+        assert!(
+            header.contains(&format!("void {symbol}(")),
+            "missing {symbol}"
+        );
     }
     assert!(header.contains("call flight_free_font_face_arc when done"));
     assert!(wrappers.contains("Box::into_raw(Box::new(arc)) as *mut std::ffi::c_void"));
@@ -98,10 +104,16 @@ fn host_text_makes_sdk_promoted_font_loaders_reachable() {
     let census = generated("ffi_root_census.tsv");
     let residual = generated("ffi_root_census_residual.tsv");
     for (export, symbol) in [
-        ("_loadFontFaceFromBytes", "flight__load_font_face_from_bytes"),
+        (
+            "_loadFontFaceFromBytes",
+            "flight__load_font_face_from_bytes",
+        ),
         ("_loadFontFaceFromUrl", "flight__load_font_face_from_url"),
         ("_loadFontFaceFromUrls", "flight__load_font_face_from_urls"),
-        ("_loadFontFacesFromName", "flight__load_font_faces_from_name"),
+        (
+            "_loadFontFacesFromName",
+            "flight__load_font_faces_from_name",
+        ),
     ] {
         assert!(
             !baseline

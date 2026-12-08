@@ -72,7 +72,14 @@ pub fn draw_canvas_text_input_overlay(
         update_canvas_input_caret_blink(data, None);
         return;
     };
-    let (focused, always_show_selection, selection_color, selection_alpha, caret_color, caret_width) = {
+    let (
+        focused,
+        always_show_selection,
+        selection_color,
+        selection_alpha,
+        caret_color,
+        caret_width,
+    ) = {
         let input = input.read().unwrap();
         (
             input.focused,
@@ -128,7 +135,8 @@ pub fn draw_canvas_text_input_overlay(
     }
     if caret_visible
         && caret_width > 0.0
-        && get_text_input_selection_begin_index(&source) == get_text_input_selection_end_index(&source)
+        && get_text_input_selection_begin_index(&source)
+            == get_text_input_selection_end_index(&source)
     {
         let mut caret = TextSelectionRectangle::default();
         get_text_input_caret_rectangle(&mut caret, &source, &layout);
@@ -158,7 +166,10 @@ fn update_canvas_input_caret_blink(data: Option<&RendererDataRef>, now: Option<I
         return now.is_some();
     };
     let mut data = data.write().unwrap();
-    let Some(data) = data.as_any_mut().downcast_mut::<CanvasTextInputRendererData>() else {
+    let Some(data) = data
+        .as_any_mut()
+        .downcast_mut::<CanvasTextInputRendererData>()
+    else {
         return now.is_some();
     };
     let Some(now) = now else {

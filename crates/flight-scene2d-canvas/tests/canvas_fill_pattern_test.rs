@@ -156,7 +156,11 @@ mod create_canvas_gradient_pattern {
             get_test_context(&raster).set_transform(2.0, 0.0, 0.0, 2.0, 36.0, 60.0);
             let rasterize = create_canvas_shape_rasterizer(raster.resolvers.clone());
             let commands = shape.read().unwrap().data.commands.clone();
-            rasterize(&raster.surface.read().unwrap().context, &commands, &mut state);
+            rasterize(
+                &raster.surface.read().unwrap().context,
+                &commands,
+                &mut state,
+            );
 
             for (display_y, raster_y) in [(8, 5), (48, 85)] {
                 let display_pixel = get_test_pixel(&display, 15, display_y);
