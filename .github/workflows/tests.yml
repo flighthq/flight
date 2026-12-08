@@ -99,6 +99,23 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y libasound2-dev mold
+      # SDL builds from source with cmake, so only flight-host-sdl may depend on it. The jobs that
+      # exclude that crate must then resolve no sdl3 crate at all; this fails fast if one comes back.
+      - name: Only flight-host-sdl depends on SDL
+        run: |
+          set -euo pipefail
+          direct=$(cargo metadata --format-version 1 --no-deps \
+            | jq -r '.packages[] | select(any(.dependencies[]; .name | startswith("sdl3"))) | .name' | sort -u)
+          if [ "$direct" != "flight-host-sdl" ]; then
+            echo "::error::crates depending directly on sdl3 (expected only flight-host-sdl):" $direct
+            exit 1
+          fi
+          leaked=$(cargo tree --workspace --exclude flight-host-sdl -e normal,build,dev \
+            --prefix none --format '{p}' | grep -E '^sdl3' | sort -u || true)
+          if [ -n "$leaked" ]; then
+            echo "::error::the workspace without flight-host-sdl still resolves:" $leaked
+            exit 1
+          fi
       # Every crate's libraries, binaries, tests and examples, without running anything.
       - run: cargo test --workspace --exclude flight-host-sdl --no-run
 
@@ -174,7 +191,7 @@ jobs:
             build-essential cmake ninja-build pkg-config mold \
             libasound2-dev libdbus-1-dev libgl1-mesa-dev libudev-dev libwayland-dev \
             libx11-dev libxcursor-dev libxext-dev libxi-dev libxkbcommon-dev libxrandr-dev libxss-dev \
-            libvulkan1 mesa-vulkan-drivers xvfb
+            libxtst-dev libvulkan1 mesa-vulkan-drivers xvfb
       - name: Build the ${{ matrix.library }} static library
         run: |
           set -euo pipefail
