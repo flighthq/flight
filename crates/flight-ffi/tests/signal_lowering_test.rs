@@ -185,7 +185,7 @@ fn every_inventory_payload_receives_the_full_signal_operation_set() {
             (payload, decision, detail)
         })
         .collect();
-    assert_eq!(policies.len(), 90);
+    assert_eq!(policies.len(), 91);
 
     let stems: Vec<String> = policies
         .iter()
@@ -197,7 +197,7 @@ fn every_inventory_payload_receives_the_full_signal_operation_set() {
                 .unwrap_or_else(|| signal_payload_stem(payload))
         })
         .collect();
-    assert_eq!(stems.iter().collect::<BTreeSet<_>>().len(), 90);
+    assert_eq!(stems.iter().collect::<BTreeSet<_>>().len(), 91);
 
     let erased_count = policies
         .iter()
@@ -472,7 +472,7 @@ fn every_actual_inventory_signal_field_receives_a_retained_accessor() {
             supported.then_some((owner, field, declared, payload))
         })
         .collect();
-    assert_eq!(fields.len(), 248);
+    assert_eq!(fields.len(), 250);
 
     let ref_owned_owners: BTreeSet<_> = INVENTORY
         .lines()
