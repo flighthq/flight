@@ -15,6 +15,7 @@ import {
   setAudioStreamGain,
   setAudioStreamMuted,
   setAudioStreamPan,
+  setAudioStreamSourceRoute,
 } from './audioStream.ts';
 import type { AudioStream, HostAudioDeviceCapability, HostAudioStreamCapability } from './types.ts';
 
@@ -274,5 +275,26 @@ describe('setAudioStreamPan', () => {
     expect(setAudioStreamPan(stream, -0.5)).toBe(-0.5);
     expect(setAudioStreamPan(stream, 3)).toBe(1);
     expect(takeEvents(mock)).toEqual(['pan:20:-0.5', 'pan:20:1']);
+  });
+});
+
+describe('setAudioStreamSourceRoute', () => {
+  it('routes the live source now and every replayed source', () => {
+    const { mock, stream } = playing();
+    const routed: number[] = [];
+    setAudioStreamSourceRoute(stream, (source) => routed.push(source));
+    destroyAudioStream(stream);
+    expect(playAudioStream(mock.device, mock.stream, 1 as AudioDeviceHandle, stream)).toBe(true);
+    expect(routed).toEqual([20, 21]);
+  });
+
+  it('clears the route for later plays', () => {
+    const { mock, stream } = playing();
+    const routed: number[] = [];
+    setAudioStreamSourceRoute(stream, (source) => routed.push(source));
+    setAudioStreamSourceRoute(stream, null);
+    destroyAudioStream(stream);
+    expect(playAudioStream(mock.device, mock.stream, 1 as AudioDeviceHandle, stream)).toBe(true);
+    expect(routed).toEqual([20]);
   });
 });

@@ -1,6 +1,11 @@
 import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction } from '@flighthq/entity/contract';
-import type { AudioBusNodeHandle, AudioDeviceHandle, AudioMixerGraphHandle } from '@flighthq/host/contract';
+import type {
+  AudioBusNodeHandle,
+  AudioDeviceHandle,
+  AudioMixerGraphHandle,
+  AudioSourceHandle,
+} from '@flighthq/host/contract';
 import { clamp } from '@flighthq/math/contract';
 
 import {
@@ -10,6 +15,7 @@ import {
   setAudioChannelSourceRoute,
   stopAudioChannel,
 } from './audioChannel.ts';
+import { getAudioStreamSourceHandle, setAudioStreamSourceRoute } from './audioStream.ts';
 import type {
   AudioBus,
   AudioBusMixerGuard,
@@ -18,6 +24,7 @@ import type {
   AudioChannel,
   AudioMixer,
   AudioMixerOptions,
+  AudioStream,
 } from './types.ts';
 import type { HostAudioMixerCapability } from './types.ts';
 
@@ -59,6 +66,7 @@ export function createAudioMixer(
     busNodes: new Map(),
     channelToBus: new WeakMap(),
     graph,
+    routedStreams: new Set(),
   });
   return mixer;
 }
@@ -75,6 +83,10 @@ export function destroyAudioMixer(
     setAudioChannelSourceRoute(channel, null);
   }
   runtime.activeChannels.clear();
+  // A routed stream keeps playing; destroying the graph releases its route, and the stream forgets the
+  // bus so a later play does not reach for a node that no longer exists.
+  for (const stream of runtime.routedStreams) setAudioStreamSourceRoute(stream, null);
+  runtime.routedStreams.clear();
   for (const [bus, busNode] of runtime.busNodes) {
     unregisterBusFromReverseMap(bus, runtime);
     hostAudioMixer.destroyBusNode(runtime.graph, busNode);
@@ -158,6 +170,26 @@ export function routeAudioChannelToMixerBus(
       hostAudioMixer.routeSourceToBus(runtime.graph, source, busNode);
     });
   }
+}
+
+// Routes the stream through `bus`, adding the bus to the mixer first when needed. A live stream source
+// moves to the bus immediately; a stopped or destroyed stream takes the route on its next play. A stream
+// routes to one bus per mixer, so routing it again moves it.
+export function routeAudioStreamToMixerBus(
+  hostAudioMixer: Readonly<HostAudioMixerCapability>,
+  mixer: Readonly<AudioMixer>,
+  stream: Readonly<AudioStream>,
+  bus: AudioBus,
+): void {
+  const runtime = mixerRuntimes.get(mixer);
+  if (runtime === undefined) return;
+  addAudioBusToMixer(hostAudioMixer, mixer, bus);
+  const busNode = runtime.busNodes.get(bus);
+  if (busNode === undefined) return;
+  runtime.routedStreams.add(stream);
+  setAudioStreamSourceRoute(stream, (source) => {
+    hostAudioMixer.routeSourceToBus(runtime.graph, source, busNode);
+  });
 }
 
 // Sets the bus gain and pushes it to the bus node of every mixer holding this bus, found by reverse
@@ -264,8 +296,10 @@ interface AudioMixerRuntime {
   busNodes: Map<AudioBus, AudioBusNodeHandle>;
   channelToBus: WeakMap<AudioChannel, AudioBus>;
   graph: AudioMixerGraphHandle;
+  routedStreams: Set<Readonly<AudioStream>>;
 }
 
+const INVALID_SOURCE = 0 as AudioSourceHandle;
 const mixerRuntimes = new WeakMap<AudioMixer, AudioMixerRuntime>();
 
 // Reverse map from AudioBus to all mixer runtimes that contain it.
@@ -303,6 +337,22 @@ export function unrouteAudioChannelFromMixerBus(
   runtime.channelToBus.delete(channel);
   setAudioChannelSourceRoute(channel, null);
   const source = getAudioChannelSourceHandle(channel);
+  hostAudioMixer.unrouteSource(runtime.graph, source);
+  hostAudioMixer.routeSourceToDefault(runtime.graph, source);
+}
+
+// Returns the stream to the mixer's default output and forgets its bus, so a later play is not routed. A
+// stream this mixer never routed is left alone.
+export function unrouteAudioStreamFromMixerBus(
+  hostAudioMixer: Readonly<HostAudioMixerCapability>,
+  mixer: Readonly<AudioMixer>,
+  stream: Readonly<AudioStream>,
+): void {
+  const runtime = mixerRuntimes.get(mixer);
+  if (runtime === undefined || !runtime.routedStreams.delete(stream)) return;
+  setAudioStreamSourceRoute(stream, null);
+  const source = getAudioStreamSourceHandle(stream);
+  if (source === INVALID_SOURCE) return;
   hostAudioMixer.unrouteSource(runtime.graph, source);
   hostAudioMixer.routeSourceToDefault(runtime.graph, source);
 }

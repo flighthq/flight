@@ -288,6 +288,42 @@ fn test_audio(host: &mut flight_host_sdl::SdlServiceHost) {
         (stream_host.get_stream_position)(flight_media::get_audio_stream_source_handle(&stream)),
         0
     );
+
+    // A stream routed to a public mixer bus before it plays takes the bus on play: the half-gain
+    // bus halves each queued frame. Unrouting returns the live source to the graph's default output
+    // at full gain, and destroying the mixer leaves the stream playing unrouted.
+    let routed_mix = flight_media::create_audio_mixer(&mixer, device_handle, None);
+    let routed_bus = flight_media::create_audio_bus();
+    routed_bus.write().unwrap().gain = 0.5;
+    let routed = flight_media::create_audio_stream(1, 48_000.0);
+    flight_media::route_audio_stream_to_mixer_bus(&mixer, &routed_mix, &routed, &routed_bus);
+    assert!(flight_media::play_audio_stream(
+        &device,
+        &stream_host,
+        device_handle,
+        &routed
+    ));
+    assert!(flight_media::queue_audio_stream_samples(
+        &routed,
+        &[0.4, 0.8, 0.2, 0.6]
+    ));
+    assert_eq!(
+        capture_sdl_service_audio(host, device_handle, 2).unwrap(),
+        vec![0.2, 0.2, 0.4, 0.4]
+    );
+    flight_media::unroute_audio_stream_from_mixer_bus(&mixer, &routed_mix, &routed);
+    assert_eq!(
+        capture_sdl_service_audio(host, device_handle, 1).unwrap(),
+        vec![0.2, 0.2]
+    );
+    flight_media::route_audio_stream_to_mixer_bus(&mixer, &routed_mix, &routed, &routed_bus);
+    flight_media::destroy_audio_mixer(&mixer, &routed_mix);
+    assert_eq!(
+        capture_sdl_service_audio(host, device_handle, 2).unwrap(),
+        vec![0.6, 0.6, 0.0, 0.0]
+    );
+    assert_eq!(flight_media::get_audio_stream_position(&routed), 4);
+    flight_media::destroy_audio_stream(&routed);
     (device.destroy_source)(clip);
 
     let removed = (device.create_source)(device_handle, buffer);

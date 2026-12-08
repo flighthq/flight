@@ -18,6 +18,7 @@ import {
   pauseAllAudioMixerChannels,
   resumeAllAudioMixerChannels,
   routeAudioChannelToMixerBus,
+  routeAudioStreamToMixerBus,
   setAudioBusGain,
   setAudioBusMixerGuard,
   setAudioBusMuted,
@@ -26,8 +27,10 @@ import {
   setAudioMixerMasterMuted,
   stopAllAudioMixerChannels,
   unrouteAudioChannelFromMixerBus,
+  unrouteAudioStreamFromMixerBus,
 } from './audioMixer.ts';
-import type { HostAudioDeviceCapability, HostAudioMixerCapability } from './types.ts';
+import { createAudioStream, destroyAudioStream, playAudioStream } from './audioStream.ts';
+import type { HostAudioDeviceCapability, HostAudioMixerCapability, HostAudioStreamCapability } from './types.ts';
 
 let nextSourceHandle = 1;
 let mockBackend: HostAudioDeviceCapability;
@@ -68,6 +71,15 @@ function createMockMixer(): HostAudioMixerCapability {
   out.routeSourceToBus = vi.fn();
   out.unrouteSource = vi.fn();
   out.routeSourceToDefault = vi.fn();
+  return out;
+}
+
+function createMockStream(): HostAudioStreamCapability {
+  const out = {} as HostAudioStreamCapability;
+  out.createStreamSource = vi.fn(() => nextSourceHandle++ as unknown as AudioSourceHandle);
+  out.getStreamPendingLength = vi.fn().mockReturnValue(0);
+  out.getStreamPosition = vi.fn().mockReturnValue(0);
+  out.queueStreamSamples = vi.fn().mockReturnValue(true);
   return out;
 }
 
@@ -142,6 +154,15 @@ describe('destroyAudioMixer', () => {
     expect(mockMixer.destroyMixerGraph).toHaveBeenCalledWith(graph);
     expect(() => destroyAudioMixer(mockMixer, mixer)).not.toThrow();
     expect(mockMixer.destroyMixerGraph).toHaveBeenCalledOnce();
+  });
+
+  it('leaves a routed stream unrouted for later plays', () => {
+    const mixer = createAudioMixer(mockMixer, device);
+    const stream = createAudioStream(2, 48000);
+    routeAudioStreamToMixerBus(mockMixer, mixer, stream, createAudioBus());
+    destroyAudioMixer(mockMixer, mixer);
+    expect(playAudioStream(mockBackend, createMockStream(), device, stream)).toBe(true);
+    expect(mockMixer.routeSourceToBus).not.toHaveBeenCalled();
   });
 });
 
@@ -332,6 +353,31 @@ describe('routeAudioChannelToMixerBus', () => {
   });
 });
 
+describe('routeAudioStreamToMixerBus', () => {
+  it('routes a live stream at once and each later source on play', () => {
+    const mixer = createAudioMixer(mockMixer, device);
+    const host = createMockStream();
+    const stream = createAudioStream(2, 48000);
+    routeAudioStreamToMixerBus(mockMixer, mixer, stream, createAudioBus());
+    expect(mockMixer.routeSourceToBus).not.toHaveBeenCalled();
+    expect(playAudioStream(mockBackend, host, device, stream)).toBe(true);
+    destroyAudioStream(stream);
+    expect(playAudioStream(mockBackend, host, device, stream)).toBe(true);
+    expect(mockMixer.routeSourceToBus).toHaveBeenNthCalledWith(1, graph, 1, busNode);
+    expect(mockMixer.routeSourceToBus).toHaveBeenNthCalledWith(2, graph, 2, busNode);
+  });
+
+  it('moves a playing stream to the new bus', () => {
+    const mixer = createAudioMixer(mockMixer, device);
+    const stream = createAudioStream(2, 48000);
+    expect(playAudioStream(mockBackend, createMockStream(), device, stream)).toBe(true);
+    routeAudioStreamToMixerBus(mockMixer, mixer, stream, createAudioBus());
+    routeAudioStreamToMixerBus(mockMixer, mixer, stream, createAudioBus());
+    expect(mockMixer.createBusNode).toHaveBeenCalledTimes(2);
+    expect(mockMixer.routeSourceToBus).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('setAudioBusGain', () => {
   it('updates bus gain', () => {
     const bus = createAudioBus();
@@ -465,5 +511,36 @@ describe('unrouteAudioChannelFromMixerBus', () => {
     expect(getAudioMixerActiveChannels(mixer)).toHaveLength(0);
     expect(mockMixer.unrouteSource).toHaveBeenCalledWith(graph, 1);
     expect(mockMixer.routeSourceToDefault).toHaveBeenCalledWith(graph, 1);
+  });
+});
+
+describe('unrouteAudioStreamFromMixerBus', () => {
+  it('returns the live source to default and forgets the bus', () => {
+    const mixer = createAudioMixer(mockMixer, device);
+    const host = createMockStream();
+    const stream = createAudioStream(2, 48000);
+    routeAudioStreamToMixerBus(mockMixer, mixer, stream, createAudioBus());
+    expect(playAudioStream(mockBackend, host, device, stream)).toBe(true);
+    unrouteAudioStreamFromMixerBus(mockMixer, mixer, stream);
+    expect(mockMixer.unrouteSource).toHaveBeenCalledWith(graph, 1);
+    expect(mockMixer.routeSourceToDefault).toHaveBeenCalledWith(graph, 1);
+    destroyAudioStream(stream);
+    expect(playAudioStream(mockBackend, host, device, stream)).toBe(true);
+    expect(mockMixer.routeSourceToBus).toHaveBeenCalledOnce();
+  });
+
+  it('ignores a stream the mixer never routed', () => {
+    const mixer = createAudioMixer(mockMixer, device);
+    unrouteAudioStreamFromMixerBus(mockMixer, mixer, createAudioStream(1, 8000));
+    expect(mockMixer.unrouteSource).not.toHaveBeenCalled();
+  });
+
+  it('forgets the bus of a stopped stream without touching the host', () => {
+    const mixer = createAudioMixer(mockMixer, device);
+    const stream = createAudioStream(2, 48000);
+    routeAudioStreamToMixerBus(mockMixer, mixer, stream, createAudioBus());
+    unrouteAudioStreamFromMixerBus(mockMixer, mixer, stream);
+    expect(mockMixer.unrouteSource).not.toHaveBeenCalled();
+    expect(mockMixer.routeSourceToDefault).not.toHaveBeenCalled();
   });
 });

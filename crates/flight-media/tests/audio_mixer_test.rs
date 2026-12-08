@@ -35,6 +35,33 @@ fn routed() -> (
     );
 }
 
+fn routed_stream() -> (
+    Arc<Mutex<AudioMockState>>,
+    HostAudioDeviceCapability,
+    HostAudioStreamCapability,
+    Arc<Mutex<MixerMockState>>,
+    HostAudioMixerCapability,
+    flight_entity::Ref<AudioMixer>,
+    flight_entity::Ref<AudioStream>,
+) {
+    let (audio_state, audio_host) = audio_host();
+    let stream_host = audio_stream_host(&audio_state);
+    let (mixer_state, mixer_host) = mixer_host();
+    let mixer = create_audio_mixer(&mixer_host, AudioDeviceHandle(1), None);
+    let bus = create_audio_bus();
+    let stream = create_audio_stream(2, 48_000.0);
+    route_audio_stream_to_mixer_bus(&mixer_host, &mixer, &stream, &bus);
+    return (
+        audio_state,
+        audio_host,
+        stream_host,
+        mixer_state,
+        mixer_host,
+        mixer,
+        stream,
+    );
+}
+
 mod add_audio_bus_to_mixer {
     use super::*;
 
@@ -430,6 +457,68 @@ mod route_audio_channel_to_mixer_bus {
     }
 }
 
+mod route_audio_stream_to_mixer_bus {
+    use super::*;
+
+    #[test]
+    fn routes_a_live_stream_at_once_and_each_later_source_on_play() {
+        let (_, audio_host, stream_host, state, _, _, stream) = routed_stream();
+        assert!(
+            state
+                .lock()
+                .unwrap()
+                .events
+                .iter()
+                .all(|event| !event.starts_with("route:"))
+        );
+        assert!(play_audio_stream(
+            &audio_host,
+            &stream_host,
+            AudioDeviceHandle(1),
+            &stream
+        ));
+        destroy_audio_stream(&stream);
+        assert!(play_audio_stream(
+            &audio_host,
+            &stream_host,
+            AudioDeviceHandle(1),
+            &stream
+        ));
+        let events = state.lock().unwrap().events.clone();
+        assert!(events.contains(&"route:1:20:2".to_string()));
+        assert!(events.contains(&"route:1:21:2".to_string()));
+    }
+
+    #[test]
+    fn moves_a_playing_stream_to_the_new_bus() {
+        let (_, audio_host, stream_host, state, host, mixer, stream) = routed_stream();
+        assert!(play_audio_stream(
+            &audio_host,
+            &stream_host,
+            AudioDeviceHandle(1),
+            &stream
+        ));
+        let other = create_audio_bus();
+        route_audio_stream_to_mixer_bus(&host, &mixer, &stream, &other);
+        let events = state.lock().unwrap().events.clone();
+        assert_eq!(events.last(), Some(&"route:1:20:3".to_string()));
+    }
+
+    #[test]
+    fn leaves_a_stream_unrouted_after_its_mixer_is_destroyed() {
+        let (_, audio_host, stream_host, state, host, mixer, stream) = routed_stream();
+        destroy_audio_mixer(&host, &mixer);
+        state.lock().unwrap().events.clear();
+        assert!(play_audio_stream(
+            &audio_host,
+            &stream_host,
+            AudioDeviceHandle(1),
+            &stream
+        ));
+        assert!(state.lock().unwrap().events.is_empty());
+    }
+}
+
 mod set_audio_bus_gain {
     use super::*;
 
@@ -617,5 +706,50 @@ mod unroute_audio_channel_from_mixer_bus {
         let events = state.lock().unwrap().events.clone();
         assert!(events.contains(&"unroute:1:20".to_string()));
         assert!(events.contains(&"default:1:20".to_string()));
+    }
+}
+
+mod unroute_audio_stream_from_mixer_bus {
+    use super::*;
+
+    #[test]
+    fn returns_the_live_source_to_default_and_forgets_the_bus() {
+        let (_, audio_host, stream_host, state, host, mixer, stream) = routed_stream();
+        assert!(play_audio_stream(
+            &audio_host,
+            &stream_host,
+            AudioDeviceHandle(1),
+            &stream
+        ));
+        unroute_audio_stream_from_mixer_bus(&host, &mixer, &stream);
+        let events = state.lock().unwrap().events.clone();
+        assert!(events.contains(&"unroute:1:20".to_string()));
+        assert!(events.contains(&"default:1:20".to_string()));
+        destroy_audio_stream(&stream);
+        state.lock().unwrap().events.clear();
+        assert!(play_audio_stream(
+            &audio_host,
+            &stream_host,
+            AudioDeviceHandle(1),
+            &stream
+        ));
+        assert!(state.lock().unwrap().events.is_empty());
+    }
+
+    #[test]
+    fn ignores_a_stream_the_mixer_never_routed() {
+        let (_, _, state, host, mixer, _, _) = routed();
+        let stream = create_audio_stream(1, 8_000.0);
+        state.lock().unwrap().events.clear();
+        unroute_audio_stream_from_mixer_bus(&host, &mixer, &stream);
+        assert!(state.lock().unwrap().events.is_empty());
+    }
+
+    #[test]
+    fn forgets_the_bus_of_a_stopped_stream_without_touching_the_host() {
+        let (_, _, _, state, host, mixer, stream) = routed_stream();
+        state.lock().unwrap().events.clear();
+        unroute_audio_stream_from_mixer_bus(&host, &mixer, &stream);
+        assert!(state.lock().unwrap().events.is_empty());
     }
 }

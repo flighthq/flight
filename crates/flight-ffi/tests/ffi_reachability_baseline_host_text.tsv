@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|863|unreachable|3674|blocking-carriers|1039
+summary|policy-exempt|865|unreachable|3674|blocking-carriers|1039
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1495,6 +1495,7 @@ exempt|flight_resume_resource_load|host_capability|transitive
 exempt|flight_resume_video_channel|host_capability|*const flight_sdk::HostSpawnCapability,*const flight_sdk::HostVideoCapability
 exempt|flight_reveal_shell_path|host_capability|*const flight_sdk::HostShellPathRevealCapability
 exempt|flight_route_audio_channel_to_mixer_bus|host_capability|*const flight_sdk::HostAudioMixerCapability
+exempt|flight_route_audio_stream_to_mixer_bus|host_capability|*const flight_sdk::HostAudioMixerCapability
 exempt|flight_schedule_notification|host_capability|*const flight_sdk::HostNotificationSchedulingCapability
 exempt|flight_select_ordinal_category|host_capability|*const flight_sdk::HostIntlCapability
 exempt|flight_select_plural_category|host_capability|*const flight_sdk::HostIntlCapability
@@ -1644,6 +1645,7 @@ exempt|flight_trigger_haptic_selection|host_capability|*const flight_sdk::HostHa
 exempt|flight_unregister_protocol_scheme|host_capability|*const flight_sdk::HostProtocolUnregistrationCapability
 exempt|flight_unregister_protocol_schemes|host_capability|*const flight_sdk::HostProtocolUnregistrationCapability
 exempt|flight_unroute_audio_channel_from_mixer_bus|host_capability|*const flight_sdk::HostAudioMixerCapability
+exempt|flight_unroute_audio_stream_from_mixer_bus|host_capability|*const flight_sdk::HostAudioMixerCapability
 exempt|flight_vibrate_device|host_capability|*const flight_sdk::HostHapticsCapability
 exempt|flight_vibrate_device_pattern|host_capability|*const flight_sdk::HostHapticsCapability
 exempt|flight_vibrate_device_waveform|host_capability|*const flight_sdk::HostHapticsCapability

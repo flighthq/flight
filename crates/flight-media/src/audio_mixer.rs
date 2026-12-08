@@ -3,12 +3,13 @@
 use std::sync::{Arc, RwLock};
 
 use flight_entity::{Ref, allocate_entity};
-use flight_host::AudioDeviceHandle;
+use flight_host::{AudioDeviceHandle, AudioSourceHandle};
 
 use crate::audio_channel::{
     get_audio_channel_source_handle, pause_audio_channel, resume_audio_channel,
     set_audio_channel_source_route, stop_audio_channel,
 };
+use crate::audio_stream::{get_audio_stream_source_handle, set_audio_stream_source_route};
 use crate::media_clamp::clamp_media_value;
 use crate::types::*;
 
@@ -60,6 +61,7 @@ pub fn initialize_audio_mixer(
         channels_paused_by_mixer: Vec::new(),
         channel_to_bus: Vec::new(),
         graph,
+        routed_streams: Vec::new(),
     });
 }
 
@@ -112,6 +114,11 @@ pub fn destroy_audio_mixer(host_audio_mixer: &HostAudioMixerCapability, mixer: &
     for channel in &runtime.active_channels {
         stop_audio_channel(channel);
         set_audio_channel_source_route(channel, None);
+    }
+    // A routed stream keeps playing; destroying the graph releases its route, and the stream forgets
+    // the bus so a later play does not reach for a node that no longer exists.
+    for stream in &runtime.routed_streams {
+        set_audio_stream_source_route(stream, None);
     }
     for binding in runtime.buses {
         binding
@@ -263,6 +270,45 @@ pub fn route_audio_channel_to_mixer_bus(
         (host.route_source_to_bus)(route.0, source, route.1);
     });
     set_audio_channel_source_route(channel, Some(source_route));
+}
+
+/// Routes the stream through `bus`, adding the bus to the mixer first when needed. A live stream
+/// source moves to the bus immediately; a stopped or destroyed stream takes the route on its next
+/// play. A stream routes to one bus per mixer, so routing it again moves it.
+pub fn route_audio_stream_to_mixer_bus(
+    host_audio_mixer: &HostAudioMixerCapability,
+    mixer: &Ref<AudioMixer>,
+    stream: &Ref<AudioStream>,
+    bus: &Ref<AudioBus>,
+) {
+    add_audio_bus_to_mixer(host_audio_mixer, mixer, bus);
+    let route = {
+        let mut mixer = mixer.write().unwrap();
+        let Some(runtime) = mixer.mixer_runtime.as_mut() else {
+            return;
+        };
+        let Some(node) = runtime
+            .buses
+            .iter()
+            .find(|binding| Arc::ptr_eq(&binding.bus, bus))
+            .map(|binding| binding.node)
+        else {
+            return;
+        };
+        if !runtime
+            .routed_streams
+            .iter()
+            .any(|routed| Arc::ptr_eq(routed, stream))
+        {
+            runtime.routed_streams.push(stream.clone());
+        }
+        (runtime.graph, node)
+    };
+    let host = host_audio_mixer.clone();
+    let source_route: AudioSourceRoute = Arc::new(move |source| {
+        (host.route_source_to_bus)(route.0, source, route.1);
+    });
+    set_audio_stream_source_route(stream, Some(source_route));
 }
 
 // flight-lint: allow(conform-params) D5: caller-owned guard state replaces the source module-global guard slot
@@ -424,6 +470,36 @@ pub fn unroute_audio_channel_from_mixer_bus(
     };
     set_audio_channel_source_route(channel, None);
     let source = get_audio_channel_source_handle(channel);
+    (host_audio_mixer.unroute_source)(graph, source);
+    (host_audio_mixer.route_source_to_default)(graph, source);
+}
+
+/// Returns the stream to the mixer's default output and forgets its bus, so a later play is not
+/// routed. A stream this mixer never routed is left alone.
+pub fn unroute_audio_stream_from_mixer_bus(
+    host_audio_mixer: &HostAudioMixerCapability,
+    mixer: &Ref<AudioMixer>,
+    stream: &Ref<AudioStream>,
+) {
+    let graph = {
+        let mut mixer = mixer.write().unwrap();
+        let Some(runtime) = mixer.mixer_runtime.as_mut() else {
+            return;
+        };
+        let before = runtime.routed_streams.len();
+        runtime
+            .routed_streams
+            .retain(|routed| !Arc::ptr_eq(routed, stream));
+        if runtime.routed_streams.len() == before {
+            return;
+        }
+        runtime.graph
+    };
+    set_audio_stream_source_route(stream, None);
+    let source = get_audio_stream_source_handle(stream);
+    if source == AudioSourceHandle(0) {
+        return;
+    }
     (host_audio_mixer.unroute_source)(graph, source);
     (host_audio_mixer.route_source_to_default)(graph, source);
 }

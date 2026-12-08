@@ -20,6 +20,7 @@ pub fn create_audio_stream(channels: usize, sample_rate: f32) -> Ref<AudioStream
         muted: false,
         pan: 0.0,
         sample_rate,
+        source_route: None,
         state: AudioChannelState::Stopped,
         stream_runtime: None,
     }));
@@ -105,8 +106,9 @@ pub fn pause_audio_stream(stream: &Ref<AudioStream>) {
     }
 }
 
-/// Starts a stream on `device`: creates its host stream source, applies the stream's gain, mute
-/// and pan, starts the source and resumes the device, as starting a clip channel does. Returns false, changing nothing, when the stream is already playing
+/// Starts a stream on `device`: creates its host stream source, applies the stream's gain, mute,
+/// pan and mixer-bus route, starts the source and resumes the device, as starting a clip channel
+/// does. Returns false, changing nothing, when the stream is already playing
 /// or paused on a source, its format has a zero channel count or a sample rate that is not
 /// positive, or the host refuses the device or format. A destroyed stream may be played again.
 pub fn play_audio_stream(
@@ -115,7 +117,7 @@ pub fn play_audio_stream(
     device: AudioDeviceHandle,
     stream: &Ref<AudioStream>,
 ) -> bool {
-    let (channels, sample_rate, gain, pan) = {
+    let (channels, sample_rate, gain, pan, route) = {
         let stream = stream.read().unwrap();
         if stream.stream_runtime.is_some() {
             return false;
@@ -125,6 +127,7 @@ pub fn play_audio_stream(
             stream.sample_rate,
             if stream.muted { 0.0 } else { stream.gain },
             stream.pan,
+            stream.source_route.clone(),
         )
     };
     if channels == 0 || !(sample_rate > 0.0) {
@@ -136,6 +139,9 @@ pub fn play_audio_stream(
     }
     (host_audio_device.set_source_gain)(source, gain);
     (host_audio_device.set_source_pan)(source, pan);
+    if let Some(route) = route {
+        route(source);
+    }
     {
         let mut stream = stream.write().unwrap();
         stream.state = AudioChannelState::Playing;
@@ -222,4 +228,22 @@ pub fn set_audio_stream_pan(stream: &Ref<AudioStream>, value: f32) -> f32 {
         (backend.set_source_pan)(source, value);
     }
     return value;
+}
+
+/// Contract-only mixer seam. The route is kept on the stream, applied immediately when the stream
+/// owns a live source, and applied to every source a later play creates.
+pub fn set_audio_stream_source_route(stream: &Ref<AudioStream>, route: Option<AudioSourceRoute>) {
+    let source = {
+        let mut stream = stream.write().unwrap();
+        stream.source_route = route.clone();
+        stream
+            .stream_runtime
+            .as_ref()
+            .map_or(INVALID_SOURCE, |runtime| runtime.source_handle)
+    };
+    if source != INVALID_SOURCE
+        && let Some(route) = route
+    {
+        route(source);
+    }
 }

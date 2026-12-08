@@ -51,8 +51,8 @@ export function pauseAudioStream(stream: AudioStream): void {
   if (runtime !== undefined) runtime.backend.stopSource(runtime.sourceHandle);
 }
 
-// Starts a stream on `device`: creates its host stream source, applies the stream's gain, mute and pan,
-// starts the source and resumes the device, as starting a clip channel does. Returns false, changing
+// Starts a stream on `device`: creates its host stream source, applies the stream's gain, mute, pan and
+// mixer-bus route, starts the source and resumes the device, as starting a clip channel does. Returns false, changing
 // nothing, when the stream already owns a source, its channel count is not a positive integer or its
 // sample rate is not positive, or the host refuses the device or format. A destroyed stream may be
 // played again.
@@ -68,6 +68,7 @@ export function playAudioStream(
   if (sourceHandle === INVALID_SOURCE) return false;
   hostAudioDevice.setSourceGain(sourceHandle, stream.muted ? 0 : stream.gain);
   hostAudioDevice.setSourcePan(sourceHandle, stream.pan);
+  streamRoutes.get(stream)?.(sourceHandle);
   stream.state = 'playing';
   streamRuntime.set(stream, { backend: hostAudioDevice, device, sourceHandle, streamBackend: hostAudioStream });
   hostAudioDevice.startSource(sourceHandle, 0, 0);
@@ -121,6 +122,18 @@ export function setAudioStreamPan(stream: AudioStream, value: number): number {
   return pan;
 }
 
+// Contract-only mixer seam. The route is kept on the stream, applied immediately when the stream owns a
+// live source, and applied to every source a later play creates.
+export function setAudioStreamSourceRoute(
+  stream: Readonly<AudioStream>,
+  route: ((source: AudioSourceHandle) => void) | null,
+): void {
+  if (route === null) streamRoutes.delete(stream);
+  else streamRoutes.set(stream, route);
+  const runtime = streamRuntime.get(stream);
+  if (route !== null && runtime !== undefined) route(runtime.sourceHandle);
+}
+
 interface AudioStreamRuntime {
   backend: Readonly<HostAudioDeviceCapability>;
   device: AudioDeviceHandle;
@@ -129,4 +142,6 @@ interface AudioStreamRuntime {
 }
 
 const INVALID_SOURCE = 0 as AudioSourceHandle;
+// The bus route outlives the host source: it is kept across pause, destroy and replay.
+const streamRoutes = new WeakMap<Readonly<AudioStream>, (source: AudioSourceHandle) => void>();
 const streamRuntime = new WeakMap<Readonly<AudioStream>, AudioStreamRuntime>();

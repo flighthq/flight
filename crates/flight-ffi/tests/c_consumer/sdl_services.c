@@ -72,7 +72,8 @@ int main(int argc, char **argv) {
   CHECK(flight_get_sdl_service_host_clipboard_text(host) == clipboard);
   void *audio = flight_get_sdl_service_host_audio_device(host);
   CHECK(audio != NULL);
-  CHECK(flight_get_sdl_service_host_audio_mixer(host) != NULL);
+  void *audio_mixer_host = flight_get_sdl_service_host_audio_mixer(host);
+  CHECK(audio_mixer_host != NULL);
 
   /* A stream plays through the lent device and stream tokens and queues whole frames only; the
    * shared software mixer drains it on SDL's audio thread. */
@@ -83,6 +84,12 @@ int main(int argc, char **argv) {
   CHECK(audio_handle != NULL);
   void *audio_stream = flight_create_audio_stream(2, 24000.0f);
   CHECK(audio_stream != NULL);
+  /* The stream is routed to a mixer bus before it plays, so its source takes the bus on play. */
+  void *audio_mixer = flight_create_audio_mixer(audio_mixer_host, audio_handle, NULL);
+  CHECK(audio_mixer != NULL);
+  void *audio_bus = flight_create_audio_bus();
+  CHECK(audio_bus != NULL);
+  flight_route_audio_stream_to_mixer_bus(audio_mixer_host, audio_mixer, audio_stream, audio_bus);
   CHECK(flight_play_audio_stream(audio, audio_stream_host, audio_handle, audio_stream));
   CHECK(flight_is_audio_stream_playing(audio_stream));
   CHECK(!flight_play_audio_stream(audio, audio_stream_host, audio_handle, audio_stream));
@@ -94,6 +101,11 @@ int main(int argc, char **argv) {
   size_t stream_pending = flight_get_audio_stream_pending_length(audio_stream);
   CHECK(stream_position <= 2 && stream_position + stream_pending <= 2);
   CHECK(flight_pump_sdl_service_host(host));
+  flight_unroute_audio_stream_from_mixer_bus(audio_mixer_host, audio_mixer, audio_stream);
+  CHECK(flight_is_audio_stream_playing(audio_stream));
+  flight_destroy_audio_mixer(audio_mixer_host, audio_mixer);
+  flight_free_audio_bus_ref(audio_bus);
+  flight_free_audio_mixer_ref(audio_mixer);
   flight_destroy_audio_stream(audio_stream);
   CHECK(!flight_is_audio_stream_playing(audio_stream));
   flight_free_audio_stream_ref(audio_stream);

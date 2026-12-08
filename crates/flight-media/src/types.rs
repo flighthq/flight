@@ -197,6 +197,9 @@ pub struct AudioStream {
     pub pan: f32,
     pub sample_rate: f32,
     pub state: AudioChannelState,
+    // The bus route outlives the host source: it is kept across pause, destroy and replay and is
+    // applied to each new source the stream plays on.
+    pub(crate) source_route: Option<AudioSourceRoute>,
     pub(crate) stream_runtime: Option<AudioStreamRuntime>,
 }
 
@@ -295,6 +298,7 @@ pub(crate) struct AudioMixerRuntime {
     pub channels_paused_by_mixer: Vec<Ref<AudioChannel>>,
     pub channel_to_bus: Vec<AudioMixerChannelBinding>,
     pub graph: AudioMixerGraphHandle,
+    pub routed_streams: Vec<Ref<AudioStream>>,
 }
 
 pub(crate) struct AudioMixerBusBinding {

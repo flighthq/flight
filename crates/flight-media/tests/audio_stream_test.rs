@@ -324,3 +324,54 @@ mod set_audio_stream_pan {
         assert_eq!(take_events(&state), ["pan:20:-0.5", "pan:20:1"]);
     }
 }
+
+mod set_audio_stream_source_route {
+    use super::*;
+
+    #[test]
+    fn routes_the_live_source_now_and_every_replayed_source() {
+        let (state, stream) = stream();
+        let routed: Arc<Mutex<Vec<i32>>> = Arc::new(Mutex::new(Vec::new()));
+        let sink = routed.clone();
+        set_audio_stream_source_route(
+            &stream,
+            Some(Arc::new(move |source: AudioSourceHandle| {
+                sink.lock().unwrap().push(source.0);
+            })),
+        );
+        let device = audio_host().1;
+        let host_stream = audio_stream_host(&state);
+        destroy_audio_stream(&stream);
+        assert!(play_audio_stream(
+            &device,
+            &host_stream,
+            AudioDeviceHandle(1),
+            &stream
+        ));
+        assert_eq!(*routed.lock().unwrap(), vec![20, 21]);
+    }
+
+    #[test]
+    fn clears_the_route_for_later_plays() {
+        let (state, stream) = stream();
+        let routed: Arc<Mutex<Vec<i32>>> = Arc::new(Mutex::new(Vec::new()));
+        let sink = routed.clone();
+        set_audio_stream_source_route(
+            &stream,
+            Some(Arc::new(move |source: AudioSourceHandle| {
+                sink.lock().unwrap().push(source.0);
+            })),
+        );
+        set_audio_stream_source_route(&stream, None);
+        destroy_audio_stream(&stream);
+        let device = audio_host().1;
+        let host_stream = audio_stream_host(&state);
+        assert!(play_audio_stream(
+            &device,
+            &host_stream,
+            AudioDeviceHandle(1),
+            &stream
+        ));
+        assert_eq!(*routed.lock().unwrap(), vec![20]);
+    }
+}

@@ -29,6 +29,7 @@ export {
   pauseAllAudioMixerChannels,
   resumeAllAudioMixerChannels,
   routeAudioChannelToMixerBus,
+  routeAudioStreamToMixerBus,
   setAudioBusGain,
   setAudioBusMuted,
   setAudioBusPan,
@@ -36,6 +37,7 @@ export {
   setAudioMixerMasterMuted,
   stopAllAudioMixerChannels,
   unrouteAudioChannelFromMixerBus,
+  unrouteAudioStreamFromMixerBus,
 } from './audioMixer.ts';
 export {
   createAudioStream,
