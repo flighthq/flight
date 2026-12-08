@@ -42,6 +42,10 @@ when at least one service feature is selected.
 ## Native-service lifecycle
 
 ```rust,no_run
+# #[cfg(not(feature = "timers"))]
+# fn main() {}
+# #[cfg(feature = "timers")]
+# fn main() -> Result<(), flight_host_sdl::SdlServiceFailure> {
 use std::path::PathBuf;
 use flight_host_sdl::{
     create_sdl_service_host, create_sdl_service_host_options,
@@ -58,7 +62,8 @@ let timers = get_sdl_service_timer_capability(&host);
 let _handle = (timers.set_timeout)(0.0, std::sync::Arc::new(|| {}));
 pump_sdl_service_host(&mut host)?;
 destroy_sdl_service_host(host)?;
-# Ok::<(), flight_host_sdl::SdlServiceFailure>(())
+# Ok(())
+# }
 ```
 
 `storage_root` must be absolute. On Unix the storage provider creates and opens it once. The owner never derives a
