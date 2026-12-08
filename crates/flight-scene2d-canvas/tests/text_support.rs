@@ -1,12 +1,13 @@
 use std::sync::Arc;
 
 use flight_host_canvas::{create_native_canvas_host, get_native_canvas_host_capability};
+use flight_host_text::TextHost;
 use flight_scene2d_canvas::create_canvas_texture_resolvers;
 
 use crate::support::TestCanvas;
 
-/// A native canvas with a generated font whose glyph A is a square.
-pub fn create_test_text_canvas(width: f64, height: f64) -> TestCanvas {
+/// A native canvas with a generated square glyph and the text host that owns the font.
+pub fn create_test_text_canvas(width: f64, height: f64) -> (TestCanvas, TextHost) {
     use flight_font_formats::{
         SyntheticFontOptions, create_synthetic_font, empty_synthetic_glyph, square_synthetic_glyph,
     };
@@ -31,9 +32,12 @@ pub fn create_test_text_canvas(width: f64, height: f64) -> TestCanvas {
     let capability = get_native_canvas_host_capability(&host).clone();
     let surface = (capability.create_surface)(width, height).unwrap();
     let resolvers = create_canvas_texture_resolvers(capability);
-    return TestCanvas {
-        host,
-        resolvers,
-        surface,
-    };
+    return (
+        TestCanvas {
+            host,
+            resolvers,
+            surface,
+        },
+        text_host,
+    );
 }

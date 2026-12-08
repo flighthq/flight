@@ -10,7 +10,7 @@ mod draw_canvas_text_label {
 
     #[test]
     fn draws_native_glyphs_and_an_underline_with_the_proxy_transform_and_alpha() {
-        let canvas = create_test_text_canvas(40.0, 36.0);
+        let (canvas, _text_host) = create_test_text_canvas(40.0, 36.0);
         let mut state = create_test_scene_render_state(&canvas);
         let label = create_text_label(None);
         {
@@ -44,7 +44,7 @@ mod create_canvas_text_measure {
 
     #[test]
     fn measures_with_the_font_registered_on_the_supplied_surface() {
-        let canvas = create_test_text_canvas(32.0, 24.0);
+        let (canvas, _text_host) = create_test_text_canvas(32.0, 24.0);
         let label = create_text_label(None);
         let format = get_text_label_format(&label.read().unwrap());
         let mut format = format.write().unwrap();

@@ -14,7 +14,7 @@ mod draw_canvas_rich_text {
 
     #[test]
     fn paints_the_background_and_clips_formatted_glyphs_on_a_native_surface() {
-        let canvas = create_test_text_canvas(24.0, 34.0);
+        let (canvas, _text_host) = create_test_text_canvas(24.0, 34.0);
         let mut state = create_test_scene_render_state(&canvas);
         let field = create_rich_text(None);
         {
@@ -47,7 +47,7 @@ mod draw_canvas_rich_text_mask {
 
     #[test]
     fn contributes_no_shape_mask_geometry() {
-        let canvas = create_test_text_canvas(8.0, 8.0);
+        let (canvas, _text_host) = create_test_text_canvas(8.0, 8.0);
         let mut state = create_test_scene_render_state(&canvas);
         let field = create_rich_text(None);
         field.write().unwrap().data.background = true;
