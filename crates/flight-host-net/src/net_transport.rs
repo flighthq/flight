@@ -226,7 +226,10 @@ pub(crate) fn perform_net_transport_request(
         .max_redirects_will_error(follow)
         .timeout_global(timeout)
         .build();
-    return transport.agent.run(configured).map_err(get_net_transport_failure);
+    return transport
+        .agent
+        .run(configured)
+        .map_err(get_net_transport_failure);
 }
 
 fn request_net_transport_response(

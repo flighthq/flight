@@ -69,9 +69,17 @@ mod begin_wgpu_custom_draw {
         // SAFETY: only records a command on the lent encoder. The scope retains ownership.
         unsafe { get_wgpu_custom_draw_pass(&mut draw) }.set_scissor_rect(0, 0, 1, 1);
         end_wgpu_custom_draw(draw);
-        assert!(get_wgpu_render_state_runtime(pass.state).flush_pending_draws.is_none());
+        assert!(
+            get_wgpu_render_state_runtime(pass.state)
+                .flush_pending_draws
+                .is_none()
+        );
         assert!(same_target(&target, &active_target(pass.state)));
-        assert!(get_wgpu_render_state_runtime(pass.state).render_pass.is_some());
+        assert!(
+            get_wgpu_render_state_runtime(pass.state)
+                .render_pass
+                .is_some()
+        );
         end_wgpu_render_pass(pass);
     }
 }

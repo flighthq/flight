@@ -80,15 +80,20 @@ pub(crate) fn parse_http_date(value: &str) -> Option<i64> {
     } else if (0..=69).contains(&year) {
         year += 2000;
     }
-    if year < 1601 || !(1..=days_in_month(year, month)).contains(&day)
-        || hour > 23 || minute > 59 || second > 59
+    if year < 1601
+        || !(1..=days_in_month(year, month)).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 59
     {
         return None;
     }
     let prior_months: i64 = (0..month).map(|month| days_in_month(year, month)).sum();
     return Some(
         (days_before_year(year) + prior_months + day - 1) * 86_400
-            + hour * 3_600 + minute * 60 + second,
+            + hour * 3_600
+            + minute * 60
+            + second,
     );
 }
 
@@ -107,7 +112,10 @@ fn days_in_month(year: i64, month: usize) -> i64 {
 }
 
 fn parse_http_number(value: &str, min: usize, max: usize) -> Option<i64> {
-    let count = value.bytes().take_while(|byte| byte.is_ascii_digit()).count();
+    let count = value
+        .bytes()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
     if !(min..=max).contains(&count) {
         return None;
     }

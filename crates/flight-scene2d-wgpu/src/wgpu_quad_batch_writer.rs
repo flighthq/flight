@@ -607,7 +607,8 @@ pub fn prepare_wgpu_quad_batch_write(
     max_instances: u32,
     smoothing: Option<bool>,
 ) -> u32 {
-    get_wgpu_render_state_runtime_mut(state).flush_pending_draws = Some(flush_wgpu_quad_batch_writer);
+    get_wgpu_render_state_runtime_mut(state).flush_pending_draws =
+        Some(flush_wgpu_quad_batch_writer);
     let runtime = get_wgpu_render_state_runtime(state);
     let same_texture = runtime
         .quad_batch_writer_texture

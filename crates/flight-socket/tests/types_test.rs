@@ -241,7 +241,14 @@ mod socket_transport_contract {
 
     #[test]
     fn host_group_keeps_the_connection_slot_optional() {
-        let empty = HostSocketCapabilities { connection: None, datagram: None, listener: None, resolution: None, tcp: None, tls: None };
+        let empty = HostSocketCapabilities {
+            connection: None,
+            datagram: None,
+            listener: None,
+            resolution: None,
+            tcp: None,
+            tls: None,
+        };
         assert!(empty.connection.is_none());
         let populated = HostSocketCapabilities {
             connection: Some(HostSocketCapability {

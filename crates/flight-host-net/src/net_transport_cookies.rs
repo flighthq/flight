@@ -36,8 +36,8 @@ pub(crate) fn request_net_transport_with_cookies(
     jar: &CookieJar,
     cancelled: &AtomicBool,
 ) -> Result<http::Response<ureq::Body>, NetHostResponseExplanationReason> {
-    let mut url = Url::parse(&request.url)
-        .map_err(|_| NetHostResponseExplanationReason::InvalidRequest)?;
+    let mut url =
+        Url::parse(&request.url).map_err(|_| NetHostResponseExplanationReason::InvalidRequest)?;
     validate_cookie_request_url(&mut url)?;
     // The jar is the sole source of Cookie fields for this capability. The effective URL also
     // determines the Host field, so a caller-supplied override cannot redirect a jar's cookies.
@@ -50,7 +50,9 @@ pub(crate) fn request_net_transport_with_cookies(
         if cancelled.load(Ordering::SeqCst) {
             return Err(NetHostResponseExplanationReason::Aborted);
         }
-        let timeout = request.timeout.map(|timeout| timeout.saturating_sub(start.elapsed()));
+        let timeout = request
+            .timeout
+            .map(|timeout| timeout.saturating_sub(start.elapsed()));
         if timeout.is_some_and(|timeout| timeout.is_zero()) {
             return Err(NetHostResponseExplanationReason::Timeout);
         }
@@ -60,7 +62,10 @@ pub(crate) fn request_net_transport_with_cookies(
             headers.push(("Cookie".to_string(), cookie));
         }
         let http_request = build_net_transport_request(
-            &request.method, url.as_str(), &headers, request.body.clone().unwrap_or_default(),
+            &request.method,
+            url.as_str(),
+            &headers,
+            request.body.clone().unwrap_or_default(),
         )?;
         let response = perform_net_transport_request(transport, http_request, 0, false, timeout)?;
         let now = get_cookie_clock_seconds();
@@ -71,7 +76,9 @@ pub(crate) fn request_net_transport_with_cookies(
         }
 
         let status = response.status();
-        if !is_net_transport_redirect_status(status) || request.redirect == NetTransportRedirect::Return {
+        if !is_net_transport_redirect_status(status)
+            || request.redirect == NetTransportRedirect::Return
+        {
             return Ok(response);
         }
         if request.redirect == NetTransportRedirect::Reject {
@@ -83,7 +90,10 @@ pub(crate) fn request_net_transport_with_cookies(
         if followed >= transport.redirect_limit {
             return Err(NetHostResponseExplanationReason::TooManyRedirects);
         }
-        let mut next = location.to_str().ok().and_then(|location| url.join(location).ok())
+        let mut next = location
+            .to_str()
+            .ok()
+            .and_then(|location| url.join(location).ok())
             .ok_or(NetHostResponseExplanationReason::ProtocolError)?;
         validate_cookie_request_url(&mut next)?;
         if url.origin() != next.origin() {

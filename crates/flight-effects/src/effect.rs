@@ -71,11 +71,11 @@ impl PartialEq for EffectValue {
         return match (self, other) {
             (Self::BitmapInputs(a), Self::BitmapInputs(b)) => {
                 a.len() == b.len()
-                    && a.iter().zip(b).all(
-                        |((a_name, a_bitmap), (b_name, b_bitmap))| {
+                    && a.iter()
+                        .zip(b)
+                        .all(|((a_name, a_bitmap), (b_name, b_bitmap))| {
                             a_name == b_name && std::sync::Arc::ptr_eq(a_bitmap, b_bitmap)
-                        },
-                    )
+                        })
             }
             (Self::Boolean(a), Self::Boolean(b)) => a == b,
             (Self::Color(a), Self::Color(b)) => a == b,

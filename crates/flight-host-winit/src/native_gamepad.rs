@@ -119,9 +119,9 @@ impl NativeGamepadBackend {
             .open(joystick)
             .map_err(|error| error.to_string())?;
         let id = self.ids.connect(joystick);
-        let label = gamepad.name().unwrap_or_else(|| {
-            format!("SDL gamepad {}", self.subsystem.guid_for_id(joystick))
-        });
+        let label = gamepad
+            .name()
+            .unwrap_or_else(|| format!("SDL gamepad {}", self.subsystem.guid_for_id(joystick)));
         let data = InputGamepadConnectData {
             gamepad: id,
             id: label,

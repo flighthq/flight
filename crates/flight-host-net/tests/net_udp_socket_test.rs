@@ -5,7 +5,9 @@ use flight_buffer::{
     ArrayBufferViewKind, create_array_buffer_from_bytes, create_array_buffer_view,
     get_array_buffer_storage,
 };
-use flight_host_net::{create_net_host, create_net_host_socket_datagram_capability, destroy_net_host};
+use flight_host_net::{
+    create_net_host, create_net_host_socket_datagram_capability, destroy_net_host,
+};
 use flight_signals::connect_signal;
 use flight_socket::{
     bind_udp_socket, close_udp_socket, create_udp_socket_options, get_udp_datagram_data,
@@ -39,19 +41,28 @@ mod create_net_host_socket_datagram_capability {
             None,
         );
         let buffer = create_array_buffer_from_bytes(Box::new([9, 1, 2, 8]));
-        let data = create_array_buffer_view(&buffer, 1, 2, ArrayBufferViewKind::Uint8Array).unwrap();
-        let empty = create_array_buffer_view(&buffer, 0, 0, ArrayBufferViewKind::Uint8Array).unwrap();
+        let data =
+            create_array_buffer_view(&buffer, 1, 2, ArrayBufferViewKind::Uint8Array).unwrap();
+        let empty =
+            create_array_buffer_view(&buffer, 0, 0, ArrayBufferViewKind::Uint8Array).unwrap();
 
         let port = get_udp_socket_local_port(&second);
         for packet in [&data, &empty] {
             assert!(send_udp_datagram(&first, "127.0.0.1", port, packet));
             let received = receive.recv_timeout(Duration::from_secs(2)).unwrap();
             assert_eq!(get_udp_datagram_host(&received), "127.0.0.1");
-            assert_eq!(get_udp_datagram_port(&received), get_udp_socket_local_port(&first));
+            assert_eq!(
+                get_udp_datagram_port(&received),
+                get_udp_socket_local_port(&first)
+            );
             let bytes = get_udp_datagram_data(&received);
             assert_eq!(bytes.byte_length, packet.byte_length);
             let storage = get_array_buffer_storage(&bytes.buffer);
-            let expected = if packet.byte_length == 0 { &[][..] } else { &[1, 2][..] };
+            let expected = if packet.byte_length == 0 {
+                &[][..]
+            } else {
+                &[1, 2][..]
+            };
             assert_eq!(&storage.read().unwrap()[..], expected);
         }
         close_udp_socket(&first);

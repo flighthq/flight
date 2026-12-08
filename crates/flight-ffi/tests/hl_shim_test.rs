@@ -1312,7 +1312,10 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
     assert!(header.contains(&format!(" {native_surface}(")));
     assert!(shim.contains(&format!("({native_surface})")));
     assert!(wrappers.contains(&format!("fn {native_surface}(")));
-    assert!(!generated_stats().contains("ownership_policy_skip(create_canvas_surface_from_native_handle)"));
+    assert!(
+        !generated_stats()
+            .contains("ownership_policy_skip(create_canvas_surface_from_native_handle)")
+    );
     for name in [
         "register_dragon_bones_section_handlers",
         "register_dragon_bones_timeline_handlers",

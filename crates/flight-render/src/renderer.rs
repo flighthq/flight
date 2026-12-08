@@ -112,7 +112,10 @@ fn set_node_renderer<S: RenderState>(
     retained: Option<RetainedNodeSubmit<S>>,
 ) {
     let registries = state.render_registries_mut();
-    let same_retained = match (registries.retained_node_submits.get(&kind), retained.as_ref()) {
+    let same_retained = match (
+        registries.retained_node_submits.get(&kind),
+        retained.as_ref(),
+    ) {
         (None, None) => true,
         (Some(current), Some(next)) => Arc::ptr_eq(current, next),
         _ => false,

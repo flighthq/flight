@@ -24,12 +24,13 @@ pub fn start_tls_echo(attempts: usize) -> TlsEcho {
     listener.set_nonblocking(true).unwrap();
     let port = listener.local_addr().unwrap().port();
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(SERVER_KEY.to_vec()));
-    let config = ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(vec![CertificateDer::from(SERVER_CERT.to_vec())], key)
-        .unwrap();
+    let config =
+        ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![CertificateDer::from(SERVER_CERT.to_vec())], key)
+            .unwrap();
     let config = Arc::new(config);
     let worker = thread::spawn(move || {
         let mut successful = 0;
@@ -38,16 +39,23 @@ pub fn start_tls_echo(attempts: usize) -> TlsEcho {
             let socket = loop {
                 match listener.accept() {
                     Ok((socket, _)) => break socket,
-                    Err(error) if error.kind() == ErrorKind::WouldBlock && Instant::now() < deadline => {
+                    Err(error)
+                        if error.kind() == ErrorKind::WouldBlock && Instant::now() < deadline =>
+                    {
                         thread::park_timeout(Duration::from_millis(10));
                     }
                     Err(error) => panic!("TLS loopback accept: {error}"),
                 }
             };
             socket.set_nonblocking(false).unwrap();
-            socket.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
-            socket.set_write_timeout(Some(Duration::from_secs(3))).unwrap();
-            let mut stream = StreamOwned::new(ServerConnection::new(config.clone()).unwrap(), socket);
+            socket
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            socket
+                .set_write_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let mut stream =
+                StreamOwned::new(ServerConnection::new(config.clone()).unwrap(), socket);
             let mut bytes = [0; ECHO_SIZE];
             if stream.read_exact(&mut bytes).is_ok() {
                 stream.write_all(&bytes).unwrap();

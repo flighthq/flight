@@ -222,8 +222,14 @@ const SOCKET_ENDPOINT_FACTORIES: &[(&str, &str, &str)] = &[
 const SOCKET_ENDPOINT_OPERATIONS: &[(&str, &str)] = &[
     ("flight_close_tcp_socket_listener", "TcpSocketListener"),
     ("flight_close_udp_socket", "UdpSocket"),
-    ("flight_get_tcp_socket_listener_local_host", "TcpSocketListener"),
-    ("flight_get_tcp_socket_listener_local_port", "TcpSocketListener"),
+    (
+        "flight_get_tcp_socket_listener_local_host",
+        "TcpSocketListener",
+    ),
+    (
+        "flight_get_tcp_socket_listener_local_port",
+        "TcpSocketListener",
+    ),
     ("flight_get_udp_socket_local_host", "UdpSocket"),
     ("flight_get_udp_socket_local_port", "UdpSocket"),
     ("flight_send_udp_datagram", "UdpSocket"),
@@ -290,7 +296,10 @@ fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &s
         let row = format!("exempt|{function}|host_capability|*const flight_sdk::{capability}");
         return generated.lines().any(|line| line == row);
     }
-    if SOCKET_ENDPOINT_OPERATIONS.iter().any(|(name, _)| *name == function) {
+    if SOCKET_ENDPOINT_OPERATIONS
+        .iter()
+        .any(|(name, _)| *name == function)
+    {
         let row = format!("exempt|{function}|host_capability|transitive");
         return generated.lines().any(|line| line == row);
     }
@@ -487,7 +496,11 @@ fn native_window_hosts_lend_the_app_locale_capability() {
     ] {
         let row = &functions[name];
         if hosted {
-            assert_eq!((row.classification, row.blocker), ("reachable", "-"), "{name}");
+            assert_eq!(
+                (row.classification, row.blocker),
+                ("reachable", "-"),
+                "{name}"
+            );
             assert!(
                 !generated_baseline().contains(&format!("exempt|{name}|host_capability|")),
                 "{name} remained in the host-capability residual"
@@ -548,15 +561,24 @@ fn socket_endpoints_follow_the_supplied_host_capabilities() {
         } else {
             format!("*const flight_sdk::{capability}")
         };
-        assert!(edge_rows("consume", name).contains(input.as_str()), "{name}");
+        assert!(
+            edge_rows("consume", name).contains(input.as_str()),
+            "{name}"
+        );
         let output = format!("Box<flight_sdk::{endpoint}>");
-        assert!(edge_rows("produce", name).contains(output.as_str()), "{name}");
+        assert!(
+            edge_rows("produce", name).contains(output.as_str()),
+            "{name}"
+        );
     }
     for &(name, endpoint) in SOCKET_ENDPOINT_OPERATIONS {
         let row = &functions[name];
         assert_eq!((row.classification, row.blocker), expected, "{name}");
         let carrier = format!("Box<flight_sdk::{endpoint}>");
-        assert!(edge_rows("consume", name).contains(carrier.as_str()), "{name}");
+        assert!(
+            edge_rows("consume", name).contains(carrier.as_str()),
+            "{name}"
+        );
     }
 }
 
@@ -568,13 +590,19 @@ fn socket_signals_lend_read_only_payloads() {
             "tcp_socket_accepted",
             "TcpSocketAccepted",
             "flight_get_tcp_socket_accepted_host",
-            ["flight_set_tcp_socket_accepted_host", "flight_set_tcp_socket_accepted_port"],
+            [
+                "flight_set_tcp_socket_accepted_host",
+                "flight_set_tcp_socket_accepted_port",
+            ],
         ),
         (
             "udp_datagram",
             "UdpDatagram",
             "flight_get_udp_datagram_host",
-            ["flight_set_udp_datagram_host", "flight_set_udp_datagram_port"],
+            [
+                "flight_set_udp_datagram_host",
+                "flight_set_udp_datagram_port",
+            ],
         ),
     ] {
         let connect = format!("flight_connect_{stem}_signal");

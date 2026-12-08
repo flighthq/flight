@@ -43,7 +43,11 @@ pub fn add_print_job_page(job: &mut PrintJob, page: &PrintPage) {
     job.pages.push(page.clone());
 }
 
-pub fn create_print_job(title: &str, paper_width_mm: f32, paper_height_mm: f32) -> Option<PrintJob> {
+pub fn create_print_job(
+    title: &str,
+    paper_width_mm: f32,
+    paper_height_mm: f32,
+) -> Option<PrintJob> {
     if !is_paper_size_valid(paper_width_mm, paper_height_mm) {
         return None;
     }
@@ -57,23 +61,28 @@ pub fn create_print_job(title: &str, paper_width_mm: f32, paper_height_mm: f32) 
 
 /// Starts a page from tightly packed, unpremultiplied RGBA8 pixels. The view may begin at any
 /// byte offset in its backing allocation. Pixels remain caller-owned and are read at submission.
-pub fn create_print_page(
-    pixels: &ArrayBufferView,
-    width: u32,
-    height: u32,
-) -> Option<PrintPage> {
-    let byte_length = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+pub fn create_print_page(pixels: &ArrayBufferView, width: u32, height: u32) -> Option<PrintPage> {
+    let byte_length = (width as usize)
+        .checked_mul(height as usize)?
+        .checked_mul(4)?;
     let end = pixels.byte_offset.checked_add(byte_length)?;
-    if byte_length == 0 || byte_length != pixels.byte_length
+    if byte_length == 0
+        || byte_length != pixels.byte_length
         || end > get_array_buffer_byte_length(&pixels.buffer)
     {
         return None;
     }
-    return Some(PrintPage { pixels: pixels.clone(), height, width });
+    return Some(PrintPage {
+        pixels: pixels.clone(),
+        height,
+        width,
+    });
 }
 
 /// Native hosts without a print provider pass None and report capability absence.
-pub fn explain_host_print_capability(host: Option<&HostPrintCapability>) -> HostCapabilityExplanation {
+pub fn explain_host_print_capability(
+    host: Option<&HostPrintCapability>,
+) -> HostCapabilityExplanation {
     return explain_host_capability_slot(
         "HostPrintCapability",
         "print",

@@ -186,10 +186,7 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "get_sdl_host_app_locale_capability",
             "flight_get_sdl_host_app_locale_capability",
         ),
-        (
-            "get_sdl_host_cursor_backend",
-            "flight_set_sdl_host_cursor",
-        ),
+        ("get_sdl_host_cursor_backend", "flight_set_sdl_host_cursor"),
         (
             "get_sdl_host_canvas_capability",
             "flight_get_sdl_host_canvas_capability",

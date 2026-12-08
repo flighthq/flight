@@ -34,7 +34,10 @@ pub async fn connect_tls_socket(
             message: "host.socket.tls is absent".into(),
         });
     };
-    if options.host.is_empty() || options.server_name.is_empty() || !(1..=65535).contains(&options.port) {
+    if options.host.is_empty()
+        || options.server_name.is_empty()
+        || !(1..=65535).contains(&options.port)
+    {
         return Err(FlightError {
             kind: FlightErrorKind::SyntaxError,
             message: "expected a host, TLS server name and port from 1 through 65535".into(),

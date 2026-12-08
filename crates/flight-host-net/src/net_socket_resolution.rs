@@ -13,7 +13,9 @@ use crate::NetHost;
 /// Creates a resolution capability that shares this net host's lifetime. A system lookup may
 /// finish after shutdown, but a closed host never publishes its result.
 // flight-lint: allow(conform-extra) host-web has no operating-system hostname resolver
-pub fn create_net_host_socket_resolution_capability(host: &NetHost) -> HostSocketResolutionCapability {
+pub fn create_net_host_socket_resolution_capability(
+    host: &NetHost,
+) -> HostSocketResolutionCapability {
     let transport = host.transport.clone();
     return HostSocketResolutionCapability {
         provider: host.provider.clone(),
@@ -30,7 +32,9 @@ pub fn create_net_host_socket_resolution_capability(host: &NetHost) -> HostSocke
                         let _ = send.send(resolve_numeric_addresses(&hostname));
                     })
                     .map_err(|error| resolution_failure(&error.to_string()))?;
-                let resolved = receive.await.map_err(|_| resolution_failure("hostname lookup was interrupted"))?;
+                let resolved = receive
+                    .await
+                    .map_err(|_| resolution_failure("hostname lookup was interrupted"))?;
                 if transport.read().unwrap().is_none() {
                     return Err(resolution_failure("net host is closed"));
                 }
@@ -58,7 +62,9 @@ fn resolve_numeric_addresses(hostname: &str) -> Result<Vec<String>, FlightError>
         .map(|address| address.to_string())
         .collect();
     if addresses.is_empty() {
-        return Err(resolution_failure(&format!("no IP addresses for {hostname}")));
+        return Err(resolution_failure(&format!(
+            "no IP addresses for {hostname}"
+        )));
     }
     return Ok(addresses);
 }

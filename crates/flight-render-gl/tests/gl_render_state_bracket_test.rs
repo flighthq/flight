@@ -7,7 +7,7 @@ use flight_render_gl::{
     GlBlendSignature, GlBoundShader, GlRenderState, GlRenderTargetSnapshot, GlScissorRect,
     GlTextureRealization, GlViewportRect, begin_gl_custom_draw, begin_gl_render_pass,
     create_gl_screen_render_target, end_gl_custom_draw, end_gl_render_pass,
-    get_gl_custom_draw_context, get_gl_current_render_pass, pop_gl_render_state,
+    get_gl_current_render_pass, get_gl_custom_draw_context, pop_gl_render_state,
     push_gl_render_state, with_gl_render_state,
 };
 use glow::HasContext;
@@ -32,7 +32,11 @@ mod begin_gl_custom_draw {
         // SAFETY: the mock GL context is current for this test.
         let read_framebuffer = unsafe { state.gl.create_framebuffer().unwrap() };
         // SAFETY: this framebuffer was allocated on the active mock context.
-        unsafe { state.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(read_framebuffer)) };
+        unsafe {
+            state
+                .gl
+                .bind_framebuffer(glow::READ_FRAMEBUFFER, Some(read_framebuffer))
+        };
         fn flush(state: &mut GlRenderState) {
             // SAFETY: this test owns the live mock GL context on this thread.
             unsafe { state.gl.viewport(1, 2, 7, 8) };
@@ -51,9 +55,13 @@ mod begin_gl_custom_draw {
         end_gl_custom_draw(draw);
         // SAFETY: the context is still current on this thread.
         unsafe {
-            state.gl.get_parameter_i32_slice(glow::VIEWPORT, &mut viewport);
+            state
+                .gl
+                .get_parameter_i32_slice(glow::VIEWPORT, &mut viewport);
             assert_eq!(
-                state.gl.get_parameter_framebuffer(glow::READ_FRAMEBUFFER_BINDING),
+                state
+                    .gl
+                    .get_parameter_framebuffer(glow::READ_FRAMEBUFFER_BINDING),
                 Some(read_framebuffer)
             );
             state.gl.delete_framebuffer(read_framebuffer);

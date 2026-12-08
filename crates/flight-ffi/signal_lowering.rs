@@ -726,9 +726,9 @@ fn generate_connect_wrapper(out: &mut String, spec: &SignalPayloadSpec<'_>) {
     let stem = spec.stem;
     let rust_type = spec.rust_type;
     let lent_payload = match spec.class {
-        SignalPayloadClass::BorrowedStruct => format!(
-            "#[doc = \"flight-ffi callback-lend|*const {rust_type}\"]\n"
-        ),
+        SignalPayloadClass::BorrowedStruct => {
+            format!("#[doc = \"flight-ffi callback-lend|*const {rust_type}\"]\n")
+        }
         _ => String::new(),
     };
     let (callback_args, payload_name, invoke) = match &spec.class {

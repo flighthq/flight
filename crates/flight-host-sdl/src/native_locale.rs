@@ -8,9 +8,7 @@ use std::sync::Arc;
 use flight_app::HostAppLocaleCapability;
 use flight_host::ProviderRef;
 
-pub(crate) fn create_sdl_app_locale_capability(
-    provider: &ProviderRef,
-) -> HostAppLocaleCapability {
+pub(crate) fn create_sdl_app_locale_capability(provider: &ProviderRef) -> HostAppLocaleCapability {
     let preferred = Arc::new(get_sdl_preferred_locales());
     let locale = preferred.first().cloned().unwrap_or_default();
     let preferred_for_get = preferred.clone();
@@ -88,10 +86,7 @@ mod tests {
             locale_from_parts("zh_Hant", Some("TW")),
             Some("zh-Hant-TW".to_string())
         );
-        assert_eq!(
-            locale_from_parts("fr", None),
-            Some("fr".to_string())
-        );
+        assert_eq!(locale_from_parts("fr", None), Some("fr".to_string()));
         assert_eq!(locale_from_parts("", Some("US")), None);
     }
 }

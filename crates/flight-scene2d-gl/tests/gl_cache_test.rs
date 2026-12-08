@@ -242,14 +242,8 @@ mod refresh_gl_render_cache {
         );
 
         assert!(rebaked);
-        assert!(
-            calls_with("clear")
-                .iter()
-                .any(|call| call.integers
-                    == vec![i64::from(
-                        glow::COLOR_BUFFER_BIT | glow::STENCIL_BUFFER_BIT
-                    )])
-        );
+        assert!(calls_with("clear").iter().any(|call| call.integers
+            == vec![i64::from(glow::COLOR_BUFFER_BIT | glow::STENCIL_BUFFER_BIT)]));
         let target = get_gl_render_cache_target(&screen, &cache.read().unwrap()).unwrap();
         assert_eq!(target.borrow().axes.width, 10);
     }

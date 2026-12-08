@@ -1541,7 +1541,8 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
         }
     }
     if source.contains("pub struct WgpuCustomDrawToken {") {
-        builtin_typedefs.push_str("typedef struct FlightWgpuCustomDrawHandle FlightWgpuCustomDrawHandle;\n");
+        builtin_typedefs
+            .push_str("typedef struct FlightWgpuCustomDrawHandle FlightWgpuCustomDrawHandle;\n");
     }
     for (entry, c) in crate::function_values::TYPED_C_REGISTRIES {
         if source.contains(&format!("flight_sdk::KindMap<flight_sdk::{entry}>")) {

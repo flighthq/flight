@@ -19,12 +19,11 @@ use flight_app::{
     AppFrameCallback, AppProviderFuture, AppUnsubscribe, AppWindow, FullscreenTargetHandle,
     HostAppLocaleCapability, HostAppLoopCapability, HostElementFullscreenCapability,
     HostWindowAppearanceCapability, HostWindowAttachCapability, HostWindowCapabilities,
-    HostWindowFocusCapability,
-    HostWindowFullscreenCapability, HostWindowGeometryCapability, HostWindowLifecycleCapability,
-    HostWindowSizeConstraintsCapability, HostWindowStateCapability, HostWindowVisibilityCapability,
-    HostWindowZOrderCapability, WindowAttachmentOwnership, WindowBounds,
-    WindowCloseRequestListener, WindowMoveListener, WindowOptions, WindowResizeListener,
-    WindowResizeTargetHandle,
+    HostWindowFocusCapability, HostWindowFullscreenCapability, HostWindowGeometryCapability,
+    HostWindowLifecycleCapability, HostWindowSizeConstraintsCapability, HostWindowStateCapability,
+    HostWindowVisibilityCapability, HostWindowZOrderCapability, WindowAttachmentOwnership,
+    WindowBounds, WindowCloseRequestListener, WindowMoveListener, WindowOptions,
+    WindowResizeListener, WindowResizeTargetHandle,
 };
 use flight_entity::{Ref, allocate_entity};
 use flight_geometry::Vector2;
@@ -57,12 +56,11 @@ use flight_shell::{
 };
 use flight_surface::{
     GlContextOptions, GpuCanvasAlphaMode, HostCanvasCapabilities, HostCanvasCapability,
-    HostGlCapabilities, HostGlCapability, HostSurfaceCapabilities,
-    HostSurfaceDisplayCapability, HostSurfaceResizeCapability, HostWgpuCapabilities,
-    HostWgpuCapability, SurfaceBase, SurfaceRef, WgpuHostAcquisition,
-    WgpuHostAcquisitionOptions, WgpuHostAcquisitionOwnership, WgpuPresentationSurface,
-    WgpuProviderFuture, WgpuSurfaceAttachResult, WgpuSurfaceAttachment, allocate_surface,
-    create_wgpu_host_acquisition, get_surface_handle,
+    HostGlCapabilities, HostGlCapability, HostSurfaceCapabilities, HostSurfaceDisplayCapability,
+    HostSurfaceResizeCapability, HostWgpuCapabilities, HostWgpuCapability, SurfaceBase, SurfaceRef,
+    WgpuHostAcquisition, WgpuHostAcquisitionOptions, WgpuHostAcquisitionOwnership,
+    WgpuPresentationSurface, WgpuProviderFuture, WgpuSurfaceAttachResult, WgpuSurfaceAttachment,
+    allocate_surface, create_wgpu_host_acquisition, get_surface_handle,
 };
 use futures::channel::oneshot;
 use futures::executor::block_on;
@@ -75,6 +73,8 @@ use sdl3::mouse::{Cursor, MouseButton, MouseState};
 use sdl3::video::{Display, GLContext, GLProfile, SwapInterval, Window, WindowPos};
 use sdl3::{EventPump, GamepadSubsystem, Sdl, VideoSubsystem};
 
+use crate::native_cursor::translate_sdl_cursor;
+use crate::native_locale::create_sdl_app_locale_capability;
 use crate::{
     SdlGamepadIdMap, build_sdl_gamepad_axis_data, build_sdl_gamepad_button_data,
     build_sdl_keyboard_data, build_sdl_pointer_data, build_sdl_text_data, build_sdl_touch_data,
@@ -82,8 +82,6 @@ use crate::{
     create_sdl_gamepad_id_map, disconnect_sdl_gamepad_id, get_sdl_gamepad_id,
     translate_sdl_mouse_button,
 };
-use crate::native_cursor::translate_sdl_cursor;
-use crate::native_locale::create_sdl_app_locale_capability;
 
 /// Selects the one renderer initialized for an SDL host.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -777,8 +775,7 @@ fn create_shell_external_capability(state: &Arc<ProviderState>) -> HostShellExte
     let state = state.clone();
     return HostShellExternalCapability {
         open: Arc::new(move |url| {
-            let reason = if state.is_alive_on_creator_thread()
-                && sdl3::url::open_url(&url).is_ok()
+            let reason = if state.is_alive_on_creator_thread() && sdl3::url::open_url(&url).is_ok()
             {
                 ShellExternalReason::Ok
             } else {
@@ -1134,9 +1131,7 @@ fn create_wgpu_capabilities(state: &Arc<ProviderState>) -> HostWgpuCapabilities 
                 {
                     return None;
                 }
-                if !attach_state
-                    .configure_wgpu_alpha_mode(attachment.alpha_mode)
-                {
+                if !attach_state.configure_wgpu_alpha_mode(attachment.alpha_mode) {
                     return None;
                 }
                 Some(WgpuSurfaceAttachResult {
@@ -2027,8 +2022,7 @@ impl WgpuCanvasContext for SdlWgpuCanvasContext {
         configuration.format = canvas.format;
         configuration.width = canvas.width.max(1);
         configuration.height = canvas.height.max(1);
-        let Some(alpha_mode) =
-            supported_composite_alpha_mode(canvas.alpha_mode, &self.alpha_modes)
+        let Some(alpha_mode) = supported_composite_alpha_mode(canvas.alpha_mode, &self.alpha_modes)
         else {
             return;
         };
@@ -2037,7 +2031,9 @@ impl WgpuCanvasContext for SdlWgpuCanvasContext {
         configuration.desired_maximum_frame_latency = 2;
         configuration.view_formats.clear();
         configuration.color_space = wgpu::SurfaceColorSpace::Auto;
-        owner.surface.configure(&canvas.device.device, &configuration);
+        owner
+            .surface
+            .configure(&canvas.device.device, &configuration);
     }
 
     fn get_current_texture(&self) -> Result<WgpuCanvasFrame, WgpuCanvasFrameError> {
@@ -2078,10 +2074,9 @@ impl ProviderState {
         let Some(owner) = gpu.owner.upgrade() else {
             return false;
         };
-        let Some(alpha_mode) = supported_composite_alpha_mode(
-            composite_alpha_mode(alpha_mode),
-            &gpu.alpha_modes,
-        ) else {
+        let Some(alpha_mode) =
+            supported_composite_alpha_mode(composite_alpha_mode(alpha_mode), &gpu.alpha_modes)
+        else {
             return false;
         };
         let mut configuration = gpu.configuration.lock().unwrap();

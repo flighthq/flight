@@ -34,7 +34,11 @@ struct StoredCookie {
 pub fn create_cookie_jar(public_suffix_list: &str) -> CookieJar {
     let mut rules = PublicSuffixRules::default();
     for line in public_suffix_list.lines() {
-        let Some(rule) = line.trim_start_matches('\u{feff}').split_whitespace().next() else {
+        let Some(rule) = line
+            .trim_start_matches('\u{feff}')
+            .split_whitespace()
+            .next()
+        else {
             continue;
         };
         if rule.starts_with("//") {
@@ -75,7 +79,10 @@ pub fn format_cookie_jar_header(jar: &CookieJar, url: &str, now_seconds: i64) ->
         .collect();
     // Stable sorting preserves creation order for equal-length paths.
     cookies.sort_by_key(|cookie| std::cmp::Reverse(cookie.path.len()));
-    let pairs: Vec<_> = cookies.into_iter().map(|cookie| cookie.pair.clone()).collect();
+    let pairs: Vec<_> = cookies
+        .into_iter()
+        .map(|cookie| cookie.pair.clone())
+        .collect();
     return format_cookie_header(&pairs).unwrap();
 }
 
@@ -127,17 +134,24 @@ pub fn store_cookie_jar_set_cookie(
         .filter(|path| path.starts_with('/'))
         .unwrap_or_else(|| default_cookie_path(url.path()).to_string());
     let expires = match cookie.max_age {
-        Some(age) => Some(now_seconds.saturating_add(age.max(0)).min(9_007_199_254_740_991)),
+        Some(age) => Some(
+            now_seconds
+                .saturating_add(age.max(0))
+                .min(9_007_199_254_740_991),
+        ),
         None => cookie.expires,
     };
     let mut entries = jar.entries.lock().unwrap();
     entries.retain(|entry| entry.expires.is_none_or(|expires| expires > now_seconds));
-    if !https && entries.iter().any(|entry| {
-        entry.secure && entry.pair.name == cookie.name
-            && (matches_cookie_domain(&domain, &entry.domain, ip)
-                || matches_cookie_domain(&entry.domain, &domain, ip))
-            && matches_cookie_path(&path, &entry.path)
-    }) {
+    if !https
+        && entries.iter().any(|entry| {
+            entry.secure
+                && entry.pair.name == cookie.name
+                && (matches_cookie_domain(&domain, &entry.domain, ip)
+                    || matches_cookie_domain(&entry.domain, &domain, ip))
+                && matches_cookie_path(&path, &entry.path)
+        })
+    {
         return false;
     }
     let index = entries.iter().position(|entry| {
@@ -153,7 +167,10 @@ pub fn store_cookie_jar_set_cookie(
         domain,
         expires,
         host_only,
-        pair: CookiePair { name: cookie.name, value: cookie.value },
+        pair: CookiePair {
+            name: cookie.name,
+            value: cookie.value,
+        },
         path,
         secure: cookie.secure,
     };
@@ -171,9 +188,13 @@ fn canonical_cookie_domain(domain: &str) -> Option<String> {
     }
     let host = Host::parse(domain).ok()?;
     if let Host::Domain(domain) = &host {
-        if domain.split('.').any(|label| label.is_empty() || label.len() > 63
-            || !label.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'))
-        {
+        if domain.split('.').any(|label| {
+            label.is_empty()
+                || label.len() > 63
+                || !label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        }) {
             return None;
         }
     }
@@ -214,12 +235,18 @@ fn public_suffix_label_count(rules: &PublicSuffixRules, host: &str) -> usize {
 }
 
 fn matches_cookie_domain(host: &str, domain: &str, exact: bool) -> bool {
-    return host == domain || (!exact && host.strip_suffix(domain).is_some_and(|host| host.ends_with('.')));
+    return host == domain
+        || (!exact
+            && host
+                .strip_suffix(domain)
+                .is_some_and(|host| host.ends_with('.')));
 }
 
 fn matches_cookie_path(request_path: &str, cookie_path: &str) -> bool {
-    return request_path == cookie_path || request_path.strip_prefix(cookie_path)
-        .is_some_and(|rest| cookie_path.ends_with('/') || rest.starts_with('/'));
+    return request_path == cookie_path
+        || request_path
+            .strip_prefix(cookie_path)
+            .is_some_and(|rest| cookie_path.ends_with('/') || rest.starts_with('/'));
 }
 
 fn parse_cookie_url(url: &str) -> Option<(Url, String, bool)> {

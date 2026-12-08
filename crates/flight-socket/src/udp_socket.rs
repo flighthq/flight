@@ -81,6 +81,11 @@ pub fn get_udp_socket_local_port(socket: &UdpSocket) -> u16 {
 }
 
 /// Sends one complete datagram to a numeric IP address and nonzero port.
-pub fn send_udp_datagram(socket: &UdpSocket, host: &str, port: u16, data: &ArrayBufferView) -> bool {
+pub fn send_udp_datagram(
+    socket: &UdpSocket,
+    host: &str,
+    port: u16,
+    data: &ArrayBufferView,
+) -> bool {
     return port != 0 && (socket.send)(host, port, data);
 }

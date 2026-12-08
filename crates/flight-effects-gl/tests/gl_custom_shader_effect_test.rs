@@ -65,11 +65,8 @@ mod apply_custom_shader_effect_to_gl {
         let dest = make_texture_target(&state, 8.0, 8.0);
         register_gl_custom_shader_source(&mut state, "ripple", FRAGMENT_SRC);
         let effect = custom_shader_effect("ripple");
-        let bitmap = flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(
-            1,
-            1,
-            Some(0xff0000ff),
-        ));
+        let bitmap =
+            flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(1, 1, Some(0xff0000ff)));
         effect.write().unwrap().bitmap_inputs = Some(vec![("u_mask".to_string(), bitmap)]);
         clear_calls();
 

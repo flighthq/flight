@@ -22,9 +22,8 @@ pub struct GlCustomDraw<'a> {
 }
 
 /// A retained inline renderer receives the current context and the prepared node for this draw.
-pub type GlCustomNodeRenderer = Arc<
-    dyn Fn(&glow::Context, &RenderProxy2D<GlRenderState>) + Send + Sync,
->;
+pub type GlCustomNodeRenderer =
+    Arc<dyn Fn(&glow::Context, &RenderProxy2D<GlRenderState>) + Send + Sync>;
 
 /// Flushes queued draws and saves Flight's tracked GL state. Refuses outside the active pass or
 /// while the same context is already lent. The guest keeps Flight-owned GL resources intact and
@@ -34,16 +33,26 @@ pub fn begin_gl_custom_draw(state: &mut GlRenderState) -> Option<GlCustomDraw<'_
     let can_draw = {
         let context = state.context_state.runtime_state.borrow();
         !context.custom_draw_active
-            && context.pass_stack.last().is_some_and(|pass| pass.owner_id == owner)
+            && context
+                .pass_stack
+                .last()
+                .is_some_and(|pass| pass.owner_id == owner)
     };
     if !can_draw {
         return None;
     }
     push_gl_render_state(state);
     // SAFETY: this is the current context, after the queued Flight draws have flushed.
-    let read_framebuffer =
-        unsafe { state.gl.get_parameter_framebuffer(glow::READ_FRAMEBUFFER_BINDING) };
-    state.context_state.runtime_state.borrow_mut().custom_draw_active = true;
+    let read_framebuffer = unsafe {
+        state
+            .gl
+            .get_parameter_framebuffer(glow::READ_FRAMEBUFFER_BINDING)
+    };
+    state
+        .context_state
+        .runtime_state
+        .borrow_mut()
+        .custom_draw_active = true;
     Some(GlCustomDraw {
         read_framebuffer,
         state,
@@ -291,7 +300,11 @@ where
 
 impl Drop for GlCustomDraw<'_> {
     fn drop(&mut self) {
-        self.state.context_state.runtime_state.borrow_mut().custom_draw_active = false;
+        self.state
+            .context_state
+            .runtime_state
+            .borrow_mut()
+            .custom_draw_active = false;
         pop_gl_render_state(self.state);
         // SAFETY: pop restored Flight's draw framebuffer. Restore its independent read binding.
         unsafe {

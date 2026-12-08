@@ -37,8 +37,10 @@ mod create_net_host_socket_listener_capability {
             None,
         );
         let duration = Duration::from_secs(3);
-        let options =
-            create_tcp_socket_options("127.0.0.1", get_tcp_socket_listener_local_port(&listener).into());
+        let options = create_tcp_socket_options(
+            "127.0.0.1",
+            get_tcp_socket_listener_local_port(&listener).into(),
+        );
         let mut client = block_on_within(
             "client connection",
             duration,
@@ -64,13 +66,17 @@ mod create_net_host_socket_listener_capability {
             let mut received = [0; 5];
             let mut offset = 0;
             while offset < sent.len() {
-                let count = write_writable_stream(&mut client.writable, &sent[offset..]).await.unwrap();
+                let count = write_writable_stream(&mut client.writable, &sent[offset..])
+                    .await
+                    .unwrap();
                 assert_ne!(count, 0);
                 offset += count;
             }
             offset = 0;
             while offset < received.len() {
-                let count = read_readable_stream(&mut received[offset..], &mut server.readable).await.unwrap();
+                let count = read_readable_stream(&mut received[offset..], &mut server.readable)
+                    .await
+                    .unwrap();
                 assert_ne!(count, 0);
                 offset += count;
             }

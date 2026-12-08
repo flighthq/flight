@@ -59,7 +59,12 @@ pub fn begin_gl_render_pass(
     clear: Option<&RenderTargetClear>,
     viewport: Option<&Viewport>,
 ) -> Result<GlRenderPass, String> {
-    if state.context_state.runtime_state.borrow().custom_draw_active {
+    if state
+        .context_state
+        .runtime_state
+        .borrow()
+        .custom_draw_active
+    {
         return Err("beginGlRenderPass: a custom draw owns this context".to_string());
     }
     flush_gl_delete_queue(&state.context_state);

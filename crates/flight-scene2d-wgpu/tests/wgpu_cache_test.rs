@@ -445,7 +445,10 @@ mod refresh_wgpu_render_cache {
         );
 
         let target = get_wgpu_render_cache_target(&screen, &cache.read().unwrap()).unwrap();
-        assert_eq!((target.read().unwrap().width, target.read().unwrap().height), (40, 10));
+        assert_eq!(
+            (target.read().unwrap().width, target.read().unwrap().height),
+            (40, 10)
+        );
     }
 
     #[test]

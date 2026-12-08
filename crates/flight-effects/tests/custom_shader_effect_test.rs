@@ -55,21 +55,12 @@ mod set_custom_shader_effect_bitmap_input {
     #[test]
     fn carries_named_bitmap_inputs() {
         let effect = create_custom_shader_effect();
-        let first = flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(
-            1,
-            1,
-            Some(0xff0000ff),
-        ));
-        let replacement = flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(
-            1,
-            1,
-            Some(0x00ff00ff),
-        ));
-        let other = flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(
-            1,
-            1,
-            Some(0x0000ffff),
-        ));
+        let first =
+            flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(1, 1, Some(0xff0000ff)));
+        let replacement =
+            flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(1, 1, Some(0x00ff00ff)));
+        let other =
+            flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(1, 1, Some(0x0000ffff)));
 
         set_custom_shader_effect_bitmap_input(&effect, "u_mask", &first);
         set_custom_shader_effect_bitmap_input(&effect, "u_other", &other);

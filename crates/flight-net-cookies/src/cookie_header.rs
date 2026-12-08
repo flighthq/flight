@@ -134,13 +134,17 @@ fn format_cookie_pair(pair: &CookiePair) -> String {
 }
 
 fn is_attribute_value(value: &str) -> bool {
-    return value.bytes().all(|byte| (byte >= b' ' || byte == b'\t') && byte != b';' && byte != 127);
+    return value
+        .bytes()
+        .all(|byte| (byte >= b' ' || byte == b'\t') && byte != b';' && byte != 127);
 }
 
 fn is_cookie_pair(pair: &CookiePair) -> bool {
     let name = pair.name.as_bytes();
     if name.is_empty()
-        || !name.iter().all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^`_|~".contains(byte))
+        || !name
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^`_|~".contains(byte))
     {
         return false;
     }
@@ -149,20 +153,30 @@ fn is_cookie_pair(pair: &CookiePair) -> bool {
         .strip_prefix('"')
         .and_then(|value| value.strip_suffix('"'))
         .unwrap_or(&pair.value);
-    return value.bytes().all(|byte| matches!(byte, 0x21 | 0x23..=0x2b | 0x2d..=0x3a | 0x3c..=0x5b | 0x5d..=0x7e));
+    return value
+        .bytes()
+        .all(|byte| matches!(byte, 0x21 | 0x23..=0x2b | 0x2d..=0x3a | 0x3c..=0x5b | 0x5d..=0x7e));
 }
 
 fn parse_cookie_pair(field: &str) -> Option<CookiePair> {
     let (name, value) = field.split_once('=')?;
-    return create_cookie_pair(name.trim_matches([' ', '\t']), value.trim_matches([' ', '\t']));
+    return create_cookie_pair(
+        name.trim_matches([' ', '\t']),
+        value.trim_matches([' ', '\t']),
+    );
 }
 
 fn parse_max_age(value: &str) -> Option<i64> {
-    let (negative, digits) = value.strip_prefix('-').map_or((false, value), |digits| (true, digits));
+    let (negative, digits) = value
+        .strip_prefix('-')
+        .map_or((false, value), |digits| (true, digits));
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
     // Bounds every accepted value to the integer range also representable by TypeScript.
-    let age = digits.parse::<u64>().unwrap_or(u64::MAX).min(9_007_199_254_740_991) as i64;
+    let age = digits
+        .parse::<u64>()
+        .unwrap_or(u64::MAX)
+        .min(9_007_199_254_740_991) as i64;
     return Some(if negative { -age } else { age });
 }

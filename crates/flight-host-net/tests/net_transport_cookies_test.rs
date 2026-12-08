@@ -6,8 +6,8 @@ use flight_net::{NetCredentials, send_net_request};
 use flight_net_cookies::{create_cookie_jar, format_cookie_jar_header};
 
 use crate::support::{
-    Reply, TEST_DEADLINE, block_on_within, create_get_request, create_unguarded_net_state, ok_reply,
-    start_loopback_server,
+    Reply, TEST_DEADLINE, block_on_within, create_get_request, create_unguarded_net_state,
+    ok_reply, start_loopback_server,
 };
 
 #[test]
@@ -19,7 +19,10 @@ fn cookie_capability_applies_separate_headers_before_following_and_respects_omit
                 reason: "Found",
                 headers: vec![
                     ("location", "/area/echo".to_string()),
-                    ("set-cookie", "first=x; Expires=Tue, 02 Jan 2040 00:00:00 GMT; Path=/".to_string()),
+                    (
+                        "set-cookie",
+                        "first=x; Expires=Tue, 02 Jan 2040 00:00:00 GMT; Path=/".to_string(),
+                    ),
                     ("set-cookie", "second=y; Path=/area".to_string()),
                     ("set-cookie", "secure=z; Secure".to_string()),
                 ],
@@ -44,7 +47,10 @@ fn cookie_capability_applies_separate_headers_before_following_and_respects_omit
     assert_eq!(received.len(), 2);
     assert_eq!(received[0].header("cookie"), None);
     assert_eq!(received[1].header("cookie"), Some("second=y; first=x"));
-    assert_eq!(format_cookie_jar_header(&jar, &server.url("/other"), 0), "first=x");
+    assert_eq!(
+        format_cookie_jar_header(&jar, &server.url("/other"), 0),
+        "first=x"
+    );
 
     let omitted = create_get_request(&server.url("/area/echo"));
     omitted.write().unwrap().credentials = Some(NetCredentials::Omit);
@@ -65,7 +71,10 @@ fn cookie_capability_matches_the_redirect_host_and_strips_cross_origin_authoriza
     let source = start_loopback_server(Arc::new(move |_| Reply::Full {
         status: 302,
         reason: "Found",
-        headers: vec![("location", url.clone()), ("set-cookie", "id=source; Path=/".into())],
+        headers: vec![
+            ("location", url.clone()),
+            ("set-cookie", "id=source; Path=/".into()),
+        ],
         body: Vec::new(),
     }));
     let host = create_net_host(None);
@@ -74,7 +83,11 @@ fn cookie_capability_matches_the_redirect_host_and_strips_cross_origin_authoriza
     let state = create_unguarded_net_state();
     let request = create_get_request(&source.url("/start"));
     let mut headers = Record::default();
-    set_record_value(&mut headers, "Authorization".to_string(), "Bearer local-test".to_string());
+    set_record_value(
+        &mut headers,
+        "Authorization".to_string(),
+        "Bearer local-test".to_string(),
+    );
     request.write().unwrap().headers = Some(Arc::new(std::sync::RwLock::new(headers)));
     let response = block_on_within(
         "cross-origin redirect",
@@ -83,8 +96,14 @@ fn cookie_capability_matches_the_redirect_host_and_strips_cross_origin_authoriza
     )
     .unwrap();
     assert_eq!(response.read().unwrap().status, 200);
-    assert_eq!(source.received()[0].header("authorization"), Some("Bearer local-test"));
+    assert_eq!(
+        source.received()[0].header("authorization"),
+        Some("Bearer local-test")
+    );
     assert_eq!(destination.received()[0].header("authorization"), None);
     assert_eq!(destination.received()[0].header("cookie"), None);
-    assert_eq!(format_cookie_jar_header(&jar, &source.url("/start"), 0), "id=source");
+    assert_eq!(
+        format_cookie_jar_header(&jar, &source.url("/start"), 0),
+        "id=source"
+    );
 }

@@ -60,15 +60,15 @@ use winit::keyboard::ModifiersState;
 use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 use winit::window::{Fullscreen, Window, WindowAttributes, WindowId, WindowLevel};
 
+use crate::native_cursor::translate_winit_cursor;
+use crate::native_gamepad::{NativeGamepadBackend, NativeGamepadEvent};
+use crate::native_locale::create_winit_app_locale_capability;
 use crate::{
     build_winit_ime_text_data, build_winit_keyboard_data, build_winit_pointer_data,
     build_winit_text_data, build_winit_touch_data, build_winit_wheel_data, dispatch_winit_text,
     get_winit_key_event_modifiers, is_winit_committed_key_text, is_winit_press,
     translate_winit_mouse_button, update_winit_pointer_buttons,
 };
-use crate::native_cursor::translate_winit_cursor;
-use crate::native_gamepad::{NativeGamepadBackend, NativeGamepadEvent};
-use crate::native_locale::create_winit_app_locale_capability;
 
 /// Options applied when the host creates its one native window.
 #[derive(Clone, Debug, PartialEq)]
@@ -543,9 +543,7 @@ fn create_wgpu_capability(state: &Arc<ProviderState>) -> HostWgpuCapability {
             {
                 return None;
             }
-            if !attach_state
-                .configure_surface_alpha_mode(attachment.alpha_mode)
-            {
+            if !attach_state.configure_surface_alpha_mode(attachment.alpha_mode) {
                 return None;
             }
             Some(WgpuSurfaceAttachResult {
@@ -802,8 +800,8 @@ fn create_element_fullscreen_capability(
             return Box::pin(async move { Ok(applied) }) as AppProviderFuture<bool>;
         }),
         request: Arc::new(move |target| {
-            let applied = Arc::ptr_eq(target, &window_target)
-                && request_state.request_fullscreen(true);
+            let applied =
+                Arc::ptr_eq(target, &window_target) && request_state.request_fullscreen(true);
             return Box::pin(async move { Ok(applied) }) as AppProviderFuture<bool>;
         }),
         subscribe: Some(Arc::new(move |callback| {
@@ -1117,9 +1115,7 @@ pub fn get_winit_host_screen_query_capability(
 }
 
 /// Borrows the native external-URL capability.
-pub fn get_winit_host_shell_external_capability(
-    host: &WinitHost,
-) -> &HostShellExternalCapability {
+pub fn get_winit_host_shell_external_capability(host: &WinitHost) -> &HostShellExternalCapability {
     return &host.shell_external_capability;
 }
 
@@ -1463,10 +1459,9 @@ impl ProviderState {
         configuration.format = canvas.format;
         configuration.width = canvas.width.max(1);
         configuration.height = canvas.height.max(1);
-        let Some(alpha_mode) = supported_composite_alpha_mode(
-            canvas.alpha_mode,
-            &self.gpu.alpha_modes,
-        ) else {
+        let Some(alpha_mode) =
+            supported_composite_alpha_mode(canvas.alpha_mode, &self.gpu.alpha_modes)
+        else {
             return false;
         };
         configuration.alpha_mode = alpha_mode;
@@ -1482,10 +1477,9 @@ impl ProviderState {
         let Some(surface) = self.surface() else {
             return false;
         };
-        let Some(alpha_mode) = supported_composite_alpha_mode(
-            composite_alpha_mode(alpha_mode),
-            &self.gpu.alpha_modes,
-        ) else {
+        let Some(alpha_mode) =
+            supported_composite_alpha_mode(composite_alpha_mode(alpha_mode), &self.gpu.alpha_modes)
+        else {
             return false;
         };
         let mut configuration = self.gpu.configuration.lock().unwrap();

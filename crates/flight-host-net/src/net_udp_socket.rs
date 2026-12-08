@@ -40,8 +40,12 @@ fn bind_native_udp(
     let address = SocketAddr::new(options.host.parse::<IpAddr>().ok()?, options.port);
     let socket = NativeUdpSocket::bind(address).ok()?;
     let local = socket.local_addr().ok()?;
-    socket.set_read_timeout(Some(Duration::from_millis(50))).ok()?;
-    socket.set_write_timeout(Some(Duration::from_millis(250))).ok()?;
+    socket
+        .set_read_timeout(Some(Duration::from_millis(50)))
+        .ok()?;
+    socket
+        .set_write_timeout(Some(Duration::from_millis(250)))
+        .ok()?;
     let reader = socket.try_clone().ok()?;
     let owner = Arc::new(NetUdpEndpoint {
         socket: Mutex::new(Some(socket)),
@@ -126,9 +130,13 @@ fn receive_native_udp(
             Ok((count, source)) => {
                 if transport.read().unwrap().is_some() && active.socket.lock().unwrap().is_some() {
                     let buffer = create_array_buffer_from_bytes(bytes[..count].into());
-                    let data =
-                        create_array_buffer_view(&buffer, 0, count, ArrayBufferViewKind::Uint8Array)
-                            .expect("a datagram view fits its owned packet buffer");
+                    let data = create_array_buffer_view(
+                        &buffer,
+                        0,
+                        count,
+                        ArrayBufferViewKind::Uint8Array,
+                    )
+                    .expect("a datagram view fits its owned packet buffer");
                     emit_signal(
                         &active.datagrams,
                         &UdpDatagram {

@@ -469,9 +469,12 @@ fn skeleton2d_authored_from_c_under_sanitizers() {
 // rows with an unknown-slot key dropped and reported, and both DragonBones transform forms.
 #[test]
 fn skeleton_parser_helpers_parse_json_from_c_under_sanitizers() {
-    if let Some(output) =
-        z_compile_link_and_run("skeleton_parser_helpers.c", "skeleton_parser_helpers", true, false)
-    {
+    if let Some(output) = z_compile_link_and_run(
+        "skeleton_parser_helpers.c",
+        "skeleton_parser_helpers",
+        true,
+        false,
+    ) {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "flight-ffi skeleton parser helpers: ok"
@@ -2221,14 +2224,20 @@ fn image_codecs_host_section_decodes_and_encodes_through_lent_capabilities_under
 #[test]
 fn amf_values_build_round_trip_and_explain_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("amf.c", "amf", true, false) {
-        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "flight-ffi amf: ok");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi amf: ok"
+        );
     }
 }
 
 #[test]
 fn print_jobs_dispatch_to_explicit_c_hosts_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("print_job.c", "print_job", true, false) {
-        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "flight-ffi print job: ok");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi print job: ok"
+        );
     }
 }
 
@@ -2282,7 +2291,10 @@ fn net_host_section_keeps_separate_set_cookie_fields_across_redirects() {
         false,
         &[Path::new("--cookies"), Path::new(&url)],
     ) {
-        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "flight-ffi net cookie transport: ok");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi net cookie transport: ok"
+        );
         assert_eq!(server.paths(), ["/cookie-start", "/area/cookie-echo"]);
     }
 }
@@ -2295,7 +2307,11 @@ mod socket_tls_loopback;
 #[test]
 fn net_host_section_authenticates_tls_and_transfers_bytes_under_sanitizers() {
     let Some(consumer) = z_compile_and_link(
-        Library::HostNet, "net_host.c", "net_host_tls", true, false,
+        Library::HostNet,
+        "net_host.c",
+        "net_host_tls",
+        true,
+        false,
         |_| Vec::new(),
     ) else {
         return;
@@ -2305,10 +2321,17 @@ fn net_host_section_authenticates_tls_and_transfers_bytes_under_sanitizers() {
     fs::write(&root, socket_tls_loopback::TLS_ROOT).unwrap();
     let server = socket_tls_loopback::start_tls_echo(2);
     let output = run(
-        consumer.command().arg("--tls").arg(server.port.to_string()).arg(&root),
+        consumer
+            .command()
+            .arg("--tls")
+            .arg(server.port.to_string())
+            .arg(&root),
         "run the strict C TLS loopback fixture",
     );
-    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "flight-ffi TLS socket: ok");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "flight-ffi TLS socket: ok"
+    );
     assert_eq!(server.worker.join().unwrap(), 1);
 }
 

@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex};
 
 use flight_buffer::{
-    ArrayBufferViewKind, create_array_buffer_from_bytes, create_array_buffer_view, equals_array_buffer,
+    ArrayBufferViewKind, create_array_buffer_from_bytes, create_array_buffer_view,
+    equals_array_buffer,
 };
 use flight_print::{
     HostPrintCapability, PrintJobStatus, add_print_job_page, create_print_job, create_print_page,
@@ -22,7 +23,10 @@ fn print_job_keeps_order_and_aliases_the_rendered_page_views() {
     assert_eq!(submit_print_job(None, &job), PrintJobStatus::InvalidJob);
     add_print_job_page(&mut job, &wide);
     add_print_job_page(&mut job, &tall);
-    assert_eq!(submit_print_job(None, &job), PrintJobStatus::CapabilityUnavailable);
+    assert_eq!(
+        submit_print_job(None, &job),
+        PrintJobStatus::CapabilityUnavailable
+    );
     assert!(!explain_host_print_capability(None).is_present);
     assert!(get_print_job_page(&job, 2).is_none());
 
@@ -44,6 +48,9 @@ fn print_job_keeps_order_and_aliases_the_rendered_page_views() {
         }),
     };
     assert!(explain_host_print_capability(Some(&capability)).is_present);
-    assert_eq!(submit_print_job(Some(&capability), &job), PrintJobStatus::Submitted);
+    assert_eq!(
+        submit_print_job(Some(&capability), &job),
+        PrintJobStatus::Submitted
+    );
     assert_eq!(*observed.lock().unwrap(), vec![(2, 1), (1, 2)]);
 }

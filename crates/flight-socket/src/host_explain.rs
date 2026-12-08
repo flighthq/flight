@@ -19,10 +19,26 @@ pub fn explain_host_socket_capabilities(
     socket: &HostSocketCapabilities,
 ) {
     let slots = [
-        ("connection", "HostSocketCapability", socket.connection.is_some()),
-        ("datagram", "HostSocketDatagramCapability", socket.datagram.is_some()),
-        ("listener", "HostSocketListenerCapability", socket.listener.is_some()),
-        ("resolution", "HostSocketResolutionCapability", socket.resolution.is_some()),
+        (
+            "connection",
+            "HostSocketCapability",
+            socket.connection.is_some(),
+        ),
+        (
+            "datagram",
+            "HostSocketDatagramCapability",
+            socket.datagram.is_some(),
+        ),
+        (
+            "listener",
+            "HostSocketListenerCapability",
+            socket.listener.is_some(),
+        ),
+        (
+            "resolution",
+            "HostSocketResolutionCapability",
+            socket.resolution.is_some(),
+        ),
         ("tcp", "HostSocketTcpCapability", socket.tcp.is_some()),
         ("tls", "HostSocketTlsCapability", socket.tls.is_some()),
     ];
@@ -34,12 +50,12 @@ pub fn explain_host_socket_capabilities(
             .map(|(slot, _, _)| slot.to_string())
             .collect(),
     });
-    out.capabilities.extend(slots.map(|(slot, capability, is_present)| {
-        HostCapabilityCoverage {
+    out.capabilities.extend(
+        slots.map(|(slot, capability, is_present)| HostCapabilityCoverage {
             capability: capability.to_string(),
             group: "socket".to_string(),
             is_present,
             slot: slot.to_string(),
-        }
-    }));
+        }),
+    );
 }

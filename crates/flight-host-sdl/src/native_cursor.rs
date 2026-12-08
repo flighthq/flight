@@ -4,9 +4,7 @@ pub(crate) fn translate_sdl_cursor(cursor: Option<&str>) -> Option<SystemCursor>
     return match cursor.unwrap_or("default") {
         "crosshair" | "cell" => Some(SystemCursor::Crosshair),
         "move" | "all-scroll" | "grab" | "grabbing" => Some(SystemCursor::SizeAll),
-        "n-resize" | "s-resize" | "ns-resize" | "row-resize" => {
-            Some(SystemCursor::SizeNS)
-        }
+        "n-resize" | "s-resize" | "ns-resize" | "row-resize" => Some(SystemCursor::SizeNS),
         "ne-resize" | "sw-resize" | "nesw-resize" => Some(SystemCursor::SizeNESW),
         "no-drop" | "not-allowed" => Some(SystemCursor::No),
         "none" => None,

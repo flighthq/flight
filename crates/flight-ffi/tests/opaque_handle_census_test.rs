@@ -1781,8 +1781,7 @@ fn opaque_handle_generated_surface_satisfies_every_inventory_contract() {
                     &mut errors,
                     block.contains(&format!(
                         "{parameter}: *const flight_sdk::Ref<flight_sdk::CanvasSurface>"
-                    ))
-                        && block.contains(&format!("if {parameter}.is_null()"))
+                    )) && block.contains(&format!("if {parameter}.is_null()"))
                         && block.contains("flight_sdk::get_surface_handle(")
                         && block.contains(&format!("drop(ffi_surface_guard_{parameter});"))
                         && !block.contains(&format!("Box::from_raw({parameter}"))

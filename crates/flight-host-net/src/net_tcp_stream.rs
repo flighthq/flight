@@ -34,7 +34,11 @@ impl NetTcpWire for TcpStream {
 
 enum TcpCommand {
     Read(usize, oneshot::Sender<io::Result<Vec<u8>>>),
-    Write(Box<[u8]>, TcpWriteOperation, oneshot::Sender<io::Result<()>>),
+    Write(
+        Box<[u8]>,
+        TcpWriteOperation,
+        oneshot::Sender<io::Result<()>>,
+    ),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -164,7 +168,12 @@ fn drive_tcp_wire(
                 Ok(count) => {
                     let _ = reply.send(Ok(read_buffer[..count].to_vec()));
                 }
-                Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => {
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+                    ) =>
+                {
                     pending_read = Some(reply);
                 }
                 Err(error) => {
@@ -180,7 +189,11 @@ fn drive_tcp_wire(
 }
 
 impl AsyncRead for NetTcpReader {
-    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, out: &mut [u8]) -> Poll<io::Result<usize>> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        out: &mut [u8],
+    ) -> Poll<io::Result<usize>> {
         if out.is_empty() {
             return Poll::Ready(Ok(0));
         }
@@ -190,7 +203,9 @@ impl AsyncRead for NetTcpReader {
         if self.buffered.is_empty() {
             if self.pending.is_none() {
                 let (reply, receive) = oneshot::channel();
-                self.control.commands.send(TcpCommand::Read(out.len().min(MAX_TCP_CHUNK_BYTES), reply))
+                self.control
+                    .commands
+                    .send(TcpCommand::Read(out.len().min(MAX_TCP_CHUNK_BYTES), reply))
                     .map_err(|_| closed_error())?;
                 self.pending = Some(receive);
             }
@@ -207,19 +222,23 @@ impl AsyncRead for NetTcpReader {
 }
 
 impl NetTcpWriter {
-    fn queue(
-        &mut self,
-        operation: TcpWriteOperation,
-        bytes: Box<[u8]>,
-    ) -> io::Result<()> {
+    fn queue(&mut self, operation: TcpWriteOperation, bytes: Box<[u8]>) -> io::Result<()> {
         let (reply, receive) = oneshot::channel();
-        self.control.commands.send(TcpCommand::Write(bytes, operation, reply))
+        self.control
+            .commands
+            .send(TcpCommand::Write(bytes, operation, reply))
             .map_err(|_| closed_error())?;
-        self.pending = Some(TcpPendingWrite { operation, reply: receive });
+        self.pending = Some(TcpPendingWrite {
+            operation,
+            reply: receive,
+        });
         return Ok(());
     }
 
-    fn poll_pending(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<Option<TcpWriteOperation>>> {
+    fn poll_pending(
+        &mut self,
+        cx: &mut Context<'_>,
+    ) -> Poll<io::Result<Option<TcpWriteOperation>>> {
         let Some(pending) = self.pending.as_mut() else {
             return Poll::Ready(Ok(None));
         };
@@ -249,7 +268,11 @@ impl NetTcpWriter {
 }
 
 impl AsyncWrite for NetTcpWriter {
-    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, data: &[u8]) -> Poll<io::Result<usize>> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        data: &[u8],
+    ) -> Poll<io::Result<usize>> {
         if self.control.closed.load(Ordering::Acquire) {
             return Poll::Ready(Err(closed_error()));
         }
@@ -299,25 +322,43 @@ mod tests {
         };
         let mut cx = Context::from_waker(Waker::noop());
         let mut writer = Pin::new(&mut writer);
-        assert!(matches!(writer.as_mut().poll_write(&mut cx, b"abc"), Poll::Ready(Ok(3))));
-        let TcpCommand::Write(bytes, TcpWriteOperation::Data, first) = incoming.try_recv().unwrap() else {
+        assert!(matches!(
+            writer.as_mut().poll_write(&mut cx, b"abc"),
+            Poll::Ready(Ok(3))
+        ));
+        let TcpCommand::Write(bytes, TcpWriteOperation::Data, first) = incoming.try_recv().unwrap()
+        else {
             panic!("the first write enqueues exactly one data command");
         };
         assert_eq!(bytes.as_ref(), b"abc");
 
-        assert!(writer.as_mut().poll_write(&mut cx, b"discarded").is_pending());
-        assert!(matches!(incoming.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        assert!(
+            writer
+                .as_mut()
+                .poll_write(&mut cx, b"discarded")
+                .is_pending()
+        );
+        assert!(matches!(
+            incoming.try_recv(),
+            Err(mpsc::TryRecvError::Empty)
+        ));
         first.send(Ok(())).unwrap();
 
-        assert!(matches!(writer.as_mut().poll_write(&mut cx, b"abc"), Poll::Ready(Ok(3))));
-        let TcpCommand::Write(bytes, TcpWriteOperation::Data, second) = incoming.try_recv().unwrap() else {
+        assert!(matches!(
+            writer.as_mut().poll_write(&mut cx, b"abc"),
+            Poll::Ready(Ok(3))
+        ));
+        let TcpCommand::Write(bytes, TcpWriteOperation::Data, second) =
+            incoming.try_recv().unwrap()
+        else {
             panic!("the later write enqueues its bytes independently");
         };
         assert_eq!(bytes.as_ref(), b"abc");
         assert!(writer.as_mut().poll_flush(&mut cx).is_pending());
         second.send(Ok(())).unwrap();
         assert!(writer.as_mut().poll_flush(&mut cx).is_pending());
-        let TcpCommand::Write(_, TcpWriteOperation::Flush, flushed) = incoming.try_recv().unwrap() else {
+        let TcpCommand::Write(_, TcpWriteOperation::Flush, flushed) = incoming.try_recv().unwrap()
+        else {
             panic!("flush waits for the transport");
         };
         flushed.send(Ok(())).unwrap();

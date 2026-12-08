@@ -66,21 +66,18 @@ pub(crate) unsafe extern "C" fn flight_stand_in_read_native_canvas_surface_pixel
     width: *mut u32,
     height: *mut u32,
 ) -> bool {
-    if host.is_null()
-        || surface.is_null()
-        || out.is_null()
-        || width.is_null()
-        || height.is_null()
-    {
+    if host.is_null() || surface.is_null() || out.is_null() || width.is_null() || height.is_null() {
         return false;
     }
     let erased: flight_sdk::SurfaceRef = unsafe { &*surface }.clone();
     let mut pixels = Vec::new();
-    let Some((surface_width, surface_height)) = flight_host_canvas::read_native_canvas_surface_pixels(
-        &mut pixels,
-        unsafe { &*host },
-        &erased,
-    ) else {
+    let Some((surface_width, surface_height)) =
+        flight_host_canvas::read_native_canvas_surface_pixels(
+            &mut pixels,
+            unsafe { &*host },
+            &erased,
+        )
+    else {
         return false;
     };
     if capacity < pixels.len() {

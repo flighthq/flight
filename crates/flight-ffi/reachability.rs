@@ -72,10 +72,7 @@ fn function_doc_values(function: &syn::ItemFn, prefix: &str) -> BTreeSet<String>
             let syn::Lit::Str(value) = &literal.lit else {
                 return None;
             };
-            return value
-                .value()
-                .strip_prefix(prefix)
-                .map(str::to_string);
+            return value.value().strip_prefix(prefix).map(str::to_string);
         })
         .collect();
 }
@@ -91,8 +88,7 @@ fn callback_type(ty: &Type) -> Option<&syn::TypeBareFn> {
             let syn::PathArguments::AngleBracketed(arguments) = &segment.arguments else {
                 return None;
             };
-            if let Some(syn::GenericArgument::Type(Type::BareFn(callback))) =
-                arguments.args.first()
+            if let Some(syn::GenericArgument::Type(Type::BareFn(callback))) = arguments.args.first()
             {
                 return Some(callback);
             }
@@ -582,7 +578,10 @@ fn collect_function_carriers(
             .find(|parameter| type_fingerprint_with_aliases(&parameter.ty, aliases) == expected)
             .and_then(|parameter| pointer(&parameter.ty))
             .unwrap_or_else(|| {
-                panic!("{} does not lend callback carrier {lent}", function.sig.ident)
+                panic!(
+                    "{} does not lend callback carrier {lent}",
+                    function.sig.ident
+                )
             });
         assert!(
             !matches!(&*lent_pointer.elem, Type::BareFn(_)),
@@ -590,7 +589,9 @@ fn collect_function_carriers(
             function.sig.ident,
         );
         // Values C can already produce have no edge to add.
-        if let Some(carrier) = carrier_for_pointer(lent_pointer, owned_types, caller_producible, aliases) {
+        if let Some(carrier) =
+            carrier_for_pointer(lent_pointer, owned_types, caller_producible, aliases)
+        {
             carriers.produces.insert(carrier);
         }
     }
@@ -610,9 +611,14 @@ fn collect_function_carriers(
                 FnArg::Typed(parameter) => pointer(&parameter.ty),
                 _ => None,
             })
-            .and_then(|pointer| carrier_for_pointer(pointer, owned_types, caller_producible, aliases))
+            .and_then(|pointer| {
+                carrier_for_pointer(pointer, owned_types, caller_producible, aliases)
+            })
             .unwrap_or_else(|| {
-                panic!("{} has no host factory parameter {name}", function.sig.ident)
+                panic!(
+                    "{} has no host factory parameter {name}",
+                    function.sig.ident
+                )
             });
         assert!(
             !nullable.contains(name)
@@ -625,9 +631,10 @@ fn collect_function_carriers(
             nullable_owned_return
                 && ownership.as_ref().is_some_and(|ownership| {
                     ownership.kind == OwnershipKind::OwnedReturn
-                        && ownership.owned_type.as_ref().is_some_and(|ty| {
-                            returns_fresh_typed_box(function, ty, aliases)
-                        })
+                        && ownership
+                            .owned_type
+                            .as_ref()
+                            .is_some_and(|ty| returns_fresh_typed_box(function, ty, aliases))
                 }),
             "{} declares a host factory without a fresh typed result",
             function.sig.ident,
@@ -1228,7 +1235,9 @@ mod tests {
         assert!(reachable(&format!("{factory}{native}")).contains("flight_close_endpoint"));
 
         let missing_release = factory.replace("fn flight_free_endpoint(", "fn flight_other_free(");
-        assert!(!reachable(&format!("{missing_release}{native}")).contains("flight_close_endpoint"));
+        assert!(
+            !reachable(&format!("{missing_release}{native}")).contains("flight_close_endpoint")
+        );
 
         let nullable = factory.replace(
             "#[doc = \"flight-ffi host-factory|host\"]",

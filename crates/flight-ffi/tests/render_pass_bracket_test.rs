@@ -269,7 +269,11 @@ mod generated_bracket {
 
     #[test]
     fn custom_renderer_registration_claims_the_state_once_and_refuses_scoped_reentry() {
-        let host = cfg!(any(feature = "host-headless", feature = "host-sdl", feature = "host-winit"));
+        let host = cfg!(any(
+            feature = "host-headless",
+            feature = "host-sdl",
+            feature = "host-winit"
+        ));
         let signature = "pub unsafe extern \"C\" fn flight_register_wgpu_custom_node_renderer(";
         assert_eq!(GENERATED.contains(signature), host);
         if !host {
@@ -878,7 +882,11 @@ mod reachability {
 
     #[test]
     fn wgpu_host_registration_lends_the_draw_token_to_its_consumer() {
-        let host = cfg!(any(feature = "host-headless", feature = "host-sdl", feature = "host-winit"));
+        let host = cfg!(any(
+            feature = "host-headless",
+            feature = "host-sdl",
+            feature = "host-winit"
+        ));
         for row in [
             "produce|flight_register_wgpu_custom_node_renderer|*mut WgpuCustomDrawToken",
             "consume|flight_draw_wgpu_custom_triangles|*mut WgpuCustomDrawToken",

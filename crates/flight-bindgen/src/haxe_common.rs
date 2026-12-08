@@ -939,7 +939,10 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
     ("enable_geometry_pool_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_glyph_atlas_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_layout_guards_with", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_material_conversion_guards", RETAINED_CALLBACK_SKIP_REASON),
+    (
+        "enable_material_conversion_guards",
+        RETAINED_CALLBACK_SKIP_REASON,
+    ),
     ("enable_movie_clip_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_node_guards", RETAINED_CALLBACK_SKIP_REASON),
     ("enable_physics2d_guards", RETAINED_CALLBACK_SKIP_REASON),

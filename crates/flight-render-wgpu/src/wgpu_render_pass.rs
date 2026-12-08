@@ -30,9 +30,8 @@ pub struct WgpuCustomDraw<'a> {
 }
 
 /// A retained inline renderer receives a scoped encoder loan and its prepared node.
-pub type WgpuCustomNodeRenderer = Arc<
-    dyn Fn(&mut WgpuCustomDraw<'_>, &RenderProxy2D<WgpuRenderState>) + Send + Sync,
->;
+pub type WgpuCustomNodeRenderer =
+    Arc<dyn Fn(&mut WgpuCustomDraw<'_>, &RenderProxy2D<WgpuRenderState>) + Send + Sync>;
 
 /// Flushes the state owner's queued draws before lending the current pass encoder. A suspended
 /// pass or a state without a pass cannot be lent.

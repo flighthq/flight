@@ -7,7 +7,10 @@ use flight_socket::{HostSocketResolutionCapability, resolve_socket_hostname};
 
 fn settle<F: Future>(future: F) -> F::Output {
     let mut future = std::pin::pin!(future);
-    match future.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+    match future
+        .as_mut()
+        .poll(&mut Context::from_waker(Waker::noop()))
+    {
         Poll::Ready(value) => value,
         Poll::Pending => panic!("a fixture resolver should settle immediately"),
     }
@@ -30,11 +33,15 @@ mod resolve_socket_hostname {
             ["::1", "127.0.0.1"]
         );
         assert_eq!(
-            settle(resolve_socket_hostname(None, "localhost")).unwrap_err().kind,
+            settle(resolve_socket_hostname(None, "localhost"))
+                .unwrap_err()
+                .kind,
             FlightErrorKind::NotSupportedError
         );
         assert_eq!(
-            settle(resolve_socket_hostname(Some(&resolver), "a b")).unwrap_err().kind,
+            settle(resolve_socket_hostname(Some(&resolver), "a b"))
+                .unwrap_err()
+                .kind,
             FlightErrorKind::SyntaxError
         );
     }

@@ -7,8 +7,7 @@ use flight_host_winit::*;
 
 fn assert_borrowed_lifetimes<'host>(host: &'host WinitHost) {
     let _: &'host flight_app::HostAppLocaleCapability = get_winit_host_app_locale_capability(host);
-    let _: &'host Arc<dyn flight_interaction::CursorBackend> =
-        get_winit_host_cursor_backend(host);
+    let _: &'host Arc<dyn flight_interaction::CursorBackend> = get_winit_host_cursor_backend(host);
     let _: &'host flight_app::HostElementFullscreenCapability =
         get_winit_host_element_fullscreen_capability(host);
     let _: &'host flight_entity::Ref<flight_app::FullscreenTargetHandle> =
@@ -414,8 +413,7 @@ mod get_winit_host_element_fullscreen_capability {
             move |fullscreen| received.lock().unwrap().push(fullscreen),
         ));
         assert!(
-            futures::executor::block_on((capability.request)(&target))
-                .expect("enter fullscreen")
+            futures::executor::block_on((capability.request)(&target)).expect("enter fullscreen")
         );
         pump_for(host, Duration::from_millis(60));
         assert!(futures::executor::block_on((capability.exit)()).expect("leave fullscreen"));

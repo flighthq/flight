@@ -504,7 +504,10 @@ fn generic_node_roots_have_concrete_owned_producer_coverage() {
         let declaration = format!("FlightNode * {symbol}(");
         assert!(header.contains(&declaration), "missing {declaration}");
         let body = wrapper(&wrappers, symbol);
-        assert!(body.contains(concrete_call), "{symbol} lost {concrete_call}");
+        assert!(
+            body.contains(concrete_call),
+            "{symbol} lost {concrete_call}"
+        );
         assert!(body.contains(projection), "{symbol} lost {projection}");
         assert!(
             graph

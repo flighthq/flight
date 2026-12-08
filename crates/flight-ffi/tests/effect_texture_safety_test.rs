@@ -97,9 +97,7 @@ fn custom_shader_bitmap_inputs_have_a_named_c_setter() {
     assert!(GRAPH.contains(
         "function|flight_set_custom_shader_effect_bitmap_input|surface|reachable|-\nconsume|flight_set_custom_shader_effect_bitmap_input|Box<flight_sdk::Ref<flight_sdk::Bitmap>>\nconsume|flight_set_custom_shader_effect_bitmap_input|Box<flight_sdk::Ref<flight_sdk::CustomShaderEffect>>"
     ));
-    assert!(
-        CENSUS.contains("effects\tsetCustomShaderEffectBitmapInput\tgenerated\t\n")
-    );
+    assert!(CENSUS.contains("effects\tsetCustomShaderEffectBitmapInput\tgenerated\t\n"));
     assert!(!RESIDUAL.contains("setCustomShaderEffectBitmapInput"));
 }
 

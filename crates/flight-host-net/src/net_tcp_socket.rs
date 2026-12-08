@@ -54,8 +54,8 @@ pub(crate) fn create_tcp_connection_job(
     transport: Arc<RwLock<Option<NetTransport>>>,
     options: TcpSocketOptions,
     finish: impl FnOnce(Arc<RwLock<Option<NetTransport>>>, TcpStream) -> io::Result<TcpSocketConnection>
-        + Send
-        + 'static,
+    + Send
+    + 'static,
 ) -> TcpSocketConnectionFuture {
     return Box::pin(async move {
         if transport.read().unwrap().is_none() {
@@ -67,14 +67,18 @@ pub(crate) fn create_tcp_connection_job(
             .spawn(move || {
                 let result = dial_tcp(&options).and_then(|stream| {
                     if transport.read().unwrap().is_none() {
-                        return Err(io::Error::new(ErrorKind::NotConnected, "net host is closed"));
+                        return Err(io::Error::new(
+                            ErrorKind::NotConnected,
+                            "net host is closed",
+                        ));
                     }
                     return finish(transport, stream);
                 });
                 let _ = send.send(result);
             })
             .map_err(|error| tcp_error(&error.to_string()))?;
-        return receive.await
+        return receive
+            .await
             .map_err(|_| tcp_error("TCP connection was interrupted"))?
             .map_err(|error| tcp_error(&error.to_string()));
     });
@@ -87,7 +91,10 @@ fn bind_listener(
     if transport.read().unwrap().is_none() {
         return None;
     }
-    let local = SocketAddr::new(options.host.parse::<IpAddr>().ok()?, u16::try_from(options.port).ok()?);
+    let local = SocketAddr::new(
+        options.host.parse::<IpAddr>().ok()?,
+        u16::try_from(options.port).ok()?,
+    );
     let listener = TcpListener::bind(local).ok()?;
     listener.set_nonblocking(true).ok()?;
     let local = listener.local_addr().ok()?;
@@ -127,7 +134,10 @@ fn dial_tcp(options: &TcpSocketOptions) -> io::Result<TcpStream> {
     let addresses = (options.host.as_str(), port).to_socket_addrs()?;
     // flight-lint: allow(hidden-state) bound the total connect time across all resolved addresses
     let started = Instant::now();
-    let mut last_error = io::Error::new(ErrorKind::AddrNotAvailable, "the host yielded no TCP address");
+    let mut last_error = io::Error::new(
+        ErrorKind::AddrNotAvailable,
+        "the host yielded no TCP address",
+    );
     for address in addresses {
         let Some(remaining) = TCP_CONNECT_TIMEOUT.checked_sub(started.elapsed()) else {
             return Err(io::Error::new(ErrorKind::TimedOut, "TCP connect timed out"));
@@ -160,9 +170,14 @@ fn drive_listener(owner: &Weak<TcpListenerOwner>, transport: &Arc<RwLock<Option<
             Ok((stream, address)) => {
                 if stream.set_nonblocking(false).is_ok()
                     && let Ok(control) = stream.try_clone()
-                    && let Ok(connection) = create_net_tcp_connection(transport.clone(), control, stream)
+                    && let Ok(connection) =
+                        create_net_tcp_connection(transport.clone(), control, stream)
                 {
-                    let accepted = create_tcp_socket_accepted(address.ip().to_string(), address.port(), connection);
+                    let accepted = create_tcp_socket_accepted(
+                        address.ip().to_string(),
+                        address.port(),
+                        connection,
+                    );
                     emit_signal(&active.accepted, &accepted);
                 }
             }

@@ -24,7 +24,11 @@ mod create_net_host_socket_resolution_capability {
             )
             .unwrap();
             assert!(!addresses.is_empty());
-            assert!(addresses.iter().all(|address| address.parse::<IpAddr>().unwrap().is_loopback()));
+            assert!(
+                addresses
+                    .iter()
+                    .all(|address| address.parse::<IpAddr>().unwrap().is_loopback())
+            );
             if hostname != "localhost" {
                 assert_eq!(addresses, [hostname]);
             }

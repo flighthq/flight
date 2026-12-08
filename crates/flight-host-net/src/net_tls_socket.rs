@@ -26,7 +26,9 @@ mod backend {
     use std::time::{Duration, Instant};
 
     use flight_buffer::get_array_buffer_storage;
-    use flight_socket::{HostSocketTlsCapability, TcpSocketConnection, TcpSocketOptions, TlsSocketOptions};
+    use flight_socket::{
+        HostSocketTlsCapability, TcpSocketConnection, TcpSocketOptions, TlsSocketOptions,
+    };
     use rustls::pki_types::{CertificateDer, ServerName};
     use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 
@@ -69,20 +71,27 @@ mod backend {
         if let Some(view) = options.root_certificate {
             let storage = get_array_buffer_storage(&view.buffer);
             let bytes = storage.read().unwrap();
-            let der = view.byte_offset.checked_add(view.byte_length)
+            let der = view
+                .byte_offset
+                .checked_add(view.byte_length)
                 .and_then(|end| bytes.get(view.byte_offset..end))
-                .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "invalid trust anchor view"))?;
-            roots.add(CertificateDer::from(der.to_vec()))
+                .ok_or_else(|| {
+                    io::Error::new(ErrorKind::InvalidInput, "invalid trust anchor view")
+                })?;
+            roots
+                .add(CertificateDer::from(der.to_vec()))
                 .map_err(|error| io::Error::new(ErrorKind::InvalidInput, error))?;
         }
         let server_name = ServerName::try_from(options.server_name)
             .map_err(|error| io::Error::new(ErrorKind::InvalidInput, error))?;
-        let config = ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .map_err(io::Error::other)?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-        let mut tls = ClientConnection::new(Arc::new(config), server_name).map_err(io::Error::other)?;
+        let config =
+            ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+                .with_safe_default_protocol_versions()
+                .map_err(io::Error::other)?
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+        let mut tls =
+            ClientConnection::new(Arc::new(config), server_name).map_err(io::Error::other)?;
         // flight-lint: allow(hidden-state) an absolute TLS handshake deadline bounds peer stalls
         {
             let mut wire = HandshakeWire {
@@ -101,7 +110,10 @@ mod backend {
     impl HandshakeWire<'_> {
         fn timeout(&self) -> io::Result<Duration> {
             if self.transport.read().unwrap().is_none() {
-                return Err(io::Error::new(ErrorKind::NotConnected, "net host is closed"));
+                return Err(io::Error::new(
+                    ErrorKind::NotConnected,
+                    "net host is closed",
+                ));
             }
             return TLS_HANDSHAKE_TIMEOUT
                 .checked_sub(self.started.elapsed())
