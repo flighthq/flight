@@ -19,7 +19,6 @@ path = "tests/main.rs"
 flight-entity = { workspace = true }
 flight-bitmap = { workspace = true }
 flight-clip = { workspace = true }
-flight-color = { workspace = true }
 flight-geometry = { workspace = true }
 flight-host = { workspace = true }
 flight-image = { workspace = true }
@@ -32,16 +31,12 @@ flight-render = { workspace = true }
 flight-scene2d = { workspace = true }
 flight-shape = { workspace = true }
 flight-surface = { workspace = true }
-flight-text = { workspace = true }
-flight-textlayout = { workspace = true }
 flight-texture = { workspace = true }
 flight-textureatlas = { workspace = true }
 flight-tilemap = { workspace = true }
 
 [dev-dependencies]
-flight-font-formats = { workspace = true }
 flight-host-canvas = { path = "../flight-host-canvas", version = "0.6.0" }
-flight-host-text = { path = "../flight-host-text", version = "0.6.0" }
 flight-signals = { workspace = true }
 
 [lints]
