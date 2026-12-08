@@ -254,6 +254,21 @@ describe('drawWgpuShapeMeshes', () => {
     expect(pass.drawIndexed).not.toHaveBeenCalled();
   });
 
+  it('draws meshes after empty and transparent slots', async () => {
+    const state = await makeState();
+    const buffers = makeBuffers();
+    const pass = getWgpuRenderStateRuntime(state).renderPass;
+    const empty = { ...TRIANGLE, indices: new Uint16Array() };
+    const transparent = { ...TRIANGLE, alpha: 0 };
+
+    drawWgpuShapeMeshes(state, makeProxy(), [empty, TRIANGLE, transparent, TRIANGLE], buffers);
+
+    expect(pass?.drawIndexed).toHaveBeenCalledTimes(2);
+    expect(buffers.uniformBuffers).toHaveLength(2);
+    expect(buffers.uniformBuffers[0]).toBeDefined();
+    expect(buffers.uniformBuffers[1]).not.toBe(buffers.uniformBuffers[0]);
+  });
+
   it('is a no-op for an empty mesh list', async () => {
     const state = await makeState();
     const runtime = getWgpuRenderStateRuntime(state);

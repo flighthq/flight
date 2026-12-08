@@ -245,6 +245,33 @@ mod draw_wgpu_shape_meshes {
     }
 
     #[test]
+    fn draws_meshes_after_empty_and_transparent_slots() {
+        let mut state = create_test_state_in_pass();
+        let records = record_test_commands(&get_wgpu_render_state_native_device(&state));
+        let mut buffers: WgpuShapeMeshBuffers = test_default();
+        let proxy = proxy(&mut state, 1.0);
+        let mut empty = triangle();
+        empty.indices.clear();
+        let mut transparent = triangle();
+        transparent.alpha = 0.0;
+
+        draw_wgpu_shape_meshes(
+            &mut state,
+            &proxy,
+            &[empty, triangle(), transparent, white_triangle()],
+            &mut buffers,
+        );
+
+        assert_eq!(buffers.uniform_buffers.len(), 2);
+        assert_ne!(buffers.uniform_buffers[0], buffers.uniform_buffers[1]);
+        let first = uploads_to(&records, &buffers.uniform_buffers[0]);
+        let second = uploads_to(&records, &buffers.uniform_buffers[1]);
+        assert_ne!(first[12..16], second[12..16]);
+        assert_eq!(&second[12..16], &[1.0; 4]);
+        submit_wgpu_frame(&mut state);
+    }
+
+    #[test]
     fn is_a_no_op_for_an_empty_mesh_list() {
         let mut state = create_test_state_in_pass();
         let proxy = proxy(&mut state, 1.0);

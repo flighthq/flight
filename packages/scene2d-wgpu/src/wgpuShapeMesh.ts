@@ -70,8 +70,8 @@ export function drawWgpuShapeMeshBatch(
   pass.setStencilReference(runtime.currentMaskDepth);
 
   const nodeAlpha = renderProxy.alpha;
-  for (let i = 0; i < meshes.length; i++) {
-    const mesh = meshes[i];
+  let i = 0;
+  for (const mesh of meshes) {
     if (mesh.indices.length === 0) continue;
     const a = mesh.alpha * nodeAlpha;
     if (a <= 0) continue;
@@ -96,6 +96,7 @@ export function drawWgpuShapeMeshBatch(
     pass.setVertexBuffer(0, vertexBuffer);
     pass.setIndexBuffer(indexBuffer, 'uint16');
     pass.drawIndexed(mesh.indices.length);
+    i++;
   }
 }
 

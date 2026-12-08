@@ -191,7 +191,8 @@ pub fn draw_wgpu_shape_mesh_batch(
     }
 
     let node_alpha = render_proxy.alpha;
-    for (i, mesh) in meshes.iter().enumerate() {
+    let mut i = 0;
+    for mesh in meshes {
         if mesh.indices.is_empty() {
             continue;
         }
@@ -241,6 +242,7 @@ pub fn draw_wgpu_shape_mesh_batch(
         pass.set_vertex_buffer(0, vertex_buffer.slice(..));
         pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint16);
         pass.draw_indexed(0..mesh.indices.len() as u32, 0, 0..1);
+        i += 1;
     }
 }
 
@@ -428,8 +430,7 @@ fn ensure_shape_mesh_vertex_buffer(
     return buffer;
 }
 
-// TS `array[index] = value` on a dense array: the slots are filled in mesh order, so the index is at
-// most the current length.
+// Buffer slots are assigned in draw order, so the index is at most the current length.
 fn set_slot<T>(values: &mut Vec<T>, index: usize, value: T) {
     if index < values.len() {
         values[index] = value;
