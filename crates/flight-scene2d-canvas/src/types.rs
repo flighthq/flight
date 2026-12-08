@@ -15,8 +15,8 @@ use flight_host::{
 use flight_materials::Material2D;
 use flight_registry::KindMap;
 use flight_render::{
-    RenderRegistries, RenderRegistryTable, RenderState, RenderStateFields, RenderStateOptions,
-    RenderStateRuntime, RenderTexture, Scene3DGraphSyncPolicy,
+    RenderProxy2D, RenderRegistries, RenderRegistryTable, RenderState, RenderStateFields,
+    RenderStateOptions, RenderStateRuntime, RenderTexture, Scene3DGraphSyncPolicy,
 };
 use flight_shape::{LineScaleMode, ShapeCommandToken};
 use flight_surface::{CanvasSurface, HostCanvasCapability};
@@ -162,6 +162,11 @@ pub(crate) struct CanvasTextureWindowKey {
 /// fixed-function `BlendMode` or an `AdvancedBlendMode` name, or `None` for normal compositing.
 pub type CanvasBlendModeApplication = fn(&mut CanvasRenderState, Option<&str>);
 
+/// The CSS filter a canvas render state draws a proxy with (TS
+/// `CanvasRenderState.canvasCssFilterResolver`), or `None` to draw it unfiltered.
+pub type CanvasCssFilterResolver =
+    fn(&CanvasRenderState, &RenderProxy2D<CanvasRenderState>) -> Option<String>;
+
 /// A callback a canvas render state runs once when it is destroyed (TS
 /// `registerCanvasRenderStateTeardown`).
 pub type CanvasRenderStateTeardown = Box<dyn FnOnce(&mut CanvasRenderState) + Send + Sync>;
@@ -195,6 +200,7 @@ pub struct CanvasRenderState {
     pub apply_blend_mode: Option<CanvasBlendModeApplication>,
     pub canvas_runtime: CanvasRenderStateRuntime,
     pub context: Option<CanvasRenderingContext2D>,
+    pub css_filter_resolver: Option<CanvasCssFilterResolver>,
 }
 
 /// Options `create_canvas_render_state` reads (TS `CanvasRenderStateOptions`). A state needs a
@@ -244,6 +250,8 @@ pub struct CanvasRenderStateRuntime {
     pub(crate) pending_texture_misses: Arc<Mutex<Vec<(RenderRegistryTable, Kind)>>>,
     // The render-cache targets this state composites, by cache entity id; `None` until the first
     // target is allocated, when the state registers the teardown that destroys them.
+    // CSS filter strings bound to nodes for this state, by node entity id.
+    pub(crate) css_filters: HashMap<u64, String>,
     pub(crate) render_cache_targets: Option<HashMap<u64, Ref<CanvasRenderTarget>>>,
     pub render_textures: CanvasRenderTextures,
     pub teardowns: Vec<CanvasRenderStateTeardown>,

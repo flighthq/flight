@@ -59,6 +59,7 @@ pub fn create_canvas_render_state(options: Option<&CanvasRenderStateOptions>) ->
         apply_blend_mode: options.blend_mode_application,
         canvas_runtime: runtime,
         context: None,
+        css_filter_resolver: None,
     };
     state.canvas_runtime.canvas_host = options.canvas_host.clone();
     state.canvas_runtime.image_smoothing_enabled = options.image_smoothing_enabled.unwrap_or(true);
@@ -85,6 +86,7 @@ pub fn create_canvas_render_state_runtime(
         current_alpha: f32::NAN,
         current_blend_mode: None,
         current_render_target: None,
+        css_filters: HashMap::new(),
         destroyed: false,
         effects: KindMap {
             entries: HashMap::new(),

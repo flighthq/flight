@@ -87,8 +87,18 @@ pub fn render_canvas_scene2d(
             (hooks.push_clip)(state, data, &current);
         }
 
+        let filter = state
+            .css_filter_resolver
+            .and_then(|resolve| resolve(state, data));
+        let filter_context = filter.as_ref().and_then(|_| state.context.clone());
+        if let (Some(filter), Some(context)) = (&filter, &filter_context) {
+            context.handle.set_filter(filter);
+        }
         if let Some(renderer) = data.renderer {
             (renderer.submit)(state, data);
+        }
+        if let Some(context) = &filter_context {
+            context.handle.set_filter("none");
         }
         if data.traverse_children {
             let children = current.read().unwrap().node_runtime().children.clone();
