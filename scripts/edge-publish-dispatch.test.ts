@@ -76,7 +76,10 @@ describe('edge-publish promotion contract', () => {
     expect(ci).not.toContain('secrets.');
     expect(Object.keys(jobsOf('tests'))).not.toContain('promote-edge');
     expect(jobsOf('tests')['ready-for-staging'].needs).toEqual([
-      'rust-test',
+      // Rust: the compile check, the SDK tests and one C-consumer leg per prebuilt flight-ffi library.
+      'rust-compile',
+      'rust-sdk-test',
+      'rust-ffi',
       'ts-test',
       'compliance',
       'package-npm',

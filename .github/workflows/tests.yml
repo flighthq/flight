@@ -73,22 +73,126 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  rust-test:
-    name: Test · Rust
+  # Rust runs as independent jobs so one failure never hides another: the compile check, the SDK
+  # tests, and one C-consumer job per prebuilt flight-ffi static library. A compile or build failure
+  # stops only its own job; the test steps run with --no-fail-fast so every failing test is reported.
+  #
+  # CI-only speed settings, set per job rather than in Cargo.toml so local builds keep their debug
+  # info: no debug info (CARGO_PROFILE_DEV_DEBUG covers the test profile, which inherits dev), no
+  # incremental state (a cold runner never reuses it), and the mold linker. The env carries into the
+  # nested Cargo builds the C-consumer harness falls back to, so their fingerprints match.
+  # The SDL host is native opt-in: it is excluded from the workspace runs and reached only through
+  # the native C-consumer leg below.
+  rust-compile:
+    name: Test · Rust compile
     runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      RUSTFLAGS: -C link-arg=-fuse-ld=mold
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       # flight-host-cpal links ALSA on Linux.
-      - name: Install ALSA headers
+      - name: Install ALSA headers and mold
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libasound2-dev
-      # Compiles every crate (libraries, binaries, tests, examples) before running anything, so a
-      # separate `cargo check` or `cargo build` would only repeat that compile.
-      # The SDL host is native opt-in and has its own display-backed developer gate.
-      - run: cargo test --workspace --exclude flight-host-sdl
+          sudo apt-get install --no-install-recommends -y libasound2-dev mold
+      # Every crate's libraries, binaries, tests and examples, without running anything.
+      - run: cargo test --workspace --exclude flight-host-sdl --no-run
+
+  rust-sdk-test:
+    name: Test · Rust SDK
+    runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      RUSTFLAGS: -C link-arg=-fuse-ld=mold
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install ALSA headers and mold
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libasound2-dev mold
+      # flight-ffi's C-consumer tests are the rust-ffi legs below.
+      - run: cargo test --workspace --exclude flight-host-sdl --exclude flight-ffi --no-fail-fast
+
+  # One leg per prebuilt flight-ffi static library. Each leg builds its archive as its own step, so a
+  # library that does not build is reported there and never mistaken for a test failure, then hands
+  # the archive to the C-consumer harness by path (FLIGHT_FFI_PREBUILT_<VARIANT>) instead of letting
+  # the harness build it again in a nested Cargo. The archive builds in the shared target directory so
+  # the test build that follows reuses its dependencies.
+  rust-ffi:
+    name: Test · Rust FFI · ${{ matrix.library }}
+    runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      RUSTFLAGS: -C link-arg=-fuse-ld=mold
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - library: default
+            build-features: ''
+            test-features: ''
+            prebuilt-env: FLIGHT_FFI_PREBUILT_DEFAULT
+            display: false
+          - library: stand-in-wgpu-host
+            build-features: --features stand-in-wgpu-host
+            test-features: ''
+            prebuilt-env: FLIGHT_FFI_PREBUILT_STAND_IN_WGPU_HOST
+            display: false
+          # The bundled native library: the SDL host with its services and every role host, the
+          # library C and Haxe consumers link. Its tests open SDL windows, so it runs under Xvfb.
+          - library: native
+            build-features: --features native
+            test-features: --features native
+            prebuilt-env: FLIGHT_FFI_PREBUILT_NATIVE
+            display: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ffi-${{ matrix.library }}
+      # The SDL host builds SDL from source (cmake) against the X11, Wayland, ALSA and GL headers.
+      - name: Install native build dependencies and mold
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            build-essential cmake ninja-build pkg-config mold \
+            libasound2-dev libdbus-1-dev libgl1-mesa-dev libudev-dev libwayland-dev \
+            libx11-dev libxcursor-dev libxext-dev libxi-dev libxkbcommon-dev libxrandr-dev libxss-dev \
+            libvulkan1 mesa-vulkan-drivers xvfb
+      - name: Build the ${{ matrix.library }} static library
+        run: |
+          set -euo pipefail
+          built=$(cargo build --package flight-ffi --lib ${{ matrix.build-features }} \
+              --message-format=json-render-diagnostics \
+            | grep '"reason":"compiler-artifact"' | grep -o '"[^"]*/libflight_ffi\.a"' | tr -d '"' | tail -n 1)
+          test -f "$built"
+          # Copied out because the test build compiles flight-ffi into the same target directory,
+          # with the test features, and would overwrite the uplifted archive.
+          archive="$RUNNER_TEMP/flight-ffi-${{ matrix.library }}/libflight_ffi.a"
+          mkdir -p "$(dirname "$archive")"
+          cp "$built" "$archive"
+          echo "${{ matrix.prebuilt-env }}=$archive" >> "$GITHUB_ENV"
+      # The harness runs only the C tests backed by the selected library, so each leg needs only its
+      # own archive; the other library-backed tests skip before looking one up.
+      - name: C-consumer tests
+        env:
+          FLIGHT_FFI_TEST_LIBRARIES: ${{ matrix.library }}
+        run: |
+          if [ "${{ matrix.display }}" = true ]; then
+            xvfb-run -a -s "-screen 0 1280x720x24" \
+              cargo test --package flight-ffi ${{ matrix.test-features }} --test tests --no-fail-fast
+          else
+            cargo test --package flight-ffi ${{ matrix.test-features }} --test tests --no-fail-fast
+          fi
 
   # Two suites, one job: the merged unit run (one shared jsdom environment; the isolated per-package
   # shards and tool-capture's browser contracts run nightly) and the host backends, which run under
@@ -233,7 +337,18 @@ jobs:
   # so renaming or adding a gate job changes only this `needs` list, never the ruleset.
   ready-for-staging:
     name: Ready for staging
-    needs: [rust-test, ts-test, compliance, package-npm, package-crates, package-wasm, render-test]
+    needs:
+      [
+        rust-compile,
+        rust-sdk-test,
+        rust-ffi,
+        ts-test,
+        compliance,
+        package-npm,
+        package-crates,
+        package-wasm,
+        render-test,
+      ]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
