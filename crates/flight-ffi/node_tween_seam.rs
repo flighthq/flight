@@ -33,11 +33,13 @@ pub const SUPPORT: &[&str] = &[
     "flight_get_node_2d_tween_list_len",
     "flight_get_node_2d_tween_progress",
     "flight_get_tween_color",
+    "flight_get_tween_stagger_options_from_origin",
     "flight_pause_node_2d_tween",
     "flight_restart_node_2d_tween",
     "flight_resume_node_2d_tween",
     "flight_seek_node_2d_tween",
     "flight_set_node_2d_tween_progress",
+    "flight_set_tween_stagger_options_from",
     "flight_stop_node_2d_tween",
 ];
 
@@ -147,7 +149,7 @@ pub unsafe extern "C" fn flight_resume_node_2d_tween(tween: *const FfiNode2DTwee
     flight_sdk::resume_tween(tween);
 }
 
-#[doc = "flight-ffi contract|Returns one 2D node tween's progress through its delay and duration, from 0 to 1. NULL returns 0."]
+#[doc = "flight-ffi contract|Returns one 2D node tween's progress through its duration, from 0 to 1; it stays 0 while the tween waits out its delay. NULL returns 0."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_node_2d_tween_progress(tween: *const FfiNode2DTween) -> f32 {
     let Some(tween) = (unsafe { tween.as_ref() }) else { return 0.0; };
@@ -168,7 +170,7 @@ pub unsafe extern "C" fn flight_seek_node_2d_tween(tween: *const FfiNode2DTween,
     flight_sdk::seek_tween(tween, time_seconds);
 }
 
-#[doc = "flight-ffi contract|Moves one 2D node tween to progress (0 to 1) of its delay plus duration and writes the eased values to the node. NULL is ignored."]
+#[doc = "flight-ffi contract|Moves one 2D node tween to progress (0 to 1, clamped) of its duration after its delay and writes the eased values to the node. NULL is ignored."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_set_node_2d_tween_progress(tween: *const FfiNode2DTween, progress: f32) {
     let Some(tween) = (unsafe { tween.as_ref() }) else { return; };
@@ -287,6 +289,29 @@ pub unsafe extern "C" fn flight_create_color_tween(manager: *const flight_sdk::T
     if rgb > 0xff_ffff { return std::ptr::null_mut(); }
     let tween = flight_sdk::create_color_tween(manager, color, |color| color, "color", duration, rgb, unsafe { options.as_ref() });
     Box::into_raw(Box::new(tween))
+}
+
+#[doc = "flight-ffi contract|Sets where the stagger starts, using the kinds flight_get_tween_stagger_options_from_kind reports: 0 Start, 1 End, 2 Center, or 3 Index, which staggers outward from target index origin. A NULL handle or an unknown kind returns false and changes nothing; origin is read only for Index."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_tween_stagger_options_from(options: *mut flight_sdk::TweenStaggerOptions, kind: i64, origin: f64) -> bool {
+    let Some(options) = (unsafe { options.as_mut() }) else { return false; };
+    options.from = Some(match kind {
+        0 => flight_sdk::StaggerFrom::Start,
+        1 => flight_sdk::StaggerFrom::End,
+        2 => flight_sdk::StaggerFrom::Center,
+        3 => flight_sdk::StaggerFrom::Index(origin),
+        _ => return false,
+    });
+    true
+}
+
+#[doc = "flight-ffi contract|Writes the Index stagger's origin to out and returns true when the options stagger from an index; otherwise, or for NULL, returns false and writes nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_tween_stagger_options_from_origin(options: *const flight_sdk::TweenStaggerOptions, out: *mut f64) -> bool {
+    let Some(options) = (unsafe { options.as_ref() }) else { return false; };
+    let Some(flight_sdk::StaggerFrom::Index(origin)) = &options.from else { return false; };
+    if !out.is_null() { unsafe { *out = *origin; } }
+    true
 }
 
 #[unsafe(no_mangle)]

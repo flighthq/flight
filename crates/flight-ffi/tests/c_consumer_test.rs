@@ -1420,6 +1420,18 @@ fn color_lut_bake_runs_c_transforms_in_order_and_releases_once_under_sanitizers(
 }
 
 #[test]
+fn color_tweens_interpolate_channels_and_staggers_keep_their_timing_under_sanitizers() {
+    if let Some(output) =
+        z_compile_link_and_run("tween_color_stagger.c", "tween_color_stagger", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi tween color stagger: ok"
+        );
+    }
+}
+
+#[test]
 fn node_2d_tweens_move_position_and_scale_through_their_lifecycle_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("node_2d_tween.c", "node_2d_tween", true, false) {
         assert_eq!(
