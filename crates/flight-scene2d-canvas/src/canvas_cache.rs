@@ -50,8 +50,8 @@ pub static CANVAS_RENDER_CACHE_RENDERER: NodeRenderer<CanvasRenderState> = NodeR
 /// An offscreen state for baking the caches `owner_state` composites (TS
 /// `createCanvasCacheState`). It snapshots the owner's renderers, clip hooks and registrations
 /// and carries its rendering policy (pixel ratio, rounding, sync policy, smoothing, blend modes,
-/// material renderers), so a baked subtree looks as it would on screen, but keeps its own proxies
-/// and passes. It shares the owner's resolver set, whose misses still report through the owner.
+/// material renderers, effect runners), so a baked subtree looks as it would on screen, but keeps
+/// its own proxies and passes. It shares the owner's resolver set, whose misses still report through the owner.
 /// The caller owns the returned state and destroys it with `destroy_canvas_cache_state`.
 pub fn create_canvas_cache_state(owner_state: &CanvasRenderState) -> CanvasRenderState {
     let owner = &owner_state.canvas_runtime;
@@ -59,6 +59,7 @@ pub fn create_canvas_cache_state(owner_state: &CanvasRenderState) -> CanvasRende
         blend_mode_application: owner_state.apply_blend_mode,
         canvas_host: owner.canvas_host.clone(),
         canvas_texture_resolvers: Some(owner.canvas_texture_resolvers.clone()),
+        effects: Some(owner.effects.clone()),
         image_smoothing_enabled: Some(owner.image_smoothing_enabled),
         image_smoothing_quality: Some(owner.image_smoothing_quality.clone()),
         material_renderers: owner.material_renderers.clone(),

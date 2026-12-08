@@ -53,6 +53,10 @@ mod create_canvas_cache_state {
             get_canvas_render_state_texture_resolvers(&owner)
         ));
         assert!(cache_state.context.is_none());
+        assert_eq!(
+            cache_state.canvas_runtime.effects.entries.len(),
+            owner.canvas_runtime.effects.entries.len()
+        );
     }
 }
 
