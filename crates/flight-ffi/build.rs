@@ -17,7 +17,6 @@ mod native_bindings;
 mod node_carriers;
 mod node_construction_seam;
 mod node_material_data_list;
-mod node_runtime_seam;
 mod node_tween_seam;
 mod out_alias;
 mod preferences_json_seam;
@@ -1339,6 +1338,16 @@ const SIGNAL_PAYLOAD_POLICIES: &[(&str, &str)] = &[
 ];
 // These APIs need a complete typed ownership family before they can cross the ABI.
 const OWNERSHIP_POLICY_SKIP_FNS: &[&str] = &[];
+// The SDK compatibility barrel deliberately promotes these leading-underscore font helpers for
+// SDK assembly. They remain internal async host plumbing rather than caller-facing ABI. Inventory
+// them as source decisions so the barrel cannot silently enlarge or bypass the public perimeter.
+const SDK_INTERNAL_CONTRACT_EXPORT_FNS: &[&str] = &[
+    "_load_font_face_from_bytes",
+    "_load_font_face_from_url",
+    "_load_font_face_from_urls",
+    "_load_font_faces_from_name",
+];
+
 // The literal backend policy decision for `name`: WGPU always, GL when the `host-sdl` feature
 // scans the GL crates.
 fn get_backend_policy_skip(
@@ -1372,6 +1381,9 @@ fn explicit_skip_category(name: &str) -> Option<&'static str> {
     }
     if OWNERSHIP_POLICY_SKIP_FNS.contains(&name) {
         return Some("ownership_policy_skip");
+    }
+    if SDK_INTERNAL_CONTRACT_EXPORT_FNS.contains(&name) {
+        return Some("sdk_internal_contract_export");
     }
     None
 }
@@ -7032,15 +7044,15 @@ struct ParsedFn {
     // A `Result<T, String>` return is lowered to the sentinel this suffix produces from the call:
     // `Option<T>` (NULL on `Err`), or `bool` for `Result<(), String>`. Empty for every other return.
     ret_sentinel: &'static str,
-    // Async functions lower to owned completion callbacks when every argument and output has a
-    // concrete carrier.
+    // Async functions are normally outside this synchronous generator. The SDK's four explicitly
+    // internal font promotions are still parsed so they receive durable skip decisions.
     is_async: bool,
     // Explicitly promoted from the owning package's contract by the SDK barrel.
     sdk_contract_export: bool,
     sdk_contract_module: Option<String>,
     // Absent from the package's TypeScript `index.ts` export graph. Rust crate-root visibility is
     // discovery only and never authorizes a generated public ABI. Explicit SDK contract
-    // promotions join the package root.
+    // promotions join the package root; named internal promotions remain non-public.
     lacks_public_export: bool,
     // A non-public zero-argument `create_*` that is the only producer of a carrier public
     // functions borrow: the explicit-state seam Rust adds where TypeScript keeps module state.
@@ -7060,6 +7072,7 @@ struct ParsedFn {
 #[derive(Default)]
 struct TsExportPerimeter {
     public: BTreeSet<String>,
+    internal: BTreeSet<String>,
     sdk_public: BTreeSet<String>,
 }
 
@@ -7187,7 +7200,11 @@ fn collect_pub_fns(src_dir: &Path) -> Vec<ParsedFn> {
     }
 
     let ts_exports = collect_ts_exports(src_dir);
-    let discoverable_exports = ts_exports.public.clone();
+    let discoverable_exports: BTreeSet<_> = ts_exports
+        .public
+        .union(&ts_exports.internal)
+        .cloned()
+        .collect();
     let exported_names = collect_exported_names(&lib_path, src_dir, &discoverable_exports);
     let contract_path = src_dir.join("contract.rs");
     let contract_names = if contract_path.exists() {
@@ -7195,7 +7212,10 @@ fn collect_pub_fns(src_dir: &Path) -> Vec<ParsedFn> {
     } else {
         BTreeSet::new()
     };
-    if exported_names.is_empty() && ts_exports.sdk_public.is_empty() {
+    if exported_names.is_empty()
+        && ts_exports.sdk_public.is_empty()
+        && ts_exports.internal.is_empty()
+    {
         return Vec::new();
     }
 
@@ -7230,6 +7250,7 @@ fn collect_pub_fns(src_dir: &Path) -> Vec<ParsedFn> {
                 f.value_seam = Some(path);
             }
             let export_key = public_perimeter::get_export_key(&f.name);
+            let internal_sdk_export = ts_exports.internal.contains(&export_key);
             let rust_only_state_seam = !f.is_async
                 && !ts_exports.public.contains(&export_key)
                 && (exported_names.contains(&f.name) || contract_names.contains(&f.name))
@@ -7249,8 +7270,10 @@ fn collect_pub_fns(src_dir: &Path) -> Vec<ParsedFn> {
             if exported_names.contains(&f.name)
                 || ts_exports.sdk_public.contains(&export_key)
                 || contract_only
+                || internal_sdk_export
             {
-                f.lacks_public_export = !ts_exports.public.contains(&export_key);
+                f.lacks_public_export =
+                    internal_sdk_export || !ts_exports.public.contains(&export_key);
                 f.state_seam = root_state_seam;
                 f.sdk_contract_export = ts_exports.sdk_public.contains(&export_key);
                 f.sdk_contract_module =
@@ -7313,6 +7336,7 @@ fn package_module_name(src_dir: &Path) -> String {
 }
 
 // Public values come from the package root plus deliberate named promotions from its SDK contract.
+// The SDK's leading-underscore font helpers are tracked separately as internal decisions.
 fn collect_ts_exports(src_dir: &Path) -> TsExportPerimeter {
     let crate_dir = src_dir.parent().unwrap();
     let crate_name = crate_dir.file_name().unwrap().to_string_lossy();
@@ -7342,8 +7366,15 @@ fn collect_ts_exports(src_dir: &Path) -> TsExportPerimeter {
     let contract_source = format!("@flighthq/{package}/contract");
     for name in public_perimeter::collect_ts_external_reexports(&sdk_index, &contract_source) {
         let key = public_perimeter::get_export_key(&name);
-        perimeter.public.insert(key.clone());
-        perimeter.sdk_public.insert(key);
+        if SDK_INTERNAL_CONTRACT_EXPORT_FNS
+            .iter()
+            .any(|internal| public_perimeter::get_export_key(internal) == key)
+        {
+            perimeter.internal.insert(key);
+        } else {
+            perimeter.public.insert(key.clone());
+            perimeter.sdk_public.insert(key);
+        }
     }
     for &(source, exports) in public_perimeter::NATIVE_OWNER_MOVES {
         let mut moved_exports = exports
@@ -7830,19 +7861,6 @@ fn generate_declared_instantiations(
         };
         report.push(format!(
             "{} = {} over {carrier}",
-            seam.symbol, seam.census_key
-        ));
-        generated.push((seam.census_key.to_string(), seam.symbol.to_string()));
-    }
-    for seam in node_runtime_seam::NODE_RUNTIME_SEAMS {
-        assert!(
-            seen_names.insert(seam.symbol.to_string()),
-            "{} collides with an existing FFI symbol",
-            seam.symbol
-        );
-        writeln!(output, "{}", seam.source).unwrap();
-        report.push(format!(
-            "{} = {} over FlightNode's configured runtime",
             seam.symbol, seam.census_key
         ));
         generated.push((seam.census_key.to_string(), seam.symbol.to_string()));

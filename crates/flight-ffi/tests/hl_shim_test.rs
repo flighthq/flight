@@ -1242,10 +1242,11 @@ fn every_wrapper_requires_a_public_ts_export() {
     assert_eq!(*generated_wrappers, wrapper_sources + monomorphized_extras);
     assert_eq!(generated_sources, wrapper_sources);
     assert_eq!(public + non_public, *total);
-    // Every non-public source is a no-export skip, except the explicit-state seam constructors,
-    // which generate so public functions that borrow their state are callable.
+    // Every non-public source is a no-export or internal-contract skip, except the explicit-state
+    // seam constructors, which generate so public functions that borrow their state are callable.
     assert_eq!(
         stats.matches("no_ts_public_export(").count()
+            + stats.matches("sdk_internal_contract_export(").count()
             + stats.matches("  state seam: ").count(),
         *non_public
     );
@@ -1281,25 +1282,17 @@ fn sdk_font_contract_promotions_have_explicit_decisions() {
         "SDK contract decision: initialize_glyph_rasterizer_backend_from_glyph_outline_source generated: 1 wrapper(s)"
     ));
 
-    for (name, parameter_count) in [
-        ("_load_font_face_from_bytes", 5),
-        ("_load_font_face_from_url", 5),
-        ("_load_font_face_from_urls", 6),
-        ("_load_font_faces_from_name", 4),
+    for name in [
+        "_load_font_face_from_bytes",
+        "_load_font_face_from_url",
+        "_load_font_face_from_urls",
+        "_load_font_faces_from_name",
     ] {
         let symbol = format!("flight_{name}");
-        assert!(header.contains(&format!("void {symbol}(")));
-        assert!(shim.contains(&format!("({symbol})")));
-        assert!(wrappers.contains(&format!("fn {symbol}(")));
-        assert!(stats.contains(&format!(
-            "SDK contract decision: {name} generated: 1 wrapper(s)"
-        )));
-        let definition = shim
-            .lines()
-            .find(|line| line.contains(&format!("HL_NAME({symbol})")))
-            .unwrap();
-        assert!(definition.contains(&format!("arg{}", parameter_count - 1)));
-        assert!(!definition.contains(&format!("arg{parameter_count}")));
+        assert!(!header.contains(&format!(" {symbol}(")));
+        assert!(!shim.contains(&format!("({symbol})")));
+        assert!(!wrappers.contains(&format!("fn {symbol}(")));
+        assert!(stats.contains(&format!("sdk_internal_contract_export({name})")));
     }
 }
 

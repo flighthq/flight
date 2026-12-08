@@ -51,8 +51,6 @@ mod flight_ffi_morph_shape_endpoint_carrier_test;
 mod flight_ffi_movieclip_carrier_test;
 #[path = "node_handle_test.rs"]
 mod flight_ffi_node_handle_test;
-#[path = "node_runtime_projection_test.rs"]
-mod flight_ffi_node_runtime_projection_test;
 #[path = "out_alias_test.rs"]
 mod flight_ffi_out_alias_test;
 #[path = "ownership_blocker_test.rs"]
