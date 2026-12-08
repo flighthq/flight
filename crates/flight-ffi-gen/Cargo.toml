@@ -13,6 +13,7 @@ autotests = false
 [features]
 default = []
 host-audio-codecs = []
+host-canvas = []
 host-headless = []
 host-image-codecs = []
 host-image-wgpu = []
@@ -27,6 +28,7 @@ host-video-wgpu = []
 host-winit = []
 native = [
     "host-audio-codecs",
+    "host-canvas",
     "host-image-codecs",
     "host-image-wgpu",
     "host-ipc-unix",

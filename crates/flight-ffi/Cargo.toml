@@ -29,6 +29,9 @@ path = "src/bin/offsets.rs"
 # Noop-backend WGPU state and target producers plus a real native raster Canvas host for live C
 # tests of host-only ABI seams. Never part of the default library or header.
 stand-in-wgpu-host = ["dep:flight-host-canvas"]
+# Links and scans flight-host-canvas: an opaque native software Canvas 2D host and the canvas
+# capability it lends to the SDK's canvas consumers, in the header's FLIGHT_HOST_CANVAS section.
+host-canvas = ["dep:flight-host-canvas"]
 # Links and scans flight-host-headless: an opaque headless host and the device, capability,
 # surface and render-target carriers it lends, in the header's FLIGHT_HOST_HEADLESS section.
 # Links and scans flight-host-audio-codecs: an opaque native WAV and Ogg Vorbis decode host and the
@@ -56,6 +59,7 @@ host-video-wgpu = ["dep:flight-host-video-wgpu"]
 # text) in one library and one header. On Unix this also includes the connected-stream IPC host.
 native = [
     "host-audio-codecs",
+    "host-canvas",
     "host-image-codecs",
     "host-image-wgpu",
     "host-ipc-unix",

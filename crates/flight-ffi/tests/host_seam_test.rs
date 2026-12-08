@@ -43,6 +43,22 @@ mod check_host_scan_membership {
     }
 
     #[test]
+    fn accepts_exactly_the_public_functions_of_the_canvas_crate() {
+        let feature = host_feature("host-canvas");
+        let mut exports = crate_exports("flight-host-canvas");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.remove("read_native_canvas_surface_pixels");
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("missing [\"read_native_canvas_surface_pixels\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn accepts_exactly_the_public_functions_of_the_image_codecs_crate() {
         let feature = host_feature("host-image-codecs");
         let mut exports = crate_exports("flight-host-image-codecs");
@@ -316,6 +332,7 @@ mod guard_lent_carrier_consumers {
 
 #[cfg(not(any(
     feature = "host-audio-codecs",
+    feature = "host-canvas",
     feature = "host-headless",
     feature = "host-image-codecs",
     feature = "host-image-wgpu",
@@ -561,6 +578,64 @@ mod audio_codecs_build_section {
             .map(|(section, _)| section)
             .expect("the header has one guarded audio codecs host section");
         for (_, name) in host_feature("host-audio-codecs").lowerings {
+            assert!(section.contains(&format!(" {name}(")), "{name}");
+            assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
+        }
+    }
+}
+
+#[cfg(feature = "host-canvas")]
+mod canvas_build_section {
+    use super::*;
+
+    #[test]
+    fn records_every_lowering_and_omission_in_the_census() {
+        let feature = host_feature("host-canvas");
+        assert!(STATS.contains(&format!(
+            "FFI host feature host-canvas: {} crate functions lowered from flight-host-canvas\n",
+            feature.lowerings.len()
+        )));
+        for (source, name) in feature.lowerings {
+            assert!(
+                STATS.contains(&format!("  host: host-canvas {name} <- {source}\n")),
+                "{name}"
+            );
+        }
+        for omitted in [
+            "create_native_canvas_image_source",
+            "create_native_canvas_text_shaper",
+            "get_native_canvas_host_capabilities",
+        ] {
+            assert!(
+                STATS.contains(&format!("  host: host-canvas omitted {omitted}: ")),
+                "{omitted}"
+            );
+        }
+    }
+
+    #[test]
+    fn resolves_the_lent_capability_in_the_canvas_surface_consumer() {
+        let name = "flight_create_canvas_host_surface";
+        let start = GENERATED
+            .find(&format!("pub unsafe extern \"C\" fn {name}("))
+            .unwrap();
+        let body = &GENERATED[start..start + GENERATED[start..].find("\n}\n").unwrap()];
+        assert!(
+            body.contains("ffi_resolve_native_canvas_lent_capability"),
+            "{body}"
+        );
+    }
+
+    #[test]
+    fn wraps_every_canvas_host_declaration_in_one_guarded_section() {
+        let section = HEADER
+            .split_once(
+                "#ifdef FLIGHT_HOST_CANVAS\ntypedef struct FlightNativeCanvasHost FlightNativeCanvasHost;\n",
+            )
+            .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_HOST_CANVAS */"))
+            .map(|(section, _)| section)
+            .expect("the header has one guarded canvas host section");
+        for (_, name) in host_feature("host-canvas").lowerings {
             assert!(section.contains(&format!(" {name}(")), "{name}");
             assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
         }

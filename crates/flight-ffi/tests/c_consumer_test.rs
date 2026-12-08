@@ -2364,6 +2364,35 @@ fn platform_native_host_reports_the_running_platform_under_sanitizers() {
     );
 }
 
+// The native software canvas host from strict C: its lent capability creates surfaces through the
+// canvas surface routes, a fresh surface reads back transparent, and a destroyed, NULL, forged or
+// other host refuses without writing. Reads from another thread are serialized, not refused.
+#[cfg(feature = "host-canvas")]
+#[test]
+fn native_canvas_host_lends_surfaces_and_reads_them_back_under_sanitizers() {
+    let Some(consumer) = z_compile_and_link(
+        Library::HostCanvas,
+        "native_canvas_host.c",
+        "native_canvas_host",
+        true,
+        false,
+        |_| vec!["-DFLIGHT_HOST_CANVAS=1".to_string()],
+    ) else {
+        return;
+    };
+    let output = consumer.command().output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "flight-ffi native canvas host: ok"
+    );
+}
+
 // The child process reads and checks the two real Unix stream endpoints used from strict C.
 #[cfg(all(unix, feature = "host-ipc-unix"))]
 #[test]
@@ -3480,6 +3509,8 @@ fn build_static_library_with_cargo(library: Library) -> PathBuf {
         Library::HostNetText => Some(("host-net,host-text", "flight-ffi-host-net-text")),
         #[cfg(all(unix, feature = "host-ipc-unix"))]
         Library::HostIpcUnix => Some(("host-ipc-unix", "flight-ffi-host-ipc-unix")),
+        #[cfg(feature = "host-canvas")]
+        Library::HostCanvas => Some(("host-canvas", "flight-ffi-host-canvas")),
         #[cfg(feature = "host-platform-native")]
         Library::HostPlatformNative => {
             Some(("host-platform-native", "flight-ffi-host-platform-native"))
@@ -3615,6 +3646,8 @@ fn static_library_identifier(library: Library) -> &'static str {
         Library::HostNetText => "host-net-text",
         #[cfg(all(unix, feature = "host-ipc-unix"))]
         Library::HostIpcUnix => "host-ipc-unix",
+        #[cfg(feature = "host-canvas")]
+        Library::HostCanvas => "host-canvas",
         #[cfg(feature = "host-platform-native")]
         Library::HostPlatformNative => "host-platform-native",
         #[cfg(feature = "host-sdl")]
@@ -3656,6 +3689,8 @@ fn static_library_identifier_is_available(identifier: &str) -> bool {
         "host-net-text" => true,
         #[cfg(all(unix, feature = "host-ipc-unix"))]
         "host-ipc-unix" => true,
+        #[cfg(feature = "host-canvas")]
+        "host-canvas" => true,
         #[cfg(feature = "host-platform-native")]
         "host-platform-native" => true,
         #[cfg(feature = "host-sdl")]
@@ -3991,6 +4026,9 @@ fn z_compile_and_link(
         compile.arg("-DFLIGHT_HOST_IPC_UNIX");
     }
     if native {
+        compile.arg("-DFLIGHT_HOST_CANVAS");
+    }
+    if native {
         compile.arg("-DFLIGHT_HOST_PLATFORM_NATIVE");
     }
     compile.args(extra(&work_dir));
@@ -4141,6 +4179,8 @@ enum Library {
     HostNetText,
     #[cfg(all(unix, feature = "host-ipc-unix"))]
     HostIpcUnix,
+    #[cfg(feature = "host-canvas")]
+    HostCanvas,
     #[cfg(feature = "host-platform-native")]
     HostPlatformNative,
     #[cfg(feature = "host-sdl")]

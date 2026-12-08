@@ -85,6 +85,9 @@ fn enabled_features() -> Vec<&'static str> {
     if cfg!(feature = "host-audio-codecs") {
         features.push("host-audio-codecs");
     }
+    if cfg!(feature = "host-canvas") {
+        features.push("host-canvas");
+    }
     if cfg!(feature = "host-headless") {
         features.push("host-headless");
     }

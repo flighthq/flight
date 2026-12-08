@@ -335,6 +335,16 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_WINIT_SHELL_EXTERNAL_TOKEN_TAG",
         tag: 125,
     },
+    TokenFamily {
+        name: "native canvas host handle",
+        tag_const: "FFI_NATIVE_CANVAS_HOST_TOKEN_TAG",
+        tag: 127,
+    },
+    TokenFamily {
+        name: "native canvas host lent capability",
+        tag_const: "FFI_NATIVE_CANVAS_CAPABILITY_TOKEN_TAG",
+        tag: 129,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.
