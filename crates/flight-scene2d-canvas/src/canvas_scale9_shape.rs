@@ -58,6 +58,11 @@ pub fn draw_canvas_scale9_shape(
     };
     set_canvas_scale9_transform(state, handle, &render_proxy.transform_2d, scale_x, scale_y);
     let mut remapped = Vec::with_capacity(commands.len());
-    map_scale9_shape_commands(&mut remapped, commands, &mapper);
+    map_scale9_shape_commands(
+        &mut remapped,
+        commands,
+        &mapper,
+        Some(&shape.data.bounds_state),
+    );
     render_canvas_shape_commands(handle, state, &remapped, &resolvers);
 }

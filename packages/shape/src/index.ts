@@ -12,7 +12,7 @@ export {
 export * from './morphShapePaint.ts';
 export * from './registerDefaultShapeBoundsCommands.ts';
 export { createScale9Shape, createScale9ShapeData } from './scale9Shape.ts';
-export * from './scale9ShapeCommands.ts';
+export { mapScale9ShapeCommands } from './scale9ShapeCommands.ts';
 export {
   clearShapeCommands,
   computeShapeLocalBoundsRectangle,
@@ -44,6 +44,7 @@ export {
 export * from './shapeBoundsRegistry.ts';
 export * from './shapeCommandGeometry.ts';
 export * from './shapeCommands.ts';
+export * from './shapeDrawTriangles.ts';
 export * from './shapeFill.ts';
 export * from './shapeStroke.ts';
 export * from './shapeStrokeOutline.ts';

@@ -395,6 +395,15 @@ mod has_non_solid_shape_fill {
     use super::*;
 
     #[test]
+    fn routes_any_condensed_triangles_off_the_mesh_lane_textured_or_not() {
+        let shape = shape();
+        append_shape_begin_fill(&shape, 0xff0000ff, Some(1.0));
+        append_shape_draw_triangles(&shape, &[0.0, 0.0, 10.0, 0.0, 0.0, 10.0], None, None, None);
+        assert!(has_non_solid_shape_fill(&tokens(&shape)));
+        assert!(get_shape_fill_regions(&tokens(&shape)).is_none());
+    }
+
+    #[test]
     fn detects_gradient_fills() {
         let commands = stream(&[("beginGradientFill", vec![])]);
         assert!(has_non_solid_shape_fill(&commands));

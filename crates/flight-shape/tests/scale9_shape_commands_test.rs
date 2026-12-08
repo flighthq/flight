@@ -27,7 +27,7 @@ mod map_scale9_shape_commands {
         };
         let mut out = Vec::new();
 
-        map_scale9_shape_commands(&mut out, &source, &mapper);
+        map_scale9_shape_commands(&mut out, &source, &mapper, None);
 
         let first = out[3].as_numbers().unwrap();
         let second = out[7].as_numbers().unwrap();
@@ -50,7 +50,7 @@ mod map_scale9_shape_commands {
             map_y: Arc::new(|value: f64| value),
         };
         let mut out = Vec::new();
-        map_scale9_shape_commands(&mut out, &source, &mapper);
+        map_scale9_shape_commands(&mut out, &source, &mapper, None);
         assert_ne!(f64::from(0.1_f32), 0.1);
         assert!(matches!(out[2], ShapeCommandToken::Number(x) if x == 0.1));
         assert!(matches!(out[3], ShapeCommandToken::Number(y) if y == 0.2));
@@ -69,8 +69,43 @@ mod map_scale9_shape_commands {
             map_y: Arc::new(|value: f64| value * 2.0),
         };
         let mut out = Vec::new();
-        map_scale9_shape_commands(&mut out, &source, &mapper);
+        map_scale9_shape_commands(&mut out, &source, &mapper, None);
         assert_eq!(out.len(), source.len());
+    }
+}
+
+mod register_scale9_shape_command {
+    use super::*;
+
+    #[test]
+    fn remaps_a_command_outside_the_built_in_vocabulary_through_the_registered_rule() {
+        let state = shape().read().unwrap().data.bounds_state.clone();
+        let mapper = ShapeScale9Mapper {
+            map_x: std::sync::Arc::new(|x| x * 10.0),
+            map_y: std::sync::Arc::new(|y| y * 10.0),
+        };
+        let source = vec![string("vendor:dot"), number(2.0), number(3.0), number(4.0)];
+        let mut out = Vec::new();
+        map_scale9_shape_commands(&mut out, &source, &mapper, Some(&state));
+        assert_eq!(format!("{out:?}"), format!("{source:?}"));
+        register_scale9_shape_command(
+            &state,
+            "vendor:dot",
+            std::sync::Arc::new(|commands, at, mapper| {
+                let x = commands[at].as_number().unwrap();
+                let y = commands[at + 1].as_number().unwrap();
+                commands[at] = ShapeCommandToken::Number((mapper.map_x)(x));
+                commands[at + 1] = ShapeCommandToken::Number((mapper.map_y)(y));
+            }),
+        );
+        map_scale9_shape_commands(&mut out, &source, &mapper, Some(&state));
+        let expected = vec![
+            string("vendor:dot"),
+            number(2.0),
+            number(30.0),
+            number(40.0),
+        ];
+        assert_eq!(format!("{out:?}"), format!("{expected:?}"));
     }
 }
 
@@ -86,7 +121,7 @@ mod scale9_commands_source_parity {
 
     fn map(source: &[ShapeCommandToken], mapper: &ShapeScale9Mapper) -> Vec<ShapeCommandToken> {
         let mut out = Vec::new();
-        map_scale9_shape_commands(&mut out, source, mapper);
+        map_scale9_shape_commands(&mut out, source, mapper, None);
         return out;
     }
 
@@ -285,5 +320,28 @@ mod scale9_commands_source_parity {
         ]);
         let mapped = map(&source, &mapper(2.0, 2.0, 0.0, 0.0));
         assert_eq!(mapped.len(), source.len());
+    }
+}
+
+mod unregister_scale9_shape_command {
+    use super::*;
+
+    #[test]
+    fn drops_the_registered_rule() {
+        let state = shape().read().unwrap().data.bounds_state.clone();
+        register_scale9_shape_command(
+            &state,
+            "vendor:dot",
+            std::sync::Arc::new(|commands, at, _| commands[at] = ShapeCommandToken::Number(0.0)),
+        );
+        unregister_scale9_shape_command(&state, "vendor:dot");
+        let mapper = ShapeScale9Mapper {
+            map_x: std::sync::Arc::new(|x| x),
+            map_y: std::sync::Arc::new(|y| y),
+        };
+        let source = vec![string("vendor:dot"), number(1.0), number(5.0)];
+        let mut out = Vec::new();
+        map_scale9_shape_commands(&mut out, &source, &mapper, Some(&state));
+        assert_eq!(format!("{out:?}"), format!("{source:?}"));
     }
 }

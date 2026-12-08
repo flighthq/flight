@@ -18621,12 +18621,12 @@ pub unsafe extern "C" fn flight_map_scale9_shape_commands(out: *mut FfiVecHandle
     if out.cast_const() == source {
         let Some(values) = (unsafe { ffi_vec_shape_command_token_values(out) }) else { return; };
         let snapshot = values.clone();
-        flight_sdk::map_scale9_shape_commands(values, snapshot.as_slice(), mapper);
+        flight_sdk::map_scale9_shape_commands(values, snapshot.as_slice(), mapper, None);
         return;
     }
     let Some(source_values) = (unsafe { ffi_vec_shape_command_token_values_ref(source) }) else { return; };
     let Some(out_values) = (unsafe { ffi_vec_shape_command_token_values(out) }) else { return; };
-    flight_sdk::map_scale9_shape_commands(out_values, source_values.as_slice(), mapper);
+    flight_sdk::map_scale9_shape_commands(out_values, source_values.as_slice(), mapper, None);
 }
 "#;
 

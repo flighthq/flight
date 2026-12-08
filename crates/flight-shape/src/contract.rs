@@ -15,6 +15,7 @@ pub use crate::shape_bounds::*;
 pub use crate::shape_bounds_registry::*;
 pub use crate::shape_command_geometry::*;
 pub use crate::shape_commands::*;
+pub use crate::shape_draw_triangles::*;
 pub use crate::shape_fill::*;
 pub use crate::shape_stroke::*;
 pub use crate::shape_stroke_outline::*;

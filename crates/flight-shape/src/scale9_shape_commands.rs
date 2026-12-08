@@ -11,12 +11,16 @@ fn map_number(out: &mut [ShapeCommandToken], index: usize, mapper: &Scale9Mapper
 }
 
 /// Rewrites a command stream through a nine-slice mapper (TS `mapScale9ShapeCommands`); `out` may
-/// alias `source`.
+/// alias `source`. A command outside the built-in vocabulary is remapped by the rule registered for
+/// it on `state` (the shape's caller-owned registry); with no state or no rule it keeps its arguments.
+// flight-lint: allow(conform-params) D5: the caller-owned registry replaces the TS module table
 pub fn map_scale9_shape_commands(
     out: &mut Vec<ShapeCommandToken>,
     source: &[ShapeCommandToken],
     mapper: &ShapeScale9Mapper,
+    state: Option<&ShapeBoundsStateRef>,
 ) {
+    let remaps = state.map(|state| state.read().unwrap().scale9_commands.clone());
     if !std::ptr::eq(out.as_slice(), source) {
         out.clear();
         out.extend_from_slice(source);
@@ -87,7 +91,14 @@ pub fn map_scale9_shape_commands(
                 out[index + 3] =
                     ShapeCommandToken::Numbers(ShapeCommandNumbers { values: remapped });
             }
-            _ => {}
+            other => {
+                let remap = remaps
+                    .as_ref()
+                    .and_then(|remaps| remaps.iter().find(|(entry, _)| entry == other));
+                if let Some((_, remap)) = remap {
+                    remap(out, index + 2, mapper);
+                }
+            }
         }
         index += argument_count + 2;
         let _ = &key;
@@ -99,6 +110,20 @@ fn number_at(commands: &[ShapeCommandToken], index: usize) -> f64 {
         .get(index)
         .and_then(|token| token.as_number())
         .unwrap_or(f64::NAN);
+}
+
+/// Registers how `map_scale9_shape_commands` remaps a command it has no built-in rule for (TS
+/// `registerScale9ShapeCommand`): the nine-slice seam for opt-in command vocabularies such as the
+/// triangle read path.
+// flight-lint: allow(conform-params) D5: the caller-owned registry is an explicit parameter
+pub fn register_scale9_shape_command(
+    state: &ShapeBoundsStateRef,
+    key: &str,
+    remap: Scale9ShapeCommandRemap,
+) {
+    let mut guard = state.write().unwrap();
+    guard.scale9_commands.retain(|(entry, _)| entry != key);
+    guard.scale9_commands.push((key.to_string(), remap));
 }
 
 fn remap_path_data(source: &[f64], verbs: &[f64], mapper: &ShapeScale9Mapper) -> Vec<f64> {
@@ -136,4 +161,14 @@ fn remap_path_data(source: &[f64], verbs: &[f64], mapper: &ShapeScale9Mapper) ->
         }
     }
     return out;
+}
+
+/// Drops the rule registered for `key` (TS `unregisterScale9ShapeCommand`).
+// flight-lint: allow(conform-params) D5: the caller-owned registry is an explicit parameter
+pub fn unregister_scale9_shape_command(state: &ShapeBoundsStateRef, key: &str) {
+    state
+        .write()
+        .unwrap()
+        .scale9_commands
+        .retain(|(entry, _)| entry != key);
 }

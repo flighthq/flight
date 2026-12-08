@@ -315,3 +315,14 @@ pub fn test_animation_path_morph(offset: f64) -> Ref<flight_path::PathMorph> {
     let morph = flight_path::create_path_morph(&start, &end).expect("morph");
     return Arc::new(RwLock::new(morph));
 }
+
+/// A 2D texture whose source is `width` x `height`, so its view size is known.
+pub fn sized_texture(width: u32, height: u32) -> Ref<Texture> {
+    let mut source: flight_texture::contract::VoxelGrid = flight_entity::allocate_entity();
+    source.kind = "image".to_string();
+    source.width = width;
+    source.height = height;
+    let mut texture = flight_texture::contract::create_texture_2d();
+    texture.source = Some(Arc::new(RwLock::new(source)));
+    return Arc::new(RwLock::new(Texture::Texture2D(texture)));
+}

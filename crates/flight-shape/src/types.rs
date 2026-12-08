@@ -353,6 +353,11 @@ pub struct ShapeScale9Grid {
 /// Maps a coordinate through a nine-slice grid (TS `Scale9Mapper`).
 pub type Scale9Mapper = Arc<dyn Fn(f64) -> f64 + Send + Sync>;
 
+/// Remaps one command's arguments in place through a nine-slice mapper (TS
+/// `Scale9ShapeCommandRemap`); the index is the command's first argument.
+pub type Scale9ShapeCommandRemap =
+    Arc<dyn Fn(&mut [ShapeCommandToken], usize, &ShapeScale9Mapper) + Send + Sync>;
+
 /// Maps both axes of a nine-slice grid (TS `Scale9Mapper`'s mapX/mapY pair).
 pub struct ShapeScale9Mapper {
     pub map_x: Scale9Mapper,
@@ -430,6 +435,8 @@ pub struct ShapeBoundsState {
     pub(crate) defaults: Option<Vec<ShapeBoundsCommand>>,
     pub(crate) guard: Option<ShapeBoundsGuard>,
     pub(crate) revision: u32,
+    /// Nine-slice remaps for commands outside the built-in vocabulary, by key.
+    pub(crate) scale9_commands: Vec<(String, Scale9ShapeCommandRemap)>,
 }
 
 /// A shared caller-owned bounds state, so shapes, registries and guards see one registry.

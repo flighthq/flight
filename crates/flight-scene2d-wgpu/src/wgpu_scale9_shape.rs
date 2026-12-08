@@ -108,7 +108,7 @@ pub fn draw_wgpu_scale9_shape(
     }
     flush_wgpu_quad_batch_writer(state);
 
-    let (commands, scale9_grid, version, scale_x, scale_y) = {
+    let (commands, bounds_state, scale9_grid, version, scale_x, scale_y) = {
         let source = render_proxy.source.read().unwrap();
         let Some(shape) = source.as_any().downcast_ref::<Scale9Shape>() else {
             return;
@@ -116,6 +116,7 @@ pub fn draw_wgpu_scale9_shape(
         let grid = shape.data.scale9_grid;
         (
             shape.data.commands.clone(),
+            shape.data.bounds_state.clone(),
             create_rectangle(grid.x, grid.y, grid.width, grid.height),
             get_node_local_content_revision(&*source) as i64,
             shape.scale_x,
@@ -215,7 +216,12 @@ pub fn draw_wgpu_scale9_shape(
         );
         context.clear_rect(bounds.x, bounds.y, w, h);
         let mut remapped_commands: Vec<ShapeCommandToken> = Vec::new();
-        map_scale9_shape_commands(&mut remapped_commands, &commands, &mapper);
+        map_scale9_shape_commands(
+            &mut remapped_commands,
+            &commands,
+            &mapper,
+            Some(&bounds_state),
+        );
         rasterizer(&context_handle, &remapped_commands, state);
         context.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
         if let Some(image) = &shape_data.image {

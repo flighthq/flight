@@ -14,6 +14,7 @@ export * from './shapeBounds.ts';
 export * from './shapeBoundsRegistry.ts';
 export * from './shapeCommandGeometry.ts';
 export * from './shapeCommands.ts';
+export * from './shapeDrawTriangles.ts';
 export * from './shapeFill.ts';
 export * from './shapeStroke.ts';
 export * from './shapeStrokeOutline.ts';

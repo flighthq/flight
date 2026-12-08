@@ -266,7 +266,9 @@ pub fn has_non_solid_shape_fill(commands: &[ShapeCommandToken]) -> bool {
         if name == "beginGradientFill" || name == "beginTextureFill" {
             return true;
         }
-        if name == "drawTriangles" && !commands[index + 4].is_null() {
+        // Triangles draw as one fill each through their opt-in canvas read path; the mesh lane has no
+        // triangle handler, so any shape carrying them rasterizes.
+        if name == "drawTriangles" {
             return true;
         }
         index += 2 + argument_count;

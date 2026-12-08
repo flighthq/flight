@@ -1,0 +1,3 @@
+protected:
+  - registerScale9ShapeCommand
+  - unregisterScale9ShapeCommand

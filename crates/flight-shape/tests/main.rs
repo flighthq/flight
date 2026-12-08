@@ -28,6 +28,8 @@ mod flight_shape_shape_bounds_test;
 mod flight_shape_shape_command_geometry_test;
 #[path = "shape_commands_test.rs"]
 mod flight_shape_shape_commands_test;
+#[path = "shape_draw_triangles_test.rs"]
+mod flight_shape_shape_draw_triangles_test;
 #[path = "shape_fill_test.rs"]
 mod flight_shape_shape_fill_test;
 #[path = "shape_stroke_outline_test.rs"]

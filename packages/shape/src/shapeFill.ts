@@ -115,7 +115,7 @@ export function getPathCommandOperandCount(verb: number): number {
 // geometry (primitives expanded to MOVE/LINE/CURVE verbs, curves kept for the renderer to flatten).
 //
 // Returns `null` when the fills are not expressible as plain solid regions (gradient/texture fills or
-// textured triangles). Stroke styles are independent: callers that render both layers resolve them
+// condensed triangles). Stroke styles are independent: callers that render both layers resolve them
 // through `getShapeStrokeRegions` and fall back when either layer returns `null`.
 export function getShapeFillRegions(commands: readonly ShapeCommandToken[]): ShapeFillRegion[] | null {
   if (hasNonSolidShapeFill(commands)) return null;
@@ -171,9 +171,9 @@ export function hasNonSolidShapeFill(commands: readonly ShapeCommandToken[]): bo
     if (name === 'beginGradientFill' || name === 'beginTextureFill') {
       return true;
     }
-    if (name === 'drawTriangles' && commands[i + 2 + 2] !== null) {
-      return true;
-    }
+    // Triangles draw as one fill each through their opt-in canvas read path; the mesh lane has no
+    // triangle handler, so any shape carrying them rasterizes.
+    if (name === 'drawTriangles') return true;
     i += 2 + argCount;
   }
   return false;

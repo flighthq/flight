@@ -2,7 +2,8 @@ export type ShapeTessellationStatus = 'tessellates' | 'needs-rasterizer';
 
 export type ShapeTessellationBlocker =
   | 'none'
-  // A gradient fill, a texture fill, or a textured drawTriangles: paint the mesh lane has no shader for.
+  // A gradient fill, a texture fill, or a drawTriangles entry: paint or geometry the mesh lane has no
+  // handler for.
   | 'non-solid-fill'
   // A gradient or texture line style, for the same reason.
   | 'non-solid-stroke'

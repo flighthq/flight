@@ -232,7 +232,12 @@ pub fn draw_gl_scale9_shape(
         );
         canvas.clear_rect(bounds.x, bounds.y, w, h);
         let mut remapped_commands = Vec::new();
-        map_scale9_shape_commands(&mut remapped_commands, &source.data.commands, &mapper);
+        map_scale9_shape_commands(
+            &mut remapped_commands,
+            &source.data.commands,
+            &mapper,
+            Some(&source.data.bounds_state),
+        );
         rasterizer(&context, &remapped_commands, state);
         canvas.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
         if let Some(image) = &shape_data.image {

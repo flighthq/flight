@@ -235,6 +235,12 @@ describe('getShapeFillRegions', () => {
 });
 
 describe('hasNonSolidShapeFill', () => {
+  it('routes any condensed triangles off the mesh lane, textured or not', () => {
+    const solid = ['beginFill', 2, 0xff0000ff, 1, 'drawTriangles', 4, [0, 0, 10, 0, 0, 10], null, null, 'none'];
+    expect(hasNonSolidShapeFill(solid)).toBe(true);
+    expect(getShapeFillRegions(solid)).toBeNull();
+  });
+
   it('is false for solid fills only', () => {
     const shape = createShape();
     appendShapeBeginFill(shape, 0xff0000ff);

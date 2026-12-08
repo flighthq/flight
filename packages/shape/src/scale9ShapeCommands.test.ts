@@ -1,6 +1,10 @@
 import type { ShapeCommandToken } from './contract.shape-types.ts';
 import { createScale9Shape } from './scale9Shape.ts';
-import { mapScale9ShapeCommands } from './scale9ShapeCommands.ts';
+import {
+  mapScale9ShapeCommands,
+  registerScale9ShapeCommand,
+  unregisterScale9ShapeCommand,
+} from './scale9ShapeCommands.ts';
 import { appendShapeBeginFill, appendShapeRectangle } from './shapeCommands.ts';
 
 const grid = { x: 10, y: 10, width: 80, height: 80 };
@@ -79,5 +83,36 @@ describe('mapScale9ShapeCommands', () => {
     // the rewrite under test does not care where the mapping came from.
     mapScale9ShapeCommands(out, shape.data.commands, { mapX: (x) => x * 2, mapY: (y) => y * 2 });
     expect(out).toHaveLength(shape.data.commands.length);
+  });
+});
+
+describe('registerScale9ShapeCommand', () => {
+  afterEach(() => unregisterScale9ShapeCommand('vendor:dot'));
+
+  it('remaps a command outside the built-in vocabulary through the registered rule', () => {
+    const out: ShapeCommandToken[] = ['vendor:dot', 2, 3, 4, 'moveTo', 2, 1, 1];
+    mapScale9ShapeCommands(out, out, { mapX: (x) => x * 10, mapY: (y) => y * 10 });
+    // Unregistered, the command keeps its arguments; the built-in one still maps.
+    expect(out).toEqual(['vendor:dot', 2, 3, 4, 'moveTo', 2, 10, 10]);
+
+    registerScale9ShapeCommand('vendor:dot', (commands, at, mapper) => {
+      commands[at] = mapper.mapX(commands[at] as number);
+      commands[at + 1] = mapper.mapY(commands[at + 1] as number);
+    });
+    const mapped: ShapeCommandToken[] = ['vendor:dot', 2, 3, 4];
+    mapScale9ShapeCommands(mapped, mapped, { mapX: (x) => x * 10, mapY: (y) => y * 10 });
+    expect(mapped).toEqual(['vendor:dot', 2, 30, 40]);
+  });
+});
+
+describe('unregisterScale9ShapeCommand', () => {
+  it('drops the registered rule', () => {
+    registerScale9ShapeCommand('vendor:dot', (commands, at) => {
+      commands[at] = 0;
+    });
+    unregisterScale9ShapeCommand('vendor:dot');
+    const out: ShapeCommandToken[] = ['vendor:dot', 1, 5];
+    mapScale9ShapeCommands(out, out, { mapX: (x) => x, mapY: (y) => y });
+    expect(out).toEqual(['vendor:dot', 1, 5]);
   });
 });

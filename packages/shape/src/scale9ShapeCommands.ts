@@ -1,4 +1,4 @@
-import type { Scale9Mapper, ShapeCommandToken } from './contract.shape-types.ts';
+import type { Scale9Mapper, Scale9ShapeCommandRemap, ShapeCommandToken } from './contract.shape-types.ts';
 
 // Rewrites a shape's command stream through a nine-slice mapper, so the corners of a scaled shape keep
 // their size while the edges and centre stretch. This is pure command geometry — no renderer, no
@@ -92,10 +92,28 @@ export function mapScale9ShapeCommands(
         out[i + 3] = remappedPathData;
         break;
       }
+      default: {
+        // A command outside the built-in vocabulary is remapped by whatever its caller registered.
+        const remap = _scale9ShapeCommands.get(key);
+        if (remap !== undefined) remap(out, i + 2, mapper);
+        break;
+      }
     }
 
     i += argCount + 2;
   }
+}
+
+// Registers how `mapScale9ShapeCommands` remaps a command it has no built-in rule for. This is the
+// nine-slice seam for opt-in command vocabularies such as the triangle read path, which registers
+// through `registerShapeDrawTriangles`; it is contract-only, so applications reach it through such a
+// registrar. An unregistered command keeps its arguments unmapped.
+export function registerScale9ShapeCommand(key: string, remap: Scale9ShapeCommandRemap): void {
+  _scale9ShapeCommands.set(key, remap);
+}
+
+export function unregisterScale9ShapeCommand(key: string): void {
+  _scale9ShapeCommands.delete(key);
 }
 
 function remapPathData(out: number[], source: readonly number[], cmds: readonly number[], mapper: Scale9Mapper): void {
@@ -139,3 +157,7 @@ function remapPathData(out: number[], source: readonly number[], cmds: readonly 
     }
   }
 }
+
+// Nine-slice remapping is backend-neutral geometry policy, so it is process policy like the shape bounds
+// registry. It starts empty and only explicit register calls populate it.
+const _scale9ShapeCommands = new Map<string, Scale9ShapeCommandRemap>();
