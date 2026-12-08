@@ -56,8 +56,8 @@ use flight_shell::{
     HostShellExternalCapability, ShellExternalFuture, ShellExternalOutcome, ShellExternalReason,
 };
 use flight_surface::{
-    CanvasSurface, GlContextOptions, GpuCanvasAlphaMode, HostCanvasCapabilities,
-    HostCanvasCapability, HostGlCapabilities, HostGlCapability, HostSurfaceCapabilities,
+    GlContextOptions, GpuCanvasAlphaMode, HostCanvasCapabilities, HostCanvasCapability,
+    HostGlCapabilities, HostGlCapability, HostSurfaceCapabilities,
     HostSurfaceDisplayCapability, HostSurfaceResizeCapability, HostWgpuCapabilities,
     HostWgpuCapability, SurfaceBase, SurfaceRef, WgpuHostAcquisition,
     WgpuHostAcquisitionOptions, WgpuHostAcquisitionOwnership, WgpuPresentationSurface,
@@ -315,6 +315,7 @@ static SDL_HOST_LIVE: AtomicBool = AtomicBool::new(false);
 pub struct SdlHost {
     created_thread: ThreadId,
     native: SdlNativeState,
+    native_canvas_host: flight_host_canvas::NativeCanvasHost,
     state: Arc<ProviderState>,
     canvas_capabilities: HostCanvasCapabilities,
     window_capabilities: HostWindowCapabilities,
@@ -375,24 +376,34 @@ fn create_app_loop_capability(state: &Arc<ProviderState>) -> HostAppLoopCapabili
     };
 }
 
-fn create_canvas_capabilities(state: &Arc<ProviderState>) -> HostCanvasCapabilities {
+fn create_canvas_capabilities(
+    state: &Arc<ProviderState>,
+    native_host: &flight_host_canvas::NativeCanvasHost,
+) -> HostCanvasCapabilities {
+    let native = flight_host_canvas::get_native_canvas_host_capability(native_host);
+    let acquire = native.acquire.clone();
+    let create_surface = native.create_surface.clone();
+    let destroy_surface = native.destroy_surface.clone();
+    let release = native.release.clone();
+    let acquire_state = state.clone();
     let create_state = state.clone();
     let destroy_state = state.clone();
+    let release_state = state.clone();
     return HostCanvasCapabilities {
         context: Some(HostCanvasCapability {
-            provider: state.provider.clone(),
-            acquire: Arc::new(|_surface, _options| None),
-            create: Arc::new(|_window, _width, _height, _options| None),
-            create_surface: Arc::new(move |width, height| {
-                if !create_state.is_alive_on_creator_thread()
-                    || !width.is_finite()
-                    || !height.is_finite()
-                    || width <= 0.0
-                    || height <= 0.0
-                {
+            provider: native.provider.clone(),
+            acquire: Arc::new(move |surface, options| {
+                if !acquire_state.is_alive_on_creator_thread() {
                     return None;
                 }
-                let surface = allocate_surface::<CanvasSurface>(None);
+                return acquire(surface, options);
+            }),
+            create: Arc::new(|_window, _width, _height, _options| None),
+            create_surface: Arc::new(move |width, height| {
+                if !create_state.is_alive_on_creator_thread() {
+                    return None;
+                }
+                let surface = create_surface(width, height)?;
                 create_state
                     .canvas_surfaces
                     .lock()
@@ -401,15 +412,23 @@ fn create_canvas_capabilities(state: &Arc<ProviderState>) -> HostCanvasCapabilit
                 return Some(surface);
             }),
             destroy_surface: Arc::new(move |surface| {
-                if destroy_state.is_alive_on_creator_thread() {
-                    destroy_state
-                        .canvas_surfaces
-                        .lock()
-                        .unwrap()
-                        .remove(&(Arc::as_ptr(surface) as usize));
+                if !destroy_state.is_alive_on_creator_thread() {
+                    return;
+                }
+                if destroy_state
+                    .canvas_surfaces
+                    .lock()
+                    .unwrap()
+                    .remove(&(Arc::as_ptr(surface) as usize))
+                {
+                    destroy_surface(surface);
                 }
             }),
-            release: Arc::new(|_surface| {}),
+            release: Arc::new(move |surface| {
+                if release_state.is_alive_on_creator_thread() {
+                    release(surface);
+                }
+            }),
         }),
     };
 }
@@ -926,7 +945,8 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         gl_token,
     });
     let window_capabilities = create_window_capabilities(&state);
-    let canvas_capabilities = create_canvas_capabilities(&state);
+    let native_canvas_host = flight_host_canvas::create_native_canvas_host(None);
+    let canvas_capabilities = create_canvas_capabilities(&state, &native_canvas_host);
     let app_locale_capability = create_sdl_app_locale_capability(&provider);
     let app_loop_capability = create_app_loop_capability(&state);
     let lifecycle_capability = create_lifecycle_capability(&state);
@@ -974,6 +994,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
     let mut host = SdlHost {
         created_thread: std::thread::current().id(),
         native,
+        native_canvas_host,
         state,
         canvas_capabilities,
         window_capabilities,
@@ -2254,6 +2275,24 @@ impl Drop for SdlNativeState {
 }
 
 impl SdlHost {
+    /// Copies a live Canvas surface this SDL host created into `out` as straight-alpha RGBA rows,
+    /// top row first, and returns its device extent. Foreign, destroyed, stale-host and
+    /// wrong-thread surfaces read nothing.
+    pub fn read_canvas_surface_pixels(
+        &self,
+        out: &mut Vec<u8>,
+        surface: &SurfaceRef,
+    ) -> Option<(u32, u32)> {
+        if !self.state.is_alive_on_creator_thread() {
+            return None;
+        }
+        return flight_host_canvas::read_native_canvas_surface_pixels(
+            out,
+            &self.native_canvas_host,
+            surface,
+        );
+    }
+
     fn apply_command(&mut self, command: SdlWindowCommand) {
         match command {
             SdlWindowCommand::ReconfigureWgpu(width, height) => {

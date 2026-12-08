@@ -2721,6 +2721,38 @@ pub unsafe extern "C" fn flight_read_sdl_host_gl_pixels(host: *mut FfiSdlGlHostH
 }"#,
     },
     HostWrapper {
+        name: "flight_read_sdl_host_canvas_surface_pixels",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Copies a live Canvas surface created by this SDL host into out as tightly packed straight-alpha RGBA8 rows, top row first, writes its device extent to width and height, and returns true. Returns false without writing dimensions for a refused host, NULL pointer, foreign or destroyed surface, or out_len short of width * height * 4. The surface may be either the owned host surface or an alias from flight_create_canvas_surface_from_native_handle; destroying the owned host surface invalidates both. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_read_sdl_host_canvas_surface_pixels(host: *mut FfiSdlGlHostHandle, surface: *const std::ffi::c_void, out: *mut u8, out_len: usize, width: *mut u32, height: *mut u32) -> bool {
+    if surface.is_null() || out.is_null() || width.is_null() || height.is_null() {
+        return false;
+    }
+    return ffi_with_ready_sdl_gl_host(host, |entry| {
+        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let surface = unsafe { &*surface.cast::<flight_sdk::Ref<flight_sdk::CanvasSurface>>() };
+            let erased: flight_sdk::SurfaceRef = surface.clone();
+            let mut pixels = Vec::new();
+            let Some((surface_width, surface_height)) = entry.host.read_canvas_surface_pixels(&mut pixels, &erased) else {
+                return false;
+            };
+            if out_len < pixels.len() {
+                return false;
+            }
+            unsafe {
+                std::ptr::copy_nonoverlapping(pixels.as_ptr(), out, pixels.len());
+                width.write(surface_width);
+                height.write(surface_height);
+            }
+            return true;
+        }))
+        .unwrap_or(false);
+    })
+    .unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
         name: "flight_select_gl_compressed_texture_format",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Returns the index of the first canonical TextureContainerFormat candidate supported for native compressed upload by state's live GL context, or SIZE_MAX when none is supported. Candidates are borrowed UTF-8 strings. A refused state, NULL candidates, NULL or invalid UTF-8 entries and unknown formats do not reach GL; invalid entries are skipped. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current). A Rust panic is contained and returns SIZE_MAX."]

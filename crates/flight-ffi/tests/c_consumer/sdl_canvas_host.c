@@ -1,4 +1,5 @@
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <threads.h>
 
@@ -17,6 +18,7 @@ struct canvas_observation {
   void *routes;
   void *capability;
   void *surface;
+  void *alias;
 };
 
 static int refuse_foreign_thread(void *opaque) {
@@ -24,6 +26,13 @@ static int refuse_foreign_thread(void *opaque) {
   CHECK(flight_get_sdl_host_canvas_capability(seen->host) == NULL);
   CHECK(flight_create_canvas_host_surface(seen->routes, seen->capability, 2.0, 3.0) == NULL);
   CHECK(flight_get_canvas_host_surface(seen->routes, seen->surface) == NULL);
+  CHECK(flight_create_canvas_surface_from_native_handle(seen->capability, seen->surface, NULL) ==
+        NULL);
+  uint8_t pixels[32 * 24 * 4];
+  uint32_t width = 0;
+  uint32_t height = 0;
+  CHECK(!flight_read_sdl_host_canvas_surface_pixels(seen->host, seen->alias, pixels,
+                                                    sizeof(pixels), &width, &height));
   return 0;
 }
 
@@ -51,7 +60,19 @@ int main(void) {
   CHECK(copy != NULL);
   flight_free_host_canvas_capability(copy);
 
-  struct canvas_observation seen = {host, routes, capability, surface};
+  void *alias = flight_create_canvas_surface_from_native_handle(capability, surface, NULL);
+  CHECK(alias != NULL);
+  uint8_t pixels[32 * 24 * 4];
+  uint32_t width = 0;
+  uint32_t height = 0;
+  CHECK(flight_read_sdl_host_canvas_surface_pixels(host, alias, pixels, sizeof(pixels), &width,
+                                                   &height));
+  CHECK(width == 32 && height == 24);
+  for (size_t index = 0; index < sizeof(pixels); index += 1) {
+    CHECK(pixels[index] == 0);
+  }
+
+  struct canvas_observation seen = {host, routes, capability, surface, alias};
   thrd_t thread;
   int denied = 1;
   CHECK(thrd_create(&thread, refuse_foreign_thread, &seen) == thrd_success);
@@ -62,6 +83,10 @@ int main(void) {
   flight_free_host_canvas_capability(copy);
   flight_destroy_canvas_host_surface(routes, surface);
   CHECK(flight_get_canvas_host_surface(routes, surface) == NULL);
+  CHECK(!flight_read_sdl_host_canvas_surface_pixels(host, alias, pixels, sizeof(pixels), &width,
+                                                    &height));
+  flight_destroy_canvas_surface(capability, alias);
+  flight_free_canvas_surface_ref(alias);
   flight_free_canvas_surface_ref(surface);
 
   surface = flight_create_canvas_host_surface(routes, capability, 16.0, 12.0);

@@ -1291,6 +1291,7 @@ dependencies = [
  "flight-glyphatlas",
  "flight-host",
  "flight-host-audio-mixer",
+ "flight-host-canvas",
  "flight-host-headless",
  "flight-input",
  "flight-interaction",
