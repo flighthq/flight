@@ -53,7 +53,6 @@ notification	disposeNotificationReplySubscription	skip:async_uncapturable_argume
 quadbatch	QuadBatch.data.ids	node_data_field_accessor
 quadbatch	QuadBatch.data.transforms	node_data_field_accessor
 registry	withKindMapEntry	generic_function
-render-wgpu	standardWgpuTextureResolvers	constant_value
 scene2d	HtmlView.data.element	node_data_field_accessor
 scene2d	createNode2D	generic_function
 scene3d	createNode3D	generic_function

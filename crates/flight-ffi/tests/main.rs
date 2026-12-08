@@ -121,3 +121,5 @@ mod flight_ffi_u32_vec_carrier_test;
 mod flight_ffi_vec_handle_test;
 #[path = "wgpu_backend_scan_test.rs"]
 mod flight_ffi_wgpu_backend_scan_test;
+#[path = "wgpu_texture_resolver_table_test.rs"]
+mod flight_ffi_wgpu_texture_resolver_table_test;

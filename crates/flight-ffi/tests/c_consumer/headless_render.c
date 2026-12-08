@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "flight_ffi.h"
 
@@ -226,6 +227,63 @@ static bool inspect_wgpu_render_texture_leases(void *opaque, void *lease_list) {
          probe->teardown_refused && probe->item_dimensions_match;
 }
 
+/* Register the resolver functions borrowed from the projected standard table, rather than calling
+ * the convenience registrar. The three exported kind constants make the table membership and key
+ * order observable to C; the function values remain process-static borrows owned by Rust. */
+static bool register_projected_standard_wgpu_texture_resolvers(void *state) {
+  char *expected[] = {flight_get_bitmap_texture_source_kind(),
+                      flight_get_image_texture_source_kind(),
+                      flight_get_render_target_texture_source_kind()};
+  bool valid = state != NULL && flight_get_standard_wgpu_texture_resolvers_len() == 3 &&
+               flight_get_standard_wgpu_texture_resolvers_key_at(3) == NULL &&
+               flight_get_standard_wgpu_texture_resolvers_value_at(3) == NULL;
+  for (size_t i = 0; i < 3; ++i) {
+    char *kind = flight_get_standard_wgpu_texture_resolvers_key_at(i);
+    void *resolver = flight_get_standard_wgpu_texture_resolvers_value_at(i);
+    valid = valid && expected[i] != NULL && kind != NULL && resolver != NULL &&
+            strcmp(kind, expected[i]) == 0;
+    if (valid) {
+      flight_register_wgpu_texture_resolver(state, kind, resolver);
+    }
+    flight_free_string(kind);
+    flight_free_string(expected[i]);
+  }
+  return valid;
+}
+
+/* Resolve a real Bitmap source through the table C just registered. The resulting entry exposes
+ * its one uploaded mip and source version; mutating the bitmap must publish a newer version through
+ * a second dispatch, proving this is an observable GPU realization rather than table enumeration. */
+static bool verify_projected_wgpu_bitmap_texture_resolver(void *state) {
+  void *bitmap = flight_create_bitmap(2, 1, 0x10203040);
+  void *source = flight_bitmap_as_texture_source(bitmap);
+  void *texture = flight_create_texture(NULL);
+  bool valid = bitmap != NULL && source != NULL && texture != NULL;
+  if (valid) {
+    flight_set_texture_source__texture(texture, source);
+  }
+  void *first = valid ? flight_resolve_wgpu_texture__texture(state, texture, -1, -1) : NULL;
+  uint32_t first_version = 0;
+  valid = valid && first != NULL && flight_get_wgpu_texture_entry_mip_level_count(first) == 1 &&
+          flight_get_wgpu_texture_entry_version(first, &first_version);
+
+  if (valid) {
+    flight_set_bitmap_pixel(bitmap, 1, 0, 0xa0b0c0d0);
+  }
+  void *second = valid ? flight_resolve_wgpu_texture__texture(state, texture, -1, -1) : NULL;
+  uint32_t second_version = 0;
+  valid = valid && second != NULL && flight_get_wgpu_texture_entry_mip_level_count(second) == 1 &&
+          flight_get_wgpu_texture_entry_version(second, &second_version) &&
+          second_version > first_version;
+
+  flight_free_wgpu_texture_entry_ref(second);
+  flight_free_wgpu_texture_entry_ref(first);
+  flight_free_texture_ref(texture);
+  flight_free_texture_source_ref(source);
+  flight_free_bitmap_ref(bitmap);
+  return valid;
+}
+
 int main(int argc, char **argv) {
   CHECK(argc == 3);
   char *svg = read_text(argv[1]);
@@ -248,8 +306,9 @@ int main(int argc, char **argv) {
   flight_free_wgpu_render_state_options(state_options);
   CHECK(state != NULL);
   flight_register_wgpu_standard_material(state);
-  flight_register_standard_wgpu_texture_resolvers(state);
   flight_register_wgpu_scene2d_render_preset(state);
+  CHECK(register_projected_standard_wgpu_texture_resolvers(state));
+  CHECK(verify_projected_wgpu_bitmap_texture_resolver(state));
 
   /* One pool owns all three canonical RenderTexture leases. An unready source is an ordinary
    * negative result; the narrow clear helper then resolves the live host device token, verifies
