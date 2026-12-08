@@ -3284,6 +3284,11 @@ fn prebuilt_static_library_paths_are_selected_by_variant() {
         return Some(executable.clone().into_os_string());
     });
     assert_eq!(selected.as_deref(), Some(executable.as_path()));
+    let selected = prebuilt_static_library_path_with(Library::HostHeadless, |name| {
+        assert_eq!(name, "FLIGHT_FFI_PREBUILT_HOST_HEADLESS");
+        return Some(executable.clone().into_os_string());
+    });
+    assert_eq!(selected.as_deref(), Some(executable.as_path()));
 }
 
 #[test]
@@ -3308,6 +3313,10 @@ fn static_library_selection_filters_library_backed_c_tests() {
     assert!(!static_library_is_selected_with(
         Library::HostHeadless,
         get_environment
+    ));
+    assert!(static_library_is_selected_with(
+        Library::HostHeadless,
+        |_| Some(OsString::from("host-headless"))
     ));
 }
 
