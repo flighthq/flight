@@ -191,7 +191,7 @@ pub fn create_test_scene_render_state(canvas: &TestCanvas) -> CanvasRenderState 
     let renderers: [(
         &str,
         &'static flight_render::NodeRenderer<CanvasRenderState>,
-    ); 5] = [
+    ); 7] = [
         (
             flight_scene2d::DISPLAY_OBJECT_KIND,
             &CANVAS_SCENE2D_RENDERER,
@@ -203,6 +203,14 @@ pub fn create_test_scene_render_state(canvas: &TestCanvas) -> CanvasRenderState 
             &CANVAS_QUAD_BATCH_RENDERER,
         ),
         (flight_tilemap::TILEMAP_KIND, &CANVAS_TILEMAP_RENDERER),
+        (
+            flight_shape::contract::SCALE9_SHAPE_KIND,
+            &CANVAS_SCALE9_SHAPE_RENDERER,
+        ),
+        (
+            flight_scene2d::SCALE9_SPRITE_KIND,
+            &CANVAS_SCALE9_SPRITE_RENDERER,
+        ),
     ];
     for (kind, renderer) in renderers {
         flight_render::register_node_renderer(&mut state, kind.to_string(), renderer);
