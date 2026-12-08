@@ -88,6 +88,7 @@ pub fn create_canvas_render_state_runtime(
         next_pass_id: 0,
         pass_stack: Vec::new(),
         pending_texture_misses: Arc::new(Mutex::new(Vec::new())),
+        render_cache_targets: None,
         render_textures: Arc::new(Mutex::new(HashMap::new())),
         teardowns: Vec::new(),
     };

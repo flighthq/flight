@@ -222,6 +222,9 @@ pub struct CanvasRenderStateRuntime {
     // Texture source kinds the resolver set found no resolver for, waiting to be reported through
     // the state's registry-miss signal: the set reports without the state in hand.
     pub(crate) pending_texture_misses: Arc<Mutex<Vec<(RenderRegistryTable, Kind)>>>,
+    // The render-cache targets this state composites, by cache entity id; `None` until the first
+    // target is allocated, when the state registers the teardown that destroys them.
+    pub(crate) render_cache_targets: Option<HashMap<u64, Ref<CanvasRenderTarget>>>,
     pub render_textures: CanvasRenderTextures,
     pub teardowns: Vec<CanvasRenderStateTeardown>,
 }

@@ -7,6 +7,8 @@ mod flight_scene2d_canvas_canvas_atlas_region_test;
 mod flight_scene2d_canvas_canvas_bitmap_text_test;
 #[path = "canvas_bitmap_texture_resolver_test.rs"]
 mod flight_scene2d_canvas_canvas_bitmap_texture_resolver_test;
+#[path = "canvas_cache_test.rs"]
+mod flight_scene2d_canvas_canvas_cache_test;
 #[path = "canvas_clip_rectangle_test.rs"]
 mod flight_scene2d_canvas_canvas_clip_rectangle_test;
 #[path = "canvas_clip_test.rs"]
