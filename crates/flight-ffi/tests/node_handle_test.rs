@@ -464,18 +464,60 @@ fn shape_node_data_accessors_clone_refs_and_preserve_morph_binding_ownership() {
 }
 
 #[test]
-fn generic_node_constructors_generate_owned_handles() {
+fn generic_node_roots_have_concrete_owned_producer_coverage() {
     let census = generated("ffi_root_census.tsv");
+    let residual = generated("ffi_root_census_residual.tsv");
+    let graph = generated("ffi_reachability_graph.tsv");
     let header = generated("flight_ffi.h");
-    for (package, root, symbol) in [
-        ("node", "createNode", "flight_create_node"),
-        ("scene2d", "createNode2D", "flight_create_node2d"),
-        ("scene3d", "createNode3D", "flight_create_node3d"),
+    let wrappers = generated("ffi_generated.rs");
+    for (package, root, symbol, concrete_call, projection) in [
+        (
+            "node",
+            "createNode",
+            "flight_create_node",
+            "create_node::<flight_sdk::NodeFields>(kind)",
+            "ffi_node_from_concrete(node)",
+        ),
+        (
+            "scene2d",
+            "createNode2D",
+            "flight_create_node2d",
+            "create_node2d::<flight_sdk::DisplayObject>(kind, None)",
+            "ffi_node_from_concrete_2d(node)",
+        ),
+        (
+            "scene3d",
+            "createNode3D",
+            "flight_create_node3d",
+            "create_node3d::<flight_sdk::scene3d::contract::Node3DFields>(Some(kind))",
+            "ffi_node_from_concrete_3d(node)",
+        ),
     ] {
         let row = format!("{package}\t{root}\tgenerated\t");
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
+        assert!(
+            !residual
+                .lines()
+                .any(|actual| actual.starts_with(&format!("{package}\t{root}\t"))),
+            "{package} {root} retained an actionable row after its concrete projection"
+        );
         let declaration = format!("FlightNode * {symbol}(");
         assert!(header.contains(&declaration), "missing {declaration}");
+        let body = wrapper(&wrappers, symbol);
+        assert!(body.contains(concrete_call), "{symbol} lost {concrete_call}");
+        assert!(body.contains(projection), "{symbol} lost {projection}");
+        assert!(
+            graph
+                .lines()
+                .any(|actual| actual == format!("function|{symbol}|surface|reachable|-")),
+            "{symbol} is not reachable"
+        );
+        assert!(
+            graph
+                .lines()
+                .any(|actual| actual == format!("produce|{symbol}|Box<FlightNode>")),
+            "{symbol} is not an owned FlightNode producer"
+        );
     }
 }
 

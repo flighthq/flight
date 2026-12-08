@@ -1176,6 +1176,45 @@ static void check_shape_bounds_context(void) {
 }
 
 static void check_node_carriers(void) {
+  FlightNode *authored2d = flight_create_node2d("c-authored-2d");
+  FlightNode *default2d = flight_create_node2d(NULL);
+  FlightNode *authored3d = flight_create_node3d("c-authored-3d");
+  FlightNode *default3d = flight_create_node3d(NULL);
+  expect(authored2d != NULL && default2d != NULL && authored3d != NULL && default3d != NULL,
+         "the generic node roots have concrete default-runtime constructors");
+
+  char *authored2d_kind = flight_get_node_kind(authored2d);
+  char *default2d_kind = flight_get_node_kind(default2d);
+  char *authored3d_kind = flight_get_node_kind(authored3d);
+  char *default3d_kind = flight_get_node_kind(default3d);
+  expect(authored2d_kind != NULL && strcmp(authored2d_kind, "c-authored-2d") == 0,
+         "the concrete Node2D constructor preserves a caller-authored kind");
+  expect(default2d_kind != NULL && strcmp(default2d_kind, "DisplayObject") == 0,
+         "the concrete Node2D constructor selects its default kind");
+  expect(authored3d_kind != NULL && strcmp(authored3d_kind, "c-authored-3d") == 0,
+         "the concrete Node3D constructor preserves a caller-authored kind");
+  expect(default3d_kind != NULL && strcmp(default3d_kind, "Node3D") == 0,
+         "the concrete Node3D constructor selects its default kind");
+  flight_free_string(authored2d_kind);
+  flight_free_string(default2d_kind);
+  flight_free_string(authored3d_kind);
+  flight_free_string(default3d_kind);
+
+  expect(flight_get_node2d_visible(authored2d) && flight_set_node2d_x(authored2d, 13.25) &&
+             flight_get_node2d_x(authored2d) == 13.25,
+         "the concrete Node2D constructor installs observable authored 2D fields");
+  expect(!flight_set_node3d_position_x(authored2d, 4.0),
+         "the concrete Node2D constructor does not claim a 3D field view");
+  expect(flight_get_node3d_visible(authored3d) && flight_set_node3d_position_z(authored3d, -8.5) &&
+             flight_get_node3d_position_z(authored3d) == -8.5,
+         "the concrete Node3D constructor installs observable authored 3D fields");
+  expect(!flight_set_node2d_x(authored3d, 4.0),
+         "the concrete Node3D constructor does not claim a 2D field view");
+
+  const char invalid_kind[] = {(char)0xff, '\0'};
+  expect(flight_create_node2d(invalid_kind) == NULL && flight_create_node3d(invalid_kind) == NULL,
+         "the concrete generic-root constructors reject invalid UTF-8 kinds");
+
   FlightNode *container = flight_create_display_object();
   FlightNode *sprite = flight_create_sprite();
   FlightNode *shape = flight_create_shape();
@@ -1334,6 +1373,10 @@ static void check_node_carriers(void) {
   flight_free_node(bitmap_text);
   flight_free_node(text_label);
   flight_free_node(node3d);
+  flight_free_node(authored2d);
+  flight_free_node(default2d);
+  flight_free_node(authored3d);
+  flight_free_node(default3d);
   flight_free_node(NULL);
 }
 
