@@ -212,10 +212,13 @@ fn gl_compressed_texture_upload_dispatches_from_strict_c() {
     for operation in [
         "ffi_resolve_sdl_gl_render_state(state)",
         "gl_registries.compressed_texture_upload",
-        "create_gl_texture(state)",
+        "get_parameter_texture(gl, glow::TEXTURE_BINDING_2D)",
+        "create_texture(gl)",
         "upload(",
-        "get_error(&*state.gl)",
-        "delete_texture(&*state.gl, texture)",
+        "get_error(gl)",
+        "active_texture(gl, unit)",
+        "bind_texture(gl, glow::TEXTURE_2D, binding)",
+        "delete_texture(gl, texture)",
     ] {
         assert!(upload.contains(operation), "upload lacks `{operation}`");
     }

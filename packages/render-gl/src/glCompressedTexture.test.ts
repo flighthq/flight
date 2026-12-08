@@ -27,6 +27,8 @@ function makeGl(available: Readonly<Record<string, Record<string, number>>>): We
     TEXTURE_2D: 0x0de1,
     TEXTURE_2D_ARRAY: 0x8c1a,
     TEXTURE_CUBE_MAP_POSITIVE_X: 0x8515,
+    activeTexture: vi.fn(),
+    bindTexture: vi.fn(),
     getExtension: vi.fn((name: string) => available[name] ?? null),
     compressedTexImage2D: vi.fn(),
     compressedTexSubImage3D: vi.fn(),
@@ -184,6 +186,8 @@ describe('uploadGlCompressedTextureContainer', () => {
     expect(gl.compressedTexImage2D).toHaveBeenCalledTimes(1);
     expect(gl.compressedTexImage2D).toHaveBeenCalledWith(gl.TEXTURE_2D, 0, 0x83f3, 4, 4, 0, expect.any(Uint8Array));
     expect(gl.texImage2D).not.toHaveBeenCalled();
+    expect(gl.activeTexture).not.toHaveBeenCalled();
+    expect(gl.bindTexture).not.toHaveBeenCalled();
   });
 
   it('decodes to RGBA and uploads via texImage2D when native support is missing', () => {

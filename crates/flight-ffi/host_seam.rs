@@ -2831,7 +2831,7 @@ pub unsafe extern "C" fn flight_select_gl_compressed_texture_format(state: *mut 
     HostWrapper {
         name: "flight_upload_gl_compressed_image",
         surface: true,
-        source: r#"#[doc = "flight-ffi contract|Creates and binds one temporary GL texture, then dispatches state's registered compressed-texture uploader for resource in linear or sRGB space. Returns true only when an uploader is registered, it accepts the resource, and GL reports no upload error. The temporary texture is deleted before return. A refused state or NULL resource returns false without reaching GL. The resource is borrowed for this call only. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current). A Rust panic is contained and returns false."]
+        source: r#"#[doc = "flight-ffi contract|Creates and binds one temporary GL texture, then dispatches state's registered compressed-texture uploader for resource in linear or sRGB space. Returns true only when an uploader is registered, it accepts the resource, and GL reports no upload error. The active texture unit and its 2D binding are restored and the temporary texture is deleted before return. A refused state or NULL resource returns false without reaching GL. The resource is borrowed for this call only. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current). A Rust panic is contained and returns false."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_upload_gl_compressed_image(state: *mut flight_sdk::GlRenderState, resource: *const std::ffi::c_void, srgb: bool) -> bool {
     let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
@@ -2845,29 +2845,40 @@ pub unsafe extern "C" fn flight_upload_gl_compressed_image(state: *mut flight_sd
         let Some(upload) = state.gl_registries.compressed_texture_upload else {
             return false;
         };
-        let Ok(texture) = flight_sdk::create_gl_texture(state) else {
+        let gl = &*state.gl;
+        let (unit, binding) = unsafe {
+            (
+                glow::HasContext::get_parameter_i32(gl, glow::ACTIVE_TEXTURE) as u32,
+                glow::HasContext::get_parameter_texture(gl, glow::TEXTURE_BINDING_2D),
+            )
+        };
+        let Ok(texture) = (unsafe { glow::HasContext::create_texture(gl) }) else {
             return false;
         };
         for _ in 0..8 {
-            if unsafe { glow::HasContext::get_error(&*state.gl) } == glow::NO_ERROR {
+            if unsafe { glow::HasContext::get_error(gl) } == glow::NO_ERROR {
                 break;
             }
         }
-        let color_space = if srgb {
-            flight_sdk::TextureColorSpace::Srgb
-        } else {
-            flight_sdk::TextureColorSpace::Linear
-        };
-        let resource = resource.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let uploaded = upload(
-            &state.gl,
-            &resource,
-            state.gl_registries.compressed_texture_decoder,
-            color_space,
-        );
-        let clean = unsafe { glow::HasContext::get_error(&*state.gl) } == glow::NO_ERROR;
-        unsafe { glow::HasContext::delete_texture(&*state.gl, texture); }
-        return uploaded && clean;
+        // The scratch texture never becomes a renderer texture realization.
+        unsafe { glow::HasContext::bind_texture(gl, glow::TEXTURE_2D, Some(texture)); }
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let color_space = if srgb {
+                flight_sdk::TextureColorSpace::Srgb
+            } else {
+                flight_sdk::TextureColorSpace::Linear
+            };
+            let resource = resource.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let uploaded = upload(gl, &resource, state.gl_registries.compressed_texture_decoder, color_space);
+            let clean = unsafe { glow::HasContext::get_error(gl) } == glow::NO_ERROR;
+            return uploaded && clean;
+        }));
+        unsafe {
+            glow::HasContext::active_texture(gl, unit);
+            glow::HasContext::bind_texture(gl, glow::TEXTURE_2D, binding);
+            glow::HasContext::delete_texture(gl, texture);
+        }
+        return result.unwrap_or(false);
     }))
     .unwrap_or(false);
 }"#,

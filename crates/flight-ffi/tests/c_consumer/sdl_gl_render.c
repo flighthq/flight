@@ -197,7 +197,25 @@ static bool pixel_matches(const unsigned char *frame, int x, int y, uint32_t rgb
          near_channel(pixel[3], (unsigned char)rgba);
 }
 
-static int verify_gl_compressed_texture_upload(void *state) {
+typedef struct GlCompressedUploadProbe {
+  void *state;
+  const void *resource;
+  void (*get_integer)(unsigned int, int *);
+  unsigned int texture;
+  unsigned int unit;
+} GlCompressedUploadProbe;
+
+static bool check_gl_compressed_upload_binding(void *opaque) {
+  GlCompressedUploadProbe *probe = opaque;
+  int unit = 0, texture = 0;
+  probe->get_integer(0x84e0u, &unit);    /* GL_ACTIVE_TEXTURE */
+  probe->get_integer(0x8069u, &texture); /* GL_TEXTURE_BINDING_2D */
+  return (unsigned int)unit == probe->unit && (unsigned int)texture == probe->texture &&
+         !flight_upload_gl_compressed_image(probe->state, probe->resource, false);
+}
+
+static int verify_gl_compressed_texture_upload(FlightSdlGlHost *host, void *state, void *target,
+                                               const FlightNode *root) {
   static const char *const candidates[] = {
       "notAFormat", "bc1", "etc2Rgb", "bc3", "etc2Rgba", "bc7", "astc4x4",
   };
@@ -234,8 +252,48 @@ static int verify_gl_compressed_texture_upload(void *state) {
   flight_register_gl_compressed_texture_upload(state, false);
   CHECK(!flight_upload_gl_compressed_image(state, resource, false));
   flight_register_gl_compressed_texture_upload(state, true);
+
+  void (*active_texture)(unsigned int) =
+      (void (*)(unsigned int))SDL_GL_GetProcAddress("glActiveTexture");
+  void (*bind_texture)(unsigned int, unsigned int) =
+      (void (*)(unsigned int, unsigned int))SDL_GL_GetProcAddress("glBindTexture");
+  void (*gen_textures)(int, unsigned int *) =
+      (void (*)(int, unsigned int *))SDL_GL_GetProcAddress("glGenTextures");
+  void (*delete_textures)(int, const unsigned int *) =
+      (void (*)(int, const unsigned int *))SDL_GL_GetProcAddress("glDeleteTextures");
+  GlCompressedUploadProbe probe = {
+      .state = state,
+      .resource = resource,
+      .get_integer = (void (*)(unsigned int, int *))SDL_GL_GetProcAddress("glGetIntegerv"),
+      .unit = 0x84c1u, /* GL_TEXTURE1 */
+  };
+  CHECK(active_texture && bind_texture && gen_textures && delete_textures && probe.get_integer);
+
+  void *proxies = flight_create_gl_scene_2d_render_proxies(host);
+  CHECK(proxies != NULL && flight_prepare_gl_scene_2d_render(state, proxies, root));
+  void *pass = flight_begin_gl_render_pass(state, target, NULL);
+  CHECK(pass != NULL);
+  flight_render_gl_scene2d(state, proxies, pass, root, NULL);
+
+  int previous_unit = 0, previous_texture = 0;
+  probe.get_integer(0x84e0u, &previous_unit);
+  active_texture(probe.unit);
+  probe.get_integer(0x8069u, &previous_texture);
+  gen_textures(1, &probe.texture);
+  CHECK(probe.texture != 0);
+  bind_texture(0x0de1u, probe.texture); /* GL_TEXTURE_2D */
+  CHECK(flight_with_gl_custom_draw(state, check_gl_compressed_upload_binding, &probe));
   CHECK(flight_upload_gl_compressed_image(state, resource, false));
   CHECK(flight_upload_gl_compressed_image(state, resource, true));
+  CHECK(flight_with_gl_custom_draw(state, check_gl_compressed_upload_binding, &probe));
+  bind_texture(0x0de1u, (unsigned int)previous_texture);
+  delete_textures(1, &probe.texture);
+  active_texture((unsigned int)previous_unit);
+
+  flight_render_gl_scene2d(state, proxies, pass, root, NULL);
+  CHECK(flight_end_gl_render_pass(state, pass));
+  flight_free_gl_render_pass(pass);
+  flight_free_gl_scene_2d_render_proxies(proxies);
   flight_register_gl_compressed_texture_upload(state, false);
   CHECK(!flight_upload_gl_compressed_image(state, resource, false));
   CHECK(!flight_upload_gl_compressed_image(NULL, resource, false));
@@ -1566,7 +1624,6 @@ int main(void) {
   flight_free_gl_render_state_options(state_options);
   CHECK(state != NULL);
   CHECK(verify_scene_coverage(state) == 0);
-  CHECK(verify_gl_compressed_texture_upload(state) == 0);
   CHECK(verify_gl_effect_runner_dispatch(state) == 0);
 
   GlStateBracketProbe bracket_probe = {host, 0, true, true};
@@ -1862,6 +1919,7 @@ int main(void) {
   for (size_t index = 0; index < sizeof PROBES / sizeof PROBES[0]; ++index) {
     CHECK(pixel_matches(frame, PROBES[index].x, PROBES[index].y, PROBES[index].first_frame));
   }
+  CHECK(verify_gl_compressed_texture_upload(host, state, target, root) == 0);
 
   flight_register_gl_node_renderer(state, CUSTOM_KIND, shape_renderer);
 
