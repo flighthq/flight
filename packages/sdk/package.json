@@ -624,6 +624,10 @@
       "types": "./dist/tray.d.ts",
       "default": "./dist/tray.js"
     },
+    "./trianglebatch": {
+      "types": "./dist/trianglebatch.d.ts",
+      "default": "./dist/trianglebatch.js"
+    },
     "./tween": {
       "types": "./dist/tween.d.ts",
       "default": "./dist/tween.js"
@@ -823,6 +827,7 @@
     "@flighthq/timeline": "*",
     "@flighthq/tokens": "*",
     "@flighthq/tray": "*",
+    "@flighthq/trianglebatch": "*",
     "@flighthq/tween": "*",
     "@flighthq/updater": "*",
     "@flighthq/useragent": "*",

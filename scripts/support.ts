@@ -68,6 +68,7 @@ const AREA_LABELS: Record<string, string> = {
   shape: 'Shapes / Vector',
   sprite: 'Sprites',
   text: 'Text',
+  trianglebatch: 'TriangleBatch',
   textlabel: 'Text',
   tilemap: 'Tilemap',
   video: 'Video',

@@ -147,6 +147,7 @@ const packageNamesByLayer: Readonly<Record<PackageLayer, readonly string[]>> = {
     '@flighthq/timeline',
     '@flighthq/tokens',
     '@flighthq/tray',
+    '@flighthq/trianglebatch',
     '@flighthq/tween',
     '@flighthq/updater',
     '@flighthq/useragent',

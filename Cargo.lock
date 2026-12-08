@@ -2588,6 +2588,7 @@ dependencies = [
  "flight-timeline",
  "flight-tokens",
  "flight-tray",
+ "flight-trianglebatch",
  "flight-tween",
  "flight-updater",
  "flight-useragent",
@@ -3066,6 +3067,19 @@ dependencies = [
  "flight-menu",
  "flight-signals",
  "flight-stream",
+]
+
+[[package]]
+name = "flight-trianglebatch"
+version = "0.6.0"
+dependencies = [
+ "flight-entity",
+ "flight-geometry",
+ "flight-log",
+ "flight-node",
+ "flight-scene2d",
+ "flight-signals",
+ "flight-texture",
 ]
 
 [[package]]

@@ -460,6 +460,9 @@
       "path": "../tray/tsconfig.runtime.json"
     },
     {
+      "path": "../trianglebatch/tsconfig.runtime.json"
+    },
+    {
       "path": "../tween/tsconfig.runtime.json"
     },
     {

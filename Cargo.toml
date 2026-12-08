@@ -167,6 +167,7 @@ default-members = [
     "crates/flight-timeline",
     "crates/flight-tokens",
     "crates/flight-tray",
+    "crates/flight-trianglebatch",
     "crates/flight-tween",
     "crates/flight-updater",
     "crates/flight-useragent",
@@ -291,6 +292,7 @@ flight-statechart = { path = "crates/flight-statechart", version = "0.6.0" }
 flight-statusbar = { path = "crates/flight-statusbar", version = "0.6.0" }
 flight-stream = { path = "crates/flight-stream", version = "0.6.0" }
 flight-swf = { path = "crates/flight-swf", version = "0.6.0" }
+flight-trianglebatch = { path = "crates/flight-trianglebatch", version = "0.6.0" }
 flight-tween = { path = "crates/flight-tween", version = "0.6.0" }
 flight-xml = { path = "crates/flight-xml", version = "0.6.0" }
 flight-resource = { path = "crates/flight-resource", version = "0.6.0" }

@@ -1,0 +1,8 @@
+protected:
+  - createTriangleBatchData
+  - createTriangleBatchRuntime
+  - createTriangleBatchSignals
+  - getTriangleBatchRuntime
+  - initializeTriangleBatchData
+  - initializeTriangleBatchSignals
+  - setTriangleBatchGuard

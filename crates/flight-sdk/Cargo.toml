@@ -173,6 +173,7 @@ flight-tilemap-formats = { workspace = true }
 flight-timeline = { workspace = true }
 flight-tokens = { workspace = true }
 flight-tray = { workspace = true }
+flight-trianglebatch = { workspace = true }
 flight-tween = { workspace = true }
 flight-updater = { workspace = true }
 flight-useragent = { workspace = true }

@@ -768,6 +768,7 @@ const SCAN_CRATES: &[&str] = &[
     "flight-timeline",
     "flight-tokens",
     "flight-tray",
+    "flight-trianglebatch",
     "flight-tween",
     "flight-updater",
     "flight-useragent",
@@ -1335,6 +1336,7 @@ const SIGNAL_PAYLOAD_POLICIES: &[(&str, &str)] = &[
     ("f32", "connect"),
     ("f64", "connect"),
     ("i32", "connect"),
+    ("u32", "connect"),
     ("usize", "connect"),
 ];
 // These APIs need a complete typed ownership family before they can cross the ABI.
@@ -2301,6 +2303,7 @@ const PACKAGE_PRIVATE_RUNTIME_STATE: &[&str] = &[
     "QuadBatchRuntime",
     "SocketRuntime",
     "SpriteRuntime",
+    "TriangleBatchRuntime",
     "WgpuDeviceRuntime",
     "WgpuRenderStateRuntime",
 ];
@@ -2624,6 +2627,7 @@ fn collect_record_list_fields(crates_dir: &Path) -> (Vec<RecordListField>, Vec<S
                     | "TextLabelData"
                     | "BitmapTextData"
                     | "QuadBatchData"
+                    | "TriangleBatchData"
                     | "ShapeData"
                     | "MorphShapeData"
                     | "Scale9ShapeData"
@@ -9444,6 +9448,13 @@ fn is_quad_batch_node_data_special_field(struct_name: &str, ty: &str) -> bool {
     struct_name == "QuadBatchData" && ty == "QuadTransformType"
 }
 
+// Every TriangleBatchData field crosses through the FlightNode accessors of
+// generate_triangle_batch_node_data_accessors, or through the SDK range setters (colors), so no
+// raw-record accessor is generated for the data.
+fn is_triangle_batch_node_data_special_field(struct_name: &str) -> bool {
+    struct_name == "TriangleBatchData"
+}
+
 fn is_scene2d_node_data_special_field(struct_name: &str, ty: &str) -> bool {
     struct_name == "Scale9SpriteData" && ty == "Rectangle"
 }
@@ -11426,6 +11437,14 @@ fn generate_field_accessors(
             }
         }
         for (name, code) in
+            generate_triangle_batch_node_data_accessors(struct_name, &field.name, &field.ty)
+        {
+            if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
+                output.push_str(&code);
+                output.push('\n');
+            }
+        }
+        for (name, code) in
             generate_scene2d_node_data_accessors(struct_name, &field.name, &field.ty)
         {
             if !is_read_only_writer(struct_name, &name) && seen_names.insert(name) {
@@ -11444,6 +11463,7 @@ fn generate_field_accessors(
         if is_text_node_data_special_field(struct_name, &field.ty)
             || is_bitmap_text_node_data_special_field(struct_name, &field.ty)
             || is_quad_batch_node_data_special_field(struct_name, &field.ty)
+            || is_triangle_batch_node_data_special_field(struct_name)
             || is_shape_node_data_special_field(struct_name, &field.ty)
             || is_scene2d_node_data_special_field(struct_name, &field.ty)
         {
@@ -11919,6 +11939,80 @@ pub unsafe extern "C" fn {setter}(node: *mut FlightNode, values: *const {element
             ty,
             &["TextureAtlas"],
         );
+    }
+    accessors
+}
+
+fn generate_triangle_batch_node_data_accessors(
+    struct_name: &str,
+    field: &str,
+    ty: &str,
+) -> Vec<(String, String)> {
+    if struct_name != "TriangleBatchData" {
+        return Vec::new();
+    }
+    match field {
+        // Colors are optional and sized to the vertex capacity: NULL reads as no colors, and a
+        // write either clears them or replaces exactly one color per reserved vertex.
+        "colors" => {
+            return vec![
+                (
+                    "flight_get_triangle_batch_colors".to_string(),
+                    "#[doc = \"flight-ffi contract|Reports the TriangleBatch.data.colors length through len (0 when the batch has no per-vertex colors) and copies at most capacity packed 0xRRGGBBAA colors into out; either may be NULL. Returns false for a NULL or wrong-kind node handle.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_get_triangle_batch_colors(node: *const FlightNode, out: *mut u32, capacity: usize, len: *mut usize) -> bool {\n    let Some(node) = (unsafe { ffi_node_handle(node) }) else { return false; };\n    let Some(view) = ffi_node_concrete::<flight_sdk::TriangleBatch>(node) else { return false; };\n    let value = view.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    let colors = value.data.colors.as_deref().unwrap_or(&[]);\n    if !len.is_null() { unsafe { *len = colors.len(); } }\n    if !out.is_null() {\n        for (index, item) in colors.iter().take(capacity).enumerate() { unsafe { *out.add(index) = *item; } }\n    }\n    true\n}".to_string(),
+                ),
+                (
+                    "flight_set_triangle_batch_colors".to_string(),
+                    "#[doc = \"flight-ffi contract|Clears TriangleBatch.data.colors when values is NULL and len is 0, or replaces them with exactly one packed 0xRRGGBBAA color per reserved vertex, then invalidates the batch. Any other length, or a NULL or wrong-kind node handle, returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_set_triangle_batch_colors(node: *mut FlightNode, values: *const u32, len: usize) -> bool {\n    let Some(node) = (unsafe { ffi_node_handle(node) }) else { return false; };\n    let Some(view) = ffi_node_concrete::<flight_sdk::TriangleBatch>(node) else { return false; };\n    let mut target = view.write().unwrap_or_else(std::sync::PoisonError::into_inner);\n    if values.is_null() {\n        if len != 0 { return false; }\n        target.data.colors = None;\n    } else {\n        if len != flight_sdk::get_triangle_batch_vertex_capacity(&target) { return false; }\n        target.data.colors = Some(unsafe { ffi_slice_from_raw_parts(values, len) }.to_vec());\n    }\n    flight_sdk::invalidate_triangle_batch(&mut *target);\n    true\n}".to_string(),
+                ),
+            ];
+        }
+        "texture" => {
+            return generate_node_data_optional_ref_accessors_for_node(
+                "TriangleBatch",
+                field,
+                ty,
+                &["Texture"],
+            );
+        }
+        _ => {}
+    }
+    let mut accessors = generate_node_data_value_accessors("TriangleBatch", field, ty);
+    if matches!(field, "indices" | "positions" | "uvs") {
+        let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+        let (element, _) = get_scalar_list_field_element(&ty)
+            .expect("TriangleBatch stores its vertex and index arrays in scalar buffers");
+        accessors.truncate(1);
+        let setter = format!("flight_set_triangle_batch_{field}");
+        accessors.push((
+            setter.clone(),
+            format!(
+                r#"#[doc = "flight-ffi contract|Copies exactly the existing length of TriangleBatch.data.{field} and invalidates the batch (version and bounds). Invalid inputs return false without changing counts or capacity."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn {setter}(node: *mut FlightNode, values: *const {element}, len: usize) -> bool {{
+    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return false; }};
+    let Some(view) = ffi_node_concrete::<flight_sdk::TriangleBatch>(node) else {{ return false; }};
+    let mut target = view.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if len != target.data.{field}.len() || (values.is_null() && len != 0) {{ return false; }}
+    let values = unsafe {{ ffi_slice_from_raw_parts(values, len) }};
+    target.data.{field}.copy_from_slice(values);
+    flight_sdk::invalidate_triangle_batch(&mut *target);
+    true
+}}
+"#
+            ),
+        ));
+    }
+    if matches!(field, "vertex_count" | "index_count") {
+        let other = if field == "vertex_count" { "index_count" } else { "vertex_count" };
+        let (vertex, index) = if field == "vertex_count" { ("value", "target.data.index_count") } else { ("target.data.vertex_count", "value") };
+        accessors.retain(|(name, _)| name.starts_with("flight_get_"));
+        let setter = format!("flight_set_triangle_batch_{field}");
+        accessors.push((
+            setter.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Resizes TriangleBatch.data.{field} through the SDK resize verb, keeping {other}, so the arrays retain sufficient capacity. A NULL or wrong-kind node handle returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(node: *mut FlightNode, value: usize) -> bool {{\n    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return false; }};\n    let Some(view) = ffi_node_concrete::<flight_sdk::TriangleBatch>(node) else {{ return false; }};\n    let mut target = view.write().unwrap_or_else(std::sync::PoisonError::into_inner);\n    let (vertex_count, index_count) = ({vertex}, {index});\n    flight_sdk::resize_triangle_batch(&mut *target, vertex_count, index_count);\n    true\n}}"
+            ),
+        ));
     }
     accessors
 }

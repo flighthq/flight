@@ -333,6 +333,8 @@
       "@flighthq/timeline/*": ["./packages/timeline/src/*"],
       "@flighthq/timeline-spritesheet": ["./packages/timeline-spritesheet/src/index.ts"],
       "@flighthq/timeline-spritesheet/*": ["./packages/timeline-spritesheet/src/*"],
+      "@flighthq/trianglebatch": ["./packages/trianglebatch/src/index.ts"],
+      "@flighthq/trianglebatch/*": ["./packages/trianglebatch/src/*"],
       "@flighthq/tween": ["./packages/tween/src/index.ts"],
       "@flighthq/tween/*": ["./packages/tween/src/*"],
       "@flighthq/easing": ["./packages/easing/src/index.ts"],

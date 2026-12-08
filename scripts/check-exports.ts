@@ -177,6 +177,7 @@ const GOVERNED_PACKAGES = [
   'tool-pipeline',
   'tool-registry',
   'tray',
+  'trianglebatch',
   'tween',
   'updater',
   'useragent',

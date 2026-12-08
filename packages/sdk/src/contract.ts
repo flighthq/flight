@@ -602,6 +602,7 @@ export {
 } from '@flighthq/tilemap-formats';
 export * from '@flighthq/timeline';
 export * from '@flighthq/tray';
+export * from '@flighthq/trianglebatch';
 export * from '@flighthq/tween';
 export type { HostAudioCodecCapability } from '@flighthq/audio/contract';
 export type { AudioDeviceOperation, HostAudioDeviceCapability } from '@flighthq/media/contract';

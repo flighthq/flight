@@ -1367,6 +1367,7 @@ export {
 export * from '@flighthq/tokens';
 export * from '@flighthq/timeline';
 export * from '@flighthq/tray';
+export * from '@flighthq/trianglebatch';
 export * from '@flighthq/tween';
 export type {
   NumericProps,

@@ -162,6 +162,7 @@
     { "path": "./packages/tokens" },
     { "path": "./packages/tool-capture" },
     { "path": "./packages/tray" },
+    { "path": "./packages/trianglebatch" },
     { "path": "./packages/tween" },
     { "path": "./packages/easing" },
     { "path": "./packages/vite-plugin-manifest" },

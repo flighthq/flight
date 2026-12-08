@@ -177,6 +177,7 @@ pub use flight_tilemap_formats::*;
 pub use flight_timeline::*;
 pub use flight_tokens::*;
 pub use flight_tray::*;
+pub use flight_trianglebatch::*;
 pub use flight_tween::*;
 pub use flight_updater::*;
 pub use flight_useragent::*;
@@ -793,6 +794,10 @@ pub mod tokens {
 
 pub mod tray {
     pub use flight_tray::*;
+}
+
+pub mod trianglebatch {
+    pub use flight_trianglebatch::*;
 }
 
 pub mod tween {

@@ -198,6 +198,7 @@ pub const SCAN_CRATES: &[&str] = &[
     "flight-timeline",
     "flight-tokens",
     "flight-tray",
+    "flight-trianglebatch",
     "flight-tween",
     "flight-updater",
     "flight-useragent",
