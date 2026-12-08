@@ -69,8 +69,34 @@ mod push_wgpu_clip_contours {
         let runtime = get_wgpu_render_state_runtime(&state);
         assert_eq!(runtime.current_mask_depth, 1);
         assert_eq!(runtime.clip_contour_stack.len(), 1);
-        // One quad fan -> two triangles -> six vertices.
+        // One quad tessellates to two triangles.
         assert_eq!(runtime.clip_contour_stack[0].vertex_count, 6);
+        submit_wgpu_frame(&mut state);
+    }
+
+    #[test]
+    fn uploads_triangles_that_exclude_a_concave_notch() {
+        let mut state = create_test_state_in_pass();
+        let records = record_test_commands(&get_wgpu_render_state_native_device(&state));
+        let contour = vec![
+            0.0, 0.0, 6.0, 0.0, 6.0, 6.0, 4.0, 6.0, 4.0, 2.0, 2.0, 2.0, 2.0, 6.0, 0.0, 6.0,
+        ];
+
+        push_wgpu_clip_contours(&mut state, &[contour], PathWinding::NonZero, &identity());
+
+        let entry = &get_wgpu_render_state_runtime(&state).clip_contour_stack[0];
+        let upload = recorded_buffer_writes(&records)
+            .into_iter()
+            .find(|write| write.buffer == entry.vertex_buffer)
+            .expect("clip vertex upload");
+        let mut twice_area = 0.0;
+        for t in bytes_to_f32(&upload.data).chunks_exact(6) {
+            let area = (t[2] - t[0]) * (t[5] - t[1]) - (t[3] - t[1]) * (t[4] - t[0]);
+            assert!(area > 0.0);
+            twice_area += area;
+        }
+        assert_eq!(entry.vertex_count, 18);
+        assert_eq!(twice_area, 2.0 * (36.0 - 8.0));
         submit_wgpu_frame(&mut state);
     }
 

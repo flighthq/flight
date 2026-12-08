@@ -1,4 +1,5 @@
 import type { Matrix } from '@flighthq/geometry/contract';
+import { appendPathPolygon, createPath, tessellatePath } from '@flighthq/path/contract';
 import type { PathWinding } from '@flighthq/path/contract';
 import {
   WgpuBufferUsage,
@@ -31,10 +32,8 @@ import { flushWgpuQuadBatchWriter } from './wgpuQuadBatchWriter.ts';
 // 'decrement-clamp'). This is sibling-safe (each pop restores its own region) and nests cleanly. Scissor
 // (rect) clips compose independently via setScissorRect, exactly as before.
 //
-// LIMITATION: increment-clamp counts coverage, not winding, so a single simple/convex contour clips
-// exactly (circles, rounded rects, convex polygons) but holes / self-intersecting even-odd fills are not
-// yet honored — `winding` is accepted but not applied. The webgl backend has the same single-level
-// coverage behavior. A true winding pass (separate front/back ops + a cover stamp) is a follow-up.
+// Each simple contour is triangulated before stamping. Multiple contours stamp their union.
+// Holes and self-intersections require a winding-aware fill mesh.
 //
 // Cannot be visually captured headless (no GPU adapter); the unit test asserts the pipeline/stencil call
 // shape against the mock device. Mirror this against the verified webgl result when a GPU is available.
@@ -140,30 +139,23 @@ function createClipContourUniformBuffer(state: WgpuRenderState, t: Readonly<Matr
   return buffer;
 }
 
-// Expands each contour's triangle fan (origin, i, i+1) into a triangle-list vertex buffer — Wgpu has
-// no TRIANGLE_FAN topology. Color writes are masked off in the pipeline, so only the stencil moves.
+// The depth stamp counts triangle coverage, so the mesh must stay inside a concave contour.
 function createClipContourVertexBuffer(
   state: WgpuRenderState,
   contours: readonly (readonly number[])[],
 ): { vertexBuffer: WgpuBuffer; vertexCount: number } {
-  const tris: number[] = [];
-  for (let c = 0; c < contours.length; c++) {
-    const contour = contours[c];
-    const pointCount = contour.length >> 1;
-    if (pointCount < 3) continue;
-    for (let i = 1; i < pointCount - 1; i++) {
-      tris.push(
-        contour[0],
-        contour[1],
-        contour[i * 2],
-        contour[i * 2 + 1],
-        contour[(i + 1) * 2],
-        contour[(i + 1) * 2 + 1],
-      );
-    }
+  const path = createPath();
+  for (const contour of contours) {
+    appendPathPolygon(path, contour.length % 2 === 0 ? contour : contour.slice(0, -1));
   }
-  const data = new Float32Array(tris);
-  const vertexCount = data.length >> 1;
+  const mesh = tessellatePath(path);
+  const vertexCount = mesh.indices.length;
+  const data = new Float32Array(vertexCount * 2);
+  for (let i = 0; i < vertexCount; i++) {
+    const source = mesh.indices[i] * 2;
+    data[i * 2] = mesh.vertices[source];
+    data[i * 2 + 1] = mesh.vertices[source + 1];
+  }
   const vertexBuffer = state.device.createBuffer({
     size: Math.max(4, data.byteLength),
     usage: WgpuBufferUsage.VERTEX | WgpuBufferUsage.COPY_DST,

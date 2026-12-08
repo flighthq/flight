@@ -10,14 +10,13 @@
 //! redraws the same geometry to DECREMENT back to d. Sibling-safe and nests cleanly; scissor
 //! (rect) clips compose independently.
 //!
-//! LIMITATION: increment-clamp counts coverage, not winding, so a simple/convex contour clips
-//! exactly but holes and self-intersecting even-odd fills are not yet honored — `winding` is
-//! accepted but not applied, as on the GL backend.
+//! Each simple contour is triangulated before stamping. Multiple contours stamp their union.
+//! Holes and self-intersections require a winding-aware fill mesh.
 
 use std::collections::HashMap;
 
 use flight_geometry::Matrix;
-use flight_path::PathWinding;
+use flight_path::{PathWinding, append_path_polygon, create_path, tessellate_path};
 use flight_render_wgpu::{
     WgpuClipContourEntry, WgpuClipContourPipelines, WgpuCommandRecord, WgpuRenderPipelineRecord,
     WgpuRenderState, get_wgpu_render_pass_viewport, get_wgpu_render_state_native_device,
@@ -69,30 +68,25 @@ fn create_clip_contour_uniform_buffer(state: &WgpuRenderState, t: &Matrix) -> wg
     return buffer;
 }
 
-// Expands each contour's triangle fan (origin, i, i+1) into a triangle-list vertex buffer — WebGPU
-// has no TRIANGLE_FAN topology. Color writes are masked off, so only the stencil moves.
+// The depth stamp counts triangle coverage, so the mesh must stay inside a concave contour.
 // flight-lint: allow(f64) clip contours are the exact f64 coordinate arrays flight-clip stores
 fn create_clip_contour_vertex_buffer(
     state: &WgpuRenderState,
     contours: &[Vec<f64>],
 ) -> (wgpu::Buffer, u32) {
-    let mut tris: Vec<f32> = Vec::new();
+    let mut path = create_path(None);
     for contour in contours {
-        let point_count = contour.len() >> 1;
-        if point_count < 3 {
-            continue;
-        }
-        for i in 1..point_count - 1 {
-            tris.extend_from_slice(&[
-                contour[0] as f32,
-                contour[1] as f32,
-                contour[i * 2] as f32,
-                contour[i * 2 + 1] as f32,
-                contour[(i + 1) * 2] as f32,
-                contour[(i + 1) * 2 + 1] as f32,
-            ]);
-        }
+        append_path_polygon(&mut path, &contour[..contour.len() - contour.len() % 2]);
     }
+    let mesh = tessellate_path(&path, None);
+    let tris: Vec<f32> = mesh
+        .indices
+        .iter()
+        .flat_map(|index| {
+            let i = *index as usize * 2;
+            [mesh.vertices[i] as f32, mesh.vertices[i + 1] as f32]
+        })
+        .collect();
     let vertex_count = (tris.len() >> 1) as u32;
     let byte_length = std::mem::size_of_val(tris.as_slice()) as u64;
     let native = get_wgpu_render_state_native_device(state);

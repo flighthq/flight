@@ -75,7 +75,27 @@ describe('pushWgpuClipContours', () => {
 
     expect(runtime.currentMaskDepth).toBe(1);
     expect(runtime.clipContourStack.length).toBe(1);
-    expect(runtime.clipContourStack[0].vertexCount).toBe(6); // one quad fan -> two triangles -> 6 verts
+    expect(runtime.clipContourStack[0].vertexCount).toBe(6);
+  });
+
+  it('uploads triangles that exclude a concave notch', async () => {
+    const state = await makeState();
+    const upload = vi.spyOn(state.device.queue, 'writeBuffer');
+    const contour = [0, 0, 6, 0, 6, 6, 4, 6, 4, 2, 2, 2, 2, 6, 0, 6];
+
+    pushWgpuClipContours(state, [contour], 'nonZero', createMatrix());
+
+    const entry = getWgpuRenderStateRuntime(state).clipContourStack[0];
+    const triangles = upload.mock.calls.find(([buffer]) => buffer === entry.vertexBuffer)?.[2] as Float32Array;
+    let twiceArea = 0;
+    for (let i = 0; i < triangles.length; i += 6) {
+      const [ax, ay, bx, by, cx, cy] = triangles.subarray(i, i + 6);
+      const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      expect(area).toBeGreaterThan(0);
+      twiceArea += area;
+    }
+    expect(entry.vertexCount).toBe(18);
+    expect(twiceArea).toBe(2 * (36 - 8));
   });
 
   it('draws the contour with the parent depth as the stencil reference', async () => {
