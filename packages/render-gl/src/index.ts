@@ -15,15 +15,7 @@ export { createExternalGlTexture, disposeExternalGlTexture } from './glExternalT
 export { clearGlRenderTarget, clearGlRenderTargetAttachments } from './glFullscreenPass.ts';
 export * from './glPresentRenderTarget.ts';
 export * from './glQuadMaterialRegistry.ts';
-export {
-  beginGlCustomDraw,
-  beginGlRenderPass,
-  endGlCustomDraw,
-  endGlRenderPass,
-  getGlCurrentRenderPass,
-  getGlCustomDrawContext,
-  registerGlCustomNodeRenderer,
-} from './glRenderPass.ts';
+export { beginGlRenderPass, endGlRenderPass, getGlCurrentRenderPass } from './glRenderPass.ts';
 export { buildGlRenderRegistries, createGlRenderState, destroyGlRenderState } from './glRenderState.ts';
 export * from './glRenderStateBracket.ts';
 export {

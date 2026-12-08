@@ -2,6 +2,10 @@ public:
   - standardWgpuTextureResolvers
 
 protected:
+  - beginWgpuCustomDraw
+  - endWgpuCustomDraw
+  - getWgpuCustomDrawPass
+  - registerWgpuCustomNodeRenderer
   - bindWgpuRenderTexture
   - resolveWgpuApplyBlendMode
   - resolveWgpuSmoothingBindGroup
