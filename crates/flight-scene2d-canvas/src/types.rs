@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
 
+use flight_effects::Effect;
 use flight_entity::{Entity, EntityRuntimeSlot, Kind, Ref};
 use flight_geometry::Matrix;
 use flight_host::{
@@ -42,6 +43,19 @@ pub type CanvasShapeHandler = fn(
     usize,
     &CanvasTextureResolvers,
 );
+
+/// What a canvas effect runner is handed (TS `CanvasEffectContext`): the state it runs for, the
+/// target it reads, the distinct target it writes, and the pool it borrows scratch targets from.
+/// The renderer owns this seam; `flight-effects-canvas` supplies the built-in runners.
+pub struct CanvasEffectContext<'a> {
+    pub state: &'a CanvasRenderState,
+    pub source: &'a Ref<CanvasRenderTarget>,
+    pub dest: &'a Ref<CanvasRenderTarget>,
+    pub pool: &'a mut CanvasRenderTargetPool,
+}
+
+/// The canvas realization registered against an effect `kind` (TS `CanvasEffectRunner`).
+pub type CanvasEffectRunner = fn(&mut CanvasEffectContext<'_>, &dyn Effect);
 
 /// A shape command a canvas replays, registered on a render state by its key (TS
 /// `CanvasShapeCommand`). Its bounds contribution is registered separately, on the caller's shape
@@ -192,6 +206,7 @@ pub struct CanvasRenderStateOptions {
     pub blend_mode_application: Option<CanvasBlendModeApplication>,
     pub canvas_host: Option<HostCanvasCapability>,
     pub canvas_texture_resolvers: Option<Arc<CanvasTextureResolvers>>,
+    pub effects: Option<KindMap<CanvasEffectRunner>>,
     pub image_smoothing_enabled: Option<bool>,
     pub image_smoothing_quality: Option<String>,
     pub material_renderers: Option<KindMap<CanvasQuadMaterialRenderer>>,
@@ -204,6 +219,9 @@ pub struct CanvasRenderStateOptions {
 /// target, the compositing values last written to the context, the resolver set, the canvas host
 /// offscreen surfaces come from, the smoothing policy and the teardowns.
 pub struct CanvasRenderStateRuntime {
+    // Backdrop targets a blend or composite effect names by key, so it can read a layer it did not
+    // produce. The table holds the targets only and never frees them; `None` until one registers.
+    pub canvas_blend_effect_backdrops: Option<HashMap<String, Ref<CanvasRenderTarget>>>,
     pub canvas_host: Option<HostCanvasCapability>,
     pub canvas_texture_resolvers: Arc<CanvasTextureResolvers>,
     // The alpha last written to the context; NaN forces the next write.
@@ -212,6 +230,8 @@ pub struct CanvasRenderStateRuntime {
     pub current_blend_mode: Option<String>,
     pub current_render_target: Option<Ref<CanvasRenderTarget>>,
     pub destroyed: bool,
+    // The effect runners an effect pass dispatches through, by effect kind.
+    pub effects: KindMap<CanvasEffectRunner>,
     pub image_smoothing_enabled: bool,
     pub image_smoothing_quality: String,
     // The material renderers a quad batch or tilemap draw consults, by material kind.

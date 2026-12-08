@@ -21,6 +21,7 @@ flight-bitmap = { workspace = true }
 flight-bitmaptext = { workspace = true }
 flight-clip = { workspace = true }
 flight-color = { workspace = true }
+flight-effects = { workspace = true }
 flight-geometry = { workspace = true }
 flight-host = { workspace = true }
 flight-image = { workspace = true }

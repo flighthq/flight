@@ -67,6 +67,9 @@ pub fn create_canvas_render_state(options: Option<&CanvasRenderStateOptions>) ->
         .clone()
         .unwrap_or_else(|| "high".to_string());
     state.canvas_runtime.material_renderers = options.material_renderers.clone();
+    if let Some(effects) = &options.effects {
+        state.canvas_runtime.effects = effects.clone();
+    }
     return state;
 }
 
@@ -76,12 +79,17 @@ pub fn create_canvas_render_state_runtime(
     canvas_texture_resolvers: Arc<CanvasTextureResolvers>,
 ) -> CanvasRenderStateRuntime {
     return CanvasRenderStateRuntime {
+        canvas_blend_effect_backdrops: None,
         canvas_host: None,
         canvas_texture_resolvers,
         current_alpha: f32::NAN,
         current_blend_mode: None,
         current_render_target: None,
         destroyed: false,
+        effects: KindMap {
+            entries: HashMap::new(),
+            key_order: Vec::new(),
+        },
         image_smoothing_enabled: true,
         image_smoothing_quality: "high".to_string(),
         material_renderers: None,
