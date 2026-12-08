@@ -659,6 +659,10 @@
     },
     {
       "packageName": "interaction",
+      "registrar": "registerShapeDrawTrianglesHitTest"
+    },
+    {
+      "packageName": "interaction",
       "registrar": "registerShapeHitTest"
     },
     {
@@ -1399,7 +1403,15 @@
     },
     {
       "packageName": "shape",
+      "registrar": "registerScale9ShapeCommand"
+    },
+    {
+      "packageName": "shape",
       "registrar": "registerShapeBoundsCommand"
+    },
+    {
+      "packageName": "shape",
+      "registrar": "registerShapeDrawTriangles"
     },
     {
       "packageName": "skeleton2d",

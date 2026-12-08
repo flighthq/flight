@@ -24,6 +24,8 @@ mod flight_interaction_node_interactive_state_binding_test;
 mod flight_interaction_register_default_hit_tests_test;
 #[path = "register_quad_batch_hit_test_test.rs"]
 mod flight_interaction_register_quad_batch_hit_test_test;
+#[path = "register_shape_draw_triangles_hit_test_test.rs"]
+mod flight_interaction_register_shape_draw_triangles_hit_test_test;
 #[path = "register_shape_hit_test_test.rs"]
 mod flight_interaction_register_shape_hit_test_test;
 #[path = "register_sprite_hit_test_test.rs"]

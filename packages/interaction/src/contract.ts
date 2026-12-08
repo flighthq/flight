@@ -10,6 +10,7 @@ export * from './nodeInteractionState.ts';
 export * from './nodeInteractiveStateBinding.ts';
 export * from './registerDefaultHitTests.ts';
 export * from './registerQuadBatchHitTest.ts';
+export * from './registerShapeDrawTrianglesHitTest.ts';
 export * from './registerShapeHitTest.ts';
 export * from './registerSpriteHitTest.ts';
 export * from './registerTextHitTest.ts';
