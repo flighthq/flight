@@ -3444,7 +3444,7 @@ fn build_static_library_with_cargo(library: Library) -> PathBuf {
 }
 
 fn prebuilt_static_library_path(library: Library) -> Option<PathBuf> {
-    return prebuilt_static_library_path_with(library, env::var_os);
+    return prebuilt_static_library_path_with(library, |name| env::var_os(name));
 }
 
 fn prebuilt_static_library_path_with(
@@ -3477,7 +3477,7 @@ fn static_library_environment_variable(library: Library) -> String {
 }
 
 fn static_library_is_selected(library: Library) -> bool {
-    return static_library_is_selected_with(library, env::var_os);
+    return static_library_is_selected_with(library, |name| env::var_os(name));
 }
 
 fn static_library_is_selected_with(
