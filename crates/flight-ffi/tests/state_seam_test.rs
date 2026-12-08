@@ -101,11 +101,16 @@ fn canvas_host_surface_table_preserves_host_provenance_and_unlocks_its_lifecycle
             "flight_destroy_canvas_surface",
         ),
     ] {
+        // The SDL window host lends a HostCanvasCapability, so with it linked the canvas host
+        // surface lifecycle is reachable; without it, it stays tied to a host-issued capability.
+        let classification = if cfg!(feature = "host-sdl") {
+            format!("function|{function}|surface|reachable|-\n")
+        } else {
+            format!("function|{function}|surface|policy-exempt|host_capability\n")
+        };
         assert!(
-            graph.contains(&format!(
-                "function|{function}|surface|policy-exempt|host_capability\n"
-            )),
-            "{function} must stay tied to a host-issued capability"
+            graph.contains(&classification),
+            "{function} must be reachable exactly when a host lends a canvas capability"
         );
         assert!(
             census
