@@ -103,7 +103,7 @@ fn advance_canvas_shape_pen(state: &mut CanvasShapeDrawState, x: f64, y: f64) {
 }
 
 // `beginFill(color, alpha)`: an alpha under 0.005 fills nothing.
-fn draw_canvas_begin_fill(
+pub(crate) fn draw_canvas_begin_fill(
     context: &dyn Canvas2DContext,
     state: &mut CanvasShapeDrawState,
     buf: &[ShapeCommandToken],
@@ -124,7 +124,7 @@ fn draw_canvas_begin_fill(
 }
 
 // `beginGradientFill(type, colors, alphas, ratios, matrix, spread, interpolation, focal)`.
-fn draw_canvas_begin_gradient_fill(
+pub(crate) fn draw_canvas_begin_gradient_fill(
     context: &dyn Canvas2DContext,
     state: &mut CanvasShapeDrawState,
     buf: &[ShapeCommandToken],
@@ -143,7 +143,7 @@ fn draw_canvas_begin_gradient_fill(
 // `beginTextureFill(texture, matrix)`: fills with a pattern over the texture's window, in the
 // space of the fill matrix. A singular matrix fills untransformed, as no matrix does: its inverse
 // would map every fill coordinate through a defined but wrong matrix.
-fn draw_canvas_begin_texture_fill(
+pub(crate) fn draw_canvas_begin_texture_fill(
     context: &dyn Canvas2DContext,
     state: &mut CanvasShapeDrawState,
     buf: &[ShapeCommandToken],
@@ -314,7 +314,7 @@ fn draw_canvas_line_texture_style(
     }
 }
 
-fn draw_canvas_line_to(
+pub(crate) fn draw_canvas_line_to(
     context: &dyn Canvas2DContext,
     state: &mut CanvasShapeDrawState,
     buf: &[ShapeCommandToken],
@@ -328,7 +328,7 @@ fn draw_canvas_line_to(
     advance_canvas_shape_pen(state, x, y);
 }
 
-fn draw_canvas_move_to(
+pub(crate) fn draw_canvas_move_to(
     context: &dyn Canvas2DContext,
     state: &mut CanvasShapeDrawState,
     buf: &[ShapeCommandToken],

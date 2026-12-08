@@ -10,9 +10,9 @@ use flight_render_gl::GlRenderState;
 use flight_scene2d_gl::contract::*;
 use flight_shape::contract::{
     GradientType, Shape, append_shape_begin_fill, append_shape_begin_gradient_fill,
-    append_shape_end_fill, append_shape_line_style, append_shape_line_to, append_shape_move_to,
-    append_shape_path, append_shape_rectangle, create_shape,
-    register_default_shape_bounds_commands,
+    append_shape_draw_triangles, append_shape_end_fill, append_shape_line_style,
+    append_shape_line_to, append_shape_move_to, append_shape_path, append_shape_rectangle,
+    create_shape, register_default_shape_bounds_commands, register_shape_draw_triangles,
 };
 
 use crate::gl_test_helper::{
@@ -97,6 +97,51 @@ fn batch_count(state: &GlRenderState) -> usize {
 
 mod draw_gl_shape {
     use super::*;
+
+    // GL seam evidence for the 2x2 triangle grid: GL has no triangle mesh handler, so a shape carrying
+    // condensed triangles takes the raster lane and its pixels are the canvas command set's raster of
+    // them (see the canvas grid evidence in flight-scene2d-canvas), uploaded as one quad.
+    #[test]
+    fn rasterizes_a_shape_carrying_triangles_through_the_lent_canvas_command_set() {
+        let (mut state, _hosts) = create_gl_state_with_hosts();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let record = seen.clone();
+        register_gl_shape_rasterizer(
+            &mut state,
+            Some(Arc::new(move |_, commands, _| {
+                record.lock().unwrap().extend(
+                    commands
+                        .iter()
+                        .filter_map(|token| token.as_str().map(str::to_string)),
+                );
+            })),
+        );
+        register_gl_standard_material(&mut state);
+        let shape = create_shape();
+        append_shape_begin_fill(&shape, 0x00cc00ff, None);
+        let mut vertices = Vec::new();
+        for y in 0..3 {
+            for x in 0..3 {
+                vertices.extend([f64::from(x) * 8.0, f64::from(y) * 8.0]);
+            }
+        }
+        let indices = [0.0, 1.0, 4.0, 0.0, 4.0, 3.0, 1.0, 2.0, 5.0, 1.0, 5.0, 4.0];
+        append_shape_draw_triangles(&shape, &vertices, Some(&indices), None, None);
+        let bounds_state = shape.read().unwrap().data.bounds_state.clone();
+        register_shape_draw_triangles(&bounds_state);
+        let proxy = make_shape_node(&mut state, shape, true);
+
+        draw_gl_shape(&mut state, &proxy);
+
+        assert_eq!(count_calls("draw_elements"), 0);
+        assert_eq!(batch_count(&state), 1);
+        assert!(
+            seen.lock()
+                .unwrap()
+                .iter()
+                .any(|key| key == "drawTriangles")
+        );
+    }
 
     #[test]
     fn draws_a_solid_fill_and_open_solid_stroke_as_gpu_meshes_in_one_shape() {

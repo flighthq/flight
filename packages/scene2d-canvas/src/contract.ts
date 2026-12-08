@@ -5,6 +5,7 @@ export * from './canvasCSSFilterBinding.ts';
 export * from './canvasCache.ts';
 export * from './canvasClip.ts';
 export * from './canvasClipRectangle.ts';
+export * from './canvasDrawTriangles.ts';
 export * from './canvasElement.ts';
 export * from './canvasFillPattern.ts';
 export * from './canvasImageSource.ts';

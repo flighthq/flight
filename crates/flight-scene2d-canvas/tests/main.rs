@@ -15,6 +15,8 @@ mod flight_scene2d_canvas_canvas_clip_rectangle_test;
 mod flight_scene2d_canvas_canvas_clip_test;
 #[path = "canvas_css_filter_binding_test.rs"]
 mod flight_scene2d_canvas_canvas_css_filter_binding_test;
+#[path = "canvas_draw_triangles_test.rs"]
+mod flight_scene2d_canvas_canvas_draw_triangles_test;
 #[path = "canvas_fill_pattern_test.rs"]
 mod flight_scene2d_canvas_canvas_fill_pattern_test;
 #[path = "canvas_image_texture_resolver_test.rs"]

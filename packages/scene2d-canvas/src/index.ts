@@ -8,6 +8,7 @@ export {
   canvasRenderCacheRenderer,
 } from './canvasCache.ts';
 export * from './canvasClip.ts';
+export * from './canvasDrawTriangles.ts';
 export * from './canvasElement.ts';
 export * from './canvasImageSource.ts';
 export * from './canvasImageTextureResolver.ts';
