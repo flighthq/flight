@@ -98,7 +98,10 @@ fn make_test_video_host(width: f32, height: f32) -> HostVideoCapability {
 fn make_video_texture(width: u32, height: u32) -> Texture {
     let host = make_test_video_host(width as f32, height as f32);
     let mut resource = create_video_resource();
-    resource.element = Some(make_host_image_source(width, height));
+    // A host only reads the elements it provides.
+    let mut element = make_host_image_source(width, height);
+    Arc::get_mut(&mut element).unwrap().provider = host.provider.clone();
+    resource.element = Some(element);
     let mut texture = create_video_texture(&host, &resource, None);
     texture.texture_fields_mut().sampler.mipmaps = false;
     advance_video_texture(&host, &mut texture);

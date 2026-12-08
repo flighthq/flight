@@ -10493,7 +10493,7 @@ fn generate_host_capability_inventory_report(inventory: &[HostCapabilityInventor
             report,
             "struct|{}|{}|{}|rust_public={}|ffi_constructor=false|withdrawn_priority={withdrawn_priority}|fields={}|callbacks={}",
             capability.owner,
-            capability.source.display(),
+            capability.source.display().to_string().replace('\\', "/"),
             capability.name,
             capability.public_reachable,
             capability.fields.len(),

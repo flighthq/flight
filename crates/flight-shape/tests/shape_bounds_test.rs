@@ -239,9 +239,10 @@ mod bounds_source_parity {
             &*tangent.read().unwrap(),
             Some(ShapeBoundsMode::Fill)
         ));
-        assert_eq!(tangent_bounds.x, 0.0);
-        assert_eq!(tangent_bounds.y, 0.0);
-        assert_eq!(tangent_bounds.width, 100.0);
+        // The arc goes through the platform's sine and cosine, which differ in the last bits.
+        assert!(tangent_bounds.x.abs() < 1e-9);
+        assert!(tangent_bounds.y.abs() < 1e-9);
+        assert!((tangent_bounds.width - 100.0).abs() < 1e-9);
         assert!((tangent_bounds.height - 20.0).abs() < 1e-4);
     }
 

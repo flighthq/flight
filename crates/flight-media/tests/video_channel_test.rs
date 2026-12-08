@@ -57,7 +57,10 @@ mod destroy_video_channel {
 
     #[test]
     fn composes_with_resource_and_texture_teardown_channel_first() {
-        let (_, host, _, resource, channel) = channel();
+        let (_, mut host, _, resource, channel) = channel();
+        // A host only reads the elements it provides.
+        let element = resource.read().unwrap().element.clone().unwrap();
+        host.provider = element.provider.clone();
         let mut texture =
             flight_video::create_video_texture(&host, &resource.read().unwrap(), None);
         assert_eq!(

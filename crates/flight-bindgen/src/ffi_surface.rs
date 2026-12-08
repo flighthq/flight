@@ -980,7 +980,12 @@ pub fn verify_generated_externs(out_dir: &Path, surface: &FfiSurface) -> ExternV
             continue;
         }
         for path in collect_hx_files(&dir) {
-            let relative = path.strip_prefix(out_dir).unwrap().display().to_string();
+            let relative = path
+                .strip_prefix(out_dir)
+                .unwrap()
+                .display()
+                .to_string()
+                .replace('\\', "/");
             let in_module = relative.contains("/_fn/");
             let content = fs::read_to_string(&path).unwrap();
             for ext in parse_native_externs(&content, backend) {

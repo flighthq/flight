@@ -131,7 +131,7 @@ mod packed_float_tests {
     }
 
     #[test]
-    fn production_inventory_is_derived_from_signatures_and_has_23_affected_functions() {
+    fn production_inventory_is_derived_from_signatures_and_has_24_affected_functions() {
         let crates_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .unwrap();
@@ -178,6 +178,7 @@ mod packed_float_tests {
                 ("raycast_collision_shape3d", (0, 7)),
                 ("raycast_collision_triangle_mesh3d", (0, 7)),
                 ("set_capsule", (0, 7)),
+                ("set_color_scale_bias", (8, 0)),
                 ("set_matrix3", (0, 9)),
                 ("set_matrix4", (0, 16)),
                 ("set_obb", (0, 10)),

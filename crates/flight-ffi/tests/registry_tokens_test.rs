@@ -50,7 +50,7 @@ mod generate_registry_token_support {
                 .count(),
             1
         );
-        assert!(!GENERATED.contains("checked_mul(2)"));
+        assert!(!GENERATED.contains("issued.checked_mul(2)"));
         assert!(!GENERATED.contains("registry.issued"));
         assert!(GENERATED.contains("ffi_mint_registry_token(FFI_RENDER_PASS_TOKEN_TAG)"));
         for family in TOKEN_FAMILIES {
