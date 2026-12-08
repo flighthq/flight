@@ -60,13 +60,14 @@ use winit::keyboard::ModifiersState;
 use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 use winit::window::{Fullscreen, Window, WindowAttributes, WindowId, WindowLevel};
 
+use crate::input_translation::should_dispatch_winit_key_event;
 use crate::native_cursor::translate_winit_cursor;
 use crate::native_locale::create_winit_app_locale_capability;
 use crate::{
     build_winit_ime_text_data, build_winit_keyboard_data, build_winit_pointer_data,
     build_winit_text_data, build_winit_touch_data, build_winit_wheel_data, dispatch_winit_text,
     get_winit_key_event_modifiers, is_winit_committed_key_text, is_winit_press,
-    should_dispatch_winit_key_event, translate_winit_mouse_button, update_winit_pointer_buttons,
+    translate_winit_mouse_button, update_winit_pointer_buttons,
 };
 
 /// Options applied when the host creates its one native window.
