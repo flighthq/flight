@@ -125,3 +125,32 @@ fn create_test_image_resource(
     );
     return flight_image::create_image_resource(source, &state);
 }
+
+/// A canvas render state sharing the test canvas's resolver set and host.
+pub fn create_test_canvas_render_state(canvas: &TestCanvas) -> CanvasRenderState {
+    let options = CanvasRenderStateOptions {
+        canvas_host: Some(get_native_canvas_host_capability(&canvas.host).clone()),
+        canvas_texture_resolvers: Some(canvas.resolvers.clone()),
+        ..test_default()
+    };
+    return create_canvas_render_state(Some(&options));
+}
+
+/// Fills the whole test canvas with `color` through the state's current context.
+pub fn fill_test_canvas(state: &CanvasRenderState, color: &str) {
+    let context = &state.context.as_ref().unwrap().handle;
+    context.set_fill_style(color);
+    context.fill_rect(0.0, 0.0, 1.0e4, 1.0e4);
+}
+
+/// A `T` at its defaults, for option records filled field by field.
+pub fn test_default<T: Default>() -> T {
+    return T::default();
+}
+
+/// The message of the Flight error `run` throws, or `None` when it returns.
+pub fn get_test_thrown_message<R>(run: impl FnOnce() -> R) -> Option<String> {
+    let payload = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).err()?;
+    let error = payload.downcast_ref::<flight_entity::FlightError>()?;
+    return Some(error.message.clone());
+}

@@ -6,10 +6,15 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
 
-use flight_entity::{Kind, Ref};
+use flight_entity::{Entity, EntityRuntimeSlot, Kind, Ref};
 use flight_geometry::Matrix;
-use flight_host::{Canvas2DContext, CanvasGradient, CanvasPattern, HostImageSource};
-use flight_render::RenderRegistryTable;
+use flight_host::{
+    Canvas2DContext, CanvasGradient, CanvasPattern, CanvasRenderingContext2D, HostImageSource,
+};
+use flight_render::{
+    RenderRegistries, RenderRegistryTable, RenderState, RenderStateFields, RenderStateOptions,
+    RenderStateRuntime, Scene3DGraphSyncPolicy,
+};
 use flight_shape::{LineScaleMode, ShapeCommandToken};
 use flight_surface::{CanvasSurface, HostCanvasCapability};
 use flight_texture::{Texture, TextureSource, TextureSourceKind};
@@ -118,3 +123,152 @@ pub(crate) struct CanvasTextureWindowKey {
     pub(crate) texture_version: u32,
     pub(crate) uv: [f64; 5],
 }
+
+/// How a canvas render state composites a blend mode (TS `CanvasRenderState.applyBlendMode`): a
+/// fixed-function `BlendMode` or an `AdvancedBlendMode` name, or `None` for normal compositing.
+pub type CanvasBlendModeApplication = fn(&mut CanvasRenderState, Option<&str>);
+
+/// A callback a canvas render state runs once when it is destroyed (TS
+/// `registerCanvasRenderStateTeardown`).
+pub type CanvasRenderStateTeardown = Box<dyn FnOnce(&mut CanvasRenderState) + Send + Sync>;
+
+/// The drawing bracket for one canvas target (TS `CanvasRenderPass`), returned by
+/// `begin_canvas_render_pass` and consumed by `end_canvas_render_pass`. It carries the context the
+/// pass draws through, the target it binds and the target's extent.
+#[derive(Clone)]
+pub struct CanvasRenderPass {
+    pub(crate) runtime: EntityRuntimeSlot,
+    pub context: CanvasRenderingContext2D,
+    pub(crate) id: u64,
+    pub target: Ref<CanvasRenderTarget>,
+    pub viewport: CanvasRenderPassViewport,
+}
+
+/// A pass's drawable extent in device pixels (TS `CanvasRenderPassViewport`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CanvasRenderPassViewport {
+    pub height: u32,
+    pub width: u32,
+}
+
+/// The canvas renderer's state (TS `CanvasRenderState`): how to draw, not where. The context is
+/// installed by `begin_canvas_render_pass` from the target it binds and restored by its end; it is
+/// `None` outside any pass, where drawing is API misuse.
+pub struct CanvasRenderState {
+    pub render: RenderStateFields,
+    pub runtime: RenderStateRuntime<CanvasRenderState>,
+    pub registries: RenderRegistries<CanvasRenderState>,
+    pub apply_blend_mode: Option<CanvasBlendModeApplication>,
+    pub canvas_runtime: CanvasRenderStateRuntime,
+    pub context: Option<CanvasRenderingContext2D>,
+}
+
+/// Options `create_canvas_render_state` reads (TS `CanvasRenderStateOptions`). A state needs a
+/// texture resolver set: `canvas_texture_resolvers` to share one, or `canvas_host` to create its
+/// own over that host.
+#[derive(Default)]
+pub struct CanvasRenderStateOptions {
+    pub render_registries: RenderStateOptions<CanvasRenderState>,
+    pub blend_mode_application: Option<CanvasBlendModeApplication>,
+    pub canvas_host: Option<HostCanvasCapability>,
+    pub canvas_texture_resolvers: Option<Arc<CanvasTextureResolvers>>,
+    pub image_smoothing_enabled: Option<bool>,
+    pub image_smoothing_quality: Option<String>,
+    pub pixel_ratio: Option<f64>,
+    pub round_pixels: Option<bool>,
+    pub scene_graph_sync_policy: Option<Scene3DGraphSyncPolicy>,
+}
+
+/// The canvas state's own machinery (TS `CanvasRenderStateRuntime`): the open passes, the bound
+/// target, the compositing values last written to the context, the resolver set, the canvas host
+/// offscreen surfaces come from, the smoothing policy and the teardowns.
+pub struct CanvasRenderStateRuntime {
+    pub canvas_host: Option<HostCanvasCapability>,
+    pub canvas_texture_resolvers: Arc<CanvasTextureResolvers>,
+    // The alpha last written to the context; NaN forces the next write.
+    pub current_alpha: f32,
+    // The blend mode last composited; `None` is normal compositing.
+    pub current_blend_mode: Option<String>,
+    pub current_render_target: Option<Ref<CanvasRenderTarget>>,
+    pub destroyed: bool,
+    pub image_smoothing_enabled: bool,
+    pub image_smoothing_quality: String,
+    pub(crate) next_pass_id: u64,
+    // Open passes, innermost last, each with what its end restores.
+    pub(crate) pass_stack: Vec<CanvasSavedPassState>,
+    // Texture source kinds the resolver set found no resolver for, waiting to be reported through
+    // the state's registry-miss signal: the set reports without the state in hand.
+    pub(crate) pending_texture_misses: Arc<Mutex<Vec<(RenderRegistryTable, Kind)>>>,
+    pub teardowns: Vec<CanvasRenderStateTeardown>,
+}
+
+/// A Canvas 2D render target (TS `CanvasRenderTarget`): a host surface and the context it carries,
+/// in device pixels. A screen target's surface belongs to its caller; a texture target's surface
+/// was lent by `canvas_host` and is returned to it on destruction.
+pub struct CanvasRenderTarget {
+    pub(crate) runtime: EntityRuntimeSlot,
+    pub canvas_host: Option<HostCanvasCapability>,
+    pub color_attachments: u32,
+    pub context: CanvasRenderingContext2D,
+    pub height: u32,
+    pub surface: Ref<CanvasSurface>,
+    pub surface_ownership: CanvasRenderTargetSurfaceOwnership,
+    pub width: u32,
+}
+
+/// Who owns a canvas target's surface (TS `CanvasRenderTargetSurfaceOwnership`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CanvasRenderTargetSurfaceOwnership {
+    Caller,
+    Flight,
+}
+
+// What ending a pass restores: the enclosing pass's context, target and compositing shadow.
+pub(crate) struct CanvasSavedPassState {
+    pub(crate) context: Option<CanvasRenderingContext2D>,
+    pub(crate) current_alpha: f32,
+    pub(crate) current_blend_mode: Option<String>,
+    pub(crate) id: u64,
+    pub(crate) target: Option<Ref<CanvasRenderTarget>>,
+}
+
+// flight-lint: allow(sugar-delegates) D12 entity identity lives in the composed render-state fields
+impl Entity for CanvasRenderState {
+    fn entity_runtime(&self) -> &EntityRuntimeSlot {
+        return self.render.entity_runtime();
+    }
+
+    fn entity_runtime_mut(&mut self) -> &mut EntityRuntimeSlot {
+        return self.render.entity_runtime_mut();
+    }
+}
+
+// flight-lint: allow(sugar-delegates) D16 the generic RenderState contract exposes composed fields directly
+impl RenderState for CanvasRenderState {
+    fn render_registries(&self) -> &RenderRegistries<Self> {
+        return &self.registries;
+    }
+
+    fn render_registries_mut(&mut self) -> &mut RenderRegistries<Self> {
+        return &mut self.registries;
+    }
+
+    fn render_runtime(&self) -> &RenderStateRuntime<Self> {
+        return &self.runtime;
+    }
+
+    fn render_runtime_mut(&mut self) -> &mut RenderStateRuntime<Self> {
+        return &mut self.runtime;
+    }
+
+    fn render_state(&self) -> &RenderStateFields {
+        return &self.render;
+    }
+
+    fn render_state_mut(&mut self) -> &mut RenderStateFields {
+        return &mut self.render;
+    }
+}
+
+flight_entity::impl_entity!(CanvasRenderPass);
+flight_entity::impl_entity!(CanvasRenderTarget);
