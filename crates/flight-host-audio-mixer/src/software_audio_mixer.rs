@@ -405,6 +405,7 @@ pub fn create_software_audio_mixer_capabilities(
                 set_audio_route(&route_default_state, graph, source, None);
             }),
         }),
+        stream: None,
     };
 }
 
