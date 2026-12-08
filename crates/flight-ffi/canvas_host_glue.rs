@@ -153,3 +153,27 @@ pub unsafe extern "C" fn flight_read_native_canvas_surface_pixels(
     }))
     .unwrap_or(false);
 }
+
+#[doc = "flight-ffi section|FLIGHT_HOST_CANVAS"]
+#[doc = "flight-ffi contract|Sets the canvas host a canvas render state created from these options draws offscreen surfaces and textures through, or clears it for NULL, and returns true. The capability is a live host's lent capability or an owned one; the options keep their own clone and the caller keeps its handle. Returns false without writing for NULL options or a destroyed, unknown or foreign lent capability."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_canvas_render_state_options_canvas_host(
+    options: *mut flight_sdk::CanvasRenderStateOptions,
+    capability: *const flight_sdk::HostCanvasCapability,
+) -> bool {
+    if options.is_null() {
+        return false;
+    }
+    let canvas_host = if capability.is_null() {
+        None
+    } else if ffi_is_registry_token_shaped(capability.addr()) {
+        let Some(lent) = ffi_resolve_native_canvas_lent_capability(capability) else {
+            return false;
+        };
+        Some(lent)
+    } else {
+        Some(unsafe { &*capability }.clone())
+    };
+    unsafe { &mut *options }.canvas_host = canvas_host;
+    return true;
+}

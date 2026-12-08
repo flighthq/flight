@@ -617,6 +617,11 @@ const GL_SCAN_CRATES: &[&str] = &[
     "flight-scene3d-gl",
 ];
 
+// The Canvas 2D scene renderer, scanned only with the `host-canvas` feature: a C caller reaches a
+// canvas render state only through a host that lends a Canvas 2D capability, so the default
+// library, header and HashLink shim carry none of it.
+const CANVAS_SCAN_CRATES: &[&str] = &["flight-scene2d-canvas"];
+
 // Capability-only crates included in the Task-S structural inventory but not the generated ABI.
 // Their public storage types are renderer-neutral host implementation details, not SDK carriers.
 const HOST_CAPABILITY_SCAN_CRATES: &[&str] = &["flight-video-codec"];
@@ -1058,6 +1063,20 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
 ];
 // WGPU backend sources outside the declared render sequence. Each decision is literal so a new
 // backend export fails the public-skip census instead of inheriting a pattern-based exemption.
+// The canvas renderer functions the `host-canvas` scan leaves out of C, with the reason.
+const CANVAS_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
+    (
+        "get_canvas_render_state_texture_resolvers",
+        "host_seam_policy_skip",
+        "a C canvas state builds its resolver set over the lent host; the set has no C borrower",
+    ),
+    (
+        "resolve_canvas_quad_material_renderer",
+        "host_seam_policy_skip",
+        "C draws quad materials through the registered renderers; no C caller holds a dyn material",
+    ),
+];
+
 const WGPU_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
     (
         "begin_wgpu_effect_pass",
@@ -1372,6 +1391,9 @@ fn get_backend_policy_skip_fns() -> Vec<&'static (&'static str, &'static str, &'
     if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
         decisions.extend(GL_BACKEND_POLICY_SKIP_FNS.iter());
     }
+    if is_cargo_feature_enabled("CARGO_FEATURE_HOST_CANVAS") {
+        decisions.extend(CANVAS_BACKEND_POLICY_SKIP_FNS.iter());
+    }
     return decisions;
 }
 
@@ -1657,6 +1679,38 @@ const DECLARED_CARRIERS: &[DeclaredCarrier] = &[DeclaredCarrier {
     free_name: "flight_free_wgpu_scene_2d_render_proxies",
 }];
 
+// The canvas render state's instantiations and carriers, declared only with the `host-canvas`
+// feature that scans its renderer.
+const CANVAS_DECLARED_INSTANTIATIONS: &[DeclaredInstantiation] = &[DeclaredInstantiation {
+    crate_dir: "flight-render",
+    function: "prepare_scene_2d_render",
+    ffi_name: "flight_prepare_canvas_scene_2d_render",
+    type_args: &[("S", "CanvasRenderState")],
+}];
+
+const CANVAS_DECLARED_CARRIERS: &[DeclaredCarrier] = &[DeclaredCarrier {
+    container: "RenderProxies2D",
+    type_args: &["CanvasRenderState"],
+    create_name: "flight_create_canvas_scene_2d_render_proxies",
+    free_name: "flight_free_canvas_scene_2d_render_proxies",
+}];
+
+fn get_declared_carriers() -> Vec<&'static DeclaredCarrier> {
+    let mut carriers: Vec<_> = DECLARED_CARRIERS.iter().collect();
+    if is_cargo_feature_enabled("CARGO_FEATURE_HOST_CANVAS") {
+        carriers.extend(CANVAS_DECLARED_CARRIERS);
+    }
+    return carriers;
+}
+
+fn get_declared_instantiations() -> Vec<&'static DeclaredInstantiation> {
+    let mut instantiations: Vec<_> = DECLARED_INSTANTIATIONS.iter().collect();
+    if is_cargo_feature_enabled("CARGO_FEATURE_HOST_CANVAS") {
+        instantiations.extend(CANVAS_DECLARED_INSTANTIATIONS);
+    }
+    return instantiations;
+}
+
 // One generic function bound to concrete types: a DECLARED_INSTANTIATIONS row (`declared`, which
 // must lower) or a render-state projection derived by `collect_render_state_instantiations`.
 struct Instantiation {
@@ -1841,7 +1895,7 @@ fn collect_render_state_instantiations(crates_dir: &Path) -> Vec<Instantiation> 
                 {
                     continue;
                 }
-                if DECLARED_INSTANTIATIONS
+                if get_declared_instantiations()
                     .iter()
                     .any(|entry| entry.crate_dir == crate_dir && entry.function == function)
                 {
@@ -2290,6 +2344,7 @@ const DYN_FIELD_VIEW_READ_ONLY_FIELDS: &[(&str, &str)] = &[
 // set, and no caller outside the generator names its fields, so its fields get no raw accessors.
 const PACKAGE_PRIVATE_RUNTIME_STATE: &[&str] = &[
     "BitmapTextRuntime",
+    "CanvasRenderStateRuntime",
     "EntityRuntime",
     "GlContextRuntime",
     "GlRenderStateRuntime",
@@ -2608,11 +2663,12 @@ fn collect_record_list_fields(crates_dir: &Path) -> (Vec<RecordListField>, Vec<S
         .iter()
         .map(|view| view.fields_struct.as_str())
         .collect();
-    // GL records cross only through the SDL GL host section, which lends them per call.
+    // GL records cross only through the SDL GL host section, which lends them per call, and canvas
+    // renderer records stay behind the canvas render state that owns them.
     let is_raw_record = |name: &str| -> bool {
         return records
             .get(name)
-            .is_some_and(|(crate_dir, _)| !GL_SCAN_CRATES.contains(crate_dir))
+            .is_some_and(|(crate_dir, _)| !is_host_backend_scan_crate(crate_dir))
             && !name.ends_with("Runtime")
             && !views.contains(name)
             && !is_ref_only_borrow_type(name)
@@ -2792,7 +2848,7 @@ fn generate_shared_embedded_record_accessors(
     let mut items = Vec::new();
     let mut report = Vec::new();
     for crate_dir in get_scan_crates() {
-        if GL_SCAN_CRATES.contains(&crate_dir) {
+        if is_host_backend_scan_crate(crate_dir) {
             continue;
         }
         let src_dir = crates_dir.join(crate_dir).join("src");
@@ -2817,7 +2873,7 @@ fn generate_shared_embedded_record_accessors(
                 }
                 let inner_fields: Vec<StructField> = get_scan_crates()
                     .into_iter()
-                    .filter(|dir| !GL_SCAN_CRATES.contains(dir))
+                    .filter(|dir| !is_host_backend_scan_crate(dir))
                     .map(|dir| {
                         return collect_struct_public_fields(
                             &crates_dir.join(dir).join("src"),
@@ -4526,14 +4582,23 @@ fn generate_dual_produced_report(inventory: &BorrowProduction) -> String {
     return out;
 }
 
+// A backend crate a host feature adds to the scan: its records never cross as raw records.
+fn is_host_backend_scan_crate(crate_dir: &str) -> bool {
+    return GL_SCAN_CRATES.contains(&crate_dir) || CANVAS_SCAN_CRATES.contains(&crate_dir);
+}
+
 // The crates whose public functions are scanned, in name order: the standard list, plus the GL
-// backend crates when the `host-sdl` feature links a host that can make a GL context current.
+// backend crates when the `host-sdl` feature links a host that can make a GL context current, and
+// the Canvas 2D renderer when the `host-canvas` feature links a host that lends a canvas.
 fn get_scan_crates() -> Vec<&'static str> {
     let mut crates = SCAN_CRATES.to_vec();
     if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
         crates.extend_from_slice(GL_SCAN_CRATES);
-        crates.sort_unstable();
     }
+    if is_cargo_feature_enabled("CARGO_FEATURE_HOST_CANVAS") {
+        crates.extend_from_slice(CANVAS_SCAN_CRATES);
+    }
+    crates.sort_unstable();
     return crates;
 }
 
@@ -5622,9 +5687,9 @@ pub fn generate(config: GenerateConfig) {
     writeln!(
         stats_file,
         "FFI declared instantiations: {} table wrappers, {} derived wrappers, {} carriers",
-        DECLARED_INSTANTIATIONS.len(),
-        declared.generated.len() - DECLARED_INSTANTIATIONS.len(),
-        DECLARED_CARRIERS.len()
+        get_declared_instantiations().len(),
+        declared.generated.len() - get_declared_instantiations().len(),
+        get_declared_carriers().len()
     )
     .unwrap();
     for line in &declared.report {
@@ -6635,6 +6700,22 @@ pub fn generate(config: GenerateConfig) {
             writeln!(
                 all_output,
                 "#[doc = \"flight-ffi contract|Releases this GL object through the SDL GL host that lent it, on that host's thread with its GL context current. NULL, forged, stale, other-family and other-thread handles are ignored.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_free_{snake}(ptr: *mut {boxed_ty}) {{\n    ffi_release_sdl_gl_object(ptr.addr(), {tag});\n}}"
+            )
+            .unwrap();
+            continue;
+        }
+        // A carrier a host section lends crosses as a registry token, never a box: its free
+        // ignores a token, and the host's own destroy retires it.
+        let lent_carrier = format!("*const {boxed_ty}");
+        if host_sections.iter().any(|(feature, _)| {
+            return feature
+                .lent_carriers
+                .iter()
+                .any(|(carrier, _)| return *carrier == lent_carrier);
+        }) {
+            writeln!(
+                all_output,
+                "#[doc = \"flight-ffi contract|Releases one owned carrier. NULL and a registry token a host lent are ignored: the lending host retires its own carriers.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_free_{snake}(ptr: *mut {boxed_ty}) {{\n    if ptr.is_null() || ffi_is_registry_token_shaped(ptr.addr()) {{\n        return;\n    }}\n    unsafe {{ drop(Box::from_raw(ptr)); }}\n}}"
             )
             .unwrap();
             continue;
@@ -7674,8 +7755,8 @@ fn generate_declared_instantiations(
     let mut report = Vec::new();
     let mut generated = Vec::new();
     let mut boxed_types = BTreeSet::new();
-    let mut instantiations: Vec<Instantiation> = DECLARED_INSTANTIATIONS
-        .iter()
+    let mut instantiations: Vec<Instantiation> = get_declared_instantiations()
+        .into_iter()
         .map(|entry| Instantiation {
             crate_dir: entry.crate_dir.to_string(),
             function: entry.function.to_string(),
@@ -8066,7 +8147,7 @@ fn generate_declared_instantiations(
             dispatch.ffi_name.clone(),
         ));
     }
-    for carrier in DECLARED_CARRIERS {
+    for carrier in get_declared_carriers() {
         let arguments: Vec<String> = carrier
             .type_args
             .iter()

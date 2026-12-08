@@ -92,6 +92,13 @@ mod particles_domain {
 mod render_domain {
     use super::*;
 
+    #[cfg(feature = "canvas")]
+    #[test]
+    fn exports_create_canvas_render_state() {
+        let _: fn(Option<&CanvasRenderStateOptions>) -> CanvasRenderState =
+            create_canvas_render_state;
+    }
+
     #[cfg(feature = "gl")]
     #[test]
     fn exports_create_gl_render_state() {

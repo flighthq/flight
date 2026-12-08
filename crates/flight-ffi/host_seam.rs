@@ -802,10 +802,20 @@ pub fn guard_lent_carrier_consumers(
             continue;
         };
         let name = &signature[marker.len()..open];
+        // A `*mut` carrier is one the wrapper consumes: a lent token is resolved to a clone of the
+        // live carrier rather than reclaimed as a box.
         let lent: Vec<_> = signature[open + 1..close]
             .split(", ")
             .filter_map(|param| param.split_once(": "))
-            .filter_map(|(param, ty)| resolvers.get(ty).map(|resolvers| (param, resolvers)))
+            .filter_map(|(param, ty)| {
+                let (lookup, consumed) = match ty.strip_prefix("*mut ") {
+                    Some(inner) => (format!("*const {inner}"), true),
+                    None => (ty.to_string(), false),
+                };
+                return resolvers
+                    .get(lookup.as_str())
+                    .map(|resolvers| (param, resolvers, consumed));
+            })
             .collect();
         if lent.is_empty() || name.contains("headless") {
             out.push_str(wrapper);
@@ -840,11 +850,32 @@ pub fn guard_lent_carrier_consumers(
             insert_at += 1;
         }
         let mut body = lines.split_off(insert_at).join("\n");
-        for (param, resolvers) in lent {
+        for (param, resolvers, consumed) in lent {
             let (first, rest) = resolvers.split_first().expect("a carrier has a resolver");
-            let mut resolve = format!("{first}({param})");
+            let arg = if consumed {
+                format!("{param}.cast_const()")
+            } else {
+                param.to_string()
+            };
+            let mut resolve = format!("{first}({arg})");
             for resolver in rest {
-                resolve.push_str(&format!(".or_else(|| {resolver}({param}))"));
+                resolve.push_str(&format!(".or_else(|| {resolver}({arg}))"));
+            }
+            if consumed {
+                let take = format!("*unsafe {{ Box::from_raw({param}) }}");
+                assert_eq!(
+                    body.matches(&take).count(),
+                    1,
+                    "{name}: the consumed lent {param} must be taken exactly once"
+                );
+                body = body.replace(
+                    &take,
+                    &format!("match lent_{param} {{ Some(lent) => lent, None => {take} }}"),
+                );
+                lines.push(format!(
+                    "    let lent_{param} = if ffi_is_registry_token_shaped({param}.addr()) {{ let Some(lent) = {resolve} else {{ {failure} }}; Some(lent) }} else {{ None }};"
+                ));
+                continue;
             }
             let borrow = format!("unsafe {{ &*{param} }}");
             assert_eq!(

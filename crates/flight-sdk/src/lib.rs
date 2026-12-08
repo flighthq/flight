@@ -4,8 +4,8 @@
 //! lane, one glob per crate as in `sdk/src/index.ts`. Contract lanes stay out; sugar travels with the
 //! types. Host adapters are not included (D26: apps add the providers they want). Each crate is also
 //! reachable as a module, mirroring the per-package subpaths (`@flighthq/sdk/geometry` is
-//! `flight_sdk::geometry`). The `gl` and `wgpu` features (both on by default) gate the native render
-//! backends. TS-only packages (the Canvas and DOM renderers, `effects-canvas`) have no crate; TS `mesh`
+//! `flight_sdk::geometry`). The `canvas`, `gl` and `wgpu` features (all on by default) gate the
+//! scene renderers. TS-only packages (the DOM renderer, `effects-canvas`) have no crate; TS `mesh`
 //! is `meshgeometry`.
 
 mod sdk_host;
@@ -123,6 +123,8 @@ pub use flight_requirement_codegen::*;
 pub use flight_resource::*;
 pub use flight_scene_document::*;
 pub use flight_scene2d::*;
+#[cfg(feature = "canvas")]
+pub use flight_scene2d_canvas::*;
 pub use flight_scene2d_formats::*;
 #[cfg(feature = "gl")]
 pub use flight_scene2d_gl::*;
@@ -590,6 +592,11 @@ pub mod scene_document {
 
 pub mod scene2d {
     pub use flight_scene2d::*;
+}
+
+#[cfg(feature = "canvas")]
+pub mod scene2d_canvas {
+    pub use flight_scene2d_canvas::*;
 }
 
 pub mod scene2d_formats {

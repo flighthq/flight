@@ -340,6 +340,7 @@ flight-render-gl = { path = "crates/flight-render-gl", version = "0.6.0" }
 flight-render-wgpu = { path = "crates/flight-render-wgpu", version = "0.6.0" }
 flight-scene-document = { path = "crates/flight-scene-document", version = "0.6.0" }
 flight-scene2d = { path = "crates/flight-scene2d", version = "0.6.0" }
+flight-scene2d-canvas = { path = "crates/flight-scene2d-canvas", version = "0.6.0" }
 flight-scene2d-formats = { path = "crates/flight-scene2d-formats", version = "0.6.0" }
 flight-scene2d-gl = { path = "crates/flight-scene2d-gl", version = "0.6.0" }
 flight-scene2d-wgpu = { path = "crates/flight-scene2d-wgpu", version = "0.6.0" }

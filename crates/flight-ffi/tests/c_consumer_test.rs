@@ -2393,6 +2393,35 @@ fn native_canvas_host_lends_surfaces_and_reads_them_back_under_sanitizers() {
     );
 }
 
+// A strict-C scene drawn through the canvas renderer into a native canvas surface reads back its
+// known pixels, a clip and a visibility change reach the next frame, and the lent capability is
+// never reclaimed as a box.
+#[cfg(feature = "host-canvas")]
+#[test]
+fn native_canvas_scene_renders_through_the_canvas_renderer_under_sanitizers() {
+    let Some(consumer) = z_compile_and_link(
+        Library::HostCanvas,
+        "native_canvas_scene.c",
+        "native_canvas_scene",
+        true,
+        false,
+        |_| vec!["-DFLIGHT_HOST_CANVAS=1".to_string()],
+    ) else {
+        return;
+    };
+    let output = consumer.command().output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "flight-ffi native canvas scene: ok"
+    );
+}
+
 // The child process reads and checks the two real Unix stream endpoints used from strict C.
 #[cfg(all(unix, feature = "host-ipc-unix"))]
 #[test]

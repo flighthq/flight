@@ -31,7 +31,8 @@ path = "src/bin/offsets.rs"
 stand-in-wgpu-host = ["dep:flight-host-canvas"]
 # Links and scans flight-host-canvas: an opaque native software Canvas 2D host and the canvas
 # capability it lends to the SDK's canvas consumers, in the header's FLIGHT_HOST_CANVAS section.
-host-canvas = ["dep:flight-host-canvas"]
+# Also scans the flight-scene2d-canvas renderer, which draws scenes through that capability.
+host-canvas = ["dep:flight-host-canvas", "flight-sdk/canvas"]
 # Links and scans flight-host-headless: an opaque headless host and the device, capability,
 # surface and render-target carriers it lends, in the header's FLIGHT_HOST_HEADLESS section.
 # Links and scans flight-host-audio-codecs: an opaque native WAV and Ogg Vorbis decode host and the

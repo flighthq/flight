@@ -2538,6 +2538,7 @@ dependencies = [
  "flight-resource",
  "flight-scene-document",
  "flight-scene2d",
+ "flight-scene2d-canvas",
  "flight-scene2d-formats",
  "flight-scene2d-gl",
  "flight-scene2d-resources",

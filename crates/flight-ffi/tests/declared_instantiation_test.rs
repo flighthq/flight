@@ -95,7 +95,9 @@ fn reports_declared_instantiations_outside_the_source_census() {
     let (derived, carriers) = summary.split_once(" derived wrappers, ").unwrap();
     assert!(table.parse::<usize>().unwrap() >= 22);
     assert!(derived.parse::<usize>().unwrap() >= 74);
-    assert_eq!(carriers, "1 carriers");
+    // The `host-canvas` scan adds the canvas render state's proxy carrier.
+    let expected_carriers = if cfg!(feature = "host-canvas") { 2 } else { 1 };
+    assert_eq!(carriers, format!("{expected_carriers} carriers"));
     for line in [
         "  declared: flight_explain_wgpu_scene_3d_pipeline_coverage = flight-render::explain_scene_3d_pipeline_coverage<S = WgpuRenderState, T = WgpuMaterialRenderer>",
         "  declared: flight_get_entity_uid = flight-entity|get_entity_uid over FlightNode as dyn Entity",
@@ -114,6 +116,14 @@ fn reports_declared_instantiations_outside_the_source_census() {
         "  declared: flight_get_tileset_format_kind_map_keys = flight-registry::get_kind_map_keys<T = TilesetFormatEntry>",
     ] {
         assert_line(&stats, line);
+    }
+    if cfg!(feature = "host-canvas") {
+        for line in [
+            "  declared: flight_prepare_canvas_scene_2d_render = flight-render::prepare_scene_2d_render<S = CanvasRenderState>",
+            "  declared: flight_create_canvas_scene_2d_render_proxies / flight_free_canvas_scene_2d_render_proxies = RenderProxies2D<CanvasRenderState>",
+        ] {
+            assert_line(&stats, line);
+        }
     }
 }
 

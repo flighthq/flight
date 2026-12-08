@@ -115,6 +115,13 @@ const HOST_BASELINE_DELTA: Option<&str> = Some(include_str!(
     )
 )))]
 const HOST_BASELINE_DELTA: Option<&str> = None;
+// The canvas renderer `host-canvas` scans brings rows no base baseline lists: they add to whichever
+// baseline the build selects, `native` included, and raise its counts by as many rows.
+#[cfg(feature = "host-canvas")]
+const HOST_BASELINE_ADDITIONS: Option<&str> =
+    Some(include_str!("ffi_reachability_baseline_host_canvas.additions"));
+#[cfg(not(feature = "host-canvas"))]
+const HOST_BASELINE_ADDITIONS: Option<&str> = None;
 #[cfg(feature = "host-headless")]
 const DEFAULT_BASELINE: &str = include_str!("ffi_reachability_baseline.tsv");
 fn generated_baseline() -> &'static str {
@@ -361,6 +368,43 @@ fn baseline_regressions(committed: &str, generated: &str) -> Vec<String> {
 }
 
 fn committed_ceiling() -> String {
+    let ceiling = get_delta_ceiling();
+    let Some(additions) = HOST_BASELINE_ADDITIONS else {
+        return ceiling;
+    };
+    let added_exempt = additions
+        .lines()
+        .filter(|line| line.starts_with("exempt|"))
+        .count();
+    let added_unreachable = additions
+        .lines()
+        .filter(|line| line.starts_with("unreachable|"))
+        .count();
+    let added_carriers = additions
+        .lines()
+        .filter(|line| line.starts_with("carrier|"))
+        .count();
+    let [exempt, unreachable, blocking] = summary_counts(&ceiling);
+    let mut out = String::with_capacity(ceiling.len() + additions.len());
+    for line in ceiling.lines() {
+        if line.starts_with("summary|") {
+            out.push_str(&format!(
+                "summary|policy-exempt|{}|unreachable|{}|blocking-carriers|{}",
+                exempt + added_exempt,
+                unreachable + added_unreachable,
+                blocking + added_carriers
+            ));
+        } else {
+            out.push_str(line);
+        }
+        out.push('\n');
+    }
+    out.push_str(additions);
+    return out;
+}
+
+// The committed baseline less the rows the build's host delta removes, under its hosted summary.
+fn get_delta_ceiling() -> String {
     let Some(delta) = HOST_BASELINE_DELTA else {
         return COMMITTED_BASELINE.to_string();
     };

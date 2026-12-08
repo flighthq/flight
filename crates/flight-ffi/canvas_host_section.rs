@@ -44,7 +44,10 @@ const TOKEN_NAMES: &[&str] = &[
 ];
 
 // The C functions the glue emits beyond the lowerings.
-const ACCESSORS: &[&str] = &["flight_destroy_native_canvas_host"];
+const ACCESSORS: &[&str] = &[
+    "flight_destroy_native_canvas_host",
+    "flight_set_canvas_render_state_options_canvas_host",
+];
 
 // The release neither produces nor consumes an SDK carrier, so it stays out of the reachability
 // surface.

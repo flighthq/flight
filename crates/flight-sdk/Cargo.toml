@@ -10,7 +10,9 @@ description = "The Flight SDK: every SDK crate's public lane in one dependency (
 autotests = false
 
 [features]
-default = ["gl", "wgpu"]
+default = ["canvas", "gl", "wgpu"]
+# The software Canvas 2D scene renderer, drawn into any host Canvas 2D capability.
+canvas = ["dep:flight-scene2d-canvas"]
 # The native render backends are the heavy part of a build; leave a feature off to skip it.
 gl = ["dep:flight-effects-gl", "dep:flight-render-gl", "dep:flight-scene2d-gl", "dep:flight-scene3d-gl"]
 wgpu = ["dep:flight-effects-wgpu", "dep:flight-render-wgpu", "dep:flight-scene2d-wgpu", "dep:flight-scene3d-wgpu"]
@@ -123,6 +125,7 @@ flight-requirement-codegen = { workspace = true }
 flight-resource = { workspace = true }
 flight-scene-document = { workspace = true }
 flight-scene2d = { workspace = true }
+flight-scene2d-canvas = { workspace = true, optional = true }
 flight-scene2d-formats = { workspace = true }
 flight-scene2d-gl = { workspace = true, optional = true }
 flight-scene2d-resources = { workspace = true }
