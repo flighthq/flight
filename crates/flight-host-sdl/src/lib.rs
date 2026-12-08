@@ -2,12 +2,15 @@
 
 mod input_translation;
 mod native_cursor;
+#[cfg(feature = "gamepad")]
+mod native_gamepad;
 mod native_locale;
 #[cfg(any(
     feature = "audio",
     feature = "clipboard",
     feature = "dialogs",
     feature = "filesystem",
+    feature = "gamepad",
     feature = "preferences",
     feature = "timers"
 ))]
@@ -24,6 +27,7 @@ pub use input_translation::*;
     feature = "clipboard",
     feature = "dialogs",
     feature = "filesystem",
+    feature = "gamepad",
     feature = "preferences",
     feature = "timers"
 ))]

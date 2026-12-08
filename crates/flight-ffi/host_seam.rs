@@ -486,6 +486,14 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
         SDL_RUST_SERVICE_CAPABILITY,
     ),
     (
+        "get_sdl_service_gamepad_input_ingress_capability",
+        SDL_RUST_SERVICE_CAPABILITY,
+    ),
+    (
+        "get_sdl_service_gamepad_input_source",
+        SDL_RUST_SERVICE_CAPABILITY,
+    ),
+    (
         "get_sdl_service_preferences_capabilities",
         SDL_RUST_SERVICE_CAPABILITY,
     ),

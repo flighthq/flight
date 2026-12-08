@@ -14,6 +14,8 @@ enum FfiSdlServiceCarrier {
     FileOpenDialog(flight_sdk::HostFileOpenDialogCapability),
     FileSaveDialog(flight_sdk::HostFileSaveDialogCapability),
     FileSystem(flight_sdk::HostFileSystemCapability),
+    GamepadInput(flight_sdk::HostInputIngressCapability),
+    GamepadSource(flight_sdk::InputIngressSource),
     MessageDialog(flight_sdk::HostMessageDialogCapability),
     Preferences(flight_sdk::HostPreferencesCapability),
     PreferencesChange(flight_sdk::HostPreferencesChangeCapability),
@@ -158,6 +160,28 @@ fn ffi_resolve_sdl_service_file_system(
     Some(carrier)
 }
 
+fn ffi_resolve_sdl_service_gamepad_input_ingress(
+    handle: *const flight_sdk::HostInputIngressCapability,
+) -> Option<flight_sdk::HostInputIngressCapability> {
+    let FfiSdlServiceCarrier::GamepadInput(carrier) =
+        ffi_find_sdl_service_carrier(handle.addr())?
+    else {
+        return None;
+    };
+    Some(carrier)
+}
+
+fn ffi_resolve_sdl_service_gamepad_input_source(
+    handle: *const flight_sdk::InputIngressSource,
+) -> Option<flight_sdk::InputIngressSource> {
+    let FfiSdlServiceCarrier::GamepadSource(carrier) =
+        ffi_find_sdl_service_carrier(handle.addr())?
+    else {
+        return None;
+    };
+    Some(carrier)
+}
+
 fn ffi_resolve_sdl_service_message_dialog(
     handle: *const flight_sdk::HostMessageDialogCapability,
 ) -> Option<flight_sdk::HostMessageDialogCapability> {
@@ -269,6 +293,12 @@ pub unsafe extern "C" fn flight_create_sdl_service_host(
         {
             lend(FfiSdlServiceCarrier::FileSystem(value.clone()))?;
         }
+        lend(FfiSdlServiceCarrier::GamepadInput(
+            flight_host_sdl::get_sdl_service_gamepad_input_ingress_capability(&host).clone(),
+        ))?;
+        lend(FfiSdlServiceCarrier::GamepadSource(
+            flight_host_sdl::get_sdl_service_gamepad_input_source(&host).clone(),
+        ))?;
         if let Some(value) = &flight_host_sdl::get_sdl_service_dialog_capabilities(&host).message {
             lend(FfiSdlServiceCarrier::MessageDialog(value.clone()))?;
         }
@@ -520,6 +550,46 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_file_system(
         .iter()
         .find_map(|(token, carrier)| {
             matches!(carrier, FfiSdlServiceCarrier::FileSystem(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable gamepad-only input ingress capability token. Pump the service host on its creator thread once per frame. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_input_ingress(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostInputIngressCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::GamepadInput(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable input source accepted by the SDL service host gamepad ingress. Returns NULL if the host or source is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_input_source(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::InputIngressSource {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::GamepadSource(_))
                 .then(|| std::ptr::without_provenance(*token))
         })
         .unwrap_or(std::ptr::null())

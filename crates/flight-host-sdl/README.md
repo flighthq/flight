@@ -32,6 +32,7 @@ dependency graph.
 | `clipboard` | `flight-clipboard` | SDL plain-text clipboard |
 | `dialogs` | `flight-dialog`, `flight-stream` | SDL file, directory, and message dialogs |
 | `filesystem` | `flight-filesystem` | filesystem rooted below caller-supplied storage |
+| `gamepad` | none | windowless SDL standard-gamepad ingress |
 | `preferences` | `flight-preferences` | local storage and in-process change delivery |
 | `timers` | none | monotonic pump-driven timers |
 | `native-services` | all of the above | convenience aggregate |
@@ -73,13 +74,14 @@ path component; its UTF-8 bytes are encoded before becoming a directory name.
 `SdlServiceHost` is deliberately not `Send`. `create_sdl_service_host`,
 `pump_sdl_service_host`, `capture_sdl_service_audio`, and `destroy_sdl_service_host` enforce the
 creator-thread contract. Capability closures contain only atomics, mutex-protected Rust state, and
-queues, so producers may call them on worker threads. SDL audio and clipboard values remain inside
-the native backing module and are touched only by the creator-thread pump.
+queues, so producers may call them on worker threads. SDL audio, clipboard, and gamepad values
+remain inside the native backing module and are touched only by the creator-thread pump.
 
 `destroy_sdl_service_host` is the explicit teardown. It atomically marks the provider stale,
 cancels timers, drops pending clipboard senders and spawned futures, clears preference subscriptions
-and audio graph state, stops and drops SDL audio streams, releases the SDL audio/video subsystems,
-and finally drops SDL. `Drop` repeats the same idempotent path for unwinding. No service uses module-global state.
+and audio graph state, stops and drops SDL audio streams, releases the SDL audio/video/gamepad
+subsystems, and finally drops SDL. `Drop` repeats the same idempotent path for unwinding. No service
+uses module-global state.
 
 `SdlServiceFailure`, `SdlServiceFailureKind`, and `explain_sdl_service_failure` describe creation,
 thread, disposed, storage, namespace, and audio refusals without consulting SDL's ambient error
@@ -88,6 +90,18 @@ buffer. Flight audio handle zero is the invalid/stale sentinel;
 pending stream, a ready stream, an SDL open/resume failure, and an unknown handle.
 
 ## Service capability table
+
+### Gamepad
+
+The `gamepad` feature exposes a gamepad-only `HostInputIngressCapability` and its matching
+`InputIngressSource`. SDL standard mappings provide connect/disconnect, stick-axis, face/shoulder,
+D-pad, stick, back/start/guide, and analog-trigger events. Attaching replays already connected
+devices before later events are delivered.
+
+Creation initializes SDL's gamepad and event subsystems without initializing video or creating a
+window. The caller must invoke `pump_sdl_service_host` once per frame on the same thread that
+created the service host. That pump polls and translates native events; destroying the owner drops
+open gamepad handles and makes cloned ingress/source records inert.
 
 ### Audio
 
@@ -209,8 +223,8 @@ root and a preferences namespace. The capability tokens are borrowed from that o
 with the existing Flight C consumers. Pump the owner on its creator thread to complete queued
 work. Destroy it on the same thread to invalidate its tokens and settle pending requests.
 
-The strict-C service fixture checks clipboard completion, teardown, and rejection of stale,
-wrong-thread, and wrong-kind tokens.
+The strict-C service fixture checks gamepad attachment and pumping, clipboard completion, teardown,
+and rejection of stale, wrong-thread, and wrong-kind tokens.
 
 ## Window and renderer capabilities
 
@@ -273,6 +287,7 @@ need a Vulkan loader/driver. The service gate is headless and selects SDL's dumm
 drivers itself:
 
 ```sh
+cargo test -p flight-host-sdl --features gamepad --test sdl_gamepad_service_test
 cargo test -p flight-host-sdl --features native-services --test sdl_services_test
 cargo run -p cargo-flight-lint -- check --crate flight-host-sdl --deny-warnings
 cargo clippy -p flight-host-sdl --all-targets --features native-services --no-deps -- -D warnings

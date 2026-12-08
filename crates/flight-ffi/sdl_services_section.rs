@@ -56,6 +56,14 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_service_host_file_system",
         ),
         (
+            "get_sdl_service_gamepad_input_ingress_capability",
+            "flight_get_sdl_service_host_gamepad_input_ingress",
+        ),
+        (
+            "get_sdl_service_gamepad_input_source",
+            "flight_get_sdl_service_host_gamepad_input_source",
+        ),
+        (
             "get_sdl_service_preferences_capabilities",
             "flight_get_sdl_service_host_preferences",
         ),
@@ -109,6 +117,14 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
         (
             "*const flight_sdk::HostFileSystemCapability",
             "ffi_resolve_sdl_service_file_system",
+        ),
+        (
+            "*const flight_sdk::HostInputIngressCapability",
+            "ffi_resolve_sdl_service_gamepad_input_ingress",
+        ),
+        (
+            "*const flight_sdk::InputIngressSource",
+            "ffi_resolve_sdl_service_gamepad_input_source",
         ),
         (
             "*const flight_sdk::HostMessageDialogCapability",

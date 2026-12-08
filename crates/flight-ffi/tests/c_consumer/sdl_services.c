@@ -46,6 +46,12 @@ static void count_change(void *context) {
   *changes += 1;
 }
 
+static void count_gamepad_connect(void *context, void *event) {
+  unsigned *connections = context;
+  (void)event;
+  *connections += 1;
+}
+
 static int write_and_pump(FlightSdlServiceHost *host, void *clipboard, const char *text) {
   struct bool_result written = {0};
   flight_write_clipboard_text(clipboard, text, complete_bool, &written);
@@ -70,6 +76,18 @@ int main(int argc, char **argv) {
   void *clipboard = flight_get_sdl_service_host_clipboard_text(host);
   CHECK(clipboard != NULL);
   CHECK(flight_get_sdl_service_host_clipboard_text(host) == clipboard);
+  void *gamepad_ingress = flight_get_sdl_service_host_gamepad_input_ingress(host);
+  void *gamepad_source = flight_get_sdl_service_host_gamepad_input_source(host);
+  CHECK(gamepad_ingress != NULL && gamepad_source != NULL);
+  CHECK(flight_get_sdl_service_host_gamepad_input_ingress(host) == gamepad_ingress);
+  CHECK(flight_get_sdl_service_host_gamepad_input_source(host) == gamepad_source);
+  void *input_manager = flight_create_input_manager();
+  unsigned gamepad_connections = 0;
+  void *gamepad_connection = flight_connect_input_manager_on_gamepad_connect(
+      input_manager, count_gamepad_connect, &gamepad_connections, NULL, 0, false, NULL);
+  CHECK(input_manager != NULL && gamepad_connection != NULL);
+  flight_attach_gamepad_input(gamepad_ingress, input_manager, gamepad_source, NULL);
+  CHECK(flight_pump_sdl_service_host(host));
   void *audio = flight_get_sdl_service_host_audio_device(host);
   CHECK(audio != NULL);
   void *audio_mixer_host = flight_get_sdl_service_host_audio_mixer(host);
@@ -285,6 +303,11 @@ int main(int argc, char **argv) {
   CHECK(!flight_pump_sdl_service_host(host));
   CHECK(!flight_destroy_sdl_service_host(host));
   CHECK(flight_get_sdl_service_host_clipboard_text(host) == NULL);
+  CHECK(flight_get_sdl_service_host_gamepad_input_ingress(host) == NULL);
+  CHECK(flight_get_sdl_service_host_gamepad_input_source(host) == NULL);
+  flight_attach_gamepad_input(gamepad_ingress, input_manager, gamepad_source, NULL);
+  flight_free_signal_connection(gamepad_connection);
+  flight_free_input_manager_ref(input_manager);
 
   struct text_result stale = {0};
   flight_read_clipboard_text(clipboard, complete_text, &stale);

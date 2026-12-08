@@ -14,7 +14,8 @@ audio = ["dep:flight-host-audio-mixer", "dep:flight-media"]
 clipboard = ["dep:flight-clipboard"]
 dialogs = ["dep:flight-dialog", "dep:flight-stream", "dep:rustix"]
 filesystem = ["dep:flight-filesystem", "dep:flight-stream", "dep:rustix"]
-native-services = ["audio", "clipboard", "dialogs", "filesystem", "preferences", "timers"]
+gamepad = []
+native-services = ["audio", "clipboard", "dialogs", "filesystem", "gamepad", "preferences", "timers"]
 preferences = ["dep:flight-preferences", "dep:rustix"]
 timers = []
 
@@ -92,6 +93,11 @@ harness = false
 [[test]]
 name = "sdl_host_test"
 harness = false
+
+[[test]]
+name = "sdl_gamepad_service_test"
+path = "tests/gamepad_service_test.rs"
+required-features = ["gamepad"]
 
 [[test]]
 name = "sdl_services_test"

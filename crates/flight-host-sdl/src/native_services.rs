@@ -4,9 +4,12 @@
 
 // flight-lint: allow-file(contract-vocabulary, f64, hidden-state, sugar-delegates) Native services own opaque SDL values, a monotonic millisecond clock, capability closure state, and explicit native teardown
 
+#[cfg(feature = "gamepad")]
+use std::any::Any;
 #[cfg(any(
     feature = "audio",
     feature = "clipboard",
+    feature = "gamepad",
     all(unix, feature = "preferences"),
     feature = "timers"
 ))]
@@ -42,6 +45,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 #[cfg(feature = "audio")]
 use flight_host::AudioDeviceHandle;
 use flight_host::{HostSpawnCapability, ProviderRef};
+#[cfg(feature = "gamepad")]
+use flight_host::InputIngressSource;
+#[cfg(feature = "gamepad")]
+use flight_input::{HostInputIngressCapability, InputIngressAttach, InputIngressSink};
 #[cfg(feature = "timers")]
 use flight_host::{HostTimerCapability, TimerHandle};
 
@@ -87,6 +94,9 @@ use flight_preferences::{
 #[cfg(feature = "audio")]
 use sdl3::sys::audio as sdl_audio;
 
+#[cfg(feature = "gamepad")]
+use crate::native_gamepad::{NativeGamepadBackend, NativeGamepadEvent};
+
 #[cfg(all(unix, feature = "filesystem"))]
 use flight_stream::{AbortSignal, is_abort_signal_aborted};
 #[cfg(all(unix, feature = "filesystem"))]
@@ -126,6 +136,7 @@ pub struct SdlServiceFailure {
 pub enum SdlServiceFailureKind {
     Audio,
     Disposed,
+    Gamepad,
     Initialization,
     Namespace,
     StorageRoot,
@@ -143,6 +154,15 @@ pub enum SdlAudioDeviceStatus {
 }
 
 struct ServiceProviderIdentity;
+
+#[cfg(feature = "gamepad")]
+struct ServiceGamepadSourceIdentity;
+
+#[cfg(feature = "gamepad")]
+struct ServiceGamepadAttachment {
+    active: AtomicBool,
+    sink: InputIngressSink,
+}
 
 type ServiceFuture = Pin<Box<dyn Future<Output = ()> + Send>>;
 
@@ -184,6 +204,12 @@ struct ServiceState {
     clipboard_subscribers: Mutex<BTreeMap<u64, Arc<dyn Fn() + Send + Sync>>>,
     #[cfg(feature = "clipboard")]
     next_clipboard_subscriber: AtomicU64,
+    #[cfg(feature = "gamepad")]
+    gamepad_attachments: Mutex<Vec<Arc<ServiceGamepadAttachment>>>,
+    #[cfg(feature = "gamepad")]
+    gamepad_source_handle: Arc<dyn Any + Send + Sync>,
+    #[cfg(feature = "gamepad")]
+    gamepads: Mutex<BTreeMap<i32, flight_input::InputGamepadConnectData>>,
     #[cfg(all(unix, feature = "preferences"))]
     next_preferences_subscription: AtomicU64,
     #[cfg(all(unix, feature = "preferences"))]
@@ -198,6 +224,8 @@ struct ServiceState {
 
 struct SdlServiceNativeState {
     sdl: Option<sdl3::Sdl>,
+    #[cfg(feature = "gamepad")]
+    gamepad: Option<NativeGamepadBackend>,
     #[cfg(feature = "dialogs")]
     dialogs: Arc<ServiceDialogs>,
     #[cfg(feature = "audio")]
@@ -250,6 +278,10 @@ pub struct SdlServiceHost {
     dialog_capabilities: HostDialogCapabilities,
     #[cfg(feature = "filesystem")]
     file_system_capabilities: HostFileSystemCapabilities,
+    #[cfg(feature = "gamepad")]
+    gamepad_input_capability: HostInputIngressCapability,
+    #[cfg(feature = "gamepad")]
+    gamepad_input_source: InputIngressSource,
     #[cfg(feature = "preferences")]
     preferences_capabilities: HostPreferencesCapabilities,
     executor: ServiceExecutor,
@@ -257,6 +289,75 @@ pub struct SdlServiceHost {
     #[cfg(feature = "timers")]
     timer_capability: HostTimerCapability,
     _not_send: PhantomData<Rc<()>>,
+}
+
+#[cfg(feature = "gamepad")]
+fn create_gamepad_input(
+    state: &Arc<ServiceState>,
+) -> (HostInputIngressCapability, InputIngressSource) {
+    let source = InputIngressSource {
+        provider: state.provider.clone(),
+        handle: state.gamepad_source_handle.clone(),
+    };
+    let attach_state = state.clone();
+    let attach_gamepad: InputIngressAttach = Arc::new(move |source, sink, _options| {
+        if !attach_state.alive.load(Ordering::Acquire)
+            || !Arc::ptr_eq(&attach_state.provider, &source.provider)
+            || !Arc::ptr_eq(&attach_state.gamepad_source_handle, &source.handle)
+        {
+            return Arc::new(|| {});
+        }
+        let attachment = Arc::new(ServiceGamepadAttachment {
+            active: AtomicBool::new(true),
+            sink: sink.clone(),
+        });
+        attach_state
+            .gamepad_attachments
+            .lock()
+            .unwrap()
+            .push(attachment.clone());
+        if (sink.is_enabled)() {
+            let connected = attach_state
+                .gamepads
+                .lock()
+                .unwrap()
+                .values()
+                .cloned()
+                .collect::<Vec<_>>();
+            for data in &connected {
+                (sink.gamepad_connect)(data);
+            }
+        }
+        return Arc::new(move || {
+            attachment.active.store(false, Ordering::Release);
+        });
+    });
+    let unavailable: InputIngressAttach = Arc::new(|_source, _sink, _options| Arc::new(|| {}));
+    return (
+        HostInputIngressCapability {
+            provider: state.provider.clone(),
+            attach_gamepad,
+            attach_keyboard: unavailable.clone(),
+            attach_pointer: unavailable.clone(),
+            attach_relative_pointer: unavailable.clone(),
+            attach_text: unavailable.clone(),
+            attach_wheel: unavailable,
+        },
+        source,
+    );
+}
+
+#[cfg(feature = "gamepad")]
+fn gamepad_sinks(state: &ServiceState) -> Vec<InputIngressSink> {
+    return state
+        .gamepad_attachments
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|attachment| attachment.active.load(Ordering::Acquire))
+        .map(|attachment| attachment.sink.clone())
+        .filter(|sink| (sink.is_enabled)())
+        .collect();
 }
 
 #[cfg(feature = "clipboard")]
@@ -499,11 +600,16 @@ pub fn create_sdl_service_host(
         .map_err(|error| service_failure(SdlServiceFailureKind::StorageRoot, error))?;
     let sdl = sdl3::init()
         .map_err(|error| service_failure(SdlServiceFailureKind::Initialization, error))?;
+    #[cfg(feature = "gamepad")]
+    let gamepad = NativeGamepadBackend::new(&sdl)
+        .map_err(|error| service_failure(SdlServiceFailureKind::Gamepad, error))?;
     #[cfg(feature = "audio")]
     let audio = sdl.audio().ok();
     #[cfg(any(feature = "clipboard", feature = "dialogs"))]
     let video = sdl.video().ok();
     let provider: ProviderRef = Arc::new(ServiceProviderIdentity);
+    #[cfg(feature = "gamepad")]
+    let gamepad_source_handle: Arc<dyn Any + Send + Sync> = Arc::new(ServiceGamepadSourceIdentity);
     let state = Arc::new(ServiceState {
         alive: AtomicBool::new(true),
         provider: provider.clone(),
@@ -521,6 +627,12 @@ pub fn create_sdl_service_host(
         clipboard_subscribers: Mutex::new(BTreeMap::new()),
         #[cfg(feature = "clipboard")]
         next_clipboard_subscriber: AtomicU64::new(1),
+        #[cfg(feature = "gamepad")]
+        gamepad_attachments: Mutex::new(Vec::new()),
+        #[cfg(feature = "gamepad")]
+        gamepad_source_handle,
+        #[cfg(feature = "gamepad")]
+        gamepads: Mutex::new(gamepad.connected()),
         #[cfg(all(unix, feature = "preferences"))]
         next_preferences_subscription: AtomicU64::new(1),
         #[cfg(all(unix, feature = "preferences"))]
@@ -534,6 +646,8 @@ pub fn create_sdl_service_host(
     });
     let executor = ServiceExecutor::new();
     let spawn_capability = executor.spawn_capability(&state.provider);
+    #[cfg(feature = "gamepad")]
+    let (gamepad_input_capability, gamepad_input_source) = create_gamepad_input(&state);
     #[cfg(feature = "timers")]
     let timer_capability = create_timer_capability(&state);
     #[cfg(all(unix, feature = "filesystem"))]
@@ -571,6 +685,8 @@ pub fn create_sdl_service_host(
         created_thread: std::thread::current().id(),
         native: SdlServiceNativeState {
             sdl: Some(sdl),
+            #[cfg(feature = "gamepad")]
+            gamepad: Some(gamepad),
             #[cfg(feature = "dialogs")]
             dialogs,
             #[cfg(feature = "audio")]
@@ -593,6 +709,10 @@ pub fn create_sdl_service_host(
         dialog_capabilities,
         #[cfg(feature = "filesystem")]
         file_system_capabilities,
+        #[cfg(feature = "gamepad")]
+        gamepad_input_capability,
+        #[cfg(feature = "gamepad")]
+        gamepad_input_source,
         #[cfg(feature = "preferences")]
         preferences_capabilities,
         executor,
@@ -875,6 +995,7 @@ pub fn explain_sdl_service_failure(failure: &SdlServiceFailure) -> String {
     let stage = match failure.kind {
         SdlServiceFailureKind::Audio => "SDL audio service",
         SdlServiceFailureKind::Disposed => "disposed service owner",
+        SdlServiceFailureKind::Gamepad => "SDL gamepad service",
         SdlServiceFailureKind::Initialization => "SDL initialization",
         SdlServiceFailureKind::Namespace => "preferences namespace",
         SdlServiceFailureKind::StorageRoot => "isolated storage root",
@@ -956,6 +1077,20 @@ pub fn get_sdl_service_file_system_capabilities(
     host: &SdlServiceHost,
 ) -> &HostFileSystemCapabilities {
     return &host.file_system_capabilities;
+}
+
+#[cfg(feature = "gamepad")]
+/// Borrows gamepad-only input ingress. Its source and pump belong to this service host.
+pub fn get_sdl_service_gamepad_input_ingress_capability(
+    host: &SdlServiceHost,
+) -> &HostInputIngressCapability {
+    return &host.gamepad_input_capability;
+}
+
+#[cfg(feature = "gamepad")]
+/// Borrows the source accepted by this service host's gamepad ingress.
+pub fn get_sdl_service_gamepad_input_source(host: &SdlServiceHost) -> &InputIngressSource {
+    return &host.gamepad_input_source;
 }
 
 #[cfg(feature = "preferences")]
@@ -1064,6 +1199,8 @@ pub fn pump_sdl_service_host(host: &mut SdlServiceHost) -> Result<(), SdlService
     }
     #[cfg(feature = "audio")]
     host.native.process_audio_commands(&host.state);
+    #[cfg(feature = "gamepad")]
+    host.native.process_gamepad_events(&host.state)?;
     #[cfg(feature = "clipboard")]
     host.native.process_clipboard_commands(&host.state);
     #[cfg(feature = "dialogs")]
@@ -1577,6 +1714,8 @@ impl ServiceState {
             let removed = std::mem::take(&mut *self.clipboard_subscribers.lock().unwrap());
             drop(removed);
         }
+        #[cfg(feature = "gamepad")]
+        self.gamepad_attachments.lock().unwrap().clear();
         #[cfg(feature = "audio")]
         dispose_software_audio_mixer(&self.audio);
     }
@@ -1676,11 +1815,66 @@ impl SdlServiceHost {
             self.native.audio_streams.clear();
             self.native.audio.take();
         }
+        #[cfg(feature = "gamepad")]
+        {
+            self.native.gamepad.take();
+        }
         self.native.sdl.take();
     }
 }
 
 impl SdlServiceNativeState {
+    #[cfg(feature = "gamepad")]
+    fn process_gamepad_events(
+        &mut self,
+        state: &ServiceState,
+    ) -> Result<(), SdlServiceFailure> {
+        let gamepad = self.gamepad.as_mut().ok_or_else(|| {
+            service_failure(
+                SdlServiceFailureKind::Disposed,
+                "the SDL gamepad service is unavailable",
+            )
+        })?;
+        let events = gamepad
+            .poll()
+            .map_err(|error| service_failure(SdlServiceFailureKind::Gamepad, error))?;
+        for event in events {
+            match event {
+                NativeGamepadEvent::Axis(data) => {
+                    for sink in gamepad_sinks(state) {
+                        (sink.gamepad_axis_move)(&data);
+                    }
+                }
+                NativeGamepadEvent::Button { data, pressed } => {
+                    for sink in gamepad_sinks(state) {
+                        if pressed {
+                            (sink.gamepad_button_down)(&data);
+                        } else {
+                            (sink.gamepad_button_up)(&data);
+                        }
+                    }
+                }
+                NativeGamepadEvent::Connect(data) => {
+                    state
+                        .gamepads
+                        .lock()
+                        .unwrap()
+                        .insert(data.gamepad, data.clone());
+                    for sink in gamepad_sinks(state) {
+                        (sink.gamepad_connect)(&data);
+                    }
+                }
+                NativeGamepadEvent::Disconnect(data) => {
+                    state.gamepads.lock().unwrap().remove(&data.gamepad);
+                    for sink in gamepad_sinks(state) {
+                        (sink.gamepad_disconnect)(&data);
+                    }
+                }
+            }
+        }
+        return Ok(());
+    }
+
     #[cfg(feature = "audio")]
     fn process_audio_commands(&mut self, state: &ServiceState) {
         let mixer = &state.audio;
