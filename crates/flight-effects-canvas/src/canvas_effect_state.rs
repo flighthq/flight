@@ -293,6 +293,25 @@ fn flush_canvas_effect_adjustments(
     return dest;
 }
 
+// The pool a recipe borrows scratch targets from: the caller's, or `owned`, a fresh pool over the
+// host that lent `source` (TS: the overloads that take no pool). A source with no lending host is
+// a screen target, which has no host to borrow scratch surfaces from, and throws.
+pub(crate) fn get_canvas_effect_source_pool<'a>(
+    pool: Option<&'a mut CanvasRenderTargetPool>,
+    source: &CanvasRenderTarget,
+    owned: &'a mut Option<CanvasRenderTargetPool>,
+) -> &'a mut CanvasRenderTargetPool {
+    if let Some(pool) = pool {
+        return pool;
+    }
+    let Some(canvas_host) = &source.canvas_host else {
+        flight_entity::throw_type_error(
+            "a canvas effect source without a canvas host needs a pool",
+        );
+    };
+    return owned.insert(create_canvas_texture_render_target_pool(canvas_host));
+}
+
 // Blits the final result into the pass that enclosed the chain — the screen, ordinarily — read from
 // the pass stack rather than the state's current handles: ending the scene pass restores whatever
 // was installed before it, which is nothing when a caller ran a chain outside any pass. Presenting

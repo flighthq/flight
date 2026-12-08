@@ -123,12 +123,51 @@ pub fn draw_canvas_tinted_alpha_mask(
     ctx.restore();
 }
 
-// Flight's packed sRGB `0xRRGGBBAA` as a CSS `rgba()`: the color's own alpha multiplies `alpha`, the
-// effect-level opacity, so no call site splits the value itself.
-fn get_canvas_css_rgba_from_color(color: u32, alpha: f32) -> String {
+// `value.toFixed(digits)` for a finite value: the nearest multiple of 10^-digits, and on an exact
+// tie the larger one, decided on the exact binary value rather than a rounded product.
+pub(crate) fn format_canvas_css_fixed(value: f64, digits: u32) -> String {
+    let negative = value < 0.0;
+    let magnitude = value.abs();
+    let scale = 10_u64.pow(digits);
+    let mut units = (magnitude * scale as f64).round() as u64;
+    let bits = magnitude.to_bits();
+    let exponent = ((bits >> 52) & 0x7ff) as i64;
+    if exponent > 0 || bits != 0 {
+        let mantissa = if exponent == 0 {
+            bits & ((1 << 52) - 1)
+        } else {
+            (bits & ((1 << 52) - 1)) | (1 << 52)
+        };
+        let shift = 1075 - exponent.max(1);
+        if (1..127).contains(&shift) {
+            let exact = u128::from(mantissa) * u128::from(scale);
+            let floor = exact >> shift;
+            let remainder = exact - (floor << shift);
+            let half = 1_u128 << (shift - 1);
+            units = (floor + u128::from(remainder >= half)) as u64;
+        }
+    }
+    let whole = units / scale;
+    let fraction = units % scale;
+    let sign = if negative { "-" } else { "" };
+    if digits == 0 {
+        return format!("{sign}{whole}");
+    }
+    return format!("{sign}{whole}.{fraction:0width$}", width = digits as usize);
+}
+
+// `rgba(r,g,b,a)` with the alpha to three decimals the way a TS number prints through
+// `toFixed(3)`, so both languages build the same filter and style strings.
+pub(crate) fn format_canvas_css_rgba(color: u32, alpha: f64) -> String {
     let r = (color >> 24) & 0xff;
     let g = (color >> 16) & 0xff;
     let b = (color >> 8) & 0xff;
-    let a = (alpha * ((color & 0xff) as f32 / 255.0)).clamp(0.0, 1.0);
-    return format!("rgba({r},{g},{b},{a:.3})");
+    return format!("rgba({r},{g},{b},{})", format_canvas_css_fixed(alpha, 3));
+}
+
+// Flight's packed sRGB `0xRRGGBBAA` as a CSS `rgba()`, clamping the alpha: the color's own alpha
+// multiplies `alpha`, the effect-level opacity, so no call site splits the value itself.
+fn get_canvas_css_rgba_from_color(color: u32, alpha: f32) -> String {
+    let a = (f64::from(alpha) * (f64::from(color & 0xff) / 255.0)).clamp(0.0, 1.0);
+    return format_canvas_css_rgba(color, a);
 }

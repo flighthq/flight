@@ -11,7 +11,7 @@ use std::sync::PoisonError;
 use flight_effects::{BlurEffect, Effect};
 use flight_scene2d_canvas::{CanvasRenderState, CanvasRenderTarget};
 
-use crate::canvas_effect_compositing::draw_canvas_effect_pass;
+use crate::canvas_effect_compositing::{draw_canvas_effect_pass, get_canvas_blur_filter};
 use crate::canvas_effect_registry::register_canvas_effect;
 use crate::types::CanvasEffectContext;
 
@@ -24,12 +24,7 @@ pub fn apply_blur_effect_to_canvas(
     let blur_x = effect.blur_x.unwrap_or(4.0);
     let blur_y = effect.blur_y.unwrap_or(4.0);
     let radius = ((blur_x + blur_y) / 2.0).max(0.0);
-    let filter = if radius > 0.0 {
-        format!("blur({radius}px)")
-    } else {
-        "none".to_string()
-    };
-    draw_canvas_effect_pass(dest, source, &filter, None);
+    draw_canvas_effect_pass(dest, source, &get_canvas_blur_filter(radius), None);
 }
 
 pub fn canvas_blur_effect_runner(ctx: &mut CanvasEffectContext<'_>, effect: &dyn Effect) {

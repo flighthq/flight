@@ -102,6 +102,14 @@ pub fn draw_canvas_image_data_pass(
     ctx.restore();
 }
 
+// A CSS `blur()` for a positive radius, otherwise no filter.
+pub(crate) fn get_canvas_blur_filter(radius: f64) -> String {
+    if radius > 0.0 {
+        return format!("blur({radius}px)");
+    }
+    return "none".to_string();
+}
+
 /// The image a recipe draws a target's pixels through: the target's own surface, or `None` for a
 /// surface built around no drawable.
 pub(crate) fn get_canvas_effect_target_image(
