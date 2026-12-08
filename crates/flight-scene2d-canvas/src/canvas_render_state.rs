@@ -66,6 +66,7 @@ pub fn create_canvas_render_state(options: Option<&CanvasRenderStateOptions>) ->
         .image_smoothing_quality
         .clone()
         .unwrap_or_else(|| "high".to_string());
+    state.canvas_runtime.material_renderers = options.material_renderers.clone();
     return state;
 }
 
@@ -83,6 +84,7 @@ pub fn create_canvas_render_state_runtime(
         destroyed: false,
         image_smoothing_enabled: true,
         image_smoothing_quality: "high".to_string(),
+        material_renderers: None,
         next_pass_id: 0,
         pass_stack: Vec::new(),
         pending_texture_misses: Arc::new(Mutex::new(Vec::new())),

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use flight_host::HostImageSource;
 use flight_image::{IMAGE_TEXTURE_SOURCE_KIND, ImageResource};
-use flight_texture::{Texture, get_texture_source};
+use flight_texture::{TextureVariant, get_texture_source};
 
 use crate::canvas_texture_resolver::register_canvas_texture_resolver;
 use crate::types::CanvasTextureResolvers;
@@ -21,14 +21,14 @@ pub fn register_canvas_image_texture_resolver(resolvers: &CanvasTextureResolvers
         resolvers,
         IMAGE_TEXTURE_SOURCE_KIND.to_string(),
         Some(Arc::new(
-            |_resolvers: &CanvasTextureResolvers, texture: &Texture| {
+            |_resolvers: &CanvasTextureResolvers, texture: &dyn TextureVariant| {
                 return resolve_canvas_image_texture(texture);
             },
         )),
     );
 }
 
-fn resolve_canvas_image_texture(texture: &Texture) -> Option<Arc<HostImageSource>> {
+fn resolve_canvas_image_texture(texture: &dyn TextureVariant) -> Option<Arc<HostImageSource>> {
     let source = get_texture_source(texture)?;
     let source = source.read().unwrap();
     let image = (&*source as &dyn Any).downcast_ref::<ImageResource>()?;

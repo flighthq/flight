@@ -11,18 +11,23 @@ use flight_geometry::Matrix;
 use flight_host::{
     Canvas2DContext, CanvasGradient, CanvasPattern, CanvasRenderingContext2D, HostImageSource,
 };
+use flight_materials::Material2D;
+use flight_registry::KindMap;
 use flight_render::{
     RenderRegistries, RenderRegistryTable, RenderState, RenderStateFields, RenderStateOptions,
     RenderStateRuntime, RenderTexture, Scene3DGraphSyncPolicy,
 };
 use flight_shape::{LineScaleMode, ShapeCommandToken};
 use flight_surface::{CanvasSurface, HostCanvasCapability};
-use flight_texture::{Texture, TextureSource, TextureSourceKind};
+use flight_texture::{Texture, TextureSource, TextureSourceKind, TextureVariant};
 
 /// Resolves a texture of one source kind to an image a Canvas 2D context draws (TS
 /// `CanvasTextureResolver`), or `None` when it has none.
-pub type CanvasTextureResolver =
-    Arc<dyn Fn(&CanvasTextureResolvers, &Texture) -> Option<Arc<HostImageSource>> + Send + Sync>;
+pub type CanvasTextureResolver = Arc<
+    dyn Fn(&CanvasTextureResolvers, &dyn TextureVariant) -> Option<Arc<HostImageSource>>
+        + Send
+        + Sync,
+>;
 
 /// Where a resolver set reports a texture source kind it has no resolver for.
 pub type CanvasTextureResolverMiss = Arc<dyn Fn(RenderRegistryTable, Kind) + Send + Sync>;
@@ -45,6 +50,21 @@ pub type CanvasShapeHandler = fn(
 pub struct CanvasShapeCommand {
     pub draw: CanvasShapeHandler,
     pub key: String,
+}
+
+/// A declarative Canvas draw-state delta a material contributes around a draw (TS
+/// `CanvasMaterialState`). Alpha stays on the node appearance path rather than material policy.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CanvasMaterialState {
+    pub composite: Option<String>,
+    pub filter: Option<String>,
+}
+
+/// Maps a material to the draw-state delta it contributes on a canvas (TS
+/// `CanvasQuadMaterialRenderer`).
+#[derive(Clone, Copy)]
+pub struct CanvasQuadMaterialRenderer {
+    pub get_state: fn(&dyn Material2D) -> CanvasMaterialState,
 }
 
 /// The pen, styles and pending path one command-stream replay carries between commands (TS
@@ -174,6 +194,7 @@ pub struct CanvasRenderStateOptions {
     pub canvas_texture_resolvers: Option<Arc<CanvasTextureResolvers>>,
     pub image_smoothing_enabled: Option<bool>,
     pub image_smoothing_quality: Option<String>,
+    pub material_renderers: Option<KindMap<CanvasQuadMaterialRenderer>>,
     pub pixel_ratio: Option<f64>,
     pub round_pixels: Option<bool>,
     pub scene_graph_sync_policy: Option<Scene3DGraphSyncPolicy>,
@@ -193,6 +214,8 @@ pub struct CanvasRenderStateRuntime {
     pub destroyed: bool,
     pub image_smoothing_enabled: bool,
     pub image_smoothing_quality: String,
+    // The material renderers a quad batch or tilemap draw consults, by material kind.
+    pub material_renderers: Option<KindMap<CanvasQuadMaterialRenderer>>,
     pub(crate) next_pass_id: u64,
     // Open passes, innermost last, each with what its end restores.
     pub(crate) pass_stack: Vec<CanvasSavedPassState>,

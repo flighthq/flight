@@ -60,11 +60,11 @@ mod register_canvas_texture_resolver {
         let texture = create_test_image_texture(&canvas, 1, 1, &[0, 0, 0, 255]);
         let resolver: CanvasTextureResolver = Arc::new(|_, _| None);
         register_canvas_texture_resolver(&canvas.resolvers, "image".to_string(), Some(resolver));
-        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_none());
+        assert!(resolve_canvas_texture(&canvas.resolvers, &*texture.read().unwrap()).is_none());
         register_canvas_image_texture_resolver(&canvas.resolvers);
-        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_some());
+        assert!(resolve_canvas_texture(&canvas.resolvers, &*texture.read().unwrap()).is_some());
         register_canvas_texture_resolver(&canvas.resolvers, "image".to_string(), None);
-        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_none());
+        assert!(resolve_canvas_texture(&canvas.resolvers, &*texture.read().unwrap()).is_none());
     }
 }
 
@@ -76,9 +76,9 @@ mod resolve_canvas_texture {
         let canvas = create_test_canvas(1.0, 1.0);
         register_canvas_image_texture_resolver(&canvas.resolvers);
         let texture = create_test_image_texture(&canvas, 1, 1, &[0, 0, 0, 255]);
-        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_some());
+        assert!(resolve_canvas_texture(&canvas.resolvers, &*texture.read().unwrap()).is_some());
         destroy_canvas_texture_resolvers(&canvas.resolvers);
-        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_none());
+        assert!(resolve_canvas_texture(&canvas.resolvers, &*texture.read().unwrap()).is_none());
     }
 }
 
@@ -95,9 +95,9 @@ mod set_canvas_texture_resolver_miss {
         });
         set_canvas_texture_resolver_miss(&canvas.resolvers, Some(miss));
         let texture = create_test_image_texture(&canvas, 1, 1, &[0, 0, 0, 255]);
-        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_none());
+        assert!(resolve_canvas_texture(&canvas.resolvers, &*texture.read().unwrap()).is_none());
         set_canvas_texture_resolver_miss(&canvas.resolvers, None);
-        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_none());
+        assert!(resolve_canvas_texture(&canvas.resolvers, &*texture.read().unwrap()).is_none());
         let misses = misses.lock().unwrap();
         assert_eq!(
             *misses,

@@ -15,7 +15,7 @@ use flight_host::HostImageSource;
 use flight_render::RenderRegistryTable;
 use flight_surface::{CanvasSurface, HostCanvasCapability};
 use flight_texture::{
-    Texture, TextureDimension, TextureSourceKind, TextureVariant, get_texture_source_kind,
+    TextureDimension, TextureSourceKind, TextureVariant, get_texture_source_kind,
 };
 
 use crate::types::{CanvasTextureResolver, CanvasTextureResolverMiss, CanvasTextureResolvers};
@@ -86,7 +86,7 @@ pub fn register_canvas_texture_resolver(
 /// is reported through the miss seam and resolves to nothing.
 pub fn resolve_canvas_texture(
     resolvers: &CanvasTextureResolvers,
-    texture: &Texture,
+    texture: &dyn TextureVariant,
 ) -> Option<Arc<HostImageSource>> {
     if texture.dimension() != TextureDimension::Texture2D {
         return None;

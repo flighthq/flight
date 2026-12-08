@@ -15,11 +15,11 @@ mod register_canvas_render_texture_resolver {
         register_canvas_render_texture_resolver(&canvas.resolvers, &state);
         let mut render_texture = create_test_render_texture(2, 2);
         let texture = Arc::new(RwLock::new(Texture::Texture2D(render_texture.clone())));
-        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_none());
+        assert!(resolve_canvas_texture(&canvas.resolvers, &*texture.read().unwrap()).is_none());
         render_into_canvas_render_texture(&mut state, &mut render_texture, |state, _pass| {
             fill_test_canvas(state, "#0000ff");
         });
-        let image = resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).unwrap();
+        let image = resolve_canvas_texture(&canvas.resolvers, &*texture.read().unwrap()).unwrap();
         let bound = bind_canvas_render_texture(&state, &render_texture).unwrap();
         assert!(Arc::ptr_eq(&image.handle, &bound.handle));
     }

@@ -191,13 +191,18 @@ pub fn create_test_scene_render_state(canvas: &TestCanvas) -> CanvasRenderState 
     let renderers: [(
         &str,
         &'static flight_render::NodeRenderer<CanvasRenderState>,
-    ); 3] = [
+    ); 5] = [
         (
             flight_scene2d::DISPLAY_OBJECT_KIND,
             &CANVAS_SCENE2D_RENDERER,
         ),
         (flight_shape::contract::SHAPE_KIND, &CANVAS_SHAPE_RENDERER),
         (flight_scene2d::SPRITE_KIND, &CANVAS_SPRITE_RENDERER),
+        (
+            flight_quadbatch::QUAD_BATCH_KIND,
+            &CANVAS_QUAD_BATCH_RENDERER,
+        ),
+        (flight_tilemap::TILEMAP_KIND, &CANVAS_TILEMAP_RENDERER),
     ];
     for (kind, renderer) in renderers {
         flight_render::register_node_renderer(&mut state, kind.to_string(), renderer);
@@ -248,4 +253,42 @@ pub fn begin_test_proxy_pass(
     let target = create_canvas_screen_render_target(&canvas.surface);
     let pass = begin_canvas_render_pass(state, &target, None);
     return (proxies, pass);
+}
+
+/// A 2x1 atlas over a red|blue image magnified nearest: region 0 is the red pixel, 1 the blue one
+/// and 2 is empty.
+pub fn create_test_atlas(canvas: &TestCanvas) -> Ref<flight_textureatlas::TextureAtlas> {
+    use flight_texture::TextureUvTransform;
+    let pixels = [255, 0, 0, 255, 0, 0, 255, 255];
+    let source =
+        flight_host_canvas::create_native_canvas_image_source(&canvas.host, 2, 1, &pixels).unwrap();
+    let image: flight_texture::TextureSourceRef = create_test_image_resource(source, 2, 1);
+    let mut texture = flight_texture::create_texture_2d();
+    texture.source = Some(image);
+    texture.texture_fields_mut().sampler.mag_filter = flight_texture::TextureFilter::Nearest;
+    let atlas = flight_textureatlas::create_texture_atlas();
+    {
+        let mut atlas = atlas.write().unwrap();
+        atlas.texture = Some(Arc::new(std::sync::RwLock::new(texture)));
+        flight_textureatlas::add_texture_atlas_region(
+            &mut atlas, 0.0, 0.0, 1.0, 1.0, None, None, None,
+        );
+        flight_textureatlas::add_texture_atlas_region(
+            &mut atlas, 1.0, 0.0, 1.0, 1.0, None, None, None,
+        );
+        flight_textureatlas::add_texture_atlas_region(
+            &mut atlas, 0.0, 0.0, 0.0, 1.0, None, None, None,
+        );
+    }
+    return atlas;
+}
+
+/// A material renderer whose draw state erases what the draw covers.
+pub fn create_test_erasing_material_renderer() -> CanvasQuadMaterialRenderer {
+    return CanvasQuadMaterialRenderer {
+        get_state: |_material| CanvasMaterialState {
+            composite: Some("destination-out".to_string()),
+            filter: None,
+        },
+    };
 }

@@ -120,7 +120,7 @@ mod emit_canvas_render_state_texture_misses {
             None,
         );
         let texture = create_test_image_texture(&canvas, 1, 1, &[0, 0, 0, 255]);
-        assert!(resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).is_none());
+        assert!(resolve_canvas_texture(&canvas.resolvers, &*texture.read().unwrap()).is_none());
         assert!(seen.lock().unwrap().is_empty());
         emit_canvas_render_state_texture_misses(&mut state);
         emit_canvas_render_state_texture_misses(&mut state);

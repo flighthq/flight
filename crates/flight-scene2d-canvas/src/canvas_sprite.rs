@@ -60,7 +60,7 @@ pub fn draw_canvas_sprite(
         return;
     }
     let resolvers = state.canvas_runtime.canvas_texture_resolvers.clone();
-    let Some(drawable) = resolve_canvas_texture(&resolvers, &texture) else {
+    let Some(drawable) = resolve_canvas_texture(&resolvers, &*texture) else {
         return;
     };
     let mut view_size = create_vector2(0.0, 0.0);

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use flight_bitmap::{BITMAP_TEXTURE_SOURCE_KIND, Bitmap};
 use flight_host::HostImageSource;
 use flight_image::{HostImageCapability, create_image_resource_from_bitmap};
-use flight_texture::{Texture, TextureSource, get_texture_source};
+use flight_texture::{TextureSource, TextureVariant, get_texture_source};
 
 use crate::canvas_texture_resolver::{
     lock_canvas_texture_resolver, register_canvas_texture_resolver,
@@ -28,7 +28,7 @@ pub fn register_canvas_bitmap_texture_resolver(
         resolvers,
         BITMAP_TEXTURE_SOURCE_KIND.to_string(),
         Some(Arc::new(
-            move |resolvers: &CanvasTextureResolvers, texture: &Texture| {
+            move |resolvers: &CanvasTextureResolvers, texture: &dyn TextureVariant| {
                 return resolve_canvas_bitmap_texture(&host_image, resolvers, texture);
             },
         )),
@@ -38,7 +38,7 @@ pub fn register_canvas_bitmap_texture_resolver(
 fn resolve_canvas_bitmap_texture(
     host_image: &HostImageCapability,
     resolvers: &CanvasTextureResolvers,
-    texture: &Texture,
+    texture: &dyn TextureVariant,
 ) -> Option<Arc<HostImageSource>> {
     let source_ref = get_texture_source(texture)?;
     let key = Arc::as_ptr(&source_ref) as *const () as usize;

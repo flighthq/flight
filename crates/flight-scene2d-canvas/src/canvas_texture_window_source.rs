@@ -35,7 +35,7 @@ pub fn resolve_canvas_texture_window_source(
     if guard.dimension() != TextureDimension::Texture2D {
         return None;
     }
-    let source = resolve_canvas_texture(resolvers, &guard)?;
+    let source = resolve_canvas_texture(resolvers, &*guard)?;
     let fields = guard.texture_fields();
     let uv = [
         fields.uv_offset.x,

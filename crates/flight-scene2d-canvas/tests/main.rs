@@ -1,5 +1,7 @@
 mod support;
 
+#[path = "canvas_atlas_region_test.rs"]
+mod flight_scene2d_canvas_canvas_atlas_region_test;
 #[path = "canvas_bitmap_texture_resolver_test.rs"]
 mod flight_scene2d_canvas_canvas_bitmap_texture_resolver_test;
 #[path = "canvas_fill_pattern_test.rs"]
@@ -10,6 +12,10 @@ mod flight_scene2d_canvas_canvas_image_texture_resolver_test;
 mod flight_scene2d_canvas_canvas_materials_test;
 #[path = "canvas_node2d_test.rs"]
 mod flight_scene2d_canvas_canvas_node2d_test;
+#[path = "canvas_quad_batch_test.rs"]
+mod flight_scene2d_canvas_canvas_quad_batch_test;
+#[path = "canvas_quad_material_registry_test.rs"]
+mod flight_scene2d_canvas_canvas_quad_material_registry_test;
 #[path = "canvas_render_pass_test.rs"]
 mod flight_scene2d_canvas_canvas_render_pass_test;
 #[path = "canvas_render_state_test.rs"]
@@ -42,5 +48,7 @@ mod flight_scene2d_canvas_canvas_texture_resolver_test;
 mod flight_scene2d_canvas_canvas_texture_view_test;
 #[path = "canvas_texture_window_source_test.rs"]
 mod flight_scene2d_canvas_canvas_texture_window_source_test;
+#[path = "canvas_tilemap_test.rs"]
+mod flight_scene2d_canvas_canvas_tilemap_test;
 #[path = "canvas_transform_test.rs"]
 mod flight_scene2d_canvas_canvas_transform_test;

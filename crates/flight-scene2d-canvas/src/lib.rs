@@ -5,11 +5,14 @@
 //! set, and `create_canvas_shape_rasterizer` lends that replay to the GL and WGPU backends for the
 //! fills they cannot tessellate.
 
+mod canvas_atlas_region;
 mod canvas_bitmap_texture_resolver;
 mod canvas_fill_pattern;
 mod canvas_image_texture_resolver;
 mod canvas_materials;
 mod canvas_node2d;
+mod canvas_quad_batch;
+mod canvas_quad_material_registry;
 mod canvas_render_pass;
 mod canvas_render_state;
 mod canvas_render_surface;
@@ -26,14 +29,18 @@ mod canvas_sprite;
 mod canvas_texture_resolver;
 mod canvas_texture_view;
 mod canvas_texture_window_source;
+mod canvas_tilemap;
 mod canvas_transform;
 mod types;
 
+pub use crate::canvas_atlas_region::*;
 pub use crate::canvas_bitmap_texture_resolver::*;
 pub use crate::canvas_fill_pattern::*;
 pub use crate::canvas_image_texture_resolver::*;
 pub use crate::canvas_materials::*;
 pub use crate::canvas_node2d::*;
+pub use crate::canvas_quad_batch::*;
+pub use crate::canvas_quad_material_registry::*;
 pub use crate::canvas_render_pass::*;
 pub use crate::canvas_render_state::*;
 pub use crate::canvas_render_surface::*;
@@ -50,5 +57,6 @@ pub use crate::canvas_sprite::*;
 pub use crate::canvas_texture_resolver::*;
 pub use crate::canvas_texture_view::*;
 pub use crate::canvas_texture_window_source::*;
+pub use crate::canvas_tilemap::*;
 pub use crate::canvas_transform::*;
 pub use crate::types::*;

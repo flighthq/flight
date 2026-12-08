@@ -12,10 +12,10 @@ mod draw_canvas_texture_view {
     fn crops_positive_windows_and_flips_flipped_ones() {
         let canvas = create_test_canvas(4.0, 2.0);
         let texture = create_test_image_texture(&canvas, 2, 1, &RED_BLUE);
-        let source = resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap());
+        let source = resolve_canvas_texture(&canvas.resolvers, &*texture.read().unwrap());
         assert!(source.is_none());
         register_canvas_image_texture_resolver(&canvas.resolvers);
-        let source = resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).unwrap();
+        let source = resolve_canvas_texture(&canvas.resolvers, &*texture.read().unwrap()).unwrap();
         let context = get_test_context(&canvas);
         context.set_image_smoothing_enabled(false);
         texture.write().unwrap().texture_fields_mut().uv_offset.x = 0.5;
@@ -41,7 +41,7 @@ mod draw_canvas_texture_view {
         let canvas = create_test_canvas(2.0, 1.0);
         register_canvas_image_texture_resolver(&canvas.resolvers);
         let texture = create_test_image_texture(&canvas, 2, 1, &RED_BLUE);
-        let source = resolve_canvas_texture(&canvas.resolvers, &texture.read().unwrap()).unwrap();
+        let source = resolve_canvas_texture(&canvas.resolvers, &*texture.read().unwrap()).unwrap();
         let context = get_test_context(&canvas);
         draw_canvas_texture_view(&*context, &source, &*texture.read().unwrap(), 0.0, 1.0);
         assert_eq!(get_test_pixel(&canvas, 0, 0), [0, 0, 0, 0]);

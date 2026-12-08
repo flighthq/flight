@@ -80,7 +80,7 @@ mod is_canvas_screen_render_target {
         let screen = create_canvas_screen_render_target(&canvas.surface);
         let texture = create_canvas_texture_render_target(&host, 1.0, 1.0);
         assert!(is_canvas_screen_render_target(&screen.read().unwrap()));
-        assert!(!is_canvas_screen_render_target(&texture.read().unwrap()));
+        assert!(!is_canvas_screen_render_target(&*texture.read().unwrap()));
     }
 }
 

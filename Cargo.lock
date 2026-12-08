@@ -2106,8 +2106,10 @@ dependencies = [
  "flight-host",
  "flight-host-canvas",
  "flight-image",
+ "flight-materials",
  "flight-node",
  "flight-path",
+ "flight-quadbatch",
  "flight-registry",
  "flight-render",
  "flight-scene2d",
@@ -2115,6 +2117,8 @@ dependencies = [
  "flight-signals",
  "flight-surface",
  "flight-texture",
+ "flight-textureatlas",
+ "flight-tilemap",
 ]
 
 [[package]]
