@@ -44,13 +44,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[cfg(feature = "audio")]
 use flight_host::AudioDeviceHandle;
-use flight_host::{HostSpawnCapability, ProviderRef};
 #[cfg(feature = "gamepad")]
 use flight_host::InputIngressSource;
-#[cfg(feature = "gamepad")]
-use flight_input::{HostInputIngressCapability, InputIngressAttach, InputIngressSink};
+use flight_host::{HostSpawnCapability, ProviderRef};
 #[cfg(feature = "timers")]
 use flight_host::{HostTimerCapability, TimerHandle};
+#[cfg(feature = "gamepad")]
+use flight_input::{HostInputIngressCapability, InputIngressAttach, InputIngressSink};
 
 #[cfg(feature = "dialogs")]
 use crate::service_dialogs::{
@@ -1825,10 +1825,7 @@ impl SdlServiceHost {
 
 impl SdlServiceNativeState {
     #[cfg(feature = "gamepad")]
-    fn process_gamepad_events(
-        &mut self,
-        state: &ServiceState,
-    ) -> Result<(), SdlServiceFailure> {
+    fn process_gamepad_events(&mut self, state: &ServiceState) -> Result<(), SdlServiceFailure> {
         let gamepad = self.gamepad.as_mut().ok_or_else(|| {
             service_failure(
                 SdlServiceFailureKind::Disposed,
