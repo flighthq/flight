@@ -120,9 +120,9 @@ describe('getShapeFillRegions', () => {
       PathCommand.LINE_TO,
       PathCommand.LINE_TO,
       PathCommand.LINE_TO,
-      PathCommand.LINE_TO,
+      PathCommand.CLOSE,
     ]);
-    expect(regions![0].path.data.slice(0, 4)).toEqual([10, 20, 110, 20]);
+    expect(regions![0].path.data).toEqual([10, 20, 110, 20, 110, 70, 10, 70]);
   });
 
   it('expands a circle into four cubic curves', () => {

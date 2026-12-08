@@ -132,10 +132,13 @@ mod fill_source_parity {
                 PathCommand::LINE_TO as u8,
                 PathCommand::LINE_TO as u8,
                 PathCommand::LINE_TO as u8,
-                PathCommand::LINE_TO as u8
+                PathCommand::CLOSE as u8
             ]
         );
-        assert_eq!(&path.data[..4], &[10.0, 20.0, 110.0, 20.0]);
+        assert_eq!(
+            path.data,
+            vec![10.0, 20.0, 110.0, 20.0, 110.0, 70.0, 10.0, 70.0]
+        );
     }
 
     #[test]
