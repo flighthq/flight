@@ -224,7 +224,8 @@ jobs:
   crates-next:
     name: Publish · crates.io next
     needs: version
-    if: ${{ needs.version.outputs.crates == 'true' }}
+    # !cancelled() because most nights promote nothing: without it, the skipped promotion skips this retry too.
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.crates == 'true' }}
     uses: ./.github/workflows/rust-publish.yml
     with:
       ref: ${{ needs.version.outputs.sha }}
