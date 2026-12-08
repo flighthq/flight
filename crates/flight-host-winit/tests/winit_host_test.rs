@@ -443,8 +443,8 @@ mod get_winit_host_fullscreen_target {
 mod get_winit_host_input_ingress_capability {
     use super::*;
 
-    // Text attachments toggle IME idempotently; foreign sources stay inert and gamepad attach is
-    // safe whether or not this machine has a connected controller.
+    // Text attachments toggle IME idempotently; foreign sources stay inert and gamepad ingress is
+    // explicitly absent without probing the sink.
     pub fn verify(host: &WinitHost) {
         let ingress = get_winit_host_input_ingress_capability(host).clone();
         let source = get_winit_host_input_source(host).clone();
@@ -458,7 +458,15 @@ mod get_winit_host_input_ingress_capability {
             handle: Arc::new(()),
         };
         (ingress.attach_keyboard)(&foreign, inert_sink(), None)();
-        (ingress.attach_gamepad)(&source, inert_sink(), None)();
+        let enabled_checks = Arc::new(AtomicU32::new(0));
+        let checks = enabled_checks.clone();
+        let mut gamepad = inert_sink();
+        gamepad.is_enabled = Arc::new(move || {
+            checks.fetch_add(1, Ordering::AcqRel);
+            true
+        });
+        (ingress.attach_gamepad)(&source, gamepad, None)();
+        assert_eq!(enabled_checks.load(Ordering::Acquire), 0);
     }
 
     pub(super) fn inert_sink() -> flight_input::InputIngressSink {

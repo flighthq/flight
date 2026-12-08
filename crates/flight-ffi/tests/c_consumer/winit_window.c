@@ -25,6 +25,7 @@ struct input_observation {
   FlightWinitHost *host;
   bool moved;
   bool reentry_refused;
+  bool gamepad_connected;
 };
 
 struct window_carriers {
@@ -101,6 +102,11 @@ static void pointer_moved(void *opaque, void *event) {
     input->reentry_refused = flight_pump_winit_host(input->host, NULL) == 2u &&
                              !flight_destroy_winit_host(input->host);
   }
+}
+
+static void gamepad_connected(void *opaque, void *event) {
+  (void)event;
+  ((struct input_observation *)opaque)->gamepad_connected = true;
 }
 
 static void render_tick(void *opaque) {
@@ -222,15 +228,18 @@ int main(void) {
   void *input_manager = flight_create_input_manager();
   CHECK(app && input_manager);
   unsigned ticks = 0;
-  struct input_observation input = {host, false, false};
+  struct input_observation input = {host, false, false, false};
   void *tick_connection =
       flight_connect_app_loop_on_render(app, render_tick, &ticks, NULL, 0, false, NULL);
   void *pointer_connection = flight_connect_input_manager_on_pointer_move(
       input_manager, pointer_moved, &input, NULL, 0, false, NULL);
-  CHECK(tick_connection && pointer_connection);
+  void *gamepad_connection = flight_connect_input_manager_on_gamepad_connect(
+      input_manager, gamepad_connected, &input, NULL, 0, false, NULL);
+  CHECK(tick_connection && pointer_connection && gamepad_connection);
   flight_attach_gamepad_input(ingress, input_manager, source, NULL);
   flight_attach_pointer_input(ingress, input_manager, source, NULL);
   flight_start_app_loop(app_cap, lifecycle, app, NULL);
+  CHECK(!input.gamepad_connected);
 
   void *proxies = flight_create_wgpu_scene_2d_render_proxies();
   FlightNode *root = flight_create_scene2d_from_svg_document(
@@ -266,7 +275,7 @@ int main(void) {
     CHECK(flight_pump_winit_host(host, NULL) == 0u);
     thrd_sleep(&delay, NULL);
   }
-  CHECK(input.moved && input.reentry_refused);
+  CHECK(input.moved && input.reentry_refused && !input.gamepad_connected);
 
   flight_stop_app_loop(app);
   CHECK(!flight_get_app_loop_is_running(app));
@@ -312,6 +321,7 @@ int main(void) {
   flight_detach_pointer_input(input_manager, source);
 
   flight_free_signal_connection(pointer_connection);
+  flight_free_signal_connection(gamepad_connection);
   flight_free_signal_connection(tick_connection);
   flight_free_input_manager_ref(input_manager);
   flight_free_app_loop_ref(app);

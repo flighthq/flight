@@ -61,7 +61,6 @@ use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 use winit::window::{Fullscreen, Window, WindowAttributes, WindowId, WindowLevel};
 
 use crate::native_cursor::translate_winit_cursor;
-use crate::native_gamepad::{NativeGamepadBackend, NativeGamepadEvent};
 use crate::native_locale::create_winit_app_locale_capability;
 use crate::{
     build_winit_ime_text_data, build_winit_keyboard_data, build_winit_pointer_data,
@@ -93,7 +92,6 @@ struct InputAttachment {
 
 #[derive(Default)]
 struct InputAttachments {
-    gamepad: Vec<Arc<InputAttachment>>,
     keyboard: Vec<Arc<InputAttachment>>,
     pointer: Vec<Arc<InputAttachment>>,
     relative_pointer: Vec<Arc<InputAttachment>>,
@@ -170,7 +168,6 @@ struct ProviderState {
     next_frame_handle: AtomicI32,
     frame_callbacks: Mutex<BTreeMap<i32, AppFrameCallback>>,
     input: Mutex<InputAttachments>,
-    gamepads: Mutex<BTreeMap<i32, flight_input::InputGamepadConnectData>>,
     modifiers: Mutex<ModifiersState>,
     pointer_position: Mutex<(f64, f64)>,
     pointer_buttons: AtomicU32,
@@ -184,8 +181,6 @@ struct ProviderState {
 
 struct WinitApplication {
     state: Arc<ProviderState>,
-    gamepad: NativeGamepadBackend,
-    gamepad_failure: Option<WinitHostFailure>,
     run_frame: Option<Box<dyn FnMut(f64) -> bool>>,
     frame_fired: bool,
 }
@@ -217,7 +212,6 @@ pub enum WinitHostFailureKind {
     Adapter,
     Device,
     EventLoop,
-    Gamepad,
     RunLoop,
     Surface,
     Thread,
@@ -234,7 +228,6 @@ pub enum WinitPumpStatus {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InputAttachmentKind {
-    Gamepad,
     Keyboard,
     Pointer,
     RelativePointer,
@@ -321,13 +314,17 @@ fn create_host_spawn(provider: ProviderRef) -> HostSpawnCapability {
 fn create_input_ingress_capability(state: &Arc<ProviderState>) -> HostInputIngressCapability {
     return HostInputIngressCapability {
         provider: state.provider.clone(),
-        attach_gamepad: attach_input(state.clone(), InputAttachmentKind::Gamepad),
+        attach_gamepad: unavailable_input(),
         attach_keyboard: attach_input(state.clone(), InputAttachmentKind::Keyboard),
         attach_pointer: attach_input(state.clone(), InputAttachmentKind::Pointer),
         attach_relative_pointer: attach_input(state.clone(), InputAttachmentKind::RelativePointer),
         attach_text: attach_input(state.clone(), InputAttachmentKind::Text),
         attach_wheel: attach_input(state.clone(), InputAttachmentKind::Wheel),
     };
+}
+
+fn unavailable_input() -> InputIngressAttach {
+    return Arc::new(|_source, _sink, _options| Arc::new(|| {}));
 }
 
 fn create_lifecycle_capability(state: &Arc<ProviderState>) -> HostLifecycleCapability {
@@ -452,7 +449,7 @@ fn create_shell_external_capability(state: &Arc<ProviderState>) -> HostShellExte
         open: Arc::new(move |url| {
             let reason = if state.created_thread == std::thread::current().id()
                 && state.is_live()
-                && sdl3::url::open_url(&url).is_ok()
+                && open_external_url(&url)
             {
                 ShellExternalReason::Ok
             } else {
@@ -463,6 +460,23 @@ fn create_shell_external_capability(state: &Arc<ProviderState>) -> HostShellExte
             return future;
         }),
     };
+}
+
+fn open_external_url(url: &str) -> bool {
+    #[cfg(target_os = "linux")]
+    let result = std::process::Command::new("xdg-open").arg(url).status();
+    #[cfg(target_os = "macos")]
+    let result = std::process::Command::new("open").arg(url).status();
+    #[cfg(target_os = "windows")]
+    let result = std::process::Command::new("cmd")
+        .args(["/D", "/S", "/C", "start", "", url])
+        .status();
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    let result: std::io::Result<std::process::ExitStatus> = {
+        let _ = url;
+        return false;
+    };
+    return result.is_ok_and(|status| status.success());
 }
 
 fn create_surface_capabilities(state: &Arc<ProviderState>) -> HostSurfaceCapabilities {
@@ -842,9 +856,6 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
     // retained handle cannot keep the native window alive past destroy.
     let source_handle: Arc<dyn Any + Send + Sync> = Arc::new(WindowIdentity);
     let native_gpu = create_native_gpu(window.clone())?;
-    let gamepad = NativeGamepadBackend::new()
-        .map_err(|error| failure(WinitHostFailureKind::Gamepad, error))?;
-    let gamepads = gamepad.connected();
     let size = window.inner_size();
     let window_id = window.id();
     let created_thread = std::thread::current().id();
@@ -868,7 +879,6 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
             next_frame_handle: AtomicI32::new(1),
             frame_callbacks: Mutex::new(BTreeMap::new()),
             input: Mutex::new(InputAttachments::default()),
-            gamepads: Mutex::new(gamepads),
             modifiers: Mutex::new(ModifiersState::empty()),
             pointer_position: Mutex::new((0.0, 0.0)),
             pointer_buttons: AtomicU32::new(0),
@@ -913,8 +923,6 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
         event_loop: Some(event_loop),
         application: WinitApplication {
             state,
-            gamepad,
-            gamepad_failure: None,
             run_frame: None,
             frame_fired: false,
         },
@@ -985,14 +993,6 @@ fn attach_input(state: Arc<ProviderState>, kind: InputAttachmentKind) -> InputIn
             .unwrap()
             .list_mut(kind)
             .push(attachment.clone());
-        let connected = if kind == InputAttachmentKind::Gamepad && (sink.is_enabled)() {
-            state.gamepads.lock().unwrap().values().cloned().collect()
-        } else {
-            Vec::new()
-        };
-        for data in &connected {
-            (sink.gamepad_connect)(data);
-        }
         if kind == InputAttachmentKind::Text {
             state.sync_ime_allowed();
         }
@@ -1028,7 +1028,6 @@ pub fn explain_winit_host_failure(failure: &WinitHostFailure) -> String {
         WinitHostFailureKind::Adapter => "GPU adapter selection",
         WinitHostFailureKind::Device => "GPU device creation",
         WinitHostFailureKind::EventLoop => "winit event-loop creation",
-        WinitHostFailureKind::Gamepad => "native gamepad initialization or polling",
         WinitHostFailureKind::RunLoop => "winit blocking event loop",
         WinitHostFailureKind::Surface => "wgpu presentation-surface creation",
         WinitHostFailureKind::Thread => "host thread contract",
@@ -1082,7 +1081,8 @@ pub fn get_winit_host_fullscreen_target(host: &WinitHost) -> &Ref<FullscreenTarg
     return &host.fullscreen_target;
 }
 
-/// Borrows keyboard, pointer, wheel, text and native gamepad ingress.
+/// Borrows keyboard, pointer, wheel and text ingress. Gamepad attachment is inert because winit has
+/// no gamepad API.
 pub fn get_winit_host_input_ingress_capability(host: &WinitHost) -> &HostInputIngressCapability {
     return &host.input_ingress_capability;
 }
@@ -1260,9 +1260,6 @@ pub fn pump_winit_host(host: &mut WinitHost) -> Result<WinitPumpStatus, WinitHos
     if !host.application.frame_fired && host.application.state.alive.load(Ordering::Acquire) {
         host.application.fire_frame_point(None);
     }
-    if let Some(failure) = host.application.gamepad_failure.take() {
-        return Err(failure);
-    }
     return Ok(match status {
         PumpStatus::Continue => {
             if host.application.state.alive.load(Ordering::Acquire) {
@@ -1300,9 +1297,6 @@ pub fn run_winit_host(
     host.application.run_frame = Some(Box::new(frame));
     let result = event_loop.run_app(&mut host.application);
     host.application.run_frame = None;
-    if let Some(failure) = host.application.gamepad_failure.take() {
-        return Err(failure);
-    }
     return result.map_err(|error| failure(WinitHostFailureKind::RunLoop, error));
 }
 
@@ -1368,7 +1362,6 @@ impl InputAttachments {
 
     fn list(&self, kind: InputAttachmentKind) -> Vec<Arc<InputAttachment>> {
         return match kind {
-            InputAttachmentKind::Gamepad => self.gamepad.clone(),
             InputAttachmentKind::Keyboard => self.keyboard.clone(),
             InputAttachmentKind::Pointer => self.pointer.clone(),
             InputAttachmentKind::RelativePointer => self.relative_pointer.clone(),
@@ -1379,7 +1372,6 @@ impl InputAttachments {
 
     fn list_mut(&mut self, kind: InputAttachmentKind) -> &mut Vec<Arc<InputAttachment>> {
         return match kind {
-            InputAttachmentKind::Gamepad => &mut self.gamepad,
             InputAttachmentKind::Keyboard => &mut self.keyboard,
             InputAttachmentKind::Pointer => &mut self.pointer,
             InputAttachmentKind::RelativePointer => &mut self.relative_pointer,
@@ -1661,48 +1653,6 @@ impl ProviderState {
 }
 
 impl WinitApplication {
-    fn dispatch_gamepads(&mut self) -> Result<(), WinitHostFailure> {
-        let events = self
-            .gamepad
-            .poll()
-            .map_err(|error| failure(WinitHostFailureKind::Gamepad, error))?;
-        for event in events {
-            match event {
-                NativeGamepadEvent::Axis(data) => {
-                    for sink in self.state.input_sinks(InputAttachmentKind::Gamepad) {
-                        (sink.gamepad_axis_move)(&data);
-                    }
-                }
-                NativeGamepadEvent::Button { data, pressed } => {
-                    for sink in self.state.input_sinks(InputAttachmentKind::Gamepad) {
-                        if pressed {
-                            (sink.gamepad_button_down)(&data);
-                        } else {
-                            (sink.gamepad_button_up)(&data);
-                        }
-                    }
-                }
-                NativeGamepadEvent::Connect(data) => {
-                    self.state
-                        .gamepads
-                        .lock()
-                        .unwrap()
-                        .insert(data.gamepad, data.clone());
-                    for sink in self.state.input_sinks(InputAttachmentKind::Gamepad) {
-                        (sink.gamepad_connect)(&data);
-                    }
-                }
-                NativeGamepadEvent::Disconnect(data) => {
-                    self.state.gamepads.lock().unwrap().remove(&data.gamepad);
-                    for sink in self.state.input_sinks(InputAttachmentKind::Gamepad) {
-                        (sink.gamepad_disconnect)(&data);
-                    }
-                }
-            }
-        }
-        return Ok(());
-    }
-
     fn dispatch_close_request(&self, event_loop: &ActiveEventLoop) {
         let listeners = self.state.close_listeners.lock().unwrap().clone();
         let vetoed = listeners
@@ -1832,14 +1782,6 @@ impl WinitApplication {
 
     fn fire_frame_point(&mut self, event_loop: Option<&ActiveEventLoop>) {
         self.frame_fired = true;
-        if let Err(failure) = self.dispatch_gamepads() {
-            self.gamepad_failure = Some(failure);
-            self.state.alive.store(false, Ordering::Release);
-            if let Some(event_loop) = event_loop {
-                event_loop.exit();
-            }
-            return;
-        }
         self.state.fire_scheduled_frames();
         let keep_running = self
             .run_frame

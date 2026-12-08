@@ -2,7 +2,6 @@
 
 mod input_translation;
 mod native_cursor;
-mod native_gamepad;
 mod native_locale;
 
 pub use input_translation::*;

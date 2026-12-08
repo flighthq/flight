@@ -21,7 +21,6 @@ flight-screen = { workspace = true }
 flight-shell = { workspace = true }
 flight-surface = { workspace = true }
 futures = "0.3"
-sdl3 = { version = "=0.22.1", default-features = false, features = ["build-from-source-static"] }
 wgpu = { version = "30.0.1", default-features = true, features = ["std", "wgsl"] }
 winit = "0.30"
 

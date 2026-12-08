@@ -1421,7 +1421,6 @@ dependencies = [
  "flight-surface",
  "flight-texture",
  "futures",
- "sdl3",
  "wgpu",
  "winit",
 ]
