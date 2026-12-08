@@ -1434,6 +1434,7 @@ dependencies = [
  "flight-signals",
  "flight-surface",
  "flight-texture",
+ "flight-texture-formats",
  "futures",
  "wgpu",
  "winit",

@@ -365,9 +365,12 @@ fn create_native_gpu(window: Arc<Window>) -> Result<NativeGpu, WinitHostFailure>
         ..wgpu::RequestAdapterOptions::default()
     }))
     .map_err(|error| failure(WinitHostFailureKind::Adapter, error))?;
+    let compression = wgpu::Features::TEXTURE_COMPRESSION_BC
+        | wgpu::Features::TEXTURE_COMPRESSION_ETC2
+        | wgpu::Features::TEXTURE_COMPRESSION_ASTC;
     let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("flight-host-winit-device"),
-        required_features: wgpu::Features::empty(),
+        required_features: adapter.features() & compression,
         required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
         ..wgpu::DeviceDescriptor::default()
     }))

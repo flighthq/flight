@@ -1,7 +1,16 @@
-import type { WgpuCanvasContext, WgpuDevice, WgpuGpu } from '@flighthq/render-wgpu/contract';
+import type { WgpuCanvasContext, WgpuDevice, WgpuFeatureName, WgpuGpu } from '@flighthq/render-wgpu/contract';
 
 import { webHostWgpuContext } from './webHostWgpuContext.ts';
 import { createWebSurfaceFromElement } from './webSurfaceHandle.ts';
+
+const adapterFeatures = new Set<WgpuFeatureName>();
+const requestDevice = vi.fn(() =>
+  Promise.resolve({
+    destroy: vi.fn(),
+    features: new Set(),
+    limits: { maxTextureDimension2D: 8192 },
+  }),
+);
 
 function installMinimalWgpuMock(): void {
   if (globalThis.navigator == null) {
@@ -12,14 +21,9 @@ function installMinimalWgpuMock(): void {
       getPreferredCanvasFormat: () => 'bgra8unorm',
       requestAdapter: () =>
         Promise.resolve({
-          features: new Set(),
+          features: adapterFeatures,
           limits: { maxBindGroups: 8 },
-          requestDevice: () =>
-            Promise.resolve({
-              destroy: vi.fn(),
-              features: new Set(),
-              limits: { maxTextureDimension2D: 8192 },
-            }),
+          requestDevice,
         }),
     } as unknown as WgpuGpu,
     configurable: true,
@@ -53,6 +57,22 @@ describe('webHostWgpuContext', () => {
     expect(acquisition.surface).toBe(canvas);
 
     webHostWgpuContext.release(acquisition);
+  });
+
+  it('requests the compression families supported by the adapter', async () => {
+    adapterFeatures.add('texture-compression-bc');
+    adapterFeatures.add('texture-compression-astc');
+    try {
+      const target = createWebSurfaceFromElement(document.createElement('canvas'));
+      const acquisition = await webHostWgpuContext.acquire(target, {});
+
+      expect(requestDevice).toHaveBeenLastCalledWith(
+        expect.objectContaining({ requiredFeatures: ['texture-compression-bc', 'texture-compression-astc'] }),
+      );
+      webHostWgpuContext.release(acquisition);
+    } finally {
+      adapterFeatures.clear();
+    }
   });
 
   it('reports WebGPU support through isSupported', () => {

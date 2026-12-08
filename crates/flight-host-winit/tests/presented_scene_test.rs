@@ -18,10 +18,14 @@ use flight_render_wgpu::{
     WgpuCanvasContext, WgpuCanvasFrameError, WgpuRenderState, WgpuRenderTarget,
     create_bitmap_from_wgpu_screen_render_target, create_wgpu_acquisition,
     create_wgpu_render_state, create_wgpu_screen_render_target,
-    enable_wgpu_screen_render_target_capture, register_wgpu_bitmap_texture_resolver,
+    enable_wgpu_screen_render_target_capture, get_wgpu_render_state_native_device,
+    register_wgpu_bitmap_texture_resolver, upload_wgpu_compressed_texture_container,
 };
 use flight_scene2d_wgpu::register_wgpu_scene2d_render_preset;
 use flight_signals::connect_signal;
+use flight_texture_formats::{
+    TextureContainerFormat, TextureContainerKind, detect_texture_container, parse_dds,
+};
 use scene::{PumpScene, create_pump_scene, move_pump_scene_shape, render_pump_scene_frame};
 
 const BACKGROUND: [u8; 3] = [8, 10, 18];
@@ -59,6 +63,51 @@ fn assert_capture(
 
 fn display_available() -> bool {
     return std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
+}
+
+fn verify_bc1_dds_upload(state: &WgpuRenderState) {
+    let mut dds = [0; 136];
+    dds[..4].copy_from_slice(b"DDS ");
+    // A 4×4 DXT1 image with one 8-byte block. The endpoints are red and black.
+    for (offset, value) in [
+        (4, 124_u32),
+        (8, 0x0008_1007),
+        (12, 4),
+        (16, 4),
+        (20, 8),
+        (76, 32),
+        (80, 4),
+        (84, u32::from_le_bytes(*b"DXT1")),
+        (108, 0x1000),
+    ] {
+        dds[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    dds[129] = 0xf8;
+    assert_eq!(detect_texture_container(&dds), Some(TextureContainerKind::Dds));
+    let container = parse_dds(&dds).expect("4×4 BC1 DDS container");
+    assert_eq!(container.format, TextureContainerFormat::Bc1);
+    assert_eq!(container.levels.len(), 1);
+    assert_eq!(container.levels[0].byte_offset, 128);
+    assert_eq!(container.levels[0].byte_length, 8);
+
+    let native = get_wgpu_render_state_native_device(state);
+    let scope = native.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let texture = upload_wgpu_compressed_texture_container(state, &container, &dds, None, None);
+    let validation_error = futures::executor::block_on(scope.pop());
+    assert!(validation_error.is_none(), "{validation_error:?}");
+    if native
+        .device
+        .features()
+        .contains(wgpu::Features::TEXTURE_COMPRESSION_BC)
+    {
+        let texture = texture.expect("native BC1 DDS upload");
+        assert_eq!(texture.format(), wgpu::TextureFormat::Bc1RgbaUnorm);
+        assert_eq!((texture.width(), texture.height()), (4, 4));
+        eprintln!("winit DDS: uploaded bc1-rgba-unorm");
+    } else {
+        assert!(texture.is_none());
+        eprintln!("SKIP winit DDS upload: bc1-rgba-unorm needs TEXTURE_COMPRESSION_BC");
+    }
 }
 
 fn draw(frame: &mut Frame, count: usize) {
@@ -133,6 +182,7 @@ fn main() {
     .join()
     .expect("foreign thread must skip the native frame");
     let mut state = create_wgpu_render_state(get_winit_host_wgpu_device(&host), None);
+    verify_bc1_dds_upload(&state);
     register_wgpu_scene2d_render_preset(&mut state);
     register_wgpu_bitmap_texture_resolver(&mut state);
     let screen = Arc::new(RwLock::new(create_wgpu_screen_render_target(
