@@ -87,3 +87,32 @@ mod create_socket {
         assert_eq!(*opened.lock().unwrap(), vec!["used".to_string()]);
     }
 }
+
+mod listen_tcp_socket {
+    use super::*;
+
+    #[test]
+    fn passes_ephemeral_ports_and_rejects_out_of_range_ports_before_dispatch() {
+        let capability = HostSocketListenerCapability {
+            provider: Arc::new(()),
+            listen: Arc::new(|options| {
+                assert_eq!(options.port, 0);
+                Some(TcpSocketListener {
+                    local_host: options.host.clone(),
+                    local_port: 30101,
+                    on_tcp_socket_accepted: flight_signals::create_signal(),
+                    on_tcp_socket_listener_close: flight_signals::create_signal(),
+                    close: Arc::new(|| {}),
+                })
+            }),
+        };
+        let options = create_tcp_socket_options("127.0.0.1", 0);
+        assert!(listen_tcp_socket(None, &options).is_none());
+        let listener = listen_tcp_socket(Some(&capability), &options).unwrap();
+        assert_eq!(get_tcp_socket_listener_local_port(&listener), 30101);
+        for port in [-1, 65_536] {
+            let invalid = create_tcp_socket_options("127.0.0.1", port);
+            assert!(listen_tcp_socket(Some(&capability), &invalid).is_none());
+        }
+    }
+}

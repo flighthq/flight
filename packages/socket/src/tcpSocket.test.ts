@@ -110,6 +110,14 @@ describe('listenTcpSocket', () => {
     expect(listenTcpSocket({ listen }, options)).toBe(listener);
     expect(listen).toHaveBeenCalledWith(options);
   });
+
+  it('rejects invalid ports before calling the provider', () => {
+    const listen = vi.fn(() => fixtureListener());
+    for (const port of [-1, 65_536, 1.5, Number.NaN]) {
+      expect(listenTcpSocket({ listen }, createTcpSocketOptions('127.0.0.1', port))).toBeNull();
+    }
+    expect(listen).not.toHaveBeenCalled();
+  });
 });
 
 describe('takeTcpSocketConnection', () => {

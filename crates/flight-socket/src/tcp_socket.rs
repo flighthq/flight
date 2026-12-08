@@ -109,6 +109,7 @@ pub fn listen_tcp_socket(
     host_socket_listener: Option<&HostSocketListenerCapability>,
     options: &TcpSocketOptions,
 ) -> Option<TcpSocketListener> {
+    u16::try_from(options.port).ok()?;
     return (host_socket_listener?.listen)(options);
 }
 
