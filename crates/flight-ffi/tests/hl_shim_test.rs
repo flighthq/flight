@@ -1282,17 +1282,32 @@ fn sdk_font_contract_promotions_have_explicit_decisions() {
         "SDK contract decision: initialize_glyph_rasterizer_backend_from_glyph_outline_source generated: 1 wrapper(s)"
     ));
 
-    for name in [
-        "_load_font_face_from_bytes",
-        "_load_font_face_from_url",
-        "_load_font_face_from_urls",
-        "_load_font_faces_from_name",
+    for (name, parameter_count) in [
+        ("_load_font_face_from_bytes", 5),
+        ("_load_font_face_from_url", 5),
+        ("_load_font_face_from_urls", 6),
+        ("_load_font_faces_from_name", 4),
     ] {
         let symbol = format!("flight_{name}");
-        assert!(!header.contains(&format!(" {symbol}(")));
-        assert!(!shim.contains(&format!("({symbol})")));
-        assert!(!wrappers.contains(&format!("fn {symbol}(")));
-        assert!(stats.contains(&format!("sdk_internal_contract_export({name})")));
+        if !cfg!(feature = "native") {
+            assert!(!header.contains(&format!(" {symbol}(")));
+            assert!(!shim.contains(&format!("({symbol})")));
+            assert!(!wrappers.contains(&format!("fn {symbol}(")));
+            assert!(stats.contains(&format!("sdk_internal_contract_export({name})")));
+            continue;
+        }
+        assert!(header.contains(&format!("void {symbol}(")));
+        assert!(shim.contains(&format!("({symbol})")));
+        assert!(wrappers.contains(&format!("fn {symbol}(")));
+        assert!(stats.contains(&format!(
+            "SDK contract decision: {name} generated: 1 wrapper(s)"
+        )));
+        let definition = shim
+            .lines()
+            .find(|line| line.contains(&format!("HL_NAME({symbol})")))
+            .unwrap();
+        assert!(definition.contains(&format!("arg{}", parameter_count - 1)));
+        assert!(!definition.contains(&format!("arg{parameter_count}")));
     }
 }
 
