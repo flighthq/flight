@@ -774,7 +774,7 @@ mod portable_module_tests {
                 "watch_path",
             ]
         );
-        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 30);
+        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 31);
         assert_eq!(
             RETAINED_CALLBACK_SKIP_REASON,
             "flight-ffi lowers the retained callback to a `(fn, ctx, release)` carrier; native binding awaits explicit bindgen callback/signal lowering"
