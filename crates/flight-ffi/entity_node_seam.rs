@@ -19,6 +19,7 @@ pub const BINDING_SUPPORT_SYMBOLS: &[&str] = &[
     "flight_create_entity_binding",
     "flight_free_entity_binding",
     "flight_get_entity_binding_context",
+    "flight_get_sampler_entity_id",
 ];
 
 pub const BINDING_SUPPORT: &str = r#"
@@ -54,9 +55,52 @@ pub unsafe extern "C" fn flight_get_entity_binding_context(binding: *const FfiEn
 fn ffi_take_node_binding(node: &mut dyn flight_sdk::Node) -> Option<Box<dyn std::any::Any + Send + Sync>> {
     node.entity_runtime_mut().data.as_mut()?.binding.take()
 }
+
+#[doc = "flight-ffi contract|Returns the read-only allocation identity of sampler. Distinct allocations, including clones, have distinct nonzero ids; moving a sampler through flight_create_guarded_sampler_entity preserves its id. NULL returns zero."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sampler_entity_id(sampler: *const flight_sdk::Sampler) -> u64 {
+    match unsafe { sampler.as_ref() } {
+        Some(sampler) => flight_sdk::get_entity_id(sampler),
+        None => 0,
+    }
+}
 "#;
 
 pub const ENTITY_NODE_SEAMS: &[EntityNodeSeam] = &[
+    EntityNodeSeam {
+        census_key: "flight-entity|allocate_entity",
+        symbol: "flight_allocate_sampler_entity",
+        source: r#"#[doc = "flight-ffi contract|Allocates an owned Sampler through allocateEntity's concrete Sampler projection. Its fields have Sampler defaults and its nonzero allocation identity is fresh. Free it with flight_free_sampler."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_sampler|flight_sdk::Sampler"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_allocate_sampler_entity() -> *mut flight_sdk::Sampler {
+    Box::into_raw(Box::new(flight_sdk::allocate_entity::<flight_sdk::Sampler>()))
+}"#,
+    },
+    EntityNodeSeam {
+        census_key: "flight-entity|clone_entity",
+        symbol: "flight_clone_sampler_entity",
+        source: r#"#[doc = "flight-ffi contract|Returns an owned clone of sampler's public fields through cloneEntity's concrete Sampler projection. The clone has a fresh nonzero allocation identity and no source runtime data. NULL returns NULL. Free it with flight_free_sampler."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_sampler|flight_sdk::Sampler"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_clone_sampler_entity(sampler: *const flight_sdk::Sampler) -> *mut flight_sdk::Sampler {
+    let Some(sampler) = (unsafe { sampler.as_ref() }) else { return std::ptr::null_mut(); };
+    Box::into_raw(Box::new(flight_sdk::clone_entity::<flight_sdk::Sampler>(sampler)))
+}"#,
+    },
+    EntityNodeSeam {
+        census_key: "flight-entity|create_guarded_entity",
+        symbol: "flight_create_guarded_sampler_entity",
+        source: r#"#[doc = "flight-ffi contract|Moves the owned sampler through createGuardedEntity's concrete Sampler projection and returns the same entity allocation. NULL returns NULL. On success the input handle is consumed and must not be used or freed; free the return with flight_free_sampler."]
+#[doc = "ffi-param sampler: ownership transferred; do not use or free after call"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_sampler|flight_sdk::Sampler"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_guarded_sampler_entity(sampler: *mut flight_sdk::Sampler) -> *mut flight_sdk::Sampler {
+    if sampler.is_null() { return std::ptr::null_mut(); }
+    let sampler = *unsafe { Box::from_raw(sampler) };
+    Box::into_raw(Box::new(flight_sdk::create_guarded_entity::<flight_sdk::Sampler>(sampler)))
+}"#,
+    },
     EntityNodeSeam {
         census_key: "flight-entity|attach_entity_binding",
         symbol: "flight_attach_entity_binding",

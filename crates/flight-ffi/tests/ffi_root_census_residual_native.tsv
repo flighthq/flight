@@ -1,7 +1,4 @@
 # package	export	cause
-entity	allocateEntity	generic_function
-entity	cloneEntity	generic_function
-entity	createGuardedEntity	generic_function
 font	_loadFontFaceFromBytes	skip:sdk_internal_contract_export
 font	_loadFontFaceFromUrl	skip:sdk_internal_contract_export
 font	_loadFontFaceFromUrls	skip:sdk_internal_contract_export

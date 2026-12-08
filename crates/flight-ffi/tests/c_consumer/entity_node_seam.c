@@ -5,6 +5,7 @@
  * runtime leaves the node unchanged, and NULL or non-UTF-8 inputs are refused without writing. */
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -17,8 +18,41 @@ static int check(int ok, const char *what) {
   return ok;
 }
 
-int main(void) {
+static int check_generic_entity_construction(void) {
   int ok = 1;
+  void *allocated = flight_allocate_sampler_entity();
+  ok &= check(allocated != NULL, "allocateEntity returns an owned sampler");
+  uint64_t allocated_id = flight_get_sampler_entity_id(allocated);
+  ok &= check(allocated_id != 0, "allocateEntity gives the sampler a nonzero identity");
+  ok &= check(flight_get_sampler_anisotropy(allocated) == 1.0f,
+              "allocateEntity uses the Sampler default");
+  ok &= check(flight_set_sampler_anisotropy(allocated, 7.5f) == 7.5f,
+              "the allocated sampler is mutable");
+
+  void *cloned = flight_clone_sampler_entity(allocated);
+  ok &= check(cloned != NULL && flight_get_sampler_anisotropy(cloned) == 7.5f,
+              "cloneEntity copies public sampler fields");
+  uint64_t cloned_id = flight_get_sampler_entity_id(cloned);
+  ok &= check(cloned_id != 0 && cloned_id != allocated_id,
+              "cloneEntity creates a fresh allocation identity");
+
+  void *guarded = flight_create_guarded_sampler_entity(cloned);
+  ok &= check(guarded != NULL && flight_get_sampler_anisotropy(guarded) == 7.5f,
+              "createGuardedEntity preserves public sampler fields");
+  ok &= check(flight_get_sampler_entity_id(guarded) == cloned_id,
+              "createGuardedEntity moves the same entity allocation");
+
+  ok &= check(flight_clone_sampler_entity(NULL) == NULL &&
+                  flight_create_guarded_sampler_entity(NULL) == NULL &&
+                  flight_get_sampler_entity_id(NULL) == 0,
+              "generic entity projections refuse NULL");
+  flight_free_sampler(guarded);
+  flight_free_sampler(allocated);
+  return ok;
+}
+
+int main(void) {
+  int ok = check_generic_entity_construction();
   FlightNode *root = flight_create_display_object();
   FlightNode *child = flight_create_display_object();
   FlightNode *other = flight_create_display_object();

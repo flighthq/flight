@@ -7854,8 +7854,13 @@ fn generate_declared_instantiations(
             seam.symbol
         );
         writeln!(output, "{}", seam.source).unwrap();
+        let carrier = if seam.symbol.ends_with("_sampler_entity") {
+            "Sampler"
+        } else {
+            "FlightNode as dyn Entity"
+        };
         report.push(format!(
-            "{} = {} over FlightNode as dyn Entity",
+            "{} = {} over {carrier}",
             seam.symbol, seam.census_key
         ));
         generated.push((seam.census_key.to_string(), seam.symbol.to_string()));

@@ -117,6 +117,35 @@ fn reports_declared_instantiations_outside_the_source_census() {
     }
 }
 
+#[test]
+fn projects_generic_entity_construction_through_owned_samplers() {
+    let header = generated("flight_ffi.h");
+    for line in [
+        "uint64_t flight_get_sampler_entity_id(void * arg0);",
+        "void * flight_allocate_sampler_entity(void);",
+        "void * flight_clone_sampler_entity(void * arg0);",
+        "void * flight_create_guarded_sampler_entity(void * arg0 /* ownership transferred; do not use or free after call */);",
+    ] {
+        assert_line(&header, line);
+    }
+
+    let wrappers = generated("ffi_generated.rs");
+    for call in [
+        "flight_sdk::allocate_entity::<flight_sdk::Sampler>()",
+        "flight_sdk::clone_entity::<flight_sdk::Sampler>(sampler)",
+        "flight_sdk::create_guarded_entity::<flight_sdk::Sampler>(sampler)",
+    ] {
+        assert!(wrappers.contains(call), "missing exact generic call: {call}");
+    }
+
+    let graph = generated("ffi_reachability_graph.tsv");
+    for operation in ["allocate", "clone", "create_guarded"] {
+        assert!(graph.contains(&format!(
+            "function|flight_{operation}_sampler_entity|surface|reachable|-"
+        )));
+    }
+}
+
 // The prepared 3D list borrows the state that reuses it, so it crosses as an owned snapshot under the
 // state claim: the wrapper returns the list C frees, and the list has readers but no setters.
 #[test]
