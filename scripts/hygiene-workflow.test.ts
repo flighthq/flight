@@ -25,6 +25,8 @@ function readWorkflow(name: string): Workflow {
 // Setup steps may fail the job: a hygiene run that cannot install has nothing to report. Every
 // step after that either checks something (and must not fail the job) or reports.
 const SETUP_RUNS = new Set(['npm ci']);
+// Named setup steps whose run is multi-line: system packages a check needs before it can run at all.
+const SETUP_STEPS = new Set(['Install ALSA headers']);
 
 describe('hygiene workflow', () => {
   const hygiene = readWorkflow('hygiene');
@@ -34,7 +36,13 @@ describe('hygiene workflow', () => {
       // Job-level continue-on-error still publishes a red check run, which marks the commit red.
       expect(job['continue-on-error'], name).toBeUndefined();
       for (const step of job.steps) {
-        if (step.run === undefined || SETUP_RUNS.has(step.run) || step.name === 'Report') continue;
+        if (
+          step.run === undefined ||
+          SETUP_RUNS.has(step.run) ||
+          SETUP_STEPS.has(step.name ?? '') ||
+          step.name === 'Report'
+        )
+          continue;
         expect(step['continue-on-error'], `${name}: ${step.id ?? step.run}`).toBe(true);
       }
     }
