@@ -95,9 +95,9 @@ Not included: inheriting a parent's blend mode and composing bitmap colour multi
 - **A portable GPU package.** Plain-data buffers, textures, programs, render state and indexed draws over GL and wgpu. The open question is the shader language and its translation on web and native. Write the options and costs into a design record under `agents/`; this is the one exception to the code-only rule, and one builder writes it.
 - **An AGAL bytecode importer.** Depends on the portable GPU package. Note in the same record what it would import into. The text assembler stays with the adapter.
 
-## Scheduled after the release — `TriangleBatch`
+## `TriangleBatch`
 
-Decided with the owner 2026-12-08. Not started; the owner schedules it.
+Decided with the owner 2026-12-08 and started the same day.
 
 Flight's answer for GPU-drawn 2D content is by primitive: `QuadBatch` for many textured rectangles, `shape` for vector drawing, the custom-draw bracket for anything else. Textured triangles have no node. `skeleton2d` computes mesh-attachment vertices and nothing draws them, and a caller with a triangle list has only the software `drawTriangles` fallback or raw GPU calls.
 
