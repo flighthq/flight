@@ -298,6 +298,30 @@ mod is_winit_press {
     }
 }
 
+mod should_dispatch_winit_key_event {
+    use super::*;
+
+    #[test]
+    fn drops_synthetic_focus_presses_but_keeps_releases() {
+        assert!(!should_dispatch_winit_key_event(
+            ElementState::Pressed,
+            true
+        ));
+        assert!(should_dispatch_winit_key_event(
+            ElementState::Released,
+            true
+        ));
+        assert!(should_dispatch_winit_key_event(
+            ElementState::Pressed,
+            false
+        ));
+        assert!(should_dispatch_winit_key_event(
+            ElementState::Released,
+            false
+        ));
+    }
+}
+
 mod translate_winit_key {
     use super::*;
 

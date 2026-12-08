@@ -66,7 +66,7 @@ use crate::{
     build_winit_ime_text_data, build_winit_keyboard_data, build_winit_pointer_data,
     build_winit_text_data, build_winit_touch_data, build_winit_wheel_data, dispatch_winit_text,
     get_winit_key_event_modifiers, is_winit_committed_key_text, is_winit_press,
-    translate_winit_mouse_button, update_winit_pointer_buttons,
+    should_dispatch_winit_key_event, translate_winit_mouse_button, update_winit_pointer_buttons,
 };
 
 /// Options applied when the host creates its one native window.
@@ -1859,7 +1859,15 @@ impl ApplicationHandler for WinitApplication {
             } else {
                 AppLifecycleState::Inactive
             }),
-            WindowEvent::KeyboardInput { event, .. } => self.dispatch_keyboard(event),
+            WindowEvent::KeyboardInput {
+                event,
+                is_synthetic,
+                ..
+            } => {
+                if should_dispatch_winit_key_event(event.state, is_synthetic) {
+                    self.dispatch_keyboard(event);
+                }
+            }
             WindowEvent::ModifiersChanged(modifiers) => {
                 *self.state.modifiers.lock().unwrap() = modifiers.state();
             }

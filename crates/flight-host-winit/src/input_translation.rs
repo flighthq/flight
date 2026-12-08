@@ -392,6 +392,13 @@ pub fn is_winit_press(state: ElementState) -> bool {
     return state == ElementState::Pressed;
 }
 
+/// Returns whether a native key event should reach ingress. Winit synthesizes presses for keys held
+/// while focus returns; replaying those presses duplicates key and text input. Synthetic releases
+/// still pass so focus loss cannot leave a key stuck down.
+pub fn should_dispatch_winit_key_event(state: ElementState, is_synthetic: bool) -> bool {
+    return !is_synthetic || state == ElementState::Released;
+}
+
 fn modifier_bits(modifiers: ModifiersState) -> i32 {
     let mut bits = 0;
     if modifiers.shift_key() {
