@@ -36,12 +36,12 @@ enum NativeCanvasGradientGeometry {
     },
 }
 
-/// A pattern a native canvas made: a copy of the image's pixels at creation and the axes it
-/// repeats along.
+/// A copied image, the axes it repeats along, and its tile-to-user-space transform.
 pub(crate) struct NativeCanvasPattern {
     pixmap: Pixmap,
     repeat_x: bool,
     repeat_y: bool,
+    transform: Transform,
 }
 
 /// What a fill or stroke paints with.
@@ -74,6 +74,7 @@ pub(crate) fn create_native_canvas_linear_gradient(line: [f64; 4]) -> NativeCanv
 pub(crate) fn create_native_canvas_pattern(
     pixmap: Pixmap,
     repetition: &str,
+    transform: Transform,
 ) -> Option<NativeCanvasPattern> {
     let (repeat_x, repeat_y) = match repetition {
         "" | "repeat" => (true, true),
@@ -86,6 +87,7 @@ pub(crate) fn create_native_canvas_pattern(
         pixmap,
         repeat_x,
         repeat_y,
+        transform,
     });
 }
 
@@ -265,7 +267,7 @@ pub(crate) fn get_native_canvas_style_shader(
             SpreadMode::Repeat,
             quality,
             opacity,
-            transform,
+            transform.pre_concat(pattern.transform),
         )),
     };
 }

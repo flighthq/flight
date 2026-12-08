@@ -1,4 +1,5 @@
 import { EntityRuntimeKey } from '@flighthq/entity/contract';
+import { createMatrix } from '@flighthq/geometry/contract';
 import {
   createImageResource,
   registerTestImageDimensionResolver,
@@ -135,6 +136,33 @@ describe('createGradientPattern', () => {
     const spy = vi.spyOn(context, 'createLinearGradient');
     createGradientPattern(context, resolvers, 'linear', [0xff0000ff], [1], [128], null, 'pad', 'rgb', 0);
     expect(spy).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['repeat', 256],
+    ['reflect', 512],
+  ] as const)('places the rotated %s tile in gradient space', (spread, width) => {
+    const context = makeContext();
+    const setTransform = vi.fn();
+    const pattern = vi.spyOn(context, 'createPattern').mockReturnValue({ setTransform });
+    const scale = 20 / 1638.4;
+    const matrix = createMatrix(0, scale, -scale, 0, -4, 0);
+
+    createGradientPattern(
+      context,
+      resolvers,
+      'linear',
+      [0xff0000ff, 0x0000ffff],
+      [1, 1],
+      [0, 255],
+      matrix,
+      spread,
+      'rgb',
+      0,
+    );
+
+    expect(pattern).toHaveBeenCalledWith(expect.objectContaining({ width, height: 1 }), 'repeat');
+    expect(setTransform).toHaveBeenCalledWith({ a: 0, b: 20 / 256, c: -scale, d: 0, e: -4, f: -10 });
   });
 
   it('uses focal point for radial gradient', () => {

@@ -127,6 +127,51 @@ mod create_canvas_gradient_pattern {
         let mirrored = get_test_pixel(&reflect, 22, 5);
         assert!(mirrored[2] > 200 && mirrored[0] < 60, "{mirrored:?}");
     }
+
+    #[test]
+    fn rotated_spreads_keep_their_phase_at_negative_coordinates_and_across_crops() {
+        let scale = 20.0 / 1638.4;
+        let matrix = create_matrix(0.0, scale, -scale, 0.0, -4.0, 0.0);
+        let mut state = create_test_render_state();
+        for spread in [SpreadMethod::Repeat, SpreadMethod::Reflect] {
+            let shape = create_test_shape();
+            append_shape_begin_gradient_fill(
+                &shape,
+                GradientType::Linear,
+                &[0xff0000ff, 0x0000ffff],
+                &[1.0, 1.0],
+                &[0.0, 255.0],
+                Some(&matrix),
+                Some(spread),
+                None,
+                None,
+            );
+            append_shape_rectangle(&shape, -18.0, -30.0, 40.0, 80.0);
+
+            let display = create_test_canvas(60.0, 100.0);
+            get_test_context(&display).set_transform(1.0, 0.0, 0.0, 1.0, 20.0, 36.0);
+            render_test_shape(&display, &mut state, &shape);
+            let raster = create_test_canvas(80.0, 160.0);
+            // The GL fallback crops to the shape bounds and rasterizes at its pixel ratio.
+            get_test_context(&raster).set_transform(2.0, 0.0, 0.0, 2.0, 36.0, 60.0);
+            let rasterize = create_canvas_shape_rasterizer(raster.resolvers.clone());
+            let commands = shape.read().unwrap().data.commands.clone();
+            rasterize(&raster.surface.read().unwrap().context, &commands, &mut state);
+
+            for (display_y, raster_y) in [(8, 5), (48, 85)] {
+                let display_pixel = get_test_pixel(&display, 15, display_y);
+                let raster_pixel = get_test_pixel(&raster, 26, raster_y);
+                for pixel in [display_pixel, raster_pixel] {
+                    assert_eq!(pixel[3], 255, "{pixel:?}");
+                    if spread == SpreadMethod::Repeat {
+                        assert!(pixel[0] > 200 && pixel[2] < 60, "{pixel:?}");
+                    } else {
+                        assert!(pixel[2] > 200 && pixel[0] < 60, "{pixel:?}");
+                    }
+                }
+            }
+        }
+    }
 }
 
 mod get_canvas_shape_rgba_string {

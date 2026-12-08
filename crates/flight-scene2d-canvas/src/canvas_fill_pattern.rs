@@ -10,7 +10,8 @@
 use flight_entity::Ref;
 use flight_geometry::Matrix;
 use flight_host::{
-    Canvas2DContext, Canvas2DGradient, CanvasGradient, CanvasPattern, HostImageSource,
+    Canvas2DContext, Canvas2DGradient, CanvasGradient, CanvasPattern, CanvasTransform,
+    HostImageSource,
 };
 use flight_surface::get_surface_handle;
 use flight_texture::{Texture, TextureUvTransform, TextureWrap};
@@ -55,9 +56,8 @@ pub fn create_canvas_bitmap_pattern(
 
 /// The style a shape gradient fill paints with (TS `createGradientPattern`): a radial gradient from
 /// the clamped focal point, a linear gradient across the box for `pad`, or for `reflect` and
-/// `repeat` a pattern over an offscreen surface holding the gradient tiled 25 times. `None` when
-/// the offscreen surface cannot be lent. A canvas interpolates in sRGB, so the interpolation
-/// method has no argument here.
+/// `repeat` a repeating pattern with a tile in gradient coordinates. A canvas interpolates in
+/// sRGB, so the interpolation method has no argument here.
 pub fn create_canvas_gradient_pattern(
     context: &dyn Canvas2DContext,
     resolvers: &CanvasTextureResolvers,
@@ -75,10 +75,6 @@ pub fn create_canvas_gradient_pattern(
     return create_canvas_linear_gradient(context, resolvers, &stops, matrix, spread_method);
 }
 
-// Pad spreads paint one linear gradient across the box. Reflect and repeat spreads paint a gradient
-// whose line spans 25 box widths, with the stops laid down once per box (mirrored on alternate
-// boxes for reflect), on an offscreen surface the size of the context's canvas, and fill with that
-// surface as an unrepeated pattern.
 fn create_canvas_linear_gradient(
     context: &dyn Canvas2DContext,
     resolvers: &CanvasTextureResolvers,
@@ -93,32 +89,41 @@ fn create_canvas_linear_gradient(
         add_canvas_gradient_stops(&*gradient.handle, stops);
         return Some(CanvasShapeStyle::Gradient(gradient));
     }
-    let (dx, dy) = (x2 - x1, y2 - y1);
-    let width = f64::from(context.get_canvas_width());
-    let height = f64::from(context.get_canvas_height());
-    let surface = acquire_canvas_texture_resolver_surface(resolvers, width, height)?;
+    // Author one period in gradient space, then place it with the gradient matrix. Repetition
+    // continues through negative coordinates and is independent of the target's crop or origin.
+    let reflected = spread_method == "reflect";
+    let width = if reflected {
+        2.0 * GRADIENT_TILE_WIDTH
+    } else {
+        GRADIENT_TILE_WIDTH
+    };
+    let surface = acquire_canvas_texture_resolver_surface(resolvers, width, 1.0)?;
     let surface = surface.read().unwrap();
     let offscreen = &surface.context.handle;
-    let reach = (TILED_GRADIENT_STEPS - 1.0) / 2.0;
-    let tiled = offscreen.create_linear_gradient(
-        x1 - dx * reach,
-        y1 - dy * reach,
-        x2 + dx * reach,
-        y2 + dy * reach,
-    );
-    if spread_method == "reflect" {
+    let tiled = offscreen.create_linear_gradient(0.0, 0.0, width, 0.0);
+    if reflected {
         add_canvas_reflected_gradient_stops(&*tiled.handle, stops);
     } else {
-        add_canvas_repeated_gradient_stops(&*tiled.handle, stops);
+        add_canvas_gradient_stops(&*tiled.handle, stops);
     }
     offscreen.set_fill_style_gradient(&tiled);
-    offscreen.fill_rect(0.0, 0.0, width, height);
+    offscreen.fill_rect(0.0, 0.0, width, 1.0);
     let handle = get_surface_handle(&*surface)?;
     let image = HostImageSource {
         provider: handle.provider,
         handle: handle.handle,
     };
-    let pattern = context.create_pattern(&image, "no-repeat")?;
+    let pattern = context.create_transformed_repeating_pattern(
+        &image,
+        CanvasTransform {
+            a: (x2 - x1) / GRADIENT_TILE_WIDTH,
+            b: (y2 - y1) / GRADIENT_TILE_WIDTH,
+            c: matrix[2],
+            d: matrix[3],
+            e: x1,
+            f: y1,
+        },
+    )?;
     return Some(CanvasShapeStyle::Pattern(pattern));
 }
 
@@ -145,49 +150,18 @@ fn add_canvas_gradient_stops(gradient: &dyn Canvas2DGradient, stops: &CanvasGrad
     }
 }
 
-// Each box lays the stops forward, then the next lays them backward.
+// The reflected tile contains two boxes, with the second box mirroring the first.
 fn add_canvas_reflected_gradient_stops(
     gradient: &dyn Canvas2DGradient,
     stops: &CanvasGradientStops<'_>,
 ) {
-    let step = 1.0 / TILED_GRADIENT_STEPS;
-    let mut t = 0.0;
-    while t < 1.0 {
-        for index in 0..stops.colors.len() {
-            let ratio = get_canvas_gradient_ratio(stops, index) / 255.0;
-            let offset = (t + ratio * step).clamp(0.0, 1.0);
-            gradient.add_color_stop(offset, &get_canvas_gradient_color(stops, index));
-        }
-        t += step;
-        for index in (0..stops.colors.len()).rev() {
-            let ratio = get_canvas_gradient_ratio(stops, index) / 255.0;
-            let offset = (t + (1.0 - ratio) * step).clamp(0.0, 1.0);
-            gradient.add_color_stop(offset, &get_canvas_gradient_color(stops, index));
-        }
-        t += step;
+    for index in 0..stops.colors.len() {
+        let offset = (get_canvas_gradient_ratio(stops, index) / 255.0).clamp(0.0, 1.0) * 0.5;
+        gradient.add_color_stop(offset, &get_canvas_gradient_color(stops, index));
     }
-}
-
-// Each box lays the stops forward and ends with a hard seam back to the first color.
-fn add_canvas_repeated_gradient_stops(
-    gradient: &dyn Canvas2DGradient,
-    stops: &CanvasGradientStops<'_>,
-) {
-    let Some(last) = stops.colors.len().checked_sub(1) else {
-        return;
-    };
-    let step = 1.0 / TILED_GRADIENT_STEPS;
-    let mut t = 0.0;
-    while t < 1.0 {
-        for index in 0..stops.colors.len() {
-            let ratio = get_canvas_gradient_ratio(stops, index) / 255.0;
-            let offset = (t + ratio * step).clamp(0.0, 1.0 - 0.001);
-            gradient.add_color_stop(offset, &get_canvas_gradient_color(stops, index));
-        }
-        let seam = (t + 0.001).clamp(0.0, 1.0);
-        gradient.add_color_stop(seam - 0.001, &get_canvas_gradient_color(stops, last));
-        gradient.add_color_stop(seam, &get_canvas_gradient_color(stops, 0));
-        t += step;
+    for index in (0..stops.colors.len()).rev() {
+        let offset = (get_canvas_gradient_ratio(stops, index) / 255.0).clamp(0.0, 1.0) * 0.5;
+        gradient.add_color_stop(1.0 - offset, &get_canvas_gradient_color(stops, index));
     }
 }
 
@@ -222,5 +196,5 @@ const GRADIENT_HALF: f64 = 819.2;
 
 const IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
-// How many box widths a reflected or repeated linear gradient tiles across.
-const TILED_GRADIENT_STEPS: f64 = 25.0;
+// One gradient box covers 256 texels, matching the 8-bit authored stop positions.
+const GRADIENT_TILE_WIDTH: f64 = 256.0;

@@ -40,6 +40,14 @@ pub trait Canvas2DContext: Send + Sync {
     /// `createPattern(image, repetition)`: `None` for an image with no pixels, an image this
     /// context cannot read, or an unknown repetition keyword.
     fn create_pattern(&self, image: &HostImageSource, repetition: &str) -> Option<CanvasPattern>;
+    /// Creates a pattern repeated on both axes with a tile-to-user-space transform.
+    fn create_transformed_repeating_pattern(
+        &self,
+        _image: &HostImageSource,
+        _transform: CanvasTransform,
+    ) -> Option<CanvasPattern> {
+        return None;
+    }
     /// `createRadialGradient(x0, y0, r0, x1, y1, r1)`: a gradient between the two circles.
     fn create_radial_gradient(
         &self,

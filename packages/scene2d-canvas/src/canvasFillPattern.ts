@@ -10,6 +10,8 @@ import type { CanvasTextureResolvers } from './types/CanvasTextureResolver.ts';
 
 // Flash's gradient box is normalized to ±819.2 units.
 const GRADIENT_HALF = 819.2;
+// One gradient box covers 256 texels, matching the 8-bit authored stop positions.
+const GRADIENT_TILE_WIDTH = 256;
 
 export function createBitmapPattern(
   context: CanvasRenderingContext2D,
@@ -93,67 +95,49 @@ function createLinearGradient(
   m: MatrixLike,
   spreadMethod: SpreadMethod,
 ): CanvasGradient | CanvasPattern | null {
+  const [x1, y1] = tp(m, -GRADIENT_HALF, 0);
+  const [x2, y2] = tp(m, GRADIENT_HALF, 0);
   if (spreadMethod === 'pad') {
-    const [x1, y1] = tp(m, -GRADIENT_HALF, 0);
-    const [x2, y2] = tp(m, GRADIENT_HALF, 0);
     const gradient = context.createLinearGradient(x1, y1, x2, y2);
     addColorStops(gradient, colors, alphas, ratios);
     return gradient;
   }
 
-  // reflect / repeat: tile the gradient across 25 repetitions using an
-  // offscreen canvas, then return a pattern from it.
-  const STEPS = 25;
-  const step = 1 / STEPS;
-
-  const [x1, y1] = tp(m, -GRADIENT_HALF, 0);
-  const [x2, y2] = tp(m, GRADIENT_HALF, 0);
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-
-  const surface = acquireCanvasTextureResolverSurface(resolvers, context.canvas.width, context.canvas.height);
+  // Author a complete period in gradient space. The pattern covers negative coordinates and the
+  // target's crop has no effect on the phase.
+  const reflected = spreadMethod === 'reflect';
+  const width = reflected ? 2 * GRADIENT_TILE_WIDTH : GRADIENT_TILE_WIDTH;
+  const surface = acquireCanvasTextureResolverSurface(resolvers, width, 1);
   if (surface === null) return null;
   const offscreen = getSurfaceHandle(surface) as HTMLCanvasElement;
   const octx = surface.context;
 
-  const tiledGradient = octx.createLinearGradient(
-    x1 - dx * ((STEPS - 1) / 2),
-    y1 - dy * ((STEPS - 1) / 2),
-    x2 + dx * ((STEPS - 1) / 2),
-    y2 + dy * ((STEPS - 1) / 2),
-  );
-
-  if (spreadMethod === 'reflect') {
-    let t = 0;
-    while (t < 1) {
-      for (let i = 0; i < colors.length; i++) {
-        const ratio = Math.max(0, Math.min(1, t + (ratios[i] / 0xff) * step));
-        tiledGradient.addColorStop(ratio, rgbaString(colors[i], alphas[i]));
-      }
-      t += step;
-      for (let i = colors.length - 1; i >= 0; i--) {
-        const ratio = Math.max(0, Math.min(1, t + (1 - ratios[i] / 0xff) * step));
-        tiledGradient.addColorStop(ratio, rgbaString(colors[i], alphas[i]));
-      }
-      t += step;
+  const tiledGradient = octx.createLinearGradient(0, 0, width, 0);
+  if (reflected) {
+    for (let i = 0; i < colors.length; i++) {
+      const ratio = Math.max(0, Math.min(1, ratios[i] / 0xff)) * 0.5;
+      tiledGradient.addColorStop(ratio, rgbaString(colors[i], alphas[i]));
+    }
+    for (let i = colors.length - 1; i >= 0; i--) {
+      const ratio = Math.max(0, Math.min(1, ratios[i] / 0xff)) * 0.5;
+      tiledGradient.addColorStop(1 - ratio, rgbaString(colors[i], alphas[i]));
     }
   } else {
-    let t = 0;
-    while (t < 1) {
-      for (let i = 0; i < colors.length; i++) {
-        const ratio = Math.max(0, Math.min(1 - 0.001, t + (ratios[i] / 0xff) * step));
-        tiledGradient.addColorStop(ratio, rgbaString(colors[i], alphas[i]));
-      }
-      const seam = Math.max(0, Math.min(1, t + 0.001));
-      tiledGradient.addColorStop(seam - 0.001, rgbaString(colors[colors.length - 1], alphas[alphas.length - 1]));
-      tiledGradient.addColorStop(seam, rgbaString(colors[0], alphas[0]));
-      t += step;
-    }
+    addColorStops(tiledGradient, colors, alphas, ratios);
   }
 
   octx.fillStyle = tiledGradient;
-  octx.fillRect(0, 0, offscreen.width, offscreen.height);
-  return context.createPattern(offscreen, 'no-repeat');
+  octx.fillRect(0, 0, width, 1);
+  const pattern = context.createPattern(offscreen, 'repeat');
+  pattern?.setTransform({
+    a: (x2 - x1) / GRADIENT_TILE_WIDTH,
+    b: (y2 - y1) / GRADIENT_TILE_WIDTH,
+    c: m.c,
+    d: m.d,
+    e: x1,
+    f: y1,
+  });
+  return pattern;
 }
 
 function getCanvasPatternRepetition(texture: Readonly<Texture>): 'no-repeat' | 'repeat' | 'repeat-x' | 'repeat-y' {

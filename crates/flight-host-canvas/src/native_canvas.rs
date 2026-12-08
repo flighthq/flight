@@ -161,9 +161,10 @@ fn create_native_canvas_pattern_handle(
     canvas: &NativeCanvas,
     image: &HostImageSource,
     repetition: &str,
+    transform: Transform,
 ) -> Option<CanvasPattern> {
     let pixmap = get_native_canvas_image_pixmap(image)?;
-    let pattern = create_native_canvas_pattern(pixmap, repetition)?;
+    let pattern = create_native_canvas_pattern(pixmap, repetition, transform)?;
     return Some(CanvasPattern {
         provider: canvas.provider.clone(),
         handle: Arc::new(pattern),
@@ -1227,7 +1228,7 @@ impl Canvas2DContext for NativeCanvas {
     }
 
     fn create_pattern(&self, image: &HostImageSource, repetition: &str) -> Option<CanvasPattern> {
-        return create_native_canvas_pattern_handle(self, image, repetition);
+        return create_native_canvas_pattern_handle(self, image, repetition, Transform::identity());
     }
 
     fn create_radial_gradient(
@@ -1241,6 +1242,22 @@ impl Canvas2DContext for NativeCanvas {
     ) -> CanvasGradient {
         let gradient = create_native_canvas_radial_gradient([x0, y0, r0], [x1, y1, r1]);
         return create_native_canvas_gradient_handle(self, gradient);
+    }
+
+    fn create_transformed_repeating_pattern(
+        &self,
+        image: &HostImageSource,
+        transform: CanvasTransform,
+    ) -> Option<CanvasPattern> {
+        let transform = Transform::from_row(
+            transform.a as f32,
+            transform.b as f32,
+            transform.c as f32,
+            transform.d as f32,
+            transform.e as f32,
+            transform.f as f32,
+        );
+        return create_native_canvas_pattern_handle(self, image, "repeat", transform);
     }
 
     fn arc(
