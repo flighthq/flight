@@ -12,7 +12,9 @@ use flight_host_sdl::{
     pump_sdl_service_host,
 };
 use flight_input::InputIngressSink;
-use sdl3::sys::init::{SDL_INIT_GAMEPAD, SDL_INIT_VIDEO, SDL_WasInit};
+#[cfg(not(any(feature = "clipboard", feature = "dialogs")))]
+use sdl3::sys::init::SDL_INIT_VIDEO;
+use sdl3::sys::init::{SDL_INIT_GAMEPAD, SDL_WasInit};
 
 #[test]
 fn gamepad_service_is_windowless_and_caller_driven() {
@@ -22,7 +24,9 @@ fn gamepad_service_is_windowless_and_caller_driven() {
     let options = create_sdl_service_host_options(root, "gamepad-windowless-test");
     let mut host = create_sdl_service_host(&options).expect("create gamepad-only service host");
 
-    // SAFETY: the service host is alive on this test's creator thread.
+    // SAFETY: the service host is alive on this test's creator thread. The windowless assertion is
+    // specific to a gamepad-only host; aggregate configurations also enable video-backed services.
+    #[cfg(not(any(feature = "clipboard", feature = "dialogs")))]
     assert_eq!(unsafe { SDL_WasInit(SDL_INIT_VIDEO) }.value(), 0);
     // SAFETY: the service host is alive on this test's creator thread.
     assert_ne!(unsafe { SDL_WasInit(SDL_INIT_GAMEPAD) }.value(), 0);
