@@ -2207,6 +2207,13 @@ fn image_codecs_host_section_decodes_and_encodes_through_lent_capabilities_under
 }
 
 #[test]
+fn amf_values_build_round_trip_and_explain_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("amf.c", "amf", true, false) {
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "flight-ffi amf: ok");
+    }
+}
+
+#[test]
 fn print_jobs_dispatch_to_explicit_c_hosts_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run("print_job.c", "print_job", true, false) {
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "flight-ffi print job: ok");

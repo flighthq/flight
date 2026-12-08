@@ -6192,6 +6192,7 @@ pub fn generate(config: GenerateConfig) {
         "flight_create_text_measure_function collides with an existing FFI symbol"
     );
     all_output.push_str(generate_text_measure_function_support());
+    all_output.push_str(include_str!("amf_glue.rs"));
     all_output.push_str(include_str!("print_host_glue.rs"));
     let signal_lowering_enum_variants = collect_signal_lowering_enum_variants();
     let signal_lowering_context = SignalLoweringContext {
