@@ -21,8 +21,10 @@ flight-bitmap = { workspace = true }
 flight-geometry = { workspace = true }
 flight-host = { workspace = true }
 flight-image = { workspace = true }
+flight-node = { workspace = true }
 flight-registry = { workspace = true }
 flight-render = { workspace = true }
+flight-scene2d = { workspace = true }
 flight-shape = { workspace = true }
 flight-surface = { workspace = true }
 flight-texture = { workspace = true }

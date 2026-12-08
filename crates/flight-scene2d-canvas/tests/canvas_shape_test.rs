@@ -14,6 +14,39 @@ use flight_scene2d_canvas::*;
 
 use crate::support::*;
 
+mod draw_canvas_shape {
+    use super::*;
+
+    #[test]
+    fn replays_the_shape_under_its_alpha_and_blend_mode() {
+        let canvas = create_test_canvas(4.0, 4.0);
+        let mut state = create_test_scene_render_state(&canvas);
+        enable_canvas_blend_mode(&mut state);
+        let shape = create_test_filled_shape(0xff0000ff, 4.0, 4.0);
+        shape.write().unwrap().alpha = 0.5;
+        let root: flight_node::NodeRef = shape;
+        render_test_scene(&canvas, &mut state, &root, None);
+        assert_eq!(get_test_pixel(&canvas, 1, 1)[3], 128);
+        let direct = create_test_canvas(2.0, 2.0);
+        let mut direct_state = create_test_scene_render_state(&direct);
+        let shape: flight_node::NodeRef = create_test_filled_shape(0x00ff00ff, 2.0, 2.0);
+        let (proxies, pass) = begin_test_proxy_pass(&direct, &mut direct_state, &shape);
+        draw_canvas_shape(
+            &mut direct_state,
+            proxies.entries.iter().flatten().next().unwrap(),
+        );
+        end_canvas_render_pass(&mut direct_state, pass);
+        assert_eq!(get_test_pixel(&direct, 0, 0), [0, 255, 0, 255]);
+        let empty: flight_node::NodeRef = create_test_shape();
+        render_test_scene(&canvas, &mut state, &empty, None);
+        assert_eq!(get_test_pixel(&canvas, 1, 1), [0, 0, 0, 0]);
+        assert!(std::ptr::eq(
+            CANVAS_MORPH_SHAPE_RENDERER,
+            &CANVAS_SHAPE_RENDERER
+        ));
+    }
+}
+
 mod flush_canvas_shape_path {
     use super::*;
 

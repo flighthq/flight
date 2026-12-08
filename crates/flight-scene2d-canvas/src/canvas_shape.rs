@@ -7,11 +7,34 @@
 // flight-lint: allow-file(f64) D1: stroke widths and transform components are the TS Number lane the command stream and DOMMatrix carry
 
 use flight_host::Canvas2DContext;
-use flight_render::{RenderRegistryTable, RenderState, emit_render_registry_miss};
-use flight_shape::{LineScaleMode, ShapeCommandToken};
+use flight_node::Node;
+use flight_render::{
+    NodeRenderer, RenderProxy2D, RenderRegistryTable, RenderState, emit_render_registry_miss,
+    noop_renderer_data,
+};
+use flight_shape::{LineScaleMode, MorphShape, Scale9Shape, Shape, ShapeCommandToken};
 
+use crate::canvas_node2d::draw_canvas_scene2d;
+use crate::canvas_render_state::set_canvas_global_alpha;
 use crate::canvas_shape_registry::get_canvas_shape_command;
-use crate::types::{CanvasShapeDrawState, CanvasShapeStyle, CanvasTextureResolvers};
+use crate::canvas_transform::set_canvas_transform;
+use crate::types::{
+    CanvasRenderState, CanvasShapeDrawState, CanvasShapeStyle, CanvasTextureResolvers,
+};
+
+/// The shape renderer (TS `canvasShapeRenderer`): it replays the shape's command stream each draw
+/// and keeps no data of its own.
+pub static CANVAS_SHAPE_RENDERER: NodeRenderer<CanvasRenderState> = NodeRenderer {
+    format: None,
+    create_data: noop_renderer_data::<CanvasRenderState>,
+    destroy_data: None,
+    is_dirty: None,
+    submit: draw_canvas_shape,
+};
+
+/// The morph shape renderer (TS `canvasMorphShapeRenderer`): a morph shape keeps the same retained
+/// command stream as a shape, so it draws the same way.
+pub static CANVAS_MORPH_SHAPE_RENDERER: &NodeRenderer<CanvasRenderState> = &CANVAS_SHAPE_RENDERER;
 
 fn create_canvas_shape_draw_state(allow_smoothing: bool) -> CanvasShapeDrawState {
     return CanvasShapeDrawState {
@@ -35,6 +58,33 @@ fn create_canvas_shape_draw_state(allow_smoothing: bool) -> CanvasShapeDrawState
         subpath_start_y: 0.0,
         winding_rule: "evenodd".to_string(),
     };
+}
+
+/// Draws a shape-family node (TS `drawCanvasShape`): its command stream replayed under the proxy's
+/// transform, alpha and blend mode, through the state's command set and resolver set. An empty
+/// stream draws nothing.
+pub fn draw_canvas_shape(
+    state: &mut CanvasRenderState,
+    render_proxy: &RenderProxy2D<CanvasRenderState>,
+) {
+    draw_canvas_scene2d(state, render_proxy);
+    let source = render_proxy.proxy.source.read().unwrap();
+    let Some(commands) = get_canvas_shape_node_commands(&*source) else {
+        return;
+    };
+    if commands.is_empty() {
+        return;
+    }
+    let Some(context) = state.context.clone() else {
+        return;
+    };
+    if let Some(apply) = state.apply_blend_mode {
+        apply(state, render_proxy.proxy.blend_mode.as_deref());
+    }
+    set_canvas_global_alpha(state, render_proxy.proxy.alpha);
+    set_canvas_transform(state, &*context.handle, &render_proxy.transform_2d);
+    let resolvers = state.canvas_runtime.canvas_texture_resolvers.clone();
+    render_canvas_shape_commands(&*context.handle, state, commands, &resolvers);
 }
 
 /// Fills and strokes the path the stream has built so far with the current styles, then starts a
@@ -69,6 +119,22 @@ pub fn flush_canvas_shape_path(context: &dyn Canvas2DContext, state: &mut Canvas
     state.subpath_start_x = 0.0;
     state.subpath_start_y = 0.0;
     context.begin_path();
+}
+
+// The command stream of the shape-family kinds the shape renderer draws (TS reads
+// `(renderProxy.source as Shape).data.commands` for each of them).
+fn get_canvas_shape_node_commands(node: &dyn Node) -> Option<&[ShapeCommandToken]> {
+    let any = node.as_any();
+    if let Some(shape) = any.downcast_ref::<Shape>() {
+        return Some(&shape.data.commands);
+    }
+    if let Some(shape) = any.downcast_ref::<MorphShape>() {
+        return Some(&shape.data.commands);
+    }
+    if let Some(shape) = any.downcast_ref::<Scale9Shape>() {
+        return Some(&shape.data.commands);
+    }
+    return None;
 }
 
 /// Replays `commands` into `context` (TS `renderCanvasShapeCommands`): each command's handler comes

@@ -8,6 +8,8 @@ mod flight_scene2d_canvas_canvas_fill_pattern_test;
 mod flight_scene2d_canvas_canvas_image_texture_resolver_test;
 #[path = "canvas_materials_test.rs"]
 mod flight_scene2d_canvas_canvas_materials_test;
+#[path = "canvas_node2d_test.rs"]
+mod flight_scene2d_canvas_canvas_node2d_test;
 #[path = "canvas_render_pass_test.rs"]
 mod flight_scene2d_canvas_canvas_render_pass_test;
 #[path = "canvas_render_state_test.rs"]
@@ -32,6 +34,8 @@ mod flight_scene2d_canvas_canvas_shape_rasterizer_test;
 mod flight_scene2d_canvas_canvas_shape_registry_test;
 #[path = "canvas_shape_test.rs"]
 mod flight_scene2d_canvas_canvas_shape_test;
+#[path = "canvas_sprite_test.rs"]
+mod flight_scene2d_canvas_canvas_sprite_test;
 #[path = "canvas_texture_resolver_test.rs"]
 mod flight_scene2d_canvas_canvas_texture_resolver_test;
 #[path = "canvas_texture_view_test.rs"]

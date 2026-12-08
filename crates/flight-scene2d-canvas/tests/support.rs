@@ -181,3 +181,71 @@ pub fn create_test_render_target_descriptor(
         width,
     };
 }
+
+/// A canvas render state over the test canvas with the shape commands, the image texture resolver
+/// and the shape, sprite and display object renderers registered.
+pub fn create_test_scene_render_state(canvas: &TestCanvas) -> CanvasRenderState {
+    let mut state = create_test_canvas_render_state(canvas);
+    register_canvas_shape_commands(&mut state, &create_canvas_shape_commands());
+    register_canvas_image_texture_resolver(&canvas.resolvers);
+    let renderers: [(
+        &str,
+        &'static flight_render::NodeRenderer<CanvasRenderState>,
+    ); 3] = [
+        (
+            flight_scene2d::DISPLAY_OBJECT_KIND,
+            &CANVAS_SCENE2D_RENDERER,
+        ),
+        (flight_shape::contract::SHAPE_KIND, &CANVAS_SHAPE_RENDERER),
+        (flight_scene2d::SPRITE_KIND, &CANVAS_SPRITE_RENDERER),
+    ];
+    for (kind, renderer) in renderers {
+        flight_render::register_node_renderer(&mut state, kind.to_string(), renderer);
+    }
+    return state;
+}
+
+/// Prepares `root` and draws it into the whole test canvas, cleared to transparent.
+pub fn render_test_scene(
+    canvas: &TestCanvas,
+    state: &mut CanvasRenderState,
+    root: &flight_node::NodeRef,
+    render_transform: Option<&flight_geometry::Matrix>,
+) {
+    let mut proxies: flight_render::RenderProxies2D<CanvasRenderState> = test_default();
+    flight_render::prepare_scene_2d_render(state, &mut proxies, root);
+    let target = create_canvas_screen_render_target(&canvas.surface);
+    let clear = flight_render::RenderTargetClear {
+        color: Some([0.0, 0.0, 0.0, 0.0]),
+        colors: None,
+        depth: None,
+        stencil: None,
+    };
+    let pass = begin_canvas_render_pass(state, &target, Some(&clear));
+    render_canvas_scene2d(state, &mut proxies, &pass, root, render_transform);
+    end_canvas_render_pass(state, pass);
+}
+
+/// A shape node filling `width`x`height` at its origin with the packed RGBA `color`.
+pub fn create_test_filled_shape(color: u32, width: f64, height: f64) -> Ref<Shape> {
+    let shape = create_shape();
+    flight_shape::append_shape_begin_fill(&shape, color, None);
+    flight_shape::append_shape_rectangle(&shape, 0.0, 0.0, width, height);
+    return shape;
+}
+
+/// The proxies `root` prepares, with a pass open over the test canvas for drawing one directly.
+pub fn begin_test_proxy_pass(
+    canvas: &TestCanvas,
+    state: &mut CanvasRenderState,
+    root: &flight_node::NodeRef,
+) -> (
+    flight_render::RenderProxies2D<CanvasRenderState>,
+    CanvasRenderPass,
+) {
+    let mut proxies: flight_render::RenderProxies2D<CanvasRenderState> = test_default();
+    flight_render::prepare_scene_2d_render(state, &mut proxies, root);
+    let target = create_canvas_screen_render_target(&canvas.surface);
+    let pass = begin_canvas_render_pass(state, &target, None);
+    return (proxies, pass);
+}
