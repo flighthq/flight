@@ -15,6 +15,7 @@ use flight_render::{
 };
 use flight_texture::TextureFilter;
 
+use crate::canvas_render_texture::destroy_canvas_render_textures;
 use crate::canvas_texture_resolver::{
     create_canvas_texture_resolvers, destroy_canvas_texture_resolvers,
     lock_canvas_texture_resolver, set_canvas_texture_resolver_miss,
@@ -85,6 +86,7 @@ pub fn create_canvas_render_state_runtime(
         next_pass_id: 0,
         pass_stack: Vec::new(),
         pending_texture_misses: Arc::new(Mutex::new(Vec::new())),
+        render_textures: Arc::new(Mutex::new(HashMap::new())),
         teardowns: Vec::new(),
     };
 }
@@ -117,8 +119,9 @@ fn build_canvas_render_registries(
     };
 }
 
-/// Runs the state's teardowns, tears down its proxies' renderer data and frees what its resolver
-/// set owns (TS `destroyCanvasRenderState`). A second call does nothing.
+/// Runs the state's teardowns, tears down its proxies' renderer data, returns its render textures'
+/// surfaces and frees what its resolver set owns (TS `destroyCanvasRenderState`). A second call
+/// does nothing.
 pub fn destroy_canvas_render_state(
     state: &mut CanvasRenderState,
     proxies: &mut RenderProxies2D<CanvasRenderState>,
@@ -132,6 +135,7 @@ pub fn destroy_canvas_render_state(
         teardown(state);
     }
     destroy_render_state(state, proxies);
+    destroy_canvas_render_textures(state);
     destroy_canvas_texture_resolvers(&state.canvas_runtime.canvas_texture_resolvers);
 }
 

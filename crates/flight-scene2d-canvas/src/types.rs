@@ -13,7 +13,7 @@ use flight_host::{
 };
 use flight_render::{
     RenderRegistries, RenderRegistryTable, RenderState, RenderStateFields, RenderStateOptions,
-    RenderStateRuntime, Scene3DGraphSyncPolicy,
+    RenderStateRuntime, RenderTexture, Scene3DGraphSyncPolicy,
 };
 use flight_shape::{LineScaleMode, ShapeCommandToken};
 use flight_surface::{CanvasSurface, HostCanvasCapability};
@@ -199,6 +199,7 @@ pub struct CanvasRenderStateRuntime {
     // Texture source kinds the resolver set found no resolver for, waiting to be reported through
     // the state's registry-miss signal: the set reports without the state in hand.
     pub(crate) pending_texture_misses: Arc<Mutex<Vec<(RenderRegistryTable, Kind)>>>,
+    pub render_textures: CanvasRenderTextures,
     pub teardowns: Vec<CanvasRenderStateTeardown>,
 }
 
@@ -230,6 +231,47 @@ pub(crate) struct CanvasSavedPassState {
     pub(crate) current_blend_mode: Option<String>,
     pub(crate) id: u64,
     pub(crate) target: Option<Ref<CanvasRenderTarget>>,
+}
+
+/// A render texture's canvas target and its status (TS `CanvasRenderTextureEntry`).
+#[derive(Clone)]
+pub struct CanvasRenderTextureEntry {
+    pub status: CanvasRenderTextureStatus,
+    pub target: Ref<CanvasRenderTarget>,
+}
+
+/// What a render texture's canvas target holds (TS `CanvasRenderTextureExplanation`): its extent,
+/// or the texture's own when it has no target yet, and its status.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CanvasRenderTextureExplanation {
+    pub height: u32,
+    pub status: CanvasRenderTextureStatus,
+    pub width: u32,
+}
+
+/// The render textures a canvas state draws into, keyed by the identity of each texture's render
+/// target source. Shared so the render-texture resolver reads it without the state.
+pub type CanvasRenderTextures = Arc<Mutex<HashMap<u64, CanvasRenderTextureEntry>>>;
+
+/// Offscreen targets effect runners borrow as scratch (TS `CanvasRenderTargetPool`), over the
+/// canvas host that lends their surfaces.
+pub struct CanvasRenderTargetPool {
+    pub(crate) runtime: EntityRuntimeSlot,
+    pub canvas_host: HostCanvasCapability,
+    pub free: Vec<Ref<CanvasRenderTarget>>,
+    pub in_use: Vec<Ref<CanvasRenderTarget>>,
+}
+
+/// Render textures a canvas state leases and recycles (TS `CanvasRenderTexturePool`), with the
+/// effect scratch targets beside them. The first state to use it owns it; destruction makes it
+/// permanently unusable.
+pub struct CanvasRenderTexturePool {
+    pub(crate) runtime: EntityRuntimeSlot,
+    pub destroyed: bool,
+    pub effect_targets: CanvasRenderTargetPool,
+    pub free: Vec<Ref<RenderTexture>>,
+    pub leased: Vec<Ref<RenderTexture>>,
+    pub owner: Option<u64>,
 }
 
 // flight-lint: allow(sugar-delegates) D12 entity identity lives in the composed render-state fields
@@ -271,4 +313,19 @@ impl RenderState for CanvasRenderState {
 }
 
 flight_entity::impl_entity!(CanvasRenderPass);
+
 flight_entity::impl_entity!(CanvasRenderTarget);
+
+/// Where a render texture's hidden canvas target stands (TS `CanvasRenderTextureStatus`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CanvasRenderTextureStatus {
+    Ready,
+    Released,
+    #[default]
+    Unrendered,
+    Writing,
+}
+
+flight_entity::impl_entity!(CanvasRenderTargetPool);
+
+flight_entity::impl_entity!(CanvasRenderTexturePool);

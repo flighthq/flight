@@ -154,3 +154,30 @@ pub fn get_test_thrown_message<R>(run: impl FnOnce() -> R) -> Option<String> {
     let error = payload.downcast_ref::<flight_entity::FlightError>()?;
     return Some(error.message.clone());
 }
+
+/// A `width`x`height` render texture.
+pub fn create_test_render_texture(width: u32, height: u32) -> flight_render::RenderTexture {
+    let options = flight_render::CreateRenderTextureOptions {
+        height,
+        width,
+        ..test_default()
+    };
+    return flight_render::create_render_texture(&options);
+}
+
+/// A render target descriptor of `width`x`height` with nothing else requested.
+pub fn create_test_render_target_descriptor(
+    width: f64,
+    height: f64,
+) -> flight_render::RenderTargetDescriptor {
+    return flight_render::RenderTargetDescriptor {
+        color_attachments: None,
+        color_formats: None,
+        color_space: None,
+        depth: None,
+        format: None,
+        height,
+        sample_count: None,
+        width,
+    };
+}
