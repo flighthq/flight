@@ -37,7 +37,7 @@ describe('appendShapeGeometryCommand', () => {
     expect(path.commands).toEqual([PathCommand.MOVE_TO, PathCommand.LINE_TO]);
     expect(path.data).toEqual([5, 6, 7, 8]);
 
-    // A rectangle primitive expands into MOVE + 4 LINE verbs.
+    // The closing edge consumes no coordinates and forms a join with the first edge.
     const rect = {
       [EntityRuntimeKey]: undefined,
       commands: [] as number[],
@@ -50,8 +50,9 @@ describe('appendShapeGeometryCommand', () => {
       PathCommand.LINE_TO,
       PathCommand.LINE_TO,
       PathCommand.LINE_TO,
-      PathCommand.LINE_TO,
+      PathCommand.CLOSE,
     ]);
+    expect(rect.data).toEqual([0, 0, 10, 0, 10, 10, 0, 10]);
 
     // A styling command name is a no-op.
     const noop = {

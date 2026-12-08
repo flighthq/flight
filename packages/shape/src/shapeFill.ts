@@ -231,7 +231,7 @@ function appendRectangleToPath(path: Path, x: number, y: number, w: number, h: n
   pushVerb(path, PathCommand.LINE_TO, x + w, y);
   pushVerb(path, PathCommand.LINE_TO, x + w, y + h);
   pushVerb(path, PathCommand.LINE_TO, x, y + h);
-  pushVerb(path, PathCommand.LINE_TO, x, y);
+  path.commands.push(PathCommand.CLOSE);
 }
 
 function appendRoundRectangleToPath(

@@ -47,8 +47,12 @@ mod fill_source_parity {
                 PathCommand::LINE_TO as u8,
                 PathCommand::LINE_TO as u8,
                 PathCommand::LINE_TO as u8,
-                PathCommand::LINE_TO as u8
+                PathCommand::CLOSE as u8
             ]
+        );
+        assert_eq!(
+            rectangle.data,
+            vec![0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0]
         );
 
         let mut noop = create_path(Some(flight_path::PathWinding::NonZero));

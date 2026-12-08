@@ -40,7 +40,7 @@ fn append_rectangle_to_path(path: &mut Path, x: f64, y: f64, width: f64, height:
     push_verb(path, PathCommand::LINE_TO, x + width, y);
     push_verb(path, PathCommand::LINE_TO, x + width, y + height);
     push_verb(path, PathCommand::LINE_TO, x, y + height);
-    push_verb(path, PathCommand::LINE_TO, x, y);
+    path.commands.push(PathCommand::CLOSE as u8);
 }
 
 fn append_round_rectangle_to_path(
