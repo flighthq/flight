@@ -1567,8 +1567,8 @@ pub fn classify_return(ty: &str) -> Option<ReturnKind> {
         }
     }
 
-    // &T (borrowed ref return) -> Struct (FFI returns *const T)
-    if let Some(inner) = ty.strip_prefix('&') {
+    // &T / &mut T (borrowed ref return) -> Struct (FFI returns a borrowed pointer to T)
+    if let Some(inner) = ty.strip_prefix("&mut ").or_else(|| ty.strip_prefix('&')) {
         let inner = inner.trim();
         if !is_ffi_incompatible(inner)
             && !inner.contains('<')
@@ -2882,6 +2882,17 @@ mod native_abi_tests {
         assert!(matches!(
             classify_return("(f64, u32, bool)"),
             Some(ReturnKind::Tuple(ref elements)) if elements.len() == 3
+        ));
+    }
+    #[test]
+    fn borrowed_mutable_struct_return_names_the_struct_not_mut() {
+        assert!(matches!(
+            classify_return("&mut StandardPbrMaterialProperties"),
+            Some(ReturnKind::Struct(ref ty)) if ty == "StandardPbrMaterialProperties"
+        ));
+        assert!(matches!(
+            classify_return("&StandardPbrMaterialProperties"),
+            Some(ReturnKind::Struct(ref ty)) if ty == "StandardPbrMaterialProperties"
         ));
     }
     #[test]
