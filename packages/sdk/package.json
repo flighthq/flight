@@ -32,6 +32,10 @@
       "types": "./dist/adjustments.d.ts",
       "default": "./dist/adjustments.js"
     },
+    "./amf": {
+      "types": "./dist/amf.d.ts",
+      "default": "./dist/amf.js"
+    },
     "./animation": {
       "types": "./dist/animation.d.ts",
       "default": "./dist/animation.js"
@@ -671,6 +675,7 @@
     "@flighthq/abc": "*",
     "@flighthq/accessibility": "*",
     "@flighthq/adjustments": "*",
+    "@flighthq/amf": "*",
     "@flighthq/animation": "*",
     "@flighthq/app": "*",
     "@flighthq/assets": "*",

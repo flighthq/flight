@@ -8,6 +8,7 @@ default-members = [
     "crates/flight-abc",
     "crates/flight-accessibility",
     "crates/flight-adjustments",
+    "crates/flight-amf",
     "crates/flight-animation",
     "crates/flight-app",
     "crates/flight-assets",
@@ -261,6 +262,7 @@ flight-texture-formats = { path = "crates/flight-texture-formats", version = "0.
 flight-textureatlas-formats = { path = "crates/flight-textureatlas-formats", version = "0.6.0" }
 flight-texture = { path = "crates/flight-texture", version = "0.6.0" }
 flight-textureatlas = { path = "crates/flight-textureatlas", version = "0.6.0" }
+flight-amf = { path = "crates/flight-amf", version = "0.6.0" }
 flight-animation = { path = "crates/flight-animation", version = "0.6.0" }
 flight-compression = { path = "crates/flight-compression", version = "0.6.0" }
 flight-device = { path = "crates/flight-device", version = "0.6.0" }

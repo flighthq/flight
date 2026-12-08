@@ -22,6 +22,7 @@ pub use sdk_host::*;
 pub use flight_abc::*;
 pub use flight_accessibility::*;
 pub use flight_adjustments::*;
+pub use flight_amf::*;
 pub use flight_animation::*;
 pub use flight_app::*;
 pub use flight_assets::*;
@@ -196,6 +197,10 @@ pub mod accessibility {
 
 pub mod adjustments {
     pub use flight_adjustments::*;
+}
+
+pub mod amf {
+    pub use flight_amf::*;
 }
 
 pub mod animation {

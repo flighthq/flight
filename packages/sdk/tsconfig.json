@@ -19,6 +19,9 @@
       "path": "../adjustments/tsconfig.runtime.json"
     },
     {
+      "path": "../amf"
+    },
+    {
       "path": "../animation"
     },
     {

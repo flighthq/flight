@@ -76,6 +76,7 @@ export {
 } from '@flighthq/clipboard';
 export * from '@flighthq/clock';
 export * from '@flighthq/abc';
+export * from '@flighthq/amf';
 export * from '@flighthq/color';
 export { HslColor, HsvColor, LinearColor } from '@flighthq/color';
 export * from '@flighthq/command';

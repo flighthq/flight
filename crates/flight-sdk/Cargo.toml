@@ -26,6 +26,7 @@ path = "tests/main.rs"
 flight-abc = { workspace = true }
 flight-accessibility = { workspace = true }
 flight-adjustments = { workspace = true }
+flight-amf = { workspace = true }
 flight-animation = { workspace = true }
 flight-app = { workspace = true }
 flight-assets = { workspace = true }

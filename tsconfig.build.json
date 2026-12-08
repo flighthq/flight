@@ -4,6 +4,7 @@
     { "path": "./packages/abc" },
     { "path": "./packages/accessibility" },
     { "path": "./packages/adjustments" },
+    { "path": "./packages/amf" },
     { "path": "./packages/animation" },
     { "path": "./packages/app" },
     { "path": "./packages/camera" },

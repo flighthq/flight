@@ -55,6 +55,7 @@ pub const SCAN_CRATES: &[&str] = &[
     "flight-abc",
     "flight-accessibility",
     "flight-adjustments",
+    "flight-amf",
     "flight-animation",
     "flight-app",
     "flight-assets",
