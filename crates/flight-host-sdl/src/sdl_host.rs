@@ -391,7 +391,7 @@ fn create_canvas_capabilities(
     let release_state = state.clone();
     return HostCanvasCapabilities {
         context: Some(HostCanvasCapability {
-            provider: native.provider.clone(),
+            provider: state.provider.clone(),
             acquire: Arc::new(move |surface, options| {
                 if !acquire_state.is_alive_on_creator_thread() {
                     return None;
