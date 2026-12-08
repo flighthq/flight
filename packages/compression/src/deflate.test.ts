@@ -314,6 +314,16 @@ describe('decompressDeflate', () => {
     expect(decompressDeflate(corrupt, 0, CompressionFraming.Rfc1950)).toBeNull();
   });
 
+  it('rejects bytes between the final deflate block and zlib checksum', () => {
+    const valid = decodeBase64(FIXTURES.LITERAL);
+    const trailer = valid.length - 4;
+    const separated = new Uint8Array(valid.length + 2);
+    separated.set(valid.subarray(0, trailer));
+    separated.set([0xde, 0xad], trailer);
+    separated.set(valid.subarray(trailer), trailer + 2);
+    expect(decompressDeflate(separated, 0, CompressionFraming.Rfc1950)).toBeNull();
+  });
+
   it('rejects illegal zlib methods, window sizes, check bits, and preset dictionaries', () => {
     const illegalMethod = decodeBase64(FIXTURES.LITERAL);
     illegalMethod[0] = 0x77;

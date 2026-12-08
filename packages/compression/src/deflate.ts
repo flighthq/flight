@@ -16,19 +16,22 @@ import { CompressionFraming } from './types.ts';
 export const decompressDeflate: Decompressor = (compressed, uncompressedLength, framing) => {
   const input = compressed as Uint8Array;
   let start = 0;
-  let end = input.length;
   if (framing === CompressionFraming.Rfc1950) {
     if (input.length < ZLIB_HEADER_BYTES + ZLIB_TRAILER_BYTES) return null;
     const cmf = input[0];
     const flg = input[1];
     if ((cmf & 0x0f) !== 8 || cmf >> 4 > 7 || ((cmf << 8) | flg) % 31 !== 0 || (flg & 0x20) !== 0) return null;
     start = 2;
-    end -= ZLIB_TRAILER_BYTES;
   } else if (framing !== CompressionFraming.Raw) return null;
 
   try {
-    const output = rawInflate(input.subarray(0, end), start, uncompressedLength);
-    if (framing === CompressionFraming.Rfc1950 && readZlibAdler32(input, end) !== computeAdler32(output)) return null;
+    const { output, deflateEnd } = rawInflate(input, start, uncompressedLength);
+    if (
+      framing === CompressionFraming.Rfc1950 &&
+      (deflateEnd + ZLIB_TRAILER_BYTES !== input.length ||
+        readZlibAdler32(input, deflateEnd) !== computeAdler32(output))
+    )
+      return null;
     return output;
   } catch {
     return null;
@@ -103,7 +106,11 @@ class InflateState {
 }
 
 // Inflates the raw DEFLATE block stream at `start`, returning exactly the decompressed bytes.
-function rawInflate(input: Uint8Array, start: number, uncompressedLength: number): Uint8Array {
+function rawInflate(
+  input: Uint8Array,
+  start: number,
+  uncompressedLength: number,
+): { output: Uint8Array; deflateEnd: number } {
   const declaredLimit = uncompressedLength > 0 ? uncompressedLength : MAX_INFLATE_BYTES;
   const state = new InflateState(input, start, Math.min(declaredLimit, MAX_INFLATE_BYTES));
   let final = 0;
@@ -115,7 +122,8 @@ function rawInflate(input: Uint8Array, start: number, uncompressedLength: number
     else if (type === 2) inflateDynamicBlock(state);
     else throw new Error('deflate: invalid block type');
   } while (final === 0);
-  return state.outputLength === state.output.length ? state.output : state.output.slice(0, state.outputLength);
+  const output = state.outputLength === state.output.length ? state.output : state.output.slice(0, state.outputLength);
+  return { output, deflateEnd: state.position };
 }
 
 // A stored (uncompressed) block: align to the next byte, read the 16-bit LEN and its one's-complement

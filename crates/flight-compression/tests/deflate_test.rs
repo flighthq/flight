@@ -285,6 +285,16 @@ mod decompress_deflate {
     }
 
     #[test]
+    fn rejects_bytes_between_the_final_deflate_block_and_zlib_checksum() {
+        let valid = decode_base64(FIXTURE_LITERAL);
+        let trailer = valid.len() - 4;
+        let mut separated = valid[..trailer].to_vec();
+        separated.extend_from_slice(&[0xde, 0xad]);
+        separated.extend_from_slice(&valid[trailer..]);
+        assert!(decompress_deflate(&separated, 0, CompressionFraming::Rfc1950).is_none());
+    }
+
+    #[test]
     fn rejects_a_previous_length_repeat_before_any_length_has_been_declared() {
         let mut bits: Vec<u8> = Vec::new();
         push_dynamic_header(&mut bits, 257, 1, &[(0, 1), (1, 2), (16, 2)]);

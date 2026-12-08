@@ -114,7 +114,6 @@ pub fn decompress_deflate(
 ) -> Option<Box<Uint8Array>> {
     let input = compressed;
     let mut start: usize = 0;
-    let mut end: usize = input.len();
 
     match framing {
         CompressionFraming::Rfc1950 => {
@@ -131,15 +130,15 @@ pub fn decompress_deflate(
                 return None;
             }
             start = 2;
-            end -= ZLIB_TRAILER_BYTES;
         }
         CompressionFraming::Raw => {}
     }
 
-    match raw_inflate(&input[..end], start, uncompressed_length) {
-        Ok(output) => {
+    match raw_inflate(input, start, uncompressed_length) {
+        Ok((output, deflate_end)) => {
             if framing == CompressionFraming::Rfc1950
-                && read_zlib_adler32(input, end) != compute_adler32(&output)
+                && (deflate_end + ZLIB_TRAILER_BYTES != input.len()
+                    || read_zlib_adler32(input, deflate_end) != compute_adler32(&output))
             {
                 return None;
             }
@@ -321,7 +320,11 @@ fn inflate_stored_block(state: &mut InflateState) -> Result<(), String> {
     return Ok(());
 }
 
-fn raw_inflate(input: &[u8], start: usize, uncompressed_length: usize) -> Result<Vec<u8>, String> {
+fn raw_inflate(
+    input: &[u8],
+    start: usize,
+    uncompressed_length: usize,
+) -> Result<(Vec<u8>, usize), String> {
     let declared_limit = if uncompressed_length > 0 {
         uncompressed_length
     } else {
@@ -358,10 +361,11 @@ fn raw_inflate(input: &[u8], start: usize, uncompressed_length: usize) -> Result
         }
     }
 
+    let deflate_end = state.position;
     return if state.output_length == state.output.len() {
-        Ok(state.output)
+        Ok((state.output, deflate_end))
     } else {
-        Ok(state.output[..state.output_length].to_vec())
+        Ok((state.output[..state.output_length].to_vec(), deflate_end))
     };
 }
 
