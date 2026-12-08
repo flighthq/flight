@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createPublishedPackageReadme,
+  getMissingPackedPackageFiles,
   getPublishedPackageArtifacts,
   withTemporaryPublishArtifacts,
 } from './package-publish-artifacts.ts';
@@ -75,14 +76,17 @@ describe('package publish artifacts', () => {
   });
 
   it(
-    'places both conventional files in the npm tarball despite a restrictive files list',
+    'checks the npm tarball for conventional files and declared entry points',
     { timeout: 30_000 },
     async () => {
       const directory = mkdtempSync(join(tmpdir(), 'flight-pack-artifacts-'));
-      writeFileSync(
-        join(directory, 'package.json'),
-        `${JSON.stringify({ ...manifest, files: ['index.js'], main: 'index.js' }, null, 2)}\n`,
-      );
+      const packManifest = {
+        ...manifest,
+        exports: { '.': { default: './index.js' }, './contract': { default: './contract.js' } },
+        files: ['index.js'],
+        main: 'index.js',
+      };
+      writeFileSync(join(directory, 'package.json'), `${JSON.stringify(packManifest, null, 2)}\n`);
       writeFileSync(join(directory, 'index.js'), 'export {};\n');
 
       try {
@@ -95,7 +99,7 @@ describe('package publish artifacts', () => {
             sourceRef,
           },
           async () => {
-            const output = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+            const output = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts', '--offline'], {
               cwd: directory,
               encoding: 'utf8',
             });
@@ -106,6 +110,7 @@ describe('package publish artifacts', () => {
               'index.js',
               'package.json',
             ]);
+            expect(getMissingPackedPackageFiles(packManifest, output)).toEqual(['contract.js']);
           },
         );
       } finally {

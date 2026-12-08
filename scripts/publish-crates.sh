@@ -7,6 +7,8 @@ set -euo pipefail
 # as success for idempotent re-runs.
 #
 # Usage: scripts/publish-crates.sh [--dry-run]
+# A dry run packages the selected crates together using Cargo's local registry
+# overlay so it can resolve workspace dependencies at a fresh release version.
 
 DRY_RUN=""
 if [[ "${1:-}" == "--dry-run" ]]; then
@@ -20,7 +22,7 @@ MAX_RETRY_DELAY=900
 
 # Topological sort via cargo metadata + python: leaves (no workspace deps) first,
 # umbrella crates (flight-sdk) last.
-ORDER=$(cargo metadata --format-version 1 --no-deps | python3 -c '
+ORDER=$(cargo metadata --offline --format-version 1 --no-deps | python3 -c '
 import json, sys
 from collections import defaultdict, deque
 
@@ -70,6 +72,16 @@ if [ -z "$ORDER" ]; then
   exit 0
 fi
 
+if [[ -n "$DRY_RUN" ]]; then
+  PACKAGE_ARGS=()
+  while IFS= read -r CRATE; do
+    echo "$CRATE"
+    PACKAGE_ARGS+=(--package "$CRATE")
+  done <<< "$ORDER"
+  cargo package --offline --no-verify --allow-dirty "${PACKAGE_ARGS[@]}"
+  exit 0
+fi
+
 TOTAL=$(echo "$ORDER" | wc -l)
 CURRENT=0
 FAILED=()
@@ -109,7 +121,7 @@ publish_one() {
   local attempt=0
 
   while (( attempt < MAX_RETRIES )); do
-    OUTPUT=$(cargo publish -p "$crate" $DRY_RUN --no-verify --allow-dirty 2>&1) && RC=0 || RC=$?
+    OUTPUT=$(cargo publish -p "$crate" --no-verify --allow-dirty 2>&1) && RC=0 || RC=$?
 
     if [ $RC -eq 0 ]; then
       return 0
@@ -153,9 +165,7 @@ for CRATE in $ORDER; do
   fi
 
   # Brief pause between publishes to stay under rate limits
-  if [ -z "$DRY_RUN" ]; then
-    sleep 2
-  fi
+  sleep 2
 done
 
 echo ""

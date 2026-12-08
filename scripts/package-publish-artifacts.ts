@@ -1,11 +1,16 @@
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+type PackageExport = string | null | { [condition: string]: PackageExport } | PackageExport[];
+
 export interface PublishArtifactManifest {
   name: string;
   version: string;
   description?: string;
   repository?: { directory?: string };
+  main?: string;
+  types?: string;
+  exports?: PackageExport;
 }
 
 export interface PublishArtifactOptions {
@@ -54,6 +59,15 @@ This package is part of the locked-version Flight SDK graph. Applications may in
 `;
 }
 
+/** Checks the archive file list emitted by npm pack --dry-run --json. */
+export function getMissingPackedPackageFiles(manifest: Readonly<PublishArtifactManifest>, output: string): string[] {
+  const [packed] = JSON.parse(output) as { files: { path: string }[] }[];
+  const files = new Set(packed?.files.map(({ path }) => path));
+  const requested = ['README.md', 'LICENSE.md', manifest.main, manifest.types, ...exportTargets(manifest.exports)];
+  const targets = new Set(requested.flatMap((path) => (path === undefined ? [] : [path.replace(/^\.\//u, '')])));
+  return [...targets].filter((path) => !files.has(path));
+}
+
 export function getPublishedPackageArtifacts(options: Readonly<PublishArtifactOptions>): ReadonlyMap<string, string> {
   const readme =
     options.manifest.name === '@flighthq/sdk'
@@ -63,6 +77,11 @@ export function getPublishedPackageArtifacts(options: Readonly<PublishArtifactOp
     [join(options.packageDir, 'README.md'), readme],
     [join(options.packageDir, 'LICENSE.md'), options.license],
   ]);
+}
+
+function exportTargets(value: PackageExport | undefined): string[] {
+  if (typeof value === 'string') return [value];
+  return value == null ? [] : Object.values(value).flatMap(exportTargets);
 }
 
 // npm includes conventional README/LICENSE files even when a manifest's `files` list omits them. Keep

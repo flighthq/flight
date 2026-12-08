@@ -64,7 +64,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { withTemporaryPublishArtifacts } from './package-publish-artifacts.ts';
+import type { PublishArtifactManifest } from './package-publish-artifacts.ts';
+import { getMissingPackedPackageFiles, withTemporaryPublishArtifacts } from './package-publish-artifacts.ts';
 import { classifyPublishError } from './publish-error-kind.ts';
 import type { PublishExpectation, PublishProblem } from './publish-verification.ts';
 import {
@@ -113,9 +114,7 @@ const VERIFY_TIMEOUT_MS = Number(process.env.FLIGHT_PUBLISH_VERIFY_TIMEOUT_MS ??
 // if it appears by another route.
 const PUBLISH_ENV = { ...process.env, npm_config_logs_max: '0' };
 
-interface Manifest {
-  name: string;
-  version: string;
+interface Manifest extends PublishArtifactManifest {
   private?: boolean;
   dependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
@@ -158,22 +157,28 @@ const exclude = excludeIndex === -1 ? undefined : args[excludeIndex + 1];
 // The dist-tag this run will actually move. npm defaults to `latest` when --tag is absent, so the
 // backwards-move guard covers the stable release path (release.yml) on the same terms as edge/next.
 const targetTag = distTag ?? 'latest';
-const filter = args.find((a, i) => !a.startsWith('--') && i !== tagIndex + 1 && i !== excludeIndex + 1);
+const filter = args.find(
+  (arg, index) =>
+    !arg.startsWith('--') &&
+    (tagIndex === -1 || index !== tagIndex + 1) &&
+    (excludeIndex === -1 || index !== excludeIndex + 1),
+);
 
-const manifests = readdirSync(packagesDir, { withFileTypes: true })
+const workspaceManifests = readdirSync(packagesDir, { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && existsSync(join(packagesDir, entry.name, 'package.json')))
   .map((entry) => {
     const dir = join(packagesDir, entry.name);
     const path = join(dir, 'package.json');
     return { dir, path, pkg: JSON.parse(readFileSync(path, 'utf8')) as Manifest };
-  })
+  });
+const manifests = workspaceManifests
   .filter((m) => filter === undefined || m.pkg.name.includes(filter))
   .filter((m) => exclude === undefined || !m.pkg.name.includes(exclude))
   .sort((a, b) => a.pkg.name.localeCompare(b.pkg.name));
 
 // Version map for pinning internal deps, plus a locked-versioning sanity check: the whole graph must
 // share one version, so a stray mismatch (a forgotten version:packages run) fails loudly.
-const versions = new Map(manifests.map((m) => [m.pkg.name, m.pkg.version]));
+const versions = new Map(workspaceManifests.map((m) => [m.pkg.name, m.pkg.version]));
 const distinctVersions = [...new Set(manifests.map((m) => m.pkg.version))];
 if (filter === undefined && distinctVersions.length > 1) {
   console.error(`[publish] packages are not on a single locked version: ${distinctVersions.join(', ')}`);
@@ -232,13 +237,14 @@ const queue = candidates.filter(({ pkg }) => {
   return true;
 });
 
-console.log(`[publish] ${queue.length} to publish, ${skipped.length} skipped; ` + `concurrency ${PUBLISH_CONCURRENCY}`);
+console.log(
+  `[publish] ${queue.length} to ${dryRun ? 'pack' : 'publish'}, ${skipped.length} skipped; ` +
+    `concurrency ${PUBLISH_CONCURRENCY}`,
+);
 await runPool(queue, PUBLISH_CONCURRENCY, publishOne);
 
-console.log(
-  `\n[publish] ${dryRun ? '(dry run) ' : ''}published ${published.length} to ` +
-    `dist-tag \`${distTag ?? 'latest'}\`, skipped ${skipped.length}, failed ${failed.length}`,
-);
+const completed = dryRun ? `packed ${published.length}` : `published ${published.length} to dist-tag \`${targetTag}\``;
+console.log(`\n[publish] ${completed}, skipped ${skipped.length}, failed ${failed.length}`);
 console.log(`[publish] skipped by reason: ${skipped.length === 0 ? '0 skipped' : summarizeSkipReasons(skipped)}`);
 // Every version this run intended to leave live on the tag — whether it published now or was already
 // there. A package that failed is excluded: it is reported below on its own terms, and re-reporting it
@@ -393,7 +399,7 @@ async function publishOne({ dir, path, pkg }: PackageEntry): Promise<void> {
   const id = `${pkg.name}@${pkg.version}`;
   const publishArgs = ['publish', '--access', 'public', '--ignore-scripts'];
   if (distTag !== undefined) publishArgs.push('--tag', distTag);
-  if (dryRun) publishArgs.push('--dry-run');
+  const commandArgs = dryRun ? ['pack', '--dry-run', '--json', '--ignore-scripts', '--offline'] : publishArgs;
 
   const original = readFileSync(path, 'utf8');
   writeFileSync(path, `${JSON.stringify(pinInternalDependencies(pkg), null, 2)}\n`);
@@ -402,10 +408,14 @@ async function publishOne({ dir, path, pkg }: PackageEntry): Promise<void> {
       try {
         // Output is captured rather than inherited: more than 150 concurrent npm streams would interleave into
         // noise. Success prints one line; a failure prints that package's full stderr below.
-        await withTemporaryPublishArtifacts(
+        const { stdout } = await withTemporaryPublishArtifacts(
           { packageDir: dir, manifest: pkg, rootReadme, license, sourceRef },
-          async () => execFileAsync('npm', publishArgs, { cwd: dir, env: PUBLISH_ENV }),
+          async () => execFileAsync('npm', commandArgs, { cwd: dir, env: PUBLISH_ENV }),
         );
+        if (dryRun) {
+          const missing = getMissingPackedPackageFiles(pkg, stdout);
+          if (missing.length > 0) throw new Error(`Missing from the package archive: ${missing.join(', ')}`);
+        }
         published.push(id);
         console.log(`[publish] ok ${id}`);
         return;
