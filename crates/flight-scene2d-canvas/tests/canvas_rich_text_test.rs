@@ -1,0 +1,60 @@
+use flight_node::NodeRef;
+use flight_scene2d_canvas::end_canvas_render_pass;
+use flight_text::{
+    create_rich_text, get_rich_text_default_text_format, set_rich_text_string,
+};
+
+use crate::support::{
+    begin_test_proxy_pass, create_test_scene_render_state, get_test_pixel, render_test_scene,
+};
+use crate::text_support::create_test_text_canvas;
+
+mod draw_canvas_rich_text {
+    use super::*;
+
+    #[test]
+    fn paints_the_background_and_clips_formatted_glyphs_on_a_native_surface() {
+        let canvas = create_test_text_canvas(24.0, 34.0);
+        let mut state = create_test_scene_render_state(&canvas);
+        let field = create_rich_text(None);
+        {
+            let mut field = field.write().unwrap();
+            field.x = 5.0;
+            field.y = 3.0;
+            field.data.width = 9.0;
+            field.data.height = 28.0;
+            field.data.background = true;
+            field.data.background_color = 0x00ff00ff;
+            let format = get_rich_text_default_text_format(&field);
+            let mut format = format.write().unwrap();
+            format.color = Some(0xff0000ff);
+            format.font = Some("square".into());
+            format.size = Some(20.0);
+        }
+        set_rich_text_string(&field, "A");
+        let root: NodeRef = field;
+        render_test_scene(&canvas, &mut state, &root, None);
+
+        assert_eq!(get_test_pixel(&canvas, 6, 5), [0, 255, 0, 255]);
+        assert_eq!(get_test_pixel(&canvas, 9, 15), [255, 0, 0, 255]);
+        assert_eq!(get_test_pixel(&canvas, 15, 15), [0, 0, 0, 0]);
+    }
+}
+
+mod draw_canvas_rich_text_mask {
+    use super::*;
+    use flight_scene2d_canvas::draw_canvas_rich_text_mask;
+
+    #[test]
+    fn contributes_no_shape_mask_geometry() {
+        let canvas = create_test_text_canvas(8.0, 8.0);
+        let mut state = create_test_scene_render_state(&canvas);
+        let field = create_rich_text(None);
+        field.write().unwrap().data.background = true;
+        let root: NodeRef = field;
+        let (proxies, pass) = begin_test_proxy_pass(&canvas, &mut state, &root);
+        draw_canvas_rich_text_mask(&mut state, proxies.entries.iter().flatten().next().unwrap());
+        end_canvas_render_pass(&mut state, pass);
+        assert_eq!(get_test_pixel(&canvas, 3, 3), [0, 0, 0, 0]);
+    }
+}

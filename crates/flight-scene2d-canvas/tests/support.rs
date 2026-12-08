@@ -225,6 +225,11 @@ pub fn create_test_scene_render_state(canvas: &TestCanvas) -> CanvasRenderState 
         flight_bitmaptext::BITMAP_TEXT_KIND.to_string(),
         &CANVAS_BITMAP_TEXT_RENDERER,
     );
+    flight_render::register_node_renderer(
+        &mut state,
+        flight_text::RICH_TEXT_KIND.to_string(),
+        &CANVAS_RICH_TEXT_RENDERER,
+    );
     return state;
 }
 

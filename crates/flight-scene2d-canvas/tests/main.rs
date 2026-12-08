@@ -37,6 +37,8 @@ mod flight_scene2d_canvas_canvas_render_texture_pool_test;
 mod flight_scene2d_canvas_canvas_render_texture_resolver_test;
 #[path = "canvas_render_texture_test.rs"]
 mod flight_scene2d_canvas_canvas_render_texture_test;
+#[path = "canvas_rich_text_test.rs"]
+mod flight_scene2d_canvas_canvas_rich_text_test;
 #[path = "canvas_scale9_mapper_test.rs"]
 mod flight_scene2d_canvas_canvas_scale9_mapper_test;
 #[path = "canvas_scale9_shape_test.rs"]
