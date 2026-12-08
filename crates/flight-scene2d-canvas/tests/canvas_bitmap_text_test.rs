@@ -56,7 +56,7 @@ mod draw_canvas_sprite_text {
     fn draws_glyphs_from_different_pages_at_their_native_canvas_positions() {
         let canvas = create_test_canvas(8.0, 4.0);
         let mut state = create_test_scene_render_state(&canvas);
-        state.allow_smoothing = false;
+        state.render.allow_smoothing = false;
         let node = create_bitmap_text(Some(create_test_glyph_source(&canvas)));
         {
             let mut node = node.write().unwrap();

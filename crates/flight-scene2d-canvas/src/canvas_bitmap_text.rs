@@ -41,7 +41,7 @@ pub fn draw_canvas_sprite_text(
     }
     set_canvas_global_alpha(state, proxy.proxy.alpha);
     let smoothing_enabled = state.canvas_runtime.image_smoothing_enabled;
-    if !state.allow_smoothing {
+    if !state.render.allow_smoothing {
         set_canvas_image_smoothing(state, false);
     }
     let material = proxy
@@ -105,7 +105,7 @@ pub fn draw_canvas_sprite_text(
         context.restore();
     }
     context.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
-    if !state.allow_smoothing {
+    if !state.render.allow_smoothing {
         set_canvas_image_smoothing(state, smoothing_enabled);
     }
 }
