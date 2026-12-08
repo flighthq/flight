@@ -438,6 +438,73 @@ fn remaining_color_context_gl_effect_runners_have_independent_pixel_proofs() {
     }
 }
 
+#[test]
+fn attachment_dependent_gl_effect_runners_have_independent_pixel_proofs() {
+    for line in [
+        "void * flight_get_gl_texture_render_target_texture(void * arg0);",
+        "bool flight_apply_registered_gl_effect_with_attachments(void * arg0, const char * arg1, void * arg2, void * arg3, void * arg4, void * arg5, void * arg6);",
+    ] {
+        assert!(HEADER.contains(line), "header lacks `{line}`");
+    }
+    let texture_access = GENERATED
+        .split_once("fn flight_get_gl_texture_render_target_texture(")
+        .unwrap()
+        .1
+        .split_once("\n}\n")
+        .unwrap()
+        .0;
+    for operation in [
+        "ffi_resolve_sdl_gl_texture_render_target(target)",
+        "FfiSdlGlNativeTexture { texture, owner: target_token }",
+        "ffi_lend_sdl_gl_object(host, FFI_SDL_GL_NATIVE_TEXTURE_TOKEN_TAG, value)",
+    ] {
+        assert!(
+            texture_access.contains(operation),
+            "texture access lacks `{operation}`"
+        );
+    }
+    let dispatch = GENERATED
+        .split_once("fn flight_apply_registered_gl_effect_with_attachments(")
+        .unwrap()
+        .1
+        .split_once("\n}\n")
+        .unwrap()
+        .0;
+    for operation in [
+        "ffi_resolve_sdl_gl_native_texture(scene_depth_texture)",
+        "ffi_resolve_sdl_gl_native_texture(scene_velocity_texture)",
+        "scene_depth_texture,",
+        "scene_velocity_texture,",
+        "GlEffectContext",
+        "runner(&mut context, &*effect)",
+        "destroy_gl_texture_render_target_pool(&mut pool)",
+    ] {
+        assert!(dispatch.contains(operation), "dispatch lacks `{operation}`");
+    }
+    for (runner, c_name) in [
+        ("glBlendEffectRunner", "blend"),
+        ("glCompositeEffectRunner", "composite"),
+        ("glMotionBlurEffectRunner", "motion_blur"),
+    ] {
+        assert!(ROOT_CENSUS.contains(&format!("effects-gl\t{runner}\tgenerated\t")));
+        assert!(SDL_GL_RENDER_SOURCE.contains(&format!("flight_get_gl_{c_name}_effect_runner()")));
+    }
+    for observation in [
+        "blend_center[1] > blend_center[0] + 40",
+        "blend_corner[0] > 40",
+        "composite_center[0] > 40",
+        "composite_corner[3] < 10",
+        "motion_without_velocity, 20) == 0",
+        "custom_shader_mask, motion_blur_pixels, false, 0,",
+        "custom_shader_mask, motion_blur_pixels, 20",
+    ] {
+        assert!(
+            SDL_GL_RENDER_SOURCE.contains(observation),
+            "strict-C proof lacks `{observation}`"
+        );
+    }
+}
+
 // A GL state's shape rasterizer crosses as its own handle: the getter hands out an owned clone, the
 // registrar clones the caller's handle, and NULL removes the registered rasterizer.
 #[test]

@@ -1122,12 +1122,99 @@ static int verify_gl_effect_runner_dispatch(void *state) {
   CHECK(read_gl_effect_image(state, scratch, ssao_pixels));
   CHECK(gl_effect_changed_red_pixels(custom_shader_mask, ssao_pixels, 40) > 0);
 
+  void *backdrop_target = flight_create_gl_velocity_target(state, 8.0, 8.0);
+  CHECK(backdrop_target != NULL);
+  CHECK(clear_gl_effect_target(backdrop_target, 0.25f, 0.0f, 0.0f, 1.0f));
+  void *backdrop_texture = flight_get_gl_texture_render_target_texture(backdrop_target);
+  CHECK(backdrop_texture != NULL);
+  CHECK(flight_register_gl_blend_effect_backdrop(state, "flight.ffi.runner-backdrop",
+                                                  backdrop_texture));
+
+  void *blend = flight_create_blend_effect();
+  void *blend_effect = flight_upcast_blend_effect(blend);
+  const FlightBuiltinGlEffectRunner *blend_runner = flight_get_gl_blend_effect_runner();
+  CHECK(blend != NULL && blend_effect != NULL && blend_runner != NULL);
+  CHECK(flight_set_blend_effect_mode(blend, "Difference"));
+  CHECK(flight_set_blend_effect_backdrop_key(blend, "flight.ffi.runner-backdrop"));
+  CHECK(flight_set_blend_effect_opacity(blend, 1.0f));
+  flight_register_gl_effect(state, "flight.ffi.Blend", blend_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 0.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Blend", destination, scratch,
+                                           blend_effect));
+  uint8_t blend_center[4] = {0};
+  uint8_t blend_corner[4] = {0};
+  CHECK(read_gl_effect_pixel(state, scratch, 4, 4, blend_center));
+  CHECK(read_gl_effect_pixel(state, scratch, 0, 0, blend_corner));
+  CHECK(blend_center[1] > blend_center[0] + 40 &&
+        blend_center[2] > blend_center[0] + 40);
+  CHECK(blend_corner[0] > 40 && blend_corner[1] < 10 && blend_corner[2] < 10 &&
+        blend_corner[3] > 240);
+
+  void *composite = flight_create_composite_effect();
+  void *composite_effect = flight_upcast_composite_effect(composite);
+  const FlightBuiltinGlEffectRunner *composite_runner =
+      flight_get_gl_composite_effect_runner();
+  CHECK(composite != NULL && composite_effect != NULL && composite_runner != NULL);
+  CHECK(flight_set_composite_effect_operator(composite, "DestinationIn"));
+  CHECK(flight_set_composite_effect_backdrop_key(composite, "flight.ffi.runner-backdrop"));
+  flight_register_gl_effect(state, "flight.ffi.Composite", composite_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 0.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Composite", destination, scratch,
+                                           composite_effect));
+  uint8_t composite_center[4] = {0};
+  uint8_t composite_corner[4] = {0};
+  CHECK(read_gl_effect_pixel(state, scratch, 4, 4, composite_center));
+  CHECK(read_gl_effect_pixel(state, scratch, 0, 0, composite_corner));
+  CHECK(composite_center[0] > 40 && composite_center[1] < 10 && composite_center[3] > 240);
+  CHECK(composite_corner[3] < 10);
+
+  void *velocity_target = flight_create_gl_velocity_target(state, 8.0, 8.0);
+  CHECK(velocity_target != NULL);
+  CHECK(clear_gl_effect_target(velocity_target, 4.0f, 0.0f, 0.0f, 1.0f));
+  void *velocity_texture = flight_get_gl_texture_render_target_texture(velocity_target);
+  CHECK(velocity_texture != NULL);
+  void *motion_blur = flight_create_motion_blur_effect();
+  void *motion_blur_effect = flight_upcast_motion_blur_effect(motion_blur);
+  const FlightBuiltinGlEffectRunner *motion_blur_runner =
+      flight_get_gl_motion_blur_effect_runner();
+  CHECK(motion_blur != NULL && motion_blur_effect != NULL && motion_blur_runner != NULL);
+  CHECK(flight_set_motion_blur_effect_intensity(motion_blur, 1.0f));
+  CHECK(flight_set_motion_blur_effect_samples(motion_blur, 16.0f));
+  flight_register_gl_effect(state, "flight.ffi.MotionBlur", motion_blur_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 0.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.MotionBlur", destination, scratch,
+                                           motion_blur_effect));
+  uint8_t motion_without_velocity[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, motion_without_velocity));
+  CHECK(gl_effect_changed_red_pixels(custom_shader_mask, motion_without_velocity, 20) == 0);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 0.0f));
+  CHECK(flight_apply_registered_gl_effect_with_attachments(
+      state, "flight.ffi.MotionBlur", destination, scratch, motion_blur_effect, NULL,
+      velocity_texture));
+  uint8_t motion_blur_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, motion_blur_pixels));
+  CHECK(gl_effect_colored_pixels_in_alpha_region(custom_shader_mask, motion_blur_pixels, false, 0,
+                                                  16) > 0);
+  CHECK(gl_effect_changed_red_pixels(custom_shader_mask, motion_blur_pixels, 20) > 0);
+
   CHECK(!flight_apply_registered_gl_effect(NULL, "flight.ffi.Bloom", source, destination,
                                             bloom_effect));
   CHECK(!flight_apply_registered_gl_effect(state, NULL, source, destination, bloom_effect));
   CHECK(!flight_apply_registered_gl_effect(state, "flight.ffi.Bloom", source, destination,
                                             NULL));
 
+  flight_free_effect_ref(motion_blur_effect);
+  flight_free_motion_blur_effect_ref(motion_blur);
+  flight_free_effect_ref(composite_effect);
+  flight_free_composite_effect_ref(composite);
+  flight_free_effect_ref(blend_effect);
+  flight_free_blend_effect_ref(blend);
+  flight_free_gl_texture_handle(velocity_texture);
+  flight_free_gl_texture_handle(backdrop_texture);
+  flight_destroy_gl_texture_render_target(velocity_target);
+  flight_destroy_gl_texture_render_target(backdrop_target);
+  flight_free_gl_texture_render_target(velocity_target);
+  flight_free_gl_texture_render_target(backdrop_target);
   flight_free_effect_ref(ssao_effect);
   flight_free_ssao_effect_ref(ssao);
   flight_free_effect_ref(screen_space_fog_effect);

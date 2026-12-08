@@ -204,13 +204,13 @@ effects-gl	beginGlEffectPass	unscanned_crate
 effects-gl	endGlEffectPass	unscanned_crate
 -effects-gl	glBevelEffectRunner	unscanned_crate
 -effects-gl	glBitmapDisplacementEffectRunner	unscanned_crate
-~effects-gl	glBlendEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glBlendEffectRunner	unscanned_crate
 -effects-gl	glBloomEffectRunner	unscanned_crate
 -effects-gl	glBlurEffectRunner	unscanned_crate
 -effects-gl	glBokehDepthOfFieldEffectRunner	unscanned_crate
 -effects-gl	glCameraMotionBlurEffectRunner	unscanned_crate
 -effects-gl	glChromaticAberrationEffectRunner	unscanned_crate
-~effects-gl	glCompositeEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glCompositeEffectRunner	unscanned_crate
 -effects-gl	glContactShadowsEffectRunner	unscanned_crate
 -effects-gl	glConvolutionEffectRunner	unscanned_crate
 -effects-gl	glCrtEffectRunner	unscanned_crate
@@ -233,7 +233,7 @@ effects-gl	endGlEffectPass	unscanned_crate
 -effects-gl	glLensDistortionEffectRunner	unscanned_crate
 -effects-gl	glLensFlareEffectRunner	unscanned_crate
 -effects-gl	glMedianEffectRunner	unscanned_crate
-~effects-gl	glMotionBlurEffectRunner	unscanned_crate	skip:backend_behavior_policy_skip
+-effects-gl	glMotionBlurEffectRunner	unscanned_crate
 -effects-gl	glOuterGlowEffectRunner	unscanned_crate
 -effects-gl	glOutlineEffectRunner	unscanned_crate
 -effects-gl	glPixelateEffectRunner	unscanned_crate

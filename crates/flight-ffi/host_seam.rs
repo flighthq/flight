@@ -2869,6 +2869,108 @@ pub unsafe extern "C" fn flight_apply_registered_gl_effect(
 }"#,
     },
     HostWrapper {
+        name: "flight_apply_registered_gl_effect_with_attachments",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Looks up kind in state's GL effect registry and synchronously invokes that runner with the borrowed source, distinct destination, EffectRef and optional scene depth and velocity textures. Each non-NULL attachment must belong to state's live SDL GL host, remain live for the call and not be destination's color texture. The backend owns a fresh intermediate-target pool for the call and destroys every pooled GL target before returning. Returns true only when the targets and attachments are valid, no render pass is open, the runner completes, and GL reports no error. The call does not clear either caller target and retains no argument. NULL required arguments, invalid UTF-8, missing registration, aliased targets, refused or cross-host handles and a contained panic return false without dispatch. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current)."]
+#[doc = "flight-ffi nullable|scene_depth_texture,scene_velocity_texture"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_apply_registered_gl_effect_with_attachments(
+    state: *mut flight_sdk::GlRenderState,
+    kind: *const std::ffi::c_char,
+    source: *mut flight_sdk::GlTextureRenderTarget,
+    destination: *mut flight_sdk::GlTextureRenderTarget,
+    effect: *const std::ffi::c_void,
+    scene_depth_texture: *const FfiGlTextureHandle,
+    scene_velocity_texture: *const FfiGlTextureHandle,
+) -> bool {
+    let (state_token, source_token, destination_token) =
+        (state.addr(), source.addr(), destination.addr());
+    let Some(kind) = (unsafe { ffi_c_str(kind) }) else {
+        return false;
+    };
+    let Some(effect) = (unsafe { (effect as *const flight_sdk::EffectRef).as_ref() }) else {
+        return false;
+    };
+    let (Some(state), Some(source), Some(destination)) = (
+        ffi_resolve_sdl_gl_render_state(state),
+        ffi_resolve_sdl_gl_texture_render_target(source),
+        ffi_resolve_sdl_gl_texture_render_target(destination),
+    ) else {
+        return false;
+    };
+    let (Some(state_host), Some(source_host), Some(destination_host)) = (
+        ffi_get_sdl_gl_object_host(state_token),
+        ffi_get_sdl_gl_object_host(source_token),
+        ffi_get_sdl_gl_object_host(destination_token),
+    ) else {
+        return false;
+    };
+    if source_token == destination_token
+        || state_host != source_host
+        || state_host != destination_host
+        || ffi_has_sdl_gl_open_pass(state_token)
+    {
+        return false;
+    }
+    let scene_depth_texture = if scene_depth_texture.is_null() {
+        None
+    } else {
+        let Some(texture) = ffi_resolve_sdl_gl_native_texture(scene_depth_texture) else {
+            return false;
+        };
+        if ffi_get_sdl_gl_object_host(scene_depth_texture.addr()) != Some(state_host)
+            || texture == unsafe { &*destination }.texture
+        {
+            return false;
+        }
+        Some(texture)
+    };
+    let scene_velocity_texture = if scene_velocity_texture.is_null() {
+        None
+    } else {
+        let Some(texture) = ffi_resolve_sdl_gl_native_texture(scene_velocity_texture) else {
+            return false;
+        };
+        if ffi_get_sdl_gl_object_host(scene_velocity_texture.addr()) != Some(state_host)
+            || texture == unsafe { &*destination }.texture
+        {
+            return false;
+        }
+        Some(texture)
+    };
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let state = unsafe { &mut *state };
+        let Some(runner) = flight_sdk::get_gl_effect_runner(state, kind) else {
+            return false;
+        };
+        for _ in 0..8 {
+            if unsafe { glow::HasContext::get_error(&*state.gl) } == glow::NO_ERROR {
+                break;
+            }
+        }
+        let effect = effect.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut pool = flight_sdk::create_gl_texture_render_target_pool();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            flight_sdk::with_gl_render_state(state, |state| {
+                let mut context = flight_sdk::GlEffectContext {
+                    state,
+                    source: unsafe { &*source },
+                    dest: unsafe { &*destination },
+                    pool: &mut pool,
+                    scene_depth_texture,
+                    scene_velocity_texture,
+                };
+                return runner(&mut context, &*effect);
+            })
+        }));
+        flight_sdk::destroy_gl_texture_render_target_pool(&mut pool);
+        let clean = unsafe { glow::HasContext::get_error(&*state.gl) } == glow::NO_ERROR;
+        return matches!(result, Ok(Ok(()))) && clean;
+    }))
+    .unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
         name: "flight_register_gl_quad_material_renderer",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Binds the built-in GL 2D quad material renderer renderer to the material kind kind on state, replacing any renderer the kind had. A refused state, a NULL or non-UTF-8 kind, or a renderer that is not a built-in GL quad material renderer leaves state unchanged. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
@@ -3496,6 +3598,25 @@ pub unsafe extern "C" fn flight_get_gl_environment_capture_texture(target: *cons
     let Ok(texture) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::get_gl_environment_capture_texture(unsafe { &*target }))) else {
         return std::ptr::null_mut();
     };
+    let value = FfiSdlGlNativeTexture { texture, owner: target_token };
+    return std::ptr::without_provenance_mut(ffi_lend_sdl_gl_object(host, FFI_SDL_GL_NATIVE_TEXTURE_TOKEN_TAG, value));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_get_gl_texture_render_target_texture",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Returns a borrowed native texture token for a texture render target's primary color attachment. The target owns the GL texture and must remain live until the token is released; freeing the target first makes the token stale. The token belongs to the target's SDL GL host and is refused on another host or thread, or without its context current."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_texture_handle|FfiGlTextureHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_gl_texture_render_target_texture(target: *const flight_sdk::GlTextureRenderTarget) -> *mut FfiGlTextureHandle {
+    let target_token = target.addr();
+    let Some(target) = ffi_resolve_sdl_gl_texture_render_target(target) else {
+        return std::ptr::null_mut();
+    };
+    let Some(host) = ffi_get_sdl_gl_object_host(target_token) else {
+        return std::ptr::null_mut();
+    };
+    let texture = unsafe { &*target }.texture;
     let value = FfiSdlGlNativeTexture { texture, owner: target_token };
     return std::ptr::without_provenance_mut(ffi_lend_sdl_gl_object(host, FFI_SDL_GL_NATIVE_TEXTURE_TOKEN_TAG, value));
 }"#,

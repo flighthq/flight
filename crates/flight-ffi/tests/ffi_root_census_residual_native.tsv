@@ -1,7 +1,4 @@
 # package	export	cause
-effects-gl	glBlendEffectRunner	skip:backend_behavior_policy_skip
-effects-gl	glCompositeEffectRunner	skip:backend_behavior_policy_skip
-effects-gl	glMotionBlurEffectRunner	skip:backend_behavior_policy_skip
 entity	allocateEntity	generic_function
 entity	cloneEntity	generic_function
 entity	createGuardedEntity	generic_function
