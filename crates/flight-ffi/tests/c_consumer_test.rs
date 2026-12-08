@@ -3347,10 +3347,29 @@ fn build_static_library(library: Library) -> PathBuf {
     if let Some(path) = libraries.get(&library) {
         return path.clone();
     }
-    let path = prebuilt_static_library_path(library)
-        .unwrap_or_else(|| build_static_library_with_cargo(library));
+    let path = prebuilt_static_library_path(library).unwrap_or_else(|| {
+        return snapshot_static_library(library, &build_static_library_with_cargo(library));
+    });
     libraries.insert(library, path.clone());
     return path;
+}
+
+// The default, SDL and winit builds share the outer target directory, so each later build
+// rewrites the same uplifted `libflight_ffi.a`. The cache hands out a per-variant copy taken while
+// the lock is held, so a cached path keeps naming the archive that variant built.
+fn snapshot_static_library(library: Library, built: &Path) -> PathBuf {
+    let profile_dir = Path::new(env!("OUT_DIR"))
+        .ancestors()
+        .find(|dir| dir.file_name().is_some_and(|name| name == "build"))
+        .and_then(Path::parent)
+        .expect("OUT_DIR sits inside the profile's build directory");
+    let directory = profile_dir
+        .join("flight-ffi-archives")
+        .join(format!("{library:?}"));
+    fs::create_dir_all(&directory).unwrap();
+    let snapshot = directory.join("libflight_ffi.a");
+    fs::copy(built, &snapshot).unwrap();
+    return snapshot;
 }
 
 fn build_static_library_with_cargo(library: Library) -> PathBuf {
