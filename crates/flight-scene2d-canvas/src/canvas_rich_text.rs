@@ -33,11 +33,11 @@ pub static CANVAS_RICH_TEXT_RENDERER: NodeRenderer<CanvasRenderState> = NodeRend
     submit: draw_canvas_rich_text,
 };
 
-struct CanvasRichTextViewport {
-    width: f64,
-    height: f64,
-    scroll_x: f64,
-    scroll_y: f64,
+pub(crate) struct CanvasRichTextViewport {
+    pub(crate) width: f64,
+    pub(crate) height: f64,
+    pub(crate) scroll_x: f64,
+    pub(crate) scroll_y: f64,
     first_line: usize,
 }
 
@@ -85,7 +85,10 @@ pub fn draw_canvas_rich_text_mask(
     draw_canvas_scene2d(state, proxy);
 }
 
-fn canvas_rich_text_viewport(field: &RichText, layout: &TextLayoutResult) -> CanvasRichTextViewport {
+pub(crate) fn canvas_rich_text_viewport(
+    field: &RichText,
+    layout: &TextLayoutResult,
+) -> CanvasRichTextViewport {
     let data = &field.data;
     let spec = TextBoundsSpec {
         auto_size: data.auto_size,

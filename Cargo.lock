@@ -2120,6 +2120,7 @@ dependencies = [
  "flight-signals",
  "flight-surface",
  "flight-text",
+ "flight-textinput",
  "flight-textlayout",
  "flight-texture",
  "flight-textureatlas",
