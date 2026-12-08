@@ -2,8 +2,8 @@
  * applies the trait initializer, and reads back exactly what the initializer wrote: defaults with
  * no options, copies of every present option otherwise. Geometry crosses by copy through
  * caller-owned Vector3 and Quaternion handles, so later edits to the options never reach the
- * record. The runtime-tier initializers are composition-only; the last section shows that the
- * public node constructors already apply them, through the world readers they feed. */
+ * record. Runtime-tier initializers project through FlightNode, the concrete carrier that owns
+ * those private records; the last section exercises both node families and their world readers. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -158,13 +158,18 @@ static int check_transform3d(void) {
   return 0;
 }
 
-/* initAppearanceRuntimeTrait and initTransform3DRuntimeTrait are not C entry points: the node
- * constructors run them while building the node's private runtime. Their effects are visible here
- * as a fresh node's resolved world alpha and identity world matrix. */
-static int check_runtime_composition(void) {
+static int check_runtime_projections(void) {
   FlightNode *node = flight_create_node3d(NULL);
   void *appearance = flight_create_scene3d_appearance_state();
   CHECK(node != NULL && appearance != NULL);
+  CHECK(!flight_init_node_appearance_runtime_trait(NULL));
+  CHECK(!flight_init_node_bounds_rectangle_runtime_trait(NULL));
+  CHECK(!flight_init_node_transform2_d_runtime_trait(NULL));
+  CHECK(!flight_init_node_transform3_d_runtime_trait(NULL));
+  CHECK(flight_init_node_appearance_runtime_trait(node));
+  CHECK(!flight_init_node_bounds_rectangle_runtime_trait(node));
+  CHECK(!flight_init_node_transform2_d_runtime_trait(node));
+  CHECK(flight_init_node_transform3_d_runtime_trait(node));
   CHECK(flight_get_node3d_world_alpha(node, appearance) == 1.0f);
   CHECK(flight_set_node3d_alpha(node, 0.25f));
   CHECK(flight_get_node3d_world_alpha(node, appearance) == 0.25f);
@@ -177,13 +182,28 @@ static int check_runtime_composition(void) {
     }
   }
   flight_free_matrix4(world);
+
+  FlightNode *node2d = flight_create_display_object();
+  CHECK(node2d != NULL);
+  CHECK(flight_init_node_appearance_runtime_trait(node2d));
+  CHECK(flight_init_node_bounds_rectangle_runtime_trait(node2d));
+  CHECK(flight_init_node_transform2_d_runtime_trait(node2d));
+  CHECK(!flight_init_node_transform3_d_runtime_trait(node2d));
+  CHECK(flight_set_node2d_x(node2d, 7.0));
+  CHECK(flight_init_node_transform2_d_runtime_trait(node2d));
+  void *world2d = flight_get_node_world_matrix(node2d);
+  CHECK(world2d != NULL);
+  CHECK(flight_get_matrix_tx(world2d) == 7.0);
+  flight_free_matrix(world2d);
+  flight_free_node(node2d);
+
   flight_free_scene3d_appearance_state(appearance);
   flight_free_node(node);
   return 0;
 }
 
 int main(void) {
-  if (check_blend_mode() != 0 || check_transform3d() != 0 || check_runtime_composition() != 0) {
+  if (check_blend_mode() != 0 || check_transform3d() != 0 || check_runtime_projections() != 0) {
     return 1;
   }
   printf("flight-ffi node trait groups: ok\n");

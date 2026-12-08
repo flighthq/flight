@@ -622,7 +622,7 @@ fn assert_public_skips_are_census_residual(stats: &str) {
             continue;
         };
         let category = reason.split('(').next().unwrap_or_default();
-        if category.ends_with("policy_skip") || category == "sdk_internal_contract_export" {
+        if category.ends_with("policy_skip") {
             continue;
         }
         let key: String = name.chars().filter(|c| *c != '_').collect();
@@ -809,16 +809,7 @@ fn residual_skip_baseline_census_has_no_undocumented_public_gap() {
         public_census(stats)
     );
 
-    let skips = skip_counts(stats);
-    let internal_contract_skips: usize = skips
-        .iter()
-        .filter(|(reason, _)| reason.starts_with("sdk_internal_contract_export("))
-        .map(|(_, count)| count)
-        .sum();
-    assert!(
-        internal_contract_skips <= 4,
-        "SDK-internal contract export skips rose to {internal_contract_skips}"
-    );
+    assert!(!stats.contains("sdk_internal_contract_export("));
     assert_eq!(policy_decisions(stats), final_policy_decisions());
     assert_public_skips_are_census_residual(stats);
     // Source visibility and the reason for withholding a wrapper are independent. A backend
