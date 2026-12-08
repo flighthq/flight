@@ -68,7 +68,7 @@ export function getCanvasBlendEffectBackdrop(
 }
 
 // Maps an AdvancedBlendMode to the Canvas 2D globalCompositeOperation that realizes it. Every one of the
-// eleven modes has a native operation, including the four non-separable HSL ones, which is why this
+// thirteen modes has a native operation, including the four non-separable HSL ones, which is why this
 // backend needs no blend math of its own. An unrecognized mode — a vendor-prefixed kind Canvas has never
 // heard of — falls back to 'source-over', the same Normal passthrough the GL pass gives an unknown mode.
 export function getCanvasBlendEffectCompositeOperation(mode: AdvancedBlendMode): GlobalCompositeOperation {
@@ -103,10 +103,12 @@ const BLEND_MODE_OPERATION: Readonly<Record<string, GlobalCompositeOperation>> =
   Color: 'color',
   ColorBurn: 'color-burn',
   ColorDodge: 'color-dodge',
+  Darken: 'darken',
   Difference: 'difference',
   Exclusion: 'exclusion',
   HardLight: 'hard-light',
   Hue: 'hue',
+  Lighten: 'lighten',
   Luminosity: 'luminosity',
   Overlay: 'overlay',
   Saturation: 'saturation',

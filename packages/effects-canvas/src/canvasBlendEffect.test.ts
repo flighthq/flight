@@ -1,4 +1,4 @@
-import { createBlendEffect } from '@flighthq/effects/contract';
+import { AdvancedBlendMode, createBlendEffect } from '@flighthq/effects/contract';
 import type { BlendEffect } from '@flighthq/effects/contract';
 import { allocateEntity } from '@flighthq/entity/contract';
 import type { CanvasRenderState, CanvasTextureRenderTarget } from '@flighthq/scene2d-canvas/contract';
@@ -170,18 +170,28 @@ describe('getCanvasBlendEffectBackdrop', () => {
 });
 
 describe('getCanvasBlendEffectCompositeOperation', () => {
+  it('has a native operation for every mode the descriptor admits', () => {
+    // Darken and Lighten joined AdvancedBlendMode after this table was written and drew as plain
+    // source-over until it caught up; walking the enum keeps a new mode from doing that again.
+    for (const mode of Object.values(AdvancedBlendMode)) {
+      expect(getCanvasBlendEffectCompositeOperation(mode)).not.toBe('source-over');
+    }
+  });
+
   it('maps every AdvancedBlendMode to a native operation', () => {
-    // All eleven, including the four non-separable HSL modes, which is the reason Canvas needs no blend
+    // All thirteen, including the four non-separable HSL modes, which is the reason Canvas needs no blend
     // math of its own. A mode missing from the table would silently become a passthrough.
     expect(
       [
         'Color',
         'ColorBurn',
         'ColorDodge',
+        'Darken',
         'Difference',
         'Exclusion',
         'HardLight',
         'Hue',
+        'Lighten',
         'Luminosity',
         'Overlay',
         'Saturation',
@@ -191,10 +201,12 @@ describe('getCanvasBlendEffectCompositeOperation', () => {
       'color',
       'color-burn',
       'color-dodge',
+      'darken',
       'difference',
       'exclusion',
       'hard-light',
       'hue',
+      'lighten',
       'luminosity',
       'overlay',
       'saturation',
