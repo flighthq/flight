@@ -2111,6 +2111,7 @@ dependencies = [
  "flight-image",
  "flight-materials",
  "flight-node",
+ "flight-particleemitter",
  "flight-path",
  "flight-quadbatch",
  "flight-registry",

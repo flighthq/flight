@@ -26,6 +26,7 @@ flight-host = { workspace = true }
 flight-image = { workspace = true }
 flight-materials = { workspace = true }
 flight-node = { workspace = true }
+flight-particleemitter = { workspace = true }
 flight-path = { workspace = true }
 flight-quadbatch = { workspace = true }
 flight-registry = { workspace = true }

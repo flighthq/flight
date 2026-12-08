@@ -21,6 +21,8 @@ mod flight_scene2d_canvas_canvas_image_texture_resolver_test;
 mod flight_scene2d_canvas_canvas_materials_test;
 #[path = "canvas_node2d_test.rs"]
 mod flight_scene2d_canvas_canvas_node2d_test;
+#[path = "canvas_particle_emitter2d_test.rs"]
+mod flight_scene2d_canvas_canvas_particle_emitter2d_test;
 #[path = "canvas_quad_batch_test.rs"]
 mod flight_scene2d_canvas_canvas_quad_batch_test;
 #[path = "canvas_quad_material_registry_test.rs"]
