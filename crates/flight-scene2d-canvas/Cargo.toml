@@ -18,6 +18,7 @@ path = "tests/main.rs"
 [dependencies]
 flight-entity = { workspace = true }
 flight-bitmap = { workspace = true }
+flight-bitmaptext = { workspace = true }
 flight-clip = { workspace = true }
 flight-color = { workspace = true }
 flight-geometry = { workspace = true }
@@ -40,6 +41,7 @@ flight-tilemap = { workspace = true }
 
 [dev-dependencies]
 flight-font-formats = { workspace = true }
+flight-glyphatlas = { workspace = true }
 flight-host-canvas = { path = "../flight-host-canvas", version = "0.6.0" }
 flight-host-text = { path = "../flight-host-text", version = "0.6.0" }
 flight-signals = { workspace = true }

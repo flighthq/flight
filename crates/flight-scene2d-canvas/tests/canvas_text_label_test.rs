@@ -2,9 +2,8 @@ use flight_node::NodeRef;
 use flight_scene2d_canvas::create_canvas_text_measure;
 use flight_text::{create_text_label, get_text_label_format, set_text_label_string};
 
-use crate::support::{
-    create_test_scene_render_state, create_test_text_canvas, get_test_pixel, render_test_scene,
-};
+use crate::support::{create_test_scene_render_state, get_test_pixel, render_test_scene};
+use crate::text_support::create_test_text_canvas;
 
 mod draw_canvas_text_label {
     use super::*;

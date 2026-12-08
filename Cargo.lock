@@ -2098,11 +2098,13 @@ name = "flight-scene2d-canvas"
 version = "0.6.0"
 dependencies = [
  "flight-bitmap",
+ "flight-bitmaptext",
  "flight-clip",
  "flight-color",
  "flight-entity",
  "flight-font-formats",
  "flight-geometry",
+ "flight-glyphatlas",
  "flight-host",
  "flight-host-canvas",
  "flight-host-text",

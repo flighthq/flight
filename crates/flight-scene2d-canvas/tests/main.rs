@@ -1,7 +1,10 @@
 mod support;
+mod text_support;
 
 #[path = "canvas_atlas_region_test.rs"]
 mod flight_scene2d_canvas_canvas_atlas_region_test;
+#[path = "canvas_bitmap_text_test.rs"]
+mod flight_scene2d_canvas_canvas_bitmap_text_test;
 #[path = "canvas_bitmap_texture_resolver_test.rs"]
 mod flight_scene2d_canvas_canvas_bitmap_texture_resolver_test;
 #[path = "canvas_clip_rectangle_test.rs"]

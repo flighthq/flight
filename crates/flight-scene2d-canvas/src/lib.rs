@@ -6,6 +6,7 @@
 //! fills they cannot tessellate.
 
 mod canvas_atlas_region;
+mod canvas_bitmap_text;
 mod canvas_bitmap_texture_resolver;
 mod canvas_clip;
 mod canvas_clip_rectangle;
@@ -42,6 +43,7 @@ mod canvas_transform;
 mod types;
 
 pub use crate::canvas_atlas_region::*;
+pub use crate::canvas_bitmap_text::*;
 pub use crate::canvas_bitmap_texture_resolver::*;
 pub use crate::canvas_clip::*;
 pub use crate::canvas_clip_rectangle::*;
