@@ -816,7 +816,6 @@ name = "flight-collision"
 version = "0.6.0"
 dependencies = [
  "flight-entity",
- "flight-geometry",
  "flight-log",
 ]
 
@@ -1744,7 +1743,6 @@ dependencies = [
  "flight-geometry",
  "flight-math",
  "flight-signals",
- "flight-textureatlas",
 ]
 
 [[package]]
@@ -2737,7 +2735,6 @@ name = "flight-spatial"
 version = "0.6.0"
 dependencies = [
  "flight-entity",
- "flight-geometry",
 ]
 
 [[package]]

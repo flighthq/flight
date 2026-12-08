@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { decodeTiledGid, getTiledTilesetRefForGid } from './tiledGid.ts';
+import {
+  decodeTiledGid,
+  getTiledGidFlipDiagonal,
+  getTiledGidFlipHorizontal,
+  getTiledGidFlipVertical,
+  getTiledGidTileId,
+  getTiledTilesetRefForGid,
+} from './tiledGid.ts';
 import { parseTiledTmx } from './tiledXmlParse.ts';
 
 const twoTilesetMap = parseTiledTmx(
@@ -38,6 +45,33 @@ describe('decodeTiledGid', () => {
       flipVertical: true,
       tileId: 7,
     });
+  });
+});
+
+// Horizontal and diagonal flags set, vertical clear: each flag getter reads its own bit.
+const flippedGid = decodeTiledGid((0x80000000 | 0x20000000 | 7) >>> 0);
+
+describe('getTiledGidFlipDiagonal', () => {
+  it('returns the diagonal flag', () => {
+    expect(getTiledGidFlipDiagonal(flippedGid)).toBe(true);
+  });
+});
+
+describe('getTiledGidFlipHorizontal', () => {
+  it('returns the horizontal flag', () => {
+    expect(getTiledGidFlipHorizontal(flippedGid)).toBe(true);
+  });
+});
+
+describe('getTiledGidFlipVertical', () => {
+  it('returns the vertical flag', () => {
+    expect(getTiledGidFlipVertical(flippedGid)).toBe(false);
+  });
+});
+
+describe('getTiledGidTileId', () => {
+  it('returns the tile id without the flag bits', () => {
+    expect(getTiledGidTileId(flippedGid)).toBe(7);
   });
 });
 

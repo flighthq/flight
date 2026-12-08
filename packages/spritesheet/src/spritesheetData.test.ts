@@ -2,6 +2,10 @@ import {
   createSpritesheetAnimationData,
   createSpritesheetData,
   createSpritesheetFrameData,
+  getSpritesheetDataImageFile,
+  getSpritesheetDataImageHeight,
+  getSpritesheetDataImageWidth,
+  getSpritesheetDataScale,
   initializeSpritesheetAnimationData,
   initializeSpritesheetData,
   initializeSpritesheetFrameData,
@@ -154,6 +158,31 @@ describe('createSpritesheetFrameData', () => {
     expect(frame.pivotY).toBeNull();
   });
 });
+describe('getSpritesheetDataImageFile', () => {
+  it('returns the recorded image file', () => {
+    expect(getSpritesheetDataImageFile(createSpritesheetData({ imageFile: 'atlas.png' }))).toBe('atlas.png');
+  });
+});
+
+describe('getSpritesheetDataImageHeight', () => {
+  it('returns the recorded image height', () => {
+    expect(getSpritesheetDataImageHeight(createSpritesheetData({ imageHeight: 512, imageWidth: 256 }))).toBe(512);
+  });
+});
+
+describe('getSpritesheetDataImageWidth', () => {
+  it('returns the recorded image width', () => {
+    expect(getSpritesheetDataImageWidth(createSpritesheetData({ imageHeight: 512, imageWidth: 256 }))).toBe(256);
+  });
+});
+
+describe('getSpritesheetDataScale', () => {
+  it('returns the recorded scale and defaults to 1', () => {
+    expect(getSpritesheetDataScale(createSpritesheetData({ scale: 2 }))).toBe(2);
+    expect(getSpritesheetDataScale(createSpritesheetData())).toBe(1);
+  });
+});
+
 describe('initializeSpritesheetAnimationData', () => {
   it('is the construction initializer of createSpritesheetAnimationData', () => {
     expect(typeof initializeSpritesheetAnimationData).toBe('function');

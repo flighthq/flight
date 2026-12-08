@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createBitmapFont,
+  getBitmapFontEncoding,
   getBitmapFontGlyph,
   getBitmapFontKerning,
   getBitmapFontMetrics,
@@ -60,6 +61,13 @@ describe('createBitmapFont', () => {
     });
 
     expect(getBitmapFontGlyph(font, 65)!.page).toBe(0);
+  });
+});
+
+describe('getBitmapFontEncoding', () => {
+  it('defaults to raster and returns the encoding the data names', () => {
+    expect(getBitmapFontEncoding(createBitmapFont(sampleFontData()))).toBe('raster');
+    expect(getBitmapFontEncoding(createBitmapFont({ ...sampleFontData(), encoding: 'msdf' }))).toBe('msdf');
   });
 });
 

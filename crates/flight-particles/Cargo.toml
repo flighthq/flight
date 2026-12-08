@@ -24,7 +24,6 @@ flight-entity = { workspace = true }
 flight-geometry = { workspace = true }
 flight-math = { workspace = true }
 flight-signals = { workspace = true }
-flight-textureatlas = { workspace = true }
 
 [lints]
 workspace = true

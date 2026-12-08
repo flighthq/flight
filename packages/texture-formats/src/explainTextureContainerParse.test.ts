@@ -1,4 +1,7 @@
-import { explainTextureContainerParse } from './explainTextureContainerParse.ts';
+import {
+  explainTextureContainerParse,
+  getTextureContainerParseExplanationReason,
+} from './explainTextureContainerParse.ts';
 
 describe('explainTextureContainerParse', () => {
   it('reports an unrecognized container', () => {
@@ -40,6 +43,17 @@ describe('explainTextureContainerParse', () => {
 
   it('returns null when the detected container parses', () => {
     expect(explainTextureContainerParse(createKtx2({ byteLength: 1, payloadBytes: 1 }))).toBeNull();
+  });
+});
+
+describe('getTextureContainerParseExplanationReason', () => {
+  it('returns the failure reason the explanation names', () => {
+    const unrecognized = explainTextureContainerParse(new Uint8Array([0, 1, 2, 3]));
+    const truncated = explainTextureContainerParse(new Uint8Array([0x44, 0x44, 0x53, 0x20]));
+    expect(unrecognized).not.toBeNull();
+    expect(truncated).not.toBeNull();
+    expect(getTextureContainerParseExplanationReason(unrecognized!)).toBe('container-unrecognized');
+    expect(getTextureContainerParseExplanationReason(truncated!)).toBe('header-truncated');
   });
 });
 

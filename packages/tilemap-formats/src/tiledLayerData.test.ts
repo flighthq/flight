@@ -4,6 +4,8 @@ import {
   decodeTiledBase64Layer,
   decodeTiledCsvLayer,
   explainTiledLayerData,
+  getTiledLayerDataExplanationPreservedAsZeroGrid,
+  getTiledLayerDataExplanationReason,
   setTiledLayerDataGuard,
 } from './tiledLayerData.ts';
 
@@ -87,6 +89,22 @@ describe('explainTiledLayerData', () => {
   it('retains nothing, so asking does not disturb a later decode', () => {
     explainTiledLayerData(payload, 'zlib');
     expect(decodeTiledBase64Layer(payload, null)).not.toBeNull();
+  });
+});
+
+describe('getTiledLayerDataExplanationPreservedAsZeroGrid', () => {
+  it('reports whether the layer fell back to a zero grid', () => {
+    expect(getTiledLayerDataExplanationPreservedAsZeroGrid(explainTiledLayerData(payload, 'zlib'))).toBe(true);
+    expect(getTiledLayerDataExplanationPreservedAsZeroGrid(explainTiledLayerData(payload, null))).toBe(false);
+  });
+});
+
+describe('getTiledLayerDataExplanationReason', () => {
+  it('returns the cause the explanation names', () => {
+    expect(getTiledLayerDataExplanationReason(explainTiledLayerData(payload, 'gzip', () => null))).toBe(
+      'inflate-failed',
+    );
+    expect(getTiledLayerDataExplanationReason(explainTiledLayerData(payload, null))).toBe('decoded');
   });
 });
 
