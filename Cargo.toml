@@ -39,6 +39,7 @@ default-members = [
     "crates/flight-dialog",
     "crates/flight-easing",
     "crates/flight-effects",
+    "crates/flight-effects-canvas",
     "crates/flight-effects-gl",
     "crates/flight-effects-wgpu",
     "crates/flight-encoding",

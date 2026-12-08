@@ -21,9 +21,13 @@ const GENERATED: &[&str] = &[
 ];
 
 // Packages whose crate the Rust scan writes no JavaScript module for, so the typed externs are their
-// only JavaScript surface: `render` is generic over the backend, and `scene2d-canvas` is a
-// target-native renderer over the host Canvas 2D trait object.
-const CRATES_WITHOUT_JAVASCRIPT: &[&str] = &["@flighthq/render", "@flighthq/scene2d-canvas"];
+// only JavaScript surface: `render` is generic over the backend, and `scene2d-canvas` and
+// `effects-canvas` are target-native renderers over the host Canvas 2D trait object.
+const CRATES_WITHOUT_JAVASCRIPT: &[&str] = &[
+    "@flighthq/effects-canvas",
+    "@flighthq/render",
+    "@flighthq/scene2d-canvas",
+];
 
 // Packages with no crate that run beside an app at build or test time, never inside one.
 const EXCLUDED: &[&str] = &[
