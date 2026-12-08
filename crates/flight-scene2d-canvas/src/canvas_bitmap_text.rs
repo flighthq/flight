@@ -24,6 +24,7 @@ pub static CANVAS_BITMAP_TEXT_RENDERER: NodeRenderer<CanvasRenderState> = NodeRe
 };
 
 /// Draws each laid-out glyph using the resolved image for its atlas page.
+// flight-lint: allow(f64) atlas region dimensions and instance offsets widen into Canvas spatial coordinates
 pub fn draw_canvas_sprite_text(
     state: &mut CanvasRenderState,
     proxy: &RenderProxy2D<CanvasRenderState>,

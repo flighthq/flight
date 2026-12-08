@@ -1,12 +1,8 @@
 use flight_node::NodeRef;
-use flight_scene2d_canvas::end_canvas_render_pass;
-use flight_text::{
-    create_rich_text, get_rich_text_default_text_format, set_rich_text_string,
-};
+use flight_scene2d_canvas::{draw_canvas_rich_text, end_canvas_render_pass};
+use flight_text::{create_rich_text, get_rich_text_default_text_format, set_rich_text_string};
 
-use crate::support::{
-    begin_test_proxy_pass, create_test_scene_render_state, get_test_pixel, render_test_scene,
-};
+use crate::support::{begin_test_proxy_pass, create_test_scene_render_state, get_test_pixel};
 use crate::text_support::create_test_text_canvas;
 
 mod draw_canvas_rich_text {
@@ -33,7 +29,9 @@ mod draw_canvas_rich_text {
         }
         set_rich_text_string(&field, "A");
         let root: NodeRef = field;
-        render_test_scene(&canvas, &mut state, &root, None);
+        let (proxies, pass) = begin_test_proxy_pass(&canvas, &mut state, &root);
+        draw_canvas_rich_text(&mut state, proxies.entries.iter().flatten().next().unwrap());
+        end_canvas_render_pass(&mut state, pass);
 
         assert_eq!(get_test_pixel(&canvas, 6, 5), [0, 255, 0, 255]);
         assert_eq!(get_test_pixel(&canvas, 9, 15), [255, 0, 0, 255]);

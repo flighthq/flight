@@ -4,11 +4,12 @@ use flight_bitmaptext::{create_bitmap_text, create_bitmap_text_guard_state, upda
 use flight_entity::{Ref, allocate_entity};
 use flight_glyphatlas::contract::{GlyphEntry, GlyphMetrics, GlyphSource};
 use flight_node::NodeRef;
+use flight_scene2d_canvas::{draw_canvas_sprite_text, end_canvas_render_pass};
 use flight_texture::get_texture_source;
 
 use crate::support::{
-    TestCanvas, create_test_canvas, create_test_image_texture, create_test_scene_render_state,
-    get_test_pixel, render_test_scene,
+    TestCanvas, begin_test_proxy_pass, create_test_canvas, create_test_image_texture,
+    create_test_scene_render_state, get_test_pixel,
 };
 
 fn create_test_glyph_source(canvas: &TestCanvas) -> Ref<GlyphSource> {
@@ -66,7 +67,9 @@ mod draw_canvas_sprite_text {
             update_bitmap_text(&mut node, &create_bitmap_text_guard_state());
         }
         let root: NodeRef = node;
-        render_test_scene(&canvas, &mut state, &root, None);
+        let (proxies, pass) = begin_test_proxy_pass(&canvas, &mut state, &root);
+        draw_canvas_sprite_text(&mut state, proxies.entries.iter().flatten().next().unwrap());
+        end_canvas_render_pass(&mut state, pass);
 
         assert_eq!(get_test_pixel(&canvas, 1, 1), [0, 0, 0, 0]);
         assert_eq!(get_test_pixel(&canvas, 2, 1), [255, 0, 0, 255]);

@@ -65,6 +65,8 @@ mod flight_scene2d_canvas_canvas_sprite_test;
 mod flight_scene2d_canvas_canvas_text_input_test;
 #[path = "canvas_text_label_test.rs"]
 mod flight_scene2d_canvas_canvas_text_label_test;
+#[path = "canvas_text_measure_test.rs"]
+mod flight_scene2d_canvas_canvas_text_measure_test;
 #[path = "canvas_texture_resolver_test.rs"]
 mod flight_scene2d_canvas_canvas_texture_resolver_test;
 #[path = "canvas_texture_view_test.rs"]

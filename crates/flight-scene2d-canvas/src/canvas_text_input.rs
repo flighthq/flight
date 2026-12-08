@@ -58,6 +58,7 @@ fn draw_canvas_rich_text_with_input(
 }
 
 /// Draws editable selection or a caret over the field's layout, even when its text is empty.
+// flight-lint: allow(f64) selection and caret layout coordinates widen into Canvas geometry
 pub fn draw_canvas_text_input_overlay(
     state: &mut CanvasRenderState,
     proxy: &RenderProxy2D<CanvasRenderState>,
@@ -89,7 +90,10 @@ pub fn draw_canvas_text_input_overlay(
         return;
     };
     let label = get_rich_text_runtime(&source.read().unwrap())
-        .read().unwrap().text_label.clone();
+        .read()
+        .unwrap()
+        .text_label
+        .clone();
     let Some(layout) = label.read().unwrap().text_layout.clone() else {
         return;
     };
@@ -140,7 +144,11 @@ pub fn draw_canvas_text_input_overlay(
 
 /// Installs text input drawing for RichText nodes in this render state.
 pub fn enable_canvas_text_input(state: &mut CanvasRenderState) {
-    register_node_renderer(state, RICH_TEXT_KIND.to_string(), &CANVAS_TEXT_INPUT_RENDERER);
+    register_node_renderer(
+        state,
+        RICH_TEXT_KIND.to_string(),
+        &CANVAS_TEXT_INPUT_RENDERER,
+    );
 }
 
 fn update_canvas_input_caret_blink(data: Option<&RendererDataRef>, focused: bool) -> bool {

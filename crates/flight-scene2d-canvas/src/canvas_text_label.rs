@@ -69,7 +69,11 @@ pub fn draw_canvas_text_label(
     set_canvas_global_alpha(state, proxy.proxy.alpha);
     set_canvas_transform(state, &*context.handle, &proxy.transform_2d);
 
-    let mut renderer_data = proxy.proxy.renderer_data.as_ref().map(|data| data.write().unwrap());
+    let mut renderer_data = proxy
+        .proxy
+        .renderer_data
+        .as_ref()
+        .map(|data| data.write().unwrap());
     let text_data = renderer_data
         .as_mut()
         .and_then(|data| data.as_any_mut().downcast_mut::<CanvasTextLabelData>());
@@ -90,7 +94,9 @@ fn get_canvas_text_label_layout(
     let runtime = get_text_label_runtime(source);
     let builder = {
         let runtime = runtime.read().unwrap();
-        if renderer_data.as_ref().is_some_and(|data| data.last_content_id == Some(revision))
+        if renderer_data
+            .as_ref()
+            .is_some_and(|data| data.last_content_id == Some(revision))
             && runtime.text_layout_using_content_id == revision as i32
             && runtime.text_layout.is_some()
         {
@@ -115,6 +121,7 @@ fn get_canvas_text_label_layout(
     return Some(result);
 }
 
+// flight-lint: allow(f64) f32 text metrics widen into the Canvas spatial coordinate lane
 fn paint_canvas_text_label(context: &dyn Canvas2DContext, text: &str, layout: &TextLayoutResult) {
     context.set_text_baseline("alphabetic");
     context.set_text_align("start");
