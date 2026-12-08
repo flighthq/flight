@@ -963,12 +963,190 @@ static int verify_gl_effect_runner_dispatch(void *state) {
   CHECK(gl_effect_colored_pixels_in_alpha_region(custom_shader_mask, outer_glow_pixels, false, 2,
                                                   32) > 0);
 
+  void *displacement_map_options = flight_create_create_render_texture_options();
+  CHECK(displacement_map_options != NULL);
+  flight_set_create_render_texture_options_width(displacement_map_options, 4);
+  flight_set_create_render_texture_options_height(displacement_map_options, 4);
+  void *displacement_map = flight_create_render_texture(displacement_map_options);
+  flight_free_create_render_texture_options(displacement_map_options);
+  CHECK(displacement_map != NULL);
+  CHECK(flight_clear_gl_render_texture(state, displacement_map));
+  void *bitmap_displacement = flight_create_bitmap_displacement_effect();
+  void *bitmap_displacement_effect =
+      flight_upcast_bitmap_displacement_effect(bitmap_displacement);
+  const FlightBuiltinGlEffectRunner *bitmap_displacement_runner =
+      flight_get_gl_bitmap_displacement_effect_runner();
+  const FlightBuiltinGlEffectResolver *bitmap_displacement_resolver =
+      flight_get_is_gl_bitmap_displacement_effect_resolvable();
+  CHECK(bitmap_displacement != NULL && bitmap_displacement_effect != NULL &&
+        bitmap_displacement_runner != NULL && bitmap_displacement_resolver != NULL);
+  CHECK(flight_set_bitmap_displacement_effect_map(bitmap_displacement, displacement_map));
+  CHECK(flight_set_bitmap_displacement_effect_scale_x(bitmap_displacement, 4.0));
+  CHECK(flight_set_bitmap_displacement_effect_scale_y(bitmap_displacement, 0.0));
+  CHECK(flight_is_gl_bitmap_displacement_effect_resolvable(state, bitmap_displacement_effect));
+  flight_register_gl_effect(state, "flight.ffi.BitmapDisplacement", bitmap_displacement_runner,
+                            bitmap_displacement_resolver);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 0.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.BitmapDisplacement", destination,
+                                           scratch, bitmap_displacement_effect));
+  uint8_t bitmap_displacement_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, bitmap_displacement_pixels));
+  CHECK(gl_effect_changed_red_pixels(custom_shader_mask, bitmap_displacement_pixels, 100) >= 8);
+
+  void *bokeh = flight_create_bokeh_depth_of_field_effect();
+  void *bokeh_effect = flight_upcast_bokeh_depth_of_field_effect(bokeh);
+  const FlightBuiltinGlEffectRunner *bokeh_runner =
+      flight_get_gl_bokeh_depth_of_field_effect_runner();
+  CHECK(bokeh != NULL && bokeh_effect != NULL && bokeh_runner != NULL);
+  CHECK(flight_set_bokeh_depth_of_field_effect_max_blur(bokeh, 4.0));
+  flight_register_gl_effect(state, "flight.ffi.BokehDepthOfField", bokeh_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 0.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.BokehDepthOfField", destination,
+                                           scratch, bokeh_effect));
+  uint8_t bokeh_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, bokeh_pixels));
+  CHECK(gl_effect_colored_pixels_in_alpha_region(custom_shader_mask, bokeh_pixels, false, 0, 8) >
+        0);
+  CHECK(gl_effect_changed_red_pixels(custom_shader_mask, bokeh_pixels, 20) > 0);
+
+  void *camera_motion_blur = flight_create_camera_motion_blur_effect();
+  void *camera_motion_blur_effect = flight_upcast_camera_motion_blur_effect(camera_motion_blur);
+  const FlightBuiltinGlEffectRunner *camera_motion_blur_runner =
+      flight_get_gl_camera_motion_blur_effect_runner();
+  CHECK(camera_motion_blur != NULL && camera_motion_blur_effect != NULL &&
+        camera_motion_blur_runner != NULL);
+  CHECK(flight_set_camera_motion_blur_effect_intensity(camera_motion_blur, 1.0f));
+  CHECK(flight_set_camera_motion_blur_effect_samples(camera_motion_blur, 16.0f));
+  flight_register_gl_effect(state, "flight.ffi.CameraMotionBlur", camera_motion_blur_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 0.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.CameraMotionBlur", destination,
+                                           scratch, camera_motion_blur_effect));
+  uint8_t camera_motion_blur_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, camera_motion_blur_pixels));
+  CHECK(gl_effect_colored_pixels_in_alpha_region(custom_shader_mask, camera_motion_blur_pixels,
+                                                  false, 0, 16) > 0);
+
+  void *contact_shadows = flight_create_contact_shadows_effect();
+  void *contact_shadows_effect = flight_upcast_contact_shadows_effect(contact_shadows);
+  const FlightBuiltinGlEffectRunner *contact_shadows_runner =
+      flight_get_gl_contact_shadows_effect_runner();
+  CHECK(contact_shadows != NULL && contact_shadows_effect != NULL &&
+        contact_shadows_runner != NULL);
+  CHECK(flight_set_contact_shadows_effect_distance(contact_shadows, 1.0));
+  CHECK(flight_set_contact_shadows_effect_opacity(contact_shadows, 2.0f));
+  flight_register_gl_effect(state, "flight.ffi.ContactShadows", contact_shadows_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 0.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.ContactShadows", destination,
+                                           scratch, contact_shadows_effect));
+  uint8_t contact_shadow_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, contact_shadow_pixels));
+  CHECK(gl_effect_changed_red_pixels(custom_shader_mask, contact_shadow_pixels, 40) > 0);
+
+  void *displacement = flight_create_displacement_effect();
+  void *displacement_effect = flight_upcast_displacement_effect(displacement);
+  const FlightBuiltinGlEffectRunner *displacement_runner =
+      flight_get_gl_displacement_effect_runner();
+  CHECK(displacement != NULL && displacement_effect != NULL && displacement_runner != NULL);
+  CHECK(flight_set_displacement_effect_intensity(displacement, 3.0));
+  CHECK(flight_set_displacement_effect_frequency(displacement, 9.0f));
+  CHECK(flight_set_displacement_effect_seed(displacement, 2.0f));
+  flight_register_gl_effect(state, "flight.ffi.Displacement", displacement_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 0.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Displacement", destination, scratch,
+                                           displacement_effect));
+  uint8_t displacement_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, displacement_pixels));
+  CHECK(gl_effect_changed_red_pixels(custom_shader_mask, displacement_pixels, 80) > 4);
+
+  void *lens_dirt = flight_create_lens_dirt_effect();
+  void *lens_dirt_effect = flight_upcast_lens_dirt_effect(lens_dirt);
+  const FlightBuiltinGlEffectRunner *lens_dirt_runner =
+      flight_get_gl_lens_dirt_effect_runner();
+  CHECK(lens_dirt != NULL && lens_dirt_effect != NULL && lens_dirt_runner != NULL);
+  CHECK(flight_set_lens_dirt_effect_intensity(lens_dirt, 4.0f));
+  CHECK(flight_set_lens_dirt_effect_threshold(lens_dirt, 0.1f));
+  CHECK(flight_set_lens_dirt_effect_seed(lens_dirt, 2.0f));
+  flight_register_gl_effect(state, "flight.ffi.LensDirt", lens_dirt_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 0.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.LensDirt", destination, scratch,
+                                           lens_dirt_effect));
+  uint8_t lens_dirt_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, lens_dirt_pixels));
+  CHECK(gl_effect_brightened_red_pixels(custom_shader_mask, lens_dirt_pixels, 8) > 0);
+
+  void *lens_flare = flight_create_lens_flare_effect();
+  void *lens_flare_effect = flight_upcast_lens_flare_effect(lens_flare);
+  const FlightBuiltinGlEffectRunner *lens_flare_runner =
+      flight_get_gl_lens_flare_effect_runner();
+  CHECK(lens_flare != NULL && lens_flare_effect != NULL && lens_flare_runner != NULL);
+  CHECK(flight_set_lens_flare_effect_threshold(lens_flare, 0.1f));
+  CHECK(flight_set_lens_flare_effect_intensity(lens_flare, 4.0f));
+  CHECK(flight_set_lens_flare_effect_ghosts(lens_flare, 8.0f));
+  CHECK(flight_set_lens_flare_effect_halo(lens_flare, 0.25f));
+  flight_register_gl_effect(state, "flight.ffi.LensFlare", lens_flare_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 0.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.LensFlare", destination, scratch,
+                                           lens_flare_effect));
+  uint8_t lens_flare_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, lens_flare_pixels));
+  CHECK(gl_effect_brightened_red_pixels(custom_shader_mask, lens_flare_pixels, 16) > 0);
+
+  void *screen_space_fog = flight_create_screen_space_fog_effect();
+  void *screen_space_fog_effect = flight_upcast_screen_space_fog_effect(screen_space_fog);
+  const FlightBuiltinGlEffectRunner *screen_space_fog_runner =
+      flight_get_gl_screen_space_fog_effect_runner();
+  CHECK(screen_space_fog != NULL && screen_space_fog_effect != NULL &&
+        screen_space_fog_runner != NULL);
+  CHECK(flight_set_screen_space_fog_effect_color(screen_space_fog, 0xff0000ffu));
+  CHECK(flight_set_screen_space_fog_effect_density(screen_space_fog, 1.0f));
+  flight_register_gl_effect(state, "flight.ffi.ScreenSpaceFog", screen_space_fog_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 0.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.ScreenSpaceFog", destination,
+                                           scratch, screen_space_fog_effect));
+  uint8_t screen_space_fog_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, screen_space_fog_pixels));
+  CHECK(gl_effect_channel_range_in_alpha_region(custom_shader_mask, screen_space_fog_pixels, 1) >
+        50);
+
+  void *ssao = flight_create_ssao_effect();
+  void *ssao_effect = flight_upcast_ssao_effect(ssao);
+  const FlightBuiltinGlEffectRunner *ssao_runner = flight_get_gl_ssao_effect_runner();
+  CHECK(ssao != NULL && ssao_effect != NULL && ssao_runner != NULL);
+  CHECK(flight_set_ssao_effect_radius(ssao, 1.0));
+  CHECK(flight_set_ssao_effect_intensity(ssao, 2.0f));
+  flight_register_gl_effect(state, "flight.ffi.Ssao", ssao_runner, NULL);
+  CHECK(clear_gl_effect_target(scratch, 0.0f, 0.0f, 0.0f, 0.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.Ssao", destination, scratch,
+                                           ssao_effect));
+  uint8_t ssao_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, ssao_pixels));
+  CHECK(gl_effect_changed_red_pixels(custom_shader_mask, ssao_pixels, 40) > 0);
+
   CHECK(!flight_apply_registered_gl_effect(NULL, "flight.ffi.Bloom", source, destination,
                                             bloom_effect));
   CHECK(!flight_apply_registered_gl_effect(state, NULL, source, destination, bloom_effect));
   CHECK(!flight_apply_registered_gl_effect(state, "flight.ffi.Bloom", source, destination,
                                             NULL));
 
+  flight_free_effect_ref(ssao_effect);
+  flight_free_ssao_effect_ref(ssao);
+  flight_free_effect_ref(screen_space_fog_effect);
+  flight_free_screen_space_fog_effect_ref(screen_space_fog);
+  flight_free_effect_ref(lens_flare_effect);
+  flight_free_lens_flare_effect_ref(lens_flare);
+  flight_free_effect_ref(lens_dirt_effect);
+  flight_free_lens_dirt_effect_ref(lens_dirt);
+  flight_free_effect_ref(displacement_effect);
+  flight_free_displacement_effect_ref(displacement);
+  flight_free_effect_ref(contact_shadows_effect);
+  flight_free_contact_shadows_effect_ref(contact_shadows);
+  flight_free_effect_ref(camera_motion_blur_effect);
+  flight_free_camera_motion_blur_effect_ref(camera_motion_blur);
+  flight_free_effect_ref(bokeh_effect);
+  flight_free_bokeh_depth_of_field_effect_ref(bokeh);
+  flight_free_effect_ref(bitmap_displacement_effect);
+  flight_free_bitmap_displacement_effect_ref(bitmap_displacement);
+  flight_free_texture2_d_ref(displacement_map);
   flight_free_effect_ref(outer_glow_effect);
   flight_free_outer_glow_effect_ref(outer_glow);
   flight_free_effect_ref(inner_shadow_effect);

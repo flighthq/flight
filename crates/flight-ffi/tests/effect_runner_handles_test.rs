@@ -404,6 +404,40 @@ fn alpha_mask_shadow_and_glow_gl_effect_runners_have_independent_pixel_proofs() 
     }
 }
 
+#[test]
+fn remaining_color_context_gl_effect_runners_have_independent_pixel_proofs() {
+    for (runner, c_name) in [
+        ("glBitmapDisplacementEffectRunner", "bitmap_displacement"),
+        ("glBokehDepthOfFieldEffectRunner", "bokeh_depth_of_field"),
+        ("glCameraMotionBlurEffectRunner", "camera_motion_blur"),
+        ("glContactShadowsEffectRunner", "contact_shadows"),
+        ("glDisplacementEffectRunner", "displacement"),
+        ("glLensDirtEffectRunner", "lens_dirt"),
+        ("glLensFlareEffectRunner", "lens_flare"),
+        ("glScreenSpaceFogEffectRunner", "screen_space_fog"),
+        ("glSsaoEffectRunner", "ssao"),
+    ] {
+        assert!(ROOT_CENSUS.contains(&format!("effects-gl\t{runner}\tgenerated\t")));
+        assert!(SDL_GL_RENDER_SOURCE.contains(&format!("flight_get_gl_{c_name}_effect_runner()")));
+    }
+    for observation in [
+        "custom_shader_mask, bitmap_displacement_pixels, 100",
+        "custom_shader_mask, bokeh_pixels, false, 0, 8",
+        "custom_shader_mask, camera_motion_blur_pixels,",
+        "custom_shader_mask, contact_shadow_pixels, 40",
+        "custom_shader_mask, displacement_pixels, 80",
+        "custom_shader_mask, lens_dirt_pixels, 8",
+        "custom_shader_mask, lens_flare_pixels, 16",
+        "custom_shader_mask, screen_space_fog_pixels, 1",
+        "custom_shader_mask, ssao_pixels, 40",
+    ] {
+        assert!(
+            SDL_GL_RENDER_SOURCE.contains(observation),
+            "strict-C proof lacks `{observation}`"
+        );
+    }
+}
+
 // A GL state's shape rasterizer crosses as its own handle: the getter hands out an owned clone, the
 // registrar clones the caller's handle, and NULL removes the registered rasterizer.
 #[test]
