@@ -536,8 +536,30 @@ fn main() {
     let mut run_host = create_sdl_host(&options).expect("create run-loop host");
     let synthetic_sdl = sdl3::init().expect("obtain a ref-counted SDL event sender");
     let synthetic_events = synthetic_sdl.event().expect("obtain SDL event subsystem");
+    let close_requests = Arc::new(AtomicUsize::new(0));
+    let requested = close_requests.clone();
+    let close_release = (get_sdl_host_window_lifecycle_capability(&run_host)
+        .unwrap()
+        .subscribe_close
+        .as_ref()
+        .unwrap())(
+        Arc::new(move || {
+            requested.fetch_add(1, Ordering::AcqRel);
+            true
+        }),
+        Arc::new(|| {}),
+    );
     synthetic_events
         .push_event(sdl3::event::Event::Quit { timestamp: 1 })
+        .expect("push vetoed last-window quit event");
+    assert_eq!(
+        pump_sdl_host(&mut run_host).expect("pump vetoed last-window quit"),
+        SdlPumpStatus::Continue
+    );
+    assert_eq!(close_requests.load(Ordering::Acquire), 1);
+    close_release();
+    synthetic_events
+        .push_event(sdl3::event::Event::Quit { timestamp: 2 })
         .expect("push synthetic SDL quit event");
     let mut frame_calls = 0;
     run_sdl_host(&mut run_host, |_| {

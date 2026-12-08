@@ -2458,7 +2458,11 @@ impl SdlHost {
 
     fn dispatch_event(&mut self, event: Event) -> Result<(), SdlHostFailure> {
         match event {
-            Event::Quit { .. } | Event::AppTerminating { .. } => {
+            // SDL reports the platform request to close its last window as Quit rather than a
+            // window-scoped CloseRequested on some backends. It is still a request and must honor
+            // the same close veto. AppTerminating is an irrevocable platform termination signal.
+            Event::Quit { .. } => self.dispatch_close_request(),
+            Event::AppTerminating { .. } => {
                 self.state.alive.store(false, Ordering::Release);
             }
             Event::AppWillEnterBackground { .. } | Event::AppDidEnterBackground { .. } => {
