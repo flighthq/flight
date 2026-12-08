@@ -1158,6 +1158,7 @@ exempt|flight_close_all_notifications|host_capability|*const flight_sdk::HostNot
 exempt|flight_close_notification|host_capability|transitive
 exempt|flight_compare_strings|host_capability|*const flight_sdk::HostIntlCapability
 exempt|flight_create_canvas_surface|host_capability|Box<flight_sdk::HostCanvasCapability>
+exempt|flight_create_canvas_surface_from_native_handle|host_capability|Box<flight_sdk::HostCanvasCapability>
 exempt|flight_create_glyph_outline_source_from_open_type_font|host_capability|*const flight_sdk::HostDecompressDeflateCapability
 exempt|flight_create_image_resource_from_bitmap|host_capability|*const flight_sdk::HostImageCapability
 exempt|flight_create_scroll_bar_controller|host_capability|Box<std::sync::Arc<flight_sdk::HostTimerCapability>>

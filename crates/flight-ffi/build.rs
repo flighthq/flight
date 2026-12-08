@@ -11050,6 +11050,11 @@ fn get_param_ownership_note(ty: &str) -> Option<&'static str> {
     const TRANSFERRED: &str = "ownership transferred; do not use or free after call";
     const LOCKED: &str = "shared Ref handle; locked for the duration of the call";
     let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+    // This Rust value is synthesized by cloning the private identity from a caller-owned
+    // CanvasSurface; C lends that surface and transfers no NativeSurfaceHandle.
+    if ty == "Option<NativeSurfaceHandle>" {
+        return None;
+    }
     if [ty.strip_prefix("&mut "), ty.strip_prefix('&')]
         .into_iter()
         .flatten()
@@ -14844,6 +14849,12 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
             == "&NativeSurfaceHandle"
     }) {
         notes.push_str("#[doc = \"flight-ffi contract|The handle parameter is a borrowed SurfaceRef carrier. The wrapper resolves a live host token, reads and clones its private NativeSurfaceHandle for this call, and never exposes the native handle or its ownership to C.\"]\n");
+    }
+    if func.params.iter().any(|param| {
+        strip_crate_paths(&strip_lifetimes(&resolve_type_alias(param.ty.trim())))
+            == "Option<NativeSurfaceHandle>"
+    }) {
+        notes.push_str("#[doc = \"flight-ffi contract|The handle parameter is a borrowed CanvasSurface carrier. The wrapper clones its private NativeSurfaceHandle for the new surface; the caller retains the source surface and must keep its host-owned drawable alive while either surface is used. NULL is refused.\"]\n");
     }
     if func.name == "create_filter_log_sink" {
         notes.push_str(&format!(
@@ -21974,6 +21985,11 @@ fn owned_consumed_type(ty: &str) -> Option<String> {
     if is_canonical_ref_carrier(ty) {
         return None;
     }
+    // C lends a CanvasSurface and the wrapper clones its private native identity. The drawable
+    // stays owned by the surface's host, so no NativeSurfaceHandle is transferred from C.
+    if ty == "Option<NativeSurfaceHandle>" {
+        return None;
+    }
 
     if let Some(parsed) = parse_closure_param(ty) {
         return callback_owned_option_type(&parsed.ret);
@@ -24981,6 +24997,31 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             Some(ty),
             format!("*unsafe {{ Box::from_raw({name} as *mut {qualified}) }}"),
         );
+    }
+
+    // The public canvas constructor takes a NativeSurfaceHandle by value because Rust callers may
+    // own such a host identity. C never owns that private value: it lends an existing CanvasSurface
+    // handle, from which this wrapper clones the identity for the new surface.
+    if ty == "Option<NativeSurfaceHandle>" {
+        let clean = get_binding_name(name);
+        return Some(MappedParam {
+            ffi_params: vec![(
+                name.to_string(),
+                "*const flight_sdk::Ref<flight_sdk::CanvasSurface>".to_string(),
+            )],
+            bindings: vec![
+                format!("    if {name}.is_null() {{ {INVALID_NODE_RETURN} }}"),
+                format!("    let ffi_surface_{clean} = unsafe {{ &*{name} }};"),
+                format!(
+                    "    let ffi_surface_guard_{clean} = ffi_surface_{clean}.read().unwrap_or_else(std::sync::PoisonError::into_inner);"
+                ),
+                format!(
+                    "    let Some(ffi_native_{clean}) = flight_sdk::get_surface_handle(&*ffi_surface_guard_{clean}) else {{ {INVALID_NODE_RETURN} }};"
+                ),
+                format!("    drop(ffi_surface_guard_{clean});"),
+            ],
+            call_expr: format!("Some(ffi_native_{clean})"),
+        });
     }
 
     // A native drawable identity is host vocabulary, not a C layout. C instead lends the

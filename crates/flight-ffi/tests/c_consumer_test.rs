@@ -3245,6 +3245,25 @@ fn canvas_host_surface_routes_preserve_host_and_creator_thread_under_sanitizers(
     }
 }
 
+// The private native drawable never crosses C: a real raster host produces one surface, the
+// generated constructor clones that surface's private identity, and strict C observes the shared
+// pixels and owner-controlled lifetime through the resulting surface.
+#[test]
+fn canvas_surface_native_handle_is_lent_from_a_real_host_surface_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::StandInWgpuHost,
+        "native_canvas_surface_handle.c",
+        "native_canvas_surface_handle",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi native canvas surface handle: ok"
+        );
+    }
+}
+
 // The node-trait dispatch from strict C: one wrapper per `T: ShapeNode` generic runs on a Shape,
 // refuses other kinds and NULL, and refuses an aliased copy instead of deadlocking.
 #[test]

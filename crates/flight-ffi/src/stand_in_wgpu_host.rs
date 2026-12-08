@@ -1,9 +1,6 @@
-//! A stand-in for the host seam that supplies WGPU carriers to C. Production C has no producer
-//! for a `WgpuRenderState` or a `WgpuRenderTarget`: both need a device, which only a host acquires.
-//! This module, built only with the `stand-in-wgpu-host` feature and never part of the default
-//! library or header, supplies them on wgpu's noop backend so a C program can drive the generated
-//! render pass bracket live, and runs the same sequence natively as the reference it compares
-//! against.
+//! Test-only host producers for strict C: WGPU carriers on the noop backend and a real native
+//! raster Canvas host. Production C receives these values from its embedding; this module is built
+//! only with `stand-in-wgpu-host` and is never part of the default library or generated header.
 
 // flight-lint: allow-file(f64) stand-in host: target sizes and shape coordinates are the SDK's f64 lanes
 
@@ -18,6 +15,109 @@ use flight_sdk::render_wgpu::contract::{
 };
 
 use crate::FlightNode;
+
+/// Creates the real raster Canvas host used to prove the native-handle constructor from strict C.
+/// This is a test-only producer and is never part of the default library or generated header.
+#[unsafe(no_mangle)]
+pub(crate) extern "C" fn flight_stand_in_create_native_canvas_host()
+-> *mut flight_host_canvas::NativeCanvasHost {
+    return Box::into_raw(Box::new(flight_host_canvas::create_native_canvas_host(
+        None,
+    )));
+}
+
+/// Borrows a real host's Canvas capability. The host must outlive the returned pointer.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn flight_stand_in_get_native_canvas_host_capability(
+    host: *const flight_host_canvas::NativeCanvasHost,
+) -> *const flight_sdk::HostCanvasCapability {
+    if host.is_null() {
+        return std::ptr::null();
+    }
+    return flight_host_canvas::get_native_canvas_host_capability(unsafe { &*host });
+}
+
+/// Creates a real host-owned raster surface. Release the returned handle with
+/// `flight_free_canvas_surface_ref` after destroying its drawable through this host.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn flight_stand_in_create_native_canvas_surface(
+    host: *const flight_host_canvas::NativeCanvasHost,
+    width: f64,
+    height: f64,
+) -> *mut flight_sdk::Ref<flight_sdk::CanvasSurface> {
+    if host.is_null() {
+        return std::ptr::null_mut();
+    }
+    let capability = flight_host_canvas::get_native_canvas_host_capability(unsafe { &*host });
+    let Some(surface) = (capability.create_surface)(width, height) else {
+        return std::ptr::null_mut();
+    };
+    return Box::into_raw(Box::new(surface));
+}
+
+/// Copies the pixels and extent of a live real raster surface. A foreign or destroyed surface, a
+/// short output buffer or any NULL argument returns false without copying.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn flight_stand_in_read_native_canvas_surface_pixels(
+    host: *const flight_host_canvas::NativeCanvasHost,
+    surface: *const flight_sdk::Ref<flight_sdk::CanvasSurface>,
+    out: *mut u8,
+    capacity: usize,
+    width: *mut u32,
+    height: *mut u32,
+) -> bool {
+    if host.is_null()
+        || surface.is_null()
+        || out.is_null()
+        || width.is_null()
+        || height.is_null()
+    {
+        return false;
+    }
+    let erased: flight_sdk::SurfaceRef = unsafe { &*surface }.clone();
+    let mut pixels = Vec::new();
+    let Some((surface_width, surface_height)) = flight_host_canvas::read_native_canvas_surface_pixels(
+        &mut pixels,
+        unsafe { &*host },
+        &erased,
+    ) else {
+        return false;
+    };
+    if capacity < pixels.len() {
+        return false;
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(pixels.as_ptr(), out, pixels.len());
+        *width = surface_width;
+        *height = surface_height;
+    }
+    return true;
+}
+
+/// Destroys the host-owned drawable behind a real raster surface. The caller still owns the
+/// surface handle and releases it separately with `flight_free_canvas_surface_ref`.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn flight_stand_in_destroy_native_canvas_surface(
+    host: *const flight_host_canvas::NativeCanvasHost,
+    surface: *const flight_sdk::Ref<flight_sdk::CanvasSurface>,
+) -> bool {
+    if host.is_null() || surface.is_null() {
+        return false;
+    }
+    let capability = flight_host_canvas::get_native_canvas_host_capability(unsafe { &*host });
+    (capability.destroy_surface)(unsafe { &*surface });
+    return true;
+}
+
+/// Releases a real test-only raster host; NULL is a no-op.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn flight_stand_in_destroy_native_canvas_host(
+    host: *mut flight_host_canvas::NativeCanvasHost,
+) {
+    if !host.is_null() {
+        drop(unsafe { Box::from_raw(host) });
+    }
+}
 
 struct StandInCanvasHost {
     capability: flight_sdk::HostCanvasCapability,

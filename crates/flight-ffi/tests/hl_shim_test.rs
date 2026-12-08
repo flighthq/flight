@@ -1300,10 +1300,7 @@ fn sdk_font_contract_promotions_have_explicit_decisions() {
 fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
     let (header, shim) = generated();
     let wrappers = generated_wrappers();
-    let ownership_gaps = [
-        "create_canvas_surface_from_native_handle",
-        "send_ipc_message",
-    ];
+    let ownership_gaps = ["send_ipc_message"];
     for name in ownership_gaps {
         let symbol = format!("flight_{name}");
         assert!(!header.contains(&format!(" {symbol}(")));
@@ -1311,6 +1308,11 @@ fn behavior_extensions_and_unowned_log_carriers_are_policy_skips() {
         assert!(!wrappers.contains(&format!("fn {symbol}(")));
         assert!(generated_stats().contains(&format!("ownership_policy_skip({name})")));
     }
+    let native_surface = "flight_create_canvas_surface_from_native_handle";
+    assert!(header.contains(&format!(" {native_surface}(")));
+    assert!(shim.contains(&format!("({native_surface})")));
+    assert!(wrappers.contains(&format!("fn {native_surface}(")));
+    assert!(!generated_stats().contains("ownership_policy_skip(create_canvas_surface_from_native_handle)"));
     for name in [
         "register_dragon_bones_section_handlers",
         "register_dragon_bones_timeline_handlers",

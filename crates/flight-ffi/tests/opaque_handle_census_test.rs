@@ -37,6 +37,8 @@ enum Contract {
     BorrowedReturn,
     OwnedReturn,
     MapReturn,
+    // An existing CanvasSurface is borrowed while the wrapper clones its private host identity.
+    NativeSurfaceParam(&'static str),
     // An owned map the wrapper takes; a nullable one reads NULL as `None`.
     MapParam {
         parameter: &'static str,
@@ -625,10 +627,11 @@ const OPAQUE_HANDLE_CANDIDATES: &[Candidate] = &[
         Owned,
         Contract::CheckedEnumParam("mode")
     ),
-    ownership_skip!(
+    generated!(
         "create_canvas_surface_from_native_handle",
         "Option<NativeSurfaceHandle>",
-        Owned
+        Owned,
+        Contract::NativeSurfaceParam("handle")
     ),
     generated!(
         "create_animation_state_machine",
@@ -1371,7 +1374,7 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::Generated)
             .count(),
-        114
+        115
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
@@ -1385,7 +1388,7 @@ fn opaque_handle_inventory_is_exact_unique_and_complete() {
             .iter()
             .filter(|candidate| candidate.outcome == Outcome::OwnershipPolicySkip)
             .count(),
-        2
+        1
     );
     assert_eq!(
         OPAQUE_HANDLE_CANDIDATES
@@ -1772,6 +1775,37 @@ fn opaque_handle_generated_surface_satisfies_every_inventory_contract() {
             Contract::MapReturn => {
                 assert_owned_return(candidate, block, header, &mut errors);
                 assert_result_accessors(candidate.function, true, &mut errors);
+            }
+            Contract::NativeSurfaceParam(parameter) => {
+                push_error(
+                    &mut errors,
+                    block.contains(&format!(
+                        "{parameter}: *const flight_sdk::Ref<flight_sdk::CanvasSurface>"
+                    ))
+                        && block.contains(&format!("if {parameter}.is_null()"))
+                        && block.contains("flight_sdk::get_surface_handle(")
+                        && block.contains(&format!("drop(ffi_surface_guard_{parameter});"))
+                        && !block.contains(&format!("Box::from_raw({parameter}"))
+                        && !prototype.contains("ownership transferred"),
+                    || {
+                        format!(
+                            "{} does not borrow a CanvasSurface and clone its private native identity",
+                            candidate.function
+                        )
+                    },
+                );
+                push_error(
+                    &mut errors,
+                    header.contains(
+                        "The handle parameter is a borrowed CanvasSurface carrier. The wrapper clones its private NativeSurfaceHandle for the new surface",
+                    ),
+                    || {
+                        format!(
+                            "{} lacks its borrowed native surface lifetime contract",
+                            candidate.function
+                        )
+                    },
+                );
             }
             Contract::SliceParam(parameter) => {
                 push_error(

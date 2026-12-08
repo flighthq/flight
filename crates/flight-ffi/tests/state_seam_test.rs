@@ -78,6 +78,22 @@ fn canvas_host_surface_table_preserves_host_provenance_and_unlocks_its_lifecycle
     assert!(graph.contains(
         "produce|flight_create_canvas_host_surface|Box<flight_sdk::Ref<flight_sdk::CanvasSurface>>\n"
     ));
+    assert!(wrappers.contains(
+        "pub unsafe extern \"C\" fn flight_create_canvas_surface_from_native_handle(capability: *const flight_sdk::HostCanvasCapability, handle: *const flight_sdk::Ref<flight_sdk::CanvasSurface>, options: *const flight_sdk::CanvasRenderingContext2DSettings)"
+    ));
+    assert!(wrappers.contains(
+        "let Some(ffi_native_handle) = flight_sdk::get_surface_handle(&*ffi_surface_guard_handle)"
+    ));
+    assert!(wrappers.contains("drop(ffi_surface_guard_handle);"));
+    assert!(header.contains(
+        "The handle parameter is a borrowed CanvasSurface carrier. The wrapper clones its private NativeSurfaceHandle for the new surface; the caller retains the source surface and must keep its host-owned drawable alive while either surface is used. NULL is refused."
+    ));
+    assert!(header.contains(
+        "void * flight_create_canvas_surface_from_native_handle(void * arg0, void * arg1, void * arg2);"
+    ));
+    assert!(graph.contains(
+        "optional|flight_create_canvas_surface_from_native_handle|Box<flight_sdk::Ref<flight_sdk::CanvasSurface>>\n"
+    ));
 
     for (package, operation, function) in [
         (
@@ -99,6 +115,11 @@ fn canvas_host_surface_table_preserves_host_provenance_and_unlocks_its_lifecycle
             "surface",
             "destroyCanvasSurface",
             "flight_destroy_canvas_surface",
+        ),
+        (
+            "surface",
+            "createCanvasSurfaceFromNativeHandle",
+            "flight_create_canvas_surface_from_native_handle",
         ),
     ] {
         // The SDL window host lends a HostCanvasCapability, so with it linked the canvas host
@@ -125,10 +146,6 @@ fn canvas_host_surface_table_preserves_host_provenance_and_unlocks_its_lifecycle
             "{package}.{operation} remains in the residual"
         );
     }
-    assert!(
-        residual
-            .contains("surface\tcreateCanvasSurfaceFromNativeHandle\tskip:ownership_policy_skip\n")
-    );
 }
 
 #[test]
