@@ -65,7 +65,11 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import type { PublishArtifactManifest } from './package-publish-artifacts.ts';
-import { getMissingPackedPackageFiles, withTemporaryPublishArtifacts } from './package-publish-artifacts.ts';
+import {
+  getMissingPackedPackageFiles,
+  withStagedPublishPackage,
+  withTemporaryPublishArtifacts,
+} from './package-publish-artifacts.ts';
 import { classifyPublishError } from './publish-error-kind.ts';
 import type { PublishExpectation, PublishProblem } from './publish-verification.ts';
 import {
@@ -401,17 +405,19 @@ async function publishOne({ dir, path, pkg }: PackageEntry): Promise<void> {
   if (distTag !== undefined) publishArgs.push('--tag', distTag);
   const commandArgs = dryRun ? ['pack', '--dry-run', '--json', '--ignore-scripts', '--offline'] : publishArgs;
 
-  const original = readFileSync(path, 'utf8');
-  writeFileSync(path, `${JSON.stringify(pinInternalDependencies(pkg), null, 2)}\n`);
+  const manifest = pinInternalDependencies(pkg);
+  const original = dryRun ? undefined : readFileSync(path, 'utf8');
+  if (original !== undefined) writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+  const options = { packageDir: dir, manifest, rootReadme, license, sourceRef };
+  const run = (cwd: string) => execFileAsync('npm', commandArgs, { cwd, env: PUBLISH_ENV });
   try {
     for (let attempt = 1; ; attempt++) {
       try {
         // Output is captured rather than inherited: more than 150 concurrent npm streams would interleave into
         // noise. Success prints one line; a failure prints that package's full stderr below.
-        const { stdout } = await withTemporaryPublishArtifacts(
-          { packageDir: dir, manifest: pkg, rootReadme, license, sourceRef },
-          async () => execFileAsync('npm', commandArgs, { cwd: dir, env: PUBLISH_ENV }),
-        );
+        const { stdout } = dryRun
+          ? await withStagedPublishPackage(options, run)
+          : await withTemporaryPublishArtifacts(options, async () => run(dir));
         if (dryRun) {
           const missing = getMissingPackedPackageFiles(pkg, stdout);
           if (missing.length > 0) throw new Error(`Missing from the package archive: ${missing.join(', ')}`);
@@ -443,7 +449,7 @@ async function publishOne({ dir, path, pkg }: PackageEntry): Promise<void> {
     console.error(`[publish] FAILED ${id}\n${describeExecError(error)}`);
   } finally {
     // Restore "*" so the working tree stays packages:check-clean regardless of publish outcome.
-    writeFileSync(path, original);
+    if (original !== undefined) writeFileSync(path, original);
   }
 }
 

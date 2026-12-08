@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -9,6 +9,7 @@ import {
   createPublishedPackageReadme,
   getMissingPackedPackageFiles,
   getPublishedPackageArtifacts,
+  withStagedPublishPackage,
   withTemporaryPublishArtifacts,
 } from './package-publish-artifacts.ts';
 
@@ -84,7 +85,7 @@ describe('package publish artifacts', () => {
     }
   });
 
-  it('checks the npm tarball for conventional files and declared entry points', { timeout: 30_000 }, async () => {
+  it('checks the staged npm tarball while keeping the source package untouched', { timeout: 30_000 }, async () => {
     const directory = mkdtempSync(join(tmpdir(), 'flight-pack-artifacts-'));
     const packManifest = {
       ...manifest,
@@ -92,21 +93,30 @@ describe('package publish artifacts', () => {
       files: ['index.js'],
       main: 'index.js',
     };
-    writeFileSync(join(directory, 'package.json'), `${JSON.stringify(packManifest, null, 2)}\n`);
+    const manifestPath = join(directory, 'package.json');
+    const original = `${JSON.stringify({ ...packManifest, dependencies: { '@flighthq/host': '*' } }, null, 2)}\n`;
+    const stagedManifest = { ...packManifest, dependencies: { '@flighthq/host': packManifest.version } };
+    writeFileSync(manifestPath, original);
     writeFileSync(join(directory, 'index.js'), 'export {};\n');
 
     try {
-      await withTemporaryPublishArtifacts(
+      const stagingDirectory = await withStagedPublishPackage(
         {
           packageDir: directory,
-          manifest,
+          manifest: stagedManifest,
           rootReadme: '# Flight\n',
           license: 'license text\n',
           sourceRef,
         },
-        async () => {
+        async (stage) => {
+          expect(readFileSync(manifestPath, 'utf8')).toBe(original);
+          expect(existsSync(join(directory, 'README.md'))).toBe(false);
+          expect(existsSync(join(directory, 'LICENSE.md'))).toBe(false);
+          expect(JSON.parse(readFileSync(join(stage, 'package.json'), 'utf8')).dependencies).toEqual(
+            stagedManifest.dependencies,
+          );
           const output = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts', '--offline'], {
-            cwd: directory,
+            cwd: stage,
             encoding: 'utf8',
           });
           type PackedPackage = { files: { path: string }[] };
@@ -119,8 +129,11 @@ describe('package publish artifacts', () => {
             'package.json',
           ]);
           expect(getMissingPackedPackageFiles(packManifest, output)).toEqual(['contract.js']);
+          return stage;
         },
       );
+      expect(existsSync(stagingDirectory)).toBe(false);
+      expect(readFileSync(manifestPath, 'utf8')).toBe(original);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

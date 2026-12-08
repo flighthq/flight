@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 
 type PackageExport = string | null | { [condition: string]: PackageExport } | PackageExport[];
 type PackedPackage = { files: { path: string }[] };
@@ -84,6 +85,27 @@ export function getPublishedPackageArtifacts(options: Readonly<PublishArtifactOp
 function exportTargets(value: PackageExport | undefined): string[] {
   if (typeof value === 'string') return [value];
   return value == null ? [] : Object.values(value).flatMap(exportTargets);
+}
+
+/** Packs in a separate directory so dry-run workers never rewrite the source workspace. */
+export async function withStagedPublishPackage<T>(
+  options: Readonly<PublishArtifactOptions>,
+  action: (directory: string) => Promise<T>,
+): Promise<T> {
+  const directory = mkdtempSync(join(tmpdir(), 'flight-pack-'));
+  try {
+    cpSync(options.packageDir, directory, {
+      recursive: true,
+      filter: (path) => basename(path) !== 'node_modules',
+    });
+    writeFileSync(join(directory, 'package.json'), `${JSON.stringify(options.manifest, null, 2)}\n`);
+    for (const [path, contents] of getPublishedPackageArtifacts({ ...options, packageDir: directory })) {
+      writeFileSync(path, contents);
+    }
+    return await action(directory);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 }
 
 // npm includes conventional README/LICENSE files even when a manifest's `files` list omits them. Keep
