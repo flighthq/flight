@@ -22,7 +22,8 @@ MAX_RETRY_DELAY=900
 
 # Topological sort via cargo metadata + python: leaves (no workspace deps) first,
 # umbrella crates (flight-sdk) last.
-ORDER=$(cargo metadata --offline --format-version 1 --no-deps | python3 -c '
+METADATA=$(cargo metadata --offline --format-version 1 --no-deps)
+ORDER=$(python3 -c '
 import json, sys
 from collections import defaultdict, deque
 
@@ -65,7 +66,7 @@ if len(order) != len(pkgs):
 
 for name in order:
     print(name)
-')
+' <<< "$METADATA")
 
 if [ -z "$ORDER" ]; then
   echo "No publishable crates found."
