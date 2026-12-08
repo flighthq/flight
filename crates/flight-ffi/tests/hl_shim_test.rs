@@ -1805,6 +1805,8 @@ fn returned_disposers_lower_to_callable_handles() {
         "flight_connect_usize_signal_throttled",
         "flight_connect_screen_permission_state_signal_debounced",
         "flight_connect_screen_permission_state_signal_throttled",
+        "flight_connect_u32_signal_debounced",
+        "flight_connect_u32_signal_throttled",
     ];
     let wrappers = generated_wrappers();
     let disposer_wrappers: Vec<&str> = wrappers

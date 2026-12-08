@@ -257,7 +257,9 @@ signal|flight-tray|flight-tray/src/types.rs|HostTrayBalloonEventsCapability.get_
 signal|flight-tray|flight-tray/src/types.rs|HostTrayDropEventsCapability.get_signal|Arc<dyn Fn(&Ref<TrayIcon>) -> Option<Signal<TrayDropEvent>> + Send + Sync>|TrayDropEvent
 signal|flight-tray|flight-tray/src/types.rs|HostTrayInteractionEventsCapability.get_signal|Arc<dyn Fn(&Ref<TrayIcon>) -> Option<Signal<TrayInteractionEvent>> + Send + Sync>|TrayInteractionEvent
 signal|flight-tray|flight-tray/src/types.rs|HostTrayMenuSelectionEventsCapability.get_signal|Arc<dyn Fn(&Ref<TrayIcon>) -> Option<Signal<TrayMenuSelectionEvent>> + Send + Sync>|TrayMenuSelectionEvent
-payload|()|84
+signal|flight-trianglebatch|flight-trianglebatch/src/types.rs|TriangleBatchSignals.on_cleared|Signal<()>|()
+signal|flight-trianglebatch|flight-trianglebatch/src/types.rs|TriangleBatchSignals.on_invalidated|Signal<u32>|u32
+payload|()|85
 payload|(Ref<Notification>, String)|1
 payload|(Ref<Notification>, String, String)|1
 payload|(Ref<TreeViewControllerItem>, bool)|1
@@ -346,6 +348,7 @@ payload|bool|3
 payload|f32|3
 payload|f64|6
 payload|i32|6
+payload|u32|1
 payload|usize|1
 producer|flight-animation|AnimationPlayer.on_event|get
 producer|flight-animation|AnimationPlayer.on_finished|get
@@ -605,6 +608,8 @@ producer|flight-tray|HostTrayBalloonEventsCapability.get_signal|skip|host capabi
 producer|flight-tray|HostTrayDropEventsCapability.get_signal|skip|host capability construction is withdrawn from the alpha ABI (Task S)
 producer|flight-tray|HostTrayInteractionEventsCapability.get_signal|skip|host capability construction is withdrawn from the alpha ABI (Task S)
 producer|flight-tray|HostTrayMenuSelectionEventsCapability.get_signal|skip|host capability construction is withdrawn from the alpha ABI (Task S)
+producer|flight-trianglebatch|TriangleBatchSignals.on_cleared|ref-connect
+producer|flight-trianglebatch|TriangleBatchSignals.on_invalidated|ref-connect
 policy|()|flight_connect_unit_signal|unit
 policy|(Ref<TreeViewControllerItem>, bool)|skip|tuple payload has no Task M callback carrier
 policy|(RenderRegistryTable, Kind)|skip|tuple payload has no Task M callback carrier
@@ -694,4 +699,5 @@ policy|bool|flight_connect_bool_signal|scalar
 policy|f32|flight_connect_f32_signal|scalar
 policy|f64|flight_connect_f64_signal|scalar
 policy|i32|flight_connect_i32_signal|scalar
+policy|u32|flight_connect_u32_signal|scalar
 policy|usize|flight_connect_usize_signal|scalar
