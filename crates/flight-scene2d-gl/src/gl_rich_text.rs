@@ -280,7 +280,7 @@ fn draw_rich_text_to_canvas(
     context.save();
     context.begin_path();
     context.rect(0.0, 0.0, f64::from(field_w), f64::from(field_h));
-    context.clip();
+    context.clip("nonzero");
     context.set_text_baseline("alphabetic");
     context.set_text_align("start");
 

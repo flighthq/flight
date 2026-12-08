@@ -380,7 +380,7 @@ impl Canvas2DContext for UnacquiredCanvas2DContext {
     fn begin_path(&self) {}
     fn bezier_curve_to(&self, _cp1x: f64, _cp1y: f64, _cp2x: f64, _cp2y: f64, _x: f64, _y: f64) {}
     fn clear_rect(&self, _x: f64, _y: f64, _width: f64, _height: f64) {}
-    fn clip(&self) {}
+    fn clip(&self, _fill_rule: &str) {}
     fn close_path(&self) {}
     fn draw_image(&self, _image: &flight_host::HostImageSource, _dx: f64, _dy: f64) {}
     fn draw_image_region(

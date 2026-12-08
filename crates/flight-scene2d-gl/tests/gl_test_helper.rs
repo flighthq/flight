@@ -496,7 +496,7 @@ impl flight_host::Canvas2DContext for RecordingCanvas2D {
     fn clear_rect(&self, x: f64, y: f64, width: f64, height: f64) {
         self.push(format!("clearRect({x},{y},{width},{height})"));
     }
-    fn clip(&self) {
+    fn clip(&self, _fill_rule: &str) {
         self.push("clip()".to_string());
     }
     fn close_path(&self) {

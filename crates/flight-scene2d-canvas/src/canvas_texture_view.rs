@@ -88,7 +88,7 @@ pub fn draw_canvas_texture_view<T: TextureVariant>(
     context.save();
     context.begin_path();
     context.rect(0.0, 0.0, view_width, view_height);
-    context.clip();
+    context.clip("nonzero");
     context.transform(ia, ib, ic, id, ie, i_f);
     context.draw_image_region(
         source,

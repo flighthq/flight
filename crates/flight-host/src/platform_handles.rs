@@ -30,7 +30,9 @@ pub trait Canvas2DContext: Send + Sync {
     fn begin_path(&self);
     fn bezier_curve_to(&self, cp1x: f64, cp1y: f64, cp2x: f64, cp2y: f64, x: f64, y: f64);
     fn clear_rect(&self, x: f64, y: f64, width: f64, height: f64);
-    fn clip(&self);
+    /// `clip(fillRule)`: intersects the clip with the current path; `fill_rule` is `"nonzero"`
+    /// or `"evenodd"`, and any other value leaves the clip unchanged.
+    fn clip(&self, fill_rule: &str);
     fn close_path(&self);
     /// `createLinearGradient(x0, y0, x1, y1)`: a gradient along the line in user space at the time
     /// it paints.

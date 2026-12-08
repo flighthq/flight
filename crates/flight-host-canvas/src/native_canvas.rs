@@ -288,7 +288,12 @@ fn clear_native_canvas_rect(canvas: &NativeCanvas, x: f64, y: f64, width: f64, h
     }
 }
 
-fn clip_native_canvas(canvas: &NativeCanvas) {
+fn clip_native_canvas(canvas: &NativeCanvas, fill_rule: &str) {
+    let rule = match fill_rule {
+        "nonzero" => FillRule::Winding,
+        "evenodd" => FillRule::EvenOdd,
+        _ => return,
+    };
     let mut inner = lock_native_canvas(canvas);
     let Some((width, height)) = inner.pixmap.as_ref().map(|p| (p.width(), p.height())) else {
         return;
@@ -303,7 +308,7 @@ fn clip_native_canvas(canvas: &NativeCanvas) {
         }
     };
     match path {
-        Some(path) => mask.intersect_path(&path, FillRule::Winding, true, Transform::identity()),
+        Some(path) => mask.intersect_path(&path, rule, true, Transform::identity()),
         None => mask.data_mut().fill(0),
     }
     inner.state.clip = Some(mask);
@@ -1266,8 +1271,8 @@ impl Canvas2DContext for NativeCanvas {
         clear_native_canvas_rect(self, x, y, width, height);
     }
 
-    fn clip(&self) {
-        clip_native_canvas(self);
+    fn clip(&self, fill_rule: &str) {
+        clip_native_canvas(self, fill_rule);
     }
 
     fn close_path(&self) {

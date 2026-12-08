@@ -295,7 +295,7 @@ mod read_native_canvas_surface_pixels {
         ctx.save();
         ctx.begin_path();
         ctx.rect(2.0, 2.0, 4.0, 4.0);
-        ctx.clip();
+        ctx.clip("nonzero");
         ctx.set_fill_style("#00ff00");
         ctx.fill_rect(0.0, 0.0, 8.0, 8.0);
         ctx.restore();
@@ -304,6 +304,34 @@ mod read_native_canvas_surface_pixels {
         ctx.set_fill_style("#0000ff");
         ctx.fill_rect(0.0, 0.0, 1.0, 1.0);
         assert_eq!(pixel(&host, &surface, 0, 0), [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn clips_with_the_requested_fill_rule() {
+        let host = create_native_canvas_host(None);
+        let surface = create_surface(&host, 8.0, 8.0);
+        let ctx = context(&surface);
+        for (rule, inner) in [("evenodd", [0, 0, 0, 0]), ("nonzero", [0, 255, 0, 255])] {
+            ctx.clear_rect(0.0, 0.0, 8.0, 8.0);
+            ctx.save();
+            ctx.begin_path();
+            ctx.rect(0.0, 0.0, 8.0, 8.0);
+            ctx.rect(2.0, 2.0, 4.0, 4.0);
+            ctx.clip(rule);
+            ctx.set_fill_style("#00ff00");
+            ctx.fill_rect(0.0, 0.0, 8.0, 8.0);
+            ctx.restore();
+            assert_eq!(pixel(&host, &surface, 0, 0), [0, 255, 0, 255]);
+            assert_eq!(pixel(&host, &surface, 4, 4), inner);
+        }
+        ctx.save();
+        ctx.begin_path();
+        ctx.rect(0.0, 0.0, 1.0, 1.0);
+        ctx.clip("unknown");
+        ctx.set_fill_style("#0000ff");
+        ctx.fill_rect(0.0, 0.0, 8.0, 8.0);
+        ctx.restore();
+        assert_eq!(pixel(&host, &surface, 4, 4), [0, 0, 255, 255]);
     }
 
     #[test]
@@ -382,7 +410,7 @@ mod read_native_canvas_surface_pixels {
         ctx.save();
         ctx.begin_path();
         ctx.rect(0.0, 0.0, 4.0, 20.0);
-        ctx.clip();
+        ctx.clip("nonzero");
         ctx.fill_text("A", 1.0, 10.0);
         ctx.restore();
         assert_eq!(pixel(&host, &surface, 5, 14), [0, 0, 255, 128]);
@@ -520,7 +548,7 @@ mod read_native_canvas_surface_pixels {
         ctx.fill_rect(0.0, 0.0, 4.0, 1.0);
         ctx.begin_path();
         ctx.rect(0.0, 0.0, 3.0, 1.0);
-        ctx.clip();
+        ctx.clip("nonzero");
         ctx.set_global_composite_operation("source-in");
         ctx.set_fill_style("#0000ff");
         ctx.fill_rect(0.0, 0.0, 1.0, 1.0);
@@ -809,7 +837,7 @@ mod read_native_canvas_surface_pixels {
         ctx.fill_rect(0.0, 0.0, 6.0, 1.0);
         ctx.begin_path();
         ctx.rect(0.0, 0.0, 4.0, 1.0);
-        ctx.clip();
+        ctx.clip("nonzero");
         ctx.set_filter("drop-shadow(2px 0px #00ff00)");
         ctx.set_global_composite_operation("source-in");
         ctx.set_fill_style("#ff0000");

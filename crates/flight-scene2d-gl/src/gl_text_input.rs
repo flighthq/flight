@@ -50,7 +50,7 @@ pub fn draw_gl_text_input_overlay(
     context.save();
     context.begin_path();
     context.rect(0.0, 0.0, f64::from(field_w), f64::from(field_h));
-    context.clip();
+    context.clip("nonzero");
 
     let mut selection_rectangles: Vec<TextSelectionRectangle> = Vec::new();
     get_text_input_selection_rectangles(&mut selection_rectangles, source, result);

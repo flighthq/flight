@@ -826,7 +826,7 @@ impl Canvas2DContext for TestCanvas2DContext {
         self.log(format!("clearRect({x},{y},{width},{height})"));
     }
 
-    fn clip(&self) {
+    fn clip(&self, _fill_rule: &str) {
         self.log("clip".to_string());
     }
 

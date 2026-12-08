@@ -34,7 +34,7 @@ impl Canvas2DContext for ContextMarker {
     fn begin_path(&self) {}
     fn bezier_curve_to(&self, _cp1x: f64, _cp1y: f64, _cp2x: f64, _cp2y: f64, _x: f64, _y: f64) {}
     fn clear_rect(&self, _x: f64, _y: f64, _width: f64, _height: f64) {}
-    fn clip(&self) {}
+    fn clip(&self, _fill_rule: &str) {}
     fn close_path(&self) {}
     fn create_linear_gradient(
         &self,
