@@ -41,6 +41,27 @@ pub(crate) struct CanvasRichTextViewport {
     first_line: usize,
 }
 
+pub(crate) fn canvas_rich_text_viewport(
+    field: &RichText,
+    layout: &TextLayoutResult,
+) -> CanvasRichTextViewport {
+    let data = &field.data;
+    let spec = TextBoundsSpec {
+        auto_size: data.auto_size,
+        height: data.height as f32,
+        width: data.width as f32,
+        word_wrap: Some(data.word_wrap),
+    };
+    let first_line = (data.scroll_v - 1.0).max(0.0) as usize;
+    return CanvasRichTextViewport {
+        width: f64::from(compute_text_bounds_width(&spec, layout)),
+        height: f64::from(compute_text_bounds_height(&spec, layout)),
+        scroll_x: data.scroll_h,
+        scroll_y: get_rich_text_scroll_y_offset(&layout.line_heights, first_line),
+        first_line,
+    };
+}
+
 /// Draws a RichText field and clips its scrolled text and selection to the field bounds.
 pub fn draw_canvas_rich_text(
     state: &mut CanvasRenderState,
@@ -85,27 +106,6 @@ pub fn draw_canvas_rich_text_mask(
     draw_canvas_scene2d(state, proxy);
 }
 
-pub(crate) fn canvas_rich_text_viewport(
-    field: &RichText,
-    layout: &TextLayoutResult,
-) -> CanvasRichTextViewport {
-    let data = &field.data;
-    let spec = TextBoundsSpec {
-        auto_size: data.auto_size,
-        height: data.height as f32,
-        width: data.width as f32,
-        word_wrap: Some(data.word_wrap),
-    };
-    let first_line = (data.scroll_v - 1.0).max(0.0) as usize;
-    return CanvasRichTextViewport {
-        width: f64::from(compute_text_bounds_width(&spec, layout)),
-        height: f64::from(compute_text_bounds_height(&spec, layout)),
-        scroll_x: data.scroll_h,
-        scroll_y: get_rich_text_scroll_y_offset(&layout.line_heights, first_line),
-        first_line,
-    };
-}
-
 fn paint_canvas_rich_text(
     context: &dyn Canvas2DContext,
     field: &RichText,
@@ -138,36 +138,6 @@ fn paint_canvas_rich_text(
         paint_canvas_rich_text_selection(context, field, layout, &viewport, alpha);
     }
     paint_canvas_rich_text_runs(context, data.text_color, text, layout, &viewport);
-}
-
-fn paint_canvas_rich_text_selection(
-    context: &dyn Canvas2DContext,
-    source: &RichText,
-    layout: &TextLayoutResult,
-    viewport: &CanvasRichTextViewport,
-    alpha: f32,
-) {
-    let runtime = get_rich_text_runtime(source);
-    let (begin, end) = {
-        let runtime = runtime.read().unwrap();
-        (runtime.selection_begin_index, runtime.selection_end_index)
-    };
-    if begin == end {
-        return;
-    }
-    let mut selection = Vec::new();
-    get_rich_text_selection_rectangles(&mut selection, begin, end, layout);
-    context.set_fill_style("#0078d7");
-    context.set_global_alpha((alpha * 0.35).min(1.0));
-    for rect in &selection {
-        context.fill_rect(
-            f64::from(rect.x) - viewport.scroll_x,
-            f64::from(rect.y) - viewport.scroll_y,
-            f64::from(rect.width),
-            f64::from(rect.height),
-        );
-    }
-    context.set_global_alpha(alpha);
 }
 
 fn paint_canvas_rich_text_runs(
@@ -217,6 +187,36 @@ fn paint_canvas_rich_text_runs(
             }
         }
     }
+}
+
+fn paint_canvas_rich_text_selection(
+    context: &dyn Canvas2DContext,
+    source: &RichText,
+    layout: &TextLayoutResult,
+    viewport: &CanvasRichTextViewport,
+    alpha: f32,
+) {
+    let runtime = get_rich_text_runtime(source);
+    let (begin, end) = {
+        let runtime = runtime.read().unwrap();
+        (runtime.selection_begin_index, runtime.selection_end_index)
+    };
+    if begin == end {
+        return;
+    }
+    let mut selection = Vec::new();
+    get_rich_text_selection_rectangles(&mut selection, begin, end, layout);
+    context.set_fill_style("#0078d7");
+    context.set_global_alpha((alpha * 0.35).min(1.0));
+    for rect in &selection {
+        context.fill_rect(
+            f64::from(rect.x) - viewport.scroll_x,
+            f64::from(rect.y) - viewport.scroll_y,
+            f64::from(rect.width),
+            f64::from(rect.height),
+        );
+    }
+    context.set_global_alpha(alpha);
 }
 
 fn stroke_canvas_text_decoration(context: &dyn Canvas2DContext, start_x: f64, end_x: f64, y: f64) {

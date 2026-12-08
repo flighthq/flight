@@ -59,6 +59,7 @@ fn draw_canvas_rich_text_with_input(
 
 /// Draws editable selection or a caret over the field's layout, even when its text is empty.
 // flight-lint: allow(f64) selection and caret layout coordinates widen into Canvas geometry
+// flight-lint: allow(hidden-state) the native drawing boundary samples the caret's monotonic clock
 pub fn draw_canvas_text_input_overlay(
     state: &mut CanvasRenderState,
     proxy: &RenderProxy2D<CanvasRenderState>,
@@ -68,7 +69,7 @@ pub fn draw_canvas_text_input_overlay(
     };
     let data = proxy.proxy.renderer_data.as_ref();
     let Some(input) = get_text_input_state(&source) else {
-        update_canvas_input_caret_blink(data, false);
+        update_canvas_input_caret_blink(data, None);
         return;
     };
     let (focused, always_show_selection, selection_color, selection_alpha, caret_color, caret_width) = {
@@ -82,7 +83,8 @@ pub fn draw_canvas_text_input_overlay(
             input.caret_width,
         )
     };
-    let caret_visible = update_canvas_input_caret_blink(data, focused);
+    let now = if focused { Some(Instant::now()) } else { None };
+    let caret_visible = update_canvas_input_caret_blink(data, now);
     if !focused && !always_show_selection {
         return;
     }
@@ -151,21 +153,18 @@ pub fn enable_canvas_text_input(state: &mut CanvasRenderState) {
     );
 }
 
-fn update_canvas_input_caret_blink(data: Option<&RendererDataRef>, focused: bool) -> bool {
+fn update_canvas_input_caret_blink(data: Option<&RendererDataRef>, now: Option<Instant>) -> bool {
     let Some(data) = data else {
-        return focused;
+        return now.is_some();
     };
     let mut data = data.write().unwrap();
     let Some(data) = data.as_any_mut().downcast_mut::<CanvasTextInputRendererData>() else {
-        return focused;
+        return now.is_some();
     };
-    if !focused {
+    let Some(now) = now else {
         data.focused_since = None;
         return false;
-    }
-    // The native renderer samples one monotonic clock, with independently owned focus epochs.
-    // flight-lint: allow(hidden-state) native equivalent of the Canvas caret's performance.now()
-    let now = Instant::now();
+    };
     let since = *data.focused_since.get_or_insert(now);
     let elapsed = now.saturating_duration_since(since).as_millis();
     return elapsed % (CARET_BLINK_HALF_CYCLE_MS * 2) < CARET_BLINK_HALF_CYCLE_MS;
