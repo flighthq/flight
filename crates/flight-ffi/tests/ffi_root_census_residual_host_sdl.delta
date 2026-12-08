@@ -269,9 +269,9 @@ render-gl	withGlRenderState	unscanned_crate
 ~scene2d-gl	glBitmapTextRenderer	unscanned_crate	constant_value
 ~scene2d-gl	glMeshShapeRenderer	unscanned_crate	constant_value
 ~scene2d-gl	glMorphShapeRenderer	unscanned_crate	constant_value
-~scene2d-gl	glNode2DVelocityWriter	unscanned_crate	skip:backend_behavior_policy_skip
+-scene2d-gl	glNode2DVelocityWriter	unscanned_crate
 ~scene2d-gl	glParticleEmitter2DRenderer	unscanned_crate	constant_value
-~scene2d-gl	glParticleEmitter2DVelocityWriter	unscanned_crate	skip:backend_behavior_policy_skip
+-scene2d-gl	glParticleEmitter2DVelocityWriter	unscanned_crate
 ~scene2d-gl	glQuadBatchRenderer	unscanned_crate	constant_value
 ~scene2d-gl	glRasterShapeRenderer	unscanned_crate	constant_value
 ~scene2d-gl	glRenderCacheRenderer	unscanned_crate	constant_value

@@ -1419,6 +1419,37 @@ static int verify_gl_velocity_dispatch(void *state, FlightNode *root, unsigned c
                                             (size_t)SCENE_WIDTH * SCENE_HEIGHT * 4));
   CHECK(pixel_matches(frame, 12, 9, UINT32_C(0xff0000ff)));
 
+  FlightNode *emitter = flight_create_particle_emitter_2d();
+  void *atlas = flight_create_texture_atlas();
+  FlightGlVelocityWriter *particle_writer = flight_gl_particle_emitter2d_velocity_writer();
+  char *particle_kind = flight_get_node_kind(emitter);
+  CHECK(emitter != NULL && atlas != NULL && particle_writer != NULL && particle_kind != NULL);
+  flight_add_texture_atlas_region(atlas, 0.0f, 0.0f, 8.0f, 8.0f, 0.0f, 0.0f, "particle");
+  CHECK(flight_set_particle_emitter2_d_atlas(emitter, atlas));
+  size_t horizontal_particle =
+      flight_append_particle_emitter_2d_particle(emitter, 0, 20.0f, 8.0f, 0.0f, 1.0f);
+  size_t vertical_particle =
+      flight_append_particle_emitter_2d_particle(emitter, 0, 36.0f, 18.0f, 0.0f, 1.0f);
+  flight_set_particle_emitter_2d_particle_velocity(emitter, horizontal_particle, 1.0f, 0.0f);
+  flight_set_particle_emitter_2d_particle_velocity(emitter, vertical_particle, 0.0f, 1.0f);
+
+  flight_render_gl_velocity(state, emitter, field, target);
+  CHECK(flight_read_gl_render_target_pixels(state, target, 0, 0, SCENE_WIDTH, SCENE_HEIGHT, frame,
+                                            (size_t)SCENE_WIDTH * SCENE_HEIGHT * 4));
+  CHECK(pixel_matches(frame, 22, 10, UINT32_C(0x00000000)));
+  CHECK(pixel_matches(frame, 38, 20, UINT32_C(0x00000000)));
+
+  flight_register_gl_velocity_writer(state, particle_kind, particle_writer);
+  flight_free_gl_velocity_writer(particle_writer);
+  flight_free_string(particle_kind);
+  flight_render_gl_velocity(state, emitter, field, target);
+  CHECK(flight_read_gl_render_target_pixels(state, target, 0, 0, SCENE_WIDTH, SCENE_HEIGHT, frame,
+                                            (size_t)SCENE_WIDTH * SCENE_HEIGHT * 4));
+  CHECK(pixel_matches(frame, 22, 10, UINT32_C(0xff0000ff)));
+  CHECK(pixel_matches(frame, 38, 20, UINT32_C(0x00ff00ff)));
+
+  flight_free_texture_atlas_ref(atlas);
+  flight_free_node(emitter);
   flight_destroy_gl_texture_render_target(target);
   flight_free_gl_texture_render_target(target);
   flight_free_velocity_field(field);

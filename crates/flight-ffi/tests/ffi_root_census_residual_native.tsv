@@ -56,8 +56,6 @@ registry	withKindMapEntry	generic_function
 render-wgpu	standardWgpuTextureResolvers	constant_value
 scene2d	HtmlView.data.element	node_data_field_accessor
 scene2d	createNode2D	generic_function
-scene2d-gl	glNode2DVelocityWriter	skip:backend_behavior_policy_skip
-scene2d-gl	glParticleEmitter2DVelocityWriter	skip:backend_behavior_policy_skip
 scene3d	createNode3D	generic_function
 share	canShareContent	unreachable_carrier
 share	canShareFiles	unreachable_carrier

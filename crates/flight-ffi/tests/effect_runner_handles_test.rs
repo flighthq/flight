@@ -145,6 +145,42 @@ fn gl_velocity_writers_cross_as_typed_owned_function_values() {
     assert!(!STATS.contains("velocity hook receives a private borrow-scoped context"));
 }
 
+#[test]
+fn gl_velocity_writers_dispatch_from_real_motion_in_strict_c() {
+    for producer in [
+        "flight_gl_node2d_velocity_writer()",
+        "flight_gl_particle_emitter2d_velocity_writer()",
+    ] {
+        assert!(
+            SDL_GL_RENDER_SOURCE.contains(producer),
+            "strict-C proof lacks `{producer}`"
+        );
+    }
+    for operation in [
+        "flight_contribute_transform_velocity(field, root)",
+        "flight_set_node2d_x(root, 2.0)",
+        "flight_set_particle_emitter_2d_particle_velocity(emitter, horizontal_particle, 1.0f, 0.0f)",
+        "flight_set_particle_emitter_2d_particle_velocity(emitter, vertical_particle, 0.0f, 1.0f)",
+        "flight_register_gl_velocity_writer(state, kind, writer)",
+        "flight_register_gl_velocity_writer(state, particle_kind, particle_writer)",
+    ] {
+        assert!(
+            SDL_GL_RENDER_SOURCE.contains(operation),
+            "strict-C proof lacks `{operation}`"
+        );
+    }
+    for observation in [
+        "pixel_matches(frame, 12, 9, UINT32_C(0xff0000ff))",
+        "pixel_matches(frame, 22, 10, UINT32_C(0xff0000ff))",
+        "pixel_matches(frame, 38, 20, UINT32_C(0x00ff00ff))",
+    ] {
+        assert!(
+            SDL_GL_RENDER_SOURCE.contains(observation),
+            "strict-C proof lacks `{observation}`"
+        );
+    }
+}
+
 // Strict C can choose a format supported by the live context, build one complete compressed level,
 // and drive the registered uploader while the host wrapper retains temporary GL texture ownership.
 #[test]
