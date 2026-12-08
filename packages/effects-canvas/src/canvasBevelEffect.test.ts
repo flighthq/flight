@@ -119,6 +119,27 @@ describe('applyBevelEffectToCanvas', () => {
     expect(entries.indexOf('shade->side|destination-out')).toBeLessThan(entries.indexOf('lit->side|destination-out'));
   });
 
+  it('tints each side with its packed colour and folds the colour alpha in once', () => {
+    // The tint decodes a packed 0xRRGGBBAA. Handing it a 24-bit 0xRRGGBB instead shifts every channel
+    // down one place, so a white highlight drew cyan and a black shadow drew nothing at all.
+    const { source, dest } = scene();
+    const { pool, targets } = seededPool(SCRATCH);
+    const tinted = targets[SCRATCH.indexOf('tinted')];
+    const fills: string[] = [];
+    vi.spyOn(tinted.context, 'fillRect').mockImplementation(() => {
+      fills.push(String(tinted.context.fillStyle));
+    });
+
+    applyBevelEffectToCanvas(source, dest, pool, bevel({ highlightColor: 0xff800080, shadowColor: 0x0000ffff }));
+
+    const reference = createCanvasTextureRenderTarget(1, 1).context;
+    const normalize = (css: string): string => {
+      reference.fillStyle = css;
+      return String(reference.fillStyle);
+    };
+    expect(fills).toEqual([normalize('rgba(255,128,0,0.502)'), normalize('rgba(0,0,255,1.000)')]);
+  });
+
   it('converts the angle from degrees', () => {
     const { source, dest } = scene();
     const { pool, targets } = seededPool(SCRATCH);

@@ -1,4 +1,3 @@
-import { getColorAlpha, getColorRgb } from '@flighthq/color/contract';
 import type { BevelEffect } from '@flighthq/effects/contract';
 import { getCanvasSurfaceHost } from '@flighthq/scene2d-canvas/contract';
 import type { CanvasRenderState, CanvasTextureRenderTarget } from '@flighthq/scene2d-canvas/contract';
@@ -115,28 +114,15 @@ function applyBevelEffectToCanvasWithPool(
   clearCanvasTarget(side);
   compositeCanvasImage(side, lit);
   compositeCanvasImage(side, shade, 0, 0, 'destination-out');
-  const highlightPacked = effect.highlightColor ?? 0xffffffff;
-  drawCanvasTintedAlphaMask(
-    tinted,
-    side,
-    getColorRgb(highlightPacked),
-    (effect.highlightAlpha ?? 1) * getColorAlpha(highlightPacked),
-    strength,
-  );
+  // The tint takes the packed colour whole and folds its own alpha into the effect alpha itself.
+  drawCanvasTintedAlphaMask(tinted, side, effect.highlightColor ?? 0xffffffff, effect.highlightAlpha ?? 1, strength);
   compositeCanvasImage(band, tinted);
 
   // Shadow side: the same difference the other way round.
   clearCanvasTarget(side);
   compositeCanvasImage(side, shade);
   compositeCanvasImage(side, lit, 0, 0, 'destination-out');
-  const shadowPacked = effect.shadowColor ?? 0x000000ff;
-  drawCanvasTintedAlphaMask(
-    tinted,
-    side,
-    getColorRgb(shadowPacked),
-    (effect.shadowAlpha ?? 1) * getColorAlpha(shadowPacked),
-    strength,
-  );
+  drawCanvasTintedAlphaMask(tinted, side, effect.shadowColor ?? 0x000000ff, effect.shadowAlpha ?? 1, strength);
   compositeCanvasImage(band, tinted);
 
   clipCanvasBevelBand(band, source, effect.bevelType);
