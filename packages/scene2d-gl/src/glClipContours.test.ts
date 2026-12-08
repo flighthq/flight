@@ -1,15 +1,17 @@
-import { createMatrix } from '@flighthq/geometry/contract';
-import { createViewport } from '@flighthq/node/contract';
+import { createClipRegionFromContours } from '@flighthq/clip/contract';
+import { createMatrix, setRectangle } from '@flighthq/geometry/contract';
+import { createViewport, getNodeLocalBoundsRectangle } from '@flighthq/node/contract';
 import {
   beginGlRenderPass,
   createGlTextureRenderTarget,
   endGlRenderPass,
   getGlRenderStateRuntime,
 } from '@flighthq/render-gl/contract';
-import { createRenderCache } from '@flighthq/render/contract';
-import { createDisplayObject } from '@flighthq/scene2d/contract';
+import { createRenderCache, getRenderProxy2D } from '@flighthq/render/contract';
+import { createDisplayObject, setNode2DClip } from '@flighthq/scene2d/contract';
 
 import { createGlCacheState, ensureGlRenderCacheTarget, refreshGlRenderCache } from './glCache.ts';
+import { enableGlClipSupport } from './glClip.ts';
 import { popGlClipContours, pushGlClipContours } from './glClipContours.ts';
 import { createGlState } from './glTestHelper.ts';
 
@@ -45,6 +47,26 @@ describe('pushGlClipContours', () => {
     expect(binds[0][0]).toBeTruthy();
     expect(binds[0][0]).not.toBe(previous);
     expect(binds.at(-1)?.[0]).toBe(previous);
+  });
+
+  it('uploads the cache-local clip transform when baking a placed node', () => {
+    const { state, gl } = createGlState();
+    const cacheState = createGlCacheState(state, state.registries);
+    enableGlClipSupport(cacheState);
+    const cache = createRenderCache();
+    const source = createDisplayObject();
+    source.x = 150;
+    source.y = 80;
+    source.scaleX = 2;
+    source.scaleY = 2;
+    setRectangle(getNodeLocalBoundsRectangle(source), -10, -6, 50, 50);
+    setNode2DClip(source, createClipRegionFromContours(SQUARE, 'nonZero'));
+
+    expect(refreshGlRenderCache(state, cacheState, cache, source, { padding: 7 })).toBe(true);
+
+    expect(gl.uniformMatrix3fv).toHaveBeenCalledWith(expect.anything(), false, [1, 0, 0, 0, 1, 0, 17, 13, 1]);
+    expect(cache.transform).toMatchObject({ tx: -17, ty: -13 });
+    expect(getRenderProxy2D(cacheState, source)?.transform2D).toMatchObject({ a: 2, d: 2, tx: 150, ty: 80 });
   });
 
   it('rejects a shared-context cache refresh into the contour target before it can clear coverage', () => {
