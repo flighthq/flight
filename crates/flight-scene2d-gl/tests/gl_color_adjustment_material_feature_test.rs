@@ -271,6 +271,13 @@ mod register_gl_color_adjustment_material_feature {
         flush_gl_quad_batch_writer(&mut state);
         assert!(count_calls("uniform_4_f32") > 0);
         assert_eq!(count_calls("draw_elements_instanced"), 1);
+        let sources = calls_with("shader_source");
+        assert!(!sources.is_empty());
+        assert!(
+            sources
+                .iter()
+                .all(|call| call.text.contains("precision highp float;"))
+        );
     }
 
     #[test]

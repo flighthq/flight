@@ -74,7 +74,7 @@ const GL_COLOR_MATRIX_FRAGMENT_CHUNK: &str = gl_color_matrix_fragment_chunk!();
 // Per-instance color-adjustment program: the base quad-batch vertex work plus two vec4 instance
 // attributes (a_colorScale / a_colorBias) carried through to the fragment stage.
 const CT_INSTANCED_VS: &str = "#version 300 es
-precision mediump float;
+precision highp float;
 
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec2 a_matAB;
@@ -109,7 +109,7 @@ void main() {
 // The common varying-tint path: one normalized RGBA8 multiplier (4 bytes per instance), with no
 // offset stream. It is widened to CT_INSTANCED_VS only if an affine transform with offsets appears.
 const CT_PACKED_TINT_VS: &str = "#version 300 es
-precision mediump float;
+precision highp float;
 
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec2 a_matAB;
@@ -140,7 +140,7 @@ void main() {
 
 const CT_PACKED_TINT_FS: &str = concat!(
     "#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 v_texCoord;
 in float v_alpha;
 in vec4 v_colorScale;
@@ -163,7 +163,7 @@ void main() {
 
 const CT_INSTANCED_FS: &str = concat!(
     "#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 v_texCoord;
 in float v_alpha;
 in vec4 v_colorScale;
@@ -186,7 +186,7 @@ void main() {
 );
 
 const CT_MATRIX_INSTANCED_VS: &str = "#version 300 es
-precision mediump float;
+precision highp float;
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec2 a_matAB;
 layout(location = 2) in vec2 a_matCD;
@@ -225,7 +225,7 @@ void main() {
 
 const CT_MATRIX_INSTANCED_FS: &str = concat!(
     "#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 v_texCoord;
 in float v_alpha;
 in vec4 v_ctRow0;
@@ -254,7 +254,7 @@ void main() {
 // u_colorScale/u_colorBias uniforms and shared by every instance.
 const UNIFORM_CT_FS: &str = concat!(
     "#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 v_texCoord;
 in float v_alpha;
 uniform sampler2D u_texture;
@@ -293,7 +293,7 @@ void main() {
 // uniform/instanced color-adjustment shaders.
 const SHAPE_MESH_CT_FS: &str = concat!(
     "#version 300 es
-precision mediump float;
+precision highp float;
 uniform vec4 u_color;
 uniform vec4 u_colorScale;
 uniform vec4 u_colorBias;
@@ -313,7 +313,7 @@ void main() {
 
 const SHAPE_MESH_MATRIX_FS: &str = concat!(
     "#version 300 es
-precision mediump float;
+precision highp float;
 uniform vec4 u_color;
 uniform vec4 u_ctRow0;
 uniform vec4 u_ctRow1;

@@ -30,7 +30,7 @@ const QUAD_BATCH_INSTANCE_STRIDE = QUAD_BATCH_INSTANCE_FLOATS * 4;
 const MAX_INSTANCE_ATTRIB_LOCATION = 8;
 
 export const QUAD_BATCH_VS = `#version 300 es
-precision mediump float;
+precision highp float;
 
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec2 a_matAB;
@@ -57,7 +57,7 @@ void main() {
 }`;
 
 const QUAD_BATCH_FS = `#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 v_texCoord;
 in float v_alpha;
 uniform sampler2D u_texture;

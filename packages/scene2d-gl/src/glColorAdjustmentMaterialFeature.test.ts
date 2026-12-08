@@ -196,6 +196,9 @@ describe('registerGlColorAdjustmentMaterialFeature', () => {
     flushGlQuadBatchWriter(state);
     expect(gl.uniform4f).toHaveBeenCalled();
     expect(gl.drawElementsInstanced).toHaveBeenCalled();
+    const sources = vi.mocked(gl.shaderSource).mock.calls;
+    expect(sources.length).toBeGreaterThan(0);
+    expect(sources.every(([, source]) => source.includes('precision highp float;'))).toBe(true);
   });
 
   it('uploads a four-byte per-instance tint buffer on flush when tints vary', () => {
