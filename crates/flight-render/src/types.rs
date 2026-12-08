@@ -171,6 +171,8 @@ pub struct RenderStateRuntime<S: RenderState> {
 pub struct RenderProxy<S: RenderState> {
     pub(crate) runtime: EntityRuntimeSlot,
     pub source: NodeRef,
+    // The source kind can differ from the effective kind selected by a render adapter.
+    pub(crate) source_kind: Kind,
     pub kind: Kind,
     pub next: Option<u64>,
     pub alpha: f32,

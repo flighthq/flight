@@ -171,6 +171,8 @@ export interface SpriteRenderer extends NodeRenderer {
 export interface RenderProxy extends EntityRaw {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   source: NodeAny;
+  // The source kind can differ from the effective kind selected by a render adapter.
+  sourceKind: Kind;
   kind: Kind;
   next: RenderProxy | null;
 

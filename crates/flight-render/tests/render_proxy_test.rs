@@ -389,6 +389,29 @@ mod get_or_create_render_proxy_2d {
         assert!(std::ptr::eq(data.renderer.unwrap(), &DATA_RENDERER));
         assert_eq!(data.renderer_map_id, state.runtime.renderer_map_id);
     }
+
+    #[test]
+    fn refreshes_prepared_data_when_two_source_kinds_share_a_renderer() {
+        let mut state = requires_invalidation_state();
+        let mut proxies = crate::support::test_default::<RenderProxies2D<BaseRenderState>>();
+        let source = display_node();
+        register_node_renderer(&mut state, "DisplayObject".to_string(), &DIRTY_RENDERER);
+        register_node_renderer(&mut state, "TestShape".to_string(), &DIRTY_RENDERER);
+        prepare_scene_2d_render(&mut state, &mut proxies, &source);
+        let original = get_render_proxy_2d(&proxies, &source)
+            .unwrap()
+            .renderer_data
+            .clone()
+            .unwrap();
+
+        source.write().unwrap().node_fields_mut().kind = "TestShape".to_string();
+        assert!(prepare_scene_2d_render(&mut state, &mut proxies, &source));
+
+        let proxy = get_render_proxy_2d(&proxies, &source).unwrap();
+        assert_eq!(proxy.kind, "TestShape");
+        assert!(std::ptr::eq(proxy.renderer.unwrap(), &DIRTY_RENDERER));
+        assert!(!Arc::ptr_eq(proxy.renderer_data.as_ref().unwrap(), &original));
+    }
 }
 
 mod get_render_proxy_2d {

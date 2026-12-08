@@ -18,12 +18,14 @@ use crate::{
 /// renderer data during construction. D23: `source` is defining content and `state` the D5 context
 /// (Principal 06d7a025).
 pub fn create_render_proxy<S: RenderState>(state: &mut S, source: &NodeRef) -> RenderProxy<S> {
-    let renderer = resolve_render_proxy_renderer(state, &node_kind(source));
+    let kind = node_kind(source);
+    let renderer = resolve_render_proxy_renderer(state, &kind);
     let renderer_data = renderer.and_then(|value| (value.create_data)(state, source));
     return RenderProxy {
         runtime: EntityRuntimeSlot::default(),
         source: source.clone(),
-        kind: node_kind(source),
+        source_kind: kind.clone(),
+        kind,
         next: None,
         alpha: 1.0,
         appearance_frame_id: -1,
@@ -89,6 +91,7 @@ fn clone_render_proxy_2d<S: RenderState>(source: &RenderProxy2D<S>) -> RenderPro
         proxy: RenderProxy {
             runtime: EntityRuntimeSlot::default(),
             source: source.source.clone(),
+            source_kind: source.source_kind.clone(),
             kind: source.kind.clone(),
             next: source.next,
             alpha: source.alpha,
@@ -170,13 +173,14 @@ fn ensure_proxy_index<S: RenderState>(
             index
         }
     };
-    let update = proxies.entries[index]
-        .as_ref()
-        .is_some_and(|proxy| proxy.renderer_map_id != state.render_runtime().renderer_map_id);
-    if update {
-        let mut proxy = proxies.entries[index].take().unwrap();
+    let proxy = proxies.entries[index].as_mut().unwrap();
+    let source_kind_changed = proxy.source_kind != source.read().unwrap().node_fields().kind;
+    if source_kind_changed {
+        proxy.kind = node_kind(source);
+        proxy.last_local_content_id = -1;
+    }
+    if source_kind_changed || proxy.renderer_map_id != state.render_runtime().renderer_map_id {
         update_render_proxy_renderer(state, &mut proxy.proxy);
-        proxies.entries[index] = Some(proxy);
     }
     return index;
 }
@@ -187,26 +191,7 @@ pub fn get_or_create_render_proxy_2d<'a, S: RenderState>(
     proxies: &'a mut RenderProxies2D<S>,
     source: &NodeRef,
 ) -> &'a mut RenderProxy2D<S> {
-    let id = node_id(source);
-    let index = match proxies.by_uid.get(&id).copied() {
-        Some(index) => index,
-        None => {
-            let index = proxies.entries.len();
-            proxies
-                .entries
-                .push(Some(create_render_proxy_2d(state, source)));
-            proxies.by_uid.insert(id, index);
-            index
-        }
-    };
-    let should_update = proxies.entries[index]
-        .as_ref()
-        .is_some_and(|proxy| proxy.renderer_map_id != state.render_runtime().renderer_map_id);
-    if should_update {
-        let mut proxy = proxies.entries[index].take().unwrap();
-        update_render_proxy_renderer(state, &mut proxy.proxy);
-        proxies.entries[index] = Some(proxy);
-    }
+    let index = ensure_proxy_index(state, proxies, source);
     return proxies.entries[index].as_mut().unwrap();
 }
 
@@ -379,12 +364,14 @@ pub fn update_render_proxy_2d<S: RenderState>(
 pub fn update_render_proxy_renderer<S: RenderState>(state: &mut S, node: &mut RenderProxy<S>) {
     let renderer = resolve_render_proxy_renderer(state, &node.kind);
     let source_id = node_id(&node.source);
+    let source_kind = node_kind(&node.source);
     let renderer_changed = match (node.renderer, renderer) {
         (Some(a), Some(b)) => !std::ptr::eq(a, b),
         (None, None) => false,
         _ => true,
     };
-    if renderer_changed || node.renderer_data_source_id != source_id {
+    if renderer_changed || node.renderer_data_source_id != source_id || node.source_kind != source_kind
+    {
         if let Some(data) = node.renderer_data.take()
             && let Some(destroy) = node.renderer.and_then(|value| value.destroy_data)
         {
@@ -394,6 +381,7 @@ pub fn update_render_proxy_renderer<S: RenderState>(state: &mut S, node: &mut Re
         node.renderer_data = renderer.and_then(|value| (value.create_data)(state, &node.source));
         node.renderer_data_source_id = source_id;
     }
+    node.source_kind = source_kind;
     node.renderer_map_id = state.render_runtime().renderer_map_id;
 }
 

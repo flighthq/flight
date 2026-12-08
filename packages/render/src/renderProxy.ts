@@ -74,7 +74,12 @@ export function getOrCreateRenderProxy2D(state: RenderState, source: Node2D): Re
     renderProxyMap.set(source, node);
     runtime.renderProxySources.add(source);
   }
-  if (node.rendererMapId !== runtime.rendererMapId) {
+  const sourceKindChanged = node.sourceKind !== source.kind;
+  if (sourceKindChanged) {
+    node.kind = source.kind;
+    node.lastLocalContentId = -1;
+  }
+  if (sourceKindChanged || node.rendererMapId !== runtime.rendererMapId) {
     updateRenderProxyRenderer(state, node);
   }
   return node;
@@ -88,6 +93,7 @@ export function initializeRenderProxy(out: EntityConstruction<RenderProxy>, stat
   const runtime = getRenderStateRuntime(state);
   const renderer = resolveRenderProxyRenderer(state, source.kind);
   out.source = source;
+  out.sourceKind = source.kind;
   out.kind = source.kind;
   out.next = null;
   out.alpha = 1;
@@ -197,13 +203,15 @@ export function updateRenderProxy2D(
 export function updateRenderProxyRenderer(state: RenderState, node: RenderProxy): void {
   const runtime = getRenderStateRuntime(state);
   const renderer = resolveRenderProxyRenderer(state, node.kind);
-  if (node.renderer !== renderer || node.rendererDataSource !== node.source) {
+  const sourceKind = node.source.kind;
+  if (node.renderer !== renderer || node.rendererDataSource !== node.source || node.sourceKind !== sourceKind) {
     // Free the outgoing renderer's GPU resources before replacing the data it owned.
     if (node.rendererData !== null) node.renderer?.destroyData?.(state, node.rendererData);
     node.renderer = renderer;
     node.rendererData = renderer?.createData(state, node.source) ?? null;
     node.rendererDataSource = node.source;
   }
+  node.sourceKind = sourceKind;
   node.rendererMapId = runtime.rendererMapId;
 }
 

@@ -13,7 +13,7 @@ import {
   invalidateNodeLocalTransform,
   removeNodeChild,
 } from '@flighthq/node/contract';
-import type { Node } from '@flighthq/node/contract';
+import type { Node, RendererData } from '@flighthq/node/contract';
 import { createDisplayObject, setNode2DClip } from '@flighthq/scene2d/contract';
 import { createSprite } from '@flighthq/scene2d/contract';
 import type { Node2D } from '@flighthq/scene2d/contract';
@@ -264,6 +264,29 @@ describe('getOrCreateRenderProxy2D', () => {
 
     expect(node.renderer).toBe(renderer);
     expect(node.rendererMapId).toBe(runtime.rendererMapId);
+  });
+
+  it('refreshes a prepared proxy when the source kind changes', () => {
+    const state = createRenderState({ sceneGraphSyncPolicy: 'requiresInvalidation' });
+    const source = createDisplayObject();
+    const original = { createData: () => allocateEntity<RendererData>(), destroyData: vi.fn(), submit: vi.fn() };
+    const replacement = { createData: () => allocateEntity<RendererData>(), submit: vi.fn() };
+    registerNodeRenderer(state, source.kind, original);
+    registerNodeRenderer(state, 'TestShape', replacement);
+    prepareScene2DRender(state, source);
+    const proxy = getRenderProxy2D(state, source)!;
+    const originalData = proxy.rendererData;
+
+    source.kind = 'TestShape';
+    expect(prepareScene2DRender(state, source)).toBe(true);
+
+    expect(getRenderProxy2D(state, source)).toBe(proxy);
+    expect(proxy.kind).toBe('TestShape');
+    expect(proxy.renderer).toBe(replacement);
+    expect(proxy.rendererData).not.toBe(originalData);
+    expect(original.destroyData).toHaveBeenCalledOnce();
+    expect(original.destroyData).toHaveBeenCalledWith(state, originalData);
+    expect(prepareScene2DRender(state, source)).toBe(false);
   });
 });
 
