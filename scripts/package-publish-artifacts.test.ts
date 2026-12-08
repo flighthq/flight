@@ -84,49 +84,45 @@ describe('package publish artifacts', () => {
     }
   });
 
-  it(
-    'checks the npm tarball for conventional files and declared entry points',
-    { timeout: 30_000 },
-    async () => {
-      const directory = mkdtempSync(join(tmpdir(), 'flight-pack-artifacts-'));
-      const packManifest = {
-        ...manifest,
-        exports: { '.': { default: './index.js' }, './contract': { default: './contract.js' } },
-        files: ['index.js'],
-        main: 'index.js',
-      };
-      writeFileSync(join(directory, 'package.json'), `${JSON.stringify(packManifest, null, 2)}\n`);
-      writeFileSync(join(directory, 'index.js'), 'export {};\n');
+  it('checks the npm tarball for conventional files and declared entry points', { timeout: 30_000 }, async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'flight-pack-artifacts-'));
+    const packManifest = {
+      ...manifest,
+      exports: { '.': { default: './index.js' }, './contract': { default: './contract.js' } },
+      files: ['index.js'],
+      main: 'index.js',
+    };
+    writeFileSync(join(directory, 'package.json'), `${JSON.stringify(packManifest, null, 2)}\n`);
+    writeFileSync(join(directory, 'index.js'), 'export {};\n');
 
-      try {
-        await withTemporaryPublishArtifacts(
-          {
-            packageDir: directory,
-            manifest,
-            rootReadme: '# Flight\n',
-            license: 'license text\n',
-            sourceRef,
-          },
-          async () => {
-            const output = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts', '--offline'], {
-              cwd: directory,
-              encoding: 'utf8',
-            });
-            type PackedPackage = { files: { path: string }[] };
-            const report = JSON.parse(output) as PackedPackage[] | Record<string, PackedPackage>;
-            const packed = Array.isArray(report) ? report[0] : report[packManifest.name];
-            expect(packed?.files.map((file) => file.path).sort()).toEqual([
-              'LICENSE.md',
-              'README.md',
-              'index.js',
-              'package.json',
-            ]);
-            expect(getMissingPackedPackageFiles(packManifest, output)).toEqual(['contract.js']);
-          },
-        );
-      } finally {
-        rmSync(directory, { recursive: true, force: true });
-      }
-    },
-  );
+    try {
+      await withTemporaryPublishArtifacts(
+        {
+          packageDir: directory,
+          manifest,
+          rootReadme: '# Flight\n',
+          license: 'license text\n',
+          sourceRef,
+        },
+        async () => {
+          const output = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts', '--offline'], {
+            cwd: directory,
+            encoding: 'utf8',
+          });
+          type PackedPackage = { files: { path: string }[] };
+          const report = JSON.parse(output) as PackedPackage[] | Record<string, PackedPackage>;
+          const packed = Array.isArray(report) ? report[0] : report[packManifest.name];
+          expect(packed?.files.map((file) => file.path).sort()).toEqual([
+            'LICENSE.md',
+            'README.md',
+            'index.js',
+            'package.json',
+          ]);
+          expect(getMissingPackedPackageFiles(packManifest, output)).toEqual(['contract.js']);
+        },
+      );
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
 });
