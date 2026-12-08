@@ -373,6 +373,37 @@ fn convolution_antialiasing_and_bevel_gl_effect_runner_batch_has_independent_pix
     }
 }
 
+#[test]
+fn alpha_mask_shadow_and_glow_gl_effect_runners_have_independent_pixel_proofs() {
+    for (runner, c_name) in [
+        ("glCustomShaderEffectRunner", "custom_shader"),
+        ("glDropShadowEffectRunner", "drop_shadow"),
+        ("glGradientBevelEffectRunner", "gradient_bevel"),
+        ("glGradientGlowEffectRunner", "gradient_glow"),
+        ("glInnerGlowEffectRunner", "inner_glow"),
+        ("glInnerShadowEffectRunner", "inner_shadow"),
+        ("glOuterGlowEffectRunner", "outer_glow"),
+    ] {
+        assert!(ROOT_CENSUS.contains(&format!("effects-gl\t{runner}\tgenerated\t")));
+        assert!(SDL_GL_RENDER_SOURCE.contains(&format!("flight_get_gl_{c_name}_effect_runner()")));
+    }
+    for observation in [
+        "custom_shader_center[0] > 240",
+        "custom_shader_corner[3] < 10",
+        "custom_shader_mask, drop_shadow_pixels, false, 1",
+        "custom_shader_mask, gradient_bevel_pixels, 0",
+        "custom_shader_mask, gradient_glow_pixels, false,",
+        "custom_shader_mask, inner_glow_pixels, true, 1",
+        "custom_shader_mask, inner_shadow_pixels, true, 0",
+        "custom_shader_mask, outer_glow_pixels, false, 2",
+    ] {
+        assert!(
+            SDL_GL_RENDER_SOURCE.contains(observation),
+            "strict-C proof lacks `{observation}`"
+        );
+    }
+}
+
 // A GL state's shape rasterizer crosses as its own handle: the getter hands out an owned clone, the
 // registrar clones the caller's handle, and NULL removes the registered rasterizer.
 #[test]

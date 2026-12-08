@@ -308,6 +308,36 @@ static unsigned int gl_effect_chromatic_pixels(const uint8_t pixels[8 * 8 * 4],
   return chromatic;
 }
 
+static unsigned int gl_effect_colored_pixels_in_alpha_region(
+    const uint8_t mask[8 * 8 * 4], const uint8_t pixels[8 * 8 * 4], bool inside,
+    size_t color_channel, unsigned int threshold) {
+  unsigned int colored = 0;
+  for (size_t index = 0; index < 8 * 8; ++index) {
+    bool mask_inside = mask[index * 4 + 3] > 128;
+    if (mask_inside == inside && pixels[index * 4 + color_channel] > threshold &&
+        pixels[index * 4 + 3] > threshold) {
+      colored += 1;
+    }
+  }
+  return colored;
+}
+
+static unsigned int gl_effect_channel_range_in_alpha_region(
+    const uint8_t mask[8 * 8 * 4], const uint8_t pixels[8 * 8 * 4], size_t color_channel) {
+  uint8_t minimum = 255;
+  uint8_t maximum = 0;
+  unsigned int samples = 0;
+  for (size_t index = 0; index < 8 * 8; ++index) {
+    if (mask[index * 4 + 3] > 128) {
+      uint8_t value = pixels[index * 4 + color_channel];
+      minimum = value < minimum ? value : minimum;
+      maximum = value > maximum ? value : maximum;
+      samples += 1;
+    }
+  }
+  return samples == 0 ? 0 : (unsigned int)maximum - minimum;
+}
+
 static int verify_gl_effect_runner_dispatch(void *state) {
   void *source = flight_create_gl_velocity_target(state, 8.0, 8.0);
   void *destination = flight_create_gl_velocity_target(state, 8.0, 8.0);
@@ -779,12 +809,180 @@ static int verify_gl_effect_runner_dispatch(void *state) {
   CHECK(read_gl_effect_image(state, destination, crt_pixels));
   CHECK(gl_effect_red_range(crt_pixels) > 200);
 
+  void *custom_shader = flight_create_custom_shader_effect();
+  void *custom_shader_effect = flight_upcast_custom_shader_effect(custom_shader);
+  const FlightBuiltinGlEffectRunner *custom_shader_runner =
+      flight_get_gl_custom_shader_effect_runner();
+  const FlightBuiltinGlEffectResolver *custom_shader_resolver =
+      flight_get_is_gl_custom_shader_effect_resolvable();
+  CHECK(custom_shader != NULL && custom_shader_effect != NULL && custom_shader_runner != NULL &&
+        custom_shader_resolver != NULL);
+  CHECK(flight_set_custom_shader_effect_shader_key(custom_shader, "flight.ffi.alpha-mask"));
+  flight_register_gl_custom_shader_source(
+      state, "flight.ffi.alpha-mask",
+      "#version 300 es\n"
+      "precision highp float;\n"
+      "in vec2 v_texCoord;\n"
+      "out vec4 o_color;\n"
+      "void main() {\n"
+      "  vec2 delta = abs(v_texCoord - vec2(0.5));\n"
+      "  float alpha = delta.x < 0.26 && delta.y < 0.26 ? 1.0 : 0.0;\n"
+      "  o_color = vec4(alpha);\n"
+      "}\n");
+  flight_register_gl_effect(state, "flight.ffi.CustomShaderMask", custom_shader_runner,
+                            custom_shader_resolver);
+  CHECK(clear_gl_effect_target(destination, 0.0f, 0.0f, 0.0f, 0.0f));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.CustomShaderMask", source,
+                                           destination, custom_shader_effect));
+  uint8_t custom_shader_center[4] = {0};
+  uint8_t custom_shader_corner[4] = {0};
+  uint8_t custom_shader_mask[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_pixel(state, destination, 4, 4, custom_shader_center));
+  CHECK(read_gl_effect_pixel(state, destination, 0, 0, custom_shader_corner));
+  CHECK(read_gl_effect_image(state, destination, custom_shader_mask));
+  CHECK(custom_shader_center[0] > 240 && custom_shader_center[1] > 240 &&
+        custom_shader_center[2] > 240 && custom_shader_center[3] > 240 &&
+        custom_shader_corner[3] < 10);
+
+  void *drop_shadow = flight_create_drop_shadow_effect();
+  void *drop_shadow_effect = flight_upcast_drop_shadow_effect(drop_shadow);
+  const FlightBuiltinGlEffectRunner *drop_shadow_runner =
+      flight_get_gl_drop_shadow_effect_runner();
+  CHECK(drop_shadow != NULL && drop_shadow_effect != NULL && drop_shadow_runner != NULL);
+  CHECK(flight_set_drop_shadow_effect_angle(drop_shadow, 0.0));
+  CHECK(flight_set_drop_shadow_effect_blur_x(drop_shadow, 1.0));
+  CHECK(flight_set_drop_shadow_effect_blur_y(drop_shadow, 1.0));
+  CHECK(flight_set_drop_shadow_effect_color(drop_shadow, 0x00ff00ffu));
+  CHECK(flight_set_drop_shadow_effect_distance(drop_shadow, 2.0));
+  CHECK(flight_set_drop_shadow_effect_source_mode(drop_shadow, 1));
+  flight_register_gl_effect(state, "flight.ffi.DropShadow", drop_shadow_runner, NULL);
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.DropShadow", destination, scratch,
+                                           drop_shadow_effect));
+  uint8_t drop_shadow_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, drop_shadow_pixels));
+  CHECK(gl_effect_colored_pixels_in_alpha_region(custom_shader_mask, drop_shadow_pixels, false, 1,
+                                                  32) > 0);
+
+  uint32_t bevel_colors[] = {0xff0000, 0x00ff00};
+  float bevel_alphas[] = {1.0f, 1.0f};
+  float bevel_ratios[] = {0.0f, 255.0f};
+  void *gradient_bevel = flight_create_gradient_bevel_effect();
+  void *gradient_bevel_effect = flight_upcast_gradient_bevel_effect(gradient_bevel);
+  const FlightBuiltinGlEffectRunner *gradient_bevel_runner =
+      flight_get_gl_gradient_bevel_effect_runner();
+  CHECK(gradient_bevel != NULL && gradient_bevel_effect != NULL &&
+        gradient_bevel_runner != NULL);
+  CHECK(flight_set_gradient_bevel_effect_colors(gradient_bevel, bevel_colors, 2));
+  CHECK(flight_set_gradient_bevel_effect_alphas(gradient_bevel, bevel_alphas, 2));
+  CHECK(flight_set_gradient_bevel_effect_ratios(gradient_bevel, bevel_ratios, 2));
+  CHECK(flight_set_gradient_bevel_effect_angle(gradient_bevel, 0.0));
+  CHECK(flight_set_gradient_bevel_effect_blur_x(gradient_bevel, 1.0));
+  CHECK(flight_set_gradient_bevel_effect_blur_y(gradient_bevel, 1.0));
+  CHECK(flight_set_gradient_bevel_effect_distance(gradient_bevel, 2.0));
+  CHECK(flight_set_gradient_bevel_effect_source_mode(gradient_bevel, 1));
+  flight_register_gl_effect(state, "flight.ffi.GradientBevel", gradient_bevel_runner, NULL);
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.GradientBevel", destination, scratch,
+                                           gradient_bevel_effect));
+  uint8_t gradient_bevel_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, gradient_bevel_pixels));
+  CHECK(gl_effect_channel_range_in_alpha_region(custom_shader_mask, gradient_bevel_pixels, 0) >
+        40);
+
+  uint32_t glow_colors[] = {0x0000ff, 0xffff00};
+  float glow_alphas[] = {0.0f, 1.0f};
+  float glow_ratios[] = {0.0f, 255.0f};
+  void *gradient_glow = flight_create_gradient_glow_effect();
+  void *gradient_glow_effect = flight_upcast_gradient_glow_effect(gradient_glow);
+  const FlightBuiltinGlEffectRunner *gradient_glow_runner =
+      flight_get_gl_gradient_glow_effect_runner();
+  CHECK(gradient_glow != NULL && gradient_glow_effect != NULL && gradient_glow_runner != NULL);
+  CHECK(flight_set_gradient_glow_effect_colors(gradient_glow, glow_colors, 2));
+  CHECK(flight_set_gradient_glow_effect_alphas(gradient_glow, glow_alphas, 2));
+  CHECK(flight_set_gradient_glow_effect_ratios(gradient_glow, glow_ratios, 2));
+  CHECK(flight_set_gradient_glow_effect_blur_x(gradient_glow, 2.0));
+  CHECK(flight_set_gradient_glow_effect_blur_y(gradient_glow, 2.0));
+  CHECK(flight_set_gradient_glow_effect_source_mode(gradient_glow, 1));
+  flight_register_gl_effect(state, "flight.ffi.GradientGlow", gradient_glow_runner, NULL);
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.GradientGlow", destination, scratch,
+                                           gradient_glow_effect));
+  uint8_t gradient_glow_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, gradient_glow_pixels));
+  CHECK(gl_effect_colored_pixels_in_alpha_region(custom_shader_mask, gradient_glow_pixels, false,
+                                                  2, 16) > 0);
+
+  void *inner_glow = flight_create_inner_glow_effect();
+  void *inner_glow_effect = flight_upcast_inner_glow_effect(inner_glow);
+  const FlightBuiltinGlEffectRunner *inner_glow_runner =
+      flight_get_gl_inner_glow_effect_runner();
+  CHECK(inner_glow != NULL && inner_glow_effect != NULL && inner_glow_runner != NULL);
+  CHECK(flight_set_inner_glow_effect_blur_x(inner_glow, 2.0));
+  CHECK(flight_set_inner_glow_effect_blur_y(inner_glow, 2.0));
+  CHECK(flight_set_inner_glow_effect_color(inner_glow, 0x00ff00ffu));
+  CHECK(flight_set_inner_glow_effect_source_mode(inner_glow, 1));
+  flight_register_gl_effect(state, "flight.ffi.InnerGlow", inner_glow_runner, NULL);
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.InnerGlow", destination, scratch,
+                                           inner_glow_effect));
+  uint8_t inner_glow_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, inner_glow_pixels));
+  CHECK(gl_effect_colored_pixels_in_alpha_region(custom_shader_mask, inner_glow_pixels, true, 1,
+                                                  32) > 0);
+
+  void *inner_shadow = flight_create_inner_shadow_effect();
+  void *inner_shadow_effect = flight_upcast_inner_shadow_effect(inner_shadow);
+  const FlightBuiltinGlEffectRunner *inner_shadow_runner =
+      flight_get_gl_inner_shadow_effect_runner();
+  CHECK(inner_shadow != NULL && inner_shadow_effect != NULL && inner_shadow_runner != NULL);
+  CHECK(flight_set_inner_shadow_effect_angle(inner_shadow, 0.0));
+  CHECK(flight_set_inner_shadow_effect_blur_x(inner_shadow, 1.0));
+  CHECK(flight_set_inner_shadow_effect_blur_y(inner_shadow, 1.0));
+  CHECK(flight_set_inner_shadow_effect_color(inner_shadow, 0xff0000ffu));
+  CHECK(flight_set_inner_shadow_effect_distance(inner_shadow, 1.0));
+  CHECK(flight_set_inner_shadow_effect_source_mode(inner_shadow, 1));
+  flight_register_gl_effect(state, "flight.ffi.InnerShadow", inner_shadow_runner, NULL);
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.InnerShadow", destination, scratch,
+                                           inner_shadow_effect));
+  uint8_t inner_shadow_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, inner_shadow_pixels));
+  CHECK(gl_effect_colored_pixels_in_alpha_region(custom_shader_mask, inner_shadow_pixels, true, 0,
+                                                  32) > 0);
+
+  void *outer_glow = flight_create_outer_glow_effect();
+  void *outer_glow_effect = flight_upcast_outer_glow_effect(outer_glow);
+  const FlightBuiltinGlEffectRunner *outer_glow_runner =
+      flight_get_gl_outer_glow_effect_runner();
+  CHECK(outer_glow != NULL && outer_glow_effect != NULL && outer_glow_runner != NULL);
+  CHECK(flight_set_outer_glow_effect_blur_x(outer_glow, 2.0));
+  CHECK(flight_set_outer_glow_effect_blur_y(outer_glow, 2.0));
+  CHECK(flight_set_outer_glow_effect_color(outer_glow, 0x0000ffffu));
+  CHECK(flight_set_outer_glow_effect_source_mode(outer_glow, 1));
+  flight_register_gl_effect(state, "flight.ffi.OuterGlow", outer_glow_runner, NULL);
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.OuterGlow", destination, scratch,
+                                           outer_glow_effect));
+  uint8_t outer_glow_pixels[8 * 8 * 4] = {0};
+  CHECK(read_gl_effect_image(state, scratch, outer_glow_pixels));
+  CHECK(gl_effect_colored_pixels_in_alpha_region(custom_shader_mask, outer_glow_pixels, false, 2,
+                                                  32) > 0);
+
   CHECK(!flight_apply_registered_gl_effect(NULL, "flight.ffi.Bloom", source, destination,
                                             bloom_effect));
   CHECK(!flight_apply_registered_gl_effect(state, NULL, source, destination, bloom_effect));
   CHECK(!flight_apply_registered_gl_effect(state, "flight.ffi.Bloom", source, destination,
                                             NULL));
 
+  flight_free_effect_ref(outer_glow_effect);
+  flight_free_outer_glow_effect_ref(outer_glow);
+  flight_free_effect_ref(inner_shadow_effect);
+  flight_free_inner_shadow_effect_ref(inner_shadow);
+  flight_free_effect_ref(inner_glow_effect);
+  flight_free_inner_glow_effect_ref(inner_glow);
+  flight_free_effect_ref(gradient_glow_effect);
+  flight_free_gradient_glow_effect_ref(gradient_glow);
+  flight_free_effect_ref(gradient_bevel_effect);
+  flight_free_gradient_bevel_effect_ref(gradient_bevel);
+  flight_free_effect_ref(drop_shadow_effect);
+  flight_free_drop_shadow_effect_ref(drop_shadow);
+  flight_free_effect_ref(custom_shader_effect);
+  flight_free_custom_shader_effect_ref(custom_shader);
   flight_free_effect_ref(bloom_effect);
   flight_free_bloom_effect_ref(bloom);
   flight_free_effect_ref(bevel_effect);
