@@ -417,6 +417,29 @@ export interface RenderTexture extends Texture2D {
   source: RenderTarget;
 }
 
+// Which local winding a triangle draw discards. Signed area is measured in the y-down local space the
+// vertices are authored in: 'positive' culls clockwise triangles (positive area), 'negative' culls
+// counter-clockwise ones. The same strings as shape's TriangleCulling and TriangleBatchCulling.
+export type RenderTriangleCulling = 'negative' | 'none' | 'positive';
+
+// The face a CCW-front rasterizer culls for one triangle draw (GL `cullFace`, WebGPU `cullMode`).
+export type RenderTriangleCullFace = 'back' | 'front' | 'none';
+
+// An indexed 2D triangle list as every triangle draw primitive reads it: `vertexCount` positions
+// (x, y pairs), texture coordinates (u, v, w triples; w is reserved and ignored), optional packed
+// 0xRRGGBBAA vertex colors (null draws white), and `indexCount` vertex indices. Only whole triangles
+// whose three indices are below `vertexCount` draw. Plain data, so a TriangleBatch payload, and later a
+// stored shape or skinned mesh, passes as-is.
+export interface RenderTrianglesLike {
+  colors: Readonly<Uint32Array> | null;
+  culling: RenderTriangleCulling;
+  indexCount: number;
+  indices: Readonly<Uint32Array>;
+  positions: Readonly<Float32Array>;
+  uvs: Readonly<Float32Array>;
+  vertexCount: number;
+}
+
 // Explicit per-aspect clear values for a render target. Omitted aspects are untouched.
 //
 // Color values are linear float RGBA — the same representation clearBufferfv takes, covering the

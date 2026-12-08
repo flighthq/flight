@@ -18,6 +18,7 @@ export * from './renderRegistrySignals.ts';
 export * from './renderState.ts';
 export * from './renderTarget.ts';
 export * from './renderTransform2d.ts';
+export * from './renderTriangles.ts';
 export * from './renderViewport.ts';
 export * from './renderView.ts';
 export * from './renderer.ts';

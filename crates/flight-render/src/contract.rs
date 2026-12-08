@@ -21,6 +21,7 @@ pub use crate::render_state::*;
 pub use crate::render_target::*;
 pub use crate::render_texture::*;
 pub use crate::render_transform2d::*;
+pub use crate::render_triangles::*;
 pub use crate::render_view::*;
 pub use crate::render_viewport::*;
 pub use crate::renderer::*;

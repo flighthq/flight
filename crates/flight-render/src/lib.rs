@@ -24,6 +24,7 @@ mod render_state;
 mod render_target;
 mod render_texture;
 mod render_transform2d;
+mod render_triangles;
 mod render_view;
 mod render_viewport;
 mod renderer;

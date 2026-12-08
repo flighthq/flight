@@ -42,6 +42,8 @@ mod flight_render_render_target_test;
 mod flight_render_render_texture_test;
 #[path = "render_transform2d_test.rs"]
 mod flight_render_render_transform2d_test;
+#[path = "render_triangles_test.rs"]
+mod flight_render_render_triangles_test;
 #[path = "render_view_test.rs"]
 mod flight_render_render_view_test;
 #[path = "render_viewport_test.rs"]

@@ -317,61 +317,6 @@ pub struct EffectPadding {
     pub top: f64,
 }
 
-/// Returns the value of an exact `BatchFormat` key, or `None` for an unknown key.
-// flight-lint: allow(conform-extra) exposes the TypeScript BatchFormat value namespace to native callers
-pub fn batch_format(label: &str) -> Option<u32> {
-    let value = match label {
-        "Quad" => BatchFormat::Quad,
-        "VertexStream" => BatchFormat::VertexStream,
-        _ => return None,
-    };
-    return Some(value as u32);
-}
-
-/// Creates zero padding for callers to populate field by field.
-// flight-lint: allow(conform-extra) D5: C needs an owner for the source value-object carrier
-// flight-ffi: root-state-seam
-pub fn create_effect_padding() -> EffectPadding {
-    return EffectPadding {
-        bottom: 0.0,
-        left: 0.0,
-        right: 0.0,
-        top: 0.0,
-    };
-}
-
-/// Returns the byte for an exact `RenderRegistryTable` key, or `None` for an unknown key.
-// flight-lint: allow(conform-extra) exposes the TypeScript RenderRegistryTable value namespace to native callers
-pub fn render_registry_table(label: &str) -> Option<u8> {
-    let value = match label {
-        "BlendRealization" => RenderRegistryTable::BlendRealization,
-        "EffectPaddingResolver" => RenderRegistryTable::EffectPaddingResolver,
-        "MaterialRenderer" => RenderRegistryTable::MaterialRenderer,
-        "MaterialTextureLister" => RenderRegistryTable::MaterialTextureLister,
-        "ModifierSnippet" => RenderRegistryTable::ModifierSnippet,
-        "NodeRenderer" => RenderRegistryTable::NodeRenderer,
-        "ShapeCommandHandler" => RenderRegistryTable::ShapeCommandHandler,
-        "ShapeRasterizer" => RenderRegistryTable::ShapeRasterizer,
-        "TextureResolver" => RenderRegistryTable::TextureResolver,
-        _ => return None,
-    };
-    return Some(value as u8);
-}
-
-/// Returns the value of an exact `SceneCoverage` key, or `None` for an unknown key.
-// flight-lint: allow(conform-extra) exposes the TypeScript SceneCoverage value namespace to native callers
-pub fn scene_coverage(label: &str) -> Option<u32> {
-    let value = match label {
-        "FallbackRemediable" => SceneCoverage::FallbackRemediable,
-        "FallbackUnavailable" => SceneCoverage::FallbackUnavailable,
-        "Satisfied" => SceneCoverage::Satisfied,
-        "Unavailable" => SceneCoverage::Unavailable,
-        "Unregistered" => SceneCoverage::Unregistered,
-        _ => return None,
-    };
-    return Some(value as u32);
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CatalogRegistration {
     pub module: String,
@@ -559,6 +504,42 @@ pub struct ExternalTexture {
 /// the Rust texture family continues to use its canonical structural 2D representation.
 pub type RenderTexture = Texture2D;
 
+/// The face a CCW-front rasterizer culls for one triangle draw (TS `RenderTriangleCullFace`).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum RenderTriangleCullFace {
+    Back,
+    Front,
+    #[default]
+    None,
+}
+
+/// Which local winding a triangle draw discards (TS `RenderTriangleCulling`). Signed area is
+/// measured in the y-down local space the vertices are authored in: `Positive` culls clockwise
+/// triangles, `Negative` counter-clockwise ones; the same meaning as shape's `TriangleCulling`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum RenderTriangleCulling {
+    Negative,
+    #[default]
+    None,
+    Positive,
+}
+
+/// An indexed 2D triangle list as every triangle draw primitive reads it (TS
+/// `RenderTrianglesLike`): `vertex_count` positions (x, y pairs), texture coordinates (u, v, w
+/// triples; w is reserved and ignored), optional packed 0xRRGGBBAA vertex colors (`None` draws
+/// white), and `index_count` vertex indices. Only whole triangles whose three indices are below
+/// `vertex_count` draw. It borrows the caller's arrays, so a TriangleBatch payload passes as-is.
+#[derive(Clone, Copy, Debug)]
+pub struct RenderTrianglesLike<'a> {
+    pub colors: Option<&'a [u32]>,
+    pub culling: RenderTriangleCulling,
+    pub index_count: usize,
+    pub indices: &'a [u32],
+    pub positions: &'a [f32],
+    pub uvs: &'a [f32],
+    pub vertex_count: usize,
+}
+
 #[derive(Clone, Debug, Default)]
 // flight-lint: allow(f64) render-target geometry (offsets, padding, sizes, uv rotation) is spatial and held in f64 (Task Q)
 pub struct CreateRenderTextureOptions {
@@ -663,6 +644,61 @@ pub struct CanvasHostSurfaceEntry {
 pub struct TextureResolutionExplanation {
     pub kind: Option<Kind>,
     pub status: TextureResolutionStatus,
+}
+
+/// Creates zero padding for callers to populate field by field.
+// flight-lint: allow(conform-extra) D5: C needs an owner for the source value-object carrier
+// flight-ffi: root-state-seam
+pub fn create_effect_padding() -> EffectPadding {
+    return EffectPadding {
+        bottom: 0.0,
+        left: 0.0,
+        right: 0.0,
+        top: 0.0,
+    };
+}
+
+/// Returns the value of an exact `BatchFormat` key, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript BatchFormat value namespace to native callers
+pub fn batch_format(label: &str) -> Option<u32> {
+    let value = match label {
+        "Quad" => BatchFormat::Quad,
+        "VertexStream" => BatchFormat::VertexStream,
+        _ => return None,
+    };
+    return Some(value as u32);
+}
+
+/// Returns the byte for an exact `RenderRegistryTable` key, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript RenderRegistryTable value namespace to native callers
+pub fn render_registry_table(label: &str) -> Option<u8> {
+    let value = match label {
+        "BlendRealization" => RenderRegistryTable::BlendRealization,
+        "EffectPaddingResolver" => RenderRegistryTable::EffectPaddingResolver,
+        "MaterialRenderer" => RenderRegistryTable::MaterialRenderer,
+        "MaterialTextureLister" => RenderRegistryTable::MaterialTextureLister,
+        "ModifierSnippet" => RenderRegistryTable::ModifierSnippet,
+        "NodeRenderer" => RenderRegistryTable::NodeRenderer,
+        "ShapeCommandHandler" => RenderRegistryTable::ShapeCommandHandler,
+        "ShapeRasterizer" => RenderRegistryTable::ShapeRasterizer,
+        "TextureResolver" => RenderRegistryTable::TextureResolver,
+        _ => return None,
+    };
+    return Some(value as u8);
+}
+
+/// Returns the value of an exact `SceneCoverage` key, or `None` for an unknown key.
+// flight-lint: allow(conform-extra) exposes the TypeScript SceneCoverage value namespace to native callers
+pub fn scene_coverage(label: &str) -> Option<u32> {
+    let value = match label {
+        "FallbackRemediable" => SceneCoverage::FallbackRemediable,
+        "FallbackUnavailable" => SceneCoverage::FallbackUnavailable,
+        "Satisfied" => SceneCoverage::Satisfied,
+        "Unavailable" => SceneCoverage::Unavailable,
+        "Unregistered" => SceneCoverage::Unregistered,
+        _ => return None,
+    };
+    return Some(value as u32);
 }
 
 impl Default for RenderTarget {
