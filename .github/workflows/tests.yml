@@ -153,6 +153,13 @@ jobs:
             test-features: --features native
             prebuilt-env: FLIGHT_FFI_PREBUILT_NATIVE
             display: true
+          # The windowless WGPU host. Its C consumers render offscreen on the software Vulkan driver
+          # (lavapipe) and run under sanitizers; `native` does not include it.
+          - library: host-headless
+            build-features: --features host-headless
+            test-features: --features host-headless
+            prebuilt-env: FLIGHT_FFI_PREBUILT_HOST_HEADLESS
+            display: false
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
