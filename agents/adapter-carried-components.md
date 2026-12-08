@@ -95,6 +95,18 @@ Not included: inheriting a parent's blend mode and composing bitmap colour multi
 - **A portable GPU package.** Plain-data buffers, textures, programs, render state and indexed draws over GL and wgpu. The open question is the shader language and its translation on web and native. Write the options and costs into a design record under `agents/`; this is the one exception to the code-only rule, and one builder writes it.
 - **An AGAL bytecode importer.** Depends on the portable GPU package. Note in the same record what it would import into. The text assembler stays with the adapter.
 
+## Scheduled after the release — `TriangleBatch`
+
+Decided with the owner 2026-12-08. Not started; the owner schedules it.
+
+Flight's answer for GPU-drawn 2D content is by primitive: `QuadBatch` for many textured rectangles, `shape` for vector drawing, the custom-draw bracket for anything else. Textured triangles have no node. `skeleton2d` computes mesh-attachment vertices and nothing draws them, and a caller with a triangle list has only the software `drawTriangles` fallback or raw GPU calls.
+
+- **A new node, `TriangleBatch`, in its own package `trianglebatch`,** the sibling of `QuadBatch`: vertices, texture coordinates, indices, one texture, optional per-vertex colour, with the usual node transform, alpha and blend. Bounds and hit testing from the vertices.
+- **Renderers** in the three 2D renderer packages: batched on GL and wgpu, per-triangle drawing on canvas as the fallback.
+- **The name is deliberate.** It is not called a mesh. `Mesh` stays the 3D node in `scene3d`, unsuffixed, and nothing in 3D is renamed. A 2D triangle batch is one draw call over one texture, without the geometry buffers, materials and lighting the word mesh implies. A node name should tell its dimension without a `2D` or `3D` suffix; the suffix is for concepts that truly exist in both worlds.
+- **One underlying primitive:** drawing a textured 2D triangle list on GL and wgpu. `TriangleBatch`, the opt-in GPU handler for the stored shape `drawTriangles` command, and any skeleton renderer are three users of it. Build the primitive once.
+- **Open for the design:** a fixed 2D vertex layout or reuse of the `meshgeometry` formats. The principal leans to the fixed layout.
+
 ## Stays with the adapter
 
 Another framework's HTML and CSS text dialect, its stage mouse and event model, its asset manifest format, and its file API shape.
