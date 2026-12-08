@@ -135,7 +135,10 @@ fn projects_generic_entity_construction_through_owned_samplers() {
         "flight_sdk::clone_entity::<flight_sdk::Sampler>(sampler)",
         "flight_sdk::create_guarded_entity::<flight_sdk::Sampler>(sampler)",
     ] {
-        assert!(wrappers.contains(call), "missing exact generic call: {call}");
+        assert!(
+            wrappers.contains(call),
+            "missing exact generic call: {call}"
+        );
     }
 
     let graph = generated("ffi_reachability_graph.tsv");
