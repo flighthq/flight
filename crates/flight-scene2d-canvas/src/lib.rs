@@ -45,6 +45,7 @@ mod canvas_texture_view;
 mod canvas_texture_window_source;
 mod canvas_tilemap;
 mod canvas_transform;
+mod scene2d_canvas_pipeline;
 mod types;
 
 pub use crate::canvas_atlas_region::*;
@@ -87,4 +88,5 @@ pub use crate::canvas_texture_view::*;
 pub use crate::canvas_texture_window_source::*;
 pub use crate::canvas_tilemap::*;
 pub use crate::canvas_transform::*;
+pub use crate::scene2d_canvas_pipeline::*;
 pub use crate::types::*;
