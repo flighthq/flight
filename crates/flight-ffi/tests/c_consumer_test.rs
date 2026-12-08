@@ -1,17 +1,21 @@
-//! Builds the flight-ffi static library, compiles each C program under `tests/c_consumer/` against it and the
-//! `flight_ffi.h` header the build script writes to `OUT_DIR`, warning-free, links the executable,
-//! and runs it. The C program owns the ABI assertions; this harness owns building, linking, and
-//! reporting its output.
+//! Uses an explicitly prebuilt flight-ffi static library when configured, otherwise builds each
+//! required variant once for a local run. It compiles each C program under `tests/c_consumer/`
+//! against that archive and the `flight_ffi.h` header the build script writes to `OUT_DIR`,
+//! warning-free, links the executable, and runs it. The C program owns the ABI assertions; this
+//! harness owns acquiring the archive, linking, and reporting its output.
 //!
 //! The consumer is compiled strictly as C by the `cc` crate's compiler (honoring `CC`). The final
 //! link is driven by rustc through a `#![no_main]` stub, so the target's native runtime libraries
 //! come from rustc rather than a hand-maintained list. The test is compiled only for Linux (see
 //! `tests/main.rs`), the one platform it has been run on.
 
+use std::collections::HashMap;
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, OnceLock};
 
 #[cfg(feature = "host-sdl")]
 #[path = "sdl_gl_render_test.rs"]
@@ -3255,12 +3259,101 @@ fn shape_node_dispatch_runs_on_concrete_shapes_under_sanitizers() {
     }
 }
 
+#[test]
+#[should_panic(expected = "refusing a nested Cargo build")]
+fn ci_requires_every_used_static_library_to_be_prebuilt() {
+    let _ = prebuilt_static_library_path_with(Library::StandInWgpuHost, |name| {
+        return (name == "CI").then(|| OsString::from("true"));
+    });
+}
+
+#[test]
+fn prebuilt_static_library_paths_are_selected_by_variant() {
+    let executable = env::current_exe().unwrap();
+    let selected = prebuilt_static_library_path_with(Library::Default, |name| {
+        assert_eq!(name, "FLIGHT_FFI_PREBUILT_DEFAULT");
+        return Some(executable.clone().into_os_string());
+    });
+    assert_eq!(selected.as_deref(), Some(executable.as_path()));
+    assert_eq!(
+        prebuilt_static_library_path_with(Library::Default, |_| None),
+        None
+    );
+    let selected = prebuilt_static_library_path_with(Library::StandInWgpuHost, |name| {
+        assert_eq!(name, "FLIGHT_FFI_PREBUILT_STAND_IN_WGPU_HOST");
+        return Some(executable.clone().into_os_string());
+    });
+    assert_eq!(selected.as_deref(), Some(executable.as_path()));
+}
+
+#[test]
+fn static_library_selection_filters_library_backed_c_tests() {
+    assert!(static_library_is_selected_with(
+        Library::HostHeadless,
+        |_| None
+    ));
+    let selection = OsString::from("default, stand-in-wgpu-host");
+    let get_environment = |name: &str| {
+        assert_eq!(name, "FLIGHT_FFI_TEST_LIBRARIES");
+        return Some(selection.clone());
+    };
+    assert!(static_library_is_selected_with(
+        Library::Default,
+        get_environment
+    ));
+    assert!(static_library_is_selected_with(
+        Library::StandInWgpuHost,
+        get_environment
+    ));
+    assert!(!static_library_is_selected_with(
+        Library::HostHeadless,
+        get_environment
+    ));
+}
+
+#[test]
+#[should_panic(expected = "unknown flight-ffi test library")]
+fn static_library_selection_rejects_unknown_variants() {
+    let _ = static_library_is_selected_with(Library::Default, |name| {
+        assert_eq!(name, "FLIGHT_FFI_TEST_LIBRARIES");
+        return Some(OsString::from("missing"));
+    });
+}
+
+#[test]
+#[should_panic(expected = "unknown flight-ffi test library")]
+fn static_library_selection_rejects_an_empty_variant() {
+    let _ = static_library_is_selected_with(Library::Default, |name| {
+        assert_eq!(name, "FLIGHT_FFI_TEST_LIBRARIES");
+        return Some(OsString::new());
+    });
+}
+
 // `cargo test` compiles the library only as a test harness, never as its declared `staticlib`, so
-// the archive is built here with the outer Cargo and located through its artifact messages. The
-// test only runs when the target is the host, so a host build matches the consumer's target.
-// The stand-in and host builds add their feature's producers and keep their own target
-// directories, so they never replace the default archive another consumer links.
+// a local run builds each required archive once with the outer Cargo and locates it through its
+// artifact messages. CI supplies explicit prebuilt paths instead: nested Cargo processes serialize
+// on the outer build's locks and turn every C consumer into another Cargo startup. The test only
+// runs when the target is the host, so a host build matches the consumer's target. The stand-in and
+// host builds add their feature's producers and keep their own target directories, so they never
+// replace the default archive another consumer links. Test-only stand-in producers deliberately
+// stay out of the public header and are declared by their C consumers, so those consumers compile
+// against the test binary's default-feature header while linking the stand-in archive.
 fn build_static_library(library: Library) -> PathBuf {
+    static LIBRARIES: OnceLock<Mutex<HashMap<Library, PathBuf>>> = OnceLock::new();
+    let mut libraries = LIBRARIES
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap();
+    if let Some(path) = libraries.get(&library) {
+        return path.clone();
+    }
+    let path = prebuilt_static_library_path(library)
+        .unwrap_or_else(|| build_static_library_with_cargo(library));
+    libraries.insert(library, path.clone());
+    return path;
+}
+
+fn build_static_library_with_cargo(library: Library) -> PathBuf {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut command = Command::new(cargo);
     command
@@ -3348,6 +3441,146 @@ fn build_static_library(library: Library) -> PathBuf {
         .expect("Cargo reported no flight-ffi static library artifact");
     assert!(library.is_file(), "missing {}", library.display());
     return library;
+}
+
+fn prebuilt_static_library_path(library: Library) -> Option<PathBuf> {
+    return prebuilt_static_library_path_with(library, env::var_os);
+}
+
+fn prebuilt_static_library_path_with(
+    library: Library,
+    get_environment: impl Fn(&str) -> Option<OsString>,
+) -> Option<PathBuf> {
+    let variable = static_library_environment_variable(library);
+    if let Some(path) = get_environment(&variable).map(PathBuf::from) {
+        assert!(
+            path.is_file(),
+            "{variable} does not name a flight-ffi static library: {}",
+            path.display()
+        );
+        return Some(path);
+    }
+    assert!(
+        get_environment("CI").is_none(),
+        "{variable} is required in CI; refusing a nested Cargo build"
+    );
+    return None;
+}
+
+fn static_library_environment_variable(library: Library) -> String {
+    return format!(
+        "FLIGHT_FFI_PREBUILT_{}",
+        static_library_identifier(library)
+            .replace('-', "_")
+            .to_ascii_uppercase()
+    );
+}
+
+fn static_library_is_selected(library: Library) -> bool {
+    return static_library_is_selected_with(library, env::var_os);
+}
+
+fn static_library_is_selected_with(
+    library: Library,
+    get_environment: impl Fn(&str) -> Option<OsString>,
+) -> bool {
+    let Some(selection) = get_environment("FLIGHT_FFI_TEST_LIBRARIES") else {
+        return true;
+    };
+    let selection = selection
+        .to_str()
+        .expect("FLIGHT_FFI_TEST_LIBRARIES must be UTF-8");
+    let selected: Vec<_> = selection.split(',').map(str::trim).collect();
+    for identifier in &selected {
+        assert!(
+            static_library_identifier_is_available(identifier),
+            "unknown flight-ffi test library in FLIGHT_FFI_TEST_LIBRARIES: {identifier:?}"
+        );
+    }
+    return selected.contains(&static_library_identifier(library));
+}
+
+fn static_library_identifier(library: Library) -> &'static str {
+    return match library {
+        Library::Default => "default",
+        #[cfg(feature = "host-audio-codecs")]
+        Library::HostAudioCodecs => "host-audio-codecs",
+        Library::HostHeadless => "host-headless",
+        #[cfg(feature = "host-image-codecs")]
+        Library::HostImageCodecs => "host-image-codecs",
+        #[cfg(all(
+            feature = "host-headless",
+            feature = "host-image-codecs",
+            feature = "host-image-wgpu",
+            feature = "host-net",
+            feature = "host-sdl-services"
+        ))]
+        Library::HostImageWgpuScene3d => "host-image-wgpu-scene3d",
+        #[cfg(all(feature = "host-headless", feature = "host-video-wgpu"))]
+        Library::HostVideoWgpu => "host-video-wgpu",
+        #[cfg(all(feature = "host-sdl", feature = "host-video-gl"))]
+        Library::HostVideoGl => "host-video-gl",
+        #[cfg(feature = "host-net")]
+        Library::HostNet => "host-net",
+        #[cfg(all(feature = "host-net", feature = "host-text"))]
+        Library::HostNetText => "host-net-text",
+        #[cfg(all(unix, feature = "host-ipc-unix"))]
+        Library::HostIpcUnix => "host-ipc-unix",
+        #[cfg(feature = "host-platform-native")]
+        Library::HostPlatformNative => "host-platform-native",
+        #[cfg(feature = "host-sdl")]
+        Library::HostSdl => "host-sdl",
+        #[cfg(feature = "host-sdl-services")]
+        Library::HostSdlServices => "host-sdl-services",
+        #[cfg(feature = "host-text")]
+        Library::HostText => "host-text",
+        #[cfg(feature = "native")]
+        Library::Native => "native",
+        #[cfg(feature = "host-winit")]
+        Library::HostWinit => "host-winit",
+        Library::StandInWgpuHost => "stand-in-wgpu-host",
+    };
+}
+
+fn static_library_identifier_is_available(identifier: &str) -> bool {
+    return match identifier {
+        "default" | "host-headless" | "stand-in-wgpu-host" => true,
+        #[cfg(feature = "host-audio-codecs")]
+        "host-audio-codecs" => true,
+        #[cfg(feature = "host-image-codecs")]
+        "host-image-codecs" => true,
+        #[cfg(all(
+            feature = "host-headless",
+            feature = "host-image-codecs",
+            feature = "host-image-wgpu",
+            feature = "host-net",
+            feature = "host-sdl-services"
+        ))]
+        "host-image-wgpu-scene3d" => true,
+        #[cfg(all(feature = "host-headless", feature = "host-video-wgpu"))]
+        "host-video-wgpu" => true,
+        #[cfg(all(feature = "host-sdl", feature = "host-video-gl"))]
+        "host-video-gl" => true,
+        #[cfg(feature = "host-net")]
+        "host-net" => true,
+        #[cfg(all(feature = "host-net", feature = "host-text"))]
+        "host-net-text" => true,
+        #[cfg(all(unix, feature = "host-ipc-unix"))]
+        "host-ipc-unix" => true,
+        #[cfg(feature = "host-platform-native")]
+        "host-platform-native" => true,
+        #[cfg(feature = "host-sdl")]
+        "host-sdl" => true,
+        #[cfg(feature = "host-sdl-services")]
+        "host-sdl-services" => true,
+        #[cfg(feature = "host-text")]
+        "host-text" => true,
+        #[cfg(feature = "native")]
+        "native" => true,
+        #[cfg(feature = "host-winit")]
+        "host-winit" => true,
+        _ => false,
+    };
 }
 
 // Failures report the program and arguments only: `Command`'s `Debug` output also lists the
@@ -3506,6 +3739,13 @@ fn z_compile_and_link(
     deliberate_leak: bool,
     extra: impl FnOnce(&Path) -> Vec<String>,
 ) -> Option<CConsumer> {
+    if !static_library_is_selected(library) {
+        eprintln!(
+            "skipping {stem}: {} is not selected by FLIGHT_FFI_TEST_LIBRARIES",
+            static_library_identifier(library)
+        );
+        return None;
+    }
     if env!("FLIGHT_FFI_TARGET") != env!("FLIGHT_FFI_HOST") {
         eprintln!(
             "skipping the flight-ffi C consumer: it is built for {} and cannot run on host {}",
@@ -3786,7 +4026,7 @@ fn z_write_census_includes(work_dir: &Path, through_hashlink: bool) -> Vec<Strin
     return arguments;
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 enum Library {
     Default,
     #[cfg(feature = "host-audio-codecs")]
