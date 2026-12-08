@@ -6,7 +6,7 @@ use flight_entity::throw_error;
 use flight_render::RenderProxy2D;
 use flight_render_gl::{
     GlBoundShader, GlRenderState, GlShapeMesh, GlShapeMeshBinding, GlShapeMeshResources,
-    create_gl_program, get_gl_color_adjustment_material_feature,
+    create_gl_program, get_gl_color_adjustment_material_feature, register_gl_context_teardown,
 };
 use glow::HasContext;
 
@@ -75,6 +75,8 @@ pub fn draw_gl_shape_mesh_batch(
 
     // SAFETY: the shared mesh buffers belong to this context; uploads and draws occur on the GL thread.
     unsafe {
+        let previous_vao = gl.get_parameter_vertex_array(glow::VERTEX_ARRAY_BINDING);
+        gl.bind_vertex_array(Some(binding.vertex_array));
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(binding.vertex_buffer));
         gl.enable_vertex_attrib_array(binding.position_location);
         gl.vertex_attrib_pointer_f32(binding.position_location, 2, glow::FLOAT, false, 0, 0);
@@ -113,6 +115,7 @@ pub fn draw_gl_shape_mesh_batch(
         }
 
         gl.disable_vertex_attrib_array(binding.position_location);
+        gl.bind_vertex_array(previous_vao);
     }
 }
 
@@ -155,6 +158,9 @@ pub fn ensure_gl_shape_mesh_program(state: &GlRenderState) -> GlShapeMeshBinding
     let binding = unsafe {
         GlShapeMeshBinding {
             program,
+            vertex_array: gl
+                .create_vertex_array()
+                .unwrap_or_else(|error| throw_error(&format!("ensureGlShapeMeshProgram: {error}"))),
             vertex_buffer: gl
                 .create_buffer()
                 .unwrap_or_else(|error| throw_error(&format!("ensureGlShapeMeshProgram: {error}"))),
@@ -166,6 +172,21 @@ pub fn ensure_gl_shape_mesh_program(state: &GlRenderState) -> GlShapeMeshBinding
             color_location: gl.get_uniform_location(program, "u_color"),
         }
     };
+    let vertex_array = binding.vertex_array;
+    let vertex_buffer = binding.vertex_buffer;
+    let index_buffer = binding.index_buffer;
+    register_gl_context_teardown(
+        &state.context_state,
+        Box::new(move |gl| {
+            // SAFETY: these resources are released on their owning context's GL thread.
+            unsafe {
+                gl.delete_vertex_array(vertex_array);
+                gl.delete_buffer(vertex_buffer);
+                gl.delete_buffer(index_buffer);
+                gl.delete_program(program);
+            }
+        }),
+    );
     state
         .context_state
         .runtime_state

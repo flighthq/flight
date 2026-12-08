@@ -8,7 +8,7 @@ use glow::HasContext;
 
 use crate::{
     GlBlendSignature, GlBoundShader, GlFillProgram, GlFullscreenProgram, GlRenderPass,
-    GlRenderState, GlRenderTarget, GlRenderTargetSnapshot, create_gl_program, native_glsl_source,
+    GlRenderState, GlRenderTarget, GlRenderTargetSnapshot, create_gl_program,
 };
 
 pub const FULLSCREEN_GL_VERTEX_SOURCE: &str = "#version 300 es\nin vec2 a_position;\nin vec2 a_texCoord;\nout vec2 v_texCoord;\nvoid main() {\n  gl_Position = vec4(a_position, 0.0, 1.0);\n  v_texCoord = a_texCoord;\n}";
@@ -159,12 +159,10 @@ pub fn compile_gl_fullscreen_program(
     gl: &glow::Context,
     fragment_source: &str,
 ) -> Result<GlFullscreenProgram, String> {
-    let vertex_source = native_glsl_source(FULLSCREEN_GL_VERTEX_SOURCE);
-    let fragment_source = native_glsl_source(fragment_source);
     let program = create_gl_program(
         gl,
-        &vertex_source,
-        &fragment_source,
+        FULLSCREEN_GL_VERTEX_SOURCE,
+        fragment_source,
         Some("Fullscreen pass"),
     )?;
     let mut textures = Vec::new();

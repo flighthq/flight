@@ -256,6 +256,7 @@ pub struct GlShapeMeshColorScaleBiasShader {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GlShapeMeshBinding {
     pub program: NativeProgram,
+    pub vertex_array: NativeVertexArray,
     pub vertex_buffer: NativeBuffer,
     pub index_buffer: NativeBuffer,
     pub position_location: u32,

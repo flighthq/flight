@@ -279,8 +279,8 @@ void main() {
 // Mirrors the base flat-color mesh vertex shader: u_matrix is the shared projection · world
 // transform draw_gl_shape_mesh_batch uploads, so a tinted mesh lands pixel-aligned with an untinted
 // one.
-const SHAPE_MESH_CT_VS: &str = "
-attribute vec2 a_position;
+const SHAPE_MESH_CT_VS: &str = "#version 300 es
+in vec2 a_position;
 uniform mat3 u_matrix;
 void main() {
   vec3 p = u_matrix * vec3(a_position, 1.0);
@@ -292,11 +292,12 @@ void main() {
 // normalized-linear scale/bias, clamps, and re-premultiplies — byte-for-byte with the quad-batch
 // uniform/instanced color-adjustment shaders.
 const SHAPE_MESH_CT_FS: &str = concat!(
-    "
+    "#version 300 es
 precision mediump float;
 uniform vec4 u_color;
 uniform vec4 u_colorScale;
 uniform vec4 u_colorBias;
+out vec4 fragColor;
 ",
     gl_color_adjustment_fragment_chunk!(),
     "
@@ -305,13 +306,13 @@ void main() {
   if (color.a <= 0.0) discard;
   color = vec4(color.rgb / color.a, color.a);
   color = applyFlightColorAdjustment(color, u_colorScale, u_colorBias);
-  gl_FragColor = vec4(color.rgb * color.a, color.a);
+  fragColor = vec4(color.rgb * color.a, color.a);
 }
 "
 );
 
 const SHAPE_MESH_MATRIX_FS: &str = concat!(
-    "
+    "#version 300 es
 precision mediump float;
 uniform vec4 u_color;
 uniform vec4 u_ctRow0;
@@ -319,6 +320,7 @@ uniform vec4 u_ctRow1;
 uniform vec4 u_ctRow2;
 uniform vec4 u_ctRow3;
 uniform vec4 u_colorBias;
+out vec4 fragColor;
 ",
     gl_color_matrix_fragment_chunk!(),
     "
@@ -327,7 +329,7 @@ void main() {
   if (color.a <= 0.0) discard;
   color = vec4(color.rgb / color.a, color.a);
   color = applyFlightColorMatrix(color, u_ctRow0, u_ctRow1, u_ctRow2, u_ctRow3, u_colorBias);
-  gl_FragColor = vec4(color.rgb * color.a, color.a);
+  fragColor = vec4(color.rgb * color.a, color.a);
 }
 "
 );
@@ -490,6 +492,7 @@ fn draw_gl_shape_meshes_color_scale_bias(
     };
     let binding = GlShapeMeshBinding {
         program: shader.program,
+        vertex_array: base.vertex_array,
         vertex_buffer: base.vertex_buffer,
         index_buffer: base.index_buffer,
         position_location: shader.position_location,

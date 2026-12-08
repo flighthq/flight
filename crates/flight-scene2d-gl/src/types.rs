@@ -103,6 +103,7 @@ pub type GlShapeRasterizer = Arc<
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct GlClipProgram {
     pub(crate) program: glow::NativeProgram,
+    pub(crate) vertex_array: glow::NativeVertexArray,
     pub(crate) buffer: glow::NativeBuffer,
     pub(crate) position_location: u32,
     pub(crate) world_matrix_location: Option<glow::NativeUniformLocation>,

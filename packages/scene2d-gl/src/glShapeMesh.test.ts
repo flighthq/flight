@@ -125,6 +125,12 @@ describe('drawGlShapeMeshes', () => {
       { ...TRIANGLE, color: 0xffffffff, alpha: 1 },
     ]);
 
+    const fragment = vi
+      .mocked(gl.shaderSource)
+      .mock.calls.map(([, source]) => source)
+      .find((source) => source.includes('uniform vec4 u_color;') && source.includes('uniform vec4 u_colorScale;'));
+    expect(fragment).toMatch(/^#version 300 es\n/);
+    expect(fragment).toContain('out vec4 fragColor;');
     const shader = getGlRenderStateRuntime(state).context.shapeMeshResources!.colorScaleBiasShader!;
     expect(shader).toBeDefined();
     // Scale and bias are uploaded verbatim — identical to glColorAdjustmentMaterialFeature's

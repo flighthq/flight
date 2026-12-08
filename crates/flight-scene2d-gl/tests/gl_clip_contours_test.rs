@@ -46,6 +46,38 @@ mod push_gl_clip_contours {
     use super::*;
 
     #[test]
+    fn compiles_core_shaders_and_restores_the_vertex_array() {
+        let mut state = create_gl_state();
+        // SAFETY: the mock context is current on this test thread.
+        let previous = unsafe {
+            let previous = state.gl.create_vertex_array().unwrap();
+            state.gl.bind_vertex_array(Some(previous));
+            previous
+        };
+
+        push_gl_clip_contours(&mut state, &square(), PathWinding::NonZero, &identity());
+
+        let sources = calls_with("shader_source");
+        assert_eq!(sources.len(), 2);
+        assert!(
+            sources[0]
+                .text
+                .starts_with("#version 330 core\nin vec2 a_position;")
+        );
+        assert!(sources[1].text.starts_with("#version 330 core\n"));
+        assert!(sources[1].text.contains("out vec4 fragColor;"));
+        let binds = calls_with("bind_vertex_array");
+        assert_eq!(binds.len(), 3);
+        assert_ne!(binds[0].integers, binds[1].integers);
+        assert_ne!(binds[1].integers, vec![0]);
+        // SAFETY: the mock context is current on this test thread.
+        assert_eq!(
+            unsafe { state.gl.get_parameter_vertex_array(glow::VERTEX_ARRAY_BINDING) },
+            Some(previous)
+        );
+    }
+
+    #[test]
     fn rejects_a_shared_context_cache_refresh_into_the_contour_target_before_it_can_clear_coverage()
     {
         let mut state = create_gl_state();

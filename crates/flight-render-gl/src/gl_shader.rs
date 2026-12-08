@@ -131,9 +131,12 @@ pub fn compile_gl_bitmap_program(
     gl: &glow::Context,
     fragment_source: Option<&str>,
 ) -> Result<GlShaderLocations, String> {
-    let vertex_source = native_glsl_source(DEFAULT_GL_VERTEX_SOURCE);
-    let fragment_source = native_glsl_source(fragment_source.unwrap_or(DEFAULT_GL_FRAGMENT_SOURCE));
-    let program = create_gl_program(gl, &vertex_source, &fragment_source, Some("Bitmap"))?;
+    let program = create_gl_program(
+        gl,
+        DEFAULT_GL_VERTEX_SOURCE,
+        fragment_source.unwrap_or(DEFAULT_GL_FRAGMENT_SOURCE),
+        Some("Bitmap"),
+    )?;
     // SAFETY: locations are queried from a successfully linked program on its owning thread.
     unsafe {
         let loc_position = gl

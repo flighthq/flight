@@ -166,6 +166,16 @@ mod draw_gl_shape_meshes {
 
         draw_gl_shape_meshes(&mut state, &proxy, &[mesh]);
 
+        let sources = calls_with("shader_source");
+        let fragment = sources
+            .iter()
+            .find(|call| {
+                call.text.contains("uniform vec4 u_color;")
+                    && call.text.contains("uniform vec4 u_colorScale;")
+            })
+            .expect("tint mesh fragment shader");
+        assert!(fragment.text.starts_with("#version 330 core\n"));
+        assert!(fragment.text.contains("out vec4 fragColor;"));
         let shader = state
             .context_state
             .runtime_state

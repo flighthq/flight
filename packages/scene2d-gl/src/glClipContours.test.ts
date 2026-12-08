@@ -30,6 +30,23 @@ describe('popGlClipContours', () => {
 });
 
 describe('pushGlClipContours', () => {
+  it('uses GLSL ES 3 and binds a dedicated vertex array', () => {
+    const { state, gl } = createGlState();
+    const previous = gl.createVertexArray()!;
+    vi.spyOn(gl, 'getParameter').mockReturnValueOnce(previous);
+
+    pushGlClipContours(state, SQUARE, 'nonZero', createMatrix());
+
+    const sources = vi.mocked(gl.shaderSource).mock.calls;
+    expect(sources[0][1]).toMatch(/^#version 300 es\nin vec2 a_position;/);
+    expect(sources[1][1]).toMatch(/^#version 300 es\n/);
+    expect(sources[1][1]).toContain('out vec4 fragColor;');
+    const binds = vi.mocked(gl.bindVertexArray).mock.calls;
+    expect(binds[0][0]).toBeTruthy();
+    expect(binds[0][0]).not.toBe(previous);
+    expect(binds.at(-1)?.[0]).toBe(previous);
+  });
+
   it('rejects a shared-context cache refresh into the contour target before it can clear coverage', () => {
     const { state, gl } = createGlState();
     const cache = createRenderCache();

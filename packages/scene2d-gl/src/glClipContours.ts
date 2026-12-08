@@ -1,7 +1,6 @@
 import type { Matrix } from '@flighthq/geometry/contract';
 import type { PathWinding } from '@flighthq/path/contract';
-import { createGlProgram } from '@flighthq/render-gl/contract';
-import { getGlRenderStateRuntime } from '@flighthq/render-gl/contract';
+import { createGlProgram, getGlRenderStateRuntime, registerGlContextTeardown } from '@flighthq/render-gl/contract';
 import type { GlContext, GlRenderState } from '@flighthq/render-gl/contract';
 
 import { flushGlQuadBatchWriter } from './glQuadBatchWriter.ts';
@@ -25,8 +24,8 @@ import { flushGlQuadBatchWriter } from './glQuadBatchWriter.ts';
 
 // Position-only program: transform contour points (clip-local) by the node world transform, then by the
 // backend's pixels->clip projection. Fragment writes nothing — color is masked off; only stencil moves.
-const VERTEX_SOURCE = `
-attribute vec2 a_position;
+const VERTEX_SOURCE = `#version 300 es
+in vec2 a_position;
 uniform mat3 u_worldMatrix;   // node world transform2D (a,b,c,d,tx,ty) lifted to mat3
 uniform mat3 u_projection;    // device pixels -> clip space (same one the sprite/shape shaders use)
 void main() {
@@ -35,9 +34,10 @@ void main() {
 }
 `;
 
-const FRAGMENT_SOURCE = `
+const FRAGMENT_SOURCE = `#version 300 es
 precision mediump float;
-void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.0); }
+out vec4 fragColor;
+void main() { fragColor = vec4(0.0); }
 `;
 
 export function popGlClipContours(state: GlRenderState): void {
@@ -115,6 +115,7 @@ export function pushGlClipContours(
 
 interface ClipProgram {
   program: WebGLProgram;
+  vertexArray: WebGLVertexArrayObject;
   buffer: WebGLBuffer;
   positionLocation: number;
   worldMatrixLocation: WebGLUniformLocation | null;
@@ -131,12 +132,21 @@ function ensureClipProgram(state: GlRenderState): void {
   const gl = state.gl;
   if (clipPrograms.has(gl)) return;
   const program = compileProgram(gl, VERTEX_SOURCE, FRAGMENT_SOURCE);
+  const vertexArray = gl.createVertexArray()!;
+  const buffer = gl.createBuffer()!;
   clipPrograms.set(gl, {
     program,
-    buffer: gl.createBuffer()!,
+    vertexArray,
+    buffer,
     positionLocation: gl.getAttribLocation(program, 'a_position'),
     worldMatrixLocation: gl.getUniformLocation(program, 'u_worldMatrix'),
     projectionLocation: gl.getUniformLocation(program, 'u_projection'),
+  });
+  registerGlContextTeardown(state.contextState, (context) => {
+    clipPrograms.delete(context);
+    context.deleteVertexArray(vertexArray);
+    context.deleteBuffer(buffer);
+    context.deleteProgram(program);
   });
 }
 
@@ -154,6 +164,8 @@ function uploadClipUniforms(state: GlRenderState, program: ClipProgram, m: Reado
 
 function drawClipContours(state: GlRenderState, program: ClipProgram, contours: readonly (readonly number[])[]): void {
   const gl = state.gl;
+  const previousVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null;
+  gl.bindVertexArray(program.vertexArray);
   gl.bindBuffer(gl.ARRAY_BUFFER, program.buffer);
   gl.enableVertexAttribArray(program.positionLocation);
   gl.vertexAttribPointer(program.positionLocation, 2, gl.FLOAT, false, 0, 0);
@@ -164,6 +176,7 @@ function drawClipContours(state: GlRenderState, program: ClipProgram, contours: 
     // TRIANGLE_FAN fills the (possibly concave) polygon into the stencil; winding op handles correctness.
     gl.drawArrays(gl.TRIANGLE_FAN, 0, contour.length >> 1);
   }
+  gl.bindVertexArray(previousVao);
 }
 
 // Device pixels -> clip space for the current viewport / render target. This is the same column-major

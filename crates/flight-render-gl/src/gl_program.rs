@@ -4,6 +4,8 @@
 
 use glow::{HasContext, NativeProgram, NativeShader};
 
+use crate::native_glsl_source;
+
 pub fn create_gl_program(
     gl: &glow::Context,
     vertex_source: &str,
@@ -60,6 +62,13 @@ pub fn compile_gl_shader(
     label: Option<&str>,
 ) -> Result<NativeShader, String> {
     let label = label.unwrap_or("GL");
+    let desktop_source;
+    let source = if !gl.version().is_embedded && source.starts_with("#version 300 es") {
+        desktop_source = native_glsl_source(source);
+        desktop_source.as_str()
+    } else {
+        source
+    };
     // SAFETY: shader compilation is performed on the owning GL thread.
     let shader = unsafe { gl.create_shader(shader_type) }
         .map_err(|error| format!("{label} shader create error: {error}"))?;

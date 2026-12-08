@@ -5,7 +5,7 @@
 use flight_entity::throw_error;
 use flight_geometry::Matrix;
 use flight_path::PathWinding;
-use flight_render_gl::{GlBoundShader, GlRenderState, create_gl_program};
+use flight_render_gl::{GlBoundShader, GlRenderState, create_gl_program, register_gl_context_teardown};
 use glow::HasContext;
 
 use crate::gl_quad_batch_writer::{flush_gl_quad_batch_writer, get_gl_viewport_size, gl_f32_bytes};
@@ -24,8 +24,8 @@ use crate::types::GlClipProgram;
 
 // Position-only program: transform contour points (clip-local) by the node world transform, then by
 // the backend's pixels->clip projection. Fragment writes nothing — color is masked off.
-const VERTEX_SOURCE: &str = "
-attribute vec2 a_position;
+const VERTEX_SOURCE: &str = "#version 300 es
+in vec2 a_position;
 uniform mat3 u_worldMatrix;   // node world transform2D (a,b,c,d,tx,ty) lifted to mat3
 uniform mat3 u_projection;    // device pixels -> clip space (same one the sprite/shape shaders use)
 void main() {
@@ -34,9 +34,10 @@ void main() {
 }
 ";
 
-const FRAGMENT_SOURCE: &str = "
+const FRAGMENT_SOURCE: &str = "#version 300 es
 precision mediump float;
-void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.0); }
+out vec4 fragColor;
+void main() { fragColor = vec4(0.0); }
 ";
 
 // flight-lint: allow(f64) clip contours are the exact f64 coordinate arrays flight-clip stores
@@ -44,6 +45,8 @@ fn draw_clip_contours(state: &GlRenderState, program: &GlClipProgram, contours: 
     let gl = &state.gl;
     // SAFETY: the clip buffer belongs to this context; uploads and draws occur on the GL thread.
     unsafe {
+        let previous_vao = gl.get_parameter_vertex_array(glow::VERTEX_ARRAY_BINDING);
+        gl.bind_vertex_array(Some(program.vertex_array));
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(program.buffer));
         gl.enable_vertex_attrib_array(program.position_location);
         gl.vertex_attrib_pointer_f32(program.position_location, 2, glow::FLOAT, false, 0, 0);
@@ -60,6 +63,7 @@ fn draw_clip_contours(state: &GlRenderState, program: &GlClipProgram, contours: 
             // handles correctness.
             gl.draw_arrays(glow::TRIANGLE_FAN, 0, (contour.len() >> 1) as i32);
         }
+        gl.bind_vertex_array(previous_vao);
     }
 }
 
@@ -74,6 +78,9 @@ fn ensure_clip_program(state: &GlRenderState) -> GlClipProgram {
     let clip_program = unsafe {
         GlClipProgram {
             program,
+            vertex_array: gl
+                .create_vertex_array()
+                .unwrap_or_else(|error| throw_error(&format!("pushGlClipContours: {error}"))),
             buffer: gl
                 .create_buffer()
                 .unwrap_or_else(|error| throw_error(&format!("pushGlClipContours: {error}"))),
@@ -82,6 +89,19 @@ fn ensure_clip_program(state: &GlRenderState) -> GlClipProgram {
             projection_location: gl.get_uniform_location(program, "u_projection"),
         }
     };
+    let vertex_array = clip_program.vertex_array;
+    let buffer = clip_program.buffer;
+    register_gl_context_teardown(
+        &state.context_state,
+        Box::new(move |gl| {
+            // SAFETY: these resources are released on their owning context's GL thread.
+            unsafe {
+                gl.delete_vertex_array(vertex_array);
+                gl.delete_buffer(buffer);
+                gl.delete_program(program);
+            }
+        }),
+    );
     ensure_scene2d_gl_context_runtime(state).clip_program = Some(clip_program.clone());
     return clip_program;
 }

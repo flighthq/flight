@@ -970,8 +970,8 @@ function ensureGlShapeMeshColorScaleBiasShader(state: GlRenderState): GlShapeMes
 // Mirrors the base flat-color mesh vertex shader (glShapeMesh's VERTEX_SOURCE): u_matrix is the shared
 // projection · world transform drawGlShapeMeshBatch uploads, so a tinted mesh lands pixel-aligned with
 // an untinted one.
-const SHAPE_MESH_CT_VS = `
-attribute vec2 a_position;
+const SHAPE_MESH_CT_VS = `#version 300 es
+in vec2 a_position;
 uniform mat3 u_matrix;
 void main() {
   vec3 p = u_matrix * vec3(a_position, 1.0);
@@ -982,22 +982,23 @@ void main() {
 // The tint fragment shader. u_color arrives premultiplied (the driver uploads color·alpha), so the math
 // un-premultiplies, applies normalized-linear scale/bias, clamps, and re-premultiplies — byte-for-byte
 // with the quad-batch uniform/instanced color-adjustment shaders.
-const SHAPE_MESH_CT_FS = `
+const SHAPE_MESH_CT_FS = `#version 300 es
 precision mediump float;
 uniform vec4 u_color;
 uniform vec4 u_colorScale;
 uniform vec4 u_colorBias;
+out vec4 fragColor;
 ${GL_COLOR_ADJUSTMENT_FRAGMENT_CHUNK}
 void main() {
   vec4 color = u_color;
   if (color.a <= 0.0) discard;
   color = vec4(color.rgb / color.a, color.a);
   color = applyFlightColorAdjustment(color, u_colorScale, u_colorBias);
-  gl_FragColor = vec4(color.rgb * color.a, color.a);
+  fragColor = vec4(color.rgb * color.a, color.a);
 }
 `;
 
-const SHAPE_MESH_MATRIX_FS = `
+const SHAPE_MESH_MATRIX_FS = `#version 300 es
 precision mediump float;
 uniform vec4 u_color;
 uniform vec4 u_ctRow0;
@@ -1005,13 +1006,14 @@ uniform vec4 u_ctRow1;
 uniform vec4 u_ctRow2;
 uniform vec4 u_ctRow3;
 uniform vec4 u_colorBias;
+out vec4 fragColor;
 ${GL_COLOR_MATRIX_FRAGMENT_CHUNK}
 void main() {
   vec4 color = u_color;
   if (color.a <= 0.0) discard;
   color = vec4(color.rgb / color.a, color.a);
   color = applyFlightColorMatrix(color, u_ctRow0, u_ctRow1, u_ctRow2, u_ctRow3, u_colorBias);
-  gl_FragColor = vec4(color.rgb * color.a, color.a);
+  fragColor = vec4(color.rgb * color.a, color.a);
 }
 `;
 
