@@ -1,18 +1,25 @@
 //! Typed coverage of the value-generic entity helpers in the native headline census.
 //!
 //! `allocateEntity`, `cloneEntity` and `createGuardedEntity` are generic over every entity type, so
-//! C cannot call them directly; a C caller allocates, clones and receives guarded entities through
-//! each type's own typed `create*` and `clone*` functions instead. Those helpers may only be
-//! recorded by design once that typed coverage is complete. This census derives the gaps: entity
-//! types with a C surface but no C producer, and TypeScript `clone*` exports that are still
-//! residual rows. The committed ceiling may shrink but never grow, and while it is not empty the
-//! helpers stay actionable residual rows.
+//! C cannot call them directly; a C caller uses a concrete projection or each type's own typed
+//! `create*` and `clone*` functions instead. This census derives the remaining gaps: entity types
+//! with a C surface but no C producer, and TypeScript `clone*` exports that are still residual
+//! rows. The committed ceiling may shrink but never grow. While it is not empty each generic
+//! helper must remain an actionable residual or have a reachable concrete projection.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
 const CEILING: &str = include_str!("ffi_entity_typed_coverage_native.tsv");
 const HELPERS: &[&str] = &["allocateEntity", "cloneEntity", "createGuardedEntity"];
+const HELPER_PROJECTIONS: &[(&str, &str)] = &[
+    ("allocateEntity", "flight_allocate_sampler_entity"),
+    ("cloneEntity", "flight_clone_sampler_entity"),
+    (
+        "createGuardedEntity",
+        "flight_create_guarded_sampler_entity",
+    ),
+];
 
 fn crates_root() -> &'static Path {
     return Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
@@ -181,17 +188,22 @@ fn typed_entity_coverage_gaps_stay_within_the_committed_ceiling() {
 }
 
 #[test]
-fn value_generic_entity_helpers_stay_actionable_while_typed_coverage_has_gaps() {
+fn value_generic_entity_helpers_stay_actionable_or_projected_while_typed_coverage_has_gaps() {
     if !cfg!(feature = "native") || ceiling().is_empty() {
         return;
     }
     let residual = crate::generated("ffi_root_census_residual.tsv");
-    for helper in HELPERS {
+    let graph = crate::generated("ffi_reachability_graph.tsv");
+    for (helper, projection) in HELPER_PROJECTIONS {
+        let remains_actionable = residual
+            .lines()
+            .any(|line| line.starts_with(&format!("entity\t{helper}\t")));
+        let is_projected = graph
+            .lines()
+            .any(|line| line == format!("function|{projection}|surface|reachable|-"));
         assert!(
-            residual
-                .lines()
-                .any(|line| line.starts_with(&format!("entity\t{helper}\t"))),
-            "{helper} left the residual while typed entity coverage still has gaps"
+            remains_actionable || is_projected,
+            "{helper} left the residual without a reachable concrete projection"
         );
     }
 }

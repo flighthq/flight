@@ -1,6 +1,7 @@
 # Typed entity coverage (native headline census): entity types with a C surface but no C producer
 # (uncreated), and TypeScript clone exports still in the residual (unclonable). While any line
-# remains, allocateEntity, cloneEntity and createGuardedEntity stay actionable. Shrink only.
+# remains, allocateEntity, cloneEntity and createGuardedEntity stay actionable or retain a
+# reachable concrete projection. Shrink only.
 uncreated	CanvasSurface
 uncreated	FullscreenTargetHandle
 uncreated	GlContextState
