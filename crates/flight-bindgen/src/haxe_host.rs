@@ -338,10 +338,14 @@ fn callback_name(guard: &str, parameter_name: &str) -> String {
     return format!("{}{}Callback", profile_owner(guard), pascal_case(stem));
 }
 
+fn is_host_frame_callback(rust_type: &str) -> bool {
+    return canonical_rust_type(rust_type)
+        == "Option<extern\"C\"fn(*mutstd::ffi::c_void,f64)->bool>";
+}
+
 fn cpp_callback_type(rust_type: &str) -> String {
-    let canonical = canonical_rust_type(rust_type);
-    assert_eq!(
-        canonical, "Option<extern\"C\"fn(*mutstd::ffi::c_void,f64)->bool>",
+    assert!(
+        is_host_frame_callback(rust_type),
         "unsupported host callback carrier {rust_type}"
     );
     return "cpp.Function<cpp.RawPointer<cpp.Void>->Float->Bool, cpp.abi.Abi>".to_string();
@@ -568,6 +572,15 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
     let mut functions = Vec::new();
     for (symbol, c) in &section.c {
         let metadata = &section.functions[symbol];
+        // The raw extern generator carries host callbacks beyond the typed frame hook.
+        if metadata
+            .params
+            .iter()
+            .zip(&c.params)
+            .any(|(param, ty)| ty == "fn *" && !is_host_frame_callback(&param.rust_type))
+        {
+            continue;
+        }
         let ret_type = returned_type_key(metadata)
             .and_then(|key| returned_types.get(&key))
             .cloned()
@@ -722,7 +735,12 @@ fn emit_backend_module(backend: Backend, profile: &HostProfile) -> String {
             .iter()
             .map(|(name, value)| {
                 if matches!(value.ty, HostType::String) {
-                    return format!("cast {name}");
+                    return match backend {
+                        Backend::Hl => {
+                            format!("({name} == null ? null : @:privateAccess {name}.toUtf8())")
+                        }
+                        Backend::Cpp => format!("cast {name}"),
+                    };
                 }
                 return name.clone();
             })
@@ -744,9 +762,16 @@ fn emit_backend_module(backend: Backend, profile: &HostProfile) -> String {
             )
             .unwrap();
         } else {
+            let wrap = if backend == Backend::Hl
+                && matches!(function.ret.ty, HostType::NativeAbstract(..))
+            {
+                "cast "
+            } else {
+                ""
+            };
             writeln!(
                 output,
-                "\tpublic static inline function {name}({params}):{ret} return {}Native.{name}({args});",
+                "\tpublic static inline function {name}({params}):{ret} return {wrap}{}Native.{name}({args});",
                 profile.module
             )
             .unwrap();
@@ -1194,6 +1219,11 @@ mod tests {
         let profile = build_profile("FLIGHT_HOST_WINIT", &section);
         let cpp = emit_backend_module(Backend::Cpp, &profile);
         let public = emit_public_module(&profile);
+        let hl = emit_backend_module(Backend::Hl, &profile);
+        assert!(
+            hl.contains("title == null ? null : @:privateAccess title.toUtf8()"),
+            "{hl}"
+        );
         assert!(
             cpp.contains("@:native(\"flight_create_winit_host\")"),
             "{cpp}"
