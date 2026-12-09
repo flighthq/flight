@@ -1522,6 +1522,7 @@ dependencies = [
  "flight-texture",
  "flight-textureatlas",
  "flight-tilemap",
+ "flight-trianglebatch",
 ]
 
 [[package]]
@@ -2143,6 +2144,7 @@ dependencies = [
  "flight-texture",
  "flight-textureatlas",
  "flight-tilemap",
+ "flight-trianglebatch",
 ]
 
 [[package]]
@@ -2214,6 +2216,7 @@ dependencies = [
  "flight-texture-formats",
  "flight-textureatlas",
  "flight-tilemap",
+ "flight-trianglebatch",
  "flight-velocity",
  "glow 0.18.0",
 ]
@@ -2275,6 +2278,7 @@ dependencies = [
  "flight-texture",
  "flight-textureatlas",
  "flight-tilemap",
+ "flight-trianglebatch",
  "flight-velocity",
  "wgpu",
 ]

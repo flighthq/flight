@@ -78,6 +78,9 @@
       "path": "../input"
     },
     {
+      "path": "../trianglebatch/tsconfig.runtime.json"
+    },
+    {
       "path": "./tsconfig.contract.json"
     }
   ],

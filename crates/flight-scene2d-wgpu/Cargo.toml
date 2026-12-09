@@ -44,6 +44,7 @@ flight-textlayout = { workspace = true }
 flight-texture = { workspace = true }
 flight-textureatlas = { workspace = true }
 flight-tilemap = { workspace = true }
+flight-trianglebatch = { workspace = true }
 flight-velocity = { workspace = true }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl"] }
 

@@ -88,6 +88,9 @@
       "path": "../textureatlas/tsconfig.runtime.json"
     },
     {
+      "path": "../trianglebatch/tsconfig.runtime.json"
+    },
+    {
       "path": "../velocity/tsconfig.runtime.json"
     },
     {

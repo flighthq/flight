@@ -61,7 +61,8 @@
     "@flighthq/textlayout": "*",
     "@flighthq/texture": "*",
     "@flighthq/textureatlas": "*",
-    "@flighthq/tilemap": "*"
+    "@flighthq/tilemap": "*",
+    "@flighthq/trianglebatch": "*"
   },
   "devDependencies": {
     "@flighthq/quadbatch": "*",

@@ -95,6 +95,9 @@
       "path": "../textshaper/tsconfig.runtime.json"
     },
     {
+      "path": "../trianglebatch/tsconfig.runtime.json"
+    },
+    {
       "path": "./tsconfig.contract.json"
     },
     {

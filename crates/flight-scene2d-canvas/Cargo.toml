@@ -41,6 +41,7 @@ flight-textlayout = { workspace = true }
 flight-texture = { workspace = true }
 flight-textureatlas = { workspace = true }
 flight-tilemap = { workspace = true }
+flight-trianglebatch = { workspace = true }
 
 [dev-dependencies]
 flight-font-formats = { workspace = true }

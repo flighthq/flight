@@ -71,6 +71,9 @@
       "path": "../texture/tsconfig.runtime.json"
     },
     {
+      "path": "../trianglebatch/tsconfig.runtime.json"
+    },
+    {
       "path": "./tsconfig.contract.json"
     },
     {
