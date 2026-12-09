@@ -2357,6 +2357,7 @@ const PACKAGE_PRIVATE_RUNTIME_STATE: &[&str] = &[
     "NodeInteractiveStateBindingRuntime",
     "NodeRuntime",
     "QuadBatchRuntime",
+    "QuadBatchTriangles",
     "SocketRuntime",
     "SpriteRuntime",
     "TriangleBatchRuntime",

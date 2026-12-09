@@ -23,10 +23,8 @@ flight-materials = { workspace = true }
 flight-node = { workspace = true }
 flight-scene2d = { workspace = true }
 flight-signals = { workspace = true }
-flight-textureatlas = { workspace = true }
-
-[dev-dependencies]
 flight-texture = { workspace = true }
+flight-textureatlas = { workspace = true }
 
 [lints]
 workspace = true

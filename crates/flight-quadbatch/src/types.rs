@@ -65,6 +65,23 @@ pub struct QuadBatchSignals {
     pub on_instance_removed: Signal<(usize, i32)>,
 }
 
+/// A QuadBatch expanded into an indexed triangle list (TS `QuadBatchTriangles`, filled by
+/// `expand_quad_batch_triangles`): four vertices and two triangles per drawable quad, in quad order,
+/// with the corners and texture coordinates the stock quad renderers draw and each named per-quad
+/// attribute record repeated on its quad's four vertices. It has no vertex colors and no culling. The
+/// vectors are reusable capacity; only `[0, vertex_count)` and `[0, index_count)` are live.
+#[derive(Clone, Debug, Default)]
+// flight-lint: allow(f32) positions, texture coordinates and streams are the TS Float32Array lanes uploaded as GPU vertex data
+pub struct QuadBatchTriangles {
+    runtime: EntityRuntimeSlot,
+    pub attributes: Option<Vec<(String, ShaderAttribute)>>,
+    pub index_count: usize,
+    pub indices: Vec<u32>,
+    pub positions: Vec<f32>,
+    pub uvs: Vec<f32>,
+    pub vertex_count: usize,
+}
+
 impl Default for QuadBatch {
     fn default() -> Self {
         return Self {
@@ -105,3 +122,4 @@ impl Default for QuadBatchSignals {
 flight_scene2d::impl_node2d!(QuadBatch);
 flight_entity::impl_entity!(QuadBatchData);
 flight_entity::impl_entity!(QuadBatchSignals);
+flight_entity::impl_entity!(QuadBatchTriangles);

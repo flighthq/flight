@@ -10,11 +10,16 @@ use flight_materials::contract::{MaterialData, ShaderAttribute, TintMaterialData
 use flight_node::{Node, NodeRef, invalidate_node_local_bounds};
 use flight_scene2d::{Node2DRuntime, Node2DRuntimeMethods, create_node2d, create_node2d_runtime};
 use flight_signals::{create_signal, emit_signal};
+use flight_texture::{get_texture_height, get_texture_width};
 use flight_textureatlas::TextureAtlasRotation;
 
 use crate::types::*;
 
 const QUAD_MATRIX3X2_STRIDE: usize = 6;
+// flight-lint: allow(f32) unit quad corners scale the f32 region sizes of the TS Float32Array lane
+const QUAD_CORNER_X: [f32; 4] = [0.0, 1.0, 1.0, 0.0];
+// flight-lint: allow(f32) unit quad corners scale the f32 region sizes of the TS Float32Array lane
+const QUAD_CORNER_Y: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 const QUAD_VECTOR2_STRIDE: usize = 2;
 
 /// The `u16` sentinel that marks a logically deleted instance.
@@ -52,6 +57,11 @@ pub fn create_quad_batch_signals() -> Ref<QuadBatchSignals> {
     let mut out: QuadBatchSignals = allocate_entity();
     initialize_quad_batch_signals(&mut out);
     return Arc::new(RwLock::new(out));
+}
+
+/// Allocates an empty triangle list for `expand_quad_batch_triangles` (TS `createQuadBatchTriangles`).
+pub fn create_quad_batch_triangles() -> QuadBatchTriangles {
+    return allocate_entity();
 }
 
 /// Initializes the batch-specific fields of a pre-allocated node (TS `initializeQuadBatch`).
@@ -277,6 +287,161 @@ pub fn enable_quad_batch_signals(target: &mut QuadBatch) -> Ref<QuadBatchSignals
     let signals = create_quad_batch_signals();
     target.quad_batch_signals = Some(signals.clone());
     return signals;
+}
+
+/// Expands `source` into `out` as an indexed triangle list (TS `expandQuadBatchTriangles`): four
+/// vertices (corners (0,0), (1,0), (1,1), (0,1) of the quad) and two triangles per drawable quad, in quad
+/// order, over the region's logical size through the quad's own transform, with texture coordinates
+/// normalized over the atlas texture exactly as the stock quad renderers map them (rotated regions
+/// included). Positions are batch-local, so the node transform still applies. Quads whose id names no
+/// region or whose region has no area are skipped. Each named per-quad attribute stream repeats its
+/// quad's record on the quad's four vertices; a record past the end of a short stream reads as zero.
+// flight-lint: allow(f32) reads and writes the TS Float32Array lanes; region and transform values stay f32 as the stock quad path uses them
+pub fn expand_quad_batch_triangles(out: &mut QuadBatchTriangles, source: &QuadBatch) {
+    let data = &source.data;
+    out.vertex_count = 0;
+    out.index_count = 0;
+    let Some(atlas) = &data.atlas else {
+        out.attributes = None;
+        return;
+    };
+    if data.instance_count == 0 {
+        out.attributes = None;
+        return;
+    }
+    let atlas = atlas.read().unwrap();
+    let vertex_capacity = data.instance_count * 4;
+    out.positions
+        .resize(out.positions.len().max(vertex_capacity * 2), 0.0);
+    out.uvs.resize(out.uvs.len().max(vertex_capacity * 3), 0.0);
+    out.indices
+        .resize(out.indices.len().max(data.instance_count * 6), 0);
+    let streams: &[(String, ShaderAttribute)] = data.attributes.as_deref().unwrap_or(&[]);
+    if streams.is_empty() {
+        out.attributes = None;
+    } else {
+        let previous = out.attributes.take().unwrap_or_default();
+        out.attributes = Some(
+            streams
+                .iter()
+                .map(|(name, stream)| {
+                    let reused = previous
+                        .iter()
+                        .find(|(key, kept)| key == name && kept.components == stream.components)
+                        .map(|(_, kept)| kept.values.clone())
+                        .unwrap_or_default();
+                    let mut values = reused;
+                    values.resize(values.len().max(vertex_capacity * stream.components), 0.0);
+                    return (
+                        name.clone(),
+                        ShaderAttribute {
+                            components: stream.components,
+                            values,
+                        },
+                    );
+                })
+                .collect(),
+        );
+    }
+    let (iw, ih) = match &atlas.texture {
+        Some(texture) => {
+            let texture = texture.read().unwrap();
+            (
+                1.0 / get_texture_width(&*texture).max(1) as f32,
+                1.0 / get_texture_height(&*texture).max(1) as f32,
+            )
+        }
+        None => (1.0, 1.0),
+    };
+    let is_vector2 = data.transform_type == QuadTransformType::Vector2;
+    let mut quads = 0;
+    for index in 0..data.instance_count {
+        let Some(region) = get_quad_region(&atlas.regions, &data.ids, index) else {
+            continue;
+        };
+        let region = region.read().unwrap();
+        if region.width <= 0.0 || region.height <= 0.0 {
+            continue;
+        }
+        let (a, b, c, d, tx, ty) = if is_vector2 {
+            let o = index * QUAD_VECTOR2_STRIDE;
+            (
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                data.transforms.get(o).copied().unwrap_or(0.0),
+                data.transforms.get(o + 1).copied().unwrap_or(0.0),
+            )
+        } else {
+            let o = index * QUAD_MATRIX3X2_STRIDE;
+            let at = |k: usize| data.transforms.get(o + k).copied().unwrap_or(0.0);
+            (at(0), at(1), at(2), at(3), at(4), at(5))
+        };
+        let rotated = region.rotation != TextureAtlasRotation::None;
+        let counterclockwise = region.rotation == TextureAtlasRotation::Counterclockwise90;
+        let w = if rotated { region.height } else { region.width };
+        let h = if rotated { region.width } else { region.height };
+        let u0 = region.x * iw;
+        let v0 = region.y * ih;
+        let u1 = (region.x + region.width) * iw;
+        let v1 = (region.y + region.height) * ih;
+        // Texture coordinate = origin + axis_u * corner_x + axis_v * corner_y, as the stock quad shaders map it.
+        let origin_u = if rotated {
+            if counterclockwise { u0 } else { u1 }
+        } else {
+            u0
+        };
+        let origin_v = if rotated && counterclockwise { v1 } else { v0 };
+        let axis_uu = if rotated { 0.0 } else { u1 - u0 };
+        let axis_uv = if rotated {
+            if counterclockwise { v0 - v1 } else { v1 - v0 }
+        } else {
+            0.0
+        };
+        let axis_vu = if rotated {
+            if counterclockwise { u1 - u0 } else { u0 - u1 }
+        } else {
+            0.0
+        };
+        let axis_vv = if rotated { 0.0 } else { v1 - v0 };
+        let vertex = quads * 4;
+        for corner in 0..4 {
+            let cx = QUAD_CORNER_X[corner];
+            let cy = QUAD_CORNER_Y[corner];
+            let p = (vertex + corner) * 2;
+            out.positions[p] = a * cx * w + c * cy * h + tx;
+            out.positions[p + 1] = b * cx * w + d * cy * h + ty;
+            let t = (vertex + corner) * 3;
+            out.uvs[t] = origin_u + axis_uu * cx + axis_vu * cy;
+            out.uvs[t + 1] = origin_v + axis_uv * cx + axis_vv * cy;
+            out.uvs[t + 2] = 0.0;
+        }
+        if let Some(expanded) = &mut out.attributes {
+            for ((_, record), (_, target)) in streams.iter().zip(expanded.iter_mut()) {
+                let n = record.components;
+                for corner in 0..4 {
+                    for k in 0..n {
+                        target.values[(vertex + corner) * n + k] =
+                            record.values.get(index * n + k).copied().unwrap_or(0.0);
+                    }
+                }
+            }
+        }
+        let i = quads * 6;
+        let vertex = vertex as u32;
+        out.indices[i..i + 6].copy_from_slice(&[
+            vertex,
+            vertex + 1,
+            vertex + 2,
+            vertex,
+            vertex + 2,
+            vertex + 3,
+        ]);
+        quads += 1;
+    }
+    out.vertex_count = quads * 4;
+    out.index_count = quads * 6;
 }
 
 /// Returns the common usable capacity of the id and transform buffers (TS

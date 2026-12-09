@@ -44,6 +44,37 @@ fn make_texture() -> Ref<Texture2D> {
     return Arc::new(RwLock::new(create_texture_2d()));
 }
 
+/// A sized texture source for atlas tests: only its width and height are read.
+#[derive(Debug, Default)]
+struct SizedSource {
+    runtime: flight_entity::EntityRuntimeSlot,
+    fields: flight_texture::TextureSourceFields,
+}
+
+flight_entity::impl_entity!(SizedSource);
+
+impl flight_texture::TextureSource for SizedSource {
+    fn texture_source_fields(&self) -> &flight_texture::TextureSourceFields {
+        return &self.fields;
+    }
+    fn texture_source_fields_mut(&mut self) -> &mut flight_texture::TextureSourceFields {
+        return &mut self.fields;
+    }
+}
+
+fn sized_atlas(rotation: TextureAtlasRotation) -> Ref<TextureAtlas> {
+    let region = make_quad_region(0, 32.0, 16.0);
+    region.write().unwrap().rotation = rotation;
+    let atlas = make_quad_atlas(vec![region]);
+    let mut source: SizedSource = flight_entity::allocate_entity();
+    source.fields.width = 64;
+    source.fields.height = 64;
+    let mut texture = create_texture_2d();
+    texture.source = Some(Arc::new(RwLock::new(source)) as flight_texture::TextureSourceRef);
+    atlas.write().unwrap().texture = Some(Arc::new(RwLock::new(texture)));
+    return atlas;
+}
+
 mod append_quad_batch_instance {
     use super::*;
 
@@ -442,6 +473,17 @@ mod create_quad_batch_signals {
     }
 }
 
+mod create_quad_batch_triangles {
+    use super::*;
+
+    #[test]
+    fn creates_an_empty_triangle_list() {
+        let out = create_quad_batch_triangles();
+        assert_eq!((out.vertex_count, out.index_count), (0, 0));
+        assert!(out.attributes.is_none());
+    }
+}
+
 mod enable_quad_batch_signals {
     use super::*;
 
@@ -472,6 +514,77 @@ mod enable_quad_batch_signals {
         clear_quad_batch(&mut batch.write().unwrap());
         assert_eq!(appended.load(Ordering::Relaxed), 0);
         assert!(cleared.load(Ordering::Relaxed));
+    }
+}
+
+mod expand_quad_batch_triangles {
+    use super::*;
+
+    #[test]
+    fn writes_four_corners_and_two_triangles_per_drawable_quad() {
+        let batch = batch_with_data(|d| d.atlas = Some(sized_atlas(TextureAtlasRotation::None)));
+        append_quad_batch_instance(&mut batch.write().unwrap(), 0, 0.0, 0.0);
+        append_quad_batch_instance(&mut batch.write().unwrap(), 7, 50.0, 50.0);
+        append_quad_batch_instance(&mut batch.write().unwrap(), 0, 100.0, 0.0);
+        let mut out = create_quad_batch_triangles();
+        expand_quad_batch_triangles(&mut out, &batch.read().unwrap());
+        assert_eq!((out.vertex_count, out.index_count), (8, 12));
+        assert_eq!(
+            &out.positions[..16],
+            &[
+                0.0, 0.0, 32.0, 0.0, 32.0, 16.0, 0.0, 16.0, 100.0, 0.0, 132.0, 0.0, 132.0, 16.0,
+                100.0, 16.0
+            ]
+        );
+        assert_eq!(
+            &out.uvs[..12],
+            &[0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.5, 0.25, 0.0, 0.0, 0.25, 0.0]
+        );
+        assert_eq!(&out.indices[..12], &[0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+    }
+
+    #[test]
+    fn maps_a_rotated_region_with_its_logical_size_swapped() {
+        let batch =
+            batch_with_data(|d| d.atlas = Some(sized_atlas(TextureAtlasRotation::Clockwise90)));
+        append_quad_batch_instance(&mut batch.write().unwrap(), 0, 0.0, 0.0);
+        let mut out = create_quad_batch_triangles();
+        expand_quad_batch_triangles(&mut out, &batch.read().unwrap());
+        assert_eq!(
+            &out.positions[..8],
+            &[0.0, 0.0, 16.0, 0.0, 16.0, 32.0, 0.0, 32.0]
+        );
+        assert_eq!((out.uvs[0], out.uvs[1]), (0.5, 0.0));
+    }
+
+    #[test]
+    fn repeats_each_quads_attribute_record_on_its_four_vertices() {
+        let batch = batch_with_data(|d| d.atlas = Some(sized_atlas(TextureAtlasRotation::None)));
+        append_quad_batch_instance(&mut batch.write().unwrap(), 0, 0.0, 0.0);
+        append_quad_batch_instance(&mut batch.write().unwrap(), 0, 10.0, 0.0);
+        batch.write().unwrap().data.attributes = Some(vec![(
+            "glow".to_string(),
+            ShaderAttribute {
+                components: 2,
+                values: vec![1.0, 2.0, 3.0, 4.0],
+            },
+        )]);
+        let mut out = create_quad_batch_triangles();
+        expand_quad_batch_triangles(&mut out, &batch.read().unwrap());
+        let glow = &out.attributes.as_ref().unwrap()[0].1.values;
+        assert_eq!(
+            &glow[..16],
+            &[
+                1.0, 2.0, 1.0, 2.0, 1.0, 2.0, 1.0, 2.0, 3.0, 4.0, 3.0, 4.0, 3.0, 4.0, 3.0, 4.0
+            ]
+        );
+    }
+
+    #[test]
+    fn empties_the_list_for_a_batch_without_an_atlas() {
+        let mut out = create_quad_batch_triangles();
+        expand_quad_batch_triangles(&mut out, &create_quad_batch().read().unwrap());
+        assert_eq!((out.vertex_count, out.index_count), (0, 0));
     }
 }
 
