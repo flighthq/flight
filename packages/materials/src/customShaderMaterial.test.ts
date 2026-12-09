@@ -12,7 +12,10 @@ describe('createCustomShaderMaterial', () => {
   });
 
   it('carries the shared trailer defaults and widens into 2D and 3D slots', () => {
-    const material = createCustomShaderMaterial({ alphaMode: 'mask', alphaCutoff: 0.25 });
+    const material = createCustomShaderMaterial({
+      alphaMode: 'mask',
+      alphaCutoff: 0.25,
+    });
     expect(material.alphaMode).toBe('mask');
     expect(material.alphaCutoff).toBe(0.25);
     expect(material.blendMode).toBe(BlendMode.Normal);

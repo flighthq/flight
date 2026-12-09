@@ -1,5 +1,6 @@
 import type { Entity } from '@flighthq/entity/contract';
 import type { Rectangle } from '@flighthq/geometry/contract';
+import type { ShaderAttribute } from '@flighthq/materials/contract';
 import type { Node2D, Node2DData, Node2DRuntime } from '@flighthq/scene2d/contract';
 import type { Signal } from '@flighthq/signals/contract';
 import type { Texture } from '@flighthq/texture/contract';
@@ -28,6 +29,11 @@ import type { Texture } from '@flighthq/texture/contract';
 // UV window into `uvs` once and points `texture` at the atlas page, which keeps the draw path free of any
 // atlas lookup.
 export interface TriangleBatchData extends Node2DData {
+  // Named per-vertex float streams for a CustomShaderMaterial, one record per vertex (see
+  // ShaderAttribute). Null when no stream is used. The caller sizes each stream to at least
+  // `vertexCount` records and calls `invalidateTriangleBatch` after writing one. Stock renderers ignore
+  // the streams.
+  attributes: Record<string, ShaderAttribute> | null;
   colors: Uint32Array | null;
   // Which triangles the renderers drop by winding (see TriangleBatchCulling).
   culling: TriangleBatchCulling;

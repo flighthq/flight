@@ -2,7 +2,7 @@ import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction } from '@flighthq/entity/contract';
 import { copyRectangle, createRectangle, reserveFloat32Array, reserveUint16Array } from '@flighthq/geometry/contract';
 import type { Rectangle, Vector2Like } from '@flighthq/geometry/contract';
-import type { TintMaterialData } from '@flighthq/materials/contract';
+import type { ShaderAttribute, TintMaterialData } from '@flighthq/materials/contract';
 import { invalidateNodeLocalBounds } from '@flighthq/node/contract';
 import type { BoundsNode, MethodsOf } from '@flighthq/node/contract';
 import { createNode2D, createNode2DRuntime, getNode2DRuntime } from '@flighthq/scene2d/contract';
@@ -49,13 +49,14 @@ export function clearQuadBatch(target: QuadBatch): void {
 /**
  * Deep-copies `source` into a new `QuadBatch` with independent typed arrays and a fresh runtime.
  * The new batch has the same `atlas`, `instanceCount`, `transformType`, and `materialData` (shallow copy),
- * but its `ids` and `transforms` are cloned typed arrays.
+ * but its `ids`, `transforms` and attribute stream values are cloned typed arrays.
  */
 export function cloneQuadBatch(source: Readonly<QuadBatch>): QuadBatch {
   const src = source.data;
   return ((created) => {
     Object.assign(created.data, {
       atlas: src.atlas,
+      attributes: cloneQuadBatchAttributes(src.attributes),
       ids: src.ids.slice(),
       instanceCount: src.instanceCount,
       materialData: src.materialData !== null ? src.materialData.slice() : null,
@@ -64,6 +65,20 @@ export function cloneQuadBatch(source: Readonly<QuadBatch>): QuadBatch {
     });
     return created;
   })(createQuadBatch());
+}
+
+function cloneQuadBatchAttributes(
+  source: Readonly<Record<string, ShaderAttribute>> | null,
+): Record<string, ShaderAttribute> | null {
+  if (source === null) return null;
+  const out: Record<string, ShaderAttribute> = {};
+  for (const name of Object.keys(source)) {
+    out[name] = {
+      components: source[name].components,
+      values: source[name].values.slice(),
+    };
+  }
+  return out;
 }
 
 function copyLocalBoundsRectangle(out: Rectangle, source: Readonly<BoundsNode<Node2DFields>>): void {
@@ -102,6 +117,7 @@ export function compactQuadBatch(target: QuadBatch): void {
       const src = read * stride;
       for (let k = 0; k < stride; k++) data.transforms[dst + k] = data.transforms[src + k];
       if (data.materialData !== null) data.materialData[write] = data.materialData[read] ?? null;
+      if (data.attributes !== null) moveQuadBatchAttributeRecords(data.attributes, write, read);
     }
     write++;
   }
@@ -401,6 +417,7 @@ export function hitTestQuadBatchPointXY(source: Readonly<QuadBatch>, x: number, 
 
 export function initializeQuadBatchData(out: EntityConstruction<QuadBatchData>): void {
   out.atlas = null;
+  out.attributes = null;
   out.ids = new Uint16Array();
   out.instanceCount = 0;
   out.materialData = null;
@@ -456,6 +473,7 @@ export function removeQuadBatchInstance(target: QuadBatch, index: number): void 
     if (data.materialData !== null) {
       data.materialData[index] = data.materialData[last] ?? null;
     }
+    if (data.attributes !== null) moveQuadBatchAttributeRecords(data.attributes, index, last);
   }
   data.instanceCount = last;
   const signals = getQuadBatchSignals(target);
@@ -619,6 +637,16 @@ const quadTransformStride = {
   vector2: 2,
   matrix3x2: 6,
 } as const;
+
+// Copies quad `from`'s record over quad `to` in every stream; a stream too short to hold either
+// record is left as it is.
+function moveQuadBatchAttributeRecords(attributes: Record<string, ShaderAttribute>, to: number, from: number): void {
+  for (const name of Object.keys(attributes)) {
+    const { components, values } = attributes[name];
+    if ((Math.max(to, from) + 1) * components > values.length) continue;
+    values.copyWithin(to * components, from * components, (from + 1) * components);
+  }
+}
 
 /** True when the cross product of edge (ax→bx, ay→by) and (P - A) is >= 0. */
 function crossSign(ax: number, ay: number, bx: number, by: number, px: number, py: number): boolean {

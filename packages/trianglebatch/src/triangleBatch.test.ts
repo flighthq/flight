@@ -68,6 +68,17 @@ describe('clearTriangleBatchColors', () => {
 });
 
 describe('cloneTriangleBatch', () => {
+  it('deep-copies the attribute streams', () => {
+    const source = createTriangleBatch();
+    source.data.attributes = {
+      wave: { components: 1, values: new Float32Array([0.5, 0.25]) },
+    };
+    const clone = cloneTriangleBatch(source);
+    expect(clone.data.attributes?.wave.values).not.toBe(source.data.attributes.wave.values);
+    expect(Array.from(clone.data.attributes?.wave.values ?? [])).toEqual([0.5, 0.25]);
+    expect(cloneTriangleBatch(createTriangleBatch()).data.attributes).toBeNull();
+  });
+
   it('copies the arrays and shares the texture', () => {
     const batch = squareBatch();
     setTriangleBatchColorRange(batch, 0, [0x112233ff]);
@@ -130,6 +141,7 @@ describe('createTriangleBatch', () => {
     expect(batch.kind).toBe(TriangleBatchKind);
     expect([batch.data.vertexCount, batch.data.indexCount, batch.data.version]).toEqual([0, 0, 0]);
     expect(batch.data.indices).toBeInstanceOf(Uint32Array);
+    expect(batch.data.attributes).toBeNull();
     expect(batch.data.colors).toBeNull();
     expect(batch.data.texture).toBeNull();
   });

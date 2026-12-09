@@ -1,12 +1,16 @@
 import type { Entity } from '@flighthq/entity/contract';
 import type { Rectangle } from '@flighthq/geometry/contract';
-import type { MaterialData } from '@flighthq/materials/contract';
+import type { MaterialData, ShaderAttribute } from '@flighthq/materials/contract';
 import type { Node2D, Node2DData, Node2DRuntime } from '@flighthq/scene2d/contract';
 import type { Signal } from '@flighthq/signals/contract';
 import type { TextureAtlas } from '@flighthq/textureatlas/contract';
 
 export interface QuadBatchData extends Node2DData {
   atlas: TextureAtlas | null;
+  // Named per-quad float streams for a CustomShaderMaterial, one record per quad (see ShaderAttribute).
+  // Null when no stream is used. The caller sizes each stream to at least `instanceCount` records;
+  // swap-remove and compaction move a quad's records with it. Stock renderers ignore the streams.
+  attributes: Record<string, ShaderAttribute> | null;
   ids: Uint16Array;
   instanceCount: number;
   // Per-quad color adjustment, indexed by quad (a ColorScaleBias value, typed through the shared

@@ -34,6 +34,7 @@ export type { NormalMaterial } from './types/NormalMaterial.ts';
 export type { PbrExtension, PbrUvSet } from './types/PbrExtension.ts';
 export { PhongMaterialKind } from './types/PhongMaterial.ts';
 export type { PhongMaterial } from './types/PhongMaterial.ts';
+export type { ShaderAttribute } from './types/ShaderAttribute.ts';
 export { SheenPbrExtensionKind } from './types/SheenPbrExtension.ts';
 export type { SheenPbrExtension } from './types/SheenPbrExtension.ts';
 export { SpecularGlossinessPbrMaterialKind } from './types/SpecularGlossinessPbrMaterial.ts';

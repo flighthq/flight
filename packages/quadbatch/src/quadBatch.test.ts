@@ -101,6 +101,19 @@ describe('clearQuadBatch', () => {
 });
 
 describe('cloneQuadBatch', () => {
+  it('deep-copies the attribute streams', () => {
+    const source = createQuadBatch();
+    appendQuadBatchInstance(source, 0, 0, 0);
+    source.data.attributes = {
+      glow: { components: 2, values: new Float32Array([1, 2]) },
+    };
+    const clone = cloneQuadBatch(source);
+    expect(clone.data.attributes?.glow.components).toBe(2);
+    expect(clone.data.attributes?.glow.values).not.toBe(source.data.attributes.glow.values);
+    expect(Array.from(clone.data.attributes?.glow.values ?? [])).toEqual([1, 2]);
+    expect(cloneQuadBatch(createQuadBatch()).data.attributes).toBeNull();
+  });
+
   it('copies atlas, count, transformType, and instance data', () => {
     const atlas = makeQuadAtlas(makeQuadRegion(0));
     const source = ((created) => {
@@ -140,6 +153,19 @@ describe('cloneQuadBatch', () => {
 });
 
 describe('compactQuadBatch', () => {
+  it("moves each kept quad's attribute records with it", () => {
+    const qb = createQuadBatch();
+    appendQuadBatchInstance(qb, 10, 1, 1);
+    appendQuadBatchInstance(qb, 11, 2, 2);
+    appendQuadBatchInstance(qb, 12, 3, 3);
+    qb.data.attributes = {
+      glow: { components: 2, values: new Float32Array([1, 2, 3, 4, 5, 6]) },
+    };
+    qb.data.ids[1] = QUAD_BATCH_DELETED_ID;
+    compactQuadBatch(qb);
+    expect(Array.from(qb.data.attributes.glow.values.subarray(0, 4))).toEqual([1, 2, 5, 6]);
+  });
+
   it('no-ops on an empty batch', () => {
     const qb = createQuadBatch();
     compactQuadBatch(qb);
@@ -213,7 +239,10 @@ describe('computeQuadBatchLocalBoundsRectangle', () => {
     const region = makeQuadRegion(0, 10, 20);
     region.rotation = TextureAtlasRotation.Clockwise90;
     const quadBatch = ((created) => {
-      Object.assign(created.data, { atlas: makeQuadAtlas(region), instanceCount: 1 });
+      Object.assign(created.data, {
+        atlas: makeQuadAtlas(region),
+        instanceCount: 1,
+      });
       return created;
     })(createQuadBatch());
     quadBatch.data.ids = new Uint16Array([0]);
@@ -242,7 +271,11 @@ describe('computeQuadBatchLocalBoundsRectangle', () => {
     const region = makeQuadRegion(0, 10, 10);
     const atlas = { texture: null, regions: [region] } as TextureAtlas;
     const quadBatch = ((created) => {
-      Object.assign(created.data, { atlas, instanceCount: 1, transformType: 'matrix3x2' });
+      Object.assign(created.data, {
+        atlas,
+        instanceCount: 1,
+        transformType: 'matrix3x2',
+      });
       return created;
     })(createQuadBatch());
     quadBatch.data.ids = new Uint16Array([0]);
@@ -325,6 +358,7 @@ describe('createQuadBatchData', () => {
   it('returns default values', () => {
     const data = createQuadBatchData();
     expect(data.atlas).toBeNull();
+    expect(data.attributes).toBeNull();
     expect(data.instanceCount).toBe(0);
     expect(data.ids).toBeInstanceOf(Uint16Array);
     expect(data.materialData).toBeNull();
@@ -588,7 +622,10 @@ describe('hitTestQuadBatchPointExactXY', () => {
     const region = makeQuadRegion(0, 10, 20);
     region.rotation = TextureAtlasRotation.Clockwise90;
     const quadBatch = ((created) => {
-      Object.assign(created.data, { atlas: makeQuadAtlas(region), instanceCount: 1 });
+      Object.assign(created.data, {
+        atlas: makeQuadAtlas(region),
+        instanceCount: 1,
+      });
       return created;
     })(createQuadBatch());
     quadBatch.data.ids = new Uint16Array([0]);
@@ -604,7 +641,11 @@ describe('hitTestQuadBatchPointExactXY', () => {
     const s = Math.SQRT1_2;
     const atlas = makeQuadAtlas(makeQuadRegion(0, 100, 100));
     const quadBatch = ((created) => {
-      Object.assign(created.data, { atlas, instanceCount: 1, transformType: 'matrix3x2' });
+      Object.assign(created.data, {
+        atlas,
+        instanceCount: 1,
+        transformType: 'matrix3x2',
+      });
       return created;
     })(createQuadBatch());
     quadBatch.data.ids = new Uint16Array([0]);
@@ -622,7 +663,11 @@ describe('hitTestQuadBatchPointExactXY', () => {
   it('returns -1 for out-of-range region ids', () => {
     const atlas = makeQuadAtlas(makeQuadRegion(0));
     const quadBatch = ((created) => {
-      Object.assign(created.data, { atlas, instanceCount: 1, transformType: 'matrix3x2' });
+      Object.assign(created.data, {
+        atlas,
+        instanceCount: 1,
+        transformType: 'matrix3x2',
+      });
       return created;
     })(createQuadBatch());
     quadBatch.data.ids = new Uint16Array([99]);
@@ -701,7 +746,11 @@ describe('hitTestQuadBatchPointXY', () => {
     const region = makeQuadRegion();
     const atlas = { texture: null, regions: [region] } as TextureAtlas;
     const quadBatch = ((created) => {
-      Object.assign(created.data, { atlas, instanceCount: 1, transformType: 'matrix3x2' });
+      Object.assign(created.data, {
+        atlas,
+        instanceCount: 1,
+        transformType: 'matrix3x2',
+      });
       return created;
     })(createQuadBatch());
     quadBatch.data.ids = new Uint16Array([0]);
@@ -765,6 +814,21 @@ describe('iterateQuadBatchInstances', () => {
 });
 
 describe('removeQuadBatchInstance', () => {
+  it("swaps the last quad's attribute records into the removed slot", () => {
+    const qb = createQuadBatch();
+    appendQuadBatchInstance(qb, 0, 0, 0);
+    appendQuadBatchInstance(qb, 1, 10, 10);
+    appendQuadBatchInstance(qb, 2, 20, 20);
+    qb.data.attributes = {
+      glow: { components: 1, values: new Float32Array([7, 8, 9]) },
+      short: { components: 1, values: new Float32Array([4]) },
+    };
+    removeQuadBatchInstance(qb, 0);
+    expect(qb.data.attributes.glow.values[0]).toBe(9);
+    // A stream too short to hold the moved record is left untouched.
+    expect(qb.data.attributes.short.values[0]).toBe(4);
+  });
+
   it('swap-removes the target instance with the last', () => {
     const qb = createQuadBatch();
     appendQuadBatchInstance(qb, 0, 0, 0);

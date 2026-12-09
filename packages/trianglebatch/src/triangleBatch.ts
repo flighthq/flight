@@ -2,6 +2,7 @@ import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction } from '@flighthq/entity/contract';
 import { copyRectangle, createRectangle, reserveFloat32Array } from '@flighthq/geometry/contract';
 import type { Rectangle, Vector2Like } from '@flighthq/geometry/contract';
+import type { ShaderAttribute } from '@flighthq/materials/contract';
 import { invalidateNodeLocalBounds } from '@flighthq/node/contract';
 import type { BoundsNode, MethodsOf } from '@flighthq/node/contract';
 import { createNode2D, createNode2DRuntime, getNode2DRuntime } from '@flighthq/scene2d/contract';
@@ -42,6 +43,7 @@ export function cloneTriangleBatch(source: Readonly<TriangleBatch>): TriangleBat
   const src = source.data;
   const out = createTriangleBatch();
   const data = out.data;
+  data.attributes = cloneTriangleBatchAttributes(src.attributes);
   data.colors = src.colors !== null ? src.colors.slice() : null;
   data.culling = src.culling;
   data.indexCount = src.indexCount;
@@ -147,7 +149,12 @@ export function explainTriangleBatch(source: Readonly<TriangleBatch>): TriangleB
   }
   const status =
     outOfRangeIndexCount > 0 ? 'out-of-range-indices' : partialTriangleIndexCount > 0 ? 'partial-triangle' : 'complete';
-  return { outOfRangeIndexCount, partialTriangleIndexCount, status, triangleCount };
+  return {
+    outOfRangeIndexCount,
+    partialTriangleIndexCount,
+    status,
+    triangleCount,
+  };
 }
 
 /** The number of indices `target` holds room for without reallocating. */
@@ -207,6 +214,7 @@ export function hitTestTriangleBatchPointXY(source: Readonly<TriangleBatch>, x: 
 }
 
 export function initializeTriangleBatchData(out: EntityConstruction<TriangleBatchData>): void {
+  out.attributes = null;
   out.colors = null;
   out.culling = 'none';
   out.indexCount = 0;
@@ -329,6 +337,20 @@ export function setTriangleBatchUvRange(target: TriangleBatch, start: number, uv
 }
 
 // A local-bounds rectangle cached on the runtime and recomputed when the payload version moves.
+function cloneTriangleBatchAttributes(
+  source: Readonly<Record<string, ShaderAttribute>> | null,
+): Record<string, ShaderAttribute> | null {
+  if (source === null) return null;
+  const out: Record<string, ShaderAttribute> = {};
+  for (const name of Object.keys(source)) {
+    out[name] = {
+      components: source[name].components,
+      values: source[name].values.slice(),
+    };
+  }
+  return out;
+}
+
 function computeCachedTriangleBatchLocalBounds(out: Rectangle, source: Readonly<BoundsNode<Node2DFields>>): void {
   const batch = source as TriangleBatch;
   const runtime = getNode2DRuntime(batch) as TriangleBatchRuntime;
