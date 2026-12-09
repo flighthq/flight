@@ -60,6 +60,7 @@ pub fn initialize_triangle_batch(out: &mut TriangleBatch) {
 
 /// Writes the empty layout (TS `initializeTriangleBatchData`).
 pub fn initialize_triangle_batch_data(out: &mut TriangleBatchData) {
+    out.attributes = None;
     out.colors = None;
     out.culling = TriangleBatchCulling::None;
     out.index_count = 0;
@@ -103,6 +104,7 @@ pub fn clone_triangle_batch(source: &TriangleBatch) -> Ref<TriangleBatch> {
     {
         let mut guard = batch.write().unwrap();
         let data = &mut guard.data;
+        data.attributes = source.data.attributes.clone();
         data.colors = source.data.colors.clone();
         data.culling = source.data.culling;
         data.index_count = source.data.index_count;

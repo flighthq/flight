@@ -11976,6 +11976,76 @@ fn generate_tilemap_node_data_accessors(
 // caller-owned cloned TextureAtlas carrier, instance_count delegates writes to the SDK resize verb,
 // and the SDK transform-type setter remains authoritative for re-striding the buffer. Raw ids and
 // transforms can be copied at their current lengths, and material data uses the shared list.
+// Named shader attribute streams on a batch node (`data.attributes`, an ordered list of
+// (name, ShaderAttribute)). C reads and writes one stream at a time by name, and enumerates the
+// names by index; a write replaces the named stream in place or appends it, then runs `invalidate`.
+fn generate_batch_attribute_accessors(
+    node_type: &str,
+    snake: &str,
+    invalidate: &str,
+) -> Vec<(String, String)> {
+    let get = format!("flight_get_{snake}_attributes");
+    let set = format!("flight_set_{snake}_attributes");
+    let count = format!("flight_get_{snake}_attribute_count");
+    let name_at = format!("flight_get_{snake}_attribute_name");
+    let clear = format!("flight_clear_{snake}_attributes");
+    let handle = |mutable: bool| -> String {
+        let pointer = if mutable { "*mut" } else { "*const" };
+        let lock = if mutable { "write" } else { "read" };
+        let binding = if mutable { "mut " } else { "" };
+        format!(
+            "node: {pointer} FlightNode) -> RET {{\n    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return FAIL; }};\n    let Some(view) = ffi_node_concrete::<flight_sdk::{node_type}>(node) else {{ return FAIL; }};\n    let {binding}target = view.{lock}().unwrap_or_else(std::sync::PoisonError::into_inner);\n"
+        )
+    };
+    let name_arg = "    if name.is_null() { return false; }\n    let Ok(name) = unsafe { std::ffi::CStr::from_ptr(name) }.to_str() else { return false; };\n";
+    return vec![
+        (
+            clear.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Drops every named shader attribute stream of {node_type}.data.attributes. A NULL or wrong-kind node handle returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {clear}({}    target.data.attributes = None;\n{invalidate}\n    true\n}}",
+                handle(true).replace("RET", "bool").replace("FAIL", "false")
+            ),
+        ),
+        (
+            count.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Returns the number of named shader attribute streams in {node_type}.data.attributes, or 0 for a NULL or wrong-kind node handle.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {count}({}    target.data.attributes.as_ref().map_or(0, Vec::len)\n}}",
+                handle(false).replace("RET", "usize").replace("FAIL", "0")
+            ),
+        ),
+        (
+            name_at.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Returns an owned copy of the name of the shader attribute stream at index in {node_type}.data.attributes, in insertion order, freed with flight_free_string. An index past the end, or a NULL or wrong-kind node handle, returns NULL.\"]\n#[doc = \"flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name_at}({}    match target.data.attributes.as_ref().and_then(|streams| streams.get(index)) {{\n        Some((name, _)) => std::ffi::CString::new(name.as_str()).unwrap_or_default().into_raw(),\n        None => std::ptr::null_mut(),\n    }}\n}}",
+                handle(false)
+                    .replace("node: *const FlightNode)", "node: *const FlightNode, index: usize)")
+                    .replace("RET", "*mut std::ffi::c_char")
+                    .replace("FAIL", "std::ptr::null_mut()")
+            ),
+        ),
+        (
+            get.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Reads the shader attribute stream named name from {node_type}.data.attributes: reports its component count through components and its value count through len, and copies at most capacity floats into out; components, len and out may each be NULL. Returns false, writing nothing, when no stream has that name, name is NULL or not UTF-8, or the node handle is NULL or of another kind.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {get}({}{name_arg}    let Some((_, stream)) = target.data.attributes.as_ref().and_then(|streams| streams.iter().find(|(key, _)| key == name)) else {{ return false; }};\n    if !components.is_null() {{ unsafe {{ *components = stream.components; }} }}\n    if !len.is_null() {{ unsafe {{ *len = stream.values.len(); }} }}\n    if !out.is_null() {{\n        for (index, value) in stream.values.iter().take(capacity).enumerate() {{ unsafe {{ *out.add(index) = *value; }} }}\n    }}\n    true\n}}",
+                handle(false)
+                    .replace("node: *const FlightNode)", "node: *const FlightNode, name: *const std::ffi::c_char, components: *mut usize, out: *mut f32, capacity: usize, len: *mut usize)")
+                    .replace("RET", "bool")
+                    .replace("FAIL", "false")
+            ),
+        ),
+        (
+            set.clone(),
+            format!(
+                "#[doc = \"flight-ffi contract|Writes the shader attribute stream named name in {node_type}.data.attributes: copies len floats of components (1 to 4) each, replacing a stream of that name in place or appending a new one, then invalidates the batch. NULL values with len 0 removes the stream. len must be a multiple of components. Any invalid input, or a NULL or wrong-kind node handle, returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {set}({}{name_arg}    if values.is_null() {{\n        if len != 0 {{ return false; }}\n        if let Some(streams) = target.data.attributes.as_mut() {{ streams.retain(|(key, _)| key != name); }}\n    }} else {{\n        if !(1..=4).contains(&components) || len % components != 0 {{ return false; }}\n        let stream = flight_sdk::ShaderAttribute {{ components, values: unsafe {{ ffi_slice_from_raw_parts(values, len) }}.to_vec() }};\n        let streams = target.data.attributes.get_or_insert_with(Vec::new);\n        match streams.iter_mut().find(|(key, _)| key == name) {{\n            Some((_, existing)) => *existing = stream,\n            None => streams.push((name.to_string(), stream)),\n        }}\n    }}\n{invalidate}\n    true\n}}",
+                handle(true)
+                    .replace("node: *mut FlightNode)", "node: *mut FlightNode, name: *const std::ffi::c_char, components: usize, values: *const f32, len: usize)")
+                    .replace("RET", "bool")
+                    .replace("FAIL", "false")
+            ),
+        ),
+    ];
+}
+
 fn generate_quad_batch_node_data_accessors(
     struct_name: &str,
     field: &str,
@@ -11986,6 +12056,13 @@ fn generate_quad_batch_node_data_accessors(
     }
     if field == "material_data" {
         return node_material_data_list::generate_accessors("QuadBatch", "quad_batch");
+    }
+    if field == "attributes" {
+        return generate_batch_attribute_accessors(
+            "QuadBatch",
+            "quad_batch",
+            "    let runtime = flight_sdk::Node::node_runtime_mut(&mut *target);\n    runtime.local_content_id = runtime.local_content_id.wrapping_add(1);",
+        );
     }
     let mut accessors = generate_node_data_value_accessors("QuadBatch", field, ty);
     if matches!(field, "ids" | "transforms") {
@@ -12043,6 +12120,13 @@ fn generate_triangle_batch_node_data_accessors(
         return Vec::new();
     }
     match field {
+        "attributes" => {
+            return generate_batch_attribute_accessors(
+                "TriangleBatch",
+                "triangle_batch",
+                "    flight_sdk::invalidate_triangle_batch(&mut *target);",
+            );
+        }
         // Colors are optional and sized to the vertex capacity: NULL reads as no colors, and a
         // write either clears them or replaces exactly one color per reserved vertex.
         "colors" => {

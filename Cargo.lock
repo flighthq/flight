@@ -3113,6 +3113,7 @@ dependencies = [
  "flight-entity",
  "flight-geometry",
  "flight-log",
+ "flight-materials",
  "flight-node",
  "flight-scene2d",
  "flight-signals",

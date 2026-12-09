@@ -6,7 +6,7 @@
 
 use flight_entity::{EntityRuntimeSlot, Ref};
 use flight_geometry::Rectangle;
-use flight_materials::contract::MaterialData;
+use flight_materials::contract::{MaterialData, ShaderAttribute};
 use flight_scene2d::Node2DFields;
 use flight_signals::Signal;
 use flight_textureatlas::TextureAtlas;
@@ -39,6 +39,9 @@ pub struct QuadBatch {
 pub struct QuadBatchData {
     runtime: EntityRuntimeSlot,
     pub atlas: Option<Ref<TextureAtlas>>,
+    /// Named per-quad float streams for a CustomShaderMaterial, one record per quad, kept in the TS
+    /// `Record` insertion order (D3). Swap-remove and compaction move a quad's records with it.
+    pub attributes: Option<Vec<(String, ShaderAttribute)>>,
     pub ids: Vec<u16>,
     pub instance_count: usize,
     pub material_data: Option<Vec<Option<Ref<dyn MaterialData>>>>,
@@ -78,6 +81,7 @@ impl Default for QuadBatchData {
         return Self {
             runtime: EntityRuntimeSlot::default(),
             atlas: None,
+            attributes: None,
             ids: Vec::new(),
             instance_count: 0,
             material_data: None,

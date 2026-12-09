@@ -5,6 +5,7 @@ use std::sync::{Arc, RwLock};
 
 use flight_entity::{Ref, get_entity_uid};
 use flight_geometry::{create_rectangle, create_vector2};
+use flight_materials::contract::ShaderAttribute;
 use flight_node::{NodeRef, get_node_local_bounds_rectangle, get_node_local_bounds_revision};
 use flight_quadbatch::contract::*;
 use flight_signals::{connect_signal, emit_signal};
@@ -110,6 +111,31 @@ mod clone_quad_batch {
     use super::*;
 
     #[test]
+    fn deep_copies_the_attribute_streams() {
+        let source = create_quad_batch();
+        append_quad_batch_instance(&mut source.write().unwrap(), 0, 0.0, 0.0);
+        source.write().unwrap().data.attributes = Some(vec![(
+            "glow".to_string(),
+            ShaderAttribute {
+                components: 2,
+                values: vec![1.0, 2.0],
+            },
+        )]);
+        let copy = clone_quad_batch(&source.read().unwrap());
+        let copy = copy.read().unwrap();
+        let attributes = copy.data.attributes.as_ref().unwrap();
+        assert_eq!(attributes[0].0, "glow");
+        assert_eq!(attributes[0].1.values, vec![1.0, 2.0]);
+        assert_ne!(
+            attributes[0].1.values.as_ptr(),
+            source.read().unwrap().data.attributes.as_ref().unwrap()[0]
+                .1
+                .values
+                .as_ptr()
+        );
+    }
+
+    #[test]
     fn shares_resource_identity_but_deep_copies_instance_buffers() {
         let atlas = make_quad_atlas(vec![make_quad_region(0, 32.0, 32.0)]);
         let source = batch_with_data(|d| {
@@ -164,6 +190,26 @@ mod clone_quad_batch {
 
 mod compact_quad_batch {
     use super::*;
+
+    #[test]
+    fn moves_each_kept_quads_attribute_records_with_it() {
+        let batch = create_quad_batch();
+        append_quad_batch_instance(&mut batch.write().unwrap(), 10, 1.0, 1.0);
+        append_quad_batch_instance(&mut batch.write().unwrap(), 11, 2.0, 2.0);
+        append_quad_batch_instance(&mut batch.write().unwrap(), 12, 3.0, 3.0);
+        batch.write().unwrap().data.attributes = Some(vec![(
+            "glow".to_string(),
+            ShaderAttribute {
+                components: 2,
+                values: vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            },
+        )]);
+        batch.write().unwrap().data.ids[1] = QUAD_BATCH_DELETED_ID;
+        compact_quad_batch(&mut batch.write().unwrap());
+        let batch = batch.read().unwrap();
+        let values = &batch.data.attributes.as_ref().unwrap()[0].1.values;
+        assert_eq!(&values[..4], &[1.0, 2.0, 5.0, 6.0]);
+    }
 
     #[test]
     fn stably_removes_sentinel_holes_without_shrinking_capacity() {
@@ -888,6 +934,36 @@ mod quad_batch_kind {
 
 mod remove_quad_batch_instance {
     use super::*;
+
+    #[test]
+    fn swaps_the_last_quads_attribute_records_into_the_removed_slot() {
+        let batch = create_quad_batch();
+        for id in 0..3 {
+            append_quad_batch_instance(&mut batch.write().unwrap(), id, 0.0, 0.0);
+        }
+        batch.write().unwrap().data.attributes = Some(vec![
+            (
+                "glow".to_string(),
+                ShaderAttribute {
+                    components: 1,
+                    values: vec![7.0, 8.0, 9.0],
+                },
+            ),
+            (
+                "short".to_string(),
+                ShaderAttribute {
+                    components: 1,
+                    values: vec![4.0],
+                },
+            ),
+        ]);
+        remove_quad_batch_instance(&mut batch.write().unwrap(), 0);
+        let batch = batch.read().unwrap();
+        let attributes = batch.data.attributes.as_ref().unwrap();
+        assert_eq!(attributes[0].1.values[0], 9.0);
+        // A stream too short to hold the moved record is left untouched.
+        assert_eq!(attributes[1].1.values[0], 4.0);
+    }
 
     #[test]
     fn swap_removes_and_reports_the_swap_source() {

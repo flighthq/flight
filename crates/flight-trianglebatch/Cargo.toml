@@ -19,6 +19,7 @@ path = "tests/main.rs"
 flight-entity = { workspace = true }
 flight-geometry = { workspace = true }
 flight-log = { workspace = true }
+flight-materials = { workspace = true }
 flight-node = { workspace = true }
 flight-scene2d = { workspace = true }
 flight-signals = { workspace = true }

@@ -6,7 +6,7 @@ use std::sync::{Arc, RwLock};
 
 use flight_entity::{Float32Array, Ref, allocate_entity};
 use flight_geometry::{Rectangle, Vector2, copy_rectangle, create_rectangle};
-use flight_materials::contract::{MaterialData, TintMaterialData};
+use flight_materials::contract::{MaterialData, ShaderAttribute, TintMaterialData};
 use flight_node::{Node, NodeRef, invalidate_node_local_bounds};
 use flight_scene2d::{Node2DRuntime, Node2DRuntimeMethods, create_node2d, create_node2d_runtime};
 use flight_signals::{create_signal, emit_signal};
@@ -66,6 +66,7 @@ pub fn initialize_quad_batch(out: &mut QuadBatch) {
 // flight-lint: allow(conform-params) D23 B: authored data options removed; initialize mirrors create
 pub fn initialize_quad_batch_data(out: &mut QuadBatchData) {
     out.atlas = None;
+    out.attributes = None;
     out.ids = Vec::new();
     out.instance_count = 0;
     out.material_data = None;
@@ -112,6 +113,7 @@ pub fn clone_quad_batch(source: &QuadBatch) -> Ref<QuadBatch> {
     {
         let mut guard = batch.write().unwrap();
         guard.data.atlas = source.data.atlas.clone();
+        guard.data.attributes = source.data.attributes.clone();
         guard.data.ids = source.data.ids.clone();
         guard.data.instance_count = source.data.instance_count;
         guard.data.material_data = source.data.material_data.clone();
@@ -158,6 +160,9 @@ pub fn compact_quad_batch(target: &mut QuadBatch) {
                     material_data.resize(write + 1, None);
                 }
                 material_data[write] = material_data.get(read).cloned().unwrap_or(None);
+            }
+            if let Some(attributes) = &mut data.attributes {
+                move_quad_batch_attribute_records(attributes, write, read);
             }
         }
         write += 1;
@@ -526,6 +531,24 @@ fn logical_region_size(width: f64, height: f64, rotation: TextureAtlasRotation) 
     return (height, width);
 }
 
+// Copies quad `from`'s record over quad `to` in every stream; a stream too short to hold either
+// record is left as it is (TS `moveQuadBatchAttributeRecords`).
+fn move_quad_batch_attribute_records(
+    attributes: &mut [(String, ShaderAttribute)],
+    to: usize,
+    from: usize,
+) {
+    for (_, attribute) in attributes.iter_mut() {
+        let components = attribute.components;
+        if (to.max(from) + 1) * components > attribute.values.len() {
+            continue;
+        }
+        attribute
+            .values
+            .copy_within(from * components..(from + 1) * components, to * components);
+    }
+}
+
 /// Returns the atlas-backed quad batch node kind.
 // flight-lint: allow(conform-extra) exposes the corresponding TypeScript constant as a native value
 pub fn quad_batch_kind() -> &'static str {
@@ -572,6 +595,9 @@ pub fn remove_quad_batch_instance(target: &mut QuadBatch, index: i32) {
                 material_data.resize(index + 1, None);
             }
             material_data[index] = material_data.get(last).cloned().unwrap_or(None);
+        }
+        if let Some(attributes) = &mut data.attributes {
+            move_quad_batch_attribute_records(attributes, index, last);
         }
     }
     data.instance_count = last;

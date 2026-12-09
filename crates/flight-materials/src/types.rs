@@ -1263,6 +1263,17 @@ pub struct CustomShaderMaterial {
     pub uniforms: Option<std::collections::HashMap<String, UniformValue>>,
 }
 
+/// One named float stream a custom shader reads per element of a batch (TS `ShaderAttribute`): one
+/// record per quad on a QuadBatch, one per vertex on a TriangleBatch. `components` (1 to 4) floats
+/// make one record, so element `i` reads `values[i * components..(i + 1) * components]`. The stream
+/// belongs to the geometry, not the material; only a renderer for CustomShaderMaterial reads it.
+#[derive(Clone, Debug, Default, PartialEq)]
+// flight-lint: allow(f32) the stream values are the TS Float32Array lane uploaded as GPU vertex data
+pub struct ShaderAttribute {
+    pub components: usize,
+    pub values: Vec<f32>,
+}
+
 #[derive(Clone, Debug)]
 pub enum UniformValue {
     Scalar(f32),

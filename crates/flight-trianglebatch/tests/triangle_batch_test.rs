@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use flight_geometry::{create_rectangle, create_vector2};
+use flight_materials::contract::ShaderAttribute;
 use flight_node::{NodeRef, get_node_local_bounds_rectangle};
 use flight_signals::connect_signal;
 use flight_trianglebatch::contract::*;
@@ -70,6 +71,21 @@ mod clear_triangle_batch_colors {
 
 mod clone_triangle_batch {
     use super::*;
+
+    #[test]
+    fn deep_copies_the_attribute_streams() {
+        let batch = square_batch();
+        batch.write().unwrap().data.attributes = Some(vec![(
+            "wave".to_string(),
+            ShaderAttribute {
+                components: 1,
+                values: vec![0.5, 0.25],
+            },
+        )]);
+        let clone = clone_triangle_batch(&batch.read().unwrap());
+        let c = clone.read().unwrap();
+        assert_eq!(c.data.attributes, batch.read().unwrap().data.attributes);
+    }
 
     #[test]
     fn copies_the_arrays_and_settings() {

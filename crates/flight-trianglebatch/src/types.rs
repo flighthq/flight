@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use flight_entity::{EntityRuntimeSlot, Ref};
 use flight_geometry::Rectangle;
+use flight_materials::contract::ShaderAttribute;
 use flight_scene2d::Node2DFields;
 use flight_signals::Signal;
 use flight_texture::contract::Texture;
@@ -51,6 +52,9 @@ pub enum TriangleBatchCulling {
 // flight-lint: allow(f32) the vertex arrays are the TS Float32Array lanes
 pub struct TriangleBatchData {
     runtime: EntityRuntimeSlot,
+    /// Named per-vertex float streams for a CustomShaderMaterial, one record per vertex, kept in the TS
+    /// `Record` insertion order (D3). Call `invalidate_triangle_batch` after writing one.
+    pub attributes: Option<Vec<(String, ShaderAttribute)>>,
     pub colors: Option<Vec<u32>>,
     pub culling: TriangleBatchCulling,
     pub index_count: usize,
@@ -121,6 +125,7 @@ impl Default for TriangleBatchData {
     fn default() -> Self {
         return Self {
             runtime: EntityRuntimeSlot::default(),
+            attributes: None,
             colors: None,
             culling: TriangleBatchCulling::None,
             index_count: 0,
