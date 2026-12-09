@@ -685,10 +685,11 @@ fn emit_type_facade(name: &str, type_parameters: &[String], package: &str) -> St
 }
 
 // The `flight.<Name>` facade of a JavaScript-only declaration. Rust-derived facades select hl, cpp or
-// JavaScript; these have no native backend, so every other target is a compile error naming why.
+// JavaScript. Leave these modules empty on native targets so recursive includes can load the
+// native surface. Explicit native references still fail because the type is absent.
 fn js_only_facade(body: &str, name: &str, package: &str) -> String {
     return format!(
-        "package flight;\n\n#if (js && flight_esm)\n\n{body}\n\n#elseif js\n\n#error \"flight.{name} on js requires flight_esm.\"\n\n#else\n\n#error \"flight.{name} is JavaScript-only: {package} has no native backend.\"\n\n#end\n"
+        "package flight;\n\n#if (js && flight_esm)\n\n{body}\n\n#elseif js\n\n#error \"flight.{name} on js requires flight_esm.\"\n\n#else\n\n// flight.{name} is JavaScript-only: {package} has no native backend.\n\n#end\n"
     );
 }
 
