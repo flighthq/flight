@@ -50,7 +50,7 @@ describe('getReleaseCutProblems', () => {
     });
     expect(problems).toHaveLength(3);
     expect(problems[1]).toContain('tag 0.7.0 already exists');
-    expect(problems[2]).toContain('the commit to tag is not pushed');
+    expect(problems[2]).toContain('the commit to tag is on no remote branch');
   });
 });
 

@@ -27,7 +27,7 @@ export interface ReleaseCutState {
   headPackageVersion: string;
   isTreeClean: boolean;
   hasReleaseTag: boolean;
-  // Whether the commit being tagged is on the upstream branch; null when there is no upstream.
+  // Whether the commit being tagged is on a remote branch; null when the repository has no remote.
   isCommitPushed: boolean | null;
 }
 
@@ -66,8 +66,8 @@ export function getReleaseCutProblems(state: Readonly<ReleaseCutState>): string[
   }
   if (state.isCommitPushed === false) {
     problems.push(
-      'the commit to tag is not pushed. The release runs on the tagged commit and requires CI to have passed ' +
-        'on it, so push and wait for green before cutting.',
+      'the commit to tag is on no remote branch as last fetched. The release runs on the tagged commit and ' +
+        'requires CI to have passed on it: push it, or run `git fetch` if it is already there, then cut again.',
     );
   }
   return problems;
@@ -171,19 +171,11 @@ function readCrateVersion(commit: string): string {
   return /^version = "([^"]*)"/m.exec(git('show', `${commit}:Cargo.toml`))?.[1] ?? '';
 }
 
+// Whether any remote-tracking branch contains the commit. Asking the current branch's upstream instead
+// gives a wrong "no" whenever the release is cut from a checkout that tracks another branch, or none.
 function readIsCommitPushed(commit: string): boolean | null {
-  let upstream: string;
-  try {
-    upstream = git('rev-parse', '@{upstream}');
-  } catch {
-    return null;
-  }
-  try {
-    git('merge-base', '--is-ancestor', commit, upstream);
-    return true;
-  } catch {
-    return false;
-  }
+  if (git('remote') === '') return null;
+  return git('branch', '--remotes', '--contains', commit) !== '';
 }
 
 function readPackageVersion(commit: string): string {
