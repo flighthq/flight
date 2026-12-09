@@ -1,0 +1,34 @@
+[package]
+name = "flight-host-canvas-wgpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Native canvas image host for WGPU: lends live native canvas surfaces as WGPU external image sources"
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[dependencies]
+flight-bitmap = { workspace = true }
+flight-entity = { workspace = true }
+flight-host = { workspace = true }
+flight-host-canvas = { path = "../flight-host-canvas", version = "0.6.0" }
+flight-image = { workspace = true }
+flight-render-wgpu = { workspace = true }
+flight-surface = { workspace = true }
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl"] }
+
+[dev-dependencies]
+pollster = "0.4"
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "noop"] }
+
+[lints]
+workspace = true

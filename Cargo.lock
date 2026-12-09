@@ -1191,6 +1191,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-host-canvas-wgpu"
+version = "0.6.0"
+dependencies = [
+ "flight-bitmap",
+ "flight-entity",
+ "flight-host",
+ "flight-host-canvas",
+ "flight-image",
+ "flight-render-wgpu",
+ "flight-surface",
+ "pollster",
+ "wgpu",
+]
+
+[[package]]
 name = "flight-host-cpal"
 version = "0.6.0"
 dependencies = [
