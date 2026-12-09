@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write;
 
 use syn::visit::Visit;
-use syn::{Expr, FnArg, GenericArgument, Pat, PathArguments, ReturnType, Stmt, Type};
+use syn::{Expr, FnArg, GenericArgument, Pat, PathArguments, Stmt, Type};
 
 use crate::model::Program;
 use crate::{CompileError, compile_error};

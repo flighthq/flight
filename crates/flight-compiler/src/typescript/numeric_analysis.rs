@@ -2,8 +2,6 @@ use std::collections::HashSet;
 
 use syn::{BinOp, Expr, Lit};
 
-use crate::CompileError;
-
 use super::{
     BindingFact, NUMERIC_FIELD_TYPE_MARKER, PROVENANCE_SEPARATOR, RETURN_BINDING_FACT_MARKER,
     binding_fact_from_marker, bitand_mask_type, call_fact, expression_struct_name, lexical_fact,

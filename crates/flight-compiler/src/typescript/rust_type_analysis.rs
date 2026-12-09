@@ -1,10 +1,9 @@
 use std::collections::{BTreeMap, HashSet};
 
 use quote::ToTokens;
-use syn::{BinOp, Expr, GenericArgument, ItemStruct, Lit, Pat, PathArguments, Stmt, Type, UnOp};
+use syn::{BinOp, Expr, GenericArgument, ItemStruct, Lit, PathArguments, Stmt, Type, UnOp};
 
 use crate::CompileError;
-use crate::model::Program;
 
 use super::{
     ENTITY_ALLOCATION_INITIALIZED_FIELD_MARKER, ENTITY_ALLOCATION_OMITTED_FIELD_MARKER,

@@ -4,8 +4,8 @@ use std::fmt::Write;
 use quote::ToTokens;
 use syn::visit::Visit;
 use syn::{
-    Expr, FnArg, GenericArgument, Ident, Item, ItemFn, ItemStruct, Pat, Path, PathArguments,
-    ReturnType, Stmt, Type, Visibility,
+    Expr, FnArg, GenericArgument, Item, ItemFn, ItemStruct, Pat, PathArguments, ReturnType, Stmt,
+    Type,
 };
 
 use crate::model::{ExternalNullableOptionProgram, Program};
@@ -51,7 +51,7 @@ use super::{
     call_turbofish_is_json_value, callable_parameter_types, collect_definitely_assigned_fields,
     contract_export_rules, cross_crate_symbols, custom_default_field_values,
     data_union_variant_categories, default_object_literal, direct_lock_guard_receiver,
-    emit_path_type_arguments, emit_type, entity_allocation_of, entity_field_default,
+    emit_path_type_arguments, entity_allocation_of, entity_field_default,
     entity_runtime_state_store, erased_shared_cell_payload, exact_mutable_scalar_reference,
     expression_is_json_value, expression_is_known_boolean, expression_is_known_string,
     expression_is_option_of_json_value, expression_is_plain_place, external_struct_type_in,
@@ -70,7 +70,7 @@ use super::{
     snake_to_lower_camel, source_access_for_visibility, standard_vec_inner_type, type_is_integer,
     type_is_unsigned_integer, type_script_type_alias, typed_slice_parameter_kind_with_provenance,
     uint8_array_parameter, use_tree_paths, vec_clone_optional, vitest_named_type,
-    vitest_path_binding_name, vitest_pattern_context, vitest_struct_owner, write_indent,
+    vitest_path_binding_name, vitest_pattern_context, vitest_struct_owner,
 };
 pub(crate) fn generation_context(
     programs: &[(&str, &Program)],

@@ -1,9 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::fmt::Write;
 
 use quote::ToTokens;
 use syn::visit::Visit;
-use syn::{Expr, FnArg, ItemFn, Pat, Stmt, Type};
+use syn::{Expr, ItemFn, Stmt};
 
 use crate::model::Program;
 use crate::{CompileError, compile_error};

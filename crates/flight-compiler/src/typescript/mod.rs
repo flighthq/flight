@@ -117,12 +117,10 @@ pub(crate) use hoisted_value_emit::emit_return_match_with_exits;
 use hoisted_value_emit::*;
 pub(crate) use identity_emit::external_shared_identity_facts;
 use identity_emit::*;
-use iter_emit::*;
 pub(crate) use iter_emit::{emit_for_header, emit_iter_mut_loop_if_supported};
 use lexical_context::*;
 pub(crate) use lexical_helpers::local_pattern_binding_id;
 use lexical_helpers::*;
-use local_emit::*;
 pub(crate) use local_emit::{emit_local, emit_local_with_shadow, emit_local_with_shadow_and_else};
 use lock_cell::*;
 use macro_emit::*;
@@ -192,20 +190,8 @@ use value_emit::*;
 pub(crate) use value_emit::{js_string_literal, numeric_literal_spelling};
 use visibility_helpers::*;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::fmt::Write;
-
-use quote::ToTokens;
-use syn::parse::Parser;
-use syn::punctuated::Punctuated;
-use syn::visit::Visit;
-use syn::{
-    Attribute, BinOp, Expr, FnArg, GenericArgument, Item, ItemFn, ItemStruct, ItemUse, Lit, Member,
-    Pat, PathArguments, ReturnType, Stmt, Token, Type, UnOp, UseTree, Visibility,
-};
-
-use crate::model::{ExternalNullableOptionProgram, Program, StringUnionStyle, TestProgram};
-use crate::{CompileError, compile_error};
+use crate::compile_error;
+use crate::model::StringUnionStyle;
 
 use safety::{
     block_contains_function_exits, if_expression_contains_function_exits,
@@ -214,13 +200,14 @@ use safety::{
     reject_unresolved_pattern_field, reject_unsafe_lazy_lock_initializers,
     reject_unsupported_array_like_uses,
 };
-#[allow(unused_imports)]
 pub(crate) use vitest_helpers::*;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
     use syn::parse::Parser;
+    use syn::{Pat, Stmt};
 
     #[test]
     fn pattern_scopes_clear_and_rebind_value_provenance_without_mutating_the_outer_scope() {

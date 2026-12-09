@@ -4,7 +4,7 @@ use std::fmt::Write;
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
 use syn::visit::Visit;
-use syn::{Expr, ItemStruct, ItemUse, Pat, ReturnType, Token};
+use syn::{Expr, ItemStruct, Pat, ReturnType, Token};
 
 use crate::model::{ExternalNullableOptionProgram, Program, TestProgram};
 use crate::{CompileError, compile_error};
@@ -15,16 +15,15 @@ use super::{
     VITEST_LOCAL_MODULE_ALIAS_MARKER, data_union_pattern_test, dependency_export_name,
     emit_const_group, emit_constant, emit_entity_runtime_state_stores, emit_enum, emit_expression,
     emit_function, emit_internal_type_export_declarations, emit_path_segment, emit_static,
-    emit_struct, emit_type, emit_type_alias, entity_factory_finish_binding,
+    emit_struct, emit_type_alias, entity_factory_finish_binding,
     entity_runtime_state_store_imports, expression_contains_path, expression_is_reusable,
     external_identity_aliases, flight_error_result_aliases, flight_error_result_type,
-    foreign_wildcard_modules, generation_context, generation_context_with_types,
-    identity_alias_marker, initializes_readonly_entity, initializes_resolved_readonly_entity,
+    foreign_wildcard_modules, generation_context_with_types, identity_alias_marker,
+    initializes_readonly_entity, initializes_resolved_readonly_entity,
     insert_dependency_export_name_context, insert_external_nullable_import_context,
     insert_external_nullable_option_context, insert_inline_string_union_context,
-    insert_internal_type_export_context, insert_nullable_options_context,
-    insert_program_type_path_context, insert_std_float_consts_context,
-    insert_std_mem_import_context, insert_string_union_context,
+    insert_internal_type_export_context, insert_program_type_path_context,
+    insert_std_float_consts_context, insert_std_mem_import_context, insert_string_union_context,
     insert_type_script_array_field_context, insert_type_script_array_parameter_context,
     insert_type_script_array_return_context,
     insert_type_script_default_null_option_parameter_context,
@@ -36,8 +35,8 @@ use super::{
     option_absent_value, preferred_aliases, program_value_bindings, provenance_import_rules,
     reject_const_group_wildcard_imports, reject_entity_runtime_state_store_collisions,
     reject_unsafe_lazy_lock_initializers, reject_unsupported_array_like_uses, snake_to_lower_camel,
-    type_contains_nullable, type_script_type_aliases, used_identity_aliases,
-    validate_dependency_export_name_bindings, vitest_current_path_prefix, write_indent,
+    type_contains_nullable, used_identity_aliases, validate_dependency_export_name_bindings,
+    vitest_current_path_prefix,
 };
 pub(crate) struct EmitProgramInput<'a> {
     pub program: &'a Program,

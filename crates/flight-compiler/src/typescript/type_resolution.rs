@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use quote::ToTokens;
-use syn::{Expr, GenericArgument, Pat, PathArguments, Stmt, Type};
+use syn::{Expr, Pat, Stmt, Type};
 
 use crate::CompileError;
 

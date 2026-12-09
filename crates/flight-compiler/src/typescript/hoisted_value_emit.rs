@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 use std::fmt::Write;
 
 use syn::{Expr, Pat, Stmt, Type};
@@ -6,27 +6,22 @@ use syn::{Expr, Pat, Stmt, Type};
 use crate::{CompileError, compile_error};
 
 use super::{
-    ERASED_CELL_WRITTEN_MARKER, RENAME_MARKER, RETURN_TYPE_MARKER, RETURNS_NULLABLE_MARKER,
-    RuntimeCategory, SCOPE_DECLARED_MARKER, TupleOptionElement, analyze_data_union_match,
-    analyze_general_compound_match, analyze_general_tuple_pattern,
+    ERASED_CELL_WRITTEN_MARKER, RENAME_MARKER, SCOPE_DECLARED_MARKER, TupleOptionElement,
+    analyze_data_union_match, analyze_general_compound_match,
     analyze_inferred_tagged_data_union_match, analyze_option_match,
     analyze_option_wrapped_inferred_data_union_match, analyze_tagged_data_union_match,
-    analyze_tuple_option_match, block_contains_function_exits, close_binding_switch,
-    data_union_pattern_test, emit_block, emit_block_with_context, emit_block_with_tail,
-    emit_closure, emit_expression, emit_expression_for_type, emit_general_tuple_element_condition,
-    emit_match_as_if_else_with_action, emit_match_patterns, emit_match_statement,
-    emit_nested_pattern_match, emit_option_binding, emit_option_wrapped_data_union_match_body,
-    emit_pattern, emit_statement, emit_try_pre_extractions, emit_type,
-    expression_contains_identifier, expression_contains_unconditional_try, expression_is_path,
-    expression_is_reusable, expression_string_union_owner, if_expression_contains_function_exits,
-    indent_continuation_lines, is_js_identifier, join_closing_brace_with, js_string_literal,
-    lexical_pattern_context, local_pattern_binding_id, local_pattern_name,
-    lower_camel_from_upper_camel, match_expression_contains_function_exits,
+    analyze_tuple_option_match, close_binding_switch, data_union_pattern_test,
+    emit_block_with_context, emit_expression, emit_expression_for_type,
+    emit_general_tuple_element_condition, emit_match_as_if_else_with_action, emit_match_patterns,
+    emit_nested_pattern_match, emit_option_wrapped_data_union_match_body, emit_pattern,
+    emit_statement, emit_try_pre_extractions, emit_type, expression_contains_identifier,
+    expression_contains_unconditional_try, expression_string_union_owner, is_js_identifier,
+    join_closing_brace_with, js_string_literal, lexical_pattern_context, local_pattern_binding_id,
+    local_pattern_name, lower_camel_from_upper_camel, match_expression_contains_function_exits,
     match_has_nested_patterns, next_try_rename, open_binding_switch, option_absent_value,
-    option_scrutinee_is_rereadable, ordering_variant_value, pat_contains_range,
-    pattern_identifiers, pattern_is_mutable, peel_reference_and_paren, provenance_pattern_bindings,
-    referenced_path_identifier, reserved_key_data_union_predicate, resolve_rename,
-    runtime_categories_predicate, scrutinee_elements, snake_to_lower_camel, split_let_chain,
+    ordering_variant_value, pat_contains_range, pattern_identifiers, pattern_is_mutable,
+    provenance_pattern_bindings, referenced_path_identifier, reserved_key_data_union_predicate,
+    resolve_rename, runtime_categories_predicate, scrutinee_elements, snake_to_lower_camel,
     strip_value_position_parens, switch_arm_needs_block, switch_binding_name,
     tagged_data_union_bindings, tagged_data_union_predicate, write_indent,
 };

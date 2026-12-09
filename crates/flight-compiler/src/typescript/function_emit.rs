@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::fmt::Write;
 
-use syn::{Expr, FnArg, ItemFn, Pat, PathArguments, ReturnType, Stmt, Type};
+use syn::{FnArg, ItemFn, Pat, PathArguments, ReturnType, Stmt, Type};
 
 use crate::{CompileError, compile_error};
 
@@ -11,23 +11,16 @@ use super::{
     MUTABLE_SCALAR_CELL_PARAMETER_NAME_MARKER, NULLABLE_BINDING_MARKER,
     NULLABLE_OPTION_RETURN_MARKER, NULLABLE_OPTIONS_MARKER, PROVENANCE_SEPARATOR, PreferredAliases,
     RETURN_TYPE_MARKER, RETURNS_CONTRACT_TYPED_ARRAY_MARKER, RETURNS_NULLABLE_MARKER,
-    RETURNS_TYPED_ARRAY_MARKER, RETURNS_U32_MARKER, SCOPE_DECLARED_MARKER, SourceAccess,
-    VITEST_MUTABLE_SCALAR_CELL_PARAMETER_MARKER, argument_is_array_like_parameter,
-    argument_is_nullable_guard, argument_is_option,
+    RETURNS_TYPED_ARRAY_MARKER, RETURNS_U32_MARKER, SCOPE_DECLARED_MARKER,
+    VITEST_MUTABLE_SCALAR_CELL_PARAMETER_MARKER, argument_is_nullable_guard, argument_is_option,
     argument_is_type_script_default_null_option_parameter,
-    argument_is_type_script_nullable_option_parameter, array_like_parameter,
-    callable_parameter_rust_types, callable_parameter_types, current_source,
-    emit_block_with_tail_returns, emit_callable_return_type, emit_documentation, emit_expression,
-    emit_function_block, emit_parameter, emit_parameter_with_aliases, emit_preferred_type,
-    emit_type, emit_type_parameters, export_name, expression_contains_identifier,
-    expression_is_path, flight_error_result_aliases, flight_error_result_type,
-    flight_error_return_positions_are_proven, float32_array_parameter, function_expression_context,
-    function_returned_typed_array, function_returns_uint8_array, indent_continuation_lines,
-    insert_program_type_path_context, insert_std_float_consts_context,
-    insert_std_mem_import_context, insert_type_parameter_context, insert_type_path_context,
-    insert_typed_array_constant_context, insert_typed_array_vec_locals, is_public,
-    leading_mutable_entity_parameter, lexical_binding, local_pattern_binding_id,
-    local_pattern_name, named_type, nullable_type, option_inner_type, owner_marker,
+    argument_is_type_script_nullable_option_parameter, array_like_parameter, current_source,
+    emit_callable_return_type, emit_documentation, emit_function_block, emit_parameter,
+    emit_parameter_with_aliases, emit_preferred_type, emit_type, emit_type_parameters, export_name,
+    expression_contains_identifier, flight_error_return_positions_are_proven,
+    float32_array_parameter, function_expression_context, function_returned_typed_array,
+    function_returns_uint8_array, insert_type_parameter_context, insert_typed_array_vec_locals,
+    is_public, local_pattern_binding_id, local_pattern_name, nullable_type, option_inner_type,
     parameter_is_reassignable, reject_await_outside_async, snake_to_lower_camel,
     trait_object_is_standard_any, type_is_named, typed_array_for_type, uint8_array_parameter,
     write_indent,

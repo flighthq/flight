@@ -1,7 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashSet};
 use std::fmt::Write;
 
-use syn::{Expr, ItemConst, ItemEnum, Stmt, Type, UnOp};
+use syn::{Expr, Stmt, Type, UnOp};
 
 use crate::CompileError;
 use crate::model::{Program, StringUnionStyle};
@@ -16,13 +16,12 @@ use super::{
     SHARED_IDENTITY_EXTERNAL_TYPE_MARKER, SHARED_IDENTITY_FIELD_MARKER,
     SHARED_IDENTITY_RETURN_MARKER, STRUCT_FIELD_TYPE_MARKER, STRUCT_RETURN_MARKER,
     TYPE_SCRIPT_ARRAY_FIELD_MARKER, TYPED_ARRAY_CONSTANT_MARKER, TYPED_ARRAY_FIELD_MARKER,
-    VITEST_PUBLIC_FUNCTION_MARKER, binding_fact_from_marker, call_fact, compile_error,
-    context_type_identity, current_source, emit_documentation, emit_expression_for_type,
-    expression_is_associated_path, expression_is_field_reference, expression_struct_name,
-    external_struct_return, is_string_union, lexical_binding, lexical_fact,
-    owner_method_delegation_fact, path_owner_and_member, peel_reference_and_paren,
-    peel_shared_view, sequence_element_binding_fact, unique_alias_owner, unique_marker_suffix,
-    vitest_path_binding_name,
+    VITEST_PUBLIC_FUNCTION_MARKER, binding_fact_from_marker, call_fact, context_type_identity,
+    current_source, emit_documentation, emit_expression_for_type, expression_is_associated_path,
+    expression_is_field_reference, expression_struct_name, external_struct_return, is_string_union,
+    lexical_binding, lexical_fact, owner_method_delegation_fact, path_owner_and_member,
+    peel_reference_and_paren, peel_shared_view, sequence_element_binding_fact, unique_alias_owner,
+    unique_marker_suffix, vitest_path_binding_name,
 };
 pub(super) fn call_returns_shared_identity(entities: &HashSet<String>, callee: &Expr) -> bool {
     let Expr::Path(path) = callee else {

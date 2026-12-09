@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::fmt::Write;
 
-use syn::{Expr, Lit, Pat, Stmt, Type};
+use syn::{Expr, Pat, Stmt, Type};
 
 use crate::{CompileError, compile_error};
 

@@ -3,8 +3,6 @@ use std::collections::HashSet;
 use syn::visit::Visit;
 use syn::{Expr, GenericArgument, PathArguments, Type, UnOp};
 
-use crate::CompileError;
-
 use super::{
     BindingFact, NULLABLE_OPTIONS_MARKER, PROVENANCE_SEPARATOR, TYPE_LOCAL_MARKER,
     TYPE_PARAMETER_MARKER, TYPE_USE_MARKER, TYPED_ARRAY_SEQUENCE_FIELD_MARKER, array_type,

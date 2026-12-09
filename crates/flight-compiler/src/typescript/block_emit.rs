@@ -1,10 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
-use std::panic::AssertUnwindSafe;
 
 use quote::ToTokens;
 use syn::visit::Visit;
-use syn::{Block, Expr, Ident, Pat, Path, ReturnType, Stmt, Type};
+use syn::{Expr, Pat, ReturnType, Stmt};
 
 use crate::{CompileError, compile_error};
 

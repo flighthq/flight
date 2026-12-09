@@ -32,7 +32,6 @@ use super::{
     direct_lock_guard_receiver, emit_type, empty_vec_initializer, entity_ref_data_union,
     expression_constructs_rw_lock_cell, expression_is_associated_path,
     expression_is_identity_payload, expression_is_path, expression_is_plain_place,
-    expression_is_type_script_nullable_option_field,
     expression_is_type_script_nullable_option_return, expression_typed_array,
     external_function_fact, external_struct_return, external_struct_type, fixed_typed_array_type,
     hash_collection_construction, hash_collection_type, is_string_keyed_hash_map,

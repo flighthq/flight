@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use syn::{Expr, Lit, Member, Pat, Type};
+use syn::{Expr, Lit, Pat, Type};
 
 use super::{
     BindingFact, OPTION_FIELD_MARKER, OPTION_RETURN_MARKER, PROVENANCE_SEPARATOR,

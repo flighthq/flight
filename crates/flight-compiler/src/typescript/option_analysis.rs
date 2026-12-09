@@ -1,8 +1,7 @@
 use std::collections::{BTreeSet, HashSet};
-use std::fmt::Write;
 
 use syn::punctuated::Punctuated;
-use syn::{BinOp, Expr, Lit, Pat, Stmt};
+use syn::{BinOp, Expr, Lit, Pat};
 
 use crate::{CompileError, compile_error};
 
@@ -12,13 +11,11 @@ use super::{
     NULLABLE_BINDING_MARKER, ORDERED_PRIMITIVE_MARKER, OptionMatchArm, RuntimeCategory,
     STRING_EXPRESSION_MARKER, TupleOptionElement, TupleOptionMatchArm, associated_numeric_method,
     binding_fact_marker, binding_site_key, closure_pattern_is_tuple, closure_pattern_is_wildcard,
-    emit_block_with_context, emit_closure, emit_expression, emit_match_statement, emit_member,
-    emit_pattern, expression_is_field_projection, expression_is_json_value,
-    expression_is_option_of_json_value, expression_is_path, expression_is_reusable,
-    indent_continuation_lines, inline_emitted_closure, is_lowered_primary, js_string_literal,
-    json_value_function_ref_lowering, local_pattern_name, lower_camel_from_upper_camel,
-    option_absent_value, option_closure_parameter, path_owner_and_member, peel_reference_and_paren,
-    snake_to_lower_camel, unique_marker_suffix, write_indent,
+    emit_closure, emit_expression, emit_member, expression_is_field_projection,
+    expression_is_json_value, expression_is_option_of_json_value, inline_emitted_closure,
+    is_lowered_primary, js_string_literal, json_value_function_ref_lowering,
+    lower_camel_from_upper_camel, option_absent_value, option_closure_parameter,
+    path_owner_and_member, snake_to_lower_camel, unique_marker_suffix,
 };
 pub(super) fn runtime_category_predicate(category: RuntimeCategory, value: &str) -> String {
     return match category {
