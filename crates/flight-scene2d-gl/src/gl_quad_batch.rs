@@ -19,11 +19,11 @@ use crate::gl_color_adjustment_material_feature::{
 use crate::gl_quad_batch_common::{
     current_gl_straight_alpha, pack_gl_proxy_material_instance, resolve_gl_proxy_material_renderer,
 };
-use crate::gl_render_proxy_2d_draw::reject_gl_render_proxy_2d_custom_shader_material;
 use crate::gl_quad_batch_writer::{
     QUAD_BATCH_INSTANCE_FLOATS, ensure_gl_quad_batch_shader, prepare_gl_quad_batch_write,
     record_gl_quad_batch_color_scale_bias, write_gl_quad_batch_affine_instance,
 };
+use crate::gl_render_proxy_2d_draw::reject_gl_render_proxy_2d_custom_shader_material;
 
 pub static GL_QUAD_BATCH_RENDERER: NodeRenderer<GlRenderState> = NodeRenderer {
     format: Some(BatchFormat::Quad),

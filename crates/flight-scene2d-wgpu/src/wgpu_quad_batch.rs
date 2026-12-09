@@ -20,13 +20,13 @@ use flight_texture::{
 };
 use flight_textureatlas::{TextureAtlasRegion, TextureAtlasRotation};
 
-use crate::wgpu_render_proxy_2d_draw::reject_wgpu_render_proxy_2d_custom_shader_material;
 use crate::wgpu_quad_batch_writer::{
     QUAD_BATCH_INSTANCE_FLOATS, get_wgpu_render_proxy_color_adjustment,
     pack_wgpu_quad_batch_material_instance, prepare_wgpu_quad_batch_write,
     record_wgpu_quad_batch_color_scale_bias, resolve_wgpu_render_proxy_material_renderer,
     write_wgpu_quad_batch_affine_instance,
 };
+use crate::wgpu_render_proxy_2d_draw::reject_wgpu_render_proxy_2d_custom_shader_material;
 
 // Each quad writes the 13 base instance floats; any material packs its own per-instance data into
 // the parallel material buffer.

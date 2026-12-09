@@ -16,8 +16,8 @@ use flight_trianglebatch::{TriangleBatch, TriangleBatchCulling, TriangleBatchDat
 
 use crate::gl_quad_batch_common::current_gl_straight_alpha;
 use crate::gl_render_proxy_2d_draw::{
-    reject_gl_render_proxy_2d_custom_shader_material,
-    get_gl_render_proxy_2d_color_matrix, write_gl_render_proxy_2d_clip_matrix,
+    get_gl_render_proxy_2d_color_matrix, reject_gl_render_proxy_2d_custom_shader_material,
+    write_gl_render_proxy_2d_clip_matrix,
 };
 
 /// The opt-in TriangleBatch renderer (TS `glTriangleBatchRenderer`): register it against

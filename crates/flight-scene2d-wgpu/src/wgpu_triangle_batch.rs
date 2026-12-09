@@ -22,8 +22,8 @@ use flight_trianglebatch::{TriangleBatch, TriangleBatchCulling, TriangleBatchDat
 
 use crate::types::WgpuTriangleBatchRendererData;
 use crate::wgpu_render_proxy_2d_draw::{
-    reject_wgpu_render_proxy_2d_custom_shader_material,
-    get_wgpu_render_proxy_2d_color_matrix, write_wgpu_render_proxy_2d_clip_matrix,
+    get_wgpu_render_proxy_2d_color_matrix, reject_wgpu_render_proxy_2d_custom_shader_material,
+    write_wgpu_render_proxy_2d_clip_matrix,
 };
 
 /// The opt-in TriangleBatch renderer (TS `wgpuTriangleBatchRenderer`): register it against

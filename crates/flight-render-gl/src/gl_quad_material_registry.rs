@@ -51,7 +51,12 @@ pub fn resolve_gl_quad_material_renderer(
     let kind = material.map_or(STANDARD_MATERIAL_KIND, |value| {
         value.material_fields().kind.as_str()
     });
-    let entry = state.gl_registries.material_renderers.entries.get(kind).copied();
+    let entry = state
+        .gl_registries
+        .material_renderers
+        .entries
+        .get(kind)
+        .copied();
     if let Some(entry) = entry {
         if let Some(renderer) = as_gl_quad_material_renderer(Some(&entry)) {
             return Some(renderer);
