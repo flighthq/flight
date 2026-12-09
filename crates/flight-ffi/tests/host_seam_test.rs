@@ -371,6 +371,7 @@ mod guard_lent_carrier_consumers {
     all(unix, feature = "host-ipc-unix"),
     feature = "host-net",
     feature = "host-platform-native",
+    feature = "host-shell",
     feature = "host-sdl",
     feature = "host-sdl-services",
     feature = "host-text",
@@ -392,6 +393,50 @@ mod default_build_isolation {
             assert!(!artifact.contains("headless"), "{name}");
             assert!(!artifact.contains("FLIGHT_HOST_"), "{name}");
             assert!(!artifact.contains("flight-ffi section|"), "{name}");
+        }
+    }
+}
+
+#[cfg(feature = "host-shell")]
+mod shell_build_section {
+    use super::*;
+
+    #[test]
+    fn records_every_lowering_and_omission_in_the_census() {
+        let feature = host_feature("host-shell");
+        assert!(STATS.contains(&format!(
+            "FFI host feature host-shell: {} crate functions lowered from flight-host-shell\n",
+            feature.lowerings.len()
+        )));
+        for (source, name) in feature.lowerings {
+            assert!(
+                STATS.contains(&format!("  host: host-shell {name} <- {source}\n")),
+                "{name}"
+            );
+        }
+        assert!(STATS.contains("  host: host-shell omitted get_native_shell_host_capabilities: "));
+    }
+
+    #[test]
+    fn wraps_the_process_surface_in_one_guarded_section() {
+        let section = HEADER
+            .split_once("#ifdef FLIGHT_HOST_SHELL\n")
+            .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_HOST_SHELL */"))
+            .map(|(section, _)| section)
+            .expect("the header has one guarded native shell section");
+        for name in [
+            "flight_create_native_shell_host",
+            "flight_get_native_shell_host_process_capability",
+            "flight_spawn_native_shell_process",
+            "flight_write_native_shell_process_stdin",
+            "flight_close_native_shell_process_stdin",
+            "flight_read_native_shell_process_stdout",
+            "flight_read_native_shell_process_stderr",
+            "flight_terminate_native_shell_process",
+            "flight_wait_native_shell_process_exit",
+        ] {
+            assert!(section.contains(&format!(" {name}(")), "{name}");
+            assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
         }
     }
 }

@@ -112,6 +112,9 @@ fn enabled_features() -> Vec<&'static str> {
     if cfg!(feature = "host-platform-native") {
         features.push("host-platform-native");
     }
+    if cfg!(feature = "host-shell") {
+        features.push("host-shell");
+    }
     if cfg!(feature = "host-sdl") {
         features.push("host-sdl");
     }

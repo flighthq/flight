@@ -22,6 +22,7 @@ host-image-wgpu = []
 host-ipc-unix = []
 host-net = []
 host-platform-native = []
+host-shell = []
 host-sdl = []
 host-sdl-services = []
 host-text = []
@@ -38,6 +39,7 @@ native = [
     "host-ipc-unix",
     "host-net",
     "host-platform-native",
+    "host-shell",
     "host-sdl",
     "host-sdl-services",
     "host-text",

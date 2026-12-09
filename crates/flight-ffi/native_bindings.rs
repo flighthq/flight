@@ -32,9 +32,18 @@ const UNIX_IPC_SCOPED_C_HANDLES: &[(&str, &str)] = &[
     ),
 ];
 
+const NATIVE_SHELL_SCOPED_C_HANDLES: &[(&str, &str)] = &[
+    (
+        "FfiNativeShellProcessCapabilityHandle",
+        "FlightNativeShellProcessCapability",
+    ),
+    ("FfiNativeShellProcessHandle", "FlightNativeShellProcess"),
+];
+
 fn local_typed_c_handles() -> impl Iterator<Item = (&'static str, &'static str)> {
     [
         &[("FfiAssetByteAcquisition", "FlightAssetByteAcquisition")],
+        NATIVE_SHELL_SCOPED_C_HANDLES,
         &[("FfiUnixIpcTargetHandle", "FlightUnixIpcTarget")],
         &[("WgpuCustomDrawToken", "FlightWgpuCustomDrawHandle")],
         UNIX_IPC_SCOPED_C_HANDLES,
@@ -1600,6 +1609,11 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
                 }
                 if guard == "FLIGHT_HOST_IPC_UNIX" {
                     for (_, handle) in UNIX_IPC_SCOPED_C_HANDLES {
+                        writeln!(header, "typedef struct {handle} {handle};").unwrap();
+                    }
+                }
+                if guard == "FLIGHT_HOST_SHELL" {
+                    for (_, handle) in NATIVE_SHELL_SCOPED_C_HANDLES {
                         writeln!(header, "typedef struct {handle} {handle};").unwrap();
                     }
                 }

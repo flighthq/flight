@@ -1006,6 +1006,7 @@ dependencies = [
  "flight-host-ipc-unix",
  "flight-host-net",
  "flight-host-platform-native",
+ "flight-host-shell",
  "flight-host-sdl",
  "flight-host-text",
  "flight-host-video-gl",
@@ -1321,6 +1322,15 @@ version = "0.7.0"
 dependencies = [
  "flight-host",
  "flight-platform",
+]
+
+[[package]]
+name = "flight-host-shell"
+version = "0.7.0"
+dependencies = [
+ "flight-shell",
+ "flight-stream",
+ "futures",
 ]
 
 [[package]]

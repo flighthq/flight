@@ -28,6 +28,8 @@ mod net_host_section;
 mod platform_native_host_section;
 #[path = "sdl_services_section.rs"]
 mod sdl_services_section;
+#[path = "shell_host_section.rs"]
+mod shell_host_section;
 #[path = "text_host_section.rs"]
 mod text_host_section;
 #[path = "video_gl_host_section.rs"]
@@ -83,6 +85,7 @@ pub const HOST_FEATURES: &[HostFeature] = &[
     ipc_unix_host_section::FEATURE,
     net_host_section::FEATURE,
     platform_native_host_section::FEATURE,
+    shell_host_section::FEATURE,
     SDL_FEATURE,
     sdl_services_section::FEATURE,
     text_host_section::FEATURE,
@@ -615,6 +618,9 @@ pub fn check_host_scan_membership(
     if feature.feature == platform_native_host_section::FEATURE.feature {
         return platform_native_host_section::check_exports(exports);
     }
+    if feature.feature == shell_host_section::FEATURE.feature {
+        return shell_host_section::check_exports(exports);
+    }
     if feature.feature == sdl_services_section::FEATURE.feature {
         return sdl_services_section::check_exports(exports);
     }
@@ -702,6 +708,9 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
     }
     if feature.feature == platform_native_host_section::FEATURE.feature {
         return platform_native_host_section::generate();
+    }
+    if feature.feature == shell_host_section::FEATURE.feature {
+        return shell_host_section::generate();
     }
     if feature.feature == sdl_services_section::FEATURE.feature {
         return sdl_services_section::generate();

@@ -1,0 +1,25 @@
+[package]
+name = "flight-host-shell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Native std-only shell process host with argument-vector spawning and piped byte streams"
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[dependencies]
+flight-shell = { workspace = true }
+flight-stream = { workspace = true }
+futures = "0.3"
+
+[lints]
+workspace = true

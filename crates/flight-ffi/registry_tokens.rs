@@ -365,6 +365,21 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_GL_CANVAS_IMAGE_CAPABILITY_TOKEN_TAG",
         tag: 137,
     },
+    TokenFamily {
+        name: "native shell host handle",
+        tag_const: "FFI_NATIVE_SHELL_HOST_TOKEN_TAG",
+        tag: 139,
+    },
+    TokenFamily {
+        name: "native shell host lent process capability",
+        tag_const: "FFI_NATIVE_SHELL_CAPABILITY_TOKEN_TAG",
+        tag: 141,
+    },
+    TokenFamily {
+        name: "native shell process handle",
+        tag_const: "FFI_NATIVE_SHELL_PROCESS_TOKEN_TAG",
+        tag: 143,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

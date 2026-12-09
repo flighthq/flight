@@ -2404,6 +2404,34 @@ fn platform_native_host_reports_the_running_platform_under_sanitizers() {
     );
 }
 
+// The std-only native shell host from strict C: argument-vector spawning, cwd/environment, all
+// three pipes, nonzero exit, termination, missing executables, and retired-token refusal.
+#[cfg(feature = "host-shell")]
+#[test]
+fn native_shell_process_round_trips_under_sanitizers() {
+    let Some(consumer) = z_compile_and_link(
+        Library::HostShell,
+        "native_shell_process.c",
+        "native_shell_process",
+        true,
+        false,
+        |_| vec!["-DFLIGHT_HOST_SHELL=1".to_string()],
+    ) else {
+        return;
+    };
+    let output = consumer.command().output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "flight-ffi native shell process: ok"
+    );
+}
+
 // The native software canvas host from strict C: its lent capability creates surfaces through the
 // canvas surface routes, a fresh surface reads back transparent, and a destroyed, NULL, forged or
 // other host refuses without writing. Reads from another thread are serialized, not refused.
@@ -3684,6 +3712,8 @@ fn build_static_library_with_cargo(library: Library) -> PathBuf {
         Library::HostPlatformNative => {
             Some(("host-platform-native", "flight-ffi-host-platform-native"))
         }
+        #[cfg(feature = "host-shell")]
+        Library::HostShell => Some(("host-shell", "flight-ffi-host-shell")),
         Library::StandInWgpuHost => Some(("stand-in-wgpu-host", "flight-ffi-stand-in-wgpu-host")),
         #[cfg(feature = "host-sdl")]
         Library::HostSdl => {
@@ -3833,6 +3863,8 @@ fn static_library_identifier(library: Library) -> &'static str {
         Library::HostCanvasWgpu => "host-canvas-wgpu",
         #[cfg(feature = "host-platform-native")]
         Library::HostPlatformNative => "host-platform-native",
+        #[cfg(feature = "host-shell")]
+        Library::HostShell => "host-shell",
         #[cfg(feature = "host-sdl")]
         Library::HostSdl => "host-sdl",
         #[cfg(feature = "host-sdl-services")]
@@ -3890,6 +3922,8 @@ fn static_library_identifier_is_available(identifier: &str) -> bool {
         "host-canvas-wgpu" => true,
         #[cfg(feature = "host-platform-native")]
         "host-platform-native" => true,
+        #[cfg(feature = "host-shell")]
+        "host-shell" => true,
         #[cfg(feature = "host-sdl")]
         "host-sdl" => true,
         #[cfg(feature = "host-sdl-services")]
@@ -4241,6 +4275,9 @@ fn z_compile_and_link(
     if native {
         compile.arg("-DFLIGHT_HOST_PLATFORM_NATIVE");
     }
+    if native {
+        compile.arg("-DFLIGHT_HOST_SHELL");
+    }
     compile.args(extra(&work_dir));
     compile.arg("-c").arg(&source).arg("-o").arg(&object);
     let compiled = run(&mut compile, "compile the C consumer");
@@ -4407,6 +4444,8 @@ enum Library {
     HostCanvasWgpu,
     #[cfg(feature = "host-platform-native")]
     HostPlatformNative,
+    #[cfg(feature = "host-shell")]
+    HostShell,
     #[cfg(feature = "host-sdl")]
     HostSdl,
     #[cfg(feature = "host-sdl-services")]
