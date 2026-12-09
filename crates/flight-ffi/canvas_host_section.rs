@@ -95,6 +95,10 @@ fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
             "the canvas image host is not lowered",
         ),
         (
+            "get_native_canvas_image_source_extent",
+            "the backend canvas image hosts read native canvas image sources; C reads surfaces through flight_read_native_canvas_surface_pixels",
+        ),
+        (
             "get_native_canvas_surface_image_source",
             "no C consumer draws a HostImageSource; flight_read_native_canvas_surface_pixels reads a surface",
         ),
@@ -109,6 +113,10 @@ fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
         (
             "is_native_canvas_image_host_destroyed",
             "the canvas image host is not lowered",
+        ),
+        (
+            "read_native_canvas_image_source_pixels",
+            "the backend canvas image hosts read native canvas image sources; C reads surfaces through flight_read_native_canvas_surface_pixels",
         ),
     ]
     .into_iter();

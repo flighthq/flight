@@ -13,7 +13,8 @@ use flight_surface::{
 };
 
 use crate::native_canvas::{
-    NativeCanvas, create_native_canvas, destroy_native_canvas, read_native_canvas_pixels,
+    NativeCanvas, create_native_canvas, destroy_native_canvas, get_native_canvas_extent,
+    get_native_canvas_image_canvas, read_native_canvas_pixels,
 };
 use crate::types::*;
 
@@ -157,19 +158,43 @@ pub fn get_native_canvas_host_capability(host: &NativeCanvasHost) -> &HostCanvas
     return &host.context;
 }
 
-/// A native canvas surface as an image source (as a DOM canvas element is one), for this host's
-/// contexts to draw with `drawImage`. It reads the surface live: drawing on the surface later shows
-/// in later draws, and a destroyed surface draws nothing. A surface this host did not create has
-/// none.
+/// The current device extent of a native canvas image source: a surface lent through
+/// `get_native_canvas_surface_image_source`, or an image a native canvas image host issued. It reads
+/// the canvas live, so a resized surface reports its new extent. `None` for a source that is not a
+/// native canvas, or whose surface was destroyed.
+pub fn get_native_canvas_image_source_extent(source: &HostImageSource) -> Option<(u32, u32)> {
+    let canvas = get_native_canvas_image_canvas(source)?;
+    let (width, height) = get_native_canvas_extent(&canvas);
+    if width == 0 || height == 0 {
+        return None;
+    }
+    return Some((width, height));
+}
+
+/// A native canvas surface as an image source (as a DOM canvas element is one), for the contexts of
+/// the host that lent `canvas` to draw with `drawImage`, or for a backend to upload. It reads the
+/// surface live: drawing on the surface later shows in later draws and reads, and a destroyed
+/// surface draws and reads nothing. A surface another host created has none.
 pub fn get_native_canvas_surface_image_source(
-    host: &NativeCanvasHost,
+    canvas: &HostCanvasCapability,
     surface: &SurfaceRef,
 ) -> Option<Arc<HostImageSource>> {
-    let canvas = get_native_canvas(&host.context.provider, surface)?;
+    let native = get_native_canvas(&canvas.provider, surface)?;
     return Some(Arc::new(HostImageSource {
-        provider: host.context.provider.clone(),
-        handle: canvas,
+        provider: canvas.provider.clone(),
+        handle: native,
     }));
+}
+
+/// Copies a native canvas image source's current pixels into `out` as straight-alpha RGBA rows, top
+/// row first, and returns its device extent. `None`, with `out` unchanged, for a source that is not
+/// a native canvas, or whose surface was destroyed.
+pub fn read_native_canvas_image_source_pixels(
+    out: &mut Vec<u8>,
+    source: &HostImageSource,
+) -> Option<(u32, u32)> {
+    let canvas = get_native_canvas_image_canvas(source)?;
+    return read_native_canvas_pixels(out, &canvas);
 }
 
 /// Copies a native canvas surface's pixels into `out` as straight-alpha RGBA rows, top row first,

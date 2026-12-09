@@ -193,6 +193,32 @@ mod get_native_canvas_host_capability {
     }
 }
 
+mod get_native_canvas_image_source_extent {
+    use super::*;
+
+    #[test]
+    fn reads_a_surface_extent_live_and_none_once_destroyed() {
+        let host = create_native_canvas_host(None);
+        let capability = get_native_canvas_host_capability(&host);
+        let surface = create_surface(&host, 4.0, 2.0);
+        let erased: SurfaceRef = surface.clone();
+        let image = get_native_canvas_surface_image_source(capability, &erased).unwrap();
+        assert_eq!(get_native_canvas_image_source_extent(&image), Some((4, 2)));
+        (capability.destroy_surface)(&surface);
+        assert_eq!(get_native_canvas_image_source_extent(&image), None);
+    }
+
+    #[test]
+    fn has_none_for_a_source_that_is_not_a_native_canvas() {
+        let host = create_native_canvas_host(None);
+        let foreign = flight_host::HostImageSource {
+            provider: get_native_canvas_host_capability(&host).provider.clone(),
+            handle: std::sync::Arc::new(()),
+        };
+        assert_eq!(get_native_canvas_image_source_extent(&foreign), None);
+    }
+}
+
 mod get_native_canvas_surface_image_source {
     use super::*;
 
@@ -201,7 +227,11 @@ mod get_native_canvas_surface_image_source {
         let host = create_native_canvas_host(None);
         let source = create_surface(&host, 4.0, 4.0);
         let erased: SurfaceRef = source.clone();
-        let image = get_native_canvas_surface_image_source(&host, &erased).unwrap();
+        let image = get_native_canvas_surface_image_source(
+            get_native_canvas_host_capability(&host),
+            &erased,
+        )
+        .unwrap();
         let target = create_surface(&host, 8.0, 8.0);
         context(&source).set_fill_style("#00ff00");
         context(&source).fill_rect(2.0, 2.0, 2.0, 2.0);
@@ -220,7 +250,11 @@ mod get_native_canvas_surface_image_source {
         let host = create_native_canvas_host(None);
         let surface = create_surface(&host, 4.0, 2.0);
         let erased: SurfaceRef = surface.clone();
-        let image = get_native_canvas_surface_image_source(&host, &erased).unwrap();
+        let image = get_native_canvas_surface_image_source(
+            get_native_canvas_host_capability(&host),
+            &erased,
+        )
+        .unwrap();
         let ctx = context(&surface);
         ctx.set_fill_style("#ff0000");
         ctx.fill_rect(0.0, 0.0, 2.0, 2.0);
@@ -233,9 +267,55 @@ mod get_native_canvas_surface_image_source {
         let host = create_native_canvas_host(None);
         let other = create_native_canvas_host(None);
         let foreign: SurfaceRef = create_surface(&other, 2.0, 2.0);
-        assert!(get_native_canvas_surface_image_source(&host, &foreign).is_none());
+        assert!(
+            get_native_canvas_surface_image_source(
+                get_native_canvas_host_capability(&host),
+                &foreign
+            )
+            .is_none()
+        );
         let bare: SurfaceRef = allocate_surface::<CanvasSurface>(None);
-        assert!(get_native_canvas_surface_image_source(&host, &bare).is_none());
+        assert!(
+            get_native_canvas_surface_image_source(get_native_canvas_host_capability(&host), &bare)
+                .is_none()
+        );
+    }
+}
+
+mod read_native_canvas_image_source_pixels {
+    use super::*;
+
+    #[test]
+    fn reads_what_was_drawn_after_the_source_was_lent() {
+        let host = create_native_canvas_host(None);
+        let capability = get_native_canvas_host_capability(&host);
+        let surface = create_surface(&host, 2.0, 1.0);
+        let erased: SurfaceRef = surface.clone();
+        let image = get_native_canvas_surface_image_source(capability, &erased).unwrap();
+        context(&surface).set_fill_style("#0000ff");
+        context(&surface).fill_rect(1.0, 0.0, 1.0, 1.0);
+        let mut out = Vec::new();
+        assert_eq!(
+            read_native_canvas_image_source_pixels(&mut out, &image),
+            Some((2, 1))
+        );
+        assert_eq!(out, [0, 0, 0, 0, 0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn reads_nothing_once_the_surface_is_destroyed() {
+        let host = create_native_canvas_host(None);
+        let capability = get_native_canvas_host_capability(&host);
+        let surface = create_surface(&host, 2.0, 1.0);
+        let erased: SurfaceRef = surface.clone();
+        let image = get_native_canvas_surface_image_source(capability, &erased).unwrap();
+        (capability.destroy_surface)(&surface);
+        let mut out = vec![7];
+        assert_eq!(
+            read_native_canvas_image_source_pixels(&mut out, &image),
+            None
+        );
+        assert_eq!(out, [7]);
     }
 }
 
