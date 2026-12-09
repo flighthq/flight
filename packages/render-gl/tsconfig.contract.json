@@ -98,6 +98,7 @@
     "src/glCompressedTextureUploaderTypes.ts",
     "src/glContextRuntimeTypes.ts",
     "src/glContextStateTypes.ts",
+    "src/glCustomBatchShaderSourceTypes.ts",
     "src/glCustomMaterialShaderSourceTypes.ts",
     "src/glCubeRenderTargetTypes.ts",
     "src/glMeshMaterialRendererTypes.ts",

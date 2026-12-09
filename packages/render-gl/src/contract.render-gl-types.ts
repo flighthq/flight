@@ -12,6 +12,7 @@ export type {
 export type { GlCompressedTextureUploader } from './glCompressedTextureUploaderTypes.ts';
 export type { GlContextRuntime } from './glContextRuntimeTypes.ts';
 export type { GlContextState } from './glContextStateTypes.ts';
+export type { GlCustomBatchShaderSource } from './glCustomBatchShaderSourceTypes.ts';
 export type { GlCustomMaterialShaderSource } from './glCustomMaterialShaderSourceTypes.ts';
 export type { GlCubeRenderTarget, GlCubeRenderTargetOptions } from './glCubeRenderTargetTypes.ts';
 export type { GlMeshMaterialRenderer } from './glMeshMaterialRendererTypes.ts';

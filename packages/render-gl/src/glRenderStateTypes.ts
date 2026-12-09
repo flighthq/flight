@@ -15,6 +15,7 @@ import type { GlCompressedTextureUploader } from './glCompressedTextureUploaderT
 import type { GlContextRuntime } from './glContextRuntimeTypes.ts';
 import type { GlContextState } from './glContextStateTypes.ts';
 import type { GlCubeRenderTarget } from './glCubeRenderTargetTypes.ts';
+import type { GlCustomBatchShaderSource } from './glCustomBatchShaderSourceTypes.ts';
 import type { GlCustomMaterialShaderSource } from './glCustomMaterialShaderSourceTypes.ts';
 import type { GlMeshMaterialRenderer } from './glMeshMaterialRendererTypes.ts';
 import type { GlModifierSnippet } from './glModifierSnippetTypes.ts';
@@ -53,6 +54,12 @@ export interface GlRenderRegistries extends RenderRegistries {
   // ordinary bitmap bundles retain neither the format table nor a fallback decoder.
   compressedTextureDecoder: GlCompressedTextureDecoder | null;
   compressedTextureUpload: GlCompressedTextureUploader | null;
+  // Batch-pipeline hook source by shader key, set by registerGlCustomBatchShader. Absent until the
+  // first registration, so a state that never draws a custom-shaded batch carries nothing.
+  customBatchShaders?: ReadonlyMap<Kind, GlCustomBatchShaderSource> | null;
+  // Optional diagnostic hook for a custom-shaded batch that draws nothing, bound by
+  // enableGlCustomShaderBatchGuards; the draw path only calls it.
+  customBatchShaderGuard?: ((shaderKey: string, status: string) => void) | null;
   customEffectShaders: ReadonlyMap<Kind, string>;
   customMaterialShaders: ReadonlyMap<Kind, GlCustomMaterialShaderSource>;
   materialRenderers: ReadonlyMap<Kind, GlMeshMaterialRenderer | GlQuadMaterialRenderer>;

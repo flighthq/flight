@@ -9,6 +9,11 @@ exclude:
   - file: glTestHelper
 
 protected:
+  - composeGlCustomBatchShaderSource
+  - drawGlCustomShaderTriangleBatch
+  - drawGlCustomShaderTriangles
+  - getGlRenderProxy2DColorMatrix
+  - writeGlRenderProxy2DClipMatrix
   - QUAD_BATCH_INSTANCE_FLOATS
   - QUAD_BATCH_VS
   - acquireGlScale9ShapeRasterSurface

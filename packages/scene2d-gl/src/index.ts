@@ -1,5 +1,7 @@
 export type {
   GlColorAdjustmentResources,
+  GlCustomShaderBatchExplanation,
+  GlCustomShaderBatchStatus,
   GlParticleResources,
   GlQuadBatchResources,
   GlRichTextOverlay,
@@ -9,12 +11,15 @@ export type {
   GlShapeRendererData,
 } from './contract.ts';
 export * from './enableGlColorAdjustmentGuards.ts';
+export * from './enableGlCustomShaderBatchGuards.ts';
 export * from './enableGlStrokePathTessellation.ts';
 export * from './explainGlScene2DCoverage.ts';
 export * from './glBitmapText.ts';
 export { createGlCacheState, enableGlRenderCache, refreshGlRenderCache, glRenderCacheRenderer } from './glCache.ts';
 export * from './glClip.ts';
 export * from './glColorAdjustmentMaterialFeature.ts';
+export { explainGlCustomShaderBatch, registerGlCustomBatchShader } from './glCustomShaderBatch.ts';
+export { glCustomShaderTriangleBatchRenderer } from './glCustomShaderTriangleBatch.ts';
 export { glMeshShapeRenderer } from './glMeshShapeRenderer.ts';
 export { renderGlScene2D, glScene2DRenderer } from './glNode2D.ts';
 export { glParticleEmitter2DRenderer } from './glParticleEmitter2D.ts';
