@@ -58,7 +58,7 @@ jobs:
     # Only a capture that actually succeeded is worth forwarding. A failed capture has no bundle, and an
     # envelope pointing at nothing would open an intake run that can only fail further from the cause.
     if: github.event.workflow_run.conclusion == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       # ★ A MISSING CREDENTIAL IS NAMED, NOT ARGUED. An unset secret interpolates to an empty string, and
       # the dispatch then fails several steps later with an auth error that points at GitHub rather than at

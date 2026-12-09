@@ -36,7 +36,7 @@ concurrency:
 jobs:
   resolve:
     name: Resolve
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read # read earlier Promote · next and CI · extended runs
@@ -112,7 +112,7 @@ jobs:
     name: Fast-forward main
     needs: resolve
     if: ${{ needs.resolve.outputs.candidate != '' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       advanced: ${{ steps.push.outputs.advanced }}
     permissions:
@@ -160,7 +160,7 @@ jobs:
     name: Publish · resolve next
     needs: [resolve, promote]
     if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.promote.result != 'failure' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read # read tests.yml conclusions for main's commit

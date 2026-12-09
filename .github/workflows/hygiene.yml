@@ -36,7 +36,7 @@ concurrency:
 jobs:
   rust:
     name: Rust · format and clippy
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -67,7 +67,7 @@ jobs:
   # same typecheck and blocks on it, so a type error rarely gets this far.
   typecheck:
     name: TypeScript · typecheck
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -89,7 +89,7 @@ jobs:
   # run. SDK rendering itself is gated in CI by the functional scenes.
   examples:
     name: Render · examples${{ matrix.suffix }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -128,7 +128,7 @@ jobs:
 
   checks:
     name: TypeScript · lint, format, conventions
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       # Full history: some invariant gates compare against earlier commits.
       - uses: actions/checkout@v5
@@ -185,7 +185,7 @@ jobs:
 
   scripts:
     name: Scripts · tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -204,7 +204,7 @@ jobs:
 
   tools:
     name: Dev tools · tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

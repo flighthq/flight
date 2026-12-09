@@ -67,7 +67,7 @@ jobs:
   # letting it block a sibling's PR.
   requests:
     name: Reference Images · Requests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       list: ${{ steps.queue.outputs.list }}
       any: ${{ steps.queue.outputs.any }}
@@ -89,7 +89,7 @@ jobs:
     name: Reference Images · Capture · ${{ matrix.request.label }} · ${{ matrix.request.id }}
     needs: requests
     if: needs.requests.outputs.any == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false

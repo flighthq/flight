@@ -55,7 +55,7 @@ jobs:
   # tool-capture so pushes stay fast and don't launch browsers.
   test:
     name: TypeScript · per-package tests · ${{ matrix.shard }}/${{ strategy.job-total }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       # Every shard runs even when one fails: they test disjoint packages, so a failure in one says
@@ -83,7 +83,7 @@ jobs:
   # The parity check imports the SDK from built dist, so each leg builds the graph first.
   render-parity:
     name: Render · ${{ matrix.label }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -113,7 +113,7 @@ jobs:
   # scope to cells for which reference bytes actually exist.
   reference-image-check:
     name: Render · reference images
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -189,7 +189,7 @@ jobs:
     name: Ready for main
     needs: [test, render-parity, reference-image-check]
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Require every extended check
         env:

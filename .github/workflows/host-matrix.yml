@@ -35,13 +35,13 @@ jobs:
       matrix:
         include:
           - host: web
-            os: ubuntu-latest
+            os: ubuntu-24.04
             command: npm run test:host-probe:web
           - host: electron
-            os: ubuntu-latest
+            os: ubuntu-24.04
             command: npm run test:host-probe:electron
           - host: tauri
-            os: ubuntu-latest
+            os: ubuntu-24.04
             command: xvfb-run -a npm run test:host-probe:tauri
           - host: capacitor-android
             os: ubuntu-24.04

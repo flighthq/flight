@@ -49,7 +49,7 @@ jobs:
   # CI run still in progress, so that job is awaited (briefly). A run that is not eligible ends quietly.
   eligible:
     name: Eligible
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       actions: read
     outputs:
@@ -92,7 +92,7 @@ jobs:
     name: Publish · npm edge
     needs: eligible
     if: ${{ needs.eligible.outputs.eligible == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read # download the triggering CI run's artifacts
@@ -178,7 +178,7 @@ jobs:
   promote-staging:
     name: Fast-forward staging
     needs: [eligible, publish]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write # push refs/heads/staging when falling back to the built-in token
     steps:

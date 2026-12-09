@@ -85,7 +85,7 @@ jobs:
   # the native C-consumer leg below.
   rust-compile:
     name: Test · Rust compile
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
@@ -121,7 +121,7 @@ jobs:
 
   rust-sdk-test:
     name: Test · Rust SDK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
@@ -161,7 +161,7 @@ jobs:
   # the test build that follows reuses its dependencies.
   rust-ffi:
     name: Test · Rust FFI · ${{ matrix.library }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
@@ -247,7 +247,7 @@ jobs:
   # Separate steps keep a failure named.
   ts-test:
     name: Test · TypeScript
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -269,7 +269,7 @@ jobs:
   # than a hygiene warning, because what it guards is the right to ship at all.
   compliance:
     name: Compliance · license provenance
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -288,7 +288,7 @@ jobs:
   # RED one, the wrong direction here. The publish still waits for every Package job.
   package-npm:
     name: Package · npm
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
         with:
@@ -333,7 +333,7 @@ jobs:
   # what keeps a crate that cannot publish visible on the push that broke it.
   package-crates:
     name: Package · crates.io
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -349,7 +349,7 @@ jobs:
   # leaving a snapshot version on npm without its wasm packages.
   package-wasm:
     name: Package · wasm
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -397,7 +397,7 @@ jobs:
         render-test,
       ]
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Require every gate
         env:
@@ -421,7 +421,7 @@ jobs:
     name: Hand off to Promote · edge
     needs: ready-for-staging
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       actions: write # start Promote · edge; no secret and no publish credential
     steps:
@@ -460,7 +460,7 @@ jobs:
     # builds its own harness as a separate step, so a harness that does not build fails that step —
     # visibly not a rendering failure — and a package type error still fails `Package · npm`.
     name: Render · ${{ matrix.label }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
