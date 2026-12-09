@@ -186,6 +186,7 @@ edition = "2024"
 license = "MIT"
 authors = ["Joshua Granick and other Flight contributors"]
 repository = "https://github.com/flighthq/flight"
+homepage = "https://flighthq.dev"
 
 [workspace.lints.clippy]
 needless_return = "allow"

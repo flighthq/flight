@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 authors.workspace = true
 description = "Drawable surface entity: opaque host handle on the private runtime, canvas context seam and display/resize capabilities"
 autotests = false

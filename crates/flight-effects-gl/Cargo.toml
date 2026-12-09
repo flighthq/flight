@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 authors.workspace = true
 description = "Native glow-backed GL shader recipes for render effects and the MSAA-aware post-process pipeline"
 autotests = false

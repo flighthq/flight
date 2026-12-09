@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 authors.workspace = true
 description = "System tray icons over explicit host capabilities: lifecycle, image/title/tooltip/menu, balloons and events"
 autotests = false

@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 authors.workspace = true
 description = "Flight C FFI generator — scans the SDK crates and emits the flight-ffi bindings, header, census and reachability, shared by the flight-ffi build script and a standalone CLI"
 publish = false
