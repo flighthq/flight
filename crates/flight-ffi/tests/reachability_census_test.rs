@@ -118,8 +118,9 @@ const HOST_BASELINE_DELTA: Option<&str> = None;
 // The canvas renderer `host-canvas` scans brings rows no base baseline lists: they add to whichever
 // baseline the build selects, `native` included, and raise its counts by as many rows.
 #[cfg(feature = "host-canvas")]
-const HOST_BASELINE_ADDITIONS: Option<&str> =
-    Some(include_str!("ffi_reachability_baseline_host_canvas.additions"));
+const HOST_BASELINE_ADDITIONS: Option<&str> = Some(include_str!(
+    "ffi_reachability_baseline_host_canvas.additions"
+));
 #[cfg(not(feature = "host-canvas"))]
 const HOST_BASELINE_ADDITIONS: Option<&str> = None;
 #[cfg(feature = "host-headless")]
