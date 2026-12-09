@@ -170,6 +170,18 @@ mod format_accelerator_for_display {
             ""
         );
     }
+
+    #[test]
+    fn formats_ios_like_macos_with_command_symbols_and_no_separator() {
+        assert_eq!(
+            format_accelerator_for_display("CommandOrControl+Shift+K", PlatformName::Ios),
+            "⇧⌘K"
+        );
+        assert_eq!(
+            format_accelerator_for_display("CommandOrControl+Shift+K", PlatformName::Android),
+            "Shift+Ctrl+K"
+        );
+    }
 }
 
 mod get_accelerator_key {
@@ -211,6 +223,14 @@ mod get_accelerator_modifier_label {
         assert_eq!(
             get_accelerator_modifier_label(ShortcutModifier::Alt, PlatformName::Windows),
             "Alt"
+        );
+        assert_eq!(
+            get_accelerator_modifier_label(ShortcutModifier::CommandOrControl, PlatformName::Ios),
+            "⌘"
+        );
+        assert_eq!(
+            get_accelerator_modifier_label(ShortcutModifier::Alt, PlatformName::Ios),
+            "⌥"
         );
     }
 }
@@ -511,6 +531,18 @@ mod resolve_command_or_control_modifier {
         );
         assert_eq!(
             resolve_command_or_control_modifier(PlatformName::Unknown),
+            ShortcutModifier::Control
+        );
+    }
+
+    #[test]
+    fn resolves_to_meta_on_ios_and_control_on_android() {
+        assert_eq!(
+            resolve_command_or_control_modifier(PlatformName::Ios),
+            ShortcutModifier::Meta
+        );
+        assert_eq!(
+            resolve_command_or_control_modifier(PlatformName::Android),
             ShortcutModifier::Control
         );
     }

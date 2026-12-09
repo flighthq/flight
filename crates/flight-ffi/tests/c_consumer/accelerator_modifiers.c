@@ -1,6 +1,6 @@
 /* Accelerator modifiers mapped from C. An accelerator parses into its canonical modifier list, and
  * each modifier resolves and labels against an explicit platform: CommandOrControl becomes Meta (⌘)
- * on macOS and Control elsewhere. No backend supplies a platform capability here, so an absent one
+ * on the Apple platforms, macOS and iOS, and Control elsewhere. No backend supplies a platform capability here, so an absent one
  * reads as Unknown and never stands in for a real platform. */
 
 #include <stdbool.h>
@@ -76,22 +76,28 @@ int main(void) {
 
   check(flight_resolve_command_or_control_modifier(MACOS) == META,
         "macOS resolves CommandOrControl to Meta");
-  const uint32_t others[] = {WEB, WINDOWS, LINUX, IOS, ANDROID};
-  for (size_t index = 0; index < 5; index += 1) {
+  check(flight_resolve_command_or_control_modifier(IOS) == META,
+        "iOS resolves CommandOrControl to Meta");
+  const uint32_t others[] = {WEB, WINDOWS, LINUX, ANDROID};
+  for (size_t index = 0; index < 4; index += 1) {
     check(flight_resolve_command_or_control_modifier(others[index]) == CONTROL,
-          "every non-macOS platform resolves CommandOrControl to Control");
+          "every non-Apple platform resolves CommandOrControl to Control");
   }
 
   const char *const mac_labels[] = {"⌥", "⇧", "⌘"};
   check(labels_are(modifiers, MACOS, mac_labels), "macOS labels the modifiers as symbols");
+  check(labels_are(modifiers, IOS, mac_labels), "iOS labels the modifiers as symbols");
   const char *const windows_labels[] = {"Alt", "Shift", "Ctrl"};
   check(labels_are(modifiers, WINDOWS, windows_labels), "Windows labels the modifiers as words");
   check(labels_are(modifiers, absent, windows_labels),
-        "an absent platform labels like any non-macOS platform");
+        "an absent platform labels like any non-Apple platform");
 
   check(owned_text_is(flight_format_accelerator_for_display("Shift+CommandOrControl+Option+K", MACOS),
                       "⌥⇧⌘K"),
         "macOS displays the chord as joined symbols");
+  check(owned_text_is(flight_format_accelerator_for_display("Shift+CommandOrControl+Option+K", IOS),
+                      "⌥⇧⌘K"),
+        "iOS displays the chord as joined symbols");
   check(owned_text_is(flight_format_accelerator_for_display("Shift+CommandOrControl+Option+K", LINUX),
                       "Alt+Shift+Ctrl+K"),
         "Linux displays the chord as plus-joined words");

@@ -183,7 +183,7 @@ pub fn format_accelerator_for_display(accelerator: &str, platform: PlatformName)
     let Ok(parsed) = parse_internal(accelerator) else {
         return String::new();
     };
-    let is_mac = platform == PlatformName::MacOs;
+    let is_apple = is_apple_platform(platform);
     let mut parts = Vec::new();
     for modifier in parsed.modifiers {
         let resolved = if modifier == ShortcutModifier::CommandOrControl {
@@ -191,10 +191,10 @@ pub fn format_accelerator_for_display(accelerator: &str, platform: PlatformName)
         } else {
             modifier
         };
-        parts.push(get_resolved_modifier_label(resolved, is_mac).to_string());
+        parts.push(get_resolved_modifier_label(resolved, is_apple).to_string());
     }
     parts.push(get_accelerator_key_label(parsed.key));
-    return if is_mac {
+    return if is_apple {
         parts.join("")
     } else {
         parts.join("+")
@@ -276,7 +276,7 @@ pub fn get_accelerator_modifier_label(
     } else {
         modifier
     };
-    return get_resolved_modifier_label(resolved, platform == PlatformName::MacOs).to_string();
+    return get_resolved_modifier_label(resolved, is_apple_platform(platform)).to_string();
 }
 
 /// Writes the canonical modifier list, preserving `out` unchanged on failure.
@@ -303,38 +303,38 @@ pub fn get_accelerator_parse_error_reason_string(
     };
 }
 
-fn get_resolved_modifier_label(modifier: ShortcutModifier, is_mac: bool) -> &'static str {
+fn get_resolved_modifier_label(modifier: ShortcutModifier, is_apple: bool) -> &'static str {
     return match modifier {
         ShortcutModifier::Alt => {
-            if is_mac {
+            if is_apple {
                 "⌥"
             } else {
                 "Alt"
             }
         }
         ShortcutModifier::Control => {
-            if is_mac {
+            if is_apple {
                 "⌃"
             } else {
                 "Ctrl"
             }
         }
         ShortcutModifier::Meta => {
-            if is_mac {
+            if is_apple {
                 "⌘"
             } else {
                 "Win"
             }
         }
         ShortcutModifier::Shift => {
-            if is_mac {
+            if is_apple {
                 "⇧"
             } else {
                 "Shift"
             }
         }
         ShortcutModifier::Super => {
-            if is_mac {
+            if is_apple {
                 "⌘"
             } else {
                 "Super"
@@ -479,6 +479,11 @@ pub fn get_shortcut_modifier_string(value: ShortcutModifier) -> &'static str {
 /// True when the input parses without consulting a provider.
 pub fn is_accelerator_valid(input: &str) -> bool {
     return parse_internal(input).is_ok();
+}
+
+// The Apple platforms, whose keyboards carry a Command key and label modifiers as symbols.
+fn is_apple_platform(platform: PlatformName) -> bool {
+    return matches!(platform, PlatformName::MacOs | PlatformName::Ios);
 }
 
 /// Creates the source zero parse record. This is plain data, not an Entity.
@@ -736,9 +741,10 @@ pub fn parse_shortcut_modifier(value: &str) -> Option<ShortcutModifier> {
     };
 }
 
-/// Resolves the platform-relative modifier solely from injected platform truth.
+/// Resolves the platform-relative modifier solely from injected platform truth: Meta (Command) on
+/// the Apple platforms, macOS and iOS, and Control everywhere else.
 pub fn resolve_command_or_control_modifier(platform: PlatformName) -> ShortcutModifier {
-    return if platform == PlatformName::MacOs {
+    return if is_apple_platform(platform) {
         ShortcutModifier::Meta
     } else {
         ShortcutModifier::Control

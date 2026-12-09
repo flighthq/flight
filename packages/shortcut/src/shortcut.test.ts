@@ -34,6 +34,14 @@ describe('formatAcceleratorForDisplay', () => {
   it('requires the injected platform for CommandOrControl and display formatting', () => {
     expect(formatAcceleratorForDisplay('CommandOrControl+Shift+K', 'macos')).toBe('⇧⌘K');
     expect(formatAcceleratorForDisplay('CommandOrControl+Shift+K', 'windows')).toBe('Shift+Ctrl+K');
+  });
+
+  it('formats iOS like macOS, with Command symbols and no separator', () => {
+    expect(formatAcceleratorForDisplay('CommandOrControl+Shift+K', 'ios')).toBe('⇧⌘K');
+    expect(formatAcceleratorForDisplay('CommandOrControl+Shift+K', 'android')).toBe('Shift+Ctrl+K');
+  });
+
+  it('rejects unparseable chords on every platform', () => {
     expect(formatAcceleratorForDisplay('Control+NotAKey', 'linux')).toBe('');
   });
 });
@@ -57,6 +65,8 @@ describe('getAcceleratorModifierLabel', () => {
     expect(getAcceleratorModifierLabel('CommandOrControl', 'macos')).toBe('⌘');
     expect(getAcceleratorModifierLabel('CommandOrControl', 'linux')).toBe('Ctrl');
     expect(getAcceleratorModifierLabel('Alt', 'windows')).toBe('Alt');
+    expect(getAcceleratorModifierLabel('CommandOrControl', 'ios')).toBe('⌘');
+    expect(getAcceleratorModifierLabel('Alt', 'ios')).toBe('⌥');
   });
 });
 
@@ -117,5 +127,10 @@ describe('resolveCommandOrControlModifier', () => {
     expect(resolveCommandOrControlModifier('macos')).toBe('Meta');
     expect(resolveCommandOrControlModifier('windows')).toBe('Control');
     expect(resolveCommandOrControlModifier('unknown')).toBe('Control');
+  });
+
+  it('resolves to Meta on iOS, the other Apple platform, and to Control on Android', () => {
+    expect(resolveCommandOrControlModifier('ios')).toBe('Meta');
+    expect(resolveCommandOrControlModifier('android')).toBe('Control');
   });
 });

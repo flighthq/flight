@@ -27,7 +27,7 @@ export type AcceleratorParseErrorReason =
   | 'unknown-modifier';
 
 // A modifier key in an accelerator chord. 'CommandOrControl' is a platform-relative alias that
-// resolves to 'Meta' on macOS and 'Control' on Windows/Linux.
+// resolves to 'Meta' on the Apple platforms (macOS and iOS) and 'Control' elsewhere.
 export type ShortcutModifier = 'Alt' | 'CommandOrControl' | 'Control' | 'Meta' | 'Shift' | 'Super';
 
 // The canonical key token of an accelerator chord — the non-modifier half of 'Control+Shift+K'.

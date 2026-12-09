@@ -32,21 +32,21 @@ export function findAcceleratorConflict(accelerator: string, candidates: readonl
 }
 
 // Formats an accelerator string for human-readable display per the current OS:
-//   macOS:       ⌘⇧K  (symbols, no separator)
-//   Windows/Linux: Ctrl+Shift+K  (text labels, '+' separator)
+//   macOS and iOS: ⌘⇧K  (symbols, no separator)
+//   elsewhere:     Ctrl+Shift+K  (text labels, '+' separator)
 // Returns '' when `accelerator` is unparseable.
 // Pass `platform` to override OS detection (e.g. 'macos', 'windows', 'linux') for testability.
 export function formatAcceleratorForDisplay(accelerator: string, platform: ShortcutPlatformName): string {
   const result = _parse(accelerator);
   if (result === null) return '';
-  const isMac = _isMacOS(platform);
+  const isApple = _isApplePlatform(platform);
   const parts: string[] = [];
   for (const mod of result.modifiers) {
     const resolved = mod === 'CommandOrControl' ? resolveCommandOrControlModifier(platform) : mod;
-    parts.push(_getModifierLabel(resolved, isMac));
+    parts.push(_getModifierLabel(resolved, isApple));
   }
   parts.push(getAcceleratorKeyLabel(result.key));
-  return isMac ? parts.join('') : parts.join('+');
+  return isApple ? parts.join('') : parts.join('+');
 }
 
 // Returns the canonical key token from a parsed or normalized accelerator, or null when unparseable.
@@ -61,12 +61,12 @@ export function getAcceleratorKeyLabel(key: ShortcutKeyName): string {
   return _keyDisplayNames.get(key) ?? key;
 }
 
-// Renders a modifier key label for the current OS (e.g. 'Meta' → '⌘' on macOS, 'Win' on Windows).
+// Renders a modifier key label for the current OS (e.g. 'Meta' → '⌘' on macOS and iOS, 'Win' on Windows).
 // 'CommandOrControl' is resolved before formatting. Returns '' for unrecognized modifiers.
 // Pass `platform` to override OS detection (e.g. 'macos', 'windows', 'linux') for testability.
 export function getAcceleratorModifierLabel(modifier: ShortcutModifier, platform: ShortcutPlatformName): string {
   const resolved = modifier === 'CommandOrControl' ? resolveCommandOrControlModifier(platform) : modifier;
-  return _getModifierLabel(resolved, _isMacOS(platform));
+  return _getModifierLabel(resolved, _isApplePlatform(platform));
 }
 
 // Returns the modifier list from a parsed or normalized accelerator, or null when unparseable.
@@ -124,11 +124,11 @@ export function parseAcceleratorDetailed(
   return _copyParsed(result, out);
 }
 
-// Resolves 'CommandOrControl' to 'Meta' on macOS and 'Control' on Windows/Linux.
+// Resolves 'CommandOrControl' to 'Meta' on the Apple platforms (macOS and iOS) and 'Control' elsewhere.
 export function resolveCommandOrControlModifier(
   platform: ShortcutPlatformName,
 ): Exclude<ShortcutModifier, 'CommandOrControl'> {
-  return _isMacOS(platform) ? 'Meta' : 'Control';
+  return _isApplePlatform(platform) ? 'Meta' : 'Control';
 }
 
 // Canonical modifier order used in normalized form: Control < Alt < Shift < Meta < Super < CommandOrControl.
@@ -357,25 +357,26 @@ const _keyDisplayNames = new Map<ShortcutKeyName, string>([
 
 // Returns the platform-specific label string for an already-resolved (non-CommandOrControl) modifier.
 // Internal: callers must resolve CommandOrControl before calling this.
-function _getModifierLabel(resolved: Exclude<ShortcutModifier, 'CommandOrControl'>, isMac: boolean): string {
+function _getModifierLabel(resolved: Exclude<ShortcutModifier, 'CommandOrControl'>, isApple: boolean): string {
   switch (resolved) {
     case 'Alt':
-      return isMac ? '⌥' : 'Alt';
+      return isApple ? '⌥' : 'Alt';
     case 'Control':
-      return isMac ? '⌃' : 'Ctrl';
+      return isApple ? '⌃' : 'Ctrl';
     case 'Meta':
-      return isMac ? '⌘' : 'Win';
+      return isApple ? '⌘' : 'Win';
     case 'Shift':
-      return isMac ? '⇧' : 'Shift';
+      return isApple ? '⇧' : 'Shift';
     case 'Super':
-      return isMac ? '⌘' : 'Super';
+      return isApple ? '⌘' : 'Super';
     default:
       return '';
   }
 }
 
-function _isMacOS(platform: ShortcutPlatformName): boolean {
-  return platform === 'macos';
+// The Apple platforms, whose keyboards carry a Command key and label modifiers as symbols.
+function _isApplePlatform(platform: ShortcutPlatformName): boolean {
+  return platform === 'macos' || platform === 'ios';
 }
 
 interface _Parsed {
