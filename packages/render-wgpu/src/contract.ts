@@ -30,3 +30,4 @@ export * from './wgpuTestHelper.ts';
 export * from './wgpuTextureRenderTarget.ts';
 export * from './wgpuTextureResolver.ts';
 export * from './wgpuTextureUpload.ts';
+export * from './wgpuTriangles.ts';

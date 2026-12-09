@@ -19,6 +19,7 @@ import type { WgpuRenderTextureEntry } from './WgpuRenderTexture.ts';
 import type { WgpuSampler } from './WgpuSampler.ts';
 import type { WgpuShaderModule } from './WgpuShaderModule.ts';
 import type { WgpuTextureFormat } from './WgpuTextureFormat.ts';
+import type { WgpuTrianglesResources } from './WgpuTrianglesResources.ts';
 
 export interface WgpuDeviceRuntime extends EntityRuntime {
   device: WgpuDevice;
@@ -52,6 +53,7 @@ export interface WgpuDeviceRuntime extends EntityRuntime {
   shapeMeshColorScaleBiasPipelines?: Map<string, WgpuShapeMeshPipeline>;
   particleResources?: WgpuParticleResources;
   quadBatchResources?: WgpuQuadBatchResources;
+  trianglesResources?: WgpuTrianglesResources;
 }
 
 // Device-native objects allocated together on first rendering use. A device owner may exist before any

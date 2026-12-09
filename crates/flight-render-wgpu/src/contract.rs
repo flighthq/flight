@@ -34,3 +34,4 @@ pub use crate::wgpu_texture_format::*;
 pub use crate::wgpu_texture_render_target::*;
 pub use crate::wgpu_texture_resolver::*;
 pub use crate::wgpu_texture_upload::*;
+pub use crate::wgpu_triangles::*;

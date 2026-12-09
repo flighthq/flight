@@ -41,6 +41,7 @@ mod wgpu_texture_format;
 mod wgpu_texture_render_target;
 mod wgpu_texture_resolver;
 mod wgpu_texture_upload;
+mod wgpu_triangles;
 
 pub mod contract;
 

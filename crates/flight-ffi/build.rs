@@ -2348,6 +2348,7 @@ const PACKAGE_PRIVATE_RUNTIME_STATE: &[&str] = &[
     "EntityRuntime",
     "GlContextRuntime",
     "GlRenderStateRuntime",
+    "GlTrianglesResources",
     "GlyphAtlasRuntime",
     "HasAppearanceRuntime",
     "HasTransform2DRuntime",
@@ -2361,6 +2362,7 @@ const PACKAGE_PRIVATE_RUNTIME_STATE: &[&str] = &[
     "TriangleBatchRuntime",
     "WgpuDeviceRuntime",
     "WgpuRenderStateRuntime",
+    "WgpuTrianglesResources",
 ];
 
 // One field view of an opaque dyn trait: `fn {view}(&self) -> &{fields_struct}` paired with

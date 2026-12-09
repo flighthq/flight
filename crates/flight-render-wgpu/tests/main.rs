@@ -70,3 +70,5 @@ mod flight_render_wgpu_wgpu_texture_render_target_test;
 mod flight_render_wgpu_wgpu_texture_resolver_test;
 #[path = "wgpu_texture_upload_test.rs"]
 mod flight_render_wgpu_wgpu_texture_upload_test;
+#[path = "wgpu_triangles_test.rs"]
+mod flight_render_wgpu_wgpu_triangles_test;

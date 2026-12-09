@@ -79,11 +79,14 @@ function makeTexture(descriptor?: WgpuTextureDescriptor): WgpuTexture {
 function makeRenderPassEncoder(): WgpuRenderPassEncoder {
   return {
     draw: () => {},
+    drawIndexed: () => {},
     end: () => {},
     setBindGroup: () => {},
+    setIndexBuffer: () => {},
     setPipeline: () => {},
     setScissorRect: () => {},
     setStencilReference: () => {},
+    setVertexBuffer: () => {},
     setViewport: () => {},
   } as unknown as WgpuRenderPassEncoder;
 }

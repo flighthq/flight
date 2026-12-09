@@ -192,6 +192,7 @@ pub struct WgpuDeviceRuntime {
     pub shape_mesh_color_scale_bias_pipelines: Option<HashMap<String, WgpuShapeMeshPipeline>>,
     pub particle_resources: Option<WgpuParticleResources>,
     pub quad_batch_resources: Option<WgpuQuadBatchResources>,
+    pub triangles_resources: Option<WgpuTrianglesResources>,
 }
 
 /// Shared handle to one device tier.
@@ -587,6 +588,40 @@ pub struct WgpuQuadBatchResources {
     pub base_pipeline_layout: wgpu::PipelineLayout,
     pub material_pipeline_layout: wgpu::PipelineLayout,
     pub pipelines: HashMap<wgpu::ShaderModule, HashMap<String, wgpu::RenderPipeline>>,
+}
+
+/// One triangle list's GPU buffers (TS `WgpuTrianglesBuffers`), owned by the caller (a renderer
+/// keeps one set per node) because a queue write lands before the pass executes, so two lists drawn
+/// in one pass cannot share a stream. Each buffer is `None` until the first draw that needs it and
+/// grows by replacement; the superseded buffer is retired, since an in-flight submit may read it.
+#[derive(Clone, Debug, Default)]
+pub struct WgpuTrianglesBuffers {
+    pub color_buffer: Option<wgpu::Buffer>,
+    pub color_capacity: u64,
+    pub index_buffer: Option<wgpu::Buffer>,
+    pub index_capacity: u64,
+    pub position_buffer: Option<wgpu::Buffer>,
+    pub position_capacity: u64,
+    pub uniform_bind_group: Option<wgpu::BindGroup>,
+    pub uniform_buffer: Option<wgpu::Buffer>,
+    pub uv_buffer: Option<wgpu::Buffer>,
+    pub uv_capacity: u64,
+}
+
+/// The indexed-triangle shader, layouts and pipelines for one device (TS
+/// `WgpuTrianglesResources`), created by the first `draw_wgpu_triangles`. Pipelines are keyed by
+/// color format, node blend mode and cull face, all baked pipeline state. `white_bind_group` binds
+/// a 1x1 white texture for a list drawn without a texture, and `compacted_indices` is the scratch
+/// stream for index data naming vertices past the vertex count.
+#[derive(Clone, Debug)]
+pub struct WgpuTrianglesResources {
+    pub compacted_indices: Vec<u32>,
+    pub module: wgpu::ShaderModule,
+    pub pipeline_layout: wgpu::PipelineLayout,
+    pub pipelines: HashMap<String, wgpu::RenderPipeline>,
+    pub uniform_bind_group_layout: wgpu::BindGroupLayout,
+    pub white_bind_group: wgpu::BindGroup,
+    pub white_texture: wgpu::Texture,
 }
 
 /// The two shared 2D bind-group layouts (TS `WgpuBindGroupLayouts`).

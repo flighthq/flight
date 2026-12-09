@@ -56,6 +56,7 @@ fn create_minimal_device_runtime(native: WgpuNativeDevice) -> WgpuDeviceRuntimeR
         shape_mesh_color_scale_bias_pipelines: None,
         particle_resources: None,
         quad_batch_resources: None,
+        triangles_resources: None,
     }));
     observe_wgpu_device_loss(&runtime);
     return runtime;
