@@ -186,7 +186,6 @@ edition = "2024"
 license = "MIT"
 authors = ["Joshua Granick and other Flight contributors"]
 repository = "https://github.com/flighthq/flight"
-homepage = "https://github.com/flighthq/flight"
 
 [workspace.lints.clippy]
 needless_return = "allow"
@@ -238,7 +237,6 @@ flight-velocity = { path = "crates/flight-velocity", version = "0.7.0" }
 flight-video = { path = "crates/flight-video", version = "0.7.0" }
 flight-video-codec = { path = "crates/flight-video-codec", version = "0.7.0" }
 flight-bitmap = { path = "crates/flight-bitmap", version = "0.7.0" }
-flight-bitmap-wasm = { path = "crates/flight-bitmap-wasm" }
 flight-bitmapfont = { path = "crates/flight-bitmapfont", version = "0.7.0" }
 flight-bitmapfont-formats = { path = "crates/flight-bitmapfont-formats", version = "0.7.0" }
 flight-bitmaptext = { path = "crates/flight-bitmaptext", version = "0.7.0" }
@@ -269,7 +267,6 @@ flight-animation = { path = "crates/flight-animation", version = "0.7.0" }
 flight-compression = { path = "crates/flight-compression", version = "0.7.0" }
 flight-device = { path = "crates/flight-device", version = "0.7.0" }
 flight-entity = { path = "crates/flight-entity", version = "0.7.0" }
-flight-ffi = { path = "crates/flight-ffi" }
 flight-clock = { path = "crates/flight-clock", version = "0.7.0" }
 flight-connectivity = { path = "crates/flight-connectivity", version = "0.7.0" }
 flight-flow = { path = "crates/flight-flow", version = "0.7.0" }

@@ -4,7 +4,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "WebGPU 3D scene rendering: material renderers, shader pipelines, environment maps, shadow maps, and particle emitters for the wgpu backend"
 autotests = false

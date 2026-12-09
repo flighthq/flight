@@ -4,7 +4,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "Tilemap format codecs: TMX/Tiled and related importers"
 autotests = false
@@ -29,3 +28,6 @@ doctest = false
 [[test]]
 name = "tests"
 path = "tests/main.rs"
+
+[lints]
+workspace = true

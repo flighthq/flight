@@ -4,7 +4,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "Display object tree for composited 2D rendering: the Node2D family, sprites, nine-slice sprites, html views and the Scene2D presentation context"
 autotests = false

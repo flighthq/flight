@@ -4,7 +4,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "SVG, Lottie, and Rive document importers with caller-owned format registries"
 autotests = false

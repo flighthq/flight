@@ -4,7 +4,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "Native HTTP host: fills the net capability with a blocking HTTP client on per-request worker threads, usable from any async executor"
 autotests = false

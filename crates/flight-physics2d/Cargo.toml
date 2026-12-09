@@ -4,7 +4,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "Portable 2D rigid-body dynamics: a sequential-impulse solver over the spatial broadphase and collision narrow phase"
 autotests = false
