@@ -34,6 +34,8 @@ mod flight_interaction_register_sprite_hit_test_test;
 mod flight_interaction_register_text_hit_test_test;
 #[path = "register_tilemap_hit_test_test.rs"]
 mod flight_interaction_register_tilemap_hit_test_test;
+#[path = "register_triangle_batch_hit_test_test.rs"]
+mod flight_interaction_register_triangle_batch_hit_test_test;
 #[path = "spatial_query_test.rs"]
 mod flight_interaction_spatial_query_test;
 #[path = "sprite_hit_tests_test.rs"]

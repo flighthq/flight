@@ -678,6 +678,10 @@
       "registrar": "registerTilemapHitTest"
     },
     {
+      "packageName": "interaction",
+      "registrar": "registerTriangleBatchHitTest"
+    },
+    {
       "packageName": "layout",
       "registrar": "registerAnchorLayoutResolver"
     },

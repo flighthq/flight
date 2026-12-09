@@ -1418,6 +1418,12 @@
       "contract": true
     },
     {
+      "packageName": "scene2d-canvas",
+      "symbol": "canvasTriangleBatchRenderer",
+      "dot": true,
+      "contract": true
+    },
+    {
       "packageName": "scene2d-dom",
       "symbol": "domHtmlViewRenderer",
       "dot": true,
@@ -1574,6 +1580,12 @@
       "contract": true
     },
     {
+      "packageName": "scene2d-gl",
+      "symbol": "glTriangleBatchRenderer",
+      "dot": true,
+      "contract": true
+    },
+    {
       "packageName": "scene2d-wgpu",
       "symbol": "wgpuBitmapTextRenderer",
       "dot": true,
@@ -1660,6 +1672,12 @@
     {
       "packageName": "scene2d-wgpu",
       "symbol": "wgpuTilemapRenderer",
+      "dot": true,
+      "contract": true
+    },
+    {
+      "packageName": "scene2d-wgpu",
+      "symbol": "wgpuTriangleBatchRenderer",
       "dot": true,
       "contract": true
     },

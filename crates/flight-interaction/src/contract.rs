@@ -11,6 +11,7 @@ pub use crate::node_interaction_state::*;
 pub use crate::node_interactive_state_binding::*;
 pub use crate::register_default_hit_tests::*;
 pub use crate::register_quad_batch_hit_test::*;
+pub use crate::register_triangle_batch_hit_test::*;
 pub use crate::register_shape_draw_triangles_hit_test::*;
 pub use crate::register_shape_hit_test::*;
 pub use crate::register_sprite_hit_test::*;
