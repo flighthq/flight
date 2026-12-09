@@ -28,14 +28,14 @@ echo "==> Type-checking HL target..."
 haxe --no-output \
     -cp "$WORK_DIR/haxe" \
     --hl /dev/null \
-    --macro "include(\"flight\", true, [\"flight._cpp\", \"flight._js\"${NATIVE_IGNORE:+, $NATIVE_IGNORE}])" \
+    --macro "include(\"flight\", true, [\"flight._cpp\", \"flight._js\", \"flight.esm\"${NATIVE_IGNORE:+, $NATIVE_IGNORE}])" \
     2>&1
 
 echo "==> Type-checking cpp target..."
 haxe --no-output \
     -cp "$WORK_DIR/haxe" \
     --cpp /dev/null \
-    --macro "include(\"flight\", true, [\"flight._hl\", \"flight._js\"${NATIVE_IGNORE:+, $NATIVE_IGNORE}])" \
+    --macro "include(\"flight\", true, [\"flight._hl\", \"flight._js\", \"flight.esm\"${NATIVE_IGNORE:+, $NATIVE_IGNORE}])" \
     2>&1
 
 echo "==> Type-checking JS/ESM target..."

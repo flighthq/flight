@@ -627,6 +627,20 @@ fn main() {
         }
     }
 
+    if matches!(target, "haxe" | "haxe-js") {
+        let root = crates_dir.parent().expect("Flight workspace root");
+        let generator = crates_dir.join("flight-bindgen/esm/generate.mjs");
+        let status = std::process::Command::new("node")
+            .arg(generator)
+            .arg(root)
+            .arg(&out_dir)
+            .status()
+            .expect("could not run the Flight TypeScript ESM generator");
+        if !status.success() {
+            std::process::exit(status.code().unwrap_or(1));
+        }
+    }
+
     eprintln!(
         "{total_fns} functions from {total_crates} crates → {}",
         out_dir.display()
