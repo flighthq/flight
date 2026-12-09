@@ -123,29 +123,73 @@ pub fn signature(func: &ParsedFn, prefix: &str) -> Option<(Vec<String>, String)>
     Some((params, return_type(func.ret.as_deref(), prefix)?))
 }
 
-/// The type and module names written into `flight._js`, which the typed TypeScript externs reuse and
-/// must not write again.
+/// The functions, modules, and types emitted into `flight._js`. Later generators use these names
+/// to select public dispatch branches and avoid rewriting modules and types.
 pub struct RustJsNames {
+    pub functions: BTreeSet<String>,
+    pub node_types: BTreeSet<String>,
     pub modules: BTreeSet<String>,
     pub types: BTreeSet<String>,
 }
+
+pub type SdkExports = BTreeMap<String, BTreeSet<String>>;
+
+pub fn read_sdk_exports(out_dir: &Path) -> SdkExports {
+    let filename = out_dir.join("flight/esm/exports.json");
+    let exports: serde_json::Value = serde_json::from_reader(
+        fs::File::open(filename).expect("missing Flight SDK export inventory"),
+    )
+    .expect("invalid Flight SDK export inventory");
+    exports
+        .as_array()
+        .expect("expected a Flight SDK package list")
+        .iter()
+        .map(|entry| {
+            let specifier = entry["specifier"]
+                .as_str()
+                .expect("expected an SDK specifier");
+            let names = entry["values"]
+                .as_array()
+                .expect("expected SDK value exports")
+                .iter()
+                .map(|value| {
+                    value["name"]
+                        .as_str()
+                        .expect("expected a value export name")
+                        .to_string()
+                })
+                .collect();
+            (specifier.to_string(), names)
+        })
+        .collect()
+}
+
+fn sdk_specifier(crate_dir: &str) -> String {
+    format!(
+        "@flighthq/{}",
+        crate_dir.strip_prefix("flight-").unwrap_or(crate_dir)
+    )
+}
+
+pub const HOST_FACADES: &[(&str, &str)] = &[
+    ("HostApp", include_str!("host_app.hx.in")),
+    ("HostWeb", include_str!("host_web.hx.in")),
+    ("HostElectron", include_str!("host_electron.hx.in")),
+    ("HostTauri", include_str!("host_tauri.hx.in")),
+    ("HostCapacitor", include_str!("host_capacitor.hx.in")),
+];
 
 pub fn generate(
     exports: &[CrateExports],
     out_dir: &Path,
     ffi_surface: Option<&FfiSurface>,
     node_types: &BTreeMap<String, NodeKind>,
+    sdk_exports: Option<&SdkExports>,
 ) -> RustJsNames {
     let js_dir = out_dir.join("flight").join("_js");
     let fn_dir = js_dir.join("_fn");
     fs::create_dir_all(&fn_dir).unwrap();
-    for (module, source) in [
-        ("HostApp", include_str!("host_app.hx.in")),
-        ("HostWeb", include_str!("host_web.hx.in")),
-        ("HostElectron", include_str!("host_electron.hx.in")),
-        ("HostTauri", include_str!("host_tauri.hx.in")),
-        ("HostCapacitor", include_str!("host_capacitor.hx.in")),
-    ] {
+    for (module, source) in HOST_FACADES {
         write_if_changed(&out_dir.join("flight").join(format!("{module}.hx")), source);
     }
     if has_byte_results(exports) {
@@ -166,13 +210,31 @@ pub fn generate(
     types.extend(node_types.keys().cloned());
     let structs = build_struct_map(exports);
     let methods = build_type_methods(exports, &types);
+    let mut functions = BTreeSet::new();
     let mut modules = BTreeSet::new();
+    for package in exports {
+        let specifier = sdk_specifier(&package.dir_name);
+        for func in &package.fns {
+            if has_ffi_function(&func.name, ffi_surface)
+                && func.source_name.as_deref().is_none_or(|source| {
+                    sdk_exports.is_none_or(|exports| {
+                        exports
+                            .get(&specifier)
+                            .is_some_and(|names| names.contains(&sdk_name(source)))
+                    })
+                })
+                && signature(func, "").is_some()
+            {
+                functions.insert(func.name.clone());
+            }
+        }
+    }
     for ty in &types {
         let content = emit_type(
             ty,
             structs.get(ty.as_str()).copied(),
             methods.get(ty).map(|v| v.as_slice()).unwrap_or(&[]),
-            ffi_surface,
+            &functions,
             node_types.get(ty).copied(),
         );
         write_if_changed(&js_dir.join(format!("{ty}.hx")), &content);
@@ -180,15 +242,12 @@ pub fn generate(
     for package in exports {
         let module = crate_dir_to_module(&package.dir_name, &types);
         let mut content = format!(
-            "package {PKG}._fn;\n\n@:jsRequire(\"@flighthq/{}\")\nextern class {module} {{\n",
-            package
-                .dir_name
-                .strip_prefix("flight-")
-                .unwrap_or(&package.dir_name)
+            "package {PKG}._fn;\n\n@:jsRequire(\"{}\")\nextern class {module} {{\n",
+            sdk_specifier(&package.dir_name)
         );
         let mut count = 0;
         for func in &package.fns {
-            if !has_ffi_function(&func.name, ffi_surface) {
+            if !functions.contains(&func.name) {
                 continue;
             }
             if let Some(decl) = emit_function(func) {
@@ -210,7 +269,12 @@ pub fn generate(
     if has_byte_results(exports) {
         types.insert(BYTE_RESULT_TYPE.to_string());
     }
-    return RustJsNames { modules, types };
+    return RustJsNames {
+        functions,
+        node_types: node_types.keys().cloned().collect(),
+        modules,
+        types,
+    };
 }
 
 fn emit_function(func: &ParsedFn) -> Option<String> {
@@ -218,14 +282,7 @@ fn emit_function(func: &ParsedFn) -> Option<String> {
     let name = to_camel_case(&func.name);
     let params = params.join(", ");
     if let Some(source_name) = &func.source_name {
-        // These public SDK exports use legacy acronym spellings.
-        let js_name = match source_name.as_str() {
-            "decode_utf8" => "decodeUTF8".into(),
-            "encode_utf8" => "encodeUTF8".into(),
-            "get_closest_point_between_ray3ds" => "getClosestPointBetweenRay3Ds".into(),
-            "hit_test_node2ds_shape" => "hitTestNode2DsShape".into(),
-            _ => flight_compiler::typescript_item_name(source_name),
-        };
+        let js_name = sdk_name(source_name);
         Some(format!(
             "\t@:native(\"{js_name}\")\n\tpublic static function {name}({params}):{ret};\n"
         ))
@@ -237,11 +294,22 @@ fn emit_function(func: &ParsedFn) -> Option<String> {
     }
 }
 
+fn sdk_name(source_name: &str) -> String {
+    // These public SDK exports use legacy acronym spellings.
+    match source_name {
+        "decode_utf8" => "decodeUTF8".into(),
+        "encode_utf8" => "encodeUTF8".into(),
+        "get_closest_point_between_ray3ds" => "getClosestPointBetweenRay3Ds".into(),
+        "hit_test_node2ds_shape" => "hitTestNode2DsShape".into(),
+        _ => flight_compiler::typescript_item_name(source_name),
+    }
+}
+
 fn emit_type(
     ty: &str,
     parsed: Option<&ParsedStruct>,
     methods: &[TypeMethod<'_>],
-    ffi_surface: Option<&FfiSurface>,
+    functions: &BTreeSet<String>,
     node_kind: Option<NodeKind>,
 ) -> String {
     let mut out = format!("package {PKG};\n\nabstract {ty}(Dynamic) {{\n");
@@ -288,7 +356,7 @@ fn emit_type(
     }
     let mut seen = BTreeSet::new();
     for tm in methods {
-        if !has_ffi_function(&tm.func.name, ffi_surface) {
+        if !functions.contains(&tm.func.name) {
             continue;
         }
         let Some(name) = derive_method_name(&tm.func.name, ty) else {

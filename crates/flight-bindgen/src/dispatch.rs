@@ -27,6 +27,7 @@ pub fn generate(
     crate_exports: &[CrateExports],
     out_dir: &Path,
     ffi_surface: Option<&FfiSurface>,
+    js_functions: Option<&BTreeSet<String>>,
 ) -> BTreeSet<String> {
     let flight_dir = out_dir.join("flight");
     fs::create_dir_all(&flight_dir).unwrap();
@@ -134,6 +135,7 @@ pub fn generate(
             has_matching_type,
             ffi_surface,
             &emitted_enums,
+            js_functions,
         );
         if !output.is_empty() {
             let path = flight_dir.join(format!("{module_name}.hx"));
@@ -195,6 +197,7 @@ fn emit_module_dispatch(
     include_typedef: bool,
     ffi_surface: Option<&FfiSurface>,
     emitted_enums: &BTreeSet<String>,
+    js_functions: Option<&BTreeSet<String>>,
 ) -> String {
     let mut emitted: Vec<(String, String)> = Vec::new();
     for func in fns {
@@ -202,8 +205,9 @@ fn emit_module_dispatch(
             continue;
         }
         let native = has_native_ffi_function(&func.name, ffi_surface);
+        let js = js_functions.is_none_or(|functions| functions.contains(&func.name));
         if let Some((sig, name)) =
-            emit_dispatch_function(module_name, func, emitted_enums, native, ffi_surface)
+            emit_dispatch_function(module_name, func, emitted_enums, native, js, ffi_surface)
         {
             emitted.push((sig, name));
         }
@@ -263,8 +267,12 @@ fn emit_dispatch_function(
     func: &ParsedFn,
     emitted_enums: &BTreeSet<String>,
     native: bool,
+    js: bool,
     ffi_surface: Option<&FfiSurface>,
 ) -> Option<(String, String)> {
+    if !native && !js {
+        return None;
+    }
     let haxe_name = to_camel_case(&func.name);
 
     let mut haxe_params = Vec::new();
@@ -384,44 +392,48 @@ fn emit_dispatch_function(
     };
 
     let mut sig = String::new();
-    // Logical JavaScript SDK signatures differ from native ABI carriers (arrays, callbacks,
-    // options). Keep that difference in the producer instead of requiring a fake C ABI JS module.
-    let (js_params, mut js_ret) = crate::haxe_js::signature(func, "")?;
-    let js_args = crate::haxe_js::parameters(func)
-        .iter()
-        .map(|p| to_camel_case(&p.name))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let js_ret_prefix = if js_ret == "Void" { "" } else { "return " };
-    let js_call = format!("flight._js._fn.{module_name}.{haxe_name}({js_args})");
-    writeln!(sig, "#if (js && flight_esm)").unwrap();
-    if let Some(elements) = &tuple_elements {
-        js_ret = crate::haxe_js::tuple_struct_type(elements);
-        if tuple_optional {
-            js_ret = format!("Null<{js_ret}>");
+    if js {
+        // Logical JavaScript SDK signatures differ from native ABI carriers (arrays, callbacks,
+        // options). Keep that difference in the producer instead of requiring a fake C ABI JS module.
+        let (js_params, mut js_ret) = crate::haxe_js::signature(func, "")?;
+        let js_args = crate::haxe_js::parameters(func)
+            .iter()
+            .map(|p| to_camel_case(&p.name))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let js_ret_prefix = if js_ret == "Void" { "" } else { "return " };
+        let js_call = format!("flight._js._fn.{module_name}.{haxe_name}({js_args})");
+        writeln!(sig, "#if (js && flight_esm)").unwrap();
+        if let Some(elements) = &tuple_elements {
+            js_ret = crate::haxe_js::tuple_struct_type(elements);
+            if tuple_optional {
+                js_ret = format!("Null<{js_ret}>");
+            }
         }
-    }
-    writeln!(
-        sig,
-        "extern inline function {haxe_name}({}):{js_ret} {{",
-        js_params.join(", ")
-    )
-    .unwrap();
-    if let Some(elements) = &tuple_elements {
-        write!(
+        writeln!(
             sig,
-            "{}",
-            js_tuple_body(&js_call, elements.len(), tuple_optional)
+            "extern inline function {haxe_name}({}):{js_ret} {{",
+            js_params.join(", ")
         )
         .unwrap();
+        if let Some(elements) = &tuple_elements {
+            write!(
+                sig,
+                "{}",
+                js_tuple_body(&js_call, elements.len(), tuple_optional)
+            )
+            .unwrap();
+        } else {
+            writeln!(sig, "\t{js_ret_prefix}{js_call};").unwrap();
+        }
+        if !native {
+            write!(sig, "}}\n#end").unwrap();
+            return Some((sig, haxe_name));
+        }
+        writeln!(sig, "}}\n#else").unwrap();
     } else {
-        writeln!(sig, "\t{js_ret_prefix}{js_call};").unwrap();
+        writeln!(sig, "#if (hl || cpp)").unwrap();
     }
-    if !native {
-        write!(sig, "}}\n#end").unwrap();
-        return Some((sig, haxe_name));
-    }
-    writeln!(sig, "}}\n#else").unwrap();
     writeln!(
         sig,
         "extern inline function {haxe_name}({params_str}):{haxe_ret} {{"
@@ -429,7 +441,6 @@ fn emit_dispatch_function(
     .unwrap();
     let hl_call = format!("flight._hl._fn.{module_name}.{haxe_name}({native_args_str}");
     let cpp_call = format!("flight._cpp._fn.{module_name}.{haxe_name}({native_args_str}");
-    let inner_js_call = format!("flight._js._fn.{module_name}.{haxe_name}({js_args_str})");
     writeln!(sig, "#if hl").unwrap();
     if let Some(optional) = byte_result {
         let hl_byte_call = format!("{hl_call})");
@@ -461,17 +472,6 @@ fn emit_dispatch_function(
         .unwrap();
     } else {
         writeln!(sig, "\t{ret_prefix}{cpp_call});").unwrap();
-    }
-    writeln!(sig, "#elseif (js && flight_esm)").unwrap();
-    if let Some(elements) = &tuple_elements {
-        write!(
-            sig,
-            "{}",
-            js_tuple_body(&inner_js_call, elements.len(), tuple_optional)
-        )
-        .unwrap();
-    } else {
-        writeln!(sig, "\t{ret_prefix}{inner_js_call};").unwrap();
     }
     writeln!(sig, "#else").unwrap();
     writeln!(
@@ -721,7 +721,7 @@ mod portable_dispatch_tests {
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
         };
-        generate(&exports, &directory, Some(&ffi_surface));
+        generate(&exports, &directory, Some(&ffi_surface), None);
         let content = fs::read_to_string(directory.join("flight/Math.hx")).unwrap();
         fs::remove_dir_all(&directory).unwrap();
         let expected = "\
@@ -742,9 +742,6 @@ extern inline function randomGaussianPair(randomFn:Dynamic, randomCtx:Dynamic, m
 	var out1:cpp.Float32 = 0;
 	flight._cpp._fn.Math.randomGaussianPair(randomFn, randomCtx, mean, standardDeviation, cpp.RawPointer.addressOf(out0), cpp.RawPointer.addressOf(out1));
 	return { _0: out0, _1: out1 };
-#elseif (js && flight_esm)
-	var result = flight._js._fn.Math.randomGaussianPair(randomFn, randomCtx, mean, standardDeviation);
-	return { _0: result[0], _1: result[1] };
 #else
 	#error \"flight.Math: no backend for this target.\"
 #end
@@ -771,10 +768,6 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
 	var out1:cpp.Float64 = 0;
 	if (!flight._cpp._fn.Math.getLastPoint(randomFn, randomCtx, mean, standardDeviation, cpp.RawPointer.addressOf(out0), cpp.RawPointer.addressOf(out1))) return null;
 	return { _0: out0, _1: out1 };
-#elseif (js && flight_esm)
-	var result = flight._js._fn.Math.getLastPoint(randomFn, randomCtx, mean, standardDeviation);
-	if (result == null) return null;
-	return { _0: result[0], _1: result[1] };
 #else
 	#error \"flight.Math: no backend for this target.\"
 #end
@@ -806,7 +799,7 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
             }],
             enums: vec![],
         }];
-        generate(&exports, &directory, None);
+        generate(&exports, &directory, None, None);
         let files: Vec<_> = fs::read_dir(directory.join("flight"))
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
@@ -864,8 +857,14 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
         assert_eq!(policy, Ok(()));
         crate::haxe_hl::generate(&exports, &directory, &BTreeMap::new(), Some(&surface));
         crate::haxe_cpp::generate(&exports, &directory, Some(&surface));
-        crate::haxe_js::generate(&exports, &directory, Some(&surface), &Default::default());
-        generate(&exports, &directory, Some(&surface));
+        crate::haxe_js::generate(
+            &exports,
+            &directory,
+            Some(&surface),
+            &Default::default(),
+            None,
+        );
+        generate(&exports, &directory, Some(&surface), None);
         let read = |path: &str| fs::read_to_string(directory.join(path)).unwrap();
         let hl = read("flight/_hl/_fn/Audio.hx");
         let cpp = read("flight/_cpp/_fn/Audio.hx");
@@ -906,15 +905,32 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
     fn native_skip_keeps_only_the_js_esm_branch() {
         let function = crate::parse::random_gaussian_pair_fixture();
         let (native, _) =
-            emit_dispatch_function("Math", &function, &BTreeSet::new(), true, None).unwrap();
+            emit_dispatch_function("Math", &function, &BTreeSet::new(), true, true, None).unwrap();
         assert!(native.contains("flight._hl._fn.Math.randomGaussianPair("));
         let (js_only, _) =
-            emit_dispatch_function("Math", &function, &BTreeSet::new(), false, None).unwrap();
+            emit_dispatch_function("Math", &function, &BTreeSet::new(), false, true, None).unwrap();
         assert!(js_only.starts_with("#if (js && flight_esm)\n"), "{js_only}");
         assert!(js_only.contains("flight._js._fn.Math.randomGaussianPair("));
         assert!(!js_only.contains("flight._hl"), "{js_only}");
         assert!(!js_only.contains("flight._cpp"), "{js_only}");
         assert!(js_only.ends_with("}\n#end"), "{js_only}");
+    }
+    #[test]
+    fn missing_sdk_export_keeps_only_the_native_branch() {
+        let function = crate::parse::random_gaussian_pair_fixture();
+        let (native_only, _) =
+            emit_dispatch_function("Math", &function, &BTreeSet::new(), true, false, None).unwrap();
+        assert!(
+            native_only.starts_with("#if (hl || cpp)\n"),
+            "{native_only}"
+        );
+        assert!(native_only.contains("flight._hl._fn.Math.randomGaussianPair("));
+        assert!(native_only.contains("flight._cpp._fn.Math.randomGaussianPair("));
+        assert!(!native_only.contains("flight._js"), "{native_only}");
+        assert!(
+            emit_dispatch_function("Math", &function, &BTreeSet::new(), false, false, None)
+                .is_none()
+        );
     }
     #[test]
     fn byte_results_generate_typed_and_verified_on_every_backend() {
@@ -1036,8 +1052,14 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
         assert!(triples.errors.is_empty(), "{triples:?}");
         crate::haxe_hl::generate(&exports, &directory, &BTreeMap::new(), Some(&surface));
         crate::haxe_cpp::generate(&exports, &directory, Some(&surface));
-        crate::haxe_js::generate(&exports, &directory, Some(&surface), &Default::default());
-        generate(&exports, &directory, Some(&surface));
+        crate::haxe_js::generate(
+            &exports,
+            &directory,
+            Some(&surface),
+            &Default::default(),
+            None,
+        );
+        generate(&exports, &directory, Some(&surface), None);
         return (directory, triples.bound);
     }
 

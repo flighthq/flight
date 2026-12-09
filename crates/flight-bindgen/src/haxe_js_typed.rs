@@ -343,11 +343,18 @@ pub fn generate(
             js_dir.join("_fn").join(format!("{module}.hx")),
             emit_module(package, module, &plan),
         );
-        js_only_facades.insert(format!("flight.{module}"));
-        write(
-            out_dir.join("flight").join(format!("{module}.hx")),
-            emit_module_facade(package, module),
-        );
+        // The compatibility host classes expose the downstream host seams. The typed module
+        // still has its own SDK declarations under flight._js._fn.
+        if !crate::haxe_js::HOST_FACADES
+            .iter()
+            .any(|(name, _)| name == module)
+        {
+            js_only_facades.insert(format!("flight.{module}"));
+            write(
+                out_dir.join("flight").join(format!("{module}.hx")),
+                emit_module_facade(package, module),
+            );
+        }
     }
     let manifest: String = js_only_facades
         .iter()

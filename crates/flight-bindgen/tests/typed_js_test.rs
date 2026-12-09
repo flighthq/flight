@@ -117,6 +117,9 @@ fn package_names(api: &serde_json::Value, key: &str) -> BTreeSet<String> {
         .collect();
 }
 
+// Typed modules whose `flight.<Name>` facade is the hand-written host seam rather than a typed one.
+const COMPATIBILITY_MODULES: &[&str] = &["HostCapacitor", "HostElectron", "HostTauri", "HostWeb"];
+
 // Typed declarations named like a Rust enum, whose `flight.<Name>` facade the Rust-derived output writes
 // for every target. The Rust enums are integers; the TypeScript types are strings.
 const WITHHELD_FACADES: &[&str] = &["RenderTargetColorSpace"];
@@ -126,7 +129,9 @@ fn typed_files(api: &serde_json::Value) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for (_, module) in MODULES {
         out.insert(format!("flight/_js/_fn/{module}.hx"));
-        out.insert(format!("flight/{module}.hx"));
+        if !COMPATIBILITY_MODULES.contains(module) {
+            out.insert(format!("flight/{module}.hx"));
+        }
     }
     let rust_types = rust_derived_types();
     // A typed type keeps a JavaScript-only facade unless the Rust-derived output already writes one,
@@ -234,8 +239,9 @@ mod package_inventory {
         );
         let requiring: Vec<String> = files(js_output())
             .into_iter()
-            .filter(|(_, bytes)| {
-                String::from_utf8_lossy(bytes).contains("@:jsRequire(\"@flighthq/render\")")
+            .filter(|(path, bytes)| {
+                path.starts_with("flight/_js/")
+                    && String::from_utf8_lossy(bytes).contains("@:jsRequire(\"@flighthq/render\")")
             })
             .map(|(path, _)| path)
             .collect();
@@ -246,14 +252,33 @@ mod package_inventory {
     #[test]
     fn binds_every_public_value_of_every_package() {
         let api = typed_api();
+        let public: serde_json::Value =
+            serde_json::from_str(&read(&js_output().join("flight/esm/exports.json"))).unwrap();
         for package in api["packages"].as_array().unwrap() {
             let name = package["name"].as_str().unwrap();
+            let entry = public
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|entry| entry["specifier"] == name)
+                .unwrap();
+            let names: BTreeSet<_> = entry["values"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|value| value["name"].as_str().unwrap())
+                .collect();
             let module = MODULES.iter().find(|(pkg, _)| *pkg == name).unwrap().1;
             let text = read(&js_output().join(format!("flight/_js/_fn/{module}.hx")));
             assert!(text.contains(&format!("@:jsRequire(\"{name}\")")));
-            let values = package["values"].as_array().unwrap();
+            let values: Vec<_> = package["values"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|value| names.contains(value["name"].as_str().unwrap()))
+                .collect();
             assert!(!values.is_empty(), "{name}");
-            for value in values {
+            for value in &values {
                 let native = value["name"].as_str().unwrap();
                 assert!(
                     text.contains(&format!("\t@:native(\"{native}\")\n\tpublic static ")),
@@ -290,6 +315,14 @@ mod output {
         }
         let mut typed_marked = BTreeSet::new();
         for (path, bytes) in &all {
+            // The ESM externs and the hand-written host facades require their packages too, but
+            // the typed externs do not own them.
+            let is_compatibility_module = COMPATIBILITY_MODULES
+                .iter()
+                .any(|module| *path == format!("flight/{module}.hx"));
+            if path.starts_with("flight/esm/") || is_compatibility_module {
+                continue;
+            }
             let text = String::from_utf8_lossy(bytes);
             let jsonly = text.contains("is JavaScript-only:");
             let requires_typed = GENERATED

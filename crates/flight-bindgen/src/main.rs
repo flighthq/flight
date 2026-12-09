@@ -379,6 +379,23 @@ fn main() {
     let total_fns: usize = exports.iter().map(|e| e.fns.len()).sum();
     let total_crates = exports.len();
 
+    let sdk_exports = if matches!(target, "haxe" | "haxe-js") {
+        let root = crates_dir.parent().expect("Flight workspace root");
+        let generator = crates_dir.join("flight-bindgen/esm/generate.mjs");
+        let status = std::process::Command::new("node")
+            .arg(generator)
+            .arg(root)
+            .arg(&out_dir)
+            .status()
+            .expect("could not run the Flight TypeScript ESM generator");
+        if !status.success() {
+            std::process::exit(status.code().unwrap_or(1));
+        }
+        haxe_js::read_sdk_exports(&out_dir)
+    } else {
+        haxe_js::SdkExports::new()
+    };
+
     match target {
         "haxe-hl" => {
             haxe_hl::generate(&exports, &out_dir, &field_offsets, ffi_surface.as_ref());
@@ -428,7 +445,7 @@ fn main() {
                 option_field::NativeOptionTarget::Hl,
             );
             haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, false);
-            dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
+            dispatch::generate(&exports, &out_dir, ffi_surface.as_ref(), None);
         }
         "haxe-cpp" => {
             haxe_cpp::generate(&exports, &out_dir, ffi_surface.as_ref());
@@ -478,7 +495,7 @@ fn main() {
                 option_field::NativeOptionTarget::Cpp,
             );
             haxe_host::generate(&out_dir, ffi_surface.as_ref(), false, true);
-            dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
+            dispatch::generate(&exports, &out_dir, ffi_surface.as_ref(), None);
         }
         "haxe-js" => {
             let rust_js = haxe_js::generate(
@@ -486,9 +503,15 @@ fn main() {
                 &out_dir,
                 ffi_surface.as_ref(),
                 &node_types::collect_node_types(&crates_dir, parse::SCAN_CRATES),
+                Some(&sdk_exports),
             );
-            let facades = dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
-            generate_typed_js(&crates_dir, &out_dir, &rust_js, &facades);
+            let facades = dispatch::generate(
+                &exports,
+                &out_dir,
+                ffi_surface.as_ref(),
+                Some(&rust_js.functions),
+            );
+            generate_typed_js(&crates_dir, &out_dir, &rust_js, &facades, &sdk_exports);
         }
         "haxe" => {
             haxe_hl::generate(&exports, &out_dir, &field_offsets, ffi_surface.as_ref());
@@ -588,13 +611,19 @@ fn main() {
                 &out_dir,
                 ffi_surface.as_ref(),
                 &node_types::collect_node_types(&crates_dir, parse::SCAN_CRATES),
+                Some(&sdk_exports),
             );
             let host_facades = haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, true);
-            let mut facades = dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
+            let mut facades = dispatch::generate(
+                &exports,
+                &out_dir,
+                ffi_surface.as_ref(),
+                Some(&rust_js.functions),
+            );
             facades.extend(host_facades);
             facades.extend(native_option_owners.iter().cloned());
             facades.extend(record_list_facades.iter().cloned());
-            generate_typed_js(&crates_dir, &out_dir, &rust_js, &facades);
+            generate_typed_js(&crates_dir, &out_dir, &rust_js, &facades, &sdk_exports);
         }
         other => unreachable!("cli accepted unknown target {other}"),
     }
@@ -624,20 +653,6 @@ fn main() {
         };
         for backend in backends {
             generate_raw_externs(&out_dir, surface, backend);
-        }
-    }
-
-    if matches!(target, "haxe" | "haxe-js") {
-        let root = crates_dir.parent().expect("Flight workspace root");
-        let generator = crates_dir.join("flight-bindgen/esm/generate.mjs");
-        let status = std::process::Command::new("node")
-            .arg(generator)
-            .arg(root)
-            .arg(&out_dir)
-            .status()
-            .expect("could not run the Flight TypeScript ESM generator");
-        if !status.success() {
-            std::process::exit(status.code().unwrap_or(1));
         }
     }
 
@@ -951,14 +966,29 @@ fn generate_typed_js(
     out_dir: &Path,
     rust_js: &haxe_js::RustJsNames,
     rust_facades: &BTreeSet<String>,
+    sdk_exports: &haxe_js::SdkExports,
 ) {
     let path = crates_dir
         .join("flight-bindgen")
         .join(haxe_js_typed::TYPED_API_FILE);
-    let api = haxe_js_typed::load_typed_api(&path).unwrap_or_else(|error| {
+    let mut api = haxe_js_typed::load_typed_api(&path).unwrap_or_else(|error| {
         eprintln!("typed JavaScript externs: {error}");
         std::process::exit(1);
     });
+    for package in &mut api.packages {
+        package.values.retain(|value| {
+            sdk_exports
+                .get(&package.name)
+                .is_some_and(|names| names.contains(value.name()))
+        });
+    }
+    // These compatibility abstracts invalidate the SDK's appearance cache on property writes.
+    // The public TypeScript shapes are still available through flight.esm.
+    for package in api.packages.iter_mut().chain(&mut api.supporting) {
+        package
+            .types
+            .retain(|ty| !rust_js.node_types.contains(ty.name()));
+    }
     let rust = haxe_js_typed::RustNames {
         facades: rust_facades,
         modules: &rust_js.modules,
