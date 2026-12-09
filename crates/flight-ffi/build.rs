@@ -7077,8 +7077,11 @@ pub fn generate(config: GenerateConfig) {
         }
         let structs = collect_pub_structs(&src_dir);
         for s in &structs {
-            // Offsets describe scalar layout only; optional fields have no C layout.
-            if !s.fields.iter().any(|field| is_scalar(&field.ty)) {
+            // Raw field offsets apply only to pointers to scalar value layouts.
+            if is_ref_only_borrow_type(&s.name)
+                || NODE_TYPES.get().is_some_and(|types| types.contains_key(&s.name))
+                || !s.fields.iter().any(|field| is_scalar(&field.ty))
+            {
                 continue;
             }
             let qualified = qualify_type(&s.name);
