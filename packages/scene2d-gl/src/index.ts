@@ -19,6 +19,7 @@ export { createGlCacheState, enableGlRenderCache, refreshGlRenderCache, glRender
 export * from './glClip.ts';
 export * from './glColorAdjustmentMaterialFeature.ts';
 export { explainGlCustomShaderBatch, registerGlCustomBatchShader } from './glCustomShaderBatch.ts';
+export { glCustomShaderQuadBatchRenderer } from './glCustomShaderQuadBatch.ts';
 export { glCustomShaderTriangleBatchRenderer } from './glCustomShaderTriangleBatch.ts';
 export { glMeshShapeRenderer } from './glMeshShapeRenderer.ts';
 export { renderGlScene2D, glScene2DRenderer } from './glNode2D.ts';

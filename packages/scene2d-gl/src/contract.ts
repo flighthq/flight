@@ -10,6 +10,7 @@ export * from './glClipContours.ts';
 export * from './glClipRectangle.ts';
 export * from './glColorAdjustmentMaterialFeature.ts';
 export * from './glCustomShaderBatch.ts';
+export * from './glCustomShaderQuadBatch.ts';
 export * from './glCustomShaderTriangleBatch.ts';
 export * from './glMeshShapeRenderer.ts';
 export * from './glNode2D.ts';
