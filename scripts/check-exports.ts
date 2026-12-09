@@ -673,6 +673,12 @@ function validatePolicy(policy: ExportsPolicy, allExports: Set<string>): string[
 // ── Main ─────────────────────────────────────────────────────────────
 
 let exitCode = 0;
+// Failure blocks are held back and printed after every package's line, so a red package is the last
+// thing the gate prints rather than one block among a hundred and seventy passes.
+const failureReport: string[] = [];
+const report = (line: string): void => {
+  failureReport.push(line);
+};
 
 for (const pkg of GOVERNED_PACKAGES) {
   const pkgDir = join(PACKAGES_DIR, pkg);
@@ -848,55 +854,55 @@ for (const pkg of GOVERNED_PACKAGES) {
 
   if (!contractOk) {
     if (!splitRuntimePublished) {
-      console.log(
+      report(
         pc.red(`✗  ${pkg} contract.ts`) +
           `: split runtime lane is not exported; add "export * from './runtime.ts'" to the real contract barrel`,
       );
     }
     if (!splitTypesPublished) {
-      console.log(
+      report(
         pc.red(`✗  ${pkg} contract.ts`) +
           `: split type lane is not exported; add "export * from './${contractTypesModule}.ts'" to the real contract barrel`,
       );
     }
     if (contractMissing.length > 0) {
-      console.log(pc.red(`✗  ${pkg} contract.ts`) + `: ${contractMissing.length} source module(s) missing:`);
+      report(pc.red(`✗  ${pkg} contract.ts`) + `: ${contractMissing.length} source module(s) missing:`);
       for (const m of contractMissing) {
         const names = getModuleValueExports(join(srcDir, m + '.ts'));
-        console.log(`   + ${m} (${names.length} exports)`);
+        report(`   + ${m} (${names.length} exports)`);
       }
     }
     if (contractExtra.length > 0) {
-      console.log(pc.red(`✗  ${pkg} contract.ts`) + `: ${contractExtra.length} stale module(s):`);
-      for (const m of contractExtra) console.log(`   - ${m}`);
+      report(pc.red(`✗  ${pkg} contract.ts`) + `: ${contractExtra.length} stale module(s):`);
+      for (const m of contractExtra) report(`   - ${m}`);
     }
     if (contractNameLeaks.length > 0) {
-      console.log(
+      report(
         pc.red(`✗  ${pkg} contract.ts`) +
           `: ${contractNameLeaks.length} excluded name(s) still published by the lane` +
           ` (a wildcard re-export cannot omit a name — regenerate with --fix):`,
       );
-      for (const n of contractNameLeaks) console.log(`   - ${n}`);
+      for (const n of contractNameLeaks) report(`   - ${n}`);
     }
     if (contractNameDrops.length > 0) {
-      console.log(
+      report(
         pc.red(`✗  ${pkg} contract.ts`) +
           `: ${contractNameDrops.length} lane name(s) the file no longer publishes` +
           ` (a stale named list — regenerate with --fix):`,
       );
-      for (const n of contractNameDrops) console.log(`   - ${n}`);
+      for (const n of contractNameDrops) report(`   - ${n}`);
     }
   }
 
   if (!indexOk) {
     if (hasDuplicates) {
-      console.log(
+      report(
         pc.red(`✗  ${pkg} index.ts`) +
           `: ${indexDuplicates.length} duplicate export name(s): ${indexDuplicates.join(', ')}`,
       );
     }
     if (indexIsWildcard) {
-      console.log(
+      report(
         pc.red(`✗  ${pkg} index.ts`) +
           `: uses 'export * from ./contract' — ` +
           `${counts.protected} exports should be protected, ${counts.exclude} excluded`,
@@ -906,7 +912,7 @@ for (const pkg of GOVERNED_PACKAGES) {
         .map(([k]) => k)
         .sort();
       if (protectedNames.length > 0) {
-        console.log(
+        report(
           `   Protected (${protectedNames.length}): ` +
             protectedNames.slice(0, 5).join(', ') +
             (protectedNames.length > 5 ? ', ...' : ''),
@@ -914,25 +920,25 @@ for (const pkg of GOVERNED_PACKAGES) {
       }
     } else {
       if (indexMissing.length > 0) {
-        console.log(pc.red(`✗  ${pkg} index.ts`) + `: ${indexMissing.length} export(s) should be public:`);
+        report(pc.red(`✗  ${pkg} index.ts`) + `: ${indexMissing.length} export(s) should be public:`);
         for (const n of indexMissing.slice(0, 10)) {
           const c = classification.get(n);
-          console.log(`   + ${n} (${c?.source})`);
+          report(`   + ${n} (${c?.source})`);
         }
-        if (indexMissing.length > 10) console.log(`   ... and ${indexMissing.length - 10} more`);
+        if (indexMissing.length > 10) report(`   ... and ${indexMissing.length - 10} more`);
       }
       if (indexExtra.length > 0) {
-        console.log(pc.red(`✗  ${pkg} index.ts`) + `: ${indexExtra.length} export(s) should not be public:`);
+        report(pc.red(`✗  ${pkg} index.ts`) + `: ${indexExtra.length} export(s) should not be public:`);
         for (const n of indexExtra) {
           const c = classification.get(n);
-          if (c) console.log(`   - ${n} (→ ${c.lane}, ${c.source})`);
-          else console.log(`   - ${n} (not in source exports)`);
+          if (c) report(`   - ${n} (→ ${c.lane}, ${c.source})`);
+          else report(`   - ${n} (not in source exports)`);
         }
       }
     }
   }
 
-  console.log(
+  report(
     `   ${allExports.size} total: ${counts.public} public, ` +
       `${counts.protected} protected, ${counts.exclude} excluded`,
   );
@@ -950,7 +956,7 @@ for (const pkg of GOVERNED_PACKAGES) {
           contractTypesModules,
         )}`,
       );
-      console.log(pc.green(`   → fixed: regenerated contract.ts + runtime.ts + index.ts`));
+      report(pc.green(`   → fixed: regenerated contract.ts + runtime.ts + index.ts`));
     } else {
       // Type lanes carry no values for the generators to see, so they are kept as found rather than dropped.
       const typeLaneModules = [...(contractSourceModules ?? [])].filter(
@@ -964,11 +970,16 @@ for (const pkg of GOVERNED_PACKAGES) {
         (publicTypeExports.length > 0 ? publicTypeExports.join('\n') + '\n' : '') +
           generateIndex(exportsByModule, classification),
       );
-      console.log(pc.green(`   → fixed: regenerated contract.ts + index.ts`));
+      report(pc.green(`   → fixed: regenerated contract.ts + index.ts`));
     }
   } else {
-    console.log(`   Run with --fix to regenerate`);
+    report(`   Run with --fix to regenerate`);
   }
+}
+
+if (failureReport.length > 0) {
+  console.log('');
+  for (const line of failureReport) console.log(line);
 }
 
 process.exitCode = exitCode;

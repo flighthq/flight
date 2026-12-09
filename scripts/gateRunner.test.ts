@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createRegistrarProgressFrame } from './check-progress.ts';
-import { formatGateFailure, runGate, runGates } from './gateRunner.ts';
+import { formatGateFailure, runGate, runGates, summarizeGateFailureOutput } from './gateRunner.ts';
 
 // The grace fallback is the subject of half these cases, so they drive it with a short window rather
 // than the two-second production floor. Still comfortably longer than the shells below take to fork.
@@ -141,5 +141,56 @@ describe('runGates', () => {
     expect(results[0].passed).toBe(false);
     expect(results[1].passed).toBe(true);
     expect(results[1].output).toContain('still ran');
+  });
+});
+
+describe('summarizeGateFailureOutput', () => {
+  const passes = (count: number) => Array.from({ length: count }, (_, i) => `✓  package-${i}: both files match`);
+
+  it('ends on the failure when long passing output precedes a failure at the bottom', () => {
+    const output = [
+      ...passes(200),
+      '',
+      '✗  render index.ts: 1 export(s) should be public:',
+      '   + compactRenderTriangleIndices (default)',
+      '   92 total: 27 public, 65 protected, 0 excluded',
+      '   Run with --fix to regenerate',
+      '',
+    ].join('\n');
+    const digest = summarizeGateFailureOutput(output);
+    expect(digest).not.toContain('package-0');
+    expect(digest).not.toContain('package-199');
+    expect(digest.trimEnd().split('\n')).toEqual([
+      '✗  render index.ts: 1 export(s) should be public:',
+      '   + compactRenderTriangleIndices (default)',
+      '   92 total: 27 public, 65 protected, 0 excluded',
+      '   Run with --fix to regenerate',
+    ]);
+  });
+
+  it('pulls a failure out from the middle of long passing output', () => {
+    const output = [...passes(100), '✗  amf contract.ts: 1 stale module(s):', '   - oldModule', ...passes(100)].join(
+      '\n',
+    );
+    expect(summarizeGateFailureOutput(output)).toBe('✗  amf contract.ts: 1 stale module(s):\n   - oldModule\n');
+  });
+
+  it('matches failure lines through colour codes', () => {
+    const output = `${passes(5).join('\n')}\n\u001b[31m✗  print index.ts\u001b[39m: 1 duplicate export name(s): x\n`;
+    expect(summarizeGateFailureOutput(output)).toContain('print index.ts');
+    expect(summarizeGateFailureOutput(output)).not.toContain('package-0');
+  });
+
+  it('falls back to the tail when no line marks a failure', () => {
+    const output = Array.from({ length: 50 }, (_, i) => `line ${i}`).join('\n');
+    const digest = summarizeGateFailureOutput(output, 3);
+    expect(digest).toBe('(no line marks a failure; the last 3 line(s) of output)\nline 47\nline 48\nline 49\n');
+  });
+
+  it('caps a flood of failure lines and points back to the full section', () => {
+    const output = Array.from({ length: 120 }, (_, i) => `✗ failure ${i}`).join('\n');
+    const lines = summarizeGateFailureOutput(output).trimEnd().split('\n');
+    expect(lines).toHaveLength(81);
+    expect(lines[80]).toBe("... and 40 more failure line(s) in the gate's section above");
   });
 });

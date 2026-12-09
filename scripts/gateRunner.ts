@@ -189,6 +189,40 @@ export async function runGates(
   return results;
 }
 
+/**
+ * The part of a failed gate's output worth reading last: its failure lines, each with the indented
+ * detail lines under it, or — when nothing in the output marks a failure — its tail.
+ *
+ * A noisy gate prints a pass line per package and its failures wherever they fall, so replaying the
+ * whole output leaves the summary ending on passes. The full output is still printed in the gate's own
+ * section; this digest is what the summary ends on.
+ */
+export function summarizeGateFailureOutput(output: string, tailLines = GATE_FAILURE_TAIL_LINES): string {
+  const lines = output.replace(/\n+$/, '').split('\n');
+  const picked: string[] = [];
+  let inFailure = false;
+  for (const line of lines) {
+    const plain = line.replace(ANSI_ESCAPE, '');
+    if (GATE_FAILURE_MARKER.test(plain)) {
+      inFailure = true;
+      picked.push(line);
+    } else if (inFailure && /^\s+\S/.test(plain)) {
+      picked.push(line);
+    } else {
+      inFailure = false;
+    }
+  }
+  if (picked.length === 0) {
+    const tail = lines.slice(-tailLines);
+    return `(no line marks a failure; the last ${tail.length} line(s) of output)\n${tail.join('\n')}\n`;
+  }
+  if (picked.length > GATE_FAILURE_MAX_LINES) {
+    const omitted = picked.length - GATE_FAILURE_MAX_LINES;
+    return `${picked.slice(0, GATE_FAILURE_MAX_LINES).join('\n')}\n... and ${omitted} more failure line(s) in the gate's section above\n`;
+  }
+  return `${picked.join('\n')}\n`;
+}
+
 // A gate that was killed, or one whose output pipes outlived it, produced a result the summary line
 // cannot explain on its own: "failed" reads as a violation the gate found. Say which it was, in the
 // gate's own replayed output, where the reader is already looking.
@@ -206,3 +240,14 @@ function explainGateDeath(
   }
   return '';
 }
+
+// SGR colour sequences, stripped before matching so a coloured "✗" still reads as a failure.
+// eslint-disable-next-line no-control-regex -- ESC (0x1b) is required to strip ANSI color codes
+const ANSI_ESCAPE = /\u001b\[[0-9;]*m/g;
+
+// What a failure line looks like across the gates this repo runs: the "✗" every Flight checker prints,
+// test-runner FAIL lines, compiler and tool error lines, and the "!" issue lines api.ts prints.
+const GATE_FAILURE_MARKER = /✗|×|^\s*!\s|\bFAIL(?:ED)?\b|\bERROR\b|\berror(?:\[[A-Z0-9]+\])?:|\bError:|panicked/;
+
+const GATE_FAILURE_MAX_LINES = 80;
+const GATE_FAILURE_TAIL_LINES = 30;

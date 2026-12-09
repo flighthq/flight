@@ -4,7 +4,7 @@ import { availableParallelism } from 'node:os';
 import pc from 'picocolors';
 
 import { createGateRegistry } from './gateRegistry.ts';
-import { formatGateFailure, runGates } from './gateRunner.ts';
+import { formatGateFailure, runGates, summarizeGateFailureOutput } from './gateRunner.ts';
 import {
   explainEmptyCheckSelection,
   getSelectors,
@@ -193,9 +193,10 @@ for (const result of results) {
 }
 
 // The summary is the point of running everything: one place that says which gates are red, so a reader
-// does not have to scroll a long log or re-run to discover the next failure. The failed gates' output
-// is reprinted here — not just their names — so the diagnostics are visible at the bottom of a long CI
-// log without scrolling back through dozens of passing gates to find the red one.
+// does not have to scroll a long log or re-run to discover the next failure. Each failed gate's failure
+// lines are reprinted here — not its whole output, which a noisy gate fills with a pass line per package
+// so the replay ended on passes and the red sat hundreds of lines up — and a gate whose output marks no
+// failure line contributes its tail instead. Its full output is still in its own section above.
 if (failed.length > 0) {
   const failedSet = new Set(failed);
   process.stdout.write(`\n${pc.red('✗')} ${pc.bold(`${failed.length} of the check gates failed:`)}\n`);
@@ -204,7 +205,7 @@ if (failed.length > 0) {
   for (const result of results) {
     if (!failedSet.has(result.label)) continue;
     process.stdout.write(`${pc.red('▶')} ${result.label}\n`);
-    process.stdout.write(result.output);
+    process.stdout.write(summarizeGateFailureOutput(result.output));
     process.stdout.write(`${pc.red('✗')} ${result.label} failed (${formatGateFailure(result)})\n`);
   }
   process.exit(1);
