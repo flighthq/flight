@@ -809,6 +809,32 @@ mod resolve_wgpu_smoothing_bind_group {
     }
 }
 
+mod resolve_wgpu_texture_sampler_bind_group {
+    use super::*;
+
+    #[test]
+    fn samples_with_the_texture_sampler_and_caches_the_group_on_the_entry() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let entry = bind_wgpu_bitmap_texture(&mut state, &bitmap(4, 1), None, None, None);
+        let mut nearest = flight_texture::create_sampler();
+        nearest.min_filter = flight_texture::TextureFilter::Nearest;
+        nearest.mag_filter = flight_texture::TextureFilter::Nearest;
+        let group = resolve_wgpu_texture_sampler_bind_group(&state, &entry, &nearest);
+        assert_eq!(
+            resolve_wgpu_texture_sampler_bind_group(&state, &entry, &nearest),
+            group
+        );
+        let mut linear = flight_texture::create_sampler();
+        linear.min_filter = flight_texture::TextureFilter::Linear;
+        linear.mag_filter = flight_texture::TextureFilter::Linear;
+        assert_ne!(
+            resolve_wgpu_texture_sampler_bind_group(&state, &entry, &linear),
+            group
+        );
+        assert_eq!(entry.read().unwrap().bindings.len(), 2);
+    }
+}
+
 mod submit_wgpu_quad_draw {
     use super::*;
 

@@ -3,7 +3,7 @@ import type { CompressedImageResource, ImageResource } from '@flighthq/image/con
 import { BlendMode } from '@flighthq/materials/contract';
 import { getOrCreateRenderProxy2D, prepareScene2DRender } from '@flighthq/render/contract';
 import { createSprite } from '@flighthq/scene2d/contract';
-import { getTextureSource } from '@flighthq/texture/contract';
+import { createSampler, getTextureSource } from '@flighthq/texture/contract';
 import type { Texture } from '@flighthq/texture/contract';
 import {
   BitmapTextureSourceKind,
@@ -28,6 +28,7 @@ import {
   getWgpuRenderProxyColorScaleBias,
   initializeWgpuTextureEntry,
   resolveWgpuSmoothingBindGroup,
+  resolveWgpuTextureSamplerBindGroup,
   submitWgpuQuadDraw,
   updateWgpuTextureEntry,
   warmWgpuPipelines,
@@ -559,6 +560,19 @@ describe('resolveWgpuSmoothingBindGroup', () => {
     image.version = 2;
     bindWgpuBitmapTexture(state, image);
     expect(entry.bindings.size).toBe(0);
+  });
+});
+
+describe('resolveWgpuTextureSamplerBindGroup', () => {
+  it('samples with the texture sampler and caches the group on the entry', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const entry = bindWgpuBitmapTexture(state, bitmap(4, 1));
+    const nearest = createSampler({ magFilter: 'nearest', minFilter: 'nearest', wrapU: 'repeat', wrapV: 'repeat' });
+    const group = resolveWgpuTextureSamplerBindGroup(state, entry, nearest);
+    expect(resolveWgpuTextureSamplerBindGroup(state, entry, nearest)).toBe(group);
+    const linear = createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    expect(resolveWgpuTextureSamplerBindGroup(state, entry, linear)).not.toBe(group);
+    expect(entry.bindings.size).toBe(2);
   });
 });
 

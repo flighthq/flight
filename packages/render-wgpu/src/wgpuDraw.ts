@@ -7,12 +7,13 @@ import { BlendMode } from '@flighthq/materials/contract';
 import type { HasColorScaleBias } from '@flighthq/node/contract';
 import type { RenderProxy, RenderProxy2D } from '@flighthq/render/contract';
 import { getTextureSource } from '@flighthq/texture/contract';
-import type { Texture, TextureColorSpace, TextureSource } from '@flighthq/texture/contract';
+import type { SamplerLike, Texture, TextureColorSpace, TextureSource } from '@flighthq/texture/contract';
 
 import type {
   WgpuBindGroup,
   WgpuExternalImageSource,
   WgpuFilterMode,
+  WgpuMipmapFilterMode,
   WgpuRenderState,
   WgpuSampler,
   WgpuTexture,
@@ -479,6 +480,35 @@ export function resolveWgpuSmoothingBindGroup(
         ? resources.linearSampler
         : resources.nearestSampler;
   return resolveWgpuTextureBinding(state, entry, sampler);
+}
+
+// The group(1) bind group that samples `entry` with a texture's own sampler description — the path for
+// draws whose sampling is owned by the Texture rather than by the state's smoothing policy. Mipmapped
+// filtering applies only when the sampler asks for mipmaps and a mipmap min filter. The binding is cached
+// on the entry per device sampler, so a texture drawn every frame builds its group once.
+export function resolveWgpuTextureSamplerBindGroup(
+  state: WgpuRenderState,
+  entry: WgpuTextureEntry,
+  sampler: Readonly<SamplerLike>,
+): WgpuBindGroup {
+  const minFilter: WgpuFilterMode = sampler.minFilter.startsWith('nearest') ? 'nearest' : 'linear';
+  const magFilter: WgpuFilterMode = sampler.magFilter.startsWith('nearest') ? 'nearest' : 'linear';
+  const mipmapFilter: WgpuMipmapFilterMode | undefined =
+    sampler.mipmaps && sampler.minFilter.includes('mipmap')
+      ? sampler.minFilter.endsWith('nearest')
+        ? 'nearest'
+        : 'linear'
+      : undefined;
+  const deviceSampler = getWgpuSampler(
+    state,
+    minFilter,
+    magFilter,
+    sampler.wrapU,
+    sampler.wrapV,
+    mipmapFilter,
+    sampler.anisotropy,
+  );
+  return resolveWgpuTextureBinding(state, entry, deviceSampler);
 }
 
 export function submitWgpuQuadDraw(

@@ -738,6 +738,40 @@ fn resolve_wgpu_texture_binding(
     return bind_group;
 }
 
+/// The group(1) bind group that samples `entry` with a texture's own sampler description (TS
+/// `resolveWgpuTextureSamplerBindGroup`), for draws whose sampling the Texture owns rather than
+/// the state's smoothing policy. Mipmapped filtering applies only when the sampler asks for mipmaps
+/// and a mipmap min filter. The binding is cached on the entry per device sampler.
+pub fn resolve_wgpu_texture_sampler_bind_group(
+    state: &WgpuRenderState,
+    entry: &Ref<WgpuTextureEntry>,
+    sampler: &WgpuSamplerLike,
+) -> wgpu::BindGroup {
+    let mipmap_filter = if sampler.mipmaps {
+        match sampler.min_filter {
+            TextureFilter::LinearMipmapNearest | TextureFilter::NearestMipmapNearest => {
+                Some(wgpu::MipmapFilterMode::Nearest)
+            }
+            TextureFilter::LinearMipmapLinear | TextureFilter::NearestMipmapLinear => {
+                Some(wgpu::MipmapFilterMode::Linear)
+            }
+            TextureFilter::Linear | TextureFilter::Nearest => None,
+        }
+    } else {
+        None
+    };
+    let device_sampler = get_wgpu_sampler(
+        state,
+        base_filter(sampler.min_filter),
+        base_filter(sampler.mag_filter),
+        sampler.wrap_u,
+        sampler.wrap_v,
+        mipmap_filter,
+        Some(sampler.anisotropy),
+    );
+    return resolve_wgpu_texture_binding(state, entry, &device_sampler);
+}
+
 /// Records one quad draw with the active pipeline, the uniform slot and a texture bind group (TS
 /// `submitWgpuQuadDraw`). No-op outside a pass.
 pub fn submit_wgpu_quad_draw(
