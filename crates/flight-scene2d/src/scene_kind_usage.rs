@@ -77,7 +77,7 @@ fn visit_scene2d_kind_usage(out: &mut Scene2DKindUsage, node: &dyn Node) {
         add_scene2d_used_kind(&mut out.blend_modes, blend_mode);
     }
     if let Some(material) = &fields.material {
-        let kind = material.read().unwrap().material2d_fields().kind.clone();
+        let kind = material.read().unwrap().material_fields().kind.clone();
         add_scene2d_used_kind(&mut out.material_kinds, &kind);
     }
     let Some(commands) = node.shape_command_stream() else {

@@ -1,5 +1,8 @@
 //! flight-compiler: target-native
 
+use std::sync::{Arc, RwLock};
+
+use flight_entity::Ref;
 use flight_materials::custom_shader_material::*;
 use flight_materials::*;
 
@@ -17,6 +20,18 @@ mod create_custom_shader_material {
         assert!(m.shader_key.is_empty());
         assert!(m.textures.is_none());
         assert!(m.uniforms.is_none());
+    }
+
+    #[test]
+    fn fills_both_a_2d_and_a_3d_material_slot() {
+        let material = Arc::new(RwLock::new(create_custom_shader_material()));
+        let flat: Ref<dyn Material2D> = material.clone();
+        let solid: Ref<dyn Material3D> = material.clone();
+        assert_eq!(
+            flat.read().unwrap().material_fields().kind,
+            CUSTOM_SHADER_MATERIAL_KIND
+        );
+        assert_eq!(solid.read().unwrap().material3d_fields().alpha_cutoff, 0.5);
     }
 }
 

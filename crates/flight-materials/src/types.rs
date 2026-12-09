@@ -934,10 +934,11 @@ pub struct Material2DFields {
     material: MaterialFields,
 }
 
-pub trait Material2D: Material {
-    fn material2d_fields(&self) -> &Material2DFields;
-    fn material2d_fields_mut(&mut self) -> &mut Material2DFields;
-}
+/// Any 2D material (TS `Material2D`). Like the TS branch it carries no data of its own: it marks a
+/// material as attachable to a 2D node, and everything readable lives on the `Material` base. A
+/// material that is not dimensional, such as `CustomShaderMaterial`, implements both this and
+/// `Material3D`.
+pub trait Material2D: Material {}
 
 // ── MaterialData (open family) ──────────────────────────────────────────────
 
@@ -1560,16 +1561,7 @@ impl Material for Material2DFields {
     }
 }
 
-// flight-lint: allow(sugar-delegates) D16 open-family: Material2DFields self-implements Material2D trait
-impl Material2D for Material2DFields {
-    fn material2d_fields(&self) -> &Material2DFields {
-        return self;
-    }
-
-    fn material2d_fields_mut(&mut self) -> &mut Material2DFields {
-        return self;
-    }
-}
+impl Material2D for Material2DFields {}
 
 // flight-lint: allow(sugar-delegates) D16 open-family composition: StandardMaterial delegates to inner Material2DFields
 impl std::ops::Deref for StandardMaterial {
@@ -1617,16 +1609,7 @@ impl Material for StandardMaterial {
     }
 }
 
-// flight-lint: allow(sugar-delegates) D16 open-family: StandardMaterial implements Material2D trait
-impl Material2D for StandardMaterial {
-    fn material2d_fields(&self) -> &Material2DFields {
-        return &self.fields;
-    }
-
-    fn material2d_fields_mut(&mut self) -> &mut Material2DFields {
-        return &mut self.fields;
-    }
-}
+impl Material2D for StandardMaterial {}
 
 // flight-lint: allow(sugar-delegates) D16 open-family composition: TintMaterialData delegates to inner MaterialDataFields
 impl std::ops::Deref for TintMaterialData {
@@ -2460,6 +2443,9 @@ impl Default for CustomShaderMaterial {
 }
 
 impl_material3d!(CustomShaderMaterial);
+
+// One material for both dimensions (TS `CustomShaderMaterial` carries no dimension brand).
+impl Material2D for CustomShaderMaterial {}
 
 impl PbrExtension {
     pub fn kind(&self) -> &str {

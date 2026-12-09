@@ -117,15 +117,7 @@ mod custom_material2d {
         }
     }
 
-    impl Material2D for CustomMaterial2D {
-        fn material2d_fields(&self) -> &Material2DFields {
-            return &self.fields;
-        }
-
-        fn material2d_fields_mut(&mut self) -> &mut Material2DFields {
-            return &mut self.fields;
-        }
-    }
+    impl Material2D for CustomMaterial2D {}
 
     #[test]
     fn external_material2d_is_allocatable() {
@@ -142,7 +134,7 @@ mod custom_material2d {
         set_entity_uid(&mut mat, "cm2d_1".to_string());
         let concrete: Ref<CustomMaterial2D> = Arc::new(RwLock::new(mat));
         let family_ref: Ref<dyn Material2D> = concrete.clone();
-        Material2D::material2d_fields_mut(&mut *family_ref.write().unwrap()).kind =
+        Material::material_fields_mut(&mut *family_ref.write().unwrap()).kind =
             "Mutated".to_string();
         assert_eq!(concrete.read().unwrap().kind, "Mutated");
         assert_eq!(get_entity_uid(&mut *concrete.write().unwrap()), "cm2d_1",);
@@ -369,7 +361,7 @@ mod standard_material {
             get_entity_uid(&mut *concrete.write().unwrap()),
             "sm_identity",
         );
-        Material2D::material2d_fields_mut(&mut *family_ref.write().unwrap()).name =
+        Material::material_fields_mut(&mut *family_ref.write().unwrap()).name =
             Some("via_family".to_string());
         assert_eq!(
             concrete.read().unwrap().name,
