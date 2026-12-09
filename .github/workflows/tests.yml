@@ -134,6 +134,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y libasound2-dev mold
+      # flight-bindgen's typed JavaScript tests run its TypeScript ESM generator (esm/generate.mjs),
+      # which needs Node and the pinned TypeScript 5.9.3 compiler API: the root `typescript5`
+      # devDependency, so `npm ci`. Nothing is built; the generator reads the package sources.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: 'npm'
+      - run: npm ci
       # flight-ffi's C-consumer tests are the rust-ffi legs below.
       - run: cargo test --workspace --exclude flight-host-sdl --exclude flight-ffi --no-fail-fast
 
