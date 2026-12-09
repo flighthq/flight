@@ -6,14 +6,14 @@ construction is withdrawn from the alpha ABI. The machine-readable companion is
 
 ## Census
 
-- 252 structs whose exact name starts with `Host` and contains `Capabilit`
-- 252 public SDK-lane structs
-- 823 fields in declaration order
-- 450 callable fields: 372 required and 78 optional
-- 315 canonical signature families
-- 195 public callback-bearing structs
-- 309 synchronous and 141 future-returning callbacks
-- Borrow shapes: 237 owned/scalar-only, 198 shared-borrow, and 15 shared-plus-mutable-borrow
+- 253 structs whose exact name starts with `Host` and contains `Capabilit`
+- 253 public SDK-lane structs
+- 827 fields in declaration order
+- 452 callable fields: 374 required and 78 optional
+- 317 canonical signature families
+- 196 public callback-bearing structs
+- 311 synchronous and 141 future-returning callbacks
+- Borrow shapes: 238 owned/scalar-only, 199 shared-borrow, and 15 shared-plus-mutable-borrow
 
 The callable census includes both closure carriers and three structural bare function pointers. The
 bare pointers are `HostCompressDeflateCapability.compress`, `HostCompressLzmaCapability.compress`,
@@ -43,8 +43,8 @@ The independent source inventory groups callbacks into these first-pass carrier/
 
 | Bucket | Fields | Meaning |
 | --- | ---: | --- |
-| `mapped:scalar` | 100 | No borrow or nested behavior is visible; primitive, checked-enum, handle, or owned-result lowering still must be named by the generator. |
-| `mapped:pointer` | 99 | Shared/nullable borrowed handle or optional-result pointer semantics are required. |
+| `mapped:scalar` | 101 | No borrow or nested behavior is visible; primitive, checked-enum, handle, or owned-result lowering still must be named by the generator. |
+| `mapped:pointer` | 100 | Shared/nullable borrowed handle or optional-result pointer semantics are required. |
 | `mapped:string` | 38 | Borrowed input strings or owned UTF-8 returns require explicit lifetime/ownership handling. |
 | `mapped:out-pointer` | 15 | Mutable borrows must become borrowed out handles and preserve argument identity. |
 | `needs:nested-callback` | 50 | A callback/listener/sink crosses inside another callback and needs a retained typed handle plus a bounded call helper. |
@@ -77,5 +77,5 @@ borrow and the existing retained callback release contract.
   owned-string runtime tokens. Mutation cases inject `flight_create_string(` and
   `struct FfiHostFuture` and require both reintroductions to be detected.
 - The source oracle reparses every workspace crate with `syn`, compares a frozen 1,393-line
-  inventory, and independently cross-checks the generated 252-struct/823-field/450-callback report
+  inventory, and independently cross-checks the generated 253-struct/827-field/452-callback report
   and the exact 29 withdrawn priorities.

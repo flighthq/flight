@@ -1,5 +1,5 @@
 # task-s capability inventory v1
-# structs=252 root_public=252 contract_only=0 fields=823 callbacks=450 required=372 optional=78 families=315
+# structs=253 root_public=253 contract_only=0 fields=827 callbacks=452 required=374 optional=78 families=317
 kind	crate	source	struct	root_lane	field_index	field	requirement	type_or_signature	arguments	return	async	borrow	carrier
 struct	flight-accessibility	crates/flight-accessibility/src/types.rs	HostAccessibilityCapabilities	public				1 fields
 field	flight-accessibility	crates/flight-accessibility/src/types.rs	HostAccessibilityCapabilities	public	0	tree	non-callback	Option < HostAccessibilityCapability >
@@ -458,18 +458,23 @@ field	flight-image-codec	crates/flight-image-codec/src/types.rs	HostImageEncodeC
 field	flight-image-codec	crates/flight-image-codec/src/types.rs	HostImageEncodeCapabilities	public	2	webp	non-callback	Option < HostImageEncodeFormatCapability >
 struct	flight-image-codec	crates/flight-image-codec/src/types.rs	HostImageEncodeFormatCapability	public				1 fields
 callback	flight-image-codec	crates/flight-image-codec/src/types.rs	HostImageEncodeFormatCapability	public	0	encode	required	fn(DecodedImage, Option < ImageEncodeOptions >) -> ImageEncodeFuture	DecodedImage, Option < ImageEncodeOptions >	ImageEncodeFuture	yes	none	unsupported:future
-struct	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public				5 fields
+struct	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public				6 fields
 field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	0	drop_file	non-callback	Option < HostInputDropFileCapability >
 field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	1	focus	non-callback	Option < HostInputFocusCapability >
-field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	2	ingress	non-callback	Option < HostInputIngressCapability >
-field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	3	pointer_lock	non-callback	Option < HostInputPointerLockCapability >
-field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	4	target	non-callback	Option < HostInputTargetCapability >
+field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	2	gamepad_rumble	non-callback	Option < HostInputGamepadRumbleCapability >
+field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	3	ingress	non-callback	Option < HostInputIngressCapability >
+field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	4	pointer_lock	non-callback	Option < HostInputPointerLockCapability >
+field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	5	target	non-callback	Option < HostInputTargetCapability >
 struct	flight-input	crates/flight-input/src/types.rs	HostInputDropFileCapability	public				2 fields
 field	flight-input	crates/flight-input/src/types.rs	HostInputDropFileCapability	public	0	provider	non-callback	ProviderRef
 callback	flight-input	crates/flight-input/src/types.rs	HostInputDropFileCapability	public	1	subscribe	required	fn(& InputTargetHandle, Arc < dyn Fn (& str) + Send + Sync >) -> InputIngressRelease	& InputTargetHandle, Arc < dyn Fn (& str) + Send + Sync >	InputIngressRelease	no	shared	needs:nested-callback
 struct	flight-input	crates/flight-input/src/types.rs	HostInputFocusCapability	public				2 fields
 field	flight-input	crates/flight-input/src/types.rs	HostInputFocusCapability	public	0	provider	non-callback	ProviderRef
 callback	flight-input	crates/flight-input/src/types.rs	HostInputFocusCapability	public	1	subscribe	required	fn(& InputTargetHandle, Arc < dyn Fn () + Send + Sync >, Arc < dyn Fn () + Send + Sync >) -> InputIngressRelease	& InputTargetHandle, Arc < dyn Fn () + Send + Sync >, Arc < dyn Fn () + Send + Sync >	InputIngressRelease	no	shared	needs:nested-callback
+struct	flight-input	crates/flight-input/src/types.rs	HostInputGamepadRumbleCapability	public				3 fields
+field	flight-input	crates/flight-input/src/types.rs	HostInputGamepadRumbleCapability	public	0	provider	non-callback	ProviderRef
+callback	flight-input	crates/flight-input/src/types.rs	HostInputGamepadRumbleCapability	public	1	play	required	fn(i32, & GamepadRumbleOptions) -> bool	i32, & GamepadRumbleOptions	bool	no	shared	mapped:pointer
+callback	flight-input	crates/flight-input/src/types.rs	HostInputGamepadRumbleCapability	public	2	reset	required	fn(i32) -> bool	i32	bool	no	none	mapped:scalar
 struct	flight-input	crates/flight-input/src/types.rs	HostInputIngressCapability	public				7 fields
 field	flight-input	crates/flight-input/src/types.rs	HostInputIngressCapability	public	0	provider	non-callback	ProviderRef
 callback	flight-input	crates/flight-input/src/types.rs	HostInputIngressCapability	public	1	attach_gamepad	required	fn(& InputIngressSource, InputIngressSink, Option < & AttachInputOptions >) -> InputIngressRelease	& InputIngressSource, InputIngressSink, Option < & AttachInputOptions >	InputIngressRelease	no	shared	needs:callback-return
@@ -1388,6 +1393,8 @@ family			F309				3 uses	fn(i32) -> ()
 family			F310				1 uses	fn(i32) -> AppProviderFuture < bool >
 family			F311				1 uses	fn(i32) -> Option < GlyphExtents >
 family			F312				1 uses	fn(i32) -> String
-family			F313				2 uses	fn(i32) -> i32
-family			F314				1 uses	fn(u32, & GlyphRasterizeOptions) -> Option < GlyphRasterizedBitmap >
-family			F315				1 uses	fn(u32, Option < bool >) -> ()
+family			F313				1 uses	fn(i32) -> bool
+family			F314				2 uses	fn(i32) -> i32
+family			F315				1 uses	fn(i32, & GamepadRumbleOptions) -> bool
+family			F316				1 uses	fn(u32, & GlyphRasterizeOptions) -> Option < GlyphRasterizedBitmap >
+family			F317				1 uses	fn(u32, Option < bool >) -> ()

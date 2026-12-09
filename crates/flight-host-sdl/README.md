@@ -32,7 +32,7 @@ dependency graph.
 | `clipboard` | `flight-clipboard` | SDL plain-text clipboard |
 | `dialogs` | `flight-dialog`, `flight-stream` | SDL file, directory, and message dialogs |
 | `filesystem` | `flight-filesystem` | filesystem rooted below caller-supplied storage |
-| `gamepad` | none | windowless SDL standard-gamepad ingress |
+| `gamepad` | none | windowless SDL standard/raw gamepad ingress and rumble |
 | `preferences` | `flight-preferences` | local storage and in-process change delivery |
 | `timers` | none | monotonic pump-driven timers |
 | `native-services` | all of the above | convenience aggregate |
@@ -93,15 +93,21 @@ pending stream, a ready stream, an SDL open/resume failure, and an unknown handl
 
 ### Gamepad
 
-The `gamepad` feature exposes a gamepad-only `HostInputIngressCapability` and its matching
-`InputIngressSource`. SDL standard mappings provide connect/disconnect, stick-axis, face/shoulder,
-D-pad, stick, back/start/guide, and analog-trigger events. Attaching replays already connected
-devices before later events are delivered.
+The `gamepad` feature exposes a gamepad-only `HostInputIngressCapability`, its matching
+`InputIngressSource`, and a provider-bound `HostInputGamepadRumbleCapability`. SDL standard
+mappings provide connect/disconnect, stick-axis, face/shoulder, D-pad, stick, back/start/guide, and
+analog-trigger events. Unmapped joysticks remain visible with raw axis and button indices instead
+of disappearing. Connect records preserve SDL's USB vendor and product IDs when known. Attaching
+replays already connected devices before later events are delivered.
+
+`SdlServiceHostOptions.gamepad_mappings` accepts application-owned SDL GameControllerDB rows and
+applies them before enumeration. Rumble requests are queued to the creator-thread pump and work for
+both standard gamepads and raw joysticks when SDL reports actuator support.
 
 Creation initializes SDL's gamepad and event subsystems without initializing video or creating a
 window. The caller must invoke `pump_sdl_service_host` once per frame on the same thread that
 created the service host. That pump polls and translates native events; destroying the owner drops
-open gamepad handles and makes cloned ingress/source records inert.
+open gamepad and joystick handles and makes cloned ingress/source/rumble records inert.
 
 ### Audio
 
@@ -239,7 +245,9 @@ per-call scheme policy with SDL's system-handler operation. SDL launch refusal, 
 foreign-thread call reports `operation-failed`; unsupported shell operations remain absent.
 
 The wgpu surface is dropped before the SDL window whose raw handles it uses. GL hosts request
-desktop core GL 3.3 on Windows/Linux and core 4.1 forward-compatible GL on macOS. Gamepad handles
+desktop core GL 3.3 on Windows/Linux and core 4.1 forward-compatible GL on macOS. The window host
+uses the same standard/raw input, ID, rumble, and host-local mapping behavior as the gamepad service;
+`SdlHostOptions.gamepad_mappings` is applied before device enumeration. Gamepad and joystick handles
 remain open until disconnect. Shutdown marks the provider dead before clearing listeners and then
 releases renderer, input, event, window, subsystem, and SDL objects in dependency order.
 

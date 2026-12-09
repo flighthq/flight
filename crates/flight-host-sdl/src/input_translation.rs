@@ -84,6 +84,36 @@ pub fn build_sdl_gamepad_button_data(
     });
 }
 
+/// Builds one normalized raw-axis event for an SDL joystick without a gamepad mapping.
+pub fn build_sdl_raw_gamepad_axis_data(
+    gamepad: i32,
+    axis: u8,
+    value: i16,
+    timestamp_ns: u64,
+) -> InputGamepadAxisData {
+    return InputGamepadAxisData {
+        axis: i32::from(axis),
+        gamepad,
+        time_stamp: sdl_timestamp_milliseconds(timestamp_ns),
+        value: normalize_sdl_gamepad_stick(value),
+    };
+}
+
+/// Builds one normalized raw-button event for an SDL joystick without a gamepad mapping.
+pub fn build_sdl_raw_gamepad_button_data(
+    gamepad: i32,
+    button: u8,
+    pressed: bool,
+    timestamp_ns: u64,
+) -> InputGamepadButtonData {
+    return InputGamepadButtonData {
+        button: i32::from(button),
+        gamepad,
+        time_stamp: sdl_timestamp_milliseconds(timestamp_ns),
+        value: if pressed { 1.0 } else { 0.0 },
+    };
+}
+
 /// Builds a normalized keyboard record without using SDL's display-name strings.
 pub fn build_sdl_keyboard_data(
     keycode: Option<Keycode>,
@@ -253,6 +283,11 @@ pub fn disconnect_sdl_gamepad_id(map: &mut SdlGamepadIdMap, joystick: JoystickId
 /// Returns the Flight ID for a connected SDL joystick.
 pub fn get_sdl_gamepad_id(map: &SdlGamepadIdMap, joystick: JoystickId) -> Option<i32> {
     return map.by_sdl.get(&joystick).copied();
+}
+
+/// Returns the SDL joystick identity for a connected Flight gamepad ID.
+pub fn get_sdl_gamepad_joystick_id(map: &SdlGamepadIdMap, gamepad: i32) -> Option<JoystickId> {
+    return map.by_flight.get(&gamepad).copied();
 }
 
 /// Normalizes SDL's asymmetric signed stick range exactly to `[-1, 1]`.

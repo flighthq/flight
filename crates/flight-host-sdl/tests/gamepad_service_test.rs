@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use flight_host_sdl::{
     create_sdl_service_host, create_sdl_service_host_options, destroy_sdl_service_host,
     get_sdl_service_gamepad_input_ingress_capability, get_sdl_service_gamepad_input_source,
-    pump_sdl_service_host,
+    get_sdl_service_gamepad_rumble_capability, pump_sdl_service_host,
 };
 use flight_input::InputIngressSink;
 #[cfg(not(any(feature = "clipboard", feature = "dialogs")))]
@@ -22,6 +22,7 @@ fn gamepad_service_is_windowless_and_caller_driven() {
         .expect("current directory")
         .join(PathBuf::from("target/flight-sdl-gamepad-windowless-test"));
     let options = create_sdl_service_host_options(root, "gamepad-windowless-test");
+    assert!(options.gamepad_mappings.is_empty());
     let mut host = create_sdl_service_host(&options).expect("create gamepad-only service host");
 
     // SAFETY: the service host is alive on this test's creator thread. The windowless assertion is
@@ -34,6 +35,9 @@ fn gamepad_service_is_windowless_and_caller_driven() {
     let ingress = get_sdl_service_gamepad_input_ingress_capability(&host).clone();
     let source = get_sdl_service_gamepad_input_source(&host).clone();
     assert!(Arc::ptr_eq(&ingress.provider, &source.provider));
+    let rumble = get_sdl_service_gamepad_rumble_capability(&host);
+    assert!(Arc::ptr_eq(&ingress.provider, &rumble.provider));
+    assert!(!(rumble.reset)(-1));
 
     let enabled_checks = Arc::new(AtomicUsize::new(0));
     let checks = enabled_checks.clone();

@@ -4,6 +4,10 @@ Input capability seam: normalized keyboard, pointer, wheel, text and gamepad eve
 an explicit host ingress provider, with a live held-state snapshot and per-frame edge sets. No OS
 event, device, window or native provider lives here.
 
+Gamepad connect records may carry USB vendor/product IDs, and raw mappings preserve source axis and
+button indices. Optional provider-bound rumble is a separate capability so hosts without an
+actuator do not fabricate support.
+
 ## State and clock
 
 - `InputState` keeps held keys/buttons/axes and the four per-frame edge sets. Edge sets record

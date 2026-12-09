@@ -54,6 +54,7 @@ pub use contract::get_sdl_host_canvas_capability;
 pub use contract::get_sdl_host_cursor_backend;
 pub use contract::get_sdl_host_element_fullscreen_capability;
 pub use contract::get_sdl_host_fullscreen_target;
+pub use contract::get_sdl_host_gamepad_rumble_capability;
 pub use contract::get_sdl_host_gl_capabilities;
 pub use contract::get_sdl_host_gl_capability;
 pub use contract::get_sdl_host_input_ingress_capability;

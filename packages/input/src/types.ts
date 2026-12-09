@@ -140,6 +140,8 @@ export interface InputGamepadConnectData {
   gamepad: number;
   id: string;
   mapping: GamepadMapping;
+  productId?: number;
+  vendorId?: number;
 }
 
 /**
@@ -220,6 +222,16 @@ export interface GamepadStickOutput {
 }
 
 /**
+ * One dual-motor gamepad rumble request. Duration is milliseconds; magnitudes are clamped by the
+ * host to `[0, 1]`.
+ */
+export interface GamepadRumbleOptions {
+  durationMs: number;
+  strongMagnitude: number;
+  weakMagnitude: number;
+}
+
+/**
  * The pointer-lock exit outcome (TS `InputPointerLockExitOutcome`).
  */
 export interface InputPointerLockExitOutcome {
@@ -270,6 +282,16 @@ export interface HostInputIngressCapability {
 }
 
 /**
+ * Optional dual-motor gamepad rumble commands. `play` and `reset` return whether the request was
+ * accepted by the host; a disconnected gamepad or unavailable actuator returns `false`.
+ */
+export interface HostInputGamepadRumbleCapability {
+  provider: ProviderRef;
+  play: (gamepad: number, options: Readonly<GamepadRumbleOptions>) => boolean;
+  reset: (gamepad: number) => boolean;
+}
+
+/**
  * One-time host preparation of an input target (TS `HostInputTargetCapability`).
  */
 export interface HostInputTargetCapability {
@@ -308,6 +330,7 @@ export interface HostInputPointerLockCapability {
 export interface HostInputCapabilities {
   dropFile?: HostInputDropFileCapability;
   focus?: HostInputFocusCapability;
+  gamepadRumble?: HostInputGamepadRumbleCapability;
   ingress?: HostInputIngressCapability;
   pointerLock?: HostInputPointerLockCapability;
   target?: HostInputTargetCapability;

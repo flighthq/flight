@@ -1,6 +1,6 @@
 import type { HostInputCapabilities } from '@flighthq/input/contract';
 
-import { webHostInputIngress } from './webInputIngress.ts';
+import { webHostInputGamepadRumble, webHostInputIngress } from './webInputIngress.ts';
 import {
   webHostInputDropFile,
   webHostInputFocus,
@@ -11,6 +11,7 @@ import {
 export const webHostInput = {
   dropFile: webHostInputDropFile,
   focus: webHostInputFocus,
+  gamepadRumble: webHostInputGamepadRumble,
   ingress: webHostInputIngress,
   pointerLock: webHostInputPointerLock,
   target: webHostInputTarget,

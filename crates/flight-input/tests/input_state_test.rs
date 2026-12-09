@@ -62,6 +62,8 @@ fn gamepad_connect(gamepad: i32) -> InputGamepadConnectData {
         gamepad,
         id: "Pad".to_string(),
         mapping: GamepadMapping::Standard,
+        product_id: None,
+        vendor_id: None,
     };
 }
 

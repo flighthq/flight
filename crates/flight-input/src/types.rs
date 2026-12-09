@@ -26,6 +26,8 @@
 //! flight-compiler: string-union-value GamepadMapping Standard "standard"
 //! flight-compiler: string-union-value GamepadMapping Raw "raw"
 //! flight-compiler: string-union-value GamepadMapping Unspecified ""
+//! flight-compiler: callable-field-parameters HostInputGamepadRumbleCapability play gamepad options
+//! flight-compiler: callable-field-parameters HostInputGamepadRumbleCapability reset gamepad
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -134,6 +136,8 @@ pub struct InputGamepadConnectData {
     pub gamepad: i32,
     pub id: String,
     pub mapping: GamepadMapping,
+    pub product_id: Option<u16>,
+    pub vendor_id: Option<u16>,
 }
 
 /// One normalized keyboard event (TS `InputKeyboardData`).
@@ -213,6 +217,15 @@ pub struct InputKeyRepeatOptions {
 pub struct GamepadStickOutput {
     pub x: f32,
     pub y: f32,
+}
+
+/// One dual-motor gamepad rumble request. Duration is milliseconds; magnitudes are clamped by the
+/// host to `[0, 1]`.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct GamepadRumbleOptions {
+    pub duration_ms: f32,
+    pub strong_magnitude: f32,
+    pub weak_magnitude: f32,
 }
 
 /// The reason arm of a pointer-lock exit outcome (TS `InputPointerLockExitOutcome['reason']`).
@@ -309,6 +322,15 @@ pub struct HostInputIngressCapability {
     pub attach_wheel: InputIngressAttach,
 }
 
+/// Optional dual-motor gamepad rumble commands. `play` and `reset` return whether the request was
+/// accepted by the host; a disconnected gamepad or unavailable actuator returns `false`.
+#[derive(Clone)]
+pub struct HostInputGamepadRumbleCapability {
+    pub provider: ProviderRef,
+    pub play: Arc<dyn Fn(i32, &GamepadRumbleOptions) -> bool + Send + Sync>,
+    pub reset: Arc<dyn Fn(i32) -> bool + Send + Sync>,
+}
+
 /// One-time host preparation of an input target (TS `HostInputTargetCapability`).
 #[derive(Clone)]
 pub struct HostInputTargetCapability {
@@ -355,6 +377,7 @@ pub struct HostInputPointerLockCapability {
 pub struct HostInputCapabilities {
     pub drop_file: Option<HostInputDropFileCapability>,
     pub focus: Option<HostInputFocusCapability>,
+    pub gamepad_rumble: Option<HostInputGamepadRumbleCapability>,
     pub ingress: Option<HostInputIngressCapability>,
     pub pointer_lock: Option<HostInputPointerLockCapability>,
     pub target: Option<HostInputTargetCapability>,

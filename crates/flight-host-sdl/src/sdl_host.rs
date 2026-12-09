@@ -32,10 +32,11 @@ use flight_host::{
     NativeWindowHandle, ProviderRef, WgpuDevice,
 };
 use flight_input::{
-    GamepadMapping, HostInputIngressCapability, HostInputPointerLockCapability,
-    InputGamepadConnectData, InputIngressAttach, InputIngressSink, InputPointerLockExitFuture,
-    InputPointerLockExitOutcome, InputPointerLockExitReason, InputPointerLockRequestFuture,
-    InputPointerLockRequestOutcome, InputPointerLockRequestReason, InputTargetHandle,
+    GamepadMapping, GamepadRumbleOptions, HostInputGamepadRumbleCapability,
+    HostInputIngressCapability, HostInputPointerLockCapability, InputGamepadConnectData,
+    InputIngressAttach, InputIngressSink, InputPointerLockExitFuture, InputPointerLockExitOutcome,
+    InputPointerLockExitReason, InputPointerLockRequestFuture, InputPointerLockRequestOutcome,
+    InputPointerLockRequestReason, InputTargetHandle,
 };
 use flight_interaction::CursorBackend;
 use flight_lifecycle::{
@@ -67,20 +68,21 @@ use futures::executor::block_on;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use sdl3::event::{Event, WindowEvent};
 use sdl3::gamepad::Gamepad;
-use sdl3::joystick::JoystickId;
+use sdl3::joystick::{Joystick, JoystickId};
 use sdl3::keyboard::Mod;
 use sdl3::mouse::{Cursor, MouseButton, MouseState};
 use sdl3::video::{Display, GLContext, GLProfile, SwapInterval, Window, WindowPos};
-use sdl3::{EventPump, GamepadSubsystem, Sdl, VideoSubsystem};
+use sdl3::{EventPump, GamepadSubsystem, JoystickSubsystem, Sdl, VideoSubsystem};
 
 use crate::native_cursor::translate_sdl_cursor;
 use crate::native_locale::create_sdl_app_locale_capability;
 use crate::{
     SdlGamepadIdMap, build_sdl_gamepad_axis_data, build_sdl_gamepad_button_data,
-    build_sdl_keyboard_data, build_sdl_pointer_data, build_sdl_text_data, build_sdl_touch_data,
+    build_sdl_keyboard_data, build_sdl_pointer_data, build_sdl_raw_gamepad_axis_data,
+    build_sdl_raw_gamepad_button_data, build_sdl_text_data, build_sdl_touch_data,
     build_sdl_trigger_data, build_sdl_wheel_data, connect_sdl_gamepad_id,
     create_sdl_gamepad_id_map, disconnect_sdl_gamepad_id, get_sdl_gamepad_id,
-    translate_sdl_mouse_button,
+    get_sdl_gamepad_joystick_id, translate_sdl_mouse_button,
 };
 
 /// Selects the one renderer initialized for an SDL host.
@@ -100,6 +102,8 @@ pub struct SdlHostOptions {
     pub visible: bool,
     pub render_backend: SdlHostRenderBackend,
     pub gl_context_options: Option<GlContextOptions>,
+    /// Additional SDL GameControllerDB mapping rows applied before devices are enumerated.
+    pub gamepad_mappings: Vec<String>,
 }
 
 /// Structured host failure; [`explain_sdl_host_failure`] supplies the user-facing diagnostic.
@@ -203,6 +207,7 @@ enum SdlWindowCommand {
     ElementFullscreen(bool, oneshot::Sender<bool>),
     Focus,
     Fullscreen(bool),
+    GamepadRumble(i32, GamepadRumbleOptions),
     Hide,
     Maximize,
     Minimize,
@@ -298,8 +303,10 @@ struct SdlNativeState {
     sdl: Option<Sdl>,
     video: Option<VideoSubsystem>,
     gamepad: Option<GamepadSubsystem>,
+    joystick: Option<JoystickSubsystem>,
     event_pump: Option<EventPump>,
     gamepads: BTreeMap<JoystickId, Gamepad>,
+    joysticks: BTreeMap<JoystickId, Joystick>,
     gamepad_ids: SdlGamepadIdMap,
     cursor: Option<Cursor>,
     gpu: Option<SdlWgpuNativeResources>,
@@ -324,6 +331,7 @@ pub struct SdlHost {
     shell_external_capability: HostShellExternalCapability,
     cursor_backend: Arc<dyn CursorBackend>,
     input_ingress_capability: HostInputIngressCapability,
+    gamepad_rumble_capability: HostInputGamepadRumbleCapability,
     surface_capabilities: HostSurfaceCapabilities,
     wgpu_capabilities: HostWgpuCapabilities,
     gl_capabilities: HostGlCapabilities,
@@ -650,6 +658,37 @@ fn create_input_ingress_capability(state: &Arc<ProviderState>) -> HostInputIngre
     };
 }
 
+fn create_gamepad_rumble_capability(
+    state: &Arc<ProviderState>,
+) -> HostInputGamepadRumbleCapability {
+    let play_state = state.clone();
+    let reset_state = state.clone();
+    return HostInputGamepadRumbleCapability {
+        provider: state.provider.clone(),
+        play: Arc::new(move |gamepad, options| {
+            if !play_state.alive.load(Ordering::Acquire)
+                || !play_state.gamepads.lock().unwrap().contains_key(&gamepad)
+            {
+                return false;
+            }
+            play_state.enqueue(SdlWindowCommand::GamepadRumble(gamepad, *options));
+            return true;
+        }),
+        reset: Arc::new(move |gamepad| {
+            if !reset_state.alive.load(Ordering::Acquire)
+                || !reset_state.gamepads.lock().unwrap().contains_key(&gamepad)
+            {
+                return false;
+            }
+            reset_state.enqueue(SdlWindowCommand::GamepadRumble(
+                gamepad,
+                GamepadRumbleOptions::default(),
+            ));
+            return true;
+        }),
+    };
+}
+
 fn create_lifecycle_capability(state: &Arc<ProviderState>) -> HostLifecycleCapability {
     let get_state = state.clone();
     let subscribe_state = state.clone();
@@ -814,6 +853,14 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
     let gamepad = sdl
         .gamepad()
         .map_err(|error| failure(SdlHostFailureKind::Gamepad, error))?;
+    for mapping in &options.gamepad_mappings {
+        gamepad
+            .add_mapping(mapping)
+            .map_err(|error| failure(SdlHostFailureKind::Gamepad, error))?;
+    }
+    let joystick = sdl
+        .joystick()
+        .map_err(|error| failure(SdlHostFailureKind::Gamepad, error))?;
     let event_pump = sdl
         .event_pump()
         .map_err(|error| failure(SdlHostFailureKind::EventPump, error))?;
@@ -953,6 +1000,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         state: state.clone(),
     });
     let input_ingress_capability = create_input_ingress_capability(&state);
+    let gamepad_rumble_capability = create_gamepad_rumble_capability(&state);
     let surface_capabilities = create_surface_capabilities(&state);
     let wgpu_capabilities = create_wgpu_capabilities(&state);
     let gl_capabilities = create_gl_capabilities(&state);
@@ -980,8 +1028,10 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         sdl: Some(sdl),
         video: Some(video),
         gamepad: Some(gamepad),
+        joystick: Some(joystick),
         event_pump: Some(event_pump),
         gamepads: BTreeMap::new(),
+        joysticks: BTreeMap::new(),
         gamepad_ids: create_sdl_gamepad_id_map(),
         cursor: None,
         gpu,
@@ -1002,6 +1052,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         shell_external_capability,
         cursor_backend,
         input_ingress_capability,
+        gamepad_rumble_capability,
         surface_capabilities,
         wgpu_capabilities,
         gl_capabilities,
@@ -1032,6 +1083,7 @@ pub fn create_sdl_host_options(
         visible,
         render_backend,
         gl_context_options: None,
+        gamepad_mappings: Vec::new(),
     };
 }
 
@@ -1583,6 +1635,11 @@ pub fn get_sdl_host_input_ingress_capability(host: &SdlHost) -> &HostInputIngres
     return &host.input_ingress_capability;
 }
 
+/// Borrows dual-motor rumble commands for the host's connected standard or raw gamepads.
+pub fn get_sdl_host_gamepad_rumble_capability(host: &SdlHost) -> &HostInputGamepadRumbleCapability {
+    return &host.gamepad_rumble_capability;
+}
+
 /// Borrows the pointer-lock capability, backed by SDL relative mouse mode on the host window. It
 /// accepts only the target from [`get_sdl_host_pointer_lock_target`] and settles once a pump has
 /// applied the change.
@@ -1962,6 +2019,7 @@ impl Default for SdlHostOptions {
             visible: true,
             render_backend: SdlHostRenderBackend::Wgpu,
             gl_context_options: None,
+            gamepad_mappings: Vec::new(),
         };
     }
 }
@@ -2244,6 +2302,7 @@ impl SdlNativeState {
             self.gl_context.take();
         }
         self.gamepads.clear();
+        self.joysticks.clear();
         self.cursor.take();
         self.event_pump.take();
         if let (Some(video), Some(window)) = (&self.video, &self.window) {
@@ -2253,6 +2312,7 @@ impl SdlNativeState {
             }
         }
         self.window.take();
+        self.joystick.take();
         self.gamepad.take();
         self.video.take();
         self.sdl.take();
@@ -2290,6 +2350,21 @@ impl SdlHost {
 
     fn apply_command(&mut self, command: SdlWindowCommand) {
         match command {
+            SdlWindowCommand::GamepadRumble(gamepad, options) => {
+                let Some(joystick) = get_sdl_gamepad_joystick_id(&self.native.gamepad_ids, gamepad)
+                else {
+                    return;
+                };
+                let strong = rumble_magnitude(options.strong_magnitude);
+                let weak = rumble_magnitude(options.weak_magnitude);
+                let duration = rumble_duration(options.duration_ms);
+                if let Some(gamepad) = self.native.gamepads.get_mut(&joystick) {
+                    let _ = gamepad.set_rumble(strong, weak, duration);
+                } else if let Some(joystick) = self.native.joysticks.get_mut(&joystick) {
+                    let _ = joystick.set_rumble(strong, weak, duration);
+                }
+                return;
+            }
             SdlWindowCommand::ReconfigureWgpu(width, height) => {
                 if is_sdl_host_wgpu_frame_open(self) {
                     self.state
@@ -2434,6 +2509,7 @@ impl SdlHost {
             }
             SdlWindowCommand::Close
             | SdlWindowCommand::Cursor(_)
+            | SdlWindowCommand::GamepadRumble(_, _)
             | SdlWindowCommand::ReconfigureWgpu(_, _)
             | SdlWindowCommand::TextInput(_) => {}
         }
@@ -2657,7 +2733,12 @@ impl SdlHost {
                     TouchPhase::Cancel,
                 );
             }
-            Event::GamepadAdded { which, .. } => self.open_gamepad(which)?,
+            Event::GamepadAdded { which, .. } => {
+                if self.native.joysticks.contains_key(&which) {
+                    self.remove_gamepad(which);
+                }
+                self.open_gamepad(which)?;
+            }
             Event::GamepadRemoved { which, .. } => self.remove_gamepad(which),
             Event::GamepadAxisMotion {
                 timestamp,
@@ -2675,6 +2756,24 @@ impl SdlHost {
                 which,
                 button,
             } => self.dispatch_gamepad_button(timestamp, which, button, false),
+            Event::JoyDeviceAdded { which, .. } => self.open_joystick(which)?,
+            Event::JoyDeviceRemoved { which, .. } => self.remove_gamepad(which),
+            Event::JoyAxisMotion {
+                timestamp,
+                which,
+                axis_idx,
+                value,
+            } => self.dispatch_raw_gamepad_axis(timestamp, which, axis_idx, value),
+            Event::JoyButtonDown {
+                timestamp,
+                which,
+                button_idx,
+            } => self.dispatch_raw_gamepad_button(timestamp, which, button_idx, true),
+            Event::JoyButtonUp {
+                timestamp,
+                which,
+                button_idx,
+            } => self.dispatch_raw_gamepad_button(timestamp, which, button_idx, false),
             _ => {}
         }
         return Ok(());
@@ -2738,6 +2837,42 @@ impl SdlHost {
         let Some(data) = build_sdl_gamepad_button_data(gamepad, button, pressed, timestamp) else {
             return;
         };
+        for sink in self.state.input_sinks(InputAttachmentKind::Gamepad) {
+            if pressed {
+                (sink.gamepad_button_down)(&data);
+            } else {
+                (sink.gamepad_button_up)(&data);
+            }
+        }
+    }
+
+    fn dispatch_raw_gamepad_axis(&self, timestamp: u64, which: JoystickId, axis: u8, value: i16) {
+        if !self.native.joysticks.contains_key(&which) {
+            return;
+        }
+        let Some(gamepad) = get_sdl_gamepad_id(&self.native.gamepad_ids, which) else {
+            return;
+        };
+        let data = build_sdl_raw_gamepad_axis_data(gamepad, axis, value, timestamp);
+        for sink in self.state.input_sinks(InputAttachmentKind::Gamepad) {
+            (sink.gamepad_axis_move)(&data);
+        }
+    }
+
+    fn dispatch_raw_gamepad_button(
+        &self,
+        timestamp: u64,
+        which: JoystickId,
+        button: u8,
+        pressed: bool,
+    ) {
+        if !self.native.joysticks.contains_key(&which) {
+            return;
+        }
+        let Some(gamepad) = get_sdl_gamepad_id(&self.native.gamepad_ids, which) else {
+            return;
+        };
+        let data = build_sdl_raw_gamepad_button_data(gamepad, button, pressed, timestamp);
         for sink in self.state.input_sinks(InputAttachmentKind::Gamepad) {
             if pressed {
                 (sink.gamepad_button_down)(&data);
@@ -2982,8 +3117,50 @@ impl SdlHost {
             gamepad: id,
             id: label,
             mapping: GamepadMapping::Standard,
+            product_id: gamepad.product_id(),
+            vendor_id: gamepad.vendor_id(),
         };
         self.native.gamepads.insert(joystick, gamepad);
+        self.state.gamepads.lock().unwrap().insert(id, data.clone());
+        for sink in self.state.input_sinks(InputAttachmentKind::Gamepad) {
+            (sink.gamepad_connect)(&data);
+        }
+        return Ok(());
+    }
+
+    fn open_joystick(&mut self, joystick: JoystickId) -> Result<(), SdlHostFailure> {
+        if self.native.joysticks.contains_key(&joystick)
+            || self.native.gamepads.contains_key(&joystick)
+        {
+            return Ok(());
+        }
+        let gamepad_subsystem = self.native.gamepad.as_ref().ok_or_else(|| {
+            failure(
+                SdlHostFailureKind::Gamepad,
+                "the SDL gamepad subsystem is no longer live",
+            )
+        })?;
+        if gamepad_subsystem.is_gamepad(joystick) {
+            return Ok(());
+        }
+        let joystick_subsystem = self.native.joystick.as_ref().ok_or_else(|| {
+            failure(
+                SdlHostFailureKind::Gamepad,
+                "the SDL joystick subsystem is no longer live",
+            )
+        })?;
+        let raw = joystick_subsystem
+            .open(joystick)
+            .map_err(|error| failure(SdlHostFailureKind::Gamepad, error))?;
+        let id = connect_sdl_gamepad_id(&mut self.native.gamepad_ids, joystick);
+        let data = InputGamepadConnectData {
+            gamepad: id,
+            id: raw.name(),
+            mapping: GamepadMapping::Raw,
+            product_id: raw_joystick_product_id(&raw),
+            vendor_id: raw_joystick_vendor_id(&raw),
+        };
+        self.native.joysticks.insert(joystick, raw);
         self.state.gamepads.lock().unwrap().insert(id, data.clone());
         for sink in self.state.input_sinks(InputAttachmentKind::Gamepad) {
             (sink.gamepad_connect)(&data);
@@ -2994,18 +3171,27 @@ impl SdlHost {
     fn open_initial_gamepads(&mut self) -> Result<(), SdlHostFailure> {
         let joysticks = self
             .native
-            .gamepad
+            .joystick
             .as_ref()
             .ok_or_else(|| {
                 failure(
                     SdlHostFailureKind::Gamepad,
-                    "the SDL gamepad subsystem is no longer live",
+                    "the SDL joystick subsystem is no longer live",
                 )
             })?
-            .gamepads()
+            .joysticks()
             .map_err(|error| failure(SdlHostFailureKind::Gamepad, error))?;
         for joystick in joysticks {
-            self.open_gamepad(joystick)?;
+            if self
+                .native
+                .gamepad
+                .as_ref()
+                .is_some_and(|subsystem| subsystem.is_gamepad(joystick))
+            {
+                self.open_gamepad(joystick)?;
+            } else {
+                self.open_joystick(joystick)?;
+            }
         }
         return Ok(());
     }
@@ -3059,6 +3245,7 @@ impl SdlHost {
 
     fn remove_gamepad(&mut self, joystick: JoystickId) {
         self.native.gamepads.remove(&joystick);
+        self.native.joysticks.remove(&joystick);
         let Some(id) = disconnect_sdl_gamepad_id(&mut self.native.gamepad_ids, joystick) else {
             return;
         };
@@ -3085,6 +3272,34 @@ impl Drop for SdlHost {
     fn drop(&mut self) {
         self.shutdown();
     }
+}
+
+fn raw_joystick_product_id(joystick: &Joystick) -> Option<u16> {
+    // SAFETY: the host owns this live SDL joystick handle.
+    let value = unsafe { sdl3::sys::joystick::SDL_GetJoystickProduct(joystick.raw()) };
+    return (value != 0).then_some(value);
+}
+
+fn raw_joystick_vendor_id(joystick: &Joystick) -> Option<u16> {
+    // SAFETY: the host owns this live SDL joystick handle.
+    let value = unsafe { sdl3::sys::joystick::SDL_GetJoystickVendor(joystick.raw()) };
+    return (value != 0).then_some(value);
+}
+
+fn rumble_duration(value: f32) -> u32 {
+    return if value.is_finite() {
+        value.clamp(0.0, u32::MAX as f32).round() as u32
+    } else {
+        0
+    };
+}
+
+fn rumble_magnitude(value: f32) -> u16 {
+    return if value.is_finite() {
+        (value.clamp(0.0, 1.0) * f32::from(u16::MAX)).round() as u16
+    } else {
+        0
+    };
 }
 
 #[derive(Clone, Copy)]

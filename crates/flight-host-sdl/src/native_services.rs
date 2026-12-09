@@ -50,7 +50,10 @@ use flight_host::{HostSpawnCapability, ProviderRef};
 #[cfg(feature = "timers")]
 use flight_host::{HostTimerCapability, TimerHandle};
 #[cfg(feature = "gamepad")]
-use flight_input::{HostInputIngressCapability, InputIngressAttach, InputIngressSink};
+use flight_input::{
+    GamepadRumbleOptions, HostInputGamepadRumbleCapability, HostInputIngressCapability,
+    InputIngressAttach, InputIngressSink,
+};
 
 #[cfg(feature = "dialogs")]
 use crate::service_dialogs::{
@@ -122,6 +125,8 @@ pub struct SdlServiceHostOptions {
     pub storage_root: PathBuf,
     /// One logical preferences namespace below `storage_root`.
     pub preferences_namespace: String,
+    /// Additional SDL GameControllerDB mapping rows applied before devices are enumerated.
+    pub gamepad_mappings: Vec<String>,
 }
 
 /// Stable creation, pump, or teardown failure.
@@ -162,6 +167,12 @@ struct ServiceGamepadSourceIdentity;
 struct ServiceGamepadAttachment {
     active: AtomicBool,
     sink: InputIngressSink,
+}
+
+#[cfg(feature = "gamepad")]
+struct ServiceGamepadRumbleCommand {
+    gamepad: i32,
+    options: GamepadRumbleOptions,
 }
 
 type ServiceFuture = Pin<Box<dyn Future<Output = ()> + Send>>;
@@ -206,6 +217,8 @@ struct ServiceState {
     next_clipboard_subscriber: AtomicU64,
     #[cfg(feature = "gamepad")]
     gamepad_attachments: Mutex<Vec<Arc<ServiceGamepadAttachment>>>,
+    #[cfg(feature = "gamepad")]
+    gamepad_rumble_commands: Mutex<Vec<ServiceGamepadRumbleCommand>>,
     #[cfg(feature = "gamepad")]
     gamepad_source_handle: Arc<dyn Any + Send + Sync>,
     #[cfg(feature = "gamepad")]
@@ -282,6 +295,8 @@ pub struct SdlServiceHost {
     gamepad_input_capability: HostInputIngressCapability,
     #[cfg(feature = "gamepad")]
     gamepad_input_source: InputIngressSource,
+    #[cfg(feature = "gamepad")]
+    gamepad_rumble_capability: HostInputGamepadRumbleCapability,
     #[cfg(feature = "preferences")]
     preferences_capabilities: HostPreferencesCapabilities,
     executor: ServiceExecutor,
@@ -345,6 +360,47 @@ fn create_gamepad_input(
         },
         source,
     );
+}
+
+#[cfg(feature = "gamepad")]
+fn create_gamepad_rumble_capability(state: &Arc<ServiceState>) -> HostInputGamepadRumbleCapability {
+    let play_state = state.clone();
+    let reset_state = state.clone();
+    return HostInputGamepadRumbleCapability {
+        provider: state.provider.clone(),
+        play: Arc::new(move |gamepad, options| {
+            if !play_state.alive.load(Ordering::Acquire)
+                || !play_state.gamepads.lock().unwrap().contains_key(&gamepad)
+            {
+                return false;
+            }
+            play_state
+                .gamepad_rumble_commands
+                .lock()
+                .unwrap()
+                .push(ServiceGamepadRumbleCommand {
+                    gamepad,
+                    options: *options,
+                });
+            return true;
+        }),
+        reset: Arc::new(move |gamepad| {
+            if !reset_state.alive.load(Ordering::Acquire)
+                || !reset_state.gamepads.lock().unwrap().contains_key(&gamepad)
+            {
+                return false;
+            }
+            reset_state
+                .gamepad_rumble_commands
+                .lock()
+                .unwrap()
+                .push(ServiceGamepadRumbleCommand {
+                    gamepad,
+                    options: GamepadRumbleOptions::default(),
+                });
+            return true;
+        }),
+    };
 }
 
 #[cfg(feature = "gamepad")]
@@ -601,7 +657,7 @@ pub fn create_sdl_service_host(
     let sdl = sdl3::init()
         .map_err(|error| service_failure(SdlServiceFailureKind::Initialization, error))?;
     #[cfg(feature = "gamepad")]
-    let gamepad = NativeGamepadBackend::new(&sdl)
+    let gamepad = NativeGamepadBackend::new(&sdl, &options.gamepad_mappings)
         .map_err(|error| service_failure(SdlServiceFailureKind::Gamepad, error))?;
     #[cfg(feature = "audio")]
     let audio = sdl.audio().ok();
@@ -630,6 +686,8 @@ pub fn create_sdl_service_host(
         #[cfg(feature = "gamepad")]
         gamepad_attachments: Mutex::new(Vec::new()),
         #[cfg(feature = "gamepad")]
+        gamepad_rumble_commands: Mutex::new(Vec::new()),
+        #[cfg(feature = "gamepad")]
         gamepad_source_handle,
         #[cfg(feature = "gamepad")]
         gamepads: Mutex::new(gamepad.connected()),
@@ -648,6 +706,8 @@ pub fn create_sdl_service_host(
     let spawn_capability = executor.spawn_capability(&state.provider);
     #[cfg(feature = "gamepad")]
     let (gamepad_input_capability, gamepad_input_source) = create_gamepad_input(&state);
+    #[cfg(feature = "gamepad")]
+    let gamepad_rumble_capability = create_gamepad_rumble_capability(&state);
     #[cfg(feature = "timers")]
     let timer_capability = create_timer_capability(&state);
     #[cfg(all(unix, feature = "filesystem"))]
@@ -713,6 +773,8 @@ pub fn create_sdl_service_host(
         gamepad_input_capability,
         #[cfg(feature = "gamepad")]
         gamepad_input_source,
+        #[cfg(feature = "gamepad")]
+        gamepad_rumble_capability,
         #[cfg(feature = "preferences")]
         preferences_capabilities,
         executor,
@@ -731,6 +793,7 @@ pub fn create_sdl_service_host_options(
     return SdlServiceHostOptions {
         storage_root,
         preferences_namespace: preferences_namespace.to_string(),
+        gamepad_mappings: Vec::new(),
     };
 }
 
@@ -1093,6 +1156,14 @@ pub fn get_sdl_service_gamepad_input_source(host: &SdlServiceHost) -> &InputIngr
     return &host.gamepad_input_source;
 }
 
+#[cfg(feature = "gamepad")]
+/// Borrows dual-motor rumble commands for the service host's connected standard or raw gamepads.
+pub fn get_sdl_service_gamepad_rumble_capability(
+    host: &SdlServiceHost,
+) -> &HostInputGamepadRumbleCapability {
+    return &host.gamepad_rumble_capability;
+}
+
 #[cfg(feature = "preferences")]
 /// Borrows the isolated preferences capability group.
 pub fn get_sdl_service_preferences_capabilities(
@@ -1199,6 +1270,8 @@ pub fn pump_sdl_service_host(host: &mut SdlServiceHost) -> Result<(), SdlService
     }
     #[cfg(feature = "audio")]
     host.native.process_audio_commands(&host.state);
+    #[cfg(feature = "gamepad")]
+    host.native.process_gamepad_rumble(&host.state)?;
     #[cfg(feature = "gamepad")]
     host.native.process_gamepad_events(&host.state)?;
     #[cfg(feature = "clipboard")]
@@ -1716,6 +1789,8 @@ impl ServiceState {
         }
         #[cfg(feature = "gamepad")]
         self.gamepad_attachments.lock().unwrap().clear();
+        #[cfg(feature = "gamepad")]
+        self.gamepad_rumble_commands.lock().unwrap().clear();
         #[cfg(feature = "audio")]
         dispose_software_audio_mixer(&self.audio);
     }
@@ -1824,6 +1899,21 @@ impl SdlServiceHost {
 }
 
 impl SdlServiceNativeState {
+    #[cfg(feature = "gamepad")]
+    fn process_gamepad_rumble(&mut self, state: &ServiceState) -> Result<(), SdlServiceFailure> {
+        let gamepad = self.gamepad.as_mut().ok_or_else(|| {
+            service_failure(
+                SdlServiceFailureKind::Disposed,
+                "the SDL gamepad service is unavailable",
+            )
+        })?;
+        let commands = std::mem::take(&mut *state.gamepad_rumble_commands.lock().unwrap());
+        for command in commands {
+            let _ = gamepad.rumble(command.gamepad, &command.options);
+        }
+        return Ok(());
+    }
+
     #[cfg(feature = "gamepad")]
     fn process_gamepad_events(&mut self, state: &ServiceState) -> Result<(), SdlServiceFailure> {
         let gamepad = self.gamepad.as_mut().ok_or_else(|| {

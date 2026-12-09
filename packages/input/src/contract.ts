@@ -69,10 +69,12 @@ export {
 } from './types.ts';
 export type {
   AttachInputOptions,
+  GamepadRumbleOptions,
   GamepadStickOutput,
   HostInputCapabilities,
   HostInputDropFileCapability,
   HostInputFocusCapability,
+  HostInputGamepadRumbleCapability,
   HostInputIngressCapability,
   HostInputPointerLockCapability,
   HostInputTargetCapability,

@@ -70,6 +70,25 @@ mod build_sdl_gamepad_button_data {
     }
 }
 
+mod build_sdl_raw_gamepad_data {
+    use super::*;
+
+    #[test]
+    fn preserves_unmapped_axis_and_button_indices() {
+        let axis = build_sdl_raw_gamepad_axis_data(6, 23, i16::MIN, 4_500_000);
+        assert_eq!(axis.axis, 23);
+        assert_eq!(axis.gamepad, 6);
+        assert_eq!(axis.time_stamp, 4.5);
+        assert_eq!(axis.value, -1.0);
+
+        let button = build_sdl_raw_gamepad_button_data(6, 41, true, 8_000_000);
+        assert_eq!(button.button, 41);
+        assert_eq!(button.gamepad, 6);
+        assert_eq!(button.time_stamp, 8.0);
+        assert_eq!(button.value, 1.0);
+    }
+}
+
 mod build_sdl_keyboard_data {
     use super::*;
 
@@ -257,6 +276,20 @@ mod get_sdl_gamepad_id {
         connect_sdl_gamepad_id(&mut map, JoystickId::new(17));
         assert_eq!(get_sdl_gamepad_id(&map, JoystickId::new(17)), Some(0));
         assert_eq!(get_sdl_gamepad_id(&map, JoystickId::new(18)), None);
+    }
+}
+
+mod get_sdl_gamepad_joystick_id {
+    use super::*;
+
+    #[test]
+    fn reverses_only_live_flight_ids() {
+        let mut map = create_sdl_gamepad_id_map();
+        let joystick = JoystickId::new(17);
+        let gamepad = connect_sdl_gamepad_id(&mut map, joystick);
+        assert_eq!(get_sdl_gamepad_joystick_id(&map, gamepad), Some(joystick));
+        disconnect_sdl_gamepad_id(&mut map, joystick);
+        assert_eq!(get_sdl_gamepad_joystick_id(&map, gamepad), None);
     }
 }
 

@@ -28,6 +28,7 @@ fn empty_input() -> HostInputCapabilities {
     return HostInputCapabilities {
         drop_file: None,
         focus: None,
+        gamepad_rumble: None,
         ingress: None,
         pointer_lock: None,
         target: None,

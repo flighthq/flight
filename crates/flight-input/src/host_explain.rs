@@ -34,6 +34,9 @@ pub fn explain_host_input_capabilities(out: &mut HostExplanation, input: &HostIn
     if input.focus.is_some() {
         slots.push("focus".to_string());
     }
+    if input.gamepad_rumble.is_some() {
+        slots.push("gamepadRumble".to_string());
+    }
     if input.ingress.is_some() {
         slots.push("ingress".to_string());
     }

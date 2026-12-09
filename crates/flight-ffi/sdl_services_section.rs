@@ -168,6 +168,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "get_sdl_service_audio_device_status",
             "Rust diagnostic AudioDeviceStatus enum",
         ),
+        (
+            "get_sdl_service_gamepad_rumble_capability",
+            "the SDL gamepad rumble capability is currently Rust-only",
+        ),
     ],
     token_names: &[
         "FFI_SDL_SERVICE_HOST_TOKEN_TAG",

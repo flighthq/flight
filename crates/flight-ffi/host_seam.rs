@@ -506,6 +506,10 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
         SDL_RUST_SERVICE_CAPABILITY,
     ),
     (
+        "get_sdl_service_gamepad_rumble_capability",
+        SDL_RUST_SERVICE_CAPABILITY,
+    ),
+    (
         "get_sdl_service_preferences_capabilities",
         SDL_RUST_SERVICE_CAPABILITY,
     ),
@@ -524,6 +528,8 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
     ),
     ("build_sdl_gamepad_axis_data", SDL_INPUT_TRANSLATION),
     ("build_sdl_gamepad_button_data", SDL_INPUT_TRANSLATION),
+    ("build_sdl_raw_gamepad_axis_data", SDL_INPUT_TRANSLATION),
+    ("build_sdl_raw_gamepad_button_data", SDL_INPUT_TRANSLATION),
     ("build_sdl_keyboard_data", SDL_INPUT_TRANSLATION),
     ("build_sdl_pointer_data", SDL_INPUT_TRANSLATION),
     ("build_sdl_text_data", SDL_INPUT_TRANSLATION),
@@ -534,6 +540,11 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
     ("create_sdl_gamepad_id_map", SDL_INPUT_TRANSLATION),
     ("disconnect_sdl_gamepad_id", SDL_INPUT_TRANSLATION),
     ("get_sdl_gamepad_id", SDL_INPUT_TRANSLATION),
+    ("get_sdl_gamepad_joystick_id", SDL_INPUT_TRANSLATION),
+    (
+        "get_sdl_host_gamepad_rumble_capability",
+        "the SDL gamepad rumble capability is currently Rust-only",
+    ),
     ("get_sdl_host_gl_capabilities", SDL_WITHDRAWN_CAPABILITY),
     ("get_sdl_host_canvas_capabilities", SDL_WITHDRAWN_CAPABILITY),
     ("get_sdl_host_screen_capabilities", SDL_WITHDRAWN_CAPABILITY),

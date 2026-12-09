@@ -14,7 +14,11 @@ import {
   detachWheelInput,
 } from '@flighthq/input/contract';
 import * as inputContract from '@flighthq/input/contract';
-import type { InputIngressSink, InputPointerData } from '@flighthq/input/contract';
+import type {
+  InputGamepadConnectData,
+  InputIngressSink,
+  InputPointerData,
+} from '@flighthq/input/contract';
 import { KeyCode } from '@flighthq/input/contract';
 import { KeyModifier } from '@flighthq/input/contract';
 import { connectSignal } from '@flighthq/signals/contract';
@@ -29,6 +33,7 @@ import {
   getWebMouseWheelModeFromWheelEvent,
   releaseWebInputPointerCapture,
   setWebInputPointerCapture,
+  webHostInputGamepadRumble,
   webHostInputIngress,
 } from './webInputIngress.ts';
 
@@ -332,6 +337,27 @@ describe('webHostInputIngress', () => {
     detachGamepadInput(manager, createWebInputIngressSource(window));
   });
 
+  it('reports browser USB vendor and product IDs when the gamepad ID carries them', () => {
+    installManualAnimationFrames();
+    const manager = createInputManager();
+    const connected: InputGamepadConnectData[] = [];
+    connectSignal(manager.onGamepadConnect, (data) => connected.push({ ...data }));
+    attachGamepadInput(webHostInputIngress, manager, createWebInputIngressSource(window));
+
+    const gamepad = createGamepad(3, 'Vendor: 045e Product: 028e Xbox Controller');
+    window.dispatchEvent(createGamepadEvent('gamepadconnected', gamepad));
+    expect(connected).toEqual([
+      {
+        gamepad: 3,
+        id: gamepad.id,
+        mapping: 'standard',
+        productId: 0x028e,
+        vendorId: 0x045e,
+      },
+    ]);
+    detachGamepadInput(manager, createWebInputIngressSource(window));
+  });
+
   it('keeps Web polling state and releases independent per source', () => {
     const frames = installManualAnimationFrames();
     const getGamepads = vi.fn<() => Gamepad[]>().mockReturnValue([createGamepad(0, 'Pad', [0.5], [])]);
@@ -410,6 +436,39 @@ describe('webHostInputIngress', () => {
     expect(() => backend.attachKeyboard(source, sink)()).not.toThrow();
     expect(() => backend.attachGamepad(source, sink)()).not.toThrow();
     expect(frames.request).not.toHaveBeenCalled();
+  });
+});
+
+describe('webHostInputGamepadRumble', () => {
+  it('plays and resets dual rumble through the connected pad actuator', () => {
+    const playEffect = vi.fn(() => Promise.resolve('complete'));
+    const reset = vi.fn(() => Promise.resolve('complete'));
+    const gamepad = {
+      ...createGamepad(7, 'Pad'),
+      vibrationActuator: { playEffect, reset },
+    } as unknown as Gamepad;
+    Object.defineProperty(navigator, 'getGamepads', {
+      configurable: true,
+      value: () => [gamepad],
+    });
+
+    expect(
+      webHostInputGamepadRumble.play(7, {
+        durationMs: -2,
+        strongMagnitude: 2,
+        weakMagnitude: 0.25,
+      }),
+    ).toBe(true);
+    expect(playEffect).toHaveBeenCalledWith('dual-rumble', {
+      duration: 0,
+      strongMagnitude: 1,
+      weakMagnitude: 0.25,
+    });
+    expect(webHostInputGamepadRumble.reset(7)).toBe(true);
+    expect(reset).toHaveBeenCalledOnce();
+    expect(webHostInputGamepadRumble.play(8, { durationMs: 1, strongMagnitude: 1, weakMagnitude: 1 })).toBe(
+      false,
+    );
   });
 });
 

@@ -1,6 +1,9 @@
 import type { NonEntityCreateResult } from '@flighthq/entity/contract';
 import type { InputIngressSource } from '@flighthq/host/contract';
-import type { HostInputIngressCapability } from '@flighthq/input/contract';
+import type {
+  HostInputGamepadRumbleCapability,
+  HostInputIngressCapability,
+} from '@flighthq/input/contract';
 import type {
   InputGamepadAxisData,
   InputGamepadButtonData,
@@ -295,6 +298,37 @@ export const webHostInputIngress: HostInputIngressCapability = {
   },
 };
 
+/** Browser gamepad dual-motor rumble; requests return false when no actuator is exposed. */
+export const webHostInputGamepadRumble: HostInputGamepadRumbleCapability = {
+  provider: webHostInputIngress.provider,
+  play: (gamepad, options) => {
+    const actuator = getWebGamepadRumbleActuator(gamepad);
+    if (actuator === null || typeof actuator.playEffect !== 'function') return false;
+    try {
+      void actuator
+        .playEffect('dual-rumble', {
+          duration: finiteNonnegative(options.durationMs),
+          strongMagnitude: clampUnit(options.strongMagnitude),
+          weakMagnitude: clampUnit(options.weakMagnitude),
+        })
+        .catch(() => undefined);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  reset: (gamepad) => {
+    const actuator = getWebGamepadRumbleActuator(gamepad);
+    if (actuator === null || typeof actuator.reset !== 'function') return false;
+    try {
+      void actuator.reset().catch(() => undefined);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
+
 /** Releases Web pointer capture, tolerating an already-released pointer. */
 export function releaseWebInputPointerCapture(element: HTMLElement, pointerId: number): void {
   try {
@@ -343,9 +377,50 @@ function getWebPointerTypeFromPointerEvent(event: Readonly<PointerEvent>): Input
 function noopInputIngressRelease(): void {}
 
 function setInputGamepadConnectData(out: InputGamepadConnectData, gamepad: Gamepad): void {
+  const [vendorId, productId] = getWebGamepadUsbIds(gamepad.id);
   out.gamepad = gamepad.index;
   out.id = gamepad.id;
   out.mapping = gamepad.mapping === 'standard' ? 'standard' : gamepad.mapping === '' ? '' : 'raw';
+  out.productId = productId;
+  out.vendorId = vendorId;
+}
+
+interface WebGamepadRumbleActuator {
+  playEffect: (
+    type: 'dual-rumble',
+    options: {
+      duration: number;
+      strongMagnitude: number;
+      weakMagnitude: number;
+    },
+  ) => Promise<unknown>;
+  reset: () => Promise<unknown>;
+}
+
+function getWebGamepadRumbleActuator(gamepad: number): Partial<WebGamepadRumbleActuator> | null {
+  if (typeof navigator.getGamepads !== 'function') return null;
+  const connected = navigator.getGamepads().find((candidate) => candidate?.index === gamepad);
+  if (connected === undefined || connected === null) return null;
+  const candidate = connected as Gamepad & {
+    vibrationActuator?: Partial<WebGamepadRumbleActuator>;
+  };
+  return candidate.vibrationActuator ?? null;
+}
+
+function getWebGamepadUsbIds(id: string): [number | undefined, number | undefined] {
+  const labeled = /Vendor:\s*([0-9a-f]{4}).*Product:\s*([0-9a-f]{4})/iu.exec(id);
+  const compact = /^([0-9a-f]{4})[-:]([0-9a-f]{4})(?:[-:]|$)/iu.exec(id);
+  const match = labeled ?? compact;
+  if (match === null) return [undefined, undefined];
+  return [Number.parseInt(match[1]!, 16), Number.parseInt(match[2]!, 16)];
+}
+
+function finiteNonnegative(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, value) : 0;
+}
+
+function clampUnit(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
 }
 
 function setWebInputKeyboardData(out: InputKeyboardData, event: KeyboardEvent): void {
@@ -644,4 +719,10 @@ const _textData: InputTextData = {
 
 const _axisData: InputGamepadAxisData = { axis: 0, gamepad: 0, timeStamp: 0, value: 0 };
 const _buttonData: InputGamepadButtonData = { button: 0, gamepad: 0, timeStamp: 0, value: 0 };
-const _connectData: InputGamepadConnectData = { gamepad: 0, id: '', mapping: '' };
+const _connectData: InputGamepadConnectData = {
+  gamepad: 0,
+  id: '',
+  mapping: '',
+  productId: undefined,
+  vendorId: undefined,
+};

@@ -17,6 +17,8 @@ fn assert_borrowed_lifetimes<'host>(host: &'host SdlHost) {
         get_sdl_host_screen_query_capability(host);
     let _: &'host flight_shell::HostShellExternalCapability =
         get_sdl_host_shell_external_capability(host);
+    let _: &'host flight_input::HostInputGamepadRumbleCapability =
+        get_sdl_host_gamepad_rumble_capability(host);
     let _: Option<&'host flight_surface::HostSurfaceDisplayCapability> =
         get_sdl_host_surface_display_capability(host);
     let _: Option<&'host flight_surface::HostSurfaceResizeCapability> =
@@ -72,6 +74,11 @@ fn assert_common_capabilities(host: &SdlHost) {
         provider,
         &get_sdl_host_input_ingress_capability(host).provider
     ));
+    assert!(Arc::ptr_eq(
+        provider,
+        &get_sdl_host_gamepad_rumble_capability(host).provider
+    ));
+    assert!(!(get_sdl_host_gamepad_rumble_capability(host).reset)(-1));
     let cursor = get_sdl_host_cursor_backend(host);
     cursor.set_cursor(Some("pointer"));
     cursor.set_cursor(Some("none"));
@@ -338,6 +345,7 @@ fn main() {
             visible: false,
             render_backend: SdlHostRenderBackend::Wgpu,
             gl_context_options: None,
+            gamepad_mappings: Vec::new(),
         }
     );
     assert_eq!(
