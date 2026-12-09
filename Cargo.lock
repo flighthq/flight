@@ -997,6 +997,8 @@ dependencies = [
  "flight-ffi-gen",
  "flight-host-audio-codecs",
  "flight-host-canvas",
+ "flight-host-canvas-gl",
+ "flight-host-canvas-wgpu",
  "flight-host-headless",
  "flight-host-image-codecs",
  "flight-host-image-wgpu",

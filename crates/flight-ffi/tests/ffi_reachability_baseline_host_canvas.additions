@@ -1,4 +1,5 @@
 exempt|flight_register_wgpu_canvas_shape_commands|provisional_wgpu_host|transitive
+exempt|flight_register_standard_wgpu_canvas_shape_commands|provisional_wgpu_host|transitive
 carrier|4|*const flight_sdk::CanvasMaterialState
 carrier|2|*const flight_sdk::CanvasRenderPassViewport
 carrier|14|*const flight_sdk::CanvasShapeDrawState

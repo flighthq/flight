@@ -345,6 +345,26 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_NATIVE_CANVAS_CAPABILITY_TOKEN_TAG",
         tag: 129,
     },
+    TokenFamily {
+        name: "WGPU canvas image host handle",
+        tag_const: "FFI_WGPU_CANVAS_IMAGE_HOST_TOKEN_TAG",
+        tag: 131,
+    },
+    TokenFamily {
+        name: "WGPU canvas image host lent capability",
+        tag_const: "FFI_WGPU_CANVAS_IMAGE_CAPABILITY_TOKEN_TAG",
+        tag: 133,
+    },
+    TokenFamily {
+        name: "GL canvas image host handle",
+        tag_const: "FFI_GL_CANVAS_IMAGE_HOST_TOKEN_TAG",
+        tag: 135,
+    },
+    TokenFamily {
+        name: "GL canvas image host lent capability",
+        tag_const: "FFI_GL_CANVAS_IMAGE_CAPABILITY_TOKEN_TAG",
+        tag: 137,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

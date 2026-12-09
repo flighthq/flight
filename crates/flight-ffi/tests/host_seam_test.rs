@@ -91,6 +91,38 @@ mod check_host_scan_membership {
     }
 
     #[test]
+    fn accepts_exactly_the_public_functions_of_the_gl_canvas_crate() {
+        let feature = host_feature("host-canvas-gl");
+        let mut exports = crate_exports("flight-host-canvas-gl");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.insert("get_gl_canvas_image_host_provider".to_string());
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("unaccounted [\"get_gl_canvas_image_host_provider\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn accepts_exactly_the_public_functions_of_the_wgpu_canvas_crate() {
+        let feature = host_feature("host-canvas-wgpu");
+        let mut exports = crate_exports("flight-host-canvas-wgpu");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.remove("is_wgpu_canvas_image_host_destroyed");
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("missing [\"is_wgpu_canvas_image_host_destroyed\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn accepts_exactly_the_public_functions_of_the_wgpu_video_crate() {
         let feature = host_feature("host-video-wgpu");
         let mut exports = crate_exports("flight-host-video-wgpu");
@@ -646,6 +678,51 @@ mod canvas_build_section {
             assert!(section.contains(&format!(" {name}(")), "{name}");
             assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
         }
+    }
+}
+
+#[cfg(feature = "host-canvas-wgpu")]
+mod canvas_wgpu_build_section {
+    use super::*;
+
+    #[test]
+    fn records_every_lowering_in_the_census() {
+        let feature = host_feature("host-canvas-wgpu");
+        for (source, name) in feature.lowerings {
+            assert!(
+                STATS.contains(&format!("  host: host-canvas-wgpu {name} <- {source}\n")),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn resolves_the_lent_canvas_image_capability_in_the_sdk_image_consumers() {
+        let name = "flight_create_image_resource_from_bitmap";
+        let start = GENERATED
+            .find(&format!("pub unsafe extern \"C\" fn {name}("))
+            .unwrap();
+        let body = &GENERATED[start..start + GENERATED[start..].find("\n}\n").unwrap()];
+        assert!(
+            body.contains("ffi_resolve_wgpu_canvas_image_lent_capability"),
+            "{body}"
+        );
+    }
+
+    #[test]
+    fn wraps_every_wgpu_canvas_declaration_in_one_guarded_section() {
+        let section = HEADER
+            .split_once(
+                "#ifdef FLIGHT_HOST_CANVAS_WGPU\ntypedef struct FlightWgpuCanvasImageHost FlightWgpuCanvasImageHost;\n",
+            )
+            .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_HOST_CANVAS_WGPU */"))
+            .map(|(section, _)| section)
+            .expect("the header has one guarded WGPU canvas section");
+        for (_, name) in host_feature("host-canvas-wgpu").lowerings {
+            assert!(section.contains(&format!(" {name}(")), "{name}");
+            assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
+        }
+        assert!(section.contains(" flight_set_wgpu_render_state_options_canvas_image_host("));
     }
 }
 

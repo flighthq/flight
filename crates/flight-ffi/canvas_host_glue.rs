@@ -185,3 +185,21 @@ pub unsafe extern "C" fn flight_set_canvas_render_state_options_canvas_host(
     unsafe { &mut *options }.canvas_host = canvas_host;
     return true;
 }
+
+#[doc = "flight-ffi section|FLIGHT_HOST_CANVAS"]
+#[doc = "flight-ffi contract|Registers the standard canvas shape commands (beginFill, beginGradientFill, cubicCurveTo, drawCircle, drawEllipse, drawPath, drawRectangle, drawRoundedRectangle, endFill, lineGradientStyle, lineStyle, lineTo, moveTo and quadraticCurveTo) on a WGPU render state, replacing any registered under the same keys, so the shape rasterizer from flight_create_wgpu_canvas_shape_rasterizer replays every command a shape records. Returns without touching state when state is NULL, another call on any thread holds state, or an open render pass handle borrows state."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_register_standard_wgpu_canvas_shape_commands(
+    state: *mut flight_sdk::WgpuRenderState,
+) {
+    let Some(_state_claim) = ffi_claim_wgpu_render_state(state, true) else {
+        return;
+    };
+    if state.is_null() {
+        return;
+    }
+    flight_sdk::register_canvas_shape_commands::<flight_sdk::WgpuRenderState>(
+        unsafe { &mut *state },
+        &flight_sdk::create_canvas_shape_commands(),
+    );
+}

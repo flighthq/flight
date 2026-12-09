@@ -33,6 +33,15 @@ stand-in-wgpu-host = ["dep:flight-host-canvas"]
 # capability it lends to the SDK's canvas consumers, in the header's FLIGHT_HOST_CANVAS section.
 # Also scans the flight-scene2d-canvas renderer, which draws scenes through that capability.
 host-canvas = ["dep:flight-host-canvas", "flight-sdk/canvas"]
+# Links and scans flight-host-canvas-gl: an opaque GL canvas image host that lends native canvas
+# surfaces to GL renderers as live external images, in the header's FLIGHT_HOST_CANVAS_GL section.
+# It extends the WGPU image host's capability, as the SDL GL hosts setter does, and needs the SDL GL
+# host whose render states it serves.
+host-canvas-gl = ["host-canvas", "host-image-wgpu", "host-sdl", "dep:flight-host-canvas-gl"]
+# Links and scans flight-host-canvas-wgpu: an opaque WGPU canvas image host that lends native canvas
+# surfaces to WGPU renderers as live external images, in the header's FLIGHT_HOST_CANVAS_WGPU
+# section. It extends the WGPU image host's capability.
+host-canvas-wgpu = ["host-canvas", "host-image-wgpu", "dep:flight-host-canvas-wgpu"]
 # Links and scans flight-host-headless: an opaque headless host and the device, capability,
 # surface and render-target carriers it lends, in the header's FLIGHT_HOST_HEADLESS section.
 # Links and scans flight-host-audio-codecs: an opaque native WAV and Ogg Vorbis decode host and the
@@ -61,6 +70,8 @@ host-video-wgpu = ["dep:flight-host-video-wgpu"]
 native = [
     "host-audio-codecs",
     "host-canvas",
+    "host-canvas-gl",
+    "host-canvas-wgpu",
     "host-image-codecs",
     "host-image-wgpu",
     "host-ipc-unix",
@@ -95,6 +106,8 @@ host-winit = ["dep:flight-host-winit"]
 [dependencies]
 flight-host-audio-codecs = { path = "../flight-host-audio-codecs", version = "0.6.0", optional = true }
 flight-host-canvas = { path = "../flight-host-canvas", version = "0.6.0", optional = true }
+flight-host-canvas-gl = { path = "../flight-host-canvas-gl", version = "0.6.0", optional = true }
+flight-host-canvas-wgpu = { path = "../flight-host-canvas-wgpu", version = "0.6.0", optional = true }
 flight-host-headless = { path = "../flight-host-headless", version = "0.6.0", optional = true }
 flight-host-image-codecs = { path = "../flight-host-image-codecs", version = "0.6.0", optional = true }
 flight-host-image-wgpu = { path = "../flight-host-image-wgpu", version = "0.6.0", optional = true }

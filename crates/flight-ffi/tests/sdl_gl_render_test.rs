@@ -705,6 +705,107 @@ fn gl_video_renders_two_frames_then_refuses_released_storage_under_sanitizers() 
     );
 }
 
+// A rich text node and a gradient-filled shape drawn on the SDL GL host from strict C: both
+// rasterize into native canvas surfaces, the GL canvas image host lends them to the renderer as live
+// external images, and the default framebuffer reads back the glyph in its colour and the
+// gradient's two ends.
+#[cfg(all(
+    target_os = "linux",
+    feature = "host-canvas-gl",
+    feature = "host-sdl",
+    feature = "host-text"
+))]
+#[test]
+fn gl_draws_rich_text_and_gradients_through_the_canvas_image_host_under_sanitizers() {
+    for tool in ["xvfb-run", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP SDL GL canvas C consumer: {tool} is unavailable");
+            return;
+        }
+    }
+    let text = super::text_fixture::write();
+    let Some(consumer) = z_compile_and_link(
+        Library::HostCanvasGl,
+        "sdl_gl_canvas.c",
+        "sdl_gl_canvas",
+        true,
+        false,
+        |_| {
+            return [
+                "-DFLIGHT_HOST_CANVAS=1",
+                "-DFLIGHT_HOST_CANVAS_GL=1",
+                "-DFLIGHT_HOST_IMAGE_WGPU=1",
+                "-DFLIGHT_HOST_SDL=1",
+                "-DFLIGHT_HOST_TEXT=1",
+            ]
+            .map(str::to_string)
+            .to_vec();
+        },
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let display_dir = executable
+        .parent()
+        .unwrap()
+        .join(format!("canvas-x11-{}-{timestamp}", std::process::id()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&display_dir)
+        .unwrap();
+    let mut command = Command::new("timeout");
+    command
+        .args([
+            "-k",
+            "5s",
+            "60s",
+            "xvfb-run",
+            "-a",
+            "-n",
+            "249",
+            "-e",
+            "/dev/stderr",
+            "-s",
+            "-screen 0 1280x900x24 -nolisten tcp -fbdir .",
+        ])
+        .current_dir(&display_dir)
+        .env("LIBGL_ALWAYS_SOFTWARE", "1")
+        .env("SDL_SHUTDOWN_DBUS_ON_QUIT", "1")
+        .env("SDL_VIDEO_DRIVER", "x11")
+        .env("TMPDIR", &display_dir)
+        .env("XDG_RUNTIME_DIR", &display_dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET");
+    if let Some(runtimes) = &consumer.sanitizer_runtimes {
+        // SDL's dynamically loaded D-Bus/X11 stack retains process-global bookkeeping, so leak
+        // detection stays off while ASan's access checks stay on.
+        command
+            .arg("env")
+            .arg(format!("LD_PRELOAD={}", runtimes.join(":")))
+            .arg("ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:exitcode=86")
+            .arg("UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1");
+    }
+    command.arg(&executable).arg(&text.font);
+    let output = command.output();
+    std::fs::remove_dir_all(&display_dir).unwrap();
+    let output = output.expect("start private X11 and strict C GL canvas consumer");
+    assert!(
+        output.status.success(),
+        "SDL GL canvas C proof failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi SDL GL canvas: ok")
+    );
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn sdl_gl_reference_renders_and_activates_through_c() {

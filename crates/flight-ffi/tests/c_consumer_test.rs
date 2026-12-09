@@ -2457,6 +2457,51 @@ fn native_canvas_host_draws_text_through_a_text_host_under_sanitizers() {
     );
 }
 
+// A rich text node and a gradient-filled shape drawn on the headless WGPU host from strict C:
+// both rasterize into native canvas surfaces, the WGPU canvas image host lends them to the renderer
+// as live external images, and the frame reads back the glyph in its colour and the gradient's two
+// ends. A destroyed canvas image host refuses its capability, and the renderer keeps drawing what
+// it already uploaded.
+#[cfg(all(
+    feature = "host-canvas-wgpu",
+    feature = "host-headless",
+    feature = "host-text"
+))]
+#[test]
+fn headless_wgpu_draws_rich_text_and_gradients_through_the_canvas_image_host_under_sanitizers() {
+    let text = text_fixture::write();
+    let Some(consumer) = z_compile_and_link(
+        Library::HostCanvasWgpu,
+        "headless_canvas_wgpu.c",
+        "headless_canvas_wgpu",
+        true,
+        false,
+        |_| {
+            return [
+                "-DFLIGHT_HOST_CANVAS=1",
+                "-DFLIGHT_HOST_CANVAS_WGPU=1",
+                "-DFLIGHT_HOST_IMAGE_WGPU=1",
+                "-DFLIGHT_HOST_TEXT=1",
+            ]
+            .map(str::to_string)
+            .to_vec();
+        },
+    ) else {
+        return;
+    };
+    let output = consumer.command().arg(&text.font).output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "flight-ffi headless canvas wgpu: ok"
+    );
+}
+
 // The child process reads and checks the two real Unix stream endpoints used from strict C.
 #[cfg(all(unix, feature = "host-ipc-unix"))]
 #[test]
@@ -3577,6 +3622,24 @@ fn build_static_library_with_cargo(library: Library) -> PathBuf {
         Library::HostCanvas => Some(("host-canvas", "flight-ffi-host-canvas")),
         #[cfg(all(feature = "host-canvas", feature = "host-text"))]
         Library::HostCanvasText => Some(("host-canvas,host-text", "flight-ffi-host-canvas-text")),
+        #[cfg(all(
+            feature = "host-canvas-gl",
+            feature = "host-sdl",
+            feature = "host-text"
+        ))]
+        Library::HostCanvasGl => Some((
+            "host-canvas-gl,host-sdl,host-text",
+            "flight-ffi-host-canvas-gl",
+        )),
+        #[cfg(all(
+            feature = "host-canvas-wgpu",
+            feature = "host-headless",
+            feature = "host-text"
+        ))]
+        Library::HostCanvasWgpu => Some((
+            "host-canvas-wgpu,host-headless,host-text",
+            "flight-ffi-host-canvas-wgpu",
+        )),
         #[cfg(feature = "host-platform-native")]
         Library::HostPlatformNative => {
             Some(("host-platform-native", "flight-ffi-host-platform-native"))
@@ -3716,6 +3779,18 @@ fn static_library_identifier(library: Library) -> &'static str {
         Library::HostCanvas => "host-canvas",
         #[cfg(all(feature = "host-canvas", feature = "host-text"))]
         Library::HostCanvasText => "host-canvas-text",
+        #[cfg(all(
+            feature = "host-canvas-gl",
+            feature = "host-sdl",
+            feature = "host-text"
+        ))]
+        Library::HostCanvasGl => "host-canvas-gl",
+        #[cfg(all(
+            feature = "host-canvas-wgpu",
+            feature = "host-headless",
+            feature = "host-text"
+        ))]
+        Library::HostCanvasWgpu => "host-canvas-wgpu",
         #[cfg(feature = "host-platform-native")]
         Library::HostPlatformNative => "host-platform-native",
         #[cfg(feature = "host-sdl")]
@@ -3761,6 +3836,18 @@ fn static_library_identifier_is_available(identifier: &str) -> bool {
         "host-canvas" => true,
         #[cfg(all(feature = "host-canvas", feature = "host-text"))]
         "host-canvas-text" => true,
+        #[cfg(all(
+            feature = "host-canvas-gl",
+            feature = "host-sdl",
+            feature = "host-text"
+        ))]
+        "host-canvas-gl" => true,
+        #[cfg(all(
+            feature = "host-canvas-wgpu",
+            feature = "host-headless",
+            feature = "host-text"
+        ))]
+        "host-canvas-wgpu" => true,
         #[cfg(feature = "host-platform-native")]
         "host-platform-native" => true,
         #[cfg(feature = "host-sdl")]
@@ -3992,7 +4079,20 @@ fn z_compile_and_link(
     let video_gl = library == Library::HostVideoGl;
     #[cfg(not(all(feature = "host-sdl", feature = "host-video-gl")))]
     let video_gl = false;
-    let host_section = library == Library::HostHeadless || image_wgpu_scene3d || video_wgpu;
+    #[cfg(all(
+        feature = "host-canvas-wgpu",
+        feature = "host-headless",
+        feature = "host-text"
+    ))]
+    let canvas_wgpu = library == Library::HostCanvasWgpu;
+    #[cfg(not(all(
+        feature = "host-canvas-wgpu",
+        feature = "host-headless",
+        feature = "host-text"
+    )))]
+    let canvas_wgpu = false;
+    let host_section =
+        library == Library::HostHeadless || image_wgpu_scene3d || video_wgpu || canvas_wgpu;
     #[cfg(all(feature = "host-net", feature = "host-text"))]
     let net_section = matches!(library, Library::HostNet | Library::HostNetText);
     #[cfg(all(feature = "host-net", not(feature = "host-text")))]
@@ -4253,6 +4353,18 @@ enum Library {
     HostCanvas,
     #[cfg(all(feature = "host-canvas", feature = "host-text"))]
     HostCanvasText,
+    #[cfg(all(
+        feature = "host-canvas-gl",
+        feature = "host-sdl",
+        feature = "host-text"
+    ))]
+    HostCanvasGl,
+    #[cfg(all(
+        feature = "host-canvas-wgpu",
+        feature = "host-headless",
+        feature = "host-text"
+    ))]
+    HostCanvasWgpu,
     #[cfg(feature = "host-platform-native")]
     HostPlatformNative,
     #[cfg(feature = "host-sdl")]

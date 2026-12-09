@@ -88,6 +88,12 @@ fn enabled_features() -> Vec<&'static str> {
     if cfg!(feature = "host-canvas") {
         features.push("host-canvas");
     }
+    if cfg!(feature = "host-canvas-gl") {
+        features.push("host-canvas-gl");
+    }
+    if cfg!(feature = "host-canvas-wgpu") {
+        features.push("host-canvas-wgpu");
+    }
     if cfg!(feature = "host-headless") {
         features.push("host-headless");
     }
