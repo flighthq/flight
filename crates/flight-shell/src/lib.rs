@@ -61,7 +61,7 @@ pub use contract::ShellTrashFuture;
 pub use contract::ShellTrashOutcome;
 pub use contract::ShellTrashReason;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "object-api"))]
 pub(crate) mod test_support {
     use std::future::Future;
     use std::task::{Context, Poll, Waker};

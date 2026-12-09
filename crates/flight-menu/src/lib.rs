@@ -58,7 +58,7 @@ pub use contract::MenuUnsubscribe;
 pub use contract::WELL_KNOWN_MENU_ITEM_ROLE;
 pub use contract::WellKnownMenuItemRoleValue;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "object-api"))]
 pub(crate) mod test_support {
     use std::future::Future;
     use std::task::{Context, Poll, Waker};

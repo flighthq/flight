@@ -34,7 +34,7 @@ pub use contract::get_permission_state;
 pub use contract::get_permission_states;
 pub use contract::request_permission;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "object-api"))]
 pub(crate) mod test_support {
     use std::future::Future;
     use std::task::{Context, Poll, Waker};

@@ -8,7 +8,7 @@
 mod cache;
 mod collator;
 mod datetime;
-#[cfg(test)]
+#[cfg(all(test, feature = "object-api"))]
 mod intl_test_support;
 mod list;
 mod number;

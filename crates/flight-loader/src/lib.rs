@@ -6,7 +6,7 @@ mod resource_loader;
 mod sugar;
 mod types;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "object-api"))]
 #[path = "../tests/mock_host.rs"]
 mod test_host;
 

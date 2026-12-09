@@ -34,7 +34,7 @@ pub use contract::IpcTargetNever;
 pub use contract::IpcTargetedSend;
 pub use contract::IpcUnsubscribe;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "object-api"))]
 pub(crate) mod test_support {
     use std::future::Future;
     use std::task::{Context, Poll, Waker};

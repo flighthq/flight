@@ -105,7 +105,7 @@ pub use contract::ShortcutTriggerUnsubscribeReason;
 pub use contract::ShortcutTriggerUnsubscribeResult;
 pub use contract::{ProviderRef, Record, Unknown};
 
-#[cfg(test)]
+#[cfg(all(test, feature = "object-api"))]
 pub(crate) mod test_support {
     use std::future::Future;
     use std::pin::pin;

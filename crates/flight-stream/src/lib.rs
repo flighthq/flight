@@ -31,7 +31,7 @@ pub use contract::throw_if_aborted;
 pub use contract::wait_aborted;
 pub use contract::write_writable_stream;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "object-api"))]
 pub(crate) mod test_support {
     use std::future::Future;
     use std::task::{Context, Poll, Waker};

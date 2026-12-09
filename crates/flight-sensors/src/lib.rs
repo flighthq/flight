@@ -60,7 +60,7 @@ pub use contract::SensorsPermissionState;
 pub use contract::SensorsPermissionStateFuture;
 pub use contract::SensorsPermissionStateResult;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "object-api"))]
 pub(crate) mod test_support {
     use std::future::Future;
     use std::task::{Context, Poll, Waker};

@@ -14,8 +14,8 @@ pub use share::{
 };
 pub use types::*;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "object-api"))]
 use crate::contract as share_api;
-#[cfg(test)]
+#[cfg(all(test, feature = "object-api"))]
 #[path = "../tests/common.rs"]
 mod test_support;

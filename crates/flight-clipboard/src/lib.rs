@@ -69,7 +69,7 @@ pub use contract::clipboard_format_rtf;
 pub use contract::clipboard_format_text;
 pub use contract::clipboard_format_uri_list;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "object-api"))]
 pub(crate) mod test_support {
     use std::future::Future;
     use std::task::{Context, Poll, Waker};
