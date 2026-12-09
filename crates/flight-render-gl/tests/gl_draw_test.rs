@@ -101,6 +101,76 @@ mod bind_gl_image_resource_texture {
         assert_eq!(first, second);
         assert_eq!(calls_named("tex_image_2d"), 1);
     }
+
+    #[test]
+    fn uploads_a_dynamic_external_image_premultiplied() {
+        let state = make_state();
+        let image = make_external_image_resource(Some((1, 1, vec![255, 0, 0, 255])));
+        let image = image.read().unwrap();
+        let bound = bind_gl_image_resource_texture(
+            &state,
+            &image,
+            None,
+            None,
+            true,
+            TextureColorSpace::Linear,
+        );
+        assert!(bound.is_ok());
+        assert_eq!(calls_named("tex_image_2d"), 1);
+    }
+
+    #[test]
+    fn binds_nothing_while_an_external_image_has_no_frame() {
+        let state = make_state();
+        let image = make_external_image_resource(None);
+        let image = image.read().unwrap();
+        let bound = bind_gl_image_resource_texture(
+            &state,
+            &image,
+            None,
+            None,
+            true,
+            TextureColorSpace::Linear,
+        );
+        assert!(bound.is_err());
+        assert_eq!(calls_named("tex_image_2d"), 0);
+    }
+
+    struct TestExternalImageSource {
+        frame: Option<(u32, u32, Vec<u8>)>,
+    }
+
+    impl flight_render_gl::GlExternalImageSource for TestExternalImageSource {
+        fn with_current_rgba8_frame(&self, visitor: &mut dyn FnMut(u32, u32, &[u8])) -> bool {
+            let Some((width, height, pixels)) = &self.frame else {
+                return false;
+            };
+            visitor(*width, *height, pixels);
+            return true;
+        }
+    }
+
+    // A 1x1 image over a dynamic GL external source lending `frame`.
+    fn make_external_image_resource(
+        frame: Option<(u32, u32, Vec<u8>)>,
+    ) -> flight_entity::Ref<flight_image::ImageResource> {
+        let external: std::sync::Arc<dyn flight_render_gl::GlExternalImageSource> =
+            std::sync::Arc::new(TestExternalImageSource { frame });
+        let source = flight_render_gl::create_gl_external_host_image_source(
+            std::sync::Arc::new(()),
+            external,
+        );
+        let mut resolver = flight_image::create_image_resolver_state();
+        flight_image::contract::register_host_image_dimension_resolver(
+            &mut resolver,
+            std::sync::Arc::new(|_source, out| {
+                out.width = 1;
+                out.height = 1;
+                return true;
+            }),
+        );
+        return flight_image::create_image_resource(std::sync::Arc::new(source), &resolver);
+    }
 }
 mod bind_gl_texture {
     use crate::gl_test_helper::{calls_named, make_state};

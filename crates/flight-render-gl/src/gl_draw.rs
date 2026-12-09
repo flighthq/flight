@@ -264,6 +264,23 @@ pub fn bind_gl_image_resource_texture(
             } else {
                 glow::RGBA
             });
+            // A dynamic host image lends its current frame for one upload, premultiplied here when
+            // asked; with no frame to lend, nothing is bound and the caller retries next draw.
+            if let Some(source) = get_gl_external_image_source(&image.source) {
+                if try_upload_gl_external_image_source(
+                    &state.gl,
+                    glow::TEXTURE_2D,
+                    source.as_ref(),
+                    should_premultiply,
+                    internal_format,
+                ) {
+                    return Ok(());
+                }
+                return Err(
+                    "uploadGlTextureImageResource: the external host image has no frame"
+                        .to_string(),
+                );
+            }
             if should_premultiply {
                 let Some(source) = image
                     .source
