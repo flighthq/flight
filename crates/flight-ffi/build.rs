@@ -7079,7 +7079,9 @@ pub fn generate(config: GenerateConfig) {
         for s in &structs {
             // Raw field offsets apply only to pointers to scalar value layouts.
             if is_ref_only_borrow_type(&s.name)
-                || NODE_TYPES.get().is_some_and(|types| types.contains_key(&s.name))
+                || NODE_TYPES
+                    .get()
+                    .is_some_and(|types| types.contains_key(&s.name))
                 || !s.fields.iter().any(|field| is_scalar(&field.ty))
             {
                 continue;
