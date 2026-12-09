@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { isSnapshotVersionSuperseded } from './snapshot-version-order.ts';
 
 describe('isSnapshotVersionSuperseded', () => {
+  it('never lets a snapshot supersede a stable release, even from a higher base', () => {
+    expect(isSnapshotVersionSuperseded('0.7.0', '0.8.0-edge.1903.72362c1')).toBe(false);
+    expect(isSnapshotVersionSuperseded('0.7.0', '0.7.1-next.4.abcdef0')).toBe(false);
+  });
+
   it('supersedes an older snapshot by build count', () => {
     // The real out-of-order case: commit 1512's publish runs after commit 1514's has landed.
     expect(isSnapshotVersionSuperseded('0.3.0-next.1512.edc0fee', '0.3.0-next.1514.a24d43f')).toBe(true);

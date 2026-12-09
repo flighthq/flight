@@ -30,6 +30,12 @@ export function isSnapshotVersionSuperseded(version: string, tagVersion: string)
   const theirs = parseVersion(tagVersion);
   if (ours === null || theirs === null) return false;
 
+  // A snapshot never supersedes a stable release, whatever its base. A snapshot only reaches `latest`
+  // one way: npm points `latest` at the first version ever published under a name, so a package that
+  // first shipped on the edge channel carries an edge build there until its first stable release.
+  // Reading that as "newer" would block the release that is meant to replace it.
+  if (ours.count === null && theirs.count !== null) return false;
+
   for (let index = 0; index < 3; index++) {
     const mine = ours.base[index] ?? 0;
     const other = theirs.base[index] ?? 0;
