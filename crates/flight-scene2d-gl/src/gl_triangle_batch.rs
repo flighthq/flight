@@ -16,6 +16,7 @@ use flight_trianglebatch::{TriangleBatch, TriangleBatchCulling, TriangleBatchDat
 
 use crate::gl_quad_batch_common::current_gl_straight_alpha;
 use crate::gl_render_proxy_2d_draw::{
+    reject_gl_render_proxy_2d_custom_shader_material,
     get_gl_render_proxy_2d_color_matrix, write_gl_render_proxy_2d_clip_matrix,
 };
 
@@ -32,7 +33,8 @@ pub static GL_TRIANGLE_BATCH_RENDERER: NodeRenderer<GlRenderState> = NodeRendere
 /// Draws a TriangleBatch in one indexed GL draw through `draw_gl_triangles` (TS
 /// `drawGlTriangleBatch`): node transform, alpha, blend mode and color adjustment applied, the
 /// texture (when set) sampled with its own sampler. A batch whose texture has no source yet draws
-/// nothing rather than drawing untextured.
+/// nothing rather than drawing untextured, and a batch carrying a CustomShaderMaterial draws nothing
+/// (register `GL_CUSTOM_SHADER_TRIANGLE_BATCH_RENDERER` to run it).
 pub fn draw_gl_triangle_batch(
     state: &mut GlRenderState,
     render_proxy: &RenderProxy2D<GlRenderState>,
@@ -43,6 +45,9 @@ pub fn draw_gl_triangle_batch(
     };
     let data = &batch.data;
     if data.index_count < 3 || data.vertex_count == 0 {
+        return;
+    }
+    if reject_gl_render_proxy_2d_custom_shader_material(state, render_proxy) {
         return;
     }
     // Pending batched quads draw first, under the blend and texture binding they were recorded with.

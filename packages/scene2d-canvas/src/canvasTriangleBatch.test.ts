@@ -3,6 +3,7 @@ import {
   registerTestImageDimensionResolver,
   unregisterTestImageDimensionResolver,
 } from '@flighthq/image/contract';
+import { createCustomShaderMaterial } from '@flighthq/materials/contract';
 import { getOrCreateRenderProxy2D } from '@flighthq/render/contract';
 import { createTexture } from '@flighthq/texture/contract';
 import {
@@ -64,6 +65,17 @@ describe('drawCanvasTriangleBatch', () => {
     expect(fill).toHaveBeenCalledTimes(2);
     expect(styles[0]).toBe('#f00');
     expect(styles[1]).not.toBe('#f00');
+  });
+
+  it('draws a batch carrying a CustomShaderMaterial with its standard fill, as Canvas runs no shader', () => {
+    const state = makeState();
+    const batch = square();
+    batch.material = createCustomShaderMaterial({ shaderKey: 'k' });
+    const fill = vi.spyOn(state.context, 'fill');
+    const renderProxy = getOrCreateRenderProxy2D(state, batch);
+    renderProxy.material = batch.material;
+    drawCanvasTriangleBatch(state, renderProxy);
+    expect(fill).toHaveBeenCalledTimes(2);
   });
 
   it('culls by local winding and skips out-of-range and zero-area triangles', () => {

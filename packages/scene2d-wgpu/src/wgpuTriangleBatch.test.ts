@@ -1,5 +1,9 @@
 import { createImageResource } from '@flighthq/image/contract';
-import { createColorScaleBias } from '@flighthq/materials/contract';
+import {
+  CustomShaderMaterialKind,
+  createColorScaleBias,
+  createCustomShaderMaterial,
+} from '@flighthq/materials/contract';
 import {
   beginWgpuScreenRenderPassForTest,
   createReadyImageElementForTest,
@@ -10,6 +14,11 @@ import {
   registerWgpuImageTextureResolver,
 } from '@flighthq/render-wgpu/contract';
 import type { WgpuTrianglesBuffers } from '@flighthq/render-wgpu/contract';
+import {
+  RenderRegistryTable,
+  enableRenderRegistriesGuards,
+  explainRenderRegistriesMisses,
+} from '@flighthq/render/contract';
 import type { RenderProxy2D } from '@flighthq/render/contract';
 import { createTexture } from '@flighthq/texture/contract';
 import {
@@ -100,6 +109,18 @@ describe('drawWgpuTriangleBatch', () => {
     textured.data.texture = createTexture();
     drawWgpuTriangleBatch(state, proxy(textured));
     expect(drawIndexed).not.toHaveBeenCalled();
+  });
+
+  it('draws nothing for a CustomShaderMaterial and reports the miss, rather than stock shading', async () => {
+    const { pass, state } = await openPass();
+    enableRenderRegistriesGuards(state, null);
+    const drawIndexed = vi.spyOn(pass, 'drawIndexed');
+    const material = createCustomShaderMaterial({ shaderKey: 'k' });
+    drawWgpuTriangleBatch(state, proxy(square(), { material }));
+    expect(drawIndexed).not.toHaveBeenCalled();
+    expect(explainRenderRegistriesMisses(state).misses).toEqual([
+      { kind: CustomShaderMaterialKind, registry: RenderRegistryTable.MaterialRenderer },
+    ]);
   });
 
   it('binds a resolved texture with its own sampler', async () => {

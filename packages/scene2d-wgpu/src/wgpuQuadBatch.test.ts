@@ -1,4 +1,5 @@
 import { EntityRuntimeKey } from '@flighthq/entity/contract';
+import { CustomShaderMaterialKind, createCustomShaderMaterial } from '@flighthq/materials/contract';
 import { createQuadBatch, reserveQuadBatch, QuadBatchKind } from '@flighthq/quadbatch/contract';
 import type { WgpuDevice, WgpuRenderState } from '@flighthq/render-wgpu/contract';
 import {
@@ -12,6 +13,9 @@ import {
 } from '@flighthq/render-wgpu/contract';
 import { createWgpuRenderStateForTest, installWgpuMock } from '@flighthq/render-wgpu/contract';
 import {
+  RenderRegistryTable,
+  enableRenderRegistriesGuards,
+  explainRenderRegistriesMisses,
   getOrCreateRenderProxy2D,
   getRenderProxy2D,
   prepareScene2DRender,
@@ -91,6 +95,44 @@ describe('wgpuQuadBatchRenderer.submit', () => {
       wgpuQuadBatchRenderer.submit(state, renderProxy);
       flushWgpuQuadBatchWriter(state as any);
     }).not.toThrow();
+    submitWgpuFrame(state);
+  });
+
+  it('draws nothing for a CustomShaderMaterial, even with a 3D renderer under its kind', async () => {
+    const state = await createWgpuRenderStateForTest();
+    beginWgpuScreenRenderPassForTest(state);
+    registerWgpuRenderTextureResolver(state);
+    registerWgpuStandardMaterial(state);
+    enableRenderRegistriesGuards(state, null);
+    const runtime = getWgpuRenderStateRuntime(state);
+    const texture = createRenderTexture({ height: 64, width: 64 });
+    renderIntoWgpuRenderTexture(state, texture, () => {}, { color: [0, 0, 0, 0], depth: 1.0, stencil: 0 });
+    const batch = createQuadBatch();
+    batch.data.atlas = createTextureAtlas({
+      regions: [createTextureAtlasRegion({ height: 16, id: 0, width: 16, x: 0, y: 0 })],
+      texture,
+    });
+    reserveQuadBatch(batch, 1);
+    batch.data.instanceCount = 1;
+    batch.data.ids[0] = 0;
+    batch.material = createCustomShaderMaterial({ shaderKey: 'k' });
+    prepareScene2DRender(state, batch);
+
+    // With only the standard renderer registered, it does not stand in for the custom program.
+    wgpuQuadBatchRenderer.submit(state, getOrCreateRenderProxy2D(state, batch));
+    expect(runtime.quadBatchWriterCount).toBe(0);
+    // The 3D CustomShaderMaterial renderer shares the material table; the stock batch must not call
+    // it as a quad renderer either.
+    runtime.registries.materialRenderers = new Map([
+      ...runtime.registries.materialRenderers,
+      [CustomShaderMaterialKind, { bind() {}, draw() {} }],
+    ]);
+    expect(() => wgpuQuadBatchRenderer.submit(state, getOrCreateRenderProxy2D(state, batch))).not.toThrow();
+    expect(runtime.quadBatchWriterCount).toBe(0);
+    expect(explainRenderRegistriesMisses(state).misses).toContainEqual({
+      kind: CustomShaderMaterialKind,
+      registry: RenderRegistryTable.MaterialRenderer,
+    });
     submitWgpuFrame(state);
   });
 

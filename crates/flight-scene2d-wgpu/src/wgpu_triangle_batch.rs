@@ -22,6 +22,7 @@ use flight_trianglebatch::{TriangleBatch, TriangleBatchCulling, TriangleBatchDat
 
 use crate::types::WgpuTriangleBatchRendererData;
 use crate::wgpu_render_proxy_2d_draw::{
+    reject_wgpu_render_proxy_2d_custom_shader_material,
     get_wgpu_render_proxy_2d_color_matrix, write_wgpu_render_proxy_2d_clip_matrix,
 };
 
@@ -60,7 +61,8 @@ pub fn destroy_wgpu_triangle_batch_data(state: &mut WgpuRenderState, data: Rende
 /// Draws a TriangleBatch in one indexed WebGPU draw through `draw_wgpu_triangles` (TS
 /// `drawWgpuTriangleBatch`): node transform, alpha, blend mode and color adjustment applied, the
 /// texture (when set) sampled with its own sampler. A batch whose texture has no source yet draws
-/// nothing rather than drawing untextured.
+/// nothing rather than drawing untextured, and a batch carrying a CustomShaderMaterial draws nothing
+/// (register `WGPU_CUSTOM_SHADER_TRIANGLE_BATCH_RENDERER` to run it).
 pub fn draw_wgpu_triangle_batch(
     state: &mut WgpuRenderState,
     render_proxy: &RenderProxy2D<WgpuRenderState>,
@@ -74,6 +76,9 @@ pub fn draw_wgpu_triangle_batch(
     };
     let data = &batch.data;
     if data.index_count < 3 || data.vertex_count == 0 {
+        return;
+    }
+    if reject_wgpu_render_proxy_2d_custom_shader_material(state, render_proxy) {
         return;
     }
     // Pending batched quads draw first, under the state they were recorded with.

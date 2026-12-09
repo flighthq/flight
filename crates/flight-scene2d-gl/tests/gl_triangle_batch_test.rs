@@ -1,8 +1,14 @@
 //! flight-compiler: target-native
 
+use std::sync::{Arc, RwLock};
+
 use flight_entity::Ref;
+use flight_materials::{CUSTOM_SHADER_MATERIAL_KIND, Material2D, create_custom_shader_material};
 use flight_node::NodeRef;
-use flight_render::RenderProxy2D;
+use flight_render::{
+    RenderProxy2D, RenderRegistryTable, enable_render_registries_guards,
+    explain_render_registries_misses,
+};
 use flight_render_gl::GlRenderState;
 use flight_scene2d_gl::contract::*;
 use flight_trianglebatch::{
@@ -44,6 +50,22 @@ mod draw_gl_triangle_batch {
             draws[0].integers[..3],
             [i64::from(glow::TRIANGLES), 6, i64::from(glow::UNSIGNED_INT)]
         );
+    }
+
+    #[test]
+    fn draws_nothing_for_a_custom_shader_material_and_reports_the_miss() {
+        let mut state = create_gl_state();
+        enable_render_registries_guards(&mut state, None);
+        let mut proxy = make_scene2d_proxy(&mut state, square());
+        let material = create_custom_shader_material();
+        proxy.material = Some(Arc::new(RwLock::new(material)) as Ref<dyn Material2D>);
+        draw_gl_triangle_batch(&mut state, &proxy);
+        assert!(calls_with("draw_elements").is_empty());
+        let misses = explain_render_registries_misses(&state).misses;
+        assert!(misses.iter().any(|miss| {
+            return miss.kind == CUSTOM_SHADER_MATERIAL_KIND
+                && miss.registry == RenderRegistryTable::MaterialRenderer;
+        }));
     }
 
     #[test]

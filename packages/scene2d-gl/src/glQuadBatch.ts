@@ -1,10 +1,11 @@
 import type { ColorScaleBias } from '@flighthq/adjustments/contract';
+import { CustomShaderMaterialKind } from '@flighthq/materials/contract';
 import type { TintMaterialData } from '@flighthq/materials/contract';
 import type { QuadBatch } from '@flighthq/quadbatch/contract';
 import { resolveGlQuadMaterialRenderer, resolveGlTexture } from '@flighthq/render-gl/contract';
 import { getGlRenderStateRuntime } from '@flighthq/render-gl/contract';
 import type { GlRenderState } from '@flighthq/render-gl/contract';
-import { SCENE2D_WORKING_COLOR_SPACE, BatchFormat } from '@flighthq/render/contract';
+import { BatchFormat, RenderRegistryTable, SCENE2D_WORKING_COLOR_SPACE } from '@flighthq/render/contract';
 import { noopRendererData } from '@flighthq/render/contract';
 import type { RenderProxy2D } from '@flighthq/render/contract';
 import type { SpriteRenderer } from '@flighthq/render/contract';
@@ -30,6 +31,13 @@ function submitGlQuadBatch(state: GlRenderState, quadBatch: RenderProxy2D): void
   ensureGlQuadBatchShader(state);
 
   const material = quadBatch.material;
+  // A CustomShaderMaterial names a program only the custom-shader batch renderer composes. The stock
+  // renderer cannot run it and does not substitute its own shading: the batch draws nothing, and the
+  // miss is reported like any unresolved material.
+  if (material?.kind === CustomShaderMaterialKind) {
+    runtime.registryMiss?.(RenderRegistryTable.MaterialRenderer, CustomShaderMaterialKind);
+    return;
+  }
   const materialRenderer = resolveGlQuadMaterialRenderer(state, material);
   if (materialRenderer === null) return;
   const texture = atlas.texture;

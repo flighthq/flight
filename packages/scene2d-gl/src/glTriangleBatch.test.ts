@@ -1,6 +1,15 @@
 import { createImageResource } from '@flighthq/image/contract';
-import { createColorScaleBias } from '@flighthq/materials/contract';
+import {
+  CustomShaderMaterialKind,
+  createColorScaleBias,
+  createCustomShaderMaterial,
+} from '@flighthq/materials/contract';
 import { getGlRenderStateRuntime, registerGlImageTextureResolver } from '@flighthq/render-gl/contract';
+import {
+  RenderRegistryTable,
+  enableRenderRegistriesGuards,
+  explainRenderRegistriesMisses,
+} from '@flighthq/render/contract';
 import type { RenderProxy2D } from '@flighthq/render/contract';
 import { createTexture } from '@flighthq/texture/contract';
 import {
@@ -55,6 +64,20 @@ describe('drawGlTriangleBatch', () => {
     textured.data.texture = createTexture();
     drawGlTriangleBatch(state, proxy(textured));
     expect(gl.drawElements).not.toHaveBeenCalled();
+  });
+
+  it('draws nothing for a CustomShaderMaterial and reports the miss, rather than stock shading', () => {
+    const { state, gl } = createGlState();
+    enableRenderRegistriesGuards(state, null);
+    const flush = vi.fn();
+    getGlRenderStateRuntime(state).flushPendingDraws = flush;
+    const material = createCustomShaderMaterial({ shaderKey: 'k' });
+    drawGlTriangleBatch(state, proxy(square(), { material }));
+    expect(gl.drawElements).not.toHaveBeenCalled();
+    expect(flush).not.toHaveBeenCalled();
+    expect(explainRenderRegistriesMisses(state).misses).toEqual([
+      { kind: CustomShaderMaterialKind, registry: RenderRegistryTable.MaterialRenderer },
+    ]);
   });
 
   it('samples a resolved texture', () => {

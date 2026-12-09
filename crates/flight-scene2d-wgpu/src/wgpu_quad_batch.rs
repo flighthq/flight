@@ -20,6 +20,7 @@ use flight_texture::{
 };
 use flight_textureatlas::{TextureAtlasRegion, TextureAtlasRotation};
 
+use crate::wgpu_render_proxy_2d_draw::reject_wgpu_render_proxy_2d_custom_shader_material;
 use crate::wgpu_quad_batch_writer::{
     QUAD_BATCH_INSTANCE_FLOATS, get_wgpu_render_proxy_color_adjustment,
     pack_wgpu_quad_batch_material_instance, prepare_wgpu_quad_batch_write,
@@ -67,6 +68,9 @@ fn submit_wgpu_quad_batch(
         return;
     }
 
+    if reject_wgpu_render_proxy_2d_custom_shader_material(state, quad_batch) {
+        return;
+    }
     let Some(material_renderer) = resolve_wgpu_render_proxy_material_renderer(state, quad_batch)
     else {
         return;

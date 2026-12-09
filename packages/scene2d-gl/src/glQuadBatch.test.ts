@@ -1,4 +1,10 @@
+import { CustomShaderMaterialKind, createCustomShaderMaterial } from '@flighthq/materials/contract';
 import { getGlRenderStateRuntime } from '@flighthq/render-gl/contract';
+import {
+  RenderRegistryTable,
+  enableRenderRegistriesGuards,
+  explainRenderRegistriesMisses,
+} from '@flighthq/render/contract';
 import type { RenderProxy2D } from '@flighthq/render/contract';
 import { TextureAtlasRotation } from '@flighthq/textureatlas/contract';
 
@@ -87,6 +93,19 @@ describe('glQuadBatchRenderer.submit', () => {
     glQuadBatchRenderer.submit(state, makeQuadBatchNode({ instanceCount: 0 }));
     flushGlQuadBatchWriter(state as any);
     expect(gl.drawElementsInstanced).not.toHaveBeenCalled();
+  });
+
+  it('draws nothing for a CustomShaderMaterial, with no standard stand-in, and reports the miss', () => {
+    const { state, gl } = createAtlasGlState();
+    registerGlStandardMaterial(state);
+    enableRenderRegistriesGuards(state, null);
+    const material = createCustomShaderMaterial({ shaderKey: 'k' });
+    glQuadBatchRenderer.submit(state, { ...makeQuadBatchNode(), material } as RenderProxy2D);
+    flushGlQuadBatchWriter(state as any);
+    expect(gl.drawElementsInstanced).not.toHaveBeenCalled();
+    expect(explainRenderRegistriesMisses(state).misses).toEqual([
+      { kind: CustomShaderMaterialKind, registry: RenderRegistryTable.MaterialRenderer },
+    ]);
   });
 
   it('draws all valid instances in a single instanced call with vector2 transform type', () => {

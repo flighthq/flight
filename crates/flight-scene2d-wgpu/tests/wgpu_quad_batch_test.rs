@@ -66,6 +66,33 @@ mod wgpu_quad_batch_renderer {
     }
 
     #[test]
+    fn submit_draws_nothing_for_a_custom_shader_material_with_no_standard_stand_in() {
+        let mut state = create_test_state_in_pass();
+        register_wgpu_image_texture_resolver(&mut state);
+        register_wgpu_standard_material(&mut state);
+        flight_render::enable_render_registries_guards(&mut state, None);
+        let batch = rotated_batch(TextureAtlasRotation::None);
+        let mut proxies = prepare_test_scene(&mut state, &batch);
+        let proxy = get_or_create_render_proxy_2d(&mut state, &mut proxies, &batch);
+        let material = flight_materials::create_custom_shader_material();
+        proxy.material = Some(std::sync::Arc::new(std::sync::RwLock::new(material))
+            as flight_entity::Ref<dyn flight_materials::Material2D>);
+
+        (WGPU_QUAD_BATCH_RENDERER.submit)(&mut state, proxy);
+
+        assert_eq!(
+            get_wgpu_render_state_runtime(&state).quad_batch_writer_count,
+            0
+        );
+        let misses = flight_render::explain_render_registries_misses(&state).misses;
+        assert!(misses.iter().any(|miss| {
+            return miss.kind == flight_materials::CUSTOM_SHADER_MATERIAL_KIND
+                && miss.registry == flight_render::RenderRegistryTable::MaterialRenderer;
+        }));
+        submit_wgpu_frame(&mut state);
+    }
+
+    #[test]
     fn submit_packs_a_rotated_region_with_upright_geometry_and_affine_uv_axes() {
         let mut state = create_test_state_in_pass();
         register_wgpu_image_texture_resolver(&mut state);

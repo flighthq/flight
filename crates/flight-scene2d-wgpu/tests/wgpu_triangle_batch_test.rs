@@ -3,8 +3,12 @@
 use std::sync::{Arc, Mutex};
 
 use flight_entity::Ref;
+use flight_materials::{CUSTOM_SHADER_MATERIAL_KIND, Material2D, create_custom_shader_material};
 use flight_node::NodeRef;
-use flight_render::{get_or_create_render_proxy_2d, register_node_renderer};
+use flight_render::{
+    RenderRegistryTable, enable_render_registries_guards, explain_render_registries_misses,
+    get_or_create_render_proxy_2d, register_node_renderer,
+};
 use flight_render_wgpu::contract::WgpuCommandRecord;
 use flight_render_wgpu::*;
 use flight_scene2d_wgpu::contract::*;
@@ -101,6 +105,32 @@ mod draw_wgpu_triangle_batch {
     #[test]
     fn draws_the_batch_in_one_validated_indexed_draw() {
         assert_eq!(draw_counts(square()), vec![6]);
+    }
+
+    #[test]
+    fn draws_nothing_for_a_custom_shader_material_and_reports_the_miss() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        enable_render_registries_guards(&mut state, None);
+        open_test_screen_pass(&mut state);
+        let node: NodeRef = square();
+        let mut proxies = prepare_test_scene(&mut state, &node);
+        let proxy = get_or_create_render_proxy_2d(&mut state, &mut proxies, &node);
+        let material = create_custom_shader_material();
+        proxy.material = Some(Arc::new(std::sync::RwLock::new(material)) as Ref<dyn Material2D>);
+        proxy.renderer_data = create_wgpu_triangle_batch_data(&mut state, &node);
+        draw_wgpu_triangle_batch(&mut state, proxy);
+        let data = proxy.renderer_data.clone().unwrap();
+        let guard = data.read().unwrap();
+        let batch = guard
+            .as_any()
+            .downcast_ref::<WgpuTriangleBatchRendererData>()
+            .unwrap();
+        assert!(batch.buffers.position_buffer.is_none());
+        let misses = explain_render_registries_misses(&state).misses;
+        assert!(misses.iter().any(|miss| {
+            return miss.kind == CUSTOM_SHADER_MATERIAL_KIND
+                && miss.registry == RenderRegistryTable::MaterialRenderer;
+        }));
     }
 
     #[test]

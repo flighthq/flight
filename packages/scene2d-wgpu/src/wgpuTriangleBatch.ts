@@ -1,3 +1,4 @@
+import { CustomShaderMaterialKind } from '@flighthq/materials/contract';
 import type { NodeAny, RendererData } from '@flighthq/node/contract';
 import {
   createWgpuTrianglesBuffers,
@@ -8,7 +9,7 @@ import {
   resolveWgpuTextureSamplerBindGroup,
 } from '@flighthq/render-wgpu/contract';
 import type { WgpuBindGroup, WgpuRenderState, WgpuTrianglesBuffers } from '@flighthq/render-wgpu/contract';
-import { SCENE2D_WORKING_COLOR_SPACE } from '@flighthq/render/contract';
+import { RenderRegistryTable, SCENE2D_WORKING_COLOR_SPACE } from '@flighthq/render/contract';
 import type { RenderProxy2D, RenderState, Scene2DRenderer } from '@flighthq/render/contract';
 import { hasTextureSource } from '@flighthq/texture/contract';
 import type { TriangleBatch } from '@flighthq/trianglebatch/contract';
@@ -30,14 +31,23 @@ export function destroyWgpuTriangleBatchData(state: WgpuRenderState, data: Rende
 /**
  * Draws a TriangleBatch in one indexed WebGPU draw through `drawWgpuTriangles`: node transform, alpha,
  * blend mode and color adjustment applied, the texture (when set) sampled with its own sampler. A batch
- * whose texture has no source yet draws nothing rather than drawing untextured.
+ * whose texture has no source yet draws nothing rather than drawing untextured, and a batch carrying a
+ * CustomShaderMaterial draws nothing (register wgpuCustomShaderTriangleBatchRenderer to run it).
  */
 export function drawWgpuTriangleBatch(state: WgpuRenderState, renderProxy: RenderProxy2D): void {
   const data = (renderProxy.source as TriangleBatch).data;
   const buffers = getWgpuRendererData<WgpuTrianglesBuffers>(renderProxy.rendererData);
   if (buffers === null || data.indexCount < 3 || data.vertexCount === 0) return;
+  const runtime = getWgpuRenderStateRuntime(state);
+  // A CustomShaderMaterial names a program only the custom-shader batch renderer composes. The stock
+  // renderer cannot run it and does not substitute its own shading: the batch draws nothing, and the
+  // miss is reported like any unresolved material.
+  if (renderProxy.material?.kind === CustomShaderMaterialKind) {
+    runtime.registryMiss?.(RenderRegistryTable.MaterialRenderer, CustomShaderMaterialKind);
+    return;
+  }
   // Pending batched quads draw first, under the state they were recorded with.
-  getWgpuRenderStateRuntime(state).flushPendingDraws?.(state);
+  runtime.flushPendingDraws?.(state);
   let textureBindGroup: WgpuBindGroup | null = null;
   let straightAlpha = false;
   if (data.texture !== null) {

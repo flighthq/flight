@@ -5,7 +5,8 @@
 
 // flight-lint: allow-file(contract-vocabulary) D17 helpers read the backend-typed render proxy and wgpu render state
 
-use flight_render::RenderProxy2D;
+use flight_materials::CUSTOM_SHADER_MATERIAL_KIND;
+use flight_render::{RenderProxy2D, RenderRegistryTable, emit_render_registry_miss};
 use flight_render_wgpu::{WgpuRenderState, get_wgpu_render_pass_viewport};
 
 /// The node's color adjustment as the 4x5 row-major matrix the triangle draws take (TS
@@ -28,6 +29,26 @@ pub fn get_wgpu_render_proxy_2d_color_matrix(
     out[18] = scale_bias.alpha_scale;
     out[19] = scale_bias.alpha_bias;
     return Some(out);
+}
+
+/// Whether a stock renderer must leave this node undrawn because it carries a CustomShaderMaterial:
+/// that material names a program only the custom-shader batch renderer composes, so the stock path
+/// neither runs it nor substitutes its own shading. Reports the miss like any unresolved material.
+pub(crate) fn reject_wgpu_render_proxy_2d_custom_shader_material(
+    state: &mut WgpuRenderState,
+    render_proxy: &RenderProxy2D<WgpuRenderState>,
+) -> bool {
+    let custom = render_proxy.material.as_ref().is_some_and(|material| {
+        return material.read().unwrap().material_fields().kind == CUSTOM_SHADER_MATERIAL_KIND;
+    });
+    if custom {
+        emit_render_registry_miss(
+            state,
+            RenderRegistryTable::MaterialRenderer,
+            CUSTOM_SHADER_MATERIAL_KIND.to_string(),
+        );
+    }
+    return custom;
 }
 
 /// The column-major mat3 = projection · world transform over the open pass's viewport (TS

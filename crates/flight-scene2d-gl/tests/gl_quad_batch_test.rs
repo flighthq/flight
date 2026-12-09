@@ -152,6 +152,25 @@ mod gl_quad_batch_renderer {
     }
 
     #[test]
+    fn draws_nothing_for_a_custom_shader_material_with_no_standard_stand_in() {
+        let mut state = create_atlas_gl_state();
+        flight_render::enable_render_registries_guards(&mut state, None);
+        let mut proxy: RenderProxy2D<GlRenderState> =
+            make_scene2d_proxy(&mut state, default_node());
+        let material = flight_materials::create_custom_shader_material();
+        proxy.material =
+            Some(Arc::new(RwLock::new(material)) as Ref<dyn flight_materials::Material2D>);
+        (GL_QUAD_BATCH_RENDERER.submit)(&mut state, &proxy);
+        flush_gl_quad_batch_writer(&mut state);
+        assert!(calls_with("draw_elements_instanced").is_empty());
+        let misses = flight_render::explain_render_registries_misses(&state).misses;
+        assert!(misses.iter().any(|miss| {
+            return miss.kind == flight_materials::CUSTOM_SHADER_MATERIAL_KIND
+                && miss.registry == flight_render::RenderRegistryTable::MaterialRenderer;
+        }));
+    }
+
+    #[test]
     fn draws_all_valid_instances_in_a_single_instanced_call_with_vector2_transform_type() {
         let mut state = create_atlas_gl_state();
         submit(

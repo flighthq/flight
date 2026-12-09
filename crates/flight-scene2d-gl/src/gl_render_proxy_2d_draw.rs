@@ -5,7 +5,8 @@
 
 // flight-lint: allow-file(contract-vocabulary) D17 helpers read the backend-typed render proxy and thread-bound render-gl state
 
-use flight_render::RenderProxy2D;
+use flight_materials::CUSTOM_SHADER_MATERIAL_KIND;
+use flight_render::{RenderProxy2D, RenderRegistryTable, emit_render_registry_miss};
 use flight_render_gl::GlRenderState;
 
 use crate::gl_quad_batch_writer::get_gl_viewport_size;
@@ -30,6 +31,26 @@ pub fn get_gl_render_proxy_2d_color_matrix(
     out[18] = scale_bias.alpha_scale;
     out[19] = scale_bias.alpha_bias;
     return Some(out);
+}
+
+/// Whether a stock renderer must leave this node undrawn because it carries a CustomShaderMaterial:
+/// that material names a program only the custom-shader batch renderer composes, so the stock path
+/// neither runs it nor substitutes its own shading. Reports the miss like any unresolved material.
+pub(crate) fn reject_gl_render_proxy_2d_custom_shader_material(
+    state: &mut GlRenderState,
+    render_proxy: &RenderProxy2D<GlRenderState>,
+) -> bool {
+    let custom = render_proxy.material.as_ref().is_some_and(|material| {
+        return material.read().unwrap().material_fields().kind == CUSTOM_SHADER_MATERIAL_KIND;
+    });
+    if custom {
+        emit_render_registry_miss(
+            state,
+            RenderRegistryTable::MaterialRenderer,
+            CUSTOM_SHADER_MATERIAL_KIND.to_string(),
+        );
+    }
+    return custom;
 }
 
 /// The column-major mat3 = projection · world transform (TS `writeGlRenderProxy2DClipMatrix`), mapping

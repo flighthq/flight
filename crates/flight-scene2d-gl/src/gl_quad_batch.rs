@@ -19,6 +19,7 @@ use crate::gl_color_adjustment_material_feature::{
 use crate::gl_quad_batch_common::{
     current_gl_straight_alpha, pack_gl_proxy_material_instance, resolve_gl_proxy_material_renderer,
 };
+use crate::gl_render_proxy_2d_draw::reject_gl_render_proxy_2d_custom_shader_material;
 use crate::gl_quad_batch_writer::{
     QUAD_BATCH_INSTANCE_FLOATS, ensure_gl_quad_batch_shader, prepare_gl_quad_batch_write,
     record_gl_quad_batch_color_scale_bias, write_gl_quad_batch_affine_instance,
@@ -54,6 +55,9 @@ fn submit_gl_quad_batch(state: &mut GlRenderState, quad_batch: &RenderProxy2D<Gl
 
     ensure_gl_quad_batch_shader(state);
 
+    if reject_gl_render_proxy_2d_custom_shader_material(state, quad_batch) {
+        return;
+    }
     let Some(material_renderer) = resolve_gl_proxy_material_renderer(state, quad_batch) else {
         return;
     };
