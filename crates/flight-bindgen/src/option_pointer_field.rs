@@ -12,34 +12,21 @@ use crate::parse::{
 };
 use crate::raw_extern::declared_native_symbols;
 
-// A pointer quartet is bound only when flight-ffi explicitly says the getter returns an owned
-// clone and names its free function. The setter borrows a non-null pointer and clones the value.
-// This pass therefore exposes a typed nullable property and a `free()` method on every pointee.
+// A pointer quartet is typed only on the scanned ABI's evidence: has, clear, get and set are all
+// present on both the C and HashLink surfaces, flight-ffi says the getter returns an owned clone,
+// and it names exactly one free function, present on both surfaces. The setter borrows a non-null
+// pointer and clones the value. This pass then exposes a typed nullable property and a `free()`
+// method on every pointee. A family the scan shows incomplete in this build (a retained callback
+// field with no borrowed-pointer setter, such as an image fetch, or a free a feature build leaves
+// out) stays raw rather than failing generation, so the same rule holds under every feature set.
+// Present symbols whose signatures disagree with the quartet still refuse generation.
 
-// These callback fields deliberately expose only has/clear/get on the native surface. Their
-// callback construction needs a retained callback carrier, so no borrowed-pointer setter exists.
-const OPTIONAL_POINTER_FIELD_EXCLUSIONS: &[(&str, &str, &str)] = &[
-    (
-        "GltfDracoRegistry",
-        "decoder",
-        "the retained decoder callback has no borrowed-pointer setter on the native surface",
-    ),
-    (
-        "LoadScene2DImageResourcesOptions",
-        "fetch",
-        "the retained image fetch callback has no borrowed-pointer setter on the native surface",
-    ),
-    (
-        "Scene3DResourceResolverOptions",
-        "fetch",
-        "the retained image fetch callback has no borrowed-pointer setter on the native surface",
-    ),
-    (
-        "Slot2D",
-        "attachment",
-        "a shared dyn Attachment2D has no named pointee record; it crosses as an opaque Attachment2DRef handle",
-    ),
-];
+// Fields whose source type has no named pointee record, whatever the native surface offers.
+const OPTIONAL_POINTER_FIELD_EXCLUSIONS: &[(&str, &str, &str)] = &[(
+    "Slot2D",
+    "attachment",
+    "a shared dyn Attachment2D has no named pointee record; it crosses as an opaque Attachment2DRef handle",
+)];
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct OptionalPointerField {
@@ -186,25 +173,19 @@ fn enforce_optional_pointer_source(
         }
         let expected = expected_family(owner, field);
         let getter = format!("flight_get_{}", suffix(owner, field));
-        let any_present = expected.iter().any(|(symbol, _, _)| {
-            surface.c.contains_key(symbol) || surface.hl.contains_key(symbol)
-        });
-        if !any_present {
-            continue;
-        }
         let is_pointer_family = surface
             .c
             .get(&getter)
             .is_some_and(|actual| *actual == signature("void *", &["void *"]));
-        if !is_pointer_family || !owned_returns.contains_key(&getter) {
-            continue;
-        }
-        let has_other_accessor = ["has", "clear", "set"].iter().any(|verb| {
-            surface
-                .c
-                .contains_key(&format!("flight_{verb}_{}", suffix(owner, field)))
-        });
-        if !has_other_accessor {
+        let frees = owned_returns
+            .get(&getter)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let symbols: Vec<&str> = expected
+            .iter()
+            .map(|(symbol, _, _)| symbol.as_str())
+            .collect();
+        if !is_pointer_family || !is_scanned_family_complete(surface, &symbols, frees) {
             continue;
         }
         if candidates.len() != 1 {
@@ -221,55 +202,32 @@ fn enforce_optional_pointer_source(
             ));
             continue;
         };
+        // Every symbol is present; a drifted signature is contradictory evidence, not a raw field.
         let mut family_errors = Vec::new();
         for (symbol, expected_c, expected_hl) in expected {
-            match surface.c.get(&symbol) {
-                Some(actual) if *actual == expected_c => {}
-                Some(actual) => family_errors.push(format!(
-                    "{symbol} is {actual:?} on the C surface, expected {expected_c:?}"
-                )),
-                None => family_errors.push(format!("{symbol} is missing from the C surface")),
+            if surface.c.get(&symbol) != Some(&expected_c) {
+                family_errors.push(format!(
+                    "{symbol} is {:?} on the C surface, expected {expected_c:?}",
+                    surface.c.get(&symbol)
+                ));
             }
-            match surface.hl.get(&symbol) {
-                Some(actual) if *actual == expected_hl => {}
-                Some(actual) => family_errors.push(format!(
-                    "{symbol} is {actual:?} on the HashLink surface, expected {expected_hl:?}"
-                )),
-                None => {
-                    family_errors.push(format!("{symbol} is missing from the HashLink surface"))
-                }
-            }
-            if surface.native_skips.contains(&symbol) {
-                family_errors.push(format!("{symbol} is a reviewed native skip"));
+            if surface.hl.get(&symbol) != Some(&expected_hl) {
+                family_errors.push(format!(
+                    "{symbol} is {:?} on the HashLink surface, expected {expected_hl:?}",
+                    surface.hl.get(&symbol)
+                ));
             }
         }
-        let frees = owned_returns
-            .get(&getter)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        if frees.len() != 1 {
+        let free = frees[0].clone();
+        if surface.c.get(&free) != Some(&signature("void", &["void *"])) {
             family_errors.push(format!(
-                "{getter} has {} authoritative owned-return free claims, expected exactly one",
-                frees.len()
+                "{getter} names {free}, but its C signature is not void (void *)"
             ));
         }
-        let free = frees.first().cloned().unwrap_or_default();
-        if !free.is_empty() {
-            let expected_c = signature("void", &["void *"]);
-            let expected_hl = signature("_VOID", &["_BYTES"]);
-            if surface.c.get(&free) != Some(&expected_c) {
-                family_errors.push(format!(
-                    "{getter} names {free}, but its C signature is not {expected_c:?}"
-                ));
-            }
-            if surface.hl.get(&free) != Some(&expected_hl) {
-                family_errors.push(format!(
-                    "{getter} names {free}, but its HashLink signature is not {expected_hl:?}"
-                ));
-            }
-            if surface.native_skips.contains(&free) {
-                family_errors.push(format!("{free} is a reviewed native skip"));
-            }
+        if surface.hl.get(&free) != Some(&signature("_VOID", &["_BYTES"])) {
+            family_errors.push(format!(
+                "{getter} names {free}, but its HashLink signature is not _VOID (_BYTES)"
+            ));
         }
         if family_errors.is_empty() {
             matched_getters.insert(getter);
@@ -295,10 +253,18 @@ fn enforce_optional_pointer_source(
         let has = format!("flight_has_{field_suffix}");
         let clear = format!("flight_clear_{field_suffix}");
         let set = format!("flight_set_{field_suffix}");
+        // An unclaimed exact quartet is an inventory gap unless the scan leaves it raw anyway; an
+        // ambiguous free claim never makes a quartet raw.
         if surface.c.get(&has) == Some(&signature("bool", &["void *"]))
             && surface.c.get(&clear) == Some(&signature("bool", &["void *"]))
             && surface.c.get(&set) == Some(&signature("bool", &["void *", "void *"]))
             && !matched_getters.contains(getter)
+            && (frees.len() != 1
+                || is_scanned_family_complete(
+                    surface,
+                    &[has.as_str(), clear.as_str(), getter.as_str(), set.as_str()],
+                    frees,
+                ))
         {
             result.errors.push(format!(
                 "{getter} is an exact owned-pointer Option quartet with {} free claim(s), but has no matching unique supported public Option source field",
@@ -329,6 +295,17 @@ fn enforce_optional_pointer_source(
 
 fn backend_type(pointee: &str, target: NativeOptionTarget) -> String {
     format!("flight.{}.{}", target.backend(), pointee)
+}
+
+// Whether every accessor and the single claimed free are on both native surfaces and none is a
+// reviewed native skip: the scanned evidence a typed property needs.
+fn is_scanned_family_complete(surface: &FfiSurface, symbols: &[&str], frees: &[String]) -> bool {
+    let present = |symbol: &str| {
+        surface.c.contains_key(symbol)
+            && surface.hl.contains_key(symbol)
+            && !surface.native_skips.contains(symbol)
+    };
+    return frees.len() == 1 && present(&frees[0]) && symbols.iter().all(|symbol| present(symbol));
 }
 
 fn render_field_ffi(
@@ -618,15 +595,45 @@ mod tests {
         assert_eq!(result.bound[0].pointee, "Value");
         assert_eq!(result.bound[0].free, "flight_free_value");
 
-        let (surface, owned) = fixture_surface("flight_set_options_value");
-        let result = enforce_optional_pointer_source(&source(), &surface, &owned);
-        assert!(result.bound.is_empty());
+        let (mut surface, owned) = fixture_surface("");
+        surface.c.insert(
+            "flight_set_options_value".into(),
+            signature("void", &["void *", "void *"]),
+        );
+        let drifted = enforce_optional_pointer_source(&source(), &surface, &owned);
+        assert!(drifted.bound.is_empty());
         assert!(
-            result
+            drifted
                 .errors
                 .iter()
-                .any(|error| error.contains("flight_set_options_value is missing"))
+                .any(|error| error.contains("flight_set_options_value is"))
         );
+    }
+
+    #[test]
+    fn keeps_a_family_the_scan_shows_incomplete_raw_without_refusing() {
+        for drop in [
+            "flight_has_options_value",
+            "flight_clear_options_value",
+            "flight_set_options_value",
+        ] {
+            let (surface, owned) = fixture_surface(drop);
+            let result = enforce_optional_pointer_source(&source(), &surface, &owned);
+            assert!(result.bound.is_empty(), "{drop}");
+            assert!(result.errors.is_empty(), "{drop}: {:?}", result.errors);
+        }
+        let (mut surface, owned) = fixture_surface("");
+        surface.hl.remove("flight_set_options_value");
+        let result = enforce_optional_pointer_source(&source(), &surface, &owned);
+        assert!(result.bound.is_empty() && result.errors.is_empty());
+        let (mut surface, owned) = fixture_surface("");
+        surface.hl.remove("flight_free_value");
+        let result = enforce_optional_pointer_source(&source(), &surface, &owned);
+        assert!(result.bound.is_empty() && result.errors.is_empty());
+        let (mut surface, owned) = fixture_surface("");
+        surface.native_skips.insert("flight_free_value".into());
+        let result = enforce_optional_pointer_source(&source(), &surface, &owned);
+        assert!(result.bound.is_empty() && result.errors.is_empty());
     }
 
     #[test]
@@ -647,7 +654,7 @@ mod tests {
             ambiguous
                 .errors
                 .iter()
-                .any(|error| error.contains("2 authoritative"))
+                .any(|error| error.contains("with 2 free claim(s)"))
         );
     }
 
@@ -670,6 +677,78 @@ mod tests {
         assert!(hl.contains("flight_free_value"), "{hl}");
         let cpp = render_field_ffi("Options", &fields, NativeOptionTarget::Cpp);
         assert!(cpp.contains("value:flight._cpp.Value"), "{cpp}");
+    }
+
+    // The image fetch callbacks are retained, so the scanned ABI offers has/clear and an owned
+    // getter with its free but no borrowed-pointer setter: both stay raw with no refusal, under any
+    // feature set, and would type as ImageResourceFetch the day a setter is scanned.
+    #[test]
+    fn pins_the_image_fetch_fields_raw_while_the_scan_lacks_their_setter() {
+        let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let production = collect_optional_pointer_source(crates_dir);
+        for (owner, field, c_suffix) in [
+            (
+                "LoadScene2DImageResourcesOptions",
+                "fetch",
+                "load_scene2_dimage_resources_options_fetch",
+            ),
+            (
+                "Scene3DResourceResolverOptions",
+                "fetch",
+                "scene3_dresource_resolver_options_fetch",
+            ),
+        ] {
+            assert_eq!(suffix(owner, field), c_suffix);
+            assert!(
+                !OPTIONAL_POINTER_FIELD_EXCLUSIONS
+                    .iter()
+                    .any(|(excluded, name, _)| *excluded == owner && *name == field),
+                "{owner}.{field} must be decided by the scan, not a name list"
+            );
+            let source: Vec<OptionalSourceField> = production
+                .iter()
+                .filter(|candidate| candidate.owner == owner && candidate.field == field)
+                .cloned()
+                .collect();
+            assert_eq!(source.len(), 1, "{owner}.{field}");
+            assert_eq!(
+                option_named_inner(&source[0].source_type).as_deref(),
+                Some("ImageResourceFetch")
+            );
+
+            let free = "flight_free_image_resource_fetch".to_string();
+            let mut c = BTreeMap::new();
+            let mut hl = BTreeMap::new();
+            for (symbol, c_signature, hl_signature) in expected_family(owner, field) {
+                c.insert(symbol.clone(), c_signature);
+                hl.insert(symbol, hl_signature);
+            }
+            c.insert(free.clone(), signature("void", &["void *"]));
+            hl.insert(free.clone(), signature("_VOID", &["_BYTES"]));
+            let owned = BTreeMap::from([(format!("flight_get_{c_suffix}"), vec![free.clone()])]);
+            let set = format!("flight_set_{c_suffix}");
+            let mut scanned = FfiSurface {
+                c: c.clone(),
+                hl: hl.clone(),
+                ..FfiSurface::default()
+            };
+            scanned.c.remove(&set);
+            scanned.hl.remove(&set);
+            let raw = enforce_optional_pointer_source(&source, &scanned, &owned);
+            assert!(raw.bound.is_empty(), "{owner}.{field}");
+            assert!(raw.errors.is_empty(), "{owner}.{field}: {:?}", raw.errors);
+
+            let complete = FfiSurface {
+                c,
+                hl,
+                ..FfiSurface::default()
+            };
+            let typed = enforce_optional_pointer_source(&source, &complete, &owned);
+            assert!(typed.errors.is_empty(), "{:?}", typed.errors);
+            assert_eq!(typed.bound.len(), 1);
+            assert_eq!(typed.bound[0].pointee, "ImageResourceFetch");
+            assert_eq!(typed.bound[0].free, free);
+        }
     }
 
     #[test]
