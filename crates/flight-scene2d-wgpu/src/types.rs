@@ -17,7 +17,7 @@ use flight_registry::KindMap;
 use flight_render::{CanvasHostSurfaces, NodeRenderer};
 use flight_render_wgpu::{
     WgpuRenderRegistries, WgpuRenderState, WgpuShapeMesh, WgpuShapeMeshBuffers,
-    WgpuTextureRenderTarget,
+    WgpuTextureRenderTarget, WgpuTrianglesBuffers,
 };
 use flight_surface::CanvasSurface;
 use flight_text::RichText;
@@ -147,7 +147,18 @@ pub(crate) struct Scene2DWgpuRuntime {
     pub(crate) velocity_pipeline: Option<WgpuVelocityPipeline>,
 }
 
+/// A TriangleBatch's per-node GPU buffers as renderer data. TS keeps the `WgpuTrianglesBuffers` set
+/// itself in the proxy's renderer data; Rust renderer data is a trait object, so the set rides in
+/// this record.
+// flight-lint: allow(conform-extra) Rust renderer data must implement the RendererData trait; TS stores the buffer set directly
+#[derive(Default)]
+pub struct WgpuTriangleBatchRendererData {
+    pub(crate) renderer_data: RendererDataFields,
+    pub buffers: WgpuTrianglesBuffers,
+}
+
 flight_node::impl_renderer_data!(WgpuShapeRendererData);
+flight_node::impl_renderer_data!(WgpuTriangleBatchRendererData);
 flight_node::impl_renderer_data!(WgpuTextLabelData);
 flight_node::impl_renderer_data!(WgpuRichTextData);
 flight_node::impl_renderer_data!(WgpuScale9ShapeData);

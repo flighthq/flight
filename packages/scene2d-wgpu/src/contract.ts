@@ -29,4 +29,5 @@ export * from './wgpuStandardMaterial.ts';
 export * from './wgpuTextInput.ts';
 export * from './wgpuTextLabel.ts';
 export * from './wgpuTilemap.ts';
+export * from './wgpuTriangleBatch.ts';
 export * from './wgpuVelocity.ts';

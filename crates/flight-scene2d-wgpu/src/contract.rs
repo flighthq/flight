@@ -31,4 +31,5 @@ pub use crate::wgpu_standard_material::*;
 pub use crate::wgpu_text_input::*;
 pub use crate::wgpu_text_label::*;
 pub use crate::wgpu_tilemap::*;
+pub use crate::wgpu_triangle_batch::*;
 pub use crate::wgpu_velocity::*;

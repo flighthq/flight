@@ -62,5 +62,7 @@ mod flight_scene2d_wgpu_wgpu_text_input_test;
 mod flight_scene2d_wgpu_wgpu_text_label_test;
 #[path = "wgpu_tilemap_test.rs"]
 mod flight_scene2d_wgpu_wgpu_tilemap_test;
+#[path = "wgpu_triangle_batch_test.rs"]
+mod flight_scene2d_wgpu_wgpu_triangle_batch_test;
 #[path = "wgpu_velocity_test.rs"]
 mod flight_scene2d_wgpu_wgpu_velocity_test;

@@ -7,15 +7,18 @@ protected:
   - createWgpuRichTextData
   - createWgpuScale9ShapeData
   - createWgpuShapeData
+  - createWgpuTriangleBatchData
   - wgpuQuadBatchVelocityWriter
   - destroyWgpuRichTextData
   - destroyWgpuScale9ShapeData
   - destroyWgpuShapeData
+  - destroyWgpuTriangleBatchData
   - drawWgpuScale9Sprite
   - drawWgpuSprite
   - drawWgpuMeshShape
   - drawWgpuParticleEmitter2D
   - drawWgpuRasterShape
+  - drawWgpuTriangleBatch
   - drawWgpuRichText
   - drawWgpuRichTextWithOverlay
   - drawWgpuScale9Shape

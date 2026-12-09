@@ -36,6 +36,7 @@ mod wgpu_standard_material;
 mod wgpu_text_input;
 mod wgpu_text_label;
 mod wgpu_tilemap;
+mod wgpu_triangle_batch;
 mod wgpu_velocity;
 
 pub mod contract;
@@ -81,6 +82,7 @@ pub use contract::WGPU_SHAPE_RENDERER;
 pub use contract::WGPU_SPRITE_RENDERER;
 pub use contract::WGPU_TEXT_LABEL_RENDERER;
 pub use contract::WGPU_TILEMAP_RENDERER;
+pub use contract::WGPU_TRIANGLE_BATCH_RENDERER;
 
 pub use contract::WgpuRenderStats;
 pub use contract::WgpuRichTextOverlay;

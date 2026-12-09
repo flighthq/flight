@@ -29,6 +29,7 @@ export * from './wgpuStandardMaterial.ts';
 export { enableWgpuTextInput } from './wgpuTextInput.ts';
 export { wgpuTextLabelRenderer } from './wgpuTextLabel.ts';
 export * from './wgpuTilemap.ts';
+export { wgpuTriangleBatchRenderer } from './wgpuTriangleBatch.ts';
 export {
   createWgpuVelocityTarget,
   registerWgpuVelocityWriter,
