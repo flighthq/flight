@@ -36,6 +36,16 @@ const INVENTORY: &[(&str, &str, RendererFamily)] = &[
         RendererFamily::GlMeshMaterial,
     ),
     (
+        "GL_CUSTOM_SHADER_QUAD_BATCH_RENDERER",
+        "flight-scene2d-gl",
+        RendererFamily::GlNode,
+    ),
+    (
+        "GL_CUSTOM_SHADER_TRIANGLE_BATCH_RENDERER",
+        "flight-scene2d-gl",
+        RendererFamily::GlNode,
+    ),
+    (
         "GL_DEPTH_MESH_MATERIAL_RENDERER",
         "flight-scene3d-gl",
         RendererFamily::GlMeshMaterial,
@@ -204,6 +214,16 @@ const INVENTORY: &[(&str, &str, RendererFamily)] = &[
         "WGPU_CUSTOM_SHADER_MESH_MATERIAL_RENDERER",
         "flight-scene3d-wgpu",
         RendererFamily::WgpuMeshMaterial,
+    ),
+    (
+        "WGPU_CUSTOM_SHADER_QUAD_BATCH_RENDERER",
+        "flight-scene2d-wgpu",
+        RendererFamily::WgpuNode,
+    ),
+    (
+        "WGPU_CUSTOM_SHADER_TRIANGLE_BATCH_RENDERER",
+        "flight-scene2d-wgpu",
+        RendererFamily::WgpuNode,
     ),
     (
         "WGPU_DEPTH_MESH_MATERIAL_RENDERER",

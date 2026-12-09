@@ -363,6 +363,16 @@ const TASK_S_REOPENED_ROWS: &[(&str, &str)] = &[
     ("scene2d-resources", "loadScene2DImageResources"),
 ];
 const TASK_S_FIX_MARKER: &str = "fn is_host_supplied_type(";
+// Public GL exports the default build cannot reach: it does not scan the GL crates, so each reads as
+// unscanned_crate there, the class of every other scene2d-gl export, while a GL-scanning build (host-sdl
+// or native) generates it and adds nothing to the native residual. The shrink check accepts exactly
+// these rows, with exactly that cause, only in a build that does not scan GL.
+const GL_PROFILE_ROWS: &[(&str, &str)] = &[
+    ("scene2d-gl", "areGlCustomShaderBatchGuardsEnabled"),
+    ("scene2d-gl", "enableGlCustomShaderBatchGuards"),
+    ("scene2d-gl", "explainGlCustomShaderBatch"),
+    ("scene2d-gl", "registerGlCustomBatchShader"),
+];
 const GENERATOR_PATH: &str = "crates/flight-ffi/build.rs";
 const NATIVE_BUILD: bool = cfg!(feature = "native");
 
@@ -383,6 +393,22 @@ fn without_task_s_reopenings(growth: Vec<String>, applies: bool) -> Vec<String> 
         .filter(|line| {
             !TASK_S_REOPENED_ROWS.iter().any(|(package, export)| {
                 *line == format!("added {package}\t{export}\tunreachable_carrier")
+            })
+        })
+        .collect();
+}
+
+// `growth` less the additions of exactly the GL profile rows as unscanned_crate, in a build that does
+// not scan the GL crates. Any other cause for one of those rows, and every other row, stays growth.
+fn without_gl_profile_rows(growth: Vec<String>, host_gl: bool) -> Vec<String> {
+    if host_gl {
+        return growth;
+    }
+    return growth
+        .into_iter()
+        .filter(|line| {
+            !GL_PROFILE_ROWS.iter().any(|(package, export)| {
+                *line == format!("added {package}\t{export}\tunscanned_crate")
             })
         })
         .collect();
@@ -671,9 +697,12 @@ mod census_residual {
         };
         let reopening =
             task_s_reopening_applies(&base_generator().unwrap_or_default(), NATIVE_BUILD);
-        let growth = without_task_s_reopenings(
-            residual_growth(&residual_rows(&base), &residual_rows(&expected_residual())),
-            reopening,
+        let growth = without_gl_profile_rows(
+            without_task_s_reopenings(
+                residual_growth(&residual_rows(&base), &residual_rows(&expected_residual())),
+                reopening,
+            ),
+            HOST_GL_BUILD,
         );
         assert!(
             growth.is_empty(),
@@ -727,6 +756,50 @@ mod census_residual {
             });
             assert!(rejected.is_err(), "{delta:?} was accepted");
         }
+    }
+
+    // The GL profile rows are unscanned in a build that does not scan GL and generated in one that
+    // does, so they never reach the GL-scanning (native) residual.
+    #[test]
+    fn gl_profile_rows_are_unscanned_without_gl_and_generated_with_gl() {
+        for (package, export) in GL_PROFILE_ROWS {
+            let unscanned = format!("{package}\t{export}\tunscanned_crate");
+            let in_residual = generated_residual().lines().any(|line| line == unscanned);
+            assert_eq!(in_residual, !HOST_GL_BUILD, "{package} {export}");
+            if HOST_GL_BUILD {
+                let generated = format!("{package}\t{export}\tgenerated");
+                assert!(
+                    generated_census()
+                        .lines()
+                        .any(|line| line.starts_with(&generated)),
+                    "{package} {export} must be generated where GL is scanned"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn shrink_check_accepts_the_gl_profile_rows_only_as_unscanned_outside_gl_builds() {
+        let base = residual_rows("# h\nother\th\tunscanned_crate\n");
+        let mut added = String::from("# h\nother\th\tunscanned_crate\n");
+        for (package, export) in GL_PROFILE_ROWS {
+            added.push_str(&format!("{package}\t{export}\tunscanned_crate\n"));
+        }
+        let head = residual_rows(&added);
+        assert!(without_gl_profile_rows(residual_growth(&base, &head), false).is_empty());
+        assert_eq!(
+            without_gl_profile_rows(residual_growth(&base, &head), true).len(),
+            GL_PROFILE_ROWS.len()
+        );
+        // Any other cause for a profile row stays growth.
+        let mut other = String::from("# h\nother\th\tunscanned_crate\n");
+        for (package, export) in GL_PROFILE_ROWS {
+            other.push_str(&format!("{package}\t{export}\tunreachable_carrier\n"));
+        }
+        assert_eq!(
+            without_gl_profile_rows(residual_growth(&base, &residual_rows(&other)), false).len(),
+            GL_PROFILE_ROWS.len()
+        );
     }
 
     #[test]

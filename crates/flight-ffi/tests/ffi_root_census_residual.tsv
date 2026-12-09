@@ -250,13 +250,16 @@ render-gl	withGlRenderState	unscanned_crate
 render-gl	withGlRenderTextures	unscanned_crate
 scene2d	HtmlView.data.element	node_data_field_accessor
 scene2d-gl	areGlColorAdjustmentGuardsEnabled	unscanned_crate
+scene2d-gl	areGlCustomShaderBatchGuardsEnabled	unscanned_crate
 scene2d-gl	createGlCacheState	unscanned_crate
 scene2d-gl	createGlVelocityTarget	unscanned_crate
 scene2d-gl	enableGlClipSupport	unscanned_crate
 scene2d-gl	enableGlColorAdjustmentGuards	unscanned_crate
+scene2d-gl	enableGlCustomShaderBatchGuards	unscanned_crate
 scene2d-gl	enableGlRenderCache	unscanned_crate
 scene2d-gl	enableGlStrokePathTessellation	unscanned_crate
 scene2d-gl	enableGlTextInput	unscanned_crate
+scene2d-gl	explainGlCustomShaderBatch	unscanned_crate
 scene2d-gl	explainGlScene2DCoverage	unscanned_crate
 scene2d-gl	getGlShapeRasterizer	unscanned_crate
 scene2d-gl	glNode2DVelocityWriter	unscanned_crate
@@ -266,6 +269,7 @@ scene2d-gl	glScene2DRenderPreset	unscanned_crate
 scene2d-gl	hasGlScene2DCoverage	unscanned_crate
 scene2d-gl	refreshGlRenderCache	unscanned_crate
 scene2d-gl	registerGlColorAdjustmentMaterialFeature	unscanned_crate
+scene2d-gl	registerGlCustomBatchShader	unscanned_crate
 scene2d-gl	registerGlShapeRasterizer	unscanned_crate
 scene2d-gl	registerGlStandardMaterial	unscanned_crate
 scene2d-gl	registerGlVelocityWriter	unscanned_crate
