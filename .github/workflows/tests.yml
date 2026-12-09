@@ -142,8 +142,17 @@ jobs:
           node-version: 22
           cache: 'npm'
       - run: npm ci
-      # flight-ffi's C-consumer tests are the rust-ffi legs below.
-      - run: cargo test --workspace --exclude flight-host-sdl --exclude flight-ffi --no-fail-fast
+      # flight-ffi's C-consumer tests are the rust-ffi legs below. With --no-fail-fast a failing test's
+      # panic sits wherever its target ran, so on failure the step ends with a digest of the captured
+      # log (scripts/cargo-test-summary.sh): each failed test's output, the failed tests and targets.
+      - name: SDK tests
+        run: |
+          set +e -uo pipefail
+          log="$RUNNER_TEMP/cargo-test.log"
+          cargo test --workspace --exclude flight-host-sdl --exclude flight-ffi --no-fail-fast 2>&1 | tee "$log"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then bash scripts/cargo-test-summary.sh "$log"; fi
+          exit "$status"
 
   # One leg per prebuilt flight-ffi static library. Each leg builds its archive as its own step, so a
   # library that does not build is reported there and never mistaken for a test failure, then hands
@@ -218,13 +227,19 @@ jobs:
       - name: C-consumer tests
         env:
           FLIGHT_FFI_TEST_LIBRARIES: ${{ matrix.library }}
+        # On failure the step ends with a digest of the captured log, as in the SDK job.
         run: |
+          set +e -uo pipefail
+          log="$RUNNER_TEMP/cargo-test.log"
           if [ "${{ matrix.display }}" = true ]; then
             xvfb-run -a -s "-screen 0 1280x720x24" \
-              cargo test --package flight-ffi ${{ matrix.test-features }} --test tests --no-fail-fast
+              cargo test --package flight-ffi ${{ matrix.test-features }} --test tests --no-fail-fast 2>&1 | tee "$log"
           else
-            cargo test --package flight-ffi ${{ matrix.test-features }} --test tests --no-fail-fast
+            cargo test --package flight-ffi ${{ matrix.test-features }} --test tests --no-fail-fast 2>&1 | tee "$log"
           fi
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then bash scripts/cargo-test-summary.sh "$log"; fi
+          exit "$status"
 
   # Two suites, one job: the merged unit run (one shared jsdom environment; the isolated per-package
   # shards and tool-capture's browser contracts run nightly) and the host backends, which run under
