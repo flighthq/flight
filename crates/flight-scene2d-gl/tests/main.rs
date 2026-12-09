@@ -58,6 +58,8 @@ mod flight_scene2d_gl_gl_text_input_test;
 mod flight_scene2d_gl_gl_text_label_test;
 #[path = "gl_tilemap_test.rs"]
 mod flight_scene2d_gl_gl_tilemap_test;
+#[path = "gl_triangle_batch_test.rs"]
+mod flight_scene2d_gl_gl_triangle_batch_test;
 #[path = "gl_velocity_test.rs"]
 mod flight_scene2d_gl_gl_velocity_test;
 #[path = "scene2d_gl_pipeline_test.rs"]

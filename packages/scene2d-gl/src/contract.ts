@@ -27,5 +27,6 @@ export * from './glStandardMaterial.ts';
 export * from './glTextInput.ts';
 export * from './glTextLabel.ts';
 export * from './glTilemap.ts';
+export * from './glTriangleBatch.ts';
 export * from './glVelocity.ts';
 export * from './scene2DGlPipeline.ts';

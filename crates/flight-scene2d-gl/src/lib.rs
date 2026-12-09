@@ -34,6 +34,7 @@ mod gl_standard_material;
 mod gl_text_input;
 mod gl_text_label;
 mod gl_tilemap;
+mod gl_triangle_batch;
 mod gl_velocity;
 mod scene2d_gl_pipeline;
 mod scene2d_gl_runtime;
@@ -80,6 +81,7 @@ pub use contract::GL_SCENE2D_RENDERER;
 pub use contract::GL_SHAPE_RENDERER;
 pub use contract::GL_SPRITE_RENDERER;
 pub use contract::GL_TEXT_LABEL_RENDERER;
+pub use contract::GL_TRIANGLE_BATCH_RENDERER;
 
 pub use contract::GlRichTextOverlay;
 pub use contract::GlShapeRasterizer;

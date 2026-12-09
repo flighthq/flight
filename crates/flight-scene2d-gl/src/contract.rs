@@ -28,6 +28,7 @@ pub use crate::gl_standard_material::*;
 pub use crate::gl_text_input::*;
 pub use crate::gl_text_label::*;
 pub use crate::gl_tilemap::*;
+pub use crate::gl_triangle_batch::*;
 pub use crate::gl_velocity::*;
 pub use crate::scene2d_gl_pipeline::*;
 pub use crate::types::*;

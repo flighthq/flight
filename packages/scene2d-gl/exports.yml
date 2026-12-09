@@ -27,6 +27,7 @@ protected:
   - drawGlMeshShape
   - drawGlParticleEmitter2D
   - drawGlRasterShape
+  - drawGlTriangleBatch
   - drawGlRichText
   - drawGlRichTextWithOverlay
   - drawGlScale9Shape

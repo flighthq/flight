@@ -30,6 +30,7 @@ export * from './glStandardMaterial.ts';
 export { enableGlTextInput } from './glTextInput.ts';
 export { glTextLabelRenderer } from './glTextLabel.ts';
 export * from './glTilemap.ts';
+export { glTriangleBatchRenderer } from './glTriangleBatch.ts';
 export {
   createGlVelocityTarget,
   glNode2DVelocityWriter,
