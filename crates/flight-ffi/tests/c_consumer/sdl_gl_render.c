@@ -199,7 +199,7 @@ static bool pixel_matches(const unsigned char *frame, int x, int y, uint32_t rgb
 
 typedef struct GlCompressedUploadProbe {
   void *state;
-  const void *resource;
+  void *resource;
   void (*get_integer)(unsigned int, int *);
   unsigned int texture;
   unsigned int unit;
