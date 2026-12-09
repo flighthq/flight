@@ -169,12 +169,14 @@ pub struct WgpuCustomShaderBatchBuffers {
 
 /// Why a CustomShaderMaterial batch would or would not draw (TS `WgpuCustomShaderBatchExplanation`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
 pub struct WgpuCustomShaderBatchExplanation {
     pub status: WgpuCustomShaderBatchStatus,
 }
 
 /// `Ready` draws; every other status draws nothing (TS `WgpuCustomShaderBatchStatus`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum WgpuCustomShaderBatchStatus {
     EmptyKey,
     InvalidAttribute,

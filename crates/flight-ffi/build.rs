@@ -12,6 +12,7 @@ mod host_seam;
 mod interaction_carriers;
 mod json_registry_seam;
 mod log_transport_carriers;
+mod material_carriers;
 mod morph_binding_carriers;
 mod native_bindings;
 mod node_carriers;
@@ -6124,6 +6125,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(&skeleton2d_carriers::source());
     all_output.push_str(audio_carriers::SOURCE);
     all_output.push_str(&share_carriers::source());
+    all_output.push_str(material_carriers::SOURCE);
     all_output.push_str(&node_carriers::source());
     all_output.push_str(record_carriers::SOURCE);
     all_output.push_str(interaction_carriers::SOURCE);

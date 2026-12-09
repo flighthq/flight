@@ -120,12 +120,14 @@ pub(crate) struct GlCustomBatchProgram {
 
 /// Why a CustomShaderMaterial batch would or would not draw (TS `GlCustomShaderBatchExplanation`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
 pub struct GlCustomShaderBatchExplanation {
     pub status: GlCustomShaderBatchStatus,
 }
 
 /// `Ready` draws; every other status draws nothing (TS `GlCustomShaderBatchStatus`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum GlCustomShaderBatchStatus {
     CompileFailed,
     EmptyKey,
