@@ -175,6 +175,14 @@ function readCrateVersion(commit: string): string {
 // gives a wrong "no" whenever the release is cut from a checkout that tracks another branch, or none.
 function readIsCommitPushed(commit: string): boolean | null {
   if (git('remote') === '') return null;
+  // The answer comes from this clone's record of the remote, which is stale whenever the push was made
+  // from another clone. Refresh it first; a failed fetch (offline) leaves the record as it was, and the
+  // refusal below then says how to proceed.
+  try {
+    execFileSync('git', ['fetch', '--all', '--quiet'], { cwd: root, stdio: 'ignore' });
+  } catch {
+    console.warn('[release:cut] could not fetch; checking against the remote branches as last fetched');
+  }
   return git('branch', '--remotes', '--contains', commit) !== '';
 }
 
