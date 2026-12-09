@@ -306,7 +306,10 @@ pub fn generate(
         // A native host facade (`flight.<Name>` for hl and cpp only) shares its name with a
         // JavaScript-only declaration: each target keeps its own, and neither replaces the other.
         if source.starts_with(HOST_FACADE_MARKER) || source.starts_with(NATIVE_ONLY_FACADE_MARKER) {
-            conditional_facades.insert(name.clone(), js_conditional_facade(name, source));
+            conditional_facades.insert(
+                name.clone(),
+                js_conditional_facade(name, decl.decl.type_parameters(), source),
+            );
             continue;
         }
         let shape = read_rust_shape(source);
@@ -315,7 +318,10 @@ pub fn generate(
         }
         plan.variant_spellings
             .insert(name.clone(), shape.int_variants.clone());
-        conditional_facades.insert(name.clone(), js_conditional_facade(name, source));
+        conditional_facades.insert(
+            name.clone(),
+            js_conditional_facade(name, decl.decl.type_parameters(), source),
+        );
     }
     let write = |path: PathBuf, content: String| write_if_changed(&path, &content);
     std::fs::create_dir_all(js_dir.join("_fn")).unwrap();
@@ -714,15 +720,17 @@ fn is_string_enum(decl: &TypeDecl) -> bool {
 }
 
 // The Rust-derived facade wrapped so JavaScript sees the typed declaration and every other target the
-// Rust facade, byte for byte.
-fn js_conditional_facade(name: &str, rust_facade: &str) -> String {
+// Rust facade, byte for byte. A generic typed declaration keeps its type parameters on the JavaScript
+// branch; each branch compiles alone, so the native branch stays as the Rust facade names it.
+fn js_conditional_facade(name: &str, type_parameters: &[String], rust_facade: &str) -> String {
+    let params = generic_clause(type_parameters);
     let body = match rust_facade.split_once("package flight;\n") {
         Some((leading, rest)) => format!("{leading}{}", rest.trim_start_matches('\n')),
         None => rust_facade.to_string(),
     };
     let body = body.trim_end();
     return format!(
-        "package flight;\n\n#if (js && flight_esm)\n\ntypedef {name} = {PKG}.{name};\n\n#elseif js\n\n#error \"flight.{name} on js requires flight_esm.\"\n\n#else\n\n{body}\n\n#end\n"
+        "package flight;\n\n#if (js && flight_esm)\n\ntypedef {name}{params} = {PKG}.{name}{params};\n\n#elseif js\n\n#error \"flight.{name} on js requires flight_esm.\"\n\n#else\n\n{body}\n\n#end\n"
     );
 }
 
@@ -1707,7 +1715,7 @@ mod tests {
             let host = format!(
                 "{HOST_FACADE_MARKER}NET */\npackage flight;\n\n#if hl\ntypedef NetCapability = flight._hl.NetCapability;\n#end\n"
             );
-            let facade = js_conditional_facade("NetCapability", &host);
+            let facade = js_conditional_facade("NetCapability", &[], &host);
             assert!(facade.starts_with(
                 "package flight;\n\n#if (js && flight_esm)\n\ntypedef NetCapability = flight._js.NetCapability;\n"
             ));
@@ -1716,6 +1724,31 @@ mod tests {
                 facade.contains(&format!(
                     "#else\n\n{HOST_FACADE_MARKER}NET */\n#if hl\ntypedef NetCapability = flight._hl.NetCapability;\n#end\n\n#end\n"
                 )),
+                "{facade}"
+            );
+        }
+    }
+
+    mod js_conditional_facade_generic {
+        use super::*;
+
+        // A generic typed declaration (CanvasShapeCommand<K> under the canvas host features) keeps
+        // its type parameters on the JavaScript branch, or Haxe reports too few type parameters,
+        // while the native branch keeps the non-generic Rust facade.
+        #[test]
+        fn keeps_the_type_parameters_on_the_javascript_branch() {
+            let native = format!(
+                "{NATIVE_ONLY_FACADE_MARKER}\npackage flight;\n\n#if hl\ntypedef CanvasShapeCommand = flight._hl.CanvasShapeCommand;\n#end\n"
+            );
+            let facade = js_conditional_facade("CanvasShapeCommand", &["K".to_string()], &native);
+            assert!(
+                facade.contains(
+                    "typedef CanvasShapeCommand<K> = flight._js.CanvasShapeCommand<K>;\n"
+                ),
+                "{facade}"
+            );
+            assert!(
+                facade.contains("typedef CanvasShapeCommand = flight._hl.CanvasShapeCommand;"),
                 "{facade}"
             );
         }
