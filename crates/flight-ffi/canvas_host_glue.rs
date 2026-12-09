@@ -45,14 +45,14 @@ fn ffi_resolve_native_canvas_lent_capability(
     return ffi_native_canvas_hosts().lent.get(&token).cloned();
 }
 
-#[doc = "flight-ffi section|FLIGHT_HOST_CANVAS"]
-#[doc = "flight-ffi contract|Creates a native software Canvas 2D host and returns an owned opaque host; release it with flight_destroy_native_canvas_host. Its lent capability creates offscreen canvas surfaces (flight_create_canvas_host_surface) that draw the full Canvas 2D contract in software; this host is created without a glyph rasterizer, so text on its surfaces draws and measures nothing. Creation holds no OS resource; it returns NULL only when the handle sequence is exhausted. The handle is a registry token, never a pointer to memory: a destroyed, unknown, forged or other-family handle makes every host call fail closed."]
-#[doc = "flight-ffi ownership|owned-return|flight_destroy_native_canvas_host|FfiNativeCanvasHostHandle"]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_create_native_canvas_host() -> *mut FfiNativeCanvasHostHandle {
-    let Ok(host) =
-        std::panic::catch_unwind(|| flight_host_canvas::create_native_canvas_host(None))
-    else {
+// Creates a native canvas host over `glyphs` and registers it with its lent capability; NULL when
+// creation panics or the handle sequence is exhausted.
+fn ffi_register_native_canvas_host(
+    glyphs: Option<&flight_sdk::HostGlyphCapabilities>,
+) -> *mut FfiNativeCanvasHostHandle {
+    let Ok(host) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        flight_host_canvas::create_native_canvas_host(glyphs)
+    })) else {
         return std::ptr::null_mut();
     };
     let capability = flight_host_canvas::get_native_canvas_host_capability(&host).clone();
@@ -72,6 +72,14 @@ pub unsafe extern "C" fn flight_create_native_canvas_host() -> *mut FfiNativeCan
         },
     );
     return std::ptr::without_provenance_mut(token);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_CANVAS"]
+#[doc = "flight-ffi contract|Creates a native software Canvas 2D host and returns an owned opaque host; release it with flight_destroy_native_canvas_host. Its lent capability creates offscreen canvas surfaces (flight_create_canvas_host_surface) that draw the full Canvas 2D contract in software; this host is created without a glyph rasterizer, so text on its surfaces draws and measures nothing (flight_create_native_canvas_host_with_text_host, built with FLIGHT_HOST_TEXT, draws text). Creation holds no OS resource; it returns NULL only when the handle sequence is exhausted. The handle is a registry token, never a pointer to memory: a destroyed, unknown, forged or other-family handle makes every host call fail closed."]
+#[doc = "flight-ffi ownership|owned-return|flight_destroy_native_canvas_host|FfiNativeCanvasHostHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_native_canvas_host() -> *mut FfiNativeCanvasHostHandle {
+    return ffi_register_native_canvas_host(None);
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_CANVAS"]

@@ -49,6 +49,9 @@ const ACCESSORS: &[&str] = &[
     "flight_set_canvas_render_state_options_canvas_host",
 ];
 
+// The C functions the text-host glue emits when the host-text feature is also built.
+const TEXT_HOST_ACCESSORS: &[&str] = &["flight_create_native_canvas_host_with_text_host"];
+
 // The release neither produces nor consumes an SDK carrier, so it stays out of the reachability
 // surface.
 const OFF_SURFACE: &[&str] = &["flight_destroy_native_canvas_host"];
@@ -130,6 +133,12 @@ pub(crate) fn check_exports(exports: &BTreeSet<String>) -> Result<(), String> {
 
 pub(crate) fn generate() -> HostSection {
     let output = include_str!("canvas_host_glue.rs").to_string();
+    let expected: BTreeSet<_> = FEATURE
+        .lowerings
+        .iter()
+        .map(|(_, c)| *c)
+        .chain(ACCESSORS.iter().copied())
+        .collect();
     let parsed = syn::parse_file(&output).expect("native canvas host glue parses");
     let mut surface: Vec<String> = parsed
         .items
@@ -141,12 +150,6 @@ pub(crate) fn generate() -> HostSection {
             return matches!(function.vis, syn::Visibility::Public(_))
                 .then(|| function.sig.ident.to_string());
         })
-        .collect();
-    let expected: BTreeSet<_> = FEATURE
-        .lowerings
-        .iter()
-        .map(|(_, c)| *c)
-        .chain(ACCESSORS.iter().copied())
         .collect();
     assert_eq!(
         surface.iter().map(String::as_str).collect::<BTreeSet<_>>(),
@@ -167,4 +170,16 @@ pub(crate) fn generate() -> HostSection {
         surface,
         report,
     };
+}
+
+// Appends the constructor that draws text through a text host's rasterizer, for a build that also
+// carries the host-text section.
+pub(crate) fn append_text_host_glue(section: &mut HostSection) {
+    section.output.push('\n');
+    section
+        .output
+        .push_str(include_str!("canvas_text_host_glue.rs"));
+    section
+        .surface
+        .extend(TEXT_HOST_ACCESSORS.iter().map(|name| name.to_string()));
 }

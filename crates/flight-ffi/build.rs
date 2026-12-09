@@ -9673,6 +9673,9 @@ fn generate_host_sections(
         host_seam::check_host_scan_membership(feature, &exports)
             .unwrap_or_else(|error| panic!("{error}"));
         let mut section = host_seam::generate_host_section(feature);
+        if feature.feature == "host-canvas" && is_cargo_feature_enabled("CARGO_FEATURE_HOST_TEXT") {
+            host_seam::append_canvas_text_host_glue(&mut section);
+        }
         let tags: String = feature
             .token_names
             .iter()

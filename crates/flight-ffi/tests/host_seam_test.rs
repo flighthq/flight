@@ -613,6 +613,13 @@ mod canvas_build_section {
         }
     }
 
+    // A canvas host draws text through a text host's rasterizer only when that host is built too.
+    #[test]
+    fn creates_a_text_drawing_canvas_host_only_with_the_text_host() {
+        let name = " flight_create_native_canvas_host_with_text_host(";
+        assert_eq!(HEADER.contains(name), cfg!(feature = "host-text"));
+    }
+
     #[test]
     fn resolves_the_lent_capability_in_the_canvas_surface_consumer() {
         let name = "flight_create_canvas_host_surface";

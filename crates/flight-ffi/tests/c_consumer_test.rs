@@ -2422,6 +2422,41 @@ fn native_canvas_scene_renders_through_the_canvas_renderer_under_sanitizers() {
     );
 }
 
+// A canvas host created over a live text host draws a text label in the generated font through the
+// canvas renderer from strict C: the glyph's pixels read back in the label's color, and once the
+// text host is disposed the canvas host keeps drawing but text draws nothing.
+#[cfg(all(feature = "host-canvas", feature = "host-text"))]
+#[test]
+fn native_canvas_host_draws_text_through_a_text_host_under_sanitizers() {
+    let text = text_fixture::write();
+    let Some(consumer) = z_compile_and_link(
+        Library::HostCanvasText,
+        "native_canvas_text.c",
+        "native_canvas_text",
+        true,
+        false,
+        |_| {
+            return vec![
+                "-DFLIGHT_HOST_CANVAS=1".to_string(),
+                "-DFLIGHT_HOST_TEXT=1".to_string(),
+            ];
+        },
+    ) else {
+        return;
+    };
+    let output = consumer.command().arg(&text.font).output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "flight-ffi native canvas text: ok"
+    );
+}
+
 // The child process reads and checks the two real Unix stream endpoints used from strict C.
 #[cfg(all(unix, feature = "host-ipc-unix"))]
 #[test]
@@ -3540,6 +3575,8 @@ fn build_static_library_with_cargo(library: Library) -> PathBuf {
         Library::HostIpcUnix => Some(("host-ipc-unix", "flight-ffi-host-ipc-unix")),
         #[cfg(feature = "host-canvas")]
         Library::HostCanvas => Some(("host-canvas", "flight-ffi-host-canvas")),
+        #[cfg(all(feature = "host-canvas", feature = "host-text"))]
+        Library::HostCanvasText => Some(("host-canvas,host-text", "flight-ffi-host-canvas-text")),
         #[cfg(feature = "host-platform-native")]
         Library::HostPlatformNative => {
             Some(("host-platform-native", "flight-ffi-host-platform-native"))
@@ -3677,6 +3714,8 @@ fn static_library_identifier(library: Library) -> &'static str {
         Library::HostIpcUnix => "host-ipc-unix",
         #[cfg(feature = "host-canvas")]
         Library::HostCanvas => "host-canvas",
+        #[cfg(all(feature = "host-canvas", feature = "host-text"))]
+        Library::HostCanvasText => "host-canvas-text",
         #[cfg(feature = "host-platform-native")]
         Library::HostPlatformNative => "host-platform-native",
         #[cfg(feature = "host-sdl")]
@@ -3720,6 +3759,8 @@ fn static_library_identifier_is_available(identifier: &str) -> bool {
         "host-ipc-unix" => true,
         #[cfg(feature = "host-canvas")]
         "host-canvas" => true,
+        #[cfg(all(feature = "host-canvas", feature = "host-text"))]
+        "host-canvas-text" => true,
         #[cfg(feature = "host-platform-native")]
         "host-platform-native" => true,
         #[cfg(feature = "host-sdl")]
@@ -4210,6 +4251,8 @@ enum Library {
     HostIpcUnix,
     #[cfg(feature = "host-canvas")]
     HostCanvas,
+    #[cfg(all(feature = "host-canvas", feature = "host-text"))]
+    HostCanvasText,
     #[cfg(feature = "host-platform-native")]
     HostPlatformNative,
     #[cfg(feature = "host-sdl")]

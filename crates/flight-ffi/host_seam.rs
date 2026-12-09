@@ -660,6 +660,12 @@ pub fn collect_host_exports(source_files: &[String]) -> std::collections::BTreeS
 }
 
 /// The wrappers for `feature`, each carrying the feature's section tag.
+/// Adds the canvas host constructor that draws text through a text host to the host-canvas
+/// section, for a build that also carries the host-text section.
+pub fn append_canvas_text_host_glue(section: &mut HostSection) {
+    canvas_host_section::append_text_host_glue(section);
+}
+
 pub fn generate_host_section(feature: &HostFeature) -> HostSection {
     if feature.feature == audio_codecs_host_section::FEATURE.feature {
         return audio_codecs_host_section::generate();
