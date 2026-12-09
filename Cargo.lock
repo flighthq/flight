@@ -288,7 +288,7 @@ dependencies = [
 
 [[package]]
 name = "cargo-flight-lint"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -592,14 +592,14 @@ dependencies = [
 
 [[package]]
 name = "flight-abc"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
 ]
 
 [[package]]
 name = "flight-accessibility"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -608,7 +608,7 @@ dependencies = [
 
 [[package]]
 name = "flight-adjustments"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-materials",
@@ -616,14 +616,14 @@ dependencies = [
 
 [[package]]
 name = "flight-amf"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
 ]
 
 [[package]]
 name = "flight-animation"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-signals",
@@ -631,7 +631,7 @@ dependencies = [
 
 [[package]]
 name = "flight-app"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -645,7 +645,7 @@ dependencies = [
 
 [[package]]
 name = "flight-assets"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -658,7 +658,7 @@ dependencies = [
 
 [[package]]
 name = "flight-audio"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-buffer",
  "flight-entity",
@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "flight-bindgen"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-compiler",
  "serde_json",
@@ -680,11 +680,11 @@ dependencies = [
 
 [[package]]
 name = "flight-binpack"
-version = "0.7.0"
+version = "0.8.0"
 
 [[package]]
 name = "flight-bitmap"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -695,7 +695,7 @@ dependencies = [
 
 [[package]]
 name = "flight-bitmap-wasm"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "wasm-bindgen",
@@ -703,7 +703,7 @@ dependencies = [
 
 [[package]]
 name = "flight-bitmapfont"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-entity",
@@ -716,7 +716,7 @@ dependencies = [
 
 [[package]]
 name = "flight-bitmapfont-formats"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmapfont",
  "flight-encoding",
@@ -735,7 +735,7 @@ dependencies = [
 
 [[package]]
 name = "flight-bitmaptext"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-entity",
@@ -750,14 +750,14 @@ dependencies = [
 
 [[package]]
 name = "flight-buffer"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
 ]
 
 [[package]]
 name = "flight-camera"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -766,7 +766,7 @@ dependencies = [
 
 [[package]]
 name = "flight-camera-controls"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-camera",
  "flight-entity",
@@ -776,7 +776,7 @@ dependencies = [
 
 [[package]]
 name = "flight-capture"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-entity",
@@ -786,7 +786,7 @@ dependencies = [
 
 [[package]]
 name = "flight-clip"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -797,7 +797,7 @@ dependencies = [
 
 [[package]]
 name = "flight-clipboard"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -806,7 +806,7 @@ dependencies = [
 
 [[package]]
 name = "flight-clock"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-signals",
@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "flight-collision"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-log",
@@ -822,14 +822,14 @@ dependencies = [
 
 [[package]]
 name = "flight-color"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
 ]
 
 [[package]]
 name = "flight-command"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-node",
@@ -839,7 +839,7 @@ dependencies = [
 
 [[package]]
 name = "flight-compiler"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -849,7 +849,7 @@ dependencies = [
 
 [[package]]
 name = "flight-compression"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -857,7 +857,7 @@ dependencies = [
 
 [[package]]
 name = "flight-compression-wasm"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-compression",
  "wasm-bindgen",
@@ -865,7 +865,7 @@ dependencies = [
 
 [[package]]
 name = "flight-connectivity"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -875,7 +875,7 @@ dependencies = [
 
 [[package]]
 name = "flight-debug"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-log",
@@ -884,7 +884,7 @@ dependencies = [
 
 [[package]]
 name = "flight-device"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -893,7 +893,7 @@ dependencies = [
 
 [[package]]
 name = "flight-dialog"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-app",
  "flight-entity",
@@ -903,7 +903,7 @@ dependencies = [
 
 [[package]]
 name = "flight-easing"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-log",
@@ -911,7 +911,7 @@ dependencies = [
 
 [[package]]
 name = "flight-effects"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-color",
@@ -926,7 +926,7 @@ dependencies = [
 
 [[package]]
 name = "flight-effects-canvas"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-adjustments",
  "flight-effects",
@@ -941,7 +941,7 @@ dependencies = [
 
 [[package]]
 name = "flight-effects-gl"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-adjustments",
  "flight-bitmap",
@@ -962,7 +962,7 @@ dependencies = [
 
 [[package]]
 name = "flight-effects-wgpu"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-adjustments",
  "flight-bitmap",
@@ -981,18 +981,18 @@ dependencies = [
 
 [[package]]
 name = "flight-encoding"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
 ]
 
 [[package]]
 name = "flight-entity"
-version = "0.7.0"
+version = "0.8.0"
 
 [[package]]
 name = "flight-ffi"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "cc",
  "flight-ffi-gen",
@@ -1006,8 +1006,8 @@ dependencies = [
  "flight-host-ipc-unix",
  "flight-host-net",
  "flight-host-platform-native",
- "flight-host-shell",
  "flight-host-sdl",
+ "flight-host-shell",
  "flight-host-text",
  "flight-host-video-gl",
  "flight-host-video-wgpu",
@@ -1024,7 +1024,7 @@ dependencies = [
 
 [[package]]
 name = "flight-ffi-gen"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "quote",
  "syn 2.0.119",
@@ -1032,7 +1032,7 @@ dependencies = [
 
 [[package]]
 name = "flight-filesystem"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-dialog",
  "flight-entity",
@@ -1043,7 +1043,7 @@ dependencies = [
 
 [[package]]
 name = "flight-flow"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-log",
@@ -1051,7 +1051,7 @@ dependencies = [
 
 [[package]]
 name = "flight-font"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-buffer",
  "flight-entity",
@@ -1062,7 +1062,7 @@ dependencies = [
 
 [[package]]
 name = "flight-font-formats"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-buffer",
  "flight-compression",
@@ -1074,7 +1074,7 @@ dependencies = [
 
 [[package]]
 name = "flight-geolocation"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1082,7 +1082,7 @@ dependencies = [
 
 [[package]]
 name = "flight-geometry"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-log",
@@ -1090,7 +1090,7 @@ dependencies = [
 
 [[package]]
 name = "flight-gizmo"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-camera",
  "flight-entity",
@@ -1106,7 +1106,7 @@ dependencies = [
 
 [[package]]
 name = "flight-glyphatlas"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-entity",
@@ -1118,7 +1118,7 @@ dependencies = [
 
 [[package]]
 name = "flight-gui"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -1137,18 +1137,18 @@ dependencies = [
 
 [[package]]
 name = "flight-haptics"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-host",
 ]
 
 [[package]]
 name = "flight-host"
-version = "0.7.0"
+version = "0.8.0"
 
 [[package]]
 name = "flight-host-audio-codecs"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-audio",
  "flight-entity",
@@ -1162,7 +1162,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-audio-mixer"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1171,7 +1171,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-canvas"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "base64",
  "flight-app",
@@ -1196,7 +1196,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-canvas-gl"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-entity",
@@ -1209,7 +1209,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-canvas-wgpu"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-entity",
@@ -1224,7 +1224,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-cpal"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "cpal",
  "flight-host",
@@ -1234,7 +1234,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-headless"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-entity",
@@ -1252,7 +1252,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-image-codecs"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-image-codec",
  "jpeg-decoder",
@@ -1262,7 +1262,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-image-wgpu"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "base64",
  "flight-bitmap",
@@ -1282,7 +1282,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-ipc-unix"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1294,7 +1294,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-net"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flate2",
  "flight-buffer",
@@ -1318,24 +1318,15 @@ dependencies = [
 
 [[package]]
 name = "flight-host-platform-native"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-host",
  "flight-platform",
 ]
 
 [[package]]
-name = "flight-host-shell"
-version = "0.7.0"
-dependencies = [
- "flight-shell",
- "flight-stream",
- "futures",
-]
-
-[[package]]
 name = "flight-host-sdl"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-app",
  "flight-audio",
@@ -1383,8 +1374,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-host-shell"
+version = "0.8.0"
+dependencies = [
+ "flight-shell",
+ "flight-stream",
+ "futures",
+]
+
+[[package]]
 name = "flight-host-text"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-buffer",
@@ -1404,7 +1404,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-video-codecs"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-host",
  "flight-stream",
@@ -1413,7 +1413,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-video-gl"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "base64",
  "flight-buffer",
@@ -1425,7 +1425,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-video-native"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "base64",
  "flight-buffer",
@@ -1441,7 +1441,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-video-wgpu"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "base64",
  "flight-buffer",
@@ -1454,7 +1454,7 @@ dependencies = [
 
 [[package]]
 name = "flight-host-winit"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-app",
  "flight-bitmap",
@@ -1483,7 +1483,7 @@ dependencies = [
 
 [[package]]
 name = "flight-image"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-buffer",
@@ -1503,7 +1503,7 @@ dependencies = [
 
 [[package]]
 name = "flight-image-codec"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1511,7 +1511,7 @@ dependencies = [
 
 [[package]]
 name = "flight-image-fetch"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "base64",
  "flight-buffer",
@@ -1525,11 +1525,11 @@ dependencies = [
 
 [[package]]
 name = "flight-importdiagnostics"
-version = "0.7.0"
+version = "0.8.0"
 
 [[package]]
 name = "flight-input"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1539,7 +1539,7 @@ dependencies = [
 
 [[package]]
 name = "flight-interaction"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-clip",
@@ -1568,7 +1568,7 @@ dependencies = [
 
 [[package]]
 name = "flight-intl"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1576,7 +1576,7 @@ dependencies = [
 
 [[package]]
 name = "flight-ipc"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1584,7 +1584,7 @@ dependencies = [
 
 [[package]]
 name = "flight-keyboard"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1593,14 +1593,14 @@ dependencies = [
 
 [[package]]
 name = "flight-layout"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
 ]
 
 [[package]]
 name = "flight-lifecycle"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1609,7 +1609,7 @@ dependencies = [
 
 [[package]]
 name = "flight-lighting"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-color",
  "flight-entity",
@@ -1619,7 +1619,7 @@ dependencies = [
 
 [[package]]
 name = "flight-loader"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-buffer",
  "flight-entity",
@@ -1632,7 +1632,7 @@ dependencies = [
 
 [[package]]
 name = "flight-log"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1643,7 +1643,7 @@ dependencies = [
 
 [[package]]
 name = "flight-materials"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-color",
  "flight-entity",
@@ -1653,14 +1653,14 @@ dependencies = [
 
 [[package]]
 name = "flight-math"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
 ]
 
 [[package]]
 name = "flight-media"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-audio",
  "flight-bitmap",
@@ -1675,7 +1675,7 @@ dependencies = [
 
 [[package]]
 name = "flight-mediasession"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1684,7 +1684,7 @@ dependencies = [
 
 [[package]]
 name = "flight-menu"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1693,7 +1693,7 @@ dependencies = [
 
 [[package]]
 name = "flight-meshgeometry"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -1701,7 +1701,7 @@ dependencies = [
 
 [[package]]
 name = "flight-midi"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1712,7 +1712,7 @@ dependencies = [
 
 [[package]]
 name = "flight-motionpath"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -1721,7 +1721,7 @@ dependencies = [
 
 [[package]]
 name = "flight-movieclip"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -1737,7 +1737,7 @@ dependencies = [
 
 [[package]]
 name = "flight-net"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-buffer",
  "flight-entity",
@@ -1749,14 +1749,14 @@ dependencies = [
 
 [[package]]
 name = "flight-net-cookies"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "url",
 ]
 
 [[package]]
 name = "flight-node"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-adjustments",
  "flight-clip",
@@ -1771,7 +1771,7 @@ dependencies = [
 
 [[package]]
 name = "flight-notification"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1780,7 +1780,7 @@ dependencies = [
 
 [[package]]
 name = "flight-particleemitter"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -1795,7 +1795,7 @@ dependencies = [
 
 [[package]]
 name = "flight-particles"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -1805,7 +1805,7 @@ dependencies = [
 
 [[package]]
 name = "flight-particles-formats"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-importdiagnostics",
@@ -1817,7 +1817,7 @@ dependencies = [
 
 [[package]]
 name = "flight-path"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -1825,7 +1825,7 @@ dependencies = [
 
 [[package]]
 name = "flight-path-boolean"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -1834,14 +1834,14 @@ dependencies = [
 
 [[package]]
 name = "flight-path-formats"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-path",
 ]
 
 [[package]]
 name = "flight-permissions"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geolocation",
@@ -1851,7 +1851,7 @@ dependencies = [
 
 [[package]]
 name = "flight-physics2d"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-collision",
  "flight-entity",
@@ -1864,7 +1864,7 @@ dependencies = [
 
 [[package]]
 name = "flight-physics2d-abi"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-collision",
  "flight-entity",
@@ -1874,7 +1874,7 @@ dependencies = [
 
 [[package]]
 name = "flight-physics2d-abi-wasm"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-physics2d-abi",
@@ -1884,7 +1884,7 @@ dependencies = [
 
 [[package]]
 name = "flight-physics3d"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-collision",
  "flight-entity",
@@ -1898,7 +1898,7 @@ dependencies = [
 
 [[package]]
 name = "flight-physics3d-abi"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-collision",
  "flight-entity",
@@ -1908,7 +1908,7 @@ dependencies = [
 
 [[package]]
 name = "flight-physics3d-abi-wasm"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-physics3d-abi",
@@ -1918,7 +1918,7 @@ dependencies = [
 
 [[package]]
 name = "flight-picking"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-camera",
  "flight-entity",
@@ -1931,7 +1931,7 @@ dependencies = [
 
 [[package]]
 name = "flight-platform"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1939,7 +1939,7 @@ dependencies = [
 
 [[package]]
 name = "flight-power"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1948,7 +1948,7 @@ dependencies = [
 
 [[package]]
 name = "flight-preferences"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1960,7 +1960,7 @@ dependencies = [
 
 [[package]]
 name = "flight-print"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-buffer",
  "flight-host",
@@ -1968,7 +1968,7 @@ dependencies = [
 
 [[package]]
 name = "flight-protocol"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -1977,7 +1977,7 @@ dependencies = [
 
 [[package]]
 name = "flight-quadbatch"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -1991,7 +1991,7 @@ dependencies = [
 
 [[package]]
 name = "flight-regexp"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "regress",
@@ -1999,14 +1999,14 @@ dependencies = [
 
 [[package]]
 name = "flight-registry"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
 ]
 
 [[package]]
 name = "flight-render"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-adjustments",
  "flight-camera",
@@ -2033,7 +2033,7 @@ dependencies = [
 
 [[package]]
 name = "flight-render-gl"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-app",
  "flight-bitmap",
@@ -2061,7 +2061,7 @@ dependencies = [
 
 [[package]]
 name = "flight-render-wgpu"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-app",
  "flight-bitmap",
@@ -2093,14 +2093,14 @@ dependencies = [
 
 [[package]]
 name = "flight-requirement"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
 ]
 
 [[package]]
 name = "flight-requirement-catalog"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-requirement",
@@ -2108,7 +2108,7 @@ dependencies = [
 
 [[package]]
 name = "flight-requirement-codegen"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-requirement",
@@ -2117,11 +2117,11 @@ dependencies = [
 
 [[package]]
 name = "flight-resource"
-version = "0.7.0"
+version = "0.8.0"
 
 [[package]]
 name = "flight-scene-document"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-camera",
  "flight-entity",
@@ -2136,7 +2136,7 @@ dependencies = [
 
 [[package]]
 name = "flight-scene2d"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-adjustments",
  "flight-animation",
@@ -2153,7 +2153,7 @@ dependencies = [
 
 [[package]]
 name = "flight-scene2d-canvas"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-bitmaptext",
@@ -2190,7 +2190,7 @@ dependencies = [
 
 [[package]]
 name = "flight-scene2d-formats"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-animation",
  "flight-bitmap",
@@ -2224,7 +2224,7 @@ dependencies = [
 
 [[package]]
 name = "flight-scene2d-gl"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "bytemuck",
  "flight-bitmap",
@@ -2264,7 +2264,7 @@ dependencies = [
 
 [[package]]
 name = "flight-scene2d-resources"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-audio",
  "flight-bitmap",
@@ -2289,7 +2289,7 @@ dependencies = [
 
 [[package]]
 name = "flight-scene2d-wgpu"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "bytemuck",
  "flight-bitmaptext",
@@ -2326,7 +2326,7 @@ dependencies = [
 
 [[package]]
 name = "flight-scene3d"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-adjustments",
  "flight-animation",
@@ -2347,7 +2347,7 @@ dependencies = [
 
 [[package]]
 name = "flight-scene3d-formats"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-animation",
  "flight-buffer",
@@ -2377,7 +2377,7 @@ dependencies = [
 
 [[package]]
 name = "flight-scene3d-gl"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-camera",
@@ -2409,7 +2409,7 @@ dependencies = [
 
 [[package]]
 name = "flight-scene3d-resources"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-buffer",
  "flight-entity",
@@ -2439,7 +2439,7 @@ dependencies = [
 
 [[package]]
 name = "flight-scene3d-wgpu"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "bytemuck",
  "flight-bitmap",
@@ -2472,7 +2472,7 @@ dependencies = [
 
 [[package]]
 name = "flight-screen"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -2482,7 +2482,7 @@ dependencies = [
 
 [[package]]
 name = "flight-sdk"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-abc",
  "flight-accessibility",
@@ -2647,7 +2647,7 @@ dependencies = [
 
 [[package]]
 name = "flight-selection"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -2658,7 +2658,7 @@ dependencies = [
 
 [[package]]
 name = "flight-sensors"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -2668,7 +2668,7 @@ dependencies = [
 
 [[package]]
 name = "flight-shading"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -2678,7 +2678,7 @@ dependencies = [
 
 [[package]]
 name = "flight-shape"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-animation",
  "flight-entity",
@@ -2693,7 +2693,7 @@ dependencies = [
 
 [[package]]
 name = "flight-shape-formats"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -2706,7 +2706,7 @@ dependencies = [
 
 [[package]]
 name = "flight-share"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -2715,7 +2715,7 @@ dependencies = [
 
 [[package]]
 name = "flight-shell"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -2726,7 +2726,7 @@ dependencies = [
 
 [[package]]
 name = "flight-shortcut"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -2736,14 +2736,14 @@ dependencies = [
 
 [[package]]
 name = "flight-signals"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
 ]
 
 [[package]]
 name = "flight-skeleton2d"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-animation",
  "flight-entity",
@@ -2757,7 +2757,7 @@ dependencies = [
 
 [[package]]
 name = "flight-skeleton2d-formats"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-animation",
  "flight-buffer",
@@ -2773,7 +2773,7 @@ dependencies = [
 
 [[package]]
 name = "flight-skeleton3d"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -2785,7 +2785,7 @@ dependencies = [
 
 [[package]]
 name = "flight-snapshot"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-log",
@@ -2793,7 +2793,7 @@ dependencies = [
 
 [[package]]
 name = "flight-socket"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-buffer",
  "flight-entity",
@@ -2806,14 +2806,14 @@ dependencies = [
 
 [[package]]
 name = "flight-spatial"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
 ]
 
 [[package]]
 name = "flight-spring"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -2821,7 +2821,7 @@ dependencies = [
 
 [[package]]
 name = "flight-spritesheet"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-regexp",
@@ -2831,7 +2831,7 @@ dependencies = [
 
 [[package]]
 name = "flight-spritesheet-formats"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-importdiagnostics",
@@ -2848,7 +2848,7 @@ dependencies = [
 
 [[package]]
 name = "flight-statechart"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-log",
@@ -2857,7 +2857,7 @@ dependencies = [
 
 [[package]]
 name = "flight-statusbar"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -2866,7 +2866,7 @@ dependencies = [
 
 [[package]]
 name = "flight-stream"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "futures",
@@ -2874,7 +2874,7 @@ dependencies = [
 
 [[package]]
 name = "flight-surface"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-app",
  "flight-entity",
@@ -2884,7 +2884,7 @@ dependencies = [
 
 [[package]]
 name = "flight-swf"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-abc",
  "flight-adjustments",
@@ -2922,7 +2922,7 @@ dependencies = [
 
 [[package]]
 name = "flight-text"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -2937,7 +2937,7 @@ dependencies = [
 
 [[package]]
 name = "flight-text-markup"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-color",
  "flight-entity",
@@ -2948,7 +2948,7 @@ dependencies = [
 
 [[package]]
 name = "flight-textbidi"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-log",
@@ -2956,14 +2956,14 @@ dependencies = [
 
 [[package]]
 name = "flight-textformat"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
 ]
 
 [[package]]
 name = "flight-textinput"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -2979,7 +2979,7 @@ dependencies = [
 
 [[package]]
 name = "flight-textlayout"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -2989,7 +2989,7 @@ dependencies = [
 
 [[package]]
 name = "flight-textsegment"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-host",
  "flight-log",
@@ -2998,7 +2998,7 @@ dependencies = [
 
 [[package]]
 name = "flight-textshaper"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-font",
@@ -3010,7 +3010,7 @@ dependencies = [
 
 [[package]]
 name = "flight-texture"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -3018,7 +3018,7 @@ dependencies = [
 
 [[package]]
 name = "flight-texture-formats"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-buffer",
  "flight-entity",
@@ -3026,7 +3026,7 @@ dependencies = [
 
 [[package]]
 name = "flight-textureatlas"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-buffer",
@@ -3042,7 +3042,7 @@ dependencies = [
 
 [[package]]
 name = "flight-textureatlas-formats"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-registry",
@@ -3055,7 +3055,7 @@ dependencies = [
 
 [[package]]
 name = "flight-tilemap"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -3068,7 +3068,7 @@ dependencies = [
 
 [[package]]
 name = "flight-tilemap-formats"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -3083,7 +3083,7 @@ dependencies = [
 
 [[package]]
 name = "flight-timeline"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-audio",
  "flight-entity",
@@ -3093,7 +3093,7 @@ dependencies = [
 
 [[package]]
 name = "flight-tokens"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-node",
@@ -3105,7 +3105,7 @@ dependencies = [
 
 [[package]]
 name = "flight-tray"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -3118,7 +3118,7 @@ dependencies = [
 
 [[package]]
 name = "flight-trianglebatch"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -3132,7 +3132,7 @@ dependencies = [
 
 [[package]]
 name = "flight-tween"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-easing",
  "flight-entity",
@@ -3141,7 +3141,7 @@ dependencies = [
 
 [[package]]
 name = "flight-updater"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-host",
@@ -3149,7 +3149,7 @@ dependencies = [
 
 [[package]]
 name = "flight-useragent"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-platform",
@@ -3157,7 +3157,7 @@ dependencies = [
 
 [[package]]
 name = "flight-velocity"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
  "flight-geometry",
@@ -3167,7 +3167,7 @@ dependencies = [
 
 [[package]]
 name = "flight-video"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-bitmap",
  "flight-buffer",
@@ -3182,7 +3182,7 @@ dependencies = [
 
 [[package]]
 name = "flight-video-codec"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-host",
  "flight-stream",
@@ -3190,11 +3190,11 @@ dependencies = [
 
 [[package]]
 name = "flight-webcam"
-version = "0.7.0"
+version = "0.8.0"
 
 [[package]]
 name = "flight-xml"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flight-entity",
 ]

@@ -20,7 +20,7 @@ path = "tests/main.rs"
 flight-bitmap = { workspace = true }
 flight-entity = { workspace = true }
 flight-host = { workspace = true }
-flight-host-canvas = { path = "../flight-host-canvas", version = "0.7.0" }
+flight-host-canvas = { path = "../flight-host-canvas", version = "0.8.0" }
 flight-image = { workspace = true }
 flight-render-gl = { workspace = true }
 flight-surface = { workspace = true }

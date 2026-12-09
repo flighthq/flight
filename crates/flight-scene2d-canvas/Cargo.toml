@@ -46,8 +46,8 @@ flight-trianglebatch = { workspace = true }
 [dev-dependencies]
 flight-font-formats = { workspace = true }
 flight-glyphatlas = { workspace = true }
-flight-host-canvas = { path = "../flight-host-canvas", version = "0.7.0" }
-flight-host-text = { path = "../flight-host-text", version = "0.7.0" }
+flight-host-canvas = { path = "../flight-host-canvas", version = "0.8.0" }
+flight-host-text = { path = "../flight-host-text", version = "0.8.0" }
 flight-signals = { workspace = true }
 
 [lints]

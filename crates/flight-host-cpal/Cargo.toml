@@ -19,7 +19,7 @@ doctest = false
 [dependencies]
 cpal = "0.18.2"
 flight-host = { workspace = true }
-flight-host-audio-mixer = { path = "../flight-host-audio-mixer", version = "0.7.0" }
+flight-host-audio-mixer = { path = "../flight-host-audio-mixer", version = "0.8.0" }
 flight-media = { workspace = true }
 
 [lints]
