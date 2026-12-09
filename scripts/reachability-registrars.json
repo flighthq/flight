@@ -1079,6 +1079,10 @@
     },
     {
       "packageName": "scene2d-wgpu",
+      "registrar": "registerWgpuCustomBatchShader"
+    },
+    {
+      "packageName": "scene2d-wgpu",
       "registrar": "registerWgpuRenderPreset"
     },
     {

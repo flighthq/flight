@@ -7,6 +7,7 @@ export type {
   WgpuColorAdjustmentMaterialFeature,
   WgpuColorAdjustmentMaterialFeatureGuard,
 } from './types/WgpuColorAdjustmentMaterialFeature.ts';
+export type { WgpuCustomBatchShaderSource } from './types/WgpuCustomBatchShaderSource.ts';
 export type { WgpuCustomMaterialShaderSource } from './types/WgpuCustomMaterialShaderSource.ts';
 export type { WgpuDeviceRuntime, WgpuDeviceRuntimeResources } from './types/WgpuDeviceRuntime.ts';
 export type { WgpuDeviceSignals } from './types/WgpuDeviceSignals.ts';

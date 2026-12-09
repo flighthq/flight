@@ -22,6 +22,7 @@ import type {
 } from './WgpuColorAdjustmentMaterialFeature.ts';
 import type { WgpuCommandEncoder } from './WgpuCommandEncoder.ts';
 import type { WgpuCompressedTextureUploader } from './WgpuCompressedTextureUploader.ts';
+import type { WgpuCustomBatchShaderSource } from './WgpuCustomBatchShaderSource.ts';
 import type { WgpuCustomMaterialShaderSource } from './WgpuCustomMaterialShaderSource.ts';
 import type { WgpuDevice, WgpuDeviceLostInfo } from './WgpuDevice.ts';
 import type { WgpuDeviceRuntime } from './WgpuDeviceRuntime.ts';
@@ -79,6 +80,12 @@ export interface WgpuRenderRegistries extends RenderRegistries {
   // ordinary bitmap bundles retain neither the format table nor a fallback decoder.
   compressedTextureDecoder: WgpuCompressedTextureDecoder | null;
   compressedTextureUpload: WgpuCompressedTextureUploader | null;
+  // Batch-pipeline hook source by shader key, set by registerWgpuCustomBatchShader. Absent until the
+  // first registration, so a state that never draws a custom-shaded batch carries nothing.
+  customBatchShaders?: ReadonlyMap<Kind, WgpuCustomBatchShaderSource> | null;
+  // Optional diagnostic hook for a custom-shaded batch that draws nothing, bound by
+  // enableWgpuCustomShaderBatchGuards; the draw path only calls it.
+  customBatchShaderGuard?: ((shaderKey: string, status: string) => void) | null;
   customMaterialShaders: ReadonlyMap<Kind, WgpuCustomMaterialShaderSource>;
   gpuSkinning: WgpuSkinningAdapter | null;
   materialRenderers: ReadonlyMap<Kind, WgpuMeshMaterialRenderer | WgpuQuadMaterialRenderer>;

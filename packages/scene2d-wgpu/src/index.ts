@@ -1,4 +1,5 @@
 export * from './enableWgpuColorAdjustmentGuards.ts';
+export * from './enableWgpuCustomShaderBatchGuards.ts';
 export * from './enableWgpuStrokePathTessellation.ts';
 export {
   registerWgpuScene2DRenderPreset,
@@ -29,6 +30,9 @@ export * from './wgpuStandardMaterial.ts';
 export { enableWgpuTextInput } from './wgpuTextInput.ts';
 export { wgpuTextLabelRenderer } from './wgpuTextLabel.ts';
 export * from './wgpuTilemap.ts';
+export { explainWgpuCustomShaderBatch, registerWgpuCustomBatchShader } from './wgpuCustomShaderBatch.ts';
+export { wgpuCustomShaderQuadBatchRenderer } from './wgpuCustomShaderQuadBatch.ts';
+export { wgpuCustomShaderTriangleBatchRenderer } from './wgpuCustomShaderTriangleBatch.ts';
 export { wgpuTriangleBatchRenderer } from './wgpuTriangleBatch.ts';
 export {
   createWgpuVelocityTarget,

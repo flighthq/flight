@@ -1,4 +1,16 @@
 protected:
+  - composeWgpuCustomBatchShaderSource
+  - createWgpuCustomShaderBatchBuffers
+  - createWgpuCustomShaderQuadBatchData
+  - createWgpuCustomShaderTriangleBatchData
+  - destroyWgpuCustomShaderQuadBatchData
+  - destroyWgpuCustomShaderTriangleBatchData
+  - disposeWgpuCustomShaderBatchBuffers
+  - drawWgpuCustomShaderQuadBatch
+  - drawWgpuCustomShaderTriangleBatch
+  - drawWgpuCustomShaderTriangles
+  - getWgpuRenderProxy2DColorMatrix
+  - writeWgpuRenderProxy2DClipMatrix
   - QUAD_BATCH_INSTANCE_FLOATS
   - acquireWgpuScale9ShapeRasterSurface
   - acquireWgpuShapeRasterSurface

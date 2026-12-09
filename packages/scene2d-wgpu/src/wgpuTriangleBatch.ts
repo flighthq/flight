@@ -3,7 +3,6 @@ import {
   createWgpuTrianglesBuffers,
   disposeWgpuTrianglesBuffers,
   drawWgpuTriangles,
-  getWgpuRenderPassViewport,
   getWgpuRenderStateRuntime,
   resolveWgpuTexture,
   resolveWgpuTextureSamplerBindGroup,
@@ -15,6 +14,7 @@ import { hasTextureSource } from '@flighthq/texture/contract';
 import type { TriangleBatch } from '@flighthq/trianglebatch/contract';
 
 import { createWgpuRendererData, getWgpuRendererData } from './wgpuRendererData.ts';
+import { getWgpuRenderProxy2DColorMatrix, writeWgpuRenderProxy2DClipMatrix } from './wgpuRenderProxy2DDraw.ts';
 
 /** A TriangleBatch's per-node GPU buffers, allocated empty and filled by its first draw. */
 export function createWgpuTriangleBatchData(_state: RenderState, _source: NodeAny): RendererData {
@@ -53,9 +53,9 @@ export function drawWgpuTriangleBatch(state: WgpuRenderState, renderProxy: Rende
     buffers,
     textureBindGroup,
     straightAlpha,
-    writeWgpuTriangleBatchMatrix(state, renderProxy),
+    writeWgpuRenderProxy2DClipMatrix(state, renderProxy),
     renderProxy.alpha,
-    getWgpuTriangleBatchColorMatrix(renderProxy),
+    getWgpuRenderProxy2DColorMatrix(renderProxy),
     renderProxy.blendMode,
   );
 }
@@ -69,46 +69,3 @@ export const wgpuTriangleBatchRenderer: Scene2DRenderer = {
   destroyData: (state, data) => destroyWgpuTriangleBatchData(state as WgpuRenderState, data),
   submit: drawWgpuTriangleBatch,
 };
-
-// The node's color adjustment as the 4x5 row-major matrix the triangle draw takes: the full matrix when
-// the node carries one, else its scale/bias as a diagonal, else null.
-function getWgpuTriangleBatchColorMatrix(renderProxy: Readonly<RenderProxy2D>): Readonly<Float32Array> | null {
-  if (renderProxy.colorMatrix != null) return renderProxy.colorMatrix;
-  const scaleBias = renderProxy.colorScaleBias;
-  if (scaleBias === null) return null;
-  const out = _colorMatrix;
-  out.fill(0);
-  out[0] = scaleBias.redScale;
-  out[4] = scaleBias.redBias;
-  out[6] = scaleBias.greenScale;
-  out[9] = scaleBias.greenBias;
-  out[12] = scaleBias.blueScale;
-  out[14] = scaleBias.blueBias;
-  out[18] = scaleBias.alphaScale;
-  out[19] = scaleBias.alphaBias;
-  return out;
-}
-
-// Column-major mat3 = projection · world transform over the open pass's viewport, the same clip space
-// the shape mesh and quad paths build.
-function writeWgpuTriangleBatchMatrix(state: WgpuRenderState, renderProxy: Readonly<RenderProxy2D>): Float32Array {
-  const viewport = getWgpuRenderPassViewport(state);
-  const iw = 2 / (viewport.width || 1);
-  const ih = 2 / (viewport.height || 1);
-  const t = renderProxy.transform2D;
-  const out = _matrix;
-  out[0] = t.a * iw;
-  out[1] = -t.b * ih;
-  out[2] = 0;
-  out[3] = t.c * iw;
-  out[4] = -t.d * ih;
-  out[5] = 0;
-  out[6] = t.tx * iw - 1;
-  out[7] = -t.ty * ih + 1;
-  out[8] = 1;
-  return out;
-}
-
-// Per-draw staging, written immediately before each drawWgpuTriangles on the single-threaded render loop.
-const _colorMatrix = new Float32Array(20);
-const _matrix = new Float32Array(9);
