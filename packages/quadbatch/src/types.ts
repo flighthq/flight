@@ -46,3 +46,19 @@ export interface QuadBatchSignals extends Entity {
 }
 
 export type QuadTransformType = 'vector2' | 'matrix3x2';
+
+// A QuadBatch expanded into an indexed triangle list (expandQuadBatchTriangles): four vertices and two
+// triangles per drawable quad, in quad order, with the corners and texture coordinates the stock quad
+// renderers draw and each named per-quad attribute record repeated on its quad's four vertices. It is
+// shaped as a render triangle list (no vertex colors, no culling), so a triangle draw takes it directly.
+// The arrays are reusable capacity; only `[0, vertexCount)` and `[0, indexCount)` are live.
+export interface QuadBatchTriangles extends Entity {
+  attributes: Record<string, ShaderAttribute> | null;
+  colors: null;
+  culling: 'none';
+  indexCount: number;
+  indices: Uint32Array;
+  positions: Float32Array;
+  uvs: Float32Array;
+  vertexCount: number;
+}

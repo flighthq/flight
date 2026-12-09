@@ -8,10 +8,18 @@ import type { BoundsNode, MethodsOf } from '@flighthq/node/contract';
 import { createNode2D, createNode2DRuntime, getNode2DRuntime } from '@flighthq/scene2d/contract';
 import type { Node2DFields } from '@flighthq/scene2d/contract';
 import { createSignal } from '@flighthq/signals/contract';
+import { getTextureHeight, getTextureWidth } from '@flighthq/texture/contract';
 import { TextureAtlasRotation } from '@flighthq/textureatlas/contract';
 
 import { QuadBatchKind } from './types.ts';
-import type { QuadBatch, QuadBatchData, QuadBatchRuntime, QuadBatchSignals, QuadTransformType } from './types.ts';
+import type {
+  QuadBatch,
+  QuadBatchData,
+  QuadBatchRuntime,
+  QuadBatchSignals,
+  QuadBatchTriangles,
+  QuadTransformType,
+} from './types.ts';
 
 // Per-instance stride constants. The stride layout is intentionally internal to this
 // module so callers never hand-write i*2 or i*6.
@@ -227,6 +235,19 @@ export function createQuadBatchSignals(): QuadBatchSignals {
   return out;
 }
 
+export function createQuadBatchTriangles(): QuadBatchTriangles {
+  const out = allocateEntity<QuadBatchTriangles>();
+  out.attributes = null;
+  out.colors = null;
+  out.culling = 'none';
+  out.indexCount = 0;
+  out.indices = new Uint32Array(0);
+  out.positions = new Float32Array(0);
+  out.uvs = new Float32Array(0);
+  out.vertexCount = 0;
+  return out;
+}
+
 /**
  * Opt-in signals for a `QuadBatch` node. Returns the {@link QuadBatchSignals} group attached to
  * `target`, creating it on the first call. Zero cost until enabled — honors the `enable*` convention.
@@ -235,6 +256,123 @@ export function createQuadBatchSignals(): QuadBatchSignals {
 export function enableQuadBatchSignals(target: QuadBatch): QuadBatchSignals {
   const s = target as QuadBatchWithSignals;
   return (s[quadBatchSignalsSlot] ??= createQuadBatchSignals());
+}
+
+/**
+ * Expands `source` into `out` as an indexed triangle list: four vertices (corners (0,0), (1,0), (1,1),
+ * (0,1) of the quad) and two triangles per drawable quad, in quad order, over the region's logical size
+ * through the quad's own transform, with texture coordinates normalized over the atlas texture exactly
+ * as the stock quad renderers map them (rotated regions included). Positions are batch-local, so the
+ * node transform still applies. Quads whose id names no region or whose region has no area are skipped.
+ * Each named per-quad attribute stream repeats its quad's record on the quad's four vertices; a record
+ * past the end of a short stream reads as zero. `out`'s arrays grow as needed and are reused.
+ */
+export function expandQuadBatchTriangles(out: QuadBatchTriangles, source: Readonly<QuadBatch>): void {
+  const { atlas, attributes, ids, instanceCount, transforms } = source.data;
+  out.vertexCount = 0;
+  out.indexCount = 0;
+  if (atlas === null || instanceCount === 0) {
+    out.attributes = null;
+    return;
+  }
+  const vertexCapacity = instanceCount * 4;
+  if (out.positions.length < vertexCapacity * 2) out.positions = new Float32Array(vertexCapacity * 2);
+  if (out.uvs.length < vertexCapacity * 3) out.uvs = new Float32Array(vertexCapacity * 3);
+  if (out.indices.length < instanceCount * 6) out.indices = new Uint32Array(instanceCount * 6);
+  const names = attributes === null ? [] : Object.keys(attributes);
+  if (names.length === 0) out.attributes = null;
+  else {
+    const expanded: Record<string, ShaderAttribute> = {};
+    for (const name of names) {
+      const components = attributes![name].components;
+      const previous = out.attributes?.[name];
+      expanded[name] =
+        previous !== undefined &&
+        previous.components === components &&
+        previous.values.length >= vertexCapacity * components
+          ? previous
+          : { components, values: new Float32Array(vertexCapacity * components) };
+    }
+    out.attributes = expanded;
+  }
+
+  const regions = atlas.regions;
+  const iw = atlas.texture === null ? 1 : 1 / Math.max(1, getTextureWidth(atlas.texture));
+  const ih = atlas.texture === null ? 1 : 1 / Math.max(1, getTextureHeight(atlas.texture));
+  const isVector2 = source.data.transformType === 'vector2';
+  const positions = out.positions;
+  const uvs = out.uvs;
+  const indices = out.indices;
+  let quads = 0;
+  for (let i = 0; i < instanceCount; i++) {
+    const id = ids[i];
+    if (id >= regions.length) continue;
+    const region = regions[id];
+    if (region.width <= 0 || region.height <= 0) continue;
+    let a = 1;
+    let b = 0;
+    let c = 0;
+    let d = 1;
+    let tx: number;
+    let ty: number;
+    if (isVector2) {
+      tx = transforms[i * QUAD_VECTOR2_STRIDE];
+      ty = transforms[i * QUAD_VECTOR2_STRIDE + 1];
+    } else {
+      const o = i * QUAD_MATRIX3X2_STRIDE;
+      a = transforms[o];
+      b = transforms[o + 1];
+      c = transforms[o + 2];
+      d = transforms[o + 3];
+      tx = transforms[o + 4];
+      ty = transforms[o + 5];
+    }
+    const rotated = region.rotation !== TextureAtlasRotation.None;
+    const counterclockwise = region.rotation === TextureAtlasRotation.Counterclockwise90;
+    const w = rotated ? region.height : region.width;
+    const h = rotated ? region.width : region.height;
+    const u0 = region.x * iw;
+    const v0 = region.y * ih;
+    const u1 = (region.x + region.width) * iw;
+    const v1 = (region.y + region.height) * ih;
+    // Texture coordinate = origin + axisU * cornerX + axisV * cornerY, as the stock quad shaders map it.
+    const originU = rotated ? (counterclockwise ? u0 : u1) : u0;
+    const originV = rotated && counterclockwise ? v1 : v0;
+    const axisUU = rotated ? 0 : u1 - u0;
+    const axisUV = rotated ? (counterclockwise ? v0 - v1 : v1 - v0) : 0;
+    const axisVU = rotated ? (counterclockwise ? u1 - u0 : u0 - u1) : 0;
+    const axisVV = rotated ? 0 : v1 - v0;
+    const vertex = quads * 4;
+    for (let corner = 0; corner < 4; corner++) {
+      const cx = QUAD_CORNER_X[corner];
+      const cy = QUAD_CORNER_Y[corner];
+      const p = (vertex + corner) * 2;
+      positions[p] = a * cx * w + c * cy * h + tx;
+      positions[p + 1] = b * cx * w + d * cy * h + ty;
+      const t = (vertex + corner) * 3;
+      uvs[t] = originU + axisUU * cx + axisVU * cy;
+      uvs[t + 1] = originV + axisUV * cx + axisVV * cy;
+      uvs[t + 2] = 0;
+    }
+    for (const name of names) {
+      const record = attributes![name];
+      const target = out.attributes![name].values;
+      const n = record.components;
+      for (let corner = 0; corner < 4; corner++) {
+        for (let k = 0; k < n; k++) target[(vertex + corner) * n + k] = record.values[i * n + k] ?? 0;
+      }
+    }
+    const index = quads * 6;
+    indices[index] = vertex;
+    indices[index + 1] = vertex + 1;
+    indices[index + 2] = vertex + 2;
+    indices[index + 3] = vertex;
+    indices[index + 4] = vertex + 2;
+    indices[index + 5] = vertex + 3;
+    quads++;
+  }
+  out.vertexCount = quads * 4;
+  out.indexCount = quads * 6;
 }
 
 export function getQuadBatchCapacity(source: Readonly<QuadBatch>): number {
@@ -632,6 +770,9 @@ const quadBatchSignalsSlot = Symbol('quadBatchSignals');
 interface QuadBatchWithSignals {
   [quadBatchSignalsSlot]?: QuadBatchSignals;
 }
+
+const QUAD_CORNER_X = [0, 1, 1, 0];
+const QUAD_CORNER_Y = [0, 0, 1, 1];
 
 const quadTransformStride = {
   vector2: 2,

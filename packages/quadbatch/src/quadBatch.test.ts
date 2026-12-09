@@ -3,6 +3,7 @@ import { createRectangle, createVector2 } from '@flighthq/geometry/contract';
 import type { MaterialData, TintMaterialData } from '@flighthq/materials/contract';
 import { getNodeLocalBoundsRectangle, getNodeLocalBoundsRevision } from '@flighthq/node/contract';
 import { connectSignal } from '@flighthq/signals/contract';
+import { createTexture } from '@flighthq/texture/contract';
 import type { Texture2D } from '@flighthq/texture/contract';
 import { TextureAtlasRotation } from '@flighthq/textureatlas/contract';
 import type { TextureAtlas, TextureAtlasRegion } from '@flighthq/textureatlas/contract';
@@ -16,11 +17,13 @@ import {
   cloneQuadBatch,
   compactQuadBatch,
   computeQuadBatchLocalBoundsRectangle,
+  createQuadBatchTriangles,
   createQuadBatch,
   createQuadBatchData,
   createQuadBatchRuntime,
   createQuadBatchSignals,
   enableQuadBatchSignals,
+  expandQuadBatchTriangles,
   getQuadBatchCapacity,
   getQuadBatchInstanceId,
   getQuadBatchInstanceTransform,
@@ -403,6 +406,19 @@ describe('createQuadBatchSignals', () => {
   });
 });
 
+describe('createQuadBatchTriangles', () => {
+  it('creates an empty triangle list with no colors and no culling', () => {
+    const out = createQuadBatchTriangles();
+    expect([out.vertexCount, out.indexCount, out.colors, out.culling, out.attributes]).toEqual([
+      0,
+      0,
+      null,
+      'none',
+      null,
+    ]);
+  });
+});
+
 describe('enableQuadBatchSignals', () => {
   it('creates and attaches signals on first call', () => {
     const qb = createQuadBatch();
@@ -450,6 +466,62 @@ describe('enableQuadBatchSignals', () => {
     });
     clearQuadBatch(qb);
     expect(cleared).toBe(true);
+  });
+});
+
+describe('expandQuadBatchTriangles', () => {
+  function atlasOf(regions: { x: number; y: number; width: number; height: number; rotation: TextureAtlasRotation }[]) {
+    // getTextureWidth/Height read the first source's size; nothing else of the source is touched.
+    return {
+      regions,
+      texture: createTexture({ dimension: '2d', source: { height: 64, width: 64 } as never }),
+    } as never;
+  }
+
+  it('writes four corners and two triangles per drawable quad with the stock texture coordinates', () => {
+    const qb = createQuadBatch();
+    qb.data.atlas = atlasOf([{ x: 0, y: 0, width: 32, height: 16, rotation: TextureAtlasRotation.None }]);
+    appendQuadBatchInstance(qb, 0, 0, 0);
+    appendQuadBatchInstance(qb, 7, 50, 50); // no such region: skipped
+    appendQuadBatchInstance(qb, 0, 100, 0);
+    const out = createQuadBatchTriangles();
+    expandQuadBatchTriangles(out, qb);
+    expect([out.vertexCount, out.indexCount]).toEqual([8, 12]);
+    expect(Array.from(out.positions.subarray(0, 16))).toEqual([
+      0, 0, 32, 0, 32, 16, 0, 16, 100, 0, 132, 0, 132, 16, 100, 16,
+    ]);
+    expect(Array.from(out.uvs.subarray(0, 12))).toEqual([0, 0, 0, 0.5, 0, 0, 0.5, 0.25, 0, 0, 0.25, 0]);
+    expect(Array.from(out.indices.subarray(0, 12))).toEqual([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  });
+
+  it('maps a rotated region with its logical size swapped', () => {
+    const qb = createQuadBatch();
+    qb.data.atlas = atlasOf([{ x: 0, y: 0, width: 32, height: 16, rotation: TextureAtlasRotation.Clockwise90 }]);
+    appendQuadBatchInstance(qb, 0, 0, 0);
+    const out = createQuadBatchTriangles();
+    expandQuadBatchTriangles(out, qb);
+    // 16 wide and 32 tall on screen; corner (0,0) samples the region's top-right texel.
+    expect(Array.from(out.positions.subarray(0, 8))).toEqual([0, 0, 16, 0, 16, 32, 0, 32]);
+    expect([out.uvs[0], out.uvs[1]]).toEqual([0.5, 0]);
+  });
+
+  it("repeats each quad's attribute record on its four vertices", () => {
+    const qb = createQuadBatch();
+    qb.data.atlas = atlasOf([{ x: 0, y: 0, width: 8, height: 8, rotation: TextureAtlasRotation.None }]);
+    appendQuadBatchInstance(qb, 0, 0, 0);
+    appendQuadBatchInstance(qb, 0, 10, 0);
+    qb.data.attributes = { glow: { components: 2, values: new Float32Array([1, 2, 3, 4]) } };
+    const out = createQuadBatchTriangles();
+    expandQuadBatchTriangles(out, qb);
+    expect(Array.from(out.attributes!.glow.values.subarray(0, 16))).toEqual([
+      1, 2, 1, 2, 1, 2, 1, 2, 3, 4, 3, 4, 3, 4, 3, 4,
+    ]);
+  });
+
+  it('empties the list for a batch without an atlas', () => {
+    const out = createQuadBatchTriangles();
+    expandQuadBatchTriangles(out, createQuadBatch());
+    expect([out.vertexCount, out.indexCount]).toEqual([0, 0]);
   });
 });
 
