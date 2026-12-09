@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use flight_host_canvas::{create_native_canvas_host, get_native_canvas_host_capability};
 use flight_host_text::TextHost;
 use flight_scene2d_canvas::create_canvas_texture_resolvers;

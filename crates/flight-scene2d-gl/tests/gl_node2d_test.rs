@@ -126,7 +126,7 @@ mod render_gl_scene2d {
         let target = create_gl_screen_render_target(state.gl.clone(), 200, 100);
         let pass = begin_gl_render_pass(&state, &target, None, None).unwrap();
         render_gl_scene2d(&mut state, &mut proxies, &pass, &root, None);
-        end_gl_render_pass(&state, &pass);
+        end_gl_render_pass(&state, &pass).expect("end the custom-draw pass");
 
         assert_eq!(calls.load(Ordering::Relaxed), 1);
         assert_eq!(count_calls("draw_elements_instanced"), 2);
