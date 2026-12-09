@@ -19,7 +19,7 @@ path = "tests/main.rs"
 [dependencies]
 flight-buffer = { workspace = true }
 flight-host = { workspace = true }
-flight-host-video-native = { path = "../flight-host-video-native", version = "0.6.0" }
+flight-host-video-native = { path = "../flight-host-video-native", version = "0.7.0" }
 flight-render-gl = { workspace = true }
 flight-video = { workspace = true }
 

@@ -20,11 +20,11 @@ path = "tests/main.rs"
 flight-bitmap = { workspace = true }
 flight-entity = { workspace = true }
 flight-host = { workspace = true }
-flight-host-image-codecs = { path = "../flight-host-image-codecs", version = "0.6.0" }
-flight-host-net = { path = "../flight-host-net", version = "0.6.0" }
+flight-host-image-codecs = { path = "../flight-host-image-codecs", version = "0.7.0" }
+flight-host-net = { path = "../flight-host-net", version = "0.7.0" }
 flight-image = { workspace = true }
 flight-image-codec = { workspace = true }
-flight-image-fetch = { path = "../flight-image-fetch", version = "0.6.0" }
+flight-image-fetch = { path = "../flight-image-fetch", version = "0.7.0" }
 flight-render-wgpu = { workspace = true }
 flight-stream = { workspace = true }
 flight-texture = { workspace = true }

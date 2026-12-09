@@ -22,11 +22,11 @@ flight-entity = { workspace = true }
 flight-host = { workspace = true }
 flight-registry = { workspace = true }
 flight-render = { workspace = true }
-flight-scene2d-canvas = { path = "../flight-scene2d-canvas", version = "0.6.0" }
+flight-scene2d-canvas = { path = "../flight-scene2d-canvas", version = "0.7.0" }
 flight-surface = { workspace = true }
 
 [dev-dependencies]
-flight-host-canvas = { path = "../flight-host-canvas", version = "0.6.0" }
+flight-host-canvas = { path = "../flight-host-canvas", version = "0.7.0" }
 
 [lints]
 workspace = true
