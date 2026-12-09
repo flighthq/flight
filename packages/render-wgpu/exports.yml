@@ -3,12 +3,17 @@ public:
 
 protected:
   - beginWgpuCustomDraw
+  - createWgpuTrianglesBuffers
+  - disposeWgpuTrianglesBuffers
+  - drawWgpuTriangles
   - endWgpuCustomDraw
+  - ensureWgpuTrianglesResources
   - getWgpuCustomDrawPass
   - registerWgpuCustomNodeRenderer
   - bindWgpuRenderTexture
   - resolveWgpuApplyBlendMode
   - resolveWgpuSmoothingBindGroup
+  - resolveWgpuTextureSamplerBindGroup
   - UNIFORM_BYTE_SIZE
   - acquireWgpuTextureRenderTarget
   - applyWgpuBlendMode

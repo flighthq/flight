@@ -5,6 +5,7 @@ protected:
   - areRenderRegistriesGuardsEnabled
   - buildRenderQueue
   - clearRenderQueue
+  - compactRenderTriangleIndices
   - compareRenderQueueEntries
   - computeRenderCacheTransform
   - computeRenderProxyWorldBounds
@@ -31,6 +32,7 @@ protected:
   - getRenderProxyAdapter
   - getRenderProxyCache
   - getRenderStateRuntime
+  - getRenderTrianglesDrawIndexCount
   - hasScene2DCoverage
   - initializeRenderCache
   - initializeRenderCacheAdapter
@@ -48,6 +50,7 @@ protected:
   - packRenderSortKey
   - pushRenderQueueEntry
   - resolveRenderTargetDescriptor
+  - resolveRenderTriangleCullFace
   - setRenderProxyAdapter
   - setSkinnedMeshBoundsGuard
   - sortRenderQueue

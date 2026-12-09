@@ -14,7 +14,9 @@ exclude:
 
 protected:
   - beginGlCustomDraw
+  - drawGlTriangles
   - endGlCustomDraw
+  - ensureGlTrianglesResources
   - getGlCustomDrawContext
   - registerGlCustomNodeRenderer
   - applyGlBlendMode
