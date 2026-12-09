@@ -12,6 +12,7 @@ mod haxe_js;
 mod haxe_js_typed;
 mod list_handle;
 mod native_string;
+mod node_types;
 mod offsets;
 mod option_field;
 mod option_pointer_field;
@@ -480,7 +481,12 @@ fn main() {
             dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
         }
         "haxe-js" => {
-            let rust_js = haxe_js::generate(&exports, &out_dir, ffi_surface.as_ref());
+            let rust_js = haxe_js::generate(
+                &exports,
+                &out_dir,
+                ffi_surface.as_ref(),
+                &node_types::collect_node_types(&crates_dir, parse::SCAN_CRATES),
+            );
             let facades = dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
             generate_typed_js(&crates_dir, &out_dir, &rust_js, &facades);
         }
@@ -577,7 +583,12 @@ fn main() {
                 &record_list_fields,
                 option_field::NativeOptionTarget::Cpp,
             );
-            let rust_js = haxe_js::generate(&exports, &out_dir, ffi_surface.as_ref());
+            let rust_js = haxe_js::generate(
+                &exports,
+                &out_dir,
+                ffi_surface.as_ref(),
+                &node_types::collect_node_types(&crates_dir, parse::SCAN_CRATES),
+            );
             let host_facades = haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, true);
             let mut facades = dispatch::generate(&exports, &out_dir, ffi_surface.as_ref());
             facades.extend(host_facades);

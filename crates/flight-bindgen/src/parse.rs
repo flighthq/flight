@@ -581,6 +581,16 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
                         needs_free_string = true;
                         None
                     }
+                    Some(ReturnKind::ArcRefReturn | ReturnKind::OptionArcRefReturn) => {
+                        let ty = resolve_type_alias(ret);
+                        ty.strip_prefix("Ref<")
+                            .and_then(|s| s.strip_suffix('>'))
+                            .or_else(|| {
+                                ty.strip_prefix("Option<Ref<")
+                                    .and_then(|s| s.strip_suffix(">>"))
+                            })
+                            .map(|ty| format!("{ty}Ref"))
+                    }
                     _ => None,
                 };
                 if let Some(ty) = free_type {
@@ -592,8 +602,16 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
                     {
                         continue;
                     }
-                    let snake = to_snake_case(&ty);
+                    let snake = if ty == "ByteReader" {
+                        "owned_byte_reader".into()
+                    } else {
+                        to_snake_case(&ty)
+                    };
                     let free_name = format!("free_{snake}");
+                    // The raw binding preserves the distinct FlightNodeInteractionStateRef handle.
+                    if free_name == "free_node_interaction_state_ref" {
+                        continue;
+                    }
                     let ffi_name = format!("flight_{free_name}");
                     if !seen_names.contains(&ffi_name) && free_seen.insert(free_name.clone()) {
                         seen_names.insert(ffi_name);
@@ -602,7 +620,11 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
                             source_name: None,
                             params: vec![Param {
                                 name: "ptr".to_string(),
-                                ty: format!("&mut {ty}"),
+                                ty: if let Some(inner) = ty.strip_suffix("Ref") {
+                                    format!("&mut {inner}")
+                                } else {
+                                    format!("&mut {ty}")
+                                },
                             }],
                             ret: None,
                         });
@@ -802,7 +824,7 @@ fn strip_lifetimes(ty: &str) -> String {
             .unwrap_or(result.len());
         result = format!("{}{}", &result[..start], result[end..].trim_start());
     }
-    result
+    result.replace("ByteReader<>", "ByteReader")
 }
 
 fn strip_crate_path(ty: &str) -> String {
@@ -1067,7 +1089,7 @@ fn substitute_scalar_aliases(ty: &str) -> String {
 
 pub fn classify_param(ty: &str) -> Option<ParamKind> {
     let raw_ty = strip_lifetimes(ty.trim());
-    let ty = strip_lifetimes(&resolve_type_alias(ty.trim()));
+    let ty = resolve_type_alias(&strip_lifetimes(ty.trim()));
     let ty = ty.as_str();
 
     // A borrowed `String` (a `Kind` or kind alias resolves to one) crosses as C text, as flight-ffi
@@ -1441,8 +1463,17 @@ pub fn classify_param(ty: &str) -> Option<ParamKind> {
 }
 
 pub fn classify_return(ty: &str) -> Option<ReturnKind> {
-    let ty = strip_lifetimes(&resolve_type_alias(ty.trim()));
+    let ty = resolve_type_alias(&strip_lifetimes(ty.trim()));
     let ty = ty.as_str();
+
+    match ty {
+        "NonEntityCreateResult<ByteReader>" => {
+            return Some(ReturnKind::Struct("ByteReader".into()));
+        }
+        "Signal<()>" => return Some(ReturnKind::Struct("UnitSignal".into())),
+        "Option<Signal<()>>" => return Some(ReturnKind::OptionStruct("UnitSignal".into())),
+        _ => {}
+    }
 
     // Mirrors flight-ffi's tuple policy: only scalar tuples (plain or optional) are bridged, and no
     // tuple may fall through to the struct arms.
@@ -1907,6 +1938,17 @@ fn collect_glob_type_names(file: &Path, src_dir: &Path, names: &mut BTreeSet<Str
         Ok(c) => c,
         Err(_) => return,
     };
+    for line in content.lines() {
+        if let Some(declaration) = line.strip_prefix("pub struct ") {
+            let name = declaration
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .next()
+                .unwrap_or_default();
+            if !name.is_empty() {
+                names.insert(name.to_string());
+            }
+        }
+    }
     for line in content.lines() {
         let line = line.trim();
         let glob_mod = if line.ends_with("::*;") {
@@ -2447,11 +2489,23 @@ fn parse_fn_signature(sig: &str) -> Option<ParsedFn> {
     let name_end = after_pub_fn.find(|c: char| c == '(' || c == '<')?;
     let name = after_pub_fn[..name_end].trim().to_string();
 
-    if after_pub_fn.as_bytes().get(name_end) == Some(&b'<') {
-        return None;
-    }
-
     let params_start = after_pub_fn.find('(')?;
+    if let Some(generics) = after_pub_fn[name_end..params_start]
+        .trim()
+        .strip_prefix('<')
+    {
+        let lifetimes = generics.strip_suffix('>')?;
+        if lifetimes.split(',').any(|item| {
+            item.trim().strip_prefix('\'').is_none_or(|lifetime| {
+                lifetime.is_empty()
+                    || !lifetime
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '_')
+            })
+        }) {
+            return None;
+        }
+    }
     let params_end = find_matching_paren(after_pub_fn, params_start)?;
     let params_str = &after_pub_fn[params_start + 1..params_end];
 
@@ -2746,6 +2800,13 @@ mod native_abi_tests {
 
         for (function_name, type_name, owner) in [
             ("free_rectangle", "Rectangle", "flight-geometry"),
+            ("free_bitmap_ref", "Bitmap", "flight-bitmap"),
+            (
+                "free_command_history_ref",
+                "CommandHistory",
+                "flight-command",
+            ),
+            ("free_owned_byte_reader", "ByteReader", "flight-buffer"),
             ("free_log_timer", "LogTimer", "flight-log"),
             ("free_glyph_metrics", "GlyphMetrics", "flight-font"),
             ("free_slot_id", "SlotId", "flight-signals"),

@@ -1,4 +1,5 @@
-use std::collections::BTreeSet;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
@@ -7,12 +8,12 @@ use crate::byte_result::{BYTE_RESULT_TYPE, byte_result_base_source, has_byte_res
 use crate::ffi_surface::FfiSurface;
 use crate::haxe_common::{
     TypeMethod, build_struct_map, build_type_methods, collect_opaque_types, crate_dir_to_module,
-    derive_method_name, field_property_declaration, find_self_param, has_ffi_function,
-    resolve_ffi_field_access, write_if_changed,
+    derive_method_name, find_self_param, has_ffi_function, write_if_changed,
 };
+use crate::node_types::NodeKind;
 use crate::parse::{
-    CrateExports, ParamKind, ParsedFn, ParsedStruct, ReturnKind, classify_param, classify_return,
-    to_camel_case,
+    CrateExports, Param, ParamKind, ParsedFn, ParsedStruct, ReturnKind, classify_param,
+    classify_return, to_camel_case,
 };
 
 const PKG: &str = "flight._js";
@@ -21,6 +22,7 @@ fn scalar_to_haxe(ty: &str) -> &str {
     match ty {
         "f32" | "f64" | "i64" | "u64" => "Float",
         "bool" => "Bool",
+        "String" => "String",
         "i8" | "i16" | "i32" | "isize" | "u8" | "u16" | "u32" | "usize" => "Int",
         _ => "Dynamic",
     }
@@ -96,9 +98,19 @@ pub fn tuple_struct_type(elements: &[String]) -> String {
     return crate::haxe_common::tuple_struct_type(elements, scalar_to_haxe);
 }
 
+pub fn parameters(func: &ParsedFn) -> Cow<'_, [Param]> {
+    // The TS constructor initializes the family as part of object creation.
+    if func.name == "create_font_resource" {
+        return Cow::Owned(vec![Param {
+            name: "family".into(),
+            ty: "&str".into(),
+        }]);
+    }
+    Cow::Borrowed(&func.params)
+}
+
 pub fn signature(func: &ParsedFn, prefix: &str) -> Option<(Vec<String>, String)> {
-    let params = func
-        .params
+    let params = parameters(func)
         .iter()
         .map(|p| {
             Some(format!(
@@ -122,6 +134,7 @@ pub fn generate(
     exports: &[CrateExports],
     out_dir: &Path,
     ffi_surface: Option<&FfiSurface>,
+    node_types: &BTreeMap<String, NodeKind>,
 ) -> RustJsNames {
     let js_dir = out_dir.join("flight").join("_js");
     let fn_dir = js_dir.join("_fn");
@@ -150,6 +163,7 @@ pub fn generate(
             types.insert(s.name.clone());
         }
     }
+    types.extend(node_types.keys().cloned());
     let structs = build_struct_map(exports);
     let methods = build_type_methods(exports, &types);
     let mut modules = BTreeSet::new();
@@ -159,6 +173,7 @@ pub fn generate(
             structs.get(ty.as_str()).copied(),
             methods.get(ty).map(|v| v.as_slice()).unwrap_or(&[]),
             ffi_surface,
+            node_types.get(ty).copied(),
         );
         write_if_changed(&js_dir.join(format!("{ty}.hx")), &content);
     }
@@ -203,7 +218,14 @@ fn emit_function(func: &ParsedFn) -> Option<String> {
     let name = to_camel_case(&func.name);
     let params = params.join(", ");
     if let Some(source_name) = &func.source_name {
-        let js_name = flight_compiler::typescript_item_name(source_name);
+        // These public SDK exports use legacy acronym spellings.
+        let js_name = match source_name.as_str() {
+            "decode_utf8" => "decodeUTF8".into(),
+            "encode_utf8" => "encodeUTF8".into(),
+            "get_closest_point_between_ray3ds" => "getClosestPointBetweenRay3Ds".into(),
+            "hit_test_node2ds_shape" => "hitTestNode2DsShape".into(),
+            _ => flight_compiler::typescript_item_name(source_name),
+        };
         Some(format!(
             "\t@:native(\"{js_name}\")\n\tpublic static function {name}({params}):{ret};\n"
         ))
@@ -220,33 +242,48 @@ fn emit_type(
     parsed: Option<&ParsedStruct>,
     methods: &[TypeMethod<'_>],
     ffi_surface: Option<&FfiSurface>,
+    node_kind: Option<NodeKind>,
 ) -> String {
     let mut out = format!("package {PKG};\n\nabstract {ty}(Dynamic) {{\n");
+    if node_kind.is_some() {
+        emit_node_field(&mut out, "name", "Null<String>", false);
+    }
+    if matches!(node_kind, Some(NodeKind::Node2D | NodeKind::Node3D)) {
+        emit_node_field(&mut out, "alpha", "Float", true);
+        emit_node_field(&mut out, "visible", "Bool", true);
+    }
+    if node_kind == Some(NodeKind::Node2D) {
+        emit_node_field(&mut out, "blendMode", "Null<String>", true);
+    }
     if let Some(parsed) = parsed {
         for field in &parsed.fields {
-            let access = resolve_ffi_field_access(ty, field, ffi_surface);
-            if !access.get && !access.set {
+            if node_kind.is_some()
+                && matches!(
+                    field.name.as_str(),
+                    "name" | "alpha" | "visible" | "blend_mode"
+                )
+            {
                 continue;
             }
             let haxe_name = to_camel_case(&field.name);
             let js_name = flight_compiler::typescript_item_name(&field.name);
+            let member = if haxe_name.strip_suffix('_') == Some(js_name.as_str()) {
+                format!("this[{js_name:?}]")
+            } else {
+                format!("this.{js_name}")
+            };
             let t = scalar_to_haxe(&field.ty);
+            writeln!(out, "\tpublic var {haxe_name}(get, set):{t};").unwrap();
             writeln!(
                 out,
-                "\t{}",
-                field_property_declaration(&haxe_name, t, access)
+                "\tinline function get_{haxe_name}():{t} return untyped {member};"
             )
             .unwrap();
-            if access.get {
-                writeln!(
-                    out,
-                    "\tinline function get_{haxe_name}():{t} return untyped this.{js_name};"
-                )
-                .unwrap();
-            }
-            if access.set {
-                writeln!(out, "\tinline function set_{haxe_name}(value:{t}):{t} return untyped this.{js_name} = value;").unwrap();
-            }
+            writeln!(
+                out,
+                "\tinline function set_{haxe_name}(value:{t}):{t} return untyped {member} = value;"
+            )
+            .unwrap();
         }
     }
     let mut seen = BTreeSet::new();
@@ -302,6 +339,21 @@ fn emit_type(
     }
     out.push_str("}\n");
     out
+}
+
+fn emit_node_field(out: &mut String, name: &str, ty: &str, appearance: bool) {
+    let invalidate = if appearance {
+        " flight.Node.invalidateNodeAppearance(cast this);"
+    } else {
+        ""
+    };
+    writeln!(out, "\tpublic var {name}(get, set):{ty};").unwrap();
+    writeln!(
+        out,
+        "\tinline function get_{name}():{ty} return untyped this.{name};"
+    )
+    .unwrap();
+    writeln!(out, "\tinline function set_{name}(value:{ty}):{ty} {{ untyped this.{name} = value;{invalidate} return value; }}").unwrap();
 }
 
 #[cfg(test)]

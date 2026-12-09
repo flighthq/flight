@@ -387,8 +387,7 @@ fn emit_dispatch_function(
     // Logical JavaScript SDK signatures differ from native ABI carriers (arrays, callbacks,
     // options). Keep that difference in the producer instead of requiring a fake C ABI JS module.
     let (js_params, mut js_ret) = crate::haxe_js::signature(func, "")?;
-    let js_args = func
-        .params
+    let js_args = crate::haxe_js::parameters(func)
         .iter()
         .map(|p| to_camel_case(&p.name))
         .collect::<Vec<_>>()
@@ -865,7 +864,7 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
         assert_eq!(policy, Ok(()));
         crate::haxe_hl::generate(&exports, &directory, &BTreeMap::new(), Some(&surface));
         crate::haxe_cpp::generate(&exports, &directory, Some(&surface));
-        crate::haxe_js::generate(&exports, &directory, Some(&surface));
+        crate::haxe_js::generate(&exports, &directory, Some(&surface), &Default::default());
         generate(&exports, &directory, Some(&surface));
         let read = |path: &str| fs::read_to_string(directory.join(path)).unwrap();
         let hl = read("flight/_hl/_fn/Audio.hx");
@@ -1037,7 +1036,7 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
         assert!(triples.errors.is_empty(), "{triples:?}");
         crate::haxe_hl::generate(&exports, &directory, &BTreeMap::new(), Some(&surface));
         crate::haxe_cpp::generate(&exports, &directory, Some(&surface));
-        crate::haxe_js::generate(&exports, &directory, Some(&surface));
+        crate::haxe_js::generate(&exports, &directory, Some(&surface), &Default::default());
         generate(&exports, &directory, Some(&surface));
         return (directory, triples.bound);
     }
