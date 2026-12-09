@@ -126,6 +126,15 @@ pub fn generate(
     let js_dir = out_dir.join("flight").join("_js");
     let fn_dir = js_dir.join("_fn");
     fs::create_dir_all(&fn_dir).unwrap();
+    for (module, source) in [
+        ("HostApp", include_str!("host_app.hx.in")),
+        ("HostWeb", include_str!("host_web.hx.in")),
+        ("HostElectron", include_str!("host_electron.hx.in")),
+        ("HostTauri", include_str!("host_tauri.hx.in")),
+        ("HostCapacitor", include_str!("host_capacitor.hx.in")),
+    ] {
+        write_if_changed(&out_dir.join("flight").join(format!("{module}.hx")), source);
+    }
     if has_byte_results(exports) {
         write_if_changed(
             &js_dir.join(format!("{BYTE_RESULT_TYPE}.hx")),
