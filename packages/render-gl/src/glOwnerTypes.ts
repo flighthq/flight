@@ -148,6 +148,26 @@ export interface GlShapeMeshResources {
   colorScaleBiasShader: GlShapeMeshColorScaleBiasShader | null;
 }
 
+// The indexed-triangle program and its streamed buffers for one context, created by the first
+// drawGlTriangles and released through the context teardown list. `compactedIndices` is the scratch
+// stream for a draw whose index data names vertices past its vertex count.
+export interface GlTrianglesResources {
+  colorBuffer: WebGLBuffer;
+  compactedIndices: Uint32Array;
+  indexBuffer: WebGLBuffer;
+  locAlpha: WebGLUniformLocation | null;
+  locColorBias: WebGLUniformLocation | null;
+  locColorMatrixEnabled: WebGLUniformLocation | null;
+  locColorRows: Array<WebGLUniformLocation | null>;
+  locMatrix: WebGLUniformLocation | null;
+  locStraightTextureAlpha: WebGLUniformLocation | null;
+  locTexture: WebGLUniformLocation | null;
+  locTextured: WebGLUniformLocation | null;
+  positionBuffer: WebGLBuffer;
+  program: WebGLProgram;
+  uvBuffer: WebGLBuffer;
+}
+
 export interface GlPbrExtensionBindContext {
   bindTransmissionSceneColor(samplerUniform: string, maxLodUniform: string): boolean;
   bindTexture(

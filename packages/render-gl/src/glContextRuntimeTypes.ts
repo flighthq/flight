@@ -8,6 +8,7 @@ import type {
   GlParticleResources,
   GlQuadBatchResources,
   GlShapeMeshResources,
+  GlTrianglesResources,
 } from './glOwnerTypes.ts';
 import type { GlBlendSignature, GlBoundShader } from './glRenderStateTypes.ts';
 import type { GlRenderTextureEntry } from './glRenderTextureTypes.ts';
@@ -18,7 +19,7 @@ import type { GlContext } from './types.ts';
 // the acquired GlContext and owns the binding shadow, compiled shader programs, texture upload
 // caches, shared GPU buffers, and extension queries. Every GlRenderState over the same context
 // shares this object via a visible `context` reference. Owner-keyed resource substates (particle,
-// quad-batch, color-adjustment, shape-mesh) are nullable and lazily allocated by the subsystem
+// quad-batch, color-adjustment, shape-mesh, triangles) are nullable and lazily allocated by the subsystem
 // that owns them.
 export interface GlContextRuntime extends EntityRuntime {
   readonly gl: GlContext;
@@ -58,4 +59,5 @@ export interface GlContextRuntime extends EntityRuntime {
   particleResources: GlParticleResources | null;
   quadBatchResources: GlQuadBatchResources | null;
   shapeMeshResources: GlShapeMeshResources | null;
+  trianglesResources: GlTrianglesResources | null;
 }

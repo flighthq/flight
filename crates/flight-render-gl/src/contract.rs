@@ -32,5 +32,6 @@ pub use crate::gl_surface::*;
 pub use crate::gl_texture_resolver::*;
 pub use crate::gl_texture_upload::*;
 pub use crate::gl_texture_video_upload::*;
+pub use crate::gl_triangles::*;
 pub use crate::types::*;
 pub use crate::window_render_context::*;

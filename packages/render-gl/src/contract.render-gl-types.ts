@@ -38,6 +38,7 @@ export type {
   GlShapeMeshBinding,
   GlShapeMeshResources,
   GlSkinPaletteTexture,
+  GlTrianglesResources,
   GlVelocityContext,
   GlVelocityWriter,
 } from './glOwnerTypes.ts';

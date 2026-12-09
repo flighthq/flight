@@ -37,6 +37,7 @@ mod gl_surface;
 mod gl_texture_resolver;
 mod gl_texture_upload;
 mod gl_texture_video_upload;
+mod gl_triangles;
 mod types;
 mod window_render_context;
 

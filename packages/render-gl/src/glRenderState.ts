@@ -187,6 +187,7 @@ export function initializeGlContextState(state: EntityConstruction<GlContextStat
     references: 0,
     shapeMeshResources: null,
     teardowns: [],
+    trianglesResources: null,
     textureCache: new WeakMap(),
     textureSourcePremultipliedSrgbTextureCache: new WeakMap(),
     textureSourcePremultipliedTextureCache: new WeakMap(),

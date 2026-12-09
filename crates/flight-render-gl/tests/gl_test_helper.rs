@@ -451,6 +451,10 @@ fn load(name: &str) -> *const c_void {
         "glUniformMatrix3fv" => gl_uniform_matrix_3_fv as *const (),
         "glEnableVertexAttribArray" => gl_enable_vertex_attrib_array as *const (),
         "glVertexAttribPointer" => gl_vertex_attrib_pointer as *const (),
+        "glVertexAttribIPointer" => gl_vertex_attrib_i_pointer as *const (),
+        "glVertexAttribI4ui" => gl_vertex_attrib_i4ui as *const (),
+        "glVertexAttribDivisor" => gl_vertex_attrib_divisor as *const (),
+        "glDisableVertexAttribArray" => gl_disable_vertex_attrib_array as *const (),
         "glDeleteBuffers" => gl_delete_buffers as *const (),
         "glDeleteTextures" => gl_delete_textures as *const (),
         "glDeleteFramebuffers" => gl_delete_framebuffers as *const (),
@@ -1611,6 +1615,54 @@ unsafe extern "system" fn gl_enable_vertex_attrib_array(index: u32) {
     record_call(
         "enable_vertex_attrib_array",
         &[index.into()],
+        &[],
+        Vec::new(),
+        String::new(),
+    );
+}
+unsafe extern "system" fn gl_disable_vertex_attrib_array(index: u32) {
+    record_call(
+        "disable_vertex_attrib_array",
+        &[index.into()],
+        &[],
+        Vec::new(),
+        String::new(),
+    );
+}
+unsafe extern "system" fn gl_vertex_attrib_divisor(index: u32, divisor: u32) {
+    record_call(
+        "vertex_attrib_divisor",
+        &[index.into(), divisor.into()],
+        &[],
+        Vec::new(),
+        String::new(),
+    );
+}
+unsafe extern "system" fn gl_vertex_attrib_i4ui(index: u32, x: u32, y: u32, z: u32, w: u32) {
+    record_call(
+        "vertex_attrib_i4ui",
+        &[index.into(), x.into(), y.into(), z.into(), w.into()],
+        &[],
+        Vec::new(),
+        String::new(),
+    );
+}
+unsafe extern "system" fn gl_vertex_attrib_i_pointer(
+    index: u32,
+    size: i32,
+    kind: u32,
+    stride: i32,
+    pointer: *const c_void,
+) {
+    record_call(
+        "vertex_attrib_i_pointer",
+        &[
+            index.into(),
+            size.into(),
+            kind.into(),
+            stride.into(),
+            (pointer as usize as i64),
+        ],
         &[],
         Vec::new(),
         String::new(),

@@ -295,6 +295,29 @@ pub struct GlShapeMeshResources {
     pub color_scale_bias_shader: Option<GlShapeMeshColorScaleBiasShader>,
 }
 
+/// The indexed-triangle program, vertex array and streamed buffers for one context (TS
+/// `GlTrianglesResources`), created by the first `draw_gl_triangles` and released through the
+/// context teardown list. `compacted_indices` is the scratch stream for a draw whose index data
+/// names vertices past its vertex count.
+#[derive(Clone, Debug)]
+pub struct GlTrianglesResources {
+    pub color_buffer: NativeBuffer,
+    pub compacted_indices: Vec<u32>,
+    pub index_buffer: NativeBuffer,
+    pub loc_alpha: Option<NativeUniformLocation>,
+    pub loc_color_bias: Option<NativeUniformLocation>,
+    pub loc_color_matrix_enabled: Option<NativeUniformLocation>,
+    pub loc_color_rows: [Option<NativeUniformLocation>; 4],
+    pub loc_matrix: Option<NativeUniformLocation>,
+    pub loc_straight_texture_alpha: Option<NativeUniformLocation>,
+    pub loc_texture: Option<NativeUniformLocation>,
+    pub loc_textured: Option<NativeUniformLocation>,
+    pub position_buffer: NativeBuffer,
+    pub program: NativeProgram,
+    pub uv_buffer: NativeBuffer,
+    pub vertex_array: NativeVertexArray,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum GlBlendFactor {
@@ -618,6 +641,7 @@ pub struct GlContextRuntime {
     pub particle_resources: Option<GlParticleResources>,
     pub quad_batch_resources: Option<GlQuadBatchResources>,
     pub shape_mesh_resources: Option<GlShapeMeshResources>,
+    pub triangles_resources: Option<GlTrianglesResources>,
     /// Opaque per-context record of scene2d-gl (TS module WeakMaps keyed by `GlContext`, e.g. the
     /// clip-contour and velocity programs); render-gl only retains it.
     pub scene2d_context_runtime: Option<Box<dyn std::any::Any>>,

@@ -247,6 +247,8 @@ type GlContextMember =
   | 'useProgram'
   | 'vertexAttrib4f'
   | 'vertexAttribDivisor'
+  | 'vertexAttribI4ui'
+  | 'vertexAttribIPointer'
   | 'vertexAttribPointer'
   | 'viewport';
 
