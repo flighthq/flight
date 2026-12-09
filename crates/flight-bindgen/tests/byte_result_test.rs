@@ -654,7 +654,7 @@ fn write_fixture_tree(name: &str) -> PathBuf {
             module.push_str(&format!(
                 "\t{annotation}\"flight_{}\")\n\tpublic static function {}({param}:{handle}, {param}Len:Int):{handle};\n{}\n",
                 func.name,
-                parse::to_camel_case(&func.name),
+                crate::parse::to_camel_case(&func.name),
                 byte_result_accessor_externs(func, target),
             ));
             subclasses.push_str(&format!(
