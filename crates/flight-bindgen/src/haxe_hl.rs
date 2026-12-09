@@ -351,6 +351,7 @@ fn emit_type_file(
     let all_fields = parsed_struct.map(|s| &s.fields[..]).unwrap_or(&[]);
     let fields: Vec<_> = all_fields
         .iter()
+        .filter(|field| field.ty != "String")
         .filter_map(|f| {
             let access = if struct_offsets.and_then(|m| m.get(&f.name)).is_some() {
                 FieldAccess {

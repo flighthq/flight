@@ -1738,7 +1738,7 @@ pub fn collect_pub_structs(src_dir: &Path) -> Vec<ParsedStruct> {
         }
         let content = fs::read_to_string(entry.path()).unwrap();
         let mut all_structs = Vec::new();
-        parse_pub_structs(&content, &mut all_structs);
+        parse_exported_structs(&content, &mut all_structs);
         for s in all_structs {
             if exported_names.contains(&s.name) && !SKIP_TYPES.contains(&s.name.as_str()) {
                 structs.push(s);
@@ -1968,7 +1968,7 @@ fn collect_glob_type_names(file: &Path, src_dir: &Path, names: &mut BTreeSet<Str
             if mod_file.exists() {
                 let mod_content = fs::read_to_string(&mod_file).unwrap();
                 let mut mod_structs = Vec::new();
-                parse_pub_structs(&mod_content, &mut mod_structs);
+                parse_exported_structs(&mod_content, &mut mod_structs);
                 for s in mod_structs {
                     names.insert(s.name);
                 }
@@ -2098,6 +2098,12 @@ pub fn parse_pub_fns(content: &str, out: &mut Vec<ParsedFn>) {
 
 pub fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     parse_pub_structs_with(content, out, parse_struct_field);
+}
+
+fn parse_exported_structs(content: &str, out: &mut Vec<ParsedStruct>) {
+    parse_pub_structs_with(content, out, |line| {
+        parse_struct_field(line).or_else(|| parse_string_struct_field(line))
+    });
 }
 
 pub fn parse_pub_optional_scalar_structs(content: &str, out: &mut Vec<ParsedStruct>) {

@@ -1373,7 +1373,7 @@ pub fn enforce_native_binding_policy(
     for crate_export in exports {
         for parsed in &crate_export.structs {
             let snake = to_snake_case(&parsed.name);
-            for field in &parsed.fields {
+            for field in parsed.fields.iter().filter(|field| field.ty != "String") {
                 let getter = format!("flight_get_{snake}_{}", field.name);
                 let setter = format!("flight_set_{snake}_{}", field.name);
                 if symbol_has_native_node(surface, &getter)
@@ -2019,6 +2019,9 @@ pub fn resolve_ffi_field_access(
     field: &crate::parse::StructField,
     ffi_surface: Option<&FfiSurface>,
 ) -> FieldAccess {
+    if field.ty == "String" {
+        return FieldAccess::default();
+    }
     let Some(surface) = ffi_surface else {
         return FieldAccess {
             get: true,
