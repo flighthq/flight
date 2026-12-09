@@ -8,15 +8,16 @@ const ready: ReleaseCutState = {
   next: '0.8.0',
   packageVersion: '0.7.0',
   crateVersion: '0.7.0',
+  headPackageVersion: '0.7.0',
   isTreeClean: true,
   hasReleaseTag: false,
-  isHeadPushed: true,
+  isCommitPushed: true,
 };
 
 describe('getReleaseCutProblems', () => {
   it('reports nothing when the release can be cut', () => {
     expect(getReleaseCutProblems(ready)).toEqual([]);
-    expect(getReleaseCutProblems({ ...ready, isHeadPushed: null })).toEqual([]);
+    expect(getReleaseCutProblems({ ...ready, isCommitPushed: null })).toEqual([]);
   });
 
   it('rejects a version that is not a stable triple before checking anything else', () => {
@@ -30,6 +31,10 @@ describe('getReleaseCutProblems', () => {
     expect(problems[1]).toContain('crates are at 0.6.0');
   });
 
+  it('refuses when HEAD has already moved to another version', () => {
+    expect(getReleaseCutProblems({ ...ready, headPackageVersion: '0.8.0' })[0]).toContain('HEAD is already at 0.8.0');
+  });
+
   it('requires the next version to be greater than the release', () => {
     expect(getReleaseCutProblems({ ...ready, next: '0.7.0' })[0]).toContain('must be greater');
     expect(getReleaseCutProblems({ ...ready, next: '0.6.9' })[0]).toContain('must be greater');
@@ -37,10 +42,15 @@ describe('getReleaseCutProblems', () => {
   });
 
   it('refuses a dirty tree, an existing tag and an unpushed head', () => {
-    const problems = getReleaseCutProblems({ ...ready, isTreeClean: false, hasReleaseTag: true, isHeadPushed: false });
+    const problems = getReleaseCutProblems({
+      ...ready,
+      isTreeClean: false,
+      hasReleaseTag: true,
+      isCommitPushed: false,
+    });
     expect(problems).toHaveLength(3);
     expect(problems[1]).toContain('tag 0.7.0 already exists');
-    expect(problems[2]).toContain('HEAD is not pushed');
+    expect(problems[2]).toContain('the commit to tag is not pushed');
   });
 });
 

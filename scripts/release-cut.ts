@@ -1,5 +1,6 @@
-// Cuts a release in one act: tags the current commit as the release and commits the manifests at the
-// next version. Doing both together is the point — the manifests always name the version being worked
+// Cuts a release in one act: tags a commit as the release and commits the manifests at the next
+// version. The tagged commit is HEAD unless one is named, so a release can be cut from the last green
+// commit while newer work keeps landing; the bump commit always goes on top of HEAD. Doing both together is the point — the manifests always name the version being worked
 // towards, so there is never a commit that still says a version after that version has shipped, and
 // the next version is a stated decision rather than something inferred later (see edge-version.ts).
 //
@@ -9,22 +10,25 @@
 //
 // Usage:
 //   npm run release:cut                      show the current version, the suggested command and the steps
-//   npm run release:cut <release> <next>     e.g. npm run release:cut 0.7.0 0.8.0
+//   npm run release:cut <release> <next>            e.g. npm run release:cut 0.7.0 0.8.0
+//   npm run release:cut <release> <next> <commit>   tag an earlier commit instead of HEAD
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export interface ReleaseCutState {
   release: string;
   next: string;
+  // The versions the manifests carry at the commit being tagged.
   packageVersion: string;
   crateVersion: string;
+  // The package version at HEAD, where the bump commit is made.
+  headPackageVersion: string;
   isTreeClean: boolean;
   hasReleaseTag: boolean;
-  // null when the branch has no upstream to compare against.
-  isHeadPushed: boolean | null;
+  // Whether the commit being tagged is on the upstream branch; null when there is no upstream.
+  isCommitPushed: boolean | null;
 }
 
 // Every reason the cut must not proceed, in the order a person would fix them. Empty means go.
@@ -40,12 +44,15 @@ export function getReleaseCutProblems(state: Readonly<ReleaseCutState>): string[
 
   if (state.packageVersion !== state.release) {
     problems.push(
-      `packages are at ${state.packageVersion}, not ${state.release}: a release tags the version the manifests ` +
+      `packages are at ${state.packageVersion} in the commit to tag, not ${state.release}: a release tags the version the manifests ` +
         'already name. Stamp it with `npm run version:packages` and `scripts/version-crates.sh`, push, and wait for CI.',
     );
   }
   if (state.crateVersion !== state.release) {
     problems.push(`crates are at ${state.crateVersion}, not ${state.release}: run \`scripts/version-crates.sh\`.`);
+  }
+  if (state.headPackageVersion !== state.release) {
+    problems.push(`HEAD is already at ${state.headPackageVersion}, so there is nothing to bump from ${state.release}`);
   }
   if (compareStableVersions(state.next, state.release) <= 0) {
     problems.push(`next version ${state.next} must be greater than the release ${state.release}`);
@@ -57,10 +64,10 @@ export function getReleaseCutProblems(state: Readonly<ReleaseCutState>): string[
         `\`git tag -d ${state.release}\` and \`git push origin :refs/tags/${state.release}\`.`,
     );
   }
-  if (state.isHeadPushed === false) {
+  if (state.isCommitPushed === false) {
     problems.push(
-      'HEAD is not pushed. The release runs on the tagged commit and requires CI to have passed on it, ' +
-        'so push and wait for green before cutting.',
+      'the commit to tag is not pushed. The release runs on the tagged commit and requires CI to have passed ' +
+        'on it, so push and wait for green before cutting.',
     );
   }
   return problems;
@@ -72,10 +79,11 @@ export function getSuggestedNextVersion(version: string): string {
 }
 
 function main(): void {
-  const [release, next] = process.argv.slice(2);
-  const packageVersion = readPackageVersion();
+  const [release, next, commit = 'HEAD'] = process.argv.slice(2);
+  const headPackageVersion = readPackageVersion('HEAD');
 
   if (release === undefined || next === undefined) {
+    const packageVersion = headPackageVersion;
     const suggested = getSuggestedNextVersion(packageVersion);
     console.log(
       [
@@ -87,6 +95,10 @@ function main(): void {
         '',
         `That tags this commit ${packageVersion} and commits the manifests at the next version, locally.`,
         'It then prints the two pushes: the tag (starts the release), then the commit (once the release is green).',
+        '',
+        'If newer commits have landed since the last green one, name the commit to tag:',
+        '',
+        `  npm run release:cut ${packageVersion} ${suggested} <green-commit-sha>`,
       ].join('\n'),
     );
     return;
@@ -95,11 +107,12 @@ function main(): void {
   const problems = getReleaseCutProblems({
     release,
     next,
-    packageVersion,
-    crateVersion: readCrateVersion(),
+    packageVersion: readPackageVersion(commit),
+    crateVersion: readCrateVersion(commit),
+    headPackageVersion,
     isTreeClean: git('status', '--porcelain') === '',
     hasReleaseTag: git('tag', '--list', release) === release,
-    isHeadPushed: readIsHeadPushed(),
+    isCommitPushed: readIsCommitPushed(commit),
   });
   if (problems.length > 0) {
     console.error(`[release:cut] cannot cut ${release}:`);
@@ -107,7 +120,8 @@ function main(): void {
     process.exit(1);
   }
 
-  run('git', ['tag', '-a', release, '-m', release]);
+  const taggedSha = git('rev-parse', '--short', `${commit}^{commit}`);
+  run('git', ['tag', '-a', release, '-m', release, taggedSha]);
   try {
     run(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'version:packages', next]);
     run('bash', [join(root, 'scripts', 'version-crates.sh'), next]);
@@ -123,13 +137,14 @@ function main(): void {
   console.log(
     [
       '',
-      `[release:cut] tagged ${release} and committed the manifests at ${next}. Nothing is pushed yet.`,
+      `[release:cut] tagged ${taggedSha} as ${release} and committed the manifests at ${next}. Nothing is pushed yet.`,
       '',
       `  1. git push origin ${release}      starts the release`,
       '  2. wait for the release to go green',
-      `  3. git push                    publishes the ${next} manifests`,
+      `  3. git pull --rebase && git push   publishes the ${next} manifests`,
       '',
-      `If the release needs a code fix: \`git reset --hard HEAD~1\`, \`git tag -d ${release}\`, ` +
+      `If the release needs a code fix, while the bump is still your top, unpushed commit: ` +
+        `\`git reset --hard HEAD~1\`, \`git tag -d ${release}\`, ` +
         `\`git push origin :refs/tags/${release}\`, fix, push, and cut again.`,
     ].join('\n'),
   );
@@ -152,21 +167,27 @@ function isStableVersion(version: string): boolean {
   return /^\d+\.\d+\.\d+$/.test(version);
 }
 
-function readCrateVersion(): string {
-  const manifest = readFileSync(join(root, 'Cargo.toml'), 'utf8');
-  return /^version = "([^"]*)"/m.exec(manifest)?.[1] ?? '';
+function readCrateVersion(commit: string): string {
+  return /^version = "([^"]*)"/m.exec(git('show', `${commit}:Cargo.toml`))?.[1] ?? '';
 }
 
-function readIsHeadPushed(): boolean | null {
+function readIsCommitPushed(commit: string): boolean | null {
+  let upstream: string;
   try {
-    return git('rev-parse', '@{upstream}') === git('rev-parse', 'HEAD');
+    upstream = git('rev-parse', '@{upstream}');
   } catch {
     return null;
   }
+  try {
+    git('merge-base', '--is-ancestor', commit, upstream);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-function readPackageVersion(): string {
-  const manifest = JSON.parse(readFileSync(join(root, 'packages', 'sdk', 'package.json'), 'utf8'));
+function readPackageVersion(commit: string): string {
+  const manifest = JSON.parse(git('show', `${commit}:packages/sdk/package.json`));
   return manifest.version as string;
 }
 
