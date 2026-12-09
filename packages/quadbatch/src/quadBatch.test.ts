@@ -361,7 +361,7 @@ describe('createQuadBatchData', () => {
   it('returns default values', () => {
     const data = createQuadBatchData();
     expect(data.atlas).toBeNull();
-    expect(data.attributes).toBeNull();
+    expect(data.attributes ?? null).toBeNull();
     expect(data.instanceCount).toBe(0);
     expect(data.ids).toBeInstanceOf(Uint16Array);
     expect(data.materialData).toBeNull();

@@ -43,7 +43,7 @@ export function cloneTriangleBatch(source: Readonly<TriangleBatch>): TriangleBat
   const src = source.data;
   const out = createTriangleBatch();
   const data = out.data;
-  data.attributes = cloneTriangleBatchAttributes(src.attributes);
+  data.attributes = cloneTriangleBatchAttributes(src.attributes ?? null);
   data.colors = src.colors !== null ? src.colors.slice() : null;
   data.culling = src.culling;
   data.indexCount = src.indexCount;
@@ -214,7 +214,6 @@ export function hitTestTriangleBatchPointXY(source: Readonly<TriangleBatch>, x: 
 }
 
 export function initializeTriangleBatchData(out: EntityConstruction<TriangleBatchData>): void {
-  out.attributes = null;
   out.colors = null;
   out.culling = 'none';
   out.indexCount = 0;

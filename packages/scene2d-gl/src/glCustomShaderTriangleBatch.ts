@@ -37,7 +37,7 @@ export function drawGlCustomShaderTriangleBatch(state: GlRenderState, renderProx
   drawGlCustomShaderTriangles(
     state,
     data,
-    data.attributes,
+    data.attributes ?? null,
     material as Readonly<CustomShaderMaterial>,
     texture,
     writeGlRenderProxy2DClipMatrix(state, renderProxy),

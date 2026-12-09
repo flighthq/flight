@@ -8,9 +8,10 @@ import type { TextureAtlas } from '@flighthq/textureatlas/contract';
 export interface QuadBatchData extends Node2DData {
   atlas: TextureAtlas | null;
   // Named per-quad float streams for a CustomShaderMaterial, one record per quad (see ShaderAttribute).
-  // Null when no stream is used. The caller sizes each stream to at least `instanceCount` records;
-  // swap-remove and compaction move a quad's records with it. Stock renderers ignore the streams.
-  attributes: Record<string, ShaderAttribute> | null;
+  // Absent or null when no stream is used, so a batch without streams carries no field. The caller sizes
+  // each stream to at least `instanceCount` records; swap-remove and compaction move a quad's records
+  // with it. Stock renderers ignore the streams.
+  attributes?: Record<string, ShaderAttribute> | null;
   ids: Uint16Array;
   instanceCount: number;
   // Per-quad color adjustment, indexed by quad (a ColorScaleBias value, typed through the shared

@@ -30,10 +30,10 @@ import type { Texture } from '@flighthq/texture/contract';
 // atlas lookup.
 export interface TriangleBatchData extends Node2DData {
   // Named per-vertex float streams for a CustomShaderMaterial, one record per vertex (see
-  // ShaderAttribute). Null when no stream is used. The caller sizes each stream to at least
-  // `vertexCount` records and calls `invalidateTriangleBatch` after writing one. Stock renderers ignore
-  // the streams.
-  attributes: Record<string, ShaderAttribute> | null;
+  // ShaderAttribute). Absent or null when no stream is used, so a batch without streams carries no
+  // field. The caller sizes each stream to at least `vertexCount` records and calls
+  // `invalidateTriangleBatch` after writing one. Stock renderers ignore the streams.
+  attributes?: Record<string, ShaderAttribute> | null;
   colors: Uint32Array | null;
   // Which triangles the renderers drop by winding (see TriangleBatchCulling).
   culling: TriangleBatchCulling;

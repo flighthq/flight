@@ -141,7 +141,7 @@ describe('createTriangleBatch', () => {
     expect(batch.kind).toBe(TriangleBatchKind);
     expect([batch.data.vertexCount, batch.data.indexCount, batch.data.version]).toEqual([0, 0, 0]);
     expect(batch.data.indices).toBeInstanceOf(Uint32Array);
-    expect(batch.data.attributes).toBeNull();
+    expect(batch.data.attributes ?? null).toBeNull();
     expect(batch.data.colors).toBeNull();
     expect(batch.data.texture).toBeNull();
   });

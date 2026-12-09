@@ -76,7 +76,7 @@ export function drawWgpuCustomShaderTriangleBatch(state: WgpuRenderState, render
   drawWgpuCustomShaderTriangles(
     state,
     data,
-    data.attributes,
+    data.attributes ?? null,
     material as Readonly<CustomShaderMaterial>,
     buffers.custom,
     textureBindGroup,

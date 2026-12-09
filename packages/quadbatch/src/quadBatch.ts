@@ -64,7 +64,7 @@ export function cloneQuadBatch(source: Readonly<QuadBatch>): QuadBatch {
   return ((created) => {
     Object.assign(created.data, {
       atlas: src.atlas,
-      attributes: cloneQuadBatchAttributes(src.attributes),
+      attributes: cloneQuadBatchAttributes(src.attributes ?? null),
       ids: src.ids.slice(),
       instanceCount: src.instanceCount,
       materialData: src.materialData !== null ? src.materialData.slice() : null,
@@ -125,7 +125,7 @@ export function compactQuadBatch(target: QuadBatch): void {
       const src = read * stride;
       for (let k = 0; k < stride; k++) data.transforms[dst + k] = data.transforms[src + k];
       if (data.materialData !== null) data.materialData[write] = data.materialData[read] ?? null;
-      if (data.attributes !== null) moveQuadBatchAttributeRecords(data.attributes, write, read);
+      if (data.attributes != null) moveQuadBatchAttributeRecords(data.attributes, write, read);
     }
     write++;
   }
@@ -279,7 +279,7 @@ export function expandQuadBatchTriangles(out: QuadBatchTriangles, source: Readon
   if (out.positions.length < vertexCapacity * 2) out.positions = new Float32Array(vertexCapacity * 2);
   if (out.uvs.length < vertexCapacity * 3) out.uvs = new Float32Array(vertexCapacity * 3);
   if (out.indices.length < instanceCount * 6) out.indices = new Uint32Array(instanceCount * 6);
-  const names = attributes === null ? [] : Object.keys(attributes);
+  const names = attributes == null ? [] : Object.keys(attributes);
   if (names.length === 0) out.attributes = null;
   else {
     const expanded: Record<string, ShaderAttribute> = {};
@@ -555,7 +555,6 @@ export function hitTestQuadBatchPointXY(source: Readonly<QuadBatch>, x: number, 
 
 export function initializeQuadBatchData(out: EntityConstruction<QuadBatchData>): void {
   out.atlas = null;
-  out.attributes = null;
   out.ids = new Uint16Array();
   out.instanceCount = 0;
   out.materialData = null;
@@ -611,7 +610,7 @@ export function removeQuadBatchInstance(target: QuadBatch, index: number): void 
     if (data.materialData !== null) {
       data.materialData[index] = data.materialData[last] ?? null;
     }
-    if (data.attributes !== null) moveQuadBatchAttributeRecords(data.attributes, index, last);
+    if (data.attributes != null) moveQuadBatchAttributeRecords(data.attributes, index, last);
   }
   data.instanceCount = last;
   const signals = getQuadBatchSignals(target);
