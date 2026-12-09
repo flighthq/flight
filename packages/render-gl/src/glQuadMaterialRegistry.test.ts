@@ -3,7 +3,7 @@ import { StandardMaterialKind } from '@flighthq/materials/contract';
 import { enableRenderRegistriesGuards, explainRenderRegistriesMisses } from '@flighthq/render/contract';
 import { RenderRegistryTable } from '@flighthq/render/contract';
 
-import type { GlQuadMaterialRenderer } from './contract.render-gl-types.ts';
+import type { GlMeshMaterialRenderer, GlQuadMaterialRenderer, GlRenderState } from './contract.render-gl-types.ts';
 import {
   getGlQuadMaterialRenderer,
   registerGlQuadMaterialRenderer,
@@ -15,6 +15,12 @@ import { createGlState } from './glTestHelper.ts';
 const TestKind = 'TestMaterial';
 const testRenderer: GlQuadMaterialRenderer = { instanceFloatCount: 0, bind() {} };
 
+function addMeshRenderer(state: GlRenderState, kind: string): void {
+  const meshRenderer: GlMeshMaterialRenderer = { bind() {}, draw() {} };
+  const runtime = getGlRenderStateRuntime(state);
+  runtime.registries.materialRenderers = new Map([...runtime.registries.materialRenderers, [kind, meshRenderer]]);
+}
+
 function makeMaterial(kind: string): Material {
   return { kind } as Material;
 }
@@ -22,6 +28,12 @@ function makeMaterial(kind: string): Material {
 describe('getGlQuadMaterialRenderer', () => {
   it('returns null when nothing is registered for the kind', () => {
     const { state } = createGlState();
+    expect(getGlQuadMaterialRenderer(state, TestKind)).toBeNull();
+  });
+
+  it('returns null for a mesh-material renderer registered under the kind', () => {
+    const { state } = createGlState();
+    addMeshRenderer(state, TestKind);
     expect(getGlQuadMaterialRenderer(state, TestKind)).toBeNull();
   });
 });
@@ -83,6 +95,21 @@ describe('resolveGlQuadMaterialRenderer', () => {
       ],
       status: 'misses-recorded',
     });
+  });
+
+  it('resolves a kind registered only to a mesh renderer to null, reported, with no stand-in', () => {
+    const { state } = createGlState();
+    enableRenderRegistriesGuards(state, null);
+    registerGlQuadMaterialRenderer(state, StandardMaterialKind, testRenderer);
+    addMeshRenderer(state, TestKind);
+
+    // The kind is registered for the 3D scene (a CustomShaderMaterial), so the standard 2D shading
+    // must not stand in for it, and calling the mesh renderer as a quad renderer would throw.
+    expect(resolveGlQuadMaterialRenderer(state, makeMaterial(TestKind))).toBeNull();
+
+    expect(explainRenderRegistriesMisses(state).misses).toEqual([
+      { kind: TestKind, registry: RenderRegistryTable.MaterialRenderer },
+    ]);
   });
 
   it('reports a kind that StandardMaterialKind silently stood in for', () => {

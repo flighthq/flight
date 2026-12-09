@@ -32,6 +32,16 @@ describe('getWgpuMeshMaterialRenderer', () => {
     registerWgpuMeshMaterialRenderer(state, StandardPbrMaterialKind, renderer);
     expect(getWgpuMeshMaterialRenderer(state, StandardPbrMaterialKind)).toBe(renderer);
   });
+
+  it('returns null for a quad-material renderer registered under the kind', () => {
+    const { state } = makeWgpuScene3DState();
+    const quadRenderer: WgpuQuadMaterialRenderer = {
+      instanceFloatCount: 0,
+      getShaderModule: () => ({}) as WgpuShaderModule,
+    };
+    registerWgpuQuadMaterialRenderer(state, StandardPbrMaterialKind, quadRenderer);
+    expect(getWgpuMeshMaterialRenderer(state, StandardPbrMaterialKind)).toBeNull();
+  });
 });
 
 describe('registerWgpuMeshMaterialRenderer', () => {

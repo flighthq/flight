@@ -53,6 +53,8 @@ pub fn register_wgpu_quad_material_renderer(
 /// Resolves a material to its registered renderer: by its kind, else the renderer registered for
 /// `STANDARD_MATERIAL_KIND`, else `None` (TS `resolveWgpuQuadMaterialRenderer`). Every material,
 /// the default included, enters only through registration; an unresolved material does not render.
+/// A kind the shared table holds a mesh renderer for (a CustomShaderMaterial used in 3D) resolves
+/// to `None` with the miss reported; the standard kind does not stand in for it.
 pub fn resolve_wgpu_quad_material_renderer(
     state: &mut WgpuRenderState,
     material: Option<&dyn Material>,
@@ -62,7 +64,11 @@ pub fn resolve_wgpu_quad_material_renderer(
         .unwrap_or_else(|| STANDARD_MATERIAL_KIND.to_string());
     let table = state.runtime.registries.material_renderers.clone();
     if let Some(entry) = table.entries.get(&kind) {
-        return as_quad_renderer(Some(entry));
+        let renderer = as_quad_renderer(Some(entry));
+        if renderer.is_none() {
+            emit_render_registry_miss(state, RenderRegistryTable::MaterialRenderer, kind.clone());
+        }
+        return renderer;
     }
     // The requested kind is absent. The standard kind still stands in where it is registered, but
     // the miss is reported either way: substituting a different shading family is as much worth

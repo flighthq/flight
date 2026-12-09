@@ -20,8 +20,8 @@ fn as_gl_mesh_material_renderer(
 }
 
 // Returns the 3D mesh-material renderer registered for a kind on this state, or None. The 3D analog
-// of get_gl_quad_material_renderer; reads the shared material_renderers table (a material kind is
-// either 2D or 3D, never both).
+// of get_gl_quad_material_renderer; reads the shared material_renderers table, taking only the
+// mesh variant).
 pub fn get_gl_mesh_material_renderer(
     state: &GlRenderState,
     kind: &Kind,

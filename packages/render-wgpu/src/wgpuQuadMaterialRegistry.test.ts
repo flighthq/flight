@@ -15,6 +15,7 @@ import { RenderRegistryTable } from '@flighthq/render/contract';
 
 import type {
   WgpuDevice,
+  WgpuMeshMaterialRenderer,
   WgpuQuadMaterialRenderer,
   WgpuRenderState,
   WgpuShaderModule,
@@ -46,6 +47,12 @@ function makeState(): WgpuRenderState {
   return state;
 }
 
+function addMeshRenderer(state: WgpuRenderState, kind: string): void {
+  const meshRenderer: WgpuMeshMaterialRenderer = { bind() {}, draw() {} };
+  const runtime = getWgpuRenderStateRuntime(state);
+  runtime.registries.materialRenderers = new Map([...runtime.registries.materialRenderers, [kind, meshRenderer]]);
+}
+
 function makeMaterial(kind: string): Material {
   return { kind } as Material;
 }
@@ -53,6 +60,12 @@ function makeMaterial(kind: string): Material {
 describe('getWgpuQuadMaterialRenderer', () => {
   it('returns null when nothing is registered for the kind', () => {
     expect(getWgpuQuadMaterialRenderer(makeState(), TestKind)).toBeNull();
+  });
+
+  it('returns null for a mesh-material renderer registered under the kind', () => {
+    const state = makeState();
+    addMeshRenderer(state, TestKind);
+    expect(getWgpuQuadMaterialRenderer(state, TestKind)).toBeNull();
   });
 });
 
@@ -101,6 +114,21 @@ describe('resolveWgpuQuadMaterialRenderer', () => {
     expect(resolveWgpuQuadMaterialRenderer(state, null)).toBe(testRenderer);
   });
 
+  it('resolves a kind registered only to a mesh renderer to null, reported, with no stand-in', () => {
+    const state = makeState();
+    enableRenderRegistriesGuards(state, null);
+    registerWgpuQuadMaterialRenderer(state, StandardMaterialKind, testRenderer);
+    addMeshRenderer(state, TestKind);
+
+    // The kind is registered for the 3D scene (a CustomShaderMaterial), so the standard 2D shading
+    // must not stand in for it, and calling the mesh renderer's absent getShaderModule would throw.
+    expect(resolveWgpuQuadMaterialRenderer(state, makeMaterial(TestKind))).toBeNull();
+
+    expect(explainRenderRegistriesMisses(state).misses).toEqual([
+      { kind: TestKind, registry: RenderRegistryTable.MaterialRenderer },
+    ]);
+  });
+
   it('reports the missing kind against the wgpu registrar, not the gl one', () => {
     const state = makeState();
     enableRenderRegistriesGuards(state, logState);
@@ -116,7 +144,7 @@ describe('resolveWgpuQuadMaterialRenderer', () => {
       expect(readMemoryLogEntries(sink)[0]?.data).toMatchObject({
         kind: TestKind,
         message:
-          'resolveWgpuQuadMaterialRenderer: material kind has no registered renderer, so nodes using it do not draw — call registerWgpuQuadMaterialRenderer(state, kind, renderer)',
+          'resolveWgpuQuadMaterialRenderer: material kind has no registered renderer, so nodes using it do not draw — call registerWgpuQuadMaterialRenderer(state, kind, renderer), or for a CustomShaderMaterial register wgpuCustomShaderQuadBatchRenderer / wgpuCustomShaderTriangleBatchRenderer for the batch node kind',
         registry: RenderRegistryTable.MaterialRenderer,
       });
     } finally {

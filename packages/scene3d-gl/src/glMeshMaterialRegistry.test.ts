@@ -29,6 +29,13 @@ describe('getGlMeshMaterialRenderer', () => {
     const { state } = makeGlScene3DState();
     expect(getGlMeshMaterialRenderer(state, TestKind)).toBeNull();
   });
+
+  it('returns null for a quad-material renderer registered under the kind', () => {
+    const { state } = makeGlScene3DState();
+    const quadRenderer: GlQuadMaterialRenderer = { instanceFloatCount: 0, bind() {} };
+    registerGlQuadMaterialRenderer(state, TestKind, quadRenderer);
+    expect(getGlMeshMaterialRenderer(state, TestKind)).toBeNull();
+  });
 });
 
 describe('registerGlMeshMaterialRenderer', () => {

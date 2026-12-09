@@ -8,8 +8,8 @@ import type { GlRenderState } from './glRenderStateTypes.ts';
 
 // Per-backend 3D draw behavior for a material kind on Gl, registered against the kind via
 // registerGlMeshMaterialRenderer. This is the scene (3D) analog of GlQuadMaterialRenderer (the 2D
-// quad-batch material seam): both share registries.materialRenderers because a material kind is
-// either 2D or 3D, never both, so the shared table holds both without collision.
+// quad-batch material seam): both share registries.materialRenderers, and each reader takes only
+// its own family's entries, so a kind both scenes use (CustomShaderMaterial) never crosses over.
 //
 // The renderer owns its program (the StandardPbr uber-shader variant for its define key) and is
 // driven per draw in two steps. drawScene3D binds shared per-frame state once per material run, then

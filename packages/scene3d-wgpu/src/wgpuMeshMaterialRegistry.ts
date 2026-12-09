@@ -6,11 +6,11 @@ import { getWgpuRenderStateRuntime } from '@flighthq/render-wgpu/contract';
 import type { WgpuMeshMaterialRenderer, WgpuRenderState } from '@flighthq/render-wgpu/contract';
 
 // Returns the 3D mesh-material renderer registered for a kind on this state, or null. The 3D scene
-// analog of getWgpuQuadMaterialRenderer; reads the shared materialRenderers table (a material kind is
-// either 2D or 3D, never both, so the shared table holds both without collision).
+// analog of getWgpuQuadMaterialRenderer; reads the shared materialRenderers table and takes only a
+// mesh-material entry, so a kind both scenes use (CustomShaderMaterial) never returns a quad renderer).
 export function getWgpuMeshMaterialRenderer(state: WgpuRenderState, kind: Kind): WgpuMeshMaterialRenderer | null {
   const entry = getWgpuRenderStateRuntime(state).registries.materialRenderers.get(kind);
-  return (entry as WgpuMeshMaterialRenderer | undefined) ?? null;
+  return entry != null && 'draw' in entry ? entry : null;
 }
 
 // Registers a 3D mesh-material renderer against a material kind on this state. Opt-in: drawScene3D only

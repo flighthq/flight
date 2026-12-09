@@ -7,11 +7,11 @@ import type { GlMeshMaterialRenderer } from '@flighthq/render-gl/contract';
 import type { GlRenderState } from '@flighthq/render-gl/contract';
 
 // Returns the 3D mesh-material renderer registered for a kind on this state, or null. The 3D scene
-// analog of getGlQuadMaterialRenderer; reads the shared materialRenderers table (a material kind is
-// either 2D or 3D, never both, so the shared table holds both without collision).
+// analog of getGlQuadMaterialRenderer; reads the shared materialRenderers table and takes only a
+// mesh-material entry, so a kind both scenes use (CustomShaderMaterial) never returns a quad renderer).
 export function getGlMeshMaterialRenderer(state: GlRenderState, kind: Kind): GlMeshMaterialRenderer | null {
   const entry = getGlRenderStateRuntime(state).registries.materialRenderers.get(kind);
-  return (entry as GlMeshMaterialRenderer | undefined) ?? null;
+  return entry != null && 'draw' in entry ? entry : null;
 }
 
 // Registers a 3D mesh-material renderer against a material kind on this state. Opt-in: drawScene3D

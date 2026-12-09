@@ -435,7 +435,7 @@ pub struct GlMeshMaterialRenderer {
 }
 
 /// One `materialRenderers` table entry (TS `GlMeshMaterialRenderer | GlQuadMaterialRenderer`): a
-/// material kind is either 2D or 3D, never both, so one table holds both without collision.
+/// reader takes only its own family's variant, so a kind both scenes use never crosses over.
 #[derive(Clone, Copy)]
 pub enum GlMaterialRenderer {
     Mesh(&'static GlMeshMaterialRenderer),

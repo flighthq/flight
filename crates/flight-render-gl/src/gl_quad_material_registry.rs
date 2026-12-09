@@ -40,6 +40,10 @@ pub fn register_gl_quad_material_renderer(
     ));
 }
 
+/// Resolves a material to its registered renderer: by its kind, else the renderer registered for
+/// `STANDARD_MATERIAL_KIND`, else `None` (TS `resolveGlQuadMaterialRenderer`). A kind the shared
+/// table holds a mesh renderer for (a CustomShaderMaterial used in 3D) resolves to `None` with the
+/// miss reported: the kind is registered for the other scene, so the standard kind does not stand in.
 pub fn resolve_gl_quad_material_renderer(
     state: &mut GlRenderState,
     material: Option<&dyn Material>,
@@ -47,10 +51,17 @@ pub fn resolve_gl_quad_material_renderer(
     let kind = material.map_or(STANDARD_MATERIAL_KIND, |value| {
         value.material_fields().kind.as_str()
     });
-    if let Some(renderer) =
-        as_gl_quad_material_renderer(state.gl_registries.material_renderers.entries.get(kind))
-    {
-        return Some(renderer);
+    let entry = state.gl_registries.material_renderers.entries.get(kind).copied();
+    if let Some(entry) = entry {
+        if let Some(renderer) = as_gl_quad_material_renderer(Some(&entry)) {
+            return Some(renderer);
+        }
+        emit_render_registry_miss(
+            state,
+            RenderRegistryTable::MaterialRenderer,
+            kind.to_string(),
+        );
+        return None;
     }
     emit_render_registry_miss(
         state,

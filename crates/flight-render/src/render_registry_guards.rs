@@ -94,10 +94,10 @@ fn get_render_registries_miss_message(
         // Reported only by the GPU backends, where an unresolved material means the node does not
         // draw at all.
         RenderRegistryTable::MaterialRenderer if wgpu => {
-            "resolveWgpuQuadMaterialRenderer: material kind has no registered renderer, so nodes using it do not draw — call registerWgpuQuadMaterialRenderer(state, kind, renderer)"
+            "resolveWgpuQuadMaterialRenderer: material kind has no registered renderer, so nodes using it do not draw — call registerWgpuQuadMaterialRenderer(state, kind, renderer), or for a CustomShaderMaterial register wgpuCustomShaderQuadBatchRenderer / wgpuCustomShaderTriangleBatchRenderer for the batch node kind"
         }
         RenderRegistryTable::MaterialRenderer => {
-            "resolveGlQuadMaterialRenderer: material kind has no registered renderer, so nodes using it do not draw — call registerGlQuadMaterialRenderer(state, kind, renderer)"
+            "resolveGlQuadMaterialRenderer: material kind has no registered renderer, so nodes using it do not draw — call registerGlQuadMaterialRenderer(state, kind, renderer), or for a CustomShaderMaterial register glCustomShaderQuadBatchRenderer / glCustomShaderTriangleBatchRenderer for the batch node kind"
         }
         RenderRegistryTable::ModifierSnippet if wgpu => {
             "a modifier on this material has no registered shader snippet — call registerWgpuModifierSnippet(state, snippet), or registerBuiltInWgpuModifierSnippets(state)"

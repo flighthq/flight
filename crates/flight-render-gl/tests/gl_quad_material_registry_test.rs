@@ -21,6 +21,12 @@ impl GlQuadMaterialRenderer for Renderer {
 }
 static RENDERER: Renderer = Renderer;
 static REPLACEMENT: Renderer = Renderer;
+// A 3D mesh-material renderer that does nothing, to occupy a kind in the shared table.
+static MESH_RENDERER: flight_render_gl::GlMeshMaterialRenderer =
+    flight_render_gl::GlMeshMaterialRenderer {
+        bind: |_, _, _, _| {},
+        draw: |_, _, _| {},
+    };
 
 mod get_gl_quad_material_renderer {
     use super::RENDERER;
@@ -104,6 +110,35 @@ mod resolve_gl_quad_material_renderer {
         let explanation = explain_render_registries_misses(&state);
         assert_eq!(explanation.status, RenderRegistriesMissStatus::Complete);
         assert!(explanation.misses.is_empty());
+    }
+
+    #[test]
+    fn resolves_a_kind_registered_only_to_a_mesh_renderer_to_none_reported_with_no_stand_in() {
+        let mut state = make_state();
+        enable_render_registries_guards(&mut state, None);
+        register_gl_quad_material_renderer(
+            &mut state,
+            flight_materials::STANDARD_MATERIAL_KIND.to_string(),
+            &RENDERER,
+        );
+        state.gl_registries.material_renderers =
+            std::sync::Arc::new(flight_registry::with_kind_map_entry(
+                &state.gl_registries.material_renderers,
+                "custom".into(),
+                flight_render_gl::GlMaterialRenderer::Mesh(&super::MESH_RENDERER),
+            ));
+
+        // The kind is registered for the 3D scene (a CustomShaderMaterial), so the standard 2D
+        // shading does not stand in for it.
+        let material = flight_materials::material::create_material("custom".into());
+        assert!(resolve_gl_quad_material_renderer(&mut state, Some(&material)).is_none());
+        let explanation = explain_render_registries_misses(&state);
+        assert_eq!(explanation.misses.len(), 1);
+        assert_eq!(explanation.misses[0].kind, "custom");
+        assert_eq!(
+            explanation.misses[0].registry,
+            RenderRegistryTable::MaterialRenderer
+        );
     }
 
     #[test]

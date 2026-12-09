@@ -78,7 +78,7 @@ export interface WgpuScene3DDrawEntry {
 }
 
 // is the bind()→draw() handoff. All scene-wgpu-owned and distinct from the 2D renderer's
-// material-renderer table/texture cache — a material kind is either 2D or 3D, never both, and both
+// material-renderer table/texture cache — each family reads only its own entries, and both
 // share WgpuRenderStateRuntime.registries.materialRenderers. The upload cache is surfaced through
 // the header's sceneMeshUploadCache slot; everything else lives only here. One WgpuScene3DRuntime is
 // created lazily per state by getWgpuScene3DRuntime.

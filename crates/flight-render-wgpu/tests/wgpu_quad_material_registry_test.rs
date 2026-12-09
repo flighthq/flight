@@ -8,6 +8,7 @@ use flight_log::{
 };
 use flight_materials::standard_material::create_standard_material;
 use flight_materials::{STANDARD_MATERIAL_KIND, StandardMaterial};
+use flight_registry::with_kind_map_entry;
 use flight_render::{
     RenderRegistriesMiss, RenderRegistryTable, enable_render_registries_guards,
     explain_render_registries_misses,
@@ -17,6 +18,12 @@ use flight_render_wgpu::*;
 use crate::support::*;
 
 const TEST_KIND: &str = "TestMaterial";
+
+// A 3D mesh-material renderer that does nothing, to occupy a kind in the shared table.
+static MESH_RENDERER: WgpuMeshMaterialRenderer = WgpuMeshMaterialRenderer {
+    bind: |_, _, _, _| {},
+    draw: |_, _, _| {},
+};
 
 fn get_test_shader_module(state: &mut WgpuRenderState) -> wgpu::ShaderModule {
     return get_wgpu_render_state_native_device(state)
@@ -187,6 +194,35 @@ mod resolve_wgpu_quad_material_renderer {
     }
 
     #[test]
+    fn resolves_a_kind_registered_only_to_a_mesh_renderer_to_none_reported_with_no_stand_in() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        enable_render_registries_guards(&mut state, None);
+        register_wgpu_quad_material_renderer(
+            &mut state,
+            STANDARD_MATERIAL_KIND.to_string(),
+            test_renderer(),
+        );
+        let registries = &mut get_wgpu_render_state_runtime_mut(&mut state).registries;
+        registries.material_renderers = Arc::new(with_kind_map_entry(
+            &registries.material_renderers,
+            TEST_KIND.to_string(),
+            WgpuMaterialRenderer::Mesh(&MESH_RENDERER),
+        ));
+
+        // The kind is registered for the 3D scene (a CustomShaderMaterial), so the standard 2D
+        // shading does not stand in for it.
+        let material = make_material(TEST_KIND);
+        assert!(resolve_wgpu_quad_material_renderer(&mut state, Some(&material)).is_none());
+        assert_eq!(
+            explain_render_registries_misses(&state).misses,
+            vec![RenderRegistriesMiss {
+                kind: TEST_KIND.to_string(),
+                registry: RenderRegistryTable::MaterialRenderer,
+            }]
+        );
+    }
+
+    #[test]
     fn reports_the_missing_kind_against_the_wgpu_registrar_not_the_gl_one() {
         let mut state = create_wgpu_render_state_for_test(None);
         let (log_state, sink) = logger();
@@ -209,7 +245,7 @@ mod resolve_wgpu_quad_material_renderer {
         assert_eq!(
             record_str(entry, "message").as_deref(),
             Some(
-                "resolveWgpuQuadMaterialRenderer: material kind has no registered renderer, so nodes using it do not draw — call registerWgpuQuadMaterialRenderer(state, kind, renderer)"
+                "resolveWgpuQuadMaterialRenderer: material kind has no registered renderer, so nodes using it do not draw — call registerWgpuQuadMaterialRenderer(state, kind, renderer), or for a CustomShaderMaterial register wgpuCustomShaderQuadBatchRenderer / wgpuCustomShaderTriangleBatchRenderer for the batch node kind"
             )
         );
         assert_eq!(

@@ -55,8 +55,8 @@ function getRenderRegistriesMissMessage(state: RenderState, registry: RenderRegi
     // absence there is the ordinary case rather than a defect.
     case RenderRegistryTable.MaterialRenderer:
       if ('device' in state)
-        return 'resolveWgpuQuadMaterialRenderer: material kind has no registered renderer, so nodes using it do not draw — call registerWgpuQuadMaterialRenderer(state, kind, renderer)';
-      return 'resolveGlQuadMaterialRenderer: material kind has no registered renderer, so nodes using it do not draw — call registerGlQuadMaterialRenderer(state, kind, renderer)';
+        return 'resolveWgpuQuadMaterialRenderer: material kind has no registered renderer, so nodes using it do not draw — call registerWgpuQuadMaterialRenderer(state, kind, renderer), or for a CustomShaderMaterial register wgpuCustomShaderQuadBatchRenderer / wgpuCustomShaderTriangleBatchRenderer for the batch node kind';
+      return 'resolveGlQuadMaterialRenderer: material kind has no registered renderer, so nodes using it do not draw — call registerGlQuadMaterialRenderer(state, kind, renderer), or for a CustomShaderMaterial register glCustomShaderQuadBatchRenderer / glCustomShaderTriangleBatchRenderer for the batch node kind';
     // Reported by the proactive coverage checks (explainGlScene3DCoverage) rather than by a draw-time
     // miss: the shaded compiler resolves a whole stack at once, so a missing snippet surfaces as a
     // material that will not compile, not as one lookup returning null.

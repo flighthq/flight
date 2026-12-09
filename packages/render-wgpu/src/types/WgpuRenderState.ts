@@ -255,7 +255,7 @@ export interface WgpuRenderStateRuntime extends RenderStateRuntime {
   meshInstanceBufferPool: WgpuMeshInstanceBufferSlot[];
   meshInstanceBufferCursor: number;
   // The 3D material dispatch policy lives in registries.materialRenderers alongside the 2D entries:
-  // a material kind is either 2D or 3D, never both, so the shared table holds both without collision.
+  // each reader takes only its own family's entries, so a kind both scenes use never crosses over.
   // This cache is the device-tier
   // realization of lazily uploaded MeshGeometry data, keyed by the geometry entity (parallel to
   // MeshGeometryRuntime.webgpuData; scene-wgpu owns and casts the concrete value shape).
