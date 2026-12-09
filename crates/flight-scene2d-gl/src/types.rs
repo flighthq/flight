@@ -110,10 +110,41 @@ pub(crate) struct GlClipProgram {
     pub(crate) projection_location: Option<glow::NativeUniformLocation>,
 }
 
+/// One composed custom batch program with its per-stream vertex buffers and its named-texture order.
+#[derive(Clone, Debug)]
+pub(crate) struct GlCustomBatchProgram {
+    pub(crate) attribute_buffers: Vec<glow::NativeBuffer>,
+    pub(crate) program: glow::NativeProgram,
+    pub(crate) texture_names: Vec<String>,
+}
+
+/// Why a CustomShaderMaterial batch would or would not draw (TS `GlCustomShaderBatchExplanation`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlCustomShaderBatchExplanation {
+    pub status: GlCustomShaderBatchStatus,
+}
+
+/// `Ready` draws; every other status draws nothing (TS `GlCustomShaderBatchStatus`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlCustomShaderBatchStatus {
+    CompileFailed,
+    EmptyKey,
+    InvalidAttribute,
+    InvalidTexture,
+    MissingSource,
+    Ready,
+    TooManyAttributes,
+    TooManyTextures,
+}
+
 /// Per-context package record (TS module WeakMaps keyed by `GlContext`).
 #[derive(Default)]
 pub(crate) struct Scene2DGlContextRuntime {
     pub(crate) clip_program: Option<GlClipProgram>,
+    // Composed custom batch programs by shader key and stream/texture layout; `None` records source
+    // that failed to compile so it is not retried every frame.
+    pub(crate) custom_batch_programs:
+        std::collections::HashMap<String, Option<GlCustomBatchProgram>>,
     pub(crate) velocity_program: Option<GlVelocityProgram>,
 }
 

@@ -157,6 +157,55 @@ pub struct WgpuTriangleBatchRendererData {
     pub buffers: WgpuTrianglesBuffers,
 }
 
+/// A custom-shaded batch's per-node GPU buffers by role (TS `WgpuCustomShaderBatchBuffers`): each
+/// buffer with its byte capacity, plus the uniform bind group naming the two uniform buffers.
+/// Allocated by the first draw and grown as needed.
+#[derive(Clone, Debug, Default)]
+pub struct WgpuCustomShaderBatchBuffers {
+    pub buffers: std::collections::HashMap<String, (wgpu::Buffer, u64)>,
+    pub custom_uniform_bytes: u64,
+    pub uniform_bind_group: Option<wgpu::BindGroup>,
+}
+
+/// Why a CustomShaderMaterial batch would or would not draw (TS `WgpuCustomShaderBatchExplanation`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WgpuCustomShaderBatchExplanation {
+    pub status: WgpuCustomShaderBatchStatus,
+}
+
+/// `Ready` draws; every other status draws nothing (TS `WgpuCustomShaderBatchStatus`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WgpuCustomShaderBatchStatus {
+    EmptyKey,
+    InvalidAttribute,
+    InvalidTexture,
+    InvalidUniform,
+    MissingSource,
+    Ready,
+    TooManyAttributes,
+    TooManyTextures,
+}
+
+/// The custom-shader QuadBatch renderer's per-node buffers.
+// flight-lint: allow(conform-extra) Rust renderer-data carrier for the TS per-node buffer object
+#[derive(Default)]
+pub struct WgpuCustomShaderQuadBatchRendererData {
+    pub(crate) renderer_data: RendererDataFields,
+    pub buffers: WgpuCustomShaderBatchBuffers,
+}
+
+/// The custom-shader TriangleBatch renderer's per-node buffers: the stock set for a batch without a
+/// CustomShaderMaterial and the custom set for one with it.
+// flight-lint: allow(conform-extra) Rust renderer-data carrier for the TS per-node buffer pair
+#[derive(Default)]
+pub struct WgpuCustomShaderTriangleBatchRendererData {
+    pub(crate) renderer_data: RendererDataFields,
+    pub custom: WgpuCustomShaderBatchBuffers,
+    pub stock: WgpuTrianglesBuffers,
+}
+
+flight_node::impl_renderer_data!(WgpuCustomShaderQuadBatchRendererData);
+flight_node::impl_renderer_data!(WgpuCustomShaderTriangleBatchRendererData);
 flight_node::impl_renderer_data!(WgpuShapeRendererData);
 flight_node::impl_renderer_data!(WgpuTriangleBatchRendererData);
 flight_node::impl_renderer_data!(WgpuTextLabelData);

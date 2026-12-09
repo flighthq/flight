@@ -1,6 +1,7 @@
 //! Complete contract lane for the native GL display-object renderers.
 
 pub use crate::enable_gl_color_adjustment_guards::*;
+pub use crate::enable_gl_custom_shader_batch_guards::*;
 pub use crate::enable_gl_stroke_path_tessellation::*;
 pub use crate::explain_gl_scene2d_coverage::*;
 pub use crate::gl_bitmap_text::*;
@@ -9,12 +10,16 @@ pub use crate::gl_clip::*;
 pub use crate::gl_clip_contours::*;
 pub use crate::gl_clip_rectangle::*;
 pub use crate::gl_color_adjustment_material_feature::*;
+pub use crate::gl_custom_shader_batch::*;
+pub use crate::gl_custom_shader_quad_batch::*;
+pub use crate::gl_custom_shader_triangle_batch::*;
 pub use crate::gl_mesh_shape_renderer::*;
 pub use crate::gl_node2d::*;
 pub use crate::gl_particle_emitter2d::*;
 pub use crate::gl_quad_batch::*;
 pub use crate::gl_quad_batch_writer::*;
 pub use crate::gl_raster_shape_renderer::*;
+pub use crate::gl_render_proxy_2d_draw::*;
 pub use crate::gl_rich_text::*;
 pub use crate::gl_scale9_mapper::*;
 pub use crate::gl_scale9_shape::*;

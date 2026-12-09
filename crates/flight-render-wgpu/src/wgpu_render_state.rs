@@ -57,6 +57,7 @@ fn create_minimal_device_runtime(native: WgpuNativeDevice) -> WgpuDeviceRuntimeR
         particle_resources: None,
         quad_batch_resources: None,
         triangles_resources: None,
+        custom_batch_resources: None,
     }));
     observe_wgpu_device_loss(&runtime);
     return runtime;
@@ -223,6 +224,7 @@ fn create_wgpu_render_state_runtime_internal(
         mipmap_generator: None,
         wgpu_render_texture_guard: None,
         color_adjustment_feature_guard_log: None,
+        custom_batch_shader_guard_log: None,
         default_bitmap_shader: None,
         webgpu_shader_binding_resolver: None,
         shader_bindings: HashMap::new(),
@@ -335,6 +337,8 @@ pub fn build_wgpu_render_registries(options: &WgpuRenderStateOptions) -> WgpuRen
     return WgpuRenderRegistries {
         color_adjustment_feature: options.color_adjustment_feature,
         color_adjustment_feature_guard: options.color_adjustment_feature_guard,
+        custom_batch_shader_guard: None,
+        custom_batch_shaders: None,
         compressed_texture_decoder: options.compressed_texture_decoder.clone(),
         compressed_texture_upload: options.compressed_texture_upload,
         custom_material_shaders: Arc::new(

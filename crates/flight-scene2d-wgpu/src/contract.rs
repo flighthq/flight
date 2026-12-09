@@ -1,6 +1,7 @@
 //! The full contract lane, mirroring TS `contract.ts`: every public free function and type.
 
 pub use crate::enable_wgpu_color_adjustment_guards::*;
+pub use crate::enable_wgpu_custom_shader_batch_guards::*;
 pub use crate::enable_wgpu_stroke_path_tessellation::*;
 pub use crate::scene2d_wgpu_pipeline::*;
 pub use crate::types::*;
@@ -10,12 +11,16 @@ pub use crate::wgpu_clip::*;
 pub use crate::wgpu_clip_contours::*;
 pub use crate::wgpu_clip_rectangle::*;
 pub use crate::wgpu_color_adjustment_material_feature::*;
+pub use crate::wgpu_custom_shader_batch::*;
+pub use crate::wgpu_custom_shader_quad_batch::*;
+pub use crate::wgpu_custom_shader_triangle_batch::*;
 pub use crate::wgpu_mesh_shape_renderer::*;
 pub use crate::wgpu_node2d::*;
 pub use crate::wgpu_particle_emitter2d::*;
 pub use crate::wgpu_quad_batch::*;
 pub use crate::wgpu_quad_batch_writer::*;
 pub use crate::wgpu_raster_shape_renderer::*;
+pub use crate::wgpu_render_proxy_2d_draw::*;
 pub use crate::wgpu_render_stats::*;
 pub use crate::wgpu_renderer_data::*;
 pub use crate::wgpu_rich_text::*;

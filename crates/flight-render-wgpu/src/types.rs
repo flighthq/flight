@@ -193,6 +193,7 @@ pub struct WgpuDeviceRuntime {
     pub particle_resources: Option<WgpuParticleResources>,
     pub quad_batch_resources: Option<WgpuQuadBatchResources>,
     pub triangles_resources: Option<WgpuTrianglesResources>,
+    pub custom_batch_resources: Option<WgpuCustomBatchResources>,
 }
 
 /// Shared handle to one device tier.
@@ -381,6 +382,10 @@ pub struct WgpuRenderRegistries {
     pub color_adjustment_feature_guard: Option<WgpuColorAdjustmentMaterialFeatureGuard>,
     pub compressed_texture_decoder: Option<WgpuCompressedTextureDecoder>,
     pub compressed_texture_upload: Option<WgpuCompressedTextureUploader>,
+    // Absent until the first registration, so a state that never draws a custom-shaded batch
+    // carries nothing.
+    pub custom_batch_shader_guard: Option<WgpuCustomBatchShaderGuard>,
+    pub custom_batch_shaders: Option<Arc<KindMap<WgpuCustomBatchShaderSource>>>,
     pub custom_material_shaders: Arc<KindMap<WgpuCustomMaterialShaderSource>>,
     pub effects: Arc<KindMap<WgpuEffectRegistration>>,
     pub gpu_skinning: Option<&'static WgpuSkinningAdapter>,
@@ -606,6 +611,42 @@ pub struct WgpuTrianglesBuffers {
     pub uniform_buffer: Option<wgpu::Buffer>,
     pub uv_buffer: Option<wgpu::Buffer>,
     pub uv_capacity: u64,
+}
+
+/// The WGSL hook source a CustomShaderMaterial key holds for the 2D batch pipeline (TS
+/// `WgpuCustomBatchShaderSource`), registered with `register_wgpu_custom_batch_shader`. Flight writes
+/// the module around it and owns position, transform and texture coordinate: `fragment` defines
+/// `flightCustomFragment`, and `vertex`, when given, defines `flightCustomVertex`, which cannot move a
+/// vertex. See the TS type for the full hook contract, which is the same WGSL on both sides.
+#[derive(Clone, Debug, Default)]
+pub struct WgpuCustomBatchShaderSource {
+    pub fragment: String,
+    pub vertex: Option<String>,
+}
+
+/// Reports a custom-shaded batch that drew nothing, by shader key and status (TS
+/// `customBatchShaderGuard`); bound by `enable_wgpu_custom_shader_batch_guards`.
+pub type WgpuCustomBatchShaderGuard = fn(&WgpuRenderState, &str, &str);
+
+/// One composed custom batch module, its pipeline layout and its pipeline cache, per shader key and
+/// stream/uniform/texture layout. Rust's device-tier slot for the TS module-scoped program cache.
+#[derive(Clone)]
+// flight-lint: allow(conform-extra) D12 device-tier home of the TS WeakMap-held custom batch program
+pub struct WgpuCustomBatchProgram {
+    pub module: wgpu::ShaderModule,
+    pub pipeline_layout: wgpu::PipelineLayout,
+    pub pipelines: HashMap<String, wgpu::RenderPipeline>,
+    pub stream_components: Vec<usize>,
+}
+
+/// The custom batch pipeline's device resources (scene2d-wgpu), created on first use: the uniform
+/// group layout, the untextured white group and every composed program.
+#[derive(Clone)]
+// flight-lint: allow(conform-extra) D12 device-tier home of the TS WeakMap-held custom batch resources
+pub struct WgpuCustomBatchResources {
+    pub programs: HashMap<String, WgpuCustomBatchProgram>,
+    pub uniform_bind_group_layout: wgpu::BindGroupLayout,
+    pub white_bind_group: wgpu::BindGroup,
 }
 
 /// The indexed-triangle shader, layouts and pipelines for one device (TS
@@ -985,6 +1026,8 @@ pub struct WgpuRenderStateRuntime {
     pub wgpu_render_texture_guard: Option<WgpuRenderTextureGuard>,
     // The scene2d-wgpu color-adjustment feature guard's own log destination.
     pub color_adjustment_feature_guard_log: Option<flight_log::LogStateRef>,
+    // The scene2d-wgpu custom-shaded batch guard's own log destination.
+    pub custom_batch_shader_guard_log: Option<flight_log::LogStateRef>,
     pub default_bitmap_shader: Option<WgpuBitmapShader>,
     pub webgpu_shader_binding_resolver:
         Option<fn(&WgpuRenderState, u64) -> Option<WgpuBitmapShader>>,

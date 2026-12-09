@@ -16,14 +16,14 @@ use flight_render::{
 use flight_render_wgpu::contract::{
     dispose_wgpu_triangles_buffers, draw_wgpu_triangles, resolve_wgpu_texture_sampler_bind_group,
 };
-use flight_render_wgpu::{
-    WgpuRenderState, get_wgpu_render_pass_viewport, get_wgpu_render_state_runtime,
-    resolve_wgpu_texture,
-};
+use flight_render_wgpu::{WgpuRenderState, get_wgpu_render_state_runtime, resolve_wgpu_texture};
 use flight_texture::{TextureUvTransform, has_texture_source};
 use flight_trianglebatch::{TriangleBatch, TriangleBatchCulling, TriangleBatchData};
 
 use crate::types::WgpuTriangleBatchRendererData;
+use crate::wgpu_render_proxy_2d_draw::{
+    get_wgpu_render_proxy_2d_color_matrix, write_wgpu_render_proxy_2d_clip_matrix,
+};
 
 /// The opt-in TriangleBatch renderer (TS `wgpuTriangleBatchRenderer`): register it against
 /// `TRIANGLE_BATCH_KIND`. It keeps one buffer set per node, so batches drawn in one pass never
@@ -80,30 +80,13 @@ pub fn draw_wgpu_triangle_batch(
     if let Some(flush) = get_wgpu_render_state_runtime(state).flush_pending_draws {
         flush(state);
     }
-    let mut texture_bind_group = None;
-    let mut straight_alpha = false;
-    if let Some(texture) = &data.texture {
-        let texture = texture.read().unwrap();
-        if !has_texture_source(&*texture) {
-            return;
-        }
-        let Some(entry) = resolve_wgpu_texture(
-            state,
-            &*texture,
-            Some(true),
-            Some(SCENE2D_WORKING_COLOR_SPACE),
-        ) else {
-            return;
-        };
-        straight_alpha = entry.read().unwrap().straight_alpha.unwrap_or(false);
-        texture_bind_group = Some(resolve_wgpu_texture_sampler_bind_group(
-            state,
-            &entry,
-            &texture.texture_fields().sampler,
-        ));
-    }
-    let matrix = get_wgpu_triangle_batch_matrix(state, render_proxy);
-    let color_matrix = get_wgpu_triangle_batch_color_matrix(render_proxy);
+    let Some((texture_bind_group, straight_alpha)) =
+        resolve_wgpu_triangle_batch_texture(state, data)
+    else {
+        return;
+    };
+    let matrix = write_wgpu_render_proxy_2d_clip_matrix(state, render_proxy);
+    let color_matrix = get_wgpu_render_proxy_2d_color_matrix(render_proxy);
     let mut guard = renderer_data
         .write()
         .unwrap_or_else(PoisonError::into_inner);
@@ -126,63 +109,10 @@ pub fn draw_wgpu_triangle_batch(
     );
 }
 
-// The node's color adjustment as the 4x5 row-major matrix the triangle draw takes: the full matrix
-// when the node carries one, else its scale/bias as a diagonal, else none.
-fn get_wgpu_triangle_batch_color_matrix(
-    render_proxy: &RenderProxy2D<WgpuRenderState>,
-) -> Option<[f32; 20]> {
-    if let Some(matrix) = render_proxy.color_matrix {
-        return Some(matrix);
-    }
-    let scale_bias = render_proxy.color_scale_bias.as_ref()?;
-    let mut out = [0.0_f32; 20];
-    out[0] = scale_bias.red_scale;
-    out[4] = scale_bias.red_bias;
-    out[6] = scale_bias.green_scale;
-    out[9] = scale_bias.green_bias;
-    out[12] = scale_bias.blue_scale;
-    out[14] = scale_bias.blue_bias;
-    out[18] = scale_bias.alpha_scale;
-    out[19] = scale_bias.alpha_bias;
-    return Some(out);
-}
-
-// Column-major mat3 = projection · world transform over the open pass's viewport, the same clip
-// space the shape mesh and quad paths build.
-// flight-lint: allow(f64) 2D geometry is f64 CPU values (Task Q); it narrows once into the f32 matrix uniform
-fn get_wgpu_triangle_batch_matrix(
-    state: &WgpuRenderState,
-    render_proxy: &RenderProxy2D<WgpuRenderState>,
-) -> [f32; 9] {
-    let viewport = get_wgpu_render_pass_viewport(state);
-    let iw = 2.0
-        / if viewport.width != 0.0 {
-            f64::from(viewport.width)
-        } else {
-            1.0
-        };
-    let ih = 2.0
-        / if viewport.height != 0.0 {
-            f64::from(viewport.height)
-        } else {
-            1.0
-        };
-    let t = &render_proxy.transform_2d;
-    return [
-        (t.a * iw) as f32,
-        (-t.b * ih) as f32,
-        0.0,
-        (t.c * iw) as f32,
-        (-t.d * ih) as f32,
-        0.0,
-        (t.tx * iw - 1.0) as f32,
-        (-t.ty * ih + 1.0) as f32,
-        1.0,
-    ];
-}
-
 // The batch payload as the shared triangle list, borrowing its arrays.
-fn get_wgpu_triangle_batch_render_triangles(data: &TriangleBatchData) -> RenderTrianglesLike<'_> {
+pub(crate) fn get_wgpu_triangle_batch_render_triangles(
+    data: &TriangleBatchData,
+) -> RenderTrianglesLike<'_> {
     return RenderTrianglesLike {
         colors: data.colors.as_deref(),
         culling: match data.culling {
@@ -196,4 +126,29 @@ fn get_wgpu_triangle_batch_render_triangles(data: &TriangleBatchData) -> RenderT
         uvs: &data.uvs,
         vertex_count: data.vertex_count,
     };
+}
+
+// The batch texture's sampler bind group and alpha interpretation, `(None, false)` for an untextured
+// batch, or `None` while the texture has no source or realization yet, which skips the draw.
+pub(crate) fn resolve_wgpu_triangle_batch_texture(
+    state: &mut WgpuRenderState,
+    data: &TriangleBatchData,
+) -> Option<(Option<wgpu::BindGroup>, bool)> {
+    let Some(texture) = &data.texture else {
+        return Some((None, false));
+    };
+    let texture = texture.read().unwrap();
+    if !has_texture_source(&*texture) {
+        return None;
+    }
+    let entry = resolve_wgpu_texture(
+        state,
+        &*texture,
+        Some(true),
+        Some(SCENE2D_WORKING_COLOR_SPACE),
+    )?;
+    let straight_alpha = entry.read().unwrap().straight_alpha.unwrap_or(false);
+    let bind_group =
+        resolve_wgpu_texture_sampler_bind_group(state, &entry, &texture.texture_fields().sampler);
+    return Some((Some(bind_group), straight_alpha));
 }

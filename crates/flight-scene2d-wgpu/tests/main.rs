@@ -4,6 +4,8 @@ mod support;
 mod flight_scene2d_wgpu_contract_test;
 #[path = "enable_wgpu_color_adjustment_guards_test.rs"]
 mod flight_scene2d_wgpu_enable_wgpu_color_adjustment_guards_test;
+#[path = "enable_wgpu_custom_shader_batch_guards_test.rs"]
+mod flight_scene2d_wgpu_enable_wgpu_custom_shader_batch_guards_test;
 #[path = "enable_wgpu_stroke_path_tessellation_test.rs"]
 mod flight_scene2d_wgpu_enable_wgpu_stroke_path_tessellation_test;
 #[path = "scene2d_wgpu_pipeline_test.rs"]
@@ -20,6 +22,12 @@ mod flight_scene2d_wgpu_wgpu_clip_rectangle_test;
 mod flight_scene2d_wgpu_wgpu_clip_test;
 #[path = "wgpu_color_adjustment_material_feature_test.rs"]
 mod flight_scene2d_wgpu_wgpu_color_adjustment_material_feature_test;
+#[path = "wgpu_custom_shader_batch_test.rs"]
+mod flight_scene2d_wgpu_wgpu_custom_shader_batch_test;
+#[path = "wgpu_custom_shader_quad_batch_test.rs"]
+mod flight_scene2d_wgpu_wgpu_custom_shader_quad_batch_test;
+#[path = "wgpu_custom_shader_triangle_batch_test.rs"]
+mod flight_scene2d_wgpu_wgpu_custom_shader_triangle_batch_test;
 #[path = "wgpu_mesh_shape_renderer_test.rs"]
 mod flight_scene2d_wgpu_wgpu_mesh_shape_renderer_test;
 #[path = "wgpu_node2d_test.rs"]
@@ -32,6 +40,8 @@ mod flight_scene2d_wgpu_wgpu_quad_batch_test;
 mod flight_scene2d_wgpu_wgpu_quad_batch_writer_test;
 #[path = "wgpu_raster_shape_renderer_test.rs"]
 mod flight_scene2d_wgpu_wgpu_raster_shape_renderer_test;
+#[path = "wgpu_render_proxy_2d_draw_test.rs"]
+mod flight_scene2d_wgpu_wgpu_render_proxy_2d_draw_test;
 #[path = "wgpu_render_stats_test.rs"]
 mod flight_scene2d_wgpu_wgpu_render_stats_test;
 #[path = "wgpu_renderer_data_test.rs"]

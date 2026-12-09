@@ -15,7 +15,9 @@ use flight_texture::has_texture_source;
 use flight_trianglebatch::{TriangleBatch, TriangleBatchCulling, TriangleBatchData};
 
 use crate::gl_quad_batch_common::current_gl_straight_alpha;
-use crate::gl_quad_batch_writer::get_gl_viewport_size;
+use crate::gl_render_proxy_2d_draw::{
+    get_gl_render_proxy_2d_color_matrix, write_gl_render_proxy_2d_clip_matrix,
+};
 
 /// The opt-in TriangleBatch renderer (TS `glTriangleBatchRenderer`): register it against
 /// `TRIANGLE_BATCH_KIND` on a state that draws triangle batches. It keeps no per-node data.
@@ -48,32 +50,14 @@ pub fn draw_gl_triangle_batch(
     if let Some(flush) = flush {
         flush(state);
     }
-    let texture = match &data.texture {
-        None => None,
-        Some(texture) => {
-            let texture = texture.read().unwrap();
-            if !has_texture_source(&*texture) {
-                return;
-            }
-            let Some(handle) = resolve_gl_texture(
-                state,
-                &*texture,
-                Some(true),
-                Some(SCENE2D_WORKING_COLOR_SPACE),
-            ) else {
-                return;
-            };
-            Some(GlTextureRealization {
-                straight_alpha: current_gl_straight_alpha(state),
-                texture: handle,
-            })
-        }
+    let Some(texture) = resolve_gl_triangle_batch_texture(state, data) else {
+        return;
     };
     if let Some(apply_blend_mode) = state.apply_blend_mode {
         apply_blend_mode(state, render_proxy.blend_mode.as_ref());
     }
-    let matrix = get_gl_triangle_batch_matrix(state, render_proxy);
-    let color_matrix = get_gl_triangle_batch_color_matrix(render_proxy);
+    let matrix = write_gl_render_proxy_2d_clip_matrix(state, render_proxy);
+    let color_matrix = get_gl_render_proxy_2d_color_matrix(render_proxy);
     draw_gl_triangles(
         state,
         &get_gl_triangle_batch_render_triangles(data),
@@ -84,53 +68,10 @@ pub fn draw_gl_triangle_batch(
     );
 }
 
-// The node's color adjustment as the 4x5 row-major matrix the triangle draw takes: the full matrix
-// when the node carries one, else its scale/bias as a diagonal, else none.
-fn get_gl_triangle_batch_color_matrix(
-    render_proxy: &RenderProxy2D<GlRenderState>,
-) -> Option<[f32; 20]> {
-    if let Some(matrix) = render_proxy.color_matrix {
-        return Some(matrix);
-    }
-    let scale_bias = render_proxy.color_scale_bias.as_ref()?;
-    let mut out = [0.0_f32; 20];
-    out[0] = scale_bias.red_scale;
-    out[4] = scale_bias.red_bias;
-    out[6] = scale_bias.green_scale;
-    out[9] = scale_bias.green_bias;
-    out[12] = scale_bias.blue_scale;
-    out[14] = scale_bias.blue_bias;
-    out[18] = scale_bias.alpha_scale;
-    out[19] = scale_bias.alpha_bias;
-    return Some(out);
-}
-
-// Column-major mat3 = projection · world transform, mapping batch-local points to clip space exactly
-// as the shape mesh and quad-batch paths build it.
-// flight-lint: allow(f64) 2D geometry and viewport sizes are f64 CPU values (Task Q); they narrow once into the f32 matrix uniform
-fn get_gl_triangle_batch_matrix(
-    state: &GlRenderState,
-    render_proxy: &RenderProxy2D<GlRenderState>,
-) -> [f32; 9] {
-    let (width, height) = get_gl_viewport_size(state);
-    let iw = 2.0 / if width == 0.0 { 1.0 } else { width };
-    let ih = 2.0 / if height == 0.0 { 1.0 } else { height };
-    let t = &render_proxy.transform_2d;
-    return [
-        (t.a * iw) as f32,
-        (-t.b * ih) as f32,
-        0.0,
-        (t.c * iw) as f32,
-        (-t.d * ih) as f32,
-        0.0,
-        (t.tx * iw - 1.0) as f32,
-        (-t.ty * ih + 1.0) as f32,
-        1.0,
-    ];
-}
-
 // The batch payload as the shared triangle list, borrowing its arrays.
-fn get_gl_triangle_batch_render_triangles(data: &TriangleBatchData) -> RenderTrianglesLike<'_> {
+pub(crate) fn get_gl_triangle_batch_render_triangles(
+    data: &TriangleBatchData,
+) -> RenderTrianglesLike<'_> {
     return RenderTrianglesLike {
         colors: data.colors.as_deref(),
         culling: match data.culling {
@@ -144,4 +85,29 @@ fn get_gl_triangle_batch_render_triangles(data: &TriangleBatchData) -> RenderTri
         uvs: &data.uvs,
         vertex_count: data.vertex_count,
     };
+}
+
+// The batch texture's realization, `Some(None)` for an untextured batch, or `None` while the texture
+// has no source or realization yet, which skips the draw.
+pub(crate) fn resolve_gl_triangle_batch_texture(
+    state: &mut GlRenderState,
+    data: &TriangleBatchData,
+) -> Option<Option<GlTextureRealization>> {
+    let Some(texture) = &data.texture else {
+        return Some(None);
+    };
+    let texture = texture.read().unwrap();
+    if !has_texture_source(&*texture) {
+        return None;
+    }
+    let handle = resolve_gl_texture(
+        state,
+        &*texture,
+        Some(true),
+        Some(SCENE2D_WORKING_COLOR_SPACE),
+    )?;
+    return Some(Some(GlTextureRealization {
+        straight_alpha: current_gl_straight_alpha(state),
+        texture: handle,
+    }));
 }

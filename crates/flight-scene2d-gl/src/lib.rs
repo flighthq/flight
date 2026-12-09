@@ -5,6 +5,7 @@
 //! The GL path is thread-bound (D17): every renderer receives the backend-typed `GlRenderState`.
 
 mod enable_gl_color_adjustment_guards;
+mod enable_gl_custom_shader_batch_guards;
 mod enable_gl_stroke_path_tessellation;
 mod explain_gl_scene2d_coverage;
 mod gl_bitmap_text;
@@ -13,6 +14,9 @@ mod gl_clip;
 mod gl_clip_contours;
 mod gl_clip_rectangle;
 mod gl_color_adjustment_material_feature;
+mod gl_custom_shader_batch;
+mod gl_custom_shader_quad_batch;
+mod gl_custom_shader_triangle_batch;
 mod gl_mesh_shape_renderer;
 mod gl_node2d;
 mod gl_particle_emitter2d;
@@ -20,6 +24,7 @@ mod gl_quad_batch;
 mod gl_quad_batch_common;
 mod gl_quad_batch_writer;
 mod gl_raster_shape_renderer;
+mod gl_render_proxy_2d_draw;
 mod gl_rich_text;
 mod gl_scale9_mapper;
 mod gl_scale9_shape;
@@ -47,6 +52,7 @@ pub mod contract;
 // native host implements. The batch writer, shape/text scratch, clip internals and per-draw entry
 // points stay contract-only.
 pub use crate::enable_gl_color_adjustment_guards::*;
+pub use crate::enable_gl_custom_shader_batch_guards::*;
 pub use crate::enable_gl_stroke_path_tessellation::*;
 pub use crate::explain_gl_scene2d_coverage::*;
 pub use crate::gl_bitmap_text::*;
@@ -62,13 +68,17 @@ pub use contract::create_gl_cache_state;
 pub use contract::create_gl_velocity_target;
 pub use contract::enable_gl_render_cache;
 pub use contract::enable_gl_text_input;
+pub use contract::explain_gl_custom_shader_batch;
 pub use contract::gl_node2d_velocity_writer;
 pub use contract::gl_particle_emitter2d_velocity_writer;
 pub use contract::refresh_gl_render_cache;
+pub use contract::register_gl_custom_batch_shader;
 pub use contract::register_gl_velocity_writer;
 pub use contract::render_gl_scene2d;
 pub use contract::render_gl_velocity;
 
+pub use contract::GL_CUSTOM_SHADER_QUAD_BATCH_RENDERER;
+pub use contract::GL_CUSTOM_SHADER_TRIANGLE_BATCH_RENDERER;
 pub use contract::GL_MESH_SHAPE_RENDERER;
 pub use contract::GL_MORPH_SHAPE_RENDERER;
 pub use contract::GL_PARTICLE_EMITTER2D_RENDERER;
@@ -83,6 +93,8 @@ pub use contract::GL_SPRITE_RENDERER;
 pub use contract::GL_TEXT_LABEL_RENDERER;
 pub use contract::GL_TRIANGLE_BATCH_RENDERER;
 
+pub use contract::GlCustomShaderBatchExplanation;
+pub use contract::GlCustomShaderBatchStatus;
 pub use contract::GlRichTextOverlay;
 pub use contract::GlShapeRasterizer;
 pub use contract::GlShapeRendererData;

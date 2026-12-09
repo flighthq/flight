@@ -4,6 +4,8 @@ mod gl_test_helper;
 mod flight_scene2d_gl_contract_test;
 #[path = "enable_gl_color_adjustment_guards_test.rs"]
 mod flight_scene2d_gl_enable_gl_color_adjustment_guards_test;
+#[path = "enable_gl_custom_shader_batch_guards_test.rs"]
+mod flight_scene2d_gl_enable_gl_custom_shader_batch_guards_test;
 #[path = "enable_gl_stroke_path_tessellation_test.rs"]
 mod flight_scene2d_gl_enable_gl_stroke_path_tessellation_test;
 #[path = "explain_gl_scene2d_coverage_test.rs"]
@@ -20,6 +22,12 @@ mod flight_scene2d_gl_gl_clip_rectangle_test;
 mod flight_scene2d_gl_gl_clip_test;
 #[path = "gl_color_adjustment_material_feature_test.rs"]
 mod flight_scene2d_gl_gl_color_adjustment_material_feature_test;
+#[path = "gl_custom_shader_batch_test.rs"]
+mod flight_scene2d_gl_gl_custom_shader_batch_test;
+#[path = "gl_custom_shader_quad_batch_test.rs"]
+mod flight_scene2d_gl_gl_custom_shader_quad_batch_test;
+#[path = "gl_custom_shader_triangle_batch_test.rs"]
+mod flight_scene2d_gl_gl_custom_shader_triangle_batch_test;
 #[path = "gl_mesh_shape_renderer_test.rs"]
 mod flight_scene2d_gl_gl_mesh_shape_renderer_test;
 #[path = "gl_node2d_test.rs"]
@@ -32,6 +40,8 @@ mod flight_scene2d_gl_gl_quad_batch_test;
 mod flight_scene2d_gl_gl_quad_batch_writer_test;
 #[path = "gl_raster_shape_renderer_test.rs"]
 mod flight_scene2d_gl_gl_raster_shape_renderer_test;
+#[path = "gl_render_proxy_2d_draw_test.rs"]
+mod flight_scene2d_gl_gl_render_proxy_2d_draw_test;
 #[path = "gl_rich_text_test.rs"]
 mod flight_scene2d_gl_gl_rich_text_test;
 #[path = "gl_scale9_mapper_test.rs"]

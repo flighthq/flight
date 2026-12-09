@@ -518,6 +518,21 @@ pub struct GlPbrExtensionRegistration {
 /// such as scene3d-gl's `register_gl_particle_emitter3d_pass`.
 pub type GlScene3DPass = fn(&mut GlRenderState, &NodeRef, &Camera3D, &Scene3DLightsLike);
 
+/// The GLSL hook source a CustomShaderMaterial key holds for the 2D batch pipeline (TS
+/// `GlCustomBatchShaderSource`), registered with `register_gl_custom_batch_shader`. Flight writes the
+/// program around it and owns position, transform and texture coordinate: `fragment` defines
+/// `flightCustomFragment`, and `vertex`, when given, defines `flightCustomVertex`, which cannot move a
+/// vertex. See the TS type for the full hook contract, which is the same GLSL on both sides.
+#[derive(Clone, Debug, Default)]
+pub struct GlCustomBatchShaderSource {
+    pub fragment: String,
+    pub vertex: Option<String>,
+}
+
+/// Reports a custom-shaded batch that drew nothing, by shader key and status (TS
+/// `customBatchShaderGuard`); bound by `enable_gl_custom_shader_batch_guards`.
+pub type GlCustomBatchShaderGuard = fn(&GlRenderState, &str, &str);
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GlCustomMaterialShaderSource {
     pub fragment: String,
@@ -540,6 +555,10 @@ pub struct GlRenderRegistries {
     pub color_adjustment_feature_guard: Option<GlColorAdjustmentMaterialFeatureGuard>,
     pub compressed_texture_decoder: Option<GlCompressedTextureDecoder>,
     pub compressed_texture_upload: Option<GlCompressedTextureUploader>,
+    // Absent until the first registration, so a state that never draws a custom-shaded batch
+    // carries nothing.
+    pub custom_batch_shader_guard: Option<GlCustomBatchShaderGuard>,
+    pub custom_batch_shaders: Option<Arc<KindMap<GlCustomBatchShaderSource>>>,
     pub custom_effect_shaders: Arc<KindMap<String>>,
     pub custom_material_shaders: Arc<KindMap<GlCustomMaterialShaderSource>>,
     /// TS `GlRenderRegistries.effects`: per-kind effect registrations owned by effects-gl. The value
@@ -686,6 +705,8 @@ pub struct GlRenderStateRuntime {
     pub render_texture_guard_log: Option<LogStateRef>,
     pub render_state_guard_log: Option<LogStateRef>,
     pub color_adjustment_feature_guard_log: Option<LogStateRef>,
+    // The scene2d-gl custom-shaded batch guard's own log destination.
+    pub custom_batch_shader_guard_log: Option<LogStateRef>,
     pub first_render_root_id: Option<u64>,
     /// TS `GlRenderStateRuntime.pbrExtensionRevision`: bumped by scene3d-gl's `register_gl_pbr_extension`
     /// so the PBR program cache never reuses a variant compiled against a replaced registration.
@@ -1037,6 +1058,8 @@ impl Default for GlRenderRegistries {
             color_adjustment_feature_guard: None,
             compressed_texture_decoder: None,
             compressed_texture_upload: None,
+            custom_batch_shader_guard: None,
+            custom_batch_shaders: None,
             custom_effect_shaders: Arc::new(empty_kind_map()),
             custom_material_shaders: Arc::new(empty_kind_map()),
             effects: Arc::new(empty_kind_map()),
@@ -1087,6 +1110,7 @@ impl Default for GlRenderStateRuntime {
             render_texture_guard_log: None,
             render_state_guard_log: None,
             color_adjustment_feature_guard_log: None,
+            custom_batch_shader_guard_log: None,
             first_render_root_id: None,
             pbr_extension_revision: 0,
             modifier_snippet_revision: 0,

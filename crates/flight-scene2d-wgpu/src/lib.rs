@@ -5,6 +5,7 @@
 //! tilemaps and particles, clips, render caches, the opt-in color-adjustment fold and velocity.
 
 mod enable_wgpu_color_adjustment_guards;
+mod enable_wgpu_custom_shader_batch_guards;
 mod enable_wgpu_stroke_path_tessellation;
 mod scene2d_wgpu_pipeline;
 mod scene2d_wgpu_runtime;
@@ -15,12 +16,16 @@ mod wgpu_clip;
 mod wgpu_clip_contours;
 mod wgpu_clip_rectangle;
 mod wgpu_color_adjustment_material_feature;
+mod wgpu_custom_shader_batch;
+mod wgpu_custom_shader_quad_batch;
+mod wgpu_custom_shader_triangle_batch;
 mod wgpu_mesh_shape_renderer;
 mod wgpu_node2d;
 mod wgpu_particle_emitter2d;
 mod wgpu_quad_batch;
 mod wgpu_quad_batch_writer;
 mod wgpu_raster_shape_renderer;
+mod wgpu_render_proxy_2d_draw;
 mod wgpu_render_stats;
 mod wgpu_renderer_data;
 mod wgpu_rich_text;
@@ -45,16 +50,20 @@ pub mod contract;
 // types their signatures use and the Canvas 2D narrowing seam a native host implements. The batch
 // writer, shape/text scratch, clip internals and per-draw entry points stay contract-only.
 pub use contract::are_wgpu_color_adjustment_guards_enabled;
+pub use contract::are_wgpu_custom_shader_batch_guards_enabled;
 pub use contract::create_wgpu_cache_state;
 pub use contract::create_wgpu_velocity_target;
 pub use contract::enable_wgpu_clip_support;
 pub use contract::enable_wgpu_color_adjustment_guards;
+pub use contract::enable_wgpu_custom_shader_batch_guards;
 pub use contract::enable_wgpu_render_cache;
 pub use contract::enable_wgpu_stroke_path_tessellation;
 pub use contract::enable_wgpu_text_input;
+pub use contract::explain_wgpu_custom_shader_batch;
 pub use contract::get_wgpu_shape_rasterizer;
 pub use contract::refresh_wgpu_render_cache;
 pub use contract::register_wgpu_color_adjustment_material_feature;
+pub use contract::register_wgpu_custom_batch_shader;
 pub use contract::register_wgpu_scene2d_render_preset;
 pub use contract::register_wgpu_shape_rasterizer;
 pub use contract::register_wgpu_standard_material;
@@ -66,6 +75,8 @@ pub use contract::wgpu_particle_emitter2d_velocity_writer;
 
 pub use contract::STANDARD_WGPU_QUAD_MATERIAL_RENDERER;
 pub use contract::WGPU_BITMAP_TEXT_RENDERER;
+pub use contract::WGPU_CUSTOM_SHADER_QUAD_BATCH_RENDERER;
+pub use contract::WGPU_CUSTOM_SHADER_TRIANGLE_BATCH_RENDERER;
 pub use contract::WGPU_MESH_SHAPE_RENDERER;
 pub use contract::WGPU_MORPH_SHAPE_RENDERER;
 pub use contract::WGPU_PARTICLE_EMITTER2D_RENDERER;
@@ -84,6 +95,8 @@ pub use contract::WGPU_TEXT_LABEL_RENDERER;
 pub use contract::WGPU_TILEMAP_RENDERER;
 pub use contract::WGPU_TRIANGLE_BATCH_RENDERER;
 
+pub use contract::WgpuCustomShaderBatchExplanation;
+pub use contract::WgpuCustomShaderBatchStatus;
 pub use contract::WgpuRenderStats;
 pub use contract::WgpuRichTextOverlay;
 pub use contract::WgpuScene2DRenderPreset;
