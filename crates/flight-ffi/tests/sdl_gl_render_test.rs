@@ -550,6 +550,86 @@ fn gl_window_renders_by_kind_and_presents_through_c() {
 // software GL on a private X11 server, lands in draw order with the same known pixels the headless
 // WGPU leg checks: its translucent quad composites over its opaque one, and each quad's two
 // triangles meet with neither a gap nor a doubled blend along their diagonal.
+// The GL leg of the custom-shader batch proof: a CustomShaderMaterial C built and published draws
+// through the composed GLSL batch program with its stream and uniform, the vertex hook cannot move
+// the quad, and a key with no registered source draws nothing.
+#[cfg(target_os = "linux")]
+#[test]
+fn gl_custom_shader_triangle_batch_draws_stream_and_uniform_through_c() {
+    for tool in ["xvfb-run", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP SDL GL custom shader batch C consumer: {tool} is unavailable");
+            return;
+        }
+    }
+    #[cfg(feature = "native")]
+    let library = Library::Native;
+    #[cfg(not(feature = "native"))]
+    let library = Library::HostSdl;
+    let Some(consumer) = z_compile_and_link(
+        library,
+        "custom_shader_batch_render.c",
+        "sdl_gl_custom_shader_batch_render",
+        false,
+        false,
+        |_| {
+            return vec!["-DFLIGHT_HOST_SDL=1".to_string()];
+        },
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let display_dir = executable.parent().unwrap().join(format!(
+        "custom-batch-x11-{}-{timestamp}",
+        std::process::id()
+    ));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&display_dir)
+        .unwrap();
+    let mut command = Command::new("timeout");
+    command
+        .args([
+            "-k",
+            "5s",
+            "60s",
+            "xvfb-run",
+            "-a",
+            "-n",
+            "250",
+            "-e",
+            "/dev/stderr",
+            "-s",
+            "-screen 0 1280x900x24 -nolisten tcp -fbdir .",
+        ])
+        .arg(&executable)
+        .current_dir(&display_dir)
+        .env("LIBGL_ALWAYS_SOFTWARE", "1")
+        .env("SDL_VIDEO_DRIVER", "x11")
+        .env("TMPDIR", &display_dir)
+        .env("XDG_RUNTIME_DIR", &display_dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET");
+    let output = command.output();
+    std::fs::remove_dir_all(&display_dir).unwrap();
+    let output = output.expect("start private X11 and strict C custom shader batch consumer");
+    assert!(
+        output.status.success(),
+        "SDL GL custom shader batch C proof failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi GL custom shader batch: ok")
+    );
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn gl_triangle_batch_draws_in_order_between_built_in_nodes_through_c() {

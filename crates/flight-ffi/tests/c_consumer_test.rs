@@ -2013,6 +2013,26 @@ fn wgpu_screen_capture_reads_a_submitted_owned_target_from_c() {
     }
 }
 
+// A TriangleBatch with a CustomShaderMaterial C built and published draws through the composed WGPU
+// batch program on the headless host: its named stream and uniform reach the hook, the vertex hook
+// cannot move the quad, and a key with no registered source draws nothing.
+#[cfg(feature = "host-headless")]
+#[test]
+fn wgpu_custom_shader_triangle_batch_draws_stream_and_uniform_from_c() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::HostHeadless,
+        "custom_shader_batch_render.c",
+        "custom_shader_batch_render",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi WGPU custom shader batch: ok"
+        );
+    }
+}
+
 // A TriangleBatch drawn by the opt-in WGPU renderer between two SVG-imported shapes on the headless
 // host lands in draw order with known pixels: its translucent quad composites over its opaque one,
 // and each quad's two triangles meet with neither a gap nor a doubled blend along their diagonal.
