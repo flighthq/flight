@@ -41,6 +41,10 @@ pub const GL_SCAN_CRATES: &[&str] = &[
     "flight-scene3d-gl",
 ];
 
+// Mirrors flight-ffi's `CANVAS_SCAN_CRATES` exactly. The canvas renderer crosses the C ABI only on a
+// host-canvas surface; like the GL crates, bindgen inventories include it unconditionally.
+pub const CANVAS_SCAN_CRATES: &[&str] = &["flight-scene2d-canvas"];
+
 // Mirrors flight-ffi's inventory-only capability scan. These crates declare host capabilities but
 // do not otherwise cross the generated SDK ABI, so scanning them for externs would fabricate a
 // surface for their renderer-neutral storage types.
@@ -3155,6 +3159,7 @@ mod native_abi_tests {
         let missing: Vec<&str> = SCAN_CRATES
             .iter()
             .chain(GL_SCAN_CRATES)
+            .chain(CANVAS_SCAN_CRATES)
             .chain(HOST_CAPABILITY_SCAN_CRATES)
             .copied()
             .filter(|dir_name| !crates_dir.join(dir_name).join("src").is_dir())
@@ -3192,6 +3197,13 @@ mod native_abi_tests {
         assert_eq!(
             GL_SCAN_CRATES,
             ffi_crates_named("GL_SCAN_CRATES").as_slice()
+        );
+    }
+    #[test]
+    fn canvas_scan_crates_match_ffi_canvas_scan_crates_exactly() {
+        assert_eq!(
+            CANVAS_SCAN_CRATES,
+            ffi_crates_named("CANVAS_SCAN_CRATES").as_slice()
         );
     }
     #[test]

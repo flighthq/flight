@@ -7,8 +7,8 @@ use crate::ffi_surface::{FfiSignature, FfiSurface};
 use crate::haxe_common::{native_only_type_facade, to_snake_case, write_if_changed};
 use crate::option_field::NativeOptionTarget;
 use crate::parse::{
-    CrateExports, GL_SCAN_CRATES, SCAN_CRATES, collect_pub_record_list_structs, to_camel_case,
-    to_pascal_case,
+    CANVAS_SCAN_CRATES, CrateExports, GL_SCAN_CRATES, SCAN_CRATES, collect_pub_record_list_structs,
+    to_camel_case, to_pascal_case,
 };
 use crate::raw_extern::declared_native_symbols;
 
@@ -163,7 +163,11 @@ fn vec_element(source_type: &str) -> Option<String> {
 
 fn source_fields(crates_dir: &Path, elements: &[&str]) -> Vec<RecordListField> {
     let mut fields = Vec::new();
-    for crate_name in SCAN_CRATES.iter().chain(GL_SCAN_CRATES) {
+    for crate_name in SCAN_CRATES
+        .iter()
+        .chain(GL_SCAN_CRATES)
+        .chain(CANVAS_SCAN_CRATES)
+    {
         let src_dir = crates_dir.join(crate_name).join("src");
         if !src_dir.is_dir() {
             continue;
