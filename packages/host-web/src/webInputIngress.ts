@@ -1,9 +1,6 @@
 import type { NonEntityCreateResult } from '@flighthq/entity/contract';
 import type { InputIngressSource } from '@flighthq/host/contract';
-import type {
-  HostInputGamepadRumbleCapability,
-  HostInputIngressCapability,
-} from '@flighthq/input/contract';
+import type { HostInputGamepadRumbleCapability, HostInputIngressCapability } from '@flighthq/input/contract';
 import type {
   InputGamepadAxisData,
   InputGamepadButtonData,
