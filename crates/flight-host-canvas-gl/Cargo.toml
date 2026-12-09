@@ -1,0 +1,29 @@
+[package]
+name = "flight-host-canvas-gl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Native canvas image host for GL: lends live native canvas surfaces as GL external image sources"
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[dependencies]
+flight-bitmap = { workspace = true }
+flight-entity = { workspace = true }
+flight-host = { workspace = true }
+flight-host-canvas = { path = "../flight-host-canvas", version = "0.6.0" }
+flight-image = { workspace = true }
+flight-render-gl = { workspace = true }
+flight-surface = { workspace = true }
+
+[lints]
+workspace = true
