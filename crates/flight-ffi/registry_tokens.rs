@@ -466,12 +466,6 @@ fn ffi_is_registry_token_shaped(value: usize) -> bool {
 std::thread_local! {
     static FFI_REGISTRY_TOKEN_SEQUENCE_EXHAUSTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
-// Lets a test make this thread's next mints fail as an exhausted sequence would, without touching
-// the process-wide counter other tests draw from.
-#[cfg(test)]
-fn set_registry_token_sequence_exhausted_for_test(exhausted: bool) {
-    FFI_REGISTRY_TOKEN_SEQUENCE_EXHAUSTED.with(|flag| flag.set(exhausted));
-}
 #[cfg(test)]
 fn ffi_is_registry_token_sequence_exhausted_for_test() -> bool {
     return FFI_REGISTRY_TOKEN_SEQUENCE_EXHAUSTED.with(|flag| flag.get());

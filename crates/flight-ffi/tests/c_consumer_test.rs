@@ -4778,6 +4778,13 @@ mod image_codecs_fixtures {
         return fixtures;
     }
 
+    // Only the WGPU image host's strict-C scene test serves this image.
+    #[cfg(all(
+        feature = "host-headless",
+        feature = "host-image-wgpu",
+        feature = "host-net",
+        feature = "host-sdl-services"
+    ))]
     pub fn solid_png() -> Vec<u8> {
         let image = flight_sdk::DecodedImage {
             data: vec![37, 149, 223, 255]

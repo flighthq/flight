@@ -9,13 +9,6 @@ struct SignalLoweringContext<'a> {
     enum_variants: &'a BTreeMap<String, Vec<String>>,
 }
 
-fn qualify_signal_payload_rust_type(payload: &str) -> String {
-    match payload {
-        "()" | "(i32, i32, i16)" => payload.to_string(),
-        _ => format!("flight_sdk::{payload}"),
-    }
-}
-
 fn qualify_type(ty: &str) -> String {
     format!("flight_sdk::{ty}")
 }
@@ -582,6 +575,12 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
 
     let generated = signal_lowering::generate_signal_lowering(&inventory, &context);
     syn::parse_file(&generated).expect("exact signal hook output must be valid Rust");
+    // The hook hands build.rs each generic root's composition over the inventory's payloads.
+    assert_eq!(generated.generic_compositions.len(), 12);
+    assert!(
+        generated.generic_compositions["connect_signal"]
+            .contains("flight_connect_frame_tick_signal")
+    );
 
     assert!(generated.contains("fn flight_connect_unit_signal("));
     assert!(generated.contains("fn flight_connect_frame_tick_signal("));

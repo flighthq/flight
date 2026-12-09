@@ -1180,7 +1180,6 @@ const SPINE_BINARY_PARSER_CONTRACT: &str = "Installs parser_fn for every .skel w
 // The registration side of map_log_serializer_param.
 const LOG_SERIALIZER_CONTRACT: &str = "Installs func_fn for records whose __kind field is the string kind, replacing and releasing any earlier serializer for kind. func_fn runs synchronously while an entry is formatted, with no log state lock held; record is a borrowed record LogData valid for that call only, read with flight_get_log_data_record_length, flight_get_log_data_record_key and flight_get_log_data_record_value. Return a new record LogData, which the SDK takes ownership of, or NULL to keep record unchanged; a message LogData also keeps record unchanged and is freed. Calls from different threads may overlap, so func_fn and func_ctx must be thread-safe. NULL state, kind or func_fn returns without calling func_release. Otherwise func_release(func_ctx) (nullable) runs exactly once, after the state replaces or clears this serializer or its last handle is freed, and after any formatting call already using it finishes.";
 const FILTER_LOG_SINK_CONTRACT: &str = "Returns an owned sink that forwards an entry to target only when predicate_fn(predicate_ctx, entry) returns true. predicate_fn runs synchronously on each thread that logs to a state this sink is installed on, directly or inside another sink, with no log state lock held; entry is borrowed for that call only. Calls from different threads may overlap, so predicate_fn and predicate_ctx must be thread-safe. NULL target or predicate_fn returns NULL without calling predicate_release. Otherwise predicate_release(predicate_ctx) (nullable) runs exactly once, with no log state lock held, on whichever thread drops the last clone of the returned sink: the last flight_free_log_sink, a state replacing or clearing it, a state's last handle being freed, or an emit that finishes after the sink was replaced. No predicate call runs after it; freeing the returned handle only releases that handle's clone.";
-const SIGNAL_CONNECT_CONTRACT: &str = "Connects callback_fn(callback_ctx, payload) to signal and returns an owned connection; NULL signal or callback_fn returns NULL without connecting and without calling release_fn. Callbacks run synchronously on the thread that emits the signal; borrowed payload pointers and handles are valid only during the call. release_fn (nullable) receives callback_ctx exactly once, with no signal or scope lock held, when the slot is torn down: flight_free_signal_connection (which disconnects), flight_disconnect_signal_connection, a once connection firing, disconnecting scope, clearing the signal, or dropping the last handle to the signal. The callback never runs after release_fn; a call already running on another thread finishes first, and the connection reports disconnected as soon as it is torn down. release_fn may call back into the signal. Higher priority runs first and equal priorities keep connect order; once disconnects after the first call; scope may be NULL.";
 const SCENE3D_RESOURCE_FAILURE_GUARD_CONTRACT: &str = "Installs a resolver-scoped failure guard and returns its owned callable disposer. A real failed resource attempt synchronously samples clock_fn(clock_ctx) on the thread reporting the failure; calls may overlap, so the callback and context must be thread-safe. NULL resolver, log state or clock_fn returns NULL without retaining clock_ctx or calling clock_release. Otherwise the SDK takes the callback context: clock_release(clock_ctx) (nullable) runs exactly once after flight_call_disposer on the returned handle or flight_disable_scene3d_resource_failure_guards disconnects the guard and every callback already running has finished. Enabling an already-enabled resolver leaves its existing guard installed and releases the new callback before returning. flight_free_disposer only frees that handle and does not disable the guard; call the disposer or disable the guard before releasing the resolver.";
 const EFFECT_RESOLVABILITY_CONTRACT: &str = "Borrows effect through its caller-owned EffectRef handle for this synchronous query; state and effect remain caller-owned. Returns false for a NULL effect handle or an unavailable state. The backend-specific result may depend on registries and texture resources installed on that exact state.";
 // Item C: the decision for every `Signal<T>` payload on the public perimeter. `connect` emits one
@@ -9422,38 +9421,6 @@ fn collect_pub_structs(src_dir: &Path) -> Vec<ParsedStruct> {
 fn collect_exported_type_names(lib_path: &Path, src_dir: &Path) -> BTreeSet<String> {
     return root_census::collect_module_exports(src_dir, lib_path).types;
 }
-fn collect_glob_type_names(file: &Path, src_dir: &Path, names: &mut BTreeSet<String>) {
-    let content = match root_census::read_source_text(file) {
-        Ok(c) => c,
-        Err(_) => return,
-    };
-    for line in content.lines() {
-        let line = line.trim();
-        if line.starts_with("pub use super::") && line.ends_with("::*;") {
-            let inner = line
-                .strip_prefix("pub use super::")
-                .unwrap()
-                .strip_suffix("::*;")
-                .unwrap();
-            let mod_file = src_dir.join(format!("{inner}.rs"));
-            if mod_file.exists() {
-                let mod_content = root_census::read_source_text(&mod_file).unwrap();
-                let mut mod_structs = Vec::new();
-                parse_pub_structs(&mod_content, &mut mod_structs);
-                for s in mod_structs {
-                    names.insert(s.name);
-                }
-            }
-        }
-        if line.starts_with("pub use super::") && !line.ends_with("::*;") {
-            if let Some(name) = line.trim_end_matches(';').rsplit("::").next() {
-                if name.chars().next().is_some_and(|c| c.is_uppercase()) {
-                    names.insert(name.to_string());
-                }
-            }
-        }
-    }
-}
 
 fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     let Ok(file) = root_census::parse_rust_source(content) else {
@@ -9569,22 +9536,6 @@ fn normalize_token_type(tokens: &str) -> String {
         out.push_str(word);
     }
     return out.replace(",", ", ");
-}
-
-fn parse_struct_field(line: &str) -> Option<StructField> {
-    let line = line.trim().trim_end_matches(',');
-    if !line.starts_with("pub ") {
-        return None;
-    }
-    let after_pub = &line[4..];
-    let colon = after_pub.find(':')?;
-    let name = after_pub[..colon].trim().to_string();
-    let ty = after_pub[colon + 1..].trim().to_string();
-    if is_scalar(&ty) || ty.starts_with("Option<") {
-        Some(StructField { name, ty })
-    } else {
-        None
-    }
 }
 
 fn collect_host_capability_inventory(
@@ -13781,21 +13732,6 @@ fn ffi_wgpu_effect_operations(
         .collect();
 }
 
-fn ffi_gl_effect_operations(
-    values: &[FfiEffectOperationValue],
-) -> Vec<flight_sdk::EffectOperation> {
-    return values
-        .iter()
-        .cloned()
-        .map(|value| match value {
-            FfiEffectOperationValue::Adjustment(value) => {
-                flight_sdk::EffectOperation::Adjustment(value)
-            }
-            FfiEffectOperationValue::Effect(value) => flight_sdk::EffectOperation::Effect(value),
-        })
-        .collect();
-}
-
 #[doc = "flight-ffi contract|Begins an effect scene pass nested inside outer and returns its owned pass token. pipeline is borrowed mutably until the child is ended or freed; clear is optional and color_space is -1 for the default, 0 Linear or 1 Srgb. The outer pass remains open but refuses draws and end calls while the child is open. NULL, stale, non-top, claimed or invalid inputs and contained panics return NULL."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_render_pass_handle|FfiWgpuRenderPassHandle"]
 #[doc = "flight-ffi nullable|clear"]
@@ -16982,34 +16918,6 @@ fn generate_signal_ref_connect(
         stem = get_signal_payload_stem(&entry.payload),
     )
     .unwrap();
-    out
-}
-
-// One `flight_connect_<payload>_signal` per `connect` policy. The callback receives the context
-// first, then the payload lowered by its Task M class; the returned connection is owned by C and
-// freed (which disconnects) with `flight_free_signal_connection`.
-fn generate_signal_connect_wrappers() -> String {
-    let mut out = String::new();
-    for (payload, decision) in SIGNAL_PAYLOAD_POLICIES {
-        if *decision != "connect" {
-            continue;
-        }
-        let (rust_ty, callback_args, call_args, payload_name) =
-            get_signal_callback_lowering(payload);
-        let stem = get_signal_payload_stem(payload);
-        writeln!(
-            out,
-            "#[doc = \"flight-ffi contract|{SIGNAL_CONNECT_CONTRACT}\"]\n\
-             #[doc = \"flight-ffi ownership|owned-return|flight_free_signal_connection|flight_sdk::SignalConnection\"]\n\
-             #[doc = \"{NULLABLE_PARAM_DOC_PREFIX}scope\"]\n\
-             #[unsafe(no_mangle)]\n\
-             pub unsafe extern \"C\" fn flight_connect_{stem}_signal(signal: *const {QUALIFIER}::Signal<{rust_ty}>, callback_fn: Option<extern \"C\" fn(*mut std::ffi::c_void{callback_args})>, callback_ctx: *mut std::ffi::c_void, release_fn: Option<extern \"C\" fn(*mut std::ffi::c_void)>, priority: i32, once: bool, scope: *const {QUALIFIER}::SignalScope) -> *mut {QUALIFIER}::SignalConnection {{\n    \
-                 let Some(callback) = callback_fn else {{ return std::ptr::null_mut(); }};\n    \
-                 return ffi_connect_signal(signal, callback_ctx, release_fn, priority, once, scope, move |ctx, {payload_name}: &{rust_ty}| callback(ctx{call_args}));\n\
-             }}"
-        )
-        .unwrap();
-    }
     out
 }
 
@@ -22003,26 +21911,6 @@ fn categorize_skip(func: &ParsedFn) -> String {
         return format!("async_uncapturable_argument({}: {})", param.name, param.ty);
     }
     format!("unknown({})", func.name)
-}
-
-fn is_by_design_public_skip(reason: &str) -> bool {
-    [
-        "behavior_policy_skip(",
-        "backend_behavior_policy_skip(",
-        "bracket_policy_skip(",
-        "extension_policy_skip(",
-        "guard_policy_skip(",
-        "host_seam_policy_skip(",
-        "import_handler_policy_skip(",
-        "native_layout_policy_skip(",
-        "nested_bracket_policy_skip(",
-        "ownership_policy_skip(",
-        "safety_policy_skip(",
-        "scoped_callback_policy_skip(",
-        "trait_carrier_policy_skip(",
-    ]
-    .iter()
-    .any(|prefix| reason.starts_with(prefix))
 }
 
 const SCALARS: &[&str] = &[

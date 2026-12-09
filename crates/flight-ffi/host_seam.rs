@@ -992,6 +992,12 @@ const HEADLESS_SUPPORT_TEMPLATE: &str = r#"// native host: flight-host-headless
 pub struct FfiHeadlessHostHandle {
     _token_only: [u8; 0],
 }
+// Lets a test make this thread's next mints fail as an exhausted sequence would, without touching
+// the process-wide counter other tests draw from (registry_tokens.rs).
+#[cfg(test)]
+fn set_registry_token_sequence_exhausted_for_test(exhausted: bool) {
+    FFI_REGISTRY_TOKEN_SEQUENCE_EXHAUSTED.with(|flag| flag.set(exhausted));
+}
 // A carrier a live host lends, held by the registry under its lent handle.
 #[derive(Clone)]
 enum FfiHeadlessLent {
@@ -1854,6 +1860,22 @@ const SDL_GL_SUPPORT_TEMPLATE: &str = r##"// native host: flight-host-sdl (GL)
 // is refused before anything is read or any GL call is made, and so is a forged, stale, NULL,
 // other-family, other-host or destroyed one. GL calls also require the host's context to be
 // current on the calling thread.
+
+// The copied effect operation handles a GL effect pass applies.
+fn ffi_gl_effect_operations(
+    values: &[FfiEffectOperationValue],
+) -> Vec<flight_sdk::EffectOperation> {
+    return values
+        .iter()
+        .cloned()
+        .map(|value| match value {
+            FfiEffectOperationValue::Adjustment(value) => {
+                flight_sdk::EffectOperation::Adjustment(value)
+            }
+            FfiEffectOperationValue::Effect(value) => flight_sdk::EffectOperation::Effect(value),
+        })
+        .collect();
+}
 
 /// The opaque SDL GL host C holds. Never allocated: a pointer of this type is a registry token.
 pub struct FfiSdlGlHostHandle {

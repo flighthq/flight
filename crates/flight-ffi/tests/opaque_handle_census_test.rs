@@ -96,18 +96,6 @@ macro_rules! extension_skip {
     };
 }
 
-macro_rules! extension_skip_group {
-    ($function:literal, $carrier:literal, $group:ident) => {
-        Candidate {
-            function: $function,
-            carrier: $carrier,
-            group: Group::$group,
-            outcome: Outcome::ExtensionPolicySkip,
-            contract: Contract::ExtensionPolicySkip,
-        }
-    };
-}
-
 macro_rules! ownership_skip {
     ($function:literal, $carrier:literal, $group:ident) => {
         Candidate {

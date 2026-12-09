@@ -295,15 +295,13 @@ fn a_kind_map_table_crosses_its_kinds_in_insertion_order_and_lends_each_value() 
 
 #[test]
 fn a_kind_map_of_records_lends_each_record_from_the_static() {
-    unsafe {
-        let table = &*flight_sdk::shape_formats::DEFAULT_SHAPE_COMMAND_SCHEMAS;
-        assert_eq!(
-            flight_get_default_shape_command_schemas_len(),
-            table.key_order.len()
-        );
-        for (index, kind) in table.key_order.iter().enumerate() {
-            let schema = flight_get_default_shape_command_schemas_value_at(index);
-            assert!(std::ptr::eq(schema, &table.entries[kind]));
-        }
+    let table = &*flight_sdk::shape_formats::DEFAULT_SHAPE_COMMAND_SCHEMAS;
+    assert_eq!(
+        flight_get_default_shape_command_schemas_len(),
+        table.key_order.len()
+    );
+    for (index, kind) in table.key_order.iter().enumerate() {
+        let schema = flight_get_default_shape_command_schemas_value_at(index);
+        assert!(std::ptr::eq(schema, &table.entries[kind]));
     }
 }

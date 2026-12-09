@@ -13,19 +13,6 @@ fn generated(name: &str) -> String {
     fs::read_to_string(Path::new(env!("OUT_DIR")).join(name)).unwrap()
 }
 
-// A node data field still waiting on a carrier: either still in the census with that cause, or
-// generated once its blocker lands. Generating it is an improvement, never a failure.
-fn assert_blocked_or_generated(census: &str, package: &str, root: &str, cause: &str) {
-    let blocked = format!("{package}\t{root}\tactionable\t{cause}");
-    let generated = format!("{package}\t{root}\tgenerated\t");
-    assert!(
-        census
-            .lines()
-            .any(|actual| actual == blocked || actual == generated),
-        "missing {blocked}"
-    );
-}
-
 fn wrapper<'a>(wrappers: &'a str, name: &str) -> &'a str {
     wrappers
         .split_once(&format!("fn {name}("))

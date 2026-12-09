@@ -3,7 +3,7 @@
 //! distinct, and a path no definition backs is an error rather than a guess.
 
 #[path = "../signal_identity.rs"]
-mod signal_identity;
+pub(super) mod signal_identity;
 
 use std::collections::{BTreeMap, BTreeSet};
 

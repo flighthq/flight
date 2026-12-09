@@ -3,10 +3,11 @@
 
 #[path = "../callback_alias.rs"]
 mod callback_alias;
-#[path = "../signal_identity.rs"]
-mod signal_identity;
 
 use std::collections::BTreeMap;
+
+// callback_alias.rs reads the one signal_identity module the identity tests already compile.
+use super::flight_ffi_signal_identity_test::signal_identity;
 
 use callback_alias::{
     CallbackAlias, check_callback_aliases, collect_callback_aliases, is_callback_target,

@@ -10,7 +10,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use public_perimeter::{
-    collect_ts_external_reexports, collect_ts_module_exports, get_export_key, is_disposer_function,
+    BITMAP_NATIVE_OWNERS, HOST_IMAGE_WGPU_SATISFIED_NATIVE_CARRIER_FNS,
+    HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS, HOST_WINIT_SATISFIED_NATIVE_CARRIER_FNS,
+    MESHGEOMETRY_NATIVE_OWNERS, NATIVE_CARRIER_BLOCKED_FNS, NATIVE_OWNER_MOVES,
+    SURFACE_NATIVE_OWNERS, TEXTURE_NATIVE_OWNERS, collect_ts_external_reexports,
+    collect_ts_module_exports, get_export_key, get_native_export_name, is_disposer_function,
 };
 
 mod collect_ts_external_reexports {
@@ -259,6 +263,35 @@ mod get_export_key {
     }
 }
 
+mod get_native_export_name {
+    use super::*;
+
+    #[test]
+    fn names_the_native_factory_or_closure_form_and_passes_every_other_export_through() {
+        assert_eq!(
+            get_native_export_name("particles-formats", "pixiParticleFormat"),
+            "get_pixi_particle_format"
+        );
+        assert_eq!(
+            get_native_export_name("layout", "enableLayoutGuards"),
+            "enable_layout_guards_with"
+        );
+        // A name is renamed only under the package that owns the rename.
+        assert_eq!(
+            get_native_export_name("layout", "pixiParticleFormat"),
+            "pixiParticleFormat"
+        );
+        assert_eq!(
+            get_native_export_name("entity", "enableLayoutGuards"),
+            "enableLayoutGuards"
+        );
+        assert_eq!(
+            get_native_export_name("bitmap", "getBitmapWidth"),
+            "getBitmapWidth"
+        );
+    }
+}
+
 mod is_disposer_function {
     use super::*;
 
@@ -302,6 +335,57 @@ mod is_disposer_function {
                 "Arc<dyn Fn(f64) + Send + Sync>"
             ]
         ));
+    }
+}
+
+mod native_carrier_blocked_fns {
+    use super::*;
+
+    // A host-satisfied function stays in the blocked inventory, so every build without that host
+    // still waits for a real producer.
+    #[test]
+    fn keeps_every_host_satisfied_function_blocked() {
+        let blocked: BTreeSet<&str> = NATIVE_CARRIER_BLOCKED_FNS
+            .iter()
+            .map(|&(function, _)| function)
+            .collect();
+        assert_eq!(blocked.len(), NATIVE_CARRIER_BLOCKED_FNS.len());
+        for satisfied in [
+            HOST_IMAGE_WGPU_SATISFIED_NATIVE_CARRIER_FNS,
+            HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS,
+            HOST_WINIT_SATISFIED_NATIVE_CARRIER_FNS,
+        ] {
+            for function in satisfied {
+                assert!(blocked.contains(function), "{function} is not blocked");
+            }
+        }
+    }
+}
+
+mod native_owner_moves {
+    use super::*;
+
+    #[test]
+    fn moves_each_owner_table_once_and_each_export_to_one_owner() {
+        let packages: Vec<&str> = NATIVE_OWNER_MOVES
+            .iter()
+            .map(|&(package, _)| package)
+            .collect();
+        assert_eq!(packages, ["bitmap", "meshgeometry", "surface", "texture"]);
+        for (moves, table) in NATIVE_OWNER_MOVES.iter().zip([
+            BITMAP_NATIVE_OWNERS,
+            MESHGEOMETRY_NATIVE_OWNERS,
+            SURFACE_NATIVE_OWNERS,
+            TEXTURE_NATIVE_OWNERS,
+        ]) {
+            assert!(std::ptr::eq(moves.1, table), "{}", moves.0);
+            let exports: BTreeSet<String> = table
+                .iter()
+                .map(|&(export, _)| get_export_key(export))
+                .collect();
+            assert_eq!(exports.len(), table.len(), "{}", moves.0);
+            assert!(table.iter().all(|&(_, owner)| owner.starts_with("flight-")));
+        }
     }
 }
 

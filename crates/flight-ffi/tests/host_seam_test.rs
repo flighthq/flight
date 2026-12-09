@@ -6,10 +6,7 @@ use std::path::Path;
 pub(super) mod host_seam;
 
 const HEADER: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_ffi.h"));
-const HL: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_hl.c"));
 const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));
-const GRAPH: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
-const ROOT_RESIDUAL: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
 const STATS: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_stats.txt"));
 
 mod check_host_scan_membership {
@@ -362,6 +359,42 @@ mod guard_lent_carrier_consumers {
     }
 }
 
+// Every host feature the build enables, whatever its section-specific tests cover: the census names
+// each lowering, the header declares it once and the wrappers define it.
+mod enabled_host_features {
+    use super::*;
+
+    #[test]
+    fn census_declare_and_define_every_lowering() {
+        for feature in host_seam::HOST_FEATURES {
+            let headline = format!(
+                "FFI host feature {}: {} crate functions lowered from {}\n",
+                feature.feature,
+                feature.lowerings.len(),
+                feature.crate_dir
+            );
+            if !STATS.contains(&headline) {
+                assert!(
+                    !STATS.contains(&format!("FFI host feature {}:", feature.feature)),
+                    "{headline}"
+                );
+                continue;
+            }
+            for (source, name) in feature.lowerings {
+                assert!(
+                    STATS.contains(&format!("  host: {} {name} <- {source}\n", feature.feature)),
+                    "{name}"
+                );
+                assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
+                assert!(
+                    GENERATED.contains(&format!("pub unsafe extern \"C\" fn {name}(")),
+                    "{name}"
+                );
+            }
+        }
+    }
+}
+
 #[cfg(not(any(
     feature = "host-audio-codecs",
     feature = "host-canvas",
@@ -381,6 +414,8 @@ mod guard_lent_carrier_consumers {
 )))]
 mod default_build_isolation {
     use super::*;
+
+    const HL: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_hl.c"));
 
     #[test]
     fn leaves_every_artifact_free_of_the_host_section() {
@@ -498,6 +533,8 @@ fn unix_ipc_producers_and_consumer_share_one_guarded_section() {
 #[cfg(feature = "host-headless")]
 mod headless_build_section {
     use super::*;
+
+    const HL: &str = include_str!(concat!(env!("OUT_DIR"), "/flight_hl.c"));
 
     #[test]
     fn wraps_every_host_declaration_in_one_guarded_section() {
@@ -913,6 +950,10 @@ mod image_wgpu_build_section {
 mod video_wgpu_build_section {
     use super::*;
 
+    const GRAPH: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
+    const ROOT_RESIDUAL: &str =
+        include_str!(concat!(env!("OUT_DIR"), "/ffi_root_census_residual.tsv"));
+
     #[test]
     fn records_every_lowering_and_provider_omission_in_the_census() {
         let feature = host_feature("host-video-wgpu");
@@ -1026,6 +1067,8 @@ mod video_wgpu_build_section {
 #[cfg(feature = "host-video-gl")]
 mod video_gl_build_section {
     use super::*;
+
+    const GRAPH: &str = include_str!(concat!(env!("OUT_DIR"), "/ffi_reachability_graph.tsv"));
 
     #[test]
     fn records_every_lowering_and_provider_omission_in_the_census() {
