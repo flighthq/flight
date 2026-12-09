@@ -1,10 +1,11 @@
 /* Strict C proof for CustomShaderMaterial on a TriangleBatch: C registers a batch shader source by
  * key, builds the material (its key and a named uniform), publishes it as the node's 2D material,
- * and gives the batch a named per-vertex float stream.
+ * binds a named texture built from a bitmap, and gives the batch a named per-vertex float stream.
  *
- * The fragment hook writes the stream into red and the uniform into green, so the frame proves the
- * stream reaches the program per vertex (a left-to-right red ramp across the quad) and the uniform
- * by name (green at 0.5). The vertex hook tries to move every vertex to the clip origin; Flight
+ * The fragment hook writes the stream into red, the uniform into green and the named texture's blue
+ * at a fixed UV into blue, so the frame proves the stream reaches the program per vertex (a
+ * left-to-right red ramp across the quad), the uniform by name (green at 0.5) and the named texture
+ * sampled at an arbitrary coordinate (only its bottom-left texel is blue). The vertex hook tries to move every vertex to the clip origin; Flight
  * writes the position after the hook, so the quad must still cover exactly its own rectangle. A
  * second batch names a key with no registered source and must draw nothing, and the explain query
  * reports a different status for it before registration than after.
@@ -32,10 +33,13 @@
 #define EXPLANATION_STATUS(explanation) flight_get_gl_custom_shader_batch_explanation_status(explanation)
 #define FREE_EXPLANATION(explanation) flight_free_gl_custom_shader_batch_explanation(explanation)
 #define REGISTER(state) flight_register_gl_custom_batch_shader(state, SHADER_KEY, FRAGMENT, VERTEX)
-static const char FRAGMENT[] = "uniform float u_level;\n"
-                               "vec4 flightCustomFragment(vec4 color) {\n"
-                               "  return vec4(v_shade, u_level, 0.0, 1.0);\n"
-                               "}\n";
+#define REGISTER_BITMAP_TEXTURES(state) flight_register_gl_bitmap_texture_resolver(state)
+static const char FRAGMENT[] =
+    "uniform float u_level;\n"
+    "vec4 flightCustomFragment(vec4 color) {\n"
+    "  float blue = flightSampleTexture_tint(vec2(0.25, 0.75)).b;\n"
+    "  return vec4(v_shade, u_level, blue, 1.0);\n"
+    "}\n";
 static const char VERTEX[] = "void flightCustomVertex() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); }\n";
 #else
 #define LABEL "flight-ffi WGPU custom shader batch"
@@ -43,9 +47,11 @@ static const char VERTEX[] = "void flightCustomVertex() { gl_Position = vec4(0.0
 #define EXPLANATION_STATUS(explanation) flight_get_wgpu_custom_shader_batch_explanation_status(explanation)
 #define FREE_EXPLANATION(explanation) flight_free_wgpu_custom_shader_batch_explanation(explanation)
 #define REGISTER(state) flight_register_wgpu_custom_batch_shader(state, SHADER_KEY, FRAGMENT, VERTEX)
+#define REGISTER_BITMAP_TEXTURES(state) flight_register_wgpu_bitmap_texture_resolver(state)
 static const char FRAGMENT[] =
     "fn flightCustomFragment(color : vec4f, v : FlightVertex) -> vec4f {\n"
-    "  return vec4f(v.shade, custom.level.x, 0.0, 1.0);\n"
+    "  let blue = flightSampleTexture_tint(vec2f(0.25, 0.75)).b;\n"
+    "  return vec4f(v.shade, custom.level.x, blue, 1.0);\n"
     "}\n";
 static const char VERTEX[] = "fn flightCustomVertex(v : FlightVertex) -> FlightVertex {\n"
                              "  var out = v;\n"
@@ -77,6 +83,32 @@ static const float MISSING_POSITIONS[] = {8, 20, 40, 20, 40, 28, 8, 28};
 static const uint32_t INDICES[] = {0, 1, 2, 0, 2, 3};
 static const float SHADE[] = {0, 1, 1, 0};
 static const float LEVEL = 0.5f;
+
+/* The named texture: 2x2 opaque black but for its bottom-left texel, which is opaque blue, so only
+ * UV (u < 0.5, v > 0.5) reads blue; the hook samples it at the centre of that texel. */
+#define TINT_BLACK UINT32_C(0x000000ff)
+#define TINT_BLUE UINT32_C(0x0000ffff)
+static void *tint_bitmap;
+static void *tint_source;
+static void *tint_texture;
+
+static bool create_tint_texture(void) {
+  tint_bitmap = flight_create_bitmap(2, 2, (int64_t)TINT_BLACK);
+  tint_source = tint_bitmap != NULL ? flight_bitmap_as_texture_source(tint_bitmap) : NULL;
+  tint_texture = flight_create_texture(NULL);
+  if (tint_bitmap == NULL || tint_source == NULL || tint_texture == NULL) {
+    return false;
+  }
+  flight_set_bitmap_pixel(tint_bitmap, 0, 1, TINT_BLUE);
+  flight_set_texture_source__texture(tint_texture, tint_source);
+  return true;
+}
+
+static void free_tint_texture(void) {
+  flight_free_texture_ref(tint_texture);
+  flight_free_texture_source_ref(tint_source);
+  flight_free_bitmap_ref(tint_bitmap);
+}
 
 /* The frame as packed 0xRRGGBBAA, row 0 at the top. */
 static uint32_t frame[WIDTH * HEIGHT];
@@ -176,6 +208,8 @@ static int build_scene(void *state, FlightNode *root, FlightNode **out_custom,
   void *missing_material = create_material("c-no-such-source");
   CHECK(background != NULL && custom != NULL && missing != NULL);
   CHECK(custom_material != NULL && missing_material != NULL);
+  CHECK(create_tint_texture());
+  CHECK(flight_set_custom_shader_material_texture(custom_material, "tint", tint_texture));
 
   uint32_t before = explain_status(state, custom_material, custom);
   REGISTER(state);
@@ -204,13 +238,14 @@ static int check_frame(void) {
   CHECK(near_rgb(pixel_at(2, 2), 255, 255, 255));
   CHECK(near_rgb(pixel_at(44, 10), 255, 255, 255));
   CHECK(near_rgb(pixel_at(24, 18), 255, 255, 255));
-  /* Every pixel of the custom quad is the red stream ramp with the green uniform and no blue: the
-   * hook ran over exactly the quad's own rectangle. Pixel centres sit half a pixel in. */
+  /* Every pixel of the custom quad is the red stream ramp with the green uniform and the named
+   * texture's blue: the hook ran over exactly the quad's own rectangle. Pixel centres sit half a
+   * pixel in. */
   for (int y = 4; y < 16; ++y) {
     for (int x = QUAD_LEFT; x < QUAD_RIGHT; ++x) {
       float shade = ((float)x + 0.5f - QUAD_LEFT) / (float)(QUAD_RIGHT - QUAD_LEFT);
       uint32_t red = (uint32_t)(shade * 255.0f + 0.5f);
-      CHECK(near_rgb(pixel_at(x, y), red, 128, 0));
+      CHECK(near_rgb(pixel_at(x, y), red, 128, 255));
     }
   }
   /* The rows just outside the quad are untouched. */
@@ -251,6 +286,7 @@ int main(void) {
   flight_free_gl_render_state_options(options);
   CHECK(state != NULL);
   flight_register_gl_standard_material(state);
+  REGISTER_BITMAP_TEXTURES(state);
   char *kind = flight_get_triangle_batch_kind();
   CHECK(kind != NULL);
   flight_register_gl_node_renderer(state, kind,
@@ -289,6 +325,7 @@ int main(void) {
   flight_free_node(custom);
   flight_free_node(missing);
   flight_free_node(root);
+  free_tint_texture();
   flight_destroy_sdl_host(host);
   printf(LABEL ": ok\n");
   return 0;
@@ -309,6 +346,7 @@ int main(void) {
   CHECK(state != NULL);
   flight_register_wgpu_standard_material(state);
   flight_register_wgpu_scene2d_render_preset(state);
+  REGISTER_BITMAP_TEXTURES(state);
   char *kind = flight_get_triangle_batch_kind();
   CHECK(kind != NULL);
   flight_register_wgpu_node_renderer(state, kind,
@@ -347,6 +385,7 @@ int main(void) {
   flight_free_node(custom);
   flight_free_node(missing);
   flight_free_node(root);
+  free_tint_texture();
   flight_destroy_headless_host(host);
   printf(LABEL ": ok\n");
   return 0;
