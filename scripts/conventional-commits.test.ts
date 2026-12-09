@@ -18,7 +18,7 @@ describe('conventional commits', () => {
     expect(isBreakingCommitMessage('fix(api): retain entry')).toBe(false);
   });
 
-  it('keeps edge-version feature detection aligned with the shared parser', () => {
+  it('detects feature commits', () => {
     expect(isFeatureCommitMessage('feat(scene3d): add fog')).toBe(true);
     expect(isFeatureCommitMessage('feat(scene3d)!: replace fog')).toBe(true);
     expect(isFeatureCommitMessage('fix(scene3d): repair fog')).toBe(false);

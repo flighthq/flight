@@ -5,7 +5,6 @@
 //
 // Usage: tsx scripts/version-packages.ts <version>   (e.g. 0.1.0)
 
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,13 +65,12 @@ function main(): void {
   }
   console.log(`[version:packages] set ${changed}/${manifestPaths.length} packages to ${version}`);
 
+  // Stamp the lock's workspace version lines directly. Re-resolving the lock here (`npm install
+  // --package-lock-only`) lets whichever npm runs the bump rewrite unrelated entries, and a different
+  // npm major then rejects the result in `npm ci`. A version bump changes versions and nothing else.
   const lockBefore = readFileSync(packageLockPath, 'utf8');
-  execFileSync(
-    process.platform === 'win32' ? 'npm.cmd' : 'npm',
-    ['install', '--package-lock-only', '--offline', '--ignore-scripts', '--no-audit', '--no-fund'],
-    { cwd: root, stdio: 'inherit' },
-  );
-  const lockAfter = readFileSync(packageLockPath, 'utf8');
+  const lockAfter = setWorkspaceLockVersions(lockBefore, version);
+  if (lockAfter !== lockBefore) writeFileSync(packageLockPath, lockAfter);
 
   // The manifest-set assertion in publish-packages.ts catches a partial bump across manifests; this
   // catches a partial bump between those manifests and package-lock.json. It is one locked-version
@@ -86,21 +84,27 @@ function main(): void {
   if (mismatches.length > 0) {
     console.error(`[version:packages] package-lock verification failed for ${mismatches.length} workspace entries:`);
     for (const mismatch of mismatches) console.error(`  - ${mismatch}`);
+    console.error(
+      '[version:packages] a missing entry means a package was added without `npm install`; run it, then bump again.',
+    );
     process.exit(1);
   }
   console.log(`[version:packages] verified ${manifestLockKeys.length} package-lock workspace versions at ${version}`);
+}
 
-  if (hasOnlyWorkspaceVersionChanges(lockBefore, lockAfter)) {
-    console.log('[version:packages] package-lock drift is limited to packages/* version fields');
-  } else {
-    console.warn(
-      '[version:packages] WARNING: package-lock drift extends beyond packages/* version fields; ' +
-        'this is a signal to stop and look, not to commit the lockfile blindly',
-    );
-  }
+// Rewrites the `version` line of every `packages/*` entry in package-lock.json text, leaving every
+// other byte as it was.
+export function setWorkspaceLockVersions(text: string, version: string): string {
+  return mapWorkspaceLockVersionLines(text, (line) => line.replace(/("version": ")[^"]*(")/, `$1${version}$2`));
 }
 
 function maskWorkspaceLockVersions(text: string): string {
+  return mapWorkspaceLockVersionLines(text, (line) =>
+    line.replace(/("version": ")[^"]*(")/, '$1<workspace-version>$2'),
+  );
+}
+
+function mapWorkspaceLockVersionLines(text: string, mapLine: (line: string) => string): string {
   let inPackages = false;
   let inWorkspaceEntry = false;
 
@@ -124,7 +128,7 @@ function maskWorkspaceLockVersions(text: string): string {
         return line;
       }
       if (!inWorkspaceEntry || !/^      "version": "[^"]*",?$/.test(comparableLine)) return line;
-      return line.replace(/("version": ")[^"]*(")/, '$1<workspace-version>$2');
+      return mapLine(line);
     })
     .join('\n');
 }
