@@ -44,6 +44,39 @@ fn a_unit_result_with_an_unknown_rejection_completes_as_a_bool() {
 }
 
 #[test]
+fn an_async_fn_with_no_declared_return_completes_as_a_unit_result() {
+    let wrappers = generated("ffi_generated.rs");
+    let header = generated("flight_ffi.h");
+
+    for (function, declaration) in [
+        (
+            "flight_load_scene3d_resources",
+            "void flight_load_scene3d_resources(void * arg0, void * arg1, void * arg2, void (*arg3)(void *, bool, char *), void * arg4);",
+        ),
+        (
+            "flight_wait_for_scene3d_resource_resolver",
+            "void flight_wait_for_scene3d_resource_resolver(void * arg0, void (*arg1)(void *, bool, char *), void * arg2);",
+        ),
+    ] {
+        let start = wrappers
+            .find(&format!("pub unsafe extern \"C\" fn {function}("))
+            .unwrap_or_else(|| panic!("{function} is generated"));
+        let body = &wrappers[start..start + wrappers[start..].find("\n}\n").unwrap()];
+        assert!(
+            body.contains("crate::async_callback::drive_ffi_async("),
+            "{body}"
+        );
+        assert!(
+            body.contains("Ok(value) => { let () = value; (true, std::ptr::null_mut()) },"),
+            "{body}"
+        );
+        assert!(header.contains(declaration), "{function}");
+    }
+    // A future built as a discarded statement would never run.
+    assert!(!wrappers.contains(".await }) };"));
+}
+
+#[test]
 fn an_out_record_written_by_a_unit_future_round_trips_through_the_completion() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");

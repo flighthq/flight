@@ -8504,6 +8504,9 @@ fn parse_fn_signature(sig: &str) -> Option<ParsedFn> {
         None
     };
     let (ret, ret_sentinel) = if is_async {
+        // An `async fn` with no declared return settles with `()`, so it lowers through the same
+        // completion as `-> ()`: a void wrapper would build the future and drop it unpolled.
+        let ret = ret.or_else(|| Some("()".to_string()));
         // An `out: &mut T` written by a unit-result future round-trips through the completion:
         // the output names that out type alongside the declared result.
         let out_ty = params
@@ -15767,7 +15770,12 @@ fn async_lent_param(func: &ParsedFn) -> Option<usize> {
 // A canonical-carrier output settles as its one shared handle. None when an argument cannot be
 // captured.
 fn async_fn_call(func: &ParsedFn, call_args: &[String]) -> Option<String> {
-    if call_args.len() != func.params.len() {
+    // Only a completion-lowered output drives the future; any other wrapper would drop it unpolled.
+    let completes = func
+        .ret
+        .as_deref()
+        .is_some_and(|ret| ret.starts_with(ASYNC_FN_OUTPUT));
+    if !completes || call_args.len() != func.params.len() {
         return None;
     }
     // An out round-trip lends the caller's out record to the future once every argument has been
