@@ -43,7 +43,7 @@ fn square<'a>(indices: &'a [u32], colors: Option<&'a [u32]>) -> RenderTrianglesL
 // Draws each list in one validated screen pass and returns every command the device recorded.
 fn record_draws(
     lists: &[RenderTrianglesLike<'_>],
-    alpha: f64,
+    alpha: f32,
 ) -> (Vec<WgpuCommandRecord>, WgpuTrianglesBuffers) {
     let mut state = create_wgpu_render_state_for_test(None);
     let native = get_wgpu_render_state_native_device(&state);

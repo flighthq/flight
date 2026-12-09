@@ -31,13 +31,12 @@ use crate::{
 /// composite in draw order. Culling maps the list's local winding through the sign of the matrix
 /// determinant. Index data naming a vertex past `vertex_count` is compacted so only whole,
 /// in-range triangles draw. Batched draws pending on the state are flushed first.
-// flight-lint: allow(f64) alpha is the render proxy's JS Number opacity; it narrows at its uniform write
 pub fn draw_gl_triangles(
     state: &mut GlRenderState,
     triangles: &RenderTrianglesLike<'_>,
     texture: Option<GlTextureRealization>,
     matrix: &[f32; 9],
-    alpha: f64,
+    alpha: f32,
     color_matrix: Option<&[f32; 20]>,
 ) {
     let draw_index_count = get_render_triangles_draw_index_count(triangles);
@@ -169,7 +168,7 @@ fn get_gl_triangles_bytes<T: Copy>(values: &[T]) -> &[u8] {
     };
 }
 
-// flight-lint: allow(f64) alpha is the render proxy's JS Number opacity; it narrows at its uniform write
+// flight-lint: allow(f64) the f32 clip determinant widens into the shared f64 cull-face helper, which reads only its sign
 fn submit_gl_triangles(
     state: &mut GlRenderState,
     resources: &GlTrianglesResources,
@@ -177,7 +176,7 @@ fn submit_gl_triangles(
     indices: &[u32],
     texture: Option<GlTextureRealization>,
     matrix: &[f32; 9],
-    alpha: f64,
+    alpha: f32,
     color_matrix: Option<&[f32; 20]>,
 ) {
     let gl = std::rc::Rc::clone(&state.gl);
@@ -190,7 +189,7 @@ fn submit_gl_triangles(
     // SAFETY: uniform locations belong to the bound program on this GL thread.
     unsafe {
         gl.uniform_matrix_3_f32_slice(resources.loc_matrix.as_ref(), false, matrix);
-        gl.uniform_1_f32(resources.loc_alpha.as_ref(), alpha as f32);
+        gl.uniform_1_f32(resources.loc_alpha.as_ref(), alpha);
         gl.active_texture(glow::TEXTURE0);
     }
     let straight_alpha = texture.as_ref().is_some_and(|value| value.straight_alpha);

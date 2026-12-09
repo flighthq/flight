@@ -69,7 +69,7 @@ pub fn dispose_wgpu_triangles_buffers(
 /// composite in draw order. Culling maps local winding through the sign of the matrix determinant,
 /// and index data naming a vertex past `vertex_count` is compacted so only whole, in-range
 /// triangles draw. Batched draws pending on the state are flushed first.
-// flight-lint: allow(f64) alpha is the render proxy's JS Number opacity; it narrows at its uniform write
+// flight-lint: allow(f64) the f32 clip determinant widens into the shared f64 cull-face helper, which reads only its sign
 pub fn draw_wgpu_triangles(
     state: &mut WgpuRenderState,
     triangles: &RenderTrianglesLike<'_>,
@@ -77,7 +77,7 @@ pub fn draw_wgpu_triangles(
     texture_bind_group: Option<&wgpu::BindGroup>,
     straight_alpha: bool,
     matrix: &[f32; 9],
-    alpha: f64,
+    alpha: f32,
     color_matrix: Option<&[f32; 20]>,
     blend_mode: Option<&BlendMode>,
 ) {
@@ -379,10 +379,9 @@ fn get_wgpu_triangles_bytes<T: Copy>(values: &[T]) -> &[u8] {
 // (12..27), the color bias (28..31), alpha (32) and a flag word (33: 1 textured, 2 straight texture
 // alpha, 4 color matrix, 8 vertex colors), padded to 144 bytes. Every word is a native 32-bit value
 // written as raw bits, so the f32 fields and the u32 flag word share one array.
-// flight-lint: allow(f64) alpha is the render proxy's JS Number opacity; it narrows here
 fn get_wgpu_triangles_uniforms(
     matrix: &[f32; 9],
-    alpha: f64,
+    alpha: f32,
     color_matrix: Option<&[f32; 20]>,
     textured: bool,
     straight_alpha: bool,
@@ -402,7 +401,7 @@ fn get_wgpu_triangles_uniforms(
             out[28 + row] = values[row * 5 + 4].to_bits();
         }
     }
-    out[32] = (alpha as f32).to_bits();
+    out[32] = (alpha).to_bits();
     out[33] = u32::from(textured)
         | if textured && straight_alpha { 2 } else { 0 }
         | if color_matrix.is_some() { 4 } else { 0 }
@@ -410,7 +409,6 @@ fn get_wgpu_triangles_uniforms(
     return out;
 }
 
-// flight-lint: allow(f64) alpha is the render proxy's JS Number opacity; it narrows at its uniform write
 fn submit_wgpu_triangles(
     state: &mut WgpuRenderState,
     resources: &WgpuTrianglesResources,
@@ -421,7 +419,7 @@ fn submit_wgpu_triangles(
     texture_bind_group: Option<&wgpu::BindGroup>,
     straight_alpha: bool,
     matrix: &[f32; 9],
-    alpha: f64,
+    alpha: f32,
     color_matrix: Option<&[f32; 20]>,
 ) {
     let native = get_wgpu_render_state_native_device(state);
