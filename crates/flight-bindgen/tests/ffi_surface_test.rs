@@ -1,13 +1,8 @@
-// flight-bindgen is a binary crate, so its self-contained FFI surface module is compiled into this
-// test crate directly.
-#[path = "../src/ffi_surface.rs"]
-mod ffi_surface;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ffi_surface::*;
+use crate::ffi_surface::*;
 
 const HEADER: &str = "\
 #include <stdint.h>

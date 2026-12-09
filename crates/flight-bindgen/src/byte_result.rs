@@ -2,10 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-// `super::` rather than `crate::`: the integration tests compile this module beside its own copies
-// of `ffi_surface` and `parse`, as they do for the other self-contained bindgen modules.
-use super::ffi_surface::{FfiSignature, FfiSurface};
-use super::parse::{
+use crate::ffi_surface::{FfiSignature, FfiSurface};
+use crate::parse::{
     CrateExports, ParsedFn, ReturnKind, classify_return, to_camel_case, to_pascal_case,
 };
 

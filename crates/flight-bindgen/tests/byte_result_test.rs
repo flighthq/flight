@@ -1,22 +1,10 @@
-// flight-bindgen is a binary crate, so the byte-result module and the two self-contained modules it
-// reads (`ffi_surface`, `parse`) are compiled into this test crate directly. This suite uses only
-// part of `ffi_surface` and `parse`; their remaining items are dead code here, not in the binary.
-#[path = "../src/byte_result.rs"]
-mod byte_result;
-#[allow(dead_code)]
-#[path = "../src/ffi_surface.rs"]
-mod ffi_surface;
-#[allow(dead_code)]
-#[path = "../src/parse.rs"]
-mod parse;
-
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
-use byte_result::*;
-use ffi_surface::{FfiSurface, parse_ffi_header, parse_hl_primitives, verify_generated_externs};
-use parse::{CrateExports, Param, ParsedFn, ParsedStruct};
+use crate::byte_result::*;
+use crate::ffi_surface::{FfiSurface, parse_ffi_header, parse_hl_primitives, verify_generated_externs};
+use crate::parse::{CrateExports, Param, ParsedFn, ParsedStruct};
 
 mod byte_result_accessor_externs {
     use super::*;

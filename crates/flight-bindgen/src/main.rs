@@ -22,6 +22,16 @@ mod parse;
 mod raw_extern;
 mod record_list;
 
+#[cfg(test)]
+#[path = "../tests/byte_result_test.rs"]
+mod flight_bindgen_byte_result_test;
+#[cfg(test)]
+#[path = "../tests/ffi_surface_test.rs"]
+mod flight_bindgen_ffi_surface_test;
+#[cfg(test)]
+#[path = "../tests/raw_extern_test.rs"]
+mod flight_bindgen_raw_extern_test;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 

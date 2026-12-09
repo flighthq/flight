@@ -2,9 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-// `super::` rather than `crate::`: like `byte_result`, this module stays self-contained so the
-// integration tests can compile it beside their own copy of `ffi_surface`.
-use super::ffi_surface::{
+use crate::ffi_surface::{
     FfiSignature, FfiSurface, NativeNodeCarrier, hl_param_c_positions, native_node_carrier,
     parse_native_extern_symbols,
 };

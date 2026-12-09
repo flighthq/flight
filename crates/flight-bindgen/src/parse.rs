@@ -4,7 +4,6 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 static KNOWN_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
-static ALL_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
 static NUMERIC_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
 // Mirrors flight-ffi's `LOWERED_U8_PARAM_ENUMS`: these repr(u8) SDK enums cross the generated C
 // function surface as direct uint32_t values, so their portable Haxe types must be Int-backed just
@@ -18,10 +17,6 @@ static SCALAR_ALIASES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
 
 pub fn is_known_enum(ty: &str) -> bool {
     KNOWN_ENUMS.get().map(|s| s.contains(ty)).unwrap_or(false)
-}
-
-pub fn is_any_enum(ty: &str) -> bool {
-    ALL_ENUMS.get().map(|s| s.contains(ty)).unwrap_or(false)
 }
 
 pub fn is_numeric_enum(ty: &str) -> bool {
@@ -483,7 +478,6 @@ fn relocate_synthesized_frees(crate_exports: &mut [CrateExports]) {
 
 pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
     let mut enum_names = BTreeSet::new();
-    let mut all_enum_names = BTreeSet::new();
     let mut numeric_enum_names = BTreeSet::new();
     let mut scalar_alias_definitions: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for dir_name in SCAN_CRATES {
@@ -507,7 +501,6 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
             }
             let content = fs::read_to_string(entry.path()).unwrap();
             parse_simple_enums(&content, &mut enum_names);
-            collect_all_pub_enum_names(&content, &mut all_enum_names);
             collect_numeric_enum_names(&content, &mut numeric_enum_names);
             collect_scalar_alias_definitions(&content, &mut scalar_alias_definitions);
         }
@@ -523,7 +516,6 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
     );
     let enum_count = enum_names.len();
     let _ = KNOWN_ENUMS.set(enum_names);
-    let _ = ALL_ENUMS.set(all_enum_names);
     let _ = NUMERIC_ENUMS.set(numeric_enum_names);
     eprintln!("found {enum_count} simple enums");
 
@@ -2185,21 +2177,6 @@ fn parse_pub_structs_with(
 
         if !is_generic && !fields.is_empty() {
             out.push(ParsedStruct { name, fields });
-        }
-    }
-}
-
-pub fn collect_all_pub_enum_names(content: &str, out: &mut BTreeSet<String>) {
-    for line in content.lines() {
-        let line = line.trim();
-        if let Some(rest) = line.strip_prefix("pub enum ") {
-            let name_end = rest.find(|c: char| c == '{' || c == '<' || c == ' ' || c == '(');
-            if let Some(end) = name_end {
-                let name = rest[..end].trim();
-                if !name.is_empty() && !rest[..end].contains('<') {
-                    out.insert(name.to_string());
-                }
-            }
         }
     }
 }

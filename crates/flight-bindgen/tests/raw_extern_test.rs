@@ -1,17 +1,9 @@
-// flight-bindgen is a binary crate, so its self-contained raw extern module is compiled into this test
-// crate directly, beside its own copy of the FFI surface module it reads.
-#[path = "../src/ffi_surface.rs"]
-mod ffi_surface;
-
-#[path = "../src/raw_extern.rs"]
-mod raw_extern;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 
-use ffi_surface::*;
-use raw_extern::*;
+use crate::ffi_surface::*;
+use crate::raw_extern::*;
 
 const HEADER: &str = "\
 #include <stdint.h>
