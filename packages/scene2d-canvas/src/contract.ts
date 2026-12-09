@@ -42,6 +42,7 @@ export * from './canvasTextureResolver.ts';
 export * from './canvasTextureView.ts';
 export * from './canvasTextureWindowSource.ts';
 export * from './canvasTilemap.ts';
+export * from './canvasTriangleBatch.ts';
 export * from './canvasTransform.ts';
 export type { CanvasEffectContext, CanvasEffectRunner, CanvasRenderTargetPool } from './types/CanvasEffect.ts';
 export type { CanvasMaterialState, CanvasQuadMaterialRenderer } from './types/CanvasMaterial.ts';

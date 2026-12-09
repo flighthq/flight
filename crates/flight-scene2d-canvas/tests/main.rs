@@ -83,5 +83,7 @@ mod flight_scene2d_canvas_canvas_texture_window_source_test;
 mod flight_scene2d_canvas_canvas_tilemap_test;
 #[path = "canvas_transform_test.rs"]
 mod flight_scene2d_canvas_canvas_transform_test;
+#[path = "canvas_triangle_batch_test.rs"]
+mod flight_scene2d_canvas_canvas_triangle_batch_test;
 #[path = "scene2d_canvas_pipeline_test.rs"]
 mod flight_scene2d_canvas_scene2d_canvas_pipeline_test;

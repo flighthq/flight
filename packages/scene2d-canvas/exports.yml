@@ -32,6 +32,7 @@ protected:
   - drawCanvasTextLabel
   - drawCanvasTextureView
   - drawCanvasTilemap
+  - drawCanvasTriangleBatch
   - enableCanvasCssFilter
   - ensureCanvasRenderCacheTarget
   - getCanvasCssFilter

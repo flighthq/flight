@@ -92,6 +92,7 @@ export {
   registerCanvasTextureResolver,
 } from './canvasTextureResolver.ts';
 export { canvasTilemapRenderer } from './canvasTilemap.ts';
+export { canvasTriangleBatchRenderer } from './canvasTriangleBatch.ts';
 export type { CanvasEffectContext, CanvasEffectRunner, CanvasRenderTargetPool } from './types/CanvasEffect.ts';
 export type { CanvasMaterialState, CanvasQuadMaterialRenderer } from './types/CanvasMaterial.ts';
 export type { CanvasRenderOptions } from './types/CanvasRenderOptions.ts';
