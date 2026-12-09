@@ -2013,6 +2013,26 @@ fn wgpu_screen_capture_reads_a_submitted_owned_target_from_c() {
     }
 }
 
+// A TriangleBatch drawn by the opt-in WGPU renderer between two SVG-imported shapes on the headless
+// host lands in draw order with known pixels: its translucent quad composites over its opaque one,
+// and each quad's two triangles meet with neither a gap nor a doubled blend along their diagonal.
+#[cfg(feature = "host-headless")]
+#[test]
+fn wgpu_triangle_batch_draws_in_order_between_built_in_nodes_from_c() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::HostHeadless,
+        "triangle_batch_render.c",
+        "triangle_batch_render",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi WGPU triangle batch: ok"
+        );
+    }
+}
+
 // The bundled native build: one library and one header serve every service section. Each service's
 // strict-C program is compiled with every section's guard defined at once, SDL included, linked
 // against the single native library, and run against the same fixtures as its own feature.
