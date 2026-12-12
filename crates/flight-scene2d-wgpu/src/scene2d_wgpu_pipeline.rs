@@ -43,7 +43,9 @@ use crate::wgpu_tilemap::WGPU_TILEMAP_RENDERER;
 /// the two lets a generated fragment compose into a complete configuration.
 pub static WGPU_RENDER_INFRASTRUCTURE: LazyLock<WgpuRenderRegistries> = LazyLock::new(|| {
     let mut registries = build_wgpu_render_registries(&Default::default());
-    registries.blend_realizations = Some(Arc::new(flight_render_wgpu::standard_wgpu_blend_realizations()));
+    registries.blend_realizations = Some(Arc::new(
+        flight_render_wgpu::standard_wgpu_blend_realizations(),
+    ));
     registries.material_renderers = Arc::new(with_kind_map_entry(
         &empty_kind_map(),
         STANDARD_MATERIAL_KIND.to_string(),

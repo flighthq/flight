@@ -85,8 +85,15 @@ const fn shared_blend(
     dst_factor: WgpuBlendFactor,
     operation: WgpuBlendOperation,
 ) -> WgpuBlendRealization {
-    let component = WgpuBlendComponentRealization { src_factor, dst_factor, operation };
-    return WgpuBlendRealization { alpha: component, color: component };
+    let component = WgpuBlendComponentRealization {
+        src_factor,
+        dst_factor,
+        operation,
+    };
+    return WgpuBlendRealization {
+        alpha: component,
+        color: component,
+    };
 }
 
 const NORMAL_BLEND: WgpuBlendRealization = shared_blend(One, OneMinusSrcAlpha, Add);
@@ -94,7 +101,10 @@ const DEFAULT_BLENDS: [(&str, WgpuBlendRealization); 7] = [
     (BLEND_MODE_ADD, shared_blend(One, One, Add)),
     (BLEND_MODE_DARKEN, shared_blend(One, One, Min)),
     (BLEND_MODE_LIGHTEN, shared_blend(One, One, Max)),
-    (BLEND_MODE_MULTIPLY, shared_blend(Dst, OneMinusSrcAlpha, Add)),
+    (
+        BLEND_MODE_MULTIPLY,
+        shared_blend(Dst, OneMinusSrcAlpha, Add),
+    ),
     (BLEND_MODE_NORMAL, NORMAL_BLEND),
     (BLEND_MODE_SCREEN, shared_blend(One, OneMinusSrc, Add)),
     ("Subtract", shared_blend(One, One, ReverseSubtract)),
@@ -102,8 +112,14 @@ const DEFAULT_BLENDS: [(&str, WgpuBlendRealization); 7] = [
 
 pub fn standard_wgpu_blend_realizations() -> KindMap<WgpuBlendRealization> {
     return KindMap {
-        entries: DEFAULT_BLENDS.into_iter().map(|(mode, value)| (mode.to_string(), value)).collect(),
-        key_order: DEFAULT_BLENDS.into_iter().map(|(mode, _)| mode.to_string()).collect(),
+        entries: DEFAULT_BLENDS
+            .into_iter()
+            .map(|(mode, value)| (mode.to_string(), value))
+            .collect(),
+        key_order: DEFAULT_BLENDS
+            .into_iter()
+            .map(|(mode, _)| mode.to_string())
+            .collect(),
     };
 }
 
@@ -118,16 +134,26 @@ pub fn register_wgpu_blend_mode(
     mode: BlendMode,
     realization: WgpuBlendRealization,
 ) {
-    let table = state.runtime.registries.blend_realizations.get_or_insert_with(|| {
-        Arc::new(KindMap { entries: Default::default(), key_order: Vec::new() })
-    });
+    let table = state
+        .runtime
+        .registries
+        .blend_realizations
+        .get_or_insert_with(|| {
+            Arc::new(KindMap {
+                entries: Default::default(),
+                key_order: Vec::new(),
+            })
+        });
     *table = Arc::new(with_kind_map_entry(table, mode, realization));
 }
 
 pub fn is_wgpu_blend_mode_supported(state: &WgpuRenderState, mode: &BlendMode) -> bool {
-    return state.runtime.registries.blend_realizations.as_ref().is_some_and(|table| {
-        table.entries.contains_key(mode)
-    });
+    return state
+        .runtime
+        .registries
+        .blend_realizations
+        .as_ref()
+        .is_some_and(|table| table.entries.contains_key(mode));
 }
 
 pub fn explain_wgpu_blend_mode(state: &WgpuRenderState, mode: &BlendMode) -> Option<String> {
@@ -140,7 +166,15 @@ pub fn resolve_wgpu_blend_realization(
     mode: Option<&BlendMode>,
 ) -> WgpuBlendRealization {
     return mode
-        .and_then(|mode| state.runtime.registries.blend_realizations.as_ref()?.entries.get(mode))
+        .and_then(|mode| {
+            state
+                .runtime
+                .registries
+                .blend_realizations
+                .as_ref()?
+                .entries
+                .get(mode)
+        })
         .copied()
         .unwrap_or(NORMAL_BLEND);
 }
@@ -151,7 +185,11 @@ pub fn get_wgpu_blend_realization_key(realization: &WgpuBlendRealization) -> Str
 
 pub fn get_default_wgpu_blend_realization(mode: Option<&BlendMode>) -> WgpuBlendRealization {
     return mode
-        .and_then(|mode| DEFAULT_BLENDS.iter().find(|(name, _)| *name == mode.as_str()))
+        .and_then(|mode| {
+            DEFAULT_BLENDS
+                .iter()
+                .find(|(name, _)| *name == mode.as_str())
+        })
         .map_or(NORMAL_BLEND, |(_, blend)| *blend);
 }
 

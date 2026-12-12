@@ -289,7 +289,11 @@ mod get_wgpu_pipeline {
         assert_eq!(explain_wgpu_blend_mode(&state, &mode), None);
         let replaced = get_wgpu_pipeline(&mut state, Some(&mode), WgpuStencilMode::Normal);
         assert_ne!(replaced, normal);
-        register_wgpu_blend_mode(&mut state, mode.clone(), get_default_wgpu_blend_realization(None));
+        register_wgpu_blend_mode(
+            &mut state,
+            mode.clone(),
+            get_default_wgpu_blend_realization(None),
+        );
         assert_eq!(
             normal,
             get_wgpu_pipeline(&mut state, Some(&mode), WgpuStencilMode::Normal),

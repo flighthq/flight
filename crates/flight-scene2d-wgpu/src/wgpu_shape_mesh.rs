@@ -16,10 +16,11 @@ use std::collections::HashMap;
 use flight_render::RenderProxy2D;
 use flight_render_wgpu::{
     WgpuCommandRecord, WgpuRenderPipelineRecord, WgpuRenderState, WgpuShapeMesh,
-    WgpuShapeMeshBuffers, WgpuShapeMeshPipeline, get_wgpu_blend_realization_key, resolve_wgpu_blend_realization, to_wgpu_blend_state,
+    WgpuShapeMeshBuffers, WgpuShapeMeshPipeline, get_wgpu_blend_realization_key,
     get_wgpu_color_adjustment_material_feature, get_wgpu_render_pass_viewport,
     get_wgpu_render_state_native_device, get_wgpu_render_state_runtime,
-    get_wgpu_render_state_runtime_mut, record_wgpu_command, retire_wgpu_buffer, write_wgpu_buffer,
+    get_wgpu_render_state_runtime_mut, record_wgpu_command, resolve_wgpu_blend_realization,
+    retire_wgpu_buffer, to_wgpu_blend_state, write_wgpu_buffer,
 };
 
 use crate::wgpu_quad_batch_writer::{flush_wgpu_quad_batch_writer, wgpu_f32_bytes};

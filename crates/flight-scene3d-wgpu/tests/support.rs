@@ -89,7 +89,9 @@ pub fn make_wgpu_scene3d_state(options: Option<WgpuRenderStateOptions>) -> WgpuS
     );
     let device = create_test_wgpu_device(native.clone());
     let mut options = options.unwrap_or_else(test_default);
-    options.blend_realizations.get_or_insert_with(standard_wgpu_blend_realizations);
+    options
+        .blend_realizations
+        .get_or_insert_with(standard_wgpu_blend_realizations);
     options.format = Some(wgpu::TextureFormat::Bgra8Unorm);
     let mut state = create_wgpu_render_state(&device, Some(&options));
     let target = Arc::new(std::sync::RwLock::new(create_wgpu_texture_render_target(
@@ -121,7 +123,10 @@ pub fn make_wgpu_scene3d_state(options: Option<WgpuRenderStateOptions>) -> WgpuS
 
 pub fn blend_pipeline_suffix(mode: &str) -> String {
     let blend = get_default_wgpu_blend_realization(Some(&mode.to_string()));
-    return format!("|blend:{}|rigid|direct", get_wgpu_blend_realization_key(&blend));
+    return format!(
+        "|blend:{}|rigid|direct",
+        get_wgpu_blend_realization_key(&blend)
+    );
 }
 
 impl WgpuScene3DTestState {

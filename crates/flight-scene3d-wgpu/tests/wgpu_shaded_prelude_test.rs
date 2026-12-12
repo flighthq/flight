@@ -209,11 +209,8 @@ mod ensure_wgpu_shaded_pipeline {
             keys.iter()
                 .any(|key| key.starts_with("shaded:") && key.ends_with("|opaque|rigid|direct"))
         );
-        assert!(
-            keys.iter().any(
-                |key| key.starts_with("shaded:") && key.ends_with(blend_pipeline_suffix("Normal").as_str())
-            )
-        );
+        assert!(keys.iter().any(|key| key.starts_with("shaded:")
+            && key.ends_with(blend_pipeline_suffix("Normal").as_str())));
     }
 
     #[test]

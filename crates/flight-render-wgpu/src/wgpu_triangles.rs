@@ -15,6 +15,9 @@ use flight_render::contract::{
 use flight_render::{RenderTriangleCullFace, RenderTrianglesLike};
 
 use crate::types::*;
+use crate::wgpu_blend_mode::{
+    get_wgpu_blend_realization_key, resolve_wgpu_blend_realization, to_wgpu_blend_state,
+};
 use crate::wgpu_command_observer::{
     WgpuCommandRecord, WgpuRenderPipelineRecord, draw_wgpu_render_pass_indexed,
     record_wgpu_command, set_wgpu_render_pass_bind_group, set_wgpu_render_pass_index_buffer,
@@ -25,9 +28,6 @@ use crate::wgpu_frame::retire_wgpu_buffer;
 use crate::wgpu_render_state::{
     get_wgpu_render_state_device_resources, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut,
-};
-use crate::wgpu_blend_mode::{
-    get_wgpu_blend_realization_key, resolve_wgpu_blend_realization, to_wgpu_blend_state,
 };
 
 /// An empty buffer set for one triangle list (TS `createWgpuTrianglesBuffers`); buffers are

@@ -27,9 +27,10 @@ use flight_render_wgpu::contract::{
 };
 use flight_render_wgpu::{
     WgpuCustomBatchProgram, WgpuCustomBatchResources, WgpuCustomBatchShaderSource, WgpuRenderState,
-    get_wgpu_blend_realization_key, resolve_wgpu_blend_realization, to_wgpu_blend_state, get_wgpu_render_state_device_resources,
+    get_wgpu_blend_realization_key, get_wgpu_render_state_device_resources,
     get_wgpu_render_state_native_device, get_wgpu_render_state_runtime,
-    get_wgpu_render_state_runtime_mut, resolve_wgpu_texture, retire_wgpu_buffer,
+    get_wgpu_render_state_runtime_mut, resolve_wgpu_blend_realization, resolve_wgpu_texture,
+    retire_wgpu_buffer, to_wgpu_blend_state,
 };
 use flight_texture::{TextureUvTransform, has_texture_source};
 use flight_trianglebatch::TriangleBatch;
