@@ -49,6 +49,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_winit_host_lifecycle_capability",
         ),
         (
+            "get_winit_host_power_capabilities",
+            "flight_get_winit_host_power_capabilities",
+        ),
+        (
             "get_winit_host_shell_external_capability",
             "flight_get_winit_host_shell_external_capability",
         ),
@@ -95,6 +99,14 @@ const LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_winit_lent_lifecycle",
     ),
     (
+        "*const flight_sdk::HostPowerCapabilities",
+        "ffi_resolve_winit_lent_power",
+    ),
+    (
+        "*const flight_sdk::HostPowerKeepAwakeCapability",
+        "ffi_resolve_winit_lent_keep_awake",
+    ),
+    (
         "*const flight_sdk::HostShellExternalCapability",
         "ffi_resolve_winit_lent_shell_external",
     ),
@@ -129,6 +141,8 @@ const TOKEN_NAMES: &[&str] = &[
     "FFI_WINIT_INPUT_SOURCE_TOKEN_TAG",
     "FFI_WINIT_INPUT_TOKEN_TAG",
     "FFI_WINIT_LIFECYCLE_TOKEN_TAG",
+    "FFI_WINIT_POWER_KEEP_AWAKE_TOKEN_TAG",
+    "FFI_WINIT_POWER_TOKEN_TAG",
     "FFI_WINIT_RENDER_TARGET_TOKEN_TAG",
     "FFI_WINIT_SHELL_EXTERNAL_TOKEN_TAG",
     "FFI_WINIT_SURFACE_TOKEN_TAG",
@@ -239,6 +253,7 @@ pub(crate) fn generate() -> HostSection {
         .chain([
             "flight_create_winit_host_render_target",
             "flight_free_winit_host",
+            "flight_get_winit_host_power_keep_awake_capability",
         ])
         .collect();
     assert_eq!(
@@ -256,6 +271,8 @@ pub(crate) fn generate() -> HostSection {
         )
         .chain([
             "host-winit flight_create_winit_host_render_target composes the SDK screen target"
+                .to_string(),
+            "host-winit flight_get_winit_host_power_keep_awake_capability lends the optional keep_awake slot"
                 .to_string(),
         ])
         .collect();

@@ -380,6 +380,16 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_NATIVE_SHELL_PROCESS_TOKEN_TAG",
         tag: 143,
     },
+    TokenFamily {
+        name: "winit host lent power capabilities",
+        tag_const: "FFI_WINIT_POWER_TOKEN_TAG",
+        tag: 145,
+    },
+    TokenFamily {
+        name: "winit host lent keep-awake capability",
+        tag_const: "FFI_WINIT_POWER_KEEP_AWAKE_TOKEN_TAG",
+        tag: 147,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

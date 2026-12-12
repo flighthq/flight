@@ -119,6 +119,8 @@ static int verify_foreign_thread(void *opaque) {
   CHECK(flight_get_winit_host_wgpu_device(window->host) == NULL);
   CHECK(flight_get_winit_host_element_fullscreen_capability(window->host) == NULL);
   CHECK(flight_get_winit_host_fullscreen_target(window->host) == NULL);
+  CHECK(flight_get_winit_host_power_capabilities(window->host) == NULL);
+  CHECK(flight_get_winit_host_power_keep_awake_capability(window->host) == NULL);
   CHECK(flight_get_winit_host_shell_external_capability(window->host) == NULL);
   CHECK(flight_create_winit_host_surface(window->host) == NULL);
   CHECK(flight_create_winit_host_render_target(window->host) == NULL);
@@ -190,8 +192,15 @@ int main(void) {
   void *fullscreen = flight_get_winit_host_element_fullscreen_capability(host);
   void *fullscreen_target = flight_get_winit_host_fullscreen_target(host);
   void *shell_external = flight_get_winit_host_shell_external_capability(host);
+  const void *power = flight_get_winit_host_power_capabilities(host);
+  void *keep_awake = flight_get_winit_host_power_keep_awake_capability(host);
+  void *power_context = flight_create_power_context();
+  const void *keep_awake_caps[] = {keep_awake};
   CHECK(device && wgpu && surface && app_cap && lifecycle && ingress && source && fullscreen &&
         fullscreen_target && shell_external);
+  CHECK(power && keep_awake && power_context);
+  CHECK(!flight_is_power_keep_awake_active(keep_awake));
+  flight_destroy_power_keep_awake(keep_awake_caps, 1, power_context);
   struct fullscreen_completion entered = {false, false, 0};
   flight_request_app_window_fullscreen(fullscreen, fullscreen_target, complete_fullscreen,
                                        &entered);
@@ -285,6 +294,11 @@ int main(void) {
   CHECK(flight_render_wgpu_scene2d(open_pass, proxies, root, NULL));
   CHECK(flight_destroy_winit_host(host));
   /* Host access is revoked while the acquired frame can still be retired. */
+  CHECK(flight_get_winit_host_power_capabilities(host) == NULL);
+  CHECK(flight_get_winit_host_power_keep_awake_capability(host) == NULL);
+  CHECK(!flight_is_power_keep_awake_active(keep_awake));
+  flight_destroy_power_keep_awake(keep_awake_caps, 1, power_context);
+  flight_free_power_context(power_context);
   CHECK(flight_create_winit_host_surface(host) == NULL);
   CHECK(flight_get_winit_host_wgpu_device(host) == NULL);
   CHECK(flight_end_wgpu_render_pass(open_pass));

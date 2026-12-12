@@ -22824,14 +22824,28 @@ fn map_generic_carrier_param(name: &str, ty: &str) -> Option<Option<MappedParam>
     } else {
         return Some(None);
     };
-    let item_bindings = if element == "HostPowerKeepAwakeCapability"
-        && is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL")
-    {
-        // A keep-awake list can mix ordinary borrows with SDL window tokens. Resolve all
+    let mut resolvers = Vec::new();
+    if element == "HostPowerKeepAwakeCapability" {
+        let carrier = format!("*const {element_ty}");
+        resolvers.extend(
+            host_seam::HOST_FEATURES
+                .iter()
+                .filter(|feature| is_cargo_feature_enabled(feature.feature_env))
+                .flat_map(|feature| feature.lent_carriers)
+                .filter_map(|(ty, resolver)| (*ty == carrier).then_some(*resolver)),
+        );
+    }
+    let item_bindings = if let Some((first, rest)) = resolvers.split_first() {
+        // A keep-awake list can mix ordinary borrows with window host tokens. Resolve all
         // entries before destroying any provider, and retain each resolved clone for the call.
+        let token = format!("item.cast::<{element_ty}>()");
+        let mut resolve = format!("{first}({token})");
+        for resolver in rest {
+            resolve.push_str(&format!(".or_else(|| {resolver}({token}))"));
+        }
         vec![
             format!(
-                "    let {binding}_loans: Option<Vec<std::borrow::Cow<'_, {element_ty}>>> = {binding}_ptrs.iter().map(|&item| {{ if item.is_null() {{ return None; }} if ffi_is_registry_token_shaped(item.addr()) {{ return ffi_resolve_sdl_window_carrier(item.cast::<{element_ty}>()).map(std::borrow::Cow::Owned); }} Some(std::borrow::Cow::Borrowed(unsafe {{ &*(item as *const {element_ty}) }})) }}).collect();"
+                "    let {binding}_loans: Option<Vec<std::borrow::Cow<'_, {element_ty}>>> = {binding}_ptrs.iter().map(|&item| {{ if item.is_null() {{ return None; }} if ffi_is_registry_token_shaped(item.addr()) {{ return {resolve}.map(std::borrow::Cow::Owned); }} Some(std::borrow::Cow::Borrowed(unsafe {{ &*(item as *const {element_ty}) }})) }}).collect();"
             ),
             format!(
                 "    let Some({binding}_loans) = {binding}_loans else {{ return; }};\n    let {binding}: Vec<&{element_ty}> = {binding}_loans.iter().map(|loan| loan.as_ref()).collect();"

@@ -14,6 +14,8 @@ enum FfiWinitCarrier {
     Input(flight_sdk::HostInputIngressCapability),
     InputSource(flight_sdk::InputIngressSource),
     Lifecycle(flight_sdk::HostLifecycleCapability),
+    Power(flight_sdk::HostPowerCapabilities),
+    PowerKeepAwake(flight_sdk::HostPowerKeepAwakeCapability),
     RenderTarget(flight_sdk::WgpuRenderTarget),
     ShellExternal(flight_sdk::HostShellExternalCapability),
     Surface(flight_sdk::SurfaceRef),
@@ -158,6 +160,28 @@ fn ffi_resolve_winit_lent_lifecycle(
     return Some(value);
 }
 
+fn ffi_resolve_winit_lent_power(
+    handle: *const flight_sdk::HostPowerCapabilities,
+) -> Option<flight_sdk::HostPowerCapabilities> {
+    let FfiWinitCarrier::Power(value) =
+        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_POWER_TOKEN_TAG)?
+    else {
+        return None;
+    };
+    return Some(value);
+}
+
+fn ffi_resolve_winit_lent_keep_awake(
+    handle: *const flight_sdk::HostPowerKeepAwakeCapability,
+) -> Option<flight_sdk::HostPowerKeepAwakeCapability> {
+    let FfiWinitCarrier::PowerKeepAwake(value) =
+        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_POWER_KEEP_AWAKE_TOKEN_TAG)?
+    else {
+        return None;
+    };
+    return Some(value);
+}
+
 fn ffi_resolve_winit_lent_shell_external(
     handle: *const flight_sdk::HostShellExternalCapability,
 ) -> Option<flight_sdk::HostShellExternalCapability> {
@@ -203,6 +227,7 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
         FFI_WINIT_INPUT_TOKEN_TAG,
         FFI_WINIT_INPUT_SOURCE_TOKEN_TAG,
         FFI_WINIT_LIFECYCLE_TOKEN_TAG,
+        FFI_WINIT_POWER_TOKEN_TAG,
         FFI_WINIT_SHELL_EXTERNAL_TOKEN_TAG,
         FFI_WINIT_SURFACE_TOKEN_TAG,
         FFI_WINIT_WGPU_TOKEN_TAG,
@@ -215,6 +240,7 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
         Some(input),
         Some(source),
         Some(lifecycle),
+        Some(power_token),
         Some(shell_external),
         Some(surface),
         Some(wgpu),
@@ -225,6 +251,7 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
     let options =
         winit::create_winit_host_options(title, f64::from(width), f64::from(height), visible);
     let host = winit::create_winit_host(&options).ok()?;
+    let power = winit::get_winit_host_power_capabilities(&host);
     let carriers = [
         (
             locale,
@@ -258,6 +285,7 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
             lifecycle,
             FfiWinitCarrier::Lifecycle(winit::get_winit_host_lifecycle_capability(&host).clone()),
         ),
+        (power_token, FfiWinitCarrier::Power(power.clone())),
         (
             shell_external,
             FfiWinitCarrier::ShellExternal(
@@ -273,13 +301,23 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
             FfiWinitCarrier::Wgpu(winit::get_winit_host_wgpu_capability(&host).clone()),
         ),
     ];
-    let mut carriers = carriers.into_iter();
+    let mut lent: Vec<_> = tags
+        .into_iter()
+        .zip(carriers)
+        .map(|(tag, (token, carrier))| (tag, token, carrier))
+        .collect();
+    if let Some(capability) = &power.keep_awake {
+        let tag = FFI_WINIT_POWER_KEEP_AWAKE_TOKEN_TAG;
+        let token = ffi_mint_registry_token(tag)?;
+        lent.push((
+            tag,
+            token,
+            FfiWinitCarrier::PowerKeepAwake(capability.clone()),
+        ));
+    }
     let entry = std::rc::Rc::new(FfiWinitHostEntry {
         host: Some(std::cell::RefCell::new(host)),
-        lent: Box::new(tags.map(|tag| {
-            let (carrier_token, carrier) = carriers.next().expect("one carrier per tag");
-            return (tag, carrier_token, carrier);
-        })),
+        lent: lent.into_boxed_slice(),
         target: std::cell::OnceCell::new(),
     });
     return FFI_WINIT_HOSTS
@@ -515,6 +553,28 @@ pub unsafe extern "C" fn flight_get_winit_host_lifecycle_capability(
     host: *mut FfiWinitHostHandle,
 ) -> *const flight_sdk::HostLifecycleCapability {
     return ffi_get_winit_carrier(host, FFI_WINIT_LIFECYCLE_TOKEN_TAG)
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the winit window host's HostPowerCapabilities on its creator thread. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_power_capabilities(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostPowerCapabilities {
+    return ffi_get_winit_carrier(host, FFI_WINIT_POWER_TOKEN_TAG)
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the winit window host's HostPowerKeepAwakeCapability on its creator thread. Returns NULL when display inhibition is unavailable or the host is invalid, stale or on another thread."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_power_keep_awake_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostPowerKeepAwakeCapability {
+    return ffi_get_winit_carrier(host, FFI_WINIT_POWER_KEEP_AWAKE_TOKEN_TAG)
         .map_or(std::ptr::null(), std::ptr::without_provenance);
 }
 
