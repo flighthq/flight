@@ -10,6 +10,7 @@ description = "winit 0.30 native window, input, screen and wgpu capability provi
 
 [dependencies]
 flight-app = { workspace = true }
+flight-bitmap = { workspace = true }
 flight-entity = { workspace = true }
 flight-geometry = { workspace = true }
 flight-host = { workspace = true }
@@ -29,7 +30,6 @@ winit = "0.30"
 x11rb = { version = "0.13.2", features = ["screensaver"] }
 
 [dev-dependencies]
-flight-bitmap = { workspace = true }
 flight-node = { workspace = true }
 flight-render = { workspace = true }
 flight-scene2d = { workspace = true }

@@ -367,6 +367,8 @@ int main(void) {
   flight_register_standard_wgpu_texture_resolvers(state);
   flight_register_wgpu_scene2d_render_preset(state);
 
+  CHECK(flight_read_winit_host_presented_frame(host, 1000u) == NULL);
+  CHECK(flight_enable_winit_host_presented_frame_capture(host));
   bool presented = false;
   for (unsigned attempt = 0; attempt < 20; ++attempt) {
     CHECK(flight_pump_winit_host(host, NULL) == 0u);
@@ -384,6 +386,11 @@ int main(void) {
     }
   }
   CHECK(presented && ticks > 0u);
+  /* The read-back copy is the presented swap-chain image the screen sample just showed. */
+  void *frame = flight_read_winit_host_presented_frame(host, 5000u);
+  CHECK(frame != NULL);
+  CHECK(flight_get_bitmap_pixel_rgb(frame, 8u, 8u) == 0xff0000u);
+  flight_free_bitmap_ref(frame);
 
   CHECK(system("xdotool search --onlyvisible --name '^" TITLE
                "$' mousemove --window %1 24 20") == 0);
@@ -432,6 +439,8 @@ int main(void) {
   CHECK(flight_get_winit_host_input_target(host) == NULL);
   CHECK(flight_get_winit_host_screen_display_mode_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_text_input_capability(host) == NULL);
+  CHECK(!flight_enable_winit_host_presented_frame_capture(host));
+  CHECK(flight_read_winit_host_presented_frame(host, 0u) == NULL);
   struct surface_completion stale_surface = {NULL, NULL, 0};
   flight_create_wgpu_surface_from_native_handle(wgpu, surface, NULL, complete_surface,
                                                 &stale_surface);

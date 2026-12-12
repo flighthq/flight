@@ -161,6 +161,8 @@ fn main() {
     get_winit_host_window_state_capability::verify(&mut host);
     get_winit_host_window_visibility_capability::verify(&mut host);
     get_winit_host_window_z_order_capability::verify(&host);
+    enable_winit_host_presented_frame_capture::verify(&mut host);
+    read_winit_host_presented_frame::verify(&host);
     pump_winit_host::verify(&mut host);
     run_winit_host::verify(&mut host);
     destroy_winit_host::verify(host);
@@ -220,6 +222,22 @@ mod create_winit_host_surface {
             &handle.handle,
             &get_winit_host_native_window(host).handle
         ));
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod enable_winit_host_presented_frame_capture {
+    use super::*;
+
+    // The presented pixels themselves are compared in presented_scene_test, which draws a scene.
+    pub fn verify(host: &mut WinitHost) {
+        assert!(read_winit_host_presented_frame(host, 1_000).is_none());
+        enable_winit_host_presented_frame_capture(host);
+        pump_for(host, Duration::from_millis(30));
+        // Nothing was presented through a render target yet, so there is no frame to read.
+        assert!(read_winit_host_presented_frame(host, 1_000).is_none());
     }
 
     #[test]
@@ -1280,6 +1298,19 @@ mod pump_winit_host {
             pump_winit_host(host).expect("pump host"),
             WinitPumpStatus::Continue
         );
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod read_winit_host_presented_frame {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) {
+        // Capture is armed but nothing has been presented: with no copy to map, even a zero timeout
+        // (wait indefinitely) returns at once.
+        assert!(read_winit_host_presented_frame(host, 0).is_none());
     }
 
     #[test]

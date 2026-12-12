@@ -22,6 +22,7 @@ use flight_app::{
     WindowCloseRequestListener, WindowMoveListener, WindowOptions, WindowResizeListener,
     WindowStateListener, WindowVisibilityListener,
 };
+use flight_bitmap::{Bitmap, create_bitmap};
 use flight_entity::{Ref, allocate_entity};
 use flight_geometry::Vector2;
 use flight_host::{
@@ -148,6 +149,20 @@ struct GpuResources {
     format: wgpu::TextureFormat,
 }
 
+// The copy of the last presented frame. Armed by `enable_winit_host_presented_frame_capture`, each
+// present copies the swap-chain texture into `buffer` first; a read maps it, and while it is
+// mapped the next present skips its copy instead of waiting.
+#[derive(Default)]
+struct PresentedFrameCapture {
+    enabled: bool,
+    map_pending: bool,
+    buffer: Option<wgpu::Buffer>,
+    width: u32,
+    height: u32,
+    bytes_per_row: u32,
+    format: Option<wgpu::TextureFormat>,
+}
+
 struct ProviderIdentity;
 
 struct WindowIdentity;
@@ -211,6 +226,7 @@ struct ProviderState {
     focus_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
     visibility_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
     state_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool, bool) + Send + Sync>>>>,
+    presented_capture: Mutex<PresentedFrameCapture>,
 }
 
 struct WinitApplication {
@@ -1107,6 +1123,7 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
             focus_listeners: Mutex::new(Vec::new()),
             visibility_listeners: Mutex::new(Vec::new()),
             state_listeners: Mutex::new(Vec::new()),
+            presented_capture: Mutex::new(PresentedFrameCapture::default()),
         };
     });
 
@@ -1238,6 +1255,18 @@ pub fn destroy_winit_host(host: WinitHost) -> Result<(), WinitHostFailure> {
     require_creator_thread(&host)?;
     drop(host);
     return Ok(());
+}
+
+/// Arms readback of presented frames: from the next present on, each presented frame is also
+/// copied for [`read_winit_host_presented_frame`]. The copy costs one texture-to-buffer transfer per
+/// present, so it stays off until asked for.
+pub fn enable_winit_host_presented_frame_capture(host: &WinitHost) {
+    host.application
+        .state
+        .presented_capture
+        .lock()
+        .unwrap()
+        .enabled = true;
 }
 
 /// Produces a stable creation/run diagnostic without relying on ambient last-error state.
@@ -1581,6 +1610,69 @@ pub fn pump_winit_host(host: &mut WinitHost) -> Result<WinitPumpStatus, WinitHos
     });
 }
 
+/// Reads back the last frame presented since [`enable_winit_host_presented_frame_capture`] as an
+/// RGBA Bitmap, swizzled from a BGRA swap chain; pixels are as stored. Returns `None` when capture
+/// is off, nothing has been presented since, the map fails, or it does not settle within
+/// `timeout_ms` (0 waits indefinitely).
+pub fn read_winit_host_presented_frame(host: &WinitHost, timeout_ms: u32) -> Option<Bitmap> {
+    let state = &host.application.state;
+    let (buffer, width, height, bytes_per_row, format) = {
+        let mut capture = state.presented_capture.lock().unwrap();
+        let (Some(buffer), Some(format)) = (capture.buffer.clone(), capture.format) else {
+            return None;
+        };
+        capture.map_pending = true;
+        (
+            buffer,
+            capture.width,
+            capture.height,
+            capture.bytes_per_row,
+            format,
+        )
+    };
+    let settled: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(None));
+    let record = settled.clone();
+    buffer
+        .slice(..)
+        .map_async(wgpu::MapMode::Read, move |result| {
+            *record.lock().unwrap() = Some(result.is_ok());
+        });
+    let _ = state.gpu.native.device.poll(wgpu::PollType::Wait {
+        submission_index: None,
+        timeout: (timeout_ms != 0).then(|| Duration::from_millis(u64::from(timeout_ms))),
+    });
+    let mapped = settled.lock().unwrap().take() == Some(true);
+    let bitmap = mapped.then(|| {
+        let mut out = create_bitmap(width, height, None);
+        let view = buffer
+            .slice(..)
+            .get_mapped_range()
+            .expect("the presented-frame buffer is mapped for reading");
+        let swizzle = matches!(
+            format,
+            wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
+        );
+        for y in 0..height as usize {
+            let source_row = y * bytes_per_row as usize;
+            let target_row = y * width as usize * 4;
+            for x in 0..width as usize {
+                let source = source_row + x * 4;
+                let target = target_row + x * 4;
+                out.data[target] = view[if swizzle { source + 2 } else { source }];
+                out.data[target + 1] = view[source + 1];
+                out.data[target + 2] = view[if swizzle { source } else { source + 2 }];
+                out.data[target + 3] = view[source + 3];
+            }
+        }
+        out
+    });
+    if mapped {
+        buffer.unmap();
+    }
+    state.presented_capture.lock().unwrap().map_pending = false;
+    return bitmap;
+}
+
 fn require_creator_thread(host: &WinitHost) -> Result<(), WinitHostFailure> {
     if host.application.state.created_thread != std::thread::current().id() {
         return Err(failure(
@@ -1713,9 +1805,13 @@ impl WgpuCanvasContext for WinitCanvasContext {
     }
 
     fn present(&self, device: &WgpuNativeDevice, frame: WgpuCanvasFrame) {
-        let Some(window) = self.creator_thread_state().and_then(|state| state.window()) else {
+        let Some(state) = self.creator_thread_state() else {
             return;
         };
+        let Some(window) = state.window() else {
+            return;
+        };
+        state.copy_presented_frame(device, &frame.texture);
         window.pre_present_notify();
         present_wgpu_native_surface_frame(device, frame);
     }
@@ -1790,6 +1886,55 @@ impl ProviderState {
         configuration.alpha_mode = alpha_mode;
         surface.configure(&self.gpu.native.device, &configuration);
         return true;
+    }
+
+    fn copy_presented_frame(&self, device: &WgpuNativeDevice, texture: &wgpu::Texture) {
+        let mut capture = self.presented_capture.lock().unwrap();
+        if !capture.enabled
+            || capture.map_pending
+            || !texture.usage().contains(wgpu::TextureUsages::COPY_SRC)
+        {
+            return;
+        }
+        let width = texture.width();
+        let height = texture.height();
+        let bytes_per_row = (width * 4).div_ceil(256) * 256;
+        if capture.buffer.is_none() || capture.width != width || capture.height != height {
+            if let Some(buffer) = capture.buffer.take() {
+                buffer.destroy();
+            }
+            capture.buffer = Some(device.device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: u64::from(bytes_per_row) * u64::from(height),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            }));
+            capture.width = width;
+            capture.height = height;
+            capture.bytes_per_row = bytes_per_row;
+        }
+        let mut encoder = device
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: capture.buffer.as_ref().unwrap(),
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(bytes_per_row),
+                    rows_per_image: Some(height),
+                },
+            },
+            texture.size(),
+        );
+        device.queue.submit([encoder.finish()]);
+        capture.format = Some(texture.format());
     }
 
     fn fire_scheduled_frames(&self) {

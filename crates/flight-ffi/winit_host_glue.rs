@@ -922,3 +922,38 @@ pub unsafe extern "C" fn flight_get_winit_host_screen_display_mode_capability(
 ) -> *const flight_sdk::HostScreenDisplayModeCapability {
     return ffi_get_winit_window_carrier(host);
 }
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Arms readback of presented frames on the creator thread: from the next present on, each presented frame is also copied for flight_read_winit_host_presented_frame. Returns false for an invalid, stale or wrong-thread host."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_enable_winit_host_presented_frame_capture(
+    host: *mut FfiWinitHostHandle,
+) -> bool {
+    return ffi_winit_operation(|| {
+        let entry = ffi_find_winit_host(host.addr())?;
+        let host = entry.host.as_ref()?.try_borrow().ok()?;
+        flight_host_winit::enable_winit_host_presented_frame_capture(&host);
+        return Some(());
+    })
+    .is_some();
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Reads back the last frame presented since flight_enable_winit_host_presented_frame_capture as an RGBA Bitmap on the creator thread. timeout_ms bounds the map; 0 waits indefinitely. Returns NULL when capture is off, nothing has been presented since, the map fails or times out, or for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_bitmap_ref|flight_sdk::Ref<flight_sdk::Bitmap>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_read_winit_host_presented_frame(
+    host: *mut FfiWinitHostHandle,
+    timeout_ms: u32,
+) -> *mut std::ffi::c_void {
+    return ffi_winit_operation(|| {
+        let entry = ffi_find_winit_host(host.addr())?;
+        let host = entry.host.as_ref()?.try_borrow().ok()?;
+        let bitmap = flight_host_winit::read_winit_host_presented_frame(&host, timeout_ms)?;
+        let shared: flight_sdk::Ref<flight_sdk::Bitmap> =
+            std::sync::Arc::new(std::sync::RwLock::new(bitmap));
+        return Some(Box::into_raw(Box::new(shared)).cast::<std::ffi::c_void>());
+    })
+    .unwrap_or(std::ptr::null_mut());
+}
+

@@ -7,10 +7,11 @@ use std::time::{Duration, Instant};
 
 use flight_host_winit::{
     WinitHost, WinitPumpStatus, create_winit_host, create_winit_host_options,
-    create_winit_host_surface, destroy_winit_host, get_winit_host_input_ingress_capability,
-    get_winit_host_input_source, get_winit_host_surface_display_capability,
-    get_winit_host_surface_resize_capability, get_winit_host_wgpu_capability,
-    get_winit_host_wgpu_device, pump_winit_host,
+    create_winit_host_surface, destroy_winit_host, enable_winit_host_presented_frame_capture,
+    get_winit_host_input_ingress_capability, get_winit_host_input_source,
+    get_winit_host_surface_display_capability, get_winit_host_surface_resize_capability,
+    get_winit_host_wgpu_capability, get_winit_host_wgpu_device, pump_winit_host,
+    read_winit_host_presented_frame,
 };
 use flight_input::{attach_pointer_input, create_input_manager, detach_pointer_input};
 use flight_render::RenderProxies2D;
@@ -212,6 +213,11 @@ fn main() {
     );
     let source = get_winit_host_input_source(&host).clone();
     let ingress = get_winit_host_input_ingress_capability(&host).clone();
+    assert!(
+        read_winit_host_presented_frame(&host, 1_000).is_none(),
+        "nothing is read back before capture is enabled"
+    );
+    enable_winit_host_presented_frame_capture(&host);
 
     {
         let mut frame = Frame {
@@ -222,6 +228,23 @@ fn main() {
             scene: &scene,
         };
         draw(&mut frame, 8);
+
+        // The read-back frame is the presented swap-chain image, whether or not the X11 tools that
+        // sample the screen are installed.
+        let presented =
+            read_winit_host_presented_frame(frame.host, 5_000).expect("presented frame");
+        for (x, y, expected) in [
+            (150, 145, MOVABLE),
+            (450, 280, SECOND),
+            (10, 10, BACKGROUND),
+        ] {
+            let offset = (y * presented.width as usize + x) * 4;
+            assert_eq!(
+                &presented.data[offset..offset + 3],
+                &expected,
+                "read-back pixel ({x},{y})"
+            );
+        }
 
         // Presented frames: the scene reaches the window, a zero-extent frame is skipped, and a real
         // pointer motion moves the shape on screen.

@@ -17,6 +17,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
         ),
         ("destroy_winit_host", "flight_destroy_winit_host"),
         (
+            "enable_winit_host_presented_frame_capture",
+            "flight_enable_winit_host_presented_frame_capture",
+        ),
+        (
             "get_winit_host_app_loop_capability",
             "flight_get_winit_host_app_loop_capability",
         ),
@@ -133,6 +137,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_winit_host_window_z_order_capability",
         ),
         ("pump_winit_host", "flight_pump_winit_host"),
+        (
+            "read_winit_host_presented_frame",
+            "flight_read_winit_host_presented_frame",
+        ),
         ("run_winit_host", "flight_run_winit_host"),
     ],
     lent_carriers: LENT_CARRIERS,
