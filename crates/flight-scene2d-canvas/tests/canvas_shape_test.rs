@@ -251,7 +251,9 @@ mod render_canvas_shape_commands {
             &canvas,
             4,
             1,
-            &[0, 255, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 0, 255, 0, 255],
+            &[
+                0, 255, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 0, 255, 0, 255,
+            ],
         );
         {
             let mut texture = texture.write().unwrap();
