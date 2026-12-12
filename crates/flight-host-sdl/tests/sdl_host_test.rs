@@ -387,6 +387,7 @@ fn pointer_mask_sink(masks: &Arc<Mutex<Vec<u32>>>) -> flight_input::InputIngress
         key_up: Arc::new(|_| {}),
         pointer_cancel: Arc::new(|_| {}),
         pointer_down: Arc::new(move |data| down.lock().unwrap().push(data.buttons)),
+        pointer_leave: Arc::new(|_| {}),
         pointer_move: Arc::new(|_| {}),
         pointer_move_relative: Arc::new(|_| {}),
         pointer_up: Arc::new(move |data| up.lock().unwrap().push(data.buttons)),

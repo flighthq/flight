@@ -41,6 +41,7 @@ mod connect_input_to_interaction {
             ctrl_key: false,
             delta_x: 0.0,
             delta_y,
+            device_id: -1,
             height: 0.0,
             is_primary: true,
             meta_key: false,
@@ -915,6 +916,55 @@ mod dispatch_interaction_pointer_down {
             assert_eq!(manager.double_click_delay, 123.0);
             assert!(manager.pointer_states[&0].pointer_down_target.is_some());
         });
+    }
+}
+
+mod dispatch_interaction_pointer_leave {
+    use super::*;
+
+    #[test]
+    fn delivers_out_and_roll_out_and_keeps_the_press_and_capture() {
+        let (root, children) = interaction_fixture::tree_with_children(1);
+        let child = children[0].clone();
+        let mgr = interaction_fixture::shared_manager_for(&root);
+        let deliveries = z_record_deliveries(&mgr);
+        capture_interaction_pointer(&mut mgr.write().unwrap(), 0, child.clone());
+        dispatch_interaction_pointer_move(&mgr, 1.0, 1.0, 0, None);
+        dispatch_interaction_pointer_down(&mgr, 1.0, 1.0, 0, None);
+        deliveries.lock().unwrap().clear();
+        dispatch_interaction_pointer_leave(&mgr, None);
+        assert_eq!(
+            *deliveries.lock().unwrap(),
+            [
+                z_delivery(InteractionSignalName::OnPointerOut, &child),
+                z_delivery(InteractionSignalName::OnPointerRollOut, &child),
+                z_delivery(InteractionSignalName::OnPointerRollOut, &root),
+            ]
+        );
+        let manager = mgr.read().unwrap();
+        assert!(manager.pointer_captures.contains_key(&0));
+        assert!(manager.pointer_states[&0].pointer_down_target.is_some());
+        assert!(manager.pointer_states[&0].pointer_over_target.is_none());
+        assert!(manager.cursor_target.is_none());
+    }
+
+    #[test]
+    fn is_silent_when_nothing_is_hovered_and_once_per_exit() {
+        let (root, children) = interaction_fixture::tree_with_children(1);
+        let mgr = interaction_fixture::shared_manager_for(&root);
+        let deliveries = z_record_deliveries(&mgr);
+        dispatch_interaction_pointer_leave(&mgr, None);
+        assert!(deliveries.lock().unwrap().is_empty());
+        capture_interaction_pointer(&mut mgr.write().unwrap(), 0, children[0].clone());
+        dispatch_interaction_pointer_move(&mgr, 1.0, 1.0, 0, None);
+        dispatch_interaction_pointer_leave(&mgr, None);
+        assert!(deliveries.lock().unwrap().contains(&z_delivery(
+            InteractionSignalName::OnPointerOut,
+            &children[0]
+        )));
+        deliveries.lock().unwrap().clear();
+        dispatch_interaction_pointer_leave(&mgr, None);
+        assert!(deliveries.lock().unwrap().is_empty());
     }
 }
 

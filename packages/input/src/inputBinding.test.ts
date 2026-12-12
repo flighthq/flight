@@ -26,6 +26,7 @@ import type {
   InputIngressRelease,
   InputIngressSink,
   InputKeyboardData,
+  InputPointerData,
   InputTextCandidateRectangle,
 } from './contract.ts';
 
@@ -127,6 +128,44 @@ describe('attachKeyboardInput', () => {
 });
 
 describe('attachPointerInput', () => {
+  it('forwards a pointer leave with its device while enabled', () => {
+    const recorder = createRecorder();
+    const host = recordingHost(recorder);
+    const manager = createInputManager();
+    const seen: Array<[number, number]> = [];
+    connectSignal(manager!.onPointerLeave, (data: Readonly<InputPointerData>) => seen.push([data.x, data.deviceId]));
+    attachPointerInput(host, manager, createSource(), undefined);
+    const sink = recorder.sinks.value[0];
+    const data: InputPointerData = {
+      altKey: false,
+      button: 0,
+      buttons: 0,
+      ctrlKey: false,
+      deltaX: 0,
+      deltaY: 0,
+      deviceId: 3,
+      height: 1,
+      isPrimary: true,
+      metaKey: false,
+      pointerId: 0,
+      pointerType: 'mouse',
+      pressure: 0,
+      shiftKey: false,
+      tiltX: 0,
+      tiltY: 0,
+      timeStamp: 0,
+      twist: 0,
+      wheelMode: 'unknown',
+      width: 1,
+      x: 12,
+      y: 4,
+    };
+    sink.pointerLeave(data);
+    manager!.enabled = false;
+    sink.pointerLeave(data);
+    expect(seen).toEqual([[12, 3]]);
+  });
+
   it('reattaching the same source releases the old origin once', () => {
     const recorder = createRecorder();
     const host = recordingHost(recorder);

@@ -53,6 +53,7 @@ function pointerData(pointerId: number, button: number): InputPointerData {
     ctrlKey: false,
     deltaX: 0.0,
     deltaY: 0.0,
+    deviceId: -1,
     height: 1.0,
     isPrimary: true,
     metaKey: false,

@@ -75,6 +75,7 @@ pub use interaction_manager::dispatch_interaction_key_down;
 pub use interaction_manager::dispatch_interaction_key_up;
 pub use interaction_manager::dispatch_interaction_pointer_cancel;
 pub use interaction_manager::dispatch_interaction_pointer_down;
+pub use interaction_manager::dispatch_interaction_pointer_leave;
 pub use interaction_manager::dispatch_interaction_pointer_move;
 pub use interaction_manager::dispatch_interaction_pointer_up;
 pub use interaction_manager::dispatch_interaction_wheel;

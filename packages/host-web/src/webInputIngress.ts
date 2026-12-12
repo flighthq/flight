@@ -212,6 +212,13 @@ export const webHostInputIngress: HostInputIngressCapability = {
       setWebInputPointerData(_pointerData, event as PointerEvent, 0, 0);
       sink.pointerDown(_pointerData);
     };
+    // `pointerleave` does not bubble, so it fires once when the pointer exits the target itself,
+    // not for each descendant it crosses. A lifted touch contact leaves too.
+    const onPointerLeave = (event: Event) => {
+      if (!sink.isEnabled()) return;
+      setWebInputPointerData(_pointerData, event as PointerEvent, 0, 0);
+      sink.pointerLeave(_pointerData);
+    };
     const onPointerMove = (event: Event) => {
       if (!sink.isEnabled()) return;
       if (preventDefault) event.preventDefault();
@@ -228,12 +235,14 @@ export const webHostInputIngress: HostInputIngressCapability = {
     target.addEventListener('contextmenu', onContextMenu);
     target.addEventListener('pointercancel', onPointerCancel);
     target.addEventListener('pointerdown', onPointerDown);
+    target.addEventListener('pointerleave', onPointerLeave);
     target.addEventListener('pointermove', onPointerMove);
     target.addEventListener('pointerup', onPointerUp);
     return () => {
       target.removeEventListener('contextmenu', onContextMenu);
       target.removeEventListener('pointercancel', onPointerCancel);
       target.removeEventListener('pointerdown', onPointerDown);
+      target.removeEventListener('pointerleave', onPointerLeave);
       target.removeEventListener('pointermove', onPointerMove);
       target.removeEventListener('pointerup', onPointerUp);
     };
@@ -449,6 +458,8 @@ function setWebInputPointerData(
   out.ctrlKey = event.ctrlKey;
   out.deltaX = deltaX;
   out.deltaY = deltaY;
+  // DOM pointer events carry no portable device identity.
+  out.deviceId = -1;
   out.height = 'height' in event ? (event as PointerEvent).height : 1;
   out.isPrimary = 'isPrimary' in event ? (event as PointerEvent).isPrimary : true;
   out.metaKey = event.metaKey;
@@ -692,6 +703,7 @@ const _pointerData: InputPointerData = {
   ctrlKey: false,
   deltaX: 0,
   deltaY: 0,
+  deviceId: -1,
   height: 1,
   isPrimary: true,
   metaKey: false,

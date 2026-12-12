@@ -171,6 +171,10 @@ function buildInputIngressSink(manager: InputManagerRaw): InputIngressSink {
     const manager_1 = captured;
     return (data: Readonly<InputPointerData>) => emitPointerDown(manager_1, data);
   })();
+  const pointerLeave: (arg0: Readonly<InputPointerData>) => void = (() => {
+    const manager_1 = captured;
+    return (data: Readonly<InputPointerData>) => emitPointerLeave(manager_1, data);
+  })();
   const pointerMove: (arg0: Readonly<InputPointerData>) => void = (() => {
     const manager_1 = captured;
     return (data: Readonly<InputPointerData>) => emitPointerMove(manager_1, data);
@@ -210,6 +214,7 @@ function buildInputIngressSink(manager: InputManagerRaw): InputIngressSink {
     keyUp,
     pointerCancel,
     pointerDown,
+    pointerLeave,
     pointerMove,
     pointerMoveRelative,
     pointerUp,
@@ -347,6 +352,14 @@ function emitPointerDown(manager: InputManagerRaw, data: Readonly<InputPointerDa
     return;
   }
   const signal = manager.onPointerDown;
+  emitSignal(signal, data);
+}
+
+function emitPointerLeave(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+  if (!isManagerEnabled(manager)) {
+    return;
+  }
+  const signal = manager.onPointerLeave;
   emitSignal(signal, data);
 }
 

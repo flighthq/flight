@@ -24,6 +24,7 @@ mod create_input_manager {
         assert!(signal_is_inert(&borrowed.on_key_down));
         assert!(signal_is_inert(&borrowed.on_key_up));
         assert!(signal_is_inert(&borrowed.on_pointer_down));
+        assert!(signal_is_inert(&borrowed.on_pointer_leave));
         assert!(signal_is_inert(&borrowed.on_pointer_up));
         assert!(signal_is_inert(&borrowed.on_pointer_move));
         assert!(signal_is_inert(&borrowed.on_pointer_move_relative));

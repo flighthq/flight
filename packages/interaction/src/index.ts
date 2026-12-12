@@ -26,6 +26,7 @@ export {
   dispatchInteractionKeyUp,
   dispatchInteractionPointerCancel,
   dispatchInteractionPointerDown,
+  dispatchInteractionPointerLeave,
   dispatchInteractionPointerMove,
   dispatchInteractionPointerUp,
   dispatchInteractionWheel,

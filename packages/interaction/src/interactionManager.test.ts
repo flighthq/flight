@@ -34,6 +34,7 @@ import {
   dispatchInteractionKeyUp,
   dispatchInteractionPointerCancel,
   dispatchInteractionPointerDown,
+  dispatchInteractionPointerLeave,
   dispatchInteractionPointerMove,
   dispatchInteractionPointerUp,
   dispatchInteractionWheel,
@@ -719,6 +720,36 @@ describe('dispatchInteractionPointerDown', () => {
   });
 });
 
+describe('dispatchInteractionPointerLeave', () => {
+  it('fires out and roll-out on the hovered node once per exit', () => {
+    const { child, manager } = createHitScene3D();
+    const events: string[] = [];
+    connectSignal(enableInteractionSignals(child).onPointerOut, () => events.push('out'));
+    connectSignal(enableInteractionSignals(child).onPointerRollOut, () => events.push('rollOut'));
+
+    dispatchInteractionPointerLeave(manager);
+    expect(events).toEqual([]);
+    dispatchInteractionPointerMove(manager, 50, 50);
+    dispatchInteractionPointerLeave(manager);
+    dispatchInteractionPointerLeave(manager);
+    expect(events).toEqual(['out', 'rollOut']);
+  });
+
+  it('keeps the press and its capture', () => {
+    const { child, manager } = createHitScene3D();
+    let ups = 0;
+    connectSignal(enableInteractionSignals(child).onPointerOut, () => {});
+    connectSignal(enableInteractionSignals(child).onPointerUp, () => ups++);
+
+    captureInteractionPointer(manager, 0, child);
+    dispatchInteractionPointerMove(manager, 50, 50);
+    dispatchInteractionPointerDown(manager, 50, 50);
+    dispatchInteractionPointerLeave(manager);
+    dispatchInteractionPointerUp(manager, 500, 500);
+    expect(ups).toBe(1);
+  });
+});
+
 describe('dispatchInteractionPointerMove', () => {
   it('fires onPointerMove on a hit target', () => {
     const { child, manager } = createHitScene3D();
@@ -1207,6 +1238,7 @@ function createInputPointerData(x: number, y: number, timeStamp: number = 0): In
     ctrlKey: false,
     deltaX: 0,
     deltaY: 0,
+    deviceId: -1,
     height: 1,
     isPrimary: true,
     metaKey: false,
@@ -1246,6 +1278,7 @@ function createInputSource(): InputSignals {
     onKeyUp: createSignal(),
     onPointerCancel: createSignal(),
     onPointerDown: createSignal(),
+    onPointerLeave: createSignal(),
     onPointerMove: createSignal(),
     onPointerMoveRelative: createSignal(),
     onPointerUp: createSignal(),

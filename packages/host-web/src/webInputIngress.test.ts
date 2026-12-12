@@ -211,6 +211,20 @@ describe('web input ingress listeners', () => {
     detachPointerInput(manager, createWebInputIngressSource(second));
   });
 
+  it('reports the pointer leaving its target with an unreported device', () => {
+    const manager = createInputManager();
+    const element = document.createElement('div');
+    const received: InputPointerData[] = [];
+    connectSignal(manager.onPointerLeave, (data) => received.push({ ...data }));
+    attachPointerInput(webHostInputIngress, manager, createWebInputIngressSource(element));
+
+    element.dispatchEvent(createPointerEvent('pointerleave', { clientX: 7, clientY: 9, pointerId: 2 }));
+    detachPointerInput(manager, createWebInputIngressSource(element));
+    element.dispatchEvent(createPointerEvent('pointerleave'));
+    expect(received).toHaveLength(1);
+    expect(received[0]).toMatchObject({ deviceId: -1, pointerId: 2, x: 7, y: 9 });
+  });
+
   it('normalizes relative pointer input from the owner document', () => {
     const manager = createInputManager();
     const element = document.createElement('div');

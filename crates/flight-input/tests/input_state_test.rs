@@ -30,6 +30,7 @@ fn pointer_data(pointer_id: i32, button: i32) -> InputPointerData {
         ctrl_key: false,
         delta_x: 0.0,
         delta_y: 0.0,
+        device_id: -1,
         height: 1.0,
         is_primary: true,
         meta_key: false,

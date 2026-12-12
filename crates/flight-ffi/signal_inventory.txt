@@ -1,4 +1,4 @@
-Signal inventory: 256 occurrences in 49 owning crates (45 named-export, 4 glob-export: flight-assets, flight-loader, flight-net, flight-share; each occurrence counted once under its defining crate) (252 fields, 4 function parameters/returns, 30 Ref-wrapped), 90 payload types
+Signal inventory: 258 occurrences in 49 owning crates (45 named-export, 4 glob-export: flight-assets, flight-loader, flight-net, flight-share; each occurrence counted once under its defining crate) (254 fields, 4 function parameters/returns, 30 Ref-wrapped), 90 payload types
 signal|flight-animation|flight-animation/src/types.rs|AnimationPlayer.on_event|Option<Signal<AnimationClipEvent>>|AnimationClipEvent
 signal|flight-animation|flight-animation/src/types.rs|AnimationPlayer.on_finished|Option<Signal<()>>|()
 signal|flight-animation|flight-animation/src/types.rs|AnimationPlayer.on_looped|Option<Signal<()>>|()
@@ -82,6 +82,7 @@ signal|flight-input|flight-input/src/types.rs|InputManager.on_key_down|Signal<In
 signal|flight-input|flight-input/src/types.rs|InputManager.on_key_up|Signal<InputKeyboardData>|InputKeyboardData
 signal|flight-input|flight-input/src/types.rs|InputManager.on_pointer_cancel|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputManager.on_pointer_down|Signal<InputPointerData>|InputPointerData
+signal|flight-input|flight-input/src/types.rs|InputManager.on_pointer_leave|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputManager.on_pointer_move|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputManager.on_pointer_move_relative|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputManager.on_pointer_up|Signal<InputPointerData>|InputPointerData
@@ -97,6 +98,7 @@ signal|flight-input|flight-input/src/types.rs|InputSignals.on_key_down|Signal<In
 signal|flight-input|flight-input/src/types.rs|InputSignals.on_key_up|Signal<InputKeyboardData>|InputKeyboardData
 signal|flight-input|flight-input/src/types.rs|InputSignals.on_pointer_cancel|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputSignals.on_pointer_down|Signal<InputPointerData>|InputPointerData
+signal|flight-input|flight-input/src/types.rs|InputSignals.on_pointer_leave|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputSignals.on_pointer_move|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputSignals.on_pointer_move_relative|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputSignals.on_pointer_up|Signal<InputPointerData>|InputPointerData
@@ -284,7 +286,7 @@ payload|InputGamepadAxisData|2
 payload|InputGamepadButtonData|4
 payload|InputGamepadConnectData|4
 payload|InputKeyboardData|5
-payload|InputPointerData|12
+payload|InputPointerData|14
 payload|InputTextData|5
 payload|InstancedMeshInstanceRemoved|1
 payload|KeyboardEventData|3
@@ -431,6 +433,7 @@ producer|flight-input|InputManager.on_key_down|ref-connect
 producer|flight-input|InputManager.on_key_up|ref-connect
 producer|flight-input|InputManager.on_pointer_cancel|ref-connect
 producer|flight-input|InputManager.on_pointer_down|ref-connect
+producer|flight-input|InputManager.on_pointer_leave|ref-connect
 producer|flight-input|InputManager.on_pointer_move|ref-connect
 producer|flight-input|InputManager.on_pointer_move_relative|ref-connect
 producer|flight-input|InputManager.on_pointer_up|ref-connect
@@ -446,6 +449,7 @@ producer|flight-input|InputSignals.on_key_down|get
 producer|flight-input|InputSignals.on_key_up|get
 producer|flight-input|InputSignals.on_pointer_cancel|get
 producer|flight-input|InputSignals.on_pointer_down|get
+producer|flight-input|InputSignals.on_pointer_leave|get
 producer|flight-input|InputSignals.on_pointer_move|get
 producer|flight-input|InputSignals.on_pointer_move_relative|get
 producer|flight-input|InputSignals.on_pointer_up|get

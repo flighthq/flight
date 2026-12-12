@@ -40,6 +40,11 @@ const DOWN_SIGNAL_NAMES: &[InteractionSignalName] = &[
     InteractionSignalName::OnReleaseOutside,
 ];
 
+const LEAVE_SIGNAL_NAMES: &[InteractionSignalName] = &[
+    InteractionSignalName::OnPointerOut,
+    InteractionSignalName::OnPointerRollOut,
+];
+
 const MOVE_SIGNAL_NAMES: &[InteractionSignalName] = &[
     InteractionSignalName::OnPointerDoubleClick,
     InteractionSignalName::OnPointerMove,
@@ -296,6 +301,13 @@ pub fn connect_input_to_interaction(
         });
 
     let mgr = manager.clone();
+    let on_pointer_leave: Arc<dyn Fn(&flight_input::InputPointerData) + Send + Sync> =
+        Arc::new(move |data| {
+            let opts = input_pointer_to_options(data);
+            dispatch_interaction_pointer_leave(&mgr, Some(&opts));
+        });
+
+    let mgr = manager.clone();
     let on_pointer_move: Arc<dyn Fn(&flight_input::InputPointerData) + Send + Sync> =
         Arc::new(move |data| {
             let opts = input_pointer_to_options(data);
@@ -344,6 +356,7 @@ pub fn connect_input_to_interaction(
         connect_signal_tracked(&source.on_key_up, on_key_up, None),
         connect_signal_tracked(&source.on_pointer_cancel, on_pointer_cancel, None),
         connect_signal_tracked(&source.on_pointer_down, on_pointer_down, None),
+        connect_signal_tracked(&source.on_pointer_leave, on_pointer_leave, None),
         connect_signal_tracked(&source.on_pointer_move, on_pointer_move, None),
         connect_signal_tracked(&source.on_pointer_up, on_pointer_up, None),
         connect_signal_tracked(&source.on_wheel, on_wheel, None),
@@ -656,6 +669,35 @@ pub fn dispatch_interaction_pointer_down(
             data,
             bubble: true,
         });
+        plan
+    };
+    deliver_interaction_dispatch_plan(plan);
+}
+
+/// The pointer left the surface: its hovered node and that node's ancestors receive pointer-out and
+/// roll-out, and the pointer hovers nothing until it moves again. A press in progress, its capture
+/// and its click state are kept, so a drag that leaves and returns still ends where it is released.
+pub fn dispatch_interaction_pointer_leave(
+    manager: &Ref<InteractionManager>,
+    options: Option<&InteractionPointerOptions>,
+) {
+    let pointer_id = options.and_then(|o| o.pointer_id).unwrap_or(0);
+    let plan = {
+        let mut manager = manager.write().unwrap();
+        let Some(state) = manager.pointer_states.get_mut(&pointer_id) else {
+            return;
+        };
+        let Some(old_target) = state.pointer_over_target.take() else {
+            return;
+        };
+        let mut plan = create_interaction_dispatch_plan(&manager);
+        if is_pointer_signal_needed(&manager, LEAVE_SIGNAL_NAMES) {
+            plan_pointer_rollover_change(&mut manager, Some(&old_target), None, &mut plan);
+        } else {
+            manager.cursor_target = None;
+            plan.deliveries
+                .extend(capture_interaction_cursor(&manager, None));
+        }
         plan
     };
     deliver_interaction_dispatch_plan(plan);

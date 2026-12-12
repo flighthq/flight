@@ -149,6 +149,10 @@ fn build_input_ingress_sink(manager: &Ref<InputManager>) -> InputIngressSink {
         let manager = captured.clone();
         Arc::new(move |data: &InputPointerData| emit_pointer_down(&manager, data))
     };
+    let pointer_leave: Arc<dyn Fn(&InputPointerData) + Send + Sync> = {
+        let manager = captured.clone();
+        Arc::new(move |data: &InputPointerData| emit_pointer_leave(&manager, data))
+    };
     let pointer_move: Arc<dyn Fn(&InputPointerData) + Send + Sync> = {
         let manager = captured.clone();
         Arc::new(move |data: &InputPointerData| emit_pointer_move(&manager, data))
@@ -188,6 +192,7 @@ fn build_input_ingress_sink(manager: &Ref<InputManager>) -> InputIngressSink {
         key_up,
         pointer_cancel,
         pointer_down,
+        pointer_leave,
         pointer_move,
         pointer_move_relative,
         pointer_up,
@@ -306,6 +311,14 @@ fn emit_pointer_down(manager: &Ref<InputManager>, data: &InputPointerData) {
         return;
     }
     let signal = manager.read().unwrap().on_pointer_down.clone();
+    emit_signal(&signal, data);
+}
+
+fn emit_pointer_leave(manager: &Ref<InputManager>, data: &InputPointerData) {
+    if !is_manager_enabled(manager) {
+        return;
+    }
+    let signal = manager.read().unwrap().on_pointer_leave.clone();
     emit_signal(&signal, data);
 }
 

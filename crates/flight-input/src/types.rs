@@ -161,8 +161,11 @@ pub struct InputKeyboardData {
     pub time_stamp: f64,
 }
 
-/// One normalized pointer/wheel event (TS `InputPointerData`).
-#[derive(Clone, Debug, PartialEq, Default)]
+/// One normalized pointer/wheel event (TS `InputPointerData`). `device_id` names the input device
+/// that produced the contact as a small host-assigned integer, stable while the device stays
+/// connected, or `-1` when the host does not report one. `width`, `height` and `pressure` carry the
+/// contact geometry and force where the host reports them.
+#[derive(Clone, Debug, PartialEq)]
 // flight-lint: allow(f64) D1: event timestamps are millisecond values whose fractional precision f32 loses after a few hours of uptime; pointer x/y, wheel deltas and contact width/height are JS Number spatial (CSS pixel) values (Task Q)
 #[repr(C)]
 pub struct InputPointerData {
@@ -172,6 +175,7 @@ pub struct InputPointerData {
     pub ctrl_key: bool,
     pub delta_x: f64,
     pub delta_y: f64,
+    pub device_id: i32,
     pub height: f64,
     pub is_primary: bool,
     pub meta_key: bool,
@@ -208,17 +212,6 @@ pub struct InputTextData {
     pub selection_begin_index: i32,
     pub selection_end_index: i32,
     pub text: String,
-}
-
-impl Default for InputTextData {
-    fn default() -> Self {
-        return InputTextData {
-            is_composing: false,
-            selection_begin_index: -1,
-            selection_end_index: -1,
-            text: String::new(),
-        };
-    }
 }
 
 /// Per-attachment ingress options (TS `AttachInputOptions`).
@@ -316,6 +309,9 @@ pub struct InputIngressSink {
     pub key_up: Arc<dyn Fn(&InputKeyboardData) + Send + Sync>,
     pub pointer_cancel: Arc<dyn Fn(&InputPointerData) + Send + Sync>,
     pub pointer_down: Arc<dyn Fn(&InputPointerData) + Send + Sync>,
+    /// The pointer left the target's surface. A host reports it once per exit, for a hovering
+    /// pointer, with the last position it had inside; pressed buttons stay pressed.
+    pub pointer_leave: Arc<dyn Fn(&InputPointerData) + Send + Sync>,
     pub pointer_move: Arc<dyn Fn(&InputPointerData) + Send + Sync>,
     pub pointer_move_relative: Arc<dyn Fn(&InputPointerData) + Send + Sync>,
     pub pointer_up: Arc<dyn Fn(&InputPointerData) + Send + Sync>,
@@ -437,6 +433,7 @@ pub struct InputSignals {
     pub on_key_up: Signal<InputKeyboardData>,
     pub on_pointer_cancel: Signal<InputPointerData>,
     pub on_pointer_down: Signal<InputPointerData>,
+    pub on_pointer_leave: Signal<InputPointerData>,
     pub on_pointer_move: Signal<InputPointerData>,
     pub on_pointer_move_relative: Signal<InputPointerData>,
     pub on_pointer_up: Signal<InputPointerData>,
@@ -462,6 +459,7 @@ pub struct InputManager {
     pub on_key_up: Signal<InputKeyboardData>,
     pub on_pointer_cancel: Signal<InputPointerData>,
     pub on_pointer_down: Signal<InputPointerData>,
+    pub on_pointer_leave: Signal<InputPointerData>,
     pub on_pointer_move: Signal<InputPointerData>,
     pub on_pointer_move_relative: Signal<InputPointerData>,
     pub on_pointer_up: Signal<InputPointerData>,
@@ -715,3 +713,43 @@ flight_entity::impl_entity!(InputSignals);
 flight_entity::impl_entity!(InputManager);
 flight_entity::impl_entity!(InputState);
 flight_entity::impl_entity!(InputKeyRepeatTimer);
+
+impl Default for InputPointerData {
+    fn default() -> Self {
+        return InputPointerData {
+            alt_key: false,
+            button: 0,
+            buttons: 0,
+            ctrl_key: false,
+            delta_x: 0.0,
+            delta_y: 0.0,
+            device_id: -1,
+            height: 0.0,
+            is_primary: false,
+            meta_key: false,
+            pointer_id: 0,
+            pointer_type: PointerType::default(),
+            pressure: 0.0,
+            shift_key: false,
+            tilt_x: 0.0,
+            tilt_y: 0.0,
+            time_stamp: 0.0,
+            twist: 0.0,
+            wheel_mode: MouseWheelMode::default(),
+            width: 0.0,
+            x: 0.0,
+            y: 0.0,
+        };
+    }
+}
+
+impl Default for InputTextData {
+    fn default() -> Self {
+        return InputTextData {
+            is_composing: false,
+            selection_begin_index: -1,
+            selection_end_index: -1,
+            text: String::new(),
+        };
+    }
+}

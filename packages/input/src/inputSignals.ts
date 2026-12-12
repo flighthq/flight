@@ -32,6 +32,7 @@ export function createInputManager(): InputManagerRaw {
     onKeyUp: allocateEntity<SignalRaw<InputKeyboardData>>(),
     onPointerCancel: allocateEntity<SignalRaw<InputPointerData>>(),
     onPointerDown: allocateEntity<SignalRaw<InputPointerData>>(),
+    onPointerLeave: allocateEntity<SignalRaw<InputPointerData>>(),
     onPointerMove: allocateEntity<SignalRaw<InputPointerData>>(),
     onPointerMoveRelative: allocateEntity<SignalRaw<InputPointerData>>(),
     onPointerUp: allocateEntity<SignalRaw<InputPointerData>>(),
@@ -68,6 +69,7 @@ export function initializeInputManager(out: InputManagerRaw): void {
   out.onKeyUp = borrowed.onKeyUp;
   out.onPointerCancel = borrowed.onPointerCancel;
   out.onPointerDown = borrowed.onPointerDown;
+  out.onPointerLeave = borrowed.onPointerLeave;
   out.onPointerMove = borrowed.onPointerMove;
   out.onPointerMoveRelative = borrowed.onPointerMoveRelative;
   out.onPointerUp = borrowed.onPointerUp;
@@ -78,7 +80,7 @@ export function initializeInputManager(out: InputManagerRaw): void {
 }
 
 /**
- * Gives a signal group under construction all 15 inert signals (TS `initializeInputSignals`).
+ * Gives a signal group under construction all 16 inert signals (TS `initializeInputSignals`).
  */
 export function initializeInputSignals(out: InputSignalsRaw): void {
   out.onGamepadAxisMove = createSignal();
@@ -90,6 +92,7 @@ export function initializeInputSignals(out: InputSignalsRaw): void {
   out.onKeyUp = createSignal();
   out.onPointerCancel = createSignal();
   out.onPointerDown = createSignal();
+  out.onPointerLeave = createSignal();
   out.onPointerMove = createSignal();
   out.onPointerMoveRelative = createSignal();
   out.onPointerUp = createSignal();

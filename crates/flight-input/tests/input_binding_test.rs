@@ -68,6 +68,7 @@ fn pointer_data(x: f64, y: f64, width: f64, height: f64) -> InputPointerData {
         ctrl_key: false,
         delta_x: 0.0,
         delta_y: 0.0,
+        device_id: -1,
         height,
         is_primary: true,
         meta_key: false,
@@ -175,6 +176,31 @@ mod attach_pointer_input {
             *seen.lock().unwrap(),
             Some((0.1, 1_000_000_000.5, 0.1, 1_000_000_000.5))
         );
+    }
+
+    #[test]
+    fn forwards_a_pointer_leave_with_its_device_while_enabled() {
+        let recorder = create_recorder();
+        let host = recording_host(recorder.clone());
+        let manager = create_input_manager();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let captured = seen.clone();
+        connect_signal(
+            &manager.read().unwrap().on_pointer_leave.clone(),
+            Arc::new(move |data: &InputPointerData| {
+                captured.lock().unwrap().push((data.x, data.device_id));
+            }),
+            None,
+        );
+        attach_pointer_input(&host, &manager, &create_source(), None);
+        let sink = recorder.sinks.lock().unwrap()[0].clone();
+        let mut data = pointer_data(12.0, 4.0, 1.0, 1.0);
+        data.device_id = 3;
+        (sink.pointer_leave)(&data);
+        manager.write().unwrap().enabled = false;
+        (sink.pointer_leave)(&data);
+
+        assert_eq!(*seen.lock().unwrap(), [(12.0, 3)]);
     }
 
     #[test]

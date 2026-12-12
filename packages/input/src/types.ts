@@ -164,7 +164,10 @@ export interface InputKeyboardData {
 }
 
 /**
- * One normalized pointer/wheel event (TS `InputPointerData`).
+ * One normalized pointer/wheel event (TS `InputPointerData`). `deviceId` names the input device that
+ * produced the contact as a small host-assigned integer, stable while the device stays connected, or
+ * `-1` when the host does not report one. `width`, `height` and `pressure` carry the contact geometry
+ * and force where the host reports them.
  */
 export interface InputPointerData {
   altKey: boolean;
@@ -173,6 +176,7 @@ export interface InputPointerData {
   ctrlKey: boolean;
   deltaX: number;
   deltaY: number;
+  deviceId: number;
   height: number;
   isPrimary: boolean;
   metaKey: boolean;
@@ -273,6 +277,11 @@ export interface InputIngressSink {
   keyUp: (arg0: Readonly<InputKeyboardData>) => void;
   pointerCancel: (arg0: Readonly<InputPointerData>) => void;
   pointerDown: (arg0: Readonly<InputPointerData>) => void;
+  /**
+   * The pointer left the target's surface. A host reports it once per exit, for a hovering pointer,
+   * with the last position it had inside; pressed buttons stay pressed.
+   */
+  pointerLeave: (arg0: Readonly<InputPointerData>) => void;
   pointerMove: (arg0: Readonly<InputPointerData>) => void;
   pointerMoveRelative: (arg0: Readonly<InputPointerData>) => void;
   pointerUp: (arg0: Readonly<InputPointerData>) => void;
@@ -380,6 +389,7 @@ export interface InputSignalsRaw extends EntityRaw {
   onKeyUp: SignalRaw<InputKeyboardData>;
   onPointerCancel: SignalRaw<InputPointerData>;
   onPointerDown: SignalRaw<InputPointerData>;
+  onPointerLeave: SignalRaw<InputPointerData>;
   onPointerMove: SignalRaw<InputPointerData>;
   onPointerMoveRelative: SignalRaw<InputPointerData>;
   onPointerUp: SignalRaw<InputPointerData>;
@@ -403,6 +413,7 @@ export interface InputManagerRaw extends EntityRaw {
   onKeyUp: SignalRaw<InputKeyboardData>;
   onPointerCancel: SignalRaw<InputPointerData>;
   onPointerDown: SignalRaw<InputPointerData>;
+  onPointerLeave: SignalRaw<InputPointerData>;
   onPointerMove: SignalRaw<InputPointerData>;
   onPointerMoveRelative: SignalRaw<InputPointerData>;
   onPointerUp: SignalRaw<InputPointerData>;

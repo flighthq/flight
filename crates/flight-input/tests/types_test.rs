@@ -194,6 +194,18 @@ mod get_pointer_type_string {
     }
 }
 
+mod input_pointer_data {
+    use super::*;
+
+    #[test]
+    fn defaults_to_an_unreported_device() {
+        let data = InputPointerData::default();
+        assert_eq!(data.device_id, -1);
+        assert_eq!(data.pointer_id, 0);
+        assert_eq!(data.pointer_type, PointerType::Unknown);
+    }
+}
+
 mod input_text_data {
     use super::*;
 

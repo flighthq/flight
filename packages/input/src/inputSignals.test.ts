@@ -19,6 +19,7 @@ describe('createInputManager', () => {
     expect(signalIsInert(borrowed.onKeyDown)).toBe(true);
     expect(signalIsInert(borrowed.onKeyUp)).toBe(true);
     expect(signalIsInert(borrowed.onPointerDown)).toBe(true);
+    expect(signalIsInert(borrowed.onPointerLeave)).toBe(true);
     expect(signalIsInert(borrowed.onPointerUp)).toBe(true);
     expect(signalIsInert(borrowed.onPointerMove)).toBe(true);
     expect(signalIsInert(borrowed.onPointerMoveRelative)).toBe(true);

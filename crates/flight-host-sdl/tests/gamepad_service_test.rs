@@ -97,6 +97,7 @@ fn inert_sink() -> InputIngressSink {
         key_up: Arc::new(|_| {}),
         pointer_cancel: Arc::new(|_| {}),
         pointer_down: Arc::new(|_| {}),
+        pointer_leave: Arc::new(|_| {}),
         pointer_move: Arc::new(|_| {}),
         pointer_move_relative: Arc::new(|_| {}),
         pointer_up: Arc::new(|_| {}),

@@ -65,6 +65,7 @@ export function connectInputToInteraction<N extends NodeAny>(
     dispatchInteractionPointerCancel(manager, sx(data.x), sx(data.y), data);
   const onPointerDown = (data: Readonly<InputPointerData>) =>
     dispatchInteractionPointerDown(manager, sx(data.x), sx(data.y), data.button, data);
+  const onPointerLeave = (data: Readonly<InputPointerData>) => dispatchInteractionPointerLeave(manager, data);
   const onPointerMove = (data: Readonly<InputPointerData>) =>
     dispatchInteractionPointerMove(manager, sx(data.x), sx(data.y), data.button, data);
   const onPointerUp = (data: Readonly<InputPointerData>) =>
@@ -76,6 +77,7 @@ export function connectInputToInteraction<N extends NodeAny>(
   const keyUpSlot = connectSignal(input.onKeyUp, onKeyUp);
   const pointerCancelSlot = connectSignal(input.onPointerCancel, onPointerCancel);
   const pointerDownSlot = connectSignal(input.onPointerDown, onPointerDown);
+  const pointerLeaveSlot = connectSignal(input.onPointerLeave, onPointerLeave);
   const pointerMoveSlot = connectSignal(input.onPointerMove, onPointerMove);
   const pointerUpSlot = connectSignal(input.onPointerUp, onPointerUp);
   const wheelSlot = connectSignal(input.onWheel, onWheel);
@@ -85,6 +87,7 @@ export function connectInputToInteraction<N extends NodeAny>(
     disconnectSignal(input.onKeyUp, keyUpSlot);
     disconnectSignal(input.onPointerCancel, pointerCancelSlot);
     disconnectSignal(input.onPointerDown, pointerDownSlot);
+    disconnectSignal(input.onPointerLeave, pointerLeaveSlot);
     disconnectSignal(input.onPointerMove, pointerMoveSlot);
     disconnectSignal(input.onPointerUp, pointerUpSlot);
     disconnectSignal(input.onWheel, wheelSlot);
@@ -266,6 +269,30 @@ export function dispatchInteractionPointerDown<N extends NodeAny>(
   setPointerData(target, null, x, y, button, 0, 0, options);
   if (manager.dispatchLayers === null || dispatchInteractionLayers(manager, target, 'onPointerDown', _pointerData)) {
     emitInteractionSignal(target, manager.root, 'onPointerDown', _pointerData);
+  }
+}
+
+/**
+ * The pointer left the surface: its hovered node and that node's ancestors receive pointer-out and
+ * roll-out, and the pointer hovers nothing until it moves again. A press in progress, its capture and
+ * its click state are kept, so a drag that leaves and returns still ends where it is released.
+ */
+export function dispatchInteractionPointerLeave<N extends NodeAny>(
+  manager: InteractionManager<N>,
+  options?: Readonly<InteractionPointerOptions>,
+): void {
+  const pointerId = options?.pointerId ?? 0;
+  const state = manager.pointerStates.get(pointerId);
+  if (state === undefined) return;
+  const oldTarget = state.pointerOverTarget;
+  if (oldTarget === null) return;
+  state.pointerOverTarget = null;
+  if (isPointerSignalNeeded(manager, leaveSignalNames)) {
+    setPointerData(oldTarget, null, 0, 0, 0, 0, 0, options);
+    dispatchPointerRolloverChange(manager, oldTarget, null);
+  } else {
+    manager.cursorTarget = null;
+    applyInteractionCursor(manager, null);
   }
 }
 
@@ -981,6 +1008,7 @@ const downSignalNames = [
   'onPointerDown',
   'onReleaseOutside',
 ] as const;
+const leaveSignalNames = ['onPointerOut', 'onPointerRollOut'] as const;
 const moveSignalNames = [
   'onPointerDoubleClick',
   'onPointerMove',
