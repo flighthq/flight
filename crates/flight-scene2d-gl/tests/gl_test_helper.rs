@@ -889,6 +889,9 @@ fn load(name: &str) -> *const c_void {
         "glGetString" => gl_get_string as *const (),
         "glGetStringi" => gl_get_string_i as *const (),
         "glGetIntegerv" => gl_get_integer_v as *const (),
+        "glGetFramebufferAttachmentParameteriv" => {
+            gl_get_framebuffer_attachment_parameter_iv as *const ()
+        }
         "glGetBooleanv" => gl_get_boolean_v as *const (),
         "glGetFloatv" => gl_get_float_v as *const (),
         "glGetError" => gl_get_error as *const (),
@@ -1050,6 +1053,33 @@ unsafe extern "system" fn gl_get_integer_v(parameter: u32, output: *mut i32) {
         // SAFETY: glow supplies enough storage for the queried GL parameter.
         unsafe { output.add(index).write(value) };
     }
+}
+
+unsafe extern "system" fn gl_get_framebuffer_attachment_parameter_iv(
+    target: u32,
+    attachment: u32,
+    parameter: u32,
+    output: *mut i32,
+) {
+    let object_type = MOCK.with(|state| {
+        let state = state.borrow();
+        state.integers.get(&parameter).copied().unwrap_or_else(|| {
+            if state.framebuffer == 0 {
+                glow::FRAMEBUFFER_DEFAULT as i32
+            } else {
+                glow::RENDERBUFFER as i32
+            }
+        })
+    });
+    record_call(
+        "get_framebuffer_attachment_parameter",
+        &[target.into(), attachment.into(), parameter.into()],
+        &[],
+        Vec::new(),
+        String::new(),
+    );
+    // SAFETY: glow supplies storage for the single queried attachment parameter.
+    unsafe { output.write(object_type) };
 }
 
 unsafe extern "system" fn gl_get_boolean_v(parameter: u32, output: *mut u8) {

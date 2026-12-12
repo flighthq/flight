@@ -8,7 +8,7 @@ use flight_render::RenderProxy2D;
 use flight_render_gl::{GlClipForm, GlRenderState};
 use flight_scene2d_gl::contract::*;
 
-use crate::gl_test_helper::{calls_with, create_gl_state, last_call, make_scene2d_proxy};
+use crate::gl_test_helper::{calls_with, create_gl_state, last_call, make_scene2d_proxy, set_integer};
 
 fn make_source(contour: bool) -> NodeRef {
     let object = flight_scene2d::create_display_object();
@@ -73,6 +73,7 @@ mod enable_gl_clip_support {
         enable_gl_clip_support(&mut state);
         let source = make_source(true);
 
+        assert_eq!(explain_gl_vector_clip(&state), None);
         push(&mut state, &source, 1);
 
         assert!(
@@ -83,6 +84,35 @@ mod enable_gl_clip_support {
         let runtime = state.gl_runtime.borrow();
         assert_eq!(runtime.clip_forms, vec![GlClipForm::Contour]);
         assert_eq!(runtime.current_mask_depth, 1);
+    }
+
+    #[test]
+    fn explains_a_missing_stencil_attachment_and_suppresses_only_the_contour_subtree() {
+        let mut state = create_gl_state();
+        set_integer(glow::FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, glow::NONE as i32);
+        enable_gl_clip_support(&mut state);
+        let parent = make_source(false);
+        let child = make_source(true);
+
+        assert_eq!(
+            explain_gl_vector_clip(&state).as_deref(),
+            Some("GL vector clipping requires a stencil attachment")
+        );
+        push(&mut state, &parent, 1);
+        let parent_scissor = state.gl_runtime.borrow().current_scissor_rect;
+        let child_proxy = make_proxy(&mut state, &child, 2);
+        let hooks = state.registries.clip_hooks.unwrap();
+        (hooks.push_clip)(&mut state, &child_proxy, &child);
+
+        assert!(
+            !calls_with("enable")
+                .iter()
+                .any(|call| call.integers == vec![i64::from(glow::STENCIL_TEST)])
+        );
+        let scissor = state.gl_runtime.borrow().current_scissor_rect.unwrap();
+        assert_eq!((scissor.width, scissor.height), (0, 0));
+        (hooks.pop_clip)(&mut state, &child_proxy, &child);
+        assert_eq!(state.gl_runtime.borrow().current_scissor_rect, parent_scissor);
     }
 
     #[test]

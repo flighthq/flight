@@ -1451,6 +1451,37 @@ static int verify_scene_coverage(void *state) {
   return 0;
 }
 
+static int verify_vector_clip_without_stencil(FlightSdlGlHost *host, void *state, FlightNode *root,
+                                               FlightNode *red, unsigned char *frame) {
+  void *target = flight_create_gl_velocity_target(state, SCENE_WIDTH, SCENE_HEIGHT);
+  void *proxies = flight_create_gl_scene_2d_render_proxies(host);
+  void *clip = flight_create_clip_region_from_circle(8.0, 7.0, 5.0, 0.1);
+  CHECK(target != NULL && proxies != NULL && clip != NULL);
+  CHECK(flight_set_node2d_clip(red, clip));
+  flight_free_clip_region_ref(clip);
+  flight_enable_gl_clip_support(state);
+  CHECK(flight_prepare_gl_scene_2d_render(state, proxies, root));
+
+  void *pass = flight_begin_gl_render_pass(state, target, NULL);
+  CHECK(pass != NULL);
+  char *problem = flight_explain_gl_vector_clip(state);
+  CHECK(problem != NULL && strcmp(problem, "GL vector clipping requires a stencil attachment") == 0);
+  flight_free_string(problem);
+  flight_render_gl_scene2d(state, proxies, pass, root, NULL);
+  CHECK(flight_end_gl_render_pass(state, pass));
+  flight_free_gl_render_pass(pass);
+  CHECK(flight_read_gl_render_target_pixels(state, target, 0, 0, SCENE_WIDTH, SCENE_HEIGHT, frame,
+                                            (size_t)SCENE_WIDTH * SCENE_HEIGHT * 4));
+  CHECK(pixel_matches(frame, 12, 9, UINT32_C(0xffffffff)));
+  CHECK(pixel_matches(frame, 32, 18, UINT32_C(0x00ff00ff)));
+
+  CHECK(flight_set_node2d_clip(red, NULL));
+  flight_free_gl_scene_2d_render_proxies(proxies);
+  flight_destroy_gl_texture_render_target(target);
+  flight_free_gl_texture_render_target(target);
+  return 0;
+}
+
 static int verify_gl_velocity_dispatch(void *state, FlightNode *root, unsigned char *frame) {
   void *field = flight_create_velocity_field();
   void *target = flight_create_gl_velocity_target(state, SCENE_WIDTH, SCENE_HEIGHT);
@@ -1965,6 +1996,7 @@ int main(void) {
   for (size_t index = 0; index < sizeof PROBES / sizeof PROBES[0]; ++index) {
     CHECK(pixel_matches(frame, PROBES[index].x, PROBES[index].y, PROBES[index].second_frame));
   }
+  CHECK(verify_vector_clip_without_stencil(host, state, root, red, frame) == 0);
   GlCustomRendererProbe custom_renderer = {
       .host = host,
       .enable = (void (*)(unsigned int))SDL_GL_GetProcAddress("glEnable"),

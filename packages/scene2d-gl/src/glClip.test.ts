@@ -6,7 +6,7 @@ import type { RenderProxy2D } from '@flighthq/render/contract';
 import { createDisplayObject } from '@flighthq/scene2d/contract';
 import type { Node2D } from '@flighthq/scene2d/contract';
 
-import { enableGlClipSupport } from './glClip.ts';
+import { enableGlClipSupport, explainGlVectorClip } from './glClip.ts';
 import { createGlState } from './glTestHelper.ts';
 
 function makeRectClip(): ClipRegion {
@@ -63,12 +63,34 @@ describe('enableGlClipSupport', () => {
     const source = createDisplayObject();
     source.clip = makeContourClip();
 
+    expect(explainGlVectorClip(state)).toBeNull();
     state.displayObjectClipHooks?.pushClip(state, makeProxy(source, 1), source);
 
     expect(gl.enable).toHaveBeenCalledWith(gl.STENCIL_TEST);
     const runtime = getGlRenderStateRuntime(state);
     expect(runtime.clipForms).toEqual(['contour']);
     expect(runtime.currentMaskDepth).toBe(1);
+  });
+
+  it('explains a missing stencil attachment and suppresses only the contour subtree', () => {
+    const { state, gl } = createGlState();
+    vi.mocked(gl.getParameter).mockReturnValue(0);
+    enableGlClipSupport(state);
+    const parent = createDisplayObject();
+    const child = createDisplayObject();
+    parent.clip = makeRectClip();
+    child.clip = makeContourClip();
+
+    expect(explainGlVectorClip(state)).toBe('GL vector clipping requires a stencil attachment');
+    state.displayObjectClipHooks?.pushClip(state, makeProxy(parent, 1), parent);
+    const parentScissor = getGlRenderStateRuntime(state).currentScissorRect;
+    const childProxy = makeProxy(child, 2);
+    state.displayObjectClipHooks?.pushClip(state, childProxy, child);
+
+    expect(gl.enable).not.toHaveBeenCalledWith(gl.STENCIL_TEST);
+    expect(getGlRenderStateRuntime(state).currentScissorRect).toMatchObject({ height: 0, width: 0 });
+    state.displayObjectClipHooks?.popClip(state, childProxy, child);
+    expect(getGlRenderStateRuntime(state).currentScissorRect).toEqual(parentScissor);
   });
 
   it('pushClip does nothing when the source has no clip', () => {

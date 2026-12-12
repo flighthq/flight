@@ -2,9 +2,11 @@
 
 // flight-lint: allow-file(contract-vocabulary) D17 clip hooks are backend-typed dispatch tables over thread-bound render-gl state
 
+use flight_geometry::{create_matrix, create_rectangle};
 use flight_node::NodeRef;
 use flight_render::{RenderProxy2D, Scene2DClipHooks};
 use flight_render_gl::{GlClipForm, GlRenderState};
+use glow::HasContext;
 
 use crate::gl_clip_contours::{pop_gl_clip_contours, push_gl_clip_contours};
 use crate::gl_clip_rectangle::{pop_gl_clip_rectangle, push_gl_clip_rectangle};
@@ -19,6 +21,32 @@ static WEBGL_CLIP_HOOKS: Scene2DClipHooks<GlRenderState> = Scene2DClipHooks {
 // ClipRegion, realized by the contour stencil.
 pub fn enable_gl_clip_support(state: &mut GlRenderState) {
     state.registries.clip_hooks = Some(&WEBGL_CLIP_HOOKS);
+}
+
+/// Reports why the currently bound draw framebuffer cannot realize a vector clip.
+pub fn explain_gl_vector_clip(state: &GlRenderState) -> Option<String> {
+    if has_gl_vector_clip_stencil(state) {
+        return None;
+    }
+    return Some("GL vector clipping requires a stencil attachment".to_string());
+}
+
+fn has_gl_vector_clip_stencil(state: &GlRenderState) -> bool {
+    let gl = &state.gl;
+    // SAFETY: the framebuffer queries run on the GL context's owning thread. The default
+    // framebuffer and user framebuffers use different attachment names.
+    unsafe {
+        let attachment = if gl.get_parameter_i32(glow::DRAW_FRAMEBUFFER_BINDING) == 0 {
+            glow::STENCIL
+        } else {
+            glow::STENCIL_ATTACHMENT
+        };
+        return gl.get_framebuffer_attachment_parameter_i32(
+            glow::DRAW_FRAMEBUFFER,
+            attachment,
+            glow::FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE,
+        ) != glow::NONE as i32;
+    }
 }
 
 fn finalize_gl_clip(state: &mut GlRenderState) {
@@ -69,13 +97,24 @@ fn push_gl_clip(state: &mut GlRenderState, data: &RenderProxy2D<GlRenderState>, 
                 .clip_forms
                 .push(GlClipForm::Rect);
         }
-        Some(contours) => {
+        Some(contours) if has_gl_vector_clip_stencil(state) => {
             push_gl_clip_contours(state, contours, clip.winding, &data.transform_2d);
             state
                 .gl_runtime
                 .borrow_mut()
                 .clip_forms
                 .push(GlClipForm::Contour);
+        }
+        Some(_) => {
+            // Keep the same depth and unwind as the authored clip while suppressing its subtree.
+            let empty = create_rectangle(0.0, 0.0, 0.0, 0.0);
+            let identity = create_matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+            push_gl_clip_rectangle(state, &empty, &identity);
+            state
+                .gl_runtime
+                .borrow_mut()
+                .clip_forms
+                .push(GlClipForm::Rect);
         }
     }
 }

@@ -1,3 +1,4 @@
+import { createMatrix } from '@flighthq/geometry/contract';
 import { getGlRenderStateRuntime } from '@flighthq/render-gl/contract';
 import type { GlRenderState } from '@flighthq/render-gl/contract';
 import type { Scene2DClipHooks, RenderProxy2D } from '@flighthq/render/contract';
@@ -11,6 +12,15 @@ import { popGlClipRectangle, pushGlClipRectangle } from './glClipRectangle.ts';
 export function enableGlClipSupport(state: GlRenderState): void {
   state.displayObjectClipHooks = webglClipHooks;
 }
+
+/** Reports why the currently bound draw framebuffer cannot realize a vector clip. */
+export function explainGlVectorClip(state: GlRenderState): string | null {
+  const gl = state.gl;
+  return gl.getParameter(gl.STENCIL_BITS) > 0 ? null : 'GL vector clipping requires a stencil attachment';
+}
+
+const emptyClip = { x: 0, y: 0, width: 0, height: 0 };
+const emptyClipTransform = createMatrix();
 
 // A clip is realized as a scissor (rect form) or stencil-then-cover (contour form). These are
 // independent hardware gates that AND together when nested. `clipForms` records each pushed clip's
@@ -37,6 +47,10 @@ const webglClipHooks: Scene2DClipHooks = {
     if (clip === null) return;
     if (clip.contours === null) {
       pushGlClipRectangle(state, clip.rect, data.transform2D);
+      runtime.clipForms.push('rect');
+    } else if (explainGlVectorClip(state) !== null) {
+      // Keep the same depth and unwind as the authored clip while suppressing its subtree.
+      pushGlClipRectangle(state, emptyClip, emptyClipTransform);
       runtime.clipForms.push('rect');
     } else {
       pushGlClipContours(state, clip.contours, clip.winding, data.transform2D);

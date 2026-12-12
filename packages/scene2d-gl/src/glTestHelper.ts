@@ -10,6 +10,10 @@ export function createGlState(options?: { allowSmoothing?: boolean; pixelRatio?:
   canvas.width = 200;
   canvas.height = 100;
   const gl = canvas.getContext('webgl2')!;
+  const getParameter = vi.mocked(gl.getParameter).getMockImplementation();
+  vi.mocked(gl.getParameter).mockImplementation((parameter) =>
+    parameter === gl.STENCIL_BITS ? 8 : getParameter?.(parameter),
+  );
   Object.defineProperties(gl, {
     drawingBufferHeight: { configurable: true, value: canvas.height },
     drawingBufferWidth: { configurable: true, value: canvas.width },
