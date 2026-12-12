@@ -811,6 +811,10 @@
     },
     {
       "packageName": "render-wgpu",
+      "registrar": "registerDefaultWgpuBlendModes"
+    },
+    {
+      "packageName": "render-wgpu",
       "registrar": "registerStandardWgpuTextureResolvers"
     },
     {
@@ -820,6 +824,10 @@
     {
       "packageName": "render-wgpu",
       "registrar": "registerWgpuBitmapTextureResolver"
+    },
+    {
+      "packageName": "render-wgpu",
+      "registrar": "registerWgpuBlendMode"
     },
     {
       "packageName": "render-wgpu",
