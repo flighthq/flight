@@ -139,11 +139,34 @@ mod build_sdl_text_data {
     use super::*;
 
     #[test]
-    fn preserves_committed_and_composing_text() {
-        let committed = build_sdl_text_data("Flight 🚀", false);
+    fn preserves_text_and_converts_sdl_character_ranges_to_utf16() {
+        let committed = build_sdl_text_data("Flight 🚀", false, 0, 1);
         assert_eq!(committed.text, "Flight 🚀");
         assert!(!committed.is_composing);
-        assert!(build_sdl_text_data("せ", true).is_composing);
+        assert_eq!(committed.selection_begin_index, -1);
+        assert_eq!(committed.selection_end_index, -1);
+
+        let composing = build_sdl_text_data("A🚀せB", true, 1, 2);
+        assert!(composing.is_composing);
+        assert_eq!(composing.selection_begin_index, 1);
+        assert_eq!(composing.selection_end_index, 4);
+
+        let at_end = build_sdl_text_data("A🚀せB", true, 4, 0);
+        assert_eq!(at_end.selection_begin_index, 5);
+        assert_eq!(at_end.selection_end_index, 5);
+    }
+
+    #[test]
+    fn reports_an_unavailable_range_for_invalid_sdl_indices() {
+        for data in [
+            build_sdl_text_data("flight", true, -1, -1),
+            build_sdl_text_data("flight", true, 2, -1),
+            build_sdl_text_data("flight", true, 7, 0),
+            build_sdl_text_data("flight", true, i32::MAX, 1),
+        ] {
+            assert_eq!(data.selection_begin_index, -1);
+            assert_eq!(data.selection_end_index, -1);
+        }
     }
 }
 

@@ -34,9 +34,10 @@ use flight_host::{
 use flight_input::{
     GamepadMapping, GamepadRumbleOptions, HostInputDropFileCapability, HostInputFocusCapability,
     HostInputGamepadRumbleCapability, HostInputIngressCapability, HostInputPointerLockCapability,
-    InputGamepadConnectData, InputIngressAttach, InputIngressSink, InputPointerLockExitFuture,
-    InputPointerLockExitOutcome, InputPointerLockExitReason, InputPointerLockRequestFuture,
-    InputPointerLockRequestOutcome, InputPointerLockRequestReason, InputTargetHandle,
+    HostInputTextInputCapability, InputGamepadConnectData, InputIngressAttach, InputIngressSink,
+    InputPointerLockExitFuture, InputPointerLockExitOutcome, InputPointerLockExitReason,
+    InputPointerLockRequestFuture, InputPointerLockRequestOutcome, InputPointerLockRequestReason,
+    InputTargetHandle,
 };
 use flight_interaction::CursorBackend;
 use flight_lifecycle::{
@@ -76,6 +77,7 @@ use sdl3::gamepad::Gamepad;
 use sdl3::joystick::{Joystick, JoystickId};
 use sdl3::keyboard::Mod;
 use sdl3::mouse::{Cursor, MouseButton, MouseState};
+use sdl3::rect::Rect;
 use sdl3::video::{Display, GLContext, GLProfile, SwapInterval, Window, WindowPos};
 use sdl3::{EventPump, GamepadSubsystem, JoystickSubsystem, Sdl, VideoSubsystem};
 
@@ -241,6 +243,7 @@ enum SdlWindowCommand {
     SetSize(u32, u32),
     SetTitle(String),
     TextInput(bool),
+    TextInputArea(Rect),
     Show,
 }
 
@@ -359,6 +362,7 @@ pub struct SdlHost {
     input_drop_file_capability: HostInputDropFileCapability,
     input_focus_capability: HostInputFocusCapability,
     input_ingress_capability: HostInputIngressCapability,
+    input_text_input_capability: HostInputTextInputCapability,
     gamepad_rumble_capability: HostInputGamepadRumbleCapability,
     surface_capabilities: HostSurfaceCapabilities,
     wgpu_capabilities: HostWgpuCapabilities,
@@ -828,6 +832,28 @@ fn create_input_ingress_capability(state: &Arc<ProviderState>) -> HostInputIngre
     };
 }
 
+fn create_input_text_input_capability(
+    state: &Arc<ProviderState>,
+) -> HostInputTextInputCapability {
+    let set_rectangle_state = state.clone();
+    return HostInputTextInputCapability {
+        provider: state.provider.clone(),
+        set_candidate_rectangle: Arc::new(move |source, rectangle| {
+            if !set_rectangle_state.alive.load(Ordering::Acquire)
+                || !set_rectangle_state.is_our_source(source)
+            {
+                return false;
+            }
+            let Some(rectangle) = crate::input_translation::build_sdl_text_input_area(rectangle)
+            else {
+                return false;
+            };
+            set_rectangle_state.enqueue(SdlWindowCommand::TextInputArea(rectangle));
+            return true;
+        }),
+    };
+}
+
 fn create_gamepad_rumble_capability(
     state: &Arc<ProviderState>,
 ) -> HostInputGamepadRumbleCapability {
@@ -1239,6 +1265,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         state: state.clone(),
     });
     let input_ingress_capability = create_input_ingress_capability(&state);
+    let input_text_input_capability = create_input_text_input_capability(&state);
     let gamepad_rumble_capability = create_gamepad_rumble_capability(&state);
     let surface_capabilities = create_surface_capabilities(&state);
     let wgpu_capabilities = create_wgpu_capabilities(&state);
@@ -1298,6 +1325,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         input_drop_file_capability,
         input_focus_capability,
         input_ingress_capability,
+        input_text_input_capability,
         gamepad_rumble_capability,
         surface_capabilities,
         wgpu_capabilities,
@@ -1945,6 +1973,13 @@ pub fn get_sdl_host_input_pointer_lock_capability(
 /// Borrows the host-owned input source used with SDK attach functions.
 pub fn get_sdl_host_input_source(host: &SdlHost) -> &InputIngressSource {
     return &host.input_source;
+}
+
+/// Borrows native composition-window placement for the host's own input source.
+pub fn get_sdl_host_input_text_input_capability(
+    host: &SdlHost,
+) -> &HostInputTextInputCapability {
+    return &host.input_text_input_capability;
 }
 
 /// Borrows the application lifecycle capability.
@@ -2813,6 +2848,12 @@ impl SdlHost {
                 }
                 return;
             }
+            SdlWindowCommand::TextInputArea(rectangle) => {
+                if let (Some(video), Some(window)) = (&self.native.video, &self.native.window) {
+                    video.text_input().set_rect(window, rectangle, 0);
+                }
+                return;
+            }
             SdlWindowCommand::Cursor(cursor) => {
                 let Some(sdl) = &self.native.sdl else {
                     return;
@@ -2933,7 +2974,8 @@ impl SdlHost {
             | SdlWindowCommand::GamepadRumble(_, _)
             | SdlWindowCommand::KeepAwake(_)
             | SdlWindowCommand::ReconfigureWgpu(_, _)
-            | SdlWindowCommand::TextInput(_) => {}
+            | SdlWindowCommand::TextInput(_)
+            | SdlWindowCommand::TextInputArea(_) => {}
         }
         self.refresh_window_snapshot();
     }
@@ -3012,15 +3054,19 @@ impl SdlHost {
             Event::TextInput {
                 window_id, text, ..
             } if self.is_our_window(window_id) => {
-                let data = build_sdl_text_data(&text, false);
+                let data = build_sdl_text_data(&text, false, -1, -1);
                 for sink in self.state.input_sinks(InputAttachmentKind::Text) {
                     (sink.text_input)(&data);
                 }
             }
             Event::TextEditing {
-                window_id, text, ..
+                window_id,
+                text,
+                start,
+                length,
+                ..
             } if self.is_our_window(window_id) => {
-                let data = build_sdl_text_data(&text, true);
+                let data = build_sdl_text_data(&text, true, start, length);
                 for sink in self.state.input_sinks(InputAttachmentKind::Text) {
                     (sink.text_edit)(&data);
                 }

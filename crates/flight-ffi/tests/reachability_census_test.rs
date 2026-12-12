@@ -567,6 +567,7 @@ fn sdl_window_host_lends_input_notification_capabilities() {
     for name in [
         "flight_attach_window_drop_file",
         "flight_attach_window_focus",
+        "flight_set_input_text_candidate_rectangle",
     ] {
         let row = &functions[name];
         assert_eq!(

@@ -240,6 +240,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_host_input_source",
         ),
         (
+            "get_sdl_host_input_text_input_capability",
+            "flight_get_sdl_host_input_text_input_capability",
+        ),
+        (
             "get_sdl_host_native_window",
             "flight_get_sdl_host_native_window",
         ),
@@ -359,6 +363,10 @@ const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_sdl_window_carrier",
     ),
     (
+        "*const flight_sdk::HostInputTextInputCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
         "*const flight_sdk::InputIngressSource",
         "ffi_resolve_sdl_window_carrier",
     ),
@@ -468,6 +476,7 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_get_sdl_host_input_drop_file_capability",
     "flight_get_sdl_host_input_focus_capability",
     "flight_get_sdl_host_input_ingress_capability",
+    "flight_get_sdl_host_input_text_input_capability",
     "flight_get_sdl_host_element_fullscreen_capability",
     "flight_get_sdl_host_fullscreen_target",
     "flight_get_sdl_host_input_pointer_lock_capability",

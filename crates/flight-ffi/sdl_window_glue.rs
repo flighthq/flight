@@ -40,6 +40,7 @@ fn ffi_collect_sdl_window(host: &flight_host_sdl::SdlHost) -> Option<FfiSdlWindo
     window.lend(sdl::get_sdl_host_input_drop_file_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_input_focus_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_input_pointer_lock_capability(host).clone())?;
+    window.lend(sdl::get_sdl_host_input_text_input_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_pointer_lock_target(host).clone())?;
     window.lend(sdl::get_sdl_host_window_resize_target(host).clone())?;
     if let Some(capability) = sdl::get_sdl_host_canvas_capability(host) {
@@ -384,6 +385,14 @@ pub unsafe extern "C" fn flight_get_sdl_host_native_window(host: *const FfiSdlGl
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_sdl_host_input_source(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::InputIngressSource {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostInputTextInputCapability from the SDL window host on its creator thread. It accepts only the InputIngressSource returned by flight_get_sdl_host_input_source; valid candidate rectangles are queued until flight_pump_sdl_host applies them. Returns NULL for a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_input_text_input_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostInputTextInputCapability {
     return ffi_get_sdl_window_carrier(host);
 }
 

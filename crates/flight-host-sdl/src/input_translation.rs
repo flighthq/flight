@@ -6,12 +6,14 @@ use std::collections::BTreeMap;
 
 use flight_input::{
     GamepadAxisKind, GamepadButtonKind, InputGamepadAxisData, InputGamepadButtonData,
-    InputKeyboardData, InputPointerData, InputTextData, MouseWheelMode, PointerType,
+    InputKeyboardData, InputPointerData, InputTextCandidateRectangle, InputTextData, MouseWheelMode,
+    PointerType,
 };
 use sdl3::gamepad::{Axis, Button};
 use sdl3::joystick::JoystickId;
 use sdl3::keyboard::{Keycode, Mod, Scancode};
 use sdl3::mouse::{MouseButton, MouseWheelDirection};
+use sdl3::rect::{Rect, max_int_value, min_int_value};
 
 /// Flight's normalized modifier state for one SDL keyboard event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,13 +172,123 @@ pub fn build_sdl_pointer_data(
     };
 }
 
-/// Builds committed or composing text ingress.
-pub fn build_sdl_text_data(text: &str, is_composing: bool) -> InputTextData {
+/// Builds committed or composing text ingress. SDL composition ranges count UTF-8 characters;
+/// Flight reports UTF-16 code units so the values agree with browser selection indices.
+pub fn build_sdl_text_data(
+    text: &str,
+    is_composing: bool,
+    selection_start: i32,
+    selection_length: i32,
+) -> InputTextData {
+    let (selection_begin_index, selection_end_index) = if is_composing {
+        sdl_text_selection_range(text, selection_start, selection_length)
+    } else {
+        (-1, -1)
+    };
     return InputTextData {
         is_composing,
+        selection_begin_index,
+        selection_end_index,
         text: text.to_string(),
-        ..InputTextData::default()
     };
+}
+
+pub(crate) fn build_sdl_text_input_area(
+    rectangle: &InputTextCandidateRectangle,
+) -> Option<Rect> {
+    let x = rounded_sdl_rectangle_position(rectangle.x)?;
+    let y = rounded_sdl_rectangle_position(rectangle.y)?;
+    let width = rounded_sdl_rectangle_size(rectangle.width)?;
+    let height = rounded_sdl_rectangle_size(rectangle.height)?;
+    return Some(Rect::new(x, y, width, height));
+}
+
+fn rounded_sdl_rectangle_position(value: f32) -> Option<i32> {
+    let value = f64::from(value).round();
+    if !value.is_finite()
+        || value < f64::from(min_int_value())
+        || value > f64::from(max_int_value())
+    {
+        return None;
+    }
+    return Some(value as i32);
+}
+
+fn rounded_sdl_rectangle_size(value: f32) -> Option<u32> {
+    let value = f64::from(value).round();
+    if !value.is_finite() || value < 1.0 || value > f64::from(max_int_value()) {
+        return None;
+    }
+    return Some(value as u32);
+}
+
+fn sdl_text_selection_range(text: &str, start: i32, length: i32) -> (i32, i32) {
+    let Some(end) = start.checked_add(length) else {
+        return (-1, -1);
+    };
+    let Some(begin) = utf16_offset_at_character(text, start) else {
+        return (-1, -1);
+    };
+    let Some(end) = utf16_offset_at_character(text, end) else {
+        return (-1, -1);
+    };
+    return (begin, end);
+}
+
+fn utf16_offset_at_character(text: &str, character_index: i32) -> Option<i32> {
+    let character_index = usize::try_from(character_index).ok()?;
+    let mut character_count = 0;
+    let mut utf16_offset = 0;
+    for character in text.chars() {
+        if character_count == character_index {
+            return i32::try_from(utf16_offset).ok();
+        }
+        character_count += 1;
+        utf16_offset += character.len_utf16();
+    }
+    if character_count != character_index {
+        return None;
+    }
+    return i32::try_from(utf16_offset).ok();
+}
+
+#[cfg(test)]
+mod build_sdl_text_input_area_test {
+    use super::*;
+
+    #[test]
+    fn rounds_finite_nonempty_logical_geometry() {
+        let rectangle = build_sdl_text_input_area(&InputTextCandidateRectangle {
+            height: 12.6,
+            width: 24.4,
+            x: -5.6,
+            y: 7.4,
+        })
+        .expect("valid SDL text-input area");
+        assert_eq!(rectangle.x(), -6);
+        assert_eq!(rectangle.y(), 7);
+        assert_eq!(rectangle.width(), 24);
+        assert_eq!(rectangle.height(), 13);
+    }
+
+    #[test]
+    fn refuses_nonfinite_or_empty_geometry() {
+        for rectangle in [
+            InputTextCandidateRectangle {
+                height: 1.0,
+                width: 1.0,
+                x: f32::NAN,
+                ..InputTextCandidateRectangle::default()
+            },
+            InputTextCandidateRectangle {
+                height: 1.0,
+                width: 0.4,
+                ..InputTextCandidateRectangle::default()
+            },
+        ] {
+            assert!(build_sdl_text_input_area(&rectangle).is_none());
+        }
+    }
 }
 
 /// Builds one normalized touch-pointer record from SDL's normalized coordinates.

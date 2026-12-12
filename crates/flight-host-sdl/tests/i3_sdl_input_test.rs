@@ -179,6 +179,11 @@ fn test_focused_text_and_pointer(host: &mut SdlHost, recorded: &Arc<Mutex<Record
             .iter()
             .any(|data| data.is_composing && data.text == "composition")
     );
+    assert!(recorded.text_edits.iter().any(|data| {
+        data.text == "composition"
+            && data.selection_begin_index == 0
+            && data.selection_end_index == 11
+    }));
     let masks: Vec<u32> = recorded
         .pointer_moves
         .iter()

@@ -30,6 +30,8 @@ fn assert_borrowed_lifetimes<'host>(host: &'host SdlHost) {
         get_sdl_host_input_drop_file_capability(host);
     let _: &'host flight_input::HostInputFocusCapability =
         get_sdl_host_input_focus_capability(host);
+    let _: &'host flight_input::HostInputTextInputCapability =
+        get_sdl_host_input_text_input_capability(host);
     let _: Option<&'host flight_surface::HostSurfaceDisplayCapability> =
         get_sdl_host_surface_display_capability(host);
     let _: Option<&'host flight_surface::HostSurfaceResizeCapability> =
@@ -92,6 +94,10 @@ fn assert_common_capabilities(host: &SdlHost) {
     assert!(Arc::ptr_eq(
         provider,
         &get_sdl_host_input_focus_capability(host).provider
+    ));
+    assert!(Arc::ptr_eq(
+        provider,
+        &get_sdl_host_input_text_input_capability(host).provider
     ));
     assert!(Arc::ptr_eq(
         provider,
@@ -344,6 +350,29 @@ fn only_sdl_window_id() -> u32 {
     return id;
 }
 
+fn sdl_text_input_area() -> (i32, i32, i32, i32, i32) {
+    let mut count = 0;
+    // SAFETY: the test owns the one live SDL host window on its creator thread.
+    let windows = unsafe { sdl3::sys::video::SDL_GetWindows(&mut count) };
+    assert_eq!(count, 1);
+    assert!(!windows.is_null());
+    let mut rectangle = sdl3::sys::rect::SDL_Rect::default();
+    let mut cursor = 0;
+    // SAFETY: `count == 1`; the window remains live and the output pointers are valid.
+    assert!(unsafe {
+        sdl3::sys::keyboard::SDL_GetTextInputArea(*windows, &mut rectangle, &mut cursor)
+    });
+    // SAFETY: SDL_GetWindows documents this pointer array must be released with SDL_free.
+    unsafe { sdl3::sys::stdinc::SDL_free(windows.cast()) };
+    return (
+        rectangle.x,
+        rectangle.y,
+        rectangle.w,
+        rectangle.h,
+        cursor,
+    );
+}
+
 fn pointer_mask_sink(masks: &Arc<Mutex<Vec<u32>>>) -> flight_input::InputIngressSink {
     let down = masks.clone();
     let up = masks.clone();
@@ -446,6 +475,41 @@ fn main() {
     assert_eq!(second.kind, SdlHostFailureKind::Sdl);
     assert!(second.message.contains("already live"));
     assert_common_capabilities(&host);
+    let text_input = get_sdl_host_input_text_input_capability(&host).clone();
+    let input_source = get_sdl_host_input_source(&host).clone();
+    let foreign_source = flight_host::InputIngressSource {
+        provider: input_source.provider.clone(),
+        handle: Arc::new(()),
+    };
+    let input_area = flight_input::InputTextCandidateRectangle {
+        height: 18.0,
+        width: 64.0,
+        x: 12.0,
+        y: 34.0,
+    };
+    assert!(!flight_input::set_input_text_candidate_rectangle(
+        &text_input,
+        &foreign_source,
+        &input_area
+    ));
+    assert!(!flight_input::set_input_text_candidate_rectangle(
+        &text_input,
+        &input_source,
+        &flight_input::InputTextCandidateRectangle {
+            width: f32::NAN,
+            ..input_area
+        }
+    ));
+    assert!(flight_input::set_input_text_candidate_rectangle(
+        &text_input,
+        &input_source,
+        &input_area
+    ));
+    assert_eq!(
+        pump_sdl_host(&mut host).expect("apply SDL text-input area"),
+        SdlPumpStatus::Continue
+    );
+    assert_eq!(sdl_text_input_area(), (12, 34, 64, 18, 0));
     assert!(get_sdl_host_wgpu_capabilities(&host).context.is_some());
     assert!(get_sdl_host_gl_capabilities(&host).context.is_none());
     assert!(get_sdl_host_wgpu_capability(&host).is_some());
@@ -623,6 +687,11 @@ fn main() {
     let surface = create_sdl_host_surface(&host);
     let keep_awake = verify_keep_awake(&host);
     destroy_sdl_host(host).expect("destroy wgpu host");
+    assert!(!flight_input::set_input_text_candidate_rectangle(
+        &text_input,
+        &input_source,
+        &input_area
+    ));
     assert!(!is_power_keep_awake_active(&keep_awake));
     assert_eq!(
         block_on(acquire_power_keep_awake(&keep_awake, None)).reason,
@@ -837,6 +906,11 @@ mod get_sdl_host_input_pointer_lock_capability {
 }
 
 mod get_sdl_host_input_source {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_host_input_text_input_capability {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }

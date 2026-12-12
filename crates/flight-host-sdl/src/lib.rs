@@ -63,6 +63,7 @@ pub use contract::get_sdl_host_input_focus_capability;
 pub use contract::get_sdl_host_input_ingress_capability;
 pub use contract::get_sdl_host_input_pointer_lock_capability;
 pub use contract::get_sdl_host_input_source;
+pub use contract::get_sdl_host_input_text_input_capability;
 pub use contract::get_sdl_host_lifecycle_capability;
 pub use contract::get_sdl_host_native_window;
 pub use contract::get_sdl_host_pointer_lock_target;
