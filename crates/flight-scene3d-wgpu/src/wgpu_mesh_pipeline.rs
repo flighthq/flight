@@ -1027,7 +1027,10 @@ pub fn ensure_wgpu_scene3d_pipeline(
         if skinned { "skin" } else { "rigid" },
         if mirrored { "mirrored" } else { "direct" },
     );
-    if let Some(pipeline) = runtime.pipeline_cache.get(&variant_key) {
+    if let Some(pipeline) = get_wgpu_scene3d_runtime(state)
+        .pipeline_cache
+        .get(&variant_key)
+    {
         return pipeline.clone();
     }
     let pipeline = compile(state, blended, skinned);
