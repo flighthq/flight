@@ -832,9 +832,7 @@ fn create_input_ingress_capability(state: &Arc<ProviderState>) -> HostInputIngre
     };
 }
 
-fn create_input_text_input_capability(
-    state: &Arc<ProviderState>,
-) -> HostInputTextInputCapability {
+fn create_input_text_input_capability(state: &Arc<ProviderState>) -> HostInputTextInputCapability {
     let set_rectangle_state = state.clone();
     return HostInputTextInputCapability {
         provider: state.provider.clone(),
@@ -1976,9 +1974,7 @@ pub fn get_sdl_host_input_source(host: &SdlHost) -> &InputIngressSource {
 }
 
 /// Borrows native composition-window placement for the host's own input source.
-pub fn get_sdl_host_input_text_input_capability(
-    host: &SdlHost,
-) -> &HostInputTextInputCapability {
+pub fn get_sdl_host_input_text_input_capability(host: &SdlHost) -> &HostInputTextInputCapability {
     return &host.input_text_input_capability;
 }
 

@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use flight_input::{
     GamepadAxisKind, GamepadButtonKind, InputGamepadAxisData, InputGamepadButtonData,
-    InputKeyboardData, InputPointerData, InputTextCandidateRectangle, InputTextData, MouseWheelMode,
-    PointerType,
+    InputKeyboardData, InputPointerData, InputTextCandidateRectangle, InputTextData,
+    MouseWheelMode, PointerType,
 };
 use sdl3::gamepad::{Axis, Button};
 use sdl3::joystick::JoystickId;
@@ -193,9 +193,7 @@ pub fn build_sdl_text_data(
     };
 }
 
-pub(crate) fn build_sdl_text_input_area(
-    rectangle: &InputTextCandidateRectangle,
-) -> Option<Rect> {
+pub(crate) fn build_sdl_text_input_area(rectangle: &InputTextCandidateRectangle) -> Option<Rect> {
     let x = rounded_sdl_rectangle_position(rectangle.x)?;
     let y = rounded_sdl_rectangle_position(rectangle.y)?;
     let width = rounded_sdl_rectangle_size(rectangle.width)?;

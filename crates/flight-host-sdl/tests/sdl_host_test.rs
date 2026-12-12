@@ -364,13 +364,7 @@ fn sdl_text_input_area() -> (i32, i32, i32, i32, i32) {
     });
     // SAFETY: SDL_GetWindows documents this pointer array must be released with SDL_free.
     unsafe { sdl3::sys::stdinc::SDL_free(windows.cast()) };
-    return (
-        rectangle.x,
-        rectangle.y,
-        rectangle.w,
-        rectangle.h,
-        cursor,
-    );
+    return (rectangle.x, rectangle.y, rectangle.w, rectangle.h, cursor);
 }
 
 fn pointer_mask_sink(masks: &Arc<Mutex<Vec<u32>>>) -> flight_input::InputIngressSink {
