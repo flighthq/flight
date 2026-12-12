@@ -444,9 +444,13 @@ fn draw_canvas_rectangle(
                 false => None,
             };
         }
+        // A negative drawImage extent grows the crop backward without mirroring its pixels.
+        // The pattern path applies the authored transform for mirrored fills.
         if let Some([left, top, right, bottom]) = window
             && left >= 0.0
             && top >= 0.0
+            && right > left
+            && bottom > top
             && right <= state.bitmap_w
             && bottom <= state.bitmap_h
         {

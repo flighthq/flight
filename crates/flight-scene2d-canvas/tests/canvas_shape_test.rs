@@ -242,6 +242,37 @@ mod render_canvas_shape_commands {
     }
 
     #[test]
+    fn samples_only_the_mirrored_atlas_window() {
+        let canvas = create_test_canvas(6.0, 2.0);
+        let mut state = create_test_render_state();
+        register_canvas_shape_commands(&mut state, &create_canvas_texture_shape_commands());
+        register_canvas_image_texture_resolver(&canvas.resolvers);
+        let texture = create_test_image_texture(
+            &canvas,
+            4,
+            1,
+            &[0, 255, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 0, 255, 0, 255],
+        );
+        {
+            let mut texture = texture.write().unwrap();
+            let fields = texture.texture_fields_mut();
+            fields.sampler.mag_filter = TextureFilter::Nearest;
+            fields.uv_offset.x = 0.25;
+            fields.uv_scale.x = 0.5;
+        }
+        let shape = create_test_shape();
+        let mirror = flight_geometry::create_matrix(-2.0, 0.0, 0.0, 2.0, 4.0, 0.0);
+        append_shape_begin_texture_fill(&shape, &texture, Some(&mirror));
+        append_shape_rectangle(&shape, 0.0, 0.0, 4.0, 2.0);
+        append_shape_end_fill(&shape);
+        render_test_shape(&canvas, &mut state, &shape);
+
+        assert_eq!(get_test_pixel(&canvas, 0, 0), [0, 0, 255, 255]);
+        assert_eq!(get_test_pixel(&canvas, 3, 0), [255, 0, 0, 255]);
+        assert_eq!(get_test_pixel(&canvas, 4, 0), [0, 0, 0, 0]);
+    }
+
+    #[test]
     fn strokes_with_texture_line_styles() {
         let canvas = create_test_canvas(8.0, 8.0);
         let mut state = create_test_render_state();

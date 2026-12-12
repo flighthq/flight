@@ -308,7 +308,9 @@ export const canvasDrawRectangle: CanvasShapeCommand<'drawRectangle'> = {
           sb = inv.b * (x + width) + inv.d * (y + height) + inv.ty;
         }
       }
-      if (canOptimize && sl >= 0 && st >= 0 && sr <= state.bitmapW && sb <= state.bitmapH) {
+      // A negative drawImage extent grows the crop backward without mirroring its pixels.
+      // The pattern path applies the authored transform for mirrored fills.
+      if (canOptimize && sl >= 0 && st >= 0 && sr > sl && sb > st && sr <= state.bitmapW && sb <= state.bitmapH) {
         if (state.hasPendingPath && (state.hasFill || state.hasStroke)) state.flush();
         context.drawImage(state.bitmapSrc, sl, st, sr - sl, sb - st, x, y, width, height);
         return;

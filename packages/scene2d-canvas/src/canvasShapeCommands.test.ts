@@ -214,6 +214,28 @@ describe('canvasBeginTextureFill', () => {
     expect(fillSpy).toHaveBeenCalledOnce();
   });
 
+  it('paints a mirrored atlas window with the pattern transform', () => {
+    const { context, state } = makeShapeTarget();
+    const drawImage = vi.spyOn(context, 'drawImage');
+    const fill = vi.spyOn(context, 'fill');
+    const transform = vi.spyOn(context, 'transform');
+    const texture = makeBitmapTexture(100, 50);
+    texture.uvOffset.x = 0.2;
+    texture.uvOffset.y = 0.2;
+    texture.uvScale.x = 0.4;
+    texture.uvScale.y = 0.4;
+    const shape = createShape();
+    appendShapeBeginTextureFill(shape, texture, createMatrix(-1, 0, 0, 1, 40, 0));
+    appendShapeRectangle(shape, 0, 0, 25, 10);
+    appendShapeEndFill(shape);
+
+    renderCanvasShapeCommands(context, state, shape.data.commands, resolvers);
+
+    expect(drawImage).not.toHaveBeenCalled();
+    expect(transform).toHaveBeenCalledWith(-1, 0, 0, 1, 40, 0);
+    expect(fill).toHaveBeenCalledOnce();
+  });
+
   // A singular fill matrix must take the SAME path as no matrix. `inverseMatrix` answers a singular
   // input with a defined-but-wrong matrix (a/b/c/d zeroed, tx/ty negated) rather than NaN, so an
   // unchecked return does not merely mis-place the fill — flushCanvasShapePath wraps the fill in
