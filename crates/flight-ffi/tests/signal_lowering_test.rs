@@ -465,7 +465,7 @@ fn every_actual_inventory_signal_field_receives_a_retained_accessor() {
             supported.then_some((owner, field, declared, payload))
         })
         .collect();
-    assert_eq!(fields.len(), 250);
+    assert_eq!(fields.len(), 252);
 
     let ref_owned_owners: BTreeSet<_> = INVENTORY
         .lines()
