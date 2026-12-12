@@ -1609,18 +1609,6 @@ pub fn run_winit_host(
     return result.map_err(|error| failure(WinitHostFailureKind::RunLoop, error));
 }
 
-// Display modes are physical pixels, as the display is switched; refresh rates are reported in
-// millihertz.
-fn video_mode_to_screen_mode(mode: &winit::monitor::VideoModeHandle) -> ScreenMode {
-    let mut out = create_screen_mode();
-    let size = mode.size();
-    out.width = f64::from(size.width);
-    out.height = f64::from(size.height);
-    out.refresh_rate = f64::from(mode.refresh_rate_millihertz()) / 1000.0;
-    out.color_depth = f64::from(mode.bit_depth());
-    return out;
-}
-
 fn screens(state: &ProviderState) -> Vec<ScreenInfo> {
     let Some(window) = state.window() else {
         return Vec::new();
@@ -1638,6 +1626,18 @@ fn screens(state: &ProviderState) -> Vec<ScreenInfo> {
 
 fn unavailable_input() -> InputIngressAttach {
     return Arc::new(|_source, _sink, _options| Arc::new(|| {}));
+}
+
+// Display modes are physical pixels, as the display is switched; refresh rates are reported in
+// millihertz.
+fn video_mode_to_screen_mode(mode: &winit::monitor::VideoModeHandle) -> ScreenMode {
+    let mut out = create_screen_mode();
+    let size = mode.size();
+    out.width = f64::from(size.width);
+    out.height = f64::from(size.height);
+    out.refresh_rate = f64::from(mode.refresh_rate_millihertz()) / 1000.0;
+    out.color_depth = f64::from(mode.bit_depth());
+    return out;
 }
 
 impl Default for WinitHostOptions {
@@ -1930,6 +1930,19 @@ impl ProviderState {
         self.set_fullscreen(fullscreen);
     }
 
+    fn refresh_visibility(&self) {
+        let visible = self.shown.load(Ordering::Acquire) && !self.occluded.load(Ordering::Acquire);
+        if self.visible_reported.swap(visible, Ordering::AcqRel) == visible {
+            return;
+        }
+        let listeners = self.visibility_listeners.lock().unwrap().clone();
+        for listener in listeners {
+            if listener.active.load(Ordering::Acquire) {
+                (listener.callback)(visible);
+            }
+        }
+    }
+
     fn refresh_window_state(&self) {
         let Some(window) = self.window() else {
             return;
@@ -1945,19 +1958,6 @@ impl ProviderState {
         for listener in listeners {
             if listener.active.load(Ordering::Acquire) {
                 (listener.callback)(minimized, maximized);
-            }
-        }
-    }
-
-    fn refresh_visibility(&self) {
-        let visible = self.shown.load(Ordering::Acquire) && !self.occluded.load(Ordering::Acquire);
-        if self.visible_reported.swap(visible, Ordering::AcqRel) == visible {
-            return;
-        }
-        let listeners = self.visibility_listeners.lock().unwrap().clone();
-        for listener in listeners {
-            if listener.active.load(Ordering::Acquire) {
-                (listener.callback)(visible);
             }
         }
     }
@@ -2036,25 +2036,6 @@ impl ProviderState {
         }
     }
 
-    fn touch_device_id(&self, device: DeviceId) -> i32 {
-        let mut devices = self.touch_devices.lock().unwrap();
-        let index = devices
-            .iter()
-            .position(|known| *known == device)
-            .unwrap_or_else(|| {
-                devices.push(device);
-                devices.len() - 1
-            });
-        return i32::try_from(index).unwrap_or(-1);
-    }
-
-    fn with_window_then_refresh_state(&self, action: &dyn Fn(&Window)) {
-        if let Some(window) = self.window() {
-            action(&window);
-        }
-        self.refresh_window_state();
-    }
-
     fn set_shown(&self, shown: bool) {
         let Some(window) = self.window() else {
             return;
@@ -2083,8 +2064,27 @@ impl ProviderState {
         }
     }
 
+    fn touch_device_id(&self, device: DeviceId) -> i32 {
+        let mut devices = self.touch_devices.lock().unwrap();
+        let index = devices
+            .iter()
+            .position(|known| *known == device)
+            .unwrap_or_else(|| {
+                devices.push(device);
+                devices.len() - 1
+            });
+        return i32::try_from(index).unwrap_or(-1);
+    }
+
     fn window(&self) -> Option<Arc<Window>> {
         return self.window.read().unwrap().clone();
+    }
+
+    fn with_window_then_refresh_state(&self, action: &dyn Fn(&Window)) {
+        if let Some(window) = self.window() {
+            action(&window);
+        }
+        self.refresh_window_state();
     }
 }
 
@@ -2166,6 +2166,21 @@ impl WinitApplication {
         }
     }
 
+    // winit reports the exit without a position, so the leave carries the last position inside.
+    fn dispatch_pointer_leave(&self) {
+        let (x, y) = *self.state.pointer_position.lock().unwrap();
+        let data = build_winit_pointer_data(
+            x,
+            y,
+            self.state.pointer_buttons.load(Ordering::Acquire),
+            *self.state.modifiers.lock().unwrap(),
+            self.state.now(),
+        );
+        for sink in self.state.input_sinks(InputAttachmentKind::Pointer) {
+            (sink.pointer_leave)(&data);
+        }
+    }
+
     fn dispatch_pointer_move(&self, position: PhysicalPosition<f64>) {
         let scale = self.scale_factor();
         let logical = position.to_logical::<f64>(scale);
@@ -2179,21 +2194,6 @@ impl WinitApplication {
         );
         for sink in self.state.input_sinks(InputAttachmentKind::Pointer) {
             (sink.pointer_move)(&data);
-        }
-    }
-
-    // winit reports the exit without a position, so the leave carries the last position inside.
-    fn dispatch_pointer_leave(&self) {
-        let (x, y) = *self.state.pointer_position.lock().unwrap();
-        let data = build_winit_pointer_data(
-            x,
-            y,
-            self.state.pointer_buttons.load(Ordering::Acquire),
-            *self.state.modifiers.lock().unwrap(),
-            self.state.now(),
-        );
-        for sink in self.state.input_sinks(InputAttachmentKind::Pointer) {
-            (sink.pointer_leave)(&data);
         }
     }
 

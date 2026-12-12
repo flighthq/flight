@@ -9,6 +9,31 @@ use flight_input::{
 use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, Touch, TouchPhase};
 use winit::keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, PhysicalKey};
 
+#[cfg(test)]
+mod should_dispatch_winit_key_event_test {
+    use super::*;
+
+    #[test]
+    fn drops_synthetic_focus_presses_but_keeps_releases() {
+        assert!(!should_dispatch_winit_key_event(
+            ElementState::Pressed,
+            true
+        ));
+        assert!(should_dispatch_winit_key_event(
+            ElementState::Released,
+            true
+        ));
+        assert!(should_dispatch_winit_key_event(
+            ElementState::Pressed,
+            false
+        ));
+        assert!(should_dispatch_winit_key_event(
+            ElementState::Released,
+            false
+        ));
+    }
+}
+
 /// The DOM-compatible button number and `buttons` bit for one winit button.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WinitPointerButton {
@@ -362,13 +387,6 @@ fn get_flight_key_code_for_numpad_code(code: &str) -> i32 {
     };
 }
 
-fn get_winit_utf16_index(text: &str, byte_index: usize) -> i32 {
-    let Some(prefix) = text.get(..byte_index) else {
-        return -1;
-    };
-    return i32::try_from(prefix.encode_utf16().count()).unwrap_or(-1);
-}
-
 /// Returns the modifier state DOM reports for a key event: a modifier key's own keydown includes
 /// that modifier and its keyup excludes it, which winit's `ModifiersChanged` reports only after the
 /// key event.
@@ -392,6 +410,13 @@ pub fn get_winit_key_event_modifiers(
     return result;
 }
 
+fn get_winit_utf16_index(text: &str, byte_index: usize) -> i32 {
+    let Some(prefix) = text.get(..byte_index) else {
+        return -1;
+    };
+    return i32::try_from(prefix.encode_utf16().count()).unwrap_or(-1);
+}
+
 /// Returns whether a key event's text is committed text input. Control characters and Ctrl or Meta
 /// shortcuts are not text; Ctrl+Alt (AltGr on Windows) still produces text.
 pub fn is_winit_committed_key_text(text: &str, modifiers: ModifiersState) -> bool {
@@ -409,38 +434,6 @@ pub fn is_winit_press(state: ElementState) -> bool {
     return state == ElementState::Pressed;
 }
 
-/// Returns whether a native key event should reach ingress. Winit synthesizes presses for keys held
-/// while focus returns; replaying those presses duplicates key and text input. Synthetic releases
-/// still pass so focus loss cannot leave a key stuck down.
-pub(crate) fn should_dispatch_winit_key_event(state: ElementState, is_synthetic: bool) -> bool {
-    return !is_synthetic || state == ElementState::Released;
-}
-
-#[cfg(test)]
-mod should_dispatch_winit_key_event_test {
-    use super::*;
-
-    #[test]
-    fn drops_synthetic_focus_presses_but_keeps_releases() {
-        assert!(!should_dispatch_winit_key_event(
-            ElementState::Pressed,
-            true
-        ));
-        assert!(should_dispatch_winit_key_event(
-            ElementState::Released,
-            true
-        ));
-        assert!(should_dispatch_winit_key_event(
-            ElementState::Pressed,
-            false
-        ));
-        assert!(should_dispatch_winit_key_event(
-            ElementState::Released,
-            false
-        ));
-    }
-}
-
 fn modifier_bits(modifiers: ModifiersState) -> i32 {
     let mut bits = 0;
     if modifiers.shift_key() {
@@ -456,6 +449,13 @@ fn modifier_bits(modifiers: ModifiersState) -> i32 {
         bits |= 8;
     }
     return bits;
+}
+
+/// Returns whether a native key event should reach ingress. Winit synthesizes presses for keys held
+/// while focus returns; replaying those presses duplicates key and text input. Synthetic releases
+/// still pass so focus loss cannot leave a key stuck down.
+pub(crate) fn should_dispatch_winit_key_event(state: ElementState, is_synthetic: bool) -> bool {
+    return !is_synthetic || state == ElementState::Released;
 }
 
 /// Returns a DOM logical-key string.
