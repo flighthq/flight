@@ -18,12 +18,13 @@ use std::time::{Duration, Instant};
 use flight_app::{
     AppFrameCallback, AppProviderFuture, AppUnsubscribe, AppWindow, FullscreenTargetHandle,
     HostAppLocaleCapability, HostAppLoopCapability, HostElementFullscreenCapability,
-    HostWindowAppearanceCapability, HostWindowAttachCapability, HostWindowCapabilities,
-    HostWindowFocusCapability, HostWindowFullscreenCapability, HostWindowGeometryCapability,
-    HostWindowLifecycleCapability, HostWindowSizeConstraintsCapability, HostWindowStateCapability,
-    HostWindowVisibilityCapability, HostWindowZOrderCapability, WindowAttachmentOwnership,
-    WindowBounds, WindowCloseRequestListener, WindowMoveListener, WindowOptions,
-    WindowResizeListener, WindowResizeTargetHandle,
+    HostWindowAppearanceCapability, HostWindowAttachCapability, HostWindowAttentionCapability,
+    HostWindowCapabilities, HostWindowFocusCapability, HostWindowFullscreenCapability,
+    HostWindowGeometryCapability, HostWindowLifecycleCapability,
+    HostWindowSizeConstraintsCapability, HostWindowStateCapability, HostWindowVisibilityCapability,
+    HostWindowZOrderCapability, WindowAttachmentOwnership, WindowBounds,
+    WindowCloseRequestListener, WindowMoveListener, WindowOptions, WindowResizeListener,
+    WindowResizeTargetHandle,
 };
 use flight_entity::{Ref, allocate_entity};
 use flight_geometry::Vector2;
@@ -78,7 +79,7 @@ use sdl3::joystick::{Joystick, JoystickId};
 use sdl3::keyboard::Mod;
 use sdl3::mouse::{Cursor, MouseButton, MouseState};
 use sdl3::rect::Rect;
-use sdl3::video::{Display, GLContext, GLProfile, SwapInterval, Window, WindowPos};
+use sdl3::video::{Display, FlashOperation, GLContext, GLProfile, SwapInterval, Window, WindowPos};
 use sdl3::{EventPump, GamepadSubsystem, JoystickSubsystem, Sdl, VideoSubsystem};
 
 use crate::native_cursor::translate_sdl_cursor;
@@ -210,6 +211,7 @@ enum InputAttachmentKind {
 
 enum SdlWindowCommand {
     AlwaysOnTop(bool),
+    Attention(FlashOperation),
     Center,
     Close,
     Configure {
@@ -1524,6 +1526,22 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
         ),
     };
 
+    let flash_state = state.clone();
+    let request_state = state.clone();
+    let attention = HostWindowAttentionCapability {
+        provider: provider.clone(),
+        flash_window_frame: Some(Arc::new(move |_window| {
+            flash_state.enqueue(SdlWindowCommand::Attention(FlashOperation::Briefly));
+        })),
+        request_attention: Arc::new(move |_window, attention| {
+            request_state.enqueue(SdlWindowCommand::Attention(if attention {
+                FlashOperation::UntilFocused
+            } else {
+                FlashOperation::Cancel
+            }));
+        }),
+    };
+
     let focus_state = state.clone();
     let focus = HostWindowFocusCapability {
         provider: provider.clone(),
@@ -1675,6 +1693,7 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     return HostWindowCapabilities {
         appearance: Some(appearance),
         attach: Some(attach),
+        attention: Some(attention),
         focus: Some(focus),
         fullscreen: Some(fullscreen),
         geometry: Some(geometry),
@@ -2066,6 +2085,13 @@ pub fn get_sdl_host_window_attach_capability(
     host: &SdlHost,
 ) -> Option<&HostWindowAttachCapability> {
     return host.window_capabilities.attach.as_ref();
+}
+
+/// Borrows the filled window attention capability.
+pub fn get_sdl_host_window_attention_capability(
+    host: &SdlHost,
+) -> Option<&HostWindowAttentionCapability> {
+    return host.window_capabilities.attention.as_ref();
 }
 
 /// Borrows the filled window capability group.
@@ -2873,6 +2899,9 @@ impl SdlHost {
             SdlWindowCommand::AlwaysOnTop(enabled) => unsafe {
                 sdl3::sys::video::SDL_SetWindowAlwaysOnTop(window.raw(), enabled);
             },
+            SdlWindowCommand::Attention(operation) => {
+                let _ = window.flash(operation);
+            }
             SdlWindowCommand::Center => {
                 window.set_position(WindowPos::Centered, WindowPos::Centered);
             }

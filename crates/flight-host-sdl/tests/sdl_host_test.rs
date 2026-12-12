@@ -40,6 +40,8 @@ fn assert_borrowed_lifetimes<'host>(host: &'host SdlHost) {
     let _: Option<&'host flight_surface::HostGlCapability> = get_sdl_host_gl_capability(host);
     let _: Option<&'host flight_app::HostWindowAppearanceCapability> =
         get_sdl_host_window_appearance_capability(host);
+    let _: Option<&'host flight_app::HostWindowAttentionCapability> =
+        get_sdl_host_window_attention_capability(host);
     let _: Option<&'host flight_app::HostWindowFocusCapability> =
         get_sdl_host_window_focus_capability(host);
     let _: Option<&'host flight_app::HostWindowFullscreenCapability> =
@@ -145,7 +147,6 @@ fn assert_common_capabilities(host: &SdlHost) {
     );
 
     let window = get_sdl_host_window_capabilities(host);
-    assert!(window.attention.is_none());
     assert!(window.content_protection.is_none());
     assert!(window.hierarchy.is_none());
     assert!(window.progress.is_none());
@@ -159,6 +160,11 @@ fn assert_common_capabilities(host: &SdlHost) {
     assert_leaf!(
         get_sdl_host_window_attach_capability(host),
         window.attach,
+        provider
+    );
+    assert_leaf!(
+        get_sdl_host_window_attention_capability(host),
+        window.attention,
         provider
     );
     assert_leaf!(
@@ -504,6 +510,17 @@ fn main() {
         SdlPumpStatus::Continue
     );
     assert_eq!(sdl_text_input_area(), (12, 34, 64, 18, 0));
+    let attention = get_sdl_host_window_attention_capability(&host)
+        .expect("window attention capability")
+        .clone();
+    let app_window = flight_app::create_app_window();
+    flight_app::flash_window_frame(&attention, &app_window);
+    flight_app::request_window_attention(&attention, &app_window, true);
+    flight_app::request_window_attention(&attention, &app_window, false);
+    assert_eq!(
+        pump_sdl_host(&mut host).expect("apply SDL window-attention commands"),
+        SdlPumpStatus::Continue
+    );
     assert!(get_sdl_host_wgpu_capabilities(&host).context.is_some());
     assert!(get_sdl_host_gl_capabilities(&host).context.is_none());
     assert!(get_sdl_host_wgpu_capability(&host).is_some());
@@ -975,6 +992,11 @@ mod get_sdl_host_window_appearance_capability {
 }
 
 mod get_sdl_host_window_attach_capability {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_host_window_attention_capability {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }

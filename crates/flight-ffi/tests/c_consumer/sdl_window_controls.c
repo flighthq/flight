@@ -103,6 +103,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   void *geometry = flight_get_sdl_host_window_geometry_capability(host);
+  void *attention = flight_get_sdl_host_window_attention_capability(host);
   void *fullscreen = flight_get_sdl_host_element_fullscreen_capability(host);
   void *input_drop_file = flight_get_sdl_host_input_drop_file_capability(host);
   void *input_focus = flight_get_sdl_host_input_focus_capability(host);
@@ -112,12 +113,15 @@ int main(int argc, char **argv) {
   void *resize_target = flight_get_sdl_host_window_resize_target(host);
   void *fullscreen_target = flight_get_sdl_host_fullscreen_target(host);
   void *lock_target = flight_get_sdl_host_pointer_lock_target(host);
-  CHECK(geometry != NULL && fullscreen != NULL && input_drop_file != NULL);
+  CHECK(geometry != NULL && attention != NULL && fullscreen != NULL && input_drop_file != NULL);
   CHECK(input_focus != NULL && input_source != NULL && input_text != NULL && pointer_lock != NULL);
   CHECK(resize_target != NULL && fullscreen_target != NULL && lock_target != NULL);
 
   /* A resize the window reports reaches the app window through the host's resize target. */
   void *win = flight_create_app_window();
+  flight_flash_window_frame(attention, win);
+  flight_request_window_attention(attention, win, true);
+  flight_request_window_attention(attention, win, false);
   flight_attach_window_drop_file(input_drop_file, win, lock_target);
   flight_attach_window_focus(input_focus, win, lock_target);
   flight_attach_window_resize(geometry, win, resize_target);

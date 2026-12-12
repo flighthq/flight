@@ -252,6 +252,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_host_window_attach_capability",
         ),
         (
+            "get_sdl_host_window_attention_capability",
+            "flight_get_sdl_host_window_attention_capability",
+        ),
+        (
             "get_sdl_host_lifecycle_capability",
             "flight_get_sdl_host_lifecycle_capability",
         ),
@@ -419,6 +423,10 @@ const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_sdl_window_carrier",
     ),
     (
+        "*const flight_sdk::HostWindowAttentionCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
         "*const flight_sdk::HostWindowFocusCapability",
         "ffi_resolve_sdl_window_carrier",
     ),
@@ -460,6 +468,7 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_create_sdl_host_wgpu_options",
     "flight_run_sdl_host",
     "flight_get_sdl_host_window_appearance_capability",
+    "flight_get_sdl_host_window_attention_capability",
     "flight_get_sdl_host_window_focus_capability",
     "flight_get_sdl_host_window_fullscreen_capability",
     "flight_get_sdl_host_window_geometry_capability",
