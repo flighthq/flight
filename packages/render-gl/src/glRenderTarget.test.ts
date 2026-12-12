@@ -296,6 +296,23 @@ describe('drawGlTextureRenderTargetResult', () => {
       target.texture,
     );
   });
+
+  it('composites a baked texture with its base shader when the source proxy has a color adjustment', () => {
+    const { state, gl } = makeState();
+    const screen = createGlScreenRenderTarget(gl);
+    const pass = beginGlRenderPass(state, screen);
+    const node = getOrCreateRenderProxy2D(state, createDisplayObject());
+    node.colorMatrix = new Float32Array([0.5, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0]);
+    const target = createGlTextureRenderTarget(state, { width: 64, height: 48 });
+    vi.clearAllMocks();
+
+    drawGlTextureRenderTargetResult(pass, node, target, createMatrix());
+
+    expect(getGlRenderStateRuntime(state).context.currentShader?.program).toBe(
+      getGlRenderStateRuntime(state).defaultBitmapShader?.program,
+    );
+    expect(gl.drawElements).toHaveBeenCalledOnce();
+  });
 });
 
 describe('explainGlTextureRenderTarget', () => {

@@ -1,4 +1,6 @@
-import { createMatrix } from '@flighthq/geometry/contract';
+import { createClipRegionFromContours } from '@flighthq/clip/contract';
+import { createMatrix, setRectangle } from '@flighthq/geometry/contract';
+import { getNodeLocalBoundsRectangle } from '@flighthq/node/contract';
 import {
   beginWgpuScreenRenderPassForTest,
   createWgpuRenderStateForTest,
@@ -6,7 +8,11 @@ import {
   installWgpuMock,
 } from '@flighthq/render-wgpu/contract';
 import type { WgpuRenderPassEncoder, WgpuRenderState } from '@flighthq/render-wgpu/contract';
+import { createRenderCache, getRenderProxy2D } from '@flighthq/render/contract';
+import { createDisplayObject, setNode2DClip } from '@flighthq/scene2d/contract';
 
+import { createWgpuCacheState, refreshWgpuRenderCache } from './wgpuCache.ts';
+import { enableWgpuClipSupport } from './wgpuClip.ts';
 import { popWgpuClipContours, pushWgpuClipContours } from './wgpuClipContours.ts';
 
 beforeAll(() => {
@@ -67,6 +73,33 @@ describe('popWgpuClipContours', () => {
 });
 
 describe('pushWgpuClipContours', () => {
+  it('projects a contour into its cache target and restores the source transform', async () => {
+    const owner = await createWgpuRenderStateForTest();
+    const state = createWgpuCacheState(owner, owner.deviceState);
+    enableWgpuClipSupport(state);
+    const upload = vi.spyOn(state.device.queue, 'writeBuffer');
+    const source = createDisplayObject();
+    source.x = 150;
+    source.y = 80;
+    source.scaleX = 2;
+    source.scaleY = 2;
+    setRectangle(getNodeLocalBoundsRectangle(source), -10, -6, 50, 50);
+    setNode2DClip(source, createClipRegionFromContours(SQUARE, 'nonZero'));
+    const cache = createRenderCache();
+
+    expect(refreshWgpuRenderCache(owner, state, cache, source, { padding: 7 })).toBe(true);
+
+    const uniform = upload.mock.calls
+      .map(([, , data]) => data)
+      .find((data): data is Float32Array => data instanceof Float32Array && data.length === 12);
+    expect(uniform?.[0]).toBeCloseTo(2 / 64);
+    expect(uniform?.[5]).toBeCloseTo(2 / 64);
+    expect(uniform?.[8]).toBeCloseTo((2 * 17) / 64 - 1);
+    expect(uniform?.[9]).toBeCloseTo(1 - (2 * 51) / 64);
+    expect(cache.transform).toMatchObject({ tx: -17, ty: -13 });
+    expect(getRenderProxy2D(state, source)?.transform2D).toMatchObject({ a: 2, d: 2, tx: 150, ty: 80 });
+  });
+
   it('increments the stencil depth and records the clip on the stack', async () => {
     const state = await makeState();
     const runtime = getWgpuRenderStateRuntime(state);
