@@ -8,6 +8,7 @@ public:
   - standardWgpuTextureResolvers
 
 protected:
+  - createWgpuBlendComponentRealization
   - beginWgpuCustomDraw
   - createWgpuTrianglesBuffers
   - disposeWgpuTrianglesBuffers

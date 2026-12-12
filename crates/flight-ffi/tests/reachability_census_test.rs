@@ -249,6 +249,13 @@ const BYTE_ASSET_OPERATIONS: &[(&str, &str)] = &[
     ("registerAssetLoader", "flight_register_asset_byte_loader"),
 ];
 
+const WGPU_BLEND_FUNCTIONS: &[&str] = &[
+    "flight_explain_wgpu_blend_mode",
+    "flight_is_wgpu_blend_mode_supported",
+    "flight_register_default_wgpu_blend_modes",
+    "flight_register_wgpu_blend_mode",
+];
+
 // The SDL renderer host and the optional SDL service host do not supply app-update, global-
 // shortcut or shell capabilities. These outcome readers therefore stop at the same documented
 // host boundary in default, host-sdl-services and native builds. The host-sdl ceiling predates
@@ -285,6 +292,12 @@ fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &s
         return generated
             .lines()
             .any(|line| line == PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION);
+    }
+    if WGPU_BLEND_FUNCTIONS.contains(&function)
+        && !cfg!(any(feature = "host-headless", feature = "host-winit"))
+    {
+        let row = format!("exempt|{function}|provisional_wgpu_host|transitive");
+        return generated.lines().any(|line| line == row);
     }
     if JSON_PREFERENCES_FUNCTIONS.contains(&function) {
         let row = format!(
@@ -956,6 +969,29 @@ fn assert_wgpu_carrier_reaches_host_boundary(
             );
         }
         actual => panic!("WGPU carrier producer left {function} in unexpected state {actual:?}"),
+    }
+}
+
+#[test]
+fn wgpu_blend_registry_reaches_the_native_host_and_projects_blend_components() {
+    let functions = function_rows();
+    for &function in WGPU_BLEND_FUNCTIONS {
+        assert_wgpu_carrier_reaches_host_boundary(&functions, function);
+        if cfg!(any(feature = "host-headless", feature = "host-winit")) {
+            assert_eq!(functions[function].classification, "reachable", "{function}");
+        }
+    }
+
+    for function in [
+        "flight_create_wgpu_blend_component_realization",
+        "flight_get_wgpu_blend_component_realization_dst_factor",
+        "flight_get_wgpu_blend_component_realization_operation",
+        "flight_get_wgpu_blend_component_realization_src_factor",
+        "flight_set_wgpu_blend_component_realization_dst_factor",
+        "flight_set_wgpu_blend_component_realization_operation",
+        "flight_set_wgpu_blend_component_realization_src_factor",
+    ] {
+        assert_eq!(functions[function].classification, "reachable", "{function}");
     }
 }
 

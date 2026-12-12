@@ -55,6 +55,18 @@ pub struct WgpuBlendRealization {
     pub color: WgpuBlendComponentRealization,
 }
 
+pub fn create_wgpu_blend_component_realization(
+    src_factor: WgpuBlendFactor,
+    dst_factor: WgpuBlendFactor,
+    operation: WgpuBlendOperation,
+) -> WgpuBlendComponentRealization {
+    return WgpuBlendComponentRealization {
+        dst_factor,
+        operation,
+        src_factor,
+    };
+}
+
 pub fn create_wgpu_blend_realization(
     color_src_factor: WgpuBlendFactor,
     color_dst_factor: WgpuBlendFactor,
@@ -64,16 +76,16 @@ pub fn create_wgpu_blend_realization(
     alpha_operation: WgpuBlendOperation,
 ) -> WgpuBlendRealization {
     return WgpuBlendRealization {
-        alpha: WgpuBlendComponentRealization {
-            dst_factor: alpha_dst_factor,
-            operation: alpha_operation,
-            src_factor: alpha_src_factor,
-        },
-        color: WgpuBlendComponentRealization {
-            dst_factor: color_dst_factor,
-            operation: color_operation,
-            src_factor: color_src_factor,
-        },
+        alpha: create_wgpu_blend_component_realization(
+            alpha_src_factor,
+            alpha_dst_factor,
+            alpha_operation,
+        ),
+        color: create_wgpu_blend_component_realization(
+            color_src_factor,
+            color_dst_factor,
+            color_operation,
+        ),
     };
 }
 
@@ -147,7 +159,7 @@ pub fn register_wgpu_blend_mode(
     *table = Arc::new(with_kind_map_entry(table, mode, realization));
 }
 
-pub fn is_wgpu_blend_mode_supported(state: &WgpuRenderState, mode: &BlendMode) -> bool {
+pub fn is_wgpu_blend_mode_supported(state: &WgpuRenderState, mode: &str) -> bool {
     return state
         .runtime
         .registries
@@ -156,7 +168,7 @@ pub fn is_wgpu_blend_mode_supported(state: &WgpuRenderState, mode: &BlendMode) -
         .is_some_and(|table| table.entries.contains_key(mode));
 }
 
-pub fn explain_wgpu_blend_mode(state: &WgpuRenderState, mode: &BlendMode) -> Option<String> {
+pub fn explain_wgpu_blend_mode(state: &WgpuRenderState, mode: &str) -> Option<String> {
     return (!is_wgpu_blend_mode_supported(state, mode))
         .then(|| format!("WGPU blend mode \"{mode}\" is unregistered; using normal blending"));
 }

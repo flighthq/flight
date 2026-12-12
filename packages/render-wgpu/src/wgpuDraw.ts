@@ -548,7 +548,7 @@ export function updateWgpuTextureEntry(
   );
 }
 
-// Pre-warm the normal + blend pipelines so the first frame doesn't stall.
+// Pre-warm normal and the additive realization installed on this state.
 export function warmWgpuPipelines(state: WgpuRenderState): void {
   getWgpuPipeline(state, BlendMode.Normal, 'normal');
   getWgpuPipeline(state, BlendMode.Add, 'normal');

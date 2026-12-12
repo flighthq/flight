@@ -1,9 +1,22 @@
 import { BlendMode } from '@flighthq/materials/contract';
 import { withKindMapEntry } from '@flighthq/registry/contract';
 
-import type { WgpuBlendFactor, WgpuBlendOperation, WgpuBlendRealization } from './types/WgpuRenderPipeline.ts';
+import type {
+  WgpuBlendComponentRealization,
+  WgpuBlendFactor,
+  WgpuBlendOperation,
+  WgpuBlendRealization,
+} from './types/WgpuRenderPipeline.ts';
 import type { WgpuRenderState } from './types/WgpuRenderState.ts';
 import { getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
+
+export function createWgpuBlendComponentRealization(
+  srcFactor: WgpuBlendFactor,
+  dstFactor: WgpuBlendFactor,
+  operation: WgpuBlendOperation,
+): WgpuBlendComponentRealization {
+  return { srcFactor, dstFactor, operation };
+}
 
 export function createWgpuBlendRealization(
   colorSrcFactor: WgpuBlendFactor,
@@ -14,8 +27,8 @@ export function createWgpuBlendRealization(
   alphaOperation: WgpuBlendOperation,
 ): WgpuBlendRealization {
   return {
-    color: { srcFactor: colorSrcFactor, dstFactor: colorDstFactor, operation: colorOperation },
-    alpha: { srcFactor: alphaSrcFactor, dstFactor: alphaDstFactor, operation: alphaOperation },
+    color: createWgpuBlendComponentRealization(colorSrcFactor, colorDstFactor, colorOperation),
+    alpha: createWgpuBlendComponentRealization(alphaSrcFactor, alphaDstFactor, alphaOperation),
   };
 }
 

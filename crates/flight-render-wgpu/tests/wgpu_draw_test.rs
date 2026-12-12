@@ -892,6 +892,7 @@ mod warm_wgpu_pipelines {
     #[test]
     fn pre_populates_the_pipeline_cache() {
         let mut state = create_wgpu_render_state_for_test(None);
+        register_default_wgpu_blend_modes(&mut state);
         let before = pipeline_cache_size(&state);
         warm_wgpu_pipelines(&mut state);
         let after = pipeline_cache_size(&state);

@@ -33,6 +33,7 @@ mod register_wgpu_bitmap_shader {
     #[test]
     fn replaces_a_previously_registered_shader() {
         let mut state = create_wgpu_render_state_for_test(None);
+        register_default_wgpu_blend_modes(&mut state);
         let shader1 = create_fake_shader(&mut state, "Add");
         let shader2 = create_fake_shader(&mut state, "Screen");
         assert_ne!(shader1.pipeline, shader2.pipeline);

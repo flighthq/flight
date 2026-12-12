@@ -986,7 +986,7 @@ fn upload_wgpu_image_resource_entry(
     return Some(new_wgpu_texture_entry(texture, view, mip_level_count));
 }
 
-/// Pre-builds the normal and additive pipelines so the first frame does not stall (TS
+/// Pre-builds normal and the additive realization installed on this state (TS
 /// `warmWgpuPipelines`).
 pub fn warm_wgpu_pipelines(state: &mut WgpuRenderState) {
     get_wgpu_pipeline(

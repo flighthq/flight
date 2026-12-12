@@ -163,6 +163,11 @@ static int verify_wgpu_vendor_blend_mode(void *state, void *target) {
   void *copy_source = flight_create_wgpu_blend_realization(
       FACTOR_ONE, FACTOR_ZERO, OPERATION_ADD, FACTOR_ONE, FACTOR_ZERO, OPERATION_ADD);
   CHECK(keep_destination != NULL && copy_source != NULL);
+  void *component =
+      flight_create_wgpu_blend_component_realization(FACTOR_ZERO, FACTOR_ONE, OPERATION_ADD);
+  CHECK(component != NULL);
+  CHECK(flight_get_wgpu_blend_component_realization_src_factor(component) == FACTOR_ZERO);
+  flight_free_wgpu_blend_component_realization(component);
   void *proxies = flight_create_wgpu_scene_2d_render_proxies();
   CHECK(proxies != NULL && flight_prepare_wgpu_scene_2d_render(state, proxies, root));
 
