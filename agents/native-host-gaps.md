@@ -107,7 +107,6 @@ On both hosts unless the library cannot do it:
 
 Each of these was observed by the adapter on 0.7.0. Reproduce first; if it does not reproduce, say so.
 
-- wgpu has no `subtract` blend mode while GL does;
 - closing the last SDL window raises the close request twice, once as a window close and once as quit;
 - winit surface alpha: a window created opaque is composited as if premultiplied-transparent;
 - a clip applied inside a cached bitmap uses the wrong coordinate space, on GL and wgpu;
@@ -131,4 +130,7 @@ Under discussion with the owner; do not start:
   wrapping a render pass in cleanup. Whether any of these earns a seam in Flight is undecided.
 - audio filters and effect sends;
 - several windows served by one event pump;
-- a GLSL front end for wgpu.
+- a GLSL front end for wgpu;
+- anything about blend modes. `Subtract` is deliberately unnamed and the wgpu table already carries it;
+  an earlier draft of this document listed it as a defect in error. Blend and composite questions are
+  governed by [blend / composite architecture](blend-composite-architecture.md).
