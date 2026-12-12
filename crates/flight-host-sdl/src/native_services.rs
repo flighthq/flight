@@ -1923,7 +1923,7 @@ impl SdlServiceNativeState {
             )
         })?;
         let events = gamepad
-            .poll()
+            .update()
             .map_err(|error| service_failure(SdlServiceFailureKind::Gamepad, error))?;
         for event in events {
             match event {

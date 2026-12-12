@@ -18,6 +18,13 @@ use sdl3::sys::init::{SDL_INIT_GAMEPAD, SDL_WasInit};
 
 #[test]
 fn gamepad_service_is_windowless_and_caller_driven() {
+    let queue_owner = sdl3::init().expect("create the caller's SDL owner");
+    let queue_events = queue_owner
+        .event()
+        .expect("obtain the caller's event sender");
+    let mut queue_pump = queue_owner
+        .event_pump()
+        .expect("obtain the caller's sole event pump");
     let root = std::env::current_dir()
         .expect("current directory")
         .join(PathBuf::from("target/flight-sdl-gamepad-windowless-test"));
@@ -47,7 +54,15 @@ fn gamepad_service_is_windowless_and_caller_driven() {
         true
     });
     let release = (ingress.attach_gamepad)(&source, sink, None);
+    queue_events
+        .push_event(sdl3::event::Event::Quit { timestamp: 1 })
+        .expect("queue a caller-owned event");
     pump_sdl_service_host(&mut host).expect("caller-driven gamepad pump");
+    assert!(
+        queue_pump
+            .poll_iter()
+            .any(|event| matches!(event, sdl3::event::Event::Quit { .. }))
+    );
     release();
 
     destroy_sdl_service_host(host).expect("destroy gamepad-only service host");
@@ -63,6 +78,9 @@ fn gamepad_service_is_windowless_and_caller_driven() {
         enabled_checks.load(Ordering::Acquire),
         checks_before_stale_attach
     );
+    drop(queue_pump);
+    drop(queue_events);
+    drop(queue_owner);
     // SAFETY: explicit teardown completed on this test's creator thread.
     assert_eq!(unsafe { SDL_WasInit(SDL_INIT_GAMEPAD) }.value(), 0);
 }
