@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 
+mod glyph_style_synthesis;
 mod opentype_backend;
 #[cfg(feature = "system-discovery")]
 mod system_discovery;

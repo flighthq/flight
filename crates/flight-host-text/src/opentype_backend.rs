@@ -167,6 +167,30 @@ struct BackendFace {
     bytes: Arc<[u8]>,
     face_index: u32,
     reverse_cmap: Box<[i32]>,
+    style: FaceStyle,
+}
+
+/// A face's own design weight (100 to 900) and slant, read once from its OS/2 table when it loads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FaceStyle {
+    pub(crate) italic: bool,
+    pub(crate) weight: u16,
+}
+
+impl Default for FaceStyle {
+    fn default() -> Self {
+        return FaceStyle {
+            italic: false,
+            weight: 400,
+        };
+    }
+}
+
+impl FaceStyle {
+    /// A weight of 600 (semibold) or more draws as bold, matching CSS font matching.
+    pub(crate) fn is_bold(&self) -> bool {
+        return self.weight >= 600;
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -219,10 +243,20 @@ pub(crate) fn create_face(
     let bytes = normalize_font_bytes(bytes, limits)?;
     let parsed = validate_bytes(&bytes, face_index)?;
     let reverse_cmap = build_reverse_cmap(&parsed, limits)?;
+    let weight = parsed.weight().to_number();
+    let style = FaceStyle {
+        italic: parsed.is_italic() || parsed.is_oblique(),
+        weight: if parsed.is_bold() {
+            weight.max(700)
+        } else {
+            weight
+        },
+    };
     let backend = Arc::new(BackendFace {
         bytes: Arc::from(bytes),
         face_index,
         reverse_cmap,
+        style,
     });
     return Ok(Arc::new(FontFace {
         handle: FontFaceHandle {
@@ -536,6 +570,11 @@ fn apply_ttf_variations(face: &mut Face<'_>, variations: &[FontVariation]) {
             variation.value,
         );
     }
+}
+
+/// The loaded face's own bold and italic design, or the regular style for a foreign face.
+pub(crate) fn get_face_style(face: &FontFace) -> FaceStyle {
+    return backend_face(face).map_or(FaceStyle::default(), |backend| backend.style);
 }
 
 fn backend_face(face: &FontFace) -> Option<Arc<BackendFace>> {
@@ -1218,7 +1257,15 @@ pub(crate) fn shape(
     let script = buffer.script().tag().to_string();
     let shaped = rustybuzz::shape(&shaping_face, &features, buffer);
     let scale = format.size.unwrap_or(12.0) / shaping_face.units_per_em() as f32;
-    let letter_spacing = format.letter_spacing.unwrap_or(0.0);
+    let font_size = format.size.unwrap_or(12.0);
+    // A bold the face's own design lacks is synthesized at raster time, which widens every glyph.
+    let synthetic_bold = format.bold.unwrap_or(false) && !get_face_style(face).is_bold();
+    let letter_spacing = format.letter_spacing.unwrap_or(0.0)
+        + if synthetic_bold {
+            crate::glyph_style_synthesis::get_synthetic_bold_stroke(font_size)
+        } else {
+            0.0
+        };
     let byte_to_utf16 = create_byte_to_utf16_map(text);
     let glyphs: Vec<ShapedGlyph> = shaped
         .glyph_infos()

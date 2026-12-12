@@ -599,6 +599,37 @@ mod disabled_system_discovery {
 mod discover_system_font_with_text_host {
     use super::*;
 
+    #[cfg(feature = "system-discovery")]
+    #[test]
+    fn loads_every_style_of_the_family_so_a_bold_format_draws_the_bold_face() {
+        let directory = TestDirectory::create();
+        fs::write(
+            directory.path().join("a-regular.ttf"),
+            synthetic_named_styled_font("Pair", 600.0, 400, false),
+        )
+        .expect("regular file");
+        fs::write(
+            directory.path().join("b-bold.ttf"),
+            synthetic_named_styled_font("Pair", 800.0, 700, false),
+        )
+        .expect("bold file");
+        let mut options = create_text_host_options();
+        options.font_directories = vec![directory.path().to_string_lossy().into_owned()];
+        let host = create_text_host(Some(&options));
+        discover_system_font_with_text_host(&host, "Pair").expect("discovered family");
+        let mut bold = format("Pair", 20.0);
+        bold.bold = Some(true);
+        let advance = |format: &TextFormat| -> f32 {
+            return shape_text_with_text_host(&host, "A", format, None)
+                .expect("run")
+                .read()
+                .expect("run")
+                .advance_width;
+        };
+        assert_eq!(advance(&format("Pair", 20.0)), 12.0);
+        assert_eq!(advance(&bold), 16.0);
+    }
+
     #[test]
     fn reports_unavailable_discovery_without_roots() {
         let mut options = create_text_host_options();
@@ -865,6 +896,77 @@ mod explain_text_host_shape {
 
 mod face_selection_and_lifecycle_contracts {
     use super::*;
+
+    fn advance(host: &TextHost, format: &TextFormat) -> f32 {
+        return shape_text_with_text_host(host, "A", format, None)
+            .expect("styled run")
+            .read()
+            .expect("run")
+            .advance_width;
+    }
+
+    fn styled(bold: bool, italic: bool) -> TextFormat {
+        let mut styled = format("styled", 20.0);
+        styled.bold = Some(bold);
+        styled.italic = Some(italic);
+        return styled;
+    }
+
+    #[test]
+    fn selects_the_familys_own_bold_and_italic_faces_for_a_styled_format() {
+        // At 20px on a 1000-unit em, the regular face advances 12px, bold 16px and italic 14px.
+        let host = create_text_host(None);
+        for (font, label) in [
+            (synthetic_styled_font(600.0, 400, false), "regular"),
+            (synthetic_styled_font(800.0, 700, false), "bold"),
+            (synthetic_styled_font(700.0, 400, true), "italic"),
+        ] {
+            assert!(
+                load_font_bytes_with_text_host(&host, "styled", &font, None).is_some(),
+                "{label}"
+            );
+        }
+        assert_eq!(advance(&host, &styled(false, false)), 12.0);
+        assert_eq!(advance(&host, &styled(true, false)), 16.0);
+        assert_eq!(advance(&host, &styled(false, true)), 14.0);
+        // No bold italic face: the italic face is nearest, and its bold is synthesized one pixel wider.
+        assert_eq!(advance(&host, &styled(true, true)), 15.0);
+    }
+
+    #[test]
+    fn synthesizes_bold_and_oblique_from_the_regular_face_when_the_family_lacks_them() {
+        let host = create_text_host(None);
+        let regular = synthetic_styled_font(600.0, 400, false);
+        assert!(load_font_bytes_with_text_host(&host, "styled", &regular, None).is_some());
+        assert_eq!(advance(&host, &styled(true, false)), 13.0);
+
+        let plain =
+            rasterize_glyph_with_text_host(&host, 'A' as u32, &raster_options("styled", 20.0))
+                .expect("regular glyph");
+        let mut bold_options = raster_options("styled", 20.0);
+        bold_options.font_weight = Some(flight_font::GlyphRasterizeFontWeight::String(
+            flight_font::GlyphRasterizeFontWeightString {
+                value: "bold".to_string(),
+            },
+        ));
+        let bold = rasterize_glyph_with_text_host(&host, 'A' as u32, &bold_options).expect("bold");
+        assert_eq!(
+            (bold.width, bold.advance),
+            (plain.width + 1, plain.advance + 1.0)
+        );
+
+        let mut italic_options = raster_options("styled", 20.0);
+        italic_options.font_style = Some("italic".to_string());
+        let italic =
+            rasterize_glyph_with_text_host(&host, 'A' as u32, &italic_options).expect("italic");
+        assert!(
+            italic.width > plain.width,
+            "{} > {}",
+            italic.width,
+            plain.width
+        );
+        assert_eq!(italic.advance, plain.advance);
+    }
 
     #[test]
     fn enforces_loader_create_add_and_validation_boundaries() {

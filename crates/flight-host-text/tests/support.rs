@@ -325,6 +325,47 @@ pub(crate) fn synthetic_named_font(family: &str, advance: f32) -> Box<[u8]> {
     return assemble_sfnt_font(0x0001_0000, &tables);
 }
 
+/// A square-glyph font advancing `advance` units whose OS/2 table declares `weight` and, when
+/// `italic`, the italic bit, so a host reads a styled face.
+pub(crate) fn synthetic_styled_font(advance: f32, weight: u16, italic: bool) -> Box<[u8]> {
+    return with_os2_style(&synthetic_font_with_advance(advance), weight, italic);
+}
+
+/// `synthetic_styled_font` carrying `family` in its name table, for discovery.
+#[cfg(feature = "system-discovery")]
+pub(crate) fn synthetic_named_styled_font(
+    family: &str,
+    advance: f32,
+    weight: u16,
+    italic: bool,
+) -> Box<[u8]> {
+    return with_os2_style(&synthetic_named_font(family, advance), weight, italic);
+}
+
+fn with_os2_style(font: &[u8], weight: u16, italic: bool) -> Box<[u8]> {
+    let mut tables = read_sfnt_tables(font);
+    // A version 0 OS/2 table: usWeightClass at 4, usWidthClass at 6, fsSelection at 62.
+    let mut os2 = vec![0_u8; 78];
+    put_u16(&mut os2, 4, weight);
+    put_u16(&mut os2, 6, 5);
+    let mut selection = 0_u16;
+    if italic {
+        selection |= 1;
+    }
+    if weight >= 700 {
+        selection |= 1 << 5;
+    }
+    if selection == 0 {
+        selection = 1 << 6;
+    }
+    put_u16(&mut os2, 62, selection);
+    tables.push(SfntFontTable {
+        data: os2.into_boxed_slice(),
+        tag: u32::from_be_bytes(*b"OS/2"),
+    });
+    return assemble_sfnt_font(0x0001_0000, &tables);
+}
+
 pub(crate) fn synthetic_woff() -> Box<[u8]> {
     let plain = synthetic_font();
     let mut woff = encode_synthetic_woff(&plain, None);

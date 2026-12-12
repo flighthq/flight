@@ -5,8 +5,8 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use flight_buffer::get_array_buffer_storage;
 use flight_entity::{FlightError, FlightErrorKind, Ref, Unknown};
 use flight_font::{
-    FontFace, FontFaceSource, FontVariationAxis, GlyphRasterizeOptions, GlyphRasterizedBitmap,
-    HostFontCapabilities, HostFontLoadingCapability, HostGlyphCapabilities,
+    FontFace, FontFaceSource, FontVariationAxis, GlyphRasterizeFontWeight, GlyphRasterizeOptions,
+    GlyphRasterizedBitmap, HostFontCapabilities, HostFontLoadingCapability, HostGlyphCapabilities,
     HostGlyphRasterizerCapability,
 };
 use flight_host::{FontFaceHandle, ProviderRef};
@@ -16,6 +16,7 @@ use flight_textshaper::{
     TextShaperOptions, create_shaped_run,
 };
 
+use crate::glyph_style_synthesis::synthesize_glyph_style;
 use crate::opentype_backend::{self, BackendFailure, BackendLimits, RasterFailure};
 use crate::types::*;
 
@@ -128,7 +129,12 @@ fn create_glyph_capabilities(
             measure_metrics: Some(Arc::new(move |options| {
                 return catch_operation(|| {
                     require_alive(&metrics_state).ok()?;
-                    let face = find_face(&metrics_state, Some(&options.font_family)).ok()?;
+                    let face = find_face(
+                        &metrics_state,
+                        Some(&options.font_family),
+                        get_raster_face_style(options),
+                    )
+                    .ok()?;
                     return opentype_backend::measure_metrics(&face, options);
                 })
                 .flatten();
@@ -170,7 +176,8 @@ fn create_shaper_capabilities(
             provider: provider.clone(),
             get_code_point_for_glyph: Some(Arc::new(move |glyph_id| {
                 return catch_operation(|| {
-                    let face = find_face(&code_point_state, None).ok()?;
+                    let face =
+                        find_face(&code_point_state, None, FaceStyleRequest::default()).ok()?;
                     return Some(opentype_backend::get_code_point_for_glyph(&face, glyph_id));
                 })
                 .flatten()
@@ -182,14 +189,14 @@ fn create_shaper_capabilities(
             })),
             get_glyph_extents: Some(Arc::new(move |glyph_id| {
                 return catch_operation(|| {
-                    let face = find_face(&extents_state, None).ok()?;
+                    let face = find_face(&extents_state, None, FaceStyleRequest::default()).ok()?;
                     return opentype_backend::get_glyph_extents(&face, glyph_id, 12.0);
                 })
                 .flatten();
             })),
             get_glyph_index_for_code_point: Some(Arc::new(move |code_point| {
                 return catch_operation(|| {
-                    let face = find_face(&index_state, None).ok()?;
+                    let face = find_face(&index_state, None, FaceStyleRequest::default()).ok()?;
                     return Some(opentype_backend::get_glyph_index_for_code_point(
                         &face, code_point,
                     ));
@@ -199,7 +206,7 @@ fn create_shaper_capabilities(
             })),
             get_glyph_name: Some(Arc::new(move |glyph_id| {
                 return catch_operation(|| {
-                    let face = find_face(&name_state, None).ok()?;
+                    let face = find_face(&name_state, None, FaceStyleRequest::default()).ok()?;
                     return Some(opentype_backend::get_glyph_name(&face, glyph_id));
                 })
                 .flatten()
@@ -391,7 +398,7 @@ fn discover_with_parts(
     }
     #[cfg(feature = "system-discovery")]
     {
-        let bytes = crate::system_discovery::find_font_bytes(
+        let files = crate::system_discovery::find_font_bytes(
             &options.font_directories,
             family,
             options.max_discovery_files,
@@ -408,7 +415,55 @@ fn discover_with_parts(
                 "no matching font family was found in the configured roots",
             ),
         })?;
-        return load_with_parts(state, options, provider, family, &bytes, 0, register);
+        // Every style of the family loads, one face per weight and slant, so a later bold or italic
+        // request selects the family's own face. The face returned is the one nearest regular.
+        let mut loaded: Vec<Arc<FontFace>> = Vec::new();
+        let mut last_failure = None;
+        for bytes in &files {
+            match load_with_parts(state, options, provider, family, bytes, 0, false) {
+                Ok(face) => {
+                    let style = opentype_backend::get_face_style(&face);
+                    if loaded
+                        .iter()
+                        .all(|other| opentype_backend::get_face_style(other) != style)
+                    {
+                        loaded.push(face);
+                    }
+                }
+                Err(error) => last_failure = Some(error),
+            }
+        }
+        if loaded.is_empty() {
+            return Err(last_failure.unwrap_or_else(|| {
+                failure(
+                    TextHostOperationExplanationReason::FontNotFound,
+                    "no matching font family was found in the configured roots",
+                )
+            }));
+        }
+        if register {
+            for face in &loaded {
+                if !add_face(state, options, face) {
+                    return Err(failure(
+                        TextHostOperationExplanationReason::FaceLimitExceeded,
+                        "font face registry limit was reached",
+                    ));
+                }
+            }
+        }
+        return loaded
+            .iter()
+            .min_by_key(|face| {
+                let style = opentype_backend::get_face_style(face);
+                (style.italic, (i32::from(style.weight) - 400).abs())
+            })
+            .cloned()
+            .ok_or_else(|| {
+                failure(
+                    TextHostOperationExplanationReason::FontNotFound,
+                    "no matching font family was found in the configured roots",
+                )
+            });
     }
     #[cfg(not(feature = "system-discovery"))]
     {
@@ -515,19 +570,73 @@ fn failure(reason: TextHostOperationExplanationReason, message: &'static str) ->
     return TextFailure { message, reason };
 }
 
-fn find_face(state: &TextHostState, family: Option<&str>) -> Result<Arc<FontFace>, TextFailure> {
+/// The loaded face for `family` (any family when `None`) that best draws `style`: the face whose
+/// slant matches and whose weight is nearest the request's (700 for bold, 400 otherwise), so a family
+/// that lacks the style yields its nearest face for the rasterizer to synthesize from. Later loads
+/// win ties.
+fn find_face(
+    state: &TextHostState,
+    family: Option<&str>,
+    style: FaceStyleRequest,
+) -> Result<Arc<FontFace>, TextFailure> {
     require_alive(state)?;
-    return read_faces(state)
+    let target_weight: i32 = if style.bold { 700 } else { 400 };
+    let faces = read_faces(state);
+    let mut best: Option<(&Arc<FontFace>, i32)> = None;
+    for face in faces
         .iter()
         .rev()
-        .find(|face| family.is_none_or(|family| face.family.eq_ignore_ascii_case(family)))
-        .cloned()
-        .ok_or_else(|| {
-            failure(
-                TextHostOperationExplanationReason::FontFamilyNotLoaded,
-                "font family is not loaded in this host",
-            )
-        });
+        .filter(|face| family.is_none_or(|family| face.family.eq_ignore_ascii_case(family)))
+    {
+        let face_style = opentype_backend::get_face_style(face);
+        let slant_penalty = if face_style.italic == style.italic {
+            0
+        } else {
+            1000
+        };
+        let score = slant_penalty + (i32::from(face_style.weight) - target_weight).abs();
+        if best.is_none_or(|(_, best_score)| score < best_score) {
+            best = Some((face, score));
+        }
+    }
+    return best.map(|(face, _)| face.clone()).ok_or_else(|| {
+        failure(
+            TextHostOperationExplanationReason::FontFamilyNotLoaded,
+            "font family is not loaded in this host",
+        )
+    });
+}
+
+/// The bold and italic a face lookup asks for, from a text format or a glyph raster request.
+#[derive(Clone, Copy, Default)]
+struct FaceStyleRequest {
+    bold: bool,
+    italic: bool,
+}
+
+/// The bold and italic a text format asks for.
+fn get_format_face_style(format: &TextFormat) -> FaceStyleRequest {
+    return FaceStyleRequest {
+        bold: format.bold.unwrap_or(false),
+        italic: format.italic.unwrap_or(false),
+    };
+}
+
+/// The bold and italic a glyph raster request asks for, read the way CSS reads a font shorthand:
+/// `bold`, `bolder` or a weight of 600 or more is bold, and `italic` or `oblique` is italic.
+fn get_raster_face_style(options: &GlyphRasterizeOptions) -> FaceStyleRequest {
+    let bold = match &options.font_weight {
+        Some(GlyphRasterizeFontWeight::Number(weight)) => weight.value >= 600.0,
+        Some(GlyphRasterizeFontWeight::String(weight)) => {
+            matches!(weight.value.as_str(), "bold" | "bolder")
+        }
+        None => false,
+    };
+    let italic = options
+        .font_style
+        .as_deref()
+        .is_some_and(|style| style.starts_with("italic") || style.starts_with("oblique"));
+    return FaceStyleRequest { bold, italic };
 }
 
 /// Borrowed font-loading group. Retained callbacks fail closed after disposal or drop.
@@ -611,7 +720,7 @@ fn metrics_with_parts(
     state: &TextHostState,
     format: &TextFormat,
 ) -> Result<FontMetrics, TextFailure> {
-    let face = find_face(state, format.font.as_deref())?;
+    let face = find_face(state, format.font.as_deref(), get_format_face_style(format))?;
     let variations = format.variations.as_deref().map_or(&[][..], Vec::as_slice);
     return opentype_backend::get_font_metrics(&face, variations).ok_or_else(|| {
         failure(
@@ -654,8 +763,19 @@ fn rasterize_with_parts(
             "font size is non-finite, non-positive or exceeds the host limit",
         ));
     }
-    let face = find_face(state, Some(&options.font_family))?;
+    let requested = get_raster_face_style(options);
+    let face = find_face(state, Some(&options.font_family), requested)?;
+    // A style the chosen face's own design lacks is synthesized from it.
+    let face_style = opentype_backend::get_face_style(&face);
     return opentype_backend::rasterize(&face, code_point, options, host_options.max_glyph_pixels)
+        .map(|bitmap| {
+            return synthesize_glyph_style(
+                bitmap,
+                requested.bold && !face_style.is_bold(),
+                requested.italic && !face_style.italic,
+                options.font_size,
+            );
+        })
         .map_err(|error| match error {
             RasterFailure::GlyphNotFound => failure(
                 TextHostOperationExplanationReason::GlyphNotFound,
@@ -715,7 +835,7 @@ fn shape_with_parts(
     options: Option<&TextShaperOptions>,
 ) -> Result<Ref<ShapedRun>, TextFailure> {
     require_alive(state)?;
-    let face = find_face(state, format.font.as_deref())?;
+    let face = find_face(state, format.font.as_deref(), get_format_face_style(format))?;
     let defaults = TextShaperOptions::default();
     let options = options.unwrap_or(&defaults);
     return opentype_backend::shape(&face, text, format, options).map_err(backend_failure);
