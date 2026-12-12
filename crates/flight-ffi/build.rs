@@ -6391,9 +6391,14 @@ pub fn generate(config: GenerateConfig) {
     writeln!(all_output, "// default struct constructors").unwrap();
     let entity_types = collect_entity_types(crates_dir);
     let runtime_field_types = collect_runtime_field_types(crates_dir);
+    // A plain value whose hand-written `impl Default` sets a sentinel (an unreported `-1`) is
+    // created from that default exactly as a derived one is; only options structs, below, take the
+    // separate required-field path.
+    let manual_default_types = collect_manual_default_types(crates_dir);
     let mut default_constructors = Vec::new();
     for ty in &pointer_types {
-        if !default_types.contains(ty.as_str())
+        let manual_default = manual_default_types.contains(ty.as_str());
+        if !(default_types.contains(ty.as_str()) || (manual_default && !ty.ends_with("Options")))
             || CANONICAL_REF_CARRIERS.contains(&ty.as_str())
             || entity_types.contains(ty.as_str())
             || constructed_types.contains(ty.as_str())
@@ -6410,9 +6415,14 @@ pub fn generate(config: GenerateConfig) {
         }
         let qualified = qualify_type(ty);
         let free = format!("flight_free_{}", boxed_free_suffix(&qualified));
+        let contract = if manual_default {
+            format!("Creates a {ty} at its own default; fill it field by field.")
+        } else {
+            format!("Creates a {ty} with every field at its default (every optional field absent), the value a TypeScript caller writes as an empty literal; fill it field by field.")
+        };
         writeln!(
             all_output,
-            "#[doc = \"flight-ffi contract|Creates a {ty} with every field at its default (every optional field absent), the value a TypeScript caller writes as an empty literal; fill it field by field.\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|{qualified}\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}() -> *mut {qualified} {{\n    let value: {qualified} = Default::default();\n    return Box::into_raw(Box::new(value));\n}}"
+            "#[doc = \"flight-ffi contract|{contract}\"]\n#[doc = \"flight-ffi ownership|owned-return|{free}|{qualified}\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}() -> *mut {qualified} {{\n    let value: {qualified} = Default::default();\n    return Box::into_raw(Box::new(value));\n}}"
         )
         .unwrap();
         boxed_types.insert(qualified);
@@ -6441,7 +6451,6 @@ pub fn generate(config: GenerateConfig) {
     // borrowed host-supplied handle the bundle clones, exactly as a wrapper parameter takes one.
     writeln!(all_output, "// options field constructors").unwrap();
     let plain_struct_fields = collect_plain_struct_fields(crates_dir);
-    let manual_default_types = collect_manual_default_types(crates_dir);
     let clone_types = collect_derive_types(crates_dir, &["Clone"]);
     let mut options_constructors = Vec::new();
     let mut options_refusals = Vec::new();
