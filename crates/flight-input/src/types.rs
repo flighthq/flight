@@ -28,6 +28,7 @@
 //! flight-compiler: string-union-value GamepadMapping Unspecified ""
 //! flight-compiler: callable-field-parameters HostInputGamepadRumbleCapability play gamepad options
 //! flight-compiler: callable-field-parameters HostInputGamepadRumbleCapability reset gamepad
+//! flight-compiler: callable-field-parameters HostInputTextInputCapability set_candidate_rectangle source rectangle
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -188,12 +189,36 @@ pub struct InputPointerData {
     pub y: f64,
 }
 
-/// One normalized text event (TS `InputTextData`).
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+/// A logical-coordinate area that the native text-input candidate window should avoid.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+#[repr(C)]
+pub struct InputTextCandidateRectangle {
+    pub height: f32,
+    pub width: f32,
+    pub x: f32,
+    pub y: f32,
+}
+
+/// One normalized text event (TS `InputTextData`). Composition selection indices are UTF-16 code
+/// unit offsets, or `-1`/`-1` when the host does not report them.
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub struct InputTextData {
     pub is_composing: bool,
+    pub selection_begin_index: i32,
+    pub selection_end_index: i32,
     pub text: String,
+}
+
+impl Default for InputTextData {
+    fn default() -> Self {
+        return InputTextData {
+            is_composing: false,
+            selection_begin_index: -1,
+            selection_end_index: -1,
+            text: String::new(),
+        };
+    }
 }
 
 /// Per-attachment ingress options (TS `AttachInputOptions`).
@@ -338,6 +363,14 @@ pub struct HostInputTargetCapability {
     pub prepare: Arc<dyn Fn(&InputTargetHandle) + Send + Sync>,
 }
 
+/// Native text-input configuration independently of normalized text event ingress.
+#[derive(Clone)]
+pub struct HostInputTextInputCapability {
+    pub provider: ProviderRef,
+    pub set_candidate_rectangle:
+        Arc<dyn Fn(&InputIngressSource, &InputTextCandidateRectangle) -> bool + Send + Sync>,
+}
+
 /// Host file-drop events (TS `HostInputDropFileCapability`).
 #[derive(Clone)]
 pub struct HostInputDropFileCapability {
@@ -381,6 +414,7 @@ pub struct HostInputCapabilities {
     pub ingress: Option<HostInputIngressCapability>,
     pub pointer_lock: Option<HostInputPointerLockCapability>,
     pub target: Option<HostInputTargetCapability>,
+    pub text_input: Option<HostInputTextInputCapability>,
 }
 
 /// Provider-bound input target identity (TS `InputTargetHandle`, an Entity). The TS `__brand`

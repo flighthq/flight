@@ -46,6 +46,9 @@ pub fn explain_host_input_capabilities(out: &mut HostExplanation, input: &HostIn
     if input.target.is_some() {
         slots.push("target".to_string());
     }
+    if input.text_input.is_some() {
+        slots.push("textInput".to_string());
+    }
     out.groups.push(HostCapabilityGroupExplanation {
         group: "input".to_string(),
         slots,

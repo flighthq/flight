@@ -11,6 +11,7 @@ export {
   detachRelativePointerInput,
   detachTextInput,
   detachWheelInput,
+  setInputTextCandidateRectangle,
 } from './inputBinding.ts';
 export {
   applyGamepadAxisDeadZone,
@@ -78,6 +79,7 @@ export type {
   HostInputIngressCapability,
   HostInputPointerLockCapability,
   HostInputTargetCapability,
+  HostInputTextInputCapability,
   InputDisposer,
   InputGamepadAxisData,
   InputGamepadButtonData,
@@ -100,6 +102,7 @@ export type {
   InputSignalsRaw,
   InputStateRaw,
   InputTargetHandleRaw,
+  InputTextCandidateRectangle,
   InputTextData,
   MouseWheelMode,
   PointerType,

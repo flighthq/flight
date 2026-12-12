@@ -175,6 +175,7 @@ pub fn build_sdl_text_data(text: &str, is_composing: bool) -> InputTextData {
     return InputTextData {
         is_composing,
         text: text.to_string(),
+        ..InputTextData::default()
     };
 }
 

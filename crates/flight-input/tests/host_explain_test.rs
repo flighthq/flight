@@ -32,6 +32,7 @@ fn empty_input() -> HostInputCapabilities {
         ingress: None,
         pointer_lock: None,
         target: None,
+        text_input: None,
     };
 }
 

@@ -591,16 +591,16 @@ fn structural_inventory_has_the_exact_accepted_census() {
         .iter()
         .map(|callback| callback.signature.as_str())
         .collect();
-    assert_eq!(capabilities.len(), 253);
+    assert_eq!(capabilities.len(), 254);
     assert_eq!(
         capabilities.iter().filter(|item| item.root_public).count(),
-        253
+        254
     );
-    assert_eq!(fields, 827);
-    assert_eq!(callbacks.len(), 452);
-    assert_eq!(callbacks.iter().filter(|item| !item.optional).count(), 374);
+    assert_eq!(fields, 830);
+    assert_eq!(callbacks.len(), 453);
+    assert_eq!(callbacks.iter().filter(|item| !item.optional).count(), 375);
     assert_eq!(callbacks.iter().filter(|item| item.optional).count(), 78);
-    assert_eq!(families.len(), 317);
+    assert_eq!(families.len(), 318);
 }
 
 #[test]
@@ -686,7 +686,7 @@ fn parse_generated_inventory() -> GeneratedInventory {
     assert_eq!(
         report.lines().next(),
         Some(
-            "Host capability inventory: 253 structs, 827 fields, 452 callback fields (374 required, 78 optional), 317 signature families"
+            "Host capability inventory: 254 structs, 830 fields, 453 callback fields (375 required, 78 optional), 318 signature families"
         )
     );
     let mut capabilities = Vec::<GeneratedCapability>::new();
@@ -1116,12 +1116,12 @@ fn withdrawn_surface_oracle_rejects_owned_string_and_host_future_mutations() {
 fn mapping_report_is_pinned_to_the_frozen_inventory() {
     let report = include_str!("task_s_capability_mapping.md");
     for evidence in [
-        "253 structs",
-        "827 fields",
-        "452 callable fields",
-        "374 required",
+        "254 structs",
+        "830 fields",
+        "453 callable fields",
+        "375 required",
         "78 optional",
-        "317 canonical signature families",
+        "318 canonical signature families",
         "29 callback-bearing leaf structs",
         "76 callbacks",
         "86 public symbols",

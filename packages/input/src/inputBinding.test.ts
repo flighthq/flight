@@ -16,14 +16,17 @@ import {
   detachRelativePointerInput,
   detachTextInput,
   detachWheelInput,
+  setInputTextCandidateRectangle,
 } from './contract.ts';
 import type {
   AttachInputOptions,
   HostInputIngressCapability,
+  HostInputTextInputCapability,
   InputIngressAttach,
   InputIngressRelease,
   InputIngressSink,
   InputKeyboardData,
+  InputTextCandidateRectangle,
 } from './contract.ts';
 
 interface Recorder {
@@ -162,6 +165,26 @@ describe('attachWheelInput', () => {
     const host = recordingHost(recorder);
     attachWheelInput(host, createInputManager(), createSource(), undefined);
     expect(recorder.attachments.value[0][0]).toEqual('wheel');
+  });
+});
+
+describe('setInputTextCandidateRectangle', () => {
+  it('delegates the source and rectangle to the capability', () => {
+    const source = createSource();
+    const rectangle: InputTextCandidateRectangle = { height: 78, width: 56, x: 12, y: 34 };
+    let recordedSource: Readonly<InputIngressSource> | undefined;
+    let recordedRectangle: Readonly<InputTextCandidateRectangle> | undefined;
+    const capability: HostInputTextInputCapability = {
+      provider: identity(),
+      setCandidateRectangle: (nextSource, nextRectangle) => {
+        recordedSource = nextSource;
+        recordedRectangle = nextRectangle;
+        return true;
+      },
+    };
+    expect(setInputTextCandidateRectangle(capability, source, rectangle)).toBe(true);
+    expect(recordedSource).toBe(source);
+    expect(recordedRectangle).toBe(rectangle);
   });
 });
 

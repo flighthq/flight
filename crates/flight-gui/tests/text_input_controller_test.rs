@@ -68,6 +68,7 @@ mod create_text_input_controller {
         emit(&flight_input::InputTextData {
             is_composing: false,
             text: "x".to_string(),
+            ..flight_input::InputTextData::default()
         });
         assert_eq!(field.read().unwrap().data.text, "x");
         dispose_text_input_controller(&controller);
@@ -78,6 +79,7 @@ mod create_text_input_controller {
         emit(&flight_input::InputTextData {
             is_composing: false,
             text: "y".to_string(),
+            ..flight_input::InputTextData::default()
         });
         assert_eq!(field.read().unwrap().data.text, "x");
     }

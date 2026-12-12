@@ -194,6 +194,17 @@ mod get_pointer_type_string {
     }
 }
 
+mod input_text_data {
+    use super::*;
+
+    #[test]
+    fn defaults_to_an_unavailable_composition_selection() {
+        let data = InputTextData::default();
+        assert_eq!(data.selection_begin_index, -1);
+        assert_eq!(data.selection_end_index, -1);
+    }
+}
+
 mod parse_gamepad_axis_kind {
     use super::*;
 

@@ -7,6 +7,7 @@ import { emitSignal } from '@flighthq/signals/contract';
 import type {
   AttachInputOptions,
   HostInputIngressCapability,
+  HostInputTextInputCapability,
   InputGamepadAxisData,
   InputGamepadButtonData,
   InputGamepadConnectData,
@@ -15,6 +16,7 @@ import type {
   InputKeyboardData,
   InputManagerRaw,
   InputPointerData,
+  InputTextCandidateRectangle,
   InputTextData,
 } from './types.ts';
 import { inputManagerRegistryStore } from './types.ts';
@@ -122,6 +124,17 @@ export function attachWheelInput(
   const sink = getOrCreateSink(manager);
   const release = hostInputIngress.attachWheel(source, sink, options);
   setInputBinding(manager, source, InputBindingKind.Wheel, release);
+}
+
+/**
+ * Sets the logical-coordinate area that the native text-input candidate window should avoid.
+ */
+export function setInputTextCandidateRectangle(
+  hostInputTextInput: Readonly<HostInputTextInputCapability>,
+  source: Readonly<InputIngressSource>,
+  rectangle: Readonly<InputTextCandidateRectangle>,
+): boolean {
+  return hostInputTextInput.setCandidateRectangle(source, rectangle);
 }
 
 function buildInputIngressSink(manager: InputManagerRaw): InputIngressSink {

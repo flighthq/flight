@@ -191,10 +191,23 @@ export interface InputPointerData {
 }
 
 /**
- * One normalized text event (TS `InputTextData`).
+ * A logical-coordinate area that the native text-input candidate window should avoid.
+ */
+export interface InputTextCandidateRectangle {
+  height: number;
+  width: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * One normalized text event (TS `InputTextData`). Composition selection indices are UTF-16 code
+ * unit offsets, or `-1`/`-1` when the host does not report them.
  */
 export interface InputTextData {
   isComposing: boolean;
+  selectionBeginIndex: number;
+  selectionEndIndex: number;
   text: string;
 }
 
@@ -300,6 +313,17 @@ export interface HostInputTargetCapability {
 }
 
 /**
+ * Native text-input configuration independently of normalized text event ingress.
+ */
+export interface HostInputTextInputCapability {
+  provider: ProviderRef;
+  setCandidateRectangle: (
+    source: Readonly<InputIngressSource>,
+    rectangle: Readonly<InputTextCandidateRectangle>,
+  ) => boolean;
+}
+
+/**
  * Host file-drop events (TS `HostInputDropFileCapability`).
  */
 export interface HostInputDropFileCapability {
@@ -334,6 +358,7 @@ export interface HostInputCapabilities {
   ingress?: HostInputIngressCapability;
   pointerLock?: HostInputPointerLockCapability;
   target?: HostInputTargetCapability;
+  textInput?: HostInputTextInputCapability;
 }
 
 /**

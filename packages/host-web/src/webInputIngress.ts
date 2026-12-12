@@ -711,6 +711,8 @@ const _pointerData: InputPointerData = {
 
 const _textData: InputTextData = {
   isComposing: false,
+  selectionBeginIndex: -1,
+  selectionEndIndex: -1,
   text: '',
 };
 

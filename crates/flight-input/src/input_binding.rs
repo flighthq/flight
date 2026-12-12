@@ -102,6 +102,15 @@ pub fn attach_wheel_input(
     set_input_binding(manager, source, InputBindingKind::Wheel, release);
 }
 
+/// Sets the logical-coordinate area that the native text-input candidate window should avoid.
+pub fn set_input_text_candidate_rectangle(
+    host_input_text_input: &HostInputTextInputCapability,
+    source: &InputIngressSource,
+    rectangle: &InputTextCandidateRectangle,
+) -> bool {
+    return (host_input_text_input.set_candidate_rectangle)(source, rectangle);
+}
+
 fn build_input_ingress_sink(manager: &Ref<InputManager>) -> InputIngressSink {
     let captured = manager.clone();
     let gamepad_axis_move: Arc<dyn Fn(&InputGamepadAxisData) + Send + Sync> = {

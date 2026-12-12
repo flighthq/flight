@@ -231,6 +231,44 @@ mod attach_wheel_input {
     }
 }
 
+mod set_input_text_candidate_rectangle {
+    use super::*;
+
+    #[test]
+    fn delegates_the_source_and_rectangle_to_the_capability() {
+        let source = create_source();
+        let expected_source = source.clone();
+        let rectangle = InputTextCandidateRectangle {
+            height: 78.0,
+            width: 56.0,
+            x: 12.0,
+            y: 34.0,
+        };
+        let capability = HostInputTextInputCapability {
+            provider: identity(),
+            set_candidate_rectangle: Arc::new(move |source, rectangle| {
+                assert!(Arc::ptr_eq(&source.provider, &expected_source.provider));
+                assert!(Arc::ptr_eq(&source.handle, &expected_source.handle));
+                assert_eq!(
+                    rectangle,
+                    &InputTextCandidateRectangle {
+                        height: 78.0,
+                        width: 56.0,
+                        x: 12.0,
+                        y: 34.0,
+                    }
+                );
+                true
+            }),
+        };
+        assert!(set_input_text_candidate_rectangle(
+            &capability,
+            &source,
+            &rectangle
+        ));
+    }
+}
+
 mod detach_gamepad_input {
     use super::*;
 

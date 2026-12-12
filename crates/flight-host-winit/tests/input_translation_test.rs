@@ -70,6 +70,7 @@ mod build_winit_ime_text_data {
             Some(InputTextData {
                 is_composing: true,
                 text: "かな".to_string(),
+                ..InputTextData::default()
             })
         );
         assert_eq!(
@@ -77,6 +78,7 @@ mod build_winit_ime_text_data {
             Some(InputTextData {
                 is_composing: false,
                 text: "仮名".to_string(),
+                ..InputTextData::default()
             })
         );
         assert_eq!(build_winit_ime_text_data(&Ime::Enabled), None);
@@ -173,6 +175,7 @@ mod build_winit_text_data {
             InputTextData {
                 is_composing: true,
                 text: "flight".to_string(),
+                ..InputTextData::default()
             }
         );
     }
