@@ -75,8 +75,11 @@ const TOKEN_NAMES: &[&str] = &[
     "FFI_TEXT_LOADER_TOKEN_TAG",
 ];
 
-// The C functions the glue emits beyond the lowerings: the owned records' accessors and releases.
+// The C functions the glue emits beyond the lowerings: the owned records' accessors and releases,
+// and the text layout context bound to a host's shaper (flight-text's constructor, not a host-text
+// export).
 const ACCESSORS: &[&str] = &[
+    "flight_create_text_layout_context_with_text_host",
     "flight_free_text_host_face_options",
     "flight_free_text_host_operation_explanation",
     "flight_free_text_host_options",

@@ -137,6 +137,29 @@ pub unsafe extern "C" fn flight_create_text_host(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_TEXT"]
+#[doc = "flight-ffi contract|Creates a caller-owned shared TextLayoutContext whose host text shaper is this live text host's: text labels and rich text created with it (flight_create_text_label, flight_create_rich_text) measure with the host and take each line's ascent and descent from the loaded font's own metrics rather than an approximation from the size. Release it with flight_free_text_layout_context_ref. The context keeps the shaper, not the host: once the host is disposed, layout through the context measures nothing. Returns NULL for a NULL, disposed, unknown or foreign host, or a contained panic."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_text_layout_context_ref|flight_sdk::Ref<flight_sdk::text::contract::TextLayoutContext>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_text_layout_context_with_text_host(
+    host: *mut FfiTextHostHandle,
+) -> *mut flight_sdk::Ref<flight_sdk::text::contract::TextLayoutContext> {
+    let Some(shaper) = ffi_with_text_host(host, |entry| {
+        return flight_host_text::get_text_host_shaper_capabilities(&entry.host)
+            .shaper
+            .clone();
+    })
+    .flatten() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(context) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        return flight_sdk::text::contract::create_text_layout_context(Some(shaper));
+    })) else {
+        return std::ptr::null_mut();
+    };
+    return Box::into_raw(Box::new(context));
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_TEXT"]
 #[doc = "flight-ffi contract|Returns owned default face options: face 0 of a collection. Set the face with flight_set_text_host_face_options_face_index."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_text_host_face_options|flight_host_text::TextHostFaceOptions"]
 #[unsafe(no_mangle)]
