@@ -22,6 +22,8 @@ fn assert_borrowed_lifetimes<'host>(host: &'host SdlHost) {
         get_sdl_host_canvas_capability(host);
     let _: Option<&'host flight_screen::HostScreenQueryCapability> =
         get_sdl_host_screen_query_capability(host);
+    let _: Option<&'host flight_screen::HostScreenDisplayModeCapability> =
+        get_sdl_host_screen_display_mode_capability(host);
     let _: &'host flight_shell::HostShellExternalCapability =
         get_sdl_host_shell_external_capability(host);
     let _: &'host flight_input::HostInputGamepadRumbleCapability =
@@ -129,6 +131,11 @@ fn assert_common_capabilities(host: &SdlHost) {
     assert!(screen.details.is_none());
     assert!(screen.permission_change.is_none());
     assert_leaf!(
+        get_sdl_host_screen_display_mode_capability(host),
+        screen.display_mode,
+        provider
+    );
+    assert_leaf!(
         get_sdl_host_screen_query_capability(host),
         screen.query,
         provider
@@ -157,6 +164,14 @@ fn assert_common_capabilities(host: &SdlHost) {
         window.appearance,
         provider
     );
+    assert!(
+        window
+            .appearance
+            .as_ref()
+            .unwrap()
+            .set_icon_pixels
+            .is_some()
+    );
     assert_leaf!(
         get_sdl_host_window_attach_capability(host),
         window.attach,
@@ -176,6 +191,14 @@ fn assert_common_capabilities(host: &SdlHost) {
         get_sdl_host_window_fullscreen_capability(host),
         window.fullscreen,
         provider
+    );
+    assert!(
+        window
+            .fullscreen
+            .as_ref()
+            .unwrap()
+            .set_exclusive_fullscreen
+            .is_some()
     );
     assert_leaf!(
         get_sdl_host_window_geometry_capability(host),
@@ -197,6 +220,7 @@ fn assert_common_capabilities(host: &SdlHost) {
         window.state,
         provider
     );
+    assert!(window.state.as_ref().unwrap().subscribe_state.is_some());
     assert_leaf!(
         get_sdl_host_window_visibility_capability(host),
         window.visibility,
@@ -303,6 +327,25 @@ fn push_drop_file(window_id: u32, filename: &CString) {
     assert!(unsafe { sdl3::sys::events::SDL_PushEvent(&mut event) });
 }
 
+fn push_touch_down(window_id: u32, touch_id: u64, finger_id: u64) {
+    use sdl3::sys::events::{SDL_EVENT_FINGER_DOWN, SDL_Event, SDL_TouchFingerEvent};
+    let mut event = SDL_Event {
+        tfinger: SDL_TouchFingerEvent {
+            r#type: SDL_EVENT_FINGER_DOWN,
+            timestamp: 6,
+            touchID: sdl3::sys::touch::SDL_TouchID(touch_id),
+            fingerID: sdl3::sys::touch::SDL_FingerID(finger_id),
+            x: 0.25,
+            y: 0.5,
+            pressure: 0.75,
+            windowID: sdl3::sys::video::SDL_WindowID(window_id),
+            ..Default::default()
+        },
+    };
+    // SAFETY: the fully initialized event contains only copied scalar touch data.
+    assert!(unsafe { sdl3::sys::events::SDL_PushEvent(&mut event) });
+}
+
 fn verify_keep_awake(host: &SdlHost) -> HostPowerKeepAwakeCapability {
     let capability = get_sdl_host_power_capabilities(host)
         .keep_awake
@@ -373,8 +416,12 @@ fn sdl_text_input_area() -> (i32, i32, i32, i32, i32) {
     return (rectangle.x, rectangle.y, rectangle.w, rectangle.h, cursor);
 }
 
-fn pointer_mask_sink(masks: &Arc<Mutex<Vec<u32>>>) -> flight_input::InputIngressSink {
+fn pointer_mask_sink(
+    masks: &Arc<Mutex<Vec<u32>>>,
+    leaves: &Arc<Mutex<Vec<(i32, i32, f64)>>>,
+) -> flight_input::InputIngressSink {
     let down = masks.clone();
+    let leave = leaves.clone();
     let up = masks.clone();
     return flight_input::InputIngressSink {
         gamepad_axis_move: Arc::new(|_| {}),
@@ -387,10 +434,43 @@ fn pointer_mask_sink(masks: &Arc<Mutex<Vec<u32>>>) -> flight_input::InputIngress
         key_up: Arc::new(|_| {}),
         pointer_cancel: Arc::new(|_| {}),
         pointer_down: Arc::new(move |data| down.lock().unwrap().push(data.buttons)),
-        pointer_leave: Arc::new(|_| {}),
+        pointer_leave: Arc::new(move |data| {
+            leave
+                .lock()
+                .unwrap()
+                .push((data.device_id, data.pointer_id, data.time_stamp));
+        }),
         pointer_move: Arc::new(|_| {}),
         pointer_move_relative: Arc::new(|_| {}),
         pointer_up: Arc::new(move |data| up.lock().unwrap().push(data.buttons)),
+        text_edit: Arc::new(|_| {}),
+        text_input: Arc::new(|_| {}),
+        wheel: Arc::new(|_| {}),
+    };
+}
+
+fn touch_identity_sink(observed: &Arc<Mutex<Vec<(i32, i32)>>>) -> flight_input::InputIngressSink {
+    let observed = observed.clone();
+    return flight_input::InputIngressSink {
+        gamepad_axis_move: Arc::new(|_| {}),
+        gamepad_button_down: Arc::new(|_| {}),
+        gamepad_button_up: Arc::new(|_| {}),
+        gamepad_connect: Arc::new(|_| {}),
+        gamepad_disconnect: Arc::new(|_| {}),
+        is_enabled: Arc::new(|| true),
+        key_down: Arc::new(|_| {}),
+        key_up: Arc::new(|_| {}),
+        pointer_cancel: Arc::new(|_| {}),
+        pointer_down: Arc::new(move |data| {
+            observed
+                .lock()
+                .unwrap()
+                .push((data.device_id, data.pointer_id));
+        }),
+        pointer_leave: Arc::new(|_| {}),
+        pointer_move: Arc::new(|_| {}),
+        pointer_move_relative: Arc::new(|_| {}),
+        pointer_up: Arc::new(|_| {}),
         text_edit: Arc::new(|_| {}),
         text_input: Arc::new(|_| {}),
         wheel: Arc::new(|_| {}),
@@ -515,6 +595,66 @@ fn main() {
         .expect("window attention capability")
         .clone();
     let app_window = flight_app::create_app_window();
+    let appearance = get_sdl_host_window_appearance_capability(&host)
+        .expect("window appearance capability")
+        .clone();
+    assert!(!flight_app::set_window_icon_pixels(
+        &appearance,
+        &app_window,
+        1,
+        1,
+        &[255, 0, 0]
+    ));
+    assert!(flight_app::set_window_icon_pixels(
+        &appearance,
+        &app_window,
+        1,
+        1,
+        &[255, 0, 0, 128]
+    ));
+    assert_eq!(
+        pump_sdl_host(&mut host).expect("apply SDL RGBA window icon"),
+        SdlPumpStatus::Continue
+    );
+    let screen_query = get_sdl_host_screen_query_capability(&host)
+        .expect("screen query capability")
+        .clone();
+    let display_mode = get_sdl_host_screen_display_mode_capability(&host)
+        .expect("screen display-mode capability")
+        .clone();
+    let fullscreen = get_sdl_host_window_fullscreen_capability(&host)
+        .expect("window fullscreen capability")
+        .clone();
+    let mut primary_screen = flight_screen::create_screen_info();
+    flight_screen::get_primary_screen(&mut primary_screen, &screen_query);
+    assert!(primary_screen.id >= 1.0);
+    let mut modes = Vec::new();
+    let has_modes =
+        flight_screen::get_screen_display_modes(&mut modes, &display_mode, primary_screen.id);
+    assert_eq!(has_modes, !modes.is_empty());
+    let mode = modes
+        .first()
+        .cloned()
+        .unwrap_or_else(flight_screen::create_screen_mode);
+    assert!(!flight_app::set_window_exclusive_fullscreen(
+        &fullscreen,
+        &app_window,
+        -1.0,
+        &mode
+    ));
+    if has_modes {
+        assert!(flight_app::set_window_exclusive_fullscreen(
+            &fullscreen,
+            &app_window,
+            primary_screen.id,
+            &mode
+        ));
+        flight_app::set_window_fullscreen(&fullscreen, &app_window, false);
+        assert_eq!(
+            pump_sdl_host(&mut host).expect("leave SDL exclusive fullscreen"),
+            SdlPumpStatus::Continue
+        );
+    }
     flight_app::flash_window_frame(&attention, &app_window);
     flight_app::request_window_attention(&attention, &app_window, true);
     flight_app::request_window_attention(&attention, &app_window, false);
@@ -543,9 +683,10 @@ fn main() {
     let synthetic_sdl = sdl3::init().expect("obtain a ref-counted SDL event sender");
     let synthetic_events = synthetic_sdl.event().expect("obtain SDL event subsystem");
     let pointer_masks = Arc::new(Mutex::new(Vec::new()));
+    let pointer_leaves = Arc::new(Mutex::new(Vec::new()));
     let pointer_release = (get_sdl_host_input_ingress_capability(&host).attach_pointer)(
         get_sdl_host_input_source(&host),
-        pointer_mask_sink(&pointer_masks),
+        pointer_mask_sink(&pointer_masks, &pointer_leaves),
         None,
     );
     let window_id = only_sdl_window_id();
@@ -557,6 +698,8 @@ fn main() {
     let blurred = blur_count.clone();
     let visibility_values = Arc::new(Mutex::new(Vec::new()));
     let recorded_visibility = visibility_values.clone();
+    let state_values = Arc::new(Mutex::new(Vec::new()));
+    let recorded_state = state_values.clone();
     let (drop_release, focus_release) = {
         let input_target = get_sdl_host_pointer_lock_target(&host).read().unwrap();
         let drop_release = (get_sdl_host_input_drop_file_capability(&host).subscribe)(
@@ -582,6 +725,14 @@ fn main() {
             .expect("window visibility subscription"))(Arc::new(move |visible| {
             recorded_visibility.lock().unwrap().push(visible);
         }));
+    let state_release =
+        (get_sdl_host_window_state_capability(&host)
+            .expect("window state capability")
+            .subscribe_state
+            .as_ref()
+            .expect("window state subscription"))(Arc::new(move |minimized, maximized| {
+            recorded_state.lock().unwrap().push((minimized, maximized));
+        }));
     let foreign_target = flight_input::create_input_target_handle();
     let foreign_target = foreign_target.read().unwrap();
     let ignored_focus = (get_sdl_host_input_focus_capability(&host).subscribe)(
@@ -594,6 +745,9 @@ fn main() {
         (2, sdl3::event::WindowEvent::FocusGained),
         (3, sdl3::event::WindowEvent::Shown),
         (4, sdl3::event::WindowEvent::Hidden),
+        (5, sdl3::event::WindowEvent::Minimized),
+        (6, sdl3::event::WindowEvent::Maximized),
+        (7, sdl3::event::WindowEvent::Restored),
     ] {
         synthetic_events
             .push_event(sdl3::event::Event::Window {
@@ -613,11 +767,16 @@ fn main() {
     assert_eq!(blur_count.load(Ordering::Acquire), 1);
     assert_eq!(*visibility_values.lock().unwrap(), [true, false]);
     assert_eq!(
+        *state_values.lock().unwrap(),
+        [(true, false), (false, true), (false, false)]
+    );
+    assert_eq!(
         &*dropped_paths.lock().unwrap(),
         &["/tmp/flight-drop.txt".to_string()]
     );
     ignored_focus();
     focus_release();
+    state_release();
     visibility_release();
     drop_release();
     for event in [
@@ -638,6 +797,11 @@ fn main() {
             clicks: 1,
             x: 10.0,
             y: 20.0,
+        },
+        sdl3::event::Event::Window {
+            timestamp: 5,
+            window_id,
+            win_event: sdl3::event::WindowEvent::MouseLeave,
         },
         sdl3::event::Event::MouseButtonDown {
             timestamp: 1,
@@ -694,7 +858,23 @@ fn main() {
     assert_eq!(frame_count.load(Ordering::Acquire), 1);
     assert_eq!(cancelled_count.load(Ordering::Acquire), 0);
     assert_eq!(*pointer_masks.lock().unwrap(), [1, 3, 2, 0]);
+    assert_eq!(*pointer_leaves.lock().unwrap(), [(-1, 0, 0.000_005)]);
     pointer_release();
+    let touch_identities = Arc::new(Mutex::new(Vec::new()));
+    let touch_release = (get_sdl_host_input_ingress_capability(&host).attach_pointer)(
+        get_sdl_host_input_source(&host),
+        touch_identity_sink(&touch_identities),
+        None,
+    );
+    for (touch_id, finger_id) in [(10, 101), (10, 102), (20, 201)] {
+        push_touch_down(window_id, touch_id, finger_id);
+    }
+    assert_eq!(
+        pump_sdl_host(&mut host).expect("pump touch identities"),
+        SdlPumpStatus::Continue
+    );
+    assert_eq!(*touch_identities.lock().unwrap(), [(0, 1), (0, 2), (1, 3)]);
+    touch_release();
     assert_fullscreen_reports(&mut host, &synthetic_events);
     drop(synthetic_events);
     drop(synthetic_sdl);

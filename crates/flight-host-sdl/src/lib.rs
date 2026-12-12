@@ -70,6 +70,7 @@ pub use contract::get_sdl_host_pointer_lock_target;
 pub use contract::get_sdl_host_power_capabilities;
 pub use contract::get_sdl_host_power_keep_awake_capability;
 pub use contract::get_sdl_host_screen_capabilities;
+pub use contract::get_sdl_host_screen_display_mode_capability;
 pub use contract::get_sdl_host_screen_query_capability;
 pub use contract::get_sdl_host_shell_external_capability;
 pub use contract::get_sdl_host_surface_capabilities;

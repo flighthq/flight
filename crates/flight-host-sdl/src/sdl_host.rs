@@ -24,7 +24,7 @@ use flight_app::{
     HostWindowSizeConstraintsCapability, HostWindowStateCapability, HostWindowVisibilityCapability,
     HostWindowZOrderCapability, WindowAttachmentOwnership, WindowBounds,
     WindowCloseRequestListener, WindowMoveListener, WindowOptions, WindowResizeListener,
-    WindowResizeTargetHandle, WindowVisibilityListener,
+    WindowResizeTargetHandle, WindowStateListener, WindowVisibilityListener,
 };
 use flight_entity::{Ref, allocate_entity};
 use flight_geometry::Vector2;
@@ -57,7 +57,8 @@ use flight_render_wgpu::{
     get_wgpu_texture_format, get_wgpu_texture_format_name, present_wgpu_native_surface_frame,
 };
 use flight_screen::{
-    HostScreenCapabilities, HostScreenQueryCapability, ScreenInfo, create_screen_info,
+    HostScreenCapabilities, HostScreenDisplayModeCapability, HostScreenQueryCapability, ScreenInfo,
+    ScreenMode, create_screen_info, create_screen_mode,
 };
 use flight_shell::{
     HostShellExternalCapability, ShellExternalFuture, ShellExternalOutcome, ShellExternalReason,
@@ -78,8 +79,12 @@ use sdl3::gamepad::Gamepad;
 use sdl3::joystick::{Joystick, JoystickId};
 use sdl3::keyboard::Mod;
 use sdl3::mouse::{Cursor, MouseButton, MouseState};
+use sdl3::pixels::PixelFormat;
 use sdl3::rect::Rect;
-use sdl3::video::{Display, FlashOperation, GLContext, GLProfile, SwapInterval, Window, WindowPos};
+use sdl3::surface::Surface;
+use sdl3::video::{
+    Display, DisplayMode, FlashOperation, GLContext, GLProfile, SwapInterval, Window, WindowPos,
+};
 use sdl3::{EventPump, GamepadSubsystem, JoystickSubsystem, Sdl, VideoSubsystem};
 
 use crate::native_cursor::translate_sdl_cursor;
@@ -239,6 +244,11 @@ enum SdlWindowCommand {
     Position(i32, i32),
     ReconfigureWgpu(u32, u32),
     Restore,
+    SetIcon {
+        width: u32,
+        height: u32,
+        pixels: Vec<u8>,
+    },
     SetMaximumSize(u32, u32),
     SetMinimumSize(u32, u32),
     SetResizable(bool),
@@ -283,6 +293,7 @@ struct SdlWgpuCanvasContext {
 struct ProviderState {
     provider: ProviderRef,
     source_handle: Arc<dyn Any + Send + Sync>,
+    window_address: usize,
     backend: SdlHostRenderBackend,
     alive: Arc<AtomicBool>,
     creator_thread: ThreadId,
@@ -304,12 +315,14 @@ struct ProviderState {
     pointer_position: Mutex<(f32, f32)>,
     pointer_buttons: AtomicU32,
     fullscreen: AtomicBool,
-    touch_ids: Mutex<BTreeMap<u64, i32>>,
-    primary_touch: Mutex<Option<u64>>,
+    touch_ids: Mutex<BTreeMap<(u64, u64), i32>>,
+    touch_device_ids: Mutex<BTreeMap<u64, i32>>,
+    primary_touch: Mutex<Option<(u64, u64)>>,
     gamepads: Mutex<BTreeMap<i32, InputGamepadConnectData>>,
     trigger_buttons: Mutex<BTreeMap<(i32, i32), bool>>,
     commands: Mutex<Vec<SdlWindowCommand>>,
     keep_awake: Mutex<SdlKeepAwakeState>,
+    displays: Mutex<Vec<Display>>,
     screens: Mutex<Vec<ScreenInfo>>,
     close_listeners: Mutex<Vec<Arc<CloseSubscription>>>,
     drop_file_listeners: Mutex<Vec<Arc<Listener<dyn Fn(&str) + Send + Sync>>>>,
@@ -318,6 +331,7 @@ struct ProviderState {
     lifecycle_listeners: Mutex<Vec<Arc<Listener<dyn Fn() + Send + Sync>>>>,
     move_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32) + Send + Sync>>>>,
     resize_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32, f64) + Send + Sync>>>>,
+    state_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool, bool) + Send + Sync>>>>,
     visibility_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
     // The one app window attached to the host's own native window, and who owns that window.
     attachment: Mutex<Option<(Weak<RwLock<AppWindow>>, WindowAttachmentOwnership)>>,
@@ -980,7 +994,29 @@ fn create_screen_capabilities(state: &Arc<ProviderState>) -> HostScreenCapabilit
     let all_state = state.clone();
     let primary_state = state.clone();
     let cursor_state = state.clone();
+    let display_mode_state = state.clone();
     return HostScreenCapabilities {
+        display_mode: Some(HostScreenDisplayModeCapability {
+            provider: state.provider.clone(),
+            get_display_modes: Arc::new(move |screen_id, out| {
+                if !display_mode_state.is_alive_on_creator_thread() {
+                    return;
+                }
+                let displays = display_mode_state.displays.lock().unwrap();
+                let Some(display) =
+                    screen_index(screen_id, displays.len()).map(|index| displays[index])
+                else {
+                    return;
+                };
+                out.extend(
+                    display
+                        .get_fullscreen_modes()
+                        .unwrap_or_default()
+                        .iter()
+                        .map(screen_mode_from_sdl),
+                );
+            }),
+        }),
         query: Some(HostScreenQueryCapability {
             provider: state.provider.clone(),
             destroy: None,
@@ -1205,9 +1241,12 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
     let (window_x, window_y) = window.position();
     let (logical_width, logical_height) = window.size();
     let (physical_width, physical_height) = window.size_in_pixels();
+    let displays = video.displays().unwrap_or_default();
+    let screens = screens_from_displays(&displays, video.get_primary_display().ok());
     let state = Arc::new(ProviderState {
         provider: provider.clone(),
         source_handle: source_handle.clone(),
+        window_address: window.raw() as usize,
         backend: options.render_backend,
         alive,
         creator_thread: std::thread::current().id(),
@@ -1230,12 +1269,14 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         pointer_buttons: AtomicU32::new(0),
         fullscreen: AtomicBool::new(false),
         touch_ids: Mutex::new(BTreeMap::new()),
+        touch_device_ids: Mutex::new(BTreeMap::new()),
         primary_touch: Mutex::new(None),
         gamepads: Mutex::new(BTreeMap::new()),
         trigger_buttons: Mutex::new(BTreeMap::new()),
         commands: Mutex::new(Vec::new()),
         keep_awake: Mutex::new(SdlKeepAwakeState::default()),
-        screens: Mutex::new(screens_from_video(&video)),
+        displays: Mutex::new(displays),
+        screens: Mutex::new(screens),
         close_listeners: Mutex::new(Vec::new()),
         drop_file_listeners: Mutex::new(Vec::new()),
         focus_listeners: Mutex::new(Vec::new()),
@@ -1243,6 +1284,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         lifecycle_listeners: Mutex::new(Vec::new()),
         move_listeners: Mutex::new(Vec::new()),
         resize_listeners: Mutex::new(Vec::new()),
+        state_listeners: Mutex::new(Vec::new()),
         visibility_listeners: Mutex::new(Vec::new()),
         attachment: Mutex::new(None),
         gl_lost: AtomicBool::new(false),
@@ -1483,10 +1525,27 @@ fn create_wgpu_capabilities(state: &Arc<ProviderState>) -> HostWgpuCapabilities 
 fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilities {
     let provider = state.provider.clone();
     let appearance_state = state.clone();
+    let icon_state = state.clone();
     let appearance = HostWindowAppearanceCapability {
         provider: provider.clone(),
         set_icon: None,
-        set_icon_pixels: None,
+        set_icon_pixels: Some(Arc::new(move |_window, width, height, pixels| {
+            let Some(length) = width
+                .checked_mul(height)
+                .and_then(|pixels| pixels.checked_mul(4))
+                .and_then(|bytes| usize::try_from(bytes).ok())
+            else {
+                return;
+            };
+            if width == 0 || height == 0 || pixels.len() != length {
+                return;
+            }
+            icon_state.enqueue(SdlWindowCommand::SetIcon {
+                width,
+                height,
+                pixels: pixels.to_vec(),
+            });
+        })),
         set_opacity: None,
         set_title: Arc::new(move |_window, title| {
             appearance_state.enqueue(SdlWindowCommand::SetTitle(title.to_string()));
@@ -1551,10 +1610,13 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
         focus: Arc::new(move |_window| focus_state.enqueue(SdlWindowCommand::Focus)),
     };
 
+    let exclusive_fullscreen_state = state.clone();
     let fullscreen_state = state.clone();
     let fullscreen = HostWindowFullscreenCapability {
         provider: provider.clone(),
-        set_exclusive_fullscreen: None,
+        set_exclusive_fullscreen: Some(Arc::new(move |_window, screen_id, mode| {
+            set_sdl_exclusive_fullscreen(&exclusive_fullscreen_state, screen_id, mode)
+        })),
         set_fullscreen: Arc::new(move |_window, enabled| {
             fullscreen_state.enqueue(SdlWindowCommand::Fullscreen(enabled));
         }),
@@ -1675,7 +1737,14 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
         maximize: Arc::new(move |_window| maximize_state.enqueue(SdlWindowCommand::Maximize)),
         minimize: Arc::new(move |_window| minimize_state.enqueue(SdlWindowCommand::Minimize)),
         restore: Arc::new(move |_window| restore_state.enqueue(SdlWindowCommand::Restore)),
-        subscribe_state: None,
+        subscribe_state: Some(Arc::new({
+            let state = state.clone();
+            move |callback: WindowStateListener| {
+                let (listener, release) = active_listener(callback);
+                state.state_listeners.lock().unwrap().push(listener);
+                release
+            }
+        })),
     };
 
     let hide_state = state.clone();
@@ -1736,6 +1805,14 @@ fn dispatch_visibility_listeners(state: &ProviderState, visible: bool) {
     for listener in state.visibility_listeners.lock().unwrap().clone() {
         if listener.active.load(Ordering::Acquire) {
             (listener.callback)(visible);
+        }
+    }
+}
+
+fn dispatch_state_listeners(state: &ProviderState, minimized: bool, maximized: bool) {
+    for listener in state.state_listeners.lock().unwrap().clone() {
+        if listener.active.load(Ordering::Acquire) {
+            (listener.callback)(minimized, maximized);
         }
     }
 }
@@ -1896,6 +1973,76 @@ fn display_to_screen(display: &Display, primary: bool, index: usize) -> Option<S
     return Some(screen);
 }
 
+fn screen_index(screen_id: f64, display_count: usize) -> Option<usize> {
+    if !screen_id.is_finite() || screen_id < 1.0 || screen_id.fract() != 0.0 {
+        return None;
+    }
+    let index = screen_id as usize - 1;
+    return (index < display_count).then_some(index);
+}
+
+fn screen_mode_from_sdl(mode: &DisplayMode) -> ScreenMode {
+    let mut out = create_screen_mode();
+    out.width = f64::from(mode.w);
+    out.height = f64::from(mode.h);
+    out.refresh_rate = f64::from(mode.refresh_rate);
+    out.color_depth = f64::from(mode.format.bits_per_pixel());
+    out.pixel_format = format!("{:?}", mode.format);
+    return out;
+}
+
+fn screen_mode_matches_sdl(requested: &ScreenMode, mode: &DisplayMode) -> bool {
+    let candidate = screen_mode_from_sdl(mode);
+    return candidate.width == requested.width
+        && candidate.height == requested.height
+        && candidate.refresh_rate == requested.refresh_rate
+        && candidate.color_depth == requested.color_depth
+        && candidate.pixel_format == requested.pixel_format;
+}
+
+fn set_sdl_exclusive_fullscreen(
+    state: &ProviderState,
+    screen_id: f64,
+    requested: &ScreenMode,
+) -> bool {
+    if !state.is_alive_on_creator_thread() {
+        return false;
+    }
+    let displays = state.displays.lock().unwrap();
+    let Some(display) = screen_index(screen_id, displays.len()).map(|index| displays[index]) else {
+        return false;
+    };
+    let Some(mode) = display
+        .get_fullscreen_modes()
+        .unwrap_or_default()
+        .into_iter()
+        .find(|mode| screen_mode_matches_sdl(requested, mode))
+    else {
+        return false;
+    };
+    let window = state.window_address as *mut sdl3::sys::video::SDL_Window;
+    let mode = mode.to_ll();
+    // SAFETY: the host calls this only on the creator thread while its SDL window is live. The
+    // display mode is an SDL-owned mode copied from that display's current mode list.
+    let applied = unsafe {
+        sdl3::sys::video::SDL_SetWindowFullscreenMode(window, &mode)
+            && sdl3::sys::video::SDL_SetWindowFullscreen(window, true)
+    };
+    if !applied {
+        // SAFETY: same live creator-thread window as above; NULL restores borderless fullscreen.
+        unsafe {
+            let _ = sdl3::sys::video::SDL_SetWindowFullscreenMode(window, std::ptr::null());
+        }
+        return false;
+    }
+    // SAFETY: waits for the already accepted creator-thread window transition.
+    unsafe {
+        let _ = sdl3::sys::video::SDL_SyncWindow(window);
+    }
+    state.set_fullscreen(true);
+    return true;
+}
+
 /// Produces a stable creation/run diagnostic without ambient SDL last-error state.
 pub fn explain_sdl_host_failure(failure: &SdlHostFailure) -> String {
     let stage = match failure.kind {
@@ -2048,6 +2195,13 @@ pub fn get_sdl_host_pointer_lock_target(host: &SdlHost) -> &Ref<InputTargetHandl
 /// Borrows the monitor/screen capability group.
 pub fn get_sdl_host_screen_capabilities(host: &SdlHost) -> &HostScreenCapabilities {
     return &host.screen_capabilities;
+}
+
+/// Borrows the filled native display-mode enumeration capability.
+pub fn get_sdl_host_screen_display_mode_capability(
+    host: &SdlHost,
+) -> Option<&HostScreenDisplayModeCapability> {
+    return host.screen_capabilities.display_mode.as_ref();
 }
 
 /// Borrows the filled monitor and cursor query capability.
@@ -2390,12 +2544,10 @@ pub fn run_sdl_host(
     }
 }
 
-fn screens_from_video(video: &VideoSubsystem) -> Vec<ScreenInfo> {
-    let primary = video.get_primary_display().ok();
-    return video
-        .displays()
-        .unwrap_or_default()
-        .into_iter()
+fn screens_from_displays(displays: &[Display], primary: Option<Display>) -> Vec<ScreenInfo> {
+    return displays
+        .iter()
+        .copied()
         .enumerate()
         .filter_map(|(index, display)| {
             display_to_screen(&display, primary.as_ref() == Some(&display), index)
@@ -2921,6 +3073,28 @@ impl SdlHost {
                 }
                 return;
             }
+            SdlWindowCommand::SetIcon {
+                width,
+                height,
+                mut pixels,
+            } => {
+                let Some(window) = &mut self.native.window else {
+                    return;
+                };
+                let Some(pitch) = width.checked_mul(4) else {
+                    return;
+                };
+                if let Ok(surface) = Surface::from_data(
+                    pixels.as_mut_slice(),
+                    width,
+                    height,
+                    pitch,
+                    PixelFormat::RGBA32,
+                ) {
+                    window.set_icon(surface);
+                }
+                return;
+            }
             _ => {}
         }
         let Some(window) = &mut self.native.window else {
@@ -2951,6 +3125,7 @@ impl SdlHost {
                 unsafe {
                     sdl3::sys::video::SDL_SetWindowResizable(window.raw(), resizable);
                 }
+                let _ = window.set_display_mode(None::<DisplayMode>);
                 let _ = window.set_fullscreen(fullscreen);
                 if minimized {
                     window.minimize();
@@ -2970,7 +3145,8 @@ impl SdlHost {
                 // waits for it; where none can, the window simply stays as it was. Either way the
                 // outcome is whether the window reached the requested state, not whether the
                 // request was accepted.
-                let requested = window.set_fullscreen(enabled).is_ok();
+                let requested = window.set_display_mode(None::<DisplayMode>).is_ok()
+                    && window.set_fullscreen(enabled).is_ok();
                 if requested {
                     unsafe { sdl3::sys::video::SDL_SyncWindow(window.raw()) };
                 }
@@ -2982,7 +3158,13 @@ impl SdlHost {
                 window.raise();
             }
             SdlWindowCommand::Fullscreen(enabled) => {
-                let _ = window.set_fullscreen(enabled);
+                let requested = window.set_display_mode(None::<DisplayMode>).is_ok()
+                    && window.set_fullscreen(enabled).is_ok();
+                if requested {
+                    unsafe { sdl3::sys::video::SDL_SyncWindow(window.raw()) };
+                }
+                self.state
+                    .set_fullscreen(window.fullscreen_state() != sdl3::video::FullscreenType::Off);
             }
             SdlWindowCommand::Hide => {
                 window.hide();
@@ -3030,6 +3212,7 @@ impl SdlHost {
             | SdlWindowCommand::GamepadRumble(_, _)
             | SdlWindowCommand::KeepAwake(_)
             | SdlWindowCommand::ReconfigureWgpu(_, _)
+            | SdlWindowCommand::SetIcon { .. }
             | SdlWindowCommand::TextInput(_)
             | SdlWindowCommand::TextInputArea(_) => {}
         }
@@ -3073,10 +3256,10 @@ impl SdlHost {
                 self.state.set_lifecycle(AppLifecycleState::Active);
             }
             Event::Window {
+                timestamp,
                 window_id,
                 win_event,
-                ..
-            } if self.is_our_window(window_id) => self.dispatch_window_event(win_event),
+            } if self.is_our_window(window_id) => self.dispatch_window_event(timestamp, win_event),
             Event::KeyDown {
                 timestamp,
                 window_id,
@@ -3188,6 +3371,7 @@ impl SdlHost {
             }
             Event::FingerDown {
                 timestamp,
+                touch_id,
                 finger_id,
                 x,
                 y,
@@ -3199,6 +3383,7 @@ impl SdlHost {
             } if self.is_our_window(window_id) => {
                 self.dispatch_touch(
                     timestamp,
+                    touch_id,
                     finger_id,
                     x,
                     y,
@@ -3210,6 +3395,7 @@ impl SdlHost {
             }
             Event::FingerMotion {
                 timestamp,
+                touch_id,
                 finger_id,
                 x,
                 y,
@@ -3221,6 +3407,7 @@ impl SdlHost {
             } if self.is_our_window(window_id) => {
                 self.dispatch_touch(
                     timestamp,
+                    touch_id,
                     finger_id,
                     x,
                     y,
@@ -3232,19 +3419,7 @@ impl SdlHost {
             }
             Event::FingerUp {
                 timestamp,
-                finger_id,
-                x,
-                y,
-                dx,
-                dy,
-                pressure,
-                window_id,
-                ..
-            } if self.is_our_window(window_id) => {
-                self.dispatch_touch(timestamp, finger_id, x, y, dx, dy, pressure, TouchPhase::Up);
-            }
-            Event::FingerCanceled {
-                timestamp,
+                touch_id,
                 finger_id,
                 x,
                 y,
@@ -3256,6 +3431,31 @@ impl SdlHost {
             } if self.is_our_window(window_id) => {
                 self.dispatch_touch(
                     timestamp,
+                    touch_id,
+                    finger_id,
+                    x,
+                    y,
+                    dx,
+                    dy,
+                    pressure,
+                    TouchPhase::Up,
+                );
+            }
+            Event::FingerCanceled {
+                timestamp,
+                touch_id,
+                finger_id,
+                x,
+                y,
+                dx,
+                dy,
+                pressure,
+                window_id,
+                ..
+            } if self.is_our_window(window_id) => {
+                self.dispatch_touch(
+                    timestamp,
+                    touch_id,
                     finger_id,
                     x,
                     y,
@@ -3513,6 +3713,7 @@ impl SdlHost {
     fn dispatch_touch(
         &self,
         timestamp: u64,
+        touch: u64,
         finger: u64,
         x: f32,
         y: f32,
@@ -3521,26 +3722,39 @@ impl SdlHost {
         pressure: f32,
         phase: TouchPhase,
     ) {
+        let contact = (touch, finger);
         let pointer_id = {
             let mut ids = self.state.touch_ids.lock().unwrap();
-            if let Some(pointer_id) = ids.get(&finger) {
+            if let Some(pointer_id) = ids.get(&contact) {
                 *pointer_id
             } else {
                 let used: BTreeSet<i32> = ids.values().copied().collect();
                 let pointer_id = (1..).find(|id| !used.contains(id)).unwrap_or(i32::MAX);
-                ids.insert(finger, pointer_id);
+                ids.insert(contact, pointer_id);
                 pointer_id
+            }
+        };
+        let device_id = {
+            let mut ids = self.state.touch_device_ids.lock().unwrap();
+            if let Some(device_id) = ids.get(&touch) {
+                *device_id
+            } else {
+                let used: BTreeSet<i32> = ids.values().copied().collect();
+                let device_id = (0..).find(|id| !used.contains(id)).unwrap_or(i32::MAX);
+                ids.insert(touch, device_id);
+                device_id
             }
         };
         let is_primary = {
             let mut primary = self.state.primary_touch.lock().unwrap();
             if primary.is_none() {
-                *primary = Some(finger);
+                *primary = Some(contact);
             }
-            *primary == Some(finger)
+            *primary == Some(contact)
         };
         let active = matches!(phase, TouchPhase::Down | TouchPhase::Move);
         let data = build_sdl_touch_data(
+            device_id,
             pointer_id,
             x,
             y,
@@ -3563,15 +3777,15 @@ impl SdlHost {
             }
         }
         if matches!(phase, TouchPhase::Up | TouchPhase::Cancel) {
-            self.state.touch_ids.lock().unwrap().remove(&finger);
+            self.state.touch_ids.lock().unwrap().remove(&contact);
             let mut primary = self.state.primary_touch.lock().unwrap();
-            if *primary == Some(finger) {
+            if *primary == Some(contact) {
                 *primary = self.state.touch_ids.lock().unwrap().keys().next().copied();
             }
         }
     }
 
-    fn dispatch_window_event(&mut self, event: WindowEvent) {
+    fn dispatch_window_event(&mut self, timestamp: u64, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => self.dispatch_close_request(),
             WindowEvent::FocusGained => {
@@ -3627,8 +3841,32 @@ impl SdlHost {
                 dispatch_visibility_listeners(&self.state, false);
                 self.refresh_window_snapshot();
             }
-            WindowEvent::Minimized | WindowEvent::Maximized | WindowEvent::Restored => {
-                self.refresh_window_snapshot()
+            WindowEvent::Minimized => {
+                self.refresh_window_snapshot();
+                dispatch_state_listeners(&self.state, true, false);
+            }
+            WindowEvent::Maximized => {
+                self.refresh_window_snapshot();
+                dispatch_state_listeners(&self.state, false, true);
+            }
+            WindowEvent::Restored => {
+                self.refresh_window_snapshot();
+                dispatch_state_listeners(&self.state, false, false);
+            }
+            WindowEvent::MouseLeave => {
+                let (x, y) = *self.state.pointer_position.lock().unwrap();
+                let data = build_sdl_pointer_data(
+                    x,
+                    y,
+                    0.0,
+                    0.0,
+                    self.state.pointer_buttons.load(Ordering::Acquire),
+                    *self.state.modifiers.lock().unwrap(),
+                    timestamp,
+                );
+                for sink in self.state.input_sinks(InputAttachmentKind::Pointer) {
+                    (sink.pointer_leave)(&data);
+                }
             }
             WindowEvent::EnterFullscreen => {
                 self.state.set_fullscreen(true);
@@ -3762,7 +4000,10 @@ impl SdlHost {
 
     fn refresh_screens(&self) {
         if let Some(video) = &self.native.video {
-            *self.state.screens.lock().unwrap() = screens_from_video(video);
+            let displays = video.displays().unwrap_or_default();
+            let screens = screens_from_displays(&displays, video.get_primary_display().ok());
+            *self.state.displays.lock().unwrap() = displays;
+            *self.state.screens.lock().unwrap() = screens;
         }
     }
 

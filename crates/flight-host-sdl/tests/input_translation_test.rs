@@ -176,6 +176,7 @@ mod build_sdl_touch_data {
     #[test]
     fn scales_normalized_coordinates_and_clamps_pressure() {
         let data = build_sdl_touch_data(
+            4,
             9,
             0.25,
             0.5,
@@ -193,6 +194,7 @@ mod build_sdl_touch_data {
         assert!((data.delta_x - 80.0).abs() < 0.000_01);
         assert!((data.delta_y + 120.0).abs() < 0.000_01);
         assert_eq!((data.pointer_id, data.buttons), (9, 1));
+        assert_eq!(data.device_id, 4);
         assert_eq!(data.pressure, 1.0);
         assert_eq!((data.width, data.height), (1.0, 1.0));
         assert_eq!(data.pointer_type, PointerType::Touch);

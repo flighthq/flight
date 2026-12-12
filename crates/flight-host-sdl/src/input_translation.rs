@@ -296,6 +296,7 @@ mod build_sdl_text_input_area_test {
 /// Builds one normalized touch-pointer record from SDL's normalized coordinates.
 #[allow(clippy::too_many_arguments)]
 pub fn build_sdl_touch_data(
+    device_id: i32,
     pointer_id: i32,
     x: f32,
     y: f32,
@@ -317,7 +318,7 @@ pub fn build_sdl_touch_data(
         ctrl_key: modifiers.ctrl_key,
         delta_x: f64::from(delta_x) * logical_width,
         delta_y: f64::from(delta_y) * logical_height,
-        device_id: -1,
+        device_id,
         height: 1.0,
         is_primary,
         meta_key: modifiers.meta_key,
