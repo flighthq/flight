@@ -230,6 +230,43 @@ static int verify_window_controls(FlightWinitHost *host) {
   thrd_sleep(&delay, NULL);
   CHECK(flight_pump_winit_host(host, NULL) == 0u);
 
+  /* Window state reports, icon pixels, display modes and exclusive fullscreen. */
+  void *state = flight_get_winit_host_window_state_capability(host);
+  void *appearance = flight_get_winit_host_window_appearance_capability(host);
+  void *fullscreen = flight_get_winit_host_window_fullscreen_capability(host);
+  void *display_mode = flight_get_winit_host_screen_display_mode_capability(host);
+  void *text_input = flight_get_winit_host_input_text_input_capability(host);
+  void *source = flight_get_winit_host_input_source(host);
+  CHECK(state && appearance && fullscreen && display_mode && text_input && source);
+  flight_attach_window_state(state, window);
+  flight_detach_window_state(window);
+  const uint8_t icon[16] = {255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255};
+  CHECK(flight_set_window_icon_pixels(appearance, window, 2u, 2u, (void *)icon, sizeof icon));
+  CHECK(!flight_set_window_icon_pixels(appearance, window, 2u, 2u, (void *)icon, 15u));
+  void *modes = flight_vec_screen_mode_create();
+  CHECK(modes);
+  bool listed = flight_get_screen_display_modes(modes, display_mode, 1.0);
+  CHECK(listed == (flight_vec_screen_mode_len(modes) > 0u));
+  for (size_t index = 0; index < flight_vec_screen_mode_len(modes); ++index) {
+    CHECK(flight_get_screen_mode_width(flight_vec_screen_mode_get(modes, index)) > 0.0);
+  }
+  CHECK(!flight_get_screen_display_modes(modes, display_mode, 0.0));
+  CHECK(flight_vec_screen_mode_len(modes) == 0u);
+  flight_vec_screen_mode_free(modes);
+  void *unlisted = flight_create_screen_mode();
+  CHECK(unlisted);
+  CHECK(!flight_set_window_exclusive_fullscreen(fullscreen, window, 1.0, unlisted));
+  flight_free_screen_mode(unlisted);
+  void *area = flight_create_input_text_candidate_rectangle();
+  CHECK(area);
+  flight_set_input_text_candidate_rectangle_x(area, 10.0f);
+  flight_set_input_text_candidate_rectangle_y(area, 12.0f);
+  flight_set_input_text_candidate_rectangle_width(area, 2.0f);
+  flight_set_input_text_candidate_rectangle_height(area, 20.0f);
+  CHECK(flight_set_input_text_candidate_rectangle(text_input, source, area));
+  flight_free_input_text_candidate_rectangle(area);
+  CHECK(flight_pump_winit_host(host, NULL) == 0u);
+
   flight_free_signal_connection(activate);
   flight_free_signal_connection(deactivate);
   flight_free_app_pointer_lock_state_ref(lock_state);
@@ -393,6 +430,8 @@ int main(void) {
   CHECK(flight_get_winit_host_window_attention_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_pointer_lock_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_target(host) == NULL);
+  CHECK(flight_get_winit_host_screen_display_mode_capability(host) == NULL);
+  CHECK(flight_get_winit_host_input_text_input_capability(host) == NULL);
   struct surface_completion stale_surface = {NULL, NULL, 0};
   flight_create_wgpu_surface_from_native_handle(wgpu, surface, NULL, complete_surface,
                                                 &stale_surface);
