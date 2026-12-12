@@ -127,14 +127,10 @@ export function attachWheelInput(
 }
 
 /**
- * Sets the logical-coordinate area that the native text-input candidate window should avoid.
+ * Detaches gamepad ingress for exactly that manager/source binding (TS `detachGamepadInput`).
  */
-export function setInputTextCandidateRectangle(
-  hostInputTextInput: Readonly<HostInputTextInputCapability>,
-  source: Readonly<InputIngressSource>,
-  rectangle: Readonly<InputTextCandidateRectangle>,
-): boolean {
-  return hostInputTextInput.setCandidateRectangle(source, rectangle);
+export function detachGamepadInput(manager: InputManagerRaw, source: Readonly<InputIngressSource>): void {
+  clearInputBinding(manager, source, InputBindingKind.Gamepad);
 }
 
 function buildInputIngressSink(manager: InputManagerRaw): InputIngressSink {
@@ -237,13 +233,6 @@ function clearInputBinding(
 }
 
 /**
- * Detaches gamepad ingress for exactly that manager/source binding (TS `detachGamepadInput`).
- */
-export function detachGamepadInput(manager: InputManagerRaw, source: Readonly<InputIngressSource>): void {
-  clearInputBinding(manager, source, InputBindingKind.Gamepad);
-}
-
-/**
  * Detaches keyboard ingress (TS `detachKeyboardInput`).
  */
 export function detachKeyboardInput(manager: InputManagerRaw, source: Readonly<InputIngressSource>): void {
@@ -276,6 +265,17 @@ export function detachTextInput(manager: InputManagerRaw, source: Readonly<Input
  */
 export function detachWheelInput(manager: InputManagerRaw, source: Readonly<InputIngressSource>): void {
   clearInputBinding(manager, source, InputBindingKind.Wheel);
+}
+
+/**
+ * Sets the logical-coordinate area that the native text-input candidate window should avoid.
+ */
+export function setInputTextCandidateRectangle(
+  hostInputTextInput: Readonly<HostInputTextInputCapability>,
+  source: Readonly<InputIngressSource>,
+  rectangle: Readonly<InputTextCandidateRectangle>,
+): boolean {
+  return hostInputTextInput.setCandidateRectangle(source, rectangle);
 }
 
 function emitGamepadAxisMove(manager: InputManagerRaw, data: Readonly<InputGamepadAxisData>): void {
