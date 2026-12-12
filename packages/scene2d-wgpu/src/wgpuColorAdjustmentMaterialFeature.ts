@@ -1,6 +1,11 @@
 import type { ColorScaleBias } from '@flighthq/adjustments/contract';
 import type { TintMaterialData } from '@flighthq/materials/contract';
-import { WgpuShaderStage, getWgpuBlendRealizationKey, getWgpuRenderStateRuntime, resolveWgpuBlendRealization } from '@flighthq/render-wgpu/contract';
+import {
+  WgpuShaderStage,
+  getWgpuBlendRealizationKey,
+  getWgpuRenderStateRuntime,
+  resolveWgpuBlendRealization,
+} from '@flighthq/render-wgpu/contract';
 import type {
   WgpuColorAdjustmentFlush,
   WgpuRenderState,

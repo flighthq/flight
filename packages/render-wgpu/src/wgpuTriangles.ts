@@ -14,9 +14,9 @@ import type { WgpuRenderPipeline } from './types/WgpuRenderPipeline.ts';
 import type { WgpuRenderState } from './types/WgpuRenderState.ts';
 import { WgpuTextureUsage } from './types/WgpuTexture.ts';
 import type { WgpuTrianglesBuffers, WgpuTrianglesResources } from './types/WgpuTrianglesResources.ts';
+import { getWgpuBlendRealizationKey, resolveWgpuBlendRealization } from './wgpuBlendMode.ts';
 import { retireWgpuBuffer } from './wgpuFrame.ts';
 import { getWgpuRenderStateDeviceResources, getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
-import { getWgpuBlendRealizationKey, resolveWgpuBlendRealization } from './wgpuBlendMode.ts';
 
 /** An empty buffer set for one triangle list; buffers are allocated by the first draw. */
 export function createWgpuTrianglesBuffers(): WgpuTrianglesBuffers {

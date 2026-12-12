@@ -15,7 +15,11 @@ import type {
   WgpuStencilFaceState,
 } from './contract.render-wgpu-types.ts';
 import { WgpuColorWrite, WgpuShaderStage } from './contract.render-wgpu-types.ts';
-import { getDefaultWgpuBlendRealization, getWgpuBlendRealizationKey, resolveWgpuBlendRealization } from './wgpuBlendMode.ts';
+import {
+  getDefaultWgpuBlendRealization,
+  getWgpuBlendRealizationKey,
+  resolveWgpuBlendRealization,
+} from './wgpuBlendMode.ts';
 import { getWgpuRenderPassViewport } from './wgpuRenderPass.ts';
 import { getWgpuRenderStateDeviceResources, getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
 

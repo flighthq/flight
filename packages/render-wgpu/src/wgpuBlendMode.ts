@@ -41,8 +41,24 @@ const defaultBlends = /* @__PURE__ */ new Map<BlendMode, WgpuBlendRealization>([
   ['Subtract', /* @__PURE__ */ sharedBlend('one', 'one', 'reverse-subtract')],
 ]);
 
-export function standardWgpuBlendRealizations(): ReadonlyMap<BlendMode, WgpuBlendRealization> {
-  return new Map(defaultBlends);
+/** Reports why an unregistered mode draws with normal blending. */
+export function explainWgpuBlendMode(state: WgpuRenderState, mode: BlendMode): string | null {
+  return isWgpuBlendModeSupported(state, mode)
+    ? null
+    : `WGPU blend mode "${mode}" is unregistered; using normal blending`;
+}
+
+export function getDefaultWgpuBlendRealization(mode: BlendMode | null): WgpuBlendRealization {
+  return (mode === null ? null : defaultBlends.get(mode)) ?? normalBlend;
+}
+
+export function getWgpuBlendRealizationKey(realization: Readonly<WgpuBlendRealization>): string {
+  const { color, alpha } = realization;
+  return `${color.srcFactor}:${color.dstFactor}:${color.operation}:${alpha.srcFactor}:${alpha.dstFactor}:${alpha.operation}`;
+}
+
+export function isWgpuBlendModeSupported(state: WgpuRenderState, mode: BlendMode): boolean {
+  return getWgpuRenderStateRuntime(state).registries.blendRealizations?.has(mode) === true;
 }
 
 /** Installs the standard fixed-function blend modes on this render state. */
@@ -61,26 +77,12 @@ export function registerWgpuBlendMode(
   registries.blendRealizations = withKindMapEntry(registries.blendRealizations ?? new Map(), mode, copy);
 }
 
-export function isWgpuBlendModeSupported(state: WgpuRenderState, mode: BlendMode): boolean {
-  return getWgpuRenderStateRuntime(state).registries.blendRealizations?.has(mode) === true;
-}
-
-/** Reports why an unregistered mode draws with normal blending. */
-export function explainWgpuBlendMode(state: WgpuRenderState, mode: BlendMode): string | null {
-  return isWgpuBlendModeSupported(state, mode)
-    ? null
-    : `WGPU blend mode "${mode}" is unregistered; using normal blending`;
-}
-
 export function resolveWgpuBlendRealization(state: WgpuRenderState, mode: BlendMode | null): WgpuBlendRealization {
-  return (mode === null ? null : getWgpuRenderStateRuntime(state).registries.blendRealizations?.get(mode)) ?? normalBlend;
+  return (
+    (mode === null ? null : getWgpuRenderStateRuntime(state).registries.blendRealizations?.get(mode)) ?? normalBlend
+  );
 }
 
-export function getWgpuBlendRealizationKey(realization: Readonly<WgpuBlendRealization>): string {
-  const { color, alpha } = realization;
-  return `${color.srcFactor}:${color.dstFactor}:${color.operation}:${alpha.srcFactor}:${alpha.dstFactor}:${alpha.operation}`;
-}
-
-export function getDefaultWgpuBlendRealization(mode: BlendMode | null): WgpuBlendRealization {
-  return (mode === null ? null : defaultBlends.get(mode)) ?? normalBlend;
+export function standardWgpuBlendRealizations(): ReadonlyMap<BlendMode, WgpuBlendRealization> {
+  return new Map(defaultBlends);
 }
