@@ -978,7 +978,10 @@ fn wgpu_blend_registry_reaches_the_native_host_and_projects_blend_components() {
     for &function in WGPU_BLEND_FUNCTIONS {
         assert_wgpu_carrier_reaches_host_boundary(&functions, function);
         if cfg!(any(feature = "host-headless", feature = "host-winit")) {
-            assert_eq!(functions[function].classification, "reachable", "{function}");
+            assert_eq!(
+                functions[function].classification, "reachable",
+                "{function}"
+            );
         }
     }
 
@@ -991,7 +994,10 @@ fn wgpu_blend_registry_reaches_the_native_host_and_projects_blend_components() {
         "flight_set_wgpu_blend_component_realization_operation",
         "flight_set_wgpu_blend_component_realization_src_factor",
     ] {
-        assert_eq!(functions[function].classification, "reachable", "{function}");
+        assert_eq!(
+            functions[function].classification, "reachable",
+            "{function}"
+        );
     }
 }
 
