@@ -20,7 +20,7 @@ use flight_app::{
     HostWindowLifecycleCapability, HostWindowSizeConstraintsCapability, HostWindowStateCapability,
     HostWindowVisibilityCapability, HostWindowZOrderCapability, WindowBounds,
     WindowCloseRequestListener, WindowMoveListener, WindowOptions, WindowResizeListener,
-    WindowVisibilityListener,
+    WindowStateListener, WindowVisibilityListener,
 };
 use flight_entity::{Ref, allocate_entity};
 use flight_geometry::Vector2;
@@ -30,10 +30,10 @@ use flight_host::{
 };
 use flight_input::{
     HostInputCapabilities, HostInputDropFileCapability, HostInputFocusCapability,
-    HostInputIngressCapability, HostInputPointerLockCapability, InputIngressAttach,
-    InputIngressRelease, InputIngressSink, InputPointerLockExitFuture, InputPointerLockExitOutcome,
-    InputPointerLockExitReason, InputPointerLockRequestFuture, InputPointerLockRequestOutcome,
-    InputPointerLockRequestReason, InputTargetHandle,
+    HostInputIngressCapability, HostInputPointerLockCapability, HostInputTextInputCapability,
+    InputIngressAttach, InputIngressRelease, InputIngressSink, InputPointerLockExitFuture,
+    InputPointerLockExitOutcome, InputPointerLockExitReason, InputPointerLockRequestFuture,
+    InputPointerLockRequestOutcome, InputPointerLockRequestReason, InputTargetHandle,
 };
 use flight_interaction::CursorBackend;
 use flight_lifecycle::{
@@ -47,7 +47,8 @@ use flight_render_wgpu::{
     get_wgpu_texture_format, get_wgpu_texture_format_name, present_wgpu_native_surface_frame,
 };
 use flight_screen::{
-    HostScreenCapabilities, HostScreenQueryCapability, ScreenInfo, create_screen_info,
+    HostScreenCapabilities, HostScreenDisplayModeCapability, HostScreenQueryCapability, ScreenInfo,
+    ScreenMode, create_screen_info, create_screen_mode,
 };
 use flight_shell::{
     HostShellExternalCapability, ShellExternalFuture, ShellExternalOutcome, ShellExternalReason,
@@ -67,7 +68,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
 use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 use winit::window::{
-    CursorGrabMode, Fullscreen, UserAttentionType, Window, WindowAttributes, WindowId, WindowLevel,
+    CursorGrabMode, Fullscreen, Icon, UserAttentionType, Window, WindowAttributes, WindowId,
+    WindowLevel,
 };
 
 use crate::input_translation::should_dispatch_winit_key_event;
@@ -195,6 +197,11 @@ struct ProviderState {
     shown: AtomicBool,
     occluded: AtomicBool,
     visible_reported: AtomicBool,
+    // The last minimize/maximize state reported to state listeners.
+    minimized: AtomicBool,
+    maximized: AtomicBool,
+    // Touch devices in first-seen order; a device's index is its reported `device_id`.
+    touch_devices: Mutex<Vec<DeviceId>>,
     close_listeners: Mutex<Vec<Arc<CloseSubscription>>>,
     fullscreen_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
     lifecycle_listeners: Mutex<Vec<Arc<Listener<dyn Fn() + Send + Sync>>>>,
@@ -203,6 +210,7 @@ struct ProviderState {
     drop_file_listeners: Mutex<Vec<Arc<Listener<dyn Fn(&str) + Send + Sync>>>>,
     focus_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
     visibility_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
+    state_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool, bool) + Send + Sync>>>>,
 }
 
 struct WinitApplication {
@@ -464,11 +472,30 @@ fn create_input_capabilities(
         ),
     };
 
+    let candidate_state = state.clone();
+    let text_input = HostInputTextInputCapability {
+        provider: state.provider.clone(),
+        set_candidate_rectangle: Arc::new(move |source, rectangle| {
+            if !Arc::ptr_eq(&source.handle, &candidate_state.source_handle) {
+                return false;
+            }
+            let Some(window) = candidate_state.window() else {
+                return false;
+            };
+            window.set_ime_cursor_area(
+                LogicalPosition::new(f64::from(rectangle.x), f64::from(rectangle.y)),
+                LogicalSize::new(f64::from(rectangle.width), f64::from(rectangle.height)),
+            );
+            return true;
+        }),
+    };
+
     return HostInputCapabilities {
         drop_file: Some(drop_file),
         focus: Some(focus),
         ingress: Some(ingress.clone()),
         pointer_lock: Some(pointer_lock),
+        text_input: Some(text_input),
         ..HostInputCapabilities::default()
     };
 }
@@ -601,7 +628,22 @@ fn create_screen_capabilities(state: &Arc<ProviderState>) -> HostScreenCapabilit
             out.y = outer.y + y;
         }),
     };
+    let modes_state = state.clone();
+    let display_mode = HostScreenDisplayModeCapability {
+        provider: state.provider.clone(),
+        get_display_modes: Arc::new(move |screen_id, out: &mut Vec<ScreenMode>| {
+            let Some(monitor) = modes_state.monitor(screen_id) else {
+                return;
+            };
+            out.extend(
+                monitor
+                    .video_modes()
+                    .map(|mode| video_mode_to_screen_mode(&mode)),
+            );
+        }),
+    };
     return HostScreenCapabilities {
+        display_mode: Some(display_mode),
         query: Some(query),
         ..HostScreenCapabilities::default()
     };
@@ -736,7 +778,16 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     let appearance = HostWindowAppearanceCapability {
         provider: provider.clone(),
         set_icon: None,
-        set_icon_pixels: None,
+        set_icon_pixels: Some(Arc::new({
+            let icon_window = with_window(state);
+            move |_win, width, height, pixels: &[u8]| {
+                // A size the platform cannot use leaves the current icon.
+                let Ok(icon) = Icon::from_rgba(pixels.to_vec(), width, height) else {
+                    return;
+                };
+                icon_window(&|window| window.set_window_icon(Some(icon.clone())));
+            }
+        })),
         set_opacity: None,
         set_title: Arc::new(move |_win, text| title(&|window| window.set_title(text))),
     };
@@ -750,7 +801,12 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     let fullscreen_state = state.clone();
     let fullscreen = HostWindowFullscreenCapability {
         provider: provider.clone(),
-        set_exclusive_fullscreen: None,
+        set_exclusive_fullscreen: Some(Arc::new({
+            let state = state.clone();
+            move |_win, screen_id, mode: &ScreenMode| {
+                state.request_exclusive_fullscreen(screen_id, mode)
+            }
+        })),
         set_fullscreen: Arc::new(move |_win, enabled| {
             fullscreen_state.request_fullscreen(enabled);
         }),
@@ -900,20 +956,31 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
         })),
     };
 
-    let maximize_window = with_window(state);
-    let minimize_window = with_window(state);
-    let restore_window = with_window(state);
+    let maximize_state = state.clone();
+    let minimize_state = state.clone();
+    let restore_state = state.clone();
     let window_state = HostWindowStateCapability {
         provider: provider.clone(),
-        maximize: Arc::new(move |_win| maximize_window(&|window| window.set_maximized(true))),
-        minimize: Arc::new(move |_win| minimize_window(&|window| window.set_minimized(true))),
+        maximize: Arc::new(move |_win| {
+            maximize_state.with_window_then_refresh_state(&|window| window.set_maximized(true));
+        }),
+        minimize: Arc::new(move |_win| {
+            minimize_state.with_window_then_refresh_state(&|window| window.set_minimized(true));
+        }),
         restore: Arc::new(move |_win| {
-            restore_window(&|window| {
+            restore_state.with_window_then_refresh_state(&|window| {
                 window.set_minimized(false);
                 window.set_maximized(false);
             });
         }),
-        subscribe_state: None,
+        subscribe_state: Some(Arc::new({
+            let state = state.clone();
+            move |callback: WindowStateListener| {
+                let (listener, release) = active_listener(callback);
+                state.state_listeners.lock().unwrap().push(listener);
+                release
+            }
+        })),
     };
 
     let attention_window = with_window(state);
@@ -1028,6 +1095,9 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
             shown: AtomicBool::new(options.visible),
             occluded: AtomicBool::new(false),
             visible_reported: AtomicBool::new(options.visible),
+            minimized: AtomicBool::new(false),
+            maximized: AtomicBool::new(false),
+            touch_devices: Mutex::new(Vec::new()),
             close_listeners: Mutex::new(Vec::new()),
             fullscreen_listeners: Mutex::new(Vec::new()),
             lifecycle_listeners: Mutex::new(Vec::new()),
@@ -1036,6 +1106,7 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
             drop_file_listeners: Mutex::new(Vec::new()),
             focus_listeners: Mutex::new(Vec::new()),
             visibility_listeners: Mutex::new(Vec::new()),
+            state_listeners: Mutex::new(Vec::new()),
         };
     });
 
@@ -1285,6 +1356,14 @@ pub fn get_winit_host_input_target(host: &WinitHost) -> &Ref<InputTargetHandle> 
     return &host.input_target;
 }
 
+/// Borrows the text-input capability that places the IME candidate window for this host's input
+/// source.
+pub fn get_winit_host_input_text_input_capability(
+    host: &WinitHost,
+) -> &HostInputTextInputCapability {
+    return host.input_capabilities.text_input.as_ref().unwrap();
+}
+
 /// Borrows the application lifecycle capability.
 pub fn get_winit_host_lifecycle_capability(host: &WinitHost) -> &HostLifecycleCapability {
     return &host.lifecycle_capability;
@@ -1303,6 +1382,14 @@ pub fn get_winit_host_power_capabilities(host: &WinitHost) -> &HostPowerCapabili
 /// Borrows the monitor/screen capability group.
 pub fn get_winit_host_screen_capabilities(host: &WinitHost) -> &HostScreenCapabilities {
     return &host.screen_capabilities;
+}
+
+/// Borrows the display-mode capability that lists each monitor's video modes for exclusive
+/// fullscreen.
+pub fn get_winit_host_screen_display_mode_capability(
+    host: &WinitHost,
+) -> Option<&HostScreenDisplayModeCapability> {
+    return host.screen_capabilities.display_mode.as_ref();
 }
 
 /// Borrows the filled monitor and cursor query capability.
@@ -1520,6 +1607,18 @@ pub fn run_winit_host(
     let result = event_loop.run_app(&mut host.application);
     host.application.run_frame = None;
     return result.map_err(|error| failure(WinitHostFailureKind::RunLoop, error));
+}
+
+// Display modes are physical pixels, as the display is switched; refresh rates are reported in
+// millihertz.
+fn video_mode_to_screen_mode(mode: &winit::monitor::VideoModeHandle) -> ScreenMode {
+    let mut out = create_screen_mode();
+    let size = mode.size();
+    out.width = f64::from(size.width);
+    out.height = f64::from(size.height);
+    out.refresh_rate = f64::from(mode.refresh_rate_millihertz()) / 1000.0;
+    out.color_depth = f64::from(mode.bit_depth());
+    return out;
 }
 
 fn screens(state: &ProviderState) -> Vec<ScreenInfo> {
@@ -1764,6 +1863,15 @@ impl ProviderState {
         return applied;
     }
 
+    fn monitor(&self, screen_id: f64) -> Option<winit::monitor::MonitorHandle> {
+        // Screen ids are 1-based positions in the window's monitor enumeration (`monitor_to_screen`).
+        let index = screen_id - 1.0;
+        if index < 0.0 || index.fract() != 0.0 {
+            return None;
+        }
+        return self.window()?.available_monitors().nth(index as usize);
+    }
+
     fn notify_drop_file(&self, path: &str) {
         let listeners = self.drop_file_listeners.lock().unwrap().clone();
         for listener in listeners {
@@ -1822,6 +1930,25 @@ impl ProviderState {
         self.set_fullscreen(fullscreen);
     }
 
+    fn refresh_window_state(&self) {
+        let Some(window) = self.window() else {
+            return;
+        };
+        let minimized = window.is_minimized().unwrap_or(false);
+        let maximized = window.is_maximized();
+        let was_minimized = self.minimized.swap(minimized, Ordering::AcqRel);
+        let was_maximized = self.maximized.swap(maximized, Ordering::AcqRel);
+        if was_minimized == minimized && was_maximized == maximized {
+            return;
+        }
+        let listeners = self.state_listeners.lock().unwrap().clone();
+        for listener in listeners {
+            if listener.active.load(Ordering::Acquire) {
+                (listener.callback)(minimized, maximized);
+            }
+        }
+    }
+
     fn refresh_visibility(&self) {
         let visible = self.shown.load(Ordering::Acquire) && !self.occluded.load(Ordering::Acquire);
         if self.visible_reported.swap(visible, Ordering::AcqRel) == visible {
@@ -1841,6 +1968,22 @@ impl ProviderState {
         self.frame_callbacks.lock().unwrap().clear();
         drop(self.surface.write().unwrap().take());
         drop(self.window.write().unwrap().take());
+    }
+
+    fn request_exclusive_fullscreen(&self, screen_id: f64, mode: &ScreenMode) -> bool {
+        let Some(window) = self.window() else {
+            return false;
+        };
+        let Some(video_mode) = self.monitor(screen_id).and_then(|monitor| {
+            monitor
+                .video_modes()
+                .find(|candidate| video_mode_to_screen_mode(candidate) == *mode)
+        }) else {
+            return false;
+        };
+        window.set_fullscreen(Some(Fullscreen::Exclusive(video_mode)));
+        self.refresh_fullscreen();
+        return true;
     }
 
     fn request_fullscreen(&self, enabled: bool) -> bool {
@@ -1891,6 +2034,25 @@ impl ProviderState {
                 (listener.callback)();
             }
         }
+    }
+
+    fn touch_device_id(&self, device: DeviceId) -> i32 {
+        let mut devices = self.touch_devices.lock().unwrap();
+        let index = devices
+            .iter()
+            .position(|known| *known == device)
+            .unwrap_or_else(|| {
+                devices.push(device);
+                devices.len() - 1
+            });
+        return i32::try_from(index).unwrap_or(-1);
+    }
+
+    fn with_window_then_refresh_state(&self, action: &dyn Fn(&Window)) {
+        if let Some(window) = self.window() {
+            action(&window);
+        }
+        self.refresh_window_state();
     }
 
     fn set_shown(&self, shown: bool) {
@@ -2020,12 +2182,28 @@ impl WinitApplication {
         }
     }
 
+    // winit reports the exit without a position, so the leave carries the last position inside.
+    fn dispatch_pointer_leave(&self) {
+        let (x, y) = *self.state.pointer_position.lock().unwrap();
+        let data = build_winit_pointer_data(
+            x,
+            y,
+            self.state.pointer_buttons.load(Ordering::Acquire),
+            *self.state.modifiers.lock().unwrap(),
+            self.state.now(),
+        );
+        for sink in self.state.input_sinks(InputAttachmentKind::Pointer) {
+            (sink.pointer_leave)(&data);
+        }
+    }
+
     fn dispatch_touch(&self, touch: winit::event::Touch) {
         let mut data = build_winit_touch_data(
             &touch,
             *self.state.modifiers.lock().unwrap(),
             self.state.now(),
         );
+        data.device_id = self.state.touch_device_id(touch.device_id);
         let logical = touch.location.to_logical::<f64>(self.scale_factor());
         data.x = logical.x;
         data.y = logical.y;
@@ -2135,6 +2313,7 @@ impl ApplicationHandler for WinitApplication {
                     AppLifecycleState::Inactive
                 });
                 self.state.notify_focus(focused);
+                self.state.refresh_window_state();
             }
             WindowEvent::DroppedFile(path) => {
                 self.state.notify_drop_file(&path.to_string_lossy());
@@ -2142,6 +2321,7 @@ impl ApplicationHandler for WinitApplication {
             WindowEvent::Occluded(occluded) => {
                 self.state.occluded.store(occluded, Ordering::Release);
                 self.state.refresh_visibility();
+                self.state.refresh_window_state();
             }
             WindowEvent::KeyboardInput {
                 event,
@@ -2156,6 +2336,7 @@ impl ApplicationHandler for WinitApplication {
                 *self.state.modifiers.lock().unwrap() = modifiers.state();
             }
             WindowEvent::CursorMoved { position, .. } => self.dispatch_pointer_move(position),
+            WindowEvent::CursorLeft { .. } => self.dispatch_pointer_leave(),
             WindowEvent::MouseInput { state, button, .. } => {
                 self.dispatch_pointer_button(button, is_winit_press(state));
             }
@@ -2193,6 +2374,7 @@ impl WinitApplication {
     fn dispatch_resize(&self, size: PhysicalSize<u32>) {
         self.state.resize_to(size);
         self.state.refresh_fullscreen();
+        self.state.refresh_window_state();
     }
 
     fn scale_factor(&self) -> f64 {

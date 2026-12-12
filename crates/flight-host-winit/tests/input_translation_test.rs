@@ -70,8 +70,9 @@ mod build_winit_ime_text_data {
             build_winit_ime_text_data(&Ime::Preedit("かな".to_string(), Some((0, 3)))),
             Some(InputTextData {
                 is_composing: true,
+                selection_begin_index: 0,
+                selection_end_index: 1,
                 text: "かな".to_string(),
-                ..InputTextData::default()
             })
         );
         assert_eq!(
@@ -84,6 +85,23 @@ mod build_winit_ime_text_data {
         );
         assert_eq!(build_winit_ime_text_data(&Ime::Enabled), None);
         assert_eq!(build_winit_ime_text_data(&Ime::Disabled), None);
+    }
+    #[test]
+    fn converts_the_preedit_byte_range_to_utf16_code_units() {
+        // "a😀b": the emoji is four UTF-8 bytes and two UTF-16 code units.
+        let data = build_winit_ime_text_data(&Ime::Preedit("a😀b".to_string(), Some((1, 6))));
+        let data = data.unwrap();
+        assert_eq!(
+            (data.selection_begin_index, data.selection_end_index),
+            (1, 4)
+        );
+        let hidden = build_winit_ime_text_data(&Ime::Preedit("ab".to_string(), None)).unwrap();
+        assert_eq!(
+            (hidden.selection_begin_index, hidden.selection_end_index),
+            (-1, -1)
+        );
+        let outside = build_winit_ime_text_data(&Ime::Preedit("ab".to_string(), Some((1, 9))));
+        assert_eq!(outside.unwrap().selection_end_index, -1);
     }
 }
 

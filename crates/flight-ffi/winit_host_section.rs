@@ -61,12 +61,20 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_winit_host_input_target",
         ),
         (
+            "get_winit_host_input_text_input_capability",
+            "flight_get_winit_host_input_text_input_capability",
+        ),
+        (
             "get_winit_host_lifecycle_capability",
             "flight_get_winit_host_lifecycle_capability",
         ),
         (
             "get_winit_host_power_capabilities",
             "flight_get_winit_host_power_capabilities",
+        ),
+        (
+            "get_winit_host_screen_display_mode_capability",
+            "flight_get_winit_host_screen_display_mode_capability",
         ),
         (
             "get_winit_host_shell_external_capability",
@@ -164,6 +172,14 @@ const LENT_CARRIERS: &[(&str, &str)] = &[
     ),
     (
         "*const flight_sdk::HostInputPointerLockCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostInputTextInputCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostScreenDisplayModeCapability",
         "ffi_resolve_winit_window_carrier",
     ),
     (

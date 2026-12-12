@@ -112,6 +112,12 @@ fn ffi_collect_winit_window(
         winit::get_winit_host_input_pointer_lock_capability(host).clone(),
     ))?;
     lend(Box::new(winit::get_winit_host_input_target(host).clone()))?;
+    lend(Box::new(
+        winit::get_winit_host_input_text_input_capability(host).clone(),
+    ))?;
+    if let Some(display_mode) = winit::get_winit_host_screen_display_mode_capability(host) {
+        lend(Box::new(display_mode.clone()))?;
+    }
     lend(Box::new(winit::get_winit_host_window_capabilities(host).clone()))?;
     let capabilities = winit::get_winit_host_window_capabilities(host);
     let leaves: [Option<Box<dyn std::any::Any>>; 10] = [
@@ -894,5 +900,25 @@ pub unsafe extern "C" fn flight_get_winit_host_window_visibility_capability(
 pub unsafe extern "C" fn flight_get_winit_host_window_z_order_capability(
     host: *mut FfiWinitHostHandle,
 ) -> *const flight_sdk::HostWindowZOrderCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostInputTextInputCapability for the winit host on its creator thread. It accepts only the source from flight_get_winit_host_input_source and places the IME candidate window beside the given logical rectangle; any other source returns false. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_input_text_input_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostInputTextInputCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostScreenDisplayModeCapability for the winit host on its creator thread. It lists the video modes, in physical pixels, of the monitor whose screen id the host's screen query reports. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_screen_display_mode_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostScreenDisplayModeCapability {
     return ffi_get_winit_window_carrier(host);
 }

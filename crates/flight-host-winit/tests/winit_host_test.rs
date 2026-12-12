@@ -27,6 +27,10 @@ fn assert_borrowed_lifetimes<'host>(host: &'host WinitHost) {
         get_winit_host_input_pointer_lock_capability(host);
     let _: &'host flight_entity::Ref<flight_input::InputTargetHandle> =
         get_winit_host_input_target(host);
+    let _: &'host flight_input::HostInputTextInputCapability =
+        get_winit_host_input_text_input_capability(host);
+    let _: Option<&'host flight_screen::HostScreenDisplayModeCapability> =
+        get_winit_host_screen_display_mode_capability(host);
     let _: &'host flight_host::WgpuDevice = get_winit_host_wgpu_device(host);
     let _: Option<&'host flight_screen::HostScreenQueryCapability> =
         get_winit_host_screen_query_capability(host);
@@ -125,6 +129,7 @@ fn main() {
     get_winit_host_native_window::verify(&host, &provider);
     get_winit_host_input_source::verify(&host, &provider);
     get_winit_host_screen_capabilities::verify(&host, &provider);
+    get_winit_host_screen_display_mode_capability::verify(&host);
     get_winit_host_screen_query_capability::verify(&host);
     get_winit_host_shell_external_capability::verify(&host);
     get_winit_host_surface_capabilities::verify(&host, &provider);
@@ -143,6 +148,7 @@ fn main() {
     get_winit_host_input_ingress_capability::verify(&host);
     get_winit_host_input_pointer_lock_capability::verify(&mut host);
     get_winit_host_input_target::verify(&host);
+    get_winit_host_input_text_input_capability::verify(&host);
     get_winit_host_surface_display_capability::verify(&mut host);
     get_winit_host_surface_resize_capability::verify(&mut host);
     get_winit_host_window_appearance_capability::verify(&host);
@@ -521,6 +527,10 @@ mod get_winit_host_input_capabilities {
         ));
         let ingress = input.ingress.as_ref().unwrap();
         assert!(Arc::ptr_eq(&ingress.provider, provider));
+        assert!(std::ptr::eq(
+            input.text_input.as_ref().unwrap(),
+            get_winit_host_input_text_input_capability(host)
+        ));
         assert!(input.gamepad_rumble.is_none() && input.target.is_none());
     }
 
@@ -688,6 +698,30 @@ mod get_winit_host_input_target {
     fn is_verified_by_main_on_the_creator_thread() {}
 }
 
+mod get_winit_host_input_text_input_capability {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) {
+        let capability = get_winit_host_input_text_input_capability(host);
+        let source = get_winit_host_input_source(host);
+        let rectangle = flight_input::InputTextCandidateRectangle {
+            height: 20.0,
+            width: 2.0,
+            x: 10.0,
+            y: 12.0,
+        };
+        assert!((capability.set_candidate_rectangle)(source, &rectangle));
+        let foreign = flight_host::InputIngressSource {
+            provider: source.provider.clone(),
+            handle: Arc::new(()),
+        };
+        assert!(!(capability.set_candidate_rectangle)(&foreign, &rectangle));
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
 mod get_winit_host_lifecycle_capability {
     use super::*;
 
@@ -740,6 +774,32 @@ mod get_winit_host_screen_capabilities {
         );
         assert!(screen.change.is_none() && screen.details.is_none());
         assert!(screen.permission_change.is_none());
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_screen_display_mode_capability {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) {
+        let capability = get_winit_host_screen_display_mode_capability(host).unwrap();
+        let mut screens = Vec::new();
+        (get_winit_host_screen_query_capability(host)
+            .unwrap()
+            .get_screens)(&mut screens);
+        let mut modes = Vec::new();
+        let listed = flight_screen::get_screen_display_modes(&mut modes, capability, screens[0].id);
+        assert_eq!(listed, !modes.is_empty());
+        assert!(
+            modes
+                .iter()
+                .all(|mode| mode.width > 0.0 && mode.height > 0.0)
+        );
+        assert!(!flight_screen::get_screen_display_modes(
+            &mut modes, capability, 0.0
+        ));
     }
 
     #[test]
@@ -919,7 +979,20 @@ mod get_winit_host_window_appearance_capability {
     pub fn verify(host: &WinitHost) {
         let appearance = get_winit_host_window_appearance_capability(host).unwrap();
         assert!(appearance.set_icon.is_none() && appearance.set_opacity.is_none());
-        (appearance.set_title)(&flight_app::create_app_window(), TITLE);
+        let window = flight_app::create_app_window();
+        (appearance.set_title)(&window, TITLE);
+        // A 2x2 opaque red icon; the platform keeps the previous icon if it refuses the size.
+        let pixels = [255, 0, 0, 255].repeat(4);
+        assert!(flight_app::set_window_icon_pixels(
+            appearance, &window, 2, 2, &pixels
+        ));
+        assert!(!flight_app::set_window_icon_pixels(
+            appearance,
+            &window,
+            2,
+            2,
+            &pixels[..15]
+        ));
     }
 
     #[test]
@@ -1033,6 +1106,16 @@ mod get_winit_host_window_fullscreen_capability {
         pump_for(host, Duration::from_millis(50));
         (fullscreen.set_fullscreen)(&window, false);
         pump_for(host, Duration::from_millis(50));
+        let exclusive = fullscreen
+            .set_exclusive_fullscreen
+            .as_ref()
+            .expect("exclusive fullscreen");
+        // A mode no monitor lists is refused without touching the window.
+        let mut unlisted = flight_screen::create_screen_mode();
+        unlisted.width = 3.0;
+        unlisted.height = 3.0;
+        assert!(!exclusive(&window, 1.0, &unlisted));
+        assert!(!exclusive(&window, 0.5, &unlisted));
     }
 
     #[test]
@@ -1111,9 +1194,23 @@ mod get_winit_host_window_state_capability {
             .unwrap()
             .clone();
         let window = flight_app::create_app_window();
+        let reports = Arc::new(Mutex::new(Vec::new()));
+        let received = reports.clone();
+        let release = (state.subscribe_state.as_ref().expect("state reports"))(Arc::new(
+            move |minimized, maximized| received.lock().unwrap().push((minimized, maximized)),
+        ));
         (state.maximize)(&window);
+        pump_for(host, Duration::from_millis(60));
         (state.restore)(&window);
-        pump_for(host, Duration::from_millis(30));
+        pump_for(host, Duration::from_millis(60));
+        release();
+        // A display server without a window manager may not maximize; when it does, the restore is
+        // reported too, and every report is a change.
+        let reports = reports.lock().unwrap().clone();
+        assert!(reports.windows(2).all(|pair| pair[0] != pair[1]));
+        if reports.contains(&(false, true)) {
+            assert_eq!(reports.last(), Some(&(false, false)));
+        }
     }
 
     #[test]

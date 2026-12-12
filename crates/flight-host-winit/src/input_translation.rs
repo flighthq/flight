@@ -19,7 +19,16 @@ pub struct WinitPointerButton {
 /// Builds committed or composing text ingress from a winit IME event; enable/disable carry no text.
 pub fn build_winit_ime_text_data(ime: &Ime) -> Option<InputTextData> {
     return match ime {
-        Ime::Preedit(text, _) => Some(build_winit_text_data(text, true)),
+        Ime::Preedit(text, range) => {
+            let mut data = build_winit_text_data(text, true);
+            // winit reports the selection as UTF-8 byte offsets; the contract counts UTF-16 code
+            // units. A hidden cursor or an offset off a character boundary reports none.
+            if let Some((begin, end)) = range {
+                data.selection_begin_index = get_winit_utf16_index(text, *begin);
+                data.selection_end_index = get_winit_utf16_index(text, *end);
+            }
+            Some(data)
+        }
         Ime::Commit(text) => Some(build_winit_text_data(text, false)),
         Ime::Enabled | Ime::Disabled => None,
     };
@@ -351,6 +360,13 @@ fn get_flight_key_code_for_numpad_code(code: &str) -> i32 {
         "NumpadSubtract" => flight_input::KEY_CODE_NUMPAD_MINUS,
         _ => 0,
     };
+}
+
+fn get_winit_utf16_index(text: &str, byte_index: usize) -> i32 {
+    let Some(prefix) = text.get(..byte_index) else {
+        return -1;
+    };
+    return i32::try_from(prefix.encode_utf16().count()).unwrap_or(-1);
 }
 
 /// Returns the modifier state DOM reports for a key event: a modifier key's own keydown includes
