@@ -79,8 +79,28 @@ invariant sorts them:
 | Shader | → removed; it is a material/shader marker, never a blend equation |
 | Subtract | → **unnamed**. Not a W3C blend function — a GL blend *equation* affordance. Users wire it via the open `registerGlBlendMode` seam (vendor-prefixed, e.g. `acme.subtract` with `equation: 'FUNC_REVERSE_SUBTRACT'`). No blessed name, because "Subtract" is overloaded (Photoshop blend ≠ GL reverse-subtract ≠ composite). |
 
-Custom operators/equations on either tier use the open registries (`registerGlBlendMode`,
-`registerGlCompositeOperator`) with a vendor prefix — the YOLO / extension escape hatch.
+Custom fixed-function states use the open blend registry (`registerGlBlendMode`, and its wgpu
+counterpart below) with a vendor prefix — the YOLO / extension escape hatch. There is one registry, not
+one per tier: a Porter-Duff operator is itself a fixed-function factor pair, so the blend registry
+already carries it and a separate composite-operator registry would have no job.
+
+### Two routes to a Porter-Duff operator
+
+`CompositeEffect` is **isolation plus operator**, deliberately bundled. An operator such as
+`DestinationOut` writes none of the source's color; it only scales what the bound target already holds,
+alpha included. So its result depends entirely on which surface is bound: inside an isolated layer it
+cuts a hole in the group, and on the screen it cuts through the frame. Bundling the layer makes the named
+feature always produce a sensible picture, and the layer and its merge pass are what it costs.
+
+The bare operator is still reachable, unnamed, for a caller that **already owns the layer**: register
+the factor pair as a blend state under a vendor key and draw with it — one draw, no extra target.
+Erase is `{ src: ZERO, dst: ONE_MINUS_SRC_ALPHA }` and Alpha is `{ src: ZERO, dst: SRC_ALPHA }`; with
+premultiplied color both are exact, soft edges included. The caller is then responsible for isolation —
+Flight draws with the registered state and knows nothing about what it means. Canvas has the same
+operators natively as `globalCompositeOperation`.
+
+Neither route puts a composite operator on the node beside `blend`. A per-node property whose result is
+wrong unless the caller arranged a layer is the conflation the re-filing above removed.
 
 **Registry parity (approved 2026-12-12, in progress).** The open blend registry exists for the reason
 above: a backend's fixed-function unit can express combinations Flight does not name, and the registry
@@ -89,7 +109,6 @@ keeps them reachable without blessing an odd one. That holds for wgpu exactly as
 registry; the wgpu table is a closed `match` in both languages. `registerWgpuBlendMode` /
 `register_wgpu_blend_mode` is to be built with the same contract as the GL one (per render state,
 last-write-wins, vendor-prefixed keys, defaults registered by an explicit `registerDefault*` call).
-`registerGlCompositeOperator` is named above but does not exist yet on any backend.
 
 ## Per-backend reality
 

@@ -5,9 +5,8 @@ import { CompositeOperator } from './types/CompositeOperator.ts';
 // premultiplied color (rgb and a alike), where Fa/Fb depend only on the operator and the two coverage
 // alphas (`sourceAlpha` = as, `backdropAlpha` = ab). The GL fixed-function blendFunc factor pairs and the
 // Canvas globalCompositeOperation names both mirror these, so every backend is verifiable against plain
-// numbers. This is a closed set (the eleven Porter-Duff operators); custom operators are wired per-backend
-// (registerGlCompositeOperator) with their own factors, so an unknown operator here falls through to
-// SourceOver. Writes [Fa, Fb] into `out`; alias-safe (reads inputs before writing).
+// numbers. This is a closed set (the eleven Porter-Duff operators), so an unknown operator here falls
+// through to SourceOver; a custom fixed-function state is registered as a blend mode per backend instead. Writes [Fa, Fb] into `out`; alias-safe (reads inputs before writing).
 export function getCompositeOperatorFactors(
   operator: CompositeOperator,
   sourceAlpha: number,
