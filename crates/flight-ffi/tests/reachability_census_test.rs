@@ -596,6 +596,29 @@ fn sdl_window_host_lends_input_notification_capabilities() {
 }
 
 #[test]
+fn native_window_hosts_lend_the_input_text_source() {
+    let functions = function_rows();
+    let row = &functions["flight_set_input_text_candidate_rectangle"];
+    if cfg!(any(feature = "host-sdl", feature = "host-winit")) {
+        assert_eq!((row.classification, row.blocker), ("reachable", "-"));
+        assert!(
+            !generated_baseline()
+                .contains("exempt|flight_set_input_text_candidate_rectangle|host_capability|",),
+            "candidate rectangle setter remained in the host-capability residual",
+        );
+    } else {
+        assert_eq!(
+            (row.classification, row.blocker),
+            ("policy-exempt", "host_capability"),
+        );
+        assert!(
+            generated_baseline()
+                .contains("exempt|flight_set_input_text_candidate_rectangle|host_capability|",)
+        );
+    }
+}
+
+#[test]
 fn video_texture_operations_reach_a_native_video_host_capability() {
     let functions = function_rows();
     let hosted = cfg!(any(feature = "host-video-gl", feature = "host-video-wgpu"));

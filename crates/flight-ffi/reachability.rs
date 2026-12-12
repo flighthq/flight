@@ -690,9 +690,10 @@ fn collect_function_carriers(
 }
 
 fn is_host_capability_carrier(carrier: &str) -> bool {
-    carrier
-        .split(|character: char| !character.is_ascii_alphanumeric() && character != '_')
-        .any(|name| name.starts_with("Host") && name.ends_with("Capability"))
+    return carrier == "*const flight_sdk::InputIngressSource"
+        || carrier
+            .split(|character: char| !character.is_ascii_alphanumeric() && character != '_')
+            .any(|name| name.starts_with("Host") && name.ends_with("Capability"));
 }
 
 fn solve(

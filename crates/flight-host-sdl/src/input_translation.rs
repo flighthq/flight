@@ -221,6 +221,9 @@ fn rounded_sdl_rectangle_size(value: f32) -> Option<u32> {
 }
 
 fn sdl_text_selection_range(text: &str, start: i32, length: i32) -> (i32, i32) {
+    if start < 0 || length < 0 {
+        return (-1, -1);
+    }
     let Some(end) = start.checked_add(length) else {
         return (-1, -1);
     };

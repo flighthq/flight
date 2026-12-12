@@ -4484,8 +4484,12 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
 // Plain caller-supplied descriptors with required fields need a producer just like options do.
 // Keep this list explicit: admitting a descriptor proves its exact field representation and owned
 // lifecycle rather than constructing every public record opportunistically.
-const REQUIRED_FIELD_STRUCT_CARRIERS: &[&str] =
-    &["HasBlendMode", "HasTransform3D", "StorageNamespace"];
+const REQUIRED_FIELD_STRUCT_CARRIERS: &[&str] = &[
+    "HasBlendMode",
+    "HasTransform3D",
+    "InputTextData",
+    "StorageNamespace",
+];
 
 fn is_canonical_ref_carrier(ty: &str) -> bool {
     return CANONICAL_REF_CARRIERS.contains(&ty.trim());
