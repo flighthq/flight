@@ -371,6 +371,7 @@ const GL_PROFILE_ROWS: &[(&str, &str)] = &[
     ("scene2d-gl", "areGlCustomShaderBatchGuardsEnabled"),
     ("scene2d-gl", "enableGlCustomShaderBatchGuards"),
     ("scene2d-gl", "explainGlCustomShaderBatch"),
+    ("scene2d-gl", "explainGlVectorClip"),
     ("scene2d-gl", "registerGlCustomBatchShader"),
 ];
 const GENERATOR_PATH: &str = "crates/flight-ffi/build.rs";
