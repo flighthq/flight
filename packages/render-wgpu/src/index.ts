@@ -9,6 +9,7 @@ export { enableWgpuTextureResolverGuards } from './enableWgpuTextureResolverGuar
 export * from './explainWgpuTextureResolution.ts';
 export { explainWgpuUniformEndianness } from './explainWgpuUniformEndianness.ts';
 export {
+  createWgpuBlendComponentRealization,
   createWgpuBlendRealization,
   explainWgpuBlendMode,
   isWgpuBlendModeSupported,
