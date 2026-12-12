@@ -378,6 +378,7 @@ pub struct WgpuColorAdjustmentFlushU32 {
 /// snippets and the GPU skinning adapter, each a typed `&'static` table or fn type (D17).
 #[derive(Clone)]
 pub struct WgpuRenderRegistries {
+    pub blend_realizations: Option<Arc<KindMap<crate::WgpuBlendRealization>>>,
     pub color_adjustment_feature: Option<&'static WgpuColorAdjustmentMaterialFeature>,
     pub color_adjustment_feature_guard: Option<WgpuColorAdjustmentMaterialFeatureGuard>,
     pub compressed_texture_decoder: Option<WgpuCompressedTextureDecoder>,
@@ -977,6 +978,7 @@ pub struct WgpuUniformEndiannessExplanation {
 // flight-lint: allow(f64) pixel_ratio is the f64 render-state device pixel ratio option (foreman-e0d2390c)
 #[derive(Clone, Default)]
 pub struct WgpuRenderStateOptions {
+    pub blend_realizations: Option<KindMap<crate::WgpuBlendRealization>>,
     pub canvas_host: Option<HostCanvasCapability>,
     pub color_adjustment_feature: Option<&'static WgpuColorAdjustmentMaterialFeature>,
     pub color_adjustment_feature_guard: Option<WgpuColorAdjustmentMaterialFeatureGuard>,

@@ -41,6 +41,7 @@ const RING_SLOT_COUNT = 4096;
 
 export function buildWgpuRenderRegistries(options: Readonly<WgpuRenderStateOptions>): WgpuRenderRegistries {
   const registries = {} as WgpuRenderRegistries;
+  if (options.blendRealizations !== undefined) registries.blendRealizations = new Map(options.blendRealizations);
   if (options.canvasShapeCommands !== undefined) registries.canvasShapeCommands = new Map(options.canvasShapeCommands);
   if (options.colorAdjustments !== undefined) registries.colorAdjustments = options.colorAdjustments;
   if (options.colorAdjustmentUnsupportedGuard !== undefined)

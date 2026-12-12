@@ -24,6 +24,7 @@ import type {
   WgpuVideoTextureEntry,
 } from './contract.render-wgpu-types.ts';
 import { WgpuTextureUsage } from './contract.render-wgpu-types.ts';
+import { registerDefaultWgpuBlendModes } from './wgpuBlendMode.ts';
 import { isWgpuExternalImageSourceReady, tryCopyWgpuExternalImageToTexture } from './wgpuExternalImageSource.ts';
 import { retireWgpuTexture } from './wgpuFrame.ts';
 import { getWgpuRenderStateDeviceResources, getWgpuRenderStateRuntime, getWgpuSampler } from './wgpuRenderState.ts';
@@ -438,6 +439,7 @@ export function drawWgpuQuadWithTransform(
 }
 
 export function enableWgpuBlendModeSupport(state: WgpuRenderState): void {
+  if (getWgpuRenderStateRuntime(state).registries.blendRealizations === undefined) registerDefaultWgpuBlendModes(state);
   state.applyBlendMode = applyWgpuBlendMode;
 }
 

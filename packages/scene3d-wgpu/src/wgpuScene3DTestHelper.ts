@@ -1,6 +1,12 @@
 import { allocateEntity } from '@flighthq/entity/contract';
 import { EntityRuntimeKey } from '@flighthq/entity/contract';
-import { createWgpuDeviceState, createWgpuRenderStateRuntime } from '@flighthq/render-wgpu/contract';
+import {
+  createWgpuDeviceState,
+  createWgpuRenderStateRuntime,
+  getDefaultWgpuBlendRealization,
+  getWgpuBlendRealizationKey,
+  standardWgpuBlendRealizations,
+} from '@flighthq/render-wgpu/contract';
 import type {
   WgpuBindGroupLayout,
   WgpuBuffer,
@@ -46,6 +52,10 @@ export interface FakeWgpu {
 // runtime (so bind/draw find runtime.renderPass), the uniform ring buffer wired up (so the draw path
 // can ring-allocate), and currentColorFormat set to the canvas format. scene-wgpu's own per-state
 // runtime is created lazily on first getWgpuScene3DRuntime, exactly as in production.
+export function blendPipelineSuffix(mode: string): string {
+  return `|blend:${getWgpuBlendRealizationKey(getDefaultWgpuBlendRealization(mode))}|rigid|direct`;
+}
+
 export function makeWgpuScene3DState(registry: Readonly<WgpuRenderStateOptions> = {}): {
   fake: FakeWgpu;
   pass: WgpuRenderPass;
@@ -150,7 +160,10 @@ export function makeWgpuScene3DState(registry: Readonly<WgpuRenderStateOptions> 
 
   const deviceState = createWgpuDeviceState(device);
 
-  const runtime = createWgpuRenderStateRuntime(deviceState, registry);
+  const runtime = createWgpuRenderStateRuntime(deviceState, {
+    blendRealizations: standardWgpuBlendRealizations(),
+    ...registry,
+  });
 
   Object.assign(state, {
     applyBlendMode: null,

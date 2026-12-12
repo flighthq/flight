@@ -59,7 +59,7 @@ import {
   writeWgpuFrameUniform,
 } from './wgpuMeshPipeline.ts';
 import { getWgpuScene3DRuntime } from './wgpuScene3DRuntime.ts';
-import { makeWgpuScene3DState, makeWgpuSkinningAdapter } from './wgpuScene3DTestHelper.ts';
+import { blendPipelineSuffix, makeWgpuScene3DState, makeWgpuSkinningAdapter } from './wgpuScene3DTestHelper.ts';
 
 function makeCamera(): Camera3D {
   return createCamera3D({
@@ -655,7 +655,7 @@ describe('ensureWgpuScene3DPipeline', () => {
     expect(variants).toEqual([false, true]);
     expect(Array.from(getWgpuScene3DRuntime(state).pipelineCache.keys())).toEqual([
       'fam:bgra8unorm|-|opaque|rigid|direct',
-      'fam:bgra8unorm|-|blend:Normal|rigid|direct',
+      `fam:bgra8unorm|-${blendPipelineSuffix('Normal')}`,
     ]);
   });
 
@@ -676,8 +676,8 @@ describe('ensureWgpuScene3DPipeline', () => {
 
     expect(compiles).toBe(2);
     expect(Array.from(runtime.pipelineCache.keys())).toEqual([
-      'fam:bgra8unorm|-|blend:Add|rigid|direct',
-      'fam:bgra8unorm|-|blend:Multiply|rigid|direct',
+      `fam:bgra8unorm|-${blendPipelineSuffix('Add')}`,
+      `fam:bgra8unorm|-${blendPipelineSuffix('Multiply')}`,
     ]);
   });
 
@@ -700,8 +700,8 @@ describe('ensureWgpuScene3DPipeline', () => {
 
     expect(compiles).toBe(2);
     expect(Array.from(runtime.pipelineCache.keys())).toEqual([
-      'fam:bgra8unorm|-|blend:Normal|rigid|direct',
-      'fam:bgra8unorm|-|blend:Add|rigid|direct',
+      `fam:bgra8unorm|-${blendPipelineSuffix('Normal')}`,
+      `fam:bgra8unorm|-${blendPipelineSuffix('Add')}`,
     ]);
   });
 

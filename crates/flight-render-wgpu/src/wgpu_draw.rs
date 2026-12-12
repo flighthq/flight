@@ -613,6 +613,9 @@ pub fn draw_wgpu_quad_with_transform(
 
 /// Installs fixed-function blend support on the state (TS `enableWgpuBlendModeSupport`).
 pub fn enable_wgpu_blend_mode_support(state: &mut WgpuRenderState) {
+    if state.runtime.registries.blend_realizations.is_none() {
+        crate::register_default_wgpu_blend_modes(state);
+    }
     *state.apply_blend_mode.write().unwrap() = Some(apply_wgpu_blend_mode);
 }
 

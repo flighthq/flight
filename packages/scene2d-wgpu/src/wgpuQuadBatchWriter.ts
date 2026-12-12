@@ -6,7 +6,8 @@ import {
   WgpuBufferUsage,
   WgpuColorWrite,
   WgpuShaderStage,
-  getWgpuBlendState,
+  getWgpuBlendRealizationKey,
+  resolveWgpuBlendRealization,
   getWgpuSampler,
   resolveWgpuApplyBlendMode,
   resolveWgpuSmoothingBindGroup,
@@ -241,12 +242,12 @@ export function getWgpuQuadBatchPipeline(
   // The pipeline bakes its color-attachment format, so key on the current target format too (rgba16float
   // inside an HDR effect target vs the canvas format).
   const format = runtime.currentColorFormat ?? state.format;
-  const key = `${blendMode ?? 'null'}-${stencilMode}-${format}`;
+  const blend = resolveWgpuBlendRealization(state, blendMode);
+  const key = `${getWgpuBlendRealizationKey(blend)}-${stencilMode}-${format}`;
   const cached = perModule.get(key);
   if (cached !== undefined) return cached;
 
   const { device } = state;
-  const blend = getWgpuBlendState(blendMode);
   const isMaskWrite = stencilMode === 'maskwrite';
 
   let stencilFace: WgpuStencilFaceState;

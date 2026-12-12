@@ -1,4 +1,10 @@
 public:
+  - createWgpuBlendRealization
+  - explainWgpuBlendMode
+  - isWgpuBlendModeSupported
+  - registerDefaultWgpuBlendModes
+  - registerWgpuBlendMode
+  - standardWgpuBlendRealizations
   - standardWgpuTextureResolvers
 
 protected:
@@ -51,6 +57,9 @@ protected:
   - getWgpuActiveRenderPass
   - getWgpuAdapterCapabilities
   - getWgpuBlendState
+  - getDefaultWgpuBlendRealization
+  - getWgpuBlendRealizationKey
+  - resolveWgpuBlendRealization
   - getWgpuColorAdjustmentMaterialFeature
   - getWgpuColorAdjustmentMaterialFeatureGuard
   - getWgpuCompressedTextureFormat

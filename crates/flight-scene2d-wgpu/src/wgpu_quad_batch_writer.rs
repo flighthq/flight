@@ -13,6 +13,9 @@ use flight_geometry::Matrix;
 use flight_materials::{BlendMode, Material, Material2D, MaterialData};
 use flight_render::RenderProxy2D;
 use flight_render_wgpu::{
+    get_wgpu_blend_realization_key, resolve_wgpu_blend_realization, to_wgpu_blend_state,
+};
+use flight_render_wgpu::{
     WgpuColorAdjustmentFlushData, WgpuColorScaleBiasInput, WgpuColorScaleBiasValues,
     WgpuCommandRecord, WgpuQuadBatchResources, WgpuQuadBatchWriterBufferSlot,
     WgpuQuadMaterialRenderer, WgpuRenderPipelineRecord, WgpuRenderState, WgpuSamplerLike,
@@ -418,9 +421,10 @@ pub fn get_wgpu_quad_batch_pipeline(
     // The pipeline bakes its color-attachment format, so key on the current target format too
     // (rgba16float inside an HDR effect target vs the canvas format).
     let format = runtime.current_color_format.unwrap_or(state.format);
+    let realization = resolve_wgpu_blend_realization(state, blend_mode);
     let key = format!(
         "{}-{}-{:?}-{}",
-        blend_mode.map(|mode| mode.as_str()).unwrap_or("null"),
+        get_wgpu_blend_realization_key(&realization),
         stencil_mode,
         format,
         has_material_data
@@ -438,7 +442,7 @@ pub fn get_wgpu_quad_batch_pipeline(
     }
 
     let native = get_wgpu_render_state_native_device(state);
-    let blend = flight_render_wgpu::get_wgpu_blend_state(blend_mode);
+    let blend = to_wgpu_blend_state(&realization);
     let is_mask_write = stencil_mode == "maskwrite";
 
     let stencil_face = if is_mask_write {

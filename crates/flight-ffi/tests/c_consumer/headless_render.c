@@ -138,6 +138,61 @@ static int verify_wgpu_custom_renderer(void *state, void *target) {
   return 0;
 }
 
+static int verify_wgpu_vendor_blend_mode(void *state, void *target) {
+  static const char mode[] = "flight.ffi.ReplacePixel";
+  static const char scene[] =
+      "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"32\">"
+      "<rect width=\"48\" height=\"32\" fill=\"#00ff00\"/>"
+      "<rect x=\"6\" y=\"4\" width=\"20\" height=\"18\" fill=\"#ff0000\"/>"
+      "</svg>";
+  enum { FACTOR_ZERO = 0, FACTOR_ONE = 1, OPERATION_ADD = 0 };
+  FlightNode *root = flight_create_scene2d_from_svg_document(scene, NULL, NULL);
+  CHECK(root != NULL);
+  FlightNode *foreground = flight_get_node_child_at(root, 1);
+  CHECK(foreground != NULL && flight_set_node2d_blend_mode_key(foreground, mode));
+  char *stored = flight_get_node2d_blend_mode_key(foreground);
+  CHECK(stored != NULL && strcmp(stored, mode) == 0);
+  flight_free_string(stored);
+  CHECK(!flight_is_wgpu_blend_mode_supported(state, mode));
+  char *explanation = flight_explain_wgpu_blend_mode(state, mode);
+  CHECK(explanation != NULL && strstr(explanation, "using normal blending") != NULL);
+  flight_free_string(explanation);
+
+  void *keep_destination = flight_create_wgpu_blend_realization(
+      FACTOR_ZERO, FACTOR_ONE, OPERATION_ADD, FACTOR_ZERO, FACTOR_ONE, OPERATION_ADD);
+  void *copy_source = flight_create_wgpu_blend_realization(
+      FACTOR_ONE, FACTOR_ZERO, OPERATION_ADD, FACTOR_ONE, FACTOR_ZERO, OPERATION_ADD);
+  CHECK(keep_destination != NULL && copy_source != NULL);
+  void *proxies = flight_create_wgpu_scene_2d_render_proxies();
+  CHECK(proxies != NULL && flight_prepare_wgpu_scene_2d_render(state, proxies, root));
+
+  const uint32_t expected[] = {UINT32_C(0xff0000ff), UINT32_C(0x00ff00ff), UINT32_C(0xff0000ff)};
+  for (size_t i = 0; i < sizeof expected / sizeof expected[0]; ++i) {
+    if (i > 0) {
+      flight_register_wgpu_blend_mode(state, mode, i == 1 ? keep_destination : copy_source);
+      CHECK(flight_is_wgpu_blend_mode_supported(state, mode));
+      CHECK(flight_explain_wgpu_blend_mode(state, mode) == NULL);
+    }
+    FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(state, target, NULL);
+    CHECK(pass != NULL && flight_render_wgpu_scene2d(pass, proxies, root, NULL));
+    CHECK(flight_end_wgpu_render_pass(pass));
+    flight_free_wgpu_render_pass_handle(pass);
+    flight_submit_wgpu_frame(state);
+
+    void *bitmap = flight_create_bitmap_from_headless_screen_render_target(target, 10000);
+    CHECK(bitmap != NULL);
+    CHECK(flight_get_bitmap_pixel(bitmap, 10, 8) == expected[i]);
+    CHECK(flight_get_bitmap_pixel(bitmap, 2, 2) == UINT32_C(0x00ff00ff));
+    flight_free_bitmap_ref(bitmap);
+  }
+  flight_free_wgpu_scene_2d_render_proxies(proxies);
+  flight_free_wgpu_blend_realization(copy_source);
+  flight_free_wgpu_blend_realization(keep_destination);
+  flight_free_node(foreground);
+  flight_free_node(root);
+  return 0;
+}
+
 typedef struct WgpuFrameBorrowProbe {
   void *owner;
   void *borrower;
@@ -560,6 +615,7 @@ int main(int argc, char **argv) {
   CHECK(fclose(out) == 0);
   flight_free_bitmap_ref(bitmap);
   CHECK(verify_wgpu_custom_renderer(state, target) == 0);
+  CHECK(verify_wgpu_vendor_blend_mode(state, target) == 0);
 
   /* Destroy the host while the render state still holds its device: the lent target is freed
    * with the host and refused afterwards, and the state stays a valid value to release. */

@@ -1,7 +1,8 @@
 import {
   WgpuBufferUsage,
   WgpuShaderStage,
-  getWgpuBlendState,
+  getWgpuBlendRealizationKey,
+  resolveWgpuBlendRealization,
   getWgpuColorAdjustmentMaterialFeature,
   getWgpuRenderPassViewport,
   getWgpuRenderStateRuntime,
@@ -190,7 +191,8 @@ function ensureShapeMeshPipeline(state: WgpuRenderState, blendMode: RenderProxy2
   const runtime = getWgpuRenderStateRuntime(state);
   const format = runtime.currentColorFormat ?? state.format;
   const cache = runtime.shapeMeshPipelines ?? (runtime.shapeMeshPipelines = new Map());
-  const key = `${format}|${blendMode ?? 'null'}`;
+  const blend = resolveWgpuBlendRealization(state, blendMode);
+  const key = `${format}|${getWgpuBlendRealizationKey(blend)}`;
   const existing = cache.get(key);
   if (existing !== undefined) return existing;
 
@@ -217,7 +219,7 @@ function ensureShapeMeshPipeline(state: WgpuRenderState, blendMode: RenderProxy2
           format,
           // The geometry carries premultiplied color; all supported node modes use the shared
           // render-wgpu fixed-function table.
-          blend: getWgpuBlendState(blendMode),
+          blend,
         },
       ],
     },

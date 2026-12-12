@@ -335,6 +335,7 @@ pub fn initialize_wgpu_offscreen_render_state_ok_result(
 /// tables are built by `flight_render` and live in the state's render registries.
 pub fn build_wgpu_render_registries(options: &WgpuRenderStateOptions) -> WgpuRenderRegistries {
     return WgpuRenderRegistries {
+        blend_realizations: options.blend_realizations.clone().map(Arc::new),
         color_adjustment_feature: options.color_adjustment_feature,
         color_adjustment_feature_guard: options.color_adjustment_feature_guard,
         custom_batch_shader_guard: None,

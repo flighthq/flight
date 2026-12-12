@@ -35,7 +35,7 @@ import type { WgpuQuadBatchResources } from './WgpuQuadBatchResources.ts';
 import type { WgpuQuadMaterialRenderer } from './WgpuQuadMaterialRenderer.ts';
 import type { WgpuRenderPass, WgpuRenderPassViewport } from './WgpuRenderPass.ts';
 import type { WgpuRenderPassEncoder } from './WgpuRenderPassEncoder.ts';
-import type { WgpuRenderPipeline } from './WgpuRenderPipeline.ts';
+import type { WgpuBlendRealization, WgpuRenderPipeline } from './WgpuRenderPipeline.ts';
 import type { WgpuRenderTarget, WgpuScreenRenderTarget } from './WgpuRenderTarget.ts';
 import type { WgpuRenderTextureEntry, WgpuRenderTextureGuard } from './WgpuRenderTexture.ts';
 import type { WgpuSampler } from './WgpuSampler.ts';
@@ -72,6 +72,7 @@ export type WgpuOffscreenRenderStateResult = EntityRaw & { [EntityRuntimeKey]: E
 // Pure registration policy owned by one WebGPU render pipeline. Tables are persistent: a derived
 // pipeline may initially share them, while either aggregate can later replace a member independently.
 export interface WgpuRenderRegistries extends RenderRegistries {
+  blendRealizations?: ReadonlyMap<Kind, WgpuBlendRealization>;
   colorAdjustmentFeature?: WgpuColorAdjustmentMaterialFeature | null;
   // Optional diagnostic policy stays separate from the rendering feature: binding this callback
   // reports an unwired feature but never enables color-adjustment rendering behavior.

@@ -39,7 +39,7 @@ import { registerWgpuStandardPbrMaterial } from './registerWgpuStandardPbrMateri
 import { renderWgpuScene3D, isWgpuMeshGpuSkinned } from './renderWgpuScene3D.ts';
 import { registerWgpuParticleEmitter3DPass } from './wgpuParticleEmitter3D.ts';
 import { getWgpuScene3DRuntime } from './wgpuScene3DRuntime.ts';
-import { makeWgpuScene3DState } from './wgpuScene3DTestHelper.ts';
+import { blendPipelineSuffix, makeWgpuScene3DState } from './wgpuScene3DTestHelper.ts';
 import { registerWgpuGpuSkinning } from './wgpuSkinPalette.ts';
 
 function makeCamera(): Camera3D {
@@ -183,7 +183,7 @@ describe('renderWgpuScene3D', () => {
     expect(runtime.opaqueDrawList.map((entry) => entry.mesh)).toEqual([opaque]);
     expect(runtime.blendedDrawList.map((entry) => entry.mesh)).toEqual([blended]);
     expect(Array.from(runtime.pipelineCache.keys()).some((key) => key.endsWith('|opaque|rigid|direct'))).toBe(true);
-    expect(Array.from(runtime.pipelineCache.keys()).some((key) => key.endsWith('|blend:Normal|rigid|direct'))).toBe(
+    expect(Array.from(runtime.pipelineCache.keys()).some((key) => key.endsWith(blendPipelineSuffix('Normal')))).toBe(
       true,
     );
   });
@@ -199,7 +199,7 @@ describe('renderWgpuScene3D', () => {
 
     expect(
       Array.from(getWgpuScene3DRuntime(state).pipelineCache.keys()).some((key) =>
-        key.endsWith('|blend:Add|rigid|direct'),
+        key.endsWith(blendPipelineSuffix('Add')),
       ),
     ).toBe(true);
   });
@@ -216,7 +216,7 @@ describe('renderWgpuScene3D', () => {
     renderWgpuScene3D(pass, scene, makeCamera(), LIGHTS);
 
     const keys = Array.from(getWgpuScene3DRuntime(state).pipelineCache.keys());
-    expect(keys.some((key) => key.endsWith('|blend:Normal|rigid|direct'))).toBe(true);
+    expect(keys.some((key) => key.endsWith(blendPipelineSuffix('Normal')))).toBe(true);
     expect(keys.some((key) => key.includes('straight') || key.includes('premultiplied'))).toBe(false);
   });
 
@@ -233,7 +233,7 @@ describe('renderWgpuScene3D', () => {
     const runtime = getWgpuScene3DRuntime(state);
     expect(runtime.opaqueDrawList).toHaveLength(0);
     expect(runtime.blendedDrawList[0]!.alpha).toBeCloseTo(0.5);
-    expect(Array.from(runtime.pipelineCache.keys()).some((key) => key.endsWith('|blend:Normal|rigid|direct'))).toBe(
+    expect(Array.from(runtime.pipelineCache.keys()).some((key) => key.endsWith(blendPipelineSuffix('Normal')))).toBe(
       true,
     );
   });

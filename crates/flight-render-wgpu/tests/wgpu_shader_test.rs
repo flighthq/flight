@@ -37,7 +37,8 @@ fn cached_pipeline_keys(state: &WgpuRenderState) -> Vec<String> {
 fn create_recorded_state() -> (WgpuRenderState, Arc<Mutex<Vec<WgpuCommandRecord>>>) {
     let native = create_test_native_device();
     let records = record_test_commands(&native);
-    let state = create_wgpu_render_state(&create_test_wgpu_device(native), None);
+    let mut state = create_wgpu_render_state(&create_test_wgpu_device(native), None);
+    register_default_wgpu_blend_modes(&mut state);
     return (state, records);
 }
 
@@ -203,6 +204,7 @@ mod get_wgpu_pipeline {
     #[test]
     fn realizes_each_fixed_function_blend_mode_with_gl_parity_factors() {
         let mut state = create_wgpu_render_state_for_test(None);
+        register_default_wgpu_blend_modes(&mut state);
         let modes = ["Normal", "Add", "Multiply", "Screen", "Darken", "Lighten"];
         let mut pipelines = Vec::new();
         for mode in modes {
@@ -221,7 +223,11 @@ mod get_wgpu_pipeline {
         let format = format!("{:?}", state.format);
         let mut expected: Vec<String> = modes
             .iter()
-            .map(|mode| format!("{mode}-normal-{format}"))
+            .map(|mode| {
+                let mode = blend_mode(mode);
+                let blend = get_default_wgpu_blend_realization(Some(&mode));
+                format!("{}-normal-{format}", get_wgpu_blend_realization_key(&blend))
+            })
             .collect();
         expected.sort();
         assert_eq!(cached_pipeline_keys(&state), expected);
@@ -262,6 +268,31 @@ mod get_wgpu_pipeline {
                 dst_factor: wgpu::BlendFactor::One,
                 operation: wgpu::BlendOperation::ReverseSubtract,
             }
+        );
+    }
+
+    #[test]
+    fn replaces_a_vendor_realization_without_reusing_the_previous_pipeline() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let mode = blend_mode("test.blend");
+        let normal = get_wgpu_pipeline(&mut state, None, WgpuStencilMode::Normal);
+        assert!(explain_wgpu_blend_mode(&state, &mode).is_some());
+        assert_eq!(
+            normal,
+            get_wgpu_pipeline(&mut state, Some(&mode), WgpuStencilMode::Normal),
+        );
+
+        let mut realization = get_default_wgpu_blend_realization(None);
+        realization.alpha.src_factor = WgpuBlendFactor::Zero;
+        realization.alpha.dst_factor = WgpuBlendFactor::One;
+        register_wgpu_blend_mode(&mut state, mode.clone(), realization);
+        assert_eq!(explain_wgpu_blend_mode(&state, &mode), None);
+        let replaced = get_wgpu_pipeline(&mut state, Some(&mode), WgpuStencilMode::Normal);
+        assert_ne!(replaced, normal);
+        register_wgpu_blend_mode(&mut state, mode.clone(), get_default_wgpu_blend_realization(None));
+        assert_eq!(
+            normal,
+            get_wgpu_pipeline(&mut state, Some(&mode), WgpuStencilMode::Normal),
         );
     }
 

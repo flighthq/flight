@@ -15,7 +15,7 @@ use flight_render_wgpu::{
     WgpuColorAdjustmentFlush, WgpuColorAdjustmentFlushData, WgpuColorAdjustmentFlushF32,
     WgpuColorAdjustmentFlushU32, WgpuColorAdjustmentMaterialFeature, WgpuColorScaleBiasInput,
     WgpuDeviceRuntime, WgpuRenderState, WgpuRenderStateRuntime, WgpuShapeMesh,
-    WgpuShapeMeshBuffers, WgpuShapeMeshPipeline, get_wgpu_blend_state,
+    WgpuShapeMeshBuffers, WgpuShapeMeshPipeline, get_wgpu_blend_realization_key, resolve_wgpu_blend_realization, to_wgpu_blend_state,
     get_wgpu_color_adjustment_material_feature, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut,
 };
@@ -279,10 +279,11 @@ fn ensure_wgpu_shape_mesh_color_scale_bias_pipeline(
     let runtime = get_wgpu_render_state_runtime(state);
     let context = runtime.context.clone();
     let format = runtime.current_color_format.unwrap_or(state.format);
+    let realization = resolve_wgpu_blend_realization(state, blend_mode);
     let key = format!(
         "{:?}|{}",
         format,
-        blend_mode.map(|mode| mode.as_str()).unwrap_or("null")
+        get_wgpu_blend_realization_key(&realization)
     );
     if let Some(existing) = context
         .read()
@@ -309,7 +310,7 @@ fn ensure_wgpu_shape_mesh_color_scale_bias_pipeline(
         &module,
         &bind_group_layout,
         format,
-        get_wgpu_blend_state(blend_mode),
+        to_wgpu_blend_state(&realization),
     );
     let created = WgpuShapeMeshPipeline {
         pipeline,

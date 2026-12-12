@@ -7,12 +7,13 @@
 use std::num::NonZeroU64;
 
 use flight_geometry::Matrix;
-use flight_materials::{
-    BLEND_MODE_ADD, BLEND_MODE_DARKEN, BLEND_MODE_LIGHTEN, BLEND_MODE_MULTIPLY, BLEND_MODE_NORMAL,
-    BLEND_MODE_SCREEN, BlendMode, ColorScaleBias,
-};
+use flight_materials::{BlendMode, ColorScaleBias};
 
 use crate::types::*;
+use crate::wgpu_blend_mode::{
+    get_default_wgpu_blend_realization, get_wgpu_blend_realization_key,
+    resolve_wgpu_blend_realization, to_wgpu_blend_state,
+};
 use crate::wgpu_command_observer::{
     WgpuCommandRecord, WgpuRenderPipelineRecord, record_wgpu_command,
 };
@@ -161,25 +162,6 @@ pub fn create_wgpu_bind_group_layouts(device: &WgpuNativeDevice) -> WgpuBindGrou
     );
 }
 
-// One blend component shared by both channels. WebGPU applies the alpha part of a color factor
-// (e.g. 'dst' → Ad) in the alpha slot, so a single factor pair reproduces GL's non-separate
-// blendFunc. Min/max ignore the factors; reverse-subtract applies them as destination*dst-source*src.
-fn create_wgpu_blend_state(
-    src_factor: wgpu::BlendFactor,
-    dst_factor: wgpu::BlendFactor,
-    operation: wgpu::BlendOperation,
-) -> wgpu::BlendState {
-    let component = wgpu::BlendComponent {
-        src_factor,
-        dst_factor,
-        operation,
-    };
-    return wgpu::BlendState {
-        color: component,
-        alpha: component,
-    };
-}
-
 /// Creates the two-group 2D pipeline layout (TS `createWgpuPipelineLayout`).
 pub fn create_wgpu_pipeline_layout(
     device: &WgpuNativeDevice,
@@ -292,57 +274,9 @@ pub fn get_active_wgpu_pipeline(state: &mut WgpuRenderState) -> wgpu::RenderPipe
     return get_wgpu_pipeline(state, blend_mode.as_ref(), stencil_mode);
 }
 
-/// The fixed-function blend state for a node blend mode, shared by every immutable 2D pipeline
-/// family (TS `getWgpuBlendState`). Unknown and shader-composited modes fall back to Normal.
-///
-/// Darken/Lighten are not exact under partial coverage: MIN/MAX do not distribute over
-/// `(1-a)*dst + a*B(src, dst)`, so at zero alpha Darken wipes the backdrop to black. Multiply is
-/// premultiplied: `src.rgb*dst + dst*(1-src.a)` leaves transparent pixels untouched.
+/// Returns the standard realization without consulting an individual render state.
 pub fn get_wgpu_blend_state(blend_mode: Option<&BlendMode>) -> wgpu::BlendState {
-    let normal = create_wgpu_blend_state(
-        wgpu::BlendFactor::One,
-        wgpu::BlendFactor::OneMinusSrcAlpha,
-        wgpu::BlendOperation::Add,
-    );
-    let Some(blend_mode) = blend_mode else {
-        return normal;
-    };
-    return match blend_mode.as_str() {
-        BLEND_MODE_ADD => create_wgpu_blend_state(
-            wgpu::BlendFactor::One,
-            wgpu::BlendFactor::One,
-            wgpu::BlendOperation::Add,
-        ),
-        BLEND_MODE_DARKEN => create_wgpu_blend_state(
-            wgpu::BlendFactor::One,
-            wgpu::BlendFactor::One,
-            wgpu::BlendOperation::Min,
-        ),
-        BLEND_MODE_LIGHTEN => create_wgpu_blend_state(
-            wgpu::BlendFactor::One,
-            wgpu::BlendFactor::One,
-            wgpu::BlendOperation::Max,
-        ),
-        BLEND_MODE_MULTIPLY => create_wgpu_blend_state(
-            wgpu::BlendFactor::Dst,
-            wgpu::BlendFactor::OneMinusSrcAlpha,
-            wgpu::BlendOperation::Add,
-        ),
-        BLEND_MODE_NORMAL => normal,
-        BLEND_MODE_SCREEN => create_wgpu_blend_state(
-            wgpu::BlendFactor::One,
-            wgpu::BlendFactor::OneMinusSrc,
-            wgpu::BlendOperation::Add,
-        ),
-        // BlendMode is open even though Subtract is not in the blessed vocabulary. Preserve the raw
-        // intent's GL semantics: reverse subtraction computes destination minus source.
-        "Subtract" => create_wgpu_blend_state(
-            wgpu::BlendFactor::One,
-            wgpu::BlendFactor::One,
-            wgpu::BlendOperation::ReverseSubtract,
-        ),
-        _ => normal,
-    };
+    return to_wgpu_blend_state(&get_default_wgpu_blend_realization(blend_mode));
 }
 
 /// The cached 2D bitmap pipeline for a blend mode, stencil mode and the current color format (TS
@@ -353,9 +287,10 @@ pub fn get_wgpu_pipeline(
     stencil_mode: WgpuStencilMode,
 ) -> wgpu::RenderPipeline {
     let format = state.runtime.current_color_format.unwrap_or(state.format);
+    let realization = resolve_wgpu_blend_realization(state, blend_mode);
     let key = format!(
         "{}-{}-{:?}",
-        blend_mode.map(|mode| mode.as_str()).unwrap_or("null"),
+        get_wgpu_blend_realization_key(&realization),
         match stencil_mode {
             WgpuStencilMode::Masked => "masked",
             WgpuStencilMode::MaskWrite => "maskwrite",
@@ -368,7 +303,7 @@ pub fn get_wgpu_pipeline(
         return cached.clone();
     }
 
-    let blend = get_wgpu_blend_state(blend_mode);
+    let blend = to_wgpu_blend_state(&realization);
     let is_mask_write = stencil_mode == WgpuStencilMode::MaskWrite;
     let stencil_face = build_stencil_face_state(stencil_mode);
     let native = get_wgpu_render_state_native_device(state).clone();

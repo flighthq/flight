@@ -869,7 +869,7 @@ mod ensure_wgpu_scene3d_pipeline {
         assert_eq!(
             cache_keys(&mut test.state),
             vec![
-                "fam:bgra8unorm|-|blend:Normal|rigid|direct".to_string(),
+                format!("fam:bgra8unorm|-{}", blend_pipeline_suffix("Normal")),
                 "fam:bgra8unorm|-|opaque|rigid|direct".to_string(),
             ]
         );
@@ -896,8 +896,8 @@ mod ensure_wgpu_scene3d_pipeline {
         assert_eq!(
             cache_keys(&mut test.state),
             vec![
-                "fam:bgra8unorm|-|blend:Add|rigid|direct".to_string(),
-                "fam:bgra8unorm|-|blend:Multiply|rigid|direct".to_string(),
+                format!("fam:bgra8unorm|-{}", blend_pipeline_suffix("Add")),
+                format!("fam:bgra8unorm|-{}", blend_pipeline_suffix("Multiply")),
             ]
         );
     }
@@ -921,8 +921,8 @@ mod ensure_wgpu_scene3d_pipeline {
         assert_eq!(
             cache_keys(&mut test.state),
             vec![
-                "fam:bgra8unorm|-|blend:Add|rigid|direct".to_string(),
-                "fam:bgra8unorm|-|blend:Normal|rigid|direct".to_string(),
+                format!("fam:bgra8unorm|-{}", blend_pipeline_suffix("Add")),
+                format!("fam:bgra8unorm|-{}", blend_pipeline_suffix("Normal")),
             ]
         );
     }

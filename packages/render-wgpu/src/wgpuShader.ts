@@ -1,15 +1,12 @@
 import type { ColorScaleBias } from '@flighthq/adjustments/contract';
 import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction } from '@flighthq/entity/contract';
-import { BlendMode } from '@flighthq/materials/contract';
+import type { BlendMode } from '@flighthq/materials/contract';
 import type { RenderProxy } from '@flighthq/render/contract';
 
 import type {
   WgpuBindGroupLayout,
   WgpuBindGroupLayouts,
-  WgpuBlendComponent,
-  WgpuBlendFactor,
-  WgpuBlendOperation,
   WgpuBlendState,
   WgpuDevice,
   WgpuPipelineLayout,
@@ -18,6 +15,7 @@ import type {
   WgpuStencilFaceState,
 } from './contract.render-wgpu-types.ts';
 import { WgpuColorWrite, WgpuShaderStage } from './contract.render-wgpu-types.ts';
+import { getDefaultWgpuBlendRealization, getWgpuBlendRealizationKey, resolveWgpuBlendRealization } from './wgpuBlendMode.ts';
 import { getWgpuRenderPassViewport } from './wgpuRenderPass.ts';
 import { getWgpuRenderStateDeviceResources, getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
 
@@ -149,32 +147,6 @@ fn fs_main(in : VertexOut) -> @location(0) vec4f {
 
 type StencilMode = 'normal' | 'masked' | 'maskwrite';
 
-const NORMAL_BLEND: WgpuBlendState = createWgpuBlendState('one', 'one-minus-src-alpha');
-
-// The fixed-function realizations, mirroring render-gl's DEFAULT_GL_BLEND_MODES — the cheap fixed-function
-// set. Both channels share one component (WebGPU reads the alpha part of a color factor in the alpha slot,
-// so a single factor reproduces GL's non-separate blendFunc). The Porter-Duff coverage operators
-// (Erase/Alpha/None/…) are a CompositeEffect and the destination-reading advanced modes
-// (Overlay/HardLight/…/HSL) a BlendEffect — neither is in the node-property BlendMode enum, so there is
-// nothing to map here.
-//
-// Darken/Lighten are the two entries here that are NOT exact under partial coverage: MIN/MAX do not
-// distribute over `(1-a)*dst + a*B(src, dst)`, so at zero alpha Darken wipes the backdrop to black. See
-// the matching note in render-gl's DEFAULT_GL_BLEND_MODES; both want a destination-reading BlendEffect.
-const BLEND_MODES: Record<BlendMode, WgpuBlendState | null> = {
-  [BlendMode.Add]: createWgpuBlendState('one', 'one'),
-  [BlendMode.Darken]: createWgpuBlendState('one', 'one', 'min'),
-  [BlendMode.Lighten]: createWgpuBlendState('one', 'one', 'max'),
-  // Premultiplied multiply: src.rgb*dst + dst*(1-src.a), so transparent/partial pixels leave the
-  // backdrop untouched instead of multiplying it toward black. Matches render-gl.
-  [BlendMode.Multiply]: createWgpuBlendState('dst', 'one-minus-src-alpha'),
-  [BlendMode.Normal]: NORMAL_BLEND,
-  [BlendMode.Screen]: createWgpuBlendState('one', 'one-minus-src'),
-  // BlendMode is open even though Subtract is not in the blessed vocabulary. Preserve the raw intent's
-  // GL semantics: reverse subtraction computes destination minus source.
-  Subtract: createWgpuBlendState('one', 'one', 'reverse-subtract'),
-};
-
 export function createWgpuBindGroupLayouts(device: WgpuDevice): WgpuBindGroupLayouts {
   const out = allocateEntity<WgpuBindGroupLayouts>();
   initializeWgpuBindGroupLayouts(out, device);
@@ -207,7 +179,7 @@ export function getActiveWgpuPipeline(state: WgpuRenderState): WgpuRenderPipelin
 // bitmap, quad-batch writer, and tessellated-shape paths must resolve the same node BlendMode table rather
 // than each maintaining a partial copy. Unknown/shader-composited modes deliberately fall back to Normal.
 export function getWgpuBlendState(blendMode: BlendMode | null): WgpuBlendState {
-  return (blendMode !== null ? BLEND_MODES[blendMode] : null) ?? NORMAL_BLEND;
+  return getDefaultWgpuBlendRealization(blendMode);
 }
 
 function buildStencilFaceState(stencilMode: StencilMode): WgpuStencilFaceState {
@@ -229,12 +201,12 @@ export function getWgpuPipeline(
   // The pipeline bakes its color-attachment format, so key on the current target format too (rgba16float
   // inside an HDR effect target vs the canvas format).
   const format = runtime.currentColorFormat ?? state.format;
-  const key = `${blendMode ?? 'null'}-${stencilMode}-${format}`;
+  const blend = resolveWgpuBlendRealization(state, blendMode);
+  const key = `${getWgpuBlendRealizationKey(blend)}-${stencilMode}-${format}`;
   const ctx = runtime.context;
   const cached = ctx.pipelineCache.get(key);
   if (cached !== undefined) return cached;
 
-  const blend = getWgpuBlendState(blendMode);
   const isMaskWrite = stencilMode === 'maskwrite';
   const stencilFace = buildStencilFaceState(stencilMode);
 
@@ -424,16 +396,4 @@ export function writeWgpuQuadUniforms(
 
   runtime.uniformOffset += runtime.uniformStride;
   return byteOffset;
-}
-
-// One GPUBlendComponent shared by both channels. WebGPU applies the alpha part of a color factor
-// (e.g. 'dst' → Ad) in the alpha slot, so a single factor pair reproduces GL's non-separate
-// blendFunc. Min/max ignore the factors; reverse-subtract applies them as destination*dst-source*src.
-function createWgpuBlendState(
-  srcFactor: WgpuBlendFactor,
-  dstFactor: WgpuBlendFactor,
-  operation: WgpuBlendOperation = 'add',
-): WgpuBlendState {
-  const component: WgpuBlendComponent = { srcFactor, dstFactor, operation };
-  return { color: component, alpha: component };
 }

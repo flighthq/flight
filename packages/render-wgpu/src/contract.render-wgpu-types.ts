@@ -144,8 +144,10 @@ export type {
 export { WgpuColorWrite } from './types/WgpuRenderPipeline.ts';
 export type {
   WgpuBlendComponent,
+  WgpuBlendComponentRealization,
   WgpuBlendFactor,
   WgpuBlendOperation,
+  WgpuBlendRealization,
   WgpuBlendState,
   WgpuColorTargetState,
   WgpuCullMode,

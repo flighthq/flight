@@ -27,7 +27,8 @@ use flight_render_wgpu::{
     WgpuColorAdjustmentMaterialFeature, WgpuNativeDevice, WgpuRenderState, WgpuSkinningAdapter,
     create_wgpu_bind_group, create_wgpu_bind_group_layout, create_wgpu_buffer,
     create_wgpu_pipeline_layout_recorded, create_wgpu_render_pipeline, create_wgpu_texture,
-    draw_wgpu_render_pass, draw_wgpu_render_pass_indexed, get_wgpu_blend_state,
+    draw_wgpu_render_pass, draw_wgpu_render_pass_indexed, get_wgpu_blend_realization_key,
+    resolve_wgpu_blend_realization, to_wgpu_blend_state,
     get_wgpu_render_state_device_resources, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut, get_wgpu_sampler,
     record_wgpu_command, resolve_wgpu_texture, set_wgpu_render_pass_bind_group,
@@ -296,7 +297,9 @@ fn build_wgpu_mesh_pipeline(
     buffers.push(Some(INSTANCE_BUFFER_LAYOUT));
     let targets = [Some(wgpu::ColorTargetState {
         format: options.format,
-        blend: blend_mode.map(|mode| get_wgpu_blend_state(Some(&mode))),
+        blend: blend_mode.as_ref().map(|mode| {
+            to_wgpu_blend_state(&resolve_wgpu_blend_realization(state, Some(mode)))
+        }),
         write_mask: wgpu::ColorWrites::ALL,
     })];
     let pipeline = create_wgpu_render_pipeline(
@@ -1016,7 +1019,10 @@ pub fn ensure_wgpu_scene3d_pipeline(
         key,
         match &blend_mode {
             None => "opaque".to_string(),
-            Some(mode) => format!("blend:{}", mode),
+            Some(mode) => format!(
+                "blend:{}",
+                get_wgpu_blend_realization_key(&resolve_wgpu_blend_realization(state, Some(mode))),
+            ),
         },
         if skinned { "skin" } else { "rigid" },
         if mirrored { "mirrored" } else { "direct" },

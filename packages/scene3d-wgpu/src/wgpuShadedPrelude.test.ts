@@ -22,7 +22,7 @@ import type { Texture } from '@flighthq/texture/contract';
 import { ImageTextureSourceKind } from '@flighthq/texture/contract';
 
 import { getWgpuScene3DRuntime } from './wgpuScene3DRuntime.ts';
-import { makeWgpuScene3DState, makeWgpuSkinningAdapter } from './wgpuScene3DTestHelper.ts';
+import { blendPipelineSuffix, makeWgpuScene3DState, makeWgpuSkinningAdapter } from './wgpuScene3DTestHelper.ts';
 import { registerWgpuModifierSnippet, resolveWgpuModifierSnippet } from './wgpuShadedModifierSnippet.ts';
 import {
   animatedNormalWgpuModifierSnippet,
@@ -92,7 +92,7 @@ describe('ensureWgpuShadedPipeline', () => {
     ensureWgpuShadedPipeline(state, material, 'bgra8unorm');
     const keys = [...getWgpuScene3DRuntime(state).pipelineCache.keys()];
     expect(keys.some((key) => key.startsWith('shaded:') && key.endsWith('|opaque|rigid|direct'))).toBe(true);
-    expect(keys.some((key) => key.startsWith('shaded:') && key.endsWith('|blend:Normal|rigid|direct'))).toBe(true);
+    expect(keys.some((key) => key.startsWith('shaded:') && key.endsWith(blendPipelineSuffix('Normal')))).toBe(true);
   });
 
   it('reserves alpha-map binding 5 and starts modifier textures at binding 6', () => {

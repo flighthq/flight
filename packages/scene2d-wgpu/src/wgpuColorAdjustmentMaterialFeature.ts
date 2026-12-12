@@ -1,6 +1,6 @@
 import type { ColorScaleBias } from '@flighthq/adjustments/contract';
 import type { TintMaterialData } from '@flighthq/materials/contract';
-import { WgpuShaderStage, getWgpuBlendState, getWgpuRenderStateRuntime } from '@flighthq/render-wgpu/contract';
+import { WgpuShaderStage, getWgpuBlendRealizationKey, getWgpuRenderStateRuntime, resolveWgpuBlendRealization } from '@flighthq/render-wgpu/contract';
 import type {
   WgpuColorAdjustmentFlush,
   WgpuRenderState,
@@ -570,7 +570,8 @@ function ensureWgpuShapeMeshColorScaleBiasPipeline(
     runtime.context.shapeMeshColorScaleBiasPipelines = cache;
   }
   const format = runtime.currentColorFormat ?? state.format;
-  const key = `${format}|${blendMode ?? 'null'}`;
+  const blend = resolveWgpuBlendRealization(state, blendMode);
+  const key = `${format}|${getWgpuBlendRealizationKey(blend)}`;
   const existing = cache.get(key);
   if (existing !== undefined) return existing;
 
@@ -592,7 +593,7 @@ function ensureWgpuShapeMeshColorScaleBiasPipeline(
     fragment: {
       module,
       entryPoint: 'fs_main',
-      targets: [{ format, blend: getWgpuBlendState(blendMode) }],
+      targets: [{ format, blend }],
     },
     primitive: { topology: 'triangle-list', cullMode: 'none' },
     depthStencil: {

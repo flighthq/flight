@@ -16,7 +16,7 @@ import { WgpuTextureUsage } from './types/WgpuTexture.ts';
 import type { WgpuTrianglesBuffers, WgpuTrianglesResources } from './types/WgpuTrianglesResources.ts';
 import { retireWgpuBuffer } from './wgpuFrame.ts';
 import { getWgpuRenderStateDeviceResources, getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
-import { getWgpuBlendState } from './wgpuShader.ts';
+import { getWgpuBlendRealizationKey, resolveWgpuBlendRealization } from './wgpuBlendMode.ts';
 
 /** An empty buffer set for one triangle list; buffers are allocated by the first draw. */
 export function createWgpuTrianglesBuffers(): WgpuTrianglesBuffers {
@@ -195,7 +195,8 @@ function ensureWgpuTrianglesPipeline(
   cullFace: RenderTriangleCullFace,
 ): WgpuRenderPipeline {
   const format = getWgpuRenderStateRuntime(state).currentColorFormat ?? state.format;
-  const key = `${format}|${blendMode ?? 'null'}|${cullFace}`;
+  const blend = resolveWgpuBlendRealization(state, blendMode);
+  const key = `${format}|${getWgpuBlendRealizationKey(blend)}|${cullFace}`;
   const existing = resources.pipelines.get(key);
   if (existing !== undefined) return existing;
   const module = resources.module;
@@ -210,7 +211,7 @@ function ensureWgpuTrianglesPipeline(
         { arrayStride: 4, attributes: [{ shaderLocation: 2, offset: 0, format: 'uint32' }] },
       ],
     },
-    fragment: { module, entryPoint: 'fs_main', targets: [{ format, blend: getWgpuBlendState(blendMode) }] },
+    fragment: { module, entryPoint: 'fs_main', targets: [{ format, blend }] },
     primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: cullFace },
     depthStencil: {
       format: 'depth24plus-stencil8',

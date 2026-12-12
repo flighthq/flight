@@ -26,7 +26,9 @@ use crate::wgpu_render_state::{
     get_wgpu_render_state_device_resources, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut,
 };
-use crate::wgpu_shader::get_wgpu_blend_state;
+use crate::wgpu_blend_mode::{
+    get_wgpu_blend_realization_key, resolve_wgpu_blend_realization, to_wgpu_blend_state,
+};
 
 /// An empty buffer set for one triangle list (TS `createWgpuTrianglesBuffers`); buffers are
 /// allocated by the first draw.
@@ -133,10 +135,11 @@ fn ensure_wgpu_triangles_pipeline(
     let format = get_wgpu_render_state_runtime(state)
         .current_color_format
         .unwrap_or(state.format);
+    let realization = resolve_wgpu_blend_realization(state, blend_mode);
     let key = format!(
         "{:?}|{}|{:?}",
         format,
-        blend_mode.map(|mode| mode.as_str()).unwrap_or("null"),
+        get_wgpu_blend_realization_key(&realization),
         cull_face
     );
     let context = get_wgpu_render_state_runtime(state).context.clone();
@@ -155,7 +158,7 @@ fn ensure_wgpu_triangles_pipeline(
     let native = get_wgpu_render_state_native_device(state);
     let targets = [Some(wgpu::ColorTargetState {
         format,
-        blend: Some(get_wgpu_blend_state(blend_mode)),
+        blend: Some(to_wgpu_blend_state(&realization)),
         write_mask: wgpu::ColorWrites::ALL,
     })];
     let stencil_face = wgpu::StencilFaceState {

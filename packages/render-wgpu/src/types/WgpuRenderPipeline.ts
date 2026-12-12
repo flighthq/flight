@@ -39,6 +39,17 @@ export interface WgpuBlendState {
   color: Readonly<WgpuBlendComponent>;
 }
 
+export interface WgpuBlendComponentRealization {
+  readonly dstFactor: WgpuBlendFactor;
+  readonly operation: WgpuBlendOperation;
+  readonly srcFactor: WgpuBlendFactor;
+}
+
+export interface WgpuBlendRealization {
+  readonly alpha: WgpuBlendComponentRealization;
+  readonly color: WgpuBlendComponentRealization;
+}
+
 export interface WgpuColorTargetState {
   blend?: Readonly<WgpuBlendState>;
   format: WgpuTextureFormat;

@@ -278,7 +278,7 @@ mod render_wgpu_scene3d {
         assert!(keys.iter().any(|key| key.ends_with("|opaque|rigid|direct")));
         assert!(
             keys.iter()
-                .any(|key| key.ends_with("|blend:Normal|rigid|direct"))
+                .any(|key| key.ends_with(blend_pipeline_suffix("Normal").as_str()))
         );
         submit_test_frame(&mut test);
     }
@@ -304,7 +304,7 @@ mod render_wgpu_scene3d {
         assert!(
             pipeline_keys(&mut test)
                 .iter()
-                .any(|key| key.ends_with("|blend:Add|rigid|direct"))
+                .any(|key| key.ends_with(blend_pipeline_suffix("Add").as_str()))
         );
     }
 
@@ -327,7 +327,7 @@ mod render_wgpu_scene3d {
         let keys = pipeline_keys(&mut test);
         assert!(
             keys.iter()
-                .any(|key| key.ends_with("|blend:Normal|rigid|direct"))
+                .any(|key| key.ends_with(blend_pipeline_suffix("Normal").as_str()))
         );
         assert!(
             !keys
@@ -356,7 +356,7 @@ mod render_wgpu_scene3d {
         assert!(
             pipeline_keys(&mut test)
                 .iter()
-                .any(|key| key.ends_with("|blend:Normal|rigid|direct"))
+                .any(|key| key.ends_with(blend_pipeline_suffix("Normal").as_str()))
         );
     }
 

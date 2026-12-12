@@ -4,7 +4,8 @@ import {
   WgpuBufferUsage,
   WgpuShaderStage,
   WgpuTextureUsage,
-  getWgpuBlendState,
+  getWgpuBlendRealizationKey,
+  resolveWgpuBlendRealization,
   getWgpuRenderStateDeviceResources,
   getWgpuRenderStateRuntime,
   resolveWgpuTexture,
@@ -352,7 +353,8 @@ function ensureWgpuCustomBatchPipeline(
   cullFace: RenderTriangleCullFace,
 ): WgpuRenderPipeline {
   const format = getWgpuRenderStateRuntime(state).currentColorFormat ?? state.format;
-  const key = `${format}|${blendMode ?? 'null'}|${cullFace}`;
+  const blend = resolveWgpuBlendRealization(state, blendMode);
+  const key = `${format}|${getWgpuBlendRealizationKey(blend)}|${cullFace}`;
   const existing = program.pipelines.get(key);
   if (existing !== undefined) return existing;
   const module = program.module;
@@ -371,7 +373,7 @@ function ensureWgpuCustomBatchPipeline(
         })),
       ],
     },
-    fragment: { module, entryPoint: 'fs_main', targets: [{ format, blend: getWgpuBlendState(blendMode) }] },
+    fragment: { module, entryPoint: 'fs_main', targets: [{ format, blend }] },
     primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: cullFace },
     depthStencil: {
       format: 'depth24plus-stencil8',

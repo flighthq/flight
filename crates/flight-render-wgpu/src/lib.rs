@@ -12,6 +12,7 @@ mod explain_wgpu_texture_resolution;
 mod explain_wgpu_uniform_endianness;
 mod types;
 mod wgpu_adapter_capabilities;
+mod wgpu_blend_mode;
 mod wgpu_canvas_context;
 mod wgpu_command_observer;
 mod wgpu_compressed_texture;

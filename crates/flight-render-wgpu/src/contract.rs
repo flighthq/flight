@@ -5,6 +5,7 @@ pub use crate::explain_wgpu_texture_resolution::*;
 pub use crate::explain_wgpu_uniform_endianness::*;
 pub use crate::types::*;
 pub use crate::wgpu_adapter_capabilities::*;
+pub use crate::wgpu_blend_mode::*;
 pub use crate::wgpu_canvas_context::*;
 pub use crate::wgpu_command_observer::*;
 pub use crate::wgpu_compressed_texture::*;

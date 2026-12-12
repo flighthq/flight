@@ -13059,6 +13059,8 @@ pub unsafe extern "C" fn flight_set_node_name(node: *mut FlightNode, value: *con
             "flight_has_node2d_blend_mode",
             "flight_get_node2d_blend_mode",
             "flight_set_node2d_blend_mode",
+            "flight_get_node2d_blend_mode_key",
+            "flight_set_node2d_blend_mode_key",
             "flight_get_node2d_clip",
             "flight_get_node2d_material",
             "flight_set_node2d_material",
@@ -13138,6 +13140,28 @@ pub unsafe extern "C" fn flight_set_node2d_blend_mode(node: *mut FlightNode, val
         5 => flight_sdk::BLEND_MODE_SCREEN,
         _ => return false,
     }.to_owned()) };
+    view.write().unwrap_or_else(std::sync::PoisonError::into_inner).node2d_fields_mut().blend_mode = value;
+    true
+}
+#[doc = "flight-ffi contract|Returns an owned copy of node2d.blend_mode, including registered vendor keys. Release it with flight_free_string. NULL denotes an absent value, invalid node, or interior-NUL key."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_node2d_blend_mode_key(node: *const FlightNode) -> *mut std::ffi::c_char {
+    let Some(node) = (unsafe { ffi_node_handle(node) }) else { return std::ptr::null_mut(); };
+    let Some(view) = node.node2d.as_ref() else { return std::ptr::null_mut(); };
+    let guard = view.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    match guard.node2d_fields().blend_mode.as_deref().and_then(|value| std::ffi::CString::new(value).ok()) {
+        Some(value) => value.into_raw(),
+        None => std::ptr::null_mut(),
+    }
+}
+#[doc = "flight-ffi contract|Assigns a UTF-8 blend mode key to node2d.blend_mode without implicit invalidation. NULL clears the field. Invalid UTF-8 or an invalid node returns false and leaves the field unchanged."]
+#[doc = "flight-ffi nullable|value"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_node2d_blend_mode_key(node: *mut FlightNode, value: *const std::ffi::c_char) -> bool {
+    let Some(node) = (unsafe { ffi_node_handle(node) }) else { return false; };
+    let Some(view) = node.node2d.as_ref() else { return false; };
+    let value = if value.is_null() { None } else { match unsafe { std::ffi::CStr::from_ptr(value) }.to_str() { Ok(value) => Some(value.to_owned()), Err(_) => return false } };
     view.write().unwrap_or_else(std::sync::PoisonError::into_inner).node2d_fields_mut().blend_mode = value;
     true
 }

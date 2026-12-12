@@ -2,6 +2,7 @@ import { AdvancedBlendMode } from '@flighthq/effects/contract';
 import { BlendMode } from '@flighthq/materials/contract';
 
 import type { WgpuRenderPipelineDescriptor } from './contract.render-wgpu-types.ts';
+import { registerDefaultWgpuBlendModes } from './wgpuBlendMode.ts';
 import { getWgpuRenderStateDeviceResources, getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
 import {
   UNIFORM_BYTE_SIZE,
@@ -100,6 +101,7 @@ describe('getWgpuPipeline', () => {
 
   it('realizes each fixed-function blend mode with GL-parity factors', async () => {
     const state = await createWgpuRenderStateForTest();
+    registerDefaultWgpuBlendModes(state);
     const blendOf = (mode: BlendMode) =>
       [
         ...(getWgpuPipeline(state, mode, 'normal') as unknown as { __descriptor: WgpuRenderPipelineDescriptor })

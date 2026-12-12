@@ -21,10 +21,11 @@ import {
   WgpuBufferUsage,
   WgpuShaderStage,
   WgpuTextureUsage,
-  getWgpuBlendState,
+  getWgpuBlendRealizationKey,
   getWgpuRenderStateDeviceResources,
   getWgpuRenderStateRuntime,
   getWgpuSampler,
+  resolveWgpuBlendRealization,
   resolveWgpuTexture,
 } from '@flighthq/render-wgpu/contract';
 import type {
@@ -621,13 +622,15 @@ export function ensureWgpuScene3DPipeline<T extends WgpuMeshPipeline>(
 ): T {
   const runtime = getWgpuScene3DRuntime(state);
   const blended = runtime.activeBlendedRun;
-  const blendMode = blended ? (runtime.activeBlendMode ?? BlendMode.Normal) : null;
+  const blend = blended
+    ? `blend:${getWgpuBlendRealizationKey(resolveWgpuBlendRealization(state, runtime.activeBlendMode ?? BlendMode.Normal))}`
+    : 'opaque';
   const skinned = runtime.activeSkinnedRun;
   // Mirroring joins blend and skin in the cache identity because WebGPU fixes frontFace at pipeline
   // creation: a mirrored mesh needs its own 'cw' pipeline, and sharing one with the unmirrored variant
   // would cull it out of the frame instead.
   const mirrored = runtime.activeMirroredRun;
-  const variantKey = `${key}|${blendMode === null ? 'opaque' : `blend:${blendMode}`}|${skinned ? 'skin' : 'rigid'}|${mirrored ? 'mirrored' : 'direct'}`;
+  const variantKey = `${key}|${blend}|${skinned ? 'skin' : 'rigid'}|${mirrored ? 'mirrored' : 'direct'}`;
   let pipeline = runtime.pipelineCache.get(variantKey);
   if (pipeline === undefined) {
     pipeline = compile(blended, skinned);
@@ -830,7 +833,7 @@ export function initializeWgpuMeshPipeline(
       targets: [
         {
           format: options.format,
-          blend: blendMode === null ? undefined : getWgpuBlendState(blendMode),
+          blend: blendMode === null ? undefined : resolveWgpuBlendRealization(state, blendMode),
         },
       ],
     },

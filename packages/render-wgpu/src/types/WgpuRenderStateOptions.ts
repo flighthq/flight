@@ -13,12 +13,14 @@ import type { WgpuMeshMaterialRenderer } from './WgpuMeshMaterialRenderer.ts';
 import type { WgpuModifierSnippet } from './WgpuModifierSnippet.ts';
 import type { WgpuQuadMaterialRenderer } from './WgpuQuadMaterialRenderer.ts';
 import type { WgpuRenderOptions } from './WgpuRenderOptions.ts';
+import type { WgpuBlendRealization } from './WgpuRenderPipeline.ts';
 import type { WgpuScene3DPass } from './WgpuScene3DRuntime.ts';
 import type { WgpuSkinningAdapter } from './WgpuSkinningAdapter.ts';
 import type { WgpuTextureResolver } from './WgpuTextureResolver.ts';
 import type { WgpuVelocityWriter } from './WgpuVelocityWriter.ts';
 
 export interface WgpuRenderStateOptions extends RenderStateOptions, WgpuRenderOptions {
+  blendRealizations?: ReadonlyMap<Kind, WgpuBlendRealization>;
   colorAdjustmentFeature?: WgpuColorAdjustmentMaterialFeature | null;
   colorAdjustmentFeatureGuard?: WgpuColorAdjustmentMaterialFeatureGuard | null;
   compressedTextureDecoder?: WgpuCompressedTextureDecoder | null;

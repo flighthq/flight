@@ -43,6 +43,7 @@ use crate::wgpu_tilemap::WGPU_TILEMAP_RENDERER;
 /// the two lets a generated fragment compose into a complete configuration.
 pub static WGPU_RENDER_INFRASTRUCTURE: LazyLock<WgpuRenderRegistries> = LazyLock::new(|| {
     let mut registries = build_wgpu_render_registries(&Default::default());
+    registries.blend_realizations = Some(Arc::new(flight_render_wgpu::standard_wgpu_blend_realizations()));
     registries.material_renderers = Arc::new(with_kind_map_entry(
         &empty_kind_map(),
         STANDARD_MATERIAL_KIND.to_string(),
@@ -149,6 +150,12 @@ pub fn register_wgpu_render_preset(state: &mut WgpuRenderState, preset: &WgpuSce
     }
     let source = &preset.registries;
     let registries = &mut get_wgpu_render_state_runtime_mut(state).registries;
+    if let Some(blends) = &source.blend_realizations {
+        registries.blend_realizations = Some(match &registries.blend_realizations {
+            Some(current) => Arc::new(concat_kind_map(current, blends)),
+            None => blends.clone(),
+        });
+    }
     if source.color_adjustment_feature.is_some() {
         registries.color_adjustment_feature = source.color_adjustment_feature;
     }

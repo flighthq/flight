@@ -4,7 +4,11 @@ import { StandardMaterialKind } from '@flighthq/materials/contract';
 import { ParticleEmitter2DKind } from '@flighthq/particleemitter/contract';
 import { QuadBatchKind } from '@flighthq/quadbatch/contract';
 import { concatKindMap, withKindMapEntry } from '@flighthq/registry/contract';
-import { buildWgpuRenderRegistries, getWgpuRenderStateRuntime } from '@flighthq/render-wgpu/contract';
+import {
+  buildWgpuRenderRegistries,
+  getWgpuRenderStateRuntime,
+  standardWgpuBlendRealizations,
+} from '@flighthq/render-wgpu/contract';
 import type { WgpuRenderRegistries, WgpuRenderState } from '@flighthq/render-wgpu/contract';
 import type { NodeRenderer } from '@flighthq/render/contract';
 import { RenderCacheKind, registerNodeRenderer } from '@flighthq/render/contract';
@@ -56,6 +60,7 @@ function buildScene2dWgpuRenderers(): ReadonlyMap<Kind, NodeRenderer> {
  */
 export const wgpuRenderInfrastructure: Readonly<Omit<WgpuRenderRegistries, 'nodeRenderers'>> = Object.freeze({
   ...buildWgpuRenderRegistries({}),
+  blendRealizations: standardWgpuBlendRealizations(),
   materialRenderers: withKindMapEntry(new Map(), StandardMaterialKind, standardWgpuQuadMaterialRenderer),
 });
 
@@ -83,6 +88,9 @@ export const wgpuScene2DRenderPreset: Readonly<WgpuRenderRegistries> = Object.fr
 export function registerWgpuRenderPreset(state: WgpuRenderState, preset: Readonly<WgpuRenderRegistries>): void {
   for (const [kind, renderer] of preset.nodeRenderers) registerNodeRenderer(state, kind, renderer);
   const registries = getWgpuRenderStateRuntime(state).registries;
+  if (preset.blendRealizations !== undefined) {
+    registries.blendRealizations = concatKindMap(registries.blendRealizations ?? new Map(), preset.blendRealizations);
+  }
   if (preset.colorAdjustmentFeature != null) registries.colorAdjustmentFeature = preset.colorAdjustmentFeature;
   if (preset.colorAdjustmentFeatureGuard != null) {
     registries.colorAdjustmentFeatureGuard = preset.colorAdjustmentFeatureGuard;

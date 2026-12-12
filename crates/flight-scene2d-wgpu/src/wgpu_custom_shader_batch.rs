@@ -27,7 +27,7 @@ use flight_render_wgpu::contract::{
 };
 use flight_render_wgpu::{
     WgpuCustomBatchProgram, WgpuCustomBatchResources, WgpuCustomBatchShaderSource, WgpuRenderState,
-    get_wgpu_blend_state, get_wgpu_render_state_device_resources,
+    get_wgpu_blend_realization_key, resolve_wgpu_blend_realization, to_wgpu_blend_state, get_wgpu_render_state_device_resources,
     get_wgpu_render_state_native_device, get_wgpu_render_state_runtime,
     get_wgpu_render_state_runtime_mut, resolve_wgpu_texture, retire_wgpu_buffer,
 };
@@ -442,10 +442,11 @@ fn ensure_wgpu_custom_batch_pipeline(
     let format = get_wgpu_render_state_runtime(state)
         .current_color_format
         .unwrap_or(state.format);
+    let realization = resolve_wgpu_blend_realization(state, blend_mode);
     let key = format!(
         "{:?}|{}|{:?}",
         format,
-        blend_mode.map(|mode| mode.as_str()).unwrap_or("null"),
+        get_wgpu_blend_realization_key(&realization),
         cull_face
     );
     if let Some(existing) = program.pipelines.get(&key) {
@@ -527,7 +528,7 @@ fn ensure_wgpu_custom_batch_pipeline(
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
-                    blend: Some(get_wgpu_blend_state(blend_mode)),
+                    blend: Some(to_wgpu_blend_state(&realization)),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),
