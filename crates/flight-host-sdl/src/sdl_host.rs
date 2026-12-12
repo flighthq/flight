@@ -24,7 +24,7 @@ use flight_app::{
     HostWindowSizeConstraintsCapability, HostWindowStateCapability, HostWindowVisibilityCapability,
     HostWindowZOrderCapability, WindowAttachmentOwnership, WindowBounds,
     WindowCloseRequestListener, WindowMoveListener, WindowOptions, WindowResizeListener,
-    WindowResizeTargetHandle,
+    WindowResizeTargetHandle, WindowVisibilityListener,
 };
 use flight_entity::{Ref, allocate_entity};
 use flight_geometry::Vector2;
@@ -318,6 +318,7 @@ struct ProviderState {
     lifecycle_listeners: Mutex<Vec<Arc<Listener<dyn Fn() + Send + Sync>>>>,
     move_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32) + Send + Sync>>>>,
     resize_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32, f64) + Send + Sync>>>>,
+    visibility_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
     // The one app window attached to the host's own native window, and who owns that window.
     attachment: Mutex<Option<(Weak<RwLock<AppWindow>>, WindowAttachmentOwnership)>>,
     gl_lost: AtomicBool,
@@ -1242,6 +1243,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         lifecycle_listeners: Mutex::new(Vec::new()),
         move_listeners: Mutex::new(Vec::new()),
         resize_listeners: Mutex::new(Vec::new()),
+        visibility_listeners: Mutex::new(Vec::new()),
         attachment: Mutex::new(None),
         gl_lost: AtomicBool::new(false),
         gl_subscriptions: Mutex::new(Vec::new()),
@@ -1679,7 +1681,14 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
         provider: provider.clone(),
         hide: Arc::new(move |_window| hide_state.enqueue(SdlWindowCommand::Hide)),
         show: Arc::new(move |_window| show_state.enqueue(SdlWindowCommand::Show)),
-        subscribe_visibility: None,
+        subscribe_visibility: Some(Arc::new({
+            let state = state.clone();
+            move |callback: WindowVisibilityListener| {
+                let (listener, release) = active_listener(callback);
+                state.visibility_listeners.lock().unwrap().push(listener);
+                release
+            }
+        })),
     };
 
     let z_state = state.clone();
@@ -1718,6 +1727,14 @@ fn active_listener<T: ?Sized + Send + Sync + 'static>(
         release_listener.active.store(false, Ordering::Release);
     });
     return (listener, release);
+}
+
+fn dispatch_visibility_listeners(state: &ProviderState, visible: bool) {
+    for listener in state.visibility_listeners.lock().unwrap().clone() {
+        if listener.active.load(Ordering::Acquire) {
+            (listener.callback)(visible);
+        }
+    }
 }
 
 fn attach_input(state: Arc<ProviderState>, kind: InputAttachmentKind) -> InputIngressAttach {
@@ -3592,9 +3609,15 @@ impl SdlHost {
                 self.native.reconfigure_wgpu(width, height);
             }
             WindowEvent::DisplayChanged(_) => self.refresh_screens(),
-            WindowEvent::Shown
-            | WindowEvent::Hidden
-            | WindowEvent::Minimized
+            WindowEvent::Shown => {
+                dispatch_visibility_listeners(&self.state, true);
+                self.refresh_window_snapshot();
+            }
+            WindowEvent::Hidden => {
+                dispatch_visibility_listeners(&self.state, false);
+                self.refresh_window_snapshot();
+            }
+            WindowEvent::Minimized
             | WindowEvent::Maximized
             | WindowEvent::Restored => self.refresh_window_snapshot(),
             WindowEvent::EnterFullscreen => {

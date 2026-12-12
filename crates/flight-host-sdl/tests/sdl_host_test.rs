@@ -554,6 +554,8 @@ fn main() {
     let blur_count = Arc::new(AtomicUsize::new(0));
     let focused = focus_count.clone();
     let blurred = blur_count.clone();
+    let visibility_values = Arc::new(Mutex::new(Vec::new()));
+    let recorded_visibility = visibility_values.clone();
     let (drop_release, focus_release) = {
         let input_target = get_sdl_host_pointer_lock_target(&host).read().unwrap();
         let drop_release = (get_sdl_host_input_drop_file_capability(&host).subscribe)(
@@ -571,6 +573,13 @@ fn main() {
         );
         (drop_release, focus_release)
     };
+    let visibility_release = (get_sdl_host_window_visibility_capability(&host)
+        .expect("window visibility capability")
+        .subscribe_visibility
+        .as_ref()
+        .expect("window visibility subscription"))(Arc::new(move |visible| {
+        recorded_visibility.lock().unwrap().push(visible);
+    }));
     let foreign_target = flight_input::create_input_target_handle();
     let foreign_target = foreign_target.read().unwrap();
     let ignored_focus = (get_sdl_host_input_focus_capability(&host).subscribe)(
@@ -581,6 +590,8 @@ fn main() {
     for (timestamp, win_event) in [
         (1, sdl3::event::WindowEvent::FocusLost),
         (2, sdl3::event::WindowEvent::FocusGained),
+        (3, sdl3::event::WindowEvent::Shown),
+        (4, sdl3::event::WindowEvent::Hidden),
     ] {
         synthetic_events
             .push_event(sdl3::event::Event::Window {
@@ -598,12 +609,14 @@ fn main() {
     );
     assert_eq!(focus_count.load(Ordering::Acquire), 1);
     assert_eq!(blur_count.load(Ordering::Acquire), 1);
+    assert_eq!(*visibility_values.lock().unwrap(), [true, false]);
     assert_eq!(
         &*dropped_paths.lock().unwrap(),
         &["/tmp/flight-drop.txt".to_string()]
     );
     ignored_focus();
     focus_release();
+    visibility_release();
     drop_release();
     for event in [
         sdl3::event::Event::MouseButtonDown {
