@@ -45,11 +45,11 @@ use flight_shell::{
     HostShellExternalCapability, ShellExternalFuture, ShellExternalOutcome, ShellExternalReason,
 };
 use flight_surface::{
-    GpuCanvasAlphaMode, HostSurfaceCapabilities, HostSurfaceDisplayCapability,
-    HostSurfaceResizeCapability, HostWgpuCapability, SurfaceBase, SurfaceRef, WgpuHostAcquisition,
-    WgpuHostAcquisitionOptions, WgpuHostAcquisitionOwnership, WgpuPresentationSurface,
-    WgpuProviderFuture, WgpuSurfaceAttachResult, WgpuSurfaceAttachment, allocate_surface,
-    create_wgpu_host_acquisition, get_surface_handle,
+    HostSurfaceCapabilities, HostSurfaceDisplayCapability, HostSurfaceResizeCapability,
+    HostWgpuCapability, SurfaceBase, SurfaceRef, WgpuHostAcquisition, WgpuHostAcquisitionOptions,
+    WgpuHostAcquisitionOwnership, WgpuPresentationSurface, WgpuProviderFuture,
+    WgpuSurfaceAttachResult, WgpuSurfaceAttachment, allocate_surface, create_wgpu_host_acquisition,
+    get_surface_handle,
 };
 use futures::executor::block_on;
 use winit::application::ApplicationHandler;
@@ -69,6 +69,9 @@ use crate::{
     get_winit_key_event_modifiers, is_winit_committed_key_text, is_winit_press,
     translate_winit_mouse_button, update_winit_pointer_buttons,
 };
+
+#[cfg(test)]
+mod get_opaque_window_composite_alpha_mode_test;
 
 /// Options applied when the host creates its one native window.
 #[derive(Clone, Debug, PartialEq)]
@@ -388,6 +391,9 @@ fn create_native_gpu(window: Arc<Window>) -> Result<NativeGpu, WinitHostFailure>
     // configuration, so it has to keep the display sync the SDK's own attachment asks for.
     configuration.present_mode = wgpu::PresentMode::Fifo;
     let capabilities = surface.get_capabilities(&adapter);
+    if let Some(alpha_mode) = get_opaque_window_composite_alpha_mode(&capabilities.alpha_modes) {
+        configuration.alpha_mode = alpha_mode;
+    }
     if configuration.format.is_srgb()
         && let Some(format) = capabilities
             .formats
@@ -561,7 +567,7 @@ fn create_wgpu_capability(state: &Arc<ProviderState>) -> HostWgpuCapability {
             {
                 return None;
             }
-            if !attach_state.configure_surface_alpha_mode(attachment.alpha_mode) {
+            if !attach_state.configure_surface_alpha_mode() {
                 return None;
             }
             Some(WgpuSurfaceAttachResult {
@@ -1010,13 +1016,6 @@ fn attach_input(state: Arc<ProviderState>, kind: InputAttachmentKind) -> InputIn
     });
 }
 
-fn composite_alpha_mode(alpha_mode: GpuCanvasAlphaMode) -> wgpu::CompositeAlphaMode {
-    return match alpha_mode {
-        GpuCanvasAlphaMode::Opaque => wgpu::CompositeAlphaMode::Opaque,
-        GpuCanvasAlphaMode::Premultiplied => wgpu::CompositeAlphaMode::PreMultiplied,
-    };
-}
-
 /// Ends the host's lifetime on its creator thread and pumps pending native window destruction.
 /// Capability clones fail closed immediately. An acquired frame keeps its surface and native
 /// window alive until the frame is retired.
@@ -1059,6 +1058,24 @@ fn failure(kind: WinitHostFailureKind, message: impl ToString) -> WinitHostFailu
 }
 
 /// Borrows the frame scheduling capability.
+// The host creates its window opaque, so nothing lies behind the surface to blend with. A
+// premultiplied request (the screen target's default, matching a page canvas) would otherwise let the
+// compositor show the desktop through every pixel whose alpha is below one.
+fn get_opaque_window_composite_alpha_mode(
+    supported: &[wgpu::CompositeAlphaMode],
+) -> Option<wgpu::CompositeAlphaMode> {
+    for mode in [
+        wgpu::CompositeAlphaMode::Opaque,
+        wgpu::CompositeAlphaMode::Inherit,
+        wgpu::CompositeAlphaMode::Auto,
+    ] {
+        if supported.contains(&mode) {
+            return Some(mode);
+        }
+    }
+    return supported.first().copied();
+}
+
 pub fn get_winit_host_app_loop_capability(host: &WinitHost) -> &HostAppLoopCapability {
     return &host.app_loop_capability;
 }
@@ -1319,24 +1336,6 @@ fn screens(state: &ProviderState) -> Vec<ScreenInfo> {
         .collect();
 }
 
-fn supported_composite_alpha_mode(
-    requested: wgpu::CompositeAlphaMode,
-    supported: &[wgpu::CompositeAlphaMode],
-) -> Option<wgpu::CompositeAlphaMode> {
-    if supported.contains(&requested) {
-        return Some(requested);
-    }
-    if requested == wgpu::CompositeAlphaMode::PreMultiplied
-        && supported.contains(&wgpu::CompositeAlphaMode::Inherit)
-    {
-        return Some(wgpu::CompositeAlphaMode::Inherit);
-    }
-    if supported.contains(&wgpu::CompositeAlphaMode::Auto) {
-        return Some(wgpu::CompositeAlphaMode::Auto);
-    }
-    return supported.first().copied();
-}
-
 impl Default for WinitHostOptions {
     fn default() -> Self {
         return Self {
@@ -1455,9 +1454,7 @@ impl ProviderState {
         configuration.format = canvas.format;
         configuration.width = canvas.width.max(1);
         configuration.height = canvas.height.max(1);
-        let Some(alpha_mode) =
-            supported_composite_alpha_mode(canvas.alpha_mode, &self.gpu.alpha_modes)
-        else {
+        let Some(alpha_mode) = get_opaque_window_composite_alpha_mode(&self.gpu.alpha_modes) else {
             return false;
         };
         configuration.alpha_mode = alpha_mode;
@@ -1469,13 +1466,11 @@ impl ProviderState {
         return true;
     }
 
-    fn configure_surface_alpha_mode(&self, alpha_mode: GpuCanvasAlphaMode) -> bool {
+    fn configure_surface_alpha_mode(&self) -> bool {
         let Some(surface) = self.surface() else {
             return false;
         };
-        let Some(alpha_mode) =
-            supported_composite_alpha_mode(composite_alpha_mode(alpha_mode), &self.gpu.alpha_modes)
-        else {
+        let Some(alpha_mode) = get_opaque_window_composite_alpha_mode(&self.gpu.alpha_modes) else {
             return false;
         };
         let mut configuration = self.gpu.configuration.lock().unwrap();
