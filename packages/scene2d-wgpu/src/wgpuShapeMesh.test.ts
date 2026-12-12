@@ -6,6 +6,7 @@ import {
   createWgpuRenderStateForTest,
   getWgpuRenderStateRuntime,
   installWgpuMock,
+  registerDefaultWgpuBlendModes,
 } from '@flighthq/render-wgpu/contract';
 import type {
   WgpuBindGroup,
@@ -208,6 +209,7 @@ describe('drawWgpuShapeMeshes', () => {
 
   it('bakes the node blend mode into a distinct shape pipeline', async () => {
     const state = await makeState();
+    registerDefaultWgpuBlendModes(state);
 
     drawWgpuShapeMeshes(state, makeProxy({ blendMode: BlendMode.Normal }), [TRIANGLE], makeBuffers());
     drawWgpuShapeMeshes(state, makeProxy({ blendMode: BlendMode.Add }), [TRIANGLE], makeBuffers());

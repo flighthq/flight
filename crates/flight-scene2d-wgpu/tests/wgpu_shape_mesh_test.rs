@@ -180,6 +180,7 @@ mod draw_wgpu_shape_meshes {
     #[test]
     fn bakes_the_node_blend_mode_into_a_distinct_shape_pipeline() {
         let mut state = create_test_state_in_pass();
+        register_default_wgpu_blend_modes(&mut state);
         let records = record_test_commands(&get_wgpu_render_state_native_device(&state));
         let mut normal = proxy(&mut state, 1.0);
         normal.blend_mode = Some(BLEND_MODE_NORMAL.to_string());

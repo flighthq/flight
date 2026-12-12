@@ -3,7 +3,7 @@ import { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Material } from '@flighthq/materials/contract';
 import { BlendMode } from '@flighthq/materials/contract';
 import { beginWgpuScreenRenderPassForTest, submitWgpuFrame } from '@flighthq/render-wgpu/contract';
-import { getWgpuRenderStateRuntime } from '@flighthq/render-wgpu/contract';
+import { getWgpuRenderStateRuntime, registerDefaultWgpuBlendModes } from '@flighthq/render-wgpu/contract';
 import { createWgpuRenderStateForTest, installWgpuMock } from '@flighthq/render-wgpu/contract';
 import type {
   WgpuRenderPipelineDescriptor,
@@ -187,6 +187,7 @@ describe('getWgpuQuadBatchPipeline', () => {
 
   it('uses the shared fixed-function blend table for every batch mode', async () => {
     const state = await createWgpuRenderStateForTest();
+    registerDefaultWgpuBlendModes(state);
     const resources = ensureWgpuQuadBatchResources(state);
     const module = state.device.createShaderModule({ code: '' });
     const blendOf = (mode: BlendMode) => {

@@ -188,6 +188,7 @@ mod get_wgpu_quad_batch_pipeline {
     #[test]
     fn uses_the_shared_fixed_function_blend_table_for_every_batch_mode() {
         let mut state = create_wgpu_render_state_for_test(None);
+        register_default_wgpu_blend_modes(&mut state);
         let records = record_test_commands(&get_wgpu_render_state_native_device(&state));
         let resources = ensure_wgpu_quad_batch_resources(&state);
         let module = (standard().get_shader_module)(&mut state);
