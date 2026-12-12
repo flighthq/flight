@@ -204,6 +204,14 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_host_canvas_capability",
         ),
         (
+            "get_sdl_host_input_drop_file_capability",
+            "flight_get_sdl_host_input_drop_file_capability",
+        ),
+        (
+            "get_sdl_host_input_focus_capability",
+            "flight_get_sdl_host_input_focus_capability",
+        ),
+        (
             "get_sdl_host_input_ingress_capability",
             "flight_get_sdl_host_input_ingress_capability",
         ),
@@ -339,6 +347,14 @@ const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_sdl_window_carrier",
     ),
     (
+        "*const flight_sdk::HostInputDropFileCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostInputFocusCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
         "*const flight_sdk::HostInputIngressCapability",
         "ffi_resolve_sdl_window_carrier",
     ),
@@ -449,6 +465,8 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_get_sdl_host_app_locale_capability",
     "flight_set_sdl_host_cursor",
     "flight_get_sdl_host_canvas_capability",
+    "flight_get_sdl_host_input_drop_file_capability",
+    "flight_get_sdl_host_input_focus_capability",
     "flight_get_sdl_host_input_ingress_capability",
     "flight_get_sdl_host_element_fullscreen_capability",
     "flight_get_sdl_host_fullscreen_target",

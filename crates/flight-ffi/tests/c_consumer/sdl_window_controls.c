@@ -104,15 +104,20 @@ int main(int argc, char **argv) {
   }
   void *geometry = flight_get_sdl_host_window_geometry_capability(host);
   void *fullscreen = flight_get_sdl_host_element_fullscreen_capability(host);
+  void *input_drop_file = flight_get_sdl_host_input_drop_file_capability(host);
+  void *input_focus = flight_get_sdl_host_input_focus_capability(host);
   void *pointer_lock = flight_get_sdl_host_input_pointer_lock_capability(host);
   void *resize_target = flight_get_sdl_host_window_resize_target(host);
   void *fullscreen_target = flight_get_sdl_host_fullscreen_target(host);
   void *lock_target = flight_get_sdl_host_pointer_lock_target(host);
-  CHECK(geometry != NULL && fullscreen != NULL && pointer_lock != NULL);
+  CHECK(geometry != NULL && fullscreen != NULL && input_drop_file != NULL);
+  CHECK(input_focus != NULL && pointer_lock != NULL);
   CHECK(resize_target != NULL && fullscreen_target != NULL && lock_target != NULL);
 
   /* A resize the window reports reaches the app window through the host's resize target. */
   void *win = flight_create_app_window();
+  flight_attach_window_drop_file(input_drop_file, win, lock_target);
+  flight_attach_window_focus(input_focus, win, lock_target);
   flight_attach_window_resize(geometry, win, resize_target);
   flight_set_window_size(geometry, win, 200.0f, 150.0f);
   for (int pumps = 0; flight_get_app_window_width(win) != 200.0f && pumps < 200; pumps++) {
@@ -170,6 +175,8 @@ int main(int argc, char **argv) {
   struct settled orphaned = {0};
   flight_request_app_window_fullscreen(fullscreen, fullscreen_target, on_settled, &orphaned);
   CHECK(orphaned.calls == 0);
+  flight_detach_window_drop_file(win);
+  flight_detach_window_focus(win);
   flight_detach_window_resize(win);
   flight_free_app_pointer_lock_state_ref(state);
   flight_free_window_resize_target_handle_ref(resize_target);

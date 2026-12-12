@@ -37,6 +37,8 @@ fn ffi_collect_sdl_window(host: &flight_host_sdl::SdlHost) -> Option<FfiSdlWindo
     window.lend(sdl::get_sdl_host_app_locale_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_element_fullscreen_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_fullscreen_target(host).clone())?;
+    window.lend(sdl::get_sdl_host_input_drop_file_capability(host).clone())?;
+    window.lend(sdl::get_sdl_host_input_focus_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_input_pointer_lock_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_pointer_lock_target(host).clone())?;
     window.lend(sdl::get_sdl_host_window_resize_target(host).clone())?;
@@ -302,6 +304,22 @@ pub unsafe extern "C" fn flight_set_sdl_host_cursor(host: *const FfiSdlGlHostHan
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_sdl_host_canvas_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostCanvasCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostInputDropFileCapability from the SDL window host on its creator thread. It accepts only the host input target returned by flight_get_sdl_host_pointer_lock_target. Returns NULL for a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_input_drop_file_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostInputDropFileCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostInputFocusCapability from the SDL window host on its creator thread. It accepts only the host input target returned by flight_get_sdl_host_pointer_lock_target. Returns NULL for a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_input_focus_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostInputFocusCapability {
     return ffi_get_sdl_window_carrier(host);
 }
 

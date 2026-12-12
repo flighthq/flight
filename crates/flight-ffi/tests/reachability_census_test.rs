@@ -560,6 +560,27 @@ fn native_window_hosts_lend_the_app_locale_capability() {
     }
 }
 
+#[cfg(feature = "host-sdl")]
+#[test]
+fn sdl_window_host_lends_input_notification_capabilities() {
+    let functions = function_rows();
+    for name in [
+        "flight_attach_window_drop_file",
+        "flight_attach_window_focus",
+    ] {
+        let row = &functions[name];
+        assert_eq!(
+            (row.classification, row.blocker),
+            ("reachable", "-"),
+            "{name}"
+        );
+        assert!(
+            !generated_baseline().contains(&format!("exempt|{name}|host_capability|")),
+            "{name} remained in the host-capability residual"
+        );
+    }
+}
+
 #[test]
 fn video_texture_operations_reach_a_native_video_host_capability() {
     let functions = function_rows();
