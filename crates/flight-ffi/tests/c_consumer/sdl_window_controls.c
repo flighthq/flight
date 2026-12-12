@@ -153,24 +153,29 @@ int main(int argc, char **argv) {
   CHECK(flight_pump_sdl_host(host, NULL) == 0);
 
   /* Strict C discovers the primary screen and enumerates the exact modes accepted by exclusive
-   * fullscreen through a caller-owned list. Invalid screen ids are refused without changing the
-   * window; a listed mode is accepted and ordinary fullscreen false leaves exclusive mode. */
+   * fullscreen through a caller-owned list. Headless displays may expose no modes. Where one is
+   * available, invalid screen ids are refused, a listed mode is accepted, and ordinary fullscreen
+   * false leaves exclusive mode. */
   void *primary_screen = flight_create_screen_info();
   void *screen_modes = flight_create_screen_mode_list();
   CHECK(primary_screen != NULL && screen_modes != NULL);
   flight_get_primary_screen(primary_screen, screen_query);
   double primary_screen_id = flight_get_screen_info_id(primary_screen);
   CHECK(primary_screen_id >= 1.0);
-  CHECK(flight_get_screen_display_modes(screen_modes, screen_display_mode, primary_screen_id));
-  CHECK(flight_get_screen_mode_list_length(screen_modes) > 0);
-  void *screen_mode = flight_get_screen_mode_list_item(screen_modes, 0);
-  CHECK(screen_mode != NULL);
-  CHECK(!flight_set_window_exclusive_fullscreen(
-      window_fullscreen, win, -1.0, screen_mode));
-  CHECK(flight_set_window_exclusive_fullscreen(
-      window_fullscreen, win, primary_screen_id, screen_mode));
-  flight_set_window_fullscreen(window_fullscreen, win, false);
-  CHECK(flight_pump_sdl_host(host, NULL) == 0);
+  bool has_screen_modes =
+      flight_get_screen_display_modes(screen_modes, screen_display_mode, primary_screen_id);
+  size_t screen_mode_count = flight_get_screen_mode_list_length(screen_modes);
+  CHECK(has_screen_modes == (screen_mode_count > 0));
+  if (has_screen_modes) {
+    void *screen_mode = flight_get_screen_mode_list_item(screen_modes, 0);
+    CHECK(screen_mode != NULL);
+    CHECK(!flight_set_window_exclusive_fullscreen(
+        window_fullscreen, win, -1.0, screen_mode));
+    CHECK(flight_set_window_exclusive_fullscreen(
+        window_fullscreen, win, primary_screen_id, screen_mode));
+    flight_set_window_fullscreen(window_fullscreen, win, false);
+    CHECK(flight_pump_sdl_host(host, NULL) == 0);
+  }
   flight_free_screen_mode_list(screen_modes);
   flight_free_screen_info(primary_screen);
 
