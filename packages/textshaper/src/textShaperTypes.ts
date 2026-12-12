@@ -35,7 +35,7 @@ export interface HostTextShaperCapabilities {
 
 export interface HostTextShaperCapability {
   getCodePointForGlyph?: (glyphId: number) => number;
-  getFontMetrics?: (format: Readonly<TextFormat>) => FontMetrics | null;
+  getFontMetrics?: TextFontMetricsFunction;
   getGlyphExtents?: (glyphId: number) => GlyphExtents | null;
   getGlyphIndexForCodePoint?: (codePoint: number) => number;
   getGlyphName?: (glyphId: number) => string;
@@ -98,6 +98,11 @@ export interface TextItem {
   readonly script: string;
   readonly start: number;
 }
+
+// The vertical metrics of the face `format` selects, or null when the host cannot read them. Values
+// are in font units; multiply by `size / unitsPerEm` for pixels (a host that only knows pixels reports
+// `unitsPerEm` equal to the size). `descent` is positive below the baseline.
+export type TextFontMetricsFunction = (format: Readonly<TextFormat>) => FontMetrics | null;
 
 // The horizontal advance, in pixels, of `text` in `format`, including the format's letter spacing after
 // every glyph. Text layout takes tracking from this advance and adds none.

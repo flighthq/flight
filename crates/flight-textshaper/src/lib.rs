@@ -44,6 +44,7 @@ pub use contract::TEXT_FEATURE_TABULAR_FIGURES;
 pub use contract::TextDirection;
 pub use contract::TextFeature;
 pub use contract::TextItem;
+pub use contract::TextFontMetricsFunction;
 pub use contract::TextMeasureFunction;
 pub use contract::TextShaperCache;
 pub use contract::TextShaperOperation;

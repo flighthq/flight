@@ -538,6 +538,35 @@ describe('computeTextLayout', () => {
     expect(result.groups[0].offsetX).toEqual(TEXT_LAYOUT_GUTTER + 35.0);
     expect(result.lineWidths[0]).toEqual(30.0);
   });
+  it('takes line ascent and descent from the host font metrics, scaled from font units', () => {
+    let format = baseFormat();
+    format.size = 20.0;
+    let params = paramsWithFormat('ab', 1000.0, format);
+    params.fontMetrics = () => ({
+      ascent: 800,
+      capHeight: 700,
+      descent: 200,
+      lineGap: 0,
+      underlinePosition: -100,
+      underlineThickness: 50,
+      unitsPerEm: 1000,
+      xHeight: 500,
+    });
+    const result = doLayout(params);
+    expect(result.groups[0].ascent).toEqual(16.0);
+    expect(result.groups[0].descent).toEqual(4.0);
+    expect(result.lineAscents[0]).toEqual(16.0);
+    expect(result.lineDescents[0]).toEqual(4.0);
+  });
+  it('approximates line ascent and descent from the size when the host cannot read the font', () => {
+    let format = baseFormat();
+    format.size = 20.0;
+    let params = paramsWithFormat('ab', 1000.0, format);
+    params.fontMetrics = () => null;
+    const result = doLayout(params);
+    expect(result.groups[0].ascent).toEqual(20.0);
+    expect(result.groups[0].descent).toBeCloseTo(3.7, 5);
+  });
   it('takes letter spacing from the measured advance, not again per character', () => {
     let format = baseFormat();
     format.letterSpacing = 5.0;

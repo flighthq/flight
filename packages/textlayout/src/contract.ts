@@ -56,4 +56,9 @@ export type {
   TextFormatListMarker,
   TextFormatRangeRaw,
 } from '@flighthq/textformat/contract';
-export type { HostTextShaperCapability, TextDirection, TextMeasureFunction } from '@flighthq/textshaper/contract';
+export type {
+  HostTextShaperCapability,
+  TextDirection,
+  TextFontMetricsFunction,
+  TextMeasureFunction,
+} from '@flighthq/textshaper/contract';

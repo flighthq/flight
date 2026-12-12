@@ -5,7 +5,9 @@
 use crate::common::*;
 use flight_textformat::{TextFormatAlign, TextFormatListMarker};
 use flight_textlayout::contract::*;
-use flight_textshaper::TextDirection;
+use std::sync::Arc;
+
+use flight_textshaper::{FontMetrics, TextDirection};
 
 fn base_format() -> TextFormat {
     let mut format = empty_text_format();
@@ -627,6 +629,41 @@ mod compute_text_layout {
         // Ink is 20 + 10 + 10 = 30px wide inside 100px of room.
         assert_eq!(result.groups[0].offset_x, TEXT_LAYOUT_GUTTER + 35.0);
         assert_eq!(result.line_widths[0], 30.0);
+    }
+
+    #[test]
+    fn takes_line_ascent_and_descent_from_the_host_font_metrics_scaled_from_font_units() {
+        let mut format = base_format();
+        format.size = Some(20.0);
+        let mut params = params_with_format("ab", 1000.0, format);
+        params.font_metrics = Some(Arc::new(|_format: &TextFormat| {
+            return Some(FontMetrics {
+                ascent: 800.0,
+                cap_height: 700.0,
+                descent: 200.0,
+                line_gap: 0.0,
+                underline_position: -100.0,
+                underline_thickness: 50.0,
+                units_per_em: 1000.0,
+                x_height: 500.0,
+            });
+        }));
+        let result = do_layout(params);
+        assert_eq!(result.groups[0].ascent, 16.0);
+        assert_eq!(result.groups[0].descent, 4.0);
+        assert_eq!(result.line_ascents[0], 16.0);
+        assert_eq!(result.line_descents[0], 4.0);
+    }
+
+    #[test]
+    fn approximates_line_ascent_and_descent_from_the_size_when_the_host_cannot_read_the_font() {
+        let mut format = base_format();
+        format.size = Some(20.0);
+        let mut params = params_with_format("ab", 1000.0, format);
+        params.font_metrics = Some(Arc::new(|_format: &TextFormat| None));
+        let result = do_layout(params);
+        assert_eq!(result.groups[0].ascent, 20.0);
+        assert!((result.groups[0].descent - 3.7).abs() < 1e-5);
     }
 
     #[test]

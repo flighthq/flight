@@ -16,7 +16,7 @@ use flight_render_gl::{GlRenderState, bind_gl_image_resource_texture};
 use flight_surface::{CanvasSurface, SurfaceRef};
 use flight_text::contract::{
     TextLabel, compute_text_format_font_string, compute_text_format_letter_spacing_string,
-    get_text_label_runtime, get_text_layout_result,
+    get_text_label_runtime, get_text_layout_context_font_metrics, get_text_layout_result,
 };
 use flight_textformat::TextFormat;
 use flight_textformat::create_text_format_range;
@@ -138,10 +138,15 @@ pub fn draw_gl_text_label(state: &mut GlRenderState, render_proxy: &RenderProxy2
             return measure_context.measure_text(value).width;
         });
 
-        let result = {
+        let (result, font_metrics) = {
             let runtime = get_text_label_runtime(source);
             let mut runtime = runtime.write().unwrap();
-            get_text_layout_result(&mut runtime)
+            let context = runtime.layout_context.clone();
+            let context = context.read().unwrap();
+            (
+                get_text_layout_result(&mut runtime),
+                get_text_layout_context_font_metrics(&context),
+            )
         };
         let utf16_length = text.encode_utf16().count();
         compute_text_layout(
@@ -150,6 +155,7 @@ pub fn draw_gl_text_label(state: &mut GlRenderState, render_proxy: &RenderProxy2
                 auto_size: None,
                 border: None,
                 direction: None,
+                font_metrics,
                 format_ranges: vec![create_text_format_range(
                     data.text_format.clone(),
                     0,

@@ -20,7 +20,7 @@ use flight_text::contract::{
     RichText, RichTextRuntime, compute_rich_text_content, compute_text_format_font_string,
     compute_text_format_letter_spacing_string, get_rich_text_content,
     get_rich_text_password_character, get_rich_text_runtime, get_rich_text_scroll_y_offset,
-    get_text_layout_result,
+    get_text_layout_context_font_metrics, get_text_layout_result,
 };
 use flight_textformat::{TextFormat, TextFormatRange};
 use flight_textlayout::contract::{
@@ -402,6 +402,16 @@ fn layout_rich_text(
         return measure_context.measure_text(value).width;
     });
 
+    let font_metrics = {
+        let context = rich_text_runtime
+            .text_label
+            .read()
+            .unwrap()
+            .layout_context
+            .clone();
+        let context = context.read().unwrap();
+        get_text_layout_context_font_metrics(&context)
+    };
     let result = get_text_layout_result(&mut rich_text_runtime.text_label.write().unwrap());
     compute_text_layout(
         &mut result.write().unwrap(),
@@ -409,6 +419,7 @@ fn layout_rich_text(
             auto_size: None,
             border: None,
             direction: None,
+            font_metrics,
             format_ranges,
             height: data.height as f32,
             justification: None,

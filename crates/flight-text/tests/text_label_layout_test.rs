@@ -36,6 +36,42 @@ mod ensure_text_layout {
     }
 
     #[test]
+    fn takes_line_metrics_from_the_context_host_text_shaper_font_metrics() {
+        let shaper = flight_textshaper::HostTextShaperCapability {
+            provider: Arc::new(()),
+            get_code_point_for_glyph: None,
+            get_font_metrics: Some(Arc::new(|_format| {
+                return Some(flight_textshaper::FontMetrics {
+                    ascent: 800.0,
+                    cap_height: 700.0,
+                    descent: 200.0,
+                    line_gap: 0.0,
+                    underline_position: -100.0,
+                    underline_thickness: 50.0,
+                    units_per_em: 1000.0,
+                    x_height: 500.0,
+                });
+            })),
+            get_glyph_extents: None,
+            get_glyph_index_for_code_point: None,
+            get_glyph_name: None,
+            measure_text: Arc::new(|text, _format| text.len() as f32 * 10.0),
+            shape_run: None,
+        };
+        let label = create_text_label(Some(create_text_layout_context(Some(shaper))));
+        {
+            let mut label = label.write().unwrap();
+            label.data.text = "hi".to_string();
+            label.data.text_format.write().unwrap().size = Some(20.0);
+        }
+        let node: NodeRef = label.clone();
+        let layout = get_text_layout(&node).unwrap();
+        let layout = layout.read().unwrap();
+        assert_eq!(layout.groups[0].ascent, 16.0);
+        assert_eq!(layout.groups[0].descent, 4.0);
+    }
+
+    #[test]
     fn leaves_the_layout_null_when_no_measure_provider_is_registered() {
         let rich_text = create_rich_text(None);
         set_rich_text_string(&rich_text, "hello");

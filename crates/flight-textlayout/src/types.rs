@@ -5,7 +5,7 @@
 
 use flight_entity::{EntityRuntimeSlot, Ref};
 use flight_textformat::{TextFormat, TextFormatRange};
-use flight_textshaper::{TextDirection, TextMeasureFunction};
+use flight_textshaper::{TextDirection, TextFontMetricsFunction, TextMeasureFunction};
 
 #[derive(Clone, Debug, Default)]
 pub struct RichTextContent {
@@ -63,6 +63,10 @@ pub struct TextLayoutParams {
     pub auto_size: Option<TextAutoSize>,
     pub border: Option<bool>,
     pub direction: Option<TextDirection>,
+    /// The host font's vertical metrics, usually a host text shaper's `get_font_metrics`. Line ascent
+    /// and descent come from it when it reads the face, and from the format size when it is absent
+    /// or returns `None`.
+    pub font_metrics: Option<TextFontMetricsFunction>,
     pub format_ranges: Vec<TextFormatRange>,
     pub height: f32,
     pub justification: Option<TextJustification>,

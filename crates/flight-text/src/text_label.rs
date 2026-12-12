@@ -20,7 +20,9 @@ use flight_textlayout::{
 use flight_textshaper::TextMeasureFunction;
 
 use crate::text_label_layout::get_text_layout_for_node;
-use crate::text_layout_context::create_text_layout_context;
+use crate::text_layout_context::{
+    create_text_layout_context, get_text_layout_context_font_metrics,
+};
 use crate::types::*;
 
 /// Allocates a TextLabel display node (TS `createTextLabel`). `layout_context` is the caller-owned
@@ -97,10 +99,21 @@ fn build_text_label_layout_params(
 ) -> Option<TextLayoutParams> {
     let source = source.as_any().downcast_ref::<TextLabel>()?;
     let data = &source.data;
+    let font_metrics = {
+        let context = source
+            .text_label_runtime
+            .read()
+            .unwrap()
+            .layout_context
+            .clone();
+        let context = context.read().unwrap();
+        get_text_layout_context_font_metrics(&context)
+    };
     return Some(TextLayoutParams {
         auto_size: None,
         border: None,
         direction: None,
+        font_metrics,
         format_ranges: vec![create_text_format_range(
             data.text_format.clone(),
             0,

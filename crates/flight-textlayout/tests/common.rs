@@ -52,6 +52,7 @@ pub fn single_range_params(text: &str, width: f32) -> TextLayoutParams {
         auto_size: None,
         border: None,
         direction: None,
+        font_metrics: None,
         format_ranges: vec![create_text_format_range(
             format,
             0,

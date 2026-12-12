@@ -11,7 +11,7 @@ use flight_textformat::{
     TextFormat, TextFormatAlign, TextFormatListMarker, TextFormatRange, get_text_format_ascent,
     get_text_format_descent, get_text_format_leading, merge_text_format,
 };
-use flight_textshaper::{TextDirection, TextMeasureFunction};
+use flight_textshaper::{TextDirection, TextFontMetricsFunction, TextMeasureFunction};
 
 use crate::text_layout_group::create_text_layout_group;
 use crate::text_line_breaks::get_text_line_breaks;
@@ -22,6 +22,9 @@ use crate::types::{
 
 pub const TEXT_LAYOUT_GUTTER: f32 = 2.0;
 
+/// The size a format without one is set in, matching flight-textformat's default.
+const DEFAULT_TEXT_SIZE: f32 = 12.0;
+
 struct LayoutBuilder<'a> {
     groups: &'a mut Vec<TextLayoutGroup>,
     paragraph_last_lines: &'a mut HashSet<usize>,
@@ -30,6 +33,7 @@ struct LayoutBuilder<'a> {
     line_breaks: &'a [usize],
     container_width: f32,
     measure: &'a TextMeasureFunction,
+    font_metrics: Option<&'a TextFontMetricsFunction>,
     word_wrap: bool,
     multiline: bool,
     max_lines: i32,
@@ -227,6 +231,7 @@ pub fn compute_text_layout(out: &mut TextLayoutResult, params: &TextLayoutParams
             &line_breaks,
             params.width,
             &params.measure,
+            params.font_metrics.as_ref(),
             params.word_wrap.unwrap_or(false),
             params.multiline.unwrap_or(false),
             params.max_lines.unwrap_or(-1),
@@ -284,6 +289,22 @@ pub fn is_text_layout_truncated(layout: &TextLayoutResult, params: &TextLayoutPa
         return false;
     }
     return layout.num_lines >= max_lines as usize && !layout.groups.is_empty();
+}
+
+/// A format's line ascent and descent in pixels: the host font's own values when `font_metrics`
+/// reads the face, scaled from font units by `size / units_per_em`, else the size-derived
+/// approximation.
+fn get_format_vertical_metrics(
+    format: &TextFormat,
+    font_metrics: Option<&TextFontMetricsFunction>,
+) -> (f32, f32) {
+    if let Some(metrics) = font_metrics.and_then(|read| read(format))
+        && metrics.units_per_em > 0.0
+    {
+        let scale = format.size.unwrap_or(DEFAULT_TEXT_SIZE) / metrics.units_per_em;
+        return (metrics.ascent * scale, metrics.descent * scale);
+    }
+    return (get_text_format_ascent(format), get_text_format_descent(format));
 }
 
 fn justify_lines(
@@ -460,6 +481,7 @@ impl<'a> LayoutBuilder<'a> {
         line_breaks: &'a [usize],
         container_width: f32,
         measure: &'a TextMeasureFunction,
+        font_metrics: Option<&'a TextFontMetricsFunction>,
         word_wrap: bool,
         multiline: bool,
         max_lines: i32,
@@ -474,6 +496,7 @@ impl<'a> LayoutBuilder<'a> {
             line_breaks,
             container_width,
             measure,
+            font_metrics,
             word_wrap,
             multiline,
             max_lines,
@@ -935,8 +958,8 @@ impl<'a> LayoutBuilder<'a> {
     }
 
     fn update_line_metrics(&mut self) {
-        self.ascent = get_text_format_ascent(&self.current_format);
-        self.descent = get_text_format_descent(&self.current_format);
+        (self.ascent, self.descent) =
+            get_format_vertical_metrics(&self.current_format, self.font_metrics);
         self.leading = get_text_format_leading(&self.current_format);
         self.line_height = (self.ascent + self.descent + self.leading).ceil();
         if self.line_height > self.max_line_height {

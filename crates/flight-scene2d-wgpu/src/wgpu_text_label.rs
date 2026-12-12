@@ -21,7 +21,7 @@ use flight_render_wgpu::{
 use flight_surface::CanvasSurface;
 use flight_text::contract::{
     TextLabel, compute_text_format_font_string, compute_text_format_letter_spacing_string,
-    get_text_label_runtime, get_text_layout_result,
+    get_text_label_runtime, get_text_layout_context_font_metrics, get_text_layout_result,
 };
 use flight_textformat::create_text_format_range;
 use flight_textlayout::contract::{
@@ -143,6 +143,11 @@ pub fn draw_wgpu_text_label(
     {
         let measure_context = surface.read().unwrap().context.clone().handle.clone();
         let label_runtime = get_text_label_runtime(source);
+        let font_metrics = {
+            let context = label_runtime.read().unwrap().layout_context.clone();
+            let context = context.read().unwrap();
+            get_text_layout_context_font_metrics(&context)
+        };
         let result = get_text_layout_result(&mut label_runtime.write().unwrap());
         let mut result = result.write().unwrap();
         compute_text_layout(
@@ -151,6 +156,7 @@ pub fn draw_wgpu_text_label(
                 auto_size: None,
                 border: None,
                 direction: None,
+                font_metrics,
                 format_ranges: vec![create_text_format_range(
                     text_format.clone(),
                     0,

@@ -42,6 +42,7 @@ fn params() -> TextLayoutParams {
         auto_size: None,
         border: None,
         direction: None,
+        font_metrics: None,
         format_ranges: vec![create_text_format_range(format, 0, 2)],
         height: 100.0,
         justification: None,

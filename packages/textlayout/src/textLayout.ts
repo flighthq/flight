@@ -8,7 +8,7 @@ import {
 } from '@flighthq/textformat/contract';
 import type { TextFormatRangeRaw as TextFormatRange } from '@flighthq/textformat/contract';
 import type { TextFormat } from '@flighthq/textformat/contract';
-import type { TextDirection, TextMeasureFunction } from '@flighthq/textshaper/contract';
+import type { TextDirection, TextFontMetricsFunction, TextMeasureFunction } from '@flighthq/textshaper/contract';
 
 import { createTextLayoutGroup } from './textLayoutGroup.ts';
 import { getTextLineBreaks } from './textLineBreaks.ts';
@@ -40,6 +40,7 @@ export function computeTextLayout(out: TextLayoutResult, params: TextLayoutParam
     autoSize = 'none',
     border = false,
     direction = 'LeftToRight',
+    fontMetrics = null,
     justification = 'interWord',
     maxLines = -1,
     truncationCharacter = '…',
@@ -69,6 +70,7 @@ export function computeTextLayout(out: TextLayoutResult, params: TextLayoutParam
     _lineBreaks,
     width,
     measure,
+    fontMetrics,
     wordWrap,
     multiline,
     maxLines,
@@ -148,6 +150,21 @@ function charAdvances(
   }
 }
 
+// Writes a format's line ascent and descent in pixels to _verticalMetrics: the host font's own values
+// when fontMetrics reads the face, scaled from font units by size / unitsPerEm, else the size-derived
+// approximation.
+function readFormatVerticalMetrics(format: Readonly<TextFormat>, fontMetrics: TextFontMetricsFunction | null): void {
+  const metrics = fontMetrics !== null ? fontMetrics(format) : null;
+  if (metrics !== null && metrics.unitsPerEm > 0) {
+    const scale = (format.size ?? DEFAULT_TEXT_SIZE) / metrics.unitsPerEm;
+    _verticalMetrics.ascent = metrics.ascent * scale;
+    _verticalMetrics.descent = metrics.descent * scale;
+    return;
+  }
+  _verticalMetrics.ascent = getTextFormatAscent(format);
+  _verticalMetrics.descent = getTextFormatDescent(format);
+}
+
 function sumAdvances(positions: number[]): number {
   let total = 0;
   for (const p of positions) total += p;
@@ -183,6 +200,7 @@ function buildGroups(
   lineBreaks: number[],
   containerWidth: number,
   measure: TextMeasureFunction,
+  fontMetrics: TextFontMetricsFunction | null,
   wordWrap: boolean,
   multiline: boolean,
   maxLines: number,
@@ -206,8 +224,9 @@ function buildGroups(
   const bulletChar = '•'; // •
 
   // Line-level metrics.
-  let ascent = getTextFormatAscent(currentFormat);
-  let descent = getTextFormatDescent(currentFormat);
+  readFormatVerticalMetrics(currentFormat, fontMetrics);
+  let ascent = _verticalMetrics.ascent;
+  let descent = _verticalMetrics.descent;
   let leading = getTextFormatLeading(currentFormat);
   let lineHeight = Math.ceil(ascent + descent + leading);
   let maxAscent = ascent;
@@ -238,8 +257,9 @@ function buildGroups(
   }
 
   function updateLineMetrics(): void {
-    ascent = getTextFormatAscent(currentFormat);
-    descent = getTextFormatDescent(currentFormat);
+    readFormatVerticalMetrics(currentFormat, fontMetrics);
+    ascent = _verticalMetrics.ascent;
+    descent = _verticalMetrics.descent;
     leading = getTextFormatLeading(currentFormat);
     lineHeight = Math.ceil(ascent + descent + leading);
     if (lineHeight > maxLineHeight) maxLineHeight = lineHeight;
@@ -826,3 +846,8 @@ export function isTextLayoutTruncated(layout: Readonly<TextLayoutResult>, params
   if (params.maxLines === undefined || params.maxLines < 0) return false;
   return layout.numLines >= params.maxLines && layout.groups.length > 0;
 }
+
+// The size a format without one is set in, matching @flighthq/textformat's default.
+const DEFAULT_TEXT_SIZE = 12;
+// Scratch output of readFormatVerticalMetrics.
+const _verticalMetrics = { ascent: 0, descent: 0 };

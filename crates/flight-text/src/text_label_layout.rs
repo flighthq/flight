@@ -10,6 +10,7 @@ use flight_textlayout::{
     get_text_layout_measure_provider, get_text_metrics,
 };
 
+use crate::text_layout_context::get_text_layout_context_font_metrics;
 use crate::text_layout_runtime::get_text_layout_result;
 use crate::types::*;
 
@@ -43,16 +44,26 @@ pub(crate) fn ensure_text_layout_for_node(source: &dyn Node) {
         return;
     }
 
-    let measure = {
+    let (measure, font_metrics) = {
         let context = context.read().unwrap();
-        get_text_layout_measure_provider(&context.measure_state, context.host_text_shaper.as_ref())
+        (
+            get_text_layout_measure_provider(
+                &context.measure_state,
+                context.host_text_shaper.as_ref(),
+            ),
+            get_text_layout_context_font_metrics(&context),
+        )
     };
     let Some(measure) = measure else {
         return;
     };
-    let Some(params) = builder(source, measure) else {
+    let Some(mut params) = builder(source, measure) else {
         return;
     };
+    // The host text shaper's real font metrics replace the size-derived line approximation.
+    if params.font_metrics.is_none() {
+        params.font_metrics = font_metrics;
+    }
     let result = {
         let mut runtime = runtime.write().unwrap();
         get_text_layout_result(&mut runtime)

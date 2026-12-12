@@ -1,6 +1,6 @@
 import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { TextFormat, TextFormatRangeRaw } from '@flighthq/textformat/contract';
-import type { TextDirection, TextMeasureFunction } from '@flighthq/textshaper/contract';
+import type { TextDirection, TextFontMetricsFunction, TextMeasureFunction } from '@flighthq/textshaper/contract';
 
 export interface RichTextContent extends EntityRaw {
   [EntityRuntimeKey]: EntityRuntime | undefined;
@@ -54,6 +54,11 @@ export interface TextLayoutParams {
   border?: boolean;
   /** Base writing direction; resolves the `start`/`end` alignment aliases. */
   direction?: TextDirection;
+  /**
+   * The host font's vertical metrics, usually a host text shaper's `getFontMetrics`. Line ascent and
+   * descent come from it when it reads the face, and from the format size when it is absent or null.
+   */
+  fontMetrics?: TextFontMetricsFunction;
   formatRanges: readonly TextFormatRangeRaw[];
   height: number;
   /** Inter-word/inter-character distribution mode for justified lines. */

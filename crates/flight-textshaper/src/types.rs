@@ -154,6 +154,12 @@ pub struct TextShaperOptions {
     pub variations: Option<Vec<FontVariation>>,
 }
 
+/// The vertical metrics of the face `format` selects, or `None` when the host cannot read them (TS
+/// `TextFontMetricsFunction`). Values are in font units; multiply by `size / units_per_em` for pixels
+/// (a host that only knows pixels reports `units_per_em` equal to the size). `descent` is positive
+/// below the baseline.
+pub type TextFontMetricsFunction = Arc<dyn Fn(&TextFormat) -> Option<FontMetrics> + Send + Sync>;
+
 /// The horizontal advance, in pixels, of `text` in `format` (TS `TextMeasureFunction`), including the
 /// format's letter spacing after every glyph. Text layout takes tracking from this advance and adds none.
 pub type TextMeasureFunction = Arc<dyn Fn(&str, &TextFormat) -> f32 + Send + Sync>;
@@ -165,7 +171,7 @@ pub type TextMeasureFunction = Arc<dyn Fn(&str, &TextFormat) -> f32 + Send + Syn
 pub struct HostTextShaperCapability {
     pub provider: ProviderRef,
     pub get_code_point_for_glyph: Option<Arc<dyn Fn(i32) -> i32 + Send + Sync>>,
-    pub get_font_metrics: Option<Arc<dyn Fn(&TextFormat) -> Option<FontMetrics> + Send + Sync>>,
+    pub get_font_metrics: Option<TextFontMetricsFunction>,
     pub get_glyph_extents: Option<Arc<dyn Fn(i32) -> Option<GlyphExtents> + Send + Sync>>,
     pub get_glyph_index_for_code_point: Option<Arc<dyn Fn(i32) -> i32 + Send + Sync>>,
     pub get_glyph_name: Option<Arc<dyn Fn(i32) -> String + Send + Sync>>,

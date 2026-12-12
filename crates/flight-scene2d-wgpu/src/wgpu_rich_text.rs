@@ -28,11 +28,11 @@ use flight_text::contract::{
     RichText, RichTextData, compute_rich_text_content, compute_text_format_font_string,
     compute_text_format_letter_spacing_string, get_rich_text_content,
     get_rich_text_password_character, get_rich_text_runtime, get_rich_text_scroll_y_offset,
-    get_text_layout_result,
+    get_text_layout_context_font_metrics, get_text_layout_result,
 };
 use flight_textlayout::contract::{
-    TextAutoSize, TextBoundsSpec, TextFormatRange, TextLayoutParams, TextLayoutResult,
-    TextVerticalAlign, compute_text_bounds_height, compute_text_bounds_offset_x,
+    TextAutoSize, TextBoundsSpec, TextFontMetricsFunction, TextFormatRange, TextLayoutParams,
+    TextLayoutResult, TextVerticalAlign, compute_text_bounds_height, compute_text_bounds_offset_x,
     compute_text_bounds_width, compute_text_layout,
 };
 
@@ -237,6 +237,11 @@ pub fn draw_wgpu_rich_text_with_overlay(
     };
 
     let label_runtime = rich_text_runtime.read().unwrap().text_label.clone();
+    let font_metrics = {
+        let context = label_runtime.read().unwrap().layout_context.clone();
+        let context = context.read().unwrap();
+        get_text_layout_context_font_metrics(&context)
+    };
     let result = get_text_layout_result(&mut label_runtime.write().unwrap());
     let mut result = result.write().unwrap();
     let measure_context = surface.read().unwrap().context.clone();
@@ -245,6 +250,7 @@ pub fn draw_wgpu_rich_text_with_overlay(
         data,
         content_text.clone(),
         content_ranges,
+        font_metrics,
         state,
         &measure_context,
     );
@@ -409,6 +415,7 @@ fn layout_rich_text(
     data: &RichTextData,
     text: String,
     format_ranges: Vec<TextFormatRange>,
+    font_metrics: Option<TextFontMetricsFunction>,
     state: &WgpuRenderState,
     context: &CanvasRenderingContext2D,
 ) {
@@ -427,6 +434,7 @@ fn layout_rich_text(
             auto_size: None,
             border: None,
             direction: None,
+            font_metrics,
             format_ranges,
             height: data.height.min(max_logical) as f32,
             justification: None,

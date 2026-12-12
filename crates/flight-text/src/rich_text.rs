@@ -35,6 +35,7 @@ use crate::rich_text_content::{compute_rich_text_content, get_rich_text_content}
 use crate::rich_text_metrics::*;
 use crate::text_label::create_text_label_runtime;
 use crate::text_label_layout::get_text_layout_for_node;
+use crate::text_layout_context::get_text_layout_context_font_metrics;
 use crate::types::*;
 
 /// Allocates a RichText display node (TS `createRichText`). `layout_context` is the caller-owned
@@ -178,10 +179,17 @@ pub fn build_rich_text_layout_params(
         password_character.as_deref(),
     );
     let content = content.read().unwrap();
+    let font_metrics = {
+        let label = runtime.read().unwrap().text_label.clone();
+        let context = label.read().unwrap().layout_context.clone();
+        let context = context.read().unwrap();
+        get_text_layout_context_font_metrics(&context)
+    };
     return TextLayoutParams {
         auto_size: None,
         border: None,
         direction: None,
+        font_metrics,
         format_ranges: content.format_ranges.clone(),
         // TextLayoutParams is textlayout's f32 lane; the f64 box size narrows once here.
         height: source.data.height as f32,
