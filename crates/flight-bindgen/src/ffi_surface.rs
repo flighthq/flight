@@ -415,8 +415,8 @@ fn haxe_type_to_hl(ty: &str) -> Option<String> {
         "hl.Ref<Float>" => "_REF(_F64)",
         "hl.Ref<Int>" => "_REF(_I32)",
         "hl.Ref<Bool>" => "_REF(_BOOL)",
-        "hl.Ref<hl.UI8>" => "_REF(_UI8)",
-        "hl.Ref<hl.UI16>" => "_REF(_UI16)",
+        "hl.Ref<hl.UI8>" => "_REF(_I8)",
+        "hl.Ref<hl.UI16>" => "_REF(_I16)",
         other if other.starts_with("flight._hl.") => "_BYTES",
         _ => return None,
     };

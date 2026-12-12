@@ -232,8 +232,8 @@ mod hl_raw_type {
         assert_eq!(param("_ARR").as_deref(), Some("hl.NativeArray<Float>"));
         assert_eq!(param("_REF(_I32)").as_deref(), Some("hl.Ref<Int>"));
         assert_eq!(param("_REF(_BOOL)").as_deref(), Some("hl.Ref<Bool>"));
-        assert_eq!(param("_REF(_UI8)").as_deref(), Some("hl.Ref<hl.UI8>"));
-        assert_eq!(param("_REF(_UI16)").as_deref(), Some("hl.Ref<hl.UI16>"));
+        assert_eq!(param("_REF(_I8)").as_deref(), Some("hl.Ref<hl.UI8>"));
+        assert_eq!(param("_REF(_I16)").as_deref(), Some("hl.Ref<hl.UI16>"));
         assert_eq!(
             param("_ABSTRACT(FlightGlEffectRunner)").as_deref(),
             Some("hl.Abstract<\"FlightGlEffectRunner\">")

@@ -544,8 +544,8 @@ fn scalar_ref_carrier(ty: &Type) -> Option<Carrier> {
         "f64" => ("double *", "double *", "_REF(_F64)"),
         "i32" => ("int32_t *", "int *", "_REF(_I32)"),
         "u32" => ("uint32_t *", "int *", "_REF(_I32)"),
-        "u8" => ("uint8_t *", "unsigned char *", "_REF(_UI8)"),
-        "u16" => ("uint16_t *", "unsigned short *", "_REF(_UI16)"),
+        "u8" => ("uint8_t *", "unsigned char *", "_REF(_I8)"),
+        "u16" => ("uint16_t *", "unsigned short *", "_REF(_I16)"),
         "bool" => ("bool *", "bool *", "_REF(_BOOL)"),
         _ => {
             return scalar_pointer_c_type(ty).map(|c| {

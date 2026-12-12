@@ -211,8 +211,8 @@ pub fn hl_raw_type(
         "_REF(_F32)" => "hl.Ref<Single>",
         "_REF(_F64)" => "hl.Ref<Float>",
         "_REF(_BOOL)" => "hl.Ref<Bool>",
-        "_REF(_UI8)" => "hl.Ref<hl.UI8>",
-        "_REF(_UI16)" => "hl.Ref<hl.UI16>",
+        "_REF(_I8)" => "hl.Ref<hl.UI8>",
+        "_REF(_I16)" => "hl.Ref<hl.UI16>",
         _ => return None,
     };
     return Some(ty.to_string());
