@@ -566,16 +566,45 @@ fn main() {
     );
     assert_eq!(close_requests.load(Ordering::Acquire), 1);
     close_release();
-    synthetic_events
-        .push_event(sdl3::event::Event::Quit { timestamp: 2 })
-        .expect("push synthetic SDL quit event");
+    let close_requests = Arc::new(AtomicUsize::new(0));
+    let close_events = Arc::new(AtomicUsize::new(0));
+    let requested = close_requests.clone();
+    let closed = close_events.clone();
+    let _close_release = (get_sdl_host_window_lifecycle_capability(&run_host)
+        .unwrap()
+        .subscribe_close
+        .as_ref()
+        .unwrap())(
+        Arc::new(move || {
+            requested.fetch_add(1, Ordering::AcqRel);
+            false
+        }),
+        Arc::new(move || {
+            closed.fetch_add(1, Ordering::AcqRel);
+        }),
+    );
+    let window_id = only_sdl_window_id();
+    for event in [
+        sdl3::event::Event::Window {
+            timestamp: 2,
+            window_id,
+            win_event: sdl3::event::WindowEvent::CloseRequested,
+        },
+        sdl3::event::Event::Quit { timestamp: 3 },
+    ] {
+        synthetic_events
+            .push_event(event)
+            .expect("push last-window close event");
+    }
     let mut frame_calls = 0;
     run_sdl_host(&mut run_host, |_| {
         frame_calls += 1;
         return true;
     })
-    .expect("run host through queued quit");
+    .expect("run host through paired last-window close events");
     assert_eq!(frame_calls, 0);
+    assert_eq!(close_requests.load(Ordering::Acquire), 1);
+    assert_eq!(close_events.load(Ordering::Acquire), 1);
     drop(synthetic_events);
     drop(synthetic_sdl);
     destroy_sdl_host(run_host).expect("destroy run-loop host");

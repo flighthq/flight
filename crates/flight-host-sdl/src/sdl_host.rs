@@ -2517,6 +2517,11 @@ impl SdlHost {
     }
 
     fn dispatch_close_request(&self) {
+        // SDL can queue both CloseRequested and Quit for the last window. The first accepted
+        // request makes the host terminal; ignore the duplicate event still in this pump batch.
+        if !self.state.alive.load(Ordering::Acquire) {
+            return;
+        }
         let listeners = self.state.close_listeners.lock().unwrap().clone();
         let vetoed = listeners
             .iter()
