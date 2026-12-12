@@ -27,7 +27,7 @@ cd "$REPO_DIR"
 echo "==> Building flight-ffi..."
 # target/debug/build keeps one flight-ffi-<hash> dir per past build configuration, so the
 # generated-wrapper dir is read from this build's own cargo messages, never globbed.
-cargo build -p flight-ffi --message-format=json-render-diagnostics > "$WORK_DIR/build.jsonl"
+cargo build -p flight-ffi --locked --message-format=json-render-diagnostics > "$WORK_DIR/build.jsonl"
 FFI_BUILD_DIR=$(node -e '
 const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n");
 const dirs = lines
@@ -47,10 +47,10 @@ if [ ! -f "$FFI_BUILD_DIR/flight_ffi.h" ] || [ ! -f "$FFI_BUILD_DIR/flight_hl.c"
 fi
 
 echo "==> Running flight-offsets..."
-cargo run --bin flight-offsets 2>/dev/null > "$WORK_DIR/offsets.json"
+cargo run --bin flight-offsets --locked 2>/dev/null > "$WORK_DIR/offsets.json"
 
 echo "==> Generating Haxe bindings to $OUT_DIR..."
-cargo run -p flight-bindgen -- \
+cargo run -p flight-bindgen --locked -- \
     --target haxe \
     --out "$OUT_DIR" \
     --offsets "$WORK_DIR/offsets.json" \
