@@ -35,6 +35,10 @@ fn ffi_collect_sdl_window(host: &flight_host_sdl::SdlHost) -> Option<FfiSdlWindo
     };
     window.lend(sdl::get_sdl_host_app_loop_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_app_locale_capability(host).clone())?;
+    window.lend(sdl::get_sdl_host_power_capabilities(host).clone())?;
+    if let Some(capability) = sdl::get_sdl_host_power_keep_awake_capability(host) {
+        window.lend(capability.clone())?;
+    }
     window.lend(sdl::get_sdl_host_element_fullscreen_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_fullscreen_target(host).clone())?;
     window.lend(sdl::get_sdl_host_input_drop_file_capability(host).clone())?;
@@ -268,6 +272,22 @@ pub unsafe extern "C" fn flight_get_sdl_host_app_loop_capability(host: *const Ff
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_sdl_host_app_locale_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostAppLocaleCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the SDL window host's HostPowerCapabilities on its creator thread. A refused host returns NULL."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_power_capabilities(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostPowerCapabilities {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the SDL window host's HostPowerKeepAwakeCapability on its creator thread. Returns NULL when the video driver has no display inhibition or the host is refused."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_power_keep_awake_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostPowerKeepAwakeCapability {
     return ffi_get_sdl_window_carrier(host);
 }
 

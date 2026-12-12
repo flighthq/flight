@@ -63,7 +63,6 @@ describe('enableGlClipSupport', () => {
     const source = createDisplayObject();
     source.clip = makeContourClip();
 
-    expect(explainGlVectorClip(state)).toBeNull();
     state.displayObjectClipHooks?.pushClip(state, makeProxy(source, 1), source);
 
     expect(gl.enable).toHaveBeenCalledWith(gl.STENCIL_TEST);
@@ -72,7 +71,7 @@ describe('enableGlClipSupport', () => {
     expect(runtime.currentMaskDepth).toBe(1);
   });
 
-  it('explains a missing stencil attachment and suppresses only the contour subtree', () => {
+  it('suppresses only the contour subtree when its stencil attachment is absent', () => {
     const { state, gl } = createGlState();
     vi.mocked(gl.getParameter).mockReturnValue(0);
     enableGlClipSupport(state);
@@ -81,7 +80,6 @@ describe('enableGlClipSupport', () => {
     parent.clip = makeRectClip();
     child.clip = makeContourClip();
 
-    expect(explainGlVectorClip(state)).toBe('GL vector clipping requires a stencil attachment');
     state.displayObjectClipHooks?.pushClip(state, makeProxy(parent, 1), parent);
     const parentScissor = getGlRenderStateRuntime(state).currentScissorRect;
     const childProxy = makeProxy(child, 2);
@@ -129,5 +127,16 @@ describe('enableGlClipSupport', () => {
     state.displayObjectClipHooks?.finalize(state);
 
     expect(getGlRenderStateRuntime(state).clipForms).toEqual([]);
+  });
+});
+
+describe('explainGlVectorClip', () => {
+  it('reports why the currently bound framebuffer cannot realize a contour', () => {
+    const { state, gl } = createGlState();
+
+    expect(explainGlVectorClip(state)).toBeNull();
+
+    vi.mocked(gl.getParameter).mockReturnValue(0);
+    expect(explainGlVectorClip(state)).toBe('GL vector clipping requires a stencil attachment');
   });
 });

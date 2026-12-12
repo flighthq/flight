@@ -2030,6 +2030,13 @@ pub fn get_sdl_host_power_capabilities(host: &SdlHost) -> &HostPowerCapabilities
     return &host.power_capabilities;
 }
 
+/// Borrows the display keep-awake slot when the SDL video driver provides it.
+pub fn get_sdl_host_power_keep_awake_capability(
+    host: &SdlHost,
+) -> Option<&HostPowerKeepAwakeCapability> {
+    return host.power_capabilities.keep_awake.as_ref();
+}
+
 /// Borrows the provider-bound input target that names the host window for pointer lock.
 pub fn get_sdl_host_pointer_lock_target(host: &SdlHost) -> &Ref<InputTargetHandle> {
     return &host.targets.pointer_lock;

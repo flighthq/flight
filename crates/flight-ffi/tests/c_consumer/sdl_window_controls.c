@@ -120,6 +120,8 @@ int main(int argc, char **argv) {
   void *geometry = flight_get_sdl_host_window_geometry_capability(host);
   void *attention = flight_get_sdl_host_window_attention_capability(host);
   void *visibility = flight_get_sdl_host_window_visibility_capability(host);
+  const void *power = flight_get_sdl_host_power_capabilities(host);
+  const void *keep_awake = flight_get_sdl_host_power_keep_awake_capability(host);
   void *fullscreen = flight_get_sdl_host_element_fullscreen_capability(host);
   void *input_drop_file = flight_get_sdl_host_input_drop_file_capability(host);
   void *input_focus = flight_get_sdl_host_input_focus_capability(host);
@@ -130,6 +132,8 @@ int main(int argc, char **argv) {
   void *fullscreen_target = flight_get_sdl_host_fullscreen_target(host);
   void *lock_target = flight_get_sdl_host_pointer_lock_target(host);
   CHECK(geometry != NULL && attention != NULL && visibility != NULL && fullscreen != NULL);
+  CHECK(power != NULL && keep_awake != NULL);
+  CHECK(!flight_is_power_keep_awake_active(keep_awake));
   CHECK(input_drop_file != NULL);
   CHECK(input_focus != NULL && input_source != NULL && input_text != NULL && pointer_lock != NULL);
   CHECK(resize_target != NULL && fullscreen_target != NULL && lock_target != NULL);
@@ -226,6 +230,8 @@ int main(int argc, char **argv) {
   flight_free_fullscreen_target_handle_ref(fullscreen_target);
   flight_free_input_target_handle_ref(lock_target);
   flight_destroy_sdl_host(host);
+  CHECK(flight_get_sdl_host_power_keep_awake_capability(host) == NULL);
+  CHECK(!flight_is_power_keep_awake_active(keep_awake));
   CHECK(orphaned.calls == 1 && !orphaned.value && !orphaned.has_error);
   flight_disconnect_signal_connection(shown);
   flight_disconnect_signal_connection(hidden);
