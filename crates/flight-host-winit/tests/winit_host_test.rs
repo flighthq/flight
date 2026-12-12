@@ -4,10 +4,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use flight_host_winit::*;
+use flight_power::contract::explain_host_power_capabilities;
 use flight_power::{
     PowerKeepAwakeAcquireReason, PowerKeepAwakeMode, PowerKeepAwakeReleaseReason,
-    acquire_power_keep_awake, explain_host_power_capabilities, is_power_keep_awake_active,
-    release_power_keep_awake,
+    acquire_power_keep_awake, is_power_keep_awake_active, release_power_keep_awake,
 };
 use futures::executor::block_on;
 
