@@ -121,7 +121,7 @@ int main(int argc, char **argv) {
   void *attention = flight_get_sdl_host_window_attention_capability(host);
   void *visibility = flight_get_sdl_host_window_visibility_capability(host);
   const void *power = flight_get_sdl_host_power_capabilities(host);
-  const void *keep_awake = flight_get_sdl_host_power_keep_awake_capability(host);
+  void *keep_awake = flight_get_sdl_host_power_keep_awake_capability(host);
   void *fullscreen = flight_get_sdl_host_element_fullscreen_capability(host);
   void *input_drop_file = flight_get_sdl_host_input_drop_file_capability(host);
   void *input_focus = flight_get_sdl_host_input_focus_capability(host);
